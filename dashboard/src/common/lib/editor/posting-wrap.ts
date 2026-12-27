@@ -6,30 +6,45 @@ import { endsInsideString } from "@/common/lib/editor/monaco-beancount-actions";
 
 // Also a name the ledger refuses for how a component starts, such as one typed
 // in lowercase so far: its amount stays with its currency all the same.
-const POSTING_ACCOUNT = new RegExp(
-  String.raw`^([ \t]+)(?:[*!&#?%A-Z][ \t]+)?\p{Lu}${ACCOUNT_CHARACTER}*` +
-    `(?::${ACCOUNT_CHARACTER}+)+${ACCOUNT_END}`,
+const ACCOUNT =
+  String.raw`\p{Lu}${ACCOUNT_CHARACTER}*` +
+  `(?::${ACCOUNT_CHARACTER}+)+${ACCOUNT_END}`;
+const ACCOUNT_NAME = new RegExp(ACCOUNT, "u");
+/**
+ * A line up to where its first amount can start: a posting, or a dated
+ * `balance`, `price` or `custom` such as a budget.
+ */
+const BEFORE_AMOUNT = new RegExp(
+  String.raw`^(?:([ \t]+)(?:[*!&#?%A-Z][ \t]+)?${ACCOUNT}` +
+    String.raw`|\d{4,}[-/]\d+[-/]\d+[ \t]+(?:balance[ \t]+${ACCOUNT}` +
+    String.raw`|price[ \t]+[^\s;]+` +
+    String.raw`|custom(?:[ \t]+(?:"[^"]*"|${ACCOUNT}))+))`,
   "u",
 );
-// Match units at the start of the suffix and costs or prices after their
-// markers. A comma can introduce an amount after a cost date or label.
-// Consume quoted labels and comments before looking for further amounts.
+// Match units at the start of the suffix, a balance's tolerance with them, and
+// costs or prices after their markers. A comma can introduce an amount after a
+// cost date or label. Consume quoted labels and comments before looking for
+// further amounts.
 const POSTING_AMOUNTS =
-  /"(?:\\.|[^"\\])*(?:"|\\?$)|;.*|(^|[{,@#])[ \t]*(?!\d{4,}[-/]\d+[-/]\d+(?=[, \t}]))(?=[-+(\d.])([+\-*/().,\d](?:[+\-*/().,\d \t]*[+\-*/().,\d])?)[ \t]+((?:[A-Z]|\/[A-Z0-9'._-]*[A-Z])[A-Z0-9'._-]*)(?=[ \t;,{}@]|$)/dgu;
+  /"(?:\\.|[^"\\])*(?:"|\\?$)|;.*|(^|[{,@#])[ \t]*(?!\d{4,}[-/]\d+[-/]\d+(?=[, \t}]))(?=[-+(\d.])([+\-*/().,\d](?:[+\-*/().,~\d \t]*[+\-*/().,\d])?)[ \t]+((?:[A-Z]|\/[A-Z0-9'._-]*[A-Z])[A-Z0-9'._-]*)(?=[ \t;,{}@]|$)/dgu;
 const BREAK_AFTER_PADDING = /[ \t]+(?=[^ \t])/g;
 
-interface AmountColumns {
+interface Columns {
   start: number;
-  numberEnd: number;
   end: number;
+}
+
+interface AmountColumns extends Columns {
+  numberEnd: number;
 }
 
 interface PostingColumns {
   indent: number;
+  account?: Columns;
   units?: AmountColumns;
   amounts: AmountColumns[];
   breaks: number[];
-  /** The line's `wrapStops`, up to where it can no longer split an amount. */
+  /** The line's `wrapStops`, up to where it can no longer split anything. */
   stops: number[];
 }
 
@@ -77,15 +92,16 @@ export function readPostingColumns(
     const startsInString = insideString;
     insideString = endsInsideString(line, insideString);
     if (startsInString) return;
-    const account = POSTING_ACCOUNT.exec(line);
-    if (!account) return;
-    const suffixStart = account[0].length;
+    const before = BEFORE_AMOUNT.exec(line);
+    if (!before) return;
+    const suffixStart = before[0].length;
     const stops = wrapStops(line, tabSize, wideColumns);
+    const account = ACCOUNT_NAME.exec(before[0]);
     // Once Monaco can wrap after the currency, the rest cannot split it from
     // its amount. Include the next character so it sees that wrap point.
     const amounts: AmountColumns[] = [];
     let units: AmountColumns | undefined;
-    let lastAmountEnd = 0;
+    let lastAmountEnd = suffixStart;
     for (const match of line.slice(suffixStart).matchAll(POSTING_AMOUNTS)) {
       const [, , number, currency] = match.indices ?? [];
       if (!number || !currency) continue;
@@ -98,13 +114,18 @@ export function readPostingColumns(
       if (match[1] === "") units = amount;
       amounts.push(amount);
     }
-    if (!amounts.length) return;
     const next = /[ \t]+(?=[^ \t])/.exec(line.slice(lastAmountEnd));
     const end = next
       ? lastAmountEnd + next.index + next[0].length + 1
       : line.length;
     postings.push({
-      indent: stops[account[1].length],
+      indent: stops[before[1]?.length ?? 0],
+      account: account
+        ? {
+            start: stops[account.index],
+            end: stops[account.index + account[0].length],
+          }
+        : undefined,
       units,
       amounts,
       breaks: Array.from(
@@ -131,12 +152,34 @@ export const defaultPostingWrap: PostingWrap = {
   wrappingIndent: "deepIndent",
 };
 
+/** A posting, and what of it a row of the editor has room for. */
+interface FittingPosting extends PostingColumns {
+  /** The account, then the amounts: what no wrap should cut. */
+  wholes: Columns[];
+}
+
+/** What a wrap cuts. */
+interface Splits {
+  amounts: number;
+  accounts: number;
+  /** Those of `amounts` that are a posting's units, not a cost or a price. */
+  units: number;
+}
+
+/**
+ * Amounts come first: a file can have to cut one or the other, and a cut
+ * number reads as another number.
+ */
+const compareSplits = (a: Splits, b: Splits) =>
+  a.amounts - b.amounts || a.accounts - b.accounts || a.units - b.units;
+const cutsNothing = ({ amounts, accounts }: Splits) => amounts + accounts === 0;
+
 function countPostingSplits(
-  posting: PostingColumns,
+  posting: FittingPosting,
   width: number,
   indent: Indent,
   tabSize: number,
-) {
+): Splits {
   const additionalTabs = indents.length - indents.indexOf(indent) - 1;
   const continuationIndent =
     additionalTabs === 0
@@ -146,12 +189,11 @@ function countPostingSplits(
     width - (continuationIndent + 2 <= width ? continuationIndent : 0);
   let lineStart = 0;
   let limit = width;
-  let amountIndex = 0;
-  let total = 0;
-  let units = 0;
-  const { stops } = posting;
+  let index = 0;
+  const splits = { amounts: 0, accounts: 0, units: 0 };
+  const { stops, wholes } = posting;
   const last = stops.length - 1;
-  while (limit < stops[last] && amountIndex < posting.amounts.length) {
+  while (limit < stops[last] && index < wholes.length) {
     // The last stop the row reaches: a wide character can lie across `limit`.
     // No character takes less than a column, so none is past that index.
     let stop = Math.min(Math.floor(limit), last);
@@ -167,19 +209,20 @@ function countPostingSplits(
           point <= limit &&
           limit - point < continuationWidth,
       ) ?? stops[stop];
-    while (amountIndex < posting.amounts.length) {
-      const amount = posting.amounts[amountIndex];
-      if (breakAt <= amount.start) break;
-      if (breakAt < amount.end) {
-        total++;
-        if (amount === posting.units) units++;
+    while (index < wholes.length) {
+      const whole = wholes[index];
+      if (breakAt <= whole.start) break;
+      if (breakAt < whole.end) {
+        if (whole === posting.account) splits.accounts++;
+        else splits.amounts++;
+        if (whole === posting.units) splits.units++;
       }
-      amountIndex++;
+      index++;
     }
     lineStart = breakAt;
     limit = lineStart + continuationWidth;
   }
-  return { total, units };
+  return splits;
 }
 
 export function choosePostingWrap(
@@ -188,28 +231,30 @@ export function choosePostingWrap(
   tabSize: number,
 ): PostingWrap {
   if (viewportColumn <= 0 || !postings.length) return defaultPostingWrap;
-  const requiredWidth = (amount: AmountColumns, indent: number) =>
-    amount.end - amount.start + indent;
+  const requiredWidth = (whole: Columns, indent: number) =>
+    whole.end - whole.start + indent;
   const fitting = postings
-    .map((posting) => ({
-      ...posting,
-      amounts: posting.amounts.filter(
-        (amount) => requiredWidth(amount, posting.indent) <= viewportColumn,
-      ),
-    }))
-    .filter((posting) => posting.amounts.length > 0);
+    .map((posting): FittingPosting => {
+      const fits = (whole: Columns) =>
+        requiredWidth(whole, posting.indent) <= viewportColumn;
+      const amounts = posting.amounts.filter(fits);
+      const { account } = posting;
+      const wholes = account && fits(account) ? [account, ...amounts] : amounts;
+      return { ...posting, amounts, wholes };
+    })
+    .filter((posting) => posting.wholes.length > 0);
   if (!fitting.length) return defaultPostingWrap;
-  /** Stops counting past `most`: such a wrap is not taken anyway. */
+  /** Stops counting past `most` amounts: such a wrap is not taken anyway. */
   const countSplits = (width: number, indent: Indent, most: number) => {
-    let total = 0;
-    let units = 0;
+    const total: Splits = { amounts: 0, accounts: 0, units: 0 };
     for (const posting of fitting) {
       const splits = countPostingSplits(posting, width, indent, tabSize);
-      total += splits.total;
-      units += splits.units;
-      if (total > most) break;
+      total.amounts += splits.amounts;
+      total.accounts += splits.accounts;
+      total.units += splits.units;
+      if (total.amounts > most) break;
     }
-    return { total, units };
+    return total;
   };
 
   // If only the currency would overflow the first visual line, start the
@@ -227,7 +272,7 @@ export function choosePostingWrap(
   }
   if (padding > 0 && padding < viewportColumn) {
     for (const indent of indents) {
-      if (countSplits(padding, indent, 0).total === 0) {
+      if (cutsNothing(countSplits(padding, indent, 0))) {
         return {
           wordWrap: "bounded",
           wordWrapColumn: padding,
@@ -238,21 +283,17 @@ export function choosePostingWrap(
   }
 
   let best = defaultPostingWrap;
-  let fewest = { total: Infinity, units: Infinity };
+  let fewest: Splits | undefined;
   for (let width = viewportColumn; width >= minFit; width--) {
     for (const indent of indents) {
-      const splits = countSplits(width, indent, fewest.total);
-      if (
-        splits.total > fewest.total ||
-        (splits.total === fewest.total && splits.units >= fewest.units)
-      )
-        continue;
+      const splits = countSplits(width, indent, fewest?.amounts ?? Infinity);
+      if (fewest && compareSplits(splits, fewest) >= 0) continue;
       best = {
         wordWrap: width === viewportColumn ? "on" : "bounded",
         wordWrapColumn: width === viewportColumn ? 80 : width,
         wrappingIndent: indent,
       };
-      if (splits.total === 0) return best;
+      if (cutsNothing(splits)) return best;
       fewest = splits;
     }
   }

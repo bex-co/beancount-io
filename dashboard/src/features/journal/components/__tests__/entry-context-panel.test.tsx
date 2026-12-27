@@ -1,5 +1,12 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { EditorProps } from "@monaco-editor/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { toast } from "sonner";
@@ -25,6 +32,8 @@ const mocks = vi.hoisted(() => ({
   deleteMutation: vi.fn(),
   updateMutation: vi.fn(),
   mutationCallCount: 0,
+  /** What the source editor was given, one for each render. */
+  editorProps: [] as EditorProps[],
 }));
 
 vi.mock("@apollo/client/react", () => ({
@@ -105,33 +114,23 @@ vi.mock("@/common/lib/errors/error-message", () => ({
 }));
 
 vi.mock("@/common/components/monaco-editor", () => ({
-  MonacoEditor: ({
-    ariaLabel,
-    value,
-    options,
-    onChange,
-    theme,
-  }: {
-    ariaLabel: string;
-    value: string;
-    options?: {
-      readOnly?: boolean;
-      tabFocusMode?: boolean;
-      wordBreak?: string;
-    };
-    onChange?: (value: string | undefined) => void;
-    theme?: string;
-  }) => (
-    <textarea
-      aria-label={ariaLabel}
-      data-tab-focus-mode={options?.tabFocusMode}
-      data-word-break={options?.wordBreak}
-      data-theme={theme}
-      value={value}
-      readOnly={options?.readOnly}
-      onChange={(event) => onChange?.(event.target.value)}
-    />
-  ),
+  MonacoEditor: (props: EditorProps & { ariaLabel: string }) => {
+    mocks.editorProps.push(props);
+    const { ariaLabel, value, options, onChange, theme } = props;
+    return (
+      <textarea
+        aria-label={ariaLabel}
+        data-tab-focus-mode={options?.tabFocusMode}
+        data-word-break={options?.wordBreak}
+        data-theme={theme}
+        value={value}
+        readOnly={options?.readOnly}
+        onChange={(event) =>
+          onChange?.(event.target.value, {} as Parameters<typeof onChange>[1])
+        }
+      />
+    );
+  },
 }));
 
 vi.mock("@/common/lib/editor/monaco-beancount-language-vscode", () => ({
@@ -156,6 +155,7 @@ describe("EntryContextPanel", () => {
     mocks.loading = false;
     mocks.error = undefined;
     mocks.queryOptions.length = 0;
+    mocks.editorProps.length = 0;
     mocks.fileNavigate.mockReset();
     mocks.mutationCallCount = 0;
     mocks.deleteMutation.mockReset().mockResolvedValue({ data: {} });
@@ -341,6 +341,93 @@ describe("EntryContextPanel", () => {
     // A Chinese account name stays on one line (w23-routine/580).
     expect(source).toHaveAttribute("data-word-break", "keepAll");
     expect(screen.queryByText("common.delete")).not.toBeInTheDocument();
+  });
+
+  describe("the source editor's rows", () => {
+    /** Mounts Monaco's part of the panel: its size, and what it tells. */
+    const mountEditor = () => {
+      const listeners: Record<string, (() => void)[]> = {};
+      const on = (event: string) => (listener: () => void) => {
+        (listeners[event] ??= []).push(listener);
+        return { dispose: () => {} };
+      };
+      const line = "  Assets:Bank:Checking".padEnd(49) + "-1,234.56 USD";
+      const size = { width: 432, contentHeight: 110 };
+      const editor = {
+        getModel: () => ({
+          getLanguageId: () => "beancount",
+          getLinesContent: () => [line],
+          getOptions: () => ({ tabSize: 2 }),
+        }),
+        getOption: () => ({
+          typicalHalfwidthCharacterWidth: 7,
+          typicalFullwidthCharacterWidth: 12,
+        }),
+        getLayoutInfo: () => ({
+          width: size.width,
+          viewportColumn: Math.floor((size.width - 12) / 7),
+        }),
+        getContentHeight: () => size.contentHeight,
+        onDidLayoutChange: on("layout"),
+        onDidContentSizeChange: on("size"),
+        onDidChangeModelContent: on("text"),
+      };
+      render(
+        <EntryContextPanel entryHash="hash-1" ledgerId="open_ledger/example" />,
+      );
+      const shown = () => mocks.editorProps.at(-1)!;
+      act(() =>
+        shown().onMount?.(
+          editor as never,
+          { editor: { EditorOption: { fontInfo: 59 } } } as never,
+        ),
+      );
+      return {
+        shown,
+        tell: (event: string, next: Partial<typeof size>) => {
+          Object.assign(size, next);
+          act(() => listeners[event]?.forEach((listener) => listener()));
+          return shown().height;
+        },
+      };
+    };
+
+    // w23-routine/582: "-1," ended one row and "234.56 USD" began the next.
+    it("keep an amount whole and beside its currency", () => {
+      const { shown, tell } = mountEditor();
+      // 60 columns reach past the number, not past its currency.
+      expect(shown().options).toMatchObject({
+        wordWrap: "bounded",
+        wordWrapColumn: 48,
+        wordWrapBreakAfterCharacters: " \t",
+        wordWrapBreakBeforeCharacters: "",
+      });
+      tell("layout", { width: 500 });
+      expect(shown().options?.wordWrap).toBe("on");
+    });
+
+    it("give the box its height, within bounds", () => {
+      const { shown, tell } = mountEditor();
+      expect(shown().height).toBe(110);
+      expect(tell("size", { contentHeight: 146 })).toBe(146);
+      expect(tell("size", { contentHeight: 128 })).toBe(128);
+      expect(tell("size", { contentHeight: 900 })).toBe(420);
+      expect(tell("size", { contentHeight: 60 })).toBe(96);
+    });
+
+    it("do not bring and remove the page scrollbar by turns", () => {
+      const { tell } = mountEditor();
+      tell("size", { width: 800, contentHeight: 290 });
+      expect(tell("size", { width: 432, contentHeight: 416 })).toBe(416);
+      // The page scrollbar takes 10px, where the entry needs two rows fewer.
+      expect(tell("size", { width: 422, contentHeight: 398 })).toBe(416);
+      expect(tell("size", { contentHeight: 380 })).toBe(416);
+      // The box fits again once it is wider, or its text changes.
+      expect(tell("layout", { width: 426 })).toBe(380);
+      expect(tell("size", { width: 432, contentHeight: 416 })).toBe(416);
+      expect(tell("size", { width: 422, contentHeight: 380 })).toBe(416);
+      expect(tell("text", { contentHeight: 362 })).toBe(362);
+    });
   });
 
   it("skips the query when asked", () => {

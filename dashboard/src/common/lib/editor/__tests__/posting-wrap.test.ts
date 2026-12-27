@@ -7,12 +7,12 @@ const columns = (lines: string[], wideColumns = 2) =>
   readPostingColumns(lines, 2, wideColumns);
 
 /**
- * `line` as the rows an editor of `width` columns shows, with the guard.
+ * `lines` as the rows an editor of `width` columns shows, with the guard.
  * `wideColumns` is the width of a wide character in the font.
  */
-function wrapped(line: string, width: number, wideColumns = 2): string[] {
-  const wrap = choosePostingWrap(width, columns([line], wideColumns), 2);
-  // The break characters and `wordBreak` of `useFileEditorOptions`.
+function wrapped(lines: string[], width: number, wideColumns = 2): string[] {
+  const wrap = choosePostingWrap(width, columns(lines, wideColumns), 2);
+  // The break characters and `wordBreak` of `usePostingWrap`.
   const computer = new MonospaceLineBreaksComputerFactory(
     "",
     " \t",
@@ -28,9 +28,12 @@ function wrapped(line: string, width: number, wideColumns = 2): string[] {
     "keepAll",
     false,
   );
-  computer.addRequest(line, null, null);
-  const ends: number[] = computer.finalize()[0]?.breakOffsets ?? [line.length];
-  return ends.map((end, row) => line.slice(ends[row - 1] ?? 0, end));
+  for (const line of lines) computer.addRequest(line, null, null);
+  const breaks: ({ breakOffsets: number[] } | null)[] = computer.finalize();
+  return lines.flatMap((line, index) => {
+    const ends = breaks[index]?.breakOffsets ?? [line.length];
+    return ends.map((end, row) => line.slice(ends[row - 1] ?? 0, end));
+  });
 }
 
 const pricePostings = [
@@ -152,7 +155,7 @@ describe("posting wrap columns", () => {
   ])("keeps the amount of a posting on %s whole at any width", (account) => {
     const line = `  ${account}`.padEnd(54) + "9769.08 USD";
     for (let width = 24; width <= 70; width += 1) {
-      const rows = wrapped(line, width);
+      const rows = wrapped([line], width);
       expect(
         rows.some((row) => row.includes("9769.08 USD")),
         `${width} columns: ${JSON.stringify(rows)}`,
@@ -174,7 +177,7 @@ describe("posting wrap columns", () => {
       for (const end of [0, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54]) {
         const line = `  ${account}`.padEnd(end) + "  502.82 USD @ 1.0842 EUR";
         for (let width = 20; width <= 80; width += 1) {
-          const rows = wrapped(line, width, wideColumns);
+          const rows = wrapped([line], width, wideColumns);
           for (const whole of [account, "502.82 USD", "1.0842 EUR"]) {
             if (rows.some((row) => row.includes(whole))) continue;
             // The name itself is longer than the row.
@@ -186,6 +189,107 @@ describe("posting wrap columns", () => {
         }
       }
     }
+  });
+
+  // w23-routine/582: the entries Entry Context shows. A wrap chosen for one
+  // posting's amount cut the other's account, and the guard passed over a
+  // balance, a price and a budget.
+  it.each<[string, string[], string[]]>([
+    [
+      "two accounts of different lengths",
+      [
+        "  Expenses:Food:Coffee-Shop  46.23 USD",
+        "  Assets:Bank:Checking  -51.98 USD",
+      ],
+      [
+        "Expenses:Food:Coffee-Shop",
+        "46.23 USD",
+        "Assets:Bank:Checking",
+        "-51.98 USD",
+      ],
+    ],
+    [
+      "an account without an amount",
+      ["  Income:Salary  -1,234.56 USD", "  Assets:Bank:Savings"],
+      ["-1,234.56 USD", "Assets:Bank:Savings"],
+    ],
+    [
+      "a lot with a cost, a date, a label and a price",
+      [
+        '  Assets:Broker:Hooli  -10 HOOL {1,150.00 USD, 2026-01-02, "lot"} @ 1,170.25 USD',
+        "  Assets:Broker:Cash  11,702.50 USD",
+      ],
+      [
+        "Assets:Broker:Hooli",
+        "-10 HOOL",
+        "1,150.00 USD",
+        "1,170.25 USD",
+        "11,702.50 USD",
+      ],
+    ],
+    [
+      "a balance",
+      ["2026-02-08 balance Assets:Bank:Checking".padEnd(57) + "1,234.56 USD"],
+      ["Assets:Bank:Checking", "1,234.56 USD"],
+    ],
+    [
+      "a balance with a tolerance",
+      [
+        "2026-02-08 balance Assets:Bank:Checking".padEnd(56) +
+          "-1,234.56 ~ 0.01 USD",
+      ],
+      ["Assets:Bank:Checking", "-1,234.56 ~ 0.01 USD"],
+    ],
+    [
+      "a price",
+      ["2026-02-09 price HOOL".padEnd(57) + "1,170.25 USD"],
+      ["1,170.25 USD"],
+    ],
+    [
+      "a budget",
+      [
+        '2026-02-12 custom "budget" Expenses:Food:Coffee-Shop "monthly" 1,500.00 USD',
+      ],
+      ["Expenses:Food:Coffee-Shop", "1,500.00 USD"],
+    ],
+    [
+      "a budget on a root, which is written as text",
+      ['2026-02-12 custom "budget" "Expenses" "monthly" 3200.00 USD'],
+      ["3200.00 USD"],
+    ],
+  ])("cuts nothing of %s, at any width", (_, lines, wholes) => {
+    for (let width = 28; width <= 90; width += 1) {
+      const rows = wrapped(lines, width);
+      for (const whole of wholes) {
+        expect(
+          rows.some((row) => row.includes(whole)),
+          `${whole} at ${width} columns: ${JSON.stringify(rows)}`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("cuts even two account names before one amount, when no wrap keeps all", () => {
+    const rows = wrapped(
+      [
+        "  Expenses:Food:Coffee-Shop".padEnd(41) +
+          "-6,388.85 USD {7.47 USD, 2026-01-02} @ 0.82 USD",
+        "  Expenses:Food:Coffee-Shop",
+      ],
+      28,
+    );
+    for (const amount of ["-6,388.85 USD", "7.47 USD", "0.82 USD"]) {
+      expect(
+        rows.some((row) => row.includes(amount)),
+        `${amount}: ${JSON.stringify(rows)}`,
+      ).toBe(true);
+    }
+    expect(rows.join("\n")).not.toContain("Expenses:Food:Coffee-Shop");
+  });
+
+  it("cuts a cost before the units, when no wrap keeps both", () => {
+    const rows = wrapped(["  Assets:Broker:Hooli  10 HOOL {150.00 USD}"], 16);
+    expect(rows.some((row) => row.includes("10 HOOL"))).toBe(true);
   });
 
   it("moves on past a tab wider than a continued row", () => {

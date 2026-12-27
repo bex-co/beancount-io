@@ -1,12 +1,7 @@
-import { useCallback, useState } from "react";
 import type * as monaco from "monaco-editor";
 import { useFinePointer, useMediaQuery } from "@/common/hooks/use-media-query";
+import { usePostingWrap } from "@/common/hooks/use-posting-wrap";
 import { beancountSuggestOptions } from "@/common/lib/editor/monaco-beancount-completion";
-import {
-  choosePostingWrap,
-  defaultPostingWrap,
-  readPostingColumns,
-} from "./posting-wrap";
 
 /**
  * How a ledger's files look and behave in the editor, the same for an open
@@ -16,64 +11,7 @@ export function useFileEditorOptions(language: string) {
   const finePointer = useFinePointer();
   const phone = useMediaQuery("(max-width: 639px)");
   const narrow = useMediaQuery("(max-width: 767px)");
-  const [wrap, setWrap] = useState(defaultPostingWrap);
-
-  const watchWidth = useCallback(
-    (editor: monaco.editor.IStandaloneCodeEditor, api: typeof monaco) => {
-      let postings: ReturnType<typeof readPostingColumns> | undefined;
-      let wideColumns: number | undefined;
-      let frame: number | undefined;
-      const measure = () => {
-        const columns = editor.getLayoutInfo?.().viewportColumn;
-        const model = editor.getModel?.();
-        let next = defaultPostingWrap;
-        if (columns && model?.getLanguageId?.() === "beancount") {
-          const { tabSize } = model.getOptions();
-          const font = editor.getOption(api.editor.EditorOption.fontInfo);
-          // As Monaco has it. It changes with the font size, at a phone's width.
-          const wide =
-            font.typicalFullwidthCharacterWidth /
-            font.typicalHalfwidthCharacterWidth;
-          if (wide !== wideColumns) postings = undefined;
-          wideColumns = wide;
-          postings ??= readPostingColumns(
-            model.getLinesContent(),
-            tabSize,
-            wide,
-          );
-          next = choosePostingWrap(columns, postings, tabSize);
-        }
-        setWrap((current) =>
-          current.wordWrap === next.wordWrap &&
-          current.wordWrapColumn === next.wordWrapColumn &&
-          current.wrappingIndent === next.wrappingIndent
-            ? current
-            : next,
-        );
-      };
-      const invalidate = () => {
-        postings = undefined;
-        if (frame !== undefined) return;
-        frame = requestAnimationFrame(() => {
-          frame = undefined;
-          measure();
-        });
-      };
-      measure();
-      const listeners = [
-        editor.onDidLayoutChange?.(measure),
-        editor.onDidChangeModelContent?.(invalidate),
-        editor.onDidChangeModel?.(invalidate),
-        editor.onDidChangeModelLanguage?.(invalidate),
-        editor.onDidChangeModelOptions?.(invalidate),
-      ];
-      editor.onDidDispose?.(() => {
-        if (frame !== undefined) cancelAnimationFrame(frame);
-        for (const listener of listeners) listener?.dispose();
-      });
-    },
-    [],
-  );
+  const { wrapOptions, watchWidth } = usePostingWrap(language);
 
   const options: monaco.editor.IStandaloneEditorConstructionOptions = {
     minimap: { enabled: false },
@@ -95,11 +33,7 @@ export function useFileEditorOptions(language: string) {
     ...(narrow ? { scrollbar: { verticalScrollbarSize: 8 } } : undefined),
     // Wrapped, not scrolled sideways: on a phone a posting's amount sits
     // past the edge, and the amounts are what a ledger is read for.
-    ...wrap,
-    // Only at a space. Monaco also breaks after "." and ",", which left
-    // "132." on one line and "93 USD", a whole other amount, on the next.
-    wordWrapBreakAfterCharacters: " \t",
-    wordWrapBreakBeforeCharacters: "",
+    ...wrapOptions,
     // Ledger text at a reading size beside the 14–16px interface; larger
     // where it is read by touch, and 16px on a phone. (Wherever a finger
     // edits, the input itself is 16px: style.css.)
@@ -108,14 +42,7 @@ export function useFileEditorOptions(language: string) {
     automaticLayout: true,
     // The caret's mark in the scrollbar read as a stray dash at the end.
     hideCursorInOverviewRuler: true,
-    ...(language === "beancount"
-      ? {
-          ...beancountSuggestOptions,
-          // Monaco also breaks beside a Chinese character or a kana, which cut
-          // `Expenses:Food:餐饮` in two and left "USD" alone (w23-routine/580).
-          wordBreak: "keepAll",
-        }
-      : undefined),
+    ...(language === "beancount" ? beancountSuggestOptions : undefined),
     // A suggestion is picked with a finger, or a pointer, as any list is.
     suggestLineHeight: finePointer ? 26 : 44,
     suggestFontSize: finePointer ? 13 : 16,

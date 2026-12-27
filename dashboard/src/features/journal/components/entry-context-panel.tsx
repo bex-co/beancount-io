@@ -60,6 +60,7 @@ import {
   useErrorMessage,
 } from "@/common/lib/errors/error-message";
 import { useIsMobile } from "@/common/hooks/use-mobile";
+import { usePostingWrap } from "@/common/hooks/use-posting-wrap";
 import { useFileNavigate } from "@/common/hooks/use-file-navigate";
 import { isPlainClick } from "@/common/lib/navigation/is-plain-click";
 import { useWriteOutcome } from "@/common/hooks/use-write-outcome";
@@ -399,6 +400,7 @@ function EntryContextMain({
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const editorTheme = useBeancountEditorTheme();
   const isMobile = useIsMobile();
+  const { wrapOptions, watchWidth } = usePostingWrap("beancount");
   const [editorHeight, setEditorHeight] = useState(isMobile ? 200 : 100);
   const [sourceOpen, setSourceOpen] = useState(!collapseSource);
   const location = readEntrySourceLocation(data?.entry);
@@ -626,12 +628,35 @@ function EntryContextMain({
                 height={editorHeight}
                 // As tall as the entry, within bounds: a fixed box cut off a
                 // phone's last line and scrolled a short entry's empty space.
-                onMount={(editor) => {
-                  const fit = () =>
-                    setEditorHeight(
-                      Math.min(Math.max(editor.getContentHeight(), 96), 420),
+                onMount={(editor, monaco) => {
+                  watchWidth(editor, monaco);
+                  // Text made narrower never makes the box shorter. Whole
+                  // amounts can take more rows in a wider box; the scrollbar
+                  // those rows bring to the page narrowed it, the rows went,
+                  // the scrollbar went, and so on for ever.
+                  const unmeasured = { width: 0, height: 0 };
+                  let last = unmeasured;
+                  let previous = unmeasured;
+                  const fit = () => {
+                    const { width } = editor.getLayoutInfo();
+                    const height = Math.min(
+                      Math.max(editor.getContentHeight(), 96),
+                      420,
                     );
+                    if (width !== last.width) previous = last;
+                    last = { width, height };
+                    setEditorHeight(
+                      width < previous.width
+                        ? Math.max(height, previous.height)
+                        : height,
+                    );
+                  };
+                  editor.onDidLayoutChange(fit);
                   editor.onDidContentSizeChange(fit);
+                  editor.onDidChangeModelContent(() => {
+                    last = unmeasured;
+                    fit();
+                  });
                   fit();
                 }}
                 language="beancount"
@@ -648,12 +673,7 @@ function EntryContextMain({
                   tabFocusMode: true,
                   minimap: { enabled: false },
                   scrollBeyondLastLine: false,
-                  wordWrap: "on",
-                  // Lines wrap between words only: never inside an account
-                  // name (no colon, nor beside a Chinese character) or an
-                  // amount (no full stop).
-                  wordWrapBreakAfterCharacters: " \t})]?|/&,;",
-                  wordBreak: "keepAll",
+                  ...wrapOptions,
                   // A phone's width goes to the entry, not to the gutter.
                   lineNumbers: isMobile ? "off" : "on",
                   // No overview ruler: its cursor mark read as a stray dash at
