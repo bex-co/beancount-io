@@ -5,11 +5,23 @@ on:
     branches: [main]
     paths:
       - "backend-cluster/ledger/**"
+      # Every shipped target's ledger service must publish no port
+      # (no-published-port.test.ts reads these as shipped).
+      - "bex.yaml"
+      - "deploy/docker/docker-compose.yml"
+      - "deploy/docker-mac/docker-compose.yml"
+      - "deploy/docker-single-psql/docker-compose.yml"
       - ".github/workflows/ci-ledger.yml"
   pull_request:
     branches: [main]
     paths:
       - "backend-cluster/ledger/**"
+      # Every shipped target's ledger service must publish no port
+      # (no-published-port.test.ts reads these as shipped).
+      - "bex.yaml"
+      - "deploy/docker/docker-compose.yml"
+      - "deploy/docker-mac/docker-compose.yml"
+      - "deploy/docker-single-psql/docker-compose.yml"
       - ".github/workflows/ci-ledger.yml"
 
 concurrency:
