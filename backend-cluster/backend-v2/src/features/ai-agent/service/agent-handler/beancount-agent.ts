@@ -158,6 +158,7 @@ export class BeancountAgent {
     messages: ModelMessage[],
     {
       mayContinue,
+      beforeModelCall,
       ...options
     }: Omit<AgentStreamParameters<never, AgentTools>, "messages" | "prompt"> & {
       /** Answers for files the model cannot read by URL (`refuseDownloads`). */
@@ -167,6 +168,8 @@ export class BeancountAgent {
        * with the step that just ran.
        */
       mayContinue?: () => Promise<boolean>;
+      /** The messages each model call is sent; later calls build on them. */
+      beforeModelCall?: (messages: ModelMessage[]) => ModelMessage[];
     },
   ) {
     agentLogger.debug("Starting agent stream");
@@ -177,12 +180,17 @@ export class BeancountAgent {
         stopWhen: async ({ steps }: { steps: readonly unknown[] }) =>
           steps.length >= MAX_STEPS || !(await mayContinue()),
       }),
+      ...(beforeModelCall && {
+        prepareStep: ({ messages }: { messages: ModelMessage[] }) => ({
+          messages: beforeModelCall(messages),
+        }),
+      }),
       // A failed turn's error reaches the client as "An error occurred." and
       // the log as its summary. Without this, streamText's default prints the
       // whole error to the console: the request it sent, so the conversation
       // and the signed URLs of its uploads (w2/m2/007). The agent's stream
-      // settings do not declare `onError` or `experimental_download`; both
-      // pass through to streamText.
+      // settings do not declare `onError`, `prepareStep` or
+      // `experimental_download`; all pass through to streamText.
       onError: ({ error }: { error: unknown }) => {
         agentLogger.error("Agent stream failed", {
           error: summarizeAiError(error),

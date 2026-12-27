@@ -19,6 +19,7 @@ import {
   UNCONFIGURED_PROVIDER,
 } from "@/features/llm/utils/fallback-language-model";
 import { summarizeAiError } from "@/features/llm/utils/ai-error-summary";
+import { resolveObjectKey } from "@/features/ledger/utils/object-key-alias";
 import type { ILedgerReceiptWorkflow } from "@/features/ledger/workflow/ledger-receipt-workflow";
 import type { IAuthorizationService } from "@/server/api/authorization";
 import { resolveAgentAccessMode } from "../../agent-access";
@@ -29,8 +30,9 @@ import {
 } from "./beancount-agent";
 import type { IAgentHandler, AgentHandlerContext } from "./agent-handler";
 import {
-  inlineTextFiles,
+  noteDeletedUploads,
   refuseDownloads,
+  resolveFileParts,
   type AgentUploads,
 } from "./agent-file-parts";
 import { TurnUsageMeter } from "./turn-usage-meter";
@@ -327,13 +329,16 @@ export class SelfHostedAgentHandler implements IAgentHandler {
         throw new BadUserInputError("invalid message format");
       }
 
-      modelMessages = await inlineTextFiles(
+      modelMessages = await resolveFileParts(
         modelMessages,
         identity,
         this.uploads,
         disconnected.signal,
       );
       if (disconnected.signal.aborted) return;
+      // Recording a receipt deletes its upload, so the model calls after it
+      // get a note instead of a dead link.
+      const deletedUploads = new Set<string>();
       // The first model call is held once the turn's files are known: the
       // text inlined from them, and the images and PDFs the provider reads.
       // It is admitted while the month's count, holds included, is below the
@@ -349,6 +354,17 @@ export class SelfHostedAgentHandler implements IAgentHandler {
           if (SELF_METERED_TOOLS.has(toolCall.toolName))
             await allowance.settleSoFar();
         },
+        onToolExecutionEnd: ({ toolCall, toolOutput }) => {
+          if (
+            toolCall.toolName === "insertReceiptTransaction" &&
+            toolOutput.type === "tool-result" &&
+            (toolOutput.output as { ok: boolean }).ok
+          )
+            deletedUploads.add(
+              resolveObjectKey(toolCall.input as { receiptObjectKey?: string }),
+            );
+        },
+        beforeModelCall: (sent) => noteDeletedUploads(sent, deletedUploads),
         // Each later model call is held after the turn is charged what it
         // has used; a turn refused one ends with the step that just ran.
         mayContinue: () => allowance.holdStep(),

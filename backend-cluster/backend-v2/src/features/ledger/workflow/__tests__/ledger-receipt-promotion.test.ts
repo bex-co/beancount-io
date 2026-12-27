@@ -1,7 +1,8 @@
-import http from "node:http";
-import { createHash } from "node:crypto";
-import type { AddressInfo } from "node:net";
 import { LedgerReceiptWorkflow } from "@/features/ledger/workflow/ledger-receipt-workflow";
+import {
+  startObjectStore,
+  type StoreBehaviour,
+} from "@/features/s3/__tests__/fake-object-store";
 import { AssetStorageService } from "@/features/s3/service/asset-storage-service";
 import type { Identity } from "@/server/api/identity";
 
@@ -32,105 +33,6 @@ const input = {
   ],
   documentAccount: "Assets:Cash",
 };
-
-type StoreBehaviour = {
-  /** Refuse a copy whose `x-amz-copy-source-if-match` names another ETag. */
-  honoursCopyIfMatch: boolean;
-  /** A copy keeps the source's ETag (an MD5), or gets one of its own. */
-  copyKeepsEtag: boolean;
-};
-
-function errorXml(code: string): string {
-  return `<?xml version="1.0" encoding="UTF-8"?><Error><Code>${code}</Code><Message>${code}</Message></Error>`;
-}
-
-/** A path-style object store holding one bucket in memory. */
-async function startObjectStore(behaviour: StoreBehaviour) {
-  const objects = new Map<string, { body: Buffer; etag: string }>();
-  const refusedCopies: string[] = [];
-  let copies = 0;
-  const put = (key: string, body: Buffer) =>
-    objects.set(key, {
-      body,
-      etag: `"${createHash("md5").update(body).digest("hex")}"`,
-    });
-  const keyOf = (path: string) =>
-    path
-      .replace(/^\//, "")
-      .split("/")
-      .slice(1)
-      .map(decodeURIComponent)
-      .join("/");
-
-  const server = http.createServer((request, response) => {
-    const key = keyOf(new URL(request.url ?? "/", "http://store").pathname);
-    const object = objects.get(key);
-    const copySource = request.headers["x-amz-copy-source"];
-    if (request.method === "HEAD") {
-      if (!object) {
-        response.writeHead(404).end();
-        return;
-      }
-      response
-        .writeHead(200, {
-          "Content-Length": object.body.length,
-          "Content-Type": "application/pdf",
-          ETag: object.etag,
-        })
-        .end();
-      return;
-    }
-    if (request.method === "PUT" && typeof copySource === "string") {
-      const source = objects.get(keyOf(copySource));
-      if (!source) {
-        response.writeHead(404).end(errorXml("NoSuchKey"));
-        return;
-      }
-      const ifMatch = request.headers["x-amz-copy-source-if-match"];
-      if (
-        behaviour.honoursCopyIfMatch &&
-        ifMatch !== undefined &&
-        ifMatch !== source.etag
-      ) {
-        refusedCopies.push(key);
-        response.writeHead(412).end(errorXml("PreconditionFailed"));
-        return;
-      }
-      copies += 1;
-      const etag = behaviour.copyKeepsEtag ? source.etag : `"copy-${copies}"`;
-      objects.set(key, { body: source.body, etag });
-      response
-        .writeHead(200, { "Content-Type": "application/xml" })
-        .end(
-          `<?xml version="1.0" encoding="UTF-8"?><CopyObjectResult><ETag>${etag.replaceAll('"', "&quot;")}</ETag><LastModified>2026-12-20T00:00:00.000Z</LastModified></CopyObjectResult>`,
-        );
-      return;
-    }
-    if (request.method === "DELETE") {
-      objects.delete(key);
-      response.writeHead(204).end();
-      return;
-    }
-    response.writeHead(501).end(errorXml("NotImplemented"));
-  });
-  await new Promise<void>((resolve) =>
-    server.listen(0, "127.0.0.1", () => resolve()),
-  );
-  const { port } = server.address() as AddressInfo;
-  return {
-    endpoint: `http://127.0.0.1:${port}`,
-    put,
-    get: (key: string) => objects.get(key)?.body,
-    keys: (prefix: string) =>
-      [...objects.keys()].filter((key) => key.startsWith(prefix)),
-    refusedCopies: () => refusedCopies,
-    close: () =>
-      new Promise<void>((resolve) => {
-        server.closeAllConnections();
-        server.close(() => resolve());
-      }),
-  };
-}
 
 async function fixture(behaviour: StoreBehaviour) {
   const store = await startObjectStore(behaviour);

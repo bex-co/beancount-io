@@ -1,9 +1,13 @@
 /**
  * A download that passed its byte cap. Its body was cancelled at the cap,
- * which ends the request, so nothing past the cap is read.
+ * which ends the request, so nothing past the cap is read. `readBytes` were
+ * downloaded by then: none when the declared length was over the cap.
  */
 export class BodyTooLargeError extends Error {
-  constructor(readonly maxBytes: number) {
+  constructor(
+    readonly maxBytes: number,
+    readonly readBytes = 0,
+  ) {
     super(`download is larger than ${maxBytes} bytes`);
     this.name = "BodyTooLargeError";
   }
@@ -35,7 +39,7 @@ export async function readCappedBody(
     size += value.byteLength;
     if (size > maxBytes) {
       await reader.cancel();
-      throw new BodyTooLargeError(maxBytes);
+      throw new BodyTooLargeError(maxBytes, size);
     }
     chunks.push(value);
   }

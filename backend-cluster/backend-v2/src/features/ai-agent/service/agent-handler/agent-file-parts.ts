@@ -22,6 +22,7 @@ import {
 import { tempAssetTooLargeError } from "@/features/s3/temp-asset-size";
 import type { Identity } from "@/server/api/identity";
 import { BadUserInputError, ServiceUnavailableError } from "@/shared/errors";
+import { echoValue } from "@/shared/errors/bound-echoes";
 import { mediaTypeCharset, mediaTypeEssence } from "@/shared/media-type";
 import { BodyTooLargeError, readCappedBody } from "@/shared/read-capped-body";
 
@@ -35,23 +36,98 @@ export interface AgentUploads {
 /** How long a turn's downloads may take, all its files together. */
 const DOWNLOAD_TIMEOUT_MS = 30_000;
 
-/** The object key a storage URL's path ends with, in either bucket style. */
-const KEY_IN_PATH = new RegExp(`/(${S3_PREFIX_TMP}/[^/]+/[^/]+)$`);
+/** An upload's path in storage: the bucket's root, the owner and the name. */
+const UPLOAD_PATH = new RegExp(`^(.*/)${S3_PREFIX_TMP}/([^/]+)/([^/]+)$`);
 
-function refusedFileError(): BadUserInputError {
-  return new BadUserInputError(
-    "messages has a file URL that is not one of your uploads",
-    "messages",
-    "Upload the file and send its download URL. Only images and PDFs may be linked from elsewhere.",
+/**
+ * Why the model is not given an attached file, as the note that takes the
+ * file's place tells it.
+ */
+const UNREAD_BECAUSE = {
+  foreign: "it is not one of the user's own uploads",
+  gone: "its upload no longer exists (recording a receipt deletes its upload)",
+  tooLarge:
+    "the files in this conversation are together larger than one turn can read",
+  undecodable: "its text is in an encoding that could not be decoded",
+  unsupported: "the assistant cannot read files of its type",
+} as const;
+type UnreadReason = keyof typeof UNREAD_BECAUSE;
+
+/** A file the model is not given, and the answer to a turn that sends it. */
+class UnreadFileError extends Error {
+  constructor(
+    readonly reason: UnreadReason,
+    readonly refusal: BadUserInputError,
+  ) {
+    super(refusal.message);
+  }
+}
+
+function foreignFileError(): UnreadFileError {
+  return new UnreadFileError(
+    "foreign",
+    new BadUserInputError(
+      "messages has a file URL that is not one of your uploads",
+      "messages",
+      "Upload the file and send its download URL. Only images and PDFs may be linked from elsewhere.",
+    ),
   );
 }
 
-function unreadableFileError(mediaType: string): BadUserInputError {
-  return new BadUserInputError(
-    `messages has a file of a type the assistant cannot read: ${mediaType}`,
-    "messages",
-    "Start a new conversation and attach a CSV, OFX, QIF, PDF, JPEG, PNG, GIF or WEBP file. Save a spreadsheet as CSV first.",
+function unsupportedFileError(mediaType: string): UnreadFileError {
+  return new UnreadFileError(
+    "unsupported",
+    new BadUserInputError(
+      `messages has a file of a type the assistant cannot read: ${mediaType}`,
+      "messages",
+      "Start a new conversation and attach a CSV, OFX, QIF, PDF, JPEG, PNG, GIF or WEBP file. Save a spreadsheet as CSV first.",
+    ),
   );
+}
+
+function goneFileError(): UnreadFileError {
+  return new UnreadFileError(
+    "gone",
+    new BadUserInputError(
+      "messages has an uploaded file that no longer exists",
+      "messages",
+      "Upload the file again, or start a new conversation.",
+    ),
+  );
+}
+
+function undecodableFileError(why: string): UnreadFileError {
+  return new UnreadFileError(
+    "undecodable",
+    new BadUserInputError(
+      `messages has a text file that cannot be read; ${why}`,
+      "messages",
+      "Start a new conversation and attach the file saved as UTF-8.",
+    ),
+  );
+}
+
+/**
+ * A file's name, quoted for text the model reads. The client chose it, so it
+ * is kept to one short line that cannot leave its quotes, and one that is a
+ * path or a URL to its last segment, without the query a signature sits in.
+ */
+function quotedName({ filename }: FilePart): string {
+  const name = String(filename ?? "")
+    .split("?")[0]
+    .split("/")
+    .slice(-1)[0]
+    .replace(/[\p{C}\p{Zl}\p{Zp}]/gu, " ")
+    .trim();
+  return JSON.stringify(echoValue(name) || "file");
+}
+
+/** What the model is told in place of a file it is not given. */
+function unreadNote(part: FilePart, reason: UnreadReason): TextPart {
+  return {
+    type: "text",
+    text: `[The attached file ${quotedName(part)} was not read: ${UNREAD_BECAUSE[reason]}.]`,
+  };
 }
 
 /**
@@ -102,157 +178,271 @@ function readableMediaType(declared: string, { pathname }: URL): string {
   if (mediaType && !isUnreadableFile("", mediaType)) return mediaType;
   const named = uploadedMediaType(undefined, pathname);
   if (named && !isUnreadableFile("", named)) return named;
-  throw unreadableFileError(mediaType ?? declared);
+  throw unsupportedFileError(mediaType ?? declared);
 }
 
 /**
- * A fresh download URL for the caller's own upload that `fileUrl` names, and
- * a refusal for anything else. The key is taken from the path and presigned
- * again, and the two must be the same object, so the request goes to this
- * deployment's storage whatever the client sent.
+ * A fresh download URL for the caller's own upload that `url` names, or
+ * undefined for a file hosted outside this deployment's storage. Another
+ * user's upload is refused. Only a key under the caller's own prefix is ever
+ * signed, whichever owner the URL names, and the result tells whether the URL
+ * is in this storage, so a request goes there whatever the client sent.
  */
-async function presignOwnUpload(
-  fileUrl: string,
+async function signOwnUpload(
+  { origin, pathname }: URL,
   identity: Identity,
   assetStorage: AgentUploads["assetStorage"],
-): Promise<string> {
-  const { origin, pathname } = new URL(fileUrl);
-  const objectKey = KEY_IN_PATH.exec(pathname)?.[1];
-  if (!objectKey || !isTempAssetOwnedBy(objectKey, identity.userId))
-    throw refusedFileError();
+): Promise<string | undefined> {
+  const [, root, owner, name] = UPLOAD_PATH.exec(pathname) ?? [];
+  const objectKey = `${S3_PREFIX_TMP}/${identity.userId}/${name}`;
+  if (!name || !isTempAssetOwnedBy(objectKey, identity.userId))
+    return undefined;
   const { downloadUrl } = await assetStorage.generateTempDownloadUrl(
     identity,
     objectKey,
   );
   const own = new URL(downloadUrl);
-  if (own.origin !== origin || own.pathname !== pathname)
-    throw refusedFileError();
+  if (own.origin !== origin || own.pathname !== `${root}${objectKey}`)
+    return undefined;
+  if (owner !== identity.userId) throw foreignFileError();
   return downloadUrl;
 }
 
-async function readTextFile(
-  url: string,
-  remainingBytes: number,
-  maxBytes: number,
-  signal: AbortSignal,
-): Promise<{ text: string; byteLength: number }> {
-  try {
-    const response = await fetch(url, { signal });
-    if (!response.ok) {
-      await response.body?.cancel();
-      if (response.status === 404)
-        throw new BadUserInputError(
-          "messages has an uploaded file that no longer exists",
-          "messages",
-          "Upload the file again, or start a new conversation.",
-        );
-      throw new ServiceUnavailableError(`File download (${response.status})`);
-    }
-    const bytes = await readCappedBody(response, remainingBytes);
-    const charset = mediaTypeCharset(
-      response.headers.get("content-type") ?? undefined,
-    );
-    return {
-      text: decodeTextUpload(bytes, charset),
-      byteLength: bytes.byteLength,
-    };
-  } catch (error) {
-    if (error instanceof BodyTooLargeError)
-      throw tempAssetTooLargeError("messages", maxBytes);
-    if (error instanceof UndecodableTextError)
-      throw new BadUserInputError(
-        `messages has a text file that cannot be read; ${error.message}`,
-        "messages",
-        "Start a new conversation and attach the file saved as UTF-8.",
-      );
-    if (
-      error instanceof BadUserInputError ||
-      error instanceof ServiceUnavailableError
-    )
-      throw error;
-    throw new ServiceUnavailableError("File download");
-  }
+/** An attached file the model can be given, before anything is downloaded. */
+interface LocatedFile {
+  /** The part as the provider reads it: an own upload has a fresh link. */
+  part: FilePart;
+  /** Set for a text file, which the providers do not take as a file. */
+  isText: boolean;
+  /** Where this server reads it, unless only the provider does. */
+  downloadUrl?: string;
 }
 
 /**
- * The conversation with each text file (CSV, OFX, plain text) replaced by its
- * content as a text part, since the providers take only images and PDFs as
- * files. A file that is neither, an image in a format the models do not read,
- * and a URL that is not the caller's own upload, are refused before anything
- * is downloaded. Each file is read once a turn, one after another, within one
- * byte budget and one deadline.
+ * Where a file is and what it is read as, or its refusal. An image or a PDF
+ * may be hosted elsewhere, where the provider fetches it; a text file is the
+ * caller's own upload, or holds itself in a `data:` URL.
  */
-export async function inlineTextFiles(
-  messages: ModelMessage[],
+async function locateFile(
+  part: FilePart,
   identity: Identity,
-  { assetStorage, maxBytes }: AgentUploads,
-  abortSignal: AbortSignal,
-): Promise<ModelMessage[]> {
-  const downloadUrls = new Map<string, string>();
-  const readableParts = new Map<FilePart, FilePart>();
-  const textParts = new Map<FilePart, string>();
-  for (const { role, content } of messages) {
-    if (role !== "user" || typeof content === "string") continue;
-    for (const part of content) {
-      if (part.type !== "file") continue;
-      if (isUnreadableImage(part.mediaType))
-        throw unreadableFileError(part.mediaType);
-      if (isReadByProvider(part.mediaType)) continue;
-      const url = fileUrlOf(part);
-      if (!url) continue;
-      const mediaType = readableMediaType(part.mediaType, url);
-      if (classifyFile("", mediaType) !== "text") {
-        readableParts.set(part, { ...part, mediaType });
-        continue;
+  assetStorage: AgentUploads["assetStorage"],
+): Promise<LocatedFile> {
+  if (isUnreadableImage(part.mediaType))
+    throw unsupportedFileError(part.mediaType);
+  const url = fileUrlOf(part);
+  if (!url) return { part, isText: false };
+  const mediaType = isReadByProvider(part.mediaType)
+    ? part.mediaType
+    : readableMediaType(part.mediaType, url);
+  const isText = classifyFile("", mediaType) === "text";
+  const located = { ...part, mediaType };
+  if (url.protocol === "data:")
+    return {
+      part: located,
+      isText,
+      ...(isText && { downloadUrl: url.toString() }),
+    };
+  const isWeb = url.protocol === "https:" || url.protocol === "http:";
+  const downloadUrl = isWeb
+    ? await signOwnUpload(url, identity, assetStorage)
+    : undefined;
+  if (downloadUrl)
+    return {
+      part: { ...located, data: { type: "url", url: new URL(downloadUrl) } },
+      isText,
+      downloadUrl,
+    };
+  if (isText || !isWeb) throw foreignFileError();
+  return { part: located, isText };
+}
+
+/**
+ * One turn's downloads of the caller's uploads, within one byte budget and
+ * one deadline. A store that does not answer, or answers with a failure of
+ * its own, is a 503: the file may well be readable on the next try.
+ */
+class TurnDownloads {
+  private readonly texts = new Map<string, Promise<string>>();
+  private readonly signal: AbortSignal;
+  private remainingBytes: number;
+
+  constructor(
+    private readonly maxBytes: number,
+    abortSignal: AbortSignal,
+  ) {
+    this.remainingBytes = maxBytes;
+    this.signal = AbortSignal.any([
+      abortSignal,
+      AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+    ]);
+  }
+
+  /** Refuses an upload that is gone, reading none of it. */
+  assertExists(url: string): Promise<void> {
+    return this.download(url, async ({ body }) => body?.cancel());
+  }
+
+  /** A text file's content, downloaded once however often it is attached. */
+  text(url: string): Promise<string> {
+    const file = url.startsWith("data:") ? url : new URL(url).pathname;
+    const text = this.texts.get(file) ?? this.readText(url);
+    this.texts.set(file, text);
+    return text;
+  }
+
+  private async readText(url: string): Promise<string> {
+    if (this.remainingBytes < 0) throw this.tooLargeError();
+    return this.download(url, async (response) => {
+      const bytes = await this.readWithinBudget(response);
+      const charset = mediaTypeCharset(
+        response.headers.get("content-type") ?? undefined,
+      );
+      try {
+        return decodeTextUpload(bytes, charset);
+      } catch (error) {
+        if (error instanceof UndecodableTextError)
+          throw undecodableFileError(error.message);
+        throw error;
       }
-      const fileUrl = url.toString();
-      textParts.set(part, fileUrl);
-      // A data: URL holds the file itself.
-      if (!downloadUrls.has(fileUrl))
-        downloadUrls.set(
-          fileUrl,
-          url.protocol === "data:"
-            ? fileUrl
-            : await presignOwnUpload(fileUrl, identity, assetStorage),
-        );
+    });
+  }
+
+  /** The budget pays for what was downloaded, of a refused file too. */
+  private async readWithinBudget(response: Response): Promise<Uint8Array> {
+    try {
+      const bytes = await readCappedBody(response, this.remainingBytes);
+      this.remainingBytes -= bytes.byteLength;
+      return bytes;
+    } catch (error) {
+      if (!(error instanceof BodyTooLargeError)) throw error;
+      this.remainingBytes -= error.readBytes;
+      throw this.tooLargeError();
     }
   }
 
-  const texts = new Map<string, string>();
-  const signal = AbortSignal.any([
-    abortSignal,
-    AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-  ]);
-  let remainingBytes = maxBytes;
-  for (const [fileUrl, downloadUrl] of downloadUrls) {
-    const { text, byteLength } = await readTextFile(
-      downloadUrl,
-      remainingBytes,
-      maxBytes,
-      signal,
+  private tooLargeError(): UnreadFileError {
+    return new UnreadFileError(
+      "tooLarge",
+      tempAssetTooLargeError("messages", this.maxBytes),
     );
-    remainingBytes -= byteLength;
-    texts.set(fileUrl, text);
   }
 
-  const inlined = (part: FilePart): FilePart | TextPart => {
-    const fileUrl = textParts.get(part);
-    if (fileUrl === undefined) return readableParts.get(part) ?? part;
-    return {
-      type: "text",
-      text: `[Content of the attached file ${JSON.stringify(part.filename ?? "file")}]\n${texts.get(fileUrl)}`,
-    };
-  };
+  private async download<T>(
+    url: string,
+    read: (response: Response) => Promise<T>,
+  ): Promise<T> {
+    try {
+      const response = await fetch(url, { signal: this.signal });
+      if (response.ok) return await read(response);
+      await response.body?.cancel();
+      // S3 answers 403 for a missing object when the credentials may not list
+      // the bucket. The link was just signed, so it has not expired.
+      if (response.status === 404 || response.status === 403)
+        throw goneFileError();
+      throw new ServiceUnavailableError(`File download (${response.status})`);
+    } catch (error) {
+      if (
+        error instanceof UnreadFileError ||
+        error instanceof ServiceUnavailableError
+      )
+        throw error;
+      throw new ServiceUnavailableError("File download");
+    }
+  }
+}
+
+function filePartsOf({ role, content }: ModelMessage): FilePart[] {
+  return role === "user" && typeof content !== "string"
+    ? content.filter((part) => part.type === "file")
+    : [];
+}
+
+function replaceFileParts(
+  messages: ModelMessage[],
+  replace: (part: FilePart) => FilePart | TextPart,
+): ModelMessage[] {
   return messages.map((message) =>
     message.role !== "user" || typeof message.content === "string"
       ? message
       : {
           ...message,
           content: message.content.map((part) =>
-            part.type === "file" ? inlined(part) : part,
+            part.type === "file" ? replace(part) : part,
           ),
         },
   );
+}
+
+/**
+ * The conversation with every attached file as the model can read it this
+ * turn. A text file (CSV, OFX, plain text) becomes a text part with its
+ * content, since the providers take only images and PDFs as files. The
+ * caller's own image or PDF gets a fresh link, because the client re-sends
+ * the one it was first given, which has expired by a later turn.
+ *
+ * A file the model cannot be given refuses the turn that sends it. In an
+ * earlier message a note takes its place: the client re-sends the whole
+ * conversation, so refusing it again would end the conversation. Nothing is
+ * downloaded until every file is located, and the newest files are read
+ * first, so an old one never uses up the byte budget of one just sent.
+ */
+export async function resolveFileParts(
+  messages: ModelMessage[],
+  identity: Identity,
+  { assetStorage, maxBytes }: AgentUploads,
+  abortSignal: AbortSignal,
+): Promise<ModelMessage[]> {
+  const justSent = new Set(messages.slice(-1).flatMap(filePartsOf));
+  const resolved = new Map<FilePart, FilePart | TextPart>();
+  const resolve = async (part: FilePart, step: () => Promise<void>) => {
+    try {
+      await step();
+    } catch (error) {
+      if (!(error instanceof UnreadFileError)) throw error;
+      if (justSent.has(part)) throw error.refusal;
+      resolved.set(part, unreadNote(part, error.reason));
+    }
+  };
+
+  const located = new Map<FilePart, LocatedFile>();
+  for (const part of messages.toReversed().flatMap(filePartsOf))
+    await resolve(part, async () => {
+      const file = await locateFile(part, identity, assetStorage);
+      resolved.set(part, file.part);
+      located.set(part, file);
+    });
+
+  const downloads = new TurnDownloads(maxBytes, abortSignal);
+  for (const [part, { isText, downloadUrl }] of located)
+    await resolve(part, async () => {
+      if (!downloadUrl) return;
+      if (!isText) return downloads.assertExists(downloadUrl);
+      const text = await downloads.text(downloadUrl);
+      resolved.set(part, {
+        type: "text",
+        text: `[Content of the attached file ${quotedName(part)}]\n${text}`,
+      });
+    });
+  return replaceFileParts(messages, (part) => resolved.get(part) ?? part);
+}
+
+/**
+ * `messages` with a note in place of each file whose upload was deleted since
+ * the turn began, so the turn's next model call is not sent a dead link.
+ */
+export function noteDeletedUploads(
+  messages: ModelMessage[],
+  deletedKeys: ReadonlySet<string>,
+): ModelMessage[] {
+  if (deletedKeys.size === 0) return messages;
+  return replaceFileParts(messages, (part) => {
+    const [, , owner, name] =
+      UPLOAD_PATH.exec(fileUrlOf(part)?.pathname ?? "") ?? [];
+    return deletedKeys.has(`${S3_PREFIX_TMP}/${owner}/${name}`)
+      ? unreadNote(part, "gone")
+      : part;
+  });
 }
 
 /**
@@ -263,6 +453,6 @@ export const refuseDownloads: Experimental_DownloadFunction = async (
   requested,
 ) =>
   requested.map(({ isUrlSupportedByModel }) => {
-    if (!isUrlSupportedByModel) throw refusedFileError();
+    if (!isUrlSupportedByModel) throw foreignFileError().refusal;
     return null;
   });
