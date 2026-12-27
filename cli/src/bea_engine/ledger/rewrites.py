@@ -16,7 +16,9 @@ split does, moves with it, and so do the transactions that give that up later
 A lot that a write adds, as a purchase or a dividend entered late, reaches a
 later sale the same way: its `{}` no longer says which lot it takes, though
 nobody touched it. `Rebooked` tells which it took until now, as the line to
-write there (w1/761).
+write there (w1/761). Where a method such as FIFO picks the lots, the sale books
+on with others and nothing fails. `Refigured` tells what its gain was and is
+then, and the line that keeps it (w1/772).
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ import datetime
 import re
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import cached_property
@@ -35,7 +37,8 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from bea_engine.ledger import unheld_lots, write
-from bea_engine.query import is_padding, padding_locations
+from bea_engine.query import _quantized, is_padding, padding_locations
+from bea_engine.undone_sales import long_held
 
 #: A line of a file as it stands before the write.
 _Place = tuple[Path, int]
@@ -927,10 +930,17 @@ class Update:
 
     @cached_property
     def _failed(self) -> dict[Path, set[int]]:
-        """Where the transactions start that had an error before the write, by file."""
+        """Where the transactions start that had an error before the write, by file.
+
+        One that Beancount gives to another directive, as a failing assertion, is not that of the transaction above it.
+        """
+        from beancount.core.data import Transaction
+
         lines: dict[Path, set[int]] = defaultdict(set)
         starts = {path: sorted(was for _, was in own) for path, own in self._starts.items()}
         for error in self._load.before.errors:
+            if not isinstance(getattr(error, "entry", None), Transaction | None):
+                continue
             source = getattr(error, "source", None) or {}
             path, line = self._path(source.get("filename", "")), source.get("lineno")
             if isinstance(line, int) and (index := bisect.bisect_right(starts.get(path, []), line)):
@@ -1292,7 +1302,10 @@ class _Settled(NamedTuple):
     failing: dict[_Place, _Failing]
     #: By transaction, what to write in place of which of its lines.
     lines: dict[_Place, dict[int, list[str]]]
+    #: The ledger with those lines, and with any that did not help its transaction, which are not among them.
     tried: Books | None
+    #: Whether there were none of these.
+    alone: bool = True
 
 
 class Rebooked:
@@ -1479,14 +1492,10 @@ class Rebooked:
         for left in reversed(range(_ROUNDS)):
             failing = dict(sorted((failing | more).items(), key=lambda item: _order(item[1].entry)))
             lines = {key: new for key, one in failing.items() if key not in stuck and (new := self._lines(one))}
-            edits: dict[Path, dict[int, Sequence[str]]] = defaultdict(dict)
-            for key, own in lines.items():
-                for line, texts in own.items():
-                    edits[key[0]][self._update._line_now(key, line)] = texts
-            tried = self._try(edits) if lines else None
+            tried = self._edited(lines) if lines else None
             if tried is None:
                 return _Settled(failing, {}, None)
-            as_before = {key for key in lines if _posted(self._entry(key, tried)) == _posted(failing[key].entry)}
+            as_before = {key for key in lines if self._stands(failing[key].entry, self._entry(key, tried))}
             more = {key: one for key, one in self._moved(tried).items() if key not in failing}
             if not more and lines.keys() == as_before:
                 return _Settled(failing, lines, tried)
@@ -1494,7 +1503,17 @@ class Rebooked:
                 stuck |= lines.keys() - as_before
             if left == 1 and any(one.unbalanced for one in more.values()):
                 more = {key: one for key, one in self._reached(self._was, self._now).items() if _can_take(one)} | more
-        return _Settled(failing, {key: lines[key] for key in lines if key in as_before}, tried)
+        return _Settled(
+            failing, {key: lines[key] for key in lines if key in as_before}, tried, lines.keys() == as_before
+        )
+
+    def _edited(self, lines: Mapping[_Place, Mapping[int, list[str]]]) -> Books | None:
+        """The ledger with the write and with these lines in place of its own."""
+        edits: dict[Path, dict[int, Sequence[str]]] = defaultdict(dict)
+        for key, own in lines.items():
+            for line, texts in own.items():
+                edits[key[0]][self._update._line_now(key, line)] = texts
+        return self._try(edits)
 
     def _moved(self, tried: Books) -> dict[_Place, _Failing]:
         """Those that take other lots once the edits are made, whether their amounts then balance or are left blank.
@@ -1506,9 +1525,13 @@ class Rebooked:
             key
             for key, [entry, *_] in self._was.items()
             if (now := after.get((key[0], self._update._line_now(key, key[1])))) is not None
-            and _posted(now) != _posted(entry)
+            and not self._stands(entry, now)
         ]
         return self._reached(moved, tried)
+
+    def _stands(self, entry: Any, now: Any) -> bool:
+        """Whether a transaction books as it did before the write."""
+        return _posted(now) == _posted(entry)
 
     def _reached(self, keys: Iterable[_Place], books: Books) -> dict[_Place, _Failing]:
         """Of these transactions, those that booked before, can take a lot of the write, and can name their own."""
@@ -1591,7 +1614,7 @@ class Rebooked:
     @cached_property
     def _naming(self) -> tuple[str, ...]:
         """What the write does to those whose lots can be named, and the lines that name them."""
-        failing, lines, tried = self._settled
+        failing, lines, tried, _ = self._settled
         named = [failing[key] for key in failing if key in lines]
         # To state the gains is a way on where that answers all of them, and as the lots are taken now.
         gains = {key: self._gain(one, self._now) for key, one in self._failing.items()}
@@ -1624,7 +1647,7 @@ class Rebooked:
 
         It is the one they make once the others name theirs, where these are told to.
         """
-        failing, lines, tried = self._settled
+        failing, lines, tried, _ = self._settled
         left = {key: one for key, one in failing.items() if key not in lines}
         books = tried if tried is not None and lines.keys() & self._failing.keys() else self._now
         gains = {key: self._gain(one, books) for key, one in left.items()}
@@ -1762,8 +1785,8 @@ class Rebooked:
         plural = len(numbers) > 1
         return f"Row{'s' * plural} {unheld_lots._and([*numbers[:_LISTED], *more])} {names[0][2]}", plural
 
-    def _lead(self, failing: Sequence[_Failing]) -> str:
-        """What the write does ahead of them, and what that does to them."""
+    def _does(self, failing: Sequence[_Failing]) -> str:
+        """What the write adds and takes ahead of them: `This write adds <lots> to <account>`."""
         causes = list({id(entry): entry for one in failing for entry in one.causes}.values())
         who, plural = self._who(causes)
         does = []
@@ -1779,7 +1802,11 @@ class Rebooked:
                 ]
                 more = [f"{len(shown) - _DESCRIBED} more"] if len(shown) > _DESCRIBED else []
                 does.append(f"{verb} {unheld_lots._and([*shown[:_DESCRIBED], *more])} {where} {account}")
-        lead = f"{who} {unheld_lots._and(does)} before"
+        return f"{who} {unheld_lots._and(does)}"
+
+    def _lead(self, failing: Sequence[_Failing]) -> str:
+        """What the write does ahead of them, and what that does to them."""
+        lead = f"{self._does(failing)} before"
         under = self._method(failing) if all(one.unbalanced for one in failing) else ""
         under = f"under {under} " if under else ""
         if len(failing) > 1:
@@ -1803,3 +1830,307 @@ class Rebooked:
         return (
             f"{lead}so {unheld_lots._and([self._quoted(leg) for leg in open_])} there no longer {says} which {which}."
         )
+
+
+def reaches(
+    entries: Iterable[Any], own: Callable[[Any], bool], line_of: Callable[[Any], str | None], booking: Any
+) -> bool:
+    """Whether an older transaction takes a lot that the write's `own` ones add, or may have taken one that they take.
+
+    Read from the load with the write, so that a write which reaches no sale,
+    as one that comes after them all, pays for no load of the ledger without
+    it (w1/772). `line_of` is a posting's line, or None where it has none.
+    """
+    from beancount.core.data import Booking, Open, Transaction
+
+    methods: dict[str, Any] = {}
+    held: dict[_AccountLot, Decimal] = defaultdict(Decimal)
+    added: set[_AccountLot] = set()
+    taken: dict[tuple[str, str], dict[tuple[Any, ...], None]] = defaultdict(dict)
+    for entry in entries:
+        if isinstance(entry, Open):
+            methods[entry.account] = entry.booking
+        if not isinstance(entry, Transaction):
+            continue
+        mine = own(entry)
+        for leg in entry.postings:
+            if leg.cost is None:
+                continue
+            units: Any = leg.units
+            place, lot = (leg.account, units.currency), (leg.account, units.currency, leg.cost)
+            takes = held[lot] * units.number < 0
+            if mine:
+                if takes:
+                    taken[place][write._cost_terms(leg.cost, None)] = None
+                else:
+                    added.add(lot)
+            elif (lot in added or place in taken) and (methods.get(leg.account) or booking) != Booking.NONE:
+                if takes and lot in added:
+                    return True
+                # One that brings units in as well: it may have taken the lot that the write now takes.
+                typed = _typed_leg(line_of(leg)) if place in taken else None
+                wanted = write._cost_terms(typed.cost, typed.units) if typed is not None else (None,) * 4
+                if any(write._lot_matches(wanted, own_lot) for own_lot in taken.get(place, ())):
+                    return True
+            held[lot] += units.number
+    return False
+
+
+def _typed_leg(line: str | None) -> Any:
+    """The posting of a line that names a lot, as typed, or None where it does not read as one."""
+    typed = [entry for entry, _ in _transactions([b"2000-01-01 *", line.encode()])] if line is not None else []
+    legs = typed[0].postings if typed else []
+    return legs[0] if legs and legs[0].cost is not None else None
+
+
+def costed(entries: Iterable[Any]) -> Iterator[tuple[Any, ...]]:
+    """Every posting to a lot, in load order: two ledgers with the same ones report the same gains."""
+    from beancount.core.data import Transaction
+
+    for entry in entries:
+        for leg in entry.postings if isinstance(entry, Transaction) else ():
+            if leg.cost is not None:
+                yield entry.date, leg.account, leg.units, leg.cost
+
+
+#: What `report capital-gains` counts a gain under, by whether its lot was held for more than one year.
+_HELD = {False: "one year or less", True: "more than one year", None: "holding unknown"}
+
+
+class _Figures(NamedTuple):
+    """What a transaction makes of the lots it takes, to the places the ledger writes each currency in."""
+
+    #: The gains `report capital-gains` counts, by currency and by whether the lot was held for more than one year.
+    gains: dict[str, dict[bool | None, Decimal]]
+    #: The amounts left to Beancount to fill, by the number of the posting as typed, and currency.
+    filled: dict[tuple[int, str], Decimal]
+
+
+class Refigured(Rebooked):
+    """The transactions a write leaves valid that take other lots with it, and what they make of them (w1/772).
+
+    Named is each whose gain changes, or an amount that Beancount fills in: a
+    sale's gain by its price and its lots, where it has a price, and by its
+    blank gains leg otherwise. One that takes other lots at the same figures
+    is not, as a transfer; the sale it hands other lots on to is. A gain that
+    moves from one side of the one-year line to the other changes.
+
+    The lines given name the lots of every transaction that would take others,
+    whether that changes its own figures or those of a later one. They are
+    tried like those of a refusal, and given only where they bring gains back
+    and change none.
+    """
+
+    def __init__(self, *args: Any, written: bool, stranded: Collection[int] = ()) -> None:
+        super().__init__(*args, needs_flag=False)
+        self._written = written  # whether the write is made when this is read, or only previewed
+        self._stranded = stranded  # the entries of the load with the write that are told to have no lot left
+
+    @cached_property
+    def _older(self) -> dict[_Place, tuple[Any, Any]]:
+        """The transactions with a line of their own that booked before the write, each as typed before it and with it.
+
+        Not one that a plugin made two of: which is which is not known.
+        """
+        update, older = self._update, {}
+        for key, was in self._was.items():
+            typed = update._as_typed(key) if len(was) == 1 and len(update._is.get(key, ())) == 1 else None
+            if typed is not None and key[1] not in update._failed.get(key[0], ()):
+                now = update._now.get(key)
+                older[key] = typed, typed if now is None else now[1].after
+        return older
+
+    @cached_property
+    def _failing(self) -> dict[_Place, _Failing]:
+        """Those that take other lots now, where the write's own lots are known to be why."""
+        found = {}
+        for key in self._older:
+            if not self._stands(self._was[key][0], self._entry(key, self._now)):
+                if (one := self._judged(key, "Transaction does not balance", self._now)) is not None:
+                    found[key] = one
+        return found
+
+    def _stands(self, entry: Any, now: Any) -> bool:
+        """Whether it takes and brings the same lots. An update can have changed its other postings."""
+        return Counter(costed([now])) == Counter(costed([entry]))
+
+    @cached_property
+    def _places(self) -> Mapping[str, int]:
+        """The places the ledger writes each currency in, by the load before the write: of files that can be read."""
+        from bea_engine.report import written_precision
+
+        return written_precision(self._load.before.entries, self._load.before.options)
+
+    def _took(self, key: _Place, books: Books | None) -> bool:
+        """Whether an older one takes a lot in `books`, or did before the write. Otherwise it only opens positions."""
+        entry = self._entry(key, books) if books is not None else self._was[key][0]
+        return any(self._takes(leg, entry, books or self._before) for leg in entry.postings)
+
+    def _takes(self, leg: Any, entry: Any, books: Books) -> bool:
+        """Whether a posting gives up units of a lot. Under `NONE` any may: a sale there is one whatever is held."""
+        from beancount.core.data import Booking
+
+        return leg.cost is not None and (
+            self._update._methods[leg.account] is Booking.NONE
+            or books.held((leg.account, leg.units.currency, leg.cost), entry) * leg.units.number < 0
+        )
+
+    def _figures(self, entry: Any, typed: Any, books: Books) -> _Figures:
+        """What a transaction makes of its lots in a load; `typed` is it with the lines that load has it at."""
+        blank = {_line(leg): n for n, leg in enumerate(typed.postings) if leg.cost is None and _is_open(leg)}
+        gains: dict[str, dict[bool | None, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+        filled: dict[tuple[int, str], Decimal] = defaultdict(Decimal)
+        for leg in entry.postings:
+            if leg.cost is None:
+                if (line := books.place(leg.meta or {})[1]) in blank:
+                    filled[blank[line], leg.units.currency] += leg.units.number
+            elif leg.price is not None and leg.price.currency == leg.cost.currency:
+                if self._takes(leg, entry, books):
+                    held = long_held(leg.cost.date, entry.date)
+                    gains[leg.cost.currency][held] -= leg.units.number * (leg.price.number - leg.cost.number)
+
+        def written(number: Decimal, currency: str) -> Decimal:
+            return _quantized(number, self._places.get(currency, 2))
+
+        return _Figures(
+            {
+                currency: {held: figure for held, number in own.items() if (figure := written(number, currency))}
+                for currency, own in gains.items()
+            },
+            {(n, currency): written(number, currency) for (n, currency), number in filled.items()},
+        )
+
+    def _change(self, key: _Place, books: Books) -> str | None:
+        """What changes in the figures of an older transaction from the ledger before the write to `books`, or None."""
+        entry, now = self._was[key][0], self._entry(key, books)
+        if not self._took(key, None) or (self._stands(entry, now) and self._took(key, books)):
+            return None
+        before, after = self._older[key]
+        old, new = self._figures(entry, before, self._before), self._figures(now, after, books)
+        said = []
+        for currency in dict.fromkeys([*old.gains, *new.gains]):
+            own = old.gains.get(currency, {}), new.gains.get(currency, {})
+            if own[0] != own[1]:
+                apart = len(own[0].keys() | own[1].keys()) > 1
+                texts = [_gain_text(one, currency, apart, self._places) for one in own]
+                said.append(f"its gain goes from {texts[0]} to {texts[1]}")
+        options = self._load.before.options
+        income = options["name_income"]
+        for (n, currency), number in new.filled.items():
+            none = Decimal(0).scaleb(-self._places.get(currency, 2))
+            was, account = old.filled.get((n, currency), none), after.postings[n].account
+            root = account.split(":", 1)[0]
+            if number == was or (said and root == income):
+                continue  # the latter is the leg that takes the gain, which is said
+            if root == income and self._update._deed(entry)[0] == "sale":
+                said.append(f"its gain goes from {-was:f} {currency} to {-number:f} {currency}")
+            else:
+                said.append(f"it books {number:f} {currency} to {account}, not {was:f} {currency}")
+        return unheld_lots._and(said) if said else None
+
+    @cached_property
+    def _changed(self) -> dict[_Place, str]:
+        """What is said of each older transaction whose figures the write changes, in load order."""
+        return {
+            key: change
+            for key in self._older
+            if id(self._entry(key, self._now)) not in self._stranded
+            and (change := self._change(key, self._now)) is not None
+        }
+
+    @cached_property
+    def _keeping(self) -> tuple[dict[_Place, dict[int, list[str]]], set[_Place]]:
+        """The lines that name the lots taken before the write, and those whose figures they bring back."""
+        settled = self._settled
+        tried = settled.tried if settled.alone or not settled.lines else self._edited(settled.lines)
+        if not settled.lines or tried is None or tried.errors:
+            return {}, set()
+        still = {
+            key
+            for key in self._older
+            if id(self._entry(key, self._now)) not in self._stranded and self._change(key, tried) is not None
+        }
+        back = self._changed.keys() - still
+        return (settled.lines, back) if back and still <= self._changed.keys() else ({}, set())
+
+    def warning(self) -> list[str]:
+        """What the write does to the figures of the ledger, and the lines that keep them; empty where they stay.
+
+        Each edit is an item of its own, as in a refusal: the place, then each line to write there.
+        """
+        changed = self._changed
+        if not changed:
+            return []
+        lines, back = self._keeping
+        known = [self._failing[key] for key in changed if key in self._failing]
+        unknown = [self._update._now.get(key) for key in changed.keys() - self._failing.keys()]
+        if any(now is not None and now[1].changed for now in unknown):
+            known = []  # an update moves the lots of one itself, so it is not only what comes before them
+        does = f"{self._does(known)} before" if known else "With this write,"
+        under = f" under {method}" if len(known) == len(changed) and (method := self._method(known)) else ""
+        opened = [not self._took(key, self._now) for key in changed]
+        lots = "no lot" if all(opened) else "other lots or none" if any(opened) else "other lots"
+        now = "now" if self._written else "then"
+        stands = "The write is made." if self._written else "Nothing is written yet."
+        told = list(changed)[:_LISTED]
+        if len(changed) == 1:
+            [key] = told
+            which = ", which" if known else ""
+            said = [f"{does} {self._called(key)}{which} {now} takes {lots}{under}: {changed[key]}. {stands}"]
+            if key not in back:
+                said[0] += f" {self._why_not(key)}"
+        else:
+            which = "that were in the ledger, which" if known else "that were in the ledger"
+            said = [f"{does} {len(changed)} transactions {which} {now} take {lots}{under}. {stands}"]
+            if len(changed) > len(told):
+                said[0] += f" These are the first {len(told)}:"
+            for key in told:
+                line = f"{self._called(key)}: {changed[key]}."
+                said.append(line[0].upper() + line[1:] + ("" if key in back else f" {self._why_not(key)}"))
+        if lines:
+            said += self._advice(lines, back)
+        return said
+
+    def _advice(self, lines: dict[_Place, dict[int, list[str]]], back: Collection[_Place]) -> list[str]:
+        """How to keep the figures that the `lines` bring `back`."""
+        named = [self._settled.failing[key] for key in self._settled.failing if key in lines]
+        lots = "lots" if len(named) > 1 or sum(len(texts) for texts in lines[named[0].key].values()) > 1 else "lot"
+        what = "gain" if all("its gain goes" in self._changed[key] for key in back) else "amount"
+        others = "" if len(back) == len(self._changed) else "other "
+        keep = f"{others}{what} as it was" if len(back) == 1 else f"{others}{what}s as they were"
+        took = f"the {lots} {'it' if len(named) == 1 else 'they'} took until now"
+        said = [f"To keep the {keep}, edit the file by hand to name {took}."]
+        if len(named) > _LISTED:
+            said.append(
+                f"These are the first {_LISTED} of {len(named)} to edit. For the next, take the new entries out again, "
+                "make these edits, and repeat the write."
+            )
+        return [" ".join([*said, *self._renumbered(lines)]), *self._shown(named, lines)]
+
+    def _why_not(self, key: _Place) -> str:
+        """That no line brings the figures of one back."""
+        one = self._failing.get(key)
+        lacks = dict(one.lacks) if one is not None else {}
+        for (account, commodity), lack in self._update._lost.get(key, {}).items():
+            lacks |= {(account, commodity, cost): units for cost, units in lack.lots.items()}
+        if not lacks:
+            return "No line to write there is known to bring that back."
+        lots = unheld_lots._and([f"{units:f} {lot[1]} {write._lot_spec(lot[2])}" for lot, units in lacks.items()])
+        return f"The write no longer leaves it {lots}, so no line there brings that back."
+
+    def _called(self, key: _Place) -> str:
+        """`the sale at <place> "<title>" dated <date>`."""
+        entry = self._was[key][0]
+        return f"the {self._update._deed(entry)[0]} at {self._update._where(key)}{_title(entry)} dated {entry.date}"
+
+
+def _gain_text(gains: Mapping[bool | None, Decimal], currency: str, apart: bool, places: Mapping[str, int]) -> str:
+    """A gain, and where `apart` how much of it is of lots held for how long."""
+    total = sum(gains.values(), Decimal(0).scaleb(-places.get(currency, 2)))
+    text = f"{total:f} {currency}"
+    if not apart or not gains:
+        return text
+    if len(gains) == 1:
+        return f"{text} ({_HELD[next(iter(gains))]})"
+    parts = [f"{gains[held]:f} {words}" for held, words in _HELD.items() if held in gains]
+    return f"{text} ({', '.join(parts)})"

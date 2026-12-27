@@ -56,6 +56,10 @@ never over syntax errors, and lists what it tolerated under
 `validation_warnings` in JSON. Syntax errors stop both preview and apply,
 even with the flag: fix the named file and line before any rows can be
 reported ready.
+Rows dated before a sale that the ledger already has can change the gain of that
+sale, where a method such as `FIFO` picks its lots. The preview says which gain
+changes and gives the line that keeps it, before anything is written; see
+[USAGE.md](USAGE.md#investment-postings-and-metadata).
 A concurrent ledger change during preparation causes exit **4**; no entries
 are appended. An `--apply` refused because duplicates need review also exits
 **4**, including under `--no-input`. A successful preview or an explicit

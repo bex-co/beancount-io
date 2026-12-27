@@ -4526,7 +4526,7 @@ def _transactions(
         valid = [row for number, row in enumerate(valid) if number not in named]
 
     noted: list[tuple[int, str]] = []
-    warnings = writer.write_transactions(file, [d for _, d in valid], allow_errors=allow_errors, into=into, noted=noted)
+    warnings = writer.write_transactions(file, _row_texts(valid), allow_errors=allow_errors, into=into, noted=noted)
     target = str(write.destination(file, into))
     if noted:
         warnings = [*warnings, *_noted_rows(Path(target), valid, noted)]

@@ -1745,7 +1745,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     from beancount.core.inventory import Inventory
     from beancount.core.position import Cost
 
-    from bea_engine.undone_sales import Return, Sale, SoldLots, Taken
+    from bea_engine.undone_sales import Return, Sale, SoldLots, Taken, long_held
     from bea_engine.unpriced_sales import Unpriced, UnpricedSales
 
     matches = _report_filter_match(filtered.account, filtered.ledger.root_accounts) if filtered.account else None
@@ -1910,16 +1910,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
             quantity = min(before.copy_abs(), units.number.copy_abs())
             known = acquired if acquired is not None and acquired <= entry.date else None
             held = (entry.date - known).days if known is not None else None
-            # "More than one year" is by calendar date, not `held > 365`: a
-            # year spanning 29 February has 366 days, so a lot held exactly
-            # one year passed the day count (w1/249). Comparing (year, month,
-            # day) treats 29 February plus a year as 28 February.
-            long_held = (
-                (entry.date.year, entry.date.month, entry.date.day) > (known.year + 1, known.month, known.day)
-                if known is not None
-                else None
-            )
-            sale = Sale(entry, posting, quantity, acquired, label, held, long_held)
+            sale = Sale(entry, posting, quantity, acquired, label, held, long_held(acquired, entry.date))
             kind = kinds.get((number, leg))
             undoes_purchase = kind == "sold" and sold_lots.undoes_purchase(entry, keys)
             if reported(entry, posting):

@@ -1465,6 +1465,8 @@ def answer(
         advisories.extend(_funded_close_advisories(candidate, existing))
 
     swapped: list[tuple[int, str]] = []
+    # Told by the preview too, before anything is written (w1/772).
+    gains = ledger_write.Gains(written=apply)
     try:
         validation_warnings = ledger_write.validate_append(
             file,
@@ -1478,6 +1480,7 @@ def answer(
             snapshot=snapshot,
             inspect=inspect if wanted or closes else None,
             swapped=swapped,
+            gains=gains,
         )
         validation_warnings = [*validation_warnings, *advisories]
         if swapped:
@@ -1687,6 +1690,7 @@ def answer(
             validated=validation_warnings,
         )
         preview["written"] = len(texts)
+    preview["validation_warnings"] = [*validation_warnings, *gains.said]
     return preview
 
 

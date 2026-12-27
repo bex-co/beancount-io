@@ -246,6 +246,14 @@ rejected — the documented partial-failure code — with `written`, zero-based
 `add` reports. A preview answers every row's status with exit 0 even when some
 are rejected, so the caller can fix the mapping and preview again.
 
+A write that changes the gain of a sale the ledger already has, as a purchase
+dated before one does under `FIFO`, goes through, and `warnings` says which
+sale, from what gain to what, and the line that keeps the old one: `In place of
+FILE:LINE, write:` and each line to write are items of their own. `append`,
+`update` and `import` (in `validation_warnings`) say it too, and so do their
+previews. The comparison loads the ledger again only where the write reaches an
+older sale, and a write never fails for it.
+
 Two answers are not a plain append. A `price`, `balance`, `open`,
 `commodity`, `close`, `pad`, `note`, `event`, `document` or `custom` that the
 ledger already records exactly answers

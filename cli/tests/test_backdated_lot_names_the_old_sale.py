@@ -611,7 +611,7 @@ def test_many_typed_gains_are_named_or_stated_twenty_at_a_time(tmp_path: Path, w
     assert all((after[title] == legs) is (way == 0) for title, legs in before.items() if title.startswith("Sell"))
 
 
-def test_a_blank_gain_is_worked_out_again_without_a_word(tmp_path: Path) -> None:
+def test_a_blank_gain_is_worked_out_again_and_the_write_is_made(tmp_path: Path) -> None:
     ledger = _write(tmp_path, FIFO + SOLD.removeprefix(OPENS))
     before = _booked(ledger)
     assert _add(ledger, ("2024-02-01", "Vest", "Assets:Broker 1 VTI {150.00 USD}", "Income:Dividends")) == []
@@ -904,6 +904,14 @@ def test_a_ledger_with_an_older_error_too(tmp_path: Path) -> None:
     assert not any("main.bean:16" in line for line in tolerant)
     assert tolerant[2].endswith(f"{STAYS}.")
     _edit(ledger, _ways(tolerant)[0])
+    assert _add(ledger, DIVIDEND, allow_errors=True) == []
+
+
+def test_a_failing_assertion_below_the_sale_is_not_an_error_of_the_sale(tmp_path: Path) -> None:
+    ledger = _write(tmp_path, SOLD + "2024-12-31 balance Assets:Bank 5.00 USD\n")
+    said = _add(ledger, DIVIDEND, allow_errors=True)
+    assert _ways(said)[0]
+    _edit(ledger, _ways(said)[0])
     assert _add(ledger, DIVIDEND, allow_errors=True) == []
 
 

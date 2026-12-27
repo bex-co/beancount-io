@@ -29,7 +29,7 @@ import shlex
 import signal
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import partial
@@ -1593,13 +1593,15 @@ def _validate_text(
     earlier: Mapping[Path, str] | None = None,
     inspect: ledger_write.Inspect | None = None,
     before: rewrites.Before | None = None,
+    gains: ledger_write.Gains | None = None,
 ) -> list[str]:
     """The warnings for a candidate file content, raising what it would break.
 
     `earlier` is the content of files that write first, so this one is judged
     beside them as the sequential apply sees it (w5/1081). `inspect` is handed
-    the candidate's loaded entries, and `before` is the ledger as loaded before
-    any of it (`ledger_write.validate_candidate`).
+    the candidate's loaded entries, `before` is the ledger as loaded before any
+    of it, and `gains` asks what it does to older sales
+    (`ledger_write.validate_candidate`).
     """
     with ExitStack() as stack:
         stood = {
@@ -1614,6 +1616,7 @@ def _validate_text(
             also=stood,
             inspect=inspect,
             before=before,
+            gains=gains,
         )
 
 
@@ -1824,7 +1827,7 @@ def _validate_plans(
     purchase and its sale write together, in one file or in two; each row that
     does it is refused and the rest are judged again without it.
     """
-    loaded = loaded._replace(rows={(plan.target, plan.lineno): _account_moves([plan.edited]) for plan in plans})
+    loaded = loaded._replace(rows=_moved_by_row(plans))
     while True:
         valid, accepted = _load_plans(
             plans,
@@ -1851,6 +1854,49 @@ def _validate_plans(
             if mine := [item for item in stranded if item.causes & lines]:
                 reasons[plan.index] = _ledger_rejection(plan.index, unheld_lots.StrandedLotRejected(mine))
         plans = [plan for plan in plans if plan.index not in reasons]
+
+
+def _moved_by_row(plans: Iterable[_RowPlan]) -> dict[tuple[Path, int], dict[tuple[Path, int], tuple[str, str]]]:
+    """What each row's transaction moves to another account, as `rewrites.Before` takes it."""
+    return {(plan.target, plan.lineno): _account_moves([plan.edited]) for plan in plans}
+
+
+def _gains_told(
+    valid: Mapping[Path, list[_RowPlan]],
+    file_lines: dict[Path, list[str]],
+    marks: Mapping[Path, bool],
+    snapshot: ledger_write.LedgerSnapshot,
+    loaded: rewrites.Before,
+    *,
+    allow_errors: bool,
+    written: bool,
+) -> list[str]:
+    """What the rows that write do together to the gains of older sales (w1/772).
+
+    Judged of the whole batch, since a file alone can move a purchase whose
+    sale another one moves. It is a load more, and only where a row moves a lot.
+    """
+    moved = _account_moves(plan.edited for group in valid.values() for plan in group)
+    lines = {line for _, line in moved}
+    if not any(
+        leg.cost is not None and line in lines and (_entry_file(leg.meta["filename"]), line) in moved
+        for entry in (loaded.entries if moved else ())
+        for leg in getattr(entry, "postings", None) or ()
+        for line in [(leg.meta or {}).get("lineno")]
+    ):
+        return []
+    texts = {
+        target: ("\ufeff" if marks.get(target) else "") + _combined_text(file_lines[target], _merge_edits(group))
+        for target, group in valid.items()
+    }
+    last = max(texts)
+    loaded = loaded._replace(rows=_moved_by_row(plan for group in valid.values() for plan in group))
+    gains = ledger_write.Gains(written=written)
+    with suppress(protocol.EngineError):  # each file is judged by itself, and refused there
+        _validate_text(
+            last, snapshot, texts.pop(last), allow_errors=allow_errors, earlier=texts, before=loaded, gains=gains
+        )
+    return gains.said
 
 
 def _load_plans(
@@ -2245,6 +2291,7 @@ def _transactions(
         written_rows: list[int],
         unchanged_rows: list[int],
         schema_rejects: bool,
+        gains: list[str],
     ) -> protocol.LedgerError:
         rejected_rows = sorted(reasons)
         count = len(rejected_rows)
@@ -2267,6 +2314,7 @@ def _transactions(
         return protocol.LedgerError(
             message,
             details=details,
+            ledger_errors=gains,
             result={
                 "rows": row_payload,
                 "written": written,
@@ -2308,6 +2356,7 @@ def _transactions(
             snapshot,
         )
         notes.extend(reread.notes(plan.edited for kept in valid.values() for plan in kept))
+        notes.extend(_gains_told(valid, file_lines, marks, snapshot, loaded, allow_errors=allow_errors, written=False))
         row_payload = _row_payload(rows, plans, reasons, _differs(plans, file_texts, marks))
         unchanged_rows = [row["row"] - 1 for row in row_payload if row["status"] == "unchanged"]
         return report(
@@ -2337,6 +2386,7 @@ def _transactions(
             allow_errors=allow_errors,
             reread=reread,
         )
+        gains = _gains_told(valid, file_lines, marks, snapshot, loaded, allow_errors=allow_errors, written=True)
         # Before any refusal is reported: beside an edit saved while the rows
         # were judged, a sound row can fail (w1/658).
         snapshot.verify()
@@ -2504,6 +2554,8 @@ def _transactions(
             for target in sorted(valid)
             if all(plan.index in written_rows for plan in valid[target])
         )
+        if any(plan.index in reasons for group in valid.values() for plan in group):
+            gains = []  # judged with a file that was refused after all
         if reasons:
             raise refuse_partial(
                 row_payload,
@@ -2513,6 +2565,7 @@ def _transactions(
                 written_rows=written_rows,
                 unchanged_rows=unchanged_rows,
                 schema_rejects=schema_rejects,
+                gains=gains,
             )
         return report(
             row_payload,
@@ -2520,7 +2573,7 @@ def _transactions(
             written=len(written_rows),
             rejected_rows=[],
             unchanged_rows=unchanged_rows,
-            warnings=warnings,
+            warnings=[*warnings, *gains],
         )
 
 
@@ -2593,6 +2646,7 @@ def answer(
         # --apply" (w1/259). The refusal still carries the diff it judged.
         reread = _Reread(options)
         loaded = rewrites.Before(entries, errors, options)
+        gains = ledger_write.Gains(written=False)
         try:
             warnings = _validate_text(
                 target,
@@ -2601,6 +2655,7 @@ def answer(
                 allow_errors=allow_errors,
                 inspect=reread.watch([(target, entry, edits)]),
                 before=loaded,
+                gains=gains,
             )
             _refuse_stranding((target, entry, edits), new_text, snapshot, loaded)
         except protocol.LedgerError as exc:
@@ -2618,6 +2673,7 @@ def answer(
                 *_notes([(entry, changes)], options, snapshot),
                 *_leg_notes(entry, options, changes),
                 *reread.notes([(target, entry, edits)]),
+                *gains.said,
             ],
         )
     with ledger_write.locked_graph(file, file, deciding=True) as snapshot:
@@ -2647,6 +2703,7 @@ def answer(
         ledger_write.require_writable(target)
         reread = _Reread(options)
         loaded = rewrites.Before(entries, errors, options)
+        gains = ledger_write.Gains(written=True)
         with ledger_write.candidate_file(target, new_text) as candidate:
             warnings = ledger_write.validate_candidate(
                 candidate,
@@ -2655,6 +2712,7 @@ def answer(
                 snapshot=snapshot,
                 inspect=reread.watch([(target, entry, edits)]),
                 before=loaded,
+                gains=gains,
             )
             snapshot.verify()
             _refuse_stranding((target, entry, edits), new_text, snapshot, loaded)
@@ -2664,5 +2722,6 @@ def answer(
             *_notes([(entry, changes)], options, snapshot),
             *_leg_notes(entry, options, changes),
             *reread.notes([(target, entry, edits)]),
+            *gains.said,
         ]
         return _planned_answer(changes, target, entry, diff, written=1, warnings=warnings)

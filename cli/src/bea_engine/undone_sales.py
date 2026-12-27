@@ -72,6 +72,18 @@ def _lots(entry: Any) -> dict[tuple[str, str, Decimal, str], int]:
     }
 
 
+def long_held(acquired: datetime.date | None, sold: datetime.date) -> bool | None:
+    """Whether a lot was held for more than one year, or None where its date is not known or comes after the sale.
+
+    That is by calendar date, not by 365 days: a year spanning 29 February
+    has 366, so a lot held exactly one year passed the day count (w1/249).
+    Comparing (year, month, day) treats 29 February plus a year as 28 February.
+    """
+    if acquired is None or acquired > sold:
+        return None
+    return (sold.year, sold.month, sold.day) > (acquired.year + 1, acquired.month, acquired.day)
+
+
 def _exactly(left: Decimal, right: Decimal) -> Decimal:
     """`left + right` in every digit: the default context rounds past 28."""
     with localcontext() as wide:

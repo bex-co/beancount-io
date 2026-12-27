@@ -9667,6 +9667,16 @@ def respelled_account_notes(texts: Iterable[str], snapshot: LedgerSnapshot) -> l
 type Inspect = Callable[[list[Any], dict[Path, Path], dict[str, Any]], None]
 
 
+@dataclass
+class Gains:
+    """Asks a validation what the write does to the gains of the sales the ledger has, and holds the answer (w1/772)."""
+
+    #: Whether the write follows, or this is a preview of it.
+    written: bool
+    #: What to warn of, and the lines that keep each gain, one item each; empty where none changes.
+    said: list[str] = field(default_factory=list)
+
+
 def validate_candidate(
     candidate: Path,
     file: Path,
@@ -9689,6 +9699,7 @@ def validate_candidate(
     row_at: Callable[[int], str] | None = None,
     raw_text: bool = False,
     before: Before | None = None,
+    gains: Gains | None = None,
 ) -> list[str]:
     """Refuse a candidate that fails validation, naming what it would break.
 
@@ -9747,6 +9758,9 @@ def validate_candidate(
     transactions to write instead of one are given: as commands, as rows, or
     with `raw_text` as ledger text (w1/762). `before` is the ledger as the
     caller loaded it, so that a refusal does not load it again (w1/736).
+    `gains` is given what a write that passes does to older sales, for the
+    last validation of a write alone: where a lot can reach one, it costs a
+    load of the ledger before the write, and more to try the lines (w1/772).
 
     `--allow-errors` tolerates errors the ledger already had — a failing
     balance assertion stays failing — but nothing the write itself introduces:
@@ -10176,6 +10190,20 @@ def validate_candidate(
             )
             rebooked = rewrites.Rebooked(update, _tried, row_at, needs_flag=bool(stood) and not allow_errors)
         return rebooked
+
+    def _refigured(written: bool) -> list[str]:
+        # What the write does to the gains of the sales the ledger had, and the lines that keep them (w1/772).
+        try:
+            if before is not None:
+                if list(rewrites.costed(before.entries)) == list(rewrites.costed(entries)):
+                    return []
+            elif not appended_costs or not rewrites.reaches(entries, _own, _written_line, booking_method):
+                return []
+            update = _rewrites() or rewrites.Update(_loaded())
+            told = {id(entry) for entry, *_ in stranded}  # below, as left with no lot
+            return rewrites.Refigured(update, _tried, row_at, written=written, stranded=told).warning()
+        except Exception:  # noqa: BLE001 - the write is valid, whatever cannot be said of it
+            return []
 
     def _changed_transactions() -> list[Change]:
         nonlocal changed_transactions
@@ -11144,10 +11172,10 @@ def validate_candidate(
                 lots = _held_lots(entry, booked, booked.cost.currency)[1]
                 if any(lot.cost == booked.cost and lot.units.number >= -booked.units.number for lot in lots):
                     continue
-                gains = next(
+                gain_to = next(
                     (other.account for other in written.postings if other.account.split(":", 1)[0] == income), None
                 )
-                advice = _empty_cost_sale(written, posting, gains)
+                advice = _empty_cost_sale(written, posting, gain_to)
                 if not advice:
                     continue
                 advice = _or_corporate_action(written, posting, advice)
@@ -12073,6 +12101,8 @@ def validate_candidate(
             preexisting_only=not new_records,
             every_error=True,
         )
+    if gains is not None:
+        gains.said.extend(_refigured(gains.written))
     noted = [(swap.entry, swap.note) for swap in swaps]
     for entry in entries if appended_costs else ():
         if isinstance(entry, Transaction) and _own(entry) and (own := _own_units(entry, "postings")) is not None:
@@ -14346,6 +14376,7 @@ def validate_append(
     stages_pad: bool = False,
     inspect: Inspect | None = None,
     swapped: list[tuple[int, str]] | None = None,
+    gains: Gains | None = None,
 ) -> list[str]:
     """Validate the append without writing; returns the errors `allow_errors` tolerated.
 
@@ -14353,7 +14384,7 @@ def validate_append(
     only raw directive text (`bea-engine append`) does: it counts its own.
     `stages_pad` is the staged-pad carve-out, and only `add pad` passes it: a
     pad-only batch from anywhere else — an import, a raw append — introduced
-    its unused pad like any other error (w5/798). `swapped` is
+    its unused pad like any other error (w5/798). `swapped` and `gains` are
     `validate_candidate`'s.
     """
     if one_entry_each:
@@ -14378,6 +14409,7 @@ def validate_append(
             swapped=swapped,
             row_at=_row_finder(seeded, texts) if texts else None,
             raw_text=not one_entry_each,
+            gains=gains,
         )
     snapshot.verify()
     return warnings + _unread_open_notes(texts, snapshot) + respelled_account_notes(texts, snapshot)
@@ -14592,6 +14624,7 @@ def append(
     operating_defaults: dict[int, list[str] | None] | None = None,
     rounded: list[tuple[int, str]] | None = None,
     swapped: list[tuple[int, str]] | None = None,
+    gains: bool = True,
 ) -> list[str]:
     """Append `texts` to the ledger, validated and written under the lock.
 
@@ -14601,6 +14634,9 @@ def append(
     to the operating currency; hints name them when the guess fails (w5/804).
     `rounded` collects the filled-in amounts booking rounded, and `swapped`
     the lots given up for units with no date (see `validate_candidate`).
+
+    What the write does to the gains of older sales is answered with the
+    warnings, unless `gains` is off for a caller that has asked (w1/772).
 
     `validated` is the answer `validate_append` already gave for these texts
     against this same `snapshot`. The snapshot is verified unchanged here, so
@@ -14649,6 +14685,7 @@ def append(
         if expected is not None and original != expected:
             raise ConflictError("The ledger changed since the preview was prepared; nothing was written. Retry.")
         seeded = new_include_seed(snapshot, target) + original
+        older = Gains(written=True)
         with candidate_file(target, _appended_or_report(target, seeded, texts)) as candidate:
             if validated is None:
                 warnings = validate_candidate(
@@ -14667,6 +14704,8 @@ def append(
                     appended_moves=_moves_units(texts),
                     rounded=rounded,
                     swapped=swapped,
+                    row_at=_row_finder(seeded, texts),
+                    gains=older if gains else None,
                 )
             snapshot.verify()
             if original_stat is None:
@@ -14682,7 +14721,7 @@ def append(
             _COMMITS[0] += 1
     if validated is not None:
         return validated
-    return warnings + _unread_open_notes(texts, snapshot) + respelled_account_notes(texts, snapshot)
+    return [*warnings, *older.said, *_unread_open_notes(texts, snapshot), *respelled_account_notes(texts, snapshot)]
 
 
 def _is_marked_float(value: Any) -> bool:

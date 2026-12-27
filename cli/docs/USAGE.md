@@ -3198,11 +3198,33 @@ changes the cost of a posting that is already in the ledger. Under `FIFO`,
 `LIFO` or `HIFO` booking the method picks the lots again: a sale that states its
 gain then no longer balances, and the refusal gives both ways on, the lots it
 took, which keep the gain as it was filed, and the gain that the method now
-makes. A sale that leaves its gain blank is booked again with the new one, and
-the write goes through; it is only listed with the others where naming their
-lots would leave the new one to it. A refusal names at most 20 transactions, and
-the next run names the next. `bea add transactions` and `bea import` also name
-the rows that bring the lots in.
+makes. A sale that leaves its gain blank is listed with the others only where
+naming their lots would leave the new one to it. A refusal names at most 20
+transactions, and the next run names the next. `bea add transactions` and
+`bea import` also name the rows that bring the lots in.
+
+Where every sale the new lot reaches leaves its gain blank, the ledger still
+balances, so the write goes through (exit **0**) and the gain of an old sale
+changes, perhaps of a year already filed. A warning, on stderr or under
+`warnings` in `--json`, then names each such sale with its gain before and
+after, and gives the line that keeps the old one:
+
+```text
+This write adds 5 VTI {150.00 USD, 2024-01-20} to Assets:Broker before the sale at main.bean:14 "Sell VTI" dated 2024-11-15, which now takes other lots under FIFO booking: its gain goes from 800.00 USD to 1050.00 USD. The write is made.
+To keep the gain as it was, edit the file by hand to name the lot it took until now.
+In place of main.bean:15, write:
+  Assets:Broker  -10 VTI {200.00 USD, 2024-02-15} @ 280.00 USD
+```
+
+Leave the line out if the new gain is the right one. `bea import` (under
+`validation_warnings` in JSON) and `bea update` say it in their preview, before
+anything is written. A gain that `report capital-gains` moves between "one year
+or less" and "more than one year" counts as changed, and so does another amount
+that Beancount fills in, such as the cost of units given away. A sale that takes
+other lots at the same gain is not mentioned, nor is a transfer, but a sale that
+a transfer then hands other lots to is. A write that takes a lot from an older
+sale, as a sale entered late does, is told the same way; no line can give that
+lot back, and the warning says so.
 
 A lot is named where it is held. Beancount reduces a lot only in an account that
 holds the commodity: in one that holds none,

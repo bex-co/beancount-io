@@ -50,6 +50,7 @@ def answer(
     _refuse_invisible_new_accounts(entries, file, snapshot)
     target = ledger_write.destination(file, into)
     padded = _PaddedBalances(text, entries, snapshot, target, into)
+    gains = ledger_write.Gains(written=not dry_run)
     try:
         warnings = ledger_write.validate_append(
             file,
@@ -59,6 +60,7 @@ def answer(
             snapshot=snapshot,
             one_entry_each=False,
             inspect=padded.inspect if padded.lines else None,
+            gains=gains,
         )
     except ledger_write.SelfCostRejected as refused:
         # `{}` that booking costs in the units' own commodity, refused as a typed `{USD}` is above (w1/355).
@@ -92,7 +94,7 @@ def answer(
         raise
     if padded.misstated:
         raise padded.refusal()
-    warnings = [*warnings, *padded.warnings]
+    warnings = [*warnings, *padded.warnings, *gains.said]
     if dry_run:
         seed = ledger_write.new_include_seed(snapshot, target)
         seeded = seed + snapshot.require_target(target, into=into)
@@ -109,7 +111,9 @@ def answer(
             "seed": seed.decode("utf-8"),
             "created": not (target.exists() or target.is_symlink()),
         }
-    ledger_write.append(file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot, one_entry_each=False)
+    ledger_write.append(
+        file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot, one_entry_each=False, gains=False
+    )
     return {"written": len(entries), "target": str(target), "warnings": warnings}
 
 
