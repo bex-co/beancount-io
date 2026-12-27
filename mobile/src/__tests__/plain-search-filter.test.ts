@@ -1,4 +1,5 @@
 import {
+  toExactPayeeFilter,
   toPlainSearchFilter,
   toWordsSearchFilter,
 } from "../screens/transactions-screen/utils/plain-search-filter";
@@ -225,6 +226,22 @@ describe("toPlainSearchFilter and how text is written", () => {
     expect(compile(NFC).test(`${NFC} Rouge`)).toBe(true);
     // Without the accent it is another word.
     expect(compile(NFC).test("Cafe Rouge")).toBe(false);
+  });
+
+  // The ledger service reads the two forms as one letter, or a Korean word is
+  // too complex for it (w23-routine/572). Its `filter-pattern-limits.test.ts`
+  // runs this same text: change both together.
+  it("sends each letter that has two forms as both", () => {
+    const bothForms = (word: string) =>
+      [...word]
+        .map((letter) => `(?:${letter}|${letter.normalize("NFD")})`)
+        .join("");
+    expect(toWordsSearchFilter("스타벅스강남점")).toBe(
+      `"${bothForms("스타벅스강남점")}"`,
+    );
+    expect(toExactPayeeFilter("스타벅스 강남점")).toBe(
+      `payee:"^\\s*${bothForms("스타벅스")}\\s+${bothForms("강남점")}\\s*$"`,
+    );
   });
 
   it("finds a phrase across a double space and a no-break space", () => {

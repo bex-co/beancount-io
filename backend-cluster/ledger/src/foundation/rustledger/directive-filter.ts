@@ -328,6 +328,27 @@ function foldForSearch(text: string): string {
 }
 
 /**
+ * An escape, a class, or a group of the same letter twice, in a translated
+ * pattern: the first two are read whole so that no group is looked for inside
+ * them. A letter is one character past ASCII, or a class (`İ` is `[iıİ]`).
+ */
+const TWIN_LETTERS =
+  /\\.|\[(?:\\.|[^\\\]])*\]|\(\?:([^\p{ASCII}]|\[[^\\\]]*\])\|\1\)/gsu;
+
+/**
+ * `(?:é|é)` as `é`, which matches the same text one way instead of two.
+ * The mobile app sends a letter that can be written composed or decomposed as
+ * both, and {@link foldForSearch} makes the two one, so a Korean word of seven
+ * syllables could match in 128 ways and was refused (w23-routine/572).
+ */
+function mergeTwinLetters(source: string): string {
+  return source.replace(
+    TWIN_LETTERS,
+    (whole, letter: string | undefined) => letter ?? whole,
+  );
+}
+
+/**
  * Fava's `Match` on the search as Python's `re` reads it (`python-pattern.ts`,
  * w31-routine/278): `\b`, `\w` and `\d` know every script, `\A` and `\Z` are the
  * text's ends. A pattern Python cannot compile goes to `uncompilable`, which
@@ -360,6 +381,9 @@ function makeMatcher(
     }
     throw error;
   }
+  // An account filter is not composed, and backend-v2 and the clients judge
+  // the same value with their own copies, so it is left as written.
+  if (fold === foldForSearch) source = mergeTwinLetters(source);
   let regex: RegExp;
   try {
     regex = new RegExp(source, PATTERN_FLAGS);
