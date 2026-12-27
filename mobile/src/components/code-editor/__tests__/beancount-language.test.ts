@@ -93,6 +93,9 @@ test("currency codes get the currency token, not the account token", () => {
   expectToken("EUR", "typeName");
   expectToken("BTC", "typeName");
   expectToken("AAPL", "typeName");
+  // An option symbol is longer than the 24 characters of an older Beancount.
+  const option = "AAPL_PUT_20260620_00150000";
+  expect(significantTokens(option)).toEqual([[option, "typeName"]]);
 });
 
 test("account paths get the account token", () => {
@@ -111,6 +114,87 @@ test("a bare account segment is neither account nor currency", () => {
 test("non-ASCII account names are supported", () => {
   expectToken("Assets:银行:活期", "variableName");
   expectToken("Ausgaben:Lebensmittel", "variableName");
+});
+
+// w23-routine/573: the account ended at the first vowel sign, accent or joiner,
+// and what followed was drawn as a piece of its own, on a dotted circle.
+test("an account keeps its marks and joiners", () => {
+  for (const account of [
+    "Expenses:Travel:हिंदी-यात्रा",
+    "Expenses:Travel:เที่ยวไทย",
+    "Expenses:Travel:خانه\u200cها",
+    "Expenses:Food:Cà-phê".normalize("NFD"),
+    "Expenses:Home:ガス代".normalize("NFD"),
+    "Expenses:Épargne:Café".normalize("NFD"),
+  ]) {
+    expect(significantTokens(`  ${account}  -5.00 USD`)).toEqual([
+      [account, "variableName"],
+      ["-5.00", "number"],
+      ["USD", "typeName"],
+    ]);
+  }
+});
+
+test("an account is what the ledger reads as one", () => {
+  for (const account of [
+    "Expenses:Food:Col·legi",
+    "Expenses:L’eau",
+    "Assets:Qa²",
+    "Assets:Bank:Ⅳ",
+    "Assets:Bank:éco",
+    "Assets:ǅx",
+    "Assets:١٢٣",
+  ]) {
+    expect(significantTokens(account)).toEqual([[account, "variableName"]]);
+  }
+  // Refused: how the root or the component after it starts, or a character.
+  for (const text of ["Assets:éco", "Assets:²Eco", "assets:Cash", "12:30"]) {
+    const accounts = significantTokens(text).filter(
+      ([, token]) => token === "variableName",
+    );
+    expect(accounts).toEqual([]);
+  }
+  expect(significantTokens("Assets:Cash_box")).toEqual([
+    ["Assets:Cash", "variableName"],
+  ]);
+});
+
+test("no colored piece ends before a mark", () => {
+  const nfd = (text: string) => text.normalize("NFD");
+  for (const text of [
+    "#เที่ยว",
+    "^हिंदी",
+    nfd("#café"),
+    nfd("^trip-é"),
+    nfd("CÀ-PHÊ"),
+    nfd("МОЙ"),
+    nfd("noté"),
+    "1\ufe0f\u20e3",
+    // Still being typed, or with a mistake in it.
+    "हिंदी",
+    nfd("Épargne"),
+    "Expenses:travel:हिंदी",
+  ]) {
+    expect(significantTokens(text)).toEqual([]);
+  }
+  expect(significantTokens("Expenses:Travel:हिंदी_यात्रा")).toEqual([
+    ["Expenses:Travel:हिंदी", "variableName"],
+  ]);
+});
+
+test("a word no rule takes is one piece, however long", () => {
+  // Read letter by letter, each letter searched the rest of the line for a colon.
+  for (const word of [
+    "食".repeat(5000),
+    "हिं".repeat(2000),
+    "食-".repeat(2000),
+  ]) {
+    expect(tokenizeLine(word, startBeancountState()).length).toBe(1);
+  }
+  expect(significantTokens("unit-price: 20.00 USD")).toEqual([
+    ["20.00", "number"],
+    ["USD", "typeName"],
+  ]);
 });
 
 test("a full posting line keeps accounts and currency distinct", () => {
@@ -144,6 +228,12 @@ test("comments, tags, and links", () => {
   expectToken("; a note", "comment");
   expectToken("#vacation-2026", "tagName");
   expectToken("^trip-ref", "labelName");
+  expect(significantTokens("#a.b/c_1 ^v1.2")).toEqual([
+    ["#a.b/c_1", "tagName"],
+    ["^v1.2", "labelName"],
+  ]);
+  // The ledger refuses a tag or link with a letter outside ASCII.
+  expect(significantTokens("#旅行 ^café")).toEqual([]);
 });
 
 test("amounts with separators and signs", () => {
