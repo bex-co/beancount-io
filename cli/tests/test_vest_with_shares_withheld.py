@@ -1345,15 +1345,6 @@ def test_an_account_that_is_short_already_is_told_that_alone(tmp_path: Path, cos
     assert BECAUSE not in " ".join(lines)
 
 
-def test_empty_braces_in_an_account_that_holds_none_keep_their_answer(tmp_path: Path) -> None:
-    ledger = _ledger(tmp_path, held="")
-
-    lines, _ = _add(ledger, *ESPP, "Assets:Broker -37 ACME {} @ 160.00 USD", CASH, "Income:Gains")
-
-    assert "name their cost in the leg: 'Assets:Broker -37 ACME {158.20 USD} @ 160.00 USD'." in lines[-1]
-    assert not _commands(lines)
-
-
 def test_a_sale_and_a_purchase_that_leave_nothing_to_pay_are_told_the_posting(tmp_path: Path) -> None:
     ledger = _ledger(tmp_path, held="")
 

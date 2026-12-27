@@ -5548,6 +5548,13 @@ _EMPTY_COST_SHORT = (
     "sells {currency} that {account} holds at cost with a {{}} the other legs fill, which Beancount books as a "
     "new {currency} short dated {date} instead of reducing a held lot."
 )
+# A part given up of what a transaction brings in, at `{}` or a date, a label
+# or a currency alone, which the other legs filled a cost for (w1/770).
+_FILLED_COST_SHORT = (
+    "names no cost, so Beancount takes one from the other postings and books a new {currency} short at {{{cost}}} "
+    "beside the lot that this transaction brings into {account}: the lot stays whole and no gain or loss is booked "
+    "on it."
+)
 # A reduction the lots it matches cannot cover, as Beancount words it.
 _NOT_ENOUGH_LOTS = re.compile(r'Not enough lots to reduce "-?[\d.,]+ (?P<currency>[^\s{"]+)')
 # A `{}` reduction strict booking cannot place among several lots, as Beancount words it.
@@ -5560,7 +5567,8 @@ class UncostedLeg:
     """A new leg with no cost in an account holding its commodity at cost (w1/437, w1/440, w1/457, w1/696, w1/703).
 
     Or one that takes units in beside a leg quoted in them (w1/706), a leg quoted in units another takes in or gives up
-    at a cost (w1/710, w1/711), or a new `{}` sale under NONE booking that the other legs filled the cost of (w1/473).
+    at a cost (w1/710, w1/711), or a new `{}` sale that the other legs filled the cost of: under NONE booking (w1/473),
+    or of units the transaction brings in (w1/770).
     """
 
     leg: str  # as written, `Assets:Broker -5 HOOL @ 120 USD`
@@ -5601,7 +5609,8 @@ class UncostedLegRejected(CandidateRejected):
     an amount takes both halves: that one is told to drop the price (w1/710).
     So is one that sells them at a cost for cash quoted in them (w1/711).
     Units a transaction gives up of those it brings in itself leave the same
-    short in an account that held none before (w1/769).
+    short in an account that held none before (w1/769), and one at the price
+    they went for where a leg names their cost with no number (w1/770).
     """
 
     def __init__(self, legs: list[UncostedLeg]) -> None:
@@ -5673,6 +5682,38 @@ def _with_costs(typed: Any, booked: Any) -> Any:
             leg = leg._replace(cost=spec)
         postings.append(leg)
     return typed._replace(postings=postings)
+
+
+def _with_open_purchase(typed: Any, options: Mapping[str, Any]) -> Any:
+    """A transaction as written, the cost its units come in at worked out where their sale leaves one open too.
+
+    `100 ACME {}` beside `-40 ACME {} @ 160.00 USD` is two numbers to fill,
+    which booking refuses. The price is what the units given up fetch, so the
+    rest was paid for what comes in (w1/770).
+    """
+    from beancount.core.data import Booking
+    from beancount.parser import booking_full
+
+    accounts = {leg.account for leg in typed.postings if _open_cost(leg) and leg.price is not None}
+    if not any(leg.account in accounts and _unknown_cost(leg) for leg in typed.postings):
+        return typed
+    priced = [leg._replace(cost=None) if _open_cost(leg) and leg.price is not None else leg for leg in typed.postings]
+    methods = dict.fromkeys((leg.account for leg in priced), Booking.STRICT)
+    booked, errors = booking_full.book([typed._replace(postings=priced)], options, methods)  # type: ignore[no-untyped-call]
+    return typed if errors else _with_costs(typed, booked[0])
+
+
+def _unknown_cost(posting: Any) -> bool:
+    """Whether a posting takes units in at a cost whose number is left to fill."""
+    from beancount.core.number import MISSING
+
+    number = getattr(posting.units, "number", None)
+    return (
+        posting.cost is not None
+        and isinstance(number, Decimal)
+        and number > 0
+        and MISSING in (posting.cost.number_per, posting.cost.number_total)
+    )
 
 
 def _fills_gains(entry: Any, fill: Any, income: str) -> bool:
@@ -7917,6 +7958,11 @@ def _in_line_order(errors: list[Any]) -> list[Any]:
     return ordered
 
 
+#: What it says of units that find no lot, too few of them, or several, and their commodity.
+_MISSED = re.compile(
+    r"(?:No position matches |Not enough lots to reduce \"|Ambiguous matches for \")-?[\d.,]+ "
+    r"(?P<currency>[^\s{\"]+)"
+)
 #: What Beancount says of a transaction that finds no lot, too few units, several lots or another one.
 _UNBOOKED = re.compile(
     r"No position matches |Not enough lots to reduce |Ambiguous matches for |Transaction does not balance"
@@ -8874,7 +8920,8 @@ def validate_candidate(
     lots at a cost whose currency booking found nowhere
     (`LotCurrencyRejected`, w1/698), and one with a `{}` sale on an account
     under NONE booking that booked as a new short beside the account's lots
-    (`UncostedLegRejected`, w1/473). A rewrite moves existing entries past
+    (`UncostedLegRejected`, w1/473), or on any other beside a lot it brings in
+    itself (w1/770). A rewrite moves existing entries past
     those lines and keeps it off; an append with no `{` cannot book a cost
     and pays for no walk of the entries.
     `appended_prices` says the same of an append holding an `@`: one of its
@@ -9354,10 +9401,11 @@ def validate_candidate(
                         lot_postings.setdefault((posting.account, posting.units.currency), []).append((prior, posting))
         return {currency for currency, holders in cost_holders.items() if holders != {id(entry)}}
 
-    def _holding(entry: Any, account: str, commodity: str) -> Any:
+    def _holding(entry: Any, account: str, commodity: str, *, settled: bool = False) -> Any:
         # What `account` holds of `commodity` at cost before `entry`, as an
         # inventory. `entry` may be a transaction as written, which stands
-        # where its booked copy loaded.
+        # where its booked copy loaded. `settled` leaves out what the write
+        # adds, for how an entry of the ledger booked before it.
         from beancount.core.inventory import Inventory
         from beancount.core.position import Cost
 
@@ -9371,7 +9419,7 @@ def validate_candidate(
                 or (prior.date == entry.date and (prior.meta.get("filename"), prior.meta.get("lineno")) == place)
             ):
                 break
-            if isinstance(held.cost, Cost):
+            if isinstance(held.cost, Cost) and not (settled and _own(prior)):
                 inventory.add_amount(held.units, held.cost)
         return inventory
 
@@ -9520,7 +9568,16 @@ def validate_candidate(
     own_advice: dict[int, own_units.OwnUnits | None] = {}
     own_told: set[tuple[Any, str]] = set()
 
+    def _held_anywhere(entry: Any, commodity: str) -> bool:
+        # Whether an account holds a lot of a commodity before `entry`.
+        _held_at_cost(entry)  # builds lot_postings
+        return any(
+            held == commodity and _positive_lots(_holding(entry, account, commodity)) for account, held in lot_postings
+        )
+
     def _own_units(entry: Any, how: Literal["postings"] | None = None) -> own_units.OwnUnits | None:
+        from beancount.core.position import Cost
+
         lineno = entry.meta["lineno"]
         if how is None and lineno in own_advice:
             return own_advice[lineno]
@@ -9531,17 +9588,27 @@ def validate_candidate(
         if typed is None:
             return None
         typed = _with_costs(typed, entry)
+        if appended_costs and _own(entry):
+            typed = _with_open_purchase(typed, options)
         row = row_at(lineno) if row_at is not None else None
+        # One of the ledger's that took the cost of `{}` from its other postings, until the write gave its account an
+        # older lot, is read on what the account held without it.
+        crowded = not _own(entry) and any(
+            _holding(typed, *key) != _holding(typed, *key, settled=True)
+            for key in {(leg.account, leg.units.currency) for leg in typed.postings if _open_cost(leg)}
+        )
         advice = own_units.own_units(
             typed,
             own_units.Books(
                 entries=entries,
                 options=options,
-                holding=cache(partial(_holding, typed)),
+                holding=cache(partial(_holding, typed, settled=crowded)),
                 loose=partial(_loose_held, typed),
                 booking=lambda account: bookings.get(account) or options.get("booking_method"),
                 line=_written_line,
                 price=_written_price,
+                costs={leg.meta["lineno"]: leg.cost for leg in entry.postings if isinstance(leg.cost, Cost)},
+                elsewhere=partial(_held_anywhere, typed),
             ),
             own_units.Surface(
                 how or ("text" if raw_text else row.form if isinstance(row, RowText) else "commands"),
@@ -9735,8 +9802,7 @@ def validate_candidate(
         ]:
             if move is None and _brought(entry, posting) and _own_at(entry, posting) is None:
                 continue  # No lot is there to name, neither one held nor one it brings in.
-            # Booking may regroup the postings by currency; their lines keep the order they were written in.
-            order = sorted({at for other in entry.postings if isinstance(at := (other.meta or {}).get("lineno"), int)})
+            order = _posting_order(entry)
             # A lot moved beside a purchase books no gain that a leg given no amount could take (w1/709).
             sale = move.sale if move is not None and move.given else posting.units.number < 0
             if move is not None:
@@ -9799,6 +9865,34 @@ def validate_candidate(
                     f"The {currency} short with no cost comes from {_location(posting, filenames)}, "
                     f"{shlex.quote(leg)}: a price alone booked a new short beside the lot instead of reducing it. "
                     f"{rewrite}"
+                )
+        return hints
+
+    def _filled_short(entry: Any, commodity: str) -> list[str]:
+        # Where an account an entry posts to is short of a commodity since a transaction of the ledger gave up a part of
+        # what it brought in with no cost named: that posting, and the two transactions that book it (w1/770).
+        if not isinstance(entry, Transaction):
+            return []
+        _held_at_cost(entry)  # builds lot_postings
+        hints = []
+        accounts = (leg.account for leg in entry.postings if getattr(leg.units, "currency", None) == commodity)
+        for account in dict.fromkeys(accounts):
+            shorts = {lot.cost for lot in _holding(entry, account, commodity) if lot.units.number < 0}
+            for prior, posting in lot_postings.get((account, commodity), ()):
+                if (
+                    posting.cost not in shorts
+                    or not _gives_at_filled_cost(posting)
+                    or (own := _own_at(prior, posting, "postings")) is None
+                ):
+                    continue
+                place, there = _location(posting, filenames), " there"
+                if _own(prior):
+                    place, there = f"the transaction of {prior.date} in this write", ""
+                hints.append(
+                    f"The {commodity} short at {{{own_units.about(posting.cost)}}} comes from {place}, "
+                    f"{shlex.quote(own_units.closed_up(_written_line(posting)))}: it names no cost, so Beancount took "
+                    f"one from the other postings and booked a new short beside the lot. Rewrite that transaction"
+                    f"{there}, then retry. {' '.join(own.advice)}"
                 )
         return hints
 
@@ -9944,6 +10038,7 @@ def validate_candidate(
             return []
         if not _empty_cost(posting) or unheld_lots.brings_back(entry, posting):
             missing = _no_lot(entry, entry, unheld_lots.given_up(entry, posting))
+            missing = replace(missing, told=_meta_location(entry) in own_told)
             return [f"{missing.lead}. {missing.advice}"]
         terms = _sale_terms(entry, posting)
         sold = -posting.units.number
@@ -10173,6 +10268,44 @@ def validate_candidate(
                 )
                 path = Path(name)
                 hint, more = _own_first(written, posting, " ".join(advice))
+                uncosted.append(
+                    UncostedLeg(leg, tail, hint, number, filenames.get(path, path), at, True, False, more=more)
+                )
+        # So is one that gives up a part of what the write's own transaction
+        # brings in, under any booking that matches lots: with none held
+        # before, booking opens a short at the cost that the other legs give,
+        # and the lot stays whole (w1/770). Units that went at the lot's cost
+        # reduce it, and a cost off by the amounts' rounding is only warned of.
+        # One told below that another lot is meant keeps that answer, unless
+        # the amounts say it is the entry's own.
+        answered_apart = {_meta_location(error.typed) for error in unheld}
+        for entry in entries:
+            if not isinstance(entry, Transaction) or not _own(entry) or (place := _meta_location(entry)) in own_told:
+                continue
+            legs: list[Any] = entry.postings
+            if not (shorts := [leg for leg in legs if _gives_at_filled_cost(leg)]):
+                continue
+            own = _own_units(entry)
+            if own is None or own.rounded or (place in answered_apart and not own.certain):
+                continue
+            order = _posting_order(_typed_entry(entry))
+            for posting in shorts:
+                at = posting.meta["lineno"]
+                if at not in own.filled:
+                    continue
+                if (bookings.get(posting.account) or options.get("booking_method")) is Booking.NONE:
+                    continue
+                leg = own_units.closed_up(_written_line(posting))
+                tail = _FILLED_COST_SHORT.format(
+                    currency=posting.units.currency, account=posting.account, cost=own_units.about(posting.cost)
+                )
+                hint, more = _own_first(
+                    entry,
+                    posting,
+                    f"If they are from a lot that {posting.account} held before, record first what brought it in.",
+                )
+                path = Path(str(entry.meta["filename"]))
+                number = order.index(at) + 1
                 uncosted.append(
                     UncostedLeg(leg, tail, hint, number, filenames.get(path, path), at, True, False, more=more)
                 )
@@ -10433,6 +10566,8 @@ def validate_candidate(
             own = _own_units(typed, None if appended else "postings") if typed is not None else None
             hints.extend(_own_once(typed, own))
         their_own = own is not None and own.certain
+        if (missed := _MISSED.search(message)) is not None:
+            hints.extend(_filled_short(getattr(error, "entry", None), missed["currency"]))
         if "No position matches " in message and not their_own:
             origins = _short_origins(getattr(error, "entry", None), message)
             if appended and (repriced := _priced_in_another_currency(error, message)) is not None:
@@ -12027,6 +12162,18 @@ def _open_cost(posting: Any) -> bool:
     )
 
 
+def _gives_at_filled_cost(posting: Any) -> bool:
+    """Whether a booked posting gives units up at a cost that booking took from the others: it matched no lot held."""
+    from beancount.core.position import Cost
+
+    return (
+        isinstance(posting.cost, Cost)
+        and posting.units.number < 0
+        and bool((posting.meta or {}).get("__automatic__"))
+        and "lineno" in posting.meta
+    )
+
+
 def _empty_cost(posting: Any) -> bool:
     """Whether a posting as written gives units up at `{}`: its cost has no number, currency, date or label."""
     from beancount.core.number import MISSING
@@ -12756,6 +12903,11 @@ def _location(entry: Any, filenames: dict[Path, Path]) -> str:
     for staged, original in filenames.items():
         filename = filename.replace(str(staged), str(original))
     return f"{filename}:{entry.meta.get('lineno')}"
+
+
+def _posting_order(entry: Any) -> list[int]:
+    """The lines of a transaction's postings as written. Booking may regroup them by currency."""
+    return sorted({at for leg in entry.postings if isinstance(at := (leg.meta or {}).get("lineno"), int)})
 
 
 def _meta_location(entry: Any) -> tuple[Any, Any]:

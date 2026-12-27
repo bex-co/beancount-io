@@ -1,4 +1,4 @@
-"""A transaction that gives up units it brings in itself (w1/762, w1/769).
+"""A transaction that gives up units it brings in itself (w1/762, w1/769, w1/770).
 
 A vest with shares withheld for tax, a purchase of employee stock or an
 option exercise with a part sold on the day: a statement prints it as one
@@ -6,11 +6,13 @@ line, `100 ACME {160.00 USD}` beside `-37 ACME`. Beancount matches what a
 transaction gives up only to the lots its account held before it. The first
 such line books where it names the cost, since there are none; with a price
 alone it leaves a short with no cost beside the whole lot, and the gain is in
-no account. Every later one is refused, or takes an older lot for the shares
-withheld and books a gain nobody made. Two transactions of one day book any of
-them: what comes in, then what goes out, which by then has its lot. So the
-first line is told the same two: one transaction that names the lot would book
-it, until a purchase before it is entered.
+no account. With `{}`, a date or a label it leaves one at the cost that the
+cash gives, which is the lot's only where the shares went for what they cost.
+Every later line is refused, or takes an older lot for the shares withheld and
+books a gain nobody made. Two transactions of one day book any of them: what
+comes in, then what goes out, which by then has its lot. So the first line is
+told the same two: one transaction that names the lot would book it, until a
+purchase before it is entered.
 
 So the units given up are told apart. They are the transaction's own where
 their cost, date or label is that of units it brings in and of none held,
@@ -32,7 +34,7 @@ import json
 import re
 import shlex
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from functools import cached_property
@@ -43,6 +45,10 @@ from bea_engine.ledger.text import BANK_ID_KEYS, IMPORT_ID_KEYS
 
 _ZERO = Decimal(0)
 _CENT = Decimal("0.01")
+#: How far a cost that does not divide is read out: past a cost typed per unit, whose rounding tells the two apart.
+_READ = Decimal("0.000001")
+#: The places of an amount that a cost worked out to 28 digits still has right.
+_DIGITS = 10
 #: With more legs than this, only one or two are looked for that pay for what comes in.
 _LEGS = 12
 #: What two transactions stand for, where that is not a command refused.
@@ -74,6 +80,8 @@ class Books(NamedTuple):
     booking: Callable[[str], Any]
     line: Callable[[Any], str | None]
     price: Callable[[Any], tuple[str, Decimal, str]]  # `@` or `@@`, the number and its currency
+    costs: Mapping[int, Any]  # what booking made the postings' costs, by line; none for one it could not fill
+    elsewhere: Callable[[str], bool]  # whether any account holds lots of a commodity
 
     def is_none(self, account: str) -> bool:
         """Whether an account is under NONE booking, which books any lot a posting names in full."""
@@ -93,6 +101,9 @@ class OwnUnits:
     older: str
     likely: bool  # income paid for the units brought in, as for a vest, or the account held no lot of others
     costs: frozenset[Any]  # of the lots they are in
+    #: Of the postings that name no number, those whose cost booking took from the others, beside the lot (w1/770).
+    filled: frozenset[int] = frozenset()
+    rounded: bool = False  # that cost is the lot's but for the rounding of the amounts
 
 
 class _Lot(NamedTuple):
@@ -135,7 +146,11 @@ class _Split:
 def own_units(entry: Any, books: Books, surface: Surface) -> OwnUnits | None:
     """The advice for a transaction as written that gives up units it brings in, or None where it gives up others."""
     reading = _reading(entry, books)
-    if reading is None or ((certain := reading.certain) is None and not (reading.alone and reading.priced)):
+    if reading is None:
+        return None
+    # Sold, or at a cost that booking filled in, they are wrong beside the lot whatever was meant.
+    booked = reading.alone and (reading.priced or (reading.astray and not reading.unfilled))
+    if (certain := reading.certain) is None and not booked:
         return None
     given, brought = (
         " and ".join(f"{_plain(units)} {commodity}" for commodity, units in counted.items())
@@ -161,6 +176,7 @@ def own_units(entry: Any, books: Books, surface: Surface) -> OwnUnits | None:
         forms, end = [], "."
     # In a sentence about a transaction the ledger has, the reader's own postings decide, not these.
     sure = (certain or (certain is False and reading.alone and not reading.loose)) and surface.how != "postings"
+    sure = sure and not reading.doubted
     lead = f"{whose}, and {why}. So {do}{end}" if sure else f"if {whose}, {do}, since {why}{end}"
     advice = [lead[:1].upper() + lead[1:], *forms, *reading.notes]
     if surface.how != "commands":
@@ -168,8 +184,17 @@ def own_units(entry: Any, books: Books, surface: Surface) -> OwnUnits | None:
     lines = tuple(dict.fromkeys(taken.posting.meta["lineno"] for taken in reading.taken))
     older = f"a sale of {' and '.join(reading.given)} held before this transaction"
     costs = frozenset(lot.cost for _, lot in reading.added)
+    # An empty cost may stand for a lot the ledger never recorded, where the amounts are not those of its own.
+    only = not (reading.doubted or (reading.astray and certain is None))
     return OwnUnits(
-        lines, bool(certain) or reading.alone, tuple(advice), older, reading.granted or reading.alone, costs
+        lines,
+        (bool(certain) or reading.alone) and only,
+        tuple(advice),
+        older,
+        reading.granted or reading.alone,
+        costs,
+        reading.astray,
+        reading.rounded,
     )
 
 
@@ -191,15 +216,29 @@ def took_others(entry: Any, own: OwnUnits, line: Callable[[Any], str | None]) ->
             if leg.cost
         )
         did = f"gave up {lots}, held before" if lots else f"booked a short of {postings[0].units.currency} with no cost"
-        notes.append(f"{shlex.quote(_closed_up(line(postings[0])))} {did}. {own.advice[0]}")
+        if postings[0].meta["lineno"] in own.filled:
+            did = f"booked a short of {postings[0].units.currency} at {{{about(postings[0].cost)}}} beside the lot"
+        notes.append(f"{shlex.quote(closed_up(line(postings[0])))} {did}. {own.advice[0]}")
     return notes
 
 
-def leaves_short(postings: Iterable[Any], account: str, commodity: str, loose: Decimal) -> bool:
+def about(cost: Any) -> str:
+    """The cost booking worked out for units given up, short enough to read."""
+    short = write._exponent(cost.number) >= -6
+    number = _plain(cost.number) if short else f"about {_plain(cost.number.quantize(_READ))}"
+    label = f', "{cost.label}"' if cost.label else ""
+    return f"{number} {cost.currency}, {cost.date}{label}"
+
+
+def leaves_short(
+    postings: Iterable[Any], account: str, commodity: str, loose: Decimal, astray: Collection[int] = ()
+) -> bool:
     """Whether postings with no cost leave an account short of units their transaction brings into it at one (w1/769).
 
     `loose` is what the account held with no cost. Units that other postings
     take in with no cost are moved, and a short of more than comes in is meant.
+    `astray` has the lines of those whose empty cost is no lot's (`_astray`),
+    which units held with no cost never cover (w1/770).
     """
     legs = [
         leg
@@ -212,7 +251,41 @@ def leaves_short(postings: Iterable[Any], account: str, commodity: str, loose: D
     brought = sum(leg.units.number for leg in mine if leg.units.number > 0 and leg.cost is not None)
     given = -sum(leg.units.number for leg in mine if leg.units.number < 0)
     here, everywhere = (sum(leg.units.number for leg in some if leg.cost is None) for some in (mine, legs))
-    return bool(given <= brought and loose < -here and everywhere < 0)
+    lost = sum(leg.units.number for leg in mine if (leg.meta or {}).get("lineno") in astray)
+    bare = loose < -here and everywhere < 0
+    return bool(given <= brought and (bare or (lost and lost + everywhere - here < 0)))
+
+
+def _astray(entry: Any, books: Books) -> frozenset[int]:
+    """The lines of postings that give units up at a cost with no number, which is not that of a lot brought in.
+
+    In an account that held none booking takes that cost from the other
+    postings: the price the units went at, and the lot's only where they went
+    for what they cost, on the day and with the label it has (w1/770). Where
+    another posting is left open too, it takes none.
+    """
+    room: dict[tuple[str, str, Any], Decimal] = defaultdict(Decimal)
+    given = []
+    for leg in entry.postings:
+        if leg.cost is None or not isinstance(getattr(leg.units, "number", None), Decimal):
+            continue
+        cost = books.costs.get(leg.meta["lineno"])
+        if write._open_cost(leg):
+            if books.holding(leg.account, leg.units.currency).is_empty():
+                given.append((leg, cost))
+        elif cost is not None:
+            room[leg.account, leg.units.currency, cost] += leg.units.number
+    lost = set()
+    for leg, cost in given:
+        key = leg.account, leg.units.currency, cost
+        if cost is None or room[key] + leg.units.number < 0:
+            lost.add(leg.meta["lineno"])
+    return frozenset(lost)
+
+
+def _half(number: Decimal, most: int = 0) -> Decimal:
+    """Half the last place a number is written to, or of the `most`th power of ten where that is less."""
+    return Decimal(5).scaleb(min(write._exponent(number), most) - 1)
 
 
 def _plain(number: Decimal) -> str:
@@ -266,10 +339,15 @@ def _reading(entry: Any, books: Books) -> _Reading | None:
             terms = write._cost_terms(leg.cost, leg.units, entry.date)
             if isinstance(terms[0], Decimal) and isinstance(terms[1], str):
                 added.append((leg, _Lot(leg.account, commodity, Cost(*terms))))
+    astray = _astray(entry, books)
     short = {
         key
-        for key in {(leg.account, leg.units.currency) for leg in given if leg.cost is None}
-        if leaves_short(entry.postings, *key, books.loose(*key))
+        for key in {
+            (leg.account, leg.units.currency)
+            for leg in given
+            if leg.cost is None or (leg.meta or {}).get("lineno") in astray
+        }
+        if leaves_short(entry.postings, *key, books.loose(*key), astray)
     }
     left: dict[_Lot, Decimal] = {}
     for leg, lot in added:
@@ -282,6 +360,9 @@ def _reading(entry: Any, books: Books) -> _Reading | None:
         if not mine or not _passes_over(leg, books, short):
             continue
         named = [lot for lot in mine if leg.cost is None or _names(leg, lot.cost)]
+        if not named and (at := leg.meta["lineno"]) in astray:
+            # Booking made a lot of that day or label, or had no way to, and then an earlier day is an older lot's.
+            named = mine if at in books.costs or leg.cost.date in (None, entry.date) else []
         if not named:
             kept.append(leg)
             continue
@@ -301,7 +382,7 @@ def _reading(entry: Any, books: Books) -> _Reading | None:
         return None  # None, or one transaction books them: NONE keys both postings by their cost and the day.
     keys = {(one.lot.account, one.lot.commodity) for one in taken}
     ours = [(leg, lot) for leg, lot in added if (lot.account, lot.commodity) in keys]
-    return _Reading(entry, books, ours, taken, kept)
+    return _Reading(entry, books, ours, taken, kept, astray & {one.posting.meta["lineno"] for one in taken})
 
 
 def _passes_over(posting: Any, books: Books, short: set[tuple[str, str]]) -> bool:
@@ -333,6 +414,7 @@ class _Reading:
     added: list[tuple[Any, _Lot]]  # the postings that bring in units it gives some up of
     taken: list[_Taken]
     kept: list[Any]  # the postings that name a lot held before
+    astray: frozenset[int]  # the lines of those taken whose empty cost is no lot's
 
     @cached_property
     def alone(self) -> bool:
@@ -343,6 +425,46 @@ class _Reading:
     def loose(self) -> bool:
         """Whether an account held units with no cost, which may be among those given up."""
         return any(self.books.loose(one.lot.account, one.lot.commodity) for one in self.taken)
+
+    @property
+    def unfilled(self) -> bool:
+        """Whether booking could not fill an empty cost, since another posting is left open too."""
+        return any(line not in self.books.costs for line in self.astray)
+
+    @property
+    def doubted(self) -> bool:
+        """Whether an empty cost may stand for a lot not brought in: one of another day or label, or of an account."""
+        return any(
+            one.posting.meta["lineno"] in self.astray and not _names(one.posting, one.lot.cost) for one in self.taken
+        ) or (self.unfilled and any(self.books.elsewhere(one.lot.commodity) for one in self.taken))
+
+    @property
+    def rounded(self) -> bool:
+        """Whether each cost booking filled is that of the lot the units are from, but for the amounts' rounding."""
+        parts = [[one for one in self.taken if one.posting.meta["lineno"] == line] for line in self.astray]
+        return all(len(some) == 1 and self._is_rounded(some[0]) for some in parts)
+
+    def _is_rounded(self, taken: _Taken) -> bool:
+        # Whether the price typed is the lot's cost, or the gain is stated beside it, and the amounts miss that cost by
+        # no more than the places they leave out. With neither, whole numbers leave out nothing: they may hide a gain.
+        posting, cost = taken.posting, taken.lot.cost
+        filled = self.books.costs.get(posting.meta["lineno"])
+        if filled is None or filled[1:] != cost[1:] or self._others is None:
+            return False
+        stated = self.split is not None and self._fits(self.split.stated)
+        most = 0 if stated else -2
+        if posting.price is not None and not stated:
+            sign, number, _ = self.books.price(posting)
+            exact, place = (cost.number * taken.units, 0) if sign == "@@" else (cost.number, most)
+            if abs(number - exact) > _half(number, place):
+                return False
+            most = 0
+        spare = sum((_half(leg.posting.units.number, most) for leg in self._others[0]), _ZERO)
+        return bool(round(abs(filled.number - cost.number) * taken.units, _DIGITS) <= spare)
+
+    def _is_open(self, posting: Any) -> bool:
+        # Whether a posting's cost has no number and stands for no lot held before, so that it is as good as none.
+        return self.alone and write._open_cost(posting)
 
     @property
     def priced(self) -> bool:
@@ -389,7 +511,7 @@ class _Reading:
             return not split.off if self._fits(split.stated) else None
         if self.granted:
             return split.gains is None and not (split.off or self._gained or self._elsewhere)
-        if any(taken.posting.cost is not None for taken in self.taken):
+        if not self.alone and any(taken.posting.cost is not None for taken in self.taken):
             return None  # `{}` is the lot the account holds, and nothing says that these are not of it.
         if split.parted is not None and self._gained and any(taken.posting.price is None for taken in self.taken):
             return None  # Units with no price beside money may be no sale: a return of capital, or a split's cash.
@@ -511,7 +633,9 @@ class _Reading:
     def _derived(self) -> Decimal | None:
         # What one posting with neither a cost nor a price fetches: what the others take in, once those that pay for the
         # units brought in and those that state a gain are left out. None where one without an amount hides it.
-        if len(self._sold) != 1 or self.kept or self._sold[0].price is not None or self._sold[0].cost is not None:
+        if len(self._sold) != 1 or self.kept or self._sold[0].price is not None:
+            return None
+        if self._sold[0].cost is not None and not self._is_open(self._sold[0]):
             return None
         legs, blank = self._others or ([], None)
         if blank is not None and _root(blank) != self._income:
@@ -590,10 +714,13 @@ class _Reading:
         balances = balances or min(abs(total - fetch), abs(total - self._basis)) <= self._near
         return _ZERO if balances else total - fetch
 
-    def _parted(self, legs: list[_Leg], gains: Any) -> _Split:
+    def _parted(self, legs: list[_Leg], gains: Any) -> _Split | None:
         # One posting has what was paid and what was fetched, less each other: the largest of a money account, if any.
-        # Income and the like beside it paid for the rest, unless it is the gain.
-        net = max(legs, key=lambda leg: (_root(leg.posting) in self._money, abs(leg.weight)))
+        # Income and the like beside it paid for the rest, unless it is the gain. Units moved or bought are no money.
+        amounts = [leg for leg in legs if leg.blank or leg.posting.units.currency == self.currency]
+        if not amounts:
+            return None
+        net = max(amounts, key=lambda leg: (_root(leg.posting) in self._money, abs(leg.weight)))
         funds = [
             leg
             for leg in legs
@@ -676,10 +803,10 @@ class _Reading:
             if sign == "@@" and len(parts) > 1:
                 return write._sale_prices(units, number, currency)
             return [f"{sign} {_plain(number)} {currency}"] * len(parts)
-        if posting.price is None and not _says_no_lot(posting.cost):
-            return [""] * len(parts)
         if self._derived is not None and self._gained:
             return write._sale_prices(units, self._derived, self.currency)
+        if posting.price is None and not _says_no_lot(posting.cost):
+            return [""] * len(parts)
         return [f"@ {_plain(taken.lot.cost.number)} {self.currency}" for taken in parts]
 
     def written(self) -> tuple[list[Any], list[Any]] | None:
@@ -689,6 +816,10 @@ class _Reading:
             return None
         if self._elsewhere is not None and any(leg.posting.account not in self._takes for leg in split.fetched):
             return None  # An account that takes only the price's currency.
+        lots = {(lot.account, lot.commodity) for _, lot in self.added}
+        beside = (leg.posting for leg in split.fetched if not leg.blank)
+        if any((posting.account, posting.units.currency) in lots for posting in beside):
+            return None  # More units come in with no cost, which is refused once the lot is there.
         blank = next((leg for leg in split.fetched if leg.blank), None)
         takes_rest = blank is not None and _root(blank.posting) == self._income
         missing = self._basis - _total(leg for leg in split.fetched if not (takes_rest and leg is blank))
@@ -758,9 +889,9 @@ class _Reading:
                 f"{self._elsewhere[0]}. If the units went for more or less, write what they fetched in "
                 f"{self.currency}, with an income account for the gain."
             )
-        written = self.written()
-        account = self._gains_account if written is not None and self._gains_account in written[1] else None
-        if account is not None and account not in self._takes:
+        account = self._gains_account
+        texts = [leg for leg in (self.written() or ([], []))[1] if isinstance(leg, str)]
+        if account in texts and account not in self._takes:
             notes.append(f"{account} stands for the account your gains go to.")
         return notes
 
@@ -803,7 +934,7 @@ class _Reading:
 
 def _line(posting: Any, books: Books) -> str:
     """A posting as the forms write it: its new text, or its line as written."""
-    return posting if isinstance(posting, str) else _closed_up(books.line(posting))
+    return posting if isinstance(posting, str) else closed_up(books.line(posting))
 
 
 def _told(line: str) -> str:
@@ -811,7 +942,7 @@ def _told(line: str) -> str:
     return shlex.quote(line) if " " in line else f"'{line}' with no amount"
 
 
-def _closed_up(line: str | None) -> str:
+def closed_up(line: str | None) -> str:
     """A posting's line with its spaces closed up, no comment, and a total cost as `{{…}}`, written as `{0 # …}`."""
     line = re.sub(r"\{0 # ([^{}]*)\}", r"{{\1}}", line or "")
     return _BETWEEN.sub(lambda found: found[1] or (" " if found[0].isspace() else ""), line).strip()

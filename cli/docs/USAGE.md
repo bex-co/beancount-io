@@ -3159,11 +3159,12 @@ refused only where something says they were bought before: the new units carry a
 earlier date; units change hands at one total cost with no money or price
 beside them; or another account holds the lot at that very cost. Units that come
 in and go out again in one transaction as the same lot (cost, date and label) are
-written, and so is a day trade, a short sold and covered in one transaction, and
-a short's own split. An update that moves the purchase and leaves the split
-behind is refused at the split's line, with the `bea update transactions` batch
-that moves both. What the split made moves along, so a sale or a transfer of the
-new units is given a row of that batch as well.
+written, and so is a day trade with its cost typed or its gain stated, a short
+sold and covered in one transaction, and a short's own split. An update that
+moves the purchase and leaves the split behind is refused at the split's line,
+with the `bea update transactions` batch that moves both. What the split made
+moves along, so a sale or a transfer of the new units is given a row of that
+batch as well.
 
 Shares given up on the day they came in take two transactions for that reason:
 those withheld for tax at a vest, or sold at once from an ESPP purchase or an
@@ -3186,16 +3187,23 @@ commands, as two rows for bulk input, or as ledger text for `bea ask`. So is a
 first vest or purchase whose shares go at a price alone
 (`-37 AAPL @ 160.00 USD`), which would leave a short with no cost beside the
 whole lot, and the gain in no account; the same goes for a currency or points
-bought at a cost and spent in one transaction. `NONE` booking writes that one
-with a warning. A short of more than comes in, and units that another posting
-takes in or that the account holds with no cost, are written. Where the shares
-may as well be older ones (a gains leg, a price other than the cost, only cash
-paid), those two come first, and the form for `a sale of AAPL held before this
-transaction` after them. A vest that books by taking an older lot, as `{}` does,
-is written with a warning that names that lot. A sale beside a purchase is read
-as one of older shares, and gets the sale form alone, where it names their lot,
-gives up more than comes in, or has a gains leg while cash paid for a purchase
-at the sale's own price.
+bought at a cost and spent in one transaction. A short of more than comes in,
+and units that another posting takes in or that the account holds with no cost,
+are written. A cost with no number (`{}`, `{USD}`, or a date or a label alone)
+names no lot where none was held either: Beancount takes the number from the
+other postings, and it is the lot's only where the shares went for what they
+cost, or where the gain is stated. Such a line is written, and any other is
+refused with the same two. One that misses the lot's cost by the rounding of the
+amounts alone (37 shares at `150.123` for `5554.55 USD`) is written with a
+warning that has the two, since the short it leaves stops the next purchase.
+`NONE` booking writes them all, with a warning where a short is left. Where the
+shares may as well be older ones (a gains leg, a price other than the cost, only
+cash paid), those two come first, and the form for
+`a sale of AAPL held before this transaction` after them. A vest that books by
+taking an older lot, as `{}` does, is written with a warning that names that
+lot. A sale beside a purchase is read as one of older shares, and gets the sale
+form alone, where it names their lot, gives up more than comes in, or has a
+gains leg while cash paid for a purchase at the sale's own price.
 
 A purchase of more of a holding kept at cost records its cost. A leg that adds
 units to an asset account already holding lots of them at cost, with a price

@@ -727,6 +727,7 @@ class NoLot:
     typed: Any
     legs: Sequence[Any]
     booked: Any = None
+    told: bool = False  # the two transactions that sell what the entry brings in itself are given already (w1/770)
     deed: tuple[str, str, str] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -923,6 +924,8 @@ class NoLot:
             return {_line(back[0]): [f"{back[0].account} {units} {cost}"]}, []
         bought = write._bought_beside(back, list(lots))
         moved = [leg for leg in back if not any(leg is other for other in bought)]
+        if not moved:
+            return {}, []  # All of them are bought, so none takes the date of a lot given up (w1/770).
         recosted = write._recosted(moved, list(lots))
         given = {_line(leg) for leg in self.legs}
         others = self.entry._replace(postings=[leg for leg in self.entry.postings if _line(leg) not in given])
@@ -1088,7 +1091,9 @@ class NoLot:
     @property
     def _bought_in(self) -> str:
         # How to sell what the entry buys itself, where nothing says that the units sold were bought before.
-        if self.deed is not _SALE or not self._whole or len(self.legs) > 1 or self.legs[0].cost.date is not None:
+        if self.told or self.deed is not _SALE or not self._whole or len(self.legs) > 1:
+            return ""
+        if self.legs[0].cost.date is not None:
             return ""
         [leg], added = self.legs, _added(self.typed, self.legs[0])
         if len(added) != 1 or _units(added[0]) < -_units(leg) or added[0].cost.date is not None:
