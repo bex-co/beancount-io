@@ -3004,8 +3004,25 @@ That refusal (exit **1**, nothing written) names the posting, the cost per unit
 and the amount it misses by, and gives two lots on the same date whose costs
 sum to the total exactly: all but one unit at the cost per unit rounded down to
 the total's decimal places, and one unit carrying the rest
-(`29 VTI {33.33 USD, 2025-02-03}` and `1 VTI {33.43 USD, 2025-02-03}`). Any
-other imbalance is reported in Beancount's words alone.
+(`29 VTI {33.33 USD, 2025-02-03}` and `1 VTI {33.43 USD, 2025-02-03}`).
+
+A statement prints exact dollars beside rounded shares, so shares times price
+miss what was paid by some cents: `2.190 VFIFX {45.6567 USD}` is 99.988173 USD,
+for 100.00 USD. Write such a purchase or reinvested dividend at its total cost,
+`-p 'Assets:Brokerage 2.190 VFIFX {{100.00 USD}}' -p 'Assets:Cash -100.00 USD'`.
+Typed at the printed price, it is refused, and the refusal says why and gives
+that form (in bulk input, as the JSON posting), with the lot's date, label and
+price. Units at a price alone get theirs with `@@`, and so does a currency
+exchange at a rounded rate (`1000.00 EUR @@ 1083.65 USD`). The form is given
+only when rounding accounts for the whole miss: half the last digit of the units,
+times their price. For money exchanged, and for units whose last digit is worth
+half a cent or less, it is half the last digit of the price, times the units.
+Whole shares are not rounded, and rounding that could come to more than 0.50 USD
+(50 JPY) explains nothing, since a fee you left out may be that small. When one
+transaction buys two funds, the refusal names both lots and leaves their totals
+to you. Any other imbalance, and that of a sale, is reported in Beancount's
+words alone.
+
 A cost per unit that names no currency (`{250.00}`, `{}`) takes the one the
 other postings state, or the one the account's lots are held in. When neither
 gives one, as on an account's first purchase beside a cash leg left without an
