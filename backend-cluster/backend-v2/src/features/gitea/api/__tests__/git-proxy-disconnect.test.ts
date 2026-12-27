@@ -57,7 +57,13 @@ beforeAll(async () => {
     {
       database: {
         db: {},
-        models: { user: { getUserByUsername: async () => null } },
+        models: {
+          user: {
+            // `alice` signs in with her Gitea username, which needs an account.
+            getUserByUsername: async (_db: unknown, name: string) =>
+              name === "alice" ? { id: "alice-id" } : null,
+          },
+        },
       },
       services: {},
       clients: {},

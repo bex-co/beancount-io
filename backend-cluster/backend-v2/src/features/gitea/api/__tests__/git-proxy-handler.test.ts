@@ -90,11 +90,16 @@ describe("setGitProxyHandler", () => {
           user: {
             getByMail: jest.fn(),
             verifyPassword: jest.fn(),
-            // The shadow directive-limit check looks the repo owner up on every
-            // receive-pack. No user here, so it fails open — which is what these
-            // transport tests want asserted: no verdict may change whether a
-            // push is forwarded.
-            getUserByUsername: jest.fn().mockResolvedValue(null),
+            // Two callers. A Gitea username sign-in needs an app account, so
+            // `gitea-user` has one. The shadow directive-limit check looks the
+            // repo owner (`owner`) up on every receive-pack and finds no one,
+            // so it fails open — which is what these transport tests want
+            // asserted: no verdict may change whether a push is forwarded.
+            getUserByUsername: jest.fn(async (_db: unknown, name: string) =>
+              name.toLowerCase() === "gitea-user"
+                ? { id: "gitea-user-id", ledger_username: "gitea-user" }
+                : null,
+            ),
           },
         } as any,
       },

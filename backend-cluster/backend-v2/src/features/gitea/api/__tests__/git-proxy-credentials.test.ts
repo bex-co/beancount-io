@@ -132,8 +132,11 @@ const models = {
       async (_db: unknown, _id: string, password: string) =>
         password === "hunter2-pw",
     ),
+    // Case-insensitive, as the model matches it. `a` is also the owner of the
+    // `a/x` ledger every request here targets.
     getUserByUsername: jest.fn(
-      async (_db: unknown, _name: string): Promise<typeof USER | null> => null,
+      async (_db: unknown, name: string): Promise<typeof USER | null> =>
+        name.toLowerCase() === USER.ledger_username ? USER : null,
     ),
   },
   apiKey: {
@@ -437,16 +440,8 @@ describe("a blocked account (w3-routine/651)", () => {
     { kind: "gitea", username: "a", password: "gitea-secret" },
   ] as const;
 
-  beforeEach(() => {
-    // The Gitea username is the app user's, so the passthrough can find it.
-    models.user.getUserByUsername.mockImplementation(
-      async (_db: unknown, name: string) =>
-        name.toLowerCase() === USER.ledger_username ? USER : null,
-    );
-  });
   afterEach(() => {
     USER.isBlocked = false;
-    models.user.getUserByUsername.mockImplementation(async () => null);
   });
 
   for (const { kind, username, password } of CREDENTIALS) {
@@ -476,11 +471,48 @@ describe("a blocked account (w3-routine/651)", () => {
       }
     });
   }
+});
 
-  it("a Gitea username with no app account still goes to Gitea", async () => {
-    const ctx = request(clone, "gitea-admin", "secret");
-    await handlerFor("allow")(ctx);
-    expect(ctx.status).toBe(200);
+describe("a Gitea username and password", () => {
+  const clone = ENDPOINTS[1];
+  const push = ENDPOINTS[3];
+
+  // Only an account here may sign in with its Gitea username; Gitea's own
+  // accounts have none and are refused, as the SSH proxy refuses them.
+  for (const username of ["gitea-admin", "beancount_admin"]) {
+    it.each(["allow", "warn"] as const)(
+      `%s: ${username}, with no app account, gets a wrong password's 401 and never reaches Gitea`,
+      async (policy) => {
+        for (const endpoint of [clone, push]) {
+          const ctx = request(endpoint, username, "secret");
+          await handlerFor(policy)(ctx);
+          expect(ctx.status).toBe(401);
+          expect(ctx.body).toBe("Invalid credentials");
+          expect(ctx.responseHeaders.get("WWW-Authenticate")).toBe(
+            'Basic realm="Git"',
+          );
+        }
+        expect(models.user.getUserByUsername).toHaveBeenCalledWith(
+          expect.anything(),
+          username,
+        );
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect(await passwordCount("gitea")).toBe(0);
+      },
+    );
+  }
+
+  it("an app user's own, in any case, goes to Gitea with the header unchanged", async () => {
+    const header = `Basic ${Buffer.from("A:gitea-secret").toString("base64")}`;
+    for (const endpoint of [clone, push]) {
+      const ctx = request(endpoint, "A", "gitea-secret");
+      await handlerFor("allow")(ctx);
+      expect(ctx.status).toBe(200);
+    }
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    for (const [, init] of mockFetch.mock.calls) {
+      expect(init.headers.Authorization).toBe(header);
+    }
   });
 });
 

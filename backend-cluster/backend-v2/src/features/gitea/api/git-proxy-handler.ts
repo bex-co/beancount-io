@@ -570,8 +570,8 @@ type GitAuthentication =
       ok: true;
       /** The Authorization header to forward to Gitea. */
       authorization: string;
-      /** The app user, when known without a lookup. */
-      appUserId?: string;
+      /** The app user the request signed in as. */
+      appUserId: string;
     }
   | { ok: false; status: 401 | 403; message: string };
 
@@ -728,7 +728,9 @@ export class SidebandMessageInjector extends Transform {
  *    with the key owner's Gitea credential. This is the credential to use.
  * 2. App email + password: verified like dashboard sign-in, against the same
  *    per-account budget, and forwarded with the user's Gitea credential.
- * 3. Gitea username + password: passed straight through to Gitea.
+ * 3. Gitea username + password: checked by Gitea, which gets the header
+ *    unchanged, but only for a username that belongs to an app account that
+ *    may sign in. Any other username is refused here and never reaches Gitea.
  *
  * The two password paths are governed by `gitHttp.passwordAuth` in
  * `config.ts`: `allow`, `warn` (accepted, logged, counted, and answered with a
@@ -796,9 +798,10 @@ export function setGitProxyHandler(
 
   /**
    * A Gitea username and password. Gitea checks the credential itself, so the
-   * header goes through unchanged — but a blocked account is refused first,
-   * since Gitea knows nothing about blocking. That refusal is the same 401 a
-   * wrong password gets: the password is unverified here.
+   * header goes through unchanged — but only for an app account that may sign
+   * in. A username with no app account (Gitea's own admin, say) or a blocked
+   * one is refused first, as the SSH proxy refuses it. That refusal is the
+   * same 401 a wrong password gets: the password is unverified here.
    */
   async function authenticateGitea(
     username: string,
@@ -808,8 +811,8 @@ export function setGitProxyHandler(
       layers.database.db,
       username,
     );
-    if (user && !accountMayAuthenticate(user)) return invalidCredentials;
-    return { ok: true, authorization: authHeader, appUserId: user?.id };
+    if (!user || !accountMayAuthenticate(user)) return invalidCredentials;
+    return { ok: true, authorization: authHeader, appUserId: user.id };
   }
 
   /**
@@ -940,8 +943,7 @@ export function setGitProxyHandler(
         ctx.body = auth.message;
         return;
       }
-      // Who the push is by, for the feed cache: known at once for a token or
-      // an app sign-in, looked up from the Gitea username otherwise.
+      // Who the push is by, for the feed cache.
       const appUserId = auth.appUserId;
       forwardHeaders["Authorization"] = auth.authorization;
 
@@ -1066,22 +1068,11 @@ export function setGitProxyHandler(
       // A push that Gitea accepted is a commit; Latest Updates must show it.
       if (path.endsWith("/git-receive-pack") && response.ok) {
         response.body.once("end", () => {
-          void (async () => {
-            const userId =
-              appUserId ??
-              (
-                await layers.database.models.user.getUserByUsername(
-                  layers.database.db,
-                  username,
-                )
-              )?.id;
-            if (userId) {
-              await invalidateUserFeed(layers.clients.cacheHelper, userId);
-            }
-          })().catch((err: Error) =>
-            proxyLogger.warn("feed cache invalidation failed", {
-              err: err.message,
-            }),
+          void invalidateUserFeed(layers.clients.cacheHelper, appUserId).catch(
+            (err: Error) =>
+              proxyLogger.warn("feed cache invalidation failed", {
+                err: err.message,
+              }),
           );
         });
       }
