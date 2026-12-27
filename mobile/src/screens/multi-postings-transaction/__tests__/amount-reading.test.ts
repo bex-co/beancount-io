@@ -62,6 +62,15 @@ describe("a typed amount, read in the app language", () => {
     ["en", "1 234,56", decimal("1234.56")],
     ["en", "1’234.50", decimal("1234.50")],
     ["en", "۱,۲۵۰", decimal("1250")],
+    // The ledger's exponent form, as the dashboard reads it: `1e3` is 1000
+    // there, and pasting it here booked nothing.
+    ["en", "1e3", decimal("1000")],
+    ["en", "1.5e-2", decimal("0.015")],
+    ["en", "-12e2", decimal("-1200")],
+    ["en", "1,5e2", invalid],
+    // A tab groups three digits, as the dashboard's whitespace grouping does:
+    // a spreadsheet paste keeps the tab a copied range puts between cells.
+    ["en", "1\t234.56", decimal("1234.56")],
     ["en", "1,250 USD", invalid],
     ["en", "$20", invalid],
     ["en", "", invalid],
