@@ -958,6 +958,8 @@ export const sk: Translations = {
   createLedgerTierLimit:
     "Bol dosiahnutý limit kníh. Ďalšiu knihu nie je možné vytvoriť.",
   createLedgerGenericError: "Knihu sa nepodarilo vytvoriť. Skúste to znova.",
+  createLedgerUnconfirmed:
+    "Server nepotvrdil novú knihu. Ťuknite znova na Vytvoriť; nevytvorí sa dvakrát.",
   createLedgerDrawerRow: "Nová kniha",
   createLedgerEmptyTitle: "Zatiaľ žiadne knihy",
   createLedgerEmptyBody: "Vytvorte knihu alebo objavte verejné príklady.",

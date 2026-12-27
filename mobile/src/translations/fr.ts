@@ -960,6 +960,8 @@ export const fr: Translations = {
   createLedgerTierLimit:
     "La limite de grands livres est atteinte. Impossible d'en créer un autre.",
   createLedgerGenericError: "Impossible de créer le grand livre. Réessayez.",
+  createLedgerUnconfirmed:
+    "Le serveur n'a pas confirmé le nouveau grand livre. Touchez à nouveau Créer. Il ne sera pas créé deux fois.",
   createLedgerDrawerRow: "Nouveau grand livre",
   createLedgerEmptyTitle: "Aucun grand livre pour l'instant",
   createLedgerEmptyBody:

@@ -847,6 +847,8 @@ export const zh: Translations = {
   createLedgerPlanLimit: "你已达到{{plan}}的账本上限（{{limit}}）。",
   createLedgerTierLimit: "已达到账本数量上限，无法创建新的账本。",
   createLedgerGenericError: "无法创建账本，请重试。",
+  createLedgerUnconfirmed:
+    "服务器未确认新账本。请再次点击“创建”，不会重复创建。",
   createLedgerDrawerRow: "新建账本",
   createLedgerEmptyTitle: "还没有账本",
   createLedgerEmptyBody: "创建一个账本，或发现公开示例。",

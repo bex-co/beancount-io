@@ -2042,6 +2042,10 @@ describe("CreateLedgerScreen live font-scale remeasurement", () => {
           () => Promise.resolve({}),
           { loading: false },
         ],
+        useCreateLedgerOnceMutation: () => [
+          () => Promise.resolve({}),
+          { loading: false },
+        ],
       },
       "@/common/hooks/use-current-user": {
         useSavedDefaultCurrency: () => null,

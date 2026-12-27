@@ -951,6 +951,8 @@ export const uk: Translations = {
   createLedgerTierLimit:
     "Досягнуто ліміту книг. Створити ще одну книгу неможливо.",
   createLedgerGenericError: "Не вдалося створити книгу. Спробуйте ще раз.",
+  createLedgerUnconfirmed:
+    "Сервер не підтвердив створення книги. Натисніть «Створити» ще раз; друга книга не з'явиться.",
   createLedgerDrawerRow: "Нова книга",
   createLedgerEmptyTitle: "Поки немає книг",
   createLedgerEmptyBody: "Створіть книгу або знайдіть публічні приклади.",

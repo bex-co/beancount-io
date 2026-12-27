@@ -219,6 +219,7 @@ describe("which operations have a limit", () => {
       "BulkEntries",
       "CreateLedger",
       "CreateLedgerInCurrency",
+      "CreateLedgerOnce",
       "UpdateProfile",
       "UpdateUsername",
       "addEntries",

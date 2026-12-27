@@ -13,6 +13,7 @@ import { APOLLO_DEFAULT_OPTIONS } from "../default-options";
 import { refreshOnForeground } from "../refresh-on-foreground";
 import {
   ledgerSettledBy,
+  NEW_LEDGER,
   readUntilSettled,
   unconfirmedWriteLink,
   unconfirmedWritesVar,
@@ -184,6 +185,25 @@ describe("which writes are noted as unconfirmed", () => {
     }
     await write(LOST, { name: "UpdateProfile", ledgerId: null });
     expect(unconfirmedWritesVar()).toEqual([]);
+  });
+
+  // w23-routine/566: it names no ledger, and the drawer did not list the new one.
+  it("a creation, for the list of ledgers and for no ledger in it", async () => {
+    for (const name of [
+      "CreateLedger",
+      "CreateLedgerInCurrency",
+      "CreateLedgerOnce",
+    ]) {
+      const create = { name, ledgerId: null, entry: "books" };
+      await write(coded("CONFLICT"), create);
+      expect(settledBy(NEW_LEDGER)).toBe(null);
+      await write(LOST, create);
+      expect(settledBy(NEW_LEDGER)).toBe(START + 90_000);
+      expect(settledBy()).toBe(null);
+      expect(ledgerSettledBy(unconfirmedWritesVar(), null)).toBe(null);
+      await write(SAVED, create);
+      expect(settledBy(NEW_LEDGER)).toBe(null);
+    }
   });
 
   it("until the same write, sent again, succeeds", async () => {
@@ -419,24 +439,32 @@ describe("where the app reads for an unconfirmed write", () => {
       encoding: "utf8",
     });
 
-  /** Renders the real component once and runs its effect. */
+  /** Renders the real component once and runs its effects. */
   function render({
     ledgerId = "me/books" as string | null,
     pathname = "/transactions",
     draft = false,
+    // Whether the read of the ledgers fails, with none to show in its place.
+    listFails = false,
   } = {}) {
-    let effect: () => unknown = () => undefined;
-    let deps: unknown[] = [];
+    const effects: { run: () => unknown; deps: unknown[] }[] = [];
     const calls = { refreshes: 0, revision: 0 };
+    const lists: number[] = [];
+    const directory = {
+      revalidate: async () => {
+        lists.push((now - START) / 1_000);
+        if (listFails) throw new Error("offline");
+        return true;
+      },
+    };
     const client = {};
     const ledgerVar = () => ledgerId;
     const ledgerRevisionVar = (next?: number) =>
       next === undefined ? calls.revision : (calls.revision = next);
     const modules: Record<string, unknown> = {
       react: {
-        useEffect: (run: () => unknown, on: unknown[]) => {
-          effect = run;
-          deps = on;
+        useEffect: (run: () => unknown, deps: unknown[]) => {
+          effects.push({ run, deps });
         },
       },
       "@apollo/client": {
@@ -455,8 +483,12 @@ describe("where the app reads for an unconfirmed write", () => {
       },
       "@/common/apollo/unconfirmed-writes": {
         ledgerSettledBy,
+        NEW_LEDGER,
         readUntilSettled,
         unconfirmedWritesVar,
+      },
+      "@/common/ledger-directory/ledger-directory-provider": {
+        useOptionalLedgerDirectory: () => directory,
       },
       "@/common/unsaved-edits-guard": { hasUnsavedEdits: () => draft },
       "@/common/vars/ledger": { ledgerVar },
@@ -476,8 +508,9 @@ describe("where the app reads for an unconfirmed write", () => {
       },
     );
     expect(exports.UnconfirmedWriteRefresh()).toBe(null);
-    const stop = effect();
-    return { calls, deps, stop };
+    const [stop] = effects.map(({ run }) => run());
+    const [deps, listDeps] = effects.map((effect) => effect.deps);
+    return { calls, deps, stop, lists, listDeps };
   }
 
   it("the selected ledger's screens, and the readers of its revision", async () => {
@@ -522,6 +555,38 @@ describe("where the app reads for an unconfirmed write", () => {
     expect(changed(list.deps, again.deps)).toBe(1);
     expect(changed(again.deps, same.deps)).toBe(0);
     expect(typeof list.stop).toBe("function");
+  });
+
+  const lostCreate = () =>
+    write(LOST, { name: "CreateLedgerOnce", ledgerId: null, entry: "books" });
+
+  it("the list of ledgers for a creation, also under its own form", async () => {
+    await lostCreate();
+    const { calls, lists } = render({ draft: true });
+    await settle();
+    expect(lists).toEqual([0]);
+    await pass(600_000);
+    expect(lists).toEqual([0, 5, 15, 35, 75, 90]);
+    expect(settledBy(NEW_LEDGER)).toBe(null);
+    expect(calls.refreshes).toBe(0);
+  });
+
+  it("that list again on the next screen, after one read offline", async () => {
+    await lostCreate();
+    const form = render({ listFails: true });
+    await pass(600_000);
+    expect(form.lists).toEqual([0]);
+    const home = render({ pathname: "/" });
+    await settle();
+    expect(home.lists).toEqual([600]);
+    expect(home.listDeps[2]).not.toBe(form.listDeps[2]);
+  });
+
+  it("not that list for a write to a ledger in it", async () => {
+    await write(LOST);
+    const { lists } = render();
+    await pass(600_000);
+    expect(lists).toEqual([]);
   });
 
   it("is mounted beside the stack, and starts clean for the next session", () => {

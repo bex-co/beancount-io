@@ -1,0 +1,36 @@
+# w23-routine/566: a creation that can be sent again. The server answers a repeat
+# of the same `requestId` with the ledger the first one made, where it said that
+# the name already exists. Kept apart from CreateLedger and
+# CreateLedgerInCurrency: a server older than `requestId` or `currency` refuses
+# this whole document, and then gets one of those two, unchanged.
+mutation CreateLedgerOnce(
+  $name: String!
+  $private: Boolean
+  $description: String
+  $template: LedgerTemplate
+  $currency: String
+  $requestId: String!
+) {
+  createLedger(
+    name: $name
+    private: $private
+    description: $description
+    template: $template
+    currency: $currency
+    requestId: $requestId
+  ) {
+    id
+    name
+    fullName
+    description
+    private
+    empty
+    size
+    createdAt
+    permissions {
+      admin
+      pull
+      push
+    }
+  }
+}

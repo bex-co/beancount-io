@@ -48,6 +48,7 @@ async function openForm() {
       "@/generated-graphql/graphql": {
         useCreateLedgerMutation: () => [stub, { loading: false }],
         useCreateLedgerInCurrencyMutation: () => [stub],
+        useCreateLedgerOnceMutation: () => [stub, { loading: false }],
       },
       "@/common/ledger-directory/ledger-directory-provider": {
         useLedgerDirectory: () => ({ ledgers: [], loading: false }),

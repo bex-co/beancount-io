@@ -963,6 +963,8 @@ export const de: Translations = {
     "Das Limit für Hauptbücher wurde erreicht. Es kann kein weiteres Hauptbuch erstellt werden.",
   createLedgerGenericError:
     "Hauptbuch konnte nicht erstellt werden. Bitte erneut versuchen.",
+  createLedgerUnconfirmed:
+    "Der Server hat das neue Hauptbuch nicht bestätigt. Tippen Sie erneut auf „Erstellen“; es wird nicht doppelt erstellt.",
   createLedgerDrawerRow: "Neues Hauptbuch",
   createLedgerEmptyTitle: "Noch keine Hauptbücher",
   createLedgerEmptyBody:

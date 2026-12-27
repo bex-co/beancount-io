@@ -35,6 +35,7 @@ const CURRENT_OPERATIONS = [
   "CreateLedgerFile",
   "createLedgerFile",
   "CreateLedgerInCurrency",
+  "CreateLedgerOnce",
   "CreateOidcLinkUrl",
   "CreatePlaidLinkToken",
   "CreatePlaidUpdateModeLinkToken", // gitleaks:allow (an operation name)

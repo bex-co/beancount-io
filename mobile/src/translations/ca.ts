@@ -964,6 +964,8 @@ export const ca: Translations = {
     "S'ha arribat al límit de llibres. No se'n pot crear cap més.",
   createLedgerGenericError:
     "No s'ha pogut crear el llibre. Torneu-ho a provar.",
+  createLedgerUnconfirmed:
+    "El servidor no ha confirmat el llibre nou. Torneu a tocar Crea; no es crearà dues vegades.",
   createLedgerDrawerRow: "Nou llibre",
   createLedgerEmptyTitle: "Encara no hi ha llibres",
   createLedgerEmptyBody: "Creeu un llibre o descobriu exemples públics.",

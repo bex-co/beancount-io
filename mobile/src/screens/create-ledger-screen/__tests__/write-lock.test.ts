@@ -4,6 +4,7 @@ import {
   loadScreen,
   type Node,
 } from "../../../common/__tests__/fixtures/render-screen";
+import { createLedgerWrite } from "../create-ledger-write";
 
 // w23-routine/402: New ledger's fields took edits while the create was on its
 // way, and the screen closed over them when the create it had already sent
@@ -23,7 +24,13 @@ function openForm() {
     file: "screens/create-ledger-screen/create-ledger-screen.tsx",
     component: "CreateLedgerScreen",
     expand: ["Controller"],
-    real: ["./ledger-name", "./ledger-currency", "./revalidate-on-edit"],
+    real: [
+      "./ledger-name",
+      "./ledger-currency",
+      "./revalidate-on-edit",
+      "@/common/graphql-error-codes",
+      "@/common/ledger-refusal",
+    ],
     modules: {
       "react-native": {
         ActivityIndicator: "ActivityIndicator",
@@ -53,10 +60,12 @@ function openForm() {
         },
       },
       "@/generated-graphql/graphql": {
-        useCreateLedgerMutation: () => [write.run, { loading: false }],
+        useCreateLedgerMutation: () => [write.run],
         useCreateLedgerInCurrencyMutation: () => [write.run],
+        useCreateLedgerOnceMutation: () => [write.run, { loading: false }],
         LedgerTemplate: { Sample: "SAMPLE" },
       },
+      "./create-ledger-write": { useCreateLedgerWrite: createLedgerWrite },
       "@/common/ledger-directory/ledger-directory-provider": {
         useLedgerDirectory: () => ({
           ledgers: [],

@@ -948,6 +948,8 @@ export const nl: Translations = {
     "De grootboeklimiet is bereikt. Er kan geen nieuw grootboek worden aangemaakt.",
   createLedgerGenericError:
     "Kon het grootboek niet maken. Probeer het opnieuw.",
+  createLedgerUnconfirmed:
+    "De server heeft het nieuwe grootboek niet bevestigd. Tik opnieuw op Maken; het wordt niet twee keer gemaakt.",
   createLedgerDrawerRow: "Nieuw grootboek",
   createLedgerEmptyTitle: "Nog geen grootboeken",
   createLedgerEmptyBody: "Maak een grootboek of ontdek openbare voorbeelden.",

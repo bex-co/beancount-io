@@ -958,6 +958,8 @@ export const es: Translations = {
   createLedgerTierLimit:
     "Se ha alcanzado el límite de libros. No se puede crear otro.",
   createLedgerGenericError: "No se pudo crear el libro. Inténtalo de nuevo.",
+  createLedgerUnconfirmed:
+    "El servidor no confirmó el nuevo libro. Vuelve a tocar Crear; no se creará dos veces.",
   createLedgerDrawerRow: "Nuevo libro",
   createLedgerEmptyTitle: "Aún no hay libros",
   createLedgerEmptyBody: "Crea un libro o descubre ejemplos públicos.",

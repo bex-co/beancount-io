@@ -1,8 +1,6 @@
 import { useRef } from "react";
-import { sendEntryWrite } from "./entry-write";
 import { graphQLErrorCodes } from "./graphql-error-codes";
-import { isUnsupportedDocumentError } from "./graphql-unsupported";
-import { newRequestId } from "./request-id";
+import { createRetrySafeWrite } from "./retry-safe-write";
 
 /**
  * Retry-safe deletes and edits of one entry (w23-routine/549). An entry is
@@ -25,40 +23,22 @@ export function isEntrySourceUnsettled(error: unknown): boolean {
 
 type EntrySourceVariables = { ledgerId: string; input: object };
 
-/**
- * Sends deletes and edits, each under an id kept until it is settled: the same
- * content sent again is the same write, and any other content is a new one. A
- * server older than `requestId` refuses the unknown field before it runs
- * anything, and gets the write as it was sent before.
- */
+/** Sends deletes and edits, each as a {@link createRetrySafeWrite}. */
 export function createEntrySourceWrite(
-  wait?: Parameters<typeof sendEntryWrite>[1],
+  wait?: Parameters<typeof createRetrySafeWrite>[1],
 ) {
-  const unsettled = new Map<string, string>();
-  return async <V extends EntrySourceVariables, T>(
+  const write = createRetrySafeWrite(isEntrySourceUnsettled, wait);
+  return <V extends EntrySourceVariables, T>(
     variables: V,
     send: (variables: V) => Promise<T>,
-  ): Promise<T> => {
-    const content = JSON.stringify(variables);
-    const requestId = unsettled.get(content) ?? newRequestId("w");
-    unsettled.set(content, requestId);
-    const input = { ...variables.input, requestId };
-    try {
-      const result = await sendEntryWrite(async () => {
-        try {
-          return await send({ ...variables, input });
-        } catch (error) {
-          if (!isUnsupportedDocumentError(error)) throw error;
-          return send(variables);
-        }
-      }, wait);
-      unsettled.delete(content);
-      return result;
-    } catch (error) {
-      if (!isEntrySourceUnsettled(error)) unsettled.delete(content);
-      throw error;
-    }
-  };
+  ): Promise<T> =>
+    write(variables, (requestId) =>
+      send(
+        requestId === undefined
+          ? variables
+          : { ...variables, input: { ...variables.input, requestId } },
+      ),
+    );
 }
 
 /** {@link createEntrySourceWrite} for as long as the screen is mounted. */

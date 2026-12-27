@@ -923,6 +923,8 @@ export const fa: Translations = {
   createLedgerTierLimit:
     "به سقف تعداد دفترکل رسیده‌اید. ایجاد دفترکل دیگری امکان‌پذیر نیست.",
   createLedgerGenericError: "ایجاد دفترکل ممکن نشد. دوباره تلاش کنید.",
+  createLedgerUnconfirmed:
+    "سرور دفترکل جدید را تأیید نکرد. دوباره روی «ایجاد» بزنید؛ دو بار ایجاد نمی‌شود.",
   createLedgerDrawerRow: "دفترکل جدید",
   createLedgerEmptyTitle: "هنوز دفترکلی ندارید",
   createLedgerEmptyBody: "یک دفترکل بسازید یا نمونه‌های عمومی را کشف کنید.",

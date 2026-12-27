@@ -18,6 +18,7 @@ import { fnv1a32 } from "../request-id";
 type UnconfirmedWrite = {
   /** Which write: the same one sent again is the same write. */
   id: number;
+  /** Or {@link NEW_LEDGER}. */
   ledgerId: string;
   /** When it has landed if it ever will, on `Date.now()`'s clock. */
   settledBy: number;
@@ -27,6 +28,15 @@ export const unconfirmedWritesVar = makeVar<readonly UnconfirmedWrite[]>([]);
 
 /** How long the gateway waits for the ledger service, which may still write. */
 export const MAY_LAND_FOR_MS = 90_000;
+
+/**
+ * Stands in for the ledger of a creation, which names none: what it changes is
+ * the account's list of ledgers (w23-routine/566).
+ */
+export const NEW_LEDGER = "";
+
+/** The creations, by name: `createLedgerFile` names its ledger. */
+const CREATES_A_LEDGER = /^CreateLedger/;
 
 /** Mutations that name a ledger and write nothing to it. */
 const NOT_A_WRITE = /^(ParseReceipt|(Unstar|Star)Discovery)/;
@@ -41,6 +51,12 @@ export const isLedgerWrite = ({
   typeof variables?.ledgerId === "string" &&
   !NOT_A_WRITE.test(operationName ?? "");
 
+/** What a request writes to: a ledger, {@link NEW_LEDGER}, or null for neither. */
+const writtenLedger = (request: GraphQLRequest): string | null => {
+  if (isLedgerWrite(request)) return request.variables?.ledgerId;
+  return CREATES_A_LEDGER.test(request.operationName ?? "") ? NEW_LEDGER : null;
+};
+
 /**
  * Notes every ledger write that ends unconfirmed, and forgets it when the same
  * write, sent again, succeeds. Every screen's writes pass here. The link that
@@ -48,9 +64,9 @@ export const isLedgerWrite = ({
  * write is noted too.
  */
 export const unconfirmedWriteLink = new ApolloLink((operation, forward) => {
-  if (!isLedgerWrite(operation)) return forward(operation);
+  const ledgerId = writtenLedger(operation);
+  if (ledgerId === null) return forward(operation);
   const { operationName, variables } = operation;
-  const { ledgerId } = variables;
   const ended = (error: unknown) => {
     const unconfirmed =
       isLedgerWriteUnconfirmed(error) || isEntryWriteInProgress(error);

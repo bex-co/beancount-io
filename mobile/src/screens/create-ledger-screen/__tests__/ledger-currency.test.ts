@@ -115,11 +115,27 @@ describe("the create documents against a server older than the field", () => {
     );
   });
 
-  it("selects the same ledger fields in both documents", () => {
-    const selection = (text: string) => text.slice(text.indexOf(") {\n    id"));
-    expect(selection(document("createLedgerInCurrency"))).toBe(
-      selection(document("createLedger")),
+  // w23-routine/566
+  it("refuses the document with an id, which today's server takes", () => {
+    const once = parse(document("createLedgerOnce"));
+    const errors = validate(olderServer, once);
+    // It knows `requestId`, and gets the other two documents all the same.
+    expect(errors.map(({ message }) => message)).toEqual([
+      'Unknown argument "currency" on field "Mutation.createLedger".',
+    ]);
+    const today = path.join(root, "generated-graphql", "schema.graphql");
+    expect(validate(buildSchema(fs.readFileSync(today, "utf8")), once)).toEqual(
+      [],
     );
+  });
+
+  it("selects the same ledger fields in every document", () => {
+    const selection = (text: string) => text.slice(text.indexOf(") {\n    id"));
+    for (const other of ["createLedgerInCurrency", "createLedgerOnce"]) {
+      expect(selection(document(other))).toBe(
+        selection(document("createLedger")),
+      );
+    }
   });
 });
 

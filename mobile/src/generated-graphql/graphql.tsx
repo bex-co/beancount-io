@@ -118,6 +118,18 @@ export type CreateLedgerInCurrencyMutationVariables = Exact<{
 
 export type CreateLedgerInCurrencyMutation = { createLedger: { id: string, name: string, fullName: string, description: string | null, private: boolean, empty: boolean, size: number, createdAt: string, permissions: { admin: boolean, pull: boolean, push: boolean } | null } };
 
+export type CreateLedgerOnceMutationVariables = Exact<{
+  name: string;
+  private?: boolean | null | undefined;
+  description?: string | null | undefined;
+  template?: Types.LedgerTemplate | null | undefined;
+  currency?: string | null | undefined;
+  requestId: string;
+}>;
+
+
+export type CreateLedgerOnceMutation = { createLedger: { id: string, name: string, fullName: string, description: string | null, private: boolean, empty: boolean, size: number, createdAt: string, permissions: { admin: boolean, pull: boolean, push: boolean } | null } };
+
 export type CurrentUserFieldsFragment = { id: string, email: string, firstName: string | null, lastName: string | null, username: string | null };
 
 export type CurrentUserQueryVariables = Exact<{ [key: string]: never; }>;
@@ -1249,6 +1261,63 @@ export function useCreateLedgerInCurrencyMutation(baseOptions?: Apollo.MutationH
 export type CreateLedgerInCurrencyMutationHookResult = ReturnType<typeof useCreateLedgerInCurrencyMutation>;
 export type CreateLedgerInCurrencyMutationResult = Apollo.MutationResult<CreateLedgerInCurrencyMutation>;
 export type CreateLedgerInCurrencyMutationOptions = Apollo.BaseMutationOptions<CreateLedgerInCurrencyMutation, CreateLedgerInCurrencyMutationVariables>;
+export const CreateLedgerOnceDocument = gql`
+    mutation CreateLedgerOnce($name: String!, $private: Boolean, $description: String, $template: LedgerTemplate, $currency: String, $requestId: String!) {
+  createLedger(
+    name: $name
+    private: $private
+    description: $description
+    template: $template
+    currency: $currency
+    requestId: $requestId
+  ) {
+    id
+    name
+    fullName
+    description
+    private
+    empty
+    size
+    createdAt
+    permissions {
+      admin
+      pull
+      push
+    }
+  }
+}
+    `;
+export type CreateLedgerOnceMutationFn = Apollo.MutationFunction<CreateLedgerOnceMutation, CreateLedgerOnceMutationVariables>;
+
+/**
+ * __useCreateLedgerOnceMutation__
+ *
+ * To run a mutation, you first call `useCreateLedgerOnceMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useCreateLedgerOnceMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [createLedgerOnceMutation, { data, loading, error }] = useCreateLedgerOnceMutation({
+ *   variables: {
+ *      name: // value for 'name'
+ *      private: // value for 'private'
+ *      description: // value for 'description'
+ *      template: // value for 'template'
+ *      currency: // value for 'currency'
+ *      requestId: // value for 'requestId'
+ *   },
+ * });
+ */
+export function useCreateLedgerOnceMutation(baseOptions?: Apollo.MutationHookOptions<CreateLedgerOnceMutation, CreateLedgerOnceMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<CreateLedgerOnceMutation, CreateLedgerOnceMutationVariables>(CreateLedgerOnceDocument, options);
+      }
+export type CreateLedgerOnceMutationHookResult = ReturnType<typeof useCreateLedgerOnceMutation>;
+export type CreateLedgerOnceMutationResult = Apollo.MutationResult<CreateLedgerOnceMutation>;
+export type CreateLedgerOnceMutationOptions = Apollo.BaseMutationOptions<CreateLedgerOnceMutation, CreateLedgerOnceMutationVariables>;
 export const CurrentUserDocument = gql`
     query CurrentUser {
   userProfile {

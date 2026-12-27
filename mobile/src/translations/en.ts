@@ -964,6 +964,8 @@ export const en = {
   createLedgerTierLimit:
     "The ledger limit has been reached. Another ledger cannot be created.",
   createLedgerGenericError: "Couldn't create the ledger. Please try again.",
+  createLedgerUnconfirmed:
+    "The server didn't confirm the new ledger. Tap Create again; it won't be created twice.",
   createLedgerDrawerRow: "New ledger",
   createLedgerEmptyTitle: "No ledgers yet",
   createLedgerEmptyBody: "Create a book or discover public examples.",

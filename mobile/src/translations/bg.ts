@@ -937,6 +937,8 @@ export const bg: Translations = {
     "Достигнат е лимитът за книги. Не може да се създаде друга книга.",
   createLedgerGenericError:
     "Книгата не можа да бъде създадена. Опитайте отново.",
+  createLedgerUnconfirmed:
+    "Сървърът не потвърди новата книга. Докоснете отново „Създай“; тя няма да бъде създадена два пъти.",
   createLedgerDrawerRow: "Нова книга",
   createLedgerEmptyTitle: "Все още няма книги",
   createLedgerEmptyBody: "Създайте книга или открийте публични примери.",
