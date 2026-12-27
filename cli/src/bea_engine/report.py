@@ -1740,6 +1740,10 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     row for each sale it takes back: every figure negative, under that sale's
     holding period, so the two cancel in one bucket. Without a price it is
     listed in `unpriced_reductions`, its quantity negative (w1/733).
+
+    `--account` selects the account that held the lot. Where it matches none
+    of those but another account the sales post to, such as the one that took
+    the gain, `warnings` says so and names the accounts to ask for (w1/768).
     """
     from beancount.core.data import Transaction
     from beancount.core.inventory import Inventory
@@ -1783,14 +1787,23 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     # (1000.00 over three units read 999.999...9) until `_at_cost` rounds it
     # as the sale's gain was booked.
     total_costs: set[tuple[Any, ...]] = set()
+    # The accounts whose sales, and whose reductions without a price, only
+    # `--account` leaves out, though it matches another account of the entry.
+    passed_over: dict[str, set[str]] = {"sales": set(), "lot reductions without a price": set()}
 
     def reported(entry: Any, posting: Any) -> bool:
-        return (
+        """Whether the report lists a sale; one that only `--account` leaves out goes to `passed_over`."""
+        if not (
             (window is None or window.begin <= entry.date < window.end)
             and (start is None or entry.date >= start)
             and (end is None or entry.date <= end)
-            and (matches is None or matches(posting.account))
-        )
+        ):
+            return False
+        if matches is None or matches(posting.account):
+            return True
+        if any(matches(leg.account) for leg in entry.postings):
+            passed_over["sales" if posting.price is not None else "lot reductions without a price"].add(posting.account)
+        return False
 
     def amounts(entry: Any, posting: Any, quantity: Decimal) -> tuple[Decimal, Decimal]:
         """The first `quantity` units of a priced posting, at its price and at its lot's cost."""
@@ -1970,7 +1983,36 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
         "unpriced_kinds": [kinds.get(place) for place, _ in sorted(unpriced, key=lambda item: item[0])],
         "undone_purchases": undone_purchases,
         "lots_dated_after_sale": dated_after,
+        "warnings": (
+            [_sales_held_elsewhere(filtered.account, passed_over)]
+            if any(passed_over.values()) and not (listed or left_out)
+            else []
+        ),
     }
+
+
+#: How many accounts `_sales_held_elsewhere` names before it counts the rest.
+_ACCOUNTS_NAMED = 5
+
+
+def _sales_held_elsewhere(account: str, passed_over: Mapping[str, Collection[str]]) -> str:
+    """Why `--account` finds no sale where entries with sales post to an account it matches (w1/768).
+
+    A bare `No sales.` for `Income:Gains:Taxable` read as a year without any.
+    The matched account may be that of the gain, the cash or a fee, or one that
+    bought in the same entry, so the line says only that the sales post to it.
+    """
+    found = " and ".join(what for what, holders in passed_over.items() if holders)
+    names = sorted(set(chain.from_iterable(passed_over.values())))
+    named, last = names[:_ACCOUNTS_NAMED], ""
+    if rest := len(names) - len(named):
+        last = f" and {rest} more (leave out --account to list them all)"
+    elif len(named) > 1:
+        last = f" and {named.pop()}"
+    return (
+        f"No sales from {account}: --account selects the account that held what was sold. "
+        f"{found.capitalize()} that post to {account} are listed under {', '.join(named)}{last}."
+    )
 
 
 def _total_price_share(entry: Any, posting: Any, quantity: Decimal) -> Decimal | None:

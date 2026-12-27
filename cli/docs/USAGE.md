@@ -3950,7 +3950,15 @@ managed quote reads `1,700 USD (stale)`; under `--json` each group names the
 source behind its quotes in `price_source` / `conversion_source`.
 `capital-gains` lists one row per closed lot — acquired and sold dates,
 quantity, proceeds, basis, and gain — with `--from-date / --to-date`
-bounding the sales (both ends inclusive). A lot's label follows its acquired
+bounding the sales (both ends inclusive). `--account / -a` selects the account
+that held what was sold (`Assets:Broker`), not the one that took the gain, the
+cash or a fee. When it finds no sale there, but sales in the period (or
+reductions without a price, below) do post to an account it matches, the report
+says so and names up to five accounts to ask for: `No sales from
+Income:Gains:Taxable: --account selects the account that held what was sold.
+Sales that post to Income:Gains:Taxable are listed under Assets:Broker.` Text
+has this line in place of `No sales.`, `--json` has it in `warnings` (otherwise
+empty), and with CSV it goes to stderr. A lot's label follows its acquired
 date, spelled as in `list transaction` (`2024-02-01 "grant-1"`), so sales
 from two lots with the same cost and date, such as two grants vested on one
 day, are told apart; `--json` and CSV carry it as `label` (`null` or empty

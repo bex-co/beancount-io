@@ -1007,7 +1007,7 @@ Usage: bea report capital-gains [OPTIONS]
 | Option | Type | Default | Help |
 | --- | --- | --- | --- |
 | `--time, -t` | str |  | Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06" |
-| `--account, -a` | str |  | Account filter: a parent account or a regular expression |
+| `--account, -a` | str |  | Account filter: a parent account or a regular expression. Selects the account that held what was sold, not the one that took the gain or the cash. |
 | `--from-date` | str |  | Capital-gains sales on or after YYYY-MM-DD. |
 | `--to-date` | str |  | Capital-gains sales on or before YYYY-MM-DD. |
 | `--format` | choice: text \| csv |  | Output format: text (default) or csv. csv prints the figures --json carries. |

@@ -80,6 +80,15 @@ TimeOpt = Annotated[
 AccountOpt = Annotated[
     str | None, typer.Option("--account", "-a", help="Account filter: a parent account or a regular expression")
 ]
+SaleAccountOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--account",
+        "-a",
+        help="Account filter: a parent account or a regular expression. Selects the account that held what was sold, "
+        "not the one that took the gain or the cash.",
+    ),
+]
 FromDateOpt = Annotated[str | None, typer.Option("--from-date", help="Capital-gains sales on or after YYYY-MM-DD.")]
 ToDateOpt = Annotated[str | None, typer.Option("--to-date", help="Capital-gains sales on or before YYYY-MM-DD.")]
 CashFlowAccountOpt = Annotated[
@@ -592,6 +601,8 @@ def _csv_output(fmt: ReportFormat | None, output_file: str | None, spreadsheet_s
 def _emit_csv(kind: str, file: Any, data: dict[str, Any], target: CsvOutput) -> None:
     """Write the report's CSV table to stdout or the requested file."""
     _heading("", data, csv=True)
+    for line in data.get("warnings") or []:
+        output.note(line)
     text = report_csv.render(kind, data, spreadsheet_safe=target.spreadsheet_safe)
     if target.destination is None:
         # Cells hold the ledger's strings: exact on a pipe, inert on a terminal (w1/491).
@@ -999,7 +1010,7 @@ def _row_cells(
 @report_app.command("capital-gains", cls=SingleValueCommand)
 def capital_gains(
     time: TimeOpt = None,
-    account: AccountOpt = None,
+    account: SaleAccountOpt = None,
     from_date: FromDateOpt = None,
     to_date: ToDateOpt = None,
     fmt: FormatOpt = None,
@@ -1033,8 +1044,10 @@ def capital_gains(
     unpriced = data.get("unpriced_reductions") or []
     if not rows:
         # A bare "No sales." under a reduction that booked a gain without a
-        # price read as nothing realized (w1/308).
-        typer.echo("No priced sales." if unpriced else "No sales.")
+        # price read as nothing realized (w1/308), and so did one for the
+        # account that took the gain (w1/768).
+        for line in data.get("warnings") or ["No priced sales." if unpriced else "No sales."]:
+            typer.echo(single_line(line))
         _unpriced_notes(unpriced, data.get("undone_purchases") or [], data.get("unpriced_kinds") or [])
         return
     output.table(
