@@ -515,7 +515,7 @@ describe("unwrapFavaResponse", () => {
       "utf8",
     );
     expect(tokens).toContain(
-      "`entry ${idx}: ${field} ${JSON.stringify(value)} is not a valid ${kind}${refusalReason(kind, value)}`",
+      "`entry ${idx}: ${field} ${JSON.stringify(value)} is not a valid ${noun}${refusalReason(kind, value)}`",
     );
     // The currency and date reasons the cases above quote (w31-routine/453).
     expect(tokens).toContain("`: a currency ${CURRENCY_RULE}`");

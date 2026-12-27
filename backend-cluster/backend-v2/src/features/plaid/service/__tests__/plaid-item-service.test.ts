@@ -1037,6 +1037,9 @@ describe("PlaidItemService", () => {
       "Assets:Bank:Café",
       "Assets:Bank:خانه‌ها",
       "Assets:2026:Checking",
+      // A ledger can have these open, though no form opens one (w23-routine/581).
+      "Assets:银行",
+      "Assets:Bank:۱۲۳۴",
     ])(
       "accepts valid Beancount account name %j",
       async (validLedgerAccount) => {
@@ -1072,9 +1075,8 @@ describe("PlaidItemService", () => {
       "Assets:Bank:€",
       "Assets:Bank:😀",
       "Assets:Bank:Foo\u200bBar",
-      "Assets:Bank:۱۲۳۴",
-      // Stock and the hosted check report a caseless first part (w31-routine/252).
-      "Assets:银行",
+      // No option can name this root, so no ledger opens it (w31-routine/252).
+      "资产:银行",
     ])(
       "refuses invalid ledgerAccount %j before authorization or lookup",
       async (invalidLedgerAccount) => {

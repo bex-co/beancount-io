@@ -895,12 +895,11 @@ starts with a capital letter or a digit 0–9. Each later component starts with
 an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic) or
 a digit 0–9. ASCII inside a component is limited to letters, digits and
 hyphens, and a name holds no spaces or control characters. `from` may also be a
-name only one of the two loads: one whose root or first component starts with a
-non-ASCII letter, such as `Expenses:日本`, which only the hosted engine reads,
-or one with a component that starts with another script's digit, such as
-`Assets:Bank:۱۲۳۴`, which only stock Beancount loads. The hosted check reports
-each line that writes either, as stock reports `Expenses:日本` (w31-routine/251).
-Renaming it to a name both load is how a ledger gets rid of it.
+name no form or tool opens: one whose root or first component starts with a
+non-ASCII letter, such as `Expenses:日本`, which the hosted engine loads and
+stock Beancount refuses, or one with a component that starts with another
+script's digit, such as `Assets:Bank:۱۲۳۴`. Renaming it is how a ledger gets
+rid of it.
 
 It refuses, writing nothing:
 
@@ -1101,22 +1100,21 @@ stock's message for each, under
 Stock tests a repeated key by object identity, so it accepts a repeated
 `TRUE`, a repeated one-character string or a repeated account name, and so does
 the ledger; a repeated key on an `open` or `commodity` is accepted by both.
-An account name stock refuses is reported the same way, though the engine
-reads it: a first part after the root that starts with a caseless or
-titlecase letter (`Expenses:食物`, `Expenses:식비`, `Expenses:ǅx`) or a root
-no option names is `Invalid account name: Expenses:食物` on every line that
-writes it, and a `name_*` or leaf option stock refuses
+An account under a root no option names is `Invalid account name` on every
+line that writes it, and a `name_*` or leaf option stock refuses
 (`option "name_expenses" "支出"`, `option "account_current_earnings" "收益"`)
-is `Error for option …` at its line. The root stays the one stock keeps.
-`Expenses:Food:食物` and `Expenses:Еда` stay clean
-([an account name stock refuses](../../ledger/README.md#validation-an-account-name-stock-refuses), w31-routine/251).
-The structured writes refuse such a name before writing it: `addLedgerEntries`,
-`createLedger`'s setup accounts, `insertReceiptTransaction`'s
-`documentAccount` and the bank tools' accounts (w31-routine/252).
-An account part that starts with another script's digit (`Assets:Bank:۱۲۳۴`)
-and a futures currency with a digit after its slash (`/6E`, `/6JZ26`) load
-clean and read as written, as in stock; the structured writes take such a
-currency, not such an account.
+is an error at its line. The root stays the one stock keeps.
+One name stock refuses loads without an error here: a first part after the
+root that starts with a caseless or titlecase letter (`Expenses:食物`,
+`Expenses:식비`, `Expenses:ǅx`;
+[an account name stock refuses](../../ledger/README.md#validation-an-account-name-stock-refuses)).
+No structured write opens such an account: not an `open` in
+`addLedgerEntries`, nor `createLedger`'s setup accounts (w31-routine/252).
+Where a file already opens it, `addLedgerEntries`, `insertReceiptTransaction`'s
+`documentAccount` and the bank tools take it like any other (w23-routine/581).
+The same goes for an account part that starts with another script's digit
+(`Assets:Bank:۱۲۳۴`), which stock loads too. A futures currency with a digit
+after its slash (`/6E`, `/6JZ26`) loads clean and is written like any other.
 New errors are a refusal — `UNBALANCED` when a transaction does not balance —
 unless `allowInvalid` records them deliberately. `dry_run` returns the unified diff
 and the projected errors without committing, with `valid: false` when there are
@@ -3684,13 +3682,15 @@ raw text. Posting `tags` and `links` are refused (w23-routine/171). An `open` ta
 `AVERAGE` included, because stock beancount cannot reduce a position booked
 that way (w31-routine/146). A `balance` takes `tolerance`, a plain-decimal slack
 rendered `~`. A `pad` takes `sourceAccount`.
-Every account an entry names must be one stock Beancount loads: the root a
+An account an `open` names must be one stock Beancount loads: the root a
 capital letter followed by letters, digits or hyphens, the first part after it
 starting with a capital letter or a digit 0–9. A later part may start with a
-caseless letter, so `Expenses:Food:食物` is written and `Expenses:食物` is
+caseless letter, so `Expenses:Food:食物` is opened and `Expenses:食物` is
 refused with `BAD_USER_INPUT` before anything is read, a `dry_run` included,
-naming the field and the rule, since the check reports such a name on every
-line that writes it (w31-routine/251, w31-routine/252). REST and GraphQL refuse it the same way.
+naming the field and the rule (w31-routine/252). Every other entry may name
+`Expenses:食物` once a file opens it, and is refused with `VALIDATION_FAILED`
+when none does, as on any account that is not open (w23-routine/581). REST and
+GraphQL answer the same way.
 A budget's account must be one the ledger opens, a parent of one (a budget on
 `Expenses:Food` covers its children), or one the same call opens. bean-check
 never reads a `custom "budget"` account, so otherwise the budget would match no

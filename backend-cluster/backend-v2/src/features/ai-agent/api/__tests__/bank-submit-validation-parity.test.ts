@@ -373,7 +373,8 @@ describe("bank transaction submit validation across REST, MCP, and GraphQL (w31-
     "Assets:Bank:€",
     "Assets:Bank:😀",
     "Assets:Bank:Foo\u200bBar",
-    "Expenses:Food:१२",
+    // No option can name this root, so no ledger opens it (w31-routine/252).
+    "支出:食物",
   ])(
     "refuses invalid targetAccount %j as BAD_USER_INPUT before auth, Fava, or Postgres",
     async (targetAccount) => {
@@ -429,7 +430,7 @@ describe("bank transaction submit validation across REST, MCP, and GraphQL (w31-
     "Assets:Bank:€",
     "Assets:Bank:😀",
     "Assets:Bank:Foo\u200bBar",
-    "Assets:Bank:１２",
+    "资产:银行",
   ])(
     "refuses invalid sourceAccount %j as BAD_USER_INPUT before auth, Fava, or Postgres",
     async (sourceAccount) => {
@@ -526,28 +527,32 @@ describe("bank transaction submit validation across REST, MCP, and GraphQL (w31-
     },
   );
 
-  it("accepts valid accounts (including non-Latin leaves) and valid filename on every surface", async () => {
-    const f = await fixture(writeIdentity);
-    try {
-      expect(
-        await f.submit({
-          transactions: [
-            {
-              transactionId: "ptxn_1",
-              targetAccount: "Expenses:Food:日本",
-              sourceAccount: "Assets:Bank:Checking",
-            },
-          ],
-          filename: "bank/2026.bean",
-          dryRun: true,
-        }),
-      ).toMatchObject({ rest: "ok", mcp: "ok", gql: "ok" });
-      expect(f.getByTransactionIds).toHaveBeenCalledTimes(3);
-      expect(f.getLedgerFile).toHaveBeenCalledTimes(3);
-    } finally {
-      await f.close();
-    }
-  });
+  it.each([
+    ["Expenses:Food:日本", "Assets:Bank:Checking"],
+    // A ledger can have these open, though no form opens one (w23-routine/581).
+    ["Expenses:食物", "Assets:银行"],
+    ["Expenses:Food:१२", "Assets:Bank:１２"],
+  ])(
+    "accepts %s from %s and a valid filename on every surface",
+    async (targetAccount, sourceAccount) => {
+      const f = await fixture(writeIdentity);
+      try {
+        expect(
+          await f.submit({
+            transactions: [
+              { transactionId: "ptxn_1", targetAccount, sourceAccount },
+            ],
+            filename: "bank/2026.bean",
+            dryRun: true,
+          }),
+        ).toMatchObject({ rest: "ok", mcp: "ok", gql: "ok" });
+        expect(f.getByTransactionIds).toHaveBeenCalledTimes(3);
+        expect(f.getLedgerFile).toHaveBeenCalledTimes(3);
+      } finally {
+        await f.close();
+      }
+    },
+  );
 
   it("treats omitted sourceAccount/filename and GraphQL null as defaults on every surface", async () => {
     const f = await fixture(writeIdentity);

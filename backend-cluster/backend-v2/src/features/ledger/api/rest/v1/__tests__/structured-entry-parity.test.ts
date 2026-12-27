@@ -135,6 +135,8 @@ async function fixture(
     failCommit: false,
     unbalanced: false,
     wouldBreak: false,
+    /** The error the ledger names while `wouldBreak` is set. */
+    newError: "Duplicate open directive for Assets:Cash",
     /** bcio `account_file` routing template, when the ledger routes opens. */
     accountFile: null as string | null,
     /** bcio `transaction_file` routing template, when the ledger routes transactions. */
@@ -164,7 +166,7 @@ async function fixture(
     hold: null as Promise<void> | null,
     /**
      * The ledger's token refusal (`assertEntryTokens`), which it sends before
-     * reading anything, a dry run included (w23-routine/033, w31-routine/252).
+     * reading anything, a dry run included (w23-routine/033).
      */
     tokenRefusal: null as string | null,
     /**
@@ -221,7 +223,7 @@ async function fixture(
               errors_after: 1,
               new_errors: [
                 {
-                  message: "Duplicate open directive for Assets:Cash",
+                  message: state.newError,
                   source: { filename: "main.bean", lineno: 74 },
                 },
               ],
@@ -234,7 +236,7 @@ async function fixture(
     // The ledger service's pre-commit check (w0/m2): entries that would add
     // bean-check errors are refused unless the caller records them anyway.
     if (state.wouldBreak && body.allowInvalid !== true) {
-      const detail = "Duplicate open directive for Assets:Cash (main.bean:74)";
+      const detail = `${state.newError} (main.bean:74)`;
       throw new FavaApiError(
         `adding these entries would introduce 1 new bean-check error: ${detail}`,
         400,
@@ -998,36 +1000,118 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w31-routine/252: since w31-routine/251 the check reports an account whose first part after
-// the root starts with a caseless or titlecase letter, as stock does, so the
-// ledger service refuses one in a structured entry before it reads anything.
-// Every surface must refuse it the same way, as bad input, on a preview too:
-// not as a preview whose validation comes back invalid. The refusal's wording
-// is the ledger's (`entry-tokens.test.ts` there pins the rule itself).
+// Stock Beancount refuses an account whose first part after the root starts
+// with a caseless or titlecase letter, so the ledger service refuses to open
+// one before it reads anything (w31-routine/252). Every surface must refuse it
+// the same way, as bad input, on a preview too: not as a preview whose
+// validation comes back invalid. The refusal's wording is the ledger's
+// (`entry-tokens.test.ts` there pins the rule itself). The engine loads the
+// name, so an entry on one that a file opens is written like any other
+// (w23-routine/581).
 describe.each(["rest", "gql", "mcp"])(
   "an account name stock refuses via %s",
   (surface) => {
-    const lunch = (account: string): LedgerEntryInput[] => [
+    const account = "Expenses:食物";
+    const lunch = (name: string): LedgerEntryInput[] => [
       {
         type: "transaction",
         entry: {
           date,
           flag: "*",
           narration: "Lunch",
-          postings: [{ account: "Assets:Cash", units: amount }, { account }],
+          postings: [
+            { account: "Assets:Cash", units: amount },
+            { account: name },
+          ],
         },
       },
     ];
-    const refusal =
-      'entry 0: postings[1].account "Expenses:食物" is not a valid account: stock Beancount reports it as an invalid account name, since the part after the root must start with an uppercase letter or a digit 0–9; a later part may also start with a caseless letter, as in Expenses:Food:食物';
+    const budget: LedgerEntryInput[] = [
+      {
+        type: "budget",
+        entry: { date, account, interval: "monthly", amount },
+      },
+    ];
+    const refusal = `entry 0: account ${JSON.stringify(account)} is not a valid account: stock Beancount reports it as an invalid account name, since the part after the root must start with an uppercase letter or a digit 0–9; a later part may also start with a caseless letter, as in Expenses:Food:食物`;
+
+    it("writes a transaction, balance, note and budget on one the ledger opens", async () => {
+      const f = await fixture();
+      f.state.accounts.push(account);
+      try {
+        const outcome = await f.call(surface, [
+          ...lunch(account),
+          { type: "balance", entry: { date, account, amount } },
+          { type: "note", entry: { date, account, content: "Lunch" } },
+          ...budget,
+        ]);
+        expect(outcome.success).toBe(true);
+        expect(f.committed).toMatchObject([
+          { item: { postings: [{ account: "Assets:Cash" }, { account }] } },
+          { type: "balance", item: { account } },
+          { type: "note", item: { account } },
+          {
+            type: "custom",
+            item: { values: [{ kind: "account", value: account }, {}, {}] },
+          },
+        ]);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it.each([
+      ["transaction", lunch(account)],
+      ["balance", [{ type: "balance", entry: { date, account, amount } }]],
+      ["note", [{ type: "note", entry: { date, account, content: "x" } }]],
+      ["budget", budget],
+    ] as [string, LedgerEntryInput[]][])(
+      "refuses a %s on one the ledger does not open, as on any other account",
+      async (type, batch) => {
+        const f = await fixture();
+        // The ledger's check sees the first three; the budget is refused here.
+        f.state.wouldBreak = true;
+        f.state.newError = `Account ${account} was never opened`;
+        const named =
+          type === "budget"
+            ? `budget account ${account} is not opened in this ledger`
+            : f.state.newError;
+        try {
+          const outcome = await f.call(surface, batch);
+          expect(outcome.success).toBe(false);
+          expect(f.committed).toEqual([]);
+          if (surface === "gql") {
+            expect(outcome.errors?.[0]?.originalError).toMatchObject({
+              category: "VALIDATION_FAILED",
+              message: expect.stringContaining(named),
+            });
+          } else {
+            expect(
+              surface === "rest" ? outcome.result : outcome.full,
+            ).toMatchObject({
+              ok: false,
+              error: {
+                code: "VALIDATION_FAILED",
+                message: expect.stringContaining(named),
+              },
+            });
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
 
     it.each([{}, { dryRun: true, dry_run: true }])(
-      "refuses it as bad input, writing nothing (%j)",
+      "refuses to open it as bad input, writing nothing (%j)",
       async (opts) => {
         const f = await fixture();
         f.state.tokenRefusal = refusal;
         try {
-          const outcome = await f.call(surface, lunch("Expenses:食物"), opts);
+          const outcome = await f.call(
+            surface,
+            [{ type: "open", entry: { date, account } }],
+            opts,
+          );
           expect(outcome.success).toBe(false);
           expect(f.committed).toEqual([]);
           if (surface === "gql") {

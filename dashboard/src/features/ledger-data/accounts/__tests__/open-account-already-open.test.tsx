@@ -242,9 +242,9 @@ describe.each(surfaces)(
   },
 );
 
-// w31-routine/252: the ledger's check reports a part right after the root that starts
-// with a caseless or titlecase letter, as stock Beancount does (w31-routine/251), so
-// the form refuses it before a preview can, and takes it one part down.
+// w31-routine/252: stock Beancount refuses a part right after the root that starts
+// with a caseless or titlecase letter, and the ledger opens none, so the form
+// refuses it before a preview can, and takes it one part down.
 describe.each(surfaces)("A non-Latin first part in $name", (surface) => {
   it.each([
     ["Chinese", "食物"],

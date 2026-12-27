@@ -832,7 +832,13 @@ describe("mapping a bank account on REST, MCP and GraphQL", () => {
     }
   });
 
-  it.each(["Assets:Bank:Checking", "Assets:Bank:日本"])(
+  it.each([
+    "Assets:Bank:Checking",
+    "Assets:Bank:日本",
+    // A ledger can have these open, though no form opens one (w23-routine/581).
+    "Assets:银行",
+    "Assets:Bank:Melli:۱۲۳۴",
+  ])(
     "accepts valid ledgerAccount %j on every surface",
     async (ledgerAccount) => {
       const f = await fixture(admin);
@@ -856,8 +862,8 @@ describe("mapping a bank account on REST, MCP and GraphQL", () => {
     "Assets:Bad Account",
     "assets:checking",
     "Assets",
-    // Another script's digit starts no part the hosted engine reads (w31-routine/212).
-    "Assets:Bank:Melli:۱۲۳۴",
+    // No option can name this root, so no ledger opens it (w31-routine/252).
+    "资产:银行",
   ])(
     "refuses invalid ledgerAccount %j as BAD_USER_INPUT before auth, Fava, or Postgres",
     async (ledgerAccount) => {

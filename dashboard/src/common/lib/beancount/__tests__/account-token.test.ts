@@ -43,7 +43,7 @@ describe("isCompleteAccountToken", () => {
     // w4/1048: an initial Roman numeral or circled letter.
     "Assets:\u2163Fund",
     "Assets:\u24B6Fund",
-    // w31-routine/252: stock Beancount, and so the ledger's check, reports these.
+    // w31-routine/252: stock Beancount refuses these, so no form opens one.
     "Assets:现金",
     "Expenses:\u01C5ep",
     "资产:Cash",
@@ -183,8 +183,8 @@ describe("account name reasons (w0/017)", () => {
     expect(message("Assets:Bank_1")).toBe("invalid-character:Bank_1");
   });
 
-  // w31-routine/252: the check reports a first part that starts with a caseless or
-  // titlecase letter, as stock Beancount does, so the form says so first.
+  // w31-routine/252: stock Beancount refuses a first part that starts with a caseless
+  // or titlecase letter, and the ledger opens none, so the form says so first.
   it.each([
     ["Expenses:食物", "食物"],
     ["Expenses:식비", "식비"],

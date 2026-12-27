@@ -1,4 +1,7 @@
-import { ACCOUNT_NAME_RULE, loadsAsAccount } from "./account-matcher";
+import {
+  isLedgerAccountName,
+  LEDGER_ACCOUNT_NAME_RULE,
+} from "./account-matcher";
 import { BadUserInputError } from "@/shared/errors";
 
 const POSTINGS_HINT =
@@ -21,9 +24,9 @@ export function assertValidReceiptInsertInput(input: {
       POSTINGS_HINT,
     );
   }
-  if (!loadsAsAccount(input.documentAccount)) {
+  if (!isLedgerAccountName(input.documentAccount)) {
     throw new BadUserInputError(
-      `documentAccount ${JSON.stringify(input.documentAccount)} is not a valid Beancount account name. ${ACCOUNT_NAME_RULE}`,
+      `documentAccount ${JSON.stringify(input.documentAccount)} is not a valid Beancount account name. ${LEDGER_ACCOUNT_NAME_RULE}`,
       "documentAccount",
       DOCUMENT_ACCOUNT_HINT,
     );

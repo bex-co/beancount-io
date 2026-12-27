@@ -69,7 +69,7 @@ const OPENING_EQUITY = "Equity:OpeningBalances";
 /**
  * An account a new ledger can open must start with one of Beancount's five
  * default roots; the rest of the name follows `loadsAsAccount`, so the new
- * ledger's check reports none of its accounts (w23-routine/049, w31-routine/081, w31-routine/252).
+ * ledger loads in stock Beancount too (w23-routine/049, w31-routine/081, w31-routine/252).
  */
 const DEFAULT_ROOT_PREFIX = /^(?:Assets|Liabilities|Equity|Income|Expenses):/;
 

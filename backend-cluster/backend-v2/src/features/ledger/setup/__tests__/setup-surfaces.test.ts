@@ -541,12 +541,12 @@ describe("28-significant-digit setup amount parity across REST, GraphQL, and MCP
     ["emoji start", "Assets:Bank:😀"],
     ["em-dash start", "Assets:Bank:—"],
     ["zero-width space inside component", "Assets:Bank:Foo\u200bBar"],
-    // Stock loads these; the hosted engine reads the parent (w31-routine/212).
+    // Stock and the engine load these; no write opens one (w31-routine/212).
     ["Persian digit start", "Assets:Bank:۱۲۳۴"],
     ["Arabic-Indic digit first component", "Assets:١٢"],
     ["full-width digit start", "Assets:Bank:１２"],
     ["Devanagari digit start", "Assets:Bank:२०२६"],
-    // The engine reads it; stock and the hosted check report it (w31-routine/252).
+    // The engine loads it; stock refuses it (w31-routine/252).
     ["caseless first component", "Assets:现金"],
   ])(
     "refuses blank@1 account with %s (%s) with VALIDATION_FAILED on setup across MCP, REST, and GraphQL (w31-routine/081, w31-routine/212)",

@@ -89,32 +89,20 @@ describe("assertEntryTokens", () => {
     );
   });
 
-  // w31-routine/252: the engine reads these, and stock Beancount, and so the hosted
-  // check since w31-routine/251, reports each line that writes one. The structured
-  // write refuses them up front, on every field an account stands in, saying
-  // why, instead of previewing an invalid line.
-  it.each([
-    ["Expenses:食物", "first part"],
-    ["Expenses:식비", "first part"],
-    ["Expenses:אוכל", "first part"],
-    ["Expenses:ǅx", "first part"],
-    ["Assets:日本:Bank", "first part"],
-    ["资产:现金", "root"],
-    ["ǅ:Bank", "root"],
-    ["Assets\u200cX:Bank", "root"],
-  ])("refuses %p, which stock Beancount reports (%s)", (account, part) => {
-    const why =
-      part === "root"
-        ? "since a root is an uppercase letter followed by letters, digits or hyphens"
-        : "since the part after the root must start with an uppercase letter or a digit 0–9; a later part may also start with a caseless letter, as in Expenses:Food:食物";
-    for (const [row, field] of [
-      [{ type: "open", item: { date: "2026-11-24", account } }, "account"],
+  const opening = (account: string) => ({
+    type: "open",
+    item: { date: "2026-11-24", account },
+  });
+  /** A row for each other field an account stands in, with that field's name. */
+  const naming = (account: string) =>
+    [
       [
-        txn({
-          postings: [{ account: "Assets:Cash" }, { account }],
-        }),
+        txn({ postings: [{ account: "Assets:Cash" }, { account }] }),
         "postings[1].account",
       ],
+      ...["close", "balance", "note", "document", "pad"].map(
+        (type) => [{ type, item: { account } }, "account"] as const,
+      ),
       [
         {
           type: "pad",
@@ -122,25 +110,85 @@ describe("assertEntryTokens", () => {
         },
         "sourceAccount",
       ],
-      [
-        {
-          type: "custom",
-          item: {
-            type: "budget",
-            values: [{ kind: "account", value: account }],
-          },
-        },
+      ...(["budget", "target"] as const).map(
+        (type) =>
+          [
+            {
+              type: "custom",
+              item: { type, values: [{ kind: "account", value: account }] },
+            },
+            type === "budget" ? "account" : "values[0].value",
+          ] as const,
+      ),
+    ] as const;
+  const refusal = (field: string, account: string, why: string) =>
+    new BadUserInputError(
+      `entry 0: ${field} ${JSON.stringify(account)} is not a valid account: stock Beancount reports it as an invalid account name, ${why}`,
+      field,
+    );
+
+  // w31-routine/252: no option can name these roots, so the ledger can open no
+  // account under one. The write refuses it up front, on every field an
+  // account stands in, saying why.
+  it.each(["资产:现金", "ǅ:Bank", "Assets\u200cX:Bank"])(
+    "refuses %p for its root in every field",
+    (account) => {
+      for (const [row, field] of [
+        [opening(account), "account"] as const,
+        ...naming(account),
+      ])
+        expect(() => assertEntryTokens([row])).toThrow(
+          refusal(
+            field,
+            account,
+            "since a root is an uppercase letter followed by letters, digits or hyphens",
+          ),
+        );
+    },
+  );
+
+  // w23-routine/581: the ledger loads these with no error once a file opens
+  // them, so an entry may name one. Stock Beancount refuses the name, and a
+  // user may move there, so no `open` is written for it. The app and the
+  // dashboard match the refusal's text.
+  it.each([
+    "Expenses:食物",
+    "Expenses:식비",
+    "Expenses:אוכל",
+    "Expenses:ǅx",
+    "Assets:日本:Bank",
+  ])("refuses to open %p and takes it in every other field", (account) => {
+    expect(() => assertEntryTokens([opening(account)])).toThrow(
+      refusal(
         "account",
-      ],
-    ] as const) {
-      expect(() => assertEntryTokens([row])).toThrow(
-        new BadUserInputError(
-          `entry 0: ${field} ${JSON.stringify(account)} is not a valid account: stock Beancount reports it as an invalid account name, ${why}`,
-          field,
-        ),
-      );
-    }
+        account,
+        "since the part after the root must start with an uppercase letter or a digit 0–9; a later part may also start with a caseless letter, as in Expenses:Food:食物",
+      ),
+    );
+    for (const [row] of naming(account))
+      expect(() => assertEntryTokens([row])).not.toThrow();
+    // One batch that opens the account and posts to it is refused for its open.
+    const posted = naming(account)[0][0];
+    expect(() => assertEntryTokens([opening(account), posted])).toThrow(
+      /^entry 0: account /,
+    );
+    expect(() => assertEntryTokens([posted, opening(account)])).toThrow(
+      /^entry 1: account /,
+    );
   });
+
+  // The engine reads a part that starts with another script's digit as written
+  // since 0.25 (w6/m14), and so does stock Beancount.
+  it.each(["Assets:Bank:۱۲۳۴", "Assets:Bank:１２", "Assets:١٢"])(
+    "refuses to open %p and takes it in every other field",
+    (account) => {
+      expect(() => assertEntryTokens([opening(account)])).toThrow(
+        `entry 0: account ${JSON.stringify(account)} is not a valid account`,
+      );
+      for (const [row] of naming(account))
+        expect(() => assertEntryTokens([row])).not.toThrow();
+    },
+  );
 
   // w21/652: any capital letter, not only P, S, T, C, U, R and M.
   it.each(["*", "!", "txn", "P", "A", "Z"])(

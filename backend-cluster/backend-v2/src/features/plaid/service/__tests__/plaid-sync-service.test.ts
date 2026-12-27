@@ -1186,7 +1186,7 @@ describe("PlaidSyncService", () => {
         );
         mockPlaidAccountModel.getById.mockResolvedValue({
           ...mockAccount,
-          ledgerAccount: "Assets:日本",
+          ledgerAccount: "資産:日本",
         });
         mockPlaidItemModel.getById.mockResolvedValue(mockItem);
 
@@ -1265,8 +1265,8 @@ describe("PlaidSyncService", () => {
         "Expenses:Bad Account",
         "expenses:food",
         "Expenses",
-        // Stock and the hosted check report a caseless first part (w31-routine/252).
-        "Expenses:食物",
+        // No option can name this root, so no ledger opens it (w31-routine/252).
+        "支出:食物",
       ])(
         "refuses invalid targetAccount %j before auth, Fava, or Postgres",
         async (targetAccount) => {
@@ -1303,7 +1303,7 @@ describe("PlaidSyncService", () => {
         "bad account",
         "assets:checking",
         "Assets",
-        "Assets:银行",
+        "资产:银行",
       ])(
         "refuses invalid sourceAccount %j before auth, Fava, or Postgres",
         async (sourceAccount) => {
@@ -1379,7 +1379,13 @@ describe("PlaidSyncService", () => {
         },
       );
 
-      it("accepts valid non-Latin targetAccount and sourceAccount names", async () => {
+      it.each([
+        ["Expenses:Food:日本", "Assets:Bank:日本"],
+        // A ledger can have these open, though no form opens one: the ledger
+        // service refuses the entry when it does not (w23-routine/581).
+        ["Expenses:食物", "Assets:银行"],
+        ["Expenses:Food:१२", "Assets:Bank:۱۲۳۴"],
+      ])("accepts %s from %s", async (targetAccount, sourceAccount) => {
         mockPlaidTransactionModel.getByTransactionIds.mockResolvedValue(
           mockTransactions,
         );
@@ -1394,20 +1400,14 @@ describe("PlaidSyncService", () => {
           systemIdentity(userId),
           ledgerOwner,
           ledgerName,
-          [
-            {
-              transactionId: "tx_1",
-              targetAccount: "Expenses:Food:日本",
-              sourceAccount: "Assets:Bank:日本",
-            },
-          ],
+          [{ transactionId: "tx_1", targetAccount, sourceAccount }],
         );
 
         expect(result.success).toBe(true);
         expect(buildBeancountTransaction).toHaveBeenCalledWith(
           mockTransactions[0],
-          "Assets:Bank:日本",
-          "Expenses:Food:日本",
+          sourceAccount,
+          targetAccount,
           "USD",
         );
       });

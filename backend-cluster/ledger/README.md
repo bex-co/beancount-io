@@ -2802,13 +2802,19 @@ refused each such line (w31-routine/212). Since 0.25 the engine reads every
 part as written, and the service reads these ledgers as stock does: clean, with
 each account in the journal, balances and BQL (w6/m14). Stock still refuses a
 first part that starts with a lowercase, caseless or titlecase letter
-(`Assets:épargne`, `Expenses:食物`), and so does the check (`stock-account-names.ts`).
+(`Assets:épargne`, `Expenses:食物`); the engine refuses only the lowercase one
+([below](#validation-an-account-name-stock-refuses)).
 
 The structured writers (`addLedgerEntries`, `entry-tokens.ts`, and backend-v2's,
-the dashboard's and the app's account fields) keep their narrower rule: a part
-starts with a letter they read (`Lu`, `Lt`, `Lo`) or `0-9`. `yarn
-verify:rustledger` (`verifyUnreadableAccountParts` and the account spellings in
-its main body) fails if an engine bump cuts such an account again.
+the dashboard's and the app's account fields) keep a narrower rule for an
+account they open: a part starts with a letter they read (`Lu`, `Lt`, `Lo`) or
+`0-9`. In every other field `addLedgerEntries`, and backend-v2's receipt and
+bank tools, also take another script's digit, since a file may already open
+`Assets:Bank:۱۲۳۴` (w23-routine/581); a later part that starts with a lowercase
+letter or a symbol (`Assets:Bank:épargne`, `Assets:Qa:Wallet:€x`) is still
+refused in all of them. `yarn verify:rustledger`
+(`verifyUnreadableAccountParts` and the account spellings in its main body)
+fails if an engine bump cuts such an account again.
 
 ## Validation: a futures currency with a digit after its slash
 
@@ -2840,8 +2846,7 @@ no option names (`Foo:Bar`), is `Invalid account name: Expenses:食物` in
 keeps the entries. `Expenses:Food:食物`, `Expenses:Ölkosten`, `Expenses:Еда`
 and `Expenses:1食物` load clean. The pinned engine starts a part at an
 uppercase, titlecase or caseless letter (upstream keeps that on purpose,
-rustledger#2908) and reports an unknown root only on its `open` (`E1005`), so
-every other such line read clean (w31-routine/251).
+rustledger#2908), and reports an account under an unknown root itself (`E1005`).
 
 The root options go the same way. Stock refuses a `name_*` value that is not a
 capital followed by letters, digits or hyphens (`option "name_expenses" "支出"`,
@@ -2861,31 +2866,29 @@ the option, and the engine warns that it is ignored (`E7009`). The option lines
 come from the scan the parse makes of the entry file for its plugins, so no
 ledger is read again for this. `scripts/kept-behaviour.ts` holds it.
 
-The check reports `E1005` `Invalid
-account name: Expenses:食物` at each account stock refuses, at its column, once
-per account as stock reports it: postings, `open`, `close`, `balance`, both
-accounts of a `pad`, `note`, `document`, `custom` and metadata values, and a
-`pushmeta` value. Where the engine's own `E1005` already names an account stock
-refuses on its `open`, that one stands. The engine checks every `open` against the entry
-point's roots, wherever the `open` and the option stand, so its `E1005` gives
-way where the file's own roots at that line take the account (w31-routine/335): an
-included file that renames a root for itself, one that keeps Beancount's root
-where `main.bean` renames it, and an `open` above the entry point's own
-`name_*` option; `yarn verify:rustledger` (`verifyIncludedFileOptions`) fails
-once the raw engine reads an included file's roots itself. The entries stay, as in stock, and a write that
-adds such a line is refused unless `allowInvalid`. Accounts are read as
-stock's lexer reads them, outside strings and comments; one whose part starts
-where the engine cannot start one is the error above, and one whose root the
-engine cannot start is its own parse error. Every structured write refuses
-such a name up front, with the rule in the message, instead of previewing an
-invalid line (w31-routine/252): `addLedgerEntries` (`entry-tokens.ts` asks
-`stockAccountProblem`: a root `is_valid_root` takes, and a first part that
-starts with an uppercase letter or a digit), backend-v2's setup, receipt and
-bank tools, and the dashboard's and app's Open Account. backend-v2's
+The check adds nothing to the engine here. So `Expenses:食物` loads without an
+error once it is open, and is reported like an unopened `Expenses:Food` where
+it is not; the engine's `E1005` stands on every line that names an account
+under a root the entry point does not name, wherever the `name_*` option is.
+
+The forms and tools open no account stock refuses, but take one a file opened
+(w31-routine/252, w23-routine/581):
+
+- An `open` in `addLedgerEntries` is refused up front, with the rule in the
+  message, and so is a batch that opens the account and posts to it
+  (`entry-tokens.ts` asks `stockAccountProblem`: a root `is_valid_root` takes,
+  and a first part that starts with an uppercase letter or a digit).
+  backend-v2's ledger setup, the new name of its `renameAccount`, and the
+  dashboard's and app's Open Account refuse it too.
+- For every other account `addLedgerEntries` names, and those of backend-v2's
+  receipt and bank tools, the first part follows the rule of a later one. Where
+  the account is not open, the projected check refuses the write, as for any
+  other account. It reads no budget account, so backend-v2 refuses a budget on
+  an account that is not open, whatever its name.
+
 `renameAccount` takes such a name as `from`, which is how a ledger gets rid of
-it. `yarn verify:rustledger`
-(`scripts/stock-account-names.ts`) pins the raw engine's reading; once it
-reports these itself, drop the matching half of the file.
+it. `scripts/kept-behaviour.ts` (`verifyUnopenedAccounts`) holds what the
+engine says of such an account, open or not.
 
 ## Validation: a number written with two signs
 

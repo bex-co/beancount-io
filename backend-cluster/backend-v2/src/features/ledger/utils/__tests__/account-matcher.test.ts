@@ -4,6 +4,7 @@ import {
   accountPredicate,
   assertValidAccountPattern,
   isAccountSpelling,
+  isLedgerAccountName,
   lexesAsAccount,
   loadsAsAccount,
   writtenAsAccount,
@@ -376,8 +377,8 @@ describe("lexesAsAccount and loadsAsAccount (w31-routine/013)", () => {
     ["Assets:épargne", false, false],
     ["épargne:Bank", false, false],
     ["١:Bank", false, false],
-    // Another script's digit: stock loads it, the hosted engine reads the
-    // parent (w31-routine/212).
+    // Another script's digit: stock and the engine load it, and no write
+    // opens one (w31-routine/212).
     ["Assets:Bank:١", false, false],
     ["Assets:Bank:۱۲۳۴", false, false],
     ["Assets:Bank:１２", false, false],
@@ -412,6 +413,36 @@ describe("lexesAsAccount and loadsAsAccount (w31-routine/013)", () => {
   ])("%p: lexes %p, loads %p", (name, lexes, loads) => {
     expect(lexesAsAccount(name)).toBe(lexes);
     expect(loadsAsAccount(name)).toBe(loads);
+  });
+});
+
+describe("isLedgerAccountName (w23-routine/581)", () => {
+  it.each([
+    "Assets:Bank:Checking",
+    "Expenses:Food:日本",
+    "Épargne:Bank",
+    // Open in a ledger that loads, though no write opens one.
+    "Expenses:食物",
+    "Expenses:ǅx",
+    "Assets:Bank:۱۲۳۴",
+    "Assets:१२",
+  ])("takes %p", (name) => {
+    expect(isLedgerAccountName(name)).toBe(true);
+  });
+
+  it.each([
+    // No option can name these roots.
+    "日本:Food",
+    "ǅ:Bank",
+    "Assets\u200cX:Bank",
+    "Assets:Bank:épargne",
+    "Assets:Bank:Foo\u200bBar",
+    "Expenses:食 物",
+    "Expenses:食物:",
+    "Expenses",
+    "",
+  ])("refuses %p", (name) => {
+    expect(isLedgerAccountName(name)).toBe(false);
   });
 });
 

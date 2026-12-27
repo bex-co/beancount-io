@@ -48,7 +48,9 @@ export function isValidLeafAccount(value: string): boolean {
  * `is_valid_root` takes, so no option names it, or its first part after the
  * root starts with neither an uppercase letter nor a digit (`Expenses:食物`).
  * The structured writes ask this before they render a line, since they do
- * not know the ledger's roots (w31-routine/252); the check asks the roots in force.
+ * not know the ledger's roots (w31-routine/252). The check compares a root
+ * with the roots in force and takes a first part such as `食物`, so only an
+ * `open` is refused for one (w23-routine/581).
  */
 export function stockAccountProblem(
   account: string,

@@ -707,9 +707,8 @@ describe("bulk entries refuse tokens that would not lex as written", () => {
     // w1/217: written as nothing, with a success.
     ["meta.filename", { meta: { filename: "receipt.pdf" } }],
     ["postings[0].meta.lineno", posting({ meta: { lineno: "7" } })],
-    // w31-routine/252: the engine reads it, and stock (so the check, w31-routine/251)
-    // reports every line that writes it, so it is refused before a preview.
-    ["postings[0].account", posting({ account: "Assets:现金" })],
+    // w31-routine/252: no option can name this root, so no ledger opens it.
+    ["postings[0].account", posting({ account: "资产:现金" })],
   ])("refuses %s before reading anything", async (field, overrides) => {
     const response = await post([transaction(overrides)]);
     const body = (await response.json()) as Record<string, any>;
@@ -781,6 +780,74 @@ describe("bulk entries refuse tokens that would not lex as written", () => {
       '2026-03-20 * "qa-tag" "qa" #trip-2026 ^inv/2026.03',
     );
     expect(written).toContain("Assets:Cash:现金");
+  });
+
+  // w23-routine/581: a ledger that opens `Assets:现金` loads with no error, and
+  // yet no entry on it could be added.
+  describe("an account stock Beancount refuses and the engine loads", () => {
+    const opened = "2026-01-01 open Assets:现金\n";
+    const onIt = transaction(posting({ account: "Assets:现金" }));
+    const openIt = {
+      type: "open",
+      item: { date: "2026-03-20", account: "Assets:现金" },
+    };
+    beforeEach(() => {
+      // The engine's words for a posting whose account no line opens.
+      scriptedErrorsOf = (text) =>
+        text.includes(opened)
+          ? []
+          : text.split("\n").flatMap((line, index) =>
+              line.startsWith("  Assets:现金")
+                ? [
+                    {
+                      message: "Account Assets:现金 was never opened",
+                      source: { filename: "main.bean", lineno: index },
+                    },
+                  ]
+                : [],
+            );
+    });
+    afterEach(() => {
+      MAIN = LF_MAIN;
+      scriptedErrorsOf = null;
+    });
+
+    it("takes an entry when the ledger opens it", async () => {
+      MAIN = `${LF_MAIN}${opened}`;
+      const response = await post([onIt]);
+      expect(response.status).toBe(200);
+      expect(fromB64(committed[0]!.files[0]!.content)).toMatch(
+        /^ {2}Assets:现金 +-0\.01 USD$/m,
+      );
+    });
+
+    it("refuses an entry when it does not, as for any unopened account", async () => {
+      const response = await post([onIt]);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        code: "NEW_LEDGER_ERRORS",
+        details: {
+          detail: expect.stringContaining(
+            "Account Assets:现金 was never opened",
+          ),
+        },
+      });
+      expect(committed).toEqual([]);
+    });
+
+    it.each([
+      ["the open alone", [openIt], 0],
+      ["a batch that opens it and posts to it", [openIt, onIt], 0],
+      ["a batch that posts to it and opens it", [onIt, openIt], 1],
+    ])("refuses %s before reading anything", async (_name, rows, index) => {
+      const response = await post(rows);
+      expect(response.status).toBe(400);
+      expect(((await response.json()) as { error: string }).error).toContain(
+        `entry ${index}: account "Assets:现金" is not a valid account: stock Beancount reports it as an invalid account name`,
+      );
+      expect(reads).toEqual([]);
+      expect(committed).toEqual([]);
+    });
   });
 
   // w21/649: a ZWNJ is part of the Persian word; both engines read it.

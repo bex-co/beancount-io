@@ -204,9 +204,9 @@ const startsSubcomponent = (component: string): boolean => {
 /**
  * Whether the part right after the root starts as stock Beancount reads it:
  * an uppercase letter or an ASCII digit. Stock refuses a caseless or titlecase
- * initial there ("Expenses:日本", "Expenses:ǅep") and the ledger's check
- * reports it on every line that writes it (w31-routine/251), though one may start any
- * later part ("Expenses:Food:日本", w31-routine/252).
+ * initial there ("Expenses:日本", "Expenses:ǅep") and the ledger opens none,
+ * though it takes entries on one a file opens (w23-routine/581), and one may start
+ * any later part ("Expenses:Food:日本", w31-routine/252).
  */
 const startsFirstComponent = (component: string): boolean =>
   /^[\p{Lu}0-9]/u.test(component);

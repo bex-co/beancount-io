@@ -1134,6 +1134,46 @@ async function verifyTotalsBesideAPlugin(): Promise<void> {
 }
 
 /**
+ * The structured writers take `Expenses:食物` and `Assets:Bank:۱۲۳۴` in every
+ * entry but an `open` and leave it to this check to refuse one that is not
+ * open (w23-routine/581): so it reports such an account exactly where it
+ * reports `Expenses:Food`, and says nothing once it is open.
+ */
+async function verifyUnopenedAccounts(): Promise<void> {
+  const cash = "2026-01-01 open Assets:Cash\n";
+  const naming = (account: string) => [
+    `2026-02-01 * "a"\n  ${account}  1 USD\n  Assets:Cash\n`,
+    `2026-02-01 balance ${account} 0 USD\n`,
+    `2026-02-01 note ${account} "a"\n`,
+    `2026-02-01 close ${account}\n`,
+    `2026-02-01 pad ${account} Assets:Cash\n2026-02-02 balance ${account} 1 USD\n`,
+    `2026-02-01 pad Assets:Cash ${account}\n2026-02-02 balance Assets:Cash 1 USD\n`,
+  ];
+  const errorsOf = async (source: string) =>
+    (await parseLedgerFiles({ "main.bean": source }, "main.bean")).errors.map(
+      ({ line, message }) => `${line} ${message}`,
+    );
+  const plain = "Expenses:Food";
+  for (const [index, entry] of naming(plain).entries()) {
+    const unopened = await errorsOf(cash + entry);
+    ok(unopened.length > 0, entry);
+    for (const account of ["Expenses:食物", "Assets:Bank:۱۲۳۴"]) {
+      const same = naming(account)[index]!;
+      deepStrictEqual(
+        await errorsOf(cash + same),
+        unopened.map((error) => error.replaceAll(plain, account)),
+        same,
+      );
+      deepStrictEqual(
+        await errorsOf(`2026-01-01 open ${account}\n${cash}${same}`),
+        [],
+        same,
+      );
+    }
+  }
+}
+
+/**
  * What this service adds to the engine on purpose: Beancount's order for one
  * day's entries, documents of the repository, account open dates in BQL, one
  * set of files for every read, strings read whole, pads that leave out a
@@ -1266,5 +1306,6 @@ export async function verifyKeptBehaviour(): Promise<void> {
   await verifyRefusedOptions();
   await verifyBookedAgain();
   await verifyTotalsBesideAPlugin();
+  await verifyUnopenedAccounts();
   console.log("✓ the behaviour this service adds to the engine holds");
 }

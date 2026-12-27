@@ -17,9 +17,9 @@ const ACCOUNT_COMPONENT =
  * Stock Beancount reads an account only when its root is a capital followed by
  * letters, digits or hyphens and the part right after the root starts with a
  * capital or a digit (w31-routine/251). A caseless or titlecase letter may start
- * a later part only: `Expenses:Food:食物` loads and `Expenses:食物` is reported on
- * every line that writes it (w31-routine/252). The ledger refuses to write such a
- * name, though it reads one a file already has (`ACCOUNT` in
+ * a later part only: `Expenses:Food:食物` loads there and `Expenses:食物` does not
+ * (w31-routine/252). The ledger refuses to open such a name, though it reads one a
+ * file already opens, and takes entries on it (w23-routine/581; `ACCOUNT` in
  * `common/lib/editor/beancount-token-patterns.ts`).
  */
 const ROOT = /^\p{Lu}[\p{L}\p{Nd}-]*$/u;

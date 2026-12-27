@@ -40,7 +40,7 @@ const FOOD =
   '2026-01-01 open Expenses:Food:日本 USD\n2026-03-01 * "Ramen"\n  Expenses:Food:日本  12 USD\n  Expenses:Coffee\n';
 /**
  * An account whose last part starts with a Persian digit, which stock
- * Beancount loads and the hosted engine cannot read (w31-routine/212).
+ * Beancount and the hosted engine load and no write opens (w31-routine/212).
  */
 const DIGITS =
   "2026-08-30 open Assets:Cash:۱۲۳۴ USD\n2026-08-31 close Assets:Cash:۱۲۳۴\n";

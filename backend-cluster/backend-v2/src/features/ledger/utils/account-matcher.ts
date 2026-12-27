@@ -108,34 +108,41 @@ const accountToken = (componentStart: string) =>
   );
 
 /**
- * The rustledger lexer's account token, whole: a component starts with `Lu`,
+ * The account token a write may open, whole: a component starts with `Lu`,
  * `Lt`, `Lo`, or a digit 0-9. At any other decimal digit (`١`, `۱`, `１`,
- * `२`) the engine ends the account, so `open Assets:Bank:۱۲۳۴` opened
- * `Assets:Bank` (w31-routine/212).
+ * `२`) the engine ended the account before 0.25, so `open Assets:Bank:۱۲۳۴`
+ * opened `Assets:Bank` (w31-routine/212).
  */
 const ACCOUNT_TOKEN_RE = accountToken("\\p{Lu}\\p{Lt}\\p{Lo}0-9");
 
 /**
  * An account token as a ledger may hold it written: a component may also
- * start with any decimal digit (`Nd`), which stock Beancount loads and the
- * hosted engine cannot read.
+ * start with any decimal digit (`Nd`), as stock Beancount and, since 0.25, the
+ * hosted engine read it.
  */
 const WRITTEN_ACCOUNT_TOKEN_RE = accountToken("\\p{Lu}\\p{Lt}\\p{Lo}\\p{Nd}");
 
+const accountNameRule = (components: string) =>
+  `Join a root and its components with colons (Expenses:Food:日本). The root is a capital letter followed by letters, digits or hyphens; ${components}. ASCII inside a component is limited to letters, digits and hyphens, and a name holds no spaces or control characters.`;
+
 /**
  * What {@link loadsAsAccount} asks of a name, as a refusal states it: every
- * write that names a new account asks it (setup, rename, receipt, bank), as
- * the hosted check reports a name stock refuses on each line (w31-routine/251,
- * w31-routine/252).
+ * write that makes an account asks it (setup, and the new name of a rename),
+ * so that stock Beancount still loads the ledger (w31-routine/252).
  */
-export const ACCOUNT_NAME_RULE =
-  "Join a root and its components with colons (Expenses:Food:日本). The root is a capital letter followed by letters, digits or hyphens; the first component starts with a capital letter or a digit 0–9; each later component starts with an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic), or a digit 0–9. ASCII inside a component is limited to letters, digits and hyphens, and a name holds no spaces or control characters.";
+export const ACCOUNT_NAME_RULE = accountNameRule(
+  "the first component starts with a capital letter or a digit 0–9; each later component starts with an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic), or a digit 0–9",
+);
+
+/** What {@link isLedgerAccountName} asks of a name, as a refusal states it. */
+export const LEDGER_ACCOUNT_NAME_RULE = accountNameRule(
+  "each component starts with an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic), or a digit",
+);
 
 /**
  * Whether the lexer reads `value` as one account token. The hosted engine
  * loads every such name, so a ledger can hold `Expenses:日本`, which stock
- * Beancount refuses and the hosted check reports (w31-routine/251); a write asks
- * {@link loadsAsAccount}.
+ * Beancount refuses; a write that makes an account asks {@link loadsAsAccount}.
  */
 export function lexesAsAccount(value: string): boolean {
   return !NOT_IN_A_NAME.test(value) && ACCOUNT_TOKEN_RE.test(value);
@@ -144,12 +151,25 @@ export function lexesAsAccount(value: string): boolean {
 /**
  * Whether a ledger can hold `value` as one written account token: one the
  * lexer reads, or one with a component that starts with another script's
- * digit (`Assets:Bank:۱۲۳۴`). Stock Beancount loads the second kind and the
- * hosted engine cannot read it, so it is never written; renaming it to a name
- * the engine reads is how a ledger gets rid of it (w31-routine/212).
+ * digit (`Assets:Bank:۱۲۳۴`). No write opens the second kind
+ * (w31-routine/212).
  */
 export function writtenAsAccount(value: string): boolean {
   return !NOT_IN_A_NAME.test(value) && WRITTEN_ACCOUNT_TOKEN_RE.test(value);
+}
+
+/**
+ * Whether a ledger can have an account named `value`: what a write asks of an
+ * account it does not open (a receipt's, a bank import's). It takes
+ * `Expenses:食物`, since a ledger that opens it loads with no error
+ * (w23-routine/581). Whether this ledger opens it is not known here: the
+ * ledger service refuses an entry on an account that is not open, whatever
+ * its name.
+ */
+export function isLedgerAccountName(value: string): boolean {
+  return (
+    writtenAsAccount(value) && isValidRoot(value.slice(0, value.indexOf(":")))
+  );
 }
 
 /**

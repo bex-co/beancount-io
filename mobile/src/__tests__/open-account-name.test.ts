@@ -101,9 +101,9 @@ describe("open account name", () => {
     expect(validateAccountName("Expenses:Japan日本")).toEqual({ ok: true });
   });
 
-  // w31-routine/251: stock Beancount, bea check, Fava and the ledger's check report
-  // a caseless or titlecase initial right after the root on every line that
-  // writes the account, so the form names the root and the part (w31-routine/252).
+  // w31-routine/251: stock Beancount, bea check and Fava report a caseless or
+  // titlecase initial right after the root on every line that writes the
+  // account, so the form names the root and the part (w31-routine/252).
   it("refuses a caseless or titlecase initial right after the root", () => {
     for (const [name, component] of [
       ["Expenses:日本", "日本"],
@@ -611,8 +611,7 @@ describe("Open Account currencies", () => {
 // refused by the engine, while a ZWNJ inside a Persian word was blocked.
 describe("validateAccountName against the engine's grammar", () => {
   // The engine reads a caseless or titlecase initial right after the root,
-  // but stock Beancount and the ledger's check report it (w31-routine/252), so those
-  // open one part down.
+  // but stock Beancount refuses it (w31-routine/252), so those open one part down.
   const accepted = [
     "Assets:Bank:خانه‌ها",
     "Assets:Ab‍c",

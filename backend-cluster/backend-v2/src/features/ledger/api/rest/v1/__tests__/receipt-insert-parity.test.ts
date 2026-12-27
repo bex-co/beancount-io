@@ -1701,11 +1701,8 @@ describe("upfront documentAccount and postings validation (w31-routine/053)", ()
     "Assets:Bank:€",
     "Assets:Bank:😀",
     "Assets:Bank:Foo\u200bBar",
-    // Another script's digit starts no part the hosted engine reads (w31-routine/212).
-    "Expenses:Receipts:۱۲۳۴",
-    "Expenses:١٢",
-    // The engine reads it; stock and the hosted check report it (w31-routine/252).
-    "Expenses:日本",
+    // No option can name this root, so no ledger opens it (w31-routine/252).
+    "资产:现金",
   ])(
     "refuses invalid documentAccount %j as BAD_USER_INPUT on REST, GraphQL, and MCP before any effect",
     async (documentAccount) => {
@@ -1840,15 +1837,19 @@ describe("upfront documentAccount and postings validation (w31-routine/053)", ()
     }
   });
 
-  it.each(["s3", "git"] as const)(
-    "accepts a valid non-Latin documentAccount on REST, GraphQL, and MCP under %s storage",
-    async (storage) => {
+  it.each([
+    ["s3", "Expenses:Food:日本"],
+    ["git", "Expenses:Food:日本"],
+    // A ledger can have these open, though no form opens one: the ledger
+    // service refuses the entry when it does not (w23-routine/581).
+    ["git", "Expenses:食物"],
+    ["git", "Expenses:Receipts:۱۲۳۴"],
+  ] as const)(
+    "under %s storage, accepts the documentAccount %s on REST, GraphQL, and MCP",
+    async (storage, documentAccount) => {
       const f = await fixture();
       f.state.bcio = { receipt_storage: storage };
-      const nonLatinInput = {
-        ...input,
-        documentAccount: "Expenses:Food:日本",
-      };
+      const nonLatinInput = { ...input, documentAccount };
       const payload = { receiptObjectKey, input: nonLatinInput };
       try {
         const r = await f.rest(payload);
@@ -1870,7 +1871,7 @@ describe("upfront documentAccount and postings validation (w31-routine/053)", ()
               entry: { account: string };
             }[];
             expect(document.type).toBe("document");
-            expect(document.entry.account).toBe("Expenses:Food:日本");
+            expect(document.entry.account).toBe(documentAccount);
           }
         } else {
           expect(f.copy).toHaveBeenCalledTimes(3);

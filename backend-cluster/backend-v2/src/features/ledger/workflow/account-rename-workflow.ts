@@ -608,14 +608,13 @@ function assertOptionLeaf(
 
 /**
  * The refusals that need no read: names, the root, and a rename onto itself.
- * `to` must be a name stock Beancount loads and the hosted engine reads, a
- * non-Latin leaf included (w31-routine/013), so no component starts with another
- * script's digit (w31-routine/212). `from` need only be one account token as a ledger
- * may hold it written: its root or first component may start with a caseless
- * or titlecase letter (`Expenses:日本`, which the hosted engine loads and
- * stock refuses), and a component with any decimal digit
- * (`Assets:Bank:۱۲۳۴`, which stock loads and the hosted engine cannot read).
- * Renaming either is how a ledger gets rid of it.
+ * `to` must be a name a write may open: one stock Beancount loads, a
+ * non-Latin leaf included (w31-routine/013), with no component that starts with
+ * another script's digit (w31-routine/212). `from` need only be one account token as a
+ * ledger may hold it written: its root or first component may start with a
+ * caseless or titlecase letter (`Expenses:日本`, which the hosted engine loads
+ * and stock refuses), and a component with any decimal digit
+ * (`Assets:Bank:۱۲۳۴`). Renaming either is how a ledger gets rid of it.
  */
 function assertRenamable(from: string, to: string): void {
   for (const [name, value, loads] of [
