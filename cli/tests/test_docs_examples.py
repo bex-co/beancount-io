@@ -112,7 +112,7 @@ PLANS = {
         mode="isolated",
         setup=USAGE_SETUP,
         setup_skip=frozenset({3, 4}),
-        fence_setup={17: VESTED_BEFORE, 22: SOLD_AT_A_WRONG_PRICE, 34: QUICK_START},
+        fence_setup={17: VESTED_BEFORE, 22: SOLD_AT_A_WRONG_PRICE, 32: QUICK_START},
         expect={
             # `init --existing` on the seeded ledger (w1/m42).
             5: (0, ["AGENTS.md already exists; left unchanged"]),
@@ -124,7 +124,7 @@ PLANS = {
             19: (0, ["Preview only.", "Updated 1 of 1 transactions"]),
             22: (0, ["-0.03 BTC", "-600.00 USD", "One year or less:    0.00 USD", "takes an undone sale back"]),
             # The JSON automation transcript: the values agents copy (w1/127).
-            34: (
+            32: (
                 0,
                 [
                     '"valid": true',

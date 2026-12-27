@@ -253,7 +253,7 @@ class TestAdd:
 
 
 class TestAppend:
-    """Raw directive text for `bea ask` (ADR014 t022)."""
+    """Raw directive text (ADR014 t022)."""
 
     DIRECTIVE = '2024-03-01 * "Coffee"\n  Expenses:Food 4.00 USD\n  Assets:Cash -4.00 USD\n'
 

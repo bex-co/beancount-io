@@ -44,7 +44,6 @@ SERVERS_MODULE = Path("src", "cli", "servers.py")
 #: Requests bea sends outside the generated client, as (method, path): one line each.
 HAND_SPELLED = (
     ("GET", "/api-gateway/v1/openapi.json"),  # cli.api.client.SERVED_SPEC_PATH, read before --dry-run
-    ("POST", "/api-gateway/ai/openai/chat/completions"),  # bea ask's model proxy (cli.commands.ask)
 )
 
 SERVED, MISSING, UNCONFIRMED = "served", "missing", "unconfirmed"

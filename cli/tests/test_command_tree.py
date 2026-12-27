@@ -52,7 +52,7 @@ class TestHelpPanels:
         cloud_at = result.stdout.index(_CLOUD_PANEL)
         local_section = result.stdout[local_at:cloud_at]
         cloud_section = result.stdout[cloud_at:]
-        for name in ("check", "balance", "format", "query", "ask", "add", "list", "report"):
+        for name in ("check", "balance", "format", "query", "add", "list", "report"):
             assert f"\n  {name} " in local_section, f"{name!r} missing from the local panel"
         assert "\n  cloud " in cloud_section
 
@@ -62,8 +62,7 @@ class TestHelpPanels:
             "Create main.bean with common accounts.",
             "Preview bank-export entries; write with --apply.",
             "Run BQL queries against a local ledger.",
-            "Ask about a local ledger via hosted AI.",
-            "Hosted ledgers and AI proxy; see 'cloud login'.",
+            "Hosted ledgers on beancount.io; see 'cloud login'.",
         )
         assert all(len(blurb) < 60 for blurb in blurbs)
         result = invoke("--help")
@@ -135,3 +134,11 @@ class TestGeneratedReference:
         monkeypatch.setattr(typer.main, "get_command", lambda app_: root)
         after = gen.render()
         assert "SCRATCH help text for the drift test" in after
+
+
+@pytest.mark.parametrize("arguments", [["ask"], ["ask", "What did I spend?"]])
+def test_the_removed_ask_command_names_its_replacements(arguments: list[str]) -> None:
+    result = invoke(*arguments)
+    assert result.exit_code == 2, result.output
+    assert "'bea ask' was removed" in result.stderr
+    assert "'bea query'" in result.stderr and "/skills" in result.stderr

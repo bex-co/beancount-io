@@ -1,8 +1,7 @@
-"""`format` and `ask` refuse two different values for one option (w5/512).
+"""`format` refuses two different values for one option (w5/512).
 
 `format` was registered without the shared single-value command, so
 `-o a.bean -o b.bean` wrote `b.bean` alone and `-c 40 -c 70` used 70, exit 0.
-`ask --into` names a write destination the same way.
 """
 
 from __future__ import annotations
@@ -52,9 +51,8 @@ def _bea(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
         (("format", "-o", "a.bean", "-o", "b.bean", "main.bean"), "-o 'a.bean' and -o 'b.bean'"),
         (("format", "-c", "40", "-c", "70", "main.bean"), "-c '40' and -c '70'"),
         (("format", "-w", "60", "-w", "80", "main.bean"), "-w '60' and -w '80'"),
-        (("-f", "main.bean", "ask", "--into", "a.bean", "--into", "b.bean", "--print", "q"), "--into"),
     ],
-    ids=["format-output", "format-currency-column", "format-width", "ask-into"],
+    ids=["format-output", "format-currency-column", "format-width"],
 )
 def test_two_values_are_refused_and_nothing_is_written(tmp_path: Path, args: tuple[str, ...], named: str) -> None:
     result = _bea(tmp_path, *args)

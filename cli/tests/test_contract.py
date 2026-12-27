@@ -555,18 +555,6 @@ class TestNoInput:
         assert result.exit_code == 2
 
 
-class TestAskExtra:
-    def test_a_missing_extra_names_the_install_command(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # Poisoning the module entry is how the absent extra looks from here:
-        # `from cli.ask.agent import ...` raises ImportError.
-        monkeypatch.setitem(__import__("sys").modules, "cli.ask.agent", None)
-
-        result = runner.invoke(app, ["--file", str(VALID), "ask", "anything", "--print"])
-
-        assert result.exit_code == 2
-        assert "beancount-io[ask]" in result.stderr
-
-
 class TestTagsAndLinks:
     """Beancount's printer writes the sigil, so a value carrying one used to be doubled."""
 
@@ -815,8 +803,7 @@ class TestVersion:
 
         `pydantic_settings` is on the list because declaring a BaseSettings runs
         pydantic's plugin loader, which drags in logfire, OpenTelemetry, protobuf
-        and requests — the AI stack's baggage, on every invocation, for anyone who
-        installed the ask extra.
+        and requests wherever another package has installed them.
         """
         forbidden = [
             "beancount",

@@ -52,7 +52,7 @@ FREE_TEXT = {
     *"--posting --date --pad-date --from-date --to-date --time".split(),
     # Words the user writes or picks out of their ledger.
     *"--payee --narration narration_arg --comment --description --title --tag --link --meta --type".split(),
-    *"--value --search --id --id-key --property-name query_string question name full_name".split(),
+    *"--value --search --id --id-key --property-name query_string name full_name".split(),
     # Import settings for the user's own files and importers.
     *"--csv --date-format --importer".split(),
     # Numbers.

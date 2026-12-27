@@ -2074,7 +2074,7 @@ def misstated_balances(
     hold: one written beside it, or one waiting in the ledger. A warning goes
     with any other that puts a liability or income account in credit.
 
-    `bea import` judges its rows by this (w1/720, w1/725), and `bea ask` its
+    `bea import` judges its rows by this (w1/720, w1/725), and `append` its
     text (w1/724). `entries` is the ledger loaded as the write would leave it,
     and `added` says which of them the write adds. Each balance is read without
     what the pad inserts, so it counts every entry dated before the assertion.

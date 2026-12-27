@@ -177,10 +177,6 @@ def query(
     numberify: Annotated[
         bool, typer.Option("--numberify", "-m", help="Split amounts into per-currency columns.")
     ] = False,
-    display_digits: Annotated[
-        bool,
-        typer.Option("--display-digits", help="With --format json, give each number the digits --format text prints."),
-    ] = False,
     allow_errors: Annotated[
         bool, typer.Option("--allow-errors", help="Answer even when the ledger has load errors.")
     ] = False,
@@ -191,8 +187,7 @@ def query(
     """Run one query and answer with its result.
 
     `--format json` answers `{"columns": [...], "rows": [...]}` with amounts as
-    strings, exact unless `--display-digits` asks for the text table's. Any
-    other format answers `{"text": "..."}` holding upstream's own rendering,
+    strings, exact. Any other format answers `{"text": "..."}` holding upstream's own rendering,
     dispatched through the shell so `PRINT` prints directives rather
     than a `ROW(*)` table.
 
@@ -205,15 +200,12 @@ def query(
         from bea_engine import query as bql
 
         resolved = _ledger(file)
-        if display_digits and format != "json":
-            raise protocol.UsageError("--display-digits needs --format json.")
         if format == "json":
             answer.data = bql.rows_answer(
                 resolved,
                 query_string,
                 allow_errors=allow_errors,
                 numberify=numberify,
-                display_digits=display_digits,
             )
         else:
             answer.data = bql.text_answer(
@@ -474,7 +466,7 @@ def append(
 ) -> None:
     """Validate and append raw Beancount directive text.
 
-    For `bea ask`: the model produces free-form ledger text, the frontend
+    For free-form ledger text rather than a typed `add`: the caller
     confirms with the user, and this command does the parse / validate / write.
     `--dry-run` answers `{"count", "target", "warnings", "token"}` without
     writing; a subsequent call with the same `--text` and that `--token`

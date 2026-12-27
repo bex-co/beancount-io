@@ -19,9 +19,6 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import StubModel, model_answer, model_tool_call
-from tests.test_into_glob_create import _env
-
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = """option "operating_currency" "USD"
 2026-01-01 open Assets:Bank USD
@@ -472,30 +469,3 @@ def test_a_stored_query_is_explained_like_its_direct_form(tmp_path: Path) -> Non
     assert stored.returncode == typed.returncode == 2
     assert stored.stderr == typed.stderr
     assert "it orders by date" in stored.stderr
-
-
-def test_the_ask_bql_tool_gets_the_same_refusal(tmp_path: Path, stub_model: StubModel) -> None:
-    ledger = _ledger(tmp_path)
-    stub_model.reply = lambda n: (
-        model_tool_call("run_bql_query", {"query": REFUSALS["order-by-ungrouped"][0]}, "c1")
-        if n == 1
-        else model_answer("ok")
-    )
-    env = _env(tmp_path)
-    env.update(BEA_TOKEN="stub-token", BEA_API_URL=stub_model.url, NO_PROXY="127.0.0.1,localhost")
-    result = subprocess.run(
-        [sys.executable, "-m", "cli.main", "--file", ledger, "ask", "--print", "q"],
-        env=env,
-        cwd=tmp_path,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-
-    assert result.returncode == 0, result.stderr
-    messages = stub_model.requests[1].get("messages") or []
-    (tool,) = [str(message.get("content")) for message in messages if message.get("role") == "tool"]  # type: ignore[union-attr]
-    assert "it orders by date, which it does not group by" in tool, tool
-    assert "ORDER BY max(date)" in tool, tool
-    assert '"None"' not in tool, tool

@@ -247,23 +247,6 @@ cache:
   --clear-cache         Clear the cache prior to startup.
 ```
 
-### `bea ask`
-
-Ask about a local ledger via hosted AI.
-
-```text
-Usage: bea ask [OPTIONS] [question]
-```
-
-| Argument | Type | Required | Help |
-| --- | --- | --- | --- |
-| `question` | str | no | Question to ask (omit for an interactive session) |
-
-| Option | Type | Default | Help |
-| --- | --- | --- | --- |
-| `--print, -p` | flag |  | Print mode: answer once and exit (non-interactive) |
-| `--into` | path |  | Write to an included file, relative to the root ledger |
-
 ### `bea example`
 
 Generate an example ledger (delegates to bean-example).

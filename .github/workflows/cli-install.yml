@@ -43,9 +43,6 @@ jobs:
           else
             python scripts/test-install.py dist/beancount_io-*.tar.gz --python "$PYTHON_VERSION" --installer pip
           fi
-      - name: Verify optional AI dependencies
-        if: matrix.distribution == 'wheel' && matrix.python == '3.12'
-        run: python scripts/test-install.py dist/beancount_io-*.whl --python 3.12 --ask
 
   homebrew:
     name: Homebrew (${{ matrix.os }})

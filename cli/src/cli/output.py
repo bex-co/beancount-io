@@ -262,24 +262,6 @@ def silence_broken_streams() -> None:
             continue
 
 
-def failure(exc: BaseException | str) -> None:
-    """Report a failure that costs one step, not the run — `ask`'s per-turn errors.
-
-    An interactive session has to outlive a failed turn: the same words `error`
-    would have printed, on the same stream, without the `typer.Exit` that would
-    take the conversation with it. Text only, because the surfaces that recover
-    this way have no JSON mode.
-    """
-    _use_utf8_for_errors()
-    err = to_bea_error(exc)
-    trace = None
-    if context.current().debug and isinstance(exc, BaseException):
-        import traceback
-
-        trace = err.traceback or "".join(traceback.format_exception(exc))
-    _print_failure(err, trace)
-
-
 DEBUG_HINT = "Pass --debug before the command for a traceback."
 
 

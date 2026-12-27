@@ -259,16 +259,6 @@ def limit_owner(body: object) -> str | None:
     return _metadata_text(body, "limitOwner")
 
 
-def quota_scope(body: object) -> str | None:
-    """Which AI quota refused a request: `account_monthly` or `shared_service` (w3-routine/m52)."""
-    return _metadata_text(body, "quotaScope")
-
-
-def blocked_until(body: object) -> str | None:
-    """When a refused quota reopens, as the server's ISO timestamp."""
-    return _metadata_text(body, "blockedUntil")
-
-
 # What to do about a limit, by whose plan set it. A limit no plan sets has none.
 _LIMIT_NEXT_STEPS = {
     "REQUESTER": "Your plan sets this limit; upgrading raises it.",
@@ -296,17 +286,6 @@ def error_from_status(
     error.code = code
     error.hint = hint
     return error
-
-
-def error_from_body(status: int, body: object, *, request_id: str | None = None) -> BeaError:
-    """`error_from_status` for a decoded v1 error body: every envelope field read in one place."""
-    return error_from_status(
-        status,
-        server_message(body),
-        request_id=request_id,
-        code=error_code(body),
-        hint=error_hint(body),
-    )
 
 
 def _error_for_status(
@@ -540,6 +519,11 @@ def _unknown_command_hint(exc: Any) -> str:
     name = ast.literal_eval(match.group(1))
     # Named `bea` however it was started (`python -m cli.main` in a checkout).
     path = " ".join(["bea", *ctx.command_path.split()[len(ctx.find_root().command_path.split()) :]])
+    if name.lower() == "ask" and ctx.parent is None:
+        return (
+            " 'bea ask' was removed: query the ledger with 'bea query', or put your question to your own AI agent "
+            "with the Beancount skills (https://github.com/bex-co/beancount-io/tree/main/skills)."
+        )
     if name.lower() == "help":
         return f" Did you mean '{path} --help'?"
     alias = _COMMAND_ALIASES.get(name.lower())

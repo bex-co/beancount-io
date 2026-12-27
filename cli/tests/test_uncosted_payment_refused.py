@@ -16,13 +16,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, ToolReturnPart
-from pydantic_ai.models.function import AgentInfo, FunctionModel
 from typer.testing import CliRunner
 
 from bea_engine import managed_load, protocol
 from bea_engine.ledger import appending
-from cli.ask.agent import BqlDeps, WritePermission, make_agent
 from cli.main import app
 from tests.test_uncosted_sale_refused import ZERO_NET, _bea
 
@@ -662,40 +659,6 @@ def test_bulk_swaps_are_each_given_the_lots_the_rows_before_leave(tmp_path: Path
     assert written.returncode == 0, written.stderr
     assert [lot for lot in _holdings(ledger)["Assets:Exchange"] if "BTC" in lot] == [f"0.4 BTC {LATER}"]
     assert _gains(ledger) == (Decimal("17000"), ["2025-01-10", "2025-01-10", "2025-02-10"])
-
-
-def test_ask_tells_the_model_the_sale_form_and_writes_what_it_says(tmp_path: Path) -> None:
-    content = _books(COINS)
-    ledger = _ledger(tmp_path, content)
-    shown: list[str] = []
-    results: list[str] = []
-
-    def confirm(directive: str, _target: str, _warnings: list[str], _proposal: object) -> str:
-        shown.append(directive)
-        return "y"
-
-    def reply(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
-        results[:] = [
-            str(part.content) for message in messages for part in message.parts if isinstance(part, ToolReturnPart)
-        ]
-        if len(results) == 2:
-            return ModelResponse(parts=[TextPart("done")])
-        legs = SWAP
-        if results:
-            legs = [leg.replace("PRICE", "60000").replace("COST", "3000") for leg in _advised(results[0])]
-        directive = _entry("2025-06-01", *legs, narration="Swap")
-        return ModelResponse(parts=[ToolCallPart("write_directive", {"directive": directive})])
-
-    agent = make_agent("model", base_url="http://127.0.0.1:9", api_key="test")
-    deps = BqlDeps(file=ledger, write_permission=WritePermission(confirm_fn=confirm))
-    with agent.override(model=FunctionModel(reply)):
-        agent.run_sync("I swapped 0.1 BTC for 2 ETH", deps=deps)
-
-    assert f"Write rejected: {PAID} {COIN_TAIL} {HINT}" in results[0]
-    assert results[1] == f"Added 1 directive(s) to {ledger}."
-    assert len(shown) == 1, "a refused swap was put up for approval"
-    assert f"0.4 BTC {LOT}" in _holdings(ledger)["Assets:Exchange"]
-    assert _gains(ledger) == (Decimal("3000"), ["2025-01-10"])
 
 
 IMPORTER = """\

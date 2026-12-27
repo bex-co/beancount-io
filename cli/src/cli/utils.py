@@ -58,11 +58,9 @@ def single_line(text: str) -> str:
 def inert_text(text: str) -> str:
     """The same neutralization for text that is allowed to span several lines.
 
-    A proposed directive and a model's answer are multi-line by nature, so
-    `single_line` would destroy them — but they carry exactly the same hazard
-    that `single_line` exists for, and more sharply: the `ask` approval panel is
-    the only gate between AI-proposed text and the user's books, so the text
-    being approved must not be able to repaint the panel asking about it.
+    A ledger diff or a server's message can be multi-line by nature, so
+    `single_line` would destroy it — but it carries exactly the same hazard that
+    `single_line` exists for: text shown for review must not repaint the screen.
 
     Line breaks are kept (CRLF and lone CR normalized to LF, so a stray CR
     cannot return the cursor to the start of the line it was just shown on);

@@ -17,14 +17,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, ToolReturnPart
-from pydantic_ai.models.function import AgentInfo, FunctionModel
 from typer.testing import CliRunner
 
 from bea_engine import protocol
 from bea_engine.ledger import adding, appending
 from bea_engine.ledger.models import _FRAGMENT_HELP
-from cli.ask.agent import BqlDeps, WritePermission, make_agent
 from cli.main import app
 from tests.test_uncosted_payment_refused import (
     COINS,
@@ -74,7 +71,7 @@ def _not_priced(cost: str, held: str = HELD, **sale: str) -> str:
 
 
 def _refused(ledger: Path, *legs: str) -> str:
-    """What the engine refuses `legs` for as raw text, as `bea ask` sends them: its details, or its message."""
+    """What the engine refuses `legs` for as raw text, as `append` takes them: its details, or its message."""
     before = ledger.read_text()
     with pytest.raises(protocol.EngineError) as refused:
         appending.answer(ledger, _entry("2025-06-01", *legs))
@@ -396,31 +393,6 @@ def test_import_marks_the_sale_invalid_with_the_advice(tmp_path: Path, cost: str
     assert "No position matches" not in row["reason"]
     assert runner.invoke(app, [*args, "--apply"]).exit_code == 1
     assert ledger.read_text() == content
-
-
-@pytest.mark.parametrize("cost", ["{}", "{30000.00 USD}"])
-def test_ask_tells_the_model_the_currency_and_writes_the_sale(tmp_path: Path, cost: str) -> None:
-    ledger = _ledger(tmp_path, _books(COINS))
-    results: list[str] = []
-
-    def reply(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
-        results[:] = [
-            str(part.content) for message in messages for part in message.parts if isinstance(part, ToolReturnPart)
-        ]
-        if len(results) == 2:
-            return ModelResponse(parts=[TextPart("done")])
-        legs = [_sale(cost), EUROS] if not results else [_sale(cost, price="@ 55000.00 USD"), f"{EUROS} @ 1.10 USD"]
-        directive = _entry("2025-06-01", *legs, "Income:Gains", narration="Sell")
-        return ModelResponse(parts=[ToolCallPart("write_directive", {"directive": directive})])
-
-    agent = make_agent("model", base_url="http://127.0.0.1:9", api_key="test")
-    deps = BqlDeps(file=ledger, write_permission=WritePermission(confirm_fn=lambda *_: "y"))
-    with agent.override(model=FunctionModel(reply)):
-        agent.run_sync("I sold 0.1 BTC for 5000 euros", deps=deps)
-
-    assert IN_USD in results[0]
-    assert results[1] == f"Added 1 directive(s) to {ledger}."
-    assert _gains(ledger) == (Decimal("2500"), ["2025-01-10"])
 
 
 def test_a_ledger_that_already_holds_such_a_sale_is_checked_as_before(tmp_path: Path) -> None:

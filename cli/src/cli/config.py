@@ -83,22 +83,14 @@ def data_dir() -> Path:
     return _xdg_home("XDG_DATA_HOME", Path.home() / ".local" / "share") / "bea"
 
 
-def history_path() -> Path:
-    return config_dir() / "ask_history"
-
-
-def user_skills_dir() -> Path:
-    return config_dir() / "skills"
-
-
 def settings() -> Settings:
     """Server endpoints, read from `BEA_*` at the moment a server is needed.
 
     Imported inside the function on purpose: declaring a `BaseSettings`
     subclass runs pydantic's plugin loader, which drags in logfire,
     OpenTelemetry, protobuf and requests — roughly 150 ms and 650 modules that
-    `bea --help` and `bea --version` must never pay for, and that arrive on
-    every machine where the optional `ask` extra is installed.
+    `bea --help` and `bea --version` must never pay for, wherever another
+    package has installed them.
     """
     from cli.settings import Settings
 

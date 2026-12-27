@@ -67,21 +67,6 @@ def proxy_stub() -> Iterator[ProxyStub]:
                     },
                     "hasEverSubscribed": False,
                 }
-            elif endpoint == "/api-gateway/ai/openai/chat/completions":
-                payload = {
-                    "id": "chatcmpl-proxy-control",
-                    "object": "chat.completion",
-                    "created": 0,
-                    "model": "gpt-4o",
-                    "choices": [
-                        {
-                            "index": 0,
-                            "finish_reason": "stop",
-                            "message": {"role": "assistant", "content": "Proxy control answer."},
-                        }
-                    ],
-                    "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
-                }
             else:
                 assert endpoint == "/api-gateway/v1/ledgers", endpoint
                 payload = []
@@ -142,11 +127,9 @@ def _bea(tmp_path: Path, env: dict[str, str], surface: str, *, debug: bool = Fal
     args = ["--debug"] if debug else []
     if surface == "ledger":
         args += ["--json", "cloud", "ledger", "list"]
-    elif surface == "status":
-        args += ["cloud", "status"]
     else:
-        assert surface == "ask"
-        args += ["--file", "main.bean", "ask", "--print", "Say hello."]
+        assert surface == "status"
+        args += ["cloud", "status"]
     return subprocess.run(
         [sys.executable, "-m", "cli.main", "--no-input", *args],
         cwd=tmp_path,
@@ -180,7 +163,7 @@ def _refusal(done: subprocess.CompletedProcess[str], surface: str, names: set[st
 
 
 @pytest.mark.parametrize("proxy", BAD_PROXIES)
-@pytest.mark.parametrize("surface", ["ledger", "status", "ask"])
+@pytest.mark.parametrize("surface", ["ledger", "status"])
 def test_unusable_proxy_urls_are_usage_errors_without_values_even_in_debug(
     tmp_path: Path, proxy_stub: ProxyStub, proxy: str, surface: str
 ) -> None:
@@ -197,7 +180,7 @@ def test_unusable_proxy_urls_are_usage_errors_without_values_even_in_debug(
 @pytest.mark.parametrize(
     ("surface", "proxies"),
     [
-        ("ask", {"All_Proxy": "socks5://proxy-user-w699:proxy-pass-w699@proxy-host-w699.invalid:45678"}),
+        ("status", {"All_Proxy": "socks5://proxy-user-w699:proxy-pass-w699@proxy-host-w699.invalid:45678"}),
         (
             "ledger",
             {
@@ -248,7 +231,7 @@ def test_the_printed_remedy_clears_every_actual_bad_variable_and_allows_a_reques
     assert (tmp_path / "main.bean").read_bytes() == LEDGER
 
 
-@pytest.mark.parametrize("surface", ["ledger", "status", "ask"])
+@pytest.mark.parametrize("surface", ["ledger", "status"])
 @pytest.mark.parametrize("route", ["http-proxy", "no-proxy-star"])
 def test_usable_http_proxies_and_no_proxy_bypasses_still_reach_the_server(
     tmp_path: Path, proxy_stub: ProxyStub, surface: str, route: str
@@ -270,10 +253,8 @@ def test_usable_http_proxies_and_no_proxy_bypasses_still_reach_the_server(
     assert proxy_stub.requests[0][2] == f"Bearer {TOKEN}"
     if surface == "ledger":
         assert json.loads(done.stdout)["data"] == []
-    elif surface == "status":
-        assert "proxy-control" in done.stdout
     else:
-        assert "Proxy control answer." in done.stdout
+        assert "proxy-control" in done.stdout
     assert (tmp_path / "main.bean").read_bytes() == LEDGER
 
 

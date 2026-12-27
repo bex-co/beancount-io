@@ -1,8 +1,8 @@
 """What `bea-engine append` answers: raw Beancount directive text, validated then written.
 
-`bea ask` hands the model free-form ledger text rather than a typed `add`
-request. Parsing, rejecting configuration directives, and the atomic append all
-belong here so the AI process never loads Beancount (ADR014 t022).
+Free-form ledger text rather than a typed `add` request: parsing, rejecting
+configuration directives, and the atomic append all belong here (ADR014 t022).
+No `bea` command calls it since `bea ask` was removed.
 
 A dry-run answers with a snapshot `token` the caller must pass back on the
 commit call. That is how confirmation in the frontend still detects an edit

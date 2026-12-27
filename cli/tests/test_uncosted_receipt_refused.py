@@ -17,12 +17,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, ToolReturnPart
-from pydantic_ai.models.function import AgentInfo, FunctionModel
 from typer.testing import CliRunner
 
 from bea_engine.ledger import appending
-from cli.ask.agent import BqlDeps, WritePermission, make_agent
 from cli.main import app
 from tests.test_uncosted_payment_refused import (
     COINS,
@@ -502,37 +499,6 @@ def test_bulk_rows_are_refused_per_row_and_partial_writes_the_rest(tmp_path: Pat
     assert error["message"] == "Added 1 of 4 transactions; 3 rows were rejected."
     assert error["result"]["written_rows"] == [0]
     assert "BTC" not in ledger.read_text()[len(content) :]
-
-
-def test_ask_tells_the_model_the_purchase_form_and_writes_what_it_says(tmp_path: Path) -> None:
-    ledger = _ledger(tmp_path, _books(COINS))
-    shown: list[str] = []
-    results: list[str] = []
-
-    def confirm(directive: str, _target: str, _warnings: list[str], _proposal: object) -> str:
-        shown.append(directive)
-        return "y"
-
-    def reply(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
-        results[:] = [
-            str(part.content) for message in messages for part in message.parts if isinstance(part, ToolReturnPart)
-        ]
-        if len(results) == 2:
-            return ModelResponse(parts=[TextPart("done")])
-        legs = _advised(results[0]) if results else [GOT, CASH]
-        directive = _entry("2025-06-01", *legs, narration="Buy")
-        return ModelResponse(parts=[ToolCallPart("write_directive", {"directive": directive})])
-
-    agent = make_agent("model", base_url="http://127.0.0.1:9", api_key="test")
-    deps = BqlDeps(file=ledger, write_permission=WritePermission(confirm_fn=confirm))
-    with agent.override(model=FunctionModel(reply)):
-        agent.run_sync("I bought 0.1 BTC for 6000 dollars", deps=deps)
-
-    assert f"Write rejected: {GOT} {COIN_TAIL} {HINT}" in results[0]
-    assert results[1] == f"Added 1 directive(s) to {ledger}."
-    assert len(shown) == 1, "a refused purchase was put up for approval"
-    _sell_all(ledger)
-    assert _gains(ledger) == (Decimal("21000"), ["2025-01-10", "2025-06-01"])
 
 
 def test_import_marks_the_purchase_invalid(tmp_path: Path) -> None:

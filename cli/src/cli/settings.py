@@ -78,8 +78,8 @@ class Settings(BaseSettings):
 
         Warned rather than refused (owner decision, 2026-12-25): a self-hosted
         server on a LAN or a tailnet may serve no TLS, and refusing it would
-        stop bea there. But a login, `BEA_TOKEN`, ledger data and `ask`
-        questions cross such a connection in the clear, so the user should
+        stop bea there. But a login, `BEA_TOKEN` and ledger data
+        cross such a connection in the clear, so the user should
         know, and an `http://` typed by mistake gets noticed. Loopback is
         exempt, as for Git's sign-in. A note on stderr, so stdout is untouched,
         and silent under `--json`, whose stderr holds one error object.

@@ -723,10 +723,8 @@ def _run_helper(
             # Group delivery plus forwarding could otherwise interrupt cleanup twice.
             # Worker threads cannot forward signals, so their reads stay in the
             # group and die with the terminal's Ctrl-C. Their writes cannot be
-            # told to stop at all, so those run shielded instead: an approved
-            # write outlives the stop, commits, and reports, and the caller —
-            # an ask worker the turn outlived — joins it before reporting
-            # (w5/731). Only ask writes off the main thread.
+            # told to stop at all, so those run shielded instead: the write
+            # outlives the stop, commits, and reports (w5/731).
             start_new_session=sys.platform != "win32"
             and (threading.current_thread() is threading.main_thread() or writes),
         ) as child:

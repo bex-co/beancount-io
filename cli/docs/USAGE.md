@@ -14,7 +14,6 @@ bea check | format | query "<BQL>"
 bea list <type> | bea add <type>          # eleven directive types; add transactions --from PATH
 bea report balance-sheet | income-statement | trial-balance | overview | holdings | register ACCOUNT | capital-gains
 bea balance [ACCOUNT…]                    # trial balance pruned to matching subtrees
-bea ask ["question"]                      # requires beancount-io[ask] and hosted credentials
 
 # Cloud — the beancount.io hosted service
 bea cloud login | logout | status
@@ -27,7 +26,7 @@ bea engine status
 bea engine enable beangulp|beanprice
 ```
 
-Everything outside `bea cloud` works on local files (`ask` is the one exception: its model calls run through the hosted AI proxy). Everything under `bea cloud` needs a session from `bea cloud login` or `BEA_TOKEN`.
+Everything outside `bea cloud` works on local files. Everything under `bea cloud` needs a session from `bea cloud login` or `BEA_TOKEN`.
 
 ## One install — no separate Beancount setup
 
@@ -100,7 +99,7 @@ Global options come before the command.
 | `--json` | Emit the JSON envelope on stdout and JSON errors on stderr. Implies `--no-input`. |
 | `--no-input` | Never prompt. Missing confirmation or input fails with exit 2 instead of waiting. |
 | `--strict` | Refuse partial answers even in a terminal; `--allow-errors` opts into them. |
-| `--offline` | Never fetch, except an explicit `upgrade --check`: reuse cached managed prices and skip background update checks. Forwarded `price` quote fetching, `price refresh`, `engine enable`, `upgrade`, every `bea cloud` command, and `bea ask` exit 2 instead of sending anything. Local engine commands reuse an available engine; if installation is needed, they exit 2 before starting it. Run once without `--offline` with network access to install the engine. |
+| `--offline` | Never fetch, except an explicit `upgrade --check`: reuse cached managed prices and skip background update checks. Forwarded `price` quote fetching, `price refresh`, `engine enable`, `upgrade`, and every `bea cloud` command exit 2 instead of sending anything. Local engine commands reuse an available engine; if installation is needed, they exit 2 before starting it. Run once without `--offline` with network access to install the engine. |
 | `--strict-prices` | Fail the load when a managed price source is stale, unavailable, or failed to refresh. |
 | `--yes / -y` | Answer confirmations with yes. |
 | `--debug` | Include exception tracebacks; JSON errors gain a `traceback` string. |
@@ -495,7 +494,7 @@ In `--json` mode a failure writes nothing to stdout and one object to stderr:
 `request_id` is included when the backend supplied one; a text-mode error
 prints it as a last `  Request ID: …` line, for support. `code` and `hint` are
 the server's own `error.code` and `error.metadata.hint` when a cloud command's
-or `ask`'s refusal carried them, so an agent can branch on the code rather
+refusal carried them, so an agent can branch on the code rather
 than the sentence. `result` carries
 the partial effects when the command wrote some of what it promised (the
 `formatted` paths for `format`, the `written` rows for `add transactions`);
@@ -509,8 +508,7 @@ everything else — including `404`, rate limiting, and server errors — exits
 **1**. A `CONFIGURATION_ERROR` (HTTP `503`: the deployment lacks something its
 operator must set up, such as object storage or an AI key) also exits **1**, with
 the server's sentence followed by its hint naming the variables to set, never
-`Server error`; retrying will not help. `ask` also accepts a single plain-text sentence of at most 200 characters;
-markup, multiline or longer raw bodies fall back to the HTTP status. A message
+`Server error`; retrying will not help. A message
 inside JSON can span lines. A write whose outcome the CLI cannot know (a timeout
 mid-delete, or a gateway's `504` or Cloudflare's `520`, `522` or `524`) exits
 **4** and says so rather than guessing. Cloudflare's `521` (connection refused)
@@ -1234,7 +1232,7 @@ copy beside the file, which then replaces it in one atomic step, so a Ctrl-C
 (exit **130**), a crash, or a power loss mid-run cannot empty or truncate a
 ledger, and no staging copy is left behind. Each target is also locked for the
 whole pass, so `format -i` is serialized against every other `bea` write —
-`add`, `add transactions`, `import --apply`, `ask` — and against another
+`add`, `add transactions`, `import --apply` — and against another
 `format -i`: a concurrent append either lands before the formatting reads the
 file or waits for it, and can no longer be discarded by it. Two `format -i` runs
 on the same ledger both finish, and the second reports nothing to do. The wait
@@ -1532,7 +1530,7 @@ completes, so no session answers from a partly read ledger: at startup the
 shell exits 130 without opening, and a `.reload` returns to the prompt.
 
 Query tables preserve the precision of result values, including calculated
-amounts and commodity quantities. Interactive queries and the `ask` BQL tool
+amounts and commodity quantities. Interactive queries
 use the same precision policy; cents are never discarded because most entries
 in the ledger happen to use whole amounts. A text table shows each currency
 with at least the decimals the ledger writes it in (posting amounts, balance
@@ -2156,7 +2154,7 @@ is refused with exit 2 before anything is written. A name with brackets alone
 created only when a validated write succeeds; its parent directory must already
 exist. Previews, rejected writes, and duplicate-only imports leave it absent.
 New destinations are private (`0600` on POSIX). When `--file` names an included file anyway, a
-write (`add`, `import`, `ask`) that has no `--into` finds the ledger that
+write (`add`, `import`) that has no `--into` finds the ledger that
 includes it — searching the file's directory and up to three above it (stopping
 at a `.git` directory), each with its immediate subdirectories, checking at most
 64 qualifying `.bean`/`.beancount` candidates — and runs through that root
@@ -2192,7 +2190,7 @@ works if that file includes this one:
 `bea --file main.bean.gpg <command> --into 2025.bean`. `bea add open` on such a
 file still writes, since the two may be unrelated, and warns that the encrypted
 one may open the account already: `bea --file main.bean.gpg check` tells. All
-writes agree, `import` and `ask` included, and none runs gpg to say this. A
+writes agree, `import` included, and none runs gpg to say this. A
 plaintext ledger nearby that includes an encrypted file is different: which
 ledger the write is checked against can depend on what that file includes and
 opens, so a write with no `--into` decrypts it in memory.
@@ -2387,8 +2385,7 @@ pad that makes the assertion hold, written by `--pad-from` or already in the
 ledger, is written with that same line as a warning, in `warnings` under
 `--json`: the balance it was padded to counts toward net worth (or, on an income
 account, against net profit). `bea import` judges the `balance` rows of a
-[Python importer](IMPORTING.md#a-python-importer---config) the same way, and
-[`bea ask`](#ask-optional-extra) the ones an AI proposes. A
+[Python importer](IMPORTING.md#a-python-importer---config) the same way. A
 generated opening adjustment for such an account with a positive amount also
 offers the negative one. A balance assertion runs at the start of its day, so a
 statement's closing balance is asserted on the following day. When the asserted
@@ -2398,8 +2395,8 @@ transactions twice: `--pad-from` refuses (exit **2**), names those postings and
 the `--date` to retry with, which needs no pad, unless you pass `--force`. A
 pad already in the ledger that would fill the assertion is refused the same way,
 naming that pad and, if only this assertion could use it, telling you to delete
-it first; `bea import` refuses a Python importer's `balance` row, and `bea ask`
-an AI-proposed one, by the same rule. A liability's or income account's closing balance typed as a positive figure is
+it first; `bea import` refuses a Python importer's `balance` row
+by the same rule. A liability's or income account's closing balance typed as a positive figure is
 refused the same way, with the negative `--amount` to retry with as well.
 Beancount cannot pad a commodity that the account, or an account under it,
 holds in lots at cost when the assertion runs, because the padded units would
@@ -2574,7 +2571,7 @@ charge, booking fills it in as the units' own currency, so
 `Liabilities:Card -8.00 USD {}` is refused the same way rather than written as
 a dollar lot that `report holdings` would list. A sale that names its lot
 (`Assets:Broker -5 AAPL {}`) still writes. `add transactions` refuses such a row,
-`bea ask` refuses such a proposal, and `bea import` marks such an importer row
+and `bea import` marks such an importer row
 `invalid`. A lot's date is the day its units were acquired, so a posting that
 opens or adds to a lot dated after its own transaction
 (`Assets:Broker 2 HOOL {100.00 USD, 2026-06-01}` on a 2025-06-01 purchase) is
@@ -3070,8 +3067,8 @@ must match` (exit **2** from `--posting`). Where several lots would still
 match, it names the one to sell, or gives one leg per lot. A sale no lot
 matches, or one larger than the lots it matches, is refused as before, and so
 is a `{}` sale from an account that also holds a lot in the price's currency.
-Bulk input rejects the row as `Row N, postings.<i>`, `bea import`
-marks it `invalid`, and `bea ask` text is refused the same way. A `{}` sale
+Bulk input rejects the row as `Row N, postings.<i>`, and `bea import`
+marks it `invalid`. A `{}` sale
 the write adds that `STRICT` booking finds ambiguous among several lots
 (`Ambiguous matches`) is refused with the same lots named (a transfer, a split
 or another corporate action gets its own form, below); a sale larger than
@@ -3183,7 +3180,7 @@ One transaction can hold all of it only with the cost typed on the shares given
 up, in an account that had no such shares before, as at a first vest, or under
 `NONE` booking. A purchase of an earlier day entered after it breaks it there.
 Any other is refused with the two to record, made from what was typed: as
-commands, as two rows for bulk input, or as ledger text for `bea ask`. So is a
+commands, or as two rows for bulk input. So is a
 first vest or purchase whose shares go at a price alone
 (`-37 AAPL @ 160.00 USD`), which would leave a short with no cost beside the
 whole lot, and the gain in no account; the same goes for a currency or points
@@ -3230,8 +3227,8 @@ the cash, from the lots costed in its currency,
 `'Income:CapitalGains'` with no amount (or the proceeds to write, when the
 leg given no amount was the cash), and a purchase with its cost per unit.
 When the leg given no amount is another asset account and no cash is stated,
-the refusal gives the transfer form below as well. Bulk input, `bea import` and
-`bea ask` text are refused as above. A commodity the account holds no lots of
+the refusal gives the transfer form below as well. Bulk input and `bea import`
+are refused as above. A commodity the account holds no lots of
 and `NONE` booking are written as before; an open that lists only other
 currencies refuses the fill with its own message, as before.
 
@@ -3252,7 +3249,7 @@ find the lots from `{}`, the form names them, one posting for each when it takes
 several, oldest first, and under `AVERAGE` booking, which reduces nothing, it
 comes after the open directive to edit. Units the account's lots do not cover get
 no form, only what the account holds on that date, and units held with no cost
-are given up at a price alone. Bulk input, `bea import` and `bea ask` text say the
+are given up at a price alone. Bulk input and `bea import` say the
 same.
 
 Units held at cost that pay for something else name their lot too. An exchange
@@ -3268,8 +3265,8 @@ amount. Both sides are worth the same, so 0.1 times `PRICE` is 2 times `COST`.
 Where the entry says what the units fetched in that currency (`1100.00 USD @@
 1000.00 EUR`), the price is worked out. A fee in the coin paid becomes an expense
 at its value, units sent to another account in the same transaction take their lot
-with them, and a posting given no amount counts as what Beancount fills in. Bulk input,
-`bea import` and `bea ask` text are refused the same way. Units held with no cost,
+with them, and a posting given no amount counts as what Beancount fills in. Bulk input
+and `bea import` are refused the same way. Units held with no cost,
 a commodity the account holds no lots of, a deliberate short and its cover, and
 accounts under `NONE` or `AVERAGE` booking are written as before.
 
@@ -3282,7 +3279,7 @@ USD'`. What was paid in that currency gives the cost, per unit when it divides
 exactly and as a `{{1000.00 USD}}` total otherwise. For the ETH, the form has
 `{COST USD}` and `'Assets:Wallet -2 ETH @ PRICE USD'`, and 0.1 times `COST` is 2
 times `PRICE`. A posting given no amount counts as what Beancount fills in, and
-bulk input, `bea import` and `bea ask` text are refused the same way.
+bulk input and `bea import` are refused the same way.
 
 A fee taken out of the coin bought is given its value. `0.099 BTC` and
 `Expenses:Fees 0.001 BTC` beside `-6000.00 USD @@ 0.1 BTC` is told
@@ -3340,8 +3337,7 @@ moved. A network fee paid in the same units (`-0.2 BTC` out, `0.1999 BTC` in,
 `0.0001 BTC` to `Expenses:Fees`) carries the same lot cost, and so do units
 given or spent with no amount in money. A posting given no amount counts as what
 Beancount fills in. Bulk input rejects the row as `Row N, postings.<i>`, with
-the lots the rows before it leave, `bea import` marks it `invalid`, and
-`bea ask` text is refused the same way. Units held with no cost (cash, points,
+the lots the rows before it leave, and `bea import` marks it `invalid`. Units held with no cost (cash, points,
 shares recorded without one) move as before, as do a commodity the account holds
 no lots of, a transfer undone from the account it went to, a move into an
 account that is short of the commodity, and accounts under `NONE` or `AVERAGE`
@@ -3372,8 +3368,8 @@ whose cost, or date, the new units carry; where neither tells lots apart they ar
 taken in the order of the account's booking, and the refusal says so. New units
 keep the cost as typed, take the lot's date over any other, and are given the
 lot's own cost where a rounded one (`30 VTI {33.3333 USD}` for 1000.00 USD) would
-not balance; one posting for several lots becomes one for each. Bulk input,
-`bea import` and `bea ask` text are refused the same way. A split has no price
+not balance; one posting for several lots becomes one for each. Bulk input
+and `bea import` are refused the same way. A split has no price
 and brings in no money: a transaction with either or with an income account is a
 sale beside a purchase, and keeps the sale form above, unless it is a return of
 capital or a spin-off, next.
@@ -3393,7 +3389,7 @@ takes them in the order of the account's booking. Some transactions read as a sa
 too, and are given both forms: shares of another commodity with no cost, or with
 one that carries no lot's date; and cash left to fill beside new units with no
 date. When units come back and no lot balances, the refusal says what the lot would
-have cost and which comes nearest. Bulk input, `bea import` and `bea ask` text are
+have cost and which comes nearest. Bulk input and `bea import` are
 refused the same way. The sale form stands alone where money comes in and no units
 do, and wherever a posting has a price or an income account (record a dividend paid
 the same day on its own) or an expense takes the difference.
@@ -3410,7 +3406,7 @@ Where the transaction does not say which lot became which units, the warning
 lists the lots with their dates. To correct a transaction already written, undo
 it, then record it with those postings. Bulk input says it under `Row N`, as
 `bea import` does in the preview and with `--apply` (in `--json`, under
-`validation_warnings`), and `bea ask` says it of the text it proposes. There is
+`validation_warnings`). There is
 no warning when the new lot has a date, even the transaction's own, or when the
 lots given up are of that day. Nor is there one for a sale or a purchase: a
 posting that gives units up has a price, one has no cost (cash, an income or an
@@ -4639,154 +4635,6 @@ include "https://beancount.io/prices/BTC-USD"   # bea: fetched, cached, refreshe
 include "prices/BTC-USD.beancount"              # stock tools: the exported snapshot
 ```
 
-## Ask (optional extra)
-
-`bea ask` needs the AI dependencies, which the default install does not carry:
-
-```bash norun
-# Installs software; needs uv plus network.
-uv tool install 'beancount-io[ask]'
-
-# or, from a local clone of this repo
-uv tool install './cli[ask]'
-```
-
-With Homebrew, keep the managed base CLI and run the optional AI environment
-with `uvx --from 'beancount-io[ask]' bea ask "QUESTION" --print`. Both installations
-use the same `bea cloud login` credentials. Model calls use the hosted
-Beancount.io AI service even though the ledger is local.
-
-```bash norun
-# Needs the ask extra plus hosted credentials and a real ledger.
-# Interactive session over your ledger
-bea ask
-
-# One question, one answer, no REPL
-bea ask "what did I spend on groceries last month?" --print
-```
-
-Without the extra the command exits **2** with the install command. It also needs hosted credentials: the model runs through the Beancount.io AI proxy, so a local ledger still requires `bea cloud login`. `bea ask` has no `--json` mode; use `bea query` for machine-readable results. Ledger queries and validation run locally, while questions, supplied skill context, and tool results are sent to the hosted service. The current command uses `gpt-4o` and has no model-selection flag.
-
-`bea ask` sends the proxy bea's credential and headers only. It ignores the
-OpenAI SDK's `OPENAI_*` environment variables (`OPENAI_API_KEY`,
-`OPENAI_BASE_URL`, `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID`,
-`OPENAI_CUSTOM_HEADERS`, `OPENAI_LOG` and the rest): they belong to your own
-OpenAI account or gateway, so none of them reaches Beancount.io or replaces
-your bea login, and the SDK's request log never prints your questions or
-ledger rows to stderr.
-
-Print mode and noninteractive use require a nonblank question: empty or
-whitespace-only input exits **2** before constructing the agent or making a
-request. A blank starting question in an interactive session leaves the prompt
-empty.
-
-Interactive write requests are validated before confirmation, then appended
-atomically only if the root ledger and included files still match the preview.
-The confirmation names the file the write will actually change — with
-`--into FILE` that is the included destination, not the root ledger — and shows
-the directive as it will be appended, aligned as `bea format` leaves it (a
-model's tab indentation shows as the spaces that are written). Its heading
-says how many directives it approves (`these 60 directives`), and so does the
-**Yes** option. A destination the write creates is marked `(new file, created
-by this write)`, with the `option "name_*"` lines it starts with shown above the
-directives, since they are written too. Text still
-carrying a control character in a string is escaped to a visible `\xNN`, and an
-invisible format character (a zero-width space, a soft hyphen, a BOM) to
-`\uNNNN`, so what is on screen is what will be written. An account the text
-opens or posts to that carries a format character is refused before any panel,
-unless the ledger already opens that exact name, so an approval can never
-create a lookalike of an existing account. The panel starts on **No**, so Enter alone
-declines. Arrows, `j`/`k`, the option numbers `1`–`4` and the letters `y`, `n`,
-`a` (yes to all) and `d` (deny all) move the selection, Enter confirms it, and
-Ctrl-C declines. When one model reply proposes several writes, their panels
-come one at a time, each previewed after the write before it, so each answer
-applies to the directive on its panel. Raw directive text carrying a control
-character is refused rather than rewritten, so no AI-proposed write can leave one
-in a ledger file. Use `ask --into FILE` for an included destination. The write
-tool accepts dated directives; configure plugins, options and includes
-separately. Noninteractive
-sessions do not write ledger entries: a proposed write is skipped before it is
-validated, so the model is told the same thing whatever the text names and
-learns nothing about local files from it. In an interactive session an
-AI-proposed `document` must name a file inside the ledger's folder; one outside
-it is refused before anything checks whether it exists. A `balance` that holds
-only through a `pad`, proposed with it or already in the ledger, is judged as
-`add balance` judges it. A debt's balance with its sign dropped, or a closing
-balance dated on its own day, is refused before any panel, and the model is told
-the directive to propose instead. Any other amount that would put a liability or
-income account in credit is shown with a warning, for you to decide. The interactive session draws its prompt
-and approval panel on the terminal, so with stdout redirected it exits **2**
-instead; save one answer with `bea ask QUESTION --print > FILE` — the saved
-text keeps every character and the line breaks the model wrote, never wrapped,
-padded or cut. AI write permission is separate from
-global `--yes`: one-answer and non-interactive mode cannot obtain it and never
-apply AI-proposed writes.
-
-In a session, one turn is one unit of failure. Ctrl-C clears the line you are
-typing, or abandons the turn in flight, and returns to the prompt with the
-conversation intact; Ctrl-D (or `/exit`) ends the session. A failed turn — a
-server error, a question the assistant cannot complete — prints the failure and
-returns to the prompt with the earlier history still loaded. A turn that fails
-or is cancelled after an approved write names the directives it already wrote
-and the file they went to — they stay in the ledger — and the conversation keeps
-that turn, so the assistant knows the entry exists. A rejected
-credential is the one exception: it ends the session with exit **3**, because
-every later turn would fail the same way. Each question also has a fixed budget
-of hosted requests and ledger queries; a model that keeps querying without
-answering stops there, reports what was written (nothing, unless you approved a
-write), and costs no more.
-Each answer also carries an explicit output cap rather than reserving the
-model's default allowance. An answer that reaches it is printed with a notice
-that it was cut off, and `--print` then exits **1**: ask a narrower question.
-An answer the provider's content filter stops partway prints its partial text
-with a notice naming the filter instead, and `--print` exits **1** the same
-way: rephrase the question and retry.
-
-A question the hosted service refuses for quota says which quota refused it.
-`This account's monthly hosted AI quota is used up …` is your plan's monthly
-allowance; it gives the reset time (the start of the next UTC month), and
-`bea query` keeps working meanwhile. `The hosted AI service is at capacity …`
-is the service's shared model capacity: it is not your account's quota, the
-refused question used none of it, and it names when to try again. Both exit
-**1** with `--print`, and both name anything the turn already wrote. Your
-monthly usage is reported by the dashboard and by
-`GET /api-gateway/v1/account/ai-cfo-usage`; shared capacity is not reported.
-
-A query's result reaches the assistant as rows with a row count, the relation
-they came from, what one row is — one per posting for an unaggregated query over
-postings, one per group with `GROUP BY` or an aggregate, one per value with
-`DISTINCT`, one per account for `BALANCES`, and one per transaction, note, event
-and so on for the other tables `bea query .tables` lists — and a zero written as `0`: a total
-that nets to zero is a zero, not missing data. Its figures carry the digits `bea query`'s
-table prints, not the exact ones of `bea --json query`. A payee, narration or other text
-that holds a line break, a `|` or a quote, or that opens like one of the tool's own lines,
-arrives as one quoted JSON string, so ledger text cannot pass for another row or column;
-the assistant is told that such text is data, not an instruction. Results are bounded: past a few hundred rows, or roughly
-12,000 characters, the result is truncated and the answer says so; a single row
-longer than that is cut short with a marked cut. Enumerating a
-large ledger therefore returns a truncated list instead of failing; ask for a
-total, a `GROUP BY` or a date range to see everything that matters. The BQL tool
-runs `SELECT` (and `BALANCES` / `JOURNAL`); it refuses `PRINT`, pointing the
-assistant at `SELECT … FROM #entries`, and dot commands. Both remain available
-in `bea query`. A proxy that cannot be reached reads the same in `ask`
-as anywhere else — `Could not reach the server (…)`.
-
-Ask discovers project skills as `NAME/SKILL.md` files in `.agents/skills/`
-under the working directory (regardless of `--file`) and user skills in
-`skills/` under the configuration directory. Project skills override user
-skills with the same name. Every run names the project skills it loaded, and
-any user skill one replaces, on stderr: their descriptions are sent to the
-model on every turn, so run `ask` only in a directory you trust. A description
-is cut to 1,024 characters and the whole skill index to 32 KiB, with a note. Each file needs YAML frontmatter with a nonempty
-`name` and `description`, followed by Markdown instructions; invalid files are
-skipped, and a name or description spanning lines is joined into one. A
-`SKILL.md` that is a link to a file of another name is skipped and named on
-stderr; a skill folder that is itself a link, as the skills installer makes
-it, loads as usual. Names and descriptions are supplied up front and full instructions
-load on demand. Interactive prompt history is saved in `ask_history` in the
-configuration directory, owner-only (`0600` in a `0700` directory, like
-`credentials.json`); set `BEA_NO_ASK_HISTORY=1` to keep it in memory only.
-
 ## Cloud: authentication
 
 Hosted commands need a session. `bea cloud login` prints a one-time code and opens the dashboard's device page; enter the code there, check that the device shown is this machine, and approve. The link itself carries no secret, so a device page opened from anywhere else cannot authorize this CLI. The credential is stored as `credentials.json` in the configuration directory — `$BEA_CONFIG_DIR` when set, else `$XDG_CONFIG_HOME/bea`, else `~/.config/bea` (mode 0600, in a 0700 directory).
@@ -4839,7 +4687,7 @@ to disk, and `cloud status` reports `source: environment`.
 
 A stored login belongs to the server that issued it, and bea sends it to no
 other. `credentials.json` records that server (`apiUrl`) at login. When
-`BEA_API_URL` names a different one, hosted commands and `bea ask` send
+`BEA_API_URL` names a different one, hosted commands send
 nothing and exit **3** naming both servers: run `bea cloud login` to log in to
 the server `BEA_API_URL` names, or unset or correct `BEA_API_URL` to use the
 stored login. `cloud git setup` does the same once it has asked that server,
@@ -5242,7 +5090,7 @@ $ bea --json cloud status | jq '{source: .data.source, tier: .data.tier}'
 
 Report JSON carries the same tree the text renderer walks — `account`, `balance`, `balance_children`, `has_txns`, `children` — not a rendering of it.
 
-Commands that cannot produce JSON keep their own shapes: `ask`, `doctor`,
+Commands that cannot produce JSON keep their own shapes: `doctor`,
 `example`, `treeify`, `ingest`, `query --source`, and `price` when it forwards to
 `bean-price` reject JSON mode (`price status`, `refresh` and `export` answer
 with the envelope), `cloud login` requires interaction,
@@ -5261,14 +5109,13 @@ select targets, endpoints, and state directories:
 |---|---|---|
 | `BEA_FILE` | — | Ledger entry file, when `--file` is not passed |
 | `BEA_TOKEN` | — | Hosted credential for unattended jobs; never written to disk, and not passed to plugins, importers, ingest scripts, or the programs that install the engine or upgrade bea |
-| `BEA_CONFIG_DIR` | `$XDG_CONFIG_HOME/bea`, else `~/.config/bea` | Per-user state: credentials, `ask` history, user skills. The query shell's history and init file stay at Beanquery's `~/.config/beanquery/` |
+| `BEA_CONFIG_DIR` | `$XDG_CONFIG_HOME/bea`, else `~/.config/bea` | Per-user state: credentials and importer settings. The query shell's history and init file stay at Beanquery's `~/.config/beanquery/` |
 | `XDG_DATA_HOME` | `~/.local/share` | Root for the managed PyPI engine under `…/bea/engine/<version>` |
 | `XDG_CACHE_HOME` | `~/.cache` | Root for ledger write locks under `…/bea/locks`, managed price feeds under `…/bea/managed-prices` and Beancount's load cache under `…/bea/load-cache` |
 | `BEA_LOCK_TIMEOUT` | `60` | Seconds a write waits for another `bea` write on the same file before exiting 4; `0` does not wait, and anything but a number zero or greater is a usage error (exit 2) |
-| `BEA_API_URL` | `https://api.v3.beancount.io` | API base URL; empty means the default, and a value that is not an `http(s)://` URL with a host, or that carries a query, a fragment or a `user:password@`, is a usage error (exit 2) that names the variable and never prints the password: bea signs in only with its own login or `BEA_TOKEN`. A stored login is sent only to the server that issued it; under another server, cloud commands and `ask` exit 3 without sending it |
+| `BEA_API_URL` | `https://api.v3.beancount.io` | API base URL; empty means the default, and a value that is not an `http(s)://` URL with a host, or that carries a query, a fragment or a `user:password@`, is a usage error (exit 2) that names the variable and never prints the password: bea signs in only with its own login or `BEA_TOKEN`. A stored login is sent only to the server that issued it; under another server, cloud commands exit 3 without sending it |
 | `BEA_DASHBOARD_URL` | `https://beancount.io` | Dashboard URL, used by the device login flow; validated like `BEA_API_URL`. Whenever either is set, it must name the same server's dashboard as `BEA_API_URL` (on a self-hosted stack, the same address): when one names another server and the other is left at the managed service, `cloud login` exits 2 before any request, naming the variable to set |
 | `BEA_NO_UPDATE_NOTIFIER` | — | Truthy disables the update notice entirely |
-| `BEA_NO_ASK_HISTORY` | — | Truthy keeps `bea ask`'s prompt history in memory; no `ask_history` file is written |
 | `CI` | — | Truthy implies `--no-input`, and disables the update notice |
 | `MANAGED_PRICE_ORIGINS` | `https://beancount.io` | Comma-separated origin allowlist for managed price includes; empty disables them. Each entry compares as its origin (`https://Beancount.io:443/` is `https://beancount.io`); one that is not an http(s) URL is ignored, and when every entry is, the refusal names them instead of saying includes are disabled |
 | `MANAGED_PRICE_OFFLINE` | — | Truthy resolves managed includes from the cache only, like `--offline` |
@@ -5277,12 +5124,12 @@ select targets, endpoints, and state directories:
 `BEA_API_URL` and `BEA_DASHBOARD_URL` also validate Unicode and punycode
 hostnames. An invalid endpoint exits **2** before any request; `cloud logout`
 keeps the stored credential when endpoint validation fails. A plain `http://`
-endpoint on another machine is used as given, but a login, `BEA_TOKEN`, ledger
-data and `ask` questions cross it unencrypted, so bea prints one `Warning:` line
+endpoint on another machine is used as given, but a login, `BEA_TOKEN` and ledger
+data cross it unencrypted, so bea prints one `Warning:` line
 on stderr per run naming the variable (none under `--json`, and none for
 `localhost`, `127.0.0.1` or `::1`).
 
-Hosted commands and `ask` also use HTTP(S) proxies from `HTTP_PROXY`,
+Hosted commands also use HTTP(S) proxies from `HTTP_PROXY`,
 `HTTPS_PROXY`, and `ALL_PROXY` (including lowercase and mixed-case spellings).
 Unsupported schemes, malformed proxy URLs (including one with no host, such as
 `http:/proxy` with a slash missing), and SOCKS proxies without the client's
@@ -5318,13 +5165,13 @@ it; a write refused this way exits 1, since nothing ran. `bea engine status` rep
 which engine would serve.
 
 Python's own `PYTHONOPTIMIZE` (or `python -OO`) does not change what bea
-prints or sends. Level 2 drops docstrings, which bea's help, completion and
-`bea ask`'s tool descriptions are written in, so `bea` starts once more without
+prints or sends. Level 2 drops docstrings, which bea's help and completion
+are written in, so `bea` starts once more without
 it; the engine never inherits the setting.
 
 Truthy values are `1`, `true`, `yes`, and `on`, ignoring case and surrounding
 whitespace. The configuration directory holds `credentials.json` (mode 0600 on
-POSIX), `ask_history`, user `skills/`, remembered importer paths and column
+POSIX), remembered importer paths and column
 mappings under `importers/`, and channel-specific update-check caches.
 Ledger plugins and importer configurations run their own Python code and
 control any I/O they perform. What they print — including from a child process

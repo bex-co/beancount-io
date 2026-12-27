@@ -7,6 +7,12 @@ Everything else that changed is in the
 
 ## Next release
 
+- **`bea ask` is gone,** with its `ask` extra. Use `bea query` and `bea report`
+  for figures, or put your question to your own AI agent with the
+  [Beancount skills](https://github.com/bex-co/beancount-io/tree/main/skills).
+  Install plain `beancount-io` where you had `beancount-io[ask]`. bea no longer
+  reads `ask_history` or `skills/` in its configuration directory
+  (`~/.config/bea`), so you can delete both.
 - **Scripts that read `BEA_TOKEN`.** bea still uses `BEA_TOKEN` for its own
   requests, but no longer passes it to the programs it starts: plugins,
   importers, ingest scripts, price sources, and the `uv`, `pipx` or `brew` that

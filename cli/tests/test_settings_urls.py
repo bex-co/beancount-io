@@ -100,7 +100,7 @@ def test_login_with_a_dashboard_query_exits_with_a_usage_error(monkeypatch: pyte
 # ── User info is a password bea never sends or prints (w1/495) ──────────────
 #
 # httpx turns a URL's `user:password@` into HTTP Basic auth, which replaced
-# bea's bearer on every cloud and `ask` request, and the refusals quoted the
+# bea's bearer on every cloud request, and the refusals quoted the
 # value whole. The server below is a loopback stub that logs every request; the
 # password is fake. "The stub logged nothing" is the assertion that matters.
 
@@ -186,11 +186,10 @@ def test_user_info_names_the_variable_and_not_the_password(
         ("status", True),
         ("ledger-list", False),
         ("ledger-list", True),
-        ("ask", False),
         ("login", False),
     ],
-    # `ask` has no JSON output, and `--json` implies `--no-input`, which login refuses first.
-    ids=["status", "status-json", "ledger-list", "ledger-list-json", "ask", "login"],
+    # `--json` implies `--no-input`, which login refuses first.
+    ids=["status", "status-json", "ledger-list", "ledger-list-json", "login"],
 )
 def test_commands_refuse_user_info_before_any_request(
     stub: _Stub,
@@ -202,12 +201,9 @@ def test_commands_refuse_user_info_before_any_request(
     command: str,
     json_output: bool,
 ) -> None:
-    ledger = tmp_path / "main.bean"
-    ledger.write_text("2024-01-01 open Assets:Bank USD\n", encoding="utf-8")
     argv = {
         "status": ["cloud", "status"],
         "ledger-list": ["cloud", "ledger", "list"],
-        "ask": ["--file", str(ledger), "ask", "What is my bank balance?", "--print"],
         "login": ["cloud", "login"],
     }[command]
     if command == "login":

@@ -15,22 +15,22 @@ import stat
 import subprocess
 from pathlib import Path
 
-import yaml
+from ruamel.yaml import YAML
 
 ROOT = Path(__file__).resolve().parents[2]
 CLI_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _action() -> dict:
-    return yaml.safe_load((CLI_ROOT / "action" / "action.yml").read_text())
+    return YAML(typ="safe").load((CLI_ROOT / "action" / "action.yml").read_text())
 
 
 def _hooks() -> list:
-    return yaml.safe_load((ROOT / ".pre-commit-hooks.yaml").read_text())
+    return YAML(typ="safe").load((ROOT / ".pre-commit-hooks.yaml").read_text())
 
 
 def _example() -> dict:
-    return yaml.safe_load((CLI_ROOT / "docs" / "examples" / "ledger-check.yml").read_text())
+    return YAML(typ="safe").load((CLI_ROOT / "docs" / "examples" / "ledger-check.yml").read_text())
 
 
 def _released_version() -> str:

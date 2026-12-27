@@ -1,4 +1,4 @@
-"""SDK and REST errors extract the same bounded, readable server message."""
+"""Parsed and raw server errors extract the same bounded, readable server message."""
 
 from __future__ import annotations
 
@@ -38,9 +38,9 @@ NESTED = {"error": {"message": SENTENCE}}
         "sibling-label",
     ],
 )
-@pytest.mark.parametrize("reader", ["ask", "cloud"])
+@pytest.mark.parametrize("reader", ["parsed", "raw"])
 def test_both_error_readers_unwrap_to_the_sentence(body: object, reader: str) -> None:
-    actual = _server_message(body) if reader == "ask" else _error_message(None, json.dumps(body).encode())
+    actual = _server_message(body) if reader == "parsed" else _error_message(None, json.dumps(body).encode())
 
     assert actual == SENTENCE
 
@@ -63,9 +63,9 @@ def test_bracketed_plain_diagnostic_is_preserved() -> None:
     "body",
     [None, {}, [], 42, "", "  ", {"message": ""}, {"message": [SENTENCE]}, '{"error":', {"message": '{"error":'}],
 )
-@pytest.mark.parametrize("reader", ["ask", "cloud"])
+@pytest.mark.parametrize("reader", ["parsed", "raw"])
 def test_unusable_messages_fall_back_without_printing_an_envelope(body: object, reader: str) -> None:
-    actual = _server_message(body) if reader == "ask" else _error_message(None, json.dumps(body).encode())
+    actual = _server_message(body) if reader == "parsed" else _error_message(None, json.dumps(body).encode())
 
     assert actual is None
 

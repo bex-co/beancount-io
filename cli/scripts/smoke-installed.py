@@ -637,20 +637,6 @@ def smoke(binary: Path, directory: Path, *, frontend_python: Path | None = None,
     tree_in.write_text("Assets:US:Bank:Checking  100 USD\nAssets:US:Bank:Savings   200 USD\n")
     tree = run("treeify", str(tree_in), json_output=False)
     assert "Assets" in tree and "Checking" in tree and "DECOY" not in tree
-    # ask needs the optional [ask] extra + hosted credentials. Base installs
-    # stop at the missing-extra gate (2); installs with [ask] stop at auth (3).
-    ask = subprocess.run(
-        [str(binary), "--no-input", *target, "ask", "What is my cash balance?"],
-        cwd=directory,
-        env=env,
-        text=True,
-        capture_output=True,
-        timeout=120,
-    )
-    commands += 1
-    assert ask.returncode in (2, 3), (ask.stdout, ask.stderr)
-    ask_err = ask.stderr
-    assert "optional AI" in ask_err or "BEA_TOKEN" in ask_err or "Not logged in" in ask_err or "cloud login" in ask_err
     # Frontend isolation + license materials on the installed interpreter.
     frontend_python = frontend_python or _frontend_python(binary)
     if frontend_python is not None:

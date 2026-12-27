@@ -6,7 +6,8 @@ now reach it as `bea-engine list` / `bea-engine add` across the process
 boundary, and nothing under `cli/commands/list.py` or `cli/commands/add.py`
 imports Beancount any more.
 
-`bea ask` reaches validated raw-text writes as `bea-engine append` (t022).
+Validated raw-text writes are `bea-engine append` (t022); no `bea` command calls
+it since `bea ask` was removed.
 `bea init` and `bea import` reach them as `bea-engine init` /
 `bea-engine import` (t021). Balances and Fava reports already live in
 `bea_engine.report` (t020). Only the engine distribution packages this code;

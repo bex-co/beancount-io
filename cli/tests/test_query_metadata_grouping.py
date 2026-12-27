@@ -9,8 +9,6 @@ dictionary too, so `SELECT DISTINCT entry.meta` repeated identical cells.
 `str()` then kept the order the keys were written in, so one set of keys
 written in two orders was two groups while DISTINCT listed it once (w1/519).
 
-`bea --json query` asks the engine exactly what `bea ask`'s BQL tool asks it
-(`query --file F --format json -- Q`), so the JSON cases cover that tool too.
 """
 
 from __future__ import annotations

@@ -198,7 +198,7 @@ def refuse_control_characters(text: str, *, what: str) -> None:
 
     The field-by-field writers escape their input through `single_line`, so no
     control byte can reach a ledger file through `bea add`. Raw text — what
-    `bea ask` hands the append path — has no fields to escape: it *is* the file
+    the append path is handed — has no fields to escape: it *is* the file
     content, and escaping it would silently rewrite the very bytes the user was
     shown and asked to approve. So this path refuses instead, which keeps the
     invariant ("no C0/C1 in a ledger file") without ever writing something

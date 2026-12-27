@@ -1,6 +1,6 @@
 """A plain `http://` endpoint on another machine is used, with one warning that it is unencrypted.
 
-A login, `BEA_TOKEN`, ledger data and `ask` questions cross such a connection
+A login, `BEA_TOKEN` and ledger data cross such a connection
 in the clear. Self-hosted servers on a LAN or a tailnet may serve no TLS, so
 bea warns rather than refuses (owner decision, 2026-12-25). Loopback is exempt,
 as it is for Git's sign-in.

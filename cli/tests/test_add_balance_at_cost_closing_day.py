@@ -5,7 +5,7 @@ cost stop the pad, and never looked at the assertion day's postings. With 10
 ACME held, 5 bought on a statement's last day and `15 ACME` asserted on it, the
 answer was to record "the 5 ACME missing from the books". Following it left 20
 ACME with every check green. No flag makes Beancount pad beside a lot, so the
-answer offers no `--force`, and neither do `bea import` and `bea ask`.
+answer offers no `--force`, and neither do `bea import` and raw appended text.
 """
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ import pytest
 from bea_engine import protocol
 from bea_engine.ledger import appending
 from cli.main import app
-from tests.test_ask_padded_balance_misstated import _proposed, _refused
 from tests.test_import_balance_pad_flips_debt_sign import UNUSED, _import, _run, runner
 
 OPENS = """option "operating_currency" "USD"
@@ -48,6 +47,24 @@ USED = CASH + "2025-12-01 pad Assets:Stock Equity:Opening\n2025-12-02 balance As
 USED_LATER = CASH + PAD + "2026-02-10 balance Assets:Stock 70.00 USD\n"
 LOT = "10 ACME {5.00 USD, 2025-06-01}"
 PAD_FROM = ("--pad-from", "Equity:Opening")
+
+
+def _refused(ledger: Path, text: str) -> str:
+    """The refusal of raw appended `text`, the same for the dry run and the commit, with every file as it was."""
+    before = {path: path.read_bytes() for path in ledger.parent.rglob("*.bean")}
+    reasons = set()
+    for dry_run in (True, False):
+        with pytest.raises(protocol.UsageError) as refused:
+            appending.answer(ledger, text, into=None, dry_run=dry_run)
+        reasons.add(str(refused.value))
+    assert {path: path.read_bytes() for path in ledger.parent.rglob("*.bean")} == before
+    [reason] = reasons
+    assert "--" not in reason, "raw text has none of `add`'s flags"
+    return reason
+
+
+def _proposed(reason: str) -> list[str]:
+    return re.findall(r"Propose the text again with `(.+?)` in place of that balance", reason)
 
 
 def _in_fund(text: str) -> str:

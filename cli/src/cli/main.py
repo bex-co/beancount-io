@@ -14,7 +14,6 @@ from typer.core import TyperGroup
 
 from cli import context, output, update
 from cli.commands.add import add_app
-from cli.commands.ask import ask
 from cli.commands.check import check
 from cli.commands.cloud.app import cloud_app
 from cli.commands.doctor import doctor_app
@@ -481,9 +480,8 @@ def main(
     )
 
 
-# `ask` is local despite its hosted model calls — the task-verb rule in
-# cli/AGENTS.md keeps every verb over .bean files out of `cloud`. `upgrade`
-# and `engine` are about the tool itself (PyPI/Homebrew / managed engine), so
+# The task-verb rule in cli/AGENTS.md keeps every verb over .bean files out of
+# `cloud`. `upgrade` and `engine` are about the tool itself (PyPI/Homebrew / managed engine), so
 # they are neither local nor cloud.
 _LOCAL_PANEL = "Local ledger commands (work on .bean files)"
 _CLOUD_PANEL = "Cloud commands (beancount.io — need 'bea cloud login' or BEA_TOKEN)"
@@ -503,7 +501,7 @@ app.command("balance", cls=SingleValueCommand, rich_help_panel=_LOCAL_PANEL)(bal
 app.command("init", cls=SingleValueCommand, rich_help_panel=_LOCAL_PANEL)(init)
 app.command("import", cls=SingleValueCommand, rich_help_panel=_LOCAL_PANEL)(import_entries)
 app.add_typer(ingest_app, name="ingest", rich_help_panel=_LOCAL_PANEL)
-# `format -o a -o b` wrote `b` alone with exit 0 (w5/512); `ask --into` names a write destination too.
+# `format -o a -o b` wrote `b` alone with exit 0 (w5/512).
 app.command("format", cls=SingleValueCommand, rich_help_panel=_LOCAL_PANEL)(format_beans)
 app.command(
     "query",
@@ -519,7 +517,6 @@ app.command(
     context_settings=_CHECK_CTX,
     epilog=native_help("price"),
 )(price)
-app.command("ask", cls=SingleValueCommand, rich_help_panel=_LOCAL_PANEL)(ask)
 app.command(
     "example",
     cls=ForwardingCommand,

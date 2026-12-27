@@ -90,7 +90,7 @@ if TYPE_CHECKING:
 def cache_dir() -> Path:
     """Where the write locks live — the same directory `cli.config.cache_dir` names.
 
-    Every writer — `bea add`, `bea import`, `bea ask` via `bea-engine append` —
+    Every writer — `bea add`, `bea import`, `bea-engine append` —
     runs in the engine process and must contend for the same lock file.
     A relative `XDG_CACHE_HOME` is ignored, as the XDG Base Directory spec
     requires: it would resolve against whatever directory a command ran from,

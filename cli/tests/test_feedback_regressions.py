@@ -5,7 +5,6 @@ import io
 import json
 from decimal import Decimal
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from beancount import loader
@@ -15,7 +14,6 @@ from typer.testing import CliRunner
 from bea_engine.ledger import write as ledger_write
 from bea_engine.protocol import ConflictError
 from bea_engine.query import build_shell
-from cli.ask.agent import BqlDeps, WritePermission, make_agent
 from cli.main import app
 
 runner = CliRunner()
@@ -57,7 +55,7 @@ def split(book: Path) -> tuple[Path, Path]:
     return book, target
 
 
-def test_precision_matches_json_in_cli_interactive_query_and_ask(book: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_precision_matches_json_in_cli_and_interactive_query(book: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with book.open("a") as stream:
         for _ in range(5):
             stream.write('2026-01-01 * "Whole"\n  Assets:Checking -1 USD\n  Expenses:Fees 1 USD\n')
@@ -74,10 +72,6 @@ def test_precision_matches_json_in_cli_interactive_query_and_ask(book: Path, mon
     stream = io.StringIO()
     build_shell(book, stream).onecmd(query)
     assert "82.35 USD" in stream.getvalue()
-
-    agent = make_agent("gpt-4o", "http://unused", "test")
-    tool = agent._function_toolset.tools["run_bql_query"].function
-    assert "82.35 USD" in tool(SimpleNamespace(deps=BqlDeps(file=book)), query)
 
 
 @pytest.mark.parametrize("output_format", ["text", "csv"])
@@ -314,33 +308,6 @@ def test_income_signs_match_between_summary_and_periods(book: Path) -> None:
     assert data["periods"][0]["net_profit"] == {"USD": "1000"}
 
 
-def test_ask_writes_are_validated_and_detect_edits_while_confirming(book: Path) -> None:
-    agent = make_agent("gpt-4o", "http://unused", "test")
-    write = agent._function_toolset.tools["write_directive"].function
-    deps = BqlDeps(file=book, write_permission=WritePermission(approve_all=True))
-    ctx = SimpleNamespace(deps=deps)
-    before = book.read_bytes()
-    invalid = '2026-01-02 * "Bad"\n  Assets:Checking -30 USD\n  Expenses:Groceries 20 USD\n'
-    assert "rejected" in write(ctx, invalid)
-    assert book.read_bytes() == before
-    valid = invalid.replace("20 USD", "30 USD")
-    assert "Added" in write(ctx, valid)
-    assert len(transactions(book)) == 1
-    before = book.read_bytes()
-
-    def confirm(_directive, target, _warnings, _proposal):
-        # The callback is handed the destination the dry run resolved, which for
-        # a single-file ledger is the root itself.
-        assert Path(target) == book.resolve()
-        book.write_bytes(before + b"; external edit\n")
-        return "y"
-
-    deps.write_permission = WritePermission(confirm_fn=confirm)
-    assert "changed" in write(ctx, valid)
-    assert book.read_bytes() == before + b"; external edit\n"
-    assert "rejected" in write(ctx, 'plugin "untrusted_plugin"')
-
-
 def test_a_malformed_query_points_at_the_token_it_choked_on(book: Path) -> None:
     """Beanquery answers 'syntax error' and an offset; on its own that names no token."""
     result = runner.invoke(app, ["-f", str(book), "query", "SELECT account, FROM"])
@@ -421,10 +388,6 @@ def test_query_loads_the_exact_file_when_its_name_has_url_characters(
     stream = io.StringIO()
     build_shell(target, stream).onecmd(query)
     assert "10 USD" in stream.getvalue() and "999" not in stream.getvalue()
-
-    agent = make_agent("gpt-4o", "http://unused", "test")
-    tool = agent._function_toolset.tools["run_bql_query"].function
-    assert "10 USD" in tool(SimpleNamespace(deps=BqlDeps(file=target)), query)
 
 
 def test_query_honors_relative_includes_from_a_url_character_filename(tmp_path: Path) -> None:

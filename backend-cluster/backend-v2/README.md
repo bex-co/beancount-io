@@ -861,7 +861,8 @@ takes `setup.operatingCurrency` instead (w3-routine/m62).
 ### OpenAI-compatible model proxy
 
 `POST /api-gateway/ai/openai/chat/completions` is the endpoint behind `bea ask`
-(which sends `model: "gpt-4o"` and `max_completion_tokens: 1500`). It forwards
+in bea 0.5.0 and earlier (which sends `model: "gpt-4o"` and
+`max_completion_tokens: 1500`); later versions have no `ask` command. It forwards
 only `gpt-4o` and, when the operator sets it, `LLM_FALLBACK_MODEL` (for a
 gateway behind `OPENAI_BASE_URL` that serves another model). A request without
 `model` gets `gpt-4o`. Any other model is refused with HTTP 400
