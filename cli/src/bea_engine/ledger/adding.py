@@ -23,7 +23,7 @@ import os
 import re
 import shlex
 import unicodedata
-from collections.abc import Callable, Container, Iterable, Iterator, Sequence
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -48,7 +48,7 @@ from bea_engine.amounts import (
     written_example,
 )
 from bea_engine.include_glob import typed_backslash
-from bea_engine.ledger import unheld_lots, write, writer
+from bea_engine.ledger import rewrites, unheld_lots, write, writer
 from bea_engine.ledger.text import (
     bea_command,
     checked_operating_currencies,
@@ -4459,9 +4459,13 @@ def _transactions(
     if batch_error is not None:
         unpriced = _lot_currency_rows(file, valid, batch_error, into=into)
 
-        def described(number: int, lines: list[str]) -> list[str]:
-            # A refused row's detail lines: each posting's own where a cost needs a currency (w1/698).
-            return unpriced.get(number) or [f"Row {valid[number][0] + 1}: {'; '.join(lines)}"]
+        def described(refused: Mapping[int, list[str]]) -> dict[int, list[str]]:
+            # Refused rows' detail lines: each posting's own where a cost needs a currency (w1/698).
+            told = rows_told({valid[number][0] + 1: refused[number] for number in sorted(refused)})
+            return {
+                number: unpriced.get(number) or [f"Row {row}: {'; '.join(said)}", *edits]
+                for number, (row, (said, edits)) in zip(sorted(refused), told.items(), strict=True)
+            }
 
         if not partial:
             message = str(batch_error)
@@ -4476,7 +4480,7 @@ def _transactions(
             # valid rows" and left the user to bisect for the 50th (w5/337).
             named = _named_rows(file, batch_texts, batch_error, allow_errors=allow_errors, into=into)
             if named is not None:
-                details = [line for number in sorted(named) for line in described(number, named[number])]
+                details = [line for lines in described(named).values() for line in lines]
                 result["rejected_rows"] = [index for number, (index, _) in enumerate(valid) if number in named]
                 recoverable = len(valid) - len(named)
                 if recoverable:
@@ -4509,22 +4513,16 @@ def _transactions(
         accepted: list[tuple[int, Any]] = []
         # Human labels count from 1, like the schema rejections above;
         # `rejected_rows` stays a zero-based index for scripts.
-        if named is not None:
-            for number, (index, directive) in enumerate(valid):
-                if number in named:
-                    rejected.extend(described(number, named[number]))
-                    rejected_rows.append(index)
-                else:
-                    accepted.append((index, directive))
-        else:
+        if named is None:
             refused = _refused_in_order(file, batch_texts, batch_error, allow_errors=allow_errors, into=into)
-            for number, (index, directive) in enumerate(valid):
-                err = refused.get(number)
-                if err is None:
-                    accepted.append((index, directive))
-                else:
-                    rejected.extend(described(number, err.details or [str(err)]))
-                    rejected_rows.append(index)
+            named = {number: err.details or [str(err)] for number, err in refused.items()}
+        told = described(named)
+        for number, (index, directive) in enumerate(valid):
+            if number in told:
+                rejected.extend(told[number])
+                rejected_rows.append(index)
+            else:
+                accepted.append((index, directive))
         valid = accepted
 
     noted: list[tuple[int, str]] = []
@@ -5025,6 +5023,33 @@ def _named_rows(
     return {number: batch_error.details_at(rows[number]) for number in sorted(rows)}
 
 
+def rows_told(refused: Mapping[int, list[str]]) -> dict[int, tuple[list[str], list[str]]]:
+    """What each refused row is told, by the number its user counts it by, and apart from it the lines to edit by hand.
+
+    Those lines stay lines, to be copied. Rows that together make a
+    transaction of the ledger fail have the same ones, given once (w1/761).
+    """
+    told: dict[int, tuple[list[str], list[str]]] = {}
+    given: dict[tuple[str, ...], int] = {}
+    for row, lines in refused.items():
+        at = next((n for n, line in enumerate(lines) if line.startswith(rewrites.EDIT_AT)), len(lines))
+        said, edits = lines[:at], lines[at:]
+        places: list[tuple[str, ...]] = []  # each with what to write there
+        for line in edits:
+            if line.startswith(rewrites.EDIT_AT):
+                places.append((line.partition(", in the ")[0].removesuffix(", write:"),))
+            elif line.startswith("  "):
+                places[-1] += (line,)
+        if places and all(place in given for place in places):
+            rows = sorted({given[place] for place in places})
+            named = f"row{'s' * (len(rows) > 1)} {' and '.join(map(str, rows))}"
+            said, edits = [*said[:-1], f"The edits under {named} are for this row too."], []
+        for place in places:
+            given.setdefault(place, row)
+        told[row] = said, edits
+    return told
+
+
 def _refused_in_order(
     file: Path, texts: list[str], batch_error: protocol.LedgerError, *, allow_errors: bool, into: Path | None
 ) -> dict[int, protocol.LedgerError]:
@@ -5110,10 +5135,11 @@ def _partitioned_rows(
     """Positions in `texts` whose appended lines carry an error, and whether any error went unplaced.
 
     Each position maps to the positions of its errors in the batch error's
-    `locations`. An error the spans cannot place (a balance assertion the
-    batch breaks, or a location outside the appended blocks) no longer sinks
-    the placed ones: the caller drops the named rows and searches only the
-    remainder (w5/720).
+    `locations`. An error of an entry in the ledger is that of the rows whose
+    lots it fails for (w1/761). An error the spans cannot place (a balance
+    assertion the batch breaks, or a location outside the appended blocks) no
+    longer sinks the placed ones: the caller drops the named rows and searches
+    only the remainder (w5/720).
     """
     locations = batch_error.locations
     if not locations:
@@ -5128,14 +5154,14 @@ def _partitioned_rows(
     rows: dict[int, list[int]] = {}
     unplaced = False
     for position, (source, lineno) in enumerate(locations):
-        if lineno is None or Path(source).resolve() != target:
-            unplaced = True
-            continue
-        hits = [number for number, (first, last) in enumerate(spans) if first <= lineno <= last]
+        lines = batch_error.causes_at(position)
+        if not lines and lineno is not None and Path(source).resolve() == target:
+            lines = (lineno,)
+        hits = [number for number, (first, last) in enumerate(spans) if any(first <= line <= last for line in lines)]
         if not hits:
             unplaced = True
-            continue
-        rows.setdefault(hits[0], []).append(position)
+        for number in hits:
+            rows.setdefault(number, []).append(position)
     return rows, unplaced
 
 
@@ -5487,7 +5513,7 @@ def _refused_with_placed(
         found = _refused_in_order(file, kept_texts, kept_error, allow_errors=allow_errors, into=into)
         merged = {number: batch_error.details_at(placed[number]) for number in sorted(placed)}
         for number, err in found.items():
-            merged[kept_numbers[number]] = ["; ".join(err.details) or str(err)]
+            merged[kept_numbers[number]] = err.details or [str(err)]
         return merged
     return {number: batch_error.details_at(placed[number]) for number in sorted(placed)}
 

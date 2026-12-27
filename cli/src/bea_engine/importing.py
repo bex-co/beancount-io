@@ -1507,11 +1507,20 @@ def answer(
         # `--apply` refused the import naming no row (w5/638).
         named = _named_rows(file, texts, exc, allow_errors=allow_errors, into=into)
         if named:
+            from bea_engine.ledger.adding import rows_told
+
             included = [row for row in rows if row["include"]]
-            for position, lines in named.items():
-                included[position].update(status="invalid", include=False, reason=" ".join(_unlocated(lines)))
+            told = rows_told({included[position]["row"]: _unlocated(lines) for position, lines in named.items()})
+            for row in included:
+                if row["row"] in told:
+                    reason = " ".join(line.strip() for lines in told[row["row"]] for line in lines)
+                    row.update(status="invalid", include=False, reason=reason)
             texts = [row["entry"] for row in rows if row["include"]]
-            validation_errors = [f"Row {row['row']}: {row['reason']}" for row in rows if row["status"] == "invalid"]
+            validation_errors = []
+            for row in rows:
+                if row["status"] == "invalid":
+                    said, edits = told.get(row["row"], ([row["reason"]], []))
+                    validation_errors += [f"Row {row['row']}: {' '.join(said)}", *edits]
     validation_warnings = [*validation_warnings, *_raw_mode_warnings(row_entries, existing, options, file, into)]
     for row in rows:
         if row["include"] and (warning := flipped.get(row["row"])) is not None:

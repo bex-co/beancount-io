@@ -3149,6 +3149,31 @@ In a ledger that already holds such a short, the next purchase at cost is
 refused for want of a position to match, and that refusal names the line of
 the sale that opened the short and the form to rewrite it in.
 
+A purchase entered late can reach a sale that is already there. A forgotten buy,
+a reinvested dividend, a vest or a transfer in, dated before a `{}` sale, leaves
+that sale with more lots than it had to choose from, so Beancount fails the old
+sale, not the new entry. The write is refused (exit **1**, nothing written), and
+after Beancount's line the refusal says which new lot is the reason and gives the
+line to write in place of the old one, with the lot that the sale takes today:
+
+```text
+This write adds 0.5 VTI {250.00 USD, 2024-03-20} to Assets:Broker before the sale at main.bean:14 "Sell VTI" dated 2024-11-15, so "-10 VTI {}" there no longer says which lot it takes. Name the lot it takes today, so that its gain stays as it is, then run the same command again.
+In place of main.bean:15, write:
+  Assets:Broker  -10 VTI {200.00 USD, 2024-02-15} @ 280.00 USD
+```
+
+A sale that took several lots gets one line for each. A transfer and units used
+up as a cost are told the same way. The edit is made by hand, as no `bea` command
+changes the cost of a posting that is already in the ledger. Under `FIFO`,
+`LIFO` or `HIFO` booking the method picks the lots again: a sale that states its
+gain then no longer balances, and the refusal gives both ways on, the lots it
+took, which keep the gain as it was filed, and the gain that the method now
+makes. A sale that leaves its gain blank is booked again with the new one, and
+the write goes through; it is only listed with the others where naming their
+lots would leave the new one to it. A refusal names at most 20 transactions, and
+the next run names the next. `bea add transactions` and `bea import` also name
+the rows that bring the lots in.
+
 A lot is named where it is held. Beancount reduces a lot only in an account that
 holds the commodity: in one that holds none,
 `Assets:Kraken -0.05 BTC {60000.00 USD, 2026-01-10} @ 80000.00 USD` opens a new

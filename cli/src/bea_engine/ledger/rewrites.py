@@ -12,15 +12,21 @@ walk tells whether a batch can move them too, so that the batch a refusal asks
 for is one that loads. What such a transaction adds in place of the lot, as a
 split does, moves with it, and so do the transactions that give that up later
 (w1/737).
+
+A lot that a write adds, as a purchase or a dividend entered late, reaches a
+later sale the same way: its `{}` no longer says which lot it takes, though
+nobody touched it. `Rebooked` tells which it took until now, as the line to
+write there (w1/761).
 """
 
 from __future__ import annotations
 
 import bisect
 import datetime
+import re
 import unicodedata
-from collections import defaultdict
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections import Counter, defaultdict
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import cached_property
@@ -897,12 +903,9 @@ class Update:
         as a new short or from another lot, has no error of its own, so the
         error of one it stands in the way of says it.
         """
-        path, line = self._path(source.get("filename", "")), source.get("lineno")
-        starts = self._starts.get(path, [])
-        index = bisect.bisect_right(starts, line, key=lambda start: start[0]) - 1 if isinstance(line, int) else -1
-        if index < 0 or (starts[index][1] in self._failed.get(path, ())):
+        key = self.booked_at(self._path(source.get("filename", "")), source.get("lineno"))
+        if key is None:
             return None
-        key = (path, starts[index][1])
         if key in self._lost:
             return [] if key in self._told else [self._left_text(key, self._silent())]
         now = self._now.get(key)
@@ -913,6 +916,14 @@ class Update:
             lambda left: any((leg.account, leg.booked[0].units.currency) in given for leg in self._way.left[left])
         )
         return hints if changed else hints + self._reason(key)
+
+    def booked_at(self, path: Path, line: Any) -> _Place | None:
+        """The transaction before a line with the write, by where it started; None where it had an error before it."""
+        starts = self._starts.get(path, [])
+        index = bisect.bisect_right(starts, line, key=lambda start: start[0]) - 1 if isinstance(line, int) else -1
+        if index < 0 or starts[index][1] in self._failed.get(path, ()):
+            return None
+        return path, starts[index][1]
 
     @cached_property
     def _failed(self) -> dict[Path, set[int]]:
@@ -1172,3 +1183,623 @@ class Update:
                 lead = f"Others give up a lot this write moves: add a row each for {unheld_lots._and(shown)}"
             said.append(f"{lead} with '{old}={new}'.")
         return said
+
+
+def _posted(entry: Any) -> Counter[Any]:
+    """What a transaction books, whichever way its postings are written."""
+    return Counter((leg.account, leg.units, leg.cost, leg.price) for leg in entry.postings)
+
+
+#: A lot of a commodity in an account.
+_AccountLot = tuple[str, str, Any]
+
+
+@dataclass(frozen=True)
+class Books:
+    """The ledger as it loads: before a write, with it, or with some of its lines edited by hand as well."""
+
+    entries: Sequence[Any]
+    #: Of those with edits, the ones that the ledger did not have before the write.
+    errors: Sequence[Any]
+    #: The file and line that metadata names, as if the edits had added no line.
+    place: Callable[[Mapping[str, Any]], _Place]
+
+    @cached_property
+    def transactions(self) -> dict[_Place, Any]:
+        """By where they start."""
+        from beancount.core.data import Transaction
+
+        return {self.place(entry.meta): entry for entry in self.entries if isinstance(entry, Transaction)}
+
+    @cached_property
+    def _lots(self) -> dict[_AccountLot, list[tuple[tuple[datetime.date, int], Decimal]]]:
+        """What each lot comes to after each posting to it."""
+        from beancount.core.data import Transaction
+
+        lots: dict[_AccountLot, list[tuple[tuple[datetime.date, int], Decimal]]] = {}
+        for entry in self.entries:
+            postings: Sequence[Any] = entry.postings if isinstance(entry, Transaction) else ()
+            for leg in postings:
+                if leg.cost is not None:
+                    lot = lots.setdefault((leg.account, leg.units.currency, leg.cost), [])
+                    lot.append((_order(entry), leg.units.number + (lot[-1][1] if lot else 0)))
+        return lots
+
+    def held(self, lot: _AccountLot, entry: Any) -> Decimal:
+        """How many units of a lot there are ahead of a transaction."""
+        after = self._lots.get(lot, [])
+        at = bisect.bisect_left(after, _order(entry), key=lambda one: one[0])
+        return after[at - 1][1] if at else Decimal(0)
+
+
+class Told(NamedTuple):
+    """What a transaction that booked until the write is told: at its own error, or once for all of them."""
+
+    hints: tuple[str, ...] = ()
+    advice: tuple[str, ...] = ()
+    #: The first lines of the transactions the write adds that make it fail.
+    causes: tuple[int, ...] = ()
+
+
+UNTOLD = Told()
+
+#: How the line begins that says where to edit; what to write there comes under it.
+EDIT_AT = "In place of "
+
+#: How often the edits are tried: one can bring out another transaction that needs one.
+_ROUNDS = 3
+
+#: A posting line: up to its amount, that, its cost, its price, and a comment.
+_COSTED = re.compile(
+    r"(?P<account>\s*(?:\S\s+)?[^\s;{\"]{2,}\s+)(?P<amount>[^{;\"]*?)\s*"
+    r"(?P<cost>\{\{?(?:\"(?:\\.|[^\"\\])*\"|[^\"{}])*\}\}?)(?P<price>[^;]*?)(?P<comment>\s*;.*)?"
+)
+#: One without a cost: up to its number, that, and the rest.
+_STATED = re.compile(r"(?P<account>\s*(?:\S\s+)?[^\s;]{2,}\s+)(?P<number>[-+*/().,\d\s]*\d[).]*)(?P<rest>\s*[A-Z].*)")
+
+
+@dataclass
+class _Failing:
+    """A transaction that booked until the write changed what its account holds, and that the write leaves as it is."""
+
+    key: _Place
+    #: As it booked before the write, and as typed.
+    entry: Any
+    typed: Any
+    #: Whether it books other lots now and does not balance, or does not book.
+    unbalanced: bool
+    #: Its posting lines that take lots the write can have to do with.
+    legs: list[_Leg] = field(default_factory=list)
+    #: The units of each lot that the write adds ahead of it, takes ahead of it, and takes of what it took.
+    adds: dict[_AccountLot, Decimal] = field(default_factory=dict)
+    takes: dict[_AccountLot, Decimal] = field(default_factory=dict)
+    lacks: dict[_AccountLot, Decimal] = field(default_factory=dict)
+    #: The transactions of the write that do.
+    causes: list[Any] = field(default_factory=list)
+    #: Whether it had no lot to take, and opened a short.
+    short: bool = False
+
+
+def _can_take(failing: _Failing) -> bool:
+    """Whether a posting as typed can take a lot the write adds."""
+    typed = [write._cost_terms(leg.typed.cost, leg.typed.units) for leg in failing.legs if leg.typed is not None]
+    return any(write._lot_matches(wanted, write._cost_terms(lot[2], None)) for wanted in typed for lot in failing.adds)
+
+
+class _Settled(NamedTuple):
+    """The transactions that fail, those whose lots can be named, and the ledger with that done."""
+
+    failing: dict[_Place, _Failing]
+    #: By transaction, what to write in place of which of its lines.
+    lines: dict[_Place, dict[int, list[str]]]
+    tried: Books | None
+
+
+class Rebooked:
+    """The transactions that booked until a write changed the lots their accounts hold (w1/761).
+
+    What each took is read from the ledger as it booked before the write. The
+    lines that name those lots are tried on the ledger with the write, and
+    given only where each transaction then books just as it did.
+    """
+
+    def __init__(
+        self,
+        update: Update,
+        tried: Callable[[Mapping[Path, Mapping[int, Sequence[str]]]], Books | None],
+        row_at: Callable[[int], str] | None,
+        *,
+        needs_flag: bool,
+    ) -> None:
+        self._update = update
+        self._load = update._load
+        self._before = self._books(self._load.before.entries, self._load.before.errors)
+        self._now = self._books(self._load.entries, self._load.errors)
+        self._try = tried
+        self._row_at = row_at
+        self._needs_flag = needs_flag  # an older error stays with the write, and `--allow-errors` was not given
+
+    def _books(self, entries: Sequence[Any], errors: Sequence[Any]) -> Books:
+        path = self._update._path
+        return Books(entries, errors, lambda meta: (path(meta.get("filename", "")), meta.get("lineno") or 0))
+
+    def told(self, source: Mapping[str, Any]) -> Told:
+        """What the transaction with an error at `source` is told, where the write's lots are known to be why."""
+        key = self._holds(self._now.place(source))
+        if key is None or key not in self._failing:
+            return UNTOLD
+        failing = self._failing[key]
+        causes = tuple(entry.meta["lineno"] for entry in failing.causes if self._update._key(entry) not in self._was)
+        if key in self._settled.lines:
+            return Told((), self._naming, causes)
+        if key in self._restated:
+            return Told((), self._restating, causes)
+        return Told((self._left(failing),), (), causes)
+
+    # Which transactions fail, and for which lots.
+
+    @property
+    def _was(self) -> Mapping[_Place, list[Any]]:
+        return self._update._was
+
+    def _holds(self, at: _Place) -> _Place | None:
+        """The transaction, one that booked before the write, that has a line of its own at `at` with it."""
+        key = self._update.booked_at(*at)
+        typed = self._update._as_typed(key) if key is not None else None
+        if key is None or typed is None:
+            return None
+        lines = (key[1], *(_line(leg) for leg in typed.postings))
+        return key if at[1] in {self._update._line_now(key, line) for line in lines} else None
+
+    @cached_property
+    def _failing(self) -> dict[_Place, _Failing]:
+        """Those that the errors of the write are about."""
+        found = {}
+        dropped = False
+        for error in self._now.errors:
+            message = str(getattr(error, "message", ""))
+            key = self._holds(self._now.place(error.source or {})) if write._UNBOOKED.search(message) else None
+            if key is not None:
+                if (failing := self._judged(key, message, self._now, dropped=dropped)) is not None:
+                    found[key] = failing
+                dropped = True
+        return found
+
+    def _entry(self, key: _Place, books: Books) -> Any:
+        """A transaction as a load has it, or as it was where that dropped it."""
+        return books.transactions.get((key[0], self._update._line_now(key, key[1])), self._was[key][0])
+
+    @cached_property
+    def _changes(self) -> list[tuple[Any, dict[_AccountLot, Decimal]]]:
+        """The write's own transactions in load order, each with the units of each lot it adds or takes."""
+        found = []
+        for change in self._update.changes:
+            if change.rewritten or change.replaced is None:
+                units: dict[_AccountLot, Decimal] = defaultdict(Decimal)
+                for sign, entry in ((1, change.entry), (-1, change.replaced)):
+                    for leg in entry.postings if entry is not None else ():
+                        if leg.cost is not None:
+                            units[leg.account, leg.units.currency, leg.cost] += sign * leg.units.number
+                found.append((change.entry, {lot: number for lot, number in units.items() if number}))
+        return found
+
+    def _judged(self, key: _Place, message: str, books: Books, *, dropped: bool = False) -> _Failing | None:
+        """A transaction with the lots it took, where the write changes those it can take; else None.
+
+        `dropped` is whether an older one lost its postings, which may have brought lots in.
+        """
+        update, unbalanced = self._update, "does not balance" in message
+        typed = update._as_typed(key)
+        if len(self._was[key]) != 1 or typed is None or key in update._lost:
+            return None
+        loaded = self._entry(key, books)
+        ahead = [(entry, lots) for entry, lots in self._changes if _order(entry) < _order(loaded)]
+        changed: dict[_AccountLot, Decimal] = defaultdict(Decimal)
+        for _, lots in ahead:
+            for lot, units in lots.items():
+                changed[lot] += units
+        # More lots leave it open which are taken; they are never why one is missing.
+        ambiguous = any(kind in message for kind in ("Ambiguous matches for ", "Failed to categorize posting "))
+        failing = _Failing(key, self._was[key][0], typed, unbalanced)
+        taken = {(leg.account, leg.units.currency, leg.cost) for leg in loaded.postings}
+        sooner: set[_AccountLot] = set()  # added lots that booking takes ahead of those it took
+        for line in typed.postings:
+            legs = [leg for leg in failing.entry.postings if _line(leg) == _line(line) and leg.cost is not None]
+            if not legs or line.cost is None:
+                continue
+            if (key[0], _line(line)) in self._load.before.rows.get(key, {}):
+                return None  # another row of the batch moves the posting to an account with other lots
+            asked: dict[_AccountLot, Decimal] = defaultdict(Decimal)
+            for leg in legs:
+                asked[leg.account, leg.units.currency, leg.cost] += leg.units.number
+            wanted, gives = write._cost_terms(line.cost, line.units), legs[0].units.number < 0
+            place = next(iter(asked))[:2]
+            near = {lot: units for lot, units in changed.items() if units and lot[:2] == place}
+            takes = {lot: units for lot, units in near.items() if (units < 0) == gives}
+            adds = {
+                lot: units
+                for lot, units in near.items()
+                if (units < 0) != gives
+                and (unbalanced or (ambiguous and write._lot_matches(wanted, write._cost_terms(lot[2], None))))
+            }
+            if any(self._before.held(lot, failing.entry) * units >= 0 for lot, units in asked.items()):
+                # It brought its units in, which no lot changes, or it opened a short where it now can take a lot.
+                if unbalanced and (wanted[0] is not None or not adds.keys() & taken):
+                    continue
+                both = [leg for leg in failing.entry.postings if (leg.account, leg.units.currency) == place]
+                if adds and any(leg.units.number * legs[0].units.number < 0 for leg in both):
+                    return None  # it gives up a part of what it brings in, which it is told apart (w1/769)
+                failing.short, takes = bool(adds), {}
+            if adds or takes:
+                failing.legs.append(_Leg((key[0], _line(line)), line, legs))
+            failing.adds |= adds
+            failing.takes |= takes
+            for lot, units in asked.items():
+                if (lot in takes or (takes and not dropped)) and abs(books.held(lot, loaded)) < abs(units):
+                    failing.lacks[lot] = -units
+            if (rank := self._rank(line.account)) is not None:
+                sooner |= {lot for lot in adds if any(rank(lot[2]) <= rank(leg.cost) for leg in legs)}
+        why = failing.lacks.keys() & failing.takes.keys() or (failing.takes.keys() if failing.lacks else set())
+        if unbalanced:
+            why = why | (failing.adds.keys() & (taken | sooner))
+        elif not failing.lacks:
+            why = failing.adds.keys()
+        causes = [(entry, lots) for entry, lots in ahead if why & lots.keys()]
+        failing.causes = [entry for entry, _ in causes]
+        if causes:  # what they do; else the lots of the write that only shift which others are taken
+            theirs = {lot for _, lots in causes for lot in lots}
+            failing.adds = {lot: units for lot, units in failing.adds.items() if lot in theirs}
+            failing.takes = {lot: units for lot, units in failing.takes.items() if lot in theirs}
+        return failing if failing.adds or failing.lacks or (unbalanced and failing.takes) else None
+
+    def _rank(self, account: str) -> Callable[[Any], Any] | None:
+        """What booking sorts the lots of an account by, where it picks among them."""
+        from beancount.core.data import Booking
+
+        ranks: dict[Any, Callable[[Any], Any]] = {
+            Booking.FIFO: lambda cost: cost.date,
+            Booking.LIFO: lambda cost: -cost.date.toordinal(),
+            Booking.HIFO: lambda cost: -cost.number,
+        }
+        return ranks.get(self._update._methods[account])
+
+    # The lines that name the lots each took.
+
+    @cached_property
+    def _settled(self) -> _Settled:
+        """What is left once the lots that can be named are.
+
+        Naming one lets the next take what it took, or fail where the first
+        one's postings were missing, so the lines are tried again with those.
+        Under FIFO booking a small lot reaches one sale after the other so,
+        and the last round names all that are left.
+        """
+        failing, more = dict[_Place, _Failing](), self._failing
+        stuck: set[_Place] = set()
+        for left in reversed(range(_ROUNDS)):
+            failing = dict(sorted((failing | more).items(), key=lambda item: _order(item[1].entry)))
+            lines = {key: new for key, one in failing.items() if key not in stuck and (new := self._lines(one))}
+            edits: dict[Path, dict[int, Sequence[str]]] = defaultdict(dict)
+            for key, own in lines.items():
+                for line, texts in own.items():
+                    edits[key[0]][self._update._line_now(key, line)] = texts
+            tried = self._try(edits) if lines else None
+            if tried is None:
+                return _Settled(failing, {}, None)
+            as_before = {key for key in lines if _posted(self._entry(key, tried)) == _posted(failing[key].entry)}
+            more = {key: one for key, one in self._moved(tried).items() if key not in failing}
+            if not more and lines.keys() == as_before:
+                return _Settled(failing, lines, tried)
+            if not more:  # else one can book as it did once those name theirs too
+                stuck |= lines.keys() - as_before
+            if left == 1 and any(one.unbalanced for one in more.values()):
+                more = {key: one for key, one in self._reached(self._was, self._now).items() if _can_take(one)} | more
+        return _Settled(failing, {key: lines[key] for key in lines if key in as_before}, tried)
+
+    def _moved(self, tried: Books) -> dict[_Place, _Failing]:
+        """Those that take other lots once the edits are made, whether their amounts then balance or are left blank.
+
+        What an edit is given for, that the gains stay as they are, holds for all of them (w1/761).
+        """
+        after = tried.transactions
+        moved = [
+            key
+            for key, [entry, *_] in self._was.items()
+            if (now := after.get((key[0], self._update._line_now(key, key[1])))) is not None
+            and _posted(now) != _posted(entry)
+        ]
+        return self._reached(moved, tried)
+
+    def _reached(self, keys: Iterable[_Place], books: Books) -> dict[_Place, _Failing]:
+        """Of these transactions, those that booked before, can take a lot of the write, and can name their own."""
+        found = {}
+        for path, start in keys:
+            if start not in self._update._failed.get(path, ()):
+                failing = self._judged((path, start), "Transaction does not balance", books)
+                if failing is not None and self._lines(failing):
+                    found[path, start] = failing
+        return found
+
+    def _lines(self, failing: _Failing) -> dict[int, list[str]]:
+        """What to write for the posting lines that leave their lots open, by line; empty where nothing would do."""
+        lines: dict[int, list[str]] = {}
+        for leg in failing.legs if not failing.lacks else ():
+            terms = write._cost_terms(leg.typed.cost, leg.typed.units) if leg.typed is not None else ()
+            if [terms] == [write._cost_terms(own.cost, own.units) for own in leg.booked]:
+                continue
+            found = _COSTED.fullmatch(self._text(leg.at))
+            if found is None:
+                return {}
+            if len(leg.booked) == 1:
+                at = found.start("cost"), found.end("cost")
+                lines[leg.at[1]] = [found.string[: at[0]] + write._lot_spec(leg.booked[0].cost) + found.string[at[1] :]]
+                continue
+            # Labeled lots first: sold whole, they leave the unlabeled one all that its cost and date match (w1/463).
+            alike: dict[Any, list[Any]] = defaultdict(list)
+            for own in leg.booked:
+                alike[own.cost._replace(label=None)].append(own)
+            lines[leg.at[1]] = [
+                f"{found['account']}{format(own.units.number, 'f')} {own.units.currency} {write._lot_spec(own.cost)}"
+                + (f" @ {format(own.price.number, 'f')} {own.price.currency}" if own.price is not None else "")
+                for lots in alike.values()
+                for own in sorted(lots, key=lambda own: own.cost.label is None)
+            ]
+            lines[leg.at[1]][0] += found["comment"] or ""
+        return lines
+
+    def _text(self, at: _Place) -> str:
+        """A line of a file as it stands."""
+        return self._load.original_lines[at[0]][at[1] - 1].decode("utf-8", errors="replace").rstrip()
+
+    def _gain(self, failing: _Failing, books: Books) -> dict[int, list[str]]:
+        """The line with the gain that a sale states, for the lots `books` have it take; empty where it is not one."""
+        from beancount.core import interpolate
+        from beancount.core.amount import Amount
+        from beancount.core.inventory import Inventory
+
+        loaded = self._entry(failing.key, books)
+        left = interpolate.compute_residual(loaded.postings)  # type: ignore[no-untyped-call]
+        income = self._load.before.options["name_income"]
+        stated = [
+            leg
+            for leg in failing.typed.postings
+            if leg.account.split(":", 1)[0] == income and leg.cost is None and leg.price is None and not _is_open(leg)
+        ]
+        if (
+            not failing.unbalanced
+            or self._noun(failing) != "sale"
+            or len(stated) != 1
+            or left.currencies() != {stated[0].units.currency}
+        ):
+            return {}
+        units, off = stated[0].units, left.get_only_position().units.number
+        found = _STATED.fullmatch(self._text((failing.key[0], _line(stated[0]))))
+        if found is None:
+            return {}
+        # To the cents it was stated in, where the transaction balances with that.
+        number = (units.number - off).quantize(units.number)
+        rest = Inventory()
+        rest.add_amount(Amount(number - (units.number - off), units.currency))
+        options = self._load.before.options
+        tolerances = interpolate.infer_tolerances(loaded.postings, options)  # type: ignore[no-untyped-call]
+        if not rest.is_small(tolerances):  # type: ignore[no-untyped-call]
+            number = units.number - off
+        return {_line(stated[0]): [f"{found['account']}{format(number, 'f')}{found['rest']}"]}
+
+    # What a refusal says.
+
+    @cached_property
+    def _naming(self) -> tuple[str, ...]:
+        """What the write does to those whose lots can be named, and the lines that name them."""
+        failing, lines, tried = self._settled
+        named = [failing[key] for key in failing if key in lines]
+        # To state the gains is a way on where that answers all of them, and as the lots are taken now.
+        gains = {key: self._gain(one, self._now) for key, one in self._failing.items()}
+        choice = not self._restated and all(gains.values())
+        several = len(named) > 1
+        lots = "lots" if several or sum(len(texts) for texts in lines[named[0].key].values()) > 1 else "lot"
+        name = f"name the {lots} {'they take' if several else 'it takes'} today"
+        keep = "they book as they did" if several else "it books as it did"
+        if all(self._noun(one) == "sale" for one in named):
+            keep = "their gains stay as they are" if several else "its gain stays as it is"
+        said = [self._lead(named)]
+        if choice:
+            said.append(f"Do one of two things, then {self._again}. So that {keep}, {name}.")
+        else:
+            said.append(f"{name[0].upper()}{name[1:]}, so that {keep}, then {self._again}.")
+        if len(named) > _LISTED:
+            said.append(self._first_of(named))
+        elif tried is not None and tried.errors:
+            said.append("The other errors here stay until they are answered too.")
+        advice = [" ".join([*said, *self._renumbered(lines)]), *self._shown(named, lines)]
+        if choice:
+            stated = [self._failing[key] for key in gains]
+            first = f" {self._first_of(stated)}" if len(stated) > _LISTED else ""
+            advice += [f"Or state the {self._gains_now(stated)}.{first}", *self._shown(stated, gains)]
+        return tuple(advice)
+
+    @cached_property
+    def _restated(self) -> dict[_Place, dict[int, list[str]]]:
+        """For those that take other lots, and that no line can give theirs back, the line with the gain they make.
+
+        It is the one they make once the others name theirs, where these are told to.
+        """
+        failing, lines, tried = self._settled
+        left = {key: one for key, one in failing.items() if key not in lines}
+        books = tried if tried is not None and lines.keys() & self._failing.keys() else self._now
+        gains = {key: self._gain(one, books) for key, one in left.items()}
+        return {key: gain for key, gain in gains.items() if gain}
+
+    @cached_property
+    def _restating(self) -> tuple[str, ...]:
+        told = [self._settled.failing[key] for key in self._restated]
+        said = [self._lead(told), f"State the {self._gains_now(told)}, then {self._again}."]
+        if len(told) > _LISTED:
+            said.append(self._first_of(told))
+        return (" ".join(said), *self._shown(told, self._restated))
+
+    @cached_property
+    def _again(self) -> str:
+        """The step after the edits. Of a batch, the rows that are not refused may be written by then."""
+        texts = [self._row_at(entry.meta["lineno"]) for entry, _ in self._changes] if self._row_at is not None else []
+        given = []
+        if self._load.before.rows or any(isinstance(text, write.RowText) and text.form == "rows" for text in texts):
+            given.append("the rows that were not written")
+        if self._needs_flag:
+            given.append("--allow-errors for the errors that the ledger had before")
+        return "run the same command again" + (f" with {unheld_lots._and(given)}" if given else "")
+
+    @staticmethod
+    def _first_of(told: Sequence[_Failing]) -> str:
+        return f"These are the first {_LISTED} of {len(told)}: that command then names the next."
+
+    def _gains_now(self, failing: Sequence[_Failing]) -> str:
+        under = self._method(failing)
+        if len(failing) > 1:
+            return f"gains that {under} now makes" if under else "gains they now make"
+        return f"gain that {under} now makes" if under else "gain it now makes"
+
+    def _renumbered(self, lines: Mapping[_Place, Mapping[int, list[str]]]) -> list[str]:
+        """What edits that add lines do to the lines named here, and to the ones an update finds its entries by."""
+        added = [(key[0], line, len(texts) - 1) for key in list(lines)[:_LISTED] for line, texts in lines[key].items()]
+        if not any(more for _, _, more in added):
+            return []
+        said = ["Edit from the last line up, as here, so that the line numbers stay right."] if len(added) > 1 else []
+        for change in self._update.changes:
+            path, was = self._update._key(change.entry)
+            above = sum(more for at, line, more in added if change.rewritten and at == path and line < was)
+            if above:
+                said.append(f"The transaction at {self._update._where((path, was))} is then at line {was + above}.")
+        return said
+
+    def _shown(self, told: Sequence[_Failing], lines: Mapping[_Place, Mapping[int, list[str]]]) -> list[str]:
+        """The edits, each place with what to write there; from the end of a file where one adds lines."""
+        edits = [(one, line, texts) for one in told[:_LISTED] for line, texts in lines[one.key].items()]
+        if any(len(texts) > 1 for _, _, texts in edits):
+            edits.sort(key=lambda edit: (edit[0].key[0], edit[1]), reverse=True)
+        shown = []
+        for one, line, texts in edits:
+            which = f", in the {self._noun(one)} dated {one.entry.date}" if len(told) > 1 else ""
+            shown.append(f"{EDIT_AT}{self._update._where(one.key, line)}{which}, write:")
+            shown += [f"  {text.strip()}" for text in texts]
+        return shown
+
+    def _left(self, failing: _Failing) -> str:
+        """What one is told whose lots no line can name."""
+        update, noun = self._update, self._noun(failing)
+        match = f"Leave this change out, or change that {noun} to match."
+        if failing.lacks and not failing.unbalanced:
+            said = []
+            for held in dict.fromkeys(lot[:2] for lot in failing.lacks):
+                legs = [leg for leg in failing.legs if (leg.account, leg.booked[0].units.currency) == held]
+                shown = "; ".join(self._described(entry) for entry in failing.causes[:_DESCRIBED])
+                lost = unheld_lots._and(
+                    [
+                        f"{format(units, 'f')} {lot[1]} {write._lot_spec(lot[2])}"
+                        for lot, units in failing.lacks.items()
+                        if lot[:2] == held
+                    ]
+                )
+                deed = unheld_lots._deed(
+                    failing.entry, [own for leg in legs for own in leg.booked], self._load.before.options
+                )
+                lacks = f"no longer holds {lost} on {failing.entry.date}, so that {noun} has no such lot"
+                quoted = " and ".join(self._quoted(leg) for leg in legs).strip('"')
+                where = update._where(failing.key)
+                said.append(unheld_lots.taken_text(failing.entry, quoted, *held, shown, where, deed, lacks=lacks))
+            return " ".join([*said, match])
+        lead = self._lead([failing])
+        if failing.short and not failing.unbalanced:
+            one = write._lot_spec(next(iter(failing.adds))[2])
+            return f"{lead} It had none to take until now. Name it there, as {one}, and the gain, then {self._again}."
+        bare = {lot[:2] + (lot[2]._replace(label=None),) for lot in failing.adds if lot[2].label}
+        if any((own.account, own.units.currency, own.cost) in bare for leg in failing.legs for own in leg.booked):
+            return (
+                f"{lead} The lot it takes today has no label, and Beancount cannot name it beside one that has a label "
+                "and the same cost and date. Leave the label out of the new posting, which makes the two one lot, or "
+                f"label the older one too, where it was bought and in that {noun}."
+            )
+        return f"{lead} {match}"
+
+    def _noun(self, failing: _Failing) -> str:
+        return self._update._deed(failing.entry)[0]
+
+    def _method(self, failing: Sequence[_Failing]) -> str:
+        """`FIFO booking`, where they all have one that picks among the lots."""
+        from beancount.core.data import Booking
+
+        methods = {self._update._methods[own.account] for one in failing for leg in one.legs for own in leg.booked}
+        [method, *others] = methods
+        return "" if others or method in (None, Booking.STRICT) else f"{method.name} booking"
+
+    @staticmethod
+    def _quoted(leg: _Leg) -> str:
+        """A posting that takes units, as typed."""
+        booked = leg.booked[0].units
+        if leg.typed is None or _is_open(leg.typed._replace(cost=None)):
+            return f'"{unheld_lots._lots_given(leg.booked)}"'
+        units = format(leg.typed.units.number, "f")
+        return f'"{units} {booked.currency} {unheld_lots.spec_text(leg.typed.cost)}"'
+
+    def _described(self, entry: Any) -> str:
+        """A transaction of the write, as a hint names it."""
+        added = self._update._key(entry) not in self._was
+        return write._described_change(entry, added, self._load.filenames, self._update._pads)
+
+    def _who(self, causes: Sequence[Any]) -> tuple[str, bool]:
+        """What the write is to who made it, and whether that is several."""
+        if any(self._update._key(entry) in self._was for entry in causes):
+            named = [self._described(entry) for entry in causes[:_DESCRIBED]]
+            more = [f"{len(causes) - _DESCRIBED} more"] if len(causes) > _DESCRIBED else []
+            text = unheld_lots._and([*named, *more])
+            return text[0].upper() + text[1:], len(causes) > 1
+        rows = [self._row_at(entry.meta["lineno"]) for entry in causes] if self._row_at is not None else []
+        names = [text.row.split(maxsplit=2) for text in rows if isinstance(text, write.RowText)]
+        if not names or len(names) < len(causes):
+            return "This write", False
+        numbers = sorted((number for _, number, _ in names), key=int)
+        more = [f"{len(numbers) - _LISTED} more"] if len(numbers) > _LISTED else []
+        plural = len(numbers) > 1
+        return f"Row{'s' * plural} {unheld_lots._and([*numbers[:_LISTED], *more])} {names[0][2]}", plural
+
+    def _lead(self, failing: Sequence[_Failing]) -> str:
+        """What the write does ahead of them, and what that does to them."""
+        causes = list({id(entry): entry for one in failing for entry in one.causes}.values())
+        who, plural = self._who(causes)
+        does = []
+        for verb, lots, where in (
+            ("add" if plural else "adds", {lot: n for one in failing for lot, n in one.adds.items()}, "to"),
+            ("take" if plural else "takes", {lot: abs(n) for one in failing for lot, n in one.takes.items()}, "out of"),
+        ):
+            for account in dict.fromkeys(lot[0] for lot in lots):
+                shown = [
+                    f"{format(n, 'f')} {lot[1]} {write._lot_spec(lot[2])}"
+                    for lot, n in lots.items()
+                    if lot[0] == account
+                ]
+                more = [f"{len(shown) - _DESCRIBED} more"] if len(shown) > _DESCRIBED else []
+                does.append(f"{verb} {unheld_lots._and([*shown[:_DESCRIBED], *more])} {where} {account}")
+        lead = f"{who} {unheld_lots._and(does)} before"
+        under = self._method(failing) if all(one.unbalanced for one in failing) else ""
+        under = f"under {under} " if under else ""
+        if len(failing) > 1:
+            lead += f" {len(failing)} transactions that booked until now, "
+            if not any(one.unbalanced for one in failing):
+                return f"{lead}so they no longer say which lots they take."
+            if all(one.unbalanced for one in failing):
+                blank = any(_is_open(leg._replace(cost=None)) for one in failing for leg in one.typed.postings)
+                then = ", and those that state every amount no longer balance" if blank else " and no longer balance"
+                return f"{lead}which {under}can then take other lots{then}."
+            return f"{lead}so they no longer take the lots they took."
+        [one] = failing
+        lead += f" the {self._noun(one)} at {self._update._where(one.key)}{_title(one.entry)} dated {one.entry.date}, "
+        if one.unbalanced and one.short:
+            return f"{lead}which had no lot to take until now, and no longer balances with this one."
+        if one.unbalanced:
+            return f"{lead}which {under}then takes other lots than until now and no longer balances."
+        open_ = [leg for leg in one.legs if leg.at[1] in self._lines(one)] or one.legs
+        says = "say" if len(open_) > 1 else "says"
+        which = "lots they take" if len(open_) > 1 else "lots it takes" if len(open_[0].booked) > 1 else "lot it takes"
+        return (
+            f"{lead}so {unheld_lots._and([self._quoted(leg) for leg in open_])} there no longer {says} which {which}."
+        )

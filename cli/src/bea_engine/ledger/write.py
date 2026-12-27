@@ -716,7 +716,7 @@ class LedgerSnapshot:
 
     @contextmanager
     def staged(
-        self, candidate: Path, target: Path, also: Mapping[Path, Path] | None = None
+        self, candidate: Path | bytes, target: Path, also: Mapping[Path, Path | bytes] | None = None
     ) -> Iterator[tuple[Path, dict[Path, Path]]]:
         """Stage the changed file and its includers, each beside its source.
 
@@ -736,7 +736,8 @@ class LedgerSnapshot:
 
         `also` maps other files to the candidates standing in for them, so a
         later file of a multi-file write is judged beside the earlier files'
-        edits, as the sequential apply sees it (w5/1081).
+        edits, as the sequential apply sees it (w5/1081). Each candidate is a
+        file, or the content itself, which an encrypted file's must be (w1/761).
 
         An encrypted includer gets no copy, which would hold its plaintext on
         disk: the load reads it where it is, its include lines rewritten in
@@ -749,7 +750,7 @@ class LedgerSnapshot:
         from bea_engine.managed_load import _duplicate_members
 
         duplicates = _duplicate_members(self)
-        replaced = {target: candidate, **(also or {})}
+        replaced: dict[Path, Path | bytes] = {target: candidate, **(also or {})}
         with ExitStack() as stack:
             members = set().union(*(self._includers(path) for path in replaced))
             encrypted = {path for path in members if is_encrypted_member(path)}
@@ -761,7 +762,8 @@ class LedgerSnapshot:
                 stand_in = next(
                     (stood for original, stood in replaced.items() if self._stands_for(path, original)), None
                 )
-                content = stand_in.read_bytes() if stand_in is not None else self.source(path)
+                content = stand_in.read_bytes() if isinstance(stand_in, Path) else stand_in
+                content = self.source(path) if content is None else content
                 for start, end, name in reversed(list(_includes(content))):
                     pattern = str(path.parent / name)
                     matches = self.patterns.get(pattern, ())
@@ -3103,6 +3105,10 @@ class CandidateRejected(LedgerError):
         """What the loader itself says at these positions, without a location or advice."""
         return [self._records[position].kind for position in positions]
 
+    def causes_at(self, position: int) -> tuple[int, ...]:
+        """The lines of the write's own entries that make an entry of the ledger fail at this position (w1/761)."""
+        return self._records[position].causes
+
 
 class RowText(str):
     """The text of one directive a batch or an import adds, with what its user calls the row (w1/716).
@@ -3174,6 +3180,9 @@ class _ErrorRecord:
     source: Path
     #: Said once after all the errors, where the same one explains several of them (w1/702).
     note: str | None = None
+    #: The same in several lines, ahead of the notes, and the lines of the write's entries behind the error (w1/761).
+    advice: tuple[str, ...] = ()
+    causes: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -8410,6 +8419,8 @@ def _collapse_repeats(records: list[_ErrorRecord]) -> list[str]:
             message += f" Same problem on {len(others)} more line{plural}: {', '.join(others)}."
         messages.append(message)
         messages.extend(occurrences[0].hints)
+    for advice in dict.fromkeys(record.advice for record in records):
+        messages.extend(advice)
     messages.extend(dict.fromkeys(record.note for record in records if record.note))
     return [escape_format_characters(message) for message in messages]
 
@@ -9805,18 +9816,80 @@ def validate_candidate(
         # What a write that rewrites a file in place does to the entries it leaves alone; None for an append (w1/736).
         nonlocal rewriting
         if rewriting is None and _rewritten_in_place(original_lines, _written_lines()):
-            stood = _before_errors()  # loads before_entries
-            rewriting = rewrites.Update(
-                rewrites.Load(
-                    entries=entries,
-                    errors=errors,
-                    before=before or rewrites.Before(before_entries, stood, options),
-                    filenames=filenames,
-                    original_lines=original_lines,
-                    written=_written_lines(),
-                )
-            )
+            rewriting = rewrites.Update(_loaded())
         return rewriting
+
+    def _loaded() -> rewrites.Load:
+        stood = _before_errors()  # loads before_entries
+        return rewrites.Load(
+            entries=entries,
+            errors=errors,
+            before=before or rewrites.Before(before_entries, stood, options),
+            filenames=filenames,
+            original_lines=original_lines,
+            written=_written_lines(),
+        )
+
+    def _tried(edits: Mapping[Path, Mapping[int, Sequence[str]]]) -> rewrites.Books | None:
+        # The ledger with the write and with lines of it edited by hand, each given by its file and the line it has with
+        # the write; None where it does not load (w1/761).
+        if snapshot is None:
+            return None
+        names = {path.resolve(): path for path in snapshot.contents} | {target: file}
+        stands = {file: candidate, **(also or {})}
+        contents = {path.resolve(): stand.read_bytes() for path, stand in stands.items()}
+        came: dict[Path, list[int]] = {}  # the line that each line of an edited file was
+        for path, lines in edits.items():
+            rows: list[bytes] = []
+            came[path] = [0]
+            for line, row in enumerate(
+                (contents[path] if path in contents else snapshot.source(names[path])).split(b"\n"), start=1
+            ):
+                texts = [text.encode() for text in lines[line]] if line in lines else [row]
+                rows += texts
+                came[path] += [line] * len(texts)
+            contents[path] = b"\n".join(rows)
+        others = {names[path]: content for path, content in contents.items() if path != target}
+        try:
+            with snapshot.staged(contents[target], file, others) as (root, staged):
+                loaded, found, loaded_options = managed_load.load_file(root)
+        except (EngineError, InvalidOperation):
+            return None
+        paths: dict[str, Path] = {}
+
+        def place(meta: Mapping[str, Any]) -> tuple[Path, int]:
+            name, line = str(meta.get("filename", "")), meta.get("lineno")
+            if name not in paths:
+                paths[name] = staged.get(Path(name), Path(name)).resolve()
+            line = line if isinstance(line, int) else 0
+            return paths[name], came[paths[name]][line] if paths[name] in came else line
+
+        found = [
+            *found,
+            *snapshot.staged_include_errors(file),
+            *managed_load.data_type_errors(loaded, loaded_options),
+        ]
+        placed = [
+            error._replace(source={**error.source, "lineno": place(error.source)[1]}) if error.source else error
+            for error in found
+        ]
+        stood = _preexisting_errors(
+            placed, _before_errors(), staged, original_lines, _own_lifecycle_accounts, _written_lines
+        )
+        return rewrites.Books(loaded, [error for n, error in enumerate(found) if n not in stood], place)
+
+    rebooked: rewrites.Rebooked | None = None
+
+    def _rebooked() -> rewrites.Rebooked:
+        # The entries that booked until the write changed the lots of their accounts, and what they are told (w1/761).
+        nonlocal rebooked
+        if rebooked is None:
+            update = _rewrites() or rewrites.Update(_loaded())
+            stood = _preexisting_errors(
+                errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
+            )
+            rebooked = rewrites.Rebooked(update, _tried, row_at, needs_flag=bool(stood) and not allow_errors)
+        return rebooked
 
     def _changed_transactions() -> list[Change]:
         nonlocal changed_transactions
@@ -10934,6 +11007,7 @@ def validate_candidate(
     for index, error in enumerate(shown):
         hints = []
         note: str | None = None
+        rebooking = rewrites.UNTOLD
         first_copy = _first_copy(errors[index])
         message = duplicate_message(error, error.message, first_copy[0]) if first_copy is not None else None
         if message is None:
@@ -11068,6 +11142,7 @@ def validate_candidate(
             hints.extend(_uncosted_origins(getattr(error, "entry", None), message))
         if appended and not their_own and ("Ambiguous matches for " in message or "No position matches " in message):
             hints.extend(_ambiguous_sale(getattr(error, "entry", None), message))
+        guessed = list(hints)  # from the entry and what its accounts hold, not from what it took before the write
         if (
             "Too many missing numbers for currency group " in message
             and not their_own
@@ -11078,6 +11153,10 @@ def validate_candidate(
             if (lot_advice := update.advice(metadata)) is not None:
                 hints.extend(lot_advice)
                 judged = index
+        if is_refused and not appended and hints == guessed and _UNBOOKED.search(message):
+            rebooking = _rebooked().told(metadata)
+            if rebooking != rewrites.UNTOLD:
+                hints = list(rebooking.hints)
         if isinstance(error, unheld_lots.UnheldLot):
             hints.append(_no_lot(error.filled, error.typed, error.legs, error.entry).advice)
         if "inactive account '" in message:
@@ -11504,7 +11583,7 @@ def validate_candidate(
         kind = getattr(error, "message", str(error))
         if isinstance(error, unheld_lots.UnheldLot):
             kind = unheld_lots.NO_LOT_HELD
-        records.append(_ErrorRecord(kind, message, lineno, hints, source, note))
+        records.append(_ErrorRecord(kind, message, lineno, hints, source, note, rebooking.advice, rebooking.causes))
         locations.append((source, lineno if isinstance(lineno, int) else None))
     # A transaction the write leaves without its lot that Beancount takes, and that explains no error, is said last.
     if judged is not None and (update := _rewrites()) is not None and (rest := update.unsaid()):
@@ -13963,7 +14042,7 @@ def validate_append(
             appended_fills=_leaves_amount(texts),
             appended_moves=_moves_units(texts),
             swapped=swapped,
-            row_at=_row_finder(seeded, texts),
+            row_at=_row_finder(seeded, texts) if texts else None,
             raw_text=not one_entry_each,
         )
     snapshot.verify()
