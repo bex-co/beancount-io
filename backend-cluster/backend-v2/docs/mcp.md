@@ -226,9 +226,9 @@ In `mcp.json`, put the client id beside the URL:
 }
 ```
 
-An entry installed from a link or a marketplace has only the URL. If sign-in
-fails there, add the `auth` line. A connection that already works needs no
-change.
+An entry installed from a link or an older listing may have only the URL. If
+sign-in fails there, add the `auth` line. A connection that already works needs
+no change.
 
 #### Cline
 
