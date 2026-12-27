@@ -50,7 +50,7 @@ Lead with the list, highest value first. Per item:
 - **Why it is worth it**: who hits it next, and how.
 - **Fix**: the gist and where; size (~minutes, ~hours, or milestone-sized). Name a worker queue only when the user or this session already works in one; queues are general-purpose, so topic does not pick one.
 
-Close with a **Summary (priority order)**, one line each: `N. <title> (~size) — one-line outcome`. Then the hand-off, with the exact command per item: `/pm add wN <note>` to file work of about an hour or less, `/pm new milestone wN <title>` for more, or `/pmx <work> to wN` to file, land and drain that queue in one step. Leave `wN` for the user to fill in when no queue is known. The user may instead say "fix 1 and 2" here; fixing commits nothing until they run `/land`.
+Close with a **Summary (priority order)**, one line each: `N. <title> (~size) — one-line outcome`. Then the hand-off, with the exact command per item: `/pm add wN <note>` to file work of about an hour or less, `/pm new milestone wN <title>` for more, or `/pmx <work> to wN` to file, land and drain that queue in one step. For an item marked private, give the same command with the worker's path on the private board (see [Limits](#limits)) in place of `wN`. Leave `wN` for the user to fill in when no queue is known. The user may instead say "fix 1 and 2" here; fixing commits nothing until they run `/land`.
 
 If nothing survives verification, say so plainly.
 
