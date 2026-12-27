@@ -431,6 +431,9 @@ export const nl: Translations = {
   transactionsNoSearchResults:
     "Geen transacties komen overeen met je zoekopdracht of filters.",
   transactionsLoadError: "Laden van transacties mislukt",
+  transactionsAccountFilterRefused:
+    "Het rekeningfilter kan niet worden gebruikt.",
+  clearAccountFilter: "Rekeningfilter wissen",
   // transactions filter modal
   filters: "Filters",
   filtersActive: "Actief: {{count}}",

@@ -14,6 +14,7 @@ import * as pendingAction from "../components/menu-button/pending-action";
 import * as profileChangesModule from "../screens/profile/profile-changes";
 import * as selectBreakdownRows from "../screens/reports-screen/selectors/select-breakdown-rows";
 import * as entryRowFlag from "../screens/transactions-screen/entry-row/entry-row-flag";
+import * as accountFilterRefused from "../screens/transactions-screen/filters/account-filter-refused";
 import * as drawerLedgersModule from "../components/ledger-drawer/drawer-ledgers";
 import * as flattenRowsModule from "../components/account-table/flatten-rows";
 import * as rowCue from "../components/time-range-pills/row-cue";
@@ -4562,6 +4563,7 @@ describe("TransactionsScreen footer and load-error live font-scale remeasurement
         journalRowKeys: () => new Map(),
         mergeJournalPage: (prev: any[]) => ({ data: prev, overlapped: false }),
       },
+      "./filters/account-filter-refused": accountFilterRefused,
       "./filters/select-filter-query": {
         countActiveFilters: () => 0,
         selectFiltersForLedger: () => ({

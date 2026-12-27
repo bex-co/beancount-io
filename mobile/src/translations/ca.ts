@@ -441,6 +441,8 @@ export const ca: Translations = {
   transactionsNoSearchResults:
     "Cap transacció coincideix amb la cerca o els filtres.",
   transactionsLoadError: "No s'han pogut carregar les transaccions",
+  transactionsAccountFilterRefused: "El filtre de compte no es pot fer servir.",
+  clearAccountFilter: "Esborra el filtre de compte",
   // transactions filter modal
   filters: "Filtres",
   filtersActive: "Actius: {{count}}",

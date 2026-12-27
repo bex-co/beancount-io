@@ -436,6 +436,9 @@ export const fr: Translations = {
   transactionsNoSearchResults:
     "Aucune transaction ne correspond à votre recherche ou à vos filtres.",
   transactionsLoadError: "Échec du chargement des transactions",
+  transactionsAccountFilterRefused:
+    "Le filtre de compte ne peut pas être utilisé.",
+  clearAccountFilter: "Effacer le filtre de compte",
   // transactions filter modal
   filters: "Filtres",
   filtersActive: "Actifs : {{count}}",

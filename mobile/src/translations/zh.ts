@@ -389,6 +389,8 @@ export const zh: Translations = {
   transactionsWelcomeInstructionFinal: "添加交易后，它们会显示在这里。",
   transactionsNoSearchResults: "没有符合搜索或筛选条件的交易。",
   transactionsLoadError: "加载交易记录失败",
+  transactionsAccountFilterRefused: "无法使用此账户筛选条件。",
+  clearAccountFilter: "清除账户筛选条件",
   // transactions filter modal
   filters: "筛选",
   filtersActive: "已启用：{{count}}",

@@ -438,6 +438,8 @@ export const ru: Translations = {
   transactionsNoSearchResults:
     "Нет транзакций, подходящих под поиск или фильтры.",
   transactionsLoadError: "Не удалось загрузить транзакции",
+  transactionsAccountFilterRefused: "Фильтр по счёту нельзя использовать.",
+  clearAccountFilter: "Сбросить фильтр по счёту",
   // transactions filter modal
   filters: "Фильтры",
   filtersActive: "Активно: {{count}}",

@@ -64,6 +64,7 @@ import {
   journalRowKeys,
   mergeJournalPage,
 } from "./utils/merge-journal-page";
+import { isAccountFilterRefused } from "./filters/account-filter-refused";
 import {
   countActiveFilters,
   selectFiltersForLedger,
@@ -173,9 +174,8 @@ const TransactionList = () => {
   // Resolved against the selected ledger: an account filter picked in another
   // ledger is dropped rather than queried here, where it would match nothing
   // and read as an empty journal.
-  const scopedFilters = useReactiveVar(
-    guest?.transactionFilters ?? transactionFiltersVar,
-  );
+  const filtersVar = guest?.transactionFilters ?? transactionFiltersVar;
+  const scopedFilters = useReactiveVar(filtersVar);
   const filters = useMemo(
     () => selectFiltersForLedger(scopedFilters, ledgerId),
     [scopedFilters, ledgerId],
@@ -360,6 +360,9 @@ const TransactionList = () => {
     await refetch();
     setLoadMoreFailedFor(null);
   };
+  // Only the refused filter goes; the other filters and the search stay.
+  const clearAccountFilter = () =>
+    filtersVar({ ledgerId, filters: { ...filters, account: undefined } });
 
   const handleEntryPress = useCallback(
     (entry: JournalDirectiveType) => {
@@ -468,11 +471,22 @@ const TransactionList = () => {
           ) : loadFailed ? (
             // The message with Try again under it, leading at the top of the
             // list as on Accounts and Merchants. The list has no inset, so the
-            // tile keeps its gutter (w23-routine/354).
-            <CardLoadFailure
-              message={t("transactionsLoadError")}
-              onRetry={retryFirstLoad}
-            />
+            // tile keeps its gutter (w23-routine/354). An account filter the
+            // server refuses can only fail again, so the button clears it
+            // instead. The filter is not quoted: it is a link's text, and the
+            // Filters sheet shows it (w23-routine/571).
+            isAccountFilterRefused(error) ? (
+              <CardLoadFailure
+                message={t("transactionsAccountFilterRefused")}
+                retryLabel={t("clearAccountFilter")}
+                onRetry={clearAccountFilter}
+              />
+            ) : (
+              <CardLoadFailure
+                message={t("transactionsLoadError")}
+                onRetry={retryFirstLoad}
+              />
+            )
           ) : showEmptyState ? (
             <TransactionsEmptyState
               onAddTransaction={canWrite ? handleQuickAdd : undefined}

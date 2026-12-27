@@ -51,11 +51,17 @@ const getStyles = (theme: ColorTheme) =>
  */
 export function CardLoadFailure({
   onRetry,
+  retryLabel,
   message,
   flush = false,
 }: {
   /** May return the retry's promise: the busy state then lasts until it settles. */
   onRetry?: () => unknown;
+  /**
+   * The button's words, when the same request can only fail again and the
+   * button changes it instead, such as clearing a filter the server refuses.
+   */
+  retryLabel?: string;
   /**
    * What failed, when the screen can say it better than "Failed to load". It
    * replaces that line: a screen that printed its own message above the tile
@@ -93,7 +99,7 @@ export function CardLoadFailure({
         >
           <View style={styles.retryRow}>
             <Text key={`retry-${fontScale}`} style={styles.retry}>
-              {t("discoveryRetry")}
+              {retryLabel ?? t("discoveryRetry")}
             </Text>
             {busy ? (
               <ActivityIndicator size="small" color={theme.primary} />

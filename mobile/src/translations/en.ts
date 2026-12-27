@@ -425,6 +425,8 @@ export const en = {
     "Once you add some transactions, they'll appear here.",
   transactionsNoSearchResults: "No transactions match your search or filters.",
   transactionsLoadError: "Failed to load transactions",
+  transactionsAccountFilterRefused: "The account filter can't be used.",
+  clearAccountFilter: "Clear account filter",
   // transactions filter modal
   filters: "Filters",
   filtersActive: "Active: {{count}}",

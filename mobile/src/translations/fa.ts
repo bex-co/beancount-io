@@ -423,6 +423,8 @@ export const fa: Translations = {
   transactionsNoSearchResults:
     "هیچ تراکنشی با جست‌وجو یا فیلترهای شما مطابقت ندارد.",
   transactionsLoadError: "بارگذاری تراکنش‌ها ناموفق بود",
+  transactionsAccountFilterRefused: "فیلتر حساب را نمی‌توان به کار برد.",
+  clearAccountFilter: "پاک کردن فیلتر حساب",
   // transactions filter modal
   filters: "فیلترها",
   filtersActive: "فعال: {{count}}",

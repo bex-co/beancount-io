@@ -436,6 +436,8 @@ export const uk: Translations = {
   transactionsNoSearchResults:
     "Немає транзакцій, що відповідають пошуку або фільтрам.",
   transactionsLoadError: "Не вдалося завантажити транзакції",
+  transactionsAccountFilterRefused: "Фільтр за рахунком не можна використати.",
+  clearAccountFilter: "Скинути фільтр за рахунком",
   // transactions filter modal
   filters: "Фільтри",
   filtersActive: "Активно: {{count}}",

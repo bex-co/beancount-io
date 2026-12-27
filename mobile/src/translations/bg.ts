@@ -430,6 +430,9 @@ export const bg: Translations = {
   transactionsNoSearchResults:
     "Няма транзакции, отговарящи на търсенето или филтрите.",
   transactionsLoadError: "Транзакциите не бяха заредени",
+  transactionsAccountFilterRefused:
+    "Филтърът за сметка не може да се използва.",
+  clearAccountFilter: "Изчисти филтъра за сметка",
   // transactions filter modal
   filters: "Филтри",
   filtersActive: "Активни: {{count}}",

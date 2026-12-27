@@ -438,6 +438,8 @@ export const sk: Translations = {
   transactionsNoSearchResults:
     "Vášmu hľadaniu ani filtrom nezodpovedá žiadna transakcia.",
   transactionsLoadError: "Načítanie transakcií zlyhalo",
+  transactionsAccountFilterRefused: "Filter účtu sa nedá použiť.",
+  clearAccountFilter: "Zrušiť filter účtu",
   // transactions filter modal
   filters: "Filtre",
   filtersActive: "Aktívne: {{count}}",
