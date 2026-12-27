@@ -4,7 +4,8 @@ setting that keeps sign-in, the dashboard's API calls and Git working fails on
 its own when it is removed or changed, in either production target and, for
 Git, in docker-mac; so does a
 host port published by a service that must stay internal, a docker-mac port
-that listens beyond localhost by default, a backend-v2 that
+that listens beyond localhost by default, a production Redis that shares a
+network with anything but backend-v2 or has a route out, a backend-v2 that
 can start before its migrations (Compose or bex.yaml) have run, a Caddyfile
 that routes anything but Gitea's avatar images to Gitea, a ledger, in any
 target or on bex, that does not set `MANAGED_PRICE_GATED_HOST` to "", and a
@@ -326,6 +327,111 @@ class PublishedPorts(unittest.TestCase):
         found = guard.check(anchored, example)
         self.assertEqual(len(found), 1, found)
         self.assertIn("`ports:` under `x-logging`", found[0])
+
+
+class RedisSharesItsNetworkWithBackendV2Alone(unittest.TestCase):
+    """Redis takes no password, so in the production targets only backend-v2 shares a network with it."""
+
+    REDIS_NETWORKS = "    networks:\n      - cache\n"
+    LEDGER_NETWORKS = "    networks:\n      - private\n"
+
+    def assert_one_problem(self, compose: str, example: str, needle: str) -> str:
+        found = guard.check(compose, example)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn(needle, found[0])
+        return found[0]
+
+    def test_both_targets_put_redis_on_its_own_internal_network(self) -> None:
+        for target in TARGETS:
+            with self.subTest(target=target.name):
+                found = guard.services(files(target)[0])
+                self.assertEqual(guard.joined_networks(found["redis"]), {"cache"})
+                self.assertEqual(
+                    [name for name, body in found.items() if "cache" in guard.joined_networks(body)],
+                    ["backend-v2", "redis"],
+                )
+
+    def test_redis_back_on_the_shared_network_fails_naming_each_other_service(self) -> None:
+        for target in TARGETS:
+            with self.subTest(target=target.name):
+                compose, example = files(target)
+                problem = self.assert_one_problem(
+                    replaced_in(compose, "redis", "      - cache\n", "      - private\n"),
+                    example,
+                    "redis shares a network with backend-migrate, dashboard, gitea, gitea-init, ledger, postgres",
+                )
+                self.assertNotIn("backend-v2,", problem)
+                self.assertNotIn("caddy", problem)
+
+    def test_another_service_joining_its_network_fails(self) -> None:
+        joins = {
+            "list": "    networks:\n      - private\n      - cache\n",
+            "mapping": "    networks:\n      private:\n      cache:\n        aliases:\n          - kv\n",
+            "flow": "    networks: [private, cache]\n",
+        }
+        for target in TARGETS:
+            for form, new in joins.items():
+                with self.subTest(target=target.name, form=form):
+                    compose, example = files(target)
+                    changed = replaced_in(compose, "ledger", self.LEDGER_NETWORKS, new)
+                    self.assert_one_problem(changed, example, "redis shares a network with ledger;")
+
+    def test_sharing_its_network_namespace_fails(self) -> None:
+        for target in TARGETS:
+            with self.subTest(target=target.name):
+                compose, example = files(target)
+                changed = replaced_in(compose, "ledger", self.LEDGER_NETWORKS, '    network_mode: "service:redis"\n')
+                self.assert_one_problem(changed, example, "redis shares a network with ledger;")
+
+    def test_redis_on_the_default_network_or_the_host_fails(self) -> None:
+        for target in TARGETS:
+            with self.subTest(target=target.name):
+                compose, example = files(target)
+                found = guard.check(replaced_in(compose, "redis", self.REDIS_NETWORKS, ""), example)
+                self.assertEqual(len(found), 2, found)
+                self.assertIn("backend-v2 shares no network with redis", found[0])
+                self.assertIn("redis's network `default` must be declared under `networks:` with", found[1])
+                self.assert_one_problem(
+                    replaced_in(compose, "redis", self.REDIS_NETWORKS, "    network_mode: host\n"),
+                    example,
+                    "redis must join Compose networks, not `network_mode: host`",
+                )
+
+    def test_backend_v2_off_its_network_fails(self) -> None:
+        for target in TARGETS:
+            with self.subTest(target=target.name):
+                compose, example = files(target)
+                self.assert_one_problem(
+                    replaced_in(compose, "backend-v2", "      - cache\n", ""),
+                    example,
+                    "backend-v2 shares no network with redis, so it cannot reach `redis://redis:6379`",
+                )
+
+    def test_its_network_with_a_route_out_fails(self) -> None:
+        declared = "  cache:\n    driver: bridge\n    internal: true\n"
+        for new in ("  cache:\n    driver: bridge\n", "  cache:\n    driver: bridge\n    internal: false\n", ""):
+            for target in TARGETS:
+                with self.subTest(target=target.name, new=new):
+                    compose, example = files(target)
+                    self.assert_one_problem(
+                        replaced(compose, declared, new),
+                        example,
+                        "redis's network `cache` must be declared under `networks:` with `internal: true`",
+                    )
+
+    def test_a_target_without_redis_fails(self) -> None:
+        compose, example = files(TARGETS[0])
+        self.assert_one_problem(replaced(compose, "\n  redis:\n", "\n  valkey:\n"), example, "no `redis` service")
+
+    def test_main_fails_a_copy_whose_redis_shares_the_private_network(self) -> None:
+        for target in TARGETS:
+            with self.subTest(target=target.name), tempfile.TemporaryDirectory() as scratch:
+                broken = pathlib.Path(scratch) / target.name
+                shutil.copytree(target, broken, ignore=shutil.ignore_patterns(".env"))
+                compose = broken / "docker-compose.yml"
+                self.assertEqual(guard.main(["check-docker-targets.py", str(broken)]), 0)
+                compose.write_text(replaced_in(compose.read_text(), "redis", "      - cache\n", "      - private\n"))
+                self.assertEqual(guard.main(["check-docker-targets.py", str(broken)]), 1)
 
 
 class MigrationOrder(unittest.TestCase):

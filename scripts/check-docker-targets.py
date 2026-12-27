@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guard the Docker targets' sign-in, CORS and Git wiring, published ports, migration order and price relay.
+"""Guard the Docker targets' sign-in, CORS and Git wiring, published ports, Redis's peers, migrations and price relay.
 
 `deploy/docker` and `deploy/docker-single-psql` are what a self-hoster follows
 step by step, and two settings in them decide whether the mobile app, OAuth
@@ -47,7 +47,10 @@ Compose network: in `docker` and `docker-single-psql` only Caddy publishes host
 ports, and only its HTTP(S) edge (80/443); in `docker-mac` only the three
 user-facing development services do, on `${BIND_HOST:-127.0.0.1}`, the
 commented Git-over-SSH port included, and its `.env.example` sets
-`BIND_HOST=127.0.0.1`. Schema migrations finish before
+`BIND_HOST=127.0.0.1`. In `docker` and `docker-single-psql`, Redis, which
+takes no password and holds sign-in state, joins only internal networks and
+shares them with backend-v2, its one client, and no other service. Schema
+migrations finish before
 backend-v2 serves: in the production targets backend-v2 waits for the one-shot
 `backend-migrate` service to complete, which waits for `postgres-init` when the
 target has one; on bex (the root `bex.yaml`, checked in the default run) the
@@ -97,6 +100,11 @@ LOCAL_PUBLISHERS = {"dashboard", "backend-v2", "gitea"}
 LOCAL_PORT = re.compile(r"^\$\{BIND_HOST:-127\.0\.0\.1\}:\d+:\d+$")
 COMMENTED_PORT = re.compile(r"""^\s*#\s*-\s*["']?([^\s"']*\d+:\d+)["']?\s*$""")
 MIGRATOR = "scripts/migrate-deploy.js"
+
+# Redis takes no password and holds sessions and sign-in links, so only its one
+# client may share a network with it.
+REDIS = "redis"
+REDIS_CLIENT = "backend-v2"
 
 # The ledger's credential relay to the hosted price pages, off in every target.
 GATED_HOST = "MANAGED_PRICE_GATED_HOST"
@@ -194,8 +202,8 @@ def blueprint_ledger_values(blueprint: str) -> dict[str, str]:
     return values
 
 
-def services(compose: str) -> dict[str, list[str]]:
-    """Each service under `services:` with its comment-free body lines."""
+def services(compose: str, under: str = "services") -> dict[str, list[str]]:
+    """Each entry under the top-level UNDER (`services:` by default) with its comment-free body lines."""
     found: dict[str, list[str]] = {}
     section: str | None = None
     current: str | None = None
@@ -205,7 +213,7 @@ def services(compose: str) -> dict[str, list[str]]:
             continue
         if top := TOP_LEVEL.match(line):
             section, current = top.group(1), None
-        elif section == "services" and (match := SERVICE.match(line)):
+        elif section == under and (match := SERVICE.match(line)):
             current = match.group(1)
             found[current] = []
         elif current is not None:
@@ -285,6 +293,71 @@ def port_problems(compose: str, publishers: set[str], edge_only: bool) -> list[s
                     f"docker-compose.yml: {name} publishes container port {container}; the edge serves only "
                     "HTTP(S) on 80 and 443 (Git over SSH is the opt-in docker-compose.ssh.yml overlay)"
                 )
+    return problems
+
+
+def scalar(body: list[str], key: str) -> str:
+    """A service-level KEY's inline value, unquoted; empty when absent."""
+    return " ".join(service_key(body, key) or []).strip("'\"")
+
+
+def joined_networks(body: list[str]) -> set[str]:
+    """The networks a service joins: its `networks:` list or mapping, else `default`; none with `network_mode`."""
+    if scalar(body, "network_mode"):
+        return set()
+    joined: set[str] | None = None
+    depth: int | None = None
+    for line in body:
+        indent = len(line) - len(line.lstrip())
+        if indent == 4:
+            if joined is not None:
+                break
+            key, _, inline = line.strip().partition(":")
+            if key == "networks":
+                joined = {name.strip().strip("'\"") for name in inline.strip().strip("[]").split(",") if name.strip()}
+        elif joined is not None and indent == (depth := depth or indent):
+            entry = line.strip()
+            name = entry[2:] if entry.startswith("- ") else entry.partition(":")[0]
+            joined.add(name.strip().strip("'\""))
+    return {"default"} if joined is None else joined
+
+
+def redis_network_problems(compose: str) -> list[str]:
+    """Redis joins only internal networks, and backend-v2 is the one other service on them."""
+    found = services(compose)
+    body = found.get(REDIS)
+    if body is None:
+        return [f"docker-compose.yml: no `{REDIS}` service; backend-v2 keeps its sessions and sign-in links there"]
+    if mode := scalar(body, "network_mode"):
+        return [
+            f"docker-compose.yml: {REDIS} must join Compose networks, not `network_mode: {mode}`, so that only "
+            f"{REDIS_CLIENT} can reach it"
+        ]
+    joined = joined_networks(body)
+    peers = sorted(
+        name
+        for name, other in found.items()
+        if name != REDIS and (joined & joined_networks(other) or scalar(other, "network_mode") == f"service:{REDIS}")
+    )
+    problems: list[str] = []
+    if others := [name for name in peers if name != REDIS_CLIENT]:
+        problems.append(
+            f"docker-compose.yml: {REDIS} shares a network with {', '.join(others)}; it takes no password and holds "
+            f"sessions and sign-in links, so only {REDIS_CLIENT} may reach it. Put {REDIS} on an internal network "
+            f"that only {REDIS_CLIENT} also joins (`cache`)"
+        )
+    if REDIS_CLIENT not in peers:
+        problems.append(
+            f"docker-compose.yml: {REDIS_CLIENT} shares no network with {REDIS}, so it cannot reach "
+            f"`redis://{REDIS}:6379`; add {REDIS}'s network to {REDIS_CLIENT}"
+        )
+    declared = services(compose, "networks")
+    for network in sorted(joined):
+        if scalar(declared.get(network, []), "internal") != "true":
+            problems.append(
+                f"docker-compose.yml: {REDIS}'s network `{network}` must be declared under `networks:` with "
+                "`internal: true`, so Redis has no route out of the stack"
+            )
     return problems
 
 
@@ -613,6 +686,7 @@ def check(compose: str, env_example: str) -> list[str]:
     problems += cookie_domain_problems(env)
     problems += cookie_domain_example_problems(values)
     problems += port_problems(compose, EDGE_PUBLISHERS, True)
+    problems += redis_network_problems(compose)
     problems += migration_problems(compose)
     problems += compose_relay_problems(compose)
     problems += preflight_problems(compose, env_example)
@@ -666,7 +740,8 @@ def main(argv: list[str]) -> int:
             print(
                 f"OK: {target.name} derives its OAuth key from AUTH_SECRET, lets the dashboard call the API, "
                 "takes the sign-in cookie's domain from .env and gives an example one, serves Git through its "
-                "proxy, publishes only Caddy's edge, routes only Gitea's avatars, migrates before backend-v2 starts, "
+                "proxy, publishes only Caddy's edge, keeps Redis on a network only backend-v2 shares, routes only "
+                "Gitea's avatars, migrates before backend-v2 starts, "
                 "keeps the ledger's price relay off, and starts nothing before its placeholder preflight"
             )
     return 1 if failed else 0

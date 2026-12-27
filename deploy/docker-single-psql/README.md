@@ -7,9 +7,10 @@ isolation for roughly one less database container's worth of memory and one
 fewer thing to patch, back up, and monitor.
 
 Use `../docker/` unless you specifically want the shared server. Everything not
-described below is identical to that target, including TLS, the private
-network, Caddy's one route to Gitea (its avatar images), the Git-over-SSH
-overlay, and the upgrade procedure — read its README alongside this one.
+described below is identical to that target, including TLS, the internal
+networks (Redis on one only backend-v2 also joins), Caddy's one route to Gitea
+(its avatar images), the Git-over-SSH overlay, and the upgrade procedure and
+its notes — read its README alongside this one.
 
 As there, beancount.io's managed price feeds
 (`include "https://beancount.io/prices/BTC-USD"`) need a beancount.io sign-in,

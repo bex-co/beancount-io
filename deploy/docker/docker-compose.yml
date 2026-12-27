@@ -30,6 +30,11 @@ networks:
   private:
     driver: bridge
     internal: true
+  # Redis and backend-v2 only: Redis holds sign-in state and takes no password,
+  # so no other service can reach it (scripts/check-docker-targets.py).
+  cache:
+    driver: bridge
+    internal: true
 
 volumes:
   caddy_data:
@@ -147,6 +152,7 @@ services:
     networks:
       - edge
       - private
+      - cache
     expose:
       - "4104"
     depends_on:
@@ -453,7 +459,7 @@ services:
     restart: unless-stopped
     logging: *default-logging
     networks:
-      - private
+      - cache
     volumes:
       - redis_data:/data
     depends_on:

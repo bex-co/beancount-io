@@ -168,9 +168,13 @@ have the tools, the credentials, and notes for each client.
 ## Network and data model
 
 Only Caddy publishes HTTP ports. Dashboard, backend-v2, and Gitea share its
-edge network but expose no host ports. Ledger, both PostgreSQL services, and
-Redis are reachable only on an internal Compose network. Gitea's SSH listener
-is also internal unless you explicitly enable the policy-enforcing SSH overlay.
+edge network but expose no host ports. Ledger and both PostgreSQL services are
+reachable only on the internal `private` network. Redis, which takes no
+password and holds sessions and sign-in links, is on a second internal
+network, `cache`, that only backend-v2 also joins;
+`scripts/check-docker-targets.py` fails when any other service shares a
+network with Redis. Gitea's SSH listener is also internal unless you
+explicitly enable the policy-enforcing SSH overlay.
 
 Caddy's one route to Gitea is `/avatars/*` on `GIT_DOMAIN`. Gitea links the
 avatar images it stores from its `ROOT_URL`, `https://<GIT_DOMAIN>/`, and
@@ -221,6 +225,17 @@ rebuild because the browser-facing API URL is compiled into its bundle.
 `preflight` runs first on every `up`: it stops the upgrade if `.env` still
 holds a placeholder the stack reads on every start, and leaves its warnings in
 `docker compose logs preflight`.
+
+### Upgrade note: Redis on its own network (2026-12-27)
+
+From this release Redis leaves the shared `private` network for `cache`,
+which only backend-v2 also joins ([Network and data model](#network-and-data-model)).
+`docker compose up -d` recreates `redis` and `backend-v2` on it; `redis_data`
+is kept and there is nothing to add to `.env`. This applies to
+[`../docker-single-psql/`](../docker-single-psql/) too. If a Compose override
+of yours connects another service to Redis, that service now fails to resolve
+`redis`: add it to the `cache` network, knowing that it can then read and
+change every session and sign-in link Redis holds.
 
 ### Upgrade note: placeholder secrets and Gitea's site (2026-12-21)
 
