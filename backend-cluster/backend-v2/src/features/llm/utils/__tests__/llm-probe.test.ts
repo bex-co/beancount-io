@@ -40,6 +40,9 @@ describe("probeLlm", () => {
       latencyMs: 25,
     });
     expect(generateText).toHaveBeenCalledTimes(1);
+    // OpenAI refuses a cap under 16, which read as a dead credential.
+    const { maxOutputTokens } = (generateText as jest.Mock).mock.calls[0][0];
+    expect(maxOutputTokens).toBeGreaterThanOrEqual(16);
   });
 
   it("reports failed instead of throwing when the model errors", async () => {

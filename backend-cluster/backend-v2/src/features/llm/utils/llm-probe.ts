@@ -38,7 +38,8 @@ export async function probeLlm(
     await generateText({
       model: createFallbackLanguageModel(),
       prompt: "Reply with the single word: ok",
-      maxOutputTokens: 4,
+      // OpenAI's minimum; it refuses a smaller cap with a 400.
+      maxOutputTokens: 16,
       abortSignal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
     const latencyMs = now() - start;
