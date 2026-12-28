@@ -116,7 +116,8 @@ client's authorization flow:
   VS Code, Hermes Agent, LobeHub, Glama, Grok, Perplexity, Zed, opencode and
   goose publish one and use it by themselves: give them the endpoint URL and
   nothing else. So does the Grok Build terminal app, with Grok's or Cursor's
-  document. The server fetches documents only from the publishers listed in
+  document. [opencode 1.x](#opencode) needs its document's URL as well. The
+  server fetches documents only from the publishers listed in
   `OAUTH_CONFIG.clientMetadataDocuments`
   ([`config.ts`](../src/features/oauth/data/config.ts)). Any other document is
   refused with `invalid_client`, except that a connection made while its
@@ -210,6 +211,11 @@ default callback port occupied remains unverified. See the
 | Hermes Agent                        | Its CIMD document (`nousresearch.github.io`)                     | `http://127.0.0.1:27890/callback`, or the next of ports 27890–27894                                                                    | Under `mcp_servers` in `~/.hermes/config.yaml`, add `beancount` with `url: https://beancount.io/api-gateway/mcp` and `auth: oauth`, then run `hermes mcp login beancount` in a terminal. Resources and prompts arrive through `list_resources`, `read_resource`, `list_prompts`, and `get_prompt`. `--flow device` is not supported; on a headless machine, paste the redirect URL back at the login prompt. Install Hermes with its own installer: the older PyPI package has no MCP support without the `[mcp]` extra.                              |
 | LobeHub                             | Its CIMD document (`app.lobehub.com`)                            | `https://app.lobehub.com/oauth/connector/callback`                                                                                     | Choose **Connect via HTTP** with OAuth, and leave the client ID and secret empty.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Glama                               | Its CIMD document (`glama.ai`)                                   | `https://glama.ai/mcp/inspector/oauth/callback`                                                                                        | Enter the endpoint in the MCP Inspector.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| opencode                            | Its CIMD document (`opencode.ai`)                                | Loopback on an ephemeral port on 2.x, `http://127.0.0.1:19876/mcp/oauth/callback` on 1.x                                               | See [opencode](#opencode).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| goose                               | Its CIMD document (`goose-docs.ai`)                              | Loopback on an ephemeral port                                                                                                          | See [goose](#goose).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Zed                                 | Its CIMD document (`zed.dev`)                                    | Loopback on an ephemeral port                                                                                                          | In **Settings → AI → MCP Servers**, choose **Add Server**, then **Add Remote Server** ([Zed's guide](https://zed.dev/docs/ai/mcp)). Zed asks you to sign in when the entry has no `Authorization` header.                                                                                                                                                                                                                                                                                                                                             |
+| Grok (grok.com)                     | Its CIMD document (`grok.com`)                                   | `https://grok.com/connectors-oauth-exchange-code/`                                                                                     | At `grok.com/connectors`, choose **New Connector**, then **Custom**, and enter the endpoint ([Grok's guide](https://docs.grok.com/grok/connectors)). In a Business or Enterprise team, an admin [adds it first](https://docs.grok.com/grok/connector-management).                                                                                                                                                                                                                                                                                     |
+| Perplexity                          | Its CIMD document (`www.perplexity.ai`)                          | `https://www.perplexity.ai/rest/connections/oauth_callback`                                                                            | Add the endpoint as a [custom remote connector](https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors).                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 The fixed client ids and OpenClaw's document need a deployment built from this
 repository on or after 2026-12-23. An older one answers `invalid_client`: leave
@@ -280,11 +286,70 @@ secret empty. Cline for VS Code reads the same setting from
 }
 ```
 
+#### opencode
+
+opencode 2.x needs only the URL:
+
+```bash
+opencode mcp add beancount --global --url https://beancount.io/api-gateway/mcp
+opencode mcp auth beancount
+```
+
+Without `--global` the server is added to the current folder's `opencode.json`.
+If `opencode mcp auth` says "MCP server not found" right after opencode starts,
+run it again a few seconds later.
+
+The npm package `opencode-ai` is still 1.x (`opencode --version`); 2.x is
+`@opencode/cli`. 1.x does not use its document by itself, so give it the
+document's URL as the client id. In `~/.config/opencode/opencode.jsonc`:
+
+```json
+{
+  "mcp": {
+    "beancount": {
+      "type": "remote",
+      "url": "https://beancount.io/api-gateway/mcp",
+      "oauth": {
+        "clientId": "https://opencode.ai/oauth/opencode/client.json"
+      }
+    }
+  }
+}
+```
+
+Then run `opencode mcp auth beancount`. 1.x returns to port 19876 on your
+computer. If another program holds that port, sign-in waits without an error:
+stop that program and sign in again.
+
+#### goose
+
+goose needs only the URL, and version 1.32.0 or newer. Set up a model first,
+then run `goose configure` and choose **Add Extension**, then **Remote Extension
+(Streamable HTTP)**. Enter `beancount`, the endpoint, a timeout such as `300`
+and any description, and answer **No** to custom headers. That writes this to
+`~/.config/goose/config.yaml`:
+
+```yaml
+extensions:
+  beancount:
+    enabled: true
+    type: streamable_http
+    name: beancount
+    description: Beancount.io
+    uri: https://beancount.io/api-gateway/mcp
+    timeout: 300
+```
+
+Sign-in opens in the browser when you next run `goose session`. In goose
+Desktop, choose **Extensions**, then **Add custom extension**, with the type
+**Streamable HTTP**
+([goose's guide](https://goose-docs.ai/docs/getting-started/using-extensions)).
+
 #### Client versions checked
 
 Each of these completed sign-in against this repository's OAuth routes running
-locally with dynamic client registration turned off, Grok Build on 2026-12-26
-and the others on 2026-12-23:
+locally with dynamic client registration turned off: Grok Build on 2026-12-26,
+opencode and goose on 2026-12-27, and the others on 2026-12-23:
 
 | Client | Version | Signed in with |
 | --- | --- | --- |
@@ -296,6 +361,9 @@ and the others on 2026-12-23:
 | Cline CLI | 3.0.77 | Client id `cline` |
 | Cline for VS Code | 4.1.30 | Client id `cline`, through the `@cline/core` sign-in call the extension makes. The extension window itself was not driven. |
 | OpenClaw | 2026.12.18 | Beancount.io's document for it |
+| opencode | 2.0.0, 2.6.7 | The endpoint URL alone |
+| opencode | 1.19.6 | Its document's URL as `clientId`; with the URL alone it needs registration |
+| goose CLI | 1.32.0, 1.64.0 | The endpoint URL alone. 1.31.1 fails: it has no document. |
 
 A client whose metadata states no `application_type` is treated as a native
 app, which is what lets loopback redirects work on any port. GitHub Copilot's cloud
