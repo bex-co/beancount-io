@@ -6,7 +6,6 @@ node_modules
 coverage
 *.test.ts
 __tests__
-parity
 
 # Build artifacts
 dist

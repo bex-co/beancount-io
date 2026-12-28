@@ -23,7 +23,7 @@
     },
     "ignoreDeprecations": "6.0"
   },
-  "include": ["src/**/*.ts", "server.ts", "scripts/**/*.*", "parity/**/*.ts"],
+  "include": ["src/**/*.ts", "server.ts", "scripts/**/*.*"],
   "exclude": ["node_modules/**", "dist/**"],
   "compileOnSave": false
 }

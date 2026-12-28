@@ -7,7 +7,7 @@
  * PARITY NOTE (documented divergence): the V1 detailed `entry_hash` was
  * beancount's `hash_entry(entry)` with meta folded in (filename/lineno), which
  * the rustledger wire cannot reproduce — the engine's occurrence-disambiguated
- * entry ID is emitted instead. Parity suites mask `entry_hash` accordingly.
+ * entry ID is emitted instead.
  */
 import type { DirectiveJson } from "@rustledger/wasm";
 import type { JournalAmountPublic } from "@/foundation/ledger-api-types";

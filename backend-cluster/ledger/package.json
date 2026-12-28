@@ -14,7 +14,6 @@
     "build": "tsc -b && tsc-alias -p tsconfig.json",
     "test": "jest --testPathIgnorePatterns='\\.integration\\.test\\.ts$'",
     "test:integration": "jest --testMatch='**/*.integration.test.ts'",
-    "test:parity": "jest -c jest.parity.config.js",
     "test:watch": "jest --watch --testPathIgnorePatterns='\\.integration\\.test\\.ts$'",
     "lint": "eslint src server.ts --fix --quiet && yarn lint:deadcode && yarn lint:deps",
     "lint:check": "eslint src server.ts --quiet",
@@ -26,7 +25,6 @@
     "generate-gitea-client": "npx --yes swagger-typescript-api@13.13.0 generate --path ../idl/gitea.swagger.v1.json --output src/features/gitea/client --name gitea-api.ts --custom-config scripts/gitea-client.config.cjs --templates scripts/gitea-templates",
     "verify:rustledger": "NODE_OPTIONS=--experimental-vm-modules ts-node -r tsconfig-paths/register --transpile-only scripts/verify-rustledger.ts",
     "compare:bql-oracle": "NODE_OPTIONS=--experimental-vm-modules ts-node -r tsconfig-paths/register --transpile-only scripts/bql-oracle/replay-bql-oracle.ts",
-    "verify:rustledger:shadow": "echo 'shadow verify returns with the service layer (w1/003)' && exit 0",
     "kill": "lsof -ti tcp:8000 | xargs kill -9 || true"
   },
   "dependencies": {
@@ -57,7 +55,6 @@
     "jiti": "^2.7.0",
     "knip": "6.37.0",
     "prettier": "3.9.8",
-    "tar": "^7.5.22",
     "ts-jest": "29.4.12",
     "tsc-alias": "^1.9.5",
     "typescript-eslint": "^8.70.0"

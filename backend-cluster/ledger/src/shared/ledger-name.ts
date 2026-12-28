@@ -3,7 +3,7 @@ import { BadUserInputError } from "@/shared/errors";
 /**
  * Ledger-name slugify + validation, ported line-for-line from the Python
  * service (`app/api/ledger.py::slugify` + `app/utils/security.py`). Error
- * messages are byte-matched — the parity suites compare them.
+ * messages match the Python service's byte for byte.
  */
 
 const RESERVED_NAMES = new Set([".git"]);
