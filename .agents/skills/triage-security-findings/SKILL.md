@@ -18,7 +18,7 @@ The output is a verdict for every finding and board tasks for the ones worth fix
 
 ## 1. Parse and prepare
 
-The worker is what follows the last ` for `. Accept `wN` as short for `.internal/.pm/wN`.
+The worker is what follows the last ` for `; without ` for `, a last argument that is `wN` or `.internal/.pm/wN` (`<report> .internal/.pm/w5`) names it. Accept `wN` as short for `.internal/.pm/wN`.
 
 - Missing report, unreadable report or no worker: **STOP** and ask. Never pick a worker by topic.
 - A path to the public root `.pm/`: **STOP**; name the private equivalent.
