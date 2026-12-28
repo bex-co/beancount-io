@@ -1,6 +1,6 @@
 # w2 · m61 — Every refusal `bea` makes before a write is its own check
 
-**Worker:** worker2 **Goal:** changing one write refusal in the CLI means reading and editing one small check, not a 2,446-line function **Status:** todo (t001–t004 done)
+**Worker:** worker2 **Goal:** changing one write refusal in the CLI means reading and editing one small check, not a 2,446-line function **Status:** todo (t001–t005 done)
 
 **Internal:** no user sees a difference. Every message, JSON envelope, exit code and written byte stays as it is.
 
@@ -12,7 +12,7 @@
 | t002 | Turn the refusals into an ordered list of checks — **DONE** | 60m | t001 |
 | t003 | Move the checks out of `write.py` — **DONE** | 30m | t002 |
 | t004 | Simplify — **DONE** | 15m | t003 |
-| t005 | Test coverage | 20m | t004 |
+| t005 | Test coverage — **DONE** | 20m | t004 |
 | t006 | Closeout | 10m | t005 |
 
 Estimates are an agent's time, most of it test runs.
