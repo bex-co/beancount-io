@@ -1,11 +1,12 @@
 """A write as it is judged before it is made: the ledger loaded with it, and what its checks look up there.
 
-`checks.validate_candidate` builds one `Proposal` and hands it to every check, so the ledger is loaded once whatever
-refuses the write.
+`checks.validate_candidate` builds one `Proposal` and hands it to every check, so the ledger is loaded with the write
+once, whatever refuses it, and as it stands at most once, for the first reader of `before_entries` or `before_errors`.
 """
 
 from __future__ import annotations
 
+import os
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -22,7 +23,7 @@ from bea_engine.ledger.entry_places import _lifecycles, _meta_location, _propose
 from bea_engine.ledger.held_units import LedgerHoldings
 from bea_engine.ledger.lot_moves import UndatedMove, UndatedSwap, undated_moves
 from bea_engine.ledger.lot_specs import _positive_lots
-from bea_engine.ledger.refusals import _exit_refusal, is_invalid_pad_account, is_syntax_error, is_unused_open
+from bea_engine.ledger.refusals import RowText, _exit_refusal, is_invalid_pad_account, is_syntax_error, is_unused_open
 from bea_engine.ledger.sale_forms import SaleLots, _Holding, _lots_to_sell
 from bea_engine.ledger.standing import _in_line_order, _on_the_writes_copy, _preexisting_errors
 from bea_engine.ledger.text import lexer_lines
@@ -33,7 +34,7 @@ from bea_engine.protocol import (
     PluginExited,
     UsageError,
 )
-from bea_engine.query import padding_locations
+from bea_engine.query import padding_locations, same_file
 
 if TYPE_CHECKING:
     from bea_engine.ledger import own_units
@@ -71,9 +72,9 @@ class _CostIndex(NamedTuple):
 class Proposal:
     """A write before it is made: what its caller says of it, the ledger loaded with it, and what the checks look up.
 
-    The ledger is loaded once, here. Every lookup is made on first use and
-    kept, so a write pays only for the checks that can refuse it, and the
-    thousands of errors that one misdated `open` makes share one pass over
+    The ledger with the write is loaded here. Every lookup is made on first
+    use and kept, so a write pays only for the checks that can refuse it, and
+    the thousands of errors that one misdated `open` makes share one pass over
     the entries (w5/124).
     """
 
@@ -129,9 +130,6 @@ class Proposal:
     #: How many lines `file` had before the write.
     existing_lines: int = field(init=False)
 
-    #: What an entry has been told already, by its place, so that several errors of one say it once.
-    told: set[tuple[Any, str]] = field(init=False, default_factory=set)
-    own_told: set[tuple[Any, str]] = field(init=False, default_factory=set)
     #: What each transaction the write adds that gives up units it brings in is told, by its first line (w1/762).
     own_advice: dict[int, own_units.OwnUnits | None] = field(init=False, default_factory=dict)
 
@@ -185,6 +183,21 @@ class Proposal:
         self.target = file.resolve()
         self.existing_lines = len(self.original_lines.get(self.target, []))
 
+    def real(self, name: Any) -> Path:
+        """The file that a loaded `filename` stands for: a staged copy's own, or itself."""
+        path = Path(str(name))
+        return self.filenames.get(path, path)
+
+    @cached_property
+    def into(self) -> str | None:
+        """What `--into` calls `file`, or None where it is the ledger's root."""
+        return None if same_file(self.file, self.ledger) else os.path.relpath(self.file, self.ledger.parent)
+
+    def row(self, line: int) -> RowText | None:
+        """The row of a batch that wrote a line of the candidate."""
+        row = self.row_at(line) if self.row_at is not None else None
+        return row if isinstance(row, RowText) else None
+
     # The write's own entries.
 
     def appended(self, meta: Mapping[str, Any]) -> bool:
@@ -194,11 +207,18 @@ class Proposal:
             return False
         name = str(meta.get("filename", ""))
         if name not in self._targets:
-            self._targets[name] = self.filenames.get(Path(name), Path(name)).resolve() == self.target
+            self._targets[name] = self.real(name).resolve() == self.target
         return self._targets[name]
 
     def own(self, entry: Any) -> bool:
         return self.appended(entry.meta)
+
+    @cached_property
+    def own_transactions(self) -> list[Any]:
+        """The transactions the write adds."""
+        from beancount.core.data import Transaction
+
+        return [entry for entry in self.entries if isinstance(entry, Transaction) and self.own(entry)]
 
     def as_written(self, name: str) -> dict[int, Any]:
         """The write's own transactions as written, by their line in `file`.
@@ -211,9 +231,7 @@ class Proposal:
 
         if self._as_written is None:
             self._as_written = {}
-            tail = b"\n".join(lexer_lines(self.candidate.read_bytes())[self.existing_lines :]).decode(
-                "utf-8", errors="replace"
-            )
+            tail = b"\n".join(self._candidate_lines[self.existing_lines :]).decode("utf-8", errors="replace")
 
             def located(meta: Any) -> dict[str, Any]:
                 return {**(meta or {}), "filename": name, "lineno": self.existing_lines + int(meta["lineno"])}
@@ -243,11 +261,14 @@ class Proposal:
 
     @cached_property
     def written_lines(self) -> dict[Path, list[bytes]]:
-        """Every file the write changes, as it would stand, read only when an error's anchor is about to excuse it."""
-        return {
-            path.resolve(): lexer_lines(stand_in.read_bytes())
-            for path, stand_in in {self.file: self.candidate, **(self.also or {})}.items()
-        }
+        """Every file the write changes, as it would stand."""
+        others = {path.resolve(): lexer_lines(stand_in.read_bytes()) for path, stand_in in (self.also or {}).items()}
+        return {self.target: self._candidate_lines, **others}
+
+    @cached_property
+    def rewritten(self) -> set[Path]:
+        """The files that the write changes in place; none for an append."""
+        return _rewritten_in_place(self.original_lines, self.written_lines)
 
     @cached_property
     def located_lines(self) -> dict[Path, list[bytes]]:
@@ -259,19 +280,14 @@ class Proposal:
         plugin (w1/465). Every other file reads as it stood: an append keeps
         those lines where they were, and its own stay past the original end.
         """
-        written = self.written_lines
-        return {
-            **self.original_lines,
-            **{path: written[path] for path in _rewritten_in_place(self.original_lines, written)},
-        }
+        return {**self.original_lines, **{path: self.written_lines[path] for path in self.rewritten}}
 
     def written_line(self, posting: Any) -> str | None:
         """A posting's line as written, the write's own read from the candidate."""
-        path = Path(str((posting.meta or {}).get("filename", "")))
-        path = self.filenames.get(path, path).resolve()
+        path = self.real((posting.meta or {}).get("filename", "")).resolve()
         lineno = (posting.meta or {}).get("lineno")
         lines = self.original_lines.get(path, [])
-        if isinstance(lineno, int) and lineno > len(lines) and path == self.file.resolve():
+        if isinstance(lineno, int) and lineno > len(lines) and path == self.target:
             lines = self._candidate_lines
         if isinstance(lineno, int) and 0 < lineno <= len(lines):
             return lines[lineno - 1].decode("utf-8", errors="replace")
@@ -303,7 +319,7 @@ class Proposal:
         lineno = metadata.get("lineno")
         if not isinstance(lineno, int):
             return None
-        path = self.filenames.get(Path(name), Path(name)).resolve()
+        path = self.real(name).resolve()
         if path not in self._parsed_files:
             self._parsed_files[path] = {}
             lines = self.located_lines.get(path)
@@ -324,9 +340,9 @@ class Proposal:
     @property
     def called(self) -> str:
         """What the user calls this write: an update appends nothing (w1/716)."""
-        return "change" if _rewritten_in_place(self.original_lines, self.written_lines) else "append"
+        return "change" if self.rewritten else "append"
 
-    # The legs the write adds with no cost, which book beside their account's lots.
+    # What the ledger's options call its accounts and its money.
 
     @cached_property
     def assets(self) -> str:
@@ -335,6 +351,17 @@ class Proposal:
     @cached_property
     def income(self) -> str:
         return str(self.options.get("name_income", "Income"))
+
+    @cached_property
+    def expenses(self) -> str:
+        return str(self.options.get("name_expenses", "Expenses"))
+
+    @cached_property
+    def operating(self) -> str | None:
+        """The first operating currency."""
+        return next(iter(self.options.get("operating_currency") or ()), None)
+
+    # The legs the write adds with no cost, which book beside their account's lots.
 
     @cached_property
     def priced_legs(self) -> list[tuple[Any, Any]]:
@@ -377,8 +404,8 @@ class Proposal:
             self.options.get("booking_method"),
             assets=self.assets,
             income=self.income,
-            expenses=self.options.get("name_expenses", "Expenses"),
-            operating=next(iter(self.options.get("operating_currency") or ()), None),
+            expenses=self.expenses,
+            operating=self.operating,
             written={_meta_location(entry): entry for entry in self.as_written(str(staged)).values()}
             if self.appended_costs
             else {},
@@ -402,27 +429,17 @@ class Proposal:
     # The costs the write adds.
 
     @cached_property
-    def _undated(self) -> tuple[list[UndatedMove], list[UndatedSwap]]:
+    def undated(self) -> tuple[list[UndatedMove], list[UndatedSwap]]:
+        """The postings the write adds that re-date the lots their transaction moves (w1/555), and the transactions
+        that give lots up for units of another commodity with no date (w1/708)."""
         failed = {error.source["lineno"] for error in self.load_errors if self.appended(error.source or {})}
         return undated_moves(
             self.entries, self.filenames, self.candidate, self.target, self.existing_lines, self.options, failed
         )
 
-    @property
-    def undated_moves(self) -> list[UndatedMove]:
-        """The postings the write adds that re-date the lots their transaction moves (w1/555)."""
-        return self._undated[0] if self.appended_costs else []
-
-    @property
-    def swaps(self) -> list[UndatedSwap]:
-        """The transactions the write adds that give lots up for units of another commodity with no date (w1/708)."""
-        return self._undated[1] if self.appended_costs else []
-
     @cached_property
     def currency_less(self) -> list[CurrencyLessCost]:
         """The postings the write adds at a cost whose currency booking found nowhere (w1/637)."""
-        if not self.appended_costs:
-            return []
         return currency_less_costs(
             self.entries, self.load_errors, self.options, self.filenames, self.target, self.existing_lines
         )
@@ -527,12 +544,12 @@ class Proposal:
 
     @property
     def before_entries(self) -> list[Any]:
-        """The ledger as it stands, without the write."""
+        """The ledger as it stands, without the write: loaded for the first reader."""
         return self._stood[0]
 
     @property
     def before_errors(self) -> list[Any]:
-        """The errors the ledger has without the write."""
+        """The errors the ledger has without the write, of the same load."""
         return self._stood[1]
 
     def standing(self, errors: list[Any], filenames: dict[Path, Path] | None = None) -> dict[int, int]:
@@ -566,32 +583,25 @@ class Proposal:
         """Which of `errors` the ledger already had."""
         return self.standing(self.errors)
 
-    @property
-    def tolerated(self) -> dict[int, int]:
-        """Those that `--allow-errors` lets the write leave."""
-        return self.preexisting if self.allow_errors else {}
-
     @cached_property
     def on_appended(self) -> list[bool]:
         """Whether each error is on a line the write appends."""
         return [self._on_appended_line(error) for error in self.errors]
 
     def _on_appended_line(self, error: Any) -> bool:
-        source = Path((error.source or {}).get("filename", str(self.candidate)))
+        source = self.real((error.source or {}).get("filename", self.candidate))
         lineno = (error.source or {}).get("lineno")
-        return isinstance(lineno, int) and lineno > self.lines_on_disk.get(
-            self.filenames.get(source, source).resolve(), lineno
-        )
+        return isinstance(lineno, int) and lineno > self.lines_on_disk.get(source.resolve(), lineno)
 
     @cached_property
     def introduced(self) -> list[bool]:
-        """Whether each error is one the write makes, which `--allow-errors` does not let through.
+        """Whether each error counts as the write's: every one does, but for those that `--allow-errors` tolerates.
 
         The flag reads the ledger as it stands even for a write that leaves
         nothing wrong, so one that does not load refuses every write.
         """
         if not self.allow_errors:
-            return [False] * len(self.errors)
+            return [True] * len(self.errors)
         tolerated = self.preexisting
         return [index not in tolerated and self._is_introduced(index, error) for index, error in enumerate(self.errors)]
 
@@ -607,14 +617,25 @@ class Proposal:
         return not (self.on_appended[index] and exempt)
 
     @cached_property
-    def syntax_errors(self) -> list[Any]:
-        return [error for error in self.errors if is_syntax_error(error)]
+    def unreadable(self) -> bool:
+        """Whether some of the ledger's text could not be read at all."""
+        return any(is_syntax_error(error) for error in self.errors)
 
     @cached_property
     def pad_invalid(self) -> bool:
         return any(is_invalid_pad_account(error) for error in self.errors)
 
     @cached_property
+    def blocking(self) -> list[int]:
+        """The positions of the errors that refuse the write: those that are its own, and the two kinds that no flag
+        writes past."""
+        return [
+            index
+            for index, (error, is_new) in enumerate(zip(self.errors, self.introduced, strict=True))
+            if is_new or is_syntax_error(error) or is_invalid_pad_account(error)
+        ]
+
+    @property
     def is_refused(self) -> bool:
         """Whether the errors refuse the write.
 
@@ -622,9 +643,7 @@ class Proposal:
         describe the ledger as written, never the append as "not written"
         (w1/691).
         """
-        if not self.allow_errors:
-            return bool(self.errors)
-        return any(self.introduced) or bool(self.syntax_errors) or self.pad_invalid
+        return bool(self.blocking)
 
     # What the write does to the entries it leaves alone.
 
@@ -633,25 +652,23 @@ class Proposal:
         return _proposed_entry(entry, self.filenames, self.original_lines)
 
     @cached_property
-    def rewriting(self) -> rewrites.Update | None:
-        """What a write that rewrites a file in place does to the entries it leaves alone (w1/736).
-
-        None for an append.
-        """
-        if not _rewritten_in_place(self.original_lines, self.written_lines):
-            return None
-        return rewrites.Update(self.loaded())
-
-    def loaded(self) -> rewrites.Load:
-        """The ledger with the write and before it, as `rewrites` reads them."""
-        return rewrites.Load(
-            entries=self.entries,
-            errors=self.errors,
-            before=self.before or rewrites.Before(self.before_entries, self.before_errors, self.options),
-            filenames=self.filenames,
-            original_lines=self.original_lines,
-            written=self.written_lines,
+    def update(self) -> rewrites.Update:
+        """What the write does to the entries it leaves alone, by the ledger with it and before it (w1/736)."""
+        return rewrites.Update(
+            rewrites.Load(
+                entries=self.entries,
+                errors=self.errors,
+                before=self.before or rewrites.Before(self.before_entries, self.before_errors, self.options),
+                filenames=self.filenames,
+                original_lines=self.original_lines,
+                written=self.written_lines,
+            )
         )
+
+    @property
+    def rewriting(self) -> rewrites.Update | None:
+        """The same of a write that rewrites a file in place; None for an append."""
+        return self.update if self.rewritten else None
 
     def tried(self, edits: Mapping[Path, Mapping[int, Sequence[str]]]) -> rewrites.Books | None:
         """The ledger with the write and with lines of it edited by hand, each given by its file and the line it has
@@ -704,7 +721,7 @@ class Proposal:
         """The entries that booked until the write changed the lots of their accounts, and what they are told
         (w1/761)."""
         return rewrites.Rebooked(
-            self.rewriting or rewrites.Update(self.loaded()),
+            self.update,
             self.tried,
             self.row_at,
             needs_flag=bool(self.preexisting) and not self.allow_errors,
@@ -851,28 +868,13 @@ class Proposal:
                     uncosted.setdefault(key, []).append((prior, posting))
         return uncosted
 
-    @cached_property
-    def _loose_units(self) -> dict[tuple[str, str], list[tuple[Any, Decimal]]]:
-        """Each account's units with no cost, by commodity, in load order."""
-        from beancount.core.data import Transaction
-
-        loose: dict[tuple[str, str], list[tuple[Any, Decimal]]] = {}
-        for entry in self.entries:
-            legs: list[Any] = entry.postings if isinstance(entry, Transaction) else []
-            for leg in legs:
-                if leg.cost is not None or _meta_location(leg) in self.given_up:
-                    continue
-                if isinstance(getattr(leg.units, "number", None), Decimal):
-                    loose.setdefault((leg.account, leg.units.currency), []).append((entry, leg.units.number))
-        return loose
-
     def loose_held(self, entry: Any, account: str, commodity: str) -> Decimal:
         """How many units of a commodity with no cost an account holds before `entry`."""
         place = _meta_location(entry)
         loose = [
-            number
-            for prior, number in self._loose_units.get((account, commodity), ())
-            if prior.date <= entry.date and _meta_location(prior) != place
+            leg.units.number
+            for prior, leg in self.uncosted_postings.get((account, commodity), ())
+            if prior.date <= entry.date and _meta_location(prior) != place and _meta_location(leg) not in self.given_up
         ]
         return sum(loose, Decimal(0))
 

@@ -5,14 +5,12 @@ Read by the refusals of what a write adds and by the hints on the errors Beancou
 
 from __future__ import annotations
 
-import os
 import re
 import shlex
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from decimal import Decimal
 from functools import cache, partial
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Literal
 
@@ -29,7 +27,6 @@ from bea_engine.ledger.lot_specs import (
     _transfer_form,
 )
 from bea_engine.ledger.proposal import Proposal
-from bea_engine.ledger.refusals import RowText
 from bea_engine.ledger.rounding import _rounded_figures
 from bea_engine.ledger.sale_forms import (
     _SALE_OF_HELD,
@@ -63,7 +60,7 @@ from bea_engine.ledger.uncosted_legs import (
     _with_costs,
     _with_open_purchase,
 )
-from bea_engine.query import same_file, unmatched_posting
+from bea_engine.query import unmatched_posting
 
 
 def expensed(proposal: Proposal, entry: Any, sales: Sequence[Any]) -> str | None:
@@ -73,7 +70,7 @@ def expensed(proposal: Proposal, entry: Any, sales: Sequence[Any]) -> str | None
     """
     from beancount.core.data import Booking
 
-    root = proposal.options.get("name_expenses", "Expenses")
+    root = proposal.expenses
     if own_units_of(proposal, entry) is not None:
         return None  # Shares withheld for tax are no goods written off (w1/762).
     if all(leg.account.split(":", 1)[0] != root for leg in entry.postings):
@@ -105,17 +102,6 @@ def expensed(proposal: Proposal, entry: Any, sales: Sequence[Any]) -> str | None
     return hint
 
 
-def expensed_once(proposal: Proposal, entry: Any, sales: Sequence[Any]) -> str | None:
-    """The same, said in full once for all the errors of one transaction."""
-    hint = expensed(proposal, entry, sales)
-    if hint is None:
-        return None
-    if (_meta_location(entry), hint) in proposal.told:
-        return "The advice above covers them too."
-    proposal.told.add((_meta_location(entry), hint))
-    return hint
-
-
 def rounded_purchase(proposal: Proposal, entry: Any, residual: Any, metadata: Mapping[str, Any]) -> list[str]:
     """What a purchase of the write's own that a statement's rounding leaves unbalanced is told (w1/764)."""
     from beancount.core.data import Booking
@@ -128,7 +114,7 @@ def rounded_purchase(proposal: Proposal, entry: Any, residual: Any, metadata: Ma
         booking = proposal.booking(posting.account)
         return dates[posting.cost.date] == 1 and booking not in (Booking.NONE, Booking.AVERAGE)
 
-    text = proposal.row_at(metadata["lineno"]) if proposal.row_at is not None else None
+    row = proposal.row(metadata["lineno"])
     return _rounded_figures(
         entry,
         residual,
@@ -137,7 +123,7 @@ def rounded_purchase(proposal: Proposal, entry: Any, residual: Any, metadata: Ma
         money=proposal.holdings.money,
         covers=lambda posting: proposal.cost_flow(entry, posting)[0].get(_meta_location(entry), 0) < 0,
         by_date=by_date,
-        row=isinstance(text, RowText) and text.form == "rows",
+        row=row is not None and row.form == "rows",
     )
 
 
@@ -156,7 +142,7 @@ def own_units_of(proposal: Proposal, entry: Any, how: Literal["postings"] | None
     typed = _with_costs(typed, entry)
     if proposal.appended_costs and proposal.own(entry):
         typed = _with_open_purchase(typed, proposal.options)
-    row = proposal.row_at(lineno) if proposal.row_at is not None else None
+    row = proposal.row(lineno)
     # One of the ledger's that took the cost of `{}` from its other postings, until the write gave its account an
     # older lot, is read on what the account held without it.
     crowded = not proposal.own(entry) and any(
@@ -177,14 +163,10 @@ def own_units_of(proposal: Proposal, entry: Any, how: Literal["postings"] | None
             elsewhere=partial(proposal.held_anywhere, typed),
         ),
         own_units.Surface(
-            how or ("text" if proposal.raw_text else row.form if isinstance(row, RowText) else "commands"),
+            how or ("text" if proposal.raw_text else row.form if row is not None else "commands"),
             bea_command(proposal.ledger),
             (
-                *(
-                    ()
-                    if same_file(proposal.file, proposal.ledger)
-                    else ("--into", os.path.relpath(proposal.file, proposal.ledger.parent))
-                ),
+                *(("--into", proposal.into) if proposal.into is not None else ()),
                 *(("--allow-errors",) if proposal.allow_errors else ()),
             ),
         ),
@@ -215,22 +197,23 @@ def own_at(
     return own if own is not None and (posting.meta or {}).get("lineno") in own.lines else None
 
 
-def own_first(proposal: Proposal, entry: Any, posting: Any, hint: str) -> tuple[str, tuple[str, ...]]:
+def own_first(proposal: Proposal, told: set[Any], entry: Any, posting: Any, hint: str) -> tuple[str, tuple[str, ...]]:
     """A refused leg's hint, after the two transactions where the units it gives up are or may be the entry's
     own."""
     if (own := own_at(proposal, entry, posting)) is None:
         return hint, ()
-    advice = [*own_once(proposal, entry, own), *(() if own.certain else (hint,))]
+    advice = [*own_once(told, entry, own), *(() if own.certain else (hint,))]
     return advice[0], tuple(advice[1:])
 
 
-def own_once(proposal: Proposal, entry: Any, own: own_units.OwnUnits | None) -> Sequence[str]:
-    """The two transactions, once for all the postings and errors of one that they stand for."""
+def own_once(told: set[Any], entry: Any, own: own_units.OwnUnits | None) -> Sequence[str]:
+    """The two transactions, once for all the postings and errors of one that they stand for: `told` keeps the places
+    of those that have them."""
     if own is None:
         return ()
-    if (place := _meta_location(entry)) in proposal.own_told:
+    if (place := _meta_location(entry)) in told:
         return ("The two transactions above cover it too.",)
-    proposal.own_told.add(place)
+    told.add(place)
     return own.advice
 
 
@@ -240,7 +223,7 @@ def uncosted_sale(proposal: Proposal, entry: Any, posting: Any) -> tuple[str, st
     sign, number, currency = proposal.written_price(posting)
     price = f"{sign} {format(number, 'f')} {currency}"
     leg = f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency} {price}"
-    income = proposal.options.get("name_income", "Income")
+    income = proposal.income
     lots = partial(proposal.sale_lots, entry)
     return leg, _sale_hint(
         entry, [posting], lots, income=income, prices=[price], what=sold_for(proposal, entry, posting)
@@ -263,10 +246,10 @@ def corporate_action(proposal: Proposal, entry: Any) -> _CarriedCost | None:
 
     if not (proposal.appended_costs or proposal.appended_moves) or not proposal.own(entry):
         return None
-    written = proposal.as_written(str(entry.meta["filename"])).get(entry.meta["lineno"])
+    written = proposal.typed_entry(entry)
     if written is None:
         return None
-    held_at_cost = proposal.held_at_cost(entry)  # builds bookings
+    held_at_cost = proposal.held_at_cost(entry)
     operating = proposal.options.get("operating_currency") or ()
 
     def money(currency: str) -> bool:
@@ -288,8 +271,8 @@ def corporate_action(proposal: Proposal, entry: Any) -> _CarriedCost | None:
         partial(proposal.holding, written),
         lambda account, currency: any(lot.units.number < 0 for lot in proposal.holding(written, account, currency)),
         proposal.booking,
-        income=proposal.options.get("name_income", "Income"),
-        expenses=proposal.options.get("name_expenses", "Expenses"),
+        income=proposal.income,
+        expenses=proposal.expenses,
         money=money,
     )
 
@@ -312,8 +295,8 @@ def filled_leg(proposal: Proposal, entry: Any, posting: Any) -> tuple[str, str, 
         filled=filled.account,
         units=f"{format(took, 'f')} {units.currency}",
     )
-    income = proposal.options.get("name_income", "Income")
-    currency = next(iter(proposal.options.get("operating_currency") or ()), None)
+    income = proposal.income
+    currency = proposal.operating
     if units.number > 0:
         stated = [other for other in entry.postings if not (other.meta or {}).get("__automatic__")]
         return leg, tail, _purchase_hint([posting], compute_residual(stated), currency=currency)  # type: ignore[no-untyped-call]
@@ -331,7 +314,7 @@ def filled_leg(proposal: Proposal, entry: Any, posting: Any) -> tuple[str, str, 
         what=sold_for(proposal, entry, posting),
     )
     fills = sum(bool((other.meta or {}).get("__automatic__")) for other in entry.postings)
-    if fills == 1 and filled.account.split(":", 1)[0] == proposal.options.get("name_assets", "Assets"):
+    if fills == 1 and filled.account.split(":", 1)[0] == proposal.assets:
         # With no cash stated, it reads as a transfer just as well (w1/696).
         moved = _lots_taken(
             posting.account, proposal.holding(entry, posting.account, units.currency), -units.number,
@@ -442,12 +425,12 @@ def sale_terms(proposal: Proposal, entry: Any, posting: Any, gains: str | None =
     Upstream matches `{}` only to lots costed in the price's currency, or with no price the proceeds' (w1/458).
     `gains` is a gains leg the sale states an amount for, which the form leaves without one.
     """
-    income = proposal.options.get("name_income", "Income")
+    income = proposal.income
     unfilled = [
         other.account for other in entry.postings if not isinstance(getattr(other.units, "number", None), Decimal)
     ]
     prices = []
-    currency = next(iter(proposal.options.get("operating_currency") or ()), None)
+    currency = proposal.operating
     if posting.price is not None:
         sign, total, currency = proposal.written_price(posting)
         prices = [f"{sign} {format(total, 'f')} {currency}"]
@@ -549,15 +532,9 @@ def unfilled_sale(proposal: Proposal, metadata: Mapping[str, Any]) -> list[str]:
     """
     from beancount.core.data import Booking
 
-    name = str(metadata.get("filename", ""))
-    lineno = metadata.get("lineno")
-    if not isinstance(lineno, int) or proposal.filenames.get(Path(name), Path(name)).resolve() != proposal.target:
+    entry = proposal.typed_at(metadata) if proposal.appended(metadata) else None
+    if entry is None:
         return []
-    written = proposal.as_written(name)
-    start = max((at for at in written if at <= lineno), default=None)
-    if start is None:
-        return []
-    entry = written[start]
     for posting in entry.postings:
         if (
             _empty_cost(posting)
@@ -585,7 +562,8 @@ def no_lot_sale(proposal: Proposal, entry: Any, posting: Any) -> list[str]:
         return []
     if not _empty_cost(posting) or unheld_lots.brings_back(entry, posting):
         missing = no_lot(proposal, entry, entry, unheld_lots.given_up(entry, posting))
-        missing = replace(missing, told=_meta_location(entry) in proposal.own_told)
+        # The errors of an entry are told first of the units that are its own.
+        missing = replace(missing, told=own_units_of(proposal, entry) is not None)
         return [f"{missing.lead}. {missing.advice}"]
     terms = sale_terms(proposal, entry, posting)
     sold = -posting.units.number
@@ -678,7 +656,7 @@ def repriced(proposal: Proposal, entry: Any, posting: Any) -> str | None:
 def priced_in_another_currency(proposal: Proposal, error: Any, message: str) -> tuple[str, str] | None:
     """A posting no lot matches only for its price's currency, worded so with the lots held, and its advice:
     upstream says no position matches and lists the lot that does (w1/707)."""
-    entry, posting = getattr(error, "entry", None), unmatched_posting(error)
+    entry, posting = error.entry, unmatched_posting(error)
     found = _NO_POSITION.search(message)
     if (
         found is None

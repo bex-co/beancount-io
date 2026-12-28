@@ -7,15 +7,14 @@ from __future__ import annotations
 
 import datetime
 import difflib
-import os
 import shlex
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
 
-from bea_engine.ledger import own_units, rewrites, unheld_lots
+from bea_engine.ledger import rewrites, unheld_lots
 from bea_engine.ledger.assertion_hints import (
     _assertion_key,
     _balance_recovery_hints,
@@ -24,7 +23,7 @@ from bea_engine.ledger.assertion_hints import (
     _opened_after,
     _unused_pad_hint,
 )
-from bea_engine.ledger.entry_places import _location, _plugin_origin, _within_original
+from bea_engine.ledger.entry_places import _location, _meta_location, _plugin_origin, _within_original
 from bea_engine.ledger.error_hints import (
     _POSTING_CURRENCY,
     _average_booking_suffix,
@@ -50,7 +49,6 @@ from bea_engine.ledger.lot_advice import (
     corporate_action,
     cost_in_another_currency,
     expensed,
-    expensed_once,
     filled_short,
     lost_lot,
     no_lot,
@@ -64,7 +62,13 @@ from bea_engine.ledger.lot_advice import (
     unfilled_sale,
 )
 from bea_engine.ledger.proposal import Proposal
-from bea_engine.ledger.refusals import RowText, _collapse_repeats, _ErrorRecord, is_invalid_pad_account, is_unused_open
+from bea_engine.ledger.refusals import (
+    _NOT_WRITTEN,
+    _collapse_repeats,
+    _ErrorRecord,
+    is_invalid_pad_account,
+    is_unused_open,
+)
 from bea_engine.ledger.rounding import _total_cost_dust
 from bea_engine.ledger.sale_forms import (
     _bare_reductions,
@@ -90,7 +94,6 @@ from bea_engine.query import (
     format_error,
     is_padding,
     is_unlocated_include,
-    same_file,
     unlocated_occurrences,
 )
 
@@ -105,7 +108,7 @@ class Words:
     metadata: Mapping[str, Any]
     source: Path
     lineno: Any
-    #: It is on a line the write appends, and it is one that the write makes.
+    #: It is on a line the write appends, and it counts as the write's (`Proposal.introduced`).
     appended: bool
     is_new: bool
     #: Where the first copy is of the entry it is about, and whether that is the write's own too.
@@ -133,7 +136,6 @@ class ErrorReport:
         self.proposal = proposal
         self.roots = ledger_roots(proposal.options)
         self.records: list[_ErrorRecord] = []
-        self.locations: list[tuple[Path, int | None]] = []
         #: Each record's text as the loader worded it, before any hint joined it, and where its balance recovery hints
         #: sit: what a refusal swaps for the ledger's own wording (w1/376).
         self.worded: list[str] = []
@@ -142,6 +144,9 @@ class ErrorReport:
         self.per_file_hinted: set[Path] = set()
         #: Each pad hint once: two inactive accounts on one pad are two errors (w5/395).
         self.pad_hints: set[str] = set()
+        #: What an entry has been told already, by its place, so that several errors of one say it once.
+        self.expenses_told: set[tuple[Any, str]] = set()
+        self.own_told: set[Any] = set()
         #: The last error told what the rewritten transactions do to it (w1/736).
         self.judged: int | None = None
         self.line_counts: dict[Path, int] = {}
@@ -167,7 +172,6 @@ class ErrorReport:
                     said.rebooking.causes,
                 )
             )
-            self.locations.append((said.source, said.lineno if isinstance(said.lineno, int) else None))
         # A transaction the write leaves without its lot that Beancount takes, and that explains no error, is said last.
         if self.judged is not None and (update := proposal.rewriting) is not None and (rest := update.unsaid()):
             self.records[self.judged] = replace(self.records[self.judged], note=rest[0])
@@ -183,8 +187,7 @@ class ErrorReport:
             message = message.replace(str(staged), str(original))
         self.worded.append(message)
         metadata = error.source or {}
-        source = Path(metadata.get("filename", str(proposal.candidate)))
-        source = proposal.filenames.get(source, source)
+        source = proposal.real(metadata.get("filename", proposal.candidate))
         lineno = metadata.get("lineno")
         appended, is_new = proposal.on_appended[index], proposal.introduced[index]
         named = (
@@ -196,13 +199,14 @@ class ErrorReport:
             message = f"{source}:{lineno}: Posting {named.number}, {named.account}: {named.tail}"
         # Candidate validation invents line numbers past EOF when the append
         # is rejected. Do not send agents to a line that will not exist.
-        if appended and (not proposal.allow_errors or is_new):
-            prefix = f"{source}:{lineno}: "
-            if message.startswith(prefix):
-                message = "Proposed append (not written): " + message[len(prefix) :]
-            else:
-                message = f"Proposed append (not written): {message}"
+        if appended and is_new:
+            message = _NOT_WRITTEN + message.removeprefix(f"{source}:{lineno}: ")
         return Words(index, error, message, metadata, source, lineno, appended, is_new, first_copy)
+
+    @property
+    def locations(self) -> list[tuple[Path, int | None]]:
+        """Where each error is."""
+        return [(record.source, record.lineno if isinstance(record.lineno, int) else None) for record in self.records]
 
     @cached_property
     def messages(self) -> list[str]:
@@ -311,7 +315,7 @@ class ErrorReport:
             if isinstance(entry, Close)
         }
 
-    def on_disk(self, pairs: dict[int, int]) -> list[_ErrorRecord]:
+    def on_disk(self) -> list[_ErrorRecord]:
         """A refusal of errors the ledger already had quotes them as it holds them: read from the proposal, a failing
         assertion the refused row moved said 95.00 USD where the books hold 100.00 (w1/376).
 
@@ -324,7 +328,7 @@ class ErrorReport:
         before = proposal.before_errors
         stood = LedgerHoldings(proposal.before_entries, proposal.options)
         described = list(self.records)
-        for index, position in pairs.items():
+        for index, position in proposal.preexisting.items():
             current, record = before[position], self.records[index]
             # An include error is already worded from the files on disk, and
             # identical ones pair last to first, so its own wording stands (w1/395).
@@ -377,8 +381,7 @@ def _first_copy(proposal: Proposal, error: Any) -> tuple[str, bool] | None:
     filename, line = first
     if not proposal.appended({"filename": filename, "lineno": line}):
         return f"first entered at {filename}:{line}", False
-    row = proposal.row_at(line) if proposal.row_at is not None else None
-    if isinstance(row, RowText) and line != error.source["lineno"]:
+    if (row := proposal.row(line)) is not None and line != error.source["lineno"]:
         return f"the same as {row.row}", True
     return f"the same as another {type(error.entry).__name__.lower()} in this write", True
 
@@ -395,8 +398,8 @@ def _duplicate_advice(proposal: Proposal, plugin: str, error: Any, own: bool) ->
     refuses = f"The ledger's plugin {plugin} refuses a second identical {kind}"
     if not isinstance(error.entry, Transaction):
         return f"{refuses}."
-    row = proposal.row_at(error.source["lineno"]) if proposal.row_at is not None else None
-    text = row.field if isinstance(row, RowText) else "narration"
+    row = proposal.row(error.source["lineno"])
+    text = row.field if row is not None else "narration"
     which = "one of them" if own else "the new one"
     return f"{refuses}; to keep both, give {which} another {text}."
 
@@ -431,22 +434,24 @@ def _name_plugin(report: ErrorReport, said: Words) -> None:
     """Which plugin reports the error, and whether the write made it do so."""
     proposal, error = report.proposal, said.error
     said.plugin = _plugin_behind(error, proposal.returned_by.get(id(proposal.errors[said.index])))
-    if said.plugin is not None and said.appended:
-        if said.first_copy is not None and (not proposal.allow_errors or said.is_new):
+    if said.plugin is None:
+        return
+    if said.appended:
+        if said.is_new and said.first_copy is not None:
             said.message += f" {_duplicate_advice(proposal, said.plugin, error, said.first_copy[1])}"
-        elif not proposal.allow_errors or said.is_new:
+        elif said.is_new:
             said.trigger = f"The ledger's plugin {said.plugin} reports this error."
-    elif said.plugin is not None:
-        # A backdated entry can make a plugin fail at an existing line.
-        # Keep that real location, but identify this write as the trigger
-        # only when the error was absent before it (w5/666).
-        if said.index not in proposal.preexisting:
-            said.trigger = (
-                f"The proposed {proposal.called} (not written) triggers this error from plugin {said.plugin}."
-            )
-            if not _unanchored(error):
-                said.hints.append(said.trigger)
-                said.trigger = None
+        return
+    # A backdated entry can make a plugin fail at an existing line.
+    # Keep that real location, but identify this write as the trigger
+    # only when the error was absent before it (w5/666).
+    if said.index in proposal.preexisting:
+        return
+    trigger = f"The proposed {proposal.called} (not written) triggers this error from plugin {said.plugin}."
+    if _unanchored(error):
+        said.trigger = trigger
+    else:
+        said.hints.append(trigger)
 
 
 def _undeclared_commodity(report: ErrorReport, said: Words) -> None:
@@ -454,9 +459,9 @@ def _undeclared_commodity(report: ErrorReport, said: Words) -> None:
     proposal, error = report.proposal, said.error
     if not (_unanchored(error) and (missing := _MISSING_COMMODITY.search(said.message))):
         return
-    # check_commodity reports against no line, so the location test
-    # above cannot tell the write's own currency from one the books
-    # already lacked; the ledger before the write can (w5/398).
+    # check_commodity reports against no line, so its place cannot tell
+    # the write's own currency from one the books already lacked; the
+    # ledger before the write can (w5/398).
     said.message = said.message.removeprefix(f"{said.metadata.get('filename')}:{said.lineno}: ")
     if missing.group(1) not in report.missing_before:
         said.message = f"Proposed {proposal.called} (not written): {said.message}"
@@ -532,35 +537,66 @@ def _average_booking(report: ErrorReport, said: Words) -> None:
         said.message += _average_booking_suffix(error, proposal.options, proposal.lifecycles)
 
 
-def _unbooked(report: ErrorReport, said: Words) -> None:
-    """The lot that a transaction Beancount could not book was meant to take."""
-    proposal, error = report.proposal, said.error
-    own: own_units.OwnUnits | None = None
-    if _UNBOOKED.search(said.message) and (said.appended or proposal.rewriting is None):
-        # Beancount looked among the lots held before for units the entry brings in, whatever it says it missed. One
-        # already in the ledger booked until the write gave its account others (w1/762).
-        typed = proposal.typed_at(said.metadata) if said.appended else proposal.written_at(said.metadata)
-        own = own_units_of(proposal, typed, None if said.appended else "postings") if typed is not None else None
-        said.hints.extend(own_once(proposal, typed, own))
+def _own_units_given(report: ErrorReport, said: Words) -> None:
+    """The two transactions to write where the units it gives up are those it brings in (w1/762).
+
+    Beancount looked for them among the lots held before, whatever it says it missed. An entry already in the ledger
+    booked until the write gave its account others.
+    """
+    proposal = report.proposal
+    if not (_UNBOOKED.search(said.message) and (said.appended or proposal.rewriting is None)):
+        return
+    typed = proposal.typed_at(said.metadata) if said.appended else proposal.written_at(said.metadata)
+    if typed is None:
+        return
+    own = own_units_of(proposal, typed, None if said.appended else "postings")
+    said.hints.extend(own_once(report.own_told, typed, own))
     said.their_own = own is not None and own.certain
+
+
+def _short_of_units(report: ErrorReport, said: Words) -> None:
+    """The entry that left the account short, where one gave up a part of what it brought in."""
     if (missed := _MISSED.search(said.message)) is not None:
-        said.hints.extend(filled_short(proposal, getattr(error, "entry", None), missed["currency"]))
-    if "No position matches " in said.message and not said.their_own:
-        origins = short_origins(proposal, getattr(error, "entry", None), said.message)
-        if said.appended and (repriced := priced_in_another_currency(proposal, error, said.message)) is not None:
-            said.message, form = repriced
-            said.hints.append(form)
-        said.hints.extend(origins)
+        said.hints.extend(filled_short(report.proposal, said.error.entry, missed["currency"]))
+
+
+def _no_position(report: ErrorReport, said: Words) -> None:
+    """Why no lot matches: the price's currency, or the sales that opened a short beside the lot."""
+    proposal, error = report.proposal, said.error
+    if "No position matches " not in said.message or said.their_own:
+        return
+    origins = short_origins(proposal, error.entry, said.message)
+    if said.appended and (repriced := priced_in_another_currency(proposal, error, said.message)) is not None:
+        said.message, form = repriced
+        said.hints.append(form)
+    said.hints.extend(origins)
+
+
+def _cost_and_price(report: ErrorReport, said: Words) -> None:
+    """The sale to write for a lot costed in another currency than the price."""
     if said.appended and COST_AND_PRICE_CURRENCIES in said.message:
-        said.hints.extend(cost_in_another_currency(proposal, said.metadata))
+        said.hints.extend(cost_in_another_currency(report.proposal, said.metadata))
+
+
+def _not_enough_lots(report: ErrorReport, said: Words) -> None:
+    """The purchases that recorded units with no cost, which a sale at cost cannot reduce."""
     if "Not enough lots to reduce " in said.message and not said.their_own:
-        said.hints.extend(uncosted_origins(proposal, getattr(error, "entry", None), said.message))
+        said.hints.extend(uncosted_origins(report.proposal, said.error.entry, said.message))
+
+
+def _ambiguous_lots(report: ErrorReport, said: Words) -> None:
+    """The lot to name for a `{}` that several match, or none."""
     if (
         said.appended
         and not said.their_own
         and ("Ambiguous matches for " in said.message or "No position matches " in said.message)
     ):
-        said.hints.extend(ambiguous_sale(proposal, getattr(error, "entry", None), said.message))
+        said.hints.extend(ambiguous_sale(report.proposal, said.error.entry, said.message))
+
+
+def _left_without_lot(report: ErrorReport, said: Words) -> None:
+    """What the write took from an entry of the ledger, or the lot that one of its own does not find."""
+    proposal = report.proposal
     guessed = list(said.hints)  # from the entry and what its accounts hold, not from what it took before the write
     if (
         "Too many missing numbers for currency group " in said.message
@@ -570,16 +606,21 @@ def _unbooked(report: ErrorReport, said: Words) -> None:
         said.hints.extend(
             unfilled_sale(proposal, said.metadata) if said.appended else lost_lot(proposal, said.metadata)
         )
-    if not said.appended and _UNBOOKED.search(said.message) and (update := proposal.rewriting) is not None:
-        if (lot_advice := update.advice(said.metadata)) is not None:
-            said.hints.extend(lot_advice)
-            report.judged = said.index
-    if proposal.is_refused and not said.appended and said.hints == guessed and _UNBOOKED.search(said.message):
+    if said.appended or not _UNBOOKED.search(said.message):
+        return
+    if (update := proposal.rewriting) is not None and (lot_advice := update.advice(said.metadata)) is not None:
+        said.hints.extend(lot_advice)
+        report.judged = said.index
+    if proposal.is_refused and said.hints == guessed:
         said.rebooking = proposal.rebooked.told(said.metadata)
         if said.rebooking != rewrites.UNTOLD:
             said.hints = list(said.rebooking.hints)
-    if isinstance(error, unheld_lots.UnheldLot):
-        said.hints.append(no_lot(proposal, error.filled, error.typed, error.legs, error.entry).advice)
+
+
+def _none_held(report: ErrorReport, said: Words) -> None:
+    """What to write for units that the account does not hold at all (w1/735)."""
+    if isinstance(error := said.error, unheld_lots.UnheldLot):
+        said.hints.append(no_lot(report.proposal, error.filled, error.typed, error.legs, error.entry).advice)
 
 
 def _inactive_account(report: ErrorReport, said: Words) -> None:
@@ -642,9 +683,8 @@ def _inactive_account(report: ErrorReport, said: Words) -> None:
                     f"{report.inactive_bounds[1][account]}"
                 )
             continue
-        said.message += f" Account {state} {entry.date} by {origin}, not by a line in the ledger"
+        said.message += f" Account {state} {entry.date} by {origin}, not by a line in the ledger."
         remedy = "change the ledger lines that plugin reads"
-        said.message += "."
     # Named for the directive that failed: a note or a pad is no transaction (w5/393).
     # A pad's own padding transaction is the pad the user wrote, and
     # naming both alike keeps them one paragraph (w1/118).
@@ -714,6 +754,17 @@ def _unopened_close(report: ErrorReport, said: Words) -> None:
             said.message += f". The ledger never opens {error.entry.account}; check the account name."
 
 
+def _expensed_once(report: ErrorReport, entry: Any, sales: Sequence[Any]) -> str | None:
+    """`expensed`, said in full once for all the errors of one transaction."""
+    hint = expensed(report.proposal, entry, sales)
+    if hint is None:
+        return None
+    if (told := (_meta_location(entry), hint)) in report.expenses_told:
+        return "The advice above covers them too."
+    report.expenses_told.add(told)
+    return hint
+
+
 def _refused_currency(report: ErrorReport, said: Words) -> None:
     """The posting to write, or the open to widen, for a currency its account does not take."""
     from beancount.core.data import Open, Transaction
@@ -750,17 +801,33 @@ def _refused_currency(report: ErrorReport, said: Words) -> None:
                 purchases=purchases,
                 held_at_cost=proposal.held_at_cost(error.entry),
                 sale_lots=proposal.sale_lots,
-                expensed=partial(expensed_once, proposal),
-                income=proposal.options.get("name_income", "Income"),
+                expensed=partial(_expensed_once, report),
+                income=proposal.income,
                 what=sold_for(proposal, error.entry),
             )
             own = own_units_of(proposal, error.entry) if said.appended and interpolated else None
-            said.hints.extend(own_once(proposal, error.entry, own))
+            said.hints.extend(own_once(report.own_told, error.entry, own))
             if own is None or not own.certain:
                 said.hints.append(
                     interpolated
                     or _currency_widen_hint(invalid["currency"], opened, proposal.filenames, proposal.located_lines)
                 )
+
+
+def _told_apart(proposal: Proposal, copies: Sequence[Any], blamed: Any) -> tuple[Any | None, Any | None]:
+    """The first copy that stands in the ledger's own lines, which alone the user can edit, and one that does not: the
+    one an error blames, where it is such.
+
+    Beancount blames the later-dated one, which can be the existing one (w5/658).
+    """
+    existing = duplicate = None
+    for copy in copies:
+        if _within_original(copy, proposal.filenames, proposal.lines_on_disk):
+            if existing is None:
+                existing = copy
+        elif duplicate is None or copy is blamed:
+            duplicate = copy
+    return existing, duplicate
 
 
 def _duplicate_open(report: ErrorReport, said: Words) -> None:
@@ -770,30 +837,18 @@ def _duplicate_open(report: ErrorReport, said: Words) -> None:
     proposal, error = report.proposal, said.error
     if not (isinstance(error.entry, Open) and error.message.startswith("Duplicate open directive for ")):
         return
-    opens = [e for e in proposal.lifecycles.get(error.entry.account, []) if isinstance(e, Open)]
-    existing = None
-    duplicate = None
-    for opened in opens:
-        path = Path(opened.meta.get("filename", ""))
-        original = proposal.filenames.get(path, path).resolve()
-        line = opened.meta.get("lineno")
-        # Beancount blames the later-dated open, which can be the
-        # existing one. Only an entry within the original bytes is
-        # an open the user can edit (w5/658).
-        if isinstance(line, int) and 1 <= line <= proposal.lines_on_disk.get(original, 0):
-            if existing is None:
-                existing = opened
-        elif duplicate is None or opened is error.entry:
-            duplicate = opened
+    lifecycle = proposal.lifecycles.get(error.entry.account, [])
+    opens = [entry for entry in lifecycle if isinstance(entry, Open)]
+    existing, duplicate = _told_apart(proposal, opens, error.entry)
     # With pre-existing duplicates, merge the newly proposed open's
     # currencies, rather than those of another persisted open.
     if duplicate is None:
-        duplicate = next((e for e in opens if e is not existing), None)
+        duplicate = next((entry for entry in opens if entry is not existing), None)
     if existing is not None and duplicate is not None:
         closed = next(
             (
                 entry
-                for entry in proposal.lifecycles.get(error.entry.account, [])
+                for entry in lifecycle
                 if isinstance(entry, Close) and _within_original(entry, proposal.filenames, proposal.lines_on_disk)
             ),
             None,
@@ -808,19 +863,10 @@ def _duplicate_close(report: ErrorReport, said: Words) -> None:
     proposal, error = report.proposal, said.error
     if not (isinstance(error.entry, Close) and error.message.startswith("Duplicate close directive for ")):
         return
-    closes = [e for e in proposal.lifecycles.get(error.entry.account, []) if isinstance(e, Close)]
-    existing_close = None
-    duplicate_close = None
-    for closed in closes:
-        # As with opens, Beancount blames the later-dated close, which
-        # can be the existing one (w5/658).
-        if _within_original(closed, proposal.filenames, proposal.lines_on_disk):
-            if existing_close is None:
-                existing_close = closed
-        elif duplicate_close is None or closed is error.entry:
-            duplicate_close = closed
-    if existing_close is not None and duplicate_close is not None and proposal.proposed(duplicate_close):
-        said.hints.append(_duplicate_close_hint(existing_close, duplicate_close, proposal.filenames))
+    closes = [entry for entry in proposal.lifecycles.get(error.entry.account, []) if isinstance(entry, Close)]
+    existing, duplicate = _told_apart(proposal, closes, error.entry)
+    if existing is not None and duplicate is not None and proposal.proposed(duplicate):
+        said.hints.append(_duplicate_close_hint(existing, duplicate, proposal.filenames))
 
 
 def _duplicate_commodity(report: ErrorReport, said: Words) -> None:
@@ -894,57 +940,47 @@ def _unbalanced(report: ErrorReport, said: Words) -> None:
     if not (isinstance(error.entry, Transaction) and "does not balance" in error.message and not said.their_own):
         return
     residual = interpolate.compute_residual(error.entry.postings)  # type: ignore[no-untyped-call]
-    if len(residual.currencies()) > 1:
-        redirect = (
-            _operating_default_balance_hint(error.entry, residual, proposal.operating_defaults)
-            if said.appended and proposal.operating_defaults
-            else None
-        )
-        if redirect is not None:
-            said.hints.append(redirect)
-        else:
-            held_with_cost = proposal.held_at_cost(error.entry)
-            # Only a leg taking units away reduces a lot: a bare leg
-            # adding them is a purchase, whose cost the hint names
-            # instead of a sale example (w1/396). A price alone books
-            # a sale as a new uncosted short beside the lot, so the
-            # sale form names the lot and a gains leg (w1/398).
-            sales = [
-                posting
-                for posting in _bare_reductions(error.entry.postings)
-                if posting.units.currency in held_with_cost
-            ]
-            purchases = _purchase_legs(error.entry.postings, proposal.options)
-            exchange = (
-                "For a currency exchange, use a price annotation with the actual exchange rate: "
-                "for example, '100 EUR @ 1.08 USD' balances against '-108 USD'."
-            )
-            if sales:
-                said.hints.append(
-                    expensed(proposal, error.entry, sales)
-                    or _sale_hint(
-                        error.entry,
-                        sales,
-                        partial(proposal.sale_lots, error.entry),
-                        income=proposal.options.get("name_income", "Income"),
-                        currency=next(iter(proposal.options.get("operating_currency") or ()), None),
-                        what=sold_for(proposal, error.entry),
-                    )
-                )
-                if (action := corporate_action(proposal, error.entry)) is not None:
-                    said.hints.append(action.hint)
-            elif purchases:
-                said.hints.append(_purchase_hint(purchases, residual))
-                # A first purchase reads exactly like an exchange; more
-                # of a commodity already held at cost does not.
-                if not all(posting.units.currency in held_with_cost for posting in purchases):
-                    said.hints.append(exchange)
-            else:
-                said.hints.append(exchange)
-    else:
+    if len(residual.currencies()) <= 1:
         # A split's `{{1000.00 USD}}` over 30 units: dust no tolerance covers (w1/556).
         dust = _total_cost_dust(error.entry, residual, proposal.written_line)
         said.hints.extend(dust or rounded_purchase(proposal, error.entry, residual, said.metadata))
+        return
+    if said.appended and proposal.operating_defaults:
+        redirect = _operating_default_balance_hint(error.entry, residual, proposal.operating_defaults)
+        if redirect is not None:
+            said.hints.append(redirect)
+            return
+    held_with_cost = proposal.held_at_cost(error.entry)
+    # Only a leg taking units away reduces a lot: a bare leg adding them is a
+    # purchase, whose cost the hint names instead of a sale example (w1/396).
+    # A price alone books a sale as a new uncosted short beside the lot, so
+    # the sale form names the lot and a gains leg (w1/398).
+    sales = [posting for posting in _bare_reductions(error.entry.postings) if posting.units.currency in held_with_cost]
+    if sales:
+        said.hints.append(
+            expensed(proposal, error.entry, sales)
+            or _sale_hint(
+                error.entry,
+                sales,
+                partial(proposal.sale_lots, error.entry),
+                income=proposal.income,
+                currency=proposal.operating,
+                what=sold_for(proposal, error.entry),
+            )
+        )
+        if (action := corporate_action(proposal, error.entry)) is not None:
+            said.hints.append(action.hint)
+        return
+    purchases = _purchase_legs(error.entry.postings, proposal.options)
+    if purchases:
+        said.hints.append(_purchase_hint(purchases, residual))
+    # A first purchase reads exactly like an exchange; more of a commodity
+    # already held at cost does not.
+    if not purchases or not all(posting.units.currency in held_with_cost for posting in purchases):
+        said.hints.append(
+            "For a currency exchange, use a price annotation with the actual exchange rate: "
+            "for example, '100 EUR @ 1.08 USD' balances against '-108 USD'."
+        )
 
 
 def _missing_document(report: ErrorReport, said: Words) -> None:
@@ -998,11 +1034,9 @@ def _unused_pad(report: ErrorReport, said: Words) -> None:
             proposal.errors,
             proposal.filenames,
             appended=said.appended,
-            staged=not said.appended or (proposal.allow_errors and not said.is_new),
+            staged=not (said.appended and said.is_new),
             command=bea_command(proposal.ledger),
-            into=None
-            if same_file(proposal.file, proposal.ledger)
-            else os.path.relpath(proposal.file, proposal.ledger.parent),
+            into=proposal.into,
             refused=proposal.is_refused,
             proposed=proposal.proposed,
             # What stays wrong once this pad is filled, short of what a refusal keeps out.
@@ -1072,7 +1106,6 @@ def _failed_assertion(report: ErrorReport, said: Words) -> None:
 def _trigger_last(report: ErrorReport, said: Words) -> None:
     """The plugin, where no hint has named it in its own advice."""
     if said.trigger is not None and not (said.plugin and _names_plugin(said.plugin, [said.message, *said.hints])):
-        # Last, for a hint above may name the plugin in its own advice.
         said.hints.append(said.trigger)
 
 
@@ -1083,7 +1116,14 @@ HINTS: tuple[Callable[[ErrorReport, Words], None], ...] = (
     _unknown_account,
     _foreign_root,
     _average_booking,
-    _unbooked,
+    _own_units_given,  # Read by those below: what it says of an entry is said once, and no other lot is advised.
+    _short_of_units,
+    _no_position,
+    _cost_and_price,
+    _not_enough_lots,
+    _ambiguous_lots,
+    _left_without_lot,
+    _none_held,
     _inactive_account,
     _unopened_close,
     _refused_currency,
@@ -1097,5 +1137,5 @@ HINTS: tuple[Callable[[ErrorReport, Words], None], ...] = (
     _unused_account,
     _unused_pad,
     _failed_assertion,
-    _trigger_last,
+    _trigger_last,  # A hint above may name the plugin in its own advice.
 )
