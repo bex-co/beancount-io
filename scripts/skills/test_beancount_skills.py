@@ -22,13 +22,15 @@ import os
 import re
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import textwrap
 import unittest
+import zlib
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from string import Template
@@ -1459,6 +1461,11 @@ class TestExistingLedgerGuide(unittest.TestCase):
             self.assertFalse((books / "__pycache__").exists())
 
 
+def import_digest(hashed: str) -> str:
+    """The 16 hex characters dedup.md's `<source>:sha256:` ids carry for this input."""
+    return hashlib.sha256(hashed.encode()).hexdigest()[:16]
+
+
 class TestDedupConvention(unittest.TestCase):
     def test_the_lot_example_hashes_to_the_id_bea_writes(self):
         # bea hashes a source posting's lot with its units (w5/349); the
@@ -1468,7 +1475,7 @@ class TestDedupConvention(unittest.TestCase):
         self.assertIsNotNone(example, "dedup.md must show a lot-bearing example")
         hashed, written = example.groups()
         self.assertEqual(hashed, "2026-05-07|10 AAPL {100 USD}|BUY AAPL|Assets:Broker:AAPL")
-        self.assertEqual(hashlib.sha256(hashed.encode()).hexdigest()[:16], written)
+        self.assertEqual(import_digest(hashed), written)
         self.assertEqual(written, "d11701f46efbd599")
 
     def test_the_pdf_example_hashes_to_its_documented_id(self):
@@ -1477,7 +1484,95 @@ class TestDedupConvention(unittest.TestCase):
         self.assertIsNotNone(example, "dedup.md must show a PDF worked example")
         hashed, written = example.groups()
         self.assertEqual(hashed, "2026-06-03|-12.4 USD|STARBUCKS STORE 12345|Assets:Bank:Checking")
-        self.assertEqual(hashlib.sha256(hashed.encode()).hexdigest()[:16], written)
+        self.assertEqual(import_digest(hashed), written)
+
+
+class TestEvalDocuments(unittest.TestCase):
+    """The synthetic statements and receipts behind the PDF and receipt evals."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.generator = load("generate_eval_documents", "generate-eval-documents.py")
+
+    def text(self, name: str) -> list[list[str]]:
+        """The lines each page of a committed PDF shows, blank ones left out."""
+        content = (SUITE / name).read_bytes().decode("ascii")
+        shown = [re.findall(r"^\((.*)\) Tj T\*$", stream, re.M) for stream in re.findall(r"stream\n(.*?)\nendstream", content, re.S)]
+        return [[re.sub(r"\\(.)", r"\1", line) for line in page if line.strip()] for page in shown]
+
+    def rows(self, name: str) -> list[tuple[str, Decimal, str]]:
+        """(date, ledger-sign amount, description) for each dated line of a statement, wrapped lines joined."""
+        rows = []
+        for line in (line for page in self.text(name) for line in page):
+            dated = re.match(r"(\d\d)/(\d\d)   (.+?)\s{2,}([\d,]+\.\d\d)$", line)
+            if dated:
+                month, day, description, printed = dated.groups()
+                # The deposits column ends past the withdrawals column.
+                sign = 1 if len(line) > 60 else -1
+                rows.append((f"2026-{month}-{day}", sign * Decimal(printed.replace(",", "")), description))
+            elif rows and re.match(r" {8}[A-Z -]+[0-9]*$", line):
+                date, amount, description = rows[-1]
+                rows[-1] = (date, amount, f"{description} {line.strip()}")
+        return rows
+
+    def balances(self, name: str) -> tuple[Decimal, Decimal]:
+        printed = "\n".join(line for page in self.text(name) for line in page)
+        return tuple(
+            Decimal(re.search(rf"{label} balance \S+\s+([\d,.]+)", printed)[1].replace(",", ""))
+            for label in ("Opening", "Closing")
+        )
+
+    def test_the_committed_files_are_what_the_generator_writes(self):
+        for name, build in self.generator.DOCUMENTS.items():
+            with self.subTest(name=name):
+                self.assertEqual((SUITE / name).read_bytes(), build())
+
+    def test_every_document_an_eval_reads_comes_from_the_generator(self):
+        committed = {
+            path.relative_to(SUITE).as_posix()
+            for pattern in ("*.pdf", "*.png")
+            for path in SUITE.glob(f"beancount-*/evals/files/**/{pattern}")
+        }
+        self.assertEqual(committed, set(self.generator.DOCUMENTS))
+
+    def test_each_pdf_object_sits_at_its_cross_reference_offset(self):
+        for name in self.generator.DOCUMENTS:
+            if not name.endswith(".pdf"):
+                continue
+            with self.subTest(name=name):
+                content = (SUITE / name).read_bytes()
+                offsets = [int(at) for at in re.findall(rb"^(\d{10}) 00000 n $", content, re.M)]
+                self.assertTrue(offsets)
+                for number, offset in enumerate(offsets, 1):
+                    self.assertTrue(content[offset:].startswith(b"%d 0 obj\n" % number))
+                self.assertTrue(content[int(re.search(rb"startxref\n(\d+)", content)[1]):].startswith(b"xref\n"))
+
+    def test_the_receipt_image_holds_the_pixels_its_header_declares(self):
+        content = (SUITE / "beancount-add/evals/files/eval22/receipt.png").read_bytes()
+        width, height, depth, color = struct.unpack(">IIBB", content[16:26])
+        length = struct.unpack(">I", content[33:37])[0]
+        pixels = zlib.decompress(content[41:41 + length])
+        self.assertEqual((depth, color, len(pixels)), (1, 0, height * (1 + (width + 7) // 8)))
+        self.assertIn(0, pixels[1:])
+
+    def test_only_the_misprinted_statement_fails_to_tie(self):
+        gaps = {}
+        for number in (32, 33, 34):
+            name = f"beancount-import/evals/files/eval{number}_statement.pdf"
+            opening, closing = self.balances(name)
+            gaps[number] = closing - opening - sum(amount for _, amount, _ in self.rows(name))
+        self.assertEqual(gaps, {32: 0, 33: Decimal("50.00"), 34: 0})
+
+    def test_the_repeat_ledger_holds_the_ids_the_statement_lines_hash_to(self):
+        # dedup.md's rule applied to the printed lines, so evals 35 and 36 start
+        # from the ledger eval 32 ends with rather than from invented ids.
+        expected = [
+            import_digest(f"{date}|{amount.normalize():f} USD|{description}|Assets:Bank:Checking")
+            for date, amount, description in self.rows("beancount-import/evals/files/eval32_statement.pdf")
+        ]
+        self.assertEqual(len(set(expected)), 8)
+        ledger = (SUITE / "beancount-import/evals/files/eval35_ledger.beancount").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'import-id: "pdf:sha256:([0-9a-f]{16})"', ledger), expected)
 
 
 RECIPE_MARK = re.compile(r"<!-- recipe: ([a-z0-9-]+) -->")
@@ -1812,9 +1907,10 @@ class TestBeaRecipes(unittest.TestCase):
         names = RECIPE_MARK.findall(self.documents)
         self.assertEqual([n for n, count in Counter(names).items() if count > 1], [])
 
-    def one_off(self, date: str = "2026-05-07", amount: str = "12.50", *, succeeds: bool = True):
+    def one_off(self, date: str = "2026-05-07", amount: str = "12.50", *, succeeds: bool = True,
+                extra: tuple[str, ...] = ()):
         return self.recipe(
-            "transaction", succeeds=succeeds, entry_date=date, payee="Pizzeria", narration="Dinner",
+            "transaction", succeeds=succeeds, extra=extra, entry_date=date, payee="Pizzeria", narration="Dinner",
             posting_1=f"Expenses:Dining {amount} USD", posting_2="Assets:Checking",
         )
 
@@ -2036,6 +2132,79 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual(self.documents_listed(), sorted((path.resolve(), 1) for path in (kept, undated)))
         kept.unlink()
         self.recipe("check", succeeds=False)
+
+    def receipt(self) -> tuple[str, tuple[str, str]]:
+        """beancount-add's worked receipt: the copy's file name, and the link its entry and document share."""
+        example = (SUITE / "beancount-add" / "references" / "receipts.md").read_text(encoding="utf-8")
+        entry = re.search(r'\d{4}-\d\d-\d\d \* "[^"]+" "[^"]+" \^(\S+)', example)
+        account, folder, name, link = re.search(r'document (\S+) "documents/([^"]+)/([^"/]+)" \^(\S+)', example).groups()
+        self.assertEqual(entry[1], link, "the example's entry and document share one link")
+        self.assertEqual(folder, account.replace(":", "/"), "the example files it under the paying account")
+        self.assertIn('`--link "$document_link"`', self.documents, "bea-cli.md says how to link both")
+        return name, ("--link", link)
+
+    def test_a_receipt_shares_a_link_with_its_entry_and_check_needs_the_file(self):
+        name, link = self.receipt()
+        kept = self.documents_option() / name
+        kept.write_bytes(b"%PDF-1.4\n")
+        self.one_off(extra=link)
+        self.recipe("document", extra=link, document_date="2026-05-07",
+                    document_path=os.path.relpath(kept, self.target.parent))
+        written = self.target.read_text()
+        self.assertRegex(written, rf'(?m)^2026-05-07 \* "Pizzeria" "Dinner" \^{link[1]}$')
+        self.assertRegex(written, rf'(?m)^2026-05-07 document Assets:Checking "[^"]+" \^{link[1]}$')
+        # The option finds only dated names, so the directive is the one listing.
+        # This strict read also needs a ledger that passes its check.
+        self.assertEqual(self.documents_listed(), [(kept.resolve(), 1)])
+        kept.unlink()
+        failed = self.recipe("check", succeeds=False)
+        self.assertIn(name, failed.stdout + failed.stderr)
+
+    def test_a_dated_receipt_in_the_documents_layout_cannot_carry_the_link(self):
+        # Why the skill names a receipt's copy `receipt-…` and not by its date.
+        folder = self.documents_option()
+        _, link = self.receipt()
+        dated = folder / "2026-05-07.pizzeria.pdf"
+        dated.write_bytes(b"%PDF-1.4\n")
+        values = {"document_date": "2026-05-07", "document_path": os.path.relpath(dated, self.target.parent)}
+        if self.published:
+            # 0.5.0 and earlier write it, and the file is then listed twice.
+            self.recipe("document", extra=link, **values)
+            self.assertEqual(self.documents_listed(), [(dated.resolve(), 2)])
+            return
+        before = self.target.read_bytes()
+        self.recipe("document", succeeds=False, extra=link, **values)
+        self.assertEqual(self.target.read_bytes(), before)
+
+    def test_a_later_csv_finds_pdf_rows_by_id_or_by_the_cross_source_review(self):
+        # dedup.md's two worked rows: the same wording matches across sources by
+        # digest; the bank's other wording a day later matches only by Layer 2c.
+        text = (SUITE / "beancount-import" / "references" / "dedup.md").read_text(encoding="utf-8")
+        digest = re.search(r"input `2026-06-03\|[^`]+` → `import-id: \"pdf:sha256:([0-9a-f]{16})\"`", text)[1]
+        later = re.search(r"a July CSV export offers `([^`]+)`", text)[1].split(", ")
+        account = "Assets:Bank:Checking"
+        self.open_ledger(account, "Expenses:Dining", "Expenses:Uncategorized")
+        self.target.write_text(
+            f'2026-06-03 * "STARBUCKS STORE 12345"\n  import-id: "pdf:sha256:{digest}"\n'
+            f"  {account}  -12.40 USD\n  Expenses:Dining  12.40 USD\n"
+        )
+        self.csv(
+            f"Date,Amount,Description\n2026-06-03,-12.40,Starbucks  Store 12345\n{','.join(later)}\n",
+            "date=Date,amount=Amount,narration=Description,sign=bank",
+        )
+        rows = self.recipe("csv-preview", account=account)["rows"]
+        self.assertEqual(
+            [(row["status"], bool(row["match"])) for row in rows],
+            [("possible_duplicate" if self.published else "duplicate", True), ("new", False)],
+        )
+        # The CLI calls the second row new, so the skill's own read has to show the pair.
+        window = {
+            edge: (datetime.fromisoformat(later[0]) + timedelta(days=days)).date().isoformat()
+            for edge, days in (("window_start", -3), ("window_end", 3))
+        }
+        listed = self.recipe("duplicate-window", **window)["rows"]
+        self.assertEqual([(row[0], row[4]) for row in listed], [("2026-06-03", f"pdf:sha256:{digest}")])
+        self.assertIn("-12.4", str(listed[0][3]))
 
     def test_a_document_outside_the_ledger_directory_is_not_attached_in_place(self):
         outside = self.root / "Downloads" / "2026-05-31.statement.pdf"
@@ -3087,7 +3256,7 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual(hashed, f"{date}|{format(Decimal(total).normalize(), 'f')} USD|{narration}|{account}")
 
         def migrated_id(text):
-            return "monarch:sha256:" + hashlib.sha256(text.encode()).hexdigest()[:16]
+            return "monarch:sha256:" + import_digest(text)
 
         opens = "".join(
             f"2026-01-01 open {name} USD\n"

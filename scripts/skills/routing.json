@@ -140,6 +140,15 @@
       "why": "PDF-only source importing with the document attached; reconcile would diff against existing entries instead."
     },
     {
+      "id": "import-card-export-not-receipts",
+      "prompt": "./amex-october.csv has every purchase I made on the Amex in October. Add them all to my ledger.",
+      "expected": "beancount-import",
+      "confusable": [
+        "beancount-add"
+      ],
+      "why": "An export file of many rows, even though the user says add and purchases."
+    },
+    {
       "id": "author-schwab-importer",
       "prompt": "Write a beangulp importer for my Schwab checking CSV exports so I can rerun it every month. Sample: ./schwab-sample.csv",
       "expected": "beancount-importer-author",
@@ -309,6 +318,16 @@
         "beancount-import"
       ],
       "why": "Statement reconciliation from a PDF."
+    },
+    {
+      "id": "reconcile-statement-not-receipt",
+      "prompt": "Check ./amex-october-statement.pdf against my ledger and tell me which purchases I never entered.",
+      "expected": "beancount-reconcile",
+      "confusable": [
+        "beancount-add",
+        "beancount-import"
+      ],
+      "why": "A statement compared with the ledger, not a receipt to record."
     },
     {
       "id": "reconcile-savings-off",
@@ -514,6 +533,25 @@
         "beancount-import"
       ],
       "why": "A split purchase from pasted receipt text, not an export file."
+    },
+    {
+      "id": "add-receipt-photo",
+      "prompt": "Here's a photo of my dinner receipt, ./dinner-receipt.png. I paid with the Amex. Add it to my ledger and keep the receipt with it.",
+      "expected": "beancount-add",
+      "confusable": [
+        "beancount-import"
+      ],
+      "why": "One purchase read from a receipt image, with the file attached; not an export of many rows."
+    },
+    {
+      "id": "add-receipt-pdf",
+      "prompt": "Book the purchase in ./hardware-store-receipt.pdf to my ledger and attach the PDF.",
+      "expected": "beancount-add",
+      "confusable": [
+        "beancount-import",
+        "beancount-reconcile"
+      ],
+      "why": "A PDF, but a receipt for one purchase rather than a statement."
     },
     {
       "id": "add-price",
@@ -1084,6 +1122,15 @@
         "beancount-reconcile"
       ],
       "why": "PDF extraction only; no ledger import or reconciliation requested."
+    },
+    {
+      "id": "none-receipt-read-only",
+      "prompt": "What is the total on ./dinner-receipt.png? I only need it for an expense form, nothing goes in a ledger.",
+      "expected": "none",
+      "confusable": [
+        "beancount-add"
+      ],
+      "why": "Reading a receipt with no ledger entry requested."
     },
     {
       "id": "none-pdf-merge-only",

@@ -95,8 +95,8 @@ approved entries or destination and obtain a corrected review before applying.
 
 Read `references/dedup.md` for what CLI duplicate review reports. It does not
 implement the skill's **±3-day similar-description** check for legacy manual
-entries, and it does not guarantee the Layer 2b transfer-side check.
-Always run that additional check before approving a CSV batch, even when
+entries, and it does not guarantee the Layer 2b transfer-side check or the
+Layer 2c cross-source check. Always run those additional checks before approving a CSV batch, even when
 `possible_duplicates` is zero. Read the root ledger's postings in the export
 date range extended by three days on both ends, including metadata:
 
@@ -105,13 +105,9 @@ date range extended by three days on both ends, including metadata:
 bea --file "$ledger" --json --no-input query "SELECT date, payee, narration, position, entry_meta('import-id') AS import_id, entry_meta('import-id-2') AS import_id_2 WHERE account = '$account' AND date >= $window_start AND date <= $window_end ORDER BY date"
 ```
 
-Compare each surviving candidate with entries without imported IDs using
-the date, exact signed amount/currency, and description rules. Also apply
-Layer 2b: a transfer imported from another account posts here only as its
-counter posting, so match it on amount and date window, whatever its
-description or import ID. Show potential
-matches and ask keep/skip. Neither a match nor a zero CLI duplicate count is
-permission to decide silently.
+Compare each surviving candidate with these postings under `references/dedup.md`
+Layers 2, 2b and 2c. Show potential matches and ask keep/skip. Neither a match
+nor a zero CLI duplicate count is permission to decide silently.
 
 ## Apply exactly the approved rows
 

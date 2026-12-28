@@ -1,0 +1,52 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 460] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 532 >>
+stream
+BT
+/F1 10 Tf
+14 TL
+36 412 Td
+(BLUE HERON BISTRO) Tj T*
+(14 HARBOR ST, PORTLAND OR) Tj T*
+() Tj T*
+(10/17/2026  7:42 PM        TABLE 6) Tj T*
+() Tj T*
+(MUSHROOM RISOTTO             18.50) Tj T*
+(GRILLED TROUT                23.00) Tj T*
+(SPARKLING WATER               6.25) Tj T*
+() Tj T*
+(SUBTOTAL                     47.75) Tj T*
+(TAX                           4.06) Tj T*
+(TIP                           9.50) Tj T*
+(TOTAL                        61.31) Tj T*
+() Tj T*
+(AMEX ENDING 1009             61.31) Tj T*
+(THANK YOU) Tj T*
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000210 00000 n 
+0000000336 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+919
+%%EOF
