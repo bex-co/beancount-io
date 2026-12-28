@@ -1,6 +1,21 @@
 # w5 · m18 — Release the `bea` fixes made since 0.5.0
 
-**Worker:** worker1 **Goal:** people who install or upgrade `bea` get the fixes that are only on `main` today **Status:** todo (t001, t002 done)
+**Worker:** worker1 **Goal:** people who install or upgrade `bea` get the fixes that are only on `main` today **Status:** blocked — see [Blocked](#blocked) (t001, t002 done; t003 waits for w1/779 and w2/m61)
+
+## Blocked
+
+**Blocked 2026-12-28.** t001 and t002 are done and on `main`. Every other task follows t003, the release commit, which cannot start yet.
+
+- **Blocker:** [w1/779](../../../w1/779.md), a crash no release has, is open, and [w2/m61](../../../w2/m61/README.md) is still moving the write checks between files. Both belong to other queues.
+- **Unblock:** w1/779 is in `.pm/w1/done/` and w2/m61 is in `.pm/w2/done/`.
+- **Who can clear it:** the w1 and w2 workers.
+- **Next step once cleared:** `/pm unblock w5/m18`, then look through the `cli/` changes since `0cd1fef4f` for any that need an upgrade step, and do t003.
+
+A second stop follows at t005, where only the owner can decide. These can be answered at any time:
+
+1. Is the version 0.6.0?
+2. Is the `BEA_TAP_PUSH_KEY` secret still valid? `gh secret list` showed it neither for the repository nor for the `production` environment on 2026-12-28. Without it a tag run stops before PyPI.
+3. May the worker push the tag, and will the owner approve the `production` publish job?
 
 ## Tasks (in order)
 
@@ -28,14 +43,14 @@ Estimates are an agent's time, most of it test and install runs. Waiting for the
 ## Source + Goal linkage
 
 - **Source:** `/pm-brainstorm for simplification and quality improvment and performance improvment`, 2026-12-27, candidate 1, checked again by an independent agent; user request via /pmx, 2026-12-27; user routed to w5.
-- **Evidence:** PyPI still serves 0.5.0, published 2026-11-20. Since tag `cli-v0.5.0`, 479 `fix` commits touch `cli/src`; by blame, 266 of them mostly change lines 0.5.0 shipped. Of 11 sampled fixes whose fault was run against the 0.5.0 source, 10 fail there too, for example [w1/745](../../w1/done/745.md). PyPI counts 354 downloads in the last month, CI and mirrors included.
+- **Evidence:** PyPI still serves 0.5.0, published 2026-11-20. Since tag `cli-v0.5.0`, 479 `fix` commits touch `cli/src`; by blame, 266 of them mostly change lines 0.5.0 shipped. Of 11 sampled fixes whose fault was run against the 0.5.0 source, 10 fail there too, for example [w1/745](../../../w1/done/745.md). PyPI counts 354 downloads in the last month, CI and mirrors included.
 - **Goal linkage:** **A1 — Agent-native accounting** and **A2 — Frictionless onboarding:** a new user or their agent starts with the `bea` that has these faults fixed.
 - **Expected outcome:** someone who runs `bea upgrade` or a first install gets the corrected imports and writes. Within two weeks, PyPI's per-version downloads show the new version ahead of 0.5.0.
 - **Why now:** each week adds fixes nobody can install and makes the upgrade larger. Adoption surface is included because the CLI, its release notes and its install steps are what users and agents touch.
 
 ## Sequencing
 
-- t001 and t002 can start at once. t003 waits for [w1/779](../../w1/779.md) and [w2/m61](../../w2/m61/README.md), which stay in their own queues: do not move or copy them here.
+- t001 and t002 can start at once. t003 waits for [w1/779](../../../w1/779.md) and [w2/m61](../../../w2/m61/README.md), which stay in their own queues: do not move or copy them here.
 - t005 needs the owner: the version number, the `BEA_TAP_PUSH_KEY` secret, and approval of the tag and the `production` publish job.
 
 ## Evidence

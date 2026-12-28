@@ -31,7 +31,7 @@
 
 - [x] **m16** — [Capitalize the dashboard the way each language does, not in English Title Case](./done/m16/README.md) (8 tasks, ~3¾h) ← routine dashboard-qa 2026-12-04; shares the es, nl, ca and de catalogs with m14
 
-- [ ] **m18** — [Release the `bea` fixes made since 0.5.0](./m18/README.md) (9 tasks, ~4h) ← user request via /pmx, 2026-12-27; user routed to w5
+- [ ] **m18** — [Release the `bea` fixes made since 0.5.0](./blocked/m18/README.md) (9 tasks, ~4h) ← user request via /pmx, 2026-12-27; user routed to w5 — **blocked:** t001 and t002 done; the release commit waits for w1/779 and w2/m61, then the owner approves the publish
 
 - [ ] **m19** — [Retire the model proxy that `bea ask` used](./blocked/m19/README.md) (6 tasks, ~2½h) ← follow-up promised when `bea ask` was removed; user request 2026-12-27 — **blocked:** waits for the release in m18, then 30 days and near-zero traffic, or the owner's decision to retire it sooner
 
