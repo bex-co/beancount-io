@@ -161,7 +161,9 @@ def _decide_pattern(text: str, delimiter: str | None) -> str:
         # words; bea only stays out of the way.
         return _ACCOUNT_ANY
     beginnings: dict[int, list[re.Match[str]]] = {}
-    for line in text.splitlines(keepends=True):
+    # Lines as upstream reads them (universal newlines): a `\r` left in hid an
+    # end-of-line account column from this scan, so the ticker beside it won.
+    for line in io.StringIO(text, newline=None):
         for match in spliced.finditer(line):
             beginnings.setdefault(match.start(), []).append(match)
     best: tuple[bool, int, int] | None = None
@@ -529,7 +531,10 @@ def _require_utf8(data: bytes, name: object) -> str:
     `format -` never does (w5/723).
     """
     try:
-        return data.decode("utf-8-sig")
+        # Endings as upstream's text-mode file read leaves them: the text reaches
+        # upstream on stdin, which does not translate, so a `\r` left in hid an
+        # end-of-line account column from its column search.
+        return data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
     except UnicodeDecodeError as exc:
         raise UsageError(decode_error_message(name, exc, data)) from None
 

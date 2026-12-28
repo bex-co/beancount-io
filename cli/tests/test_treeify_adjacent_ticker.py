@@ -56,3 +56,26 @@ def test_the_account_column_is_the_tree(tmp_path: Path, profile: str, assets: st
     # The narration stays a value beside the branches, never a branch itself.
     assert "`-- NYSE" not in tree
     assert tree.count(PROFILES[profile]) == 2
+
+
+@pytest.mark.parametrize("ending", ["\r\n", "\r"], ids=["crlf", "cr"])
+def test_a_crlf_table_still_trees_the_account_column(tmp_path: Path, ending: str) -> None:
+    """CRLF (or lone-CR) endings do not hide an end-of-line account column from the scan.
+
+    Upstream reads its input with universal newlines, so a scan replaying its
+    grouping has to split lines the same way: with the endings left in, no
+    delimiter follows an account at the end of a line, the ticker narration
+    won, and the second account printed flat outside the tree.
+    """
+    table = "NYSE:IBM Assets:Broker:Cash\nNYSE:IBM Income:Dividends\n".replace("\n", ending)
+    (tmp_path / "table.txt").write_bytes(table.encode())
+
+    from_file = _bea(tmp_path, "treeify", str(tmp_path / "table.txt"))
+    from_stdin = _bea(tmp_path, "treeify", stdin=table)
+
+    assert from_file.returncode == from_stdin.returncode == 0, from_file.stderr
+    assert from_file.stdout == from_stdin.stdout
+    tree = from_file.stdout
+    assert "-- Assets" in tree and "-- Income" in tree and "Broker" in tree and "Dividends" in tree
+    assert "`-- NYSE" not in tree
+    assert tree.count(PROFILES["bare"]) == 2
