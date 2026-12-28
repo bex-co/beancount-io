@@ -10,8 +10,9 @@ import shlex
 from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal, localcontext
+from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from bea_engine.ledger.entry_places import _meta_location
 from bea_engine.ledger.lot_moves import (
@@ -59,7 +60,20 @@ from bea_engine.ledger.lot_specs import (
     _trimmed,
 )
 from bea_engine.ledger.refusals import CandidateRejected, _collapse_repeats, _ErrorRecord
-from bea_engine.ledger.sale_forms import _drop_price, _lots_to_sell, _purchase_form, _sale_hint, _sale_proceeds
+from bea_engine.ledger.sale_forms import (
+    SaleLots,
+    _drop_price,
+    _lots_to_sell,
+    _purchase_form,
+    _sale_hint,
+    _sale_proceeds,
+)
+
+if TYPE_CHECKING:
+    from beancount.core.inventory import Inventory
+
+#: What each account holds of a commodity, as a walk over the entries goes on.
+type _Lots = dict[tuple[str, str], Inventory]
 
 # A position no lot matches, as `query._booking_message` words it, with the inventory held.
 _NO_POSITION = re.compile(
@@ -589,7 +603,7 @@ def _payment_form(
     form = _sale_hint(
         entry,
         sales,
-        lambda sale, _: ([(-sale.units.number, _lot_spec(sale.cost))], [], False),
+        lambda sale, _: SaleLots([(-sale.units.number, _lot_spec(sale.cost))]),
         income=income,
         gains=gains,
         prices=[f"{price} {sale.cost.currency}" for sale in sales],
@@ -880,6 +894,7 @@ def _unfound_move(
     entry: Any,
     booked: Mapping[Any, Any],
     held: Callable[[str, str], Any],
+    remains: Callable[[str, str], Any],
     short: Callable[[str, str], bool],
     booking: Callable[[str], Any],
     *,
@@ -894,7 +909,9 @@ def _unfound_move(
     them, and no money comes in for them. Beancount's own words for one it
     cannot book, and the sale form, both led to a sale that never happened. The
     lot a posting names is the one moved; units no posting names a lot for
-    leave in the order of the account's booking. None when the entry is no
+    leave in the order of the account's booking. What the accounts have `held`
+    says why no lot was found, and the postings name what `remains` where
+    the rows before the entry take some (w1/775). None when the entry is no
     such move, when the lots held do not cover it, or when it failed for
     another reason, which keeps the load's words.
     """
@@ -915,8 +932,8 @@ def _unfound_move(
             continue
         lots = [
             lot
-            for account, inventory in holding.items()
-            for lot in _lots_taken(account, inventory, Decimal("Infinity"), methods[account])
+            for account in holding
+            for lot in _lots_taken(account, remains(account, currency), Decimal("Infinity"), methods[account])
         ]
         shared = _share_lots(gives, takes, lots)
         found = shared and _lot_not_found(entry, gives, takes, shared, holding, methods, booked)
@@ -980,6 +997,7 @@ def _unfound_split(
     entry: Any,
     booked: Mapping[Any, Any],
     held: Callable[[str, str], Any],
+    remains: Callable[[str, str], Any],
     short: Callable[[str, str], bool],
     booking: Callable[[str], Any],
     *,
@@ -1015,7 +1033,7 @@ def _unfound_split(
         holding, method = held(account, currency), booking(account)
         if short(account, currency) or method is Booking.AVERAGE:
             return None
-        lots = _lots_taken(account, holding, Decimal("Infinity"), method)
+        lots = _lots_taken(account, remains(account, currency), Decimal("Infinity"), method)
         found = _split_lots(gives, takes, lots)
         if found is None:
             return None
@@ -1454,6 +1472,7 @@ def _unfound_exchange(
     entry: Any,
     booked: Mapping[Any, Any],
     held: Callable[[str, str], Any],
+    remains: Callable[[str, str], Any],
     short: Callable[[str, str], bool],
     booking: Callable[[str], Any],
     *,
@@ -1466,7 +1485,7 @@ def _unfound_exchange(
     old units. None too when it may be a sale as well: `_carried_cost` is
     asked again for what goes beside the sale form.
     """
-    read = _carried_cost(entry, held, short, booking, income=income, expenses=expenses)
+    read = _carried_cost(entry, remains, short, booking, income=income, expenses=expenses)
     if read is None or not read.certain:
         return None
     accounts = dict.fromkeys(leg.account for leg in read.gives)
@@ -1492,6 +1511,7 @@ def _uncosted_moves(
     written: Mapping[tuple[Any, Any], Any],
     failed: set[tuple[Any, Any]],
     refused: set[tuple[Any, Any]],
+    told: Callable[[_UncostedMove, Callable[[_Lots], _UncostedMove | None]], _UncostedMove],
 ) -> list[_UncostedMove]:
     """The `own` transactions that move units held at cost to other accounts with neither a cost nor a price.
 
@@ -1547,6 +1567,8 @@ def _uncosted_moves(
     A transaction after a refused one is judged as if that one were written
     with its lots, so a batch's next move out of the account is given the
     next lot, and a move on from the account it went to is refused with it.
+    `told` is handed each one with a way to ask for it again on other lots,
+    and gives it as it is told once the sales before it have theirs (w1/775).
 
     `written` holds the write's own transactions as written, by location. One
     that names a lot in only some of its postings, or `{}`, is judged so
@@ -1641,7 +1663,7 @@ def _uncosted_moves(
     if not watched:
         return []
     opened: dict[str, Any] = {}
-    lots: dict[tuple[str, str], Inventory] = {}
+    lots: _Lots = {}
     uncosted: dict[tuple[str, str], Decimal] = {}
 
     def booking(account: str) -> Any:
@@ -1979,7 +2001,7 @@ def _uncosted_moves(
             said += " " + _sale_hint(
                 entry,
                 sales,
-                lambda sale, _: ([(-sale.units.number, specs[id(sale)])], [], False),
+                lambda sale, _: SaleLots([(-sale.units.number, specs[id(sale)])]),
                 income=income,
                 gains=main or (fill.account if own else None),
                 prices=[price or next(prices) for _, _, _, price in legs.values()],
@@ -2269,27 +2291,24 @@ def _uncosted_moves(
         taking = moved.get(posting.units.currency, ())
         return _UncostedMove(entry, posting, taking, (*legs, *kept), " ".join(notes), bought=bought)
 
-    # Booking drops a transaction it cannot file under a currency, so one
-    # asked about may be missing: it stands where it would have loaded.
-    loaded = {_meta_location(entry) for entry in entries if isinstance(entry, Transaction)} if asked else set()
-    missing = sorted((entry for place, entry in asked.items() if place not in loaded), key=entry_sortkey)
-    found: list[_UncostedMove] = []
     refilled: list[Any] = []
-    for entry in heapq.merge(entries, missing, key=entry_sortkey) if missing else entries:
-        if isinstance(entry, Open):
-            opened[entry.account] = entry
-        if not isinstance(entry, Transaction):
-            continue
-        postings: Iterable[Any] = entry.postings
+
+    def unbooked(entry: Any) -> bool:
+        place = _meta_location(entry)
+        return place in asked and (place in failed or fills_from_others(entry, asked[place]))
+
+    def find(entry: Any, standing: _Lots) -> _UncostedMove | None:
+        # The entry's refusal, by the lots there and by why the load found none among those `standing` in their place.
         place = _meta_location(entry)
         move = None
-        unfound = place in asked and (place in failed or fills_from_others(entry, asked[place]))
+        unfound = unbooked(entry)
         # A posting given no amount takes the old units too, where they have no cost (w1/705).
         if unfound or (place in asked and _fills(entry)):
             booked = {(leg.meta or {}).get("lineno"): leg.cost for leg in entry.postings if isinstance(leg.cost, Cost)}
             written_as = (
                 asked[place],
                 booked,
+                lambda account, currency: Inventory(standing.get((account, currency), lots.get((account, currency)))),
                 lambda account, currency: Inventory(lots.get((account, currency))),
                 short,
                 booking,
@@ -2306,12 +2325,35 @@ def _uncosted_moves(
                 quoted_in = itertools.chain(*moves[id(sale)][1:])
                 move = next((twice for name in quoted_in if (twice := stated_twice(sale, name, unfound=True))), None)
             if move is None and asked[place] is entry:
-                continue
+                return None
         if move is None and any(moves.get(id(entry), ())):
             move = judge(entry)
-        if move is not None:
-            found.append(move)
+        return move
+
+    def on_other_lots(entry: Any, left: _Lots) -> _UncostedMove | None:
+        standing = {key: lots.get(key, Inventory()) for key in left}
+        lots.update(left)
+        try:
+            return find(entry, standing)
+        finally:
+            lots.update(standing)
+
+    # Booking drops a transaction it cannot file under a currency, so one
+    # asked about may be missing: it stands where it would have loaded.
+    loaded = {_meta_location(entry) for entry in entries if isinstance(entry, Transaction)} if asked else set()
+    missing = sorted((entry for place, entry in asked.items() if place not in loaded), key=entry_sortkey)
+    found: list[_UncostedMove] = []
+    for entry in heapq.merge(entries, missing, key=entry_sortkey) if missing else entries:
+        if isinstance(entry, Open):
+            opened[entry.account] = entry
+        if not isinstance(entry, Transaction):
+            continue
+        postings: Iterable[Any] = entry.postings
+        if (move := find(entry, {})) is not None:
+            found.append(told(move, partial(on_other_lots, entry)))
             postings = move.postings
+        elif asked.get(_meta_location(entry)) is entry and (unbooked(entry) or _fills(entry)):
+            continue
         for leg in postings:
             key = (leg.account, getattr(leg.units, "currency", ""))
             if key not in watched or not isinstance(getattr(leg.units, "number", None), Decimal):

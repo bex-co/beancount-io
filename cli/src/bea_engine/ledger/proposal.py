@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from bea_engine import managed_load
 from bea_engine.ledger import rewrites, unheld_lots
@@ -22,9 +22,9 @@ from bea_engine.ledger.assertion_hints import _appended_transactions, _assertion
 from bea_engine.ledger.entry_places import _lifecycles, _meta_location, _proposed_entry, _rewritten_in_place
 from bea_engine.ledger.held_units import LedgerHoldings
 from bea_engine.ledger.lot_moves import UndatedMove, UndatedSwap, undated_moves
-from bea_engine.ledger.lot_specs import _positive_lots
+from bea_engine.ledger.lot_specs import ToldRow, _lots_taken, _positive_lots
 from bea_engine.ledger.refusals import RowText, _exit_refusal, is_invalid_pad_account, is_syntax_error, is_unused_open
-from bea_engine.ledger.sale_forms import SaleLots, _Holding, _lots_to_sell
+from bea_engine.ledger.sale_forms import SaleLots, _Holding, _lots_to_sell, _too_few
 from bea_engine.ledger.standing import _in_line_order, _on_the_writes_copy, _preexisting_errors
 from bea_engine.ledger.text import lexer_lines
 from bea_engine.ledger.uncosted_legs import _filled_with, _uncosted_legs, _uncosted_moves, _UncostedMove
@@ -38,6 +38,7 @@ from bea_engine.query import padding_locations, same_file
 
 if TYPE_CHECKING:
     from bea_engine.ledger import own_units
+    from bea_engine.ledger.lot_advice import LotsTold
 
 
 #: What a validation shows its caller of the load it makes: the entries, the file each staged copy stands for, and
@@ -114,6 +115,8 @@ class Proposal:
     #: text (w1/762).
     row_at: Callable[[int], str] | None = None
     raw_text: bool = False
+    #: The rows of the same batch that this load leaves out, refused before it, with the lots they were told (w1/775).
+    absent: Sequence[ToldRow] = ()
 
     # The ledger with the write, as loaded.
     entries: list[Any] = field(init=False)
@@ -132,10 +135,13 @@ class Proposal:
 
     #: What each transaction the write adds that gives up units it brings in is told, by its first line (w1/762).
     own_advice: dict[int, own_units.OwnUnits | None] = field(init=False, default_factory=dict)
+    #: The lots that the refused rows of the write are told to take, which `Judged` words (w1/775).
+    told: LotsTold = field(init=False)
 
     _targets: dict[str, bool] = field(init=False, default_factory=dict)
     _as_written: dict[int, Any] | None = field(init=False, default=None)
     _parsed_files: dict[Path, dict[int, Any]] = field(init=False, default_factory=dict)
+    _read_last: tuple[Any, dict[Any, Any]] = field(init=False, default=(None, {}))
     _cost_flows: dict[tuple[str, str], tuple[dict[Any, Decimal], Counter[Any]]] = field(
         init=False, default_factory=dict
     )
@@ -411,6 +417,7 @@ class Proposal:
             else {},
             failed={_meta_location(error.entry) for error in self.load_errors if isinstance(error.entry, Transaction)},
             refused=sold | {_meta_location(entry) for entry, _ in self.priced_legs},
+            told=self.told.moved,
         )
 
     @cached_property
@@ -796,17 +803,32 @@ class Proposal:
         """The commodities an entry other than `entry` holds at cost."""
         return {currency for currency, holders in self._costs.holders.items() if holders != {id(entry)}}
 
-    def holding(self, entry: Any, account: str, commodity: str, *, settled: bool = False) -> Any:
+    def read(self, entry: Any) -> dict[Any, Any]:
+        """What was read so far of what is there for `entry`, kept for the last one asked about: its advice, and that
+        of the rows after it, asks the same several times over (w1/775)."""
+        if self._read_last[0] is not entry:
+            self._read_last = entry, {}
+        return self._read_last[1]
+
+    def holding(
+        self, entry: Any, account: str, commodity: str, *, settled: bool = False, in_order: bool = False
+    ) -> Any:
         """What `account` holds of `commodity` at cost before `entry`, as an inventory.
 
         `entry` may be a transaction as written, which stands where its booked copy loaded. `settled` leaves out what
-        the write adds, for how an entry of the ledger booked before it.
+        the write adds, for how an entry of the ledger booked before it. Where the load dropped `entry`, or booked it
+        with no cost, all of its day count as before it: `in_order` leaves out what the write's later ones bring in,
+        which is not there for it to name (w1/775).
         """
         from beancount.core.inventory import Inventory
         from beancount.core.position import Cost
 
-        inventory = Inventory()
+        key = "held", account, commodity, settled, in_order
+        if key in (read := self.read(entry)):
+            return read[key]
+        inventory = read[key] = Inventory()
         place = (entry.meta.get("filename"), entry.meta.get("lineno"))
+        in_order = in_order and self.own(entry)
         for prior, held in self.lot_postings.get((account, commodity), ()):
             if (
                 prior is entry
@@ -814,6 +836,9 @@ class Proposal:
                 or (prior.date == entry.date and (prior.meta.get("filename"), prior.meta.get("lineno")) == place)
             ):
                 break
+            if in_order and prior.date == entry.date and held.units.number > 0:
+                if self.own(prior) and prior.meta["lineno"] > place[1]:
+                    continue
             if isinstance(held.cost, Cost) and not (settled and self.own(prior)):
                 inventory.add_amount(held.units, held.cost)
         return inventory
@@ -838,7 +863,7 @@ class Proposal:
         currencies, and books `{}` at a price as a cost in the price's currency (w1/458). `entry` may be the write's own
         transaction as written, which stands where its booked copy loaded.
         """
-        inventory = self.holding(entry, posting.account, posting.units.currency)
+        inventory = self.holding(entry, posting.account, posting.units.currency, in_order=True)
         booking = self.booking(posting.account)
         lots = _positive_lots(inventory)
         others = sorted({lot.cost.currency for lot in lots if currency and lot.cost.currency != currency})
@@ -848,13 +873,31 @@ class Proposal:
         """The lots a sale example reduces, each with the units it gives up (`_lots_to_sell`).
 
         Only lots costed in the sale's `currency` count; where the account holds none, no lot is named, only the
-        currencies its lots are costed in (w1/458).
+        currencies its lots are costed in (w1/458). Nor is one that a refused row before the sale is told to take
+        (w1/775).
         """
+        key = "sale", posting.account, str(posting.units), currency
+        if key not in self.read(entry):
+            found = self._sale_lots(entry, posting, currency)
+            self.read(entry)[key] = found
+        return cast(SaleLots, self.read(entry)[key])
+
+    def _sale_lots(self, entry: Any, posting: Any, currency: str | None) -> SaleLots:
         booking, lots, others = self.held_lots(entry, posting, currency)
         if not lots and others:
-            return [], others, False
-        legs, hidden = _lots_to_sell(lots, -posting.units.number, booking)
-        return legs, [], hidden
+            return SaleLots([], others)
+        account, commodity, sold = posting.account, posting.units.currency, -posting.units.number
+        legs, hidden = _lots_to_sell(lots, sold, booking)
+        if not (taken := self.told.taken(entry, {(account, commodity)})):
+            return SaleLots(legs, hidden=hidden)
+        left = [lot for lot in self.told.left_lots(entry, posting) if currency in (None, lot.cost.currency)]
+        if (holds := sum((lot.units.number for lot in left), Decimal(0))) < sold:
+            where = f"a cost in {currency}" if others else "cost"
+            return SaleLots([], short=_too_few(account, commodity, entry.date, sold, holds, where, f" after {taken}"))
+        found, hidden = _lots_to_sell(left, sold, booking)
+        if self.told.unnamed(booking, lots) and found[0][1] == "{}":
+            found = [(lot.units, lot.spec) for lot in _lots_taken(account, left, sold, booking)]
+        return SaleLots(found, hidden=hidden, allows="" if found == legs else f"This allows for {taken} first.")
 
     @cached_property
     def uncosted_postings(self) -> dict[tuple[str, str], list[tuple[Any, Any]]]:
@@ -878,16 +921,20 @@ class Proposal:
         ]
         return sum(loose, Decimal(0))
 
-    def all_held(self, entry: Any, posting: Any) -> _Holding:
-        """What a posting's account holds of its commodity before `entry`, at cost or else with none (w1/732)."""
+    def all_held(self, entry: Any, posting: Any, *, left: bool = True) -> _Holding:
+        """What a posting's account holds of its commodity before `entry`, at cost or else with none (w1/732), and with
+        `left` less what the refused rows before it are told to take (w1/775)."""
         booking, lots, _ = self.held_lots(entry, posting, None)
+        named, after = False, ""
+        if left and (taken := self.told.taken(entry, {(posting.account, posting.units.currency)})):
+            named, after = self.told.unnamed(booking, lots), f" after {taken}"
+            lots = self.told.left_lots(entry, posting)
         currencies = {lot.cost.currency for lot in lots}
         for account, commodity in self.lot_postings:
             if account == posting.account and commodity != posting.units.currency:
                 currencies |= {lot.cost.currency for lot in self.holding(entry, account, commodity)}
-        if lots:
-            return _Holding(booking, lots, Decimal(0), currencies)
-        return _Holding(booking, lots, self.loose_held(entry, posting.account, posting.units.currency), currencies)
+        loose = Decimal(0) if lots else self.loose_held(entry, posting.account, posting.units.currency)
+        return _Holding(booking, lots, loose, currencies, named, after)
 
     def cost_flow(self, entry: Any, posting: Any) -> tuple[dict[Any, Decimal], Counter[Any]]:
         """What a posting's account holds of its commodity at cost before each entry, by the entry's place, and how

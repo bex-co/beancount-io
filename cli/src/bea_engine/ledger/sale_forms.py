@@ -9,7 +9,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import partial
-from typing import Any
+from typing import Any, NamedTuple
 
 from bea_engine.ledger.lot_specs import _cost_terms, _exact_quotient, _lot_spec, _lots_taken, _positive_lots, _to_cents
 
@@ -112,12 +112,19 @@ def _bare_reductions(postings: Iterable[Any]) -> list[Any]:
     ]
 
 
-# The legs a sale takes from its lots, each the units it gives up and the
-# lot's cost spec; where the account holds no lot costed in the sale's
-# currency, the currencies its lots are costed in instead (w1/458); and
-# whether the legs split a sale one lot holds, since a spec with no label
-# names that lot only with the labeled lots at its cost and date (w1/463).
-SaleLots = tuple[list[tuple[Decimal, str]], list[str], bool]
+class SaleLots(NamedTuple):
+    """The legs a sale takes from its lots, or why it can take none."""
+
+    #: The units each leg gives up, and its lot's cost spec.
+    legs: list[tuple[Decimal, str]]
+    #: Where the account holds no lot costed in the sale's currency, the currencies its lots are costed in (w1/458).
+    others: Sequence[str] = ()
+    #: Whether the legs split a sale one lot holds, since a spec with no label names that lot only with the labeled lots
+    #: at its cost and date (w1/463).
+    hidden: bool = False
+    #: That the refused rows before it leave too few units, or what of theirs the legs allow for (w1/775).
+    short: str = ""
+    allows: str = ""
 
 
 @dataclass(frozen=True)
@@ -387,25 +394,29 @@ def _sale_hint(
     legs = []
     split = False
     hidden = False
-    elsewhere = []
+    unsold = []
+    allows = []
     for sale, price in zip(sales, prices or worked, strict=True):
         costed_in = price.split()[-1] if prices else paid_in
-        sale_lots, others, shared = lots(sale, costed_in)
-        if others:
-            elsewhere.append(_priced_elsewhere(_only_costed_in(sale, others), costed_in, others, what))
-            continue
-        split |= len(sale_lots) > 1
-        hidden |= shared
-        if len(sale_lots) > 1 and price.startswith("@@ "):
+        found = lots(sale, costed_in)
+        if found.others:
+            unsold.append(_priced_elsewhere(_only_costed_in(sale, found.others), costed_in, found.others, what))
+        if found.short:
+            unsold.append(found.short)
+        if found.allows:
+            allows.append(found.allows)
+        split |= len(found.legs) > 1
+        hidden |= found.hidden
+        if len(found.legs) > 1 and price.startswith("@@ "):
             _, total, priced_in = price.split()
             per_unit = _exact_quotient(Decimal(total), -sale.units.number)
             price = f"@ {'PRICE' if per_unit is None else format(per_unit, 'f')} {priced_in}"
         legs += [
             shlex.quote(f"{sale.account} {format(-taken, 'f')} {sale.units.currency} {lot} {price}")
-            for taken, lot in sale_lots
+            for taken, lot in found.legs
         ]
-    if elsewhere:
-        return " ".join(elsewhere)
+    if unsold:
+        return " ".join(dict.fromkeys(unsold))
     legs += [shlex.quote(leg) for leg in beside]
     if cash is not None:
         legs.append(shlex.quote(f"{cash} PROCEEDS {proceeds}"))
@@ -413,7 +424,8 @@ def _sale_hint(
     remedy = "reduce each lot and price it" if beside and len(sales) > 1 else "reduce the lot and price it"
     if split or hidden:
         remedy = f"reduce {_by_lot(hidden)}"
-    return f"For {what}, {remedy}, with a gains leg to balance: {', '.join(legs[:-1])} and {legs[-1]}."
+    form = f"For {what}, {remedy}, with a gains leg to balance: {', '.join(legs[:-1])} and {legs[-1]}."
+    return " ".join([form, *dict.fromkeys(allows)])
 
 
 @dataclass(frozen=True)
@@ -424,6 +436,10 @@ class _Holding:
     lots: list[Any]  # at cost, oldest first
     loose: Decimal  # with no cost, counted only where there are no lots
     currencies: set[str]  # what all the account's lots are costed in, whatever their commodity
+    # Where refused rows before the entry take some of what the account holds (w1/775): whether their lots have to be
+    # named in full, since `{}` was ambiguous among them, and ` after ` what those rows take.
+    named: bool = False
+    after: str = ""
 
 
 @dataclass(frozen=True)
@@ -435,6 +451,30 @@ class _SpentLots:
     currency: str
     costed: list[str]  # every currency the lots are costed in
     hidden: bool  # as `_lots_to_sell` says
+
+
+def _too_few(
+    account: str,
+    commodity: str,
+    day: datetime.date,
+    units: Decimal,
+    holds: Decimal,
+    where: str = "cost",
+    after: str = "",
+) -> str:
+    """That an account holds fewer units at cost than an entry of that day gives up, and what to do."""
+    has, fix = (format(holds, "f"), "correct the units") if holds else ("no", "name the account that has them")
+    return (
+        f"{account} holds {has} {commodity} at {where} on {day}{after}, not the {format(units, 'f')} given up: {fix}, "
+        "or record the purchase that is missing first."
+    )
+
+
+class _ExpenseForm(NamedTuple):
+    """What units held at cost that an expense takes are told, and the legs each sale then takes, by its id."""
+
+    text: str
+    legs: Mapping[int, list[tuple[Decimal, str]]] = {}
 
 
 def _spent_lots(
@@ -481,12 +521,8 @@ def _spent_lots(
         holds = sum((lot.units.number for lot in lots), Decimal(0))
         if holds < units:
             where = f"a cost in {currency}" if len(costed) > 1 else "cost"
-            has, fix = (format(holds, "f"), "correct the units") if holds else ("no", "name the account that has them")
-            return (
-                f"{sale.account} holds {has} {sale.units.currency} at {where} on {day}, not the "
-                f"{format(units, 'f')} given up: {fix}, or record the purchase that is missing first."
-            )
-        named = holding.booking is Booking.AVERAGE or {*beside, *holding.currencies} != {currency}
+            return _too_few(sale.account, sale.units.currency, day, units, holds, where, holding.after)
+        named = holding.named or holding.booking is Booking.AVERAGE or {*beside, *holding.currencies} != {currency}
         booking = Booking.STRICT if named and holding.booking is not Booking.NONE else holding.booking
         found, alone = _lots_to_sell(lots, units, booking)
         if named and found[0][1] == "{}":
@@ -525,7 +561,7 @@ def _expense_hint(
     *,
     listed: Callable[[str], Sequence[str]],
     options: Mapping[str, Any],
-) -> str | None:
+) -> _ExpenseForm | None:
     """The advice for units held at cost that an expense takes, `-20 MUG` beside `Expenses:COGS`, else None (w1/732).
 
     Goods sold, written off or given away are an expense at what they cost:
@@ -603,10 +639,11 @@ def _expense_hint(
             return None
         price += f" {paid_in or next(iter((*listing, *operating)), 'CURRENCY')}"
         priced = [f"{sale.account} {format(sale.units.number, 'f')} {sale.units.currency} @ {price}" for sale in sales]
-        return f"Units held with no cost are given up at a price alone: {written([*map(shlex.quote, priced)])}."
+        said = f"Units held with no cost are given up at a price alone: {written([*map(shlex.quote, priced)])}."
+        return _ExpenseForm(said)
     lots = _spent_lots(entry.date, sales, holdings, [paid_in, *listing, *operating], money, is_cost)
     if lots is None or isinstance(lots, str):
-        return lots if takes else None
+        return _ExpenseForm(lots) if lots and takes else None
 
     at_cost = [
         shlex.quote(f"{sale.account} {format(-units, 'f')} {sale.units.currency} {spec}")
@@ -619,9 +656,10 @@ def _expense_hint(
         missing = Decimal(0) if blanks or abs(left - lots.cost) <= tolerance else _to_cents(lots.cost - left)
         what = f"{format(-sales[0].units.number, 'f')} {sales[0].units.currency}" if len(sales) == 1 else "those units"
         name = "name each lot, oldest first," if several else "name the lot"
-        return (
+        return _ExpenseForm(
             f"{format(amount, 'f')} {paid_in} is what {what} cost, so {name} and leave the rest as it is: "
-            f"{written([*at_cost, *other_side(missing)])}."
+            f"{written([*at_cost, *other_side(missing)])}.",
+            lots.legs,
         )
     if not takes:
         return None
@@ -652,14 +690,16 @@ def _expense_hint(
         entry,
         sales,
         lambda sale, currency: (
-            (lots.legs[id(sale)], [], lots.hidden) if currency == lots.currency else ([], sorted(lots.costed), False)
+            SaleLots(lots.legs[id(sale)], hidden=lots.hidden)
+            if currency == lots.currency
+            else SaleLots([], sorted(lots.costed))
         ),
         income=income,
         prices=[f"@ {price} {priced_in}"] * len(sales),
         beside=[] if number else [f"{account} {worth} {priced_in}"],
         what=what,
     )
-    return f"{goods} {value}"
+    return _ExpenseForm(f"{goods} {value}", lots.legs)
 
 
 def _interpolated_leg_hint(
@@ -782,7 +822,7 @@ def _interpolated_leg_hint(
         sale = (expensed and expensed(entry, sales)) or _sale_hint(
             entry,
             sales,
-            partial(sale_lots, entry) if sale_lots else lambda sale, _: ([(-sale.units.number, "{}")], [], False),
+            partial(sale_lots, entry) if sale_lots else lambda sale, _: SaleLots([(-sale.units.number, "{}")]),
             income=income,
             currency=None if target == "CURRENCY" else target,
             gains=account if own_income else None,

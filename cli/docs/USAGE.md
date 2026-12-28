@@ -3409,6 +3409,17 @@ no form, only what the account holds on that date, and units held with no cost
 are given up at a price alone. Bulk input and `bea import` say the
 same.
 
+Rows of one file that are refused together are told lots that fit together. Each
+is given what the rows before it leave, by date and then by their place in the
+file, and a refused row counts as if it took the lots it is told to take. After
+`-20 MUG {}` a row of 90 mugs is told the next lot, and its advice ends with
+`This allows for the 20 MUG that row 1 takes first.` So every row can be
+corrected at once. Where you name another lot for one of them, send the file
+again before you correct the rows after it. A row that the lots left do not cover
+is told how many units are left and names no lot, a row refused for another
+reason counts only what it books, and a lot that a later row names itself is not
+kept for that row. `bea import` does the same for the rows of a statement.
+
 Units held at cost that pay for something else name their lot too. An exchange
 quotes a swap in the coin paid (`2 ETH @ 0.05 BTC`, or `{0.05 BTC}`, beside
 `-0.1 BTC`), and a stock can be bought in euros held at a cost in dollars
@@ -3494,7 +3505,8 @@ moved. A network fee paid in the same units (`-0.2 BTC` out, `0.1999 BTC` in,
 `0.0001 BTC` to `Expenses:Fees`) carries the same lot cost, and so do units
 given or spent with no amount in money. A posting given no amount counts as what
 Beancount fills in. Bulk input rejects the row as `Row N, postings.<i>`, with
-the lots the rows before it leave, and `bea import` marks it `invalid`. Units held with no cost (cash, points,
+the lots the rows before it leave, sales as well as transfers, and `bea import`
+marks it `invalid`. Units held with no cost (cash, points,
 shares recorded without one) move as before, as do a commodity the account holds
 no lots of, a transfer undone from the account it went to, a move into an
 account that is short of the commodity, and accounts under `NONE` or `AVERAGE`

@@ -6,7 +6,7 @@ import bisect
 import os
 import re
 import shlex
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from contextlib import ExitStack
 from functools import cache
 from pathlib import Path
@@ -20,6 +20,7 @@ from beancount.core.data import (
 from bea_engine import stopping
 from bea_engine.ledger import checks
 from bea_engine.ledger import write as ledger_write
+from bea_engine.ledger.lot_specs import ToldRow
 from bea_engine.ledger.models import (
     BalanceDirective,
     CloseDirective,
@@ -153,6 +154,7 @@ def validate_append(
     inspect: Inspect | None = None,
     swapped: list[tuple[int, str]] | None = None,
     gains: Gains | None = None,
+    absent: Sequence[ToldRow] = (),
 ) -> list[str]:
     """Validate the append without writing; returns the errors `allow_errors` tolerated.
 
@@ -160,8 +162,8 @@ def validate_append(
     only raw directive text (`bea-engine append`) does: it counts its own.
     `stages_pad` is the staged-pad carve-out, and only `add pad` passes it: a
     pad-only batch from anywhere else — an import, a raw append — introduced
-    its unused pad like any other error (w5/798). `swapped` and `gains` are
-    `validate_candidate`'s.
+    its unused pad like any other error (w5/798). `swapped`, `gains` and
+    `absent` are `validate_candidate`'s.
     """
     if one_entry_each:
         require_one_entry_each(texts)
@@ -186,6 +188,7 @@ def validate_append(
             row_at=_row_finder(seeded, texts) if texts else None,
             raw_text=not one_entry_each,
             gains=gains,
+            absent=absent,
         )
     snapshot.verify()
     return warnings + _unread_open_notes(texts, snapshot) + respelled_account_notes(texts, snapshot)

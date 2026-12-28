@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from bea_engine.ledger.lot_specs import ToldRow
 from bea_engine.ledger.text import escape_format_characters
 from bea_engine.ledger.write import LedgerSnapshot, unread_root_hint
 from bea_engine.protocol import (
@@ -21,6 +22,9 @@ class CandidateRejected(LedgerError):
     The locations let a batch writer tell which of its appended rows failed
     from the one load it already paid for, instead of reloading per row.
     """
+
+    #: What the rows of the write that are refused for the lots they name are told to take instead (w1/775).
+    told: Sequence[ToldRow] = ()
 
     def __init__(
         self,
@@ -88,6 +92,11 @@ class RowText(str):
         made = super().__new__(cls, text)
         made.row, made.field, made.form = row, field, form
         return made
+
+    @property
+    def number(self) -> int:
+        """What its user counts the row by."""
+        return int(self.row.split()[1])
 
 
 def _exit_refusal(exc: PluginExited, filenames: Mapping[Path, Path]) -> CandidateRejected:

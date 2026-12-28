@@ -4450,7 +4450,9 @@ def _transactions(
         else:
             kept.append((index, directive))
     valid = kept
-    misbooked = _misbooked_rows(file, valid, zero_net, allow_errors=allow_errors, into=into)
+    # What the rows refused so far are told to take, which later loads leave to them (w1/775).
+    told: list[lot_specs.ToldRow] = []
+    misbooked = _misbooked_rows(file, valid, zero_net, allow_errors=allow_errors, into=into, told=told)
     for index in sorted(zero_net - set(misbooked)):
         misbooked[index] = [f"Row {index + 1}: {_ZERO_NET_INFERRED}"]
     if misbooked:
@@ -4468,7 +4470,7 @@ def _transactions(
     # Rows that book in input order keep it; only a sale with no position to
     # book against moves after its same-day purchase (w5/730).
     valid = _booking_order(valid, file=file, allow_errors=allow_errors, into=into)
-    trials = _Trials(file, _row_texts(valid), allow_errors=allow_errors, into=into)
+    trials = _Trials(file, _row_texts(valid), allow_errors=allow_errors, into=into, told=told)
     batch_error = trials.batch()
     if isinstance(batch_error, uncosted_legs.UncostedLegRejected):
         # A leg with neither a cost nor a price that a leg left without an
@@ -4483,7 +4485,8 @@ def _transactions(
             valid = [(index, directive) for index, directive in valid if index not in uncosted]
             if not partial:
                 _refuse_rows(rejected, rejected_rows, len(rows), len(valid))
-            trials = _Trials(file, _row_texts(valid), allow_errors=allow_errors, into=into)
+            told += batch_error.told
+            trials = _Trials(file, _row_texts(valid), allow_errors=allow_errors, into=into, told=told)
             batch_error = trials.batch()
     unpriced = _lot_currency_rows(file, valid, batch_error, into=into) if batch_error is not None else {}
     numbers = [index + 1 for index, _ in valid]
@@ -4598,11 +4601,18 @@ def _row_texts(rows: list[tuple[int, Any]]) -> list[str]:
 
 
 def _batch_refusal(
-    file: Path, texts: list[str], *, allow_errors: bool, into: Path | None, inspect: proposal.Inspect | None = None
+    file: Path,
+    texts: list[str],
+    *,
+    allow_errors: bool,
+    into: Path | None,
+    inspect: proposal.Inspect | None = None,
+    absent: Sequence[lot_specs.ToldRow] = (),
 ) -> protocol.LedgerError | None:
-    """What the ledger refuses the batch for, or None when it validates; `inspect` is handed the load."""
+    """What the ledger refuses the batch for, or None when it validates; `inspect` is handed the load, and `absent` are
+    the rows it leaves out that were refused before."""
     try:
-        commit.validate_append(file, texts, allow_errors=allow_errors, into=into, inspect=inspect)
+        commit.validate_append(file, texts, allow_errors=allow_errors, into=into, inspect=inspect, absent=absent)
     except protocol.LedgerError as error:
         return error
     return None
@@ -5140,8 +5150,18 @@ class _Booked(NamedTuple):
 class _Trials:
     """Loads of the ledger with some of a batch's rows appended: which rows it refuses, and how it books the others."""
 
-    def __init__(self, file: Path, texts: list[str], *, allow_errors: bool, into: Path | None) -> None:
+    def __init__(
+        self,
+        file: Path,
+        texts: list[str],
+        *,
+        allow_errors: bool,
+        into: Path | None,
+        told: Iterable[lot_specs.ToldRow] = (),
+    ) -> None:
         self.texts = texts
+        #: What each refused row is told to take, by its number: a load that leaves it out counts it (w1/775).
+        self._told = {row.row: row for row in told}
         self._file = file
         self._allow_errors = allow_errors
         self._into = into
@@ -5228,7 +5248,13 @@ class _Trials:
                     found[row] = entry
             booked = _Booked(found, entries, options)
 
-        error = _batch_refusal(self._file, texts, allow_errors=self._allow_errors, into=self._into, inspect=collect)
+        here = {text.number for text in texts if isinstance(text, refusals.RowText)}
+        absent = [told for row, told in self._told.items() if row not in here]
+        error = _batch_refusal(
+            self._file, texts, allow_errors=self._allow_errors, into=self._into, inspect=collect, absent=absent
+        )
+        if isinstance(error, refusals.CandidateRejected):
+            self._told |= {told.row: told for told in error.told}
         return error, booked
 
 
@@ -5236,7 +5262,8 @@ def told_apart(
     file: Path, texts: list[str], batch_error: protocol.LedgerError, *, allow_errors: bool, into: Path | None
 ) -> RefusedRows | None:
     """`_told_apart` for a batch that the caller has loaded itself."""
-    return _told_apart(_Trials(file, texts, allow_errors=allow_errors, into=into), batch_error)
+    told = batch_error.told if isinstance(batch_error, refusals.CandidateRejected) else ()
+    return _told_apart(_Trials(file, texts, allow_errors=allow_errors, into=into, told=told), batch_error)
 
 
 def _told_apart(trials: _Trials, batch_error: protocol.LedgerError) -> RefusedRows | None:
@@ -6825,7 +6852,13 @@ def _appended_spans(content: str, texts: list[str]) -> list[tuple[int, int]]:
 
 
 def _misbooked_rows(
-    file: Path, rows: list[tuple[int, Any]], zero_net: set[int], *, allow_errors: bool, into: Path | None
+    file: Path,
+    rows: list[tuple[int, Any]],
+    zero_net: set[int],
+    *,
+    allow_errors: bool,
+    into: Path | None,
+    told: list[lot_specs.ToldRow],
 ) -> dict[int, list[str]]:
     """Rows that book other than they read, with their details.
 
@@ -6848,7 +6881,8 @@ def _misbooked_rows(
     posting is read back from its own line. One that does not book (the
     batch is refused for that) stands aside; ledger validation reports it.
     Judged before the booking order is searched, which a refused row would
-    send through every order it tries.
+    send through every order it tries. `told` collects what the refused rows
+    are told to take (w1/775).
     """
     from beancount.core.data import Transaction
     from beancount.parser import parser
@@ -6909,18 +6943,18 @@ def _misbooked_rows(
     uncosted: list[uncosted_legs.UncostedLeg] = []
     moves: list[lot_moves.UndatedMove] = []
     bare: list[added_costs.CurrencyLessCost] = []
-    try:
-        commit.validate_append(file, texts, allow_errors=allow_errors, into=into, inspect=collect)
-    except added_costs.SelfCostRejected as refused:
+    refused = _batch_refusal(file, texts, allow_errors=allow_errors, into=into, inspect=collect)
+    if isinstance(refused, refusals.CandidateRejected):
+        told += refused.told
+    if isinstance(refused, added_costs.SelfCostRejected):
         self_costs = refused.refused
-    except lot_moves.UndatedMoveRejected as refused:
+    elif isinstance(refused, lot_moves.UndatedMoveRejected):
         moves = refused.moves
-    except added_costs.CurrencyLessCostRejected as refused:
+    elif isinstance(refused, added_costs.CurrencyLessCostRejected):
         bare = refused.costs
-    except uncosted_legs.UncostedLegRejected as refused:
+    elif isinstance(refused, uncosted_legs.UncostedLegRejected):
         uncosted = refused.legs
-    except protocol.LedgerError:
-        pass  # Judged again, and reported, by the batch validation.
+    # Any other is judged again, and reported, by the batch validation.
     problems = _placed_uncosted(rows, spans, uncosted, zero_net)
     for item in self_costs:
         placed = next((p for p, (first, last) in enumerate(spans) if first <= item.lineno <= last), None)

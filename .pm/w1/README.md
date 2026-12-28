@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [775](./775.md) — Two `{}` sales in one file are both told to take the same lot, 110 units out of 100; followed, the second row is refused with a bare `Not enough lots`. Give each row the lots that the rows before it leave, as transfers get (A1; routine cli-qa, 2026-12-27)
 - [776](./776.md) — Goods made from parts (10 mugs and 5 plates into 5 gift sets) get only the advice for a sale of shares: followed, `report capital-gains` shows 70.00 GBP of gains on unsold goods; name the lots and no price (A1; routine cli-qa, 2026-12-27)
 - [777](./777.md) — A customer's return typed as the sale the other way round is refused with only `Too many missing numbers`, and `2 MUG @ 10.00 GBP` is told to go back into stock at the selling price; name the lot that the sale took (A1; routine cli-qa, 2026-12-27)
 - [778](./778.md) — A customer's swap (a plate comes back, two mugs go out) is told to add `Income:Sales -4.00 GBP` for money nobody paid: sales read 12.00 instead of 8.00 (A1; routine cli-qa, 2026-12-27)

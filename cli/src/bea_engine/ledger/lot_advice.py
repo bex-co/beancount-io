@@ -5,25 +5,33 @@ Read by the refusals of what a write adds and by the hints on the errors Beancou
 
 from __future__ import annotations
 
+import datetime
 import re
 import shlex
-from collections.abc import Mapping, Sequence
+from collections import deque
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from decimal import Decimal
-from functools import cache, partial
+from functools import cache, cached_property, partial
 from types import SimpleNamespace
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from bea_engine.ledger import own_units, unheld_lots
 from bea_engine.ledger.entry_places import _described_change, _location, _meta_location, _posts_to
 from bea_engine.ledger.error_hints import _average_booking_suffix
 from bea_engine.ledger.lot_specs import (
+    MovedLot,
+    ToldRow,
+    _cost_terms,
     _empty_cost,
     _exact_quotient,
     _gives_at_filled_cost,
+    _lots_named,
     _lots_taken,
     _move_legs,
     _open_cost,
+    _positive_lots,
+    _spec_matches,
     _transfer_form,
 )
 from bea_engine.ledger.proposal import Proposal
@@ -31,6 +39,7 @@ from bea_engine.ledger.rounding import _rounded_figures
 from bea_engine.ledger.sale_forms import (
     _SALE_OF_HELD,
     _expense_hint,
+    _ExpenseForm,
     _foreign_price_advice,
     _Holding,
     _priced_purchase_hint,
@@ -38,6 +47,7 @@ from bea_engine.ledger.sale_forms import (
     _sale_hint,
     _sale_proceeds,
     _SaleTerms,
+    _too_few,
 )
 from bea_engine.ledger.text import bea_command
 from bea_engine.ledger.uncosted_legs import (
@@ -55,6 +65,7 @@ from bea_engine.ledger.uncosted_legs import (
     _CarriedCost,
     _empty_cost_matches,
     _filled_with,
+    _Lots,
     _uncosted_legs,
     _UncostedMove,
     _with_costs,
@@ -66,8 +77,27 @@ from bea_engine.query import unmatched_posting
 def expensed(proposal: Proposal, entry: Any, sales: Sequence[Any]) -> str | None:
     """What units held at cost that an expense takes are told, or None (w1/732).
 
-    `sales` go with the entry's other postings that give up units held at cost with no lot named.
+    `sales` go with the entry's other postings that give up units held at cost with no lot named. Where refused rows
+    before the entry take some of them, it says so if that changes the form (w1/775).
     """
+    if (form := expense_form(proposal, entry, sales)) is None:
+        return None
+    gives = {(leg.account, leg.units.currency) for leg in entry.postings if id(leg) in form.legs}
+    if (taken := proposal.told.taken(entry, gives)) and form != expense_form(proposal, entry, sales, left=False):
+        return f"{form.text} This allows for {taken} first."
+    return form.text
+
+
+def expense_form(proposal: Proposal, entry: Any, sales: Sequence[Any], *, left: bool = True) -> _ExpenseForm | None:
+    """`expensed` with the legs it names, by what refused rows before the entry have `left` of its lots, or by all."""
+    key = "expense", left, *(any(leg is sale for sale in sales) for leg in entry.postings)
+    if key not in proposal.read(entry):
+        form = _expense_form(proposal, entry, sales, left)
+        proposal.read(entry)[key] = form
+    return cast(_ExpenseForm | None, proposal.read(entry)[key])
+
+
+def _expense_form(proposal: Proposal, entry: Any, sales: Sequence[Any], left: bool) -> _ExpenseForm | None:
     from beancount.core.data import Booking
 
     root = proposal.expenses
@@ -85,7 +115,7 @@ def expensed(proposal: Proposal, entry: Any, sales: Sequence[Any]) -> str | None
             and leg.price is None
             and (_empty_cost(leg) if leg.cost else not (leg.meta or {}).get("__automatic__"))
         ):
-            held = proposal.all_held(entry, leg)
+            held = proposal.all_held(entry, leg, left=left)
             if sold or held.lots:
                 given.append(leg)
                 holdings.append(held)
@@ -98,7 +128,7 @@ def expensed(proposal: Proposal, entry: Any, sales: Sequence[Any]) -> str | None
     )
     if hint and any(held.lots and held.booking is Booking.AVERAGE for held in holdings):
         unbooked = _average_booking_suffix(SimpleNamespace(entry=entry), proposal.options, proposal.lifecycles)
-        hint = f"{unbooked.removeprefix('. ')} {hint}"
+        hint = hint._replace(text=f"{unbooked.removeprefix('. ')} {hint.text}")
     return hint
 
 
@@ -241,7 +271,7 @@ def uncosted_purchase(proposal: Proposal, posting: Any) -> tuple[str, str]:
 
 def corporate_action(proposal: Proposal, entry: Any) -> _CarriedCost | None:
     """The corporate action a transaction the write adds may be as well as a sale, by what its accounts hold
-    before it (w1/705)."""
+    before it (w1/705), less what refused rows before it take (w1/775)."""
     from beancount.core.data import Transaction
 
     if not (proposal.appended_costs or proposal.appended_moves) or not proposal.own(entry):
@@ -266,15 +296,24 @@ def corporate_action(proposal: Proposal, entry: Any) -> _CarriedCost | None:
             for amount in (leg.cost, leg.price, None if leg.cost else leg.units)
         )
 
-    return _carried_cost(
-        written,
-        partial(proposal.holding, written),
-        lambda account, currency: any(lot.units.number < 0 for lot in proposal.holding(written, account, currency)),
-        proposal.booking,
-        income=proposal.income,
-        expenses=proposal.expenses,
-        money=money,
-    )
+    def read(held: Callable[[Any, str, str], Any]) -> _CarriedCost | None:
+        return _carried_cost(
+            written,
+            partial(held, written),
+            lambda account, currency: any(lot.units.number < 0 for lot in proposal.holding(written, account, currency)),
+            proposal.booking,
+            income=proposal.income,
+            expenses=proposal.expenses,
+            money=money,
+        )
+
+    action = read(proposal.told.left)
+    if action is None or action.price:  # with a price, the sale form names lots, and says whose it allows for
+        return action
+    taken = proposal.told.taken(written, {(leg.account, leg.units.currency) for leg in action.gives})
+    if taken and ((alone := read(proposal.holding)) is None or alone.hint != action.hint):
+        return replace(action, hint=f"{action.hint} This allows for {taken} first.")
+    return action
 
 
 def filled_leg(proposal: Proposal, entry: Any, posting: Any) -> tuple[str, str, str]:
@@ -316,12 +355,13 @@ def filled_leg(proposal: Proposal, entry: Any, posting: Any) -> tuple[str, str, 
     fills = sum(bool((other.meta or {}).get("__automatic__")) for other in entry.postings)
     if fills == 1 and filled.account.split(":", 1)[0] == proposal.assets:
         # With no cash stated, it reads as a transfer just as well (w1/696).
-        moved = _lots_taken(
-            posting.account, proposal.holding(entry, posting.account, units.currency), -units.number,
-            proposal.booking(posting.account),
-        )  # fmt: skip
-        legs = _move_legs(moved, [(filled.account, -units.number)])
-        hint += " " + _transfer_form(legs, f" to {filled.account} instead")
+        lots = proposal.told.left_lots(entry, posting)
+        covered = sum(lot.units.number for lot in lots) >= -units.number
+        # Where refused rows before it leave too few, the hint says so (w1/775).
+        if covered or not proposal.told.taken(entry, {(posting.account, units.currency)}):
+            moved = _lots_taken(posting.account, lots, -units.number, proposal.booking(posting.account))
+            legs = _move_legs(moved, [(filled.account, -units.number)])
+            hint += " " + _transfer_form(legs, f" to {filled.account} instead")
     if (action := corporate_action(proposal, entry)) is not None:
         hint += " " + action.hint
     return leg, tail, hint
@@ -468,17 +508,18 @@ def empty_cost_sale(proposal: Proposal, entry: Any, posting: Any, gains: str | N
     sale's own price (w1/441).
 
     STRICT finds it ambiguous among several lots; NONE never fills it from a lot at all (w1/472). A sale larger than
-    the holding gets nothing, since no lot it could name would book.
+    the holding gets nothing, since no lot it could name would book, and one larger than refused rows before it leave is
+    told so (w1/775).
     """
     from beancount.core.data import Booking
 
     terms = sale_terms(proposal, entry, posting, gains)
     costed_in = terms.costed_in
     booking, lots, others = proposal.held_lots(entry, posting, costed_in)
-    if sum(lot.units.number for lot in lots) < -posting.units.number:
+    found = proposal.sale_lots(entry, posting, costed_in)
+    if sum(lot.units.number for lot in lots) < -posting.units.number and not found.allows:
         return []
-    legs = proposal.sale_lots(entry, posting, costed_in)[0]
-    if all(lot == "{}" for _, lot in legs):
+    if all(lot == "{}" for _, lot in found.legs) and not found.short:
         return []
     sale = sale_form(proposal, entry, posting, terms)
     held = f"{len(lots)} {posting.units.currency} lot{'' if len(lots) == 1 else 's'}"
@@ -572,7 +613,8 @@ def no_lot_sale(proposal: Proposal, entry: Any, posting: Any) -> list[str]:
     holders: dict[str, list[Any]] = {}
     for account, held in sorted(proposal.lot_postings):
         if held == commodity and account != posting.account:
-            if lots := proposal.held_lots(entry, posting._replace(account=account), terms.costed_in)[1]:
+            there = posting._replace(account=account)
+            if lots := proposal.held_lots(entry, there, terms.costed_in)[1]:
                 holders[account] = lots
     costed = f"at a cost in {terms.costed_in}" if terms.costed_in else "at cost"
     if holders:
@@ -650,7 +692,14 @@ def no_lot(proposal: Proposal, entry: Any, typed: Any, legs: Sequence[Any], book
 def repriced(proposal: Proposal, entry: Any, posting: Any) -> str | None:
     """What a sale only its price's currency keeps from its lot is told (w1/707)."""
     booking, lots, _ = proposal.held_lots(entry, posting, None)
-    return _foreign_price_advice(posting, lots, booking, sold_for(proposal, entry, posting))
+    what = sold_for(proposal, entry, posting)
+    advice = _foreign_price_advice(posting, lots, booking, what)
+    if advice is None or not _empty_cost(posting):
+        return advice
+    found = proposal.sale_lots(entry, posting, None)  # what refused rows before it leave (w1/775)
+    if not found.allows:
+        return found.short or advice
+    return f"{_foreign_price_advice(posting, proposal.told.left_lots(entry, posting), booking, what)} {found.allows}"
 
 
 def priced_in_another_currency(proposal: Proposal, error: Any, message: str) -> tuple[str, str] | None:
@@ -762,3 +811,355 @@ def uncosted_origins(proposal: Proposal, entry: Any, message: str) -> list[str]:
                 f"cannot reduce them. Rewrite that leg there, then retry. {purchase}"
             )
     return hints
+
+
+def empty_cost_shorts(proposal: Proposal) -> Iterator[tuple[Any, Any, Any]]:
+    """The `{}` sales the write adds on an account under NONE booking that opened a short beside its lots (w1/473):
+    each one's transaction as loaded and as written, and its posting as written."""
+    from beancount.core.data import Booking
+    from beancount.core.position import Cost
+
+    for entry in proposal.own_transactions if proposal.appended_costs else ():
+        written = proposal.typed_entry(entry)
+        for posting in written.postings if written is not None else ():
+            if not _empty_cost(posting) or proposal.booking(posting.account) is not Booking.NONE:
+                continue
+            at = posting.meta["lineno"]
+            for booked in entry.postings:
+                if isinstance(booked.cost, Cost) and (booked.meta or {}).get("lineno") == at:
+                    lots = proposal.held_lots(entry, booked, booked.cost.currency)[1]
+                    if not any(lot.cost == booked.cost and lot.units.number >= -booked.units.number for lot in lots):
+                        yield entry, written, posting
+                    break
+
+
+#: What the loader says of a transaction that is told which lots to name.
+_TOLD_LOTS = re.compile(
+    r"Ambiguous matches for |No position matches |Transaction does not balance|Invalid currency |"
+    r"Too many missing numbers for currency group "
+)
+#: Where a row books among the others: its date, its number and the line it has in the load, or 0 where it is not there.
+_Place = tuple[datetime.date, int, int]
+#: How many rows a sentence names.
+_ROWS_NAMED = 3
+
+
+class LotsTold:
+    """The lots that a write's refused rows are told to take, so that each is given those the ones before it leave.
+
+    Two sales in one file were both told to take the oldest lot, since Beancount books neither, and the file that
+    named it twice was refused (w1/775). So the refused rows are read here in the order they would book, each as if
+    those before it had taken the lots they are told to. A row that is refused for another reason moves what the load
+    booked of it, and one that is told that too few units are left moves nothing.
+    """
+
+    def __init__(self, proposal: Proposal) -> None:
+        self._proposal = proposal
+        self._active = (
+            proposal.appended_costs or proposal.appended_moves or proposal.appended_prices or proposal.appended_fills
+        )
+        #: Each refused row read so far, by its date, number and line, and those that move something of an account.
+        self._told: dict[_Place, ToldRow] = {}
+        self._rows: dict[tuple[str, str], set[_Place]] = {}
+        #: Whose lots the walk over the transfers does not know of: those that a sale takes, or a row left out.
+        self._changed: set[tuple[str, str]] = set()
+        self._transfers: set[int] = set()  # by their lines
+        self._walked = False
+        for row in proposal.absent:
+            self._keep(row)
+            self._changed |= {(lot.account, lot.currency) for lot in row.lots}
+
+    # What a row is told.
+
+    def left(self, entry: Any, account: str, commodity: str) -> Any:
+        """What `account` holds of `commodity` at cost before `entry`, less what the refused rows before it take."""
+        from beancount.core.amount import Amount
+        from beancount.core.data import Booking
+        from beancount.core.inventory import Inventory
+
+        held = self._proposal.holding(entry, account, commodity, in_order=True)
+        rows = self._before(entry, {(account, commodity)})
+        if not rows:
+            return held
+        if (key := ("left", account, commodity)) in (read := self._proposal.read(entry)):
+            return read[key]
+        booking = self._proposal.booking(account)
+        # Under a booking that picks lots by itself, a row that booked was given one that a refused row before it takes.
+        picks = booking not in (Booking.STRICT, Booking.STRICT_WITH_SIZE, Booking.NONE)
+        left = read[key] = Inventory(held)
+        for lot in (lot for row in rows for lot in row.lots if (lot.account, lot.currency) == (account, commodity)):
+            there = left.get((commodity, lot.cost))
+            holds = Decimal(0) if there is None else there.units.number or Decimal(0)
+            units = min(lot.units, holds)
+            left.add_amount(Amount(-units, commodity), lot.cost)
+            if picks and lot.units > units:
+                for part in _lots_taken(account, left, lot.units - units, booking):
+                    left.add_amount(Amount(-part.units, commodity), part.cost)
+        return left
+
+    def left_lots(self, entry: Any, posting: Any) -> list[Any]:
+        """The lots of a posting's commodity that `left` has for it, oldest first."""
+        return _positive_lots(self.left(entry, posting.account, posting.units.currency))
+
+    def taken(self, entry: Any, accounts: Collection[tuple[str, str]]) -> str:
+        """What the refused rows before `entry` move in `accounts`, each given with a commodity, as `the 20 MUG that
+        row 1 takes`, or nothing."""
+        rows = self._before(entry, accounts)
+        said = []
+        for sign, verbs in ((1, ("takes", "take")), (-1, ("brings in", "bring in"))):
+            units: dict[str, Decimal] = {}
+            movers = []
+            for row in rows:
+                lots = [lot for lot in row.lots if (lot.account, lot.currency) in accounts and lot.units * sign > 0]
+                for lot in lots:
+                    units[lot.currency] = units.get(lot.currency, Decimal(0)) + lot.units * sign
+                movers += [row] if lots else []
+            if movers:
+                amounts = " and ".join(f"{format(number, 'f')} {commodity}" for commodity, number in units.items())
+                said.append(f"the {amounts} that {_rows_named(movers)} {verbs[len(movers) > 1]}")
+        return " and ".join(said)
+
+    @staticmethod
+    def unnamed(booking: Any, lots: Sequence[Any]) -> bool:
+        """Whether `{}` was ambiguous among the `lots` held, so that a posting names one even where only it is left."""
+        from beancount.core.data import Booking
+
+        return booking in (Booking.STRICT, Booking.STRICT_WITH_SIZE) and len(lots) > 1
+
+    def moved(self, move: _UncostedMove, again: Callable[[_Lots], _UncostedMove | None]) -> _UncostedMove:
+        """A refused transfer as it is told, where a sale before it changes what its accounts hold.
+
+        `again` reads it on other lots. It stays refused where they leave it none.
+        """
+        self._walked = True
+        entry, postings, told = move.entry, move.postings, move
+        line = entry.meta["lineno"]
+        self._settle(entry)
+        legs = [leg for leg in (*entry.postings, *postings) if isinstance(getattr(leg.units, "number", None), Decimal)]
+        accounts = {(leg.account, leg.units.currency) for leg in legs}
+        gives = {(leg.account, leg.units.currency) for leg in legs if leg.units.number < 0}
+        if self._changed & accounts and (taken := self.taken(entry, gives)):
+            self._changed |= accounts
+            if (found := again({key: self.left(entry, *key) for key in accounts})) is None:
+                told, postings = replace(move, hint=self._too_few_to_move(move, taken)), ()
+            elif found.hint != move.hint:
+                unnamed = {(leg.account, leg.units.currency) for leg in legs if _gives_no_lot(leg)}
+                taken = self.taken(entry, unnamed) or taken
+                told, postings = replace(found, hint=f"{found.hint} This allows for {taken} first."), found.postings
+        self._transfers.add(line)
+        self._add(entry, self._rewritten(line, postings))
+        return told
+
+    def _too_few_to_move(self, move: _UncostedMove, taken: str) -> str:
+        """What a transfer is told that the refused rows before it leave no lots, or not the ones that it names."""
+        entry, account, commodity = move.entry, move.posting.account, move.posting.units.currency
+        numbers = [
+            getattr(leg.units, "number", None)
+            for leg in entry.postings
+            if leg.account == account and getattr(leg.units, "currency", None) == commodity
+        ]
+        units = -sum((number for number in numbers if isinstance(number, Decimal)), Decimal(0))
+        holds = sum((lot.units.number for lot in self.left_lots(entry, move.posting)), Decimal(0))
+        if holds < units and (own := self.taken(entry, {(account, commodity)})):
+            return _too_few(account, commodity, entry.date, units, holds, after=f" after {own}")
+        return f"{move.hint} This does not allow for {taken} first."
+
+    # What the rows before it take.
+
+    def rows(self) -> list[ToldRow]:
+        """What each refused row of a batch is told to move, for a later load that leaves it out."""
+        proposal = self._proposal
+        if not self._active or proposal.row(proposal.existing_lines + 1) is None:
+            return []
+        self._settle()
+        # What this load booked of a row, a load without it does not.
+        told = {
+            row.line: row._replace(line=0, lots=_netted((*row.lots, *_costed_lots(self._booked(row.line)))))
+            for row in self._told.values()
+            if row.line and row.lots
+        }
+        for move in proposal.undated[0] if proposal.appended_costs else ():
+            if (row := proposal.row(move.entry)) is not None:
+                told[move.entry] = ToldRow(move.date, row.number, 0, move.lots)
+        return list(told.values())
+
+    def _before(self, entry: Any, accounts: Collection[tuple[str, str]]) -> list[ToldRow]:
+        """The refused rows before `entry` that move something in one of `accounts`, in their order."""
+        if not self._active or not self._proposal.own(entry):
+            return []
+        self._settle(entry)
+        line = entry.meta["lineno"]
+        row = self._proposal.row(line)
+        found = {
+            (date, number, at)
+            for account in accounts
+            for date, number, at in self._rows.get(account, ())
+            if (date, at or number) < (entry.date, line if at else row.number if row else 0)
+        }
+        return [self._told[place] for place in sorted(found)]
+
+    def _settle(self, entry: Any = None) -> None:
+        """Read the refused sales before `entry`, or all, each with what the refused rows before it leave."""
+        if not self._walked:
+            self._walked = True
+            _ = self._proposal.moves  # each of them is handed to `moved`
+        while self._sales and (entry is None or _booked_at(self._sales[0]) < _booked_at(entry)):
+            sale = self._sales.popleft()
+            lots = self._sold(sale)
+            self._changed |= {(lot.account, lot.currency) for lot in lots}
+            self._add(sale, lots)
+
+    def _add(self, entry: Any, lots: Iterable[MovedLot]) -> None:
+        line = entry.meta["lineno"]
+        row = self._proposal.row(line)
+        place = entry.date, row.number if row is not None else 0, line
+        # A sale beside a transfer is read after it.
+        moved = self._told[place].lots if place in self._told else ()
+        self._keep(ToldRow(*place, _netted((*moved, *lots))))
+
+    def _keep(self, row: ToldRow) -> None:
+        place = row.date, row.row, row.line
+        self._told[place] = row
+        for lot in row.lots:
+            self._rows.setdefault((lot.account, lot.currency), set()).add(place)
+
+    @cached_property
+    def _loaded(self) -> dict[int, Any]:
+        """The transactions the write adds as loaded, by their lines."""
+        return {entry.meta["lineno"]: entry for entry in self._proposal.own_transactions}
+
+    @cached_property
+    def _shorts(self) -> dict[Any, Any]:
+        """The transactions as written whose `{}` opened a short, by the places of those postings."""
+        return {_meta_location(posting): written for _, written, posting in empty_cost_shorts(self._proposal)}
+
+    def _booked(self, line: int) -> list[Any]:
+        """The postings that the load booked into or out of lots, of the refused transaction at `line`.
+
+        Of one that it cannot book, it drops the postings in that cost currency and keeps the others.
+        """
+        from beancount.core.position import Cost
+
+        postings = self._loaded[line].postings if line in self._loaded else ()
+        return [leg for leg in postings if isinstance(leg.cost, Cost) and _meta_location(leg) not in self._shorts]
+
+    @cached_property
+    def _sales(self) -> deque[Any]:
+        """The refused transactions that may sell or spend units with no lot named, in the order they would book."""
+        from beancount.core.data import Transaction
+
+        proposal = self._proposal
+        found: dict[int, Any] = {}
+        for error in proposal.load_errors:
+            source = error.source or {}
+            if proposal.appended(source) and _TOLD_LOTS.match(str(getattr(error, "message", ""))):
+                entry = error.entry if isinstance(error.entry, Transaction) else proposal.typed_at(source)
+                if entry is not None:
+                    found.setdefault(entry.meta["lineno"], entry)
+        for entry, leg in (*proposal.priced_legs, *proposal.filled_legs):
+            if leg.units.number < 0:
+                found.setdefault(entry.meta["lineno"], entry)
+        found |= {written.meta["lineno"]: written for written in self._shorts.values()}
+        return deque(sorted(found.values(), key=_booked_at))
+
+    def _sold(self, entry: Any) -> list[MovedLot]:
+        """What a refused transaction moves once its sales name the lots they are told to."""
+        proposal, line = self._proposal, entry.meta["lineno"]
+        if (own := own_units_of(proposal, entry)) is not None and own.certain:
+            return []
+        booked = {_meta_location(leg) for leg in self._booked(line)}
+        unbooked = [leg for leg in entry.postings if _meta_location(leg) not in booked]
+        sales = [
+            leg
+            for leg in unbooked
+            if (leg.cost is None and _meta_location(leg) in proposal.given_up)
+            or (line not in self._transfers and _gives_no_lot(leg))
+        ]
+        sales = [leg for leg in sales if (leg.account, leg.units.currency) in proposal.lot_postings]
+        if not sales:
+            return []  # Told of no lot, so it is refused for something else.
+        unpriced = [leg for leg in sales if leg.price is None]
+        expense = expense_form(proposal, entry, unpriced) if unpriced else None
+        if expense is None and (action := corporate_action(proposal, entry)) is not None and not action.price:
+            return self._rewritten(line, action.postings)
+        lots: list[MovedLot] = []
+        for leg in sales:
+            at_cost = expense is not None and leg.price is None
+            legs = expense.legs.get(id(leg), []) if expense is not None and at_cost else self._sale_legs(entry, leg)
+            lots += _lots_named(leg.account, self.left_lots(entry, leg), legs, proposal.booking(leg.account))
+        if line not in self._transfers:
+            lots += self._costed(entry, unbooked)
+        return lots
+
+    def _rewritten(self, line: int, postings: Sequence[Any]) -> list[MovedLot]:
+        """What the refused transaction at `line` moves once it is written as the `postings`, where there are any, that
+        the load did not book."""
+        booked = _costed_lots(self._booked(line)) if postings else []
+        return [*_costed_lots(postings), *(replace(lot, units=-lot.units) for lot in booked)]
+
+    def _sale_legs(self, entry: Any, sale: Any) -> Sequence[tuple[Decimal, str]]:
+        """The legs that a sale is told, in the currency of its lots where its price is in another."""
+        costed_in = sale_terms(self._proposal, entry, sale).costed_in
+        found = self._proposal.sale_lots(entry, sale, costed_in)
+        if len(found.others) == 1:
+            found = self._proposal.sale_lots(entry, sale, found.others[0])
+        return found.legs
+
+    def _costed(self, entry: Any, postings: Iterable[Any]) -> Iterator[MovedLot]:
+        """What the `postings` that name a lot, or open one, move in a transaction, where the load dropped them."""
+        from beancount.core.position import Cost
+
+        for leg in postings:
+            units = getattr(leg.units, "number", None)
+            if leg.cost is None or _empty_cost(leg) or not isinstance(units, Decimal):
+                continue
+            if units < 0:
+                fit = [lot for lot in self.left_lots(entry, leg) if _spec_matches(leg, lot.cost)]
+                yield from _lots_taken(leg.account, fit, -units, self._proposal.booking(leg.account))
+                continue
+            number, currency, date, label = _cost_terms(leg.cost, leg.units, entry.date)
+            if number is not None and currency is not None:
+                yield MovedLot(leg.account, -units, leg.units.currency, Cost(number, currency, date, label))
+
+
+def _booked_at(entry: Any) -> tuple[datetime.date, int]:
+    """Where one of the write's own transactions books among them."""
+    return entry.date, entry.meta["lineno"]
+
+
+def _gives_no_lot(posting: Any) -> bool:
+    """Whether a posting gives units up at `{}`, or with neither a cost nor a price."""
+    if posting.cost is not None:
+        return _empty_cost(posting)
+    number = getattr(posting.units, "number", None)
+    return isinstance(number, Decimal) and number < 0 and posting.price is None
+
+
+def _costed_lots(postings: Iterable[Any]) -> list[MovedLot]:
+    """What postings take out of lots, and below zero what they bring in at a cost."""
+    from beancount.core.position import Cost
+
+    return [
+        MovedLot(leg.account, -leg.units.number, leg.units.currency, leg.cost)
+        for leg in postings
+        if isinstance(leg.cost, Cost)
+    ]
+
+
+def _netted(lots: Iterable[MovedLot]) -> tuple[MovedLot, ...]:
+    """The units moved of each lot, one entry each, without those that come back."""
+    net: dict[MovedLot, Decimal] = {}
+    for lot in lots:
+        one = replace(lot, units=Decimal(0))
+        net[one] = net.get(one, Decimal(0)) + lot.units
+    return tuple(replace(lot, units=units) for lot, units in net.items() if units)
+
+
+def _rows_named(rows: Sequence[ToldRow]) -> str:
+    """`row 1`, `rows 1, 2, 3 and 4 more`, or `the transaction of 2024-02-12` where a write has no rows."""
+    names = list(dict.fromkeys(str(row.row or row.date) for row in rows))
+    if len(names) > _ROWS_NAMED:
+        names[_ROWS_NAMED:] = [f"{len(names) - _ROWS_NAMED} more"]
+    listed = f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else names[0]
+    plural = "s" if len(rows) > 1 else ""
+    return f"row{plural} {listed}" if rows[0].row else f"the transaction{plural} of {listed}"

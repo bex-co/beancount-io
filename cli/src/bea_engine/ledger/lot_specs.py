@@ -7,7 +7,7 @@ import shlex
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from decimal import ROUND_DOWN, Decimal, Inexact, localcontext
-from typing import Any
+from typing import Any, NamedTuple
 
 
 def _cost_spec_text(spec: Any, currency: str | None = None) -> str:
@@ -34,7 +34,7 @@ class MovedLot:
     """Units a move takes out of one lot: how many, from which account, and the lot's cost."""
 
     account: str
-    units: Decimal  # given up, always positive
+    units: Decimal  # given up, and below zero only in a `ToldRow`: brought in
     currency: str
     cost: Any  # the lot's booked `Cost`
 
@@ -42,6 +42,15 @@ class MovedLot:
     def spec(self) -> str:
         """The lot's cost as a posting writes it: number, currency, date and label."""
         return _lot_spec(self.cost)
+
+
+class ToldRow(NamedTuple):
+    """The units a refused transaction moves once it names the lots it is told to (w1/775)."""
+
+    date: datetime.date
+    row: int  # what its user counts it by, or 0 where the write has no rows
+    line: int  # its line in the write, or 0 where the load leaves it out
+    lots: tuple[MovedLot, ...]  # what it takes, and below zero what it brings in
 
 
 def _lot_spec(cost: Any, total: Decimal | str | None = None) -> str:
@@ -140,6 +149,31 @@ def _lots_taken(account: str, held: Iterable[Any], units: Decimal, booking: Any)
         count = min(position.units.number, units)
         taken.append(MovedLot(account, count, position.units.currency, position.cost))
         units -= count
+    return taken
+
+
+def _lots_named(account: str, held: Iterable[Any], legs: Iterable[tuple[Decimal, str]], booking: Any) -> list[MovedLot]:
+    """The lots that postings of these units and cost specs take of the positions `held`, each from what is left.
+
+    `{}` takes them in the order of the account's booking. A spec with no
+    label takes the labeled lots at its cost and date too, but under NONE
+    booking, which matches nothing by it (w1/463).
+    """
+    from beancount.core.data import Booking
+
+    left = {lot.cost: lot for lot in held}
+    taken: list[MovedLot] = []
+    for units, spec in legs:
+        fit = [
+            lot
+            for cost, lot in left.items()
+            if spec in ("{}", _lot_spec(cost))
+            or (cost.label and booking is not Booking.NONE and spec == _lot_spec(cost._replace(label=None)))
+        ]
+        for lot in _lots_taken(account, fit, units, booking):
+            taken.append(lot)
+            units_left = left[lot.cost].units
+            left[lot.cost] = left[lot.cost]._replace(units=units_left._replace(number=units_left.number - lot.units))
     return taken
 
 

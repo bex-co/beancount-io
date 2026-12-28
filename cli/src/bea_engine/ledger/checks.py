@@ -6,7 +6,7 @@ one place that says which refusal wins where a write has earned several.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from functools import cached_property, partial
 from pathlib import Path
@@ -28,7 +28,9 @@ from bea_engine.ledger.entry_places import _meta_location, _posting_order
 from bea_engine.ledger.error_hints import _average_inheritance_warnings, _held_back_warnings
 from bea_engine.ledger.error_report import ErrorReport
 from bea_engine.ledger.lot_advice import (
+    LotsTold,
     empty_cost_sale,
+    empty_cost_shorts,
     filled_leg,
     held_by,
     moved_leg,
@@ -40,7 +42,7 @@ from bea_engine.ledger.lot_advice import (
     uncosted_sale,
 )
 from bea_engine.ledger.lot_moves import UndatedMoveRejected, _with_lot_currencies
-from bea_engine.ledger.lot_specs import _empty_cost, _gives_at_filled_cost
+from bea_engine.ledger.lot_specs import ToldRow, _gives_at_filled_cost
 from bea_engine.ledger.proposal import Gains, Inspect, Proposal
 from bea_engine.ledger.refusals import (
     CandidateRejected,
@@ -67,6 +69,10 @@ from bea_engine.query import (
 
 class Judged(Proposal):
     """A write with its errors worded: once, for the refusals and the warnings that quote them."""
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self.told = LotsTold(self)
 
     @cached_property
     def report(self) -> ErrorReport:
@@ -214,47 +220,25 @@ def _empty_cost_shorts(proposal: Proposal, told: set[Any]) -> Iterator[UncostedL
     instead of reducing one. It gets the advice the same sale with its gains leg left open gets (w1/472), naming that
     gains leg. One whose filled cost and date key a held lot that covers it did reduce that lot.
     """
-    from beancount.core.data import Booking
-    from beancount.core.position import Cost
-
-    for entry in proposal.own_transactions:
-        written = proposal.typed_entry(entry)
-        if written is None:
+    for entry, written, posting in empty_cost_shorts(proposal):
+        if (at := posting.meta["lineno"]) in proposal.unfound:
             continue
-        for number, posting in enumerate(written.postings, 1):
-            at = posting.meta["lineno"]
-            if at in proposal.unfound:
-                continue
-            booked: Any = next(
-                (
-                    other
-                    for other in entry.postings
-                    if isinstance(other.cost, Cost) and (other.meta or {}).get("lineno") == at
-                ),
-                None,
-            )
-            if booked is None or not _empty_cost(posting):
-                continue
-            if proposal.booking(posting.account) is not Booking.NONE:
-                continue
-            lots = proposal.held_lots(entry, booked, booked.cost.currency)[1]
-            if any(lot.cost == booked.cost and lot.units.number >= -booked.units.number for lot in lots):
-                continue
-            gain_to = next(
-                (other.account for other in written.postings if other.account.split(":", 1)[0] == proposal.income), None
-            )
-            advice = empty_cost_sale(proposal, written, posting, gain_to)
-            if not advice:
-                continue
-            advice = or_corporate_action(proposal, written, posting, advice)
-            leg = f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency} {{}}"
-            if posting.price is not None:
-                sign, price, currency = proposal.written_price(posting)
-                leg += f" {sign} {format(price, 'f')} {currency}"
-            tail = _EMPTY_COST_SHORT.format(currency=posting.units.currency, account=posting.account, date=entry.date)
-            hint, more = own_first(proposal, told, written, posting, " ".join(advice))
-            source = proposal.real(entry.meta["filename"])
-            yield UncostedLeg(leg, tail, hint, number, source, at, True, False, more=more)
+        gain_to = next(
+            (other.account for other in written.postings if other.account.split(":", 1)[0] == proposal.income), None
+        )
+        advice = empty_cost_sale(proposal, written, posting, gain_to)
+        if not advice:
+            continue
+        advice = or_corporate_action(proposal, written, posting, advice)
+        leg = f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency} {{}}"
+        if posting.price is not None:
+            sign, price, currency = proposal.written_price(posting)
+            leg += f" {sign} {format(price, 'f')} {currency}"
+        tail = _EMPTY_COST_SHORT.format(currency=posting.units.currency, account=posting.account, date=entry.date)
+        hint, more = own_first(proposal, told, written, posting, " ".join(advice))
+        number = next(number for number, leg in enumerate(written.postings, 1) if leg is posting)
+        source = proposal.real(entry.meta["filename"])
+        yield UncostedLeg(leg, tail, hint, number, source, at, True, False, more=more)
 
 
 def _filled_cost_shorts(proposal: Proposal, told: set[Any]) -> Iterator[UncostedLeg]:
@@ -523,6 +507,7 @@ def validate_candidate(
     raw_text: bool = False,
     before: rewrites.Before | None = None,
     gains: Gains | None = None,
+    absent: Sequence[ToldRow] = (),
 ) -> list[str]:
     """Refuse a candidate that fails validation, naming what it would break, or say what it leaves to warn of.
 
@@ -545,6 +530,10 @@ def validate_candidate(
     `gains` is given what a write that passes does to older sales, for the
     last validation of a write alone: where a lot can reach one, it costs a
     load of the ledger before the write, and more to try the lines (w1/772).
+
+    A refusal of a batch says what each of its refused rows is `told` to take,
+    which the next load of it is given for those it leaves out, as `absent`:
+    the rows after them are told what they leave (w1/775).
     """
     proposal = Judged(
         candidate,
@@ -564,11 +553,16 @@ def validate_candidate(
         operating_defaults=operating_defaults,
         row_at=row_at,
         raw_text=raw_text,
+        absent=absent,
     )
     if inspect is not None:
         inspect(proposal.entries, proposal.filenames, proposal.options)
-    for check in CHECKS:
-        check(proposal)
+    try:
+        for check in CHECKS:
+            check(proposal)
+    except CandidateRejected as refusal:
+        refusal.told = proposal.told.rows()
+        raise
     messages, noted = warnings(proposal), swap_notes(proposal)
     if gains is not None:
         gains.said.extend(refigured_gains(proposal, gains.written))

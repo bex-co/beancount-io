@@ -1441,7 +1441,11 @@ def answer(
         else:
             padded_rows += 1
 
-    texts = [row["entry"] for row in rows if row["include"]]
+    texts: list[str] = [
+        refusals.RowText(row["entry"], f"row {row['row']} of this import", "description", "chained")
+        for row in rows
+        if row["include"]
+    ]
     refused_rows = [f"Row {row['row']}: {row['reason']}" for row in rows if row["status"] == "invalid"]
     validation_errors: list[str] = []
     validation_warnings: list[str] = []
@@ -1471,11 +1475,7 @@ def answer(
     try:
         validation_warnings = commit.validate_append(
             file,
-            [
-                refusals.RowText(row["entry"], f"row {row['row']} of this import", "description", "chained")
-                for row in rows
-                if row["include"]
-            ],
+            texts,
             allow_errors=allow_errors,
             into=into,
             snapshot=snapshot,
@@ -1523,7 +1523,7 @@ def answer(
                     row.update(status="invalid", include=False, reason=reason)
                 elif position in apart.waiting:
                     row.update(status="invalid", include=False, reason=apart.waiting_line([position], numbers))
-            texts = [row["entry"] for row in rows if row["include"]]
+            texts = [text for text, row in zip(texts, included, strict=True) if row["include"]]
             waiting = {numbers[position] for position in apart.waiting}
             validation_errors = []
             for row in rows:
