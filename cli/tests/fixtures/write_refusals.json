@@ -1447,7 +1447,7 @@
    "wrote": []
   }
  },
- "old errors of no load allowed": {
+ "error allowed where the ledger did not load": {
   "text": {
    "exit": 1,
    "stdout": [],
@@ -1904,6 +1904,30 @@
   }
  },
  "clean where the ledger did not load": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 open to <ledger>/main.bean."
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 open Assets:New"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"date\": \"2024-06-01\", \"account\": \"Assets:New\", \"currencies\": [], \"booking\": null, \"meta\": {}}, \"duplicate\": false, \"source\": null, \"warnings\": []}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 open Assets:New"
+   ]
+  }
+ },
+ "old errors of no load allowed": {
   "text": {
    "exit": 0,
    "stdout": [

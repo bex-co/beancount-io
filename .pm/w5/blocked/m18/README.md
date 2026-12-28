@@ -69,7 +69,7 @@ Estimates are an agent's time, most of it test and install runs. Waiting for the
   - **Install tests:** `test-install.py` passes on the wheel and on the sdist (93 commands each), and `test-homebrew.sh` on the sdist. `test-install.py` was run from a clean export of the commit. In the checkout it failed all three times: it installs under `cli/tmp`, where a repeat of the same steps stopped because the search for the ledger's root file ran out of budget among old scratch ledgers.
   - **`check_served_routes.py`:** the hosted API serves all 13 routes.
   - **w1/779 repro on the installed wheel:** row 1 is named with its reason, and `--partial` writes row 2 with a gain of 140.00 USD.
-  - **[w2/145](../../../w2/145.md)** (`--allow-errors` refuses a write that the plain command makes) is not a regression: the published 0.5.0 gives the same answers to its repro. It does not hold up the tag and stays in w2.
+  - **[w2/145](../../../w2/done/145.md)** (`--allow-errors` refuses a write that the plain command makes) is not a regression: the published 0.5.0 gives the same answers to its repro. It does not hold up the tag and stays in w2.
 
 Changes since 0.5.0 that need no step:
 

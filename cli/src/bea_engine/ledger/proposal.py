@@ -604,10 +604,11 @@ class Proposal:
     def introduced(self) -> list[bool]:
         """Whether each error counts as the write's: every one does, but for those that `--allow-errors` tolerates.
 
-        The flag reads the ledger as it stands even for a write that leaves
-        nothing wrong, so one that does not load refuses every write.
+        A write that leaves nothing wrong has no old errors to tell from new
+        ones, so the flag loads nothing for it: the ledger as it stands may not
+        load at all, and this write be what repairs it (w2/145).
         """
-        if not self.allow_errors:
+        if not self.allow_errors or not self.errors:
             return [True] * len(self.errors)
         tolerated = self.preexisting
         return [index not in tolerated and self._is_introduced(index, error) for index, error in enumerate(self.errors)]

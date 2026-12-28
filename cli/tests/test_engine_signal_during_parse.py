@@ -9,7 +9,7 @@ grace period, leaving its staging copies behind.
 The harness makes the timing exact: it wraps one builder callback so the
 engine signals itself from inside the parser, on the first `note` directive of
 the chosen load — the staged validation load, or the load of the ledger as it
-stands that `--allow-errors` compares against.
+stands that `--allow-errors` compares against when there is an error to compare.
 """
 
 from __future__ import annotations
@@ -53,6 +53,8 @@ LEDGER = (
     '2021-01-02 note Assets:Cash "existing"\n'
     'include "inc.bean"\n'
 )
+# An old error for `--allow-errors` to tolerate: without one it does not load the ledger as it stands (w2/145).
+OLD_ERROR = "2021-01-03 balance Assets:Cash 1 USD\n"
 
 
 @pytest.mark.parametrize("signal_name", ["SIGTERM", "SIGINT"])
@@ -65,7 +67,7 @@ def test_a_signal_inside_the_parser_stops_the_write(
     books = tmp_path / "books"
     books.mkdir()
     root = books / "main.bean"
-    root.write_text(LEDGER)
+    root.write_text(LEDGER + (OLD_ERROR if stop_in == "original" else ""))
     (books / "inc.bean").write_text("")
     harness = tmp_path / "harness.py"
     harness.write_text(HARNESS)

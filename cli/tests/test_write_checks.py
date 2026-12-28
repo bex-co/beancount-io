@@ -144,7 +144,8 @@ def test_a_check_keeps_nothing_of_a_run(tmp_path: Path) -> None:
     assert refuses(checks.refuse_uncosted_legs, proposal) == refused
 
 
-def test_the_checks_share_one_load(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("allow_errors", [False, True])
+def test_the_checks_share_one_load(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, allow_errors: bool) -> None:
     loads: list[Path] = []
     load = managed_load.load_file
 
@@ -153,7 +154,8 @@ def test_the_checks_share_one_load(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         return load(path, *args, **rest)
 
     monkeypatch.setattr(managed_load, "load_file", counted)
-    proposal = judged(tmp_path, *LUNCH)
+    # `--allow-errors` tells old errors from new ones by a second load, which a sound write has no use for (w2/145).
+    proposal = judged(tmp_path, *LUNCH, allow_errors=allow_errors)
     for check in checks.CHECKS:
         check(proposal)
     assert len(loads) == 1

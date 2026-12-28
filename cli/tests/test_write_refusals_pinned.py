@@ -324,9 +324,11 @@ REFUSED = {
     "new error allowed for old ones": one(*UNKNOWN, ledger=BROKEN, flags=("--allow-errors",)),
     "nothing held allowed for old ones": one(*UNHELD, ledger=BROKEN, flags=("--allow-errors",)),
     "unreadable text allowed": one(*LUNCH, ledger=UNREADABLE, flags=("--allow-errors",)),
-    # The ledger loads with the write, and does not load without it.
-    "old errors of no load allowed": Case(
-        args=("open", "--account", "Assets:New", "--date", "2024-06-01"), flags=("--allow-errors",), **script(STOPS)
+    # The ledger loads with the write and has an error, and does not load without it: nothing says whose the error is.
+    "error allowed where the ledger did not load": Case(
+        args=("open", "--account", "Assets:New", "--date", "2024-06-01"),
+        flags=("--allow-errors",),
+        **script(STOPS, BROKEN),
     ),
 }
 
@@ -384,6 +386,10 @@ WARNED = {
     "clean": one(*LUNCH),
     "clean where the ledger did not load": Case(
         args=("open", "--account", "Assets:New", "--date", "2024-06-01"), **script(STOPS)
+    ),
+    # The same with the flag, which has no error to tolerate and so no older load to read (w2/145).
+    "old errors of no load allowed": Case(
+        args=("open", "--account", "Assets:New", "--date", "2024-06-01"), flags=("--allow-errors",), **script(STOPS)
     ),
     "errors tolerated": one(*LUNCH, ledger=BROKEN, flags=("--allow-errors",)),
     "gain of an old sale changed": one(
