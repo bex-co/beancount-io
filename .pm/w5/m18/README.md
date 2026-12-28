@@ -1,13 +1,13 @@
 # w5 · m18 — Release the `bea` fixes made since 0.5.0
 
-**Worker:** worker1 **Goal:** people who install or upgrade `bea` get the fixes that are only on `main` today **Status:** todo
+**Worker:** worker1 **Goal:** people who install or upgrade `bea` get the fixes that are only on `main` today **Status:** todo (t001, t002 done)
 
 ## Tasks (in order)
 
 | id   | title | est | depends_on |
 | ---- | ----- | --- | ---------- |
-| t001 | Make the full CLI suite green again | 20m | — |
-| t002 | Check the upgrade steps against the code | 30m | t001 |
+| t001 | Make the full CLI suite green again — **DONE** | 20m | — |
+| t002 | Check the upgrade steps against the code — **DONE** | 30m | t001 |
 | t003 | Prepare the release commit | 45m | t002, w1/779, w2/m61 |
 | t004 | Validate the exact release artifacts | 40m | t003 |
 | t005 | Publish, and check both public channels (owner approves) | 30m | t004 |
@@ -37,3 +37,15 @@ Estimates are an agent's time, most of it test and install runs. Waiting for the
 
 - t001 and t002 can start at once. t003 waits for [w1/779](../../w1/779.md) and [w2/m61](../../w2/m61/README.md), which stay in their own queues: do not move or copy them here.
 - t005 needs the owner: the version number, the `BEA_TAP_PUSH_KEY` secret, and approval of the tag and the `production` publish job.
+
+## Evidence
+
+- **t001:** the tests were stale, not the code. `82fcf68db` refuses a ledger name that starts with a hyphen, as the service does. `0cd1fef4f` passes the help token as a description instead, and tests the refusal of such a name separately. With the network check broken for help tokens, 8 of the tests fail; with the name rule off, 4 do. `CI full (cli)` run [52248865124](https://github.com/bex-co/beancount-io/actions/runs/52248865124) on `0cd1fef4f` is green. The whole suite ran there, not locally; the static half of `make check-all` ran locally.
+- **t002** (`65843bac0`)**:** each step was run on synthetic ledgers with the published 0.5.0 and with a wheel built from `0cd1fef4f`. The five existing steps do what they say; `431444b44` then corrected one piece of advice these runs did not question, to delete `skills/` from the configuration directory. About 340 commands compared on both versions, and a read of the 516 commit titles since the tag, gave five more steps: misread bank files, reports over several currencies, share trades without a cost, report columns and fields, and the login of a self-hosted server.
+
+Changes since 0.5.0 that need no step:
+
+- Most new refusals stop input that was already wrong or had no effect, and the message gives the correction: a budget the report would ignore, a second different balance for one day with `--force` (0.5.0 refused it too, one check later), an unquoted `-t` range, a CSV with two possible date columns, a pad that would hide a wrong sign, and an output path inside a ledger's includes. A CSV mapping that 0.5.0 remembered is still used.
+- `cloud git setup` asks before it uses a Git host unrelated to the server. Every shipped deployment serves Git from the server's own host.
+- An exact repeat of `add note`, `add event` and similar now reports the existing entry and exits 0. New JSON fields only add to the output.
+- Shell completion set up by 0.5.0 keeps working. Running `--install-completion` again only makes the first TAB in a new zsh work.
