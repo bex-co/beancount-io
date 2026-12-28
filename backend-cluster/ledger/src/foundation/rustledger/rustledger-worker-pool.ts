@@ -31,6 +31,7 @@ import { config } from "@/config";
 import { isAnonymousRequest } from "@/shared/async-context";
 import {
   workerQueueSeconds,
+  workerRejectedTotal,
   workerRunSeconds,
 } from "./rustledger-worker-metrics";
 import { workerAffinityKey } from "./rustledger-worker-affinity";
@@ -171,6 +172,11 @@ class InProcessWorker extends EventEmitter implements WorkerLike {
 
   /** Nothing to unref: no thread holds the event loop open. */
   public unref(): void {}
+}
+
+/** The `caller` label of the worker metrics. */
+function callerLabel(anonymous: boolean): "anonymous" | "signed_in" {
+  return anonymous ? "anonymous" : "signed_in";
 }
 
 /**
@@ -334,6 +340,7 @@ export class RustledgerWorkerPool {
       (queued) => queued.anonymous === pending.anonymous,
     ).length;
     if (waiting >= this.maxQueueDepth && !this.canStart(pending)) {
+      workerRejectedTotal.inc({ caller: callerLabel(pending.anonymous) });
       return Promise.reject(
         new RateLimitedError(
           1,
@@ -441,7 +448,7 @@ export class RustledgerWorkerPool {
     const { affinityKey, task } = pending;
     const labels = {
       kind: task.kind,
-      caller: pending.anonymous ? "anonymous" : "signed_in",
+      caller: callerLabel(pending.anonymous),
       cache:
         affinityKey === undefined
           ? "none"

@@ -9,6 +9,7 @@ import {
   RustledgerWorkerPool,
   type WorkerLike,
 } from "../rustledger-worker-pool";
+import { workerRejectedTotal } from "../rustledger-worker-metrics";
 import type {
   RustledgerWorkerResponse,
   RustledgerWorkerTask,
@@ -201,6 +202,26 @@ describe("RustledgerWorkerPool", () => {
       },
     });
     await expect(promise).resolves.toBeUndefined();
+    await pool.close();
+  });
+
+  it("counts each refusal under its caller", async () => {
+    workerRejectedTotal.reset();
+    const { pool } = makePool({ maxQueueDepth: 0 });
+    const query = () =>
+      pool.query({ "main.bean": "" }, "main.bean", "SELECT 1");
+    const running = query();
+    await expect(query()).rejects.toBeInstanceOf(RateLimitedError);
+    await expect(
+      asyncContext.run({ requestId: "crawler", anonymous: true }, query),
+    ).rejects.toBeInstanceOf(RateLimitedError);
+
+    const { values } = await workerRejectedTotal.get();
+    expect(values.map(({ labels, value }) => [labels.caller, value])).toEqual([
+      ["signed_in", 1],
+      ["anonymous", 1],
+    ]);
+    running.catch(() => undefined);
     await pool.close();
   });
 
