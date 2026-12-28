@@ -47,6 +47,7 @@ from bea_engine.ledger.held_units import LedgerHoldings
 from bea_engine.ledger.lot_advice import (
     ambiguous_sale,
     bare_sale,
+    came_back,
     cost_in_another_currency,
     expensed,
     filled_short,
@@ -63,6 +64,7 @@ from bea_engine.ledger.lot_advice import (
     short_origins,
     sold_for,
     uncosted_origins,
+    unfilled_return,
     unfilled_sale,
 )
 from bea_engine.ledger.proposal import Proposal
@@ -622,6 +624,19 @@ def _left_without_lot(report: ErrorReport, said: Words) -> None:
         said.rebooking = proposal.rebooked.blamed(said.metadata)
 
 
+def _goods_taken_back(report: ErrorReport, said: Words) -> None:
+    """The lot that goods come back to, where a transaction turns an earlier sale round and leaves it out (w1/777)."""
+    proposal = report.proposal
+    if not said.appended or (entry := said.error.entry or proposal.typed_at(said.metadata)) is None:
+        return
+    if "Too many missing numbers for currency group " in said.message:
+        said.hints.extend(unfilled_return(proposal, entry))
+    elif invalid := _POSTING_CURRENCY.fullmatch(said.error.message):
+        said.hints.extend(came_back(proposal, entry, invalid["currency"]))
+    elif "does not balance" in said.message:
+        said.hints.extend(came_back(proposal, entry))
+
+
 def _none_held(report: ErrorReport, said: Words) -> None:
     """What to write for units that the account does not hold at all (w1/735)."""
     if isinstance(error := said.error, unheld_lots.UnheldLot):
@@ -1135,6 +1150,7 @@ HINTS: tuple[Callable[[ErrorReport, Words], None], ...] = (
     _not_enough_lots,
     _ambiguous_lots,
     _left_without_lot,
+    _goods_taken_back,  # Before the purchase that the two below give for the same units.
     _none_held,
     _inactive_account,
     _unopened_close,

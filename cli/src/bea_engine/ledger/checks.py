@@ -35,6 +35,7 @@ from bea_engine.ledger.lot_advice import (
     filled_leg,
     held_by,
     moved_leg,
+    or_came_back,
     or_corporate_action,
     or_made,
     own_at,
@@ -187,6 +188,7 @@ def _legs_beside_lots(proposal: Proposal, told: set[Any]) -> Iterator[UncostedLe
             )
         else:
             leg, tail, hint = filled_leg(proposal, entry, posting)
+        hint = or_came_back(proposal, entry, posting.units.currency, hint)
         hint, more = own_first(proposal, told, entry, posting, hint)
         yield UncostedLeg(leg, tail, hint, *_place(proposal, entry, posting), sale, priced, more=more)
 

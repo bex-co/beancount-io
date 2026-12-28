@@ -10,23 +10,26 @@ import re
 import shlex
 from collections import deque
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from functools import cache, cached_property, partial
 from types import SimpleNamespace
-from typing import Any, Literal, cast
+from typing import Any, Literal, NamedTuple, cast
 
 from bea_engine.ledger import own_units, unheld_lots
 from bea_engine.ledger.assemblies import Assembly, assembly
 from bea_engine.ledger.entry_places import _described_change, _location, _meta_location, _posts_to
 from bea_engine.ledger.error_hints import _average_booking_suffix
+from bea_engine.ledger.lot_moves import _stated_cost
 from bea_engine.ledger.lot_specs import (
     MovedLot,
     ToldRow,
     _cost_terms,
     _empty_cost,
     _exact_quotient,
+    _exponent,
     _gives_at_filled_cost,
+    _left_over,
     _lots_named,
     _lots_taken,
     _move_legs,
@@ -44,6 +47,7 @@ from bea_engine.ledger.sale_forms import (
     _foreign_price_advice,
     _Holding,
     _priced_purchase_hint,
+    _purchase_form,
     _purchase_hint,
     _sale_hint,
     _sale_proceeds,
@@ -968,6 +972,262 @@ def empty_cost_shorts(proposal: Proposal) -> Iterator[tuple[Any, Any, Any]]:
                     break
 
 
+class TakenBack(NamedTuple):
+    """What a transaction is told that takes goods back into stock and does not say what they cost (w1/777)."""
+
+    lots: Sequence[MovedLot]  # those that the goods left, with units below zero
+    named: Mapping[str, list[str]]  # by commodity, the postings that name them, with who took the goods out
+    short: Mapping[str, str]  # by commodity, that fewer were sold than come back
+    blank: str  # the expense to leave to Beancount, where the entry has none or another cost in it
+    purchase: str  # what to write for goods that are bought, where that may be meant
+    refund: bool  # whether income is given back
+
+
+@dataclass(frozen=True)
+class _Reversal:
+    """A transaction, as written, that may be an earlier one turned round: a customer's return, or goods found again."""
+
+    entry: Any
+    goods: list[Any]  # the postings that take units in and do not say what they cost
+    income: Decimal  # what is given back of it
+    expenses: dict[str, Decimal | None]  # what is taken back, by account; None where Beancount is to fill it in
+    rest: dict[str, Decimal] | None  # what the postings with an amount leave over beside the goods
+
+    @cached_property
+    def stated(self) -> Decimal:
+        """What the goods cost, where the expenses that are taken back say it."""
+        return -sum(filter(None, self.expenses.values()), Decimal(0))
+
+    @cached_property
+    def even(self) -> bool:
+        """Whether nothing is left but the goods and what they cost: no money that would pay for them."""
+        return self.rest is not None and all(number == -self.stated for number in self.rest.values())
+
+
+@dataclass
+class _Outgoing:
+    """Units of a lot that an earlier entry took out of an account, less those that came back since."""
+
+    units: Decimal
+    cost: Any
+    by: str
+    spent: str  # the expense that took what the goods cost
+    sold: bool
+    at_the_price: bool  # the one that is given back for each unit
+
+
+def came_back(proposal: Proposal, entry: Any, commodity: str | None = None) -> list[str]:
+    """What one of the write's transactions is told of the goods that it takes back into stock, all or those of a
+    `commodity`: the lot that they left, or that fewer were sold."""
+    if (back := taken_back(proposal, entry)) is None:
+        return []
+    named = [text for name, texts in back.named.items() if commodity in (None, name) for text in texts]
+    said = [text for name, text in back.short.items() if commodity in (None, name)]
+    if named:
+        blank = f", and '{back.blank}' with no amount" if back.blank else ""
+        said.insert(0, f"Units that come back take the cost and date of the lot they left: {_listed(named)}{blank}.")
+    return said
+
+
+def or_came_back(proposal: Proposal, entry: Any, commodity: str, purchase: str) -> str:
+    """The same before the form of a `purchase`, or for a refund in its place: that leaves nothing to pay for the goods
+    with, and the form would carry them at the price that was given back."""
+    if (back := taken_back(proposal, entry)) is None:
+        return purchase
+    if back.refund:
+        purchase = back.purchase if commodity in back.short else ""
+    return " ".join(filter(None, [*came_back(proposal, entry, commodity), purchase]))
+
+
+def unfilled_return(proposal: Proposal, entry: Any) -> list[str]:
+    """The same where the cost was left for Beancount to fill, as `{}` or a date alone."""
+    if (back := taken_back(proposal, entry)) is None:
+        return []
+    said = ["Beancount takes a cost from a lot only for units that leave it.", *came_back(proposal, entry)]
+    return [" ".join([*said, *filter(None, [back.purchase])])]
+
+
+def taken_back(proposal: Proposal, entry: Any) -> TakenBack | None:
+    """What one of the write's transactions is told if it turns an earlier one round; None where it is no such."""
+    if (reversal := _reversal(proposal, entry)) is None:
+        return None
+    line, told = reversal.entry.meta["lineno"], proposal.told.backs
+    if line not in told:
+        told[line] = _taken_back(proposal, reversal)
+    return told[line]
+
+
+def _number(posting: Any) -> Decimal | None:
+    number = getattr(posting.units, "number", None)
+    return number if isinstance(number, Decimal) else None
+
+
+def _booked_under(root: str, entry: Any) -> dict[str, Decimal | None]:
+    """What `entry` books to each account of a root, None where it leaves that to Beancount."""
+    booked: dict[str, Decimal | None] = {}
+    for leg in entry.postings:
+        if leg.cost is None and leg.account.split(":", 1)[0] == root:
+            number, before = _number(leg), booked.get(leg.account, Decimal(0))
+            booked[leg.account] = None if number is None or before is None else before + number
+    return booked
+
+
+def _reversal(proposal: Proposal, entry: Any) -> _Reversal | None:
+    """One of the write's transactions read so; None for a purchase, an exchange, or what gives anything else up."""
+    if not proposal.own(entry) or (written := proposal.typed_entry(entry)) is None:
+        return None  # As loaded, an expense left blank may hold the goods themselves.
+    goods, others, income = [], [], Decimal(0)
+    for leg in written.postings:
+        root, number = leg.account.split(":", 1)[0], _number(leg)
+        if number is None or number < 0:
+            if number is not None and (leg.cost or not _is_money(proposal, written, leg.units.currency)):
+                return None
+        elif number and (leg.cost is None or _stated_cost(leg) is None):
+            if (leg.account, leg.units.currency) in proposal.lot_postings:
+                goods.append(leg)
+                continue
+            income += number if root == proposal.income else 0
+        if number is not None and leg.cost is None:
+            others.append(leg)
+    spent = _booked_under(proposal.expenses, written)
+    expenses = {account: number for account, number in spent.items() if number is None or number < 0}
+    back = _Reversal(written, goods, income, expenses, _left_over(others))
+    # Beside money that they may have been bought for, only `{}` says that they are not new.
+    return back if goods and (back.even or all(leg.cost is not None for leg in goods)) else None
+
+
+def _taken_back(proposal: Proposal, back: _Reversal) -> TakenBack | None:
+    outgoing: dict[tuple[str, str], list[_Outgoing]] = {}
+    used: list[_Outgoing] = []
+    lots: list[MovedLot] = []
+    named: dict[str, list[str]] = {}
+    short: dict[str, str] = {}
+    bought = [] if back.even or back.stated else list(back.goods)
+    for leg in back.goods:
+        key = account, commodity = leg.account, leg.units.currency
+        if key not in outgoing:
+            outgoing[key] = _outgoing(proposal, back, *key)
+        returned, taken = leg.units.number, _taken(leg.units.number, _meant(back, leg, outgoing[key]))
+        found = sum((units for units, _ in taken), Decimal(0))
+        if found < returned:
+            short[commodity] = (
+                f"By {back.entry.date}, {format(found, 'f') if found else 'none'} of the {commodity} sold from "
+                f"{account} {'is' if found == 1 else 'are'} still out, and this entry returns {format(returned, 'f')}: "
+                "correct the units or the date, or record the sale that is missing first."
+            )
+            bought.append(leg)
+            continue
+        used += [out for _, out in taken]
+        there = _netted(MovedLot(account, -units, commodity, out.cost) for units, out in taken)
+        lots += there
+        forms = [shlex.quote(f"{account} {format(-lot.units, 'f')} {commodity} {lot.spec}") for lot in there]
+        names = list(dict.fromkeys(out.by for _, out in taken))
+        named.setdefault(commodity, []).append(f"{_listed(forms)} for those that {_listed(names)}")
+    blank = "" if short else _left_blank(back, used, -sum((lot.units * lot.cost.number for lot in lots), Decimal(0)))
+    if blank is None or (short and not back.income):
+        return None  # Other money or a posting with no amount takes the difference, or there was no sale to look for.
+    cost = f"{{COST {proposal.operating or 'CURRENCY'}}}"
+    legs = [f"{leg.account} {format(leg.units.number, 'f')} {leg.units.currency} {cost}" for leg in bought]
+    purchase = _purchase_form(legs) if legs else ""
+    return TakenBack(lots, named, short, blank, purchase, refund=back.income > 0)
+
+
+def _meant(back: _Reversal, leg: Any, outgoing: Sequence[_Outgoing]) -> list[_Outgoing]:
+    """What went out, first of the lot that a posting names, and then of one that cost what is stated."""
+    meant = {
+        lot: (_spec_matches(leg, lot), _rounds_to(leg.units.number * lot.number, back.stated))
+        for lot in {out.cost for out in outgoing}
+    }
+    return sorted(outgoing, key=lambda out: meant[out.cost], reverse=True)
+
+
+def _taken(units: Decimal, outgoing: Iterable[_Outgoing]) -> list[tuple[Decimal, _Outgoing]]:
+    """Units that come back, of what went out, in its order."""
+    taken = []
+    for out in outgoing:
+        if not units:
+            break
+        if back := min(units, out.units):
+            out.units, units = out.units - back, units - back
+            taken.append((back, out))
+    return taken
+
+
+def _rounds_to(exact: Decimal, stated: Decimal) -> bool:
+    return abs(stated - exact) <= Decimal(1).scaleb(_exponent(stated)) / 2
+
+
+def _left_blank(back: _Reversal, used: Iterable[_Outgoing], cost: Decimal) -> str | None:
+    """The expense that a return leaves to Beancount for goods of that `cost` to fit, or "" where they do as it is;
+    None where no expense took them, or another posting has no amount and would take the difference."""
+    if None in back.expenses.values() or _rounds_to(cost, back.stated):
+        return ""
+    spent = next((out.spent for out in used if out.spent), None)
+    if any(_number(leg) is None for leg in back.entry.postings) or (back.stated and spent not in back.expenses):
+        return None
+    return spent
+
+
+def _outgoing(proposal: Proposal, back: _Reversal, account: str, commodity: str) -> list[_Outgoing]:
+    """What the entries that `back` may turn round took out of an account and did not come back, the likeliest first,
+    and of equal ones the last.
+
+    They are sales, where income is given back, and those that booked what the goods cost in an expense that is taken
+    back. So units moved to another account, sent back to the supplier or made into others are none of them.
+    """
+    returned = sum(leg.units.number for leg in back.goods)
+    found: list[_Outgoing] = []
+    for prior, lots, by in _moves_before(proposal, back.entry, account, commodity):
+        income, expenses = _booked_under(proposal.income, prior), _booked_under(proposal.expenses, prior)
+        earned = -sum(filter(None, income.values()), Decimal(0))
+        at_the_price = earned * returned == back.income * sum(lot.units for lot in lots)
+        cost = sum((lot.units * lot.cost.number for lot in lots), Decimal(0))
+        spent = next((name for name, number in expenses.items() if number is None or _rounds_to(cost, number)), "")
+        for lot, units in _gone(lots, account, commodity).items():
+            if units > 0 and ((earned > 0 and back.income) or spent in back.expenses):
+                found.append(_Outgoing(units, lot, by, spent, earned > 0, at_the_price))
+            elif units < 0:  # As a sale turned round before, these come off the sales first.
+                kinds = (bool(income), not income)
+                _taken(
+                    -units, (out for sold in kinds for out in reversed(found) if out.sold is sold and out.cost == lot)
+                )
+    return sorted(reversed(found), key=lambda out: (out.sold is bool(back.income), out.at_the_price), reverse=True)
+
+
+def _moves_before(
+    proposal: Proposal, entry: Any, account: str, commodity: str
+) -> list[tuple[Any, Sequence[MovedLot], str]]:
+    """The entries before `entry` that move lots of `commodity` in `account`: each with those lots, and as a hint says
+    who took them, `"10 mugs" took on 2023-12-20`."""
+    moves: list[tuple[Any, Sequence[MovedLot], str]] = []
+    for prior in {id(prior): prior for prior, _ in proposal.lot_postings[account, commodity]}.values():
+        later = proposal.own(prior) and prior.meta["lineno"] > entry.meta["lineno"]
+        if prior.date < entry.date or (prior.date == entry.date and not later):
+            title = " ".join(f'"{text}"' for text in (prior.payee, prior.narration) if text)
+            by = f"{title} took on {prior.date}" if title else f"the transaction of {prior.date} took"
+            moves.append((prior, _costed_lots(prior.postings), by))
+    for row in proposal.told.before(entry, {(account, commodity)}):
+        # The load left out what these are refused for, so they are read as written, with the lots that they are told.
+        moves.append((proposal.as_written(entry.meta["filename"])[row.line], row.lots, f"{_rows_named([row])} takes"))
+    return sorted(moves, key=lambda move: move[0].date)
+
+
+def _gone(lots: Iterable[MovedLot], account: str, commodity: str) -> dict[Any, Decimal]:
+    """The units of each lot of a commodity that an entry takes out of `account` or, below zero, brings into it, but for
+    those that it moves from one account to another."""
+    own: dict[Any, Decimal] = {}
+    everywhere: dict[Any, Decimal] = {}
+    for lot in lots:
+        if lot.currency == commodity:
+            everywhere[lot.cost] = everywhere.get(lot.cost, Decimal(0)) + lot.units
+            own[lot.cost] = own.get(lot.cost, Decimal(0)) + (lot.units if lot.account == account else 0)
+    return {cost: units for cost, units in own.items() if units * everywhere[cost] > 0}
+
+
+def _listed(items: Sequence[str]) -> str:
+    return f"{', '.join(items[:-1])} and {items[-1]}" if len(items) > 1 else items[0]
+
+
 #: What the loader says of a transaction that is told which lots to name.
 _TOLD_LOTS = re.compile(
     r"Ambiguous matches for |No position matches |Transaction does not balance|Invalid currency |"
@@ -1000,6 +1260,7 @@ class LotsTold:
         self._changed: set[tuple[str, str]] = set()
         self._transfers: set[int] = set()  # by their lines
         self._walked = False
+        self.backs: dict[int, TakenBack | None] = {}  # what `taken_back` found, by the lines
         for row in proposal.absent:
             self._keep(row)
             self._changed |= {(lot.account, lot.currency) for lot in row.lots}
@@ -1013,7 +1274,7 @@ class LotsTold:
         from beancount.core.inventory import Inventory
 
         held = self._proposal.holding(entry, account, commodity, in_order=True)
-        rows = self._before(entry, {(account, commodity)})
+        rows = self.before(entry, {(account, commodity)})
         if not rows:
             return held
         if (key := ("left", account, commodity)) in (read := self._proposal.read(entry)):
@@ -1039,7 +1300,7 @@ class LotsTold:
     def taken(self, entry: Any, accounts: Collection[tuple[str, str]]) -> str:
         """What the refused rows before `entry` move in `accounts`, each given with a commodity, as `the 20 MUG that
         row 1 takes`, or nothing."""
-        rows = self._before(entry, accounts)
+        rows = self.before(entry, accounts)
         said = []
         for sign, verbs in ((1, ("takes", "take")), (-1, ("brings in", "bring in"))):
             units: dict[str, Decimal] = {}
@@ -1118,7 +1379,7 @@ class LotsTold:
                 told[move.entry] = ToldRow(move.date, row.number, 0, move.lots)
         return list(told.values())
 
-    def _before(self, entry: Any, accounts: Collection[tuple[str, str]]) -> list[ToldRow]:
+    def before(self, entry: Any, accounts: Collection[tuple[str, str]]) -> list[ToldRow]:
         """The refused rows before `entry` that move something in one of `accounts`, in their order."""
         if not self._active or not self._proposal.own(entry):
             return []
@@ -1192,7 +1453,7 @@ class LotsTold:
                 if entry is not None:
                     found.setdefault(entry.meta["lineno"], entry)
         for entry, leg in (*proposal.priced_legs, *proposal.filled_legs):
-            if leg.units.number < 0:
+            if leg.units.number < 0 or _reversal(proposal, entry) is not None:
                 found.setdefault(entry.meta["lineno"], entry)
         found |= {written.meta["lineno"]: written for written in self._shorts.values()}
         return deque(sorted(found.values(), key=_booked_at))
@@ -1213,6 +1474,8 @@ class LotsTold:
         sales = [leg for leg in sales if (leg.account, leg.units.currency) in proposal.lot_postings]
         if (made := told_made(proposal, entry)) is not None:
             return self._rewritten(line, made.postings)
+        if (back := taken_back(proposal, entry)) is not None:
+            return [*back.lots, *self._costed(entry, unbooked)]
         if not sales:
             return []  # Told of no lot, so it is refused for something else.
         unpriced = [leg for leg in sales if leg.price is None]

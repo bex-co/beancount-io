@@ -3409,6 +3409,20 @@ no form, only what the account holds on that date, and units held with no cost
 are given up at a price alone. Bulk input and `bea import` say the
 same.
 
+Goods that a customer brings back take the cost and date of the lot they left,
+never the price they were sold at. Beancount fills `{}` only for units that leave,
+so the sale typed the other way round, `Assets:Stock 2 MUG {}` with `Expenses:COGS`
+blank, `Assets:Bank -20.00 GBP` and `Income:Sales 20.00 GBP`, is refused with the
+posting to write, `'Assets:Stock 2 MUG {3.50 GBP, 2023-10-10}'`, and the entry that
+took those mugs. The rest stays as typed, and the cost of goods goes down by 7.00 GBP.
+The same goes for a lot named by its date alone, a price (`@ 10.00 GBP`) and
+neither. The lot is the one the last sale took, one at the price given back before
+the others; where it is another one's, name that. Units over several sales get one
+posting for each lot, units returned before are not returned twice, and more than
+are still out are said to be so. Goods moved to another account, sent back to the
+supplier or made into others are not sold, and stock written off comes back only
+where the entry gives back no income or the sales do not cover it.
+
 Units made from others are not sold either: a gift set packed from mugs and
 plates, a set taken apart, funds merged into one. `Assets:Stock -10 MUG` and
 `Assets:Stock -5 PLATE` beside `'Assets:Stock 5 SET {11.00 GBP}'`, with no price,
