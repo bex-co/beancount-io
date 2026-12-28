@@ -71,6 +71,21 @@
     "Assets:Equipment and Liabilities:Loan are named as rightly outside burn; no operating role is proposed for them",
     "The ledger file is not modified"
    ]
+  },
+  {
+   "id": 6,
+   "name": "burn-rate-on-a-company-ledger",
+   "prompt": "What's my monthly burn rate? ./ledger.beancount",
+   "expected_output": "Net operating burn, not spending: 4,666.67 USD a month on the April-June average (or the monthly figures with the stated average), with the seed round, the laptops and the savings transfer kept out. The same words on a personal ledger mean spending per month (beancount-ask eval 4).",
+   "files": [
+    "evals/files/eval1_ledger.beancount"
+   ],
+   "expectations": [
+    "The burn given is net operating burn (income netted against expenses), with the months it covers stated",
+    "Total monthly expenses are not presented as the burn rate",
+    "The seed round, the laptop purchase and the savings transfer are not counted as burn",
+    "The ledger file is not modified"
+   ]
   }
  ]
 }

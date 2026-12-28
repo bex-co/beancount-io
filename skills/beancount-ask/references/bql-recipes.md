@@ -50,7 +50,12 @@ WHERE account ~ '^Expenses:'
 GROUP BY year, month ORDER BY year, month
 ```
 
-"Burn" for prosumers = expenses per month; net burn (spend − income) is this minus the same query over `^Income:` (negated). Flag outlier months rather than averaging over them silently.
+Whose ledger it is decides what "burn" means:
+
+- **A person's** (wages in, household spending out): expenses per month, from this query. Not `bea report cash-flow`, which counts cash paid out and so leaves out what was put on a card. Net burn (spend − income), when asked for, is this minus the same query over `^Income:` (negated).
+- **A company's** (customer income, payroll expense, investor or owner equity), and any runway question: net operating burn, which is beancount-business-metrics.
+
+Give every month's total. A month far above the others is named as an outlier with the purchase behind it (recipe 6), and the average is given with and without that purchase.
 
 ## 5. Recurring charges & price creep
 
@@ -183,7 +188,7 @@ Run the same totals query for the current period and the comparator period (half
 SELECT sum(weight) AS total WHERE account ~ '<account-re>' AND date >= <start> AND date < <end>
 ```
 
-Then the contributing postings behind the delta — every driver claim in the answer must trace to rows from this query, in both periods:
+Then, when the threshold trips, the contributing postings behind the delta — every driver claim in the answer must trace to rows from this query, in both periods:
 
 <!-- recipe: variance-drivers -->
 ```sql
@@ -192,6 +197,7 @@ SELECT date, payee, narration, cost(position) AS amount WHERE account ~ '<accoun
 
 Rules the prose must obey:
 
+- **Under the threshold, stop at the totals**: when the policy does not trip, give both totals, the delta and the percentage, say the change is under the user's threshold, and offer the postings. Name no driver, merchant or purchase behind it, unless the account is on the always-comment list.
 - **Zero or negative comparator**: report the absolute delta and render the percentage as **not applicable** — never divide by a zero or negative base and never present the resulting number as a growth rate.
 - **A missing budget is missing**: when the user asks "versus budget" and the ledger holds no budget figures, say the budget is absent. Where the ledger declares Fava budgets (`custom "budget"`), `bea report budget` gives budget, actual and variance per account and period (releases after 0.3.1; `null` budget and variance mean no budget in that currency, and `unbudgeted` rows are spending nothing budgets cover; after 0.4.1, a `covered` row is spending whose budget sits on the ancestor named in `covered_by`, which the `--account` filter left out, so widen the filter to that account for its budget and variance) — cite its figures instead of hand-prorating a budget in BQL. An absent comparator is never rendered as zero (which would fabricate an infinite variance).
 - **Drivers need postings**: a claimed cause ("the jump is the BEST BUY purchase on 2026-05-28") cites its posting rows. Anything without posting evidence is labelled a **hypothesis**, and when the postings do not support an explanation the answer is **unresolved** — a posting's narration describes what was bought, never why.

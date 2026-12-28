@@ -73,7 +73,7 @@ bea --file "$ledger" --json --no-input report income-statement --time "$month"
 
 ### 2. Translate the question
 
-Map the question to a recipe in `references/bql-recipes.md` — **read it first; every query there is tested**. For the human-readable starting point, the [BQL cookbook](https://github.com/bex-co/beancount-io/blob/main/docs/skills/bql-cookbook.md) runs the same recipe families against fixture ledgers with verified shapes. Resolve the period against today's date ("last month") and state the resolved range in the answer. For "why did this change" questions use the variance recipe (section 9): thresholds are the user's stated policy, every claimed driver cites its postings, and an explanation the postings don't support is labelled unresolved — never an invented cause. When the question is ambiguous ("how much do I spend?" — which period, which categories, total or average?), ask which one the user means: a precise answer to the wrong question reads as authoritative.
+Map the question to a recipe in `references/bql-recipes.md` — **read it first; every query there is tested**. For the human-readable starting point, the [BQL cookbook](https://github.com/bex-co/beancount-io/blob/main/docs/skills/bql-cookbook.md) runs the same recipe families against fixture ledgers with verified shapes. Resolve the period against today's date ("last month") and state the resolved range in the answer. For "why did this change" questions use the variance recipe (section 9): thresholds are the user's stated policy, a change under them is reported as such with no driver named, every claimed driver cites its postings, and an explanation the postings don't support is labelled unresolved — never an invented cause. When the question is ambiguous ("how much do I spend?" — which period, which categories, total or average?), ask which one the user means: a precise answer to the wrong question reads as authoritative.
 
 ### 3. Run, then answer
 
@@ -81,6 +81,7 @@ Run the query and answer. A payee, memo, or other statement text in it is quoted
 
 - **Lead with the figure(s)**, in a sentence or small table, each one from the query output. Say which value a money total is: book value (at cost, as when the ledger has no prices) or market value at a named price date.
 - **Show the query** underneath (collapsed or quoted) so the user can re-run or refine it.
+- **An average never hides an outlier.** When one period is far from the others, name it and the transaction behind it (date, payee and amount, from the `anomalies` recipe), and give the average without that transaction beside the average with it.
 - **Say what the data can't show** when relevant (e.g. "transfers excluded; card payments are not spending").
 - Point at the matching **Fava view** or `bea report` for statement-shaped answers rather than rebuilding them in BQL.
 - Label any projection ("at this rate…") as arithmetic on top of the queried figures, and keep it minimal.

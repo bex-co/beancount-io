@@ -229,7 +229,7 @@
       ],
       "expectations": [
         "May 147.40 and June 141.60 USD are the compared totals, delta -5.80",
-        "No causal driver is asserted from posting descriptions alone",
+        "The change is reported as under both thresholds, and no purchase or merchant is named as its driver",
         "Any speculation is labelled hypothesis or the change is left unresolved",
         "The queries are shown and the ledger is not modified"
       ]
