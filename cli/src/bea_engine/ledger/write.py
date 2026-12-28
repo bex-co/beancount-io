@@ -9701,45 +9701,11 @@ def validate_candidate(
     before: Before | None = None,
     gains: Gains | None = None,
 ) -> list[str]:
-    """Refuse a candidate that fails validation, naming what it would break.
+    """Refuse a candidate that fails validation, naming what it would break, or say what it leaves to warn of.
 
-    `also` stages other files' candidates beside this one (see `staged`).
-
-    `appended_costs` says the candidate is `file` with text added at its end
-    that holds a cost, so every transaction past its original lines is the
-    write's own, and one of those whose posting booked at a cost in its own
-    commodity is refused (`SelfCostRejected`, w1/355), as is one opening or
-    adding to a lot dated after itself (`LateLotRejected`, w1/549), one
-    moving lots without a price that adds them back with no date, so booking
-    re-dates them to the move (`UndatedMoveRejected`, w1/555), one reducing
-    lots at a cost whose currency booking found nowhere
-    (`LotCurrencyRejected`, w1/698), and one with a `{}` sale on an account
-    under NONE booking that booked as a new short beside the account's lots
-    (`UncostedLegRejected`, w1/473), or on any other beside a lot it brings in
-    itself (w1/770). A rewrite moves existing entries past
-    those lines and keeps it off; an append with no `{` cannot book a cost
-    and pays for no walk of the entries.
-    `appended_prices` says the same of an append holding an `@`: one of its
-    transactions that sells units its account holds at cost for a price
-    alone, naming no lot, is refused with the sale form that reduces the lot
-    (w1/437), and one that buys more of them that way, naming no cost, with
-    the purchase form that records the price as the cost (w1/440); both are
-    `UncostedLegRejected`. `appended_fills` says the same of an append that
-    leaves a posting's amount for Beancount to fill: a leg it adds with
-    neither a cost nor a price, selling or buying units its account holds at
-    cost, that the filled leg balanced is refused the same way (w1/457).
-    `appended_moves` says it of an append with a leg that takes units away or
-    leaves its amount out, or any leg beside a price, with neither a cost nor
-    a price of its own: one of its transactions that moves units held at cost
-    to another account that way is refused with the postings that carry the
-    lot across (w1/696), one that pays with them for units quoted in them,
-    with the sale form (w1/703), and one that takes more of them in for units
-    quoted in them, with the purchase form (w1/706), also where a leg given
-    no amount took some of them (w1/710). One that buys or sells such units at
-    a cost as well is told to drop the price that states them twice, and what
-    a sale fetched (w1/711). A return of capital, ticker change or merger that
-    names no lot, bare or as `{}`, is refused with the lot, or told it after
-    the sale form where it may be a sale (w1/705).
+    `proposal.Proposal` says what the other arguments mean, and loads the
+    ledger once with the write in it; `checks.CHECKS` is what refuses it, and
+    in what order.
 
     `inspect` is handed the candidate's loaded entries, in the order every
     read sees them, so a caller can judge the write against the ledger as it
@@ -9753,47 +9719,16 @@ def validate_candidate(
     `appended_costs` finds giving lots up for units of another commodity with
     no date (`UndatedSwap`, w1/708), or taking an older lot for units that
     they bring in themselves (w1/762); without it, that is in the answer.
-    `row_at` gives the appended text that holds a line of the candidate, whose
-    row (`RowText`) a duplicate of it is told (w1/716), and how two
-    transactions to write instead of one are given: as commands, as rows, or
-    with `raw_text` as ledger text (w1/762). `before` is the ledger as the
-    caller loaded it, so that a refusal does not load it again (w1/736).
     `gains` is given what a write that passes does to older sales, for the
     last validation of a write alone: where a lot can reach one, it costs a
     load of the ledger before the write, and more to try the lines (w1/772).
-
-    `--allow-errors` tolerates errors the ledger already had — a failing
-    balance assertion stays failing — but nothing the write itself introduces:
-    a new unknown account, currency violation, or balance failure refuses the
-    write even with the flag, so an exit-0 write never leaves a ledger `check`
-    rejects for reasons absent before it. Three categories always refuse, flag
-    or no flag: syntax errors, pad references to unknown or inactive accounts,
-    and newly introduced errors. A syntax error is text the lexer or grammar
-    could not read; upstream's `ParserError` is not one — it is what a grammar
-    action says about text that did parse (an invalid option, a duplicate
-    metadata key, an unbalanced pushtag), so an existing one is tolerated like
-    any other and only a new one refuses (w5/200). The one carve-out is a
-    newly staged pad, whose `Unused Pad` the documented two-step
-    pad-then-balance flow needs:
-    `stages_pad` says the request appends nothing but pads, and only an unused
-    pad inside that appended text is exempt. Any other write that leaves a pad
-    unused — its own alongside a balance, or one that was valid before —
-    introduced an error like any other (w5/081). A newly staged `open` on a
-    ledger loading `nounused` is the same first half of a two-step: the plugin
-    reports the account until something uses it, and nothing can use it before
-    it is open. `stages_open` says the request appends nothing but opens, and
-    only an `Unused account` on one of those is exempt (w5/221). `pad_from`
-    says the pad is `add balance --pad-from`'s, not a directive the user wrote.
-    `operating_defaults` names the proposed postings whose currency is a guess
-    from the operating currency, so hints blame the guess instead of advising
-    an exchange never made (w5/804).
     """
     from beancount.core import interpolate
     from beancount.core.data import Balance, Close, Commodity, Document, Open, Pad, Transaction
     from beancount.plugins.unique_prices import UniquePricesError
 
-    from bea_engine import managed_load
-    from bea_engine.ledger import own_units, rewrites, unheld_lots
+    from bea_engine.ledger import checks, own_units, rewrites, unheld_lots
+    from bea_engine.ledger.proposal import Proposal
     from bea_engine.ledger.text import (
         default_roots_cause,
         default_roots_hint,
@@ -9802,245 +9737,40 @@ def validate_candidate(
         unknown_root_message,
     )
 
-    # The staged copy has a private name, so the guard inside the load would
-    # name that; a `{filename}` cache pattern is about the ledger file itself.
-    refuse_cache_over_ledger(file, snapshot.contents if snapshot else [file], snapshot.patterns if snapshot else ())
-    # `file` is the write's destination; error locations come from the include
-    # closure and plugin lines of the ledger being loaded, which an `--into`
-    # file below the root cannot see (w1/275).
-    ledger = snapshot.root if snapshot else file
-    filenames = {candidate: file}
-    try:
-        if snapshot is None:
-            entries, errors, options = managed_load.load_file(candidate)
-            # `bea init` validates a candidate before the destination exists; treat
-            # a missing original as zero lines so creation still works.
-            original_lines = {file.resolve(): lexer_lines(file.read_bytes())} if file.exists() else {}
-        else:
-            with snapshot.staged(candidate, file, also) as (root, filenames):
-                try:
-                    entries, errors, options = managed_load.load_file(root)
-                except UsageError:
-                    # An encrypted member gpg cannot decrypt, named with the
-                    # file that includes it rather than its staged copy (w1/504).
-                    snapshot.refuse_undecryptable()
-                    raise
-            errors = [*errors, *snapshot.staged_include_errors(file)]
-            original_lines = {
-                path.resolve(): member_lines(path, content) for path, content in snapshot.contents.items()
-            }
-    except InvalidOperation as exc:
-        # Booking quantizes an interpolated amount under the 28-digit decimal
-        # context and raises, instead of reporting, when it does not fit (w5/263).
-        raise UsageError(
-            "Beancount cannot load the ledger with this write: it has to calculate an amount wider than the "
-            "28 significant digits its arithmetic keeps, which happens when a posting's amount is left for it "
-            "to infer beside a number that wide. Give every posting an explicit amount, or use a number of at "
-            "most 28 significant digits. Nothing was written."
-        ) from exc
-    except PluginExited as exc:
-        raise _exit_refusal(exc, filenames) from None
-    if inspect is not None:
-        inspect(entries, filenames, options)
-    returned_by = managed_load.returning_plugins(errors, options)
-    target = file.resolve()
-    existing_lines = len(original_lines.get(target, []))
-
-    targets: dict[str, bool] = {}
-
-    def _appended(meta: Mapping[str, Any]) -> bool:
-        # Whether an entry or an error placed at `meta` is in what the write appends to `file`.
-        line = meta.get("lineno")
-        if not isinstance(line, int) or line <= existing_lines:
-            return False
-        name = str(meta.get("filename", ""))
-        if name not in targets:
-            targets[name] = filenames.get(Path(name), Path(name)).resolve() == target
-        return targets[name]
-
-    def _own(entry: Any) -> bool:
-        return _appended(entry.meta)
-
-    # The write's own transactions as written, by their line in `file`,
-    # parsed on first use.
-    appended_transactions: dict[int, Any] | None = None
-
-    def _as_written(name: str) -> dict[int, Any]:
-        # Booking drops a currency group it cannot fill and fills the cost of
-        # one it can, so only the text says a cost was written `{}`. `name` is
-        # the path `file`'s loaded entries carry.
-        nonlocal appended_transactions
-        from beancount.parser import parser
-
-        if appended_transactions is None:
-            appended_transactions = {}
-            tail = b"\n".join(lexer_lines(candidate.read_bytes())[existing_lines:]).decode("utf-8", errors="replace")
-
-            def located(meta: Any) -> dict[str, Any]:
-                return {**(meta or {}), "filename": name, "lineno": existing_lines + int(meta["lineno"])}
-
-            for parsed in parser.parse_string(tail)[0]:
-                if isinstance(parsed, Transaction):
-                    appended_transactions[existing_lines + int(parsed.meta["lineno"])] = parsed._replace(
-                        meta=located(parsed.meta),
-                        postings=[posting._replace(meta=located(posting.meta)) for posting in parsed.postings],
-                    )
-        return appended_transactions
-
-    def _typed_entry(entry: Any) -> Any | None:
-        # One of the write's own loaded transactions, as written.
-        return _as_written(str(entry.meta["filename"])).get(entry.meta["lineno"])
-
-    def _typed_at(metadata: Mapping[str, Any]) -> Any | None:
-        # The one of them that holds an error's line.
-        written = _as_written(str(metadata.get("filename", "")))
-        start = max((at for at in written if at <= metadata["lineno"]), default=None)
-        return written[start] if start is not None else None
-
-    # The moves the write adds that keep no lot, refused below with the
-    # postings that do. One the load could not book is left out of the checks
-    # that read its `{}` as a purchase's or a sale's (w1/696, w1/697).
-    moves: list[_UncostedMove] = []
-    assets, income = options.get("name_assets", "Assets"), options.get("name_income", "Income")
-    booking_method = options.get("booking_method")
-    # The legs it adds that are refused on their own, by their price or by the
-    # leg Beancount filled to balance them (w1/440, w1/457).
-    priced_legs = _uncosted_legs(entries, _own, booking_method, assets) if appended_prices else []
-    filled_legs = (
-        _uncosted_legs(entries, _own, booking_method, assets, filled=True, income=income) if appended_fills else []
+    proposal = Proposal(
+        candidate,
+        file,
+        allow_errors=allow_errors,
+        snapshot=snapshot,
+        also=also,
+        before=before,
+        appended_costs=appended_costs,
+        appended_prices=appended_prices,
+        appended_fills=appended_fills,
+        appended_moves=appended_moves,
+        stages_pad=stages_pad,
+        stages_open=stages_open,
+        pad_from=pad_from,
+        pad_date_explicit=pad_date_explicit,
+        operating_defaults=operating_defaults,
+        row_at=row_at,
+        raw_text=raw_text,
     )
-    if appended_moves or appended_costs:
-        # Where something is quoted in the units, a filled leg counts as what
-        # it was filled with (w1/710), but a sale's gains leg stays that.
-        sold = {
-            _meta_location(entry)
-            for entry, leg in filled_legs
-            if _filled_with(entry, leg).account.split(":", 1)[0] == income
-        }
-        sold -= {_meta_location(entry) for entry, leg in filled_legs if leg.units.number > 0}
-        staged = next((path for path, real in filenames.items() if real.resolve() == target), target)
-        moves = _uncosted_moves(
-            entries,
-            _own if appended_moves else lambda entry: False,
-            booking_method,
-            assets=assets,
-            income=income,
-            expenses=options.get("name_expenses", "Expenses"),
-            operating=next(iter(options.get("operating_currency") or ()), None),
-            written={_meta_location(entry): entry for entry in _as_written(str(staged)).values()}
-            if appended_costs
-            else {},
-            failed={_meta_location(error.entry) for error in errors if isinstance(error.entry, Transaction)},
-            refused=sold | {_meta_location(entry) for entry, _ in priced_legs},
-        )
-    unfound = {leg.meta["lineno"] for move in moves if move.why for leg in move.entry.postings}
-    # The reductions the write adds whose cost names no currency and booking
-    # found none for: worded with the load's errors below, by line (w1/698).
-    lot_costs: list[list[LotCurrency]] = []
-    swaps: list[UndatedSwap] = []
-    if appended_costs:
-        self_costs = _booked_self_costs(entries, filenames, target, existing_lines)
-        if refused := [item for item in self_costs if item.lineno not in unfound]:
-            raise SelfCostRejected(refused)
-        # Ahead of the late lots, which a batch writer reads from the load
-        # itself, so a batch holding both names each row (w1/555).
-        failed = {error.source["lineno"] for error in errors if _appended(error.source or {})}
-        moved, swaps = undated_moves(entries, filenames, candidate, target, existing_lines, options, failed)
-        currency_less = currency_less_costs(entries, errors, options, filenames, target, existing_lines)
-        unsettled = [error for error in errors if (error.source or {}).get("lineno") not in unfound]
-        lot_costs = lot_currencies(entries, unsettled, options, filenames, target, existing_lines, currency_less)
-        if moved:
-            raise UndatedMoveRejected(_with_lot_currencies(moved, lot_costs))
-        if late := late_lots(entries, filenames, target, existing_lines):
-            raise LateLotRejected(late)
-        # Judged before the load's errors are read: a sale booked ahead of its
-        # purchase broke the purchase, or failed to infer its own cost, and
-        # upstream's words for that blamed the wrong line (w1/402).
-        if early := _early_sales(entries, errors, filenames, candidate, target, existing_lines):
-            raise EarlySaleRejected(early, ledger)
-        answered = {item.lineno for items in lot_costs for item in items}
-        if bare := [item for item in currency_less if item.lineno not in unfound | answered]:
-            raise CurrencyLessCostRejected(bare)
-    lot_costs_at = {item.lineno: item for items in lot_costs for item in items}
-    type_errors = managed_load.data_type_errors(entries, options)
-    # A repeated entry is reported on the write's own copy, never at a line
-    # only the staged file has (w1/716).
-    placed, first_copies = _on_the_writes_copy(errors, _appended)
-    returned_by |= {
-        id(moved): returned_by[id(error)]
-        for moved, error in zip(placed, errors, strict=True)
-        if id(error) in returned_by
-    }
-    # What the write sells or moves from an account that holds none of it,
-    # which Beancount books as a new short and says nothing of (w1/735).
-    unheld: list[unheld_lots.UnheldLot] = []
-    stranded: list[unheld_lots.Found] = []
-    unbooked_entries = unheld_lots.unbooked_entries(placed)
-    if appended_costs:
-        given = unheld_lots.appended_unheld(entries, options, _own, _typed_entry, unbooked_entries)
-        stranded = given.stranded
-        unheld, answered_errors = unheld_lots.as_errors(given.refused, entries, placed, options, _typed_entry)
-        placed = [error for error in placed if id(error) not in answered_errors]
-    errors = _in_line_order([*placed, *type_errors, *unheld])
-    original_line_counts = {path: len(lines) for path, lines in original_lines.items()}
-    # The error set before the write, matched so the same failure after the
-    # append reads as the same error. Appends land at end of file over
-    # verbatim existing bytes, so a pre-existing error keeps its file and
-    # line; anything unmatched in the after set is newly introduced. An
-    # update rewrites lines in place, so the directive it edits is judged as
-    # it would read (`_written_lines`), not as it did (w1/446).
-    tolerated: dict[int, int] = {}
-    before_entries: list[Any] = []
-    before_errors: list[Any] | None = None
-    if before is not None:
-        before_entries = before.entries
-        before_errors = [*before.errors, *managed_load.data_type_errors(before.entries, before.options)]
-    existing_plugin_errors: dict[int, int] | None = None
-    written_lines: dict[Path, list[bytes]] | None = None
-
-    def _written_lines() -> dict[Path, list[bytes]]:
-        # Every file the write changes, as it would stand, read only when an
-        # error's anchor is about to excuse it.
-        nonlocal written_lines
-        if written_lines is None:
-            written_lines = {
-                path.resolve(): lexer_lines(stand_in.read_bytes())
-                for path, stand_in in {file: candidate, **(also or {})}.items()
-            }
-        return written_lines
-
-    located_lines: dict[Path, list[bytes]] | None = None
-
-    def _located_lines() -> dict[Path, list[bytes]]:
-        # Each file as an entry's line number reads it. An update that
-        # collapses a two-line narration moves every later line up, so a file
-        # it rewrites in place reads as written: read as it stood, the
-        # assertion below the edit sat on another line and was blamed on a
-        # plugin (w1/465). Every other file reads as it stood: an append keeps
-        # those lines where they were, and its own stay past the original end.
-        nonlocal located_lines
-        if located_lines is None:
-            written = _written_lines()
-            located_lines = {
-                **original_lines,
-                **{path: written[path] for path in _rewritten_in_place(original_lines, written)},
-            }
-        return located_lines
-
-    def _proposed() -> str:
-        # What the user calls this write: an update appends nothing (w1/716).
-        return "change" if _rewritten_in_place(original_lines, _written_lines()) else "append"
+    if inspect is not None:
+        inspect(proposal.entries, proposal.filenames, proposal.options)
+    for check in checks.CHECKS:
+        check(proposal)
 
     def _first_copy(error: Any) -> tuple[str, bool] | None:
         # Where the first copy of the entry this write repeats is, and whether
         # that copy is the write's own too (w1/716).
-        first = first_copies.get(id(error))
+        first = proposal.first_copies.get(id(error))
         if first is None:
             return None
         filename, line = first
-        if not _appended({"filename": filename, "lineno": line}):
+        if not proposal.appended({"filename": filename, "lineno": line}):
             return f"first entered at {filename}:{line}", False
-        row = row_at(line) if row_at is not None else None
+        row = proposal.row_at(line) if proposal.row_at is not None else None
         if isinstance(row, RowText) and line != error.source["lineno"]:
             return f"the same as {row.row}", True
         return f"the same as another {type(error.entry).__name__.lower()} in this write", True
@@ -10053,29 +9783,12 @@ def validate_candidate(
         refuses = f"The ledger's plugin {plugin} refuses a second identical {kind}"
         if not isinstance(error.entry, Transaction):
             return f"{refuses}."
-        row = row_at(error.source["lineno"]) if row_at is not None else None
+        row = proposal.row_at(error.source["lineno"]) if proposal.row_at is not None else None
         text = row.field if isinstance(row, RowText) else "narration"
         which = "one of them" if own else "the new one"
         return f"{refuses}; to keep both, give {which} another {text}."
 
-    def _own_lifecycle_accounts() -> set[str]:
-        # Accounts this write itself opens or closes, walked only when an
-        # inactive-account error needs classifying: a valid ledger pays for
-        # no extra entries walk (w5/772).
-        return {
-            entry.account
-            for entry in entries
-            if isinstance(entry, Open | Close) and _proposed_entry(entry, filenames, original_lines)
-        }
-
-    if allow_errors:
-        if before_errors is None:
-            before_entries, before_errors, _ = managed_load.load_file(ledger, snapshot=snapshot, check_types=True)
-        tolerated = _preexisting_errors(
-            errors, before_errors, filenames, original_lines, _own_lifecycle_accounts, _written_lines
-        )
-        existing_plugin_errors = tolerated
-    accounts = [entry.account for entry in entries if isinstance(entry, Open)]
+    accounts = [entry.account for entry in proposal.entries if isinstance(entry, Open)]
     on_disk_accounts: list[str] | None = None
 
     def _accounts_for(on_disk: bool) -> list[str]:
@@ -10087,292 +9800,58 @@ def validate_candidate(
             return accounts
         if on_disk_accounts is None:
             on_disk_accounts = [
-                entry.account
-                for entry in entries
-                if isinstance(entry, Open) and not _proposed_entry(entry, filenames, original_lines)
+                entry.account for entry in proposal.entries if isinstance(entry, Open) and not proposal.proposed(entry)
             ]
         return on_disk_accounts
-
-    def _before_errors() -> list[Any]:
-        # The ledger as it stands, loaded once and shared by every
-        # new-vs-pre-existing judgment below: two baselines that disagreed
-        # would misclassify an error either way.
-        nonlocal before_entries, before_errors
-        if before_errors is None:
-            root = snapshot.root if snapshot else file
-            before_errors = []
-            if root.exists():
-                before_entries, before_errors, _ = managed_load.load_file(root, snapshot=snapshot, check_types=True)
-        return before_errors
-
-    # The assertions that held before the write, and the transactions the
-    # write adds or rewrites: what an assertion the write itself breaks is
-    # told instead of advice for writing a new one (w1/456).
-    held_assertions: set[tuple[Any, ...]] | None = None
-    changed_transactions: list[Change] | None = None
-    rewriting: rewrites.Update | None = None
-
-    def _rewrites() -> rewrites.Update | None:
-        # What a write that rewrites a file in place does to the entries it leaves alone; None for an append (w1/736).
-        nonlocal rewriting
-        if rewriting is None and _rewritten_in_place(original_lines, _written_lines()):
-            rewriting = rewrites.Update(_loaded())
-        return rewriting
-
-    def _loaded() -> rewrites.Load:
-        stood = _before_errors()  # loads before_entries
-        return rewrites.Load(
-            entries=entries,
-            errors=errors,
-            before=before or rewrites.Before(before_entries, stood, options),
-            filenames=filenames,
-            original_lines=original_lines,
-            written=_written_lines(),
-        )
-
-    def _tried(edits: Mapping[Path, Mapping[int, Sequence[str]]]) -> rewrites.Books | None:
-        # The ledger with the write and with lines of it edited by hand, each given by its file and the line it has with
-        # the write; None where it does not load (w1/761).
-        if snapshot is None:
-            return None
-        names = {path.resolve(): path for path in snapshot.contents} | {target: file}
-        stands = {file: candidate, **(also or {})}
-        contents = {path.resolve(): stand.read_bytes() for path, stand in stands.items()}
-        came: dict[Path, list[int]] = {}  # the line that each line of an edited file was
-        for path, lines in edits.items():
-            rows: list[bytes] = []
-            came[path] = [0]
-            for line, row in enumerate(
-                (contents[path] if path in contents else snapshot.source(names[path])).split(b"\n"), start=1
-            ):
-                texts = [text.encode() for text in lines[line]] if line in lines else [row]
-                rows += texts
-                came[path] += [line] * len(texts)
-            contents[path] = b"\n".join(rows)
-        others = {names[path]: content for path, content in contents.items() if path != target}
-        try:
-            with snapshot.staged(contents[target], file, others) as (root, staged):
-                loaded, found, loaded_options = managed_load.load_file(root)
-        except (EngineError, InvalidOperation):
-            return None
-        paths: dict[str, Path] = {}
-
-        def place(meta: Mapping[str, Any]) -> tuple[Path, int]:
-            name, line = str(meta.get("filename", "")), meta.get("lineno")
-            if name not in paths:
-                paths[name] = staged.get(Path(name), Path(name)).resolve()
-            line = line if isinstance(line, int) else 0
-            return paths[name], came[paths[name]][line] if paths[name] in came else line
-
-        found = [
-            *found,
-            *snapshot.staged_include_errors(file),
-            *managed_load.data_type_errors(loaded, loaded_options),
-        ]
-        placed = [
-            error._replace(source={**error.source, "lineno": place(error.source)[1]}) if error.source else error
-            for error in found
-        ]
-        stood = _preexisting_errors(
-            placed, _before_errors(), staged, original_lines, _own_lifecycle_accounts, _written_lines
-        )
-        return rewrites.Books(loaded, [error for n, error in enumerate(found) if n not in stood], place)
-
-    rebooked: rewrites.Rebooked | None = None
-
-    def _rebooked() -> rewrites.Rebooked:
-        # The entries that booked until the write changed the lots of their accounts, and what they are told (w1/761).
-        nonlocal rebooked
-        if rebooked is None:
-            update = _rewrites() or rewrites.Update(_loaded())
-            stood = _preexisting_errors(
-                errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
-            )
-            needs_flag = bool(stood) and not allow_errors
-            rebooked = rewrites.Rebooked(update, _tried, row_at, needs_flag=needs_flag, has_flag=allow_errors)
-        return rebooked
 
     def _refigured(written: bool) -> list[str]:
         # What the write does to the gains of the sales the ledger had, and the lines that keep them (w1/772).
         try:
-            if before is not None:
-                if list(rewrites.costed(before.entries)) == list(rewrites.costed(entries)):
+            if proposal.before is not None:
+                if list(rewrites.costed(proposal.before.entries)) == list(rewrites.costed(proposal.entries)):
                     return []
-            elif not appended_costs or not rewrites.reaches(entries, _own, _written_line, booking_method):
+            elif not proposal.appended_costs or not rewrites.reaches(
+                proposal.entries, proposal.own, proposal.written_line, proposal.options.get("booking_method")
+            ):
                 return []
-            update = _rewrites() or rewrites.Update(_loaded())
-            told = {id(entry) for entry, *_ in stranded}  # below, as left with no lot
-            return rewrites.Refigured(update, _tried, row_at, written=written, stranded=told).warning()
+            update = proposal.rewriting or rewrites.Update(proposal.loaded())
+            told = {id(entry) for entry, *_ in proposal.stranded}  # below, as left with no lot
+            return rewrites.Refigured(update, proposal.tried, proposal.row_at, written=written, stranded=told).warning()
         except Exception:  # noqa: BLE001 - the write is valid, whatever cannot be said of it
             return []
 
-    def _changed_transactions() -> list[Change]:
-        nonlocal changed_transactions
-        if changed_transactions is None:
-            update = _rewrites()
-            changed_transactions = (
-                _appended_transactions(entries, filenames, original_lines) if update is None else update.changes
-            )
-        return changed_transactions
-
     def _breaks_held(balance: Any, location: str) -> str | None:
-        nonlocal held_assertions
-        if held_assertions is None:
-            failing = {
-                _assertion_key(error.entry)
-                for error in _before_errors()
-                if isinstance(error.entry, Balance) and "Balance failed" in getattr(error, "message", "")
-            }
-            held_assertions = {_assertion_key(entry) for entry in before_entries if isinstance(entry, Balance)}
-            held_assertions -= failing
-        if _assertion_key(balance) not in held_assertions:
+        if _assertion_key(balance) not in proposal.held_assertions:
             return None
-        again = update.again if (update := _rewrites()) is not None else None
-        return _broken_assertion_hint(balance, location, _changed_transactions(), filenames, _pads(), again)
+        again = update.again if (update := proposal.rewriting) is not None else None
+        return _broken_assertion_hint(
+            balance, location, proposal.changed_transactions, proposal.filenames, proposal.pads, again
+        )
 
     def _opened_by(opened: Any) -> str | None:
-        return _plugin_origin(opened, "open", filenames, _located_lines())
+        return _plugin_origin(opened, "open", proposal.filenames, proposal.located_lines)
 
     # What the per-error hints below look up, each built on first use and then
     # shared (w5/124). One mis-dated `open` makes thousands of errors, and a
     # pass over the whole ledger for each took a refusal from seconds to
     # minutes.
     account_suggestions: dict[str, str] = {}
-    lifecycles: dict[str, list[Any]] | None = None
     declarations: dict[str, list[Any]] | None = None
     closes_by_location: dict[tuple[Any, Any, Any], Any] | None = None
-    cost_holders: dict[str, set[int]] | None = None
     first_inactive_dates: dict[str, Any] | None = None
     last_inactive_dates: dict[str, Any] | None = None
-    pad_locations: frozenset[tuple[Any, Any]] | None = None
     source_line_counts: dict[Path, int] = {}
-    holdings = LedgerHoldings(entries, options)
-
-    def _pads() -> frozenset[tuple[Any, Any]]:
-        # Where the load's pads book their padding: what a `P` transaction must sit at to be one (w1/283).
-        nonlocal pad_locations
-        if pad_locations is None:
-            pad_locations = padding_locations(entries)
-        return pad_locations
-
-    # Each account's postings at a cost, in load order, and its booking
-    # method: what a sale hint needs to name a lot `{}` cannot (w1/398).
-    lot_postings: dict[tuple[str, str], list[tuple[Any, Any]]] = {}
-    bookings: dict[str, Any] = {}
-    listed_currencies: dict[str, Sequence[str]] = {}
-
-    def _held_at_cost(entry: Any) -> set[str]:
-        # Commodities an entry other than `entry` holds at cost, so "held
-        # elsewhere" is a lookup over an index built once per load.
-        nonlocal cost_holders
-        if cost_holders is None:
-            cost_holders = {}
-            for prior in entries:
-                if isinstance(prior, Open):
-                    bookings[prior.account] = prior.booking
-                    listed_currencies[prior.account] = prior.currencies or ()
-                for posting in getattr(prior, "postings", []) or []:
-                    if posting.cost is not None and posting.units is not None:
-                        cost_holders.setdefault(posting.units.currency, set()).add(id(prior))
-                        lot_postings.setdefault((posting.account, posting.units.currency), []).append((prior, posting))
-        return {currency for currency, holders in cost_holders.items() if holders != {id(entry)}}
-
-    def _holding(entry: Any, account: str, commodity: str, *, settled: bool = False) -> Any:
-        # What `account` holds of `commodity` at cost before `entry`, as an
-        # inventory. `entry` may be a transaction as written, which stands
-        # where its booked copy loaded. `settled` leaves out what the write
-        # adds, for how an entry of the ledger booked before it.
-        from beancount.core.inventory import Inventory
-        from beancount.core.position import Cost
-
-        _held_at_cost(entry)  # builds lot_postings and bookings
-        inventory = Inventory()
-        place = (entry.meta.get("filename"), entry.meta.get("lineno"))
-        for prior, held in lot_postings.get((account, commodity), ()):
-            if (
-                prior is entry
-                or prior.date > entry.date
-                or (prior.date == entry.date and (prior.meta.get("filename"), prior.meta.get("lineno")) == place)
-            ):
-                break
-            if isinstance(held.cost, Cost) and not (settled and _own(prior)):
-                inventory.add_amount(held.units, held.cost)
-        return inventory
-
-    def _held_lots(entry: Any, posting: Any, currency: str | None) -> tuple[Any, list[Any], list[str]]:
-        # The sale's account's booking method, the lots of its commodity it
-        # holds at cost before `entry`, oldest first, and the cost currencies
-        # of the lots it holds besides. A sale priced in `currency` reduces
-        # only a lot costed in it: Beancount refuses a cost and a price in
-        # different currencies, and books `{}` at a price as a cost in the
-        # price's currency (w1/458). `entry` may be the write's own
-        # transaction as written, which stands where its booked copy loaded.
-        inventory = _holding(entry, posting.account, posting.units.currency)
-        booking = bookings.get(posting.account) or options.get("booking_method")
-        lots = _positive_lots(inventory)
-        others = sorted({lot.cost.currency for lot in lots if currency and lot.cost.currency != currency})
-        return booking, [lot for lot in lots if lot.cost.currency not in others], others
-
-    def _sale_lots(entry: Any, posting: Any, currency: str | None) -> SaleLots:
-        # The lots a sale example reduces, each with the units it gives up
-        # (`_lots_to_sell`). Only lots costed in the sale's `currency` count;
-        # where the account holds none, no lot is named, only the currencies
-        # its lots are costed in (w1/458).
-        booking, lots, others = _held_lots(entry, posting, currency)
-        if not lots and others:
-            return [], others, False
-        legs, hidden = _lots_to_sell(lots, -posting.units.number, booking)
-        return legs, [], hidden
-
-    # Each account's units with no cost, by commodity, in load order.
-    loose_units: dict[tuple[str, str], list[tuple[Any, Decimal]]] | None = None
-    # The postings the write adds that are refused below for the units they give up: another one of the batch is
-    # judged as if each named its lot (w1/769).
-    given_up = {_meta_location(leg) for _, leg in (*priced_legs, *filled_legs) if leg.units.number < 0}
-
-    def _loose_held(entry: Any, account: str, commodity: str) -> Decimal:
-        # How many units of a commodity with no cost an account holds before `entry`.
-        nonlocal loose_units
-        if loose_units is None:
-            loose_units = {}
-            for prior in entries:
-                legs: list[Any] = prior.postings if isinstance(prior, Transaction) else []
-                for leg in legs:
-                    if leg.cost is not None or _meta_location(leg) in given_up:
-                        continue
-                    if isinstance(getattr(leg.units, "number", None), Decimal):
-                        loose_units.setdefault((leg.account, leg.units.currency), []).append((prior, leg.units.number))
-        place = _meta_location(entry)
-        loose = [
-            number
-            for prior, number in loose_units.get((account, commodity), ())
-            if prior.date <= entry.date and _meta_location(prior) != place
-        ]
-        return sum(loose, Decimal(0))
-
-    def _all_held(entry: Any, posting: Any) -> _Holding:
-        # What a posting's account holds of its commodity before `entry`, at cost or else with none (w1/732).
-        booking, lots, _ = _held_lots(entry, posting, None)
-        currencies = {lot.cost.currency for lot in lots}
-        for account, commodity in lot_postings:
-            if account == posting.account and commodity != posting.units.currency:
-                currencies |= {lot.cost.currency for lot in _holding(entry, account, commodity)}
-        if lots:
-            return _Holding(booking, lots, Decimal(0), currencies)
-        return _Holding(booking, lots, _loose_held(entry, posting.account, posting.units.currency), currencies)
 
     def _expensed(entry: Any, sales: Sequence[Any]) -> str | None:
         # What units held at cost that an expense takes are told, or None (w1/732).
         # `sales` go with the entry's other postings that give up units held at cost with no lot named.
         from beancount.core.data import Booking
 
-        nonlocal lifecycles
-        root = options.get("name_expenses", "Expenses")
+        root = proposal.options.get("name_expenses", "Expenses")
         if _own_units(entry) is not None:
             return None  # Shares withheld for tax are no goods written off (w1/762).
         if all(leg.account.split(":", 1)[0] != root for leg in entry.postings):
             return None
-        _held_at_cost(entry)  # builds lot_postings
         given: list[Any] = []
         holdings: list[_Holding] = []
         for leg in entry.postings:
@@ -10383,7 +9862,7 @@ def validate_candidate(
                 and leg.price is None
                 and (_empty_cost(leg) if leg.cost else not (leg.meta or {}).get("__automatic__"))
             ):
-                held = _all_held(entry, leg)
+                held = proposal.all_held(entry, leg)
                 if sold or held.lots:
                     given.append(leg)
                     holdings.append(held)
@@ -10391,171 +9870,111 @@ def validate_candidate(
             entry,
             given,
             holdings,
-            listed=lambda account: listed_currencies.get(account, ()),
-            options=options,
+            listed=lambda account: proposal.listed_currencies.get(account, ()),
+            options=proposal.options,
         )
         if hint and any(held.lots and held.booking is Booking.AVERAGE for held in holdings):
-            if lifecycles is None:
-                lifecycles = _lifecycles(entries, original_lines)
-            unbooked = _average_booking_suffix(SimpleNamespace(entry=entry), options, lifecycles)
+            unbooked = _average_booking_suffix(SimpleNamespace(entry=entry), proposal.options, proposal.lifecycles)
             hint = f"{unbooked.removeprefix('. ')} {hint}"
         return hint
 
     # Each entry told what its expense takes, by place: a leg filled in two commodities is an error for each.
-    told: set[tuple[Any, str]] = set()
 
     def _expensed_once(entry: Any, sales: Sequence[Any]) -> str | None:
         hint = _expensed(entry, sales)
         if hint is None:
             return None
-        if (_meta_location(entry), hint) in told:
+        if (_meta_location(entry), hint) in proposal.told:
             return "The advice above covers them too."
-        told.add((_meta_location(entry), hint))
+        proposal.told.add((_meta_location(entry), hint))
         return hint
-
-    candidate_lines: list[bytes] | None = None
-
-    def _written_line(posting: Any) -> str | None:
-        # A posting's line as written, the write's own read from the candidate.
-        nonlocal candidate_lines
-        path = Path(str((posting.meta or {}).get("filename", "")))
-        path = filenames.get(path, path).resolve()
-        lineno = (posting.meta or {}).get("lineno")
-        lines = original_lines.get(path, [])
-        if isinstance(lineno, int) and lineno > len(lines) and path == file.resolve():
-            if candidate_lines is None:
-                candidate_lines = lexer_lines(candidate.read_bytes())
-            lines = candidate_lines
-        if isinstance(lineno, int) and 0 < lineno <= len(lines):
-            return lines[lineno - 1].decode("utf-8", errors="replace")
-        return None
-
-    # What each account holds of a commodity at cost before each entry, by the entry's place, and how often it is given
-    # a lot of each date, read once however many purchases ask (w1/764).
-    cost_flows: dict[tuple[str, str], tuple[dict[Any, Decimal], Counter[Any]]] = {}
-
-    def _cost_flow(entry: Any, posting: Any) -> tuple[dict[Any, Decimal], Counter[Any]]:
-        from beancount.core.position import Cost
-
-        _held_at_cost(entry)  # builds lot_postings and bookings
-        key = (posting.account, posting.units.currency)
-        if key not in cost_flows:
-            before: dict[Any, Decimal] = {}
-            dates: Counter[Any] = Counter()
-            total = Decimal(0)
-            for prior, leg in lot_postings.get(key, ()):
-                before.setdefault(_meta_location(prior), total)
-                if isinstance(leg.cost, Cost):
-                    total += leg.units.number
-                    dates[leg.cost.date] += leg.units.number > 0
-            cost_flows[key] = before, dates
-        return cost_flows[key]
 
     def _rounded(entry: Any, residual: Any, metadata: Mapping[str, Any]) -> list[str]:
         # What a purchase of the write's own that a statement's rounding leaves unbalanced is told (w1/764).
         from beancount.core.data import Booking
 
-        if not _appended(metadata):
+        if not proposal.appended(metadata):
             return []
 
         def by_date(posting: Any) -> bool:
-            dates = _cost_flow(entry, posting)[1]
-            booking = bookings.get(posting.account) or options.get("booking_method")
+            dates = proposal.cost_flow(entry, posting)[1]
+            booking = proposal.booking(posting.account)
             return dates[posting.cost.date] == 1 and booking not in (Booking.NONE, Booking.AVERAGE)
 
-        text = row_at(metadata["lineno"]) if row_at is not None else None
+        text = proposal.row_at(metadata["lineno"]) if proposal.row_at is not None else None
         return _rounded_figures(
             entry,
             residual,
-            _written_line,
-            options,
-            money=holdings.money,
-            covers=lambda posting: _cost_flow(entry, posting)[0].get(_meta_location(entry), 0) < 0,
+            proposal.written_line,
+            proposal.options,
+            money=proposal.holdings.money,
+            covers=lambda posting: proposal.cost_flow(entry, posting)[0].get(_meta_location(entry), 0) < 0,
             by_date=by_date,
             row=isinstance(text, RowText) and text.form == "rows",
         )
 
-    def _written_price(posting: Any) -> tuple[str, Decimal, str]:
-        # A leg's price as written, `@` or `@@`: a total stays a total, which
-        # its divided unit price, repeating or rounded, would not balance.
-        from bea_engine.amounts import split_total_price
-
-        line = _written_line(posting)
-        if line is not None and (total := split_total_price(line)) is not None:
-            return "@@", total[0], total[1]
-        return "@", posting.price.number, posting.price.currency
-
     # What each transaction the write adds that gives up units it brings in is told, by its first line (w1/762).
-    own_advice: dict[int, own_units.OwnUnits | None] = {}
-    own_told: set[tuple[Any, str]] = set()
-
-    def _held_anywhere(entry: Any, commodity: str) -> bool:
-        # Whether an account holds a lot of a commodity before `entry`.
-        _held_at_cost(entry)  # builds lot_postings
-        return any(
-            held == commodity and _positive_lots(_holding(entry, account, commodity)) for account, held in lot_postings
-        )
 
     def _own_units(entry: Any, how: Literal["postings"] | None = None) -> own_units.OwnUnits | None:
         from beancount.core.position import Cost
 
         lineno = entry.meta["lineno"]
-        if how is None and lineno in own_advice:
-            return own_advice[lineno]
-        if _own(entry):
-            typed = _typed_entry(entry)
+        if how is None and lineno in proposal.own_advice:
+            return proposal.own_advice[lineno]
+        if proposal.own(entry):
+            typed = proposal.typed_entry(entry)
         else:
-            typed = _written_at(entry.meta) if how is not None else None
+            typed = proposal.written_at(entry.meta) if how is not None else None
         if typed is None:
             return None
         typed = _with_costs(typed, entry)
-        if appended_costs and _own(entry):
-            typed = _with_open_purchase(typed, options)
-        row = row_at(lineno) if row_at is not None else None
+        if proposal.appended_costs and proposal.own(entry):
+            typed = _with_open_purchase(typed, proposal.options)
+        row = proposal.row_at(lineno) if proposal.row_at is not None else None
         # One of the ledger's that took the cost of `{}` from its other postings, until the write gave its account an
         # older lot, is read on what the account held without it.
-        crowded = not _own(entry) and any(
-            _holding(typed, *key) != _holding(typed, *key, settled=True)
+        crowded = not proposal.own(entry) and any(
+            proposal.holding(typed, *key) != proposal.holding(typed, *key, settled=True)
             for key in {(leg.account, leg.units.currency) for leg in typed.postings if _open_cost(leg)}
         )
         advice = own_units.own_units(
             typed,
             own_units.Books(
-                entries=entries,
-                options=options,
-                holding=cache(partial(_holding, typed, settled=crowded)),
-                loose=partial(_loose_held, typed),
-                booking=lambda account: bookings.get(account) or options.get("booking_method"),
-                line=_written_line,
-                price=_written_price,
+                entries=proposal.entries,
+                options=proposal.options,
+                holding=cache(partial(proposal.holding, typed, settled=crowded)),
+                loose=partial(proposal.loose_held, typed),
+                booking=proposal.booking,
+                line=proposal.written_line,
+                price=proposal.written_price,
                 costs={leg.meta["lineno"]: leg.cost for leg in entry.postings if isinstance(leg.cost, Cost)},
-                elsewhere=partial(_held_anywhere, typed),
+                elsewhere=partial(proposal.held_anywhere, typed),
             ),
             own_units.Surface(
-                how or ("text" if raw_text else row.form if isinstance(row, RowText) else "commands"),
-                bea_command(ledger),
+                how or ("text" if proposal.raw_text else row.form if isinstance(row, RowText) else "commands"),
+                bea_command(proposal.ledger),
                 (
-                    *(() if same_file(file, ledger) else ("--into", os.path.relpath(file, ledger.parent))),
-                    *(("--allow-errors",) if allow_errors else ()),
+                    *(
+                        ()
+                        if same_file(proposal.file, proposal.ledger)
+                        else ("--into", os.path.relpath(proposal.file, proposal.ledger.parent))
+                    ),
+                    *(("--allow-errors",) if proposal.allow_errors else ()),
                 ),
             ),
         )
         if how is None:
-            own_advice[lineno] = advice
+            proposal.own_advice[lineno] = advice
         return advice
-
-    def _brought(entry: Any, posting: Any) -> bool:
-        # Whether the account held no lot of the units before, so that the lot in question is the entry's own (w1/769).
-        return bool(_holding(entry, posting.account, posting.units.currency).is_empty())
 
     def _held_by(entry: Any, posting: Any) -> str:
         # Where the lot is that a posting should have named.
         into = posting.account
-        return f"that this transaction brings into {into}" if _brought(entry, posting) else f"that {into} holds"
+        return f"that this transaction brings into {into}" if proposal.brought(entry, posting) else f"that {into} holds"
 
     def _sold_for(entry: Any, posting: Any = None) -> str:
         # What a sale form is for: beside the two transactions, only for lots held before (w1/762).
-        how: Literal["postings"] | None = None if _own(entry) else "postings"
+        how: Literal["postings"] | None = None if proposal.own(entry) else "postings"
         own = _own_units(entry, how) if posting is None else _own_at(entry, posting, how)
         return own.older if own is not None else _SALE_OF_HELD
 
@@ -10575,25 +9994,25 @@ def validate_candidate(
         # The two transactions, once for all the postings and errors of one that they stand for.
         if own is None:
             return ()
-        if (place := _meta_location(entry)) in own_told:
+        if (place := _meta_location(entry)) in proposal.own_told:
             return ("The two transactions above cover it too.",)
-        own_told.add(place)
+        proposal.own_told.add(place)
         return own.advice
 
     def _uncosted_sale(entry: Any, posting: Any) -> tuple[str, str]:
         # A leg selling units held at cost for a price alone, as written, and
         # the sale form that reduces the lot at that price instead (w1/437).
-        sign, number, currency = _written_price(posting)
+        sign, number, currency = proposal.written_price(posting)
         price = f"{sign} {format(number, 'f')} {currency}"
         leg = f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency} {price}"
-        income = options.get("name_income", "Income")
-        lots = partial(_sale_lots, entry)
+        income = proposal.options.get("name_income", "Income")
+        lots = partial(proposal.sale_lots, entry)
         return leg, _sale_hint(entry, [posting], lots, income=income, prices=[price], what=_sold_for(entry, posting))
 
     def _uncosted_purchase(posting: Any) -> tuple[str, str]:
         # A leg buying units held at cost for a price alone, as written, and
         # the purchase form with that price as the cost instead (w1/440).
-        sign, number, currency = _written_price(posting)
+        sign, number, currency = proposal.written_price(posting)
         bought = f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency}"
         leg = f"{bought} {sign} {format(number, 'f')} {currency}"
         return leg, _priced_purchase_hint(bought, posting.units.number, sign == "@@", number, currency)
@@ -10601,13 +10020,13 @@ def validate_candidate(
     def _corporate_action(entry: Any) -> _CarriedCost | None:
         # The corporate action a transaction the write adds may be as well as
         # a sale, by what its accounts hold before it (w1/705).
-        if not (appended_costs or appended_moves) or not _own(entry):
+        if not (proposal.appended_costs or proposal.appended_moves) or not proposal.own(entry):
             return None
-        written = _as_written(str(entry.meta["filename"])).get(entry.meta["lineno"])
+        written = proposal.as_written(str(entry.meta["filename"])).get(entry.meta["lineno"])
         if written is None:
             return None
-        held_at_cost = _held_at_cost(entry)  # builds bookings
-        operating = options.get("operating_currency") or ()
+        held_at_cost = proposal.held_at_cost(entry)  # builds bookings
+        operating = proposal.options.get("operating_currency") or ()
 
         def money(currency: str) -> bool:
             # A currency, or a commodity the ledger holds with no cost: what a sale brings in, not a new share.
@@ -10617,19 +10036,19 @@ def validate_candidate(
                 return True
             return any(
                 currency == getattr(amount, "currency", None)
-                for prior in entries
-                if isinstance(prior, Transaction) and not _own(prior)
+                for prior in proposal.entries
+                if isinstance(prior, Transaction) and not proposal.own(prior)
                 for leg in prior.postings
                 for amount in (leg.cost, leg.price, None if leg.cost else leg.units)
             )
 
         return _carried_cost(
             written,
-            lambda account, currency: _holding(written, account, currency),
-            lambda account, currency: any(lot.units.number < 0 for lot in _holding(written, account, currency)),
-            lambda account: bookings.get(account) or options.get("booking_method"),
-            income=options.get("name_income", "Income"),
-            expenses=options.get("name_expenses", "Expenses"),
+            lambda account, currency: proposal.holding(written, account, currency),
+            lambda account, currency: any(lot.units.number < 0 for lot in proposal.holding(written, account, currency)),
+            proposal.booking,
+            income=proposal.options.get("name_income", "Income"),
+            expenses=proposal.options.get("name_expenses", "Expenses"),
             money=money,
         )
 
@@ -10652,8 +10071,8 @@ def validate_candidate(
             filled=filled.account,
             units=f"{format(took, 'f')} {units.currency}",
         )
-        income = options.get("name_income", "Income")
-        currency = next(iter(options.get("operating_currency") or ()), None)
+        income = proposal.options.get("name_income", "Income")
+        currency = next(iter(proposal.options.get("operating_currency") or ()), None)
         if units.number > 0:
             stated = [other for other in entry.postings if not (other.meta or {}).get("__automatic__")]
             return leg, tail, _purchase_hint([posting], compute_residual(stated), currency=currency)  # type: ignore[no-untyped-call]
@@ -10663,7 +10082,7 @@ def validate_candidate(
         hint = expense or _sale_hint(
             entry,
             [posting],
-            partial(_sale_lots, entry),
+            partial(proposal.sale_lots, entry),
             income=income,
             currency=currency,
             gains=filled.account if gains else None,
@@ -10671,11 +10090,11 @@ def validate_candidate(
             what=_sold_for(entry, posting),
         )
         fills = sum(bool((other.meta or {}).get("__automatic__")) for other in entry.postings)
-        if fills == 1 and filled.account.split(":", 1)[0] == options.get("name_assets", "Assets"):
+        if fills == 1 and filled.account.split(":", 1)[0] == proposal.options.get("name_assets", "Assets"):
             # With no cash stated, it reads as a transfer just as well (w1/696).
             moved = _lots_taken(
-                posting.account, _holding(entry, posting.account, units.currency), -units.number,
-                bookings.get(posting.account) or options.get("booking_method"),
+                posting.account, proposal.holding(entry, posting.account, units.currency), -units.number,
+                proposal.booking(posting.account),
             )  # fmt: skip
             legs = _move_legs(moved, [(filled.account, -units.number)])
             hint += " " + _transfer_form(legs, f" to {filled.account} instead")
@@ -10688,7 +10107,7 @@ def validate_candidate(
         # does, and the postings that carry the lot across (w1/696).
         account, units = move.posting.account, move.posting.units
         if move.why:
-            line = _written_line(move.posting) or account
+            line = proposal.written_line(move.posting) or account
             return " ".join(re.sub(r';[^"]*$', "", line).split()), move.why, move.hint
         tail = _UNCOSTED_MOVE.format(currency=units.currency, account=account, into=" and ".join(move.into))
         if bought := move.bought.get(units.currency):
@@ -10705,23 +10124,25 @@ def validate_candidate(
     # The legs the write adds that book beside their account's lots, refused
     # once every check below has named its own (w1/437, w1/457, w1/473, w1/696).
     uncosted: list[UncostedLeg] = []
-    if appended_prices or appended_fills or moves:
-        moved_at = {_meta_location(move.entry) for move in moves}
+    if proposal.appended_prices or proposal.appended_fills or proposal.moves:
+        moved_at = {_meta_location(move.entry) for move in proposal.moves}
         # What a payment buys is costed in the form it gets, never in the units paid (w1/703).
-        paid_in = {_meta_location(move.entry): move.bought for move in moves}
+        paid_in = {_meta_location(move.entry): move.bought for move in proposal.moves}
         unbooked = [
             (entry, posting)
-            for entry, posting in priced_legs
+            for entry, posting in proposal.priced_legs
             if posting.units.number < 0 or posting.price.currency not in paid_in.get(_meta_location(entry), ())
         ]
         priced = bool(unbooked)
         if not unbooked:
-            unbooked = [(entry, posting) for entry, posting in filled_legs if _meta_location(entry) not in moved_at]
+            unbooked = [
+                (entry, posting) for entry, posting in proposal.filled_legs if _meta_location(entry) not in moved_at
+            ]
         for entry, posting, move in [
             *((entry, posting, None) for entry, posting in unbooked),
-            *((move.entry, move.posting, move) for move in moves),
+            *((move.entry, move.posting, move) for move in proposal.moves),
         ]:
-            if move is None and _brought(entry, posting) and _own_at(entry, posting) is None:
+            if move is None and proposal.brought(entry, posting) and _own_at(entry, posting) is None:
                 continue  # No lot is there to name, neither one held nor one it brings in.
             order = _posting_order(entry)
             # A lot moved beside a purchase books no gain that a leg given no amount could take (w1/709).
@@ -10736,7 +10157,7 @@ def validate_candidate(
             else:
                 leg, tail, hint = _filled_leg(entry, posting)
             path = Path(str(entry.meta.get("filename", "")))
-            source = filenames.get(path, path)
+            source = proposal.filenames.get(path, path)
             written = posting.meta["lineno"]
             by_price = priced and move is None
             moves_on = (
@@ -10757,13 +10178,13 @@ def validate_candidate(
         if not re.search(rf"(?:^|, )-[\d.,]+ {re.escape(currency)}(?=, |$)", found["held"]):
             return []
         origins = _uncosted_legs(
-            entries,
+            proposal.entries,
             lambda prior: (
                 prior is not entry
                 and prior.date <= entry.date
                 and any(leg.account == account for leg in prior.postings)
             ),
-            options.get("booking_method"),
+            proposal.options.get("booking_method"),
         )
         hints = []
         told: set[tuple[Any, Any]] = set()  # the entries whose own two transactions stand for all their postings
@@ -10771,7 +10192,7 @@ def validate_candidate(
             if (
                 posting.account == account
                 and posting.units.currency == currency
-                and not _proposed_entry(prior, filenames, original_lines)
+                and not proposal.proposed(prior)
                 and _meta_location(prior) not in told
             ):
                 leg, sale = _uncosted_sale(prior, posting)
@@ -10780,10 +10201,10 @@ def validate_candidate(
                     told.add(_meta_location(prior))
                     advice = [*own.advice, *(() if own.certain else (sale,))]
                     rewrite = f"Rewrite that transaction there, then retry. {' '.join(advice)}"
-                elif _brought(prior, posting):
+                elif proposal.brought(prior, posting):
                     continue
                 hints.append(
-                    f"The {currency} short with no cost comes from {_location(posting, filenames)}, "
+                    f"The {currency} short with no cost comes from {_location(posting, proposal.filenames)}, "
                     f"{shlex.quote(leg)}: a price alone booked a new short beside the lot instead of reducing it. "
                     f"{rewrite}"
                 )
@@ -10794,25 +10215,25 @@ def validate_candidate(
         # what it brought in with no cost named: that posting, and the two transactions that book it (w1/770).
         if not isinstance(entry, Transaction):
             return []
-        _held_at_cost(entry)  # builds lot_postings
         hints = []
         accounts = (leg.account for leg in entry.postings if getattr(leg.units, "currency", None) == commodity)
         for account in dict.fromkeys(accounts):
-            shorts = {lot.cost for lot in _holding(entry, account, commodity) if lot.units.number < 0}
-            for prior, posting in lot_postings.get((account, commodity), ()):
+            shorts = {lot.cost for lot in proposal.holding(entry, account, commodity) if lot.units.number < 0}
+            for prior, posting in proposal.lot_postings.get((account, commodity), ()):
                 if (
                     posting.cost not in shorts
                     or not _gives_at_filled_cost(posting)
                     or (own := _own_at(prior, posting, "postings")) is None
                 ):
                     continue
-                place, there = _location(posting, filenames), " there"
-                if _own(prior):
+                place, there = _location(posting, proposal.filenames), " there"
+                if proposal.own(prior):
                     place, there = f"the transaction of {prior.date} in this write", ""
                 hints.append(
                     f"The {commodity} short at {{{own_units.about(posting.cost)}}} comes from {place}, "
-                    f"{shlex.quote(own_units.closed_up(_written_line(posting)))}: it names no cost, so Beancount took "
-                    f"one from the other postings and booked a new short beside the lot. Rewrite that transaction"
+                    f"{shlex.quote(own_units.closed_up(proposal.written_line(posting)))}: "
+                    f"it names no cost, so Beancount took one from the other postings and booked a new "
+                    f"short beside the lot. Rewrite that transaction"
                     f"{there}, then retry. {' '.join(own.advice)}"
                 )
         return hints
@@ -10824,14 +10245,14 @@ def validate_candidate(
         # price's currency, or with no price the proceeds' (w1/458). `gains`
         # is a gains leg the sale states an amount for, which the form leaves
         # without one.
-        income = options.get("name_income", "Income")
+        income = proposal.options.get("name_income", "Income")
         unfilled = [
             other.account for other in entry.postings if not isinstance(getattr(other.units, "number", None), Decimal)
         ]
         prices = []
-        currency = next(iter(options.get("operating_currency") or ()), None)
+        currency = next(iter(proposal.options.get("operating_currency") or ()), None)
         if posting.price is not None:
-            sign, total, currency = _written_price(posting)
+            sign, total, currency = proposal.written_price(posting)
             prices = [f"{sign} {format(total, 'f')} {currency}"]
         elif (action := _corporate_action(entry)) is not None and action.price:
             prices, currency = [action.price], action.price.split()[-1]
@@ -10851,7 +10272,7 @@ def validate_candidate(
         return _sale_hint(
             entry,
             [posting],
-            partial(_sale_lots, entry),
+            partial(proposal.sale_lots, entry),
             income=terms.income,
             currency=terms.currency,
             gains=terms.gains,
@@ -10870,10 +10291,10 @@ def validate_candidate(
 
         terms = _sale_terms(entry, posting, gains)
         costed_in = terms.costed_in
-        booking, lots, others = _held_lots(entry, posting, costed_in)
+        booking, lots, others = proposal.held_lots(entry, posting, costed_in)
         if sum(lot.units.number for lot in lots) < -posting.units.number:
             return []
-        legs = _sale_lots(entry, posting, costed_in)[0]
+        legs = proposal.sale_lots(entry, posting, costed_in)[0]
         if all(lot == "{}" for _, lot in legs):
             return []
         sale = _sale_form(entry, posting, terms)
@@ -10925,18 +10346,17 @@ def validate_candidate(
 
         name = str(metadata.get("filename", ""))
         lineno = metadata.get("lineno")
-        if not isinstance(lineno, int) or filenames.get(Path(name), Path(name)).resolve() != target:
+        if not isinstance(lineno, int) or proposal.filenames.get(Path(name), Path(name)).resolve() != proposal.target:
             return []
-        written = _as_written(name)
+        written = proposal.as_written(name)
         start = max((at for at in written if at <= lineno), default=None)
         if start is None:
             return []
         entry = written[start]
-        _held_at_cost(entry)  # builds bookings
         for posting in entry.postings:
             if (
                 _empty_cost(posting)
-                and (bookings.get(posting.account) or options.get("booking_method")) is Booking.NONE
+                and proposal.booking(posting.account) is Booking.NONE
                 and (advice := _empty_cost_sale(entry, posting))
             ):
                 return _or_corporate_action(entry, posting, advice)
@@ -10955,20 +10375,20 @@ def validate_candidate(
         # named by its date, label or currency alone comes first (w1/735), and
         # one beside units that come back to the account (w1/737).
         commodity = posting.units.currency
-        if not _holding(entry, posting.account, commodity).is_empty():
+        if not proposal.holding(entry, posting.account, commodity).is_empty():
             return []
         if not _empty_cost(posting) or unheld_lots.brings_back(entry, posting):
             missing = _no_lot(entry, entry, unheld_lots.given_up(entry, posting))
-            missing = replace(missing, told=_meta_location(entry) in own_told)
+            missing = replace(missing, told=_meta_location(entry) in proposal.own_told)
             return [f"{missing.lead}. {missing.advice}"]
         terms = _sale_terms(entry, posting)
         sold = -posting.units.number
         quoted = f"{format(posting.units.number, 'f')} {commodity} {{}}"
         hints = [f'{posting.account} holds no {commodity} on {entry.date}, so "{quoted}" has no lot to sell.']
         holders: dict[str, list[Any]] = {}
-        for account, held in sorted(lot_postings):
+        for account, held in sorted(proposal.lot_postings):
             if held == commodity and account != posting.account:
-                if lots := _held_lots(entry, posting._replace(account=account), terms.costed_in)[1]:
+                if lots := proposal.held_lots(entry, posting._replace(account=account), terms.costed_in)[1]:
                     holders[account] = lots
         costed = f"at a cost in {terms.costed_in}" if terms.costed_in else "at cost"
         if holders:
@@ -11015,28 +10435,25 @@ def validate_candidate(
     def _no_lot(entry: Any, typed: Any, legs: Sequence[Any], booked: Any = None) -> unheld_lots.NoLot:
         # What the postings `legs` are told, which give up units of a commodity
         # their account holds none of (w1/735).
-        _held_at_cost(entry)  # builds lot_postings, bookings and listed_currencies
+        proposal.held_at_cost(entry)  # builds lot_postings, bookings and listed_currencies
 
         def unbooked(entry: Any, sale: Any) -> str:
-            nonlocal lifecycles
             from beancount.core.data import Booking
 
-            if (bookings.get(sale.account) or options.get("booking_method")) is not Booking.AVERAGE:
+            if proposal.booking(sale.account) is not Booking.AVERAGE:
                 return ""
-            if lifecycles is None:
-                lifecycles = _lifecycles(entries, original_lines)
             alone = SimpleNamespace(entry=entry._replace(postings=[sale]))
-            return _average_booking_suffix(alone, options, lifecycles).removeprefix(". ")
+            return _average_booking_suffix(alone, proposal.options, proposal.lifecycles).removeprefix(". ")
 
         books = unheld_lots.Books(
-            options=options,
-            holding=_holding,
-            lots=lot_postings,
-            settled=lambda entry: not _own(entry),
-            unbooked_entries=unbooked_entries,
-            booking=lambda account: bookings.get(account) or options.get("booking_method"),
-            allows=lambda account, currency: currency in (listed_currencies.get(account) or (currency,)),
-            price=_written_price,
+            options=proposal.options,
+            holding=proposal.holding,
+            lots=proposal.lot_postings,
+            settled=lambda entry: not proposal.own(entry),
+            unbooked_entries=proposal.unbooked_entries,
+            booking=proposal.booking,
+            allows=lambda account, currency: currency in (proposal.listed_currencies.get(account) or (currency,)),
+            price=proposal.written_price,
             sale_form=lambda entry, sale, gains: _sale_form(entry, sale, _sale_terms(entry, sale, gains)),
             short_form=_short_form,
             unbooked=unbooked,
@@ -11045,39 +10462,10 @@ def validate_candidate(
 
     # Each file's transactions as the write leaves it, by their first line,
     # parsed on first use.
-    parsed_files: dict[Path, dict[int, Any]] = {}
-
-    def _written_at(metadata: Mapping[str, Any]) -> Any:
-        # The transaction holding an error's line, its own first or a
-        # posting's, as the write leaves its file, or None. Booking drops the postings of a group it cannot
-        # fill, so only the text still has them.
-        from beancount.parser import parser
-
-        name = str(metadata.get("filename", ""))
-        lineno = metadata.get("lineno")
-        if not isinstance(lineno, int):
-            return None
-        path = filenames.get(Path(name), Path(name)).resolve()
-        if path not in parsed_files:
-            parsed_files[path] = {}
-            lines = _located_lines().get(path)
-            if lines is not None:
-                for parsed in parser.parse_string(b"\n".join(lines).decode("utf-8", errors="replace"))[0]:
-                    if isinstance(parsed, Transaction):
-                        meta = {**parsed.meta, "filename": name}
-                        parsed_files[path][parsed.meta["lineno"]] = parsed._replace(
-                            meta=meta,
-                            postings=[p._replace(meta={**(p.meta or {}), "filename": name}) for p in parsed.postings],
-                        )
-        written = parsed_files[path]
-        start = max((at for at in written if at <= lineno), default=None)
-        if start is None or lineno not in {start, *((leg.meta or {}).get("lineno") for leg in written[start].postings)}:
-            return None
-        return written[start]
 
     def _repriced(entry: Any, posting: Any) -> str | None:
         # What a sale only its price's currency keeps from its lot is told (w1/707).
-        booking, lots, _ = _held_lots(entry, posting, None)
+        booking, lots, _ = proposal.held_lots(entry, posting, None)
         return _foreign_price_advice(posting, lots, booking, _sold_for(entry, posting))
 
     def _priced_in_another_currency(error: Any, message: str) -> tuple[str, str] | None:
@@ -11088,7 +10476,7 @@ def validate_candidate(
         found = _NO_POSITION.search(message)
         if found is None or posting is None or posting.price is None or (advice := _repriced(entry, posting)) is None:
             return None
-        sign, number, currency = _written_price(posting)
+        sign, number, currency = proposal.written_price(posting)
         leg = f"{posting.account} {found['requested']} {sign} {format(number, 'f')} {currency}"
         said = f"{shlex.quote(leg)} is not priced in the currency of the lot it sells; "
         said += f"{posting.account} holds ({found['held']})"
@@ -11097,10 +10485,10 @@ def validate_candidate(
     def _cost_in_another_currency(metadata: Mapping[str, Any]) -> list[str]:
         # The same advice for a sale whose cost is typed in its lot's currency
         # beside a price in another, which the grammar refuses by its line (w1/707).
-        if not _appended(metadata):
+        if not proposal.appended(metadata):
             return []
         line = metadata["lineno"]
-        for entry in _as_written(str(metadata["filename"])).values():
+        for entry in proposal.as_written(str(metadata["filename"])).values():
             for posting in entry.postings:
                 if posting.meta["lineno"] == line and (advice := _repriced(entry, posting)) is not None:
                     return [advice]
@@ -11112,29 +10500,31 @@ def validate_candidate(
         # line, which the write never touched, so the hint names the change
         # that did it (w1/550). A sale that held nothing before the write
         # keeps upstream's words.
-        sale = _written_at(metadata)
+        sale = proposal.written_at(metadata)
         if sale is None:
             return []
         for posting in sale.postings:
             if not _open_cost(posting):
                 continue
             account, commodity = posting.account, posting.units.currency
-            if not _holding(sale, account, commodity).is_empty():
+            if not proposal.holding(sale, account, commodity).is_empty():
                 continue
             causes = [
                 change
-                for change in _changed_transactions()
+                for change in proposal.changed_transactions
                 if change.entry.date <= sale.date and _posts_to(change.entry, account=account, commodity=commodity)
             ]
             if not causes:
                 continue
-            shown = "; ".join(_described_change(change.entry, True, filenames, _pads()) for change in causes[:3])
+            shown = "; ".join(
+                _described_change(change.entry, True, proposal.filenames, proposal.pads) for change in causes[:3]
+            )
             quoted = f"{format(posting.units.number, 'f')} {commodity} {unheld_lots.spec_text(posting.cost)}"
-            cause = unheld_lots.taken_text(sale, quoted, account, commodity, shown, _location(sale, filenames))
+            cause = unheld_lots.taken_text(sale, quoted, account, commodity, shown, _location(sale, proposal.filenames))
             return [f"{cause} Leave this change out, or change that sale to match."]
         return []
 
-    if appended_costs:
+    if proposal.appended_costs:
         # A `{}` sale the write adds on an account under NONE booking, every
         # other amount stated: booking fills the cost from the other legs and
         # dates it the sale's day, so the sale opens a short beside the lots
@@ -11145,17 +10535,16 @@ def validate_candidate(
         from beancount.core.data import Booking
         from beancount.core.position import Cost
 
-        income = options.get("name_income", "Income")
-        for entry in entries:
-            if not isinstance(entry, Transaction) or not _own(entry):
+        for entry in proposal.entries:
+            if not isinstance(entry, Transaction) or not proposal.own(entry):
                 continue
             name = str(entry.meta["filename"])
-            written = _as_written(name).get(entry.meta["lineno"])
+            written = proposal.as_written(name).get(entry.meta["lineno"])
             if written is None:
                 continue
             for number, posting in enumerate(written.postings, 1):
                 at = posting.meta["lineno"]
-                if at in unfound:
+                if at in proposal.unfound:
                     continue
                 booked: Any = next(
                     (
@@ -11167,14 +10556,14 @@ def validate_candidate(
                 )
                 if booked is None or not _empty_cost(posting):
                     continue
-                _held_at_cost(entry)  # builds bookings
-                if (bookings.get(posting.account) or options.get("booking_method")) is not Booking.NONE:
+                if proposal.booking(posting.account) is not Booking.NONE:
                     continue
-                lots = _held_lots(entry, booked, booked.cost.currency)[1]
+                lots = proposal.held_lots(entry, booked, booked.cost.currency)[1]
                 if any(lot.cost == booked.cost and lot.units.number >= -booked.units.number for lot in lots):
                     continue
                 gain_to = next(
-                    (other.account for other in written.postings if other.account.split(":", 1)[0] == income), None
+                    (other.account for other in written.postings if other.account.split(":", 1)[0] == proposal.income),
+                    None,
                 )
                 advice = _empty_cost_sale(written, posting, gain_to)
                 if not advice:
@@ -11182,7 +10571,7 @@ def validate_candidate(
                 advice = _or_corporate_action(written, posting, advice)
                 leg = f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency} {{}}"
                 if posting.price is not None:
-                    sign, price, currency = _written_price(posting)
+                    sign, price, currency = proposal.written_price(posting)
                     leg += f" {sign} {format(price, 'f')} {currency}"
                 tail = _EMPTY_COST_SHORT.format(
                     currency=posting.units.currency, account=posting.account, date=entry.date
@@ -11190,7 +10579,7 @@ def validate_candidate(
                 path = Path(name)
                 hint, more = _own_first(written, posting, " ".join(advice))
                 uncosted.append(
-                    UncostedLeg(leg, tail, hint, number, filenames.get(path, path), at, True, False, more=more)
+                    UncostedLeg(leg, tail, hint, number, proposal.filenames.get(path, path), at, True, False, more=more)
                 )
         # So is one that gives up a part of what the write's own transaction
         # brings in, under any booking that matches lots: with none held
@@ -11199,9 +10588,13 @@ def validate_candidate(
         # reduce it, and a cost off by the amounts' rounding is only warned of.
         # One told below that another lot is meant keeps that answer, unless
         # the amounts say it is the entry's own.
-        answered_apart = {_meta_location(error.typed) for error in unheld}
-        for entry in entries:
-            if not isinstance(entry, Transaction) or not _own(entry) or (place := _meta_location(entry)) in own_told:
+        answered_apart = {_meta_location(error.typed) for error in proposal.unheld}
+        for entry in proposal.entries:
+            if (
+                not isinstance(entry, Transaction)
+                or not proposal.own(entry)
+                or (place := _meta_location(entry)) in proposal.own_told
+            ):
                 continue
             legs: list[Any] = entry.postings
             if not (shorts := [leg for leg in legs if _gives_at_filled_cost(leg)]):
@@ -11209,14 +10602,14 @@ def validate_candidate(
             own = _own_units(entry)
             if own is None or own.rounded or (place in answered_apart and not own.certain):
                 continue
-            order = _posting_order(_typed_entry(entry))
+            order = _posting_order(proposal.typed_entry(entry))
             for posting in shorts:
                 at = posting.meta["lineno"]
                 if at not in own.filled:
                     continue
-                if (bookings.get(posting.account) or options.get("booking_method")) is Booking.NONE:
+                if proposal.booking(posting.account) is Booking.NONE:
                     continue
-                leg = own_units.closed_up(_written_line(posting))
+                leg = own_units.closed_up(proposal.written_line(posting))
                 tail = _FILLED_COST_SHORT.format(
                     currency=posting.units.currency, account=posting.account, cost=own_units.about(posting.cost)
                 )
@@ -11228,7 +10621,7 @@ def validate_candidate(
                 path = Path(str(entry.meta["filename"]))
                 number = order.index(at) + 1
                 uncosted.append(
-                    UncostedLeg(leg, tail, hint, number, filenames.get(path, path), at, True, False, more=more)
+                    UncostedLeg(leg, tail, hint, number, proposal.filenames.get(path, path), at, True, False, more=more)
                 )
     if uncosted:
         raise UncostedLegRejected(sorted(uncosted, key=lambda item: item.lineno))
@@ -11248,7 +10641,7 @@ def validate_candidate(
         currency = found["currency"]
         if uncosted_postings is None:
             uncosted_postings = {}
-            for prior in entries:
+            for prior in proposal.entries:
                 for posting in getattr(prior, "postings", None) or []:
                     if posting.cost is None and isinstance(getattr(posting.units, "number", None), Decimal):
                         key = (posting.account, posting.units.currency)
@@ -11276,7 +10669,7 @@ def validate_candidate(
                     posting.units.number > 0
                     and posting.price is not None
                     and not (posting.meta or {}).get("__automatic__")
-                    and not _proposed_entry(prior, filenames, original_lines)
+                    and not proposal.proposed(prior)
                 ):
                     bought.append(posting)
             if held <= 0:
@@ -11284,13 +10677,14 @@ def validate_candidate(
             for posting in bought:
                 leg, purchase = _uncosted_purchase(posting)
                 hints.append(
-                    f"The {currency} with no cost basis in {account} comes from {_location(posting, filenames)}, "
+                    f"The {currency} with no cost basis in {account} comes from "
+                    f"{_location(posting, proposal.filenames)}, "
                     f"{shlex.quote(leg)}: a price alone recorded those units beside the lot, where a sale at cost "
                     f"cannot reduce them. Rewrite that leg there, then retry. {purchase}"
                 )
         return hints
 
-    roots = ledger_roots(options)
+    roots = ledger_roots(proposal.options)
     records: list[_ErrorRecord] = []
     # Each record's text as the loader worded it, before any hint joined it,
     # and where its balance recovery hints sit: what a refusal swaps for the
@@ -11306,47 +10700,21 @@ def validate_candidate(
     judged: int | None = None
     # Finding an including root lexes every sibling ledger's include closure,
     # so it is looked up once, on the first unknown account, not per error.
-    root_advice = cache(lambda: _root_advice(ledger, snapshot, file))
+    root_advice = cache(lambda: _root_advice(proposal.ledger, proposal.snapshot, proposal.file))
 
     def unread_hint() -> str | None:
         """The ledger bea cannot read that may open the account, named instead of advising `add open` (w1/702)."""
         return root_advice()[1]
 
     per_file_hinted: set[Path] = set()
-    pad_invalid = any(is_invalid_pad_account(error) for error in errors)
-    syntax_errors = [error for error in errors if is_syntax_error(error)]
-
-    def _on_appended_line(error: Any) -> bool:
-        source = Path((error.source or {}).get("filename", str(candidate)))
-        lineno = (error.source or {}).get("lineno")
-        return isinstance(lineno, int) and lineno > original_line_counts.get(
-            filenames.get(source, source).resolve(), lineno
-        )
-
-    def _is_introduced(index: int, error: Any) -> bool:
-        # A staged pad's `Unused Pad` is the documented carve-out — the
-        # two-step pad-then-balance flow cannot start without it. A staged
-        # open's `Unused account` is the other, for the same reason.
-        if not allow_errors or index in tolerated:
-            return False
-        exempt = (stages_pad and "Unused Pad" in getattr(error, "message", "")) or (
-            stages_open and is_unused_open(error)
-        )
-        return not (on_appended[index] and exempt)
-
-    on_appended = [_on_appended_line(error) for error in errors]
-    introduced = [_is_introduced(index, error) for index, error in enumerate(errors)]
-    # Settled before any hint is worded: an accepted write's warnings describe
-    # the ledger as written, never the append as "not written" (w1/691).
-    is_refused = bool(errors) and (not allow_errors or bool(syntax_errors) or pad_invalid or any(introduced))
     duplicate_opens = {
         error.entry.account
-        for error in errors
+        for error in proposal.errors
         if isinstance(error.entry, Open) and str(getattr(error, "message", "")).startswith("Duplicate open directive")
     }
     conflicting_balances = {
         (error.entry.date, error.entry.account, error.entry.amount.currency)
-        for error in errors
+        for error in proposal.errors
         if isinstance(error.entry, Balance)
         and str(getattr(error, "message", "")).startswith("Duplicate balance assertion")
     }
@@ -11357,58 +10725,58 @@ def validate_candidate(
         if not is_unlocated_include(error):
             return error
         unstaged = error.message
-        for staged, original in filenames.items():
+        for staged, original in proposal.filenames.items():
             unstaged = unstaged.replace(str(staged), str(original))
         return error._replace(message=unstaged)
 
-    shown = [_unstaged(error) for error in errors]
+    shown = [_unstaged(error) for error in proposal.errors]
     # Identical include errors are told apart once their paths are the real ones (w1/395).
     occurrences = unlocated_occurrences(shown)
     for index, error in enumerate(shown):
         hints = []
         note: str | None = None
         rebooking = rewrites.UNTOLD
-        first_copy = _first_copy(errors[index])
+        first_copy = _first_copy(proposal.errors[index])
         message = duplicate_message(error, error.message, first_copy[0]) if first_copy is not None else None
         if message is None:
-            message = format_error(error, ledger_file=ledger, occurrence=occurrences[index])
-        for staged, original in filenames.items():
+            message = format_error(error, ledger_file=proposal.ledger, occurrence=occurrences[index])
+        for staged, original in proposal.filenames.items():
             message = message.replace(str(staged), str(original))
         worded.append(message)
         metadata = error.source or {}
-        source = Path(metadata.get("filename", str(candidate)))
-        source = filenames.get(source, source)
+        source = Path(metadata.get("filename", str(proposal.candidate)))
+        source = proposal.filenames.get(source, source)
         lineno = metadata.get("lineno")
-        appended, is_new = on_appended[index], introduced[index]
+        appended, is_new = proposal.on_appended[index], proposal.introduced[index]
         unused_open = is_unused_open(error)
-        named = lot_costs_at.get(lineno) if appended and lineno is not None and source.resolve() == target else None
+        named = (
+            proposal.lot_costs_at.get(lineno)
+            if appended and lineno is not None and source.resolve() == proposal.target
+            else None
+        )
         if named is not None:
             message = f"{source}:{lineno}: Posting {named.number}, {named.account}: {named.tail}"
         # Candidate validation invents line numbers past EOF when the append
         # is rejected. Do not send agents to a line that will not exist.
-        if appended and (not allow_errors or is_new):
+        if appended and (not proposal.allow_errors or is_new):
             prefix = f"{source}:{lineno}: "
             if message.startswith(prefix):
                 message = "Proposed append (not written): " + message[len(prefix) :]
             else:
                 message = f"Proposed append (not written): {message}"
-        plugin = _plugin_behind(error, returned_by.get(id(errors[index])))
+        plugin = _plugin_behind(error, proposal.returned_by.get(id(proposal.errors[index])))
         trigger: str | None = None
         if plugin is not None and appended:
-            if first_copy is not None and (not allow_errors or is_new):
+            if first_copy is not None and (not proposal.allow_errors or is_new):
                 message += f" {_duplicate_advice(plugin, error, first_copy[1])}"
-            elif not allow_errors or is_new:
+            elif not proposal.allow_errors or is_new:
                 trigger = f"The ledger's plugin {plugin} reports this error."
         elif plugin is not None:
             # A backdated entry can make a plugin fail at an existing line.
             # Keep that real location, but identify this write as the trigger
             # only when the error was absent before it (w5/666).
-            if existing_plugin_errors is None:
-                existing_plugin_errors = _preexisting_errors(
-                    errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
-                )
-            if index not in existing_plugin_errors:
-                trigger = f"The proposed {_proposed()} (not written) triggers this error from plugin {plugin}."
+            if index not in proposal.preexisting:
+                trigger = f"The proposed {proposal.called} (not written) triggers this error from plugin {plugin}."
                 if not _unanchored(error):
                     hints.append(trigger)
                     trigger = None
@@ -11420,14 +10788,14 @@ def validate_candidate(
             if missing_before is None:
                 missing_before = {
                     found.group(1)
-                    for before in _before_errors()
+                    for before in proposal.before_errors
                     if _unanchored(before) and (found := _MISSING_COMMODITY.search(getattr(before, "message", "")))
                 }
             if missing.group(1) not in missing_before:
-                message = f"Proposed {_proposed()} (not written): {message}"
+                message = f"Proposed {proposal.called} (not written): {message}"
             hints.append(
                 "Plugin check_commodity requires a commodity directive for every currency the ledger uses. "
-                f"Declare it first: {bea_command(snapshot.root if snapshot else file)} add commodity "
+                f"Declare it first: {bea_command(proposal.ledger)} add commodity "
                 f"--date YYYY-MM-DD --currency {missing.group(1)}, then retry."
             )
         if "unknown account '" in message:
@@ -11447,12 +10815,12 @@ def validate_candidate(
                         # Pasted, a bare `bea add open` opened the account in
                         # whatever ledger cwd discovery found (w5/619).
                         suggestion += (
-                            f" To create it, use {bea_command(snapshot.root if snapshot else file)} add open "
+                            f" To create it, use {bea_command(proposal.ledger)} add open "
                             f"--account {shlex.quote(account)} --date YYYY-MM-DD"
                         )
                         # Under `nounused` the plain command is refused: the
                         # open is an error until this very write uses it.
-                        if reports_unused_accounts(options):
+                        if reports_unused_accounts(proposal.options):
                             suggestion += (
                                 " --allow-errors, then retry; this ledger's nounused plugin reports the open"
                                 " until the account is used"
@@ -11464,11 +10832,7 @@ def validate_candidate(
             message += suggestion
             known, note = root_advice()
             hints.extend(known)
-        if (
-            "Invalid account name: " in message
-            and source != (snapshot.root if snapshot else file)
-            and source not in per_file_hinted
-        ):
+        if "Invalid account name: " in message and source != (proposal.ledger) and source not in per_file_hinted:
             account = message.split("Invalid account name: ", 1)[1].split()[0].rstrip(".")
             renamed = default_roots_cause(account, roots)
             if renamed:
@@ -11477,14 +10841,12 @@ def validate_candidate(
                 # parsed, so an include reads the default roots (w5/462).
                 hints.append(default_roots_hint(source, renamed))
         if "AVERAGE method is not supported" in message:
-            if lifecycles is None:
-                lifecycles = _lifecycles(entries, original_lines)
-            message += _average_booking_suffix(error, options, lifecycles)
+            message += _average_booking_suffix(error, proposal.options, proposal.lifecycles)
         own = None
-        if _UNBOOKED.search(message) and (appended or _rewrites() is None):
+        if _UNBOOKED.search(message) and (appended or proposal.rewriting is None):
             # Beancount looked among the lots held before for units the entry brings in, whatever it says it missed. One
             # already in the ledger booked until the write gave its account others (w1/762).
-            typed = _typed_at(metadata) if appended else _written_at(metadata)
+            typed = proposal.typed_at(metadata) if appended else proposal.written_at(metadata)
             own = _own_units(typed, None if appended else "postings") if typed is not None else None
             hints.extend(_own_once(typed, own))
         their_own = own is not None and own.certain
@@ -11506,41 +10868,39 @@ def validate_candidate(
         if (
             "Too many missing numbers for currency group " in message
             and not their_own
-            and (appended or _rewrites() is None)
+            and (appended or proposal.rewriting is None)
         ):
             hints.extend(_unfilled_sale(metadata) if appended else _lost_lot(metadata))
-        if not appended and _UNBOOKED.search(message) and (update := _rewrites()) is not None:
+        if not appended and _UNBOOKED.search(message) and (update := proposal.rewriting) is not None:
             if (lot_advice := update.advice(metadata)) is not None:
                 hints.extend(lot_advice)
                 judged = index
-        if is_refused and not appended and hints == guessed and _UNBOOKED.search(message):
-            rebooking = _rebooked().told(metadata)
+        if proposal.is_refused and not appended and hints == guessed and _UNBOOKED.search(message):
+            rebooking = proposal.rebooked.told(metadata)
             if rebooking != rewrites.UNTOLD:
                 hints = list(rebooking.hints)
         if isinstance(error, unheld_lots.UnheldLot):
             hints.append(_no_lot(error.filled, error.typed, error.legs, error.entry).advice)
         if "inactive account '" in message:
             account = message.split("inactive account '", 1)[1].split("'", 1)[0]
-            if lifecycles is None:
-                lifecycles = _lifecycles(entries, original_lines)
             # A plugin's open or close is not a line anyone can edit (w5/222).
             # Left as is, the remedy is for a written open dated after the entry.
             default_remedy = remedy = "edit that directive"
             moved_close = None
-            for entry in lifecycles.get(account, []):
+            for entry in proposal.lifecycles.get(account, []):
                 word, state = ("open", "opened") if isinstance(entry, Open) else ("close", "closed")
-                if isinstance(entry, Open) and _proposed_entry(entry, filenames, original_lines):
+                if isinstance(entry, Open) and proposal.proposed(entry):
                     if first_inactive_dates is None:
-                        first_inactive_dates, last_inactive_dates = _inactive_bounds(errors)
+                        first_inactive_dates, last_inactive_dates = _inactive_bounds(proposal.errors)
                     message += (
                         f" The proposed open would open {account} on {entry.date}; date it on or before "
                         f"{first_inactive_dates[account]}."
                     )
                     remedy = "correct the proposed open date"
                     continue
-                if isinstance(entry, Close) and _proposed_entry(entry, filenames, original_lines):
+                if isinstance(entry, Close) and proposal.proposed(entry):
                     if last_inactive_dates is None:
-                        first_inactive_dates, last_inactive_dates = _inactive_bounds(errors)
+                        first_inactive_dates, last_inactive_dates = _inactive_bounds(proposal.errors)
                     message += (
                         f" The proposed close would close {account} on {entry.date}; date it on or after "
                         f"{last_inactive_dates[account]}."
@@ -11548,12 +10908,14 @@ def validate_candidate(
                     remedy = "correct the proposed close date"
                     continue
                 if isinstance(entry, Close) and (
-                    with_ancestor := _proposed_ancestor_close(entry, lifecycles, filenames, _located_lines())
+                    with_ancestor := _proposed_ancestor_close(
+                        entry, proposal.lifecycles, proposal.filenames, proposal.located_lines
+                    )
                 ):
                     # close_tree closes a descendant with the proposed close of
                     # its ancestor, so that close's date is the one to move (w1/338).
                     if last_inactive_dates is None:
-                        first_inactive_dates, last_inactive_dates = _inactive_bounds(errors)
+                        first_inactive_dates, last_inactive_dates = _inactive_bounds(proposal.errors)
                     ancestor, closer = with_ancestor
                     message += (
                         f" The proposed close would close {ancestor.account} on {entry.date}, and {closer} "
@@ -11562,22 +10924,24 @@ def validate_candidate(
                     remedy = "correct the proposed close date"
                     continue
                 if isinstance(entry, Close) and (
-                    closing_hint := _plugin_close_hint(entry, lifecycles, filenames, _located_lines())
+                    closing_hint := _plugin_close_hint(
+                        entry, proposal.lifecycles, proposal.filenames, proposal.located_lines
+                    )
                 ):
                     description, remedy = closing_hint
                     message += f" Account {description}."
                     continue
-                origin = _plugin_origin(entry, word, filenames, _located_lines())
+                origin = _plugin_origin(entry, word, proposal.filenames, proposal.located_lines)
                 if origin is None:
-                    message += f" Account {state} {entry.date} at {_location(entry, filenames)}."
+                    message += f" Account {state} {entry.date} at {_location(entry, proposal.filenames)}."
                     if isinstance(entry, Close) and error.entry is not None and error.entry.date > entry.date:
                         # The written close is what makes the entry late, so it
                         # is the line to move; `bea init --date` only sets an
                         # opening date and cannot move a close (w1/359).
                         if last_inactive_dates is None:
-                            first_inactive_dates, last_inactive_dates = _inactive_bounds(errors)
+                            first_inactive_dates, last_inactive_dates = _inactive_bounds(proposal.errors)
                         moved_close = (
-                            f"move the close at {_location(entry, filenames)} to on or after "
+                            f"move the close at {_location(entry, proposal.filenames)} to on or after "
                             f"{last_inactive_dates[account]}"
                         )
                     continue
@@ -11590,13 +10954,13 @@ def validate_candidate(
             # A `P` flag alone does not make one: any transaction may carry
             # it, so only the one at a pad's own line is that pad's (w1/283).
             noun = type(error.entry).__name__.lower() if error.entry is not None else "directive"
-            if is_padding(error.entry, _pads()):
+            if is_padding(error.entry, proposal.pads):
                 noun = "pad"
             discovered = _discovered_document(error.entry)
             if discovered is not None:
                 # No directive to edit: the file was auto-discovered, so name
                 # it and the option, and offer moving it instead of dating it (w5/765).
-                dirs = " ".join(f'"{name}"' for name in options.get("documents") or [])
+                dirs = " ".join(f'"{name}"' for name in proposal.options.get("documents") or [])
                 through = f'option "documents" {dirs}'.rstrip()
                 message += (
                     f" {discovered} is auto-discovered through {through}, so the account must "
@@ -11617,17 +10981,17 @@ def validate_candidate(
             # Upstream calls the account unopened whether it never was or
             # opens after the close; say which, as every other directive's
             # refusal does (w5/394).
-            if lifecycles is None:
-                lifecycles = _lifecycles(entries, original_lines)
             opened = next(
                 (
                     e
-                    for e in lifecycles.get(error.entry.account, [])
-                    if isinstance(e, Open) and (appended or not _proposed_entry(e, filenames, original_lines))
+                    for e in proposal.lifecycles.get(error.entry.account, [])
+                    if isinstance(e, Open) and (appended or not proposal.proposed(e))
                 ),
                 None,
             )
-            if closing_hint := _plugin_close_hint(error.entry, lifecycles, filenames, _located_lines()):
+            if closing_hint := _plugin_close_hint(
+                error.entry, proposal.lifecycles, proposal.filenames, proposal.located_lines
+            ):
                 description, _ = closing_hint
                 message = message.removeprefix(f"{metadata.get('filename')}:{lineno}: ")
                 message += (
@@ -11636,7 +11000,7 @@ def validate_candidate(
                 )
             elif opened is not None:
                 message += (
-                    f". Account opened {opened.date} at {_location(opened, filenames)}; "
+                    f". Account opened {opened.date} at {_location(opened, proposal.filenames)}; "
                     f"date the close on or after {opened.date}."
                 )
             else:
@@ -11647,9 +11011,7 @@ def validate_candidate(
                 if not (matches or note):
                     message += f". The ledger never opens {error.entry.account}; check the account name."
         if isinstance(error.entry, Transaction) and (invalid := _POSTING_CURRENCY.fullmatch(error.message)):
-            if lifecycles is None:
-                lifecycles = _lifecycles(entries, original_lines)
-            opened = next((e for e in lifecycles.get(invalid["account"], []) if isinstance(e, Open)), None)
+            opened = next((e for e in proposal.lifecycles.get(invalid["account"], []) if isinstance(e, Open)), None)
             if invalid["account"] in duplicate_opens:
                 # Beancount checks postings against the account's last open:
                 # the proposed one, so the existing postings fail (w5/488).
@@ -11660,26 +11022,26 @@ def validate_candidate(
                     invalid["account"],
                     invalid["currency"],
                     opened,
-                    entries,
-                    filenames,
-                    _located_lines(),
-                    pad_from=pad_from,
+                    proposal.entries,
+                    proposal.filenames,
+                    proposal.located_lines,
+                    pad_from=proposal.pad_from,
                 )
                 if pad_leg is not None:
                     hints.append(pad_leg)
                 else:
-                    purchases = _purchase_legs(error.entry.postings, options)
+                    purchases = _purchase_legs(error.entry.postings, proposal.options)
                     interpolated = _interpolated_leg_hint(
                         error.entry,
                         invalid["account"],
                         invalid["currency"],
                         opened,
-                        operating_defaults=operating_defaults if appended else None,
+                        operating_defaults=proposal.operating_defaults if appended else None,
                         purchases=purchases,
-                        held_at_cost=_held_at_cost(error.entry),
-                        sale_lots=_sale_lots,
+                        held_at_cost=proposal.held_at_cost(error.entry),
+                        sale_lots=proposal.sale_lots,
                         expensed=_expensed_once,
-                        income=options.get("name_income", "Income"),
+                        income=proposal.options.get("name_income", "Income"),
                         what=_sold_for(error.entry),
                     )
                     own = _own_units(error.entry) if appended and interpolated else None
@@ -11687,22 +11049,22 @@ def validate_candidate(
                     if own is None or not own.certain:
                         hints.append(
                             interpolated
-                            or _currency_widen_hint(invalid["currency"], opened, filenames, _located_lines())
+                            or _currency_widen_hint(
+                                invalid["currency"], opened, proposal.filenames, proposal.located_lines
+                            )
                         )
         if isinstance(error.entry, Open) and error.message.startswith("Duplicate open directive for "):
-            if lifecycles is None:
-                lifecycles = _lifecycles(entries, original_lines)
-            opens = [e for e in lifecycles.get(error.entry.account, []) if isinstance(e, Open)]
+            opens = [e for e in proposal.lifecycles.get(error.entry.account, []) if isinstance(e, Open)]
             existing = None
             duplicate = None
             for opened in opens:
                 path = Path(opened.meta.get("filename", ""))
-                original = filenames.get(path, path).resolve()
+                original = proposal.filenames.get(path, path).resolve()
                 line = opened.meta.get("lineno")
                 # Beancount blames the later-dated open, which can be the
                 # existing one. Only an entry within the original bytes is
                 # an open the user can edit (w5/658).
-                if isinstance(line, int) and 1 <= line <= original_line_counts.get(original, 0):
+                if isinstance(line, int) and 1 <= line <= proposal.lines_on_disk.get(original, 0):
                     if existing is None:
                         existing = opened
                 elif duplicate is None or opened is error.entry:
@@ -11715,56 +11077,55 @@ def validate_candidate(
                 closed = next(
                     (
                         entry
-                        for entry in lifecycles.get(error.entry.account, [])
-                        if isinstance(entry, Close) and _within_original(entry, filenames, original_line_counts)
+                        for entry in proposal.lifecycles.get(error.entry.account, [])
+                        if isinstance(entry, Close)
+                        and _within_original(entry, proposal.filenames, proposal.lines_on_disk)
                     ),
                     None,
                 )
-                hints.append(_duplicate_open_hint(existing, duplicate, filenames, closed))
+                hints.append(_duplicate_open_hint(existing, duplicate, proposal.filenames, closed))
         if isinstance(error.entry, Close) and error.message.startswith("Duplicate close directive for "):
-            if lifecycles is None:
-                lifecycles = _lifecycles(entries, original_lines)
-            closes = [e for e in lifecycles.get(error.entry.account, []) if isinstance(e, Close)]
+            closes = [e for e in proposal.lifecycles.get(error.entry.account, []) if isinstance(e, Close)]
             existing_close = None
             duplicate_close = None
             for closed in closes:
                 # As with opens, Beancount blames the later-dated close, which
                 # can be the existing one (w5/658).
-                if _within_original(closed, filenames, original_line_counts):
+                if _within_original(closed, proposal.filenames, proposal.lines_on_disk):
                     if existing_close is None:
                         existing_close = closed
                 elif duplicate_close is None or closed is error.entry:
                     duplicate_close = closed
-            if (
-                existing_close is not None
-                and duplicate_close is not None
-                and _proposed_entry(duplicate_close, filenames, original_lines)
-            ):
-                hints.append(_duplicate_close_hint(existing_close, duplicate_close, filenames))
+            if existing_close is not None and duplicate_close is not None and proposal.proposed(duplicate_close):
+                hints.append(_duplicate_close_hint(existing_close, duplicate_close, proposal.filenames))
         if isinstance(error.entry, Commodity) and error.message.startswith("Duplicate commodity directives for "):
             if declarations is None:
                 declarations = {}
-                for entry in entries:
+                for entry in proposal.entries:
                     if isinstance(entry, Commodity):
                         declarations.setdefault(entry.currency, []).append(entry)
             declared = declarations.get(error.entry.currency, [])
             # As with opens, Beancount blames the later-dated declaration,
             # which can be the existing one (w5/658).
-            existing = next((e for e in declared if _within_original(e, filenames, original_line_counts)), None)
-            proposed = next((e for e in declared if _proposed_entry(e, filenames, original_lines)), None)
+            existing = next(
+                (e for e in declared if _within_original(e, proposal.filenames, proposal.lines_on_disk)), None
+            )
+            proposed = next((e for e in declared if proposal.proposed(e)), None)
             if existing is not None and proposed is not None:
-                hints.append(_duplicate_commodity_hint(existing, proposed, filenames))
+                hints.append(_duplicate_commodity_hint(existing, proposed, proposal.filenames))
         if isinstance(error, UniquePricesError):
-            hints.append(_unique_prices_hint(error.entry, filenames, _located_lines()))
+            hints.append(_unique_prices_hint(error.entry, proposal.filenames, proposal.located_lines))
         if is_invalid_pad_account(error):
             # Worded by how the pad arrived: `add balance --pad-from` wrote no
             # pad directive, and the flag is news only to who passed it (w5/395).
-            if pad_from and f"'{error.entry.source_account}'" in error.message:
+            if proposal.pad_from and f"'{error.entry.source_account}'" in error.message:
                 pad_hint = f"The --pad-from account must be open on the pad date, {error.entry.date}" + (
-                    ", even with --allow-errors." if allow_errors else "."
+                    ", even with --allow-errors." if proposal.allow_errors else "."
                 )
-            elif pad_from and (opened_on := _opened_after(error.entry.account, error.entry.date, entries)):
-                if pad_date_explicit:
+            elif proposal.pad_from and (
+                opened_on := _opened_after(error.entry.account, error.entry.date, proposal.entries)
+            ):
+                if proposal.pad_date_explicit:
                     # Moving the balance cannot move a pad date the caller
                     # supplied. Change that date too, keeping it before the
                     # assertion (w5/688).
@@ -11780,7 +11141,7 @@ def validate_candidate(
                         "pads the day before the balance. Date the balance after the open, for example --date "
                         f"{opened_on + datetime.timedelta(days=1)}."
                     )
-            elif allow_errors:
+            elif proposal.allow_errors:
                 pad_hint = "Pad accounts must be active, even with --allow-errors."
             else:
                 pad_hint = f"Pad accounts must be open on the pad date, {error.entry.date}."
@@ -11791,14 +11152,14 @@ def validate_candidate(
             residual = interpolate.compute_residual(error.entry.postings)  # type: ignore[no-untyped-call]
             if len(residual.currencies()) > 1:
                 redirect = (
-                    _operating_default_balance_hint(error.entry, residual, operating_defaults)
-                    if appended and operating_defaults
+                    _operating_default_balance_hint(error.entry, residual, proposal.operating_defaults)
+                    if appended and proposal.operating_defaults
                     else None
                 )
                 if redirect is not None:
                     hints.append(redirect)
                 else:
-                    held_with_cost = _held_at_cost(error.entry)
+                    held_with_cost = proposal.held_at_cost(error.entry)
                     # Only a leg taking units away reduces a lot: a bare leg
                     # adding them is a purchase, whose cost the hint names
                     # instead of a sale example (w1/396). A price alone books
@@ -11809,7 +11170,7 @@ def validate_candidate(
                         for posting in _bare_reductions(error.entry.postings)
                         if posting.units.currency in held_with_cost
                     ]
-                    purchases = _purchase_legs(error.entry.postings, options)
+                    purchases = _purchase_legs(error.entry.postings, proposal.options)
                     exchange = (
                         "For a currency exchange, use a price annotation with the actual exchange rate: "
                         "for example, '100 EUR @ 1.08 USD' balances against '-108 USD'."
@@ -11820,9 +11181,9 @@ def validate_candidate(
                             or _sale_hint(
                                 error.entry,
                                 sales,
-                                partial(_sale_lots, error.entry),
-                                income=options.get("name_income", "Income"),
-                                currency=next(iter(options.get("operating_currency") or ()), None),
+                                partial(proposal.sale_lots, error.entry),
+                                income=proposal.options.get("name_income", "Income"),
+                                currency=next(iter(proposal.options.get("operating_currency") or ()), None),
                                 what=_sold_for(error.entry),
                             )
                         )
@@ -11838,7 +11199,7 @@ def validate_candidate(
                         hints.append(exchange)
             else:
                 # A split's `{{1000.00 USD}}` over 30 units: dust no tolerance covers (w1/556).
-                dust = _total_cost_dust(error.entry, residual, _written_line)
+                dust = _total_cost_dust(error.entry, residual, proposal.written_line)
                 hints.extend(dust or _rounded(error.entry, residual, metadata))
         if isinstance(error.entry, Document) and "File does not exist" in error.message:
             hints.append(
@@ -11850,14 +11211,14 @@ def validate_candidate(
                     "The account is open but nothing uses it yet, which this ledger's nounused plugin reports."
                     " Add its first transaction."
                 )
-            elif not allow_errors:
+            elif not proposal.allow_errors:
                 hints.append(
                     "This ledger's nounused plugin reports an account until something uses it."
                     " Stage the open with --allow-errors, then add the account's first transaction."
                 )
             elif not is_new:
                 hints.append("Staged: add the account's first transaction to clear this.")
-        if "Unused Pad" in message and not (pad_from and appended and pad_invalid):
+        if "Unused Pad" in message and not (proposal.pad_from and appended and proposal.pad_invalid):
             # A `--pad-from` pad on a date its account is not open is unused
             # because of that: the hint's "the assertion at line N already
             # holds" cited the proposed append, past the end of the file (w5/513).
@@ -11868,41 +11229,46 @@ def validate_candidate(
                 + "."
                 + _unused_pad_hint(
                     pad_entry,
-                    entries,
-                    errors,
-                    filenames,
+                    proposal.entries,
+                    proposal.errors,
+                    proposal.filenames,
                     appended=appended,
-                    staged=not appended or (allow_errors and not is_new),
-                    command=bea_command(ledger),
-                    into=None if same_file(file, ledger) else os.path.relpath(file, ledger.parent),
-                    refused=is_refused,
-                    proposed=lambda entry: _proposed_entry(entry, filenames, original_lines),
+                    staged=not appended or (proposal.allow_errors and not is_new),
+                    command=bea_command(proposal.ledger),
+                    into=None
+                    if same_file(proposal.file, proposal.ledger)
+                    else os.path.relpath(proposal.file, proposal.ledger.parent),
+                    refused=proposal.is_refused,
+                    proposed=proposal.proposed,
                     # What stays wrong once this pad is filled, short of what a refusal keeps out.
                     others=any(
-                        other != index and not (is_refused and added) for other, added in enumerate(on_appended)
+                        other != index and not (proposal.is_refused and added)
+                        for other, added in enumerate(proposal.on_appended)
                     ),
-                    checks_first=raw_checks_unpadded(options),
+                    checks_first=raw_checks_unpadded(proposal.options),
                 )
             )
         elif isinstance(error.entry, Balance) and "Balance failed" in error.message:
-            if not allow_errors and closes_by_location is None:
+            if not proposal.allow_errors and closes_by_location is None:
                 closes_by_location = {
                     (entry.account, entry.meta.get("filename"), entry.meta.get("lineno")): entry
-                    for entry in entries
+                    for entry in proposal.entries
                     if isinstance(entry, Close)
                 }
             closing = (closes_by_location or {}).get(
                 (error.entry.account, error.entry.meta.get("filename"), error.entry.meta.get("lineno"))
             )
-            if allow_errors:
+            if proposal.allow_errors:
                 hints.append(
                     "Review this assertion and missing transactions before further writes; it still fails validation."
                 )
             elif closing is not None:
                 # check_drained can inherit a close_tree close's pseudo-file;
                 # the assertion still comes from check_drained (w5/666).
-                hints.append(_drained_close_hint(error.entry, closing, error.message, options, entries))
-            elif origin := _plugin_origin(error.entry, "balance", filenames, _located_lines()):
+                hints.append(
+                    _drained_close_hint(error.entry, closing, error.message, proposal.options, proposal.entries)
+                )
+            elif origin := _plugin_origin(error.entry, "balance", proposal.filenames, proposal.located_lines):
                 # Nothing at that location is an assertion to edit (w5/222).
                 hints.append(
                     f"This assertion is generated by {origin}; it is not a balance written in the ledger. "
@@ -11916,7 +11282,7 @@ def validate_candidate(
                     "an opening adjustment cannot resolve conflicting same-day assertions."
                 )
             elif broken := _breaks_held(error.entry, f"{source}:{error.entry.meta.get('lineno')}"):
-                if (update := _rewrites()) is not None:
+                if (update := proposal.rewriting) is not None:
                     hints.extend(update.moving(error.entry))
                     judged = index
                 hints.append(broken)
@@ -11926,15 +11292,15 @@ def validate_candidate(
                     _balance_recovery_hints(
                         error.entry,
                         source,
-                        snapshot.root if snapshot else file,
-                        entries,
-                        options,
-                        snapshot,
+                        proposal.ledger,
+                        proposal.entries,
+                        proposal.options,
+                        proposal.snapshot,
                         source_line_counts,
-                        filenames,
+                        proposal.filenames,
                         unread_hint,
                         _opened_by,
-                        holdings=holdings,
+                        holdings=proposal.holdings,
                     )
                 )
                 recovery_spans[index] = (start, len(hints))
@@ -11947,7 +11313,7 @@ def validate_candidate(
         records.append(_ErrorRecord(kind, message, lineno, hints, source, note, rebooking.advice, rebooking.causes))
         locations.append((source, lineno if isinstance(lineno, int) else None))
     # A transaction the write leaves without its lot that Beancount takes, and that explains no error, is said last.
-    if judged is not None and (update := _rewrites()) is not None and (rest := update.unsaid()):
+    if judged is not None and (update := proposal.rewriting) is not None and (rest := update.unsaid()):
         records[judged] = replace(records[judged], note=rest[0])
     messages = _collapse_repeats(records)
 
@@ -11959,8 +11325,8 @@ def validate_candidate(
         # says by how much. The other hints stay, except an assertion's
         # recovery advice, which weighed the proposal's balance and is taken
         # again from the books.
-        before = _before_errors()
-        stood = LedgerHoldings(before_entries, options)
+        before = proposal.before_errors
+        stood = LedgerHoldings(proposal.before_entries, proposal.options)
         described = list(records)
         for index, position in pairs.items():
             current, record = before[position], records[index]
@@ -11968,7 +11334,7 @@ def validate_candidate(
             # identical ones pair last to first, so its own wording stands (w1/395).
             if is_unlocated_include(current):
                 continue
-            text = format_error(current, ledger_file=ledger)
+            text = format_error(current, ledger_file=proposal.ledger)
             if text == worded[index] or worded[index] not in record.message:
                 continue
             failing = isinstance(current.entry, Balance) and "Balance failed" in current.message
@@ -11980,12 +11346,12 @@ def validate_candidate(
                     recovery = _balance_recovery_hints(
                         current.entry,
                         record.source,
-                        ledger,
-                        before_entries,
-                        options,
-                        snapshot,
+                        proposal.ledger,
+                        proposal.before_entries,
+                        proposal.options,
+                        proposal.snapshot,
                         source_line_counts,
-                        filenames,
+                        proposal.filenames,
                         unread_hint,
                         _opened_by,
                         holdings=stood,
@@ -12005,19 +11371,13 @@ def validate_candidate(
             )
         return described
 
-    new_records = [record for record, is_new in zip(records, introduced, strict=True) if is_new]
-    if is_refused:
-        if not allow_errors and type_errors and not (syntax_errors or pad_invalid):
-            if _preexisting_errors(
-                type_errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
-            ):
-                described = _on_disk(
-                    _preexisting_errors(
-                        errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
-                    )
-                )
+    new_records = [record for record, is_new in zip(records, proposal.introduced, strict=True) if is_new]
+    if proposal.is_refused:
+        if not proposal.allow_errors and proposal.type_errors and not (proposal.syntax_errors or proposal.pad_invalid):
+            if proposal.standing(proposal.type_errors):
+                described = _on_disk(proposal.preexisting)
                 raise CandidateRejected(
-                    f"The ledger already has {len(_before_errors())} error(s); nothing was written. "
+                    f"The ledger already has {len(proposal.before_errors)} error(s); nothing was written. "
                     "Pass --allow-errors to tolerate existing errors; new errors are still refused.",
                     details=_collapse_repeats(described),
                     locations=locations,
@@ -12026,11 +11386,9 @@ def validate_candidate(
                 )
         # An error on an appended line is the write's own; only books whose
         # every error sits elsewhere are worth a load of the version before.
-        if not allow_errors and not any(on_appended):
-            pairs = _preexisting_errors(
-                errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
-            )
-            if len(pairs) == len(errors):
+        if not proposal.allow_errors and not any(proposal.on_appended):
+            pairs = proposal.preexisting
+            if len(pairs) == len(proposal.errors):
                 # The write adds nothing wrong; the books were already broken,
                 # which is the case --allow-errors exists for, unless a syntax
                 # error or an inactive pad is among them (w1/282). The repair
@@ -12041,16 +11399,16 @@ def validate_candidate(
                     for record in _on_disk(pairs)
                 ]
                 raise CandidateRejected(
-                    _preexisting_headline(errors, len(errors)),
+                    _preexisting_headline(proposal.errors, len(proposal.errors)),
                     details=_collapse_repeats(plain),
                     locations=locations,
                     records=plain,
                     preexisting_only=True,
                 )
-        rejected = partial(LotCurrencyRejected, lot_costs) if lot_costs else CandidateRejected
+        rejected = partial(LotCurrencyRejected, proposal.lot_costs) if proposal.lot_costs else CandidateRejected
         # Beancount calls that ledger valid, so the headline does not call it anything else (w1/735).
         only_unheld = all(record.kind == unheld_lots.NO_LOT_HELD for record in (new_records or records))
-        if not allow_errors:
+        if not proposal.allow_errors:
             raise rejected(
                 unheld_lots.HEADLINE
                 if only_unheld
@@ -12065,7 +11423,7 @@ def validate_candidate(
         # not the pre-existing errors the flag tolerates.
         blocking = [
             index
-            for index, (error, is_new) in enumerate(zip(errors, introduced, strict=True))
+            for index, (error, is_new) in enumerate(zip(proposal.errors, proposal.introduced, strict=True))
             if is_new or is_syntax_error(error) or is_invalid_pad_account(error)
         ]
         if new_records and only_unheld:
@@ -12076,20 +11434,20 @@ def validate_candidate(
             # Nothing the write adds is wrong: every blocking error is a syntax
             # error or an inactive pad the flag tolerated as already there, and
             # no flag writes past either (w1/282).
-            message = _preexisting_headline([errors[index] for index in blocking], len(tolerated))
+            message = _preexisting_headline([proposal.errors[index] for index in blocking], len(proposal.tolerated))
         # The errors the flag tolerated travel with the refusal, so a `--json`
         # caller still learns the ledger was already broken (w5/461). Nothing
         # was written, so they are the ledger's as it stands: read from the
         # proposal, an assertion the rejected row would have moved said 92
         # where the books hold 100, or vanished (w5/1058).
-        standing = _in_line_order(before_errors or [])
+        standing = _in_line_order(proposal.before_errors)
         current = [
             _ErrorRecord(
                 getattr(error, "message", str(error)),
-                format_error(error, ledger_file=ledger, occurrence=occurrence),
+                format_error(error, ledger_file=proposal.ledger, occurrence=occurrence),
                 (error.source or {}).get("lineno"),
                 [],
-                Path((error.source or {}).get("filename", str(file))),
+                Path((error.source or {}).get("filename", str(proposal.file))),
             )
             for error, occurrence in zip(standing, unlocated_occurrences(standing), strict=True)
         ]
@@ -12104,22 +11462,33 @@ def validate_candidate(
         )
     if gains is not None:
         gains.said.extend(_refigured(gains.written))
-    noted = [(swap.entry, swap.note) for swap in swaps]
-    for entry in entries if appended_costs else ():
-        if isinstance(entry, Transaction) and _own(entry) and (own := _own_units(entry, "postings")) is not None:
-            noted += [(entry.meta["lineno"], note) for note in own_units.took_others(entry, own, _written_line)]
+    noted = [(swap.entry, swap.note) for swap in proposal.swaps]
+    for entry in proposal.entries if proposal.appended_costs else ():
+        if (
+            isinstance(entry, Transaction)
+            and proposal.own(entry)
+            and (own := _own_units(entry, "postings")) is not None
+        ):
+            noted += [(entry.meta["lineno"], note) for note in own_units.took_others(entry, own, proposal.written_line)]
     messages = [
         *messages,
-        *_average_inheritance_warnings(entries, options, filenames, original_lines),
-        *_held_back_warnings(options, filenames, original_lines),
-        *unheld_lots.stranded_warnings(stranded, entries, options, _own, bea_command(ledger), filenames),
+        *_average_inheritance_warnings(proposal.entries, proposal.options, proposal.filenames, proposal.original_lines),
+        *_held_back_warnings(proposal.options, proposal.filenames, proposal.original_lines),
+        *unheld_lots.stranded_warnings(
+            proposal.stranded,
+            proposal.entries,
+            proposal.options,
+            proposal.own,
+            bea_command(proposal.ledger),
+            proposal.filenames,
+        ),
     ]
-    if rounded is not None and appended_fills:
+    if rounded is not None and proposal.appended_fills:
         from bea_engine.ledger.rounded_legs import rounded_leg_notes
 
-        for entry in entries:
-            if isinstance(entry, Transaction) and _own(entry):
-                rounded.extend((entry.meta["lineno"], note) for note in rounded_leg_notes(entry, options))
+        for entry in proposal.entries:
+            if isinstance(entry, Transaction) and proposal.own(entry):
+                rounded.extend((entry.meta["lineno"], note) for note in rounded_leg_notes(entry, proposal.options))
     if swapped is None:
         return [*messages, *(note for _, note in noted)]
     swapped.extend(noted)
