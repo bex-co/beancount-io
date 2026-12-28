@@ -11,7 +11,12 @@ RUN corepack enable
 # Manifests first for layer caching (Yarn 4 needs .yarnrc.yml before install,
 # otherwise it defaults to PnP and produces no node_modules)
 COPY package.json yarn.lock .yarnrc.yml ./
-RUN yarn install --immutable
+# `focus --production` drops devDependencies, but would resolve fresh versions
+# where package.json and yarn.lock disagree; the frozen install fails first.
+# Clear the download cache in the same layer: it is never read at runtime.
+RUN yarn install --immutable && \
+    yarn workspaces focus --production && \
+    rm -rf /root/.yarn /tmp/*
 
 COPY . .
 

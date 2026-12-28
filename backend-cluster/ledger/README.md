@@ -1833,7 +1833,9 @@ yarn dev                # runs on :8000
 - `yarn verify:rustledger` - live engine checks against the real WASM module
 - `yarn compare:bql-oracle` - list the BQL queries the engine answers otherwise
   than stock beanquery (a report, not a gate)
-- `yarn lint` / `yarn typecheck`
+- `yarn lint` / `yarn typecheck`. The image installs no `devDependencies`, so
+  `yarn lint:deps`, part of `yarn lint`, fails when runtime code imports a
+  package that `dependencies` does not name
 - `yarn generate-gitea-client` - regenerate the client from
   `../idl/gitea.swagger.v1.json` using pinned generator tooling. The local config
   encodes owner/repository path segments; the thin HTTP template preserves

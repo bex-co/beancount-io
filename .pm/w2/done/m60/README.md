@@ -1,21 +1,33 @@
 # w2 · m60 — The self-host backend image carries only what the server runs
 
-**Worker:** worker2 **Goal:** someone who builds the self-host stack no longer downloads and stores the backend's test, lint and evaluation tools **Status:** todo
+**Worker:** worker2 **Goal:** someone who builds the self-host stack no longer downloads and stores the backend's test, lint and evaluation tools **Status:** done
 
 ## Tasks (in order)
 
 | id   | title | est | depends_on |
 | ---- | ----- | --- | ---------- |
-| t001 | Install only runtime dependencies in the backend image | 15m | — |
-| t002 | Refuse a runtime import that is not a runtime dependency | 10m | t001 |
-| t003 | Start the Compose targets on the new image | 30m | t001 |
-| t004 | Do the same for the ledger image | 15m | t001 |
-| t005 | Adoption surface | 10m | t002, t003, t004 |
-| t006 | Simplify | 15m | t005 |
-| t007 | Test coverage | 15m | t006 |
-| t008 | Closeout | 10m | t007 |
+| [t001](./done/t001.md) | Install only runtime dependencies in the backend image — **DONE** | 15m | — |
+| [t002](./done/t002.md) | Refuse a runtime import that is not a runtime dependency — **DONE** | 10m | t001 |
+| [t003](./done/t003.md) | Start the Compose targets on the new image — **DONE** | 30m | t001 |
+| [t004](./done/t004.md) | Do the same for the ledger image — **DONE** | 15m | t001 |
+| [t005](./done/t005.md) | Adoption surface — **DONE** | 10m | t002, t003, t004 |
+| [t006](./done/t006.md) | Simplify — **DONE** | 15m | t005 |
+| [t007](./done/t007.md) | Test coverage — **DONE** | 15m | t006 |
+| [t008](./done/t008.md) | Closeout — **DONE** | 10m | t007 |
 
 Estimates are an agent's time, most of it image builds.
+
+## Closeout
+
+2026-12-27, measured on arm64 with an empty 10 GB disk. The measurements are in [t001](./done/t001.md), [t003](./done/t003.md) and [t004](./done/t004.md).
+
+- **Backend image:** 678 MB, down from 4.09 GB. Its dependency layer is 271 MB, down from 2.89 GB, with no `promptfoo`, `@anthropic-ai/claude-agent-sdk` or `@openai/codex`.
+- **Ledger image:** 329 MB, down from 772 MB.
+- **First boot:** `docker compose up -d --build` peaks at about 4.3 GB of disk, base images and build layers included. The guide now asks for 10 GB of free disk instead of 20.
+- **Download:** the backend install fetches 0.8 GB of packages instead of 9.3 GB (unpacked). Yarn 1's `--production` alone would have kept the 9.3 GB.
+- **Kept that way:** `yarn lint:deps` fails when runtime code imports a package `dependencies` lacks, or when `dependencies` names one nothing uses. CI also starts the server, and runs the ledger's engine checks, on runtime dependencies alone.
+
+`DO_NOT_DO.md` still says the backend image installs `@anthropic-ai/claude-agent-sdk`. That is no longer so; the rule against published images stands on its other reasons, and its text is the owner's to change.
 
 ## Definition of done
 

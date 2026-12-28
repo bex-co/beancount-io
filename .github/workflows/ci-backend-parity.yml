@@ -65,6 +65,9 @@ jobs:
       # Unused files, exports and exported types fail the lint gate the root
       # AGENTS.md promises every JS/TS package (w23-routine/223).
       - run: yarn lint:deadcode
+      # The image installs dependencies alone: they name all that runtime code
+      # imports, and nothing it does not.
+      - run: yarn lint:deps
       # Source stays prettier-clean so a PR's diff carries only its own change
       # (w23-routine/225). Scoped to src: the marketplace submission records under
       # docs are evidence and keep the form they were filed in.
@@ -91,3 +94,12 @@ jobs:
       # and regenerate the dashboard's types from it, which CI (dashboard) checks.
       - run: yarn schema:print ../../dashboard/api-gateway.graphql
       - run: git diff --exit-code ../../dashboard/api-gateway.graphql
+      # Last, because it removes the dev tools: install what the Dockerfile
+      # installs and start the server on it, up to its own refusal of an empty
+      # AUTH_SECRET. lint:deps cannot see what ts-node itself needs.
+      - name: The server loads on runtime dependencies alone
+        timeout-minutes: 5
+        run: |
+          npm pkg delete devDependencies
+          yarn install --frozen-lockfile
+          NODE_ENV=production yarn start 2>&1 | tee /dev/stderr | grep -q 'Refusing to start: .*AUTH_SECRET is empty'

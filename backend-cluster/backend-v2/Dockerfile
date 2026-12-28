@@ -11,10 +11,12 @@
 
  # Install exactly what yarn.lock pins; the build fails if package.json and
  # yarn.lock disagree, so it never resolves fresh versions.
+ # devDependencies leave the manifest first (`COPY . .` below restores it): with
+ # --production alone Yarn 1 still downloads them.
  # Note: Peer dependency warnings for @as-integrations/koa are expected and non-blocking
- # Clear the download caches in the same layer: they are never read at runtime
- # and otherwise add ~10 GB to the image.
- RUN yarn install --frozen-lockfile && \
+ # Clear the download caches in the same layer: they are never read at runtime.
+ RUN npm pkg delete devDependencies && \
+     yarn install --frozen-lockfile && \
      yarn cache clean && \
      rm -rf /usr/local/share/.cache /root/.cache /tmp/*
 

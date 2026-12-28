@@ -67,7 +67,7 @@
 - [x] **m57** — [Record a payroll run from the provider's summary](./done/m57/README.md) (9 tasks) ← same review (item 4) — sequenced after m55/t001
 - [x] **m58** — [Import payment-processor payouts as gross, fees, tax, and net](./done/m58/README.md) (8 tasks) ← same review (item 6, payout half) — sequenced after m56/t002
 - [x] **m59** — [Close the books for a business: agings, liabilities, and owner equity](./done/m59/README.md) (7 tasks) ← same review (item 7) — sequenced last, after m56, m57, and w2/m48 (w3-routine/m58 was dropped 2026-11-14)
-- [ ] **m60** — [The self-host backend image carries only what the server runs](./m60/README.md) (8 tasks) ← `/pm-brainstorm quality improvement and simplifications`, 2026-12-27; user request via /pmx, 2026-12-27; user routed to w2
+- [x] **m60** — [The self-host backend image carries only what the server runs](./done/m60/README.md) (8 tasks) ← `/pm-brainstorm quality improvement and simplifications`, 2026-12-27; user request via /pmx, 2026-12-27; user routed to w2
 - [ ] **m61** — [Every refusal `bea` makes before a write is its own check](./m61/README.md) (6 tasks) ← `/pm-brainstorm quality improvement and simplifications`, 2026-12-27; user request via /pmx, 2026-12-27; user routed to w2 — internal; shares `write.py` with w1's cli-qa fixes
 
 ## Dropped

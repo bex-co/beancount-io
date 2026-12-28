@@ -1,7 +1,9 @@
 {
   "$schema": "./node_modules/knip/schema-jsonc.json",
   "entry": [
-    "server.ts",
+    // What the image runs: the server, and what Compose and bex start with bare node.
+    "server.ts!",
+    "scripts/{migrate-deploy,resolve-public-url}.js!",
     // These are standalone operational/codegen programs or Promptfoo adapters.
     "scripts/**/*.ts",
     "evals/**/*.ts",

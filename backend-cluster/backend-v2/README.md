@@ -152,7 +152,7 @@ cd beancount-io/backend-cluster/backend-v2
 yarn install --frozen-lockfile
 ```
 
-The Docker image and CI install the same way, so a dependency change commits the `yarn.lock` that `yarn add`, `yarn upgrade` or `yarn install` writes.
+CI installs the same way, so a dependency change commits the `yarn.lock` that `yarn add`, `yarn upgrade` or `yarn install` writes. The Docker image leaves `devDependencies` out: a package the server imports at runtime belongs in `dependencies`, or `yarn lint:deps` fails.
 
 3. Set up environment variables:
 

@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
 /**
@@ -37,10 +36,10 @@ let modulePromise: Promise<RustledgerModule> | null = null;
 export function loadRustledger(): Promise<RustledgerModule> {
   if (!modulePromise) {
     const attempt = (async () => {
-      const nodeRequire = createRequire(__filename);
       // Resolve the package main JS, then read the `.wasm` next to it. We do
       // NOT resolve the `.wasm` as a module subpath — jest-resolve cannot.
-      const mainJsPath = nodeRequire.resolve("@rustledger/wasm");
+      // This literal is also what shows `yarn lint:deps` the engine.
+      const mainJsPath = require.resolve("@rustledger/wasm");
       const wasmBytes = readFileSync(
         join(dirname(mainJsPath), "rustledger_wasm_bg.wasm"),
       );

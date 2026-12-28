@@ -16,10 +16,11 @@
     "test:integration": "jest --testMatch='**/*.integration.test.ts'",
     "test:parity": "jest -c jest.parity.config.js",
     "test:watch": "jest --watch --testPathIgnorePatterns='\\.integration\\.test\\.ts$'",
-    "lint": "eslint src server.ts --fix --quiet && yarn lint:deadcode",
+    "lint": "eslint src server.ts --fix --quiet && yarn lint:deadcode && yarn lint:deps",
     "lint:check": "eslint src server.ts --quiet",
     "lint:deadcode": "knip --include files,exports,types",
     "lint:deadcode:fix": "knip --include files,exports,types --fix --fix-type files,exports,types --allow-remove-files --format",
+    "lint:deps": "knip --strict --include dependencies,unlisted,binaries || (echo 'The image installs dependencies alone: add each unlisted package above to dependencies, and take each unused one out.' >&2; exit 1)",
     "typecheck": "tsc --noEmit --skipLibCheck",
     "format": "prettier --write .",
     "generate-gitea-client": "npx --yes swagger-typescript-api@13.13.0 generate --path ../idl/gitea.swagger.v1.json --output src/features/gitea/client --name gitea-api.ts --custom-config scripts/gitea-client.config.cjs --templates scripts/gitea-templates",
@@ -36,6 +37,9 @@
     "koa": "^3.2.1",
     "koa-bodyparser": "^4.4.1",
     "prom-client": "^15.1.3",
+    "ts-node": "^10.9.2",
+    "tsconfig-paths": "4.2.0",
+    "typescript": "~6.0.3",
     "winston": "3.19.0",
     "winston-loki": "^6.1.7",
     "zod": "4.6.5"
@@ -55,10 +59,7 @@
     "prettier": "3.9.8",
     "tar": "^7.5.22",
     "ts-jest": "29.4.12",
-    "ts-node": "^10.9.2",
     "tsc-alias": "^1.9.5",
-    "tsconfig-paths": "4.2.0",
-    "typescript": "~6.0.3",
     "typescript-eslint": "^8.70.0"
   },
   "resolutions": {
