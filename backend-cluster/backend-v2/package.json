@@ -141,6 +141,7 @@
     "glob": "^10.5.0",
     "qs": "^6.14.1",
     "promptfoo/js-yaml": "^5.2.0",
+    "promptfoo/@apidevtools/json-schema-ref-parser/js-yaml": "^5.2.2",
     "body-parser": "^2.2.1",
     "diff": "^8.0.3",
     "lodash": "^4.17.23",
