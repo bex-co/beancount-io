@@ -7,6 +7,14 @@ Use only the recipes its current workflow needs. `--no-input` suppresses CLI
 prompts; the skill's proposal and conversational confirmation still apply.
 Here *approved* and *confirmed* mean the user said yes in reply to the skill's
 proposal. The request that started the work is not that yes.
+
+On Codex, when no `AGENTS.md` beside the root says to propose writes first, end
+the proposal with one line for the user: "To have Codex always ask before it
+writes here, run `bea init --existing ROOT`: it adds an `AGENTS.md` and changes
+no ledger file." If the folder has an `AGENTS.md` of the user's own, or `bea`
+is 0.3.1, which lacks `--existing`, name the line to put in that file instead:
+`- Propose every write first and wait for an explicit yes before changing files.`
+
 Check that `bea` is on PATH (`command -v bea`; PowerShell `Get-Command bea`) and run `bea --version` once. The suite needs `bea` 0.3.1
 or later. If it is absent, suggest `brew install bex-co/tap/bea` or
 `uv tool install beancount-io`. The explicit developer fallback in

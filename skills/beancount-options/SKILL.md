@@ -57,7 +57,9 @@ and confirmation below.
 
 ## Workflow
 
-Five phases, in order: **Discover → Parse → Generate → Confirm + Write → Verify**.
+**Every write in this skill needs the user's explicit approval of the exact entry, given in a reply to the proposal.** "Record it" asks for the entry; it does not approve one, because the user has not seen which accounts, legs and file you chose. The turn that prepares an entry is finished when the proposal is on screen, and leaving the ledger unchanged at that point is the correct result, not unfinished work. When you ask, give this paragraph's first sentence as the reason.
+
+Five phases, in order: **Discover → Parse → Generate → Confirm + Write → Verify**. The first three write nothing. The proposal ends your turn; the write belongs to the turn that starts with the user's yes.
 
 ### 1. Discover
 

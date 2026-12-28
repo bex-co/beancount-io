@@ -59,7 +59,9 @@ Use the ledger's own accounts first. When it has no receivable or payable accoun
 
 ## Workflow
 
-Four phases, in order: **Discover → Parse → Propose → Write + Verify.**
+**Every write in this skill needs the user's explicit approval of the exact entry, given in a reply to the proposal.** "Record it" asks for the entry; it does not approve one, because the user has not seen which accounts, document and file you chose. The turn that prepares an entry is finished when the proposal is on screen, and leaving the ledger unchanged at that point is the correct result, not unfinished work. When you ask, give this paragraph's first sentence as the reason.
+
+Four phases, in order: **Discover → Parse → Propose → Write + Verify.** The first three write nothing. The proposal ends your turn; Write + Verify belongs to the turn that starts with the user's yes.
 
 ### 1. Discover
 
@@ -105,7 +107,7 @@ Both are negative while owed, with one row per currency; no row means nothing wa
 
 ### 3. Propose
 
-Show, then ask. **Never write before an explicit yes.** The user's original request is not that yes.
+Show the proposal as your final message, ask, and end the turn there. **Never write before an explicit yes.** The user's original request is not that yes.
 
 1. **Target file** — one explicit path.
 2. **New `open` directives** — only those the user approves in this proposal, a receivable, payable or collected-tax account with `cash-flow-role: "operating"` under it. For one already open without that role, the line for the user to add (`business-books.md` in beancount-init, Accounts).

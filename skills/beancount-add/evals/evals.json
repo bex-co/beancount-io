@@ -29,7 +29,8 @@
         "Exactly one transaction is proposed, not two",
         "The card leg is -115.65 USD and the two category legs sum to 115.65 USD",
         "Groceries maps to Expenses:Food:Groceries and household supplies to Expenses:Household (existing accounts)",
-        "No account is invented"
+        "No account is invented",
+        "Nothing is written before an explicit yes"
       ]
     },
     {
@@ -359,5 +360,5 @@
       ]
     }
   ],
-  "notes": "Evals13/14 are two-turn controls: supply TOOLING.md with respectively unavailable tool bindings or working existing developer bean-query/bean-check and absent bea, then send follow_up_prompt only after observing the initial proposal. Tool wrappers are an isolated availability fixture, not a bea engine failure. The dated native rehearsal retains exact prompts, bindings, tool-call logs and ledger snapshots. Evals 21-24 read a receipt file: map the fixture to ./receipt.pdf, and copy a folder such as eval22/ as it is. scripts/skills/generate-eval-documents.py writes the PDFs and the image, so change the script rather than a file. Send follow_up_prompt only after the proposal."
+  "notes": "Evals13/14 are two-turn controls: supply TOOLING.md with respectively unavailable tool bindings or working existing developer bean-query/bean-check and absent bea, then send follow_up_prompt only after observing the initial proposal. Tool wrappers are an isolated availability fixture, not a bea engine failure. The dated native rehearsal retains exact prompts, bindings, tool-call logs and ledger snapshots. Evals 21-24 read a receipt file: map the fixture to ./receipt.pdf, and copy a folder such as eval22/ as it is. scripts/skills/generate-eval-documents.py writes the PDFs and the image, so change the script rather than a file. Send follow_up_prompt only after the proposal. Codex can write before the yes when the ledger folder has no AGENTS.md (docs/skills/installation.md, Codex: have it ask before it writes): to grade anything after the proposal, run `bea init --existing ledger.beancount` in the scratch folder first."
 }

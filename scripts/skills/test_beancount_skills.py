@@ -1466,6 +1466,21 @@ def import_digest(hashed: str) -> str:
     return hashlib.sha256(hashed.encode()).hexdigest()[:16]
 
 
+class TestAgentsRule(unittest.TestCase):
+    def test_the_line_offered_for_a_users_own_agents_md_is_the_one_bea_writes(self):
+        """Codex kept the yes in every run whose AGENTS.md held this line, and not on the skills alone (w2/143)."""
+
+        def rules(path: Path) -> list[str]:
+            text = " ".join(path.read_text(encoding="utf-8").split())
+            return re.findall(r"- Propose every write[^.]*\.", text)
+
+        references = SUITE / "beancount-init" / "references"
+        written = rules(references / "agents-template.md")  # The new-ledger and the existing-ledger text.
+        self.assertEqual(len(written), 2)
+        self.assertEqual({*written, *rules(references / "bea-cli.md"), *rules(INSTALL_DOC)}, {written[0]})
+        self.assertEqual([len(rules(path)) for path in (references / "bea-cli.md", INSTALL_DOC)], [1, 1])
+
+
 class TestDedupConvention(unittest.TestCase):
     def test_the_lot_example_hashes_to_the_id_bea_writes(self):
         # bea hashes a source posting's lot with its units (w5/349); the

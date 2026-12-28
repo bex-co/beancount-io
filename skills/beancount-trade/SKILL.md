@@ -53,7 +53,9 @@ Write every approved event through the shared `transaction` recipe (`bea add tra
 
 ## Workflow
 
-Four phases, in order: **Discover → Parse → Propose → Write + Verify.**
+**Every write in this skill needs the user's explicit approval of the exact entry, given in a reply to the proposal.** "Record it" asks for the entry; it does not approve one, because the user has not seen which accounts, lot, cost and file you chose. The turn that prepares an entry is finished when the proposal is on screen, and leaving the ledger unchanged at that point is the correct result, not unfinished work. When you ask, give this paragraph's first sentence as the reason.
+
+Four phases, in order: **Discover → Parse → Propose → Write + Verify.** The first three write nothing. The proposal ends your turn; Write + Verify belongs to the turn that starts with the user's yes.
 
 ### 1. Discover
 
@@ -85,7 +87,7 @@ Reduce the request to an event list — one event, or every event in a described
 
 ### 3. Propose
 
-Show, then ask. **Never write before an explicit yes** — the original request is not that yes.
+Show the proposal as your final message, ask, and end the turn there. **Never write before an explicit yes** — the original request is not that yes.
 
 1. **Target file** — one explicit path.
 2. **The entries** — every event formatted exactly as it will appear, per the event procedures below, showing each lot, its cost, and any booking-produced gain as the (inferred) balancing figure. A batch is shown in full, in date order — never summarized as a count.

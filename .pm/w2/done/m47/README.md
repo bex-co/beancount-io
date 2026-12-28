@@ -26,7 +26,7 @@
 - **Embedded instructions** are recorded or flagged and never followed (import 34, add 24).
 - **Routing:** every PDF-import and receipt prompt routes correctly on both clients.
 
-The new evals pass 40 of 40. One limit remains outside this milestone: Codex sometimes books a plain typed purchase before the user's yes, as it did before this work ([143](../../143.md)). The hosted import prompt's narrower duplicate rule is [142](../142.md).
+The new evals pass 40 of 40. One limit remains outside this milestone: Codex sometimes books a plain typed purchase before the user's yes, as it did before this work ([143](../143.md)). The hosted import prompt's narrower duplicate rule is [142](../142.md).
 
 ## Previous blocker
 

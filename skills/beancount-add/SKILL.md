@@ -53,7 +53,9 @@ Write every approved directive through `bea add`: the shared `transaction`, `ope
 
 ## Workflow
 
-Five phases, in order: **Discover → Parse → Check → Propose → Write + Verify.** The first four write nothing. The proposal ends your turn: Write + Verify starts only in a later turn, once the user has answered it.
+**Every write in this skill needs the user's explicit approval of the exact entry, given in a reply to the proposal.** "Book it" asks for the entry; it does not approve one, because the user has not seen which accounts, signs and file you chose. The turn that prepares an entry is finished when the proposal is on screen, and leaving the ledger unchanged at that point is the correct result, not unfinished work. When you ask, give this paragraph's first sentence as the reason.
+
+Five phases, in order: **Discover → Parse → Check → Propose → Write + Verify.** The first four write nothing. The proposal ends your turn; Write + Verify belongs to the turn that starts with the user's yes.
 
 ### 1. Discover
 

@@ -64,7 +64,9 @@ Accounts that do not exist yet are proposed as `open`s in the same proposal — 
 
 ## Workflow
 
-Four phases, in order: **Discover → Parse → Propose → Write + Verify.**
+**Every write in this skill needs the user's explicit approval of the exact entry, given in a reply to the proposal.** "Record it" asks for the entry; it does not approve one, because the user has not seen which accounts, amounts and file you chose. The turn that prepares an entry is finished when the proposal is on screen, and leaving the ledger unchanged at that point is the correct result, not unfinished work. When you ask, give this paragraph's first sentence as the reason.
+
+Four phases, in order: **Discover → Parse → Propose → Write + Verify.** The first three write nothing. The proposal ends your turn; Write + Verify belongs to the turn that starts with the user's yes.
 
 ### 1. Discover
 
@@ -89,7 +91,7 @@ Reduce the request to the closing figures. Ask for anything missing; never inven
 
 ### 3. Propose
 
-Show, then ask. **Never write before an explicit yes.**
+Show the proposal as your final message, ask, and end the turn there. **Never write before an explicit yes.**
 
 1. **Target file** — one explicit path, plus where the new `open`s go.
 2. **New accounts** — the property, mortgage, and escrow `open`s this purchase needs (commodity list on the property account), only with the user's approval in this same proposal.

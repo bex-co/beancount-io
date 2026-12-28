@@ -62,6 +62,10 @@ module is, so you do, with `PYTHONPATH`. The `AGENTS.md` it wrote tells agents
 to run every check as `PYTHONPATH=. bea --file household.beancount check` from
 this folder.
 
+It also tells agents to propose every write and wait for your yes. Codex needs
+that line: [with the skills alone](installation.md#codex-have-it-ask-before-it-writes)
+it sometimes writes first.
+
 Loading a ledger runs its plugins. A ledger that sets
 `option "insert_pythonpath" "TRUE"`, in its root or any included file, runs the
 plugin code beside it without `PYTHONPATH`, and this step loads the ledger too.
