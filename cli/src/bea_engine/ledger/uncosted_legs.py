@@ -1179,6 +1179,17 @@ class _Exchange:
         booked = [*_reductions(given), *(leg for leg in self.kept if leg.cost is not None)]
         return _books_difference(others, booked, units, given, list(bought), self.income, self.expenses)
 
+    def sells(self, given: list[MovedLot], cost: Decimal) -> bool:
+        """Whether the units were sold, by what an expense with no amount takes beside new ones at a `cost` in all.
+
+        It has the fee of an exchange. Money that comes in and leaves it below zero is what a sale fetched, and units
+        that cost more than the lots `given` do not take their cost over: a customer's swap (w1/778).
+        """
+        if self.blank is None or self.blank.account.split(":", 1)[0] != self.expenses:
+            return False
+        owed = _left_over([*self.kept, *_reductions(given)]) or {}
+        return max(owed.values(), default=0) > 0 or cost > sum(lot.units * lot.cost.number for lot in given)
+
     def draws(self, back: list[Any], fits: Callable[[list[MovedLot]], bool]) -> list[_SharedLots]:
         """The ways the units can leave the lots held that `fits` accepts, in the order the lots are taken.
 
@@ -1398,7 +1409,7 @@ def _renamed_exchange(exchange: _Exchange, money: Callable[[str], bool] | None) 
             for way in exchange.draws(
                 [], lambda given: exchange.settles(given) or (alone and not _recosted(costed, given))
             )
-            if not exchange.realizes(way.given, [worth])
+            if not exchange.realizes(way.given, [worth]) and not exchange.sells(way.given, total)
         ]
         days = {leg.cost.date for leg in costed if leg.cost.date and leg.cost.date < exchange.entry.date}
         dated = [way for way in fits if days & {lot.cost.date for lot in way.given}]

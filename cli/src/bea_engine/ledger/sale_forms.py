@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 import shlex
 import unicodedata
+from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -558,12 +559,92 @@ def _spent_lots(
     return _SpentLots(legs, cost, currency, costed, hidden)
 
 
+class _Beside(NamedTuple):
+    """What an entry has beside the units that an expense takes, by currency."""
+
+    money: dict[str, list[tuple[str, Decimal]]]  # what each posting weighs, with its account
+    #: The cost of each posting that brings goods in and, below zero, of those beside it that take others from a lot
+    #: they name, with whether the lot is older than the entry. None of it is money that a sale fetched (w1/778).
+    goods: dict[str, list[tuple[bool, Decimal]]]
+    blanks: set[str]  # the accounts with no amount
+
+    @classmethod
+    def of(cls, entry: Any, sales: Sequence[Any], assets: str, stocked: Callable[[Any], bool]) -> _Beside:
+        from beancount.core.convert import get_weight
+
+        beside = cls({}, {}, set())
+        stated = []
+        for leg in entry.postings:
+            if any(leg is sale for sale in sales):
+                continue
+            if (leg.meta or {}).get("__automatic__") or not isinstance(getattr(leg.units, "number", None), Decimal):
+                beside.blanks.add(leg.account)
+            else:
+                stated.append(leg)
+        stock = [leg for leg in stated if leg.account.split(":", 1)[0] == assets and (leg.cost or stocked(leg))]
+        swap = any(leg.units.number > 0 for leg in stock)
+        for leg in stated:
+            number, currency = get_weight(leg)  # type: ignore[no-untyped-call]
+            if not (swap and any(leg is own for own in stock)):
+                beside.money.setdefault(currency, []).append((leg.account, number))
+                continue
+            cost, costed_in, day, _ = _cost_terms(leg.cost, leg.units)
+            if cost is not None and costed_in is not None:  # Beancount weighs it only once it is booked.
+                number, currency = cost * leg.units.number, costed_in
+            beside.goods.setdefault(currency, []).append((day is not None and day < entry.date, number))
+        return beside
+
+    def total(self, currency: str) -> Decimal:
+        weights = [number for _, number in self.money.get(currency, ())]
+        return sum((*weights, *(cost for _, cost in self.goods.get(currency, ()))), Decimal(0))
+
+    def net(self, currency: str, expenses: str) -> list[tuple[str, Decimal]]:
+        """The expense that the other money balances without, which has the goods both ways where any come in."""
+        money = self.money.get(currency, []) if any(cost > 0 for _, cost in self.goods.get(currency, ())) else []
+        rest = sum((number for _, number in money), Decimal(0))
+        return [leg for leg in money if leg[1] == rest and leg[0].split(":", 1)[0] == expenses]
+
+    def taken_off(self, currency: str, income: str, expenses: str, blank: str) -> list[Decimal]:
+        """What the goods that come in take off the cost of those an expense takes: as the money says it, and then what
+        else the amount of that expense may leave out, where `blank` does not name it as one with none.
+
+        Goods of an older lot came back. Others that money going out pays for are new stock and take nothing off. Nor
+        do those that cost exactly what the income stated is short of in money: they were taken in payment. What an
+        expense takes back by itself, as `Expenses:COGS -4.00 GBP`, is off already.
+        """
+        goods = self.goods.get(currency, [])
+        if all(cost <= 0 for _, cost in goods):
+            return [Decimal(0)]
+        sums: dict[tuple[str, bool], Decimal] = defaultdict(Decimal)
+        most = Decimal(0)
+        for account, number in self.money.get(currency, ()):
+            root = account.split(":", 1)[0]
+            sums[root if root in (income, expenses) else "", number > 0] += number
+            most = max(most, number) if root == expenses else most
+        spent = sums[expenses, True]
+        by_itself = blank or (spent and not self.net(currency, expenses))
+        full = sum((cost for _, cost in goods), sums[expenses, False] if by_itself else Decimal(0))
+        new = sum((cost for older, cost in goods if not older), Decimal(0))
+        beside = spent if blank else spent - most  # what the entry spends on something else
+        paid = -sums["", False] - sums[income, True] - beside
+        short = paid - sums["", True] - sums[income, False]  # of the income, less the money that came in for it
+        bought = min(max(paid, short), new) if paid > 0 else Decimal(0)
+        if full in (paid, short) or (0 < bought < new and not blank):
+            return [Decimal(0), full]  # Money for a part of them says nothing sure of an amount that is typed.
+        return [full - bought, full]
+
+
+#: Said of the cost of goods where others come in for them.
+_LESS = ", less the cost of what comes in"
+
+
 def _expense_hint(
     entry: Any,
     sales: Sequence[Any],
     holdings: Sequence[_Holding],
     *,
     listed: Callable[[str], Sequence[str]],
+    stocked: Callable[[Any], bool],
     options: Mapping[str, Any],
 ) -> _ExpenseForm | None:
     """The advice for units held at cost that an expense takes, `-20 MUG` beside `Expenses:COGS`, else None (w1/732).
@@ -580,55 +661,66 @@ def _expense_hint(
     that no income explains: `475 USD` beside `Expenses:Fees 5 USD` is a sale.
     `sales` are all the postings that give up units at a cost they do not say,
     and `holdings` what each one's account holds.
-    `listed(account)` gives the currencies an account's open lists. Units the
-    lots do not cover get no form, since Beancount would refuse it.
+    `listed(account)` gives the currencies an account's open lists, and
+    `stocked(posting)` says whether its account has had lots of its commodity.
+    Units the lots do not cover get no form, since Beancount would refuse it.
+
+    Goods that come in for them, as a customer's swap brings them back, are no
+    money: their cost comes off the expense, and may leave it below zero
+    (w1/778).
     """
-    from beancount.core.convert import get_weight
     from beancount.core.interpolate import infer_tolerances
 
     assets, income, expenses = (options.get(f"name_{root.lower()}", root) for root in ("Assets", "Income", "Expenses"))
-    blanks: set[str] = set()
-    money: dict[str, list[tuple[str, Decimal]]] = {}
-    for posting in entry.postings:
-        if any(posting is sale for sale in sales):
-            continue
-        if (posting.meta or {}).get("__automatic__") or not isinstance(getattr(posting.units, "number", None), Decimal):
-            blanks.add(posting.account)
-            continue
-        weight = get_weight(posting)  # type: ignore[no-untyped-call]
-        money.setdefault(weight.currency, []).append((posting.account, weight.number))
-    unsettled = [name for name, legs in money.items() if sum(number for _, number in legs)]
+    beside = _Beside.of(entry, sales, assets, stocked)
+    money, blanks = {**beside.money, **beside.goods}, beside.blanks
+    unsettled = [name for name in money if beside.total(name)]
     if len(unsettled) > 1 or any(sale.units.currency in money for sale in sales):
         return None
     paid_in = unsettled[0] if unsettled else ""
-    legs = money.get(paid_in, [])
-    spent = [(account, number) for account, number in legs if number > 0 and account.split(":", 1)[0] == expenses]
+    legs, left = beside.money.get(paid_in, []), beside.total(paid_in)
     blank = next(iter(blanks)) if len(blanks) == 1 else ""
     blank = blank if blank.split(":", 1)[0] == expenses else ""
+    parts = beside.taken_off(paid_in, income, expenses, blank)
+    back, swap = parts[0], any(cost > 0 for _, cost in beside.goods.get(paid_in, ()))
+    spent = [(account, number) for account, number in legs if account.split(":", 1)[0] == expenses]
+    net = [] if blank else beside.net(paid_in, expenses)
+    spent = net or [leg for leg in spent if leg[1] > 0] or (spent if swap and not blank else [])
     if not (blank or spent):
         return None
-    left = sum((number for _, number in legs), Decimal(0))
     stated = sum((number for _, number in spent), Decimal(0))
     earned = -sum((number for account, number in legs if account.split(":", 1)[0] == income), Decimal(0))
-    unexplained = left - stated  # the money brought in, less the income stated
+    unexplained = left - back - (0 if blank and back else stated)  # the money brought in, less the income stated
     unpaid = earned > 0 and unexplained + earned <= 0  # income stated, and no money brought in for it
-    takes = bool(blank) or (not blanks and unexplained <= 0 < left and not unpaid)
+    # Goods that nothing says came back, for no money, may be what the units were sold for: shares for others.
+    came = (earned and not unpaid) or any(older and cost > 0 for older, cost in beside.goods.get(paid_in, ()))
+    takes = bool(blank) or (not blanks and unexplained <= 0 and bool(came if back else left > 0 and not unpaid))
     tolerance = infer_tolerances(entry.postings, options).get(paid_in, Decimal(0))  # type: ignore[no-untyped-call]
     amounts = [number for _, number in spent]
     if spent and (not earned or unexplained + earned == 0):
         amounts.append(stated)  # Several expenses share the cost; beside both sides of a sale, only `left` is it.
-    if spent and takes:
-        amounts.append(left)
+    # What the units may cost, with the words for it.
+    sold = f"{format(-sales[0].units.number, 'f')} {sales[0].units.currency}" if len(sales) == 1 else "those units"
+    costs = [
+        (number + part, f"{format(number, 'f')} {paid_in} is what {sold} cost{_LESS if part else ''}")
+        for part in parts
+        for number in amounts
+    ]
+    if spent and (takes or (back and not earned)):
+        also = " and the other postings add up to" if back else ""
+        costs.append((left, f"{format(left, 'f')} {paid_in} is what {sold} cost{also}"))
 
     def is_cost(currency: str, cost: Decimal) -> bool:
-        return currency == paid_in and any(abs(number - cost) <= tolerance for number in amounts)
+        return currency == paid_in and any(abs(number - cost) <= tolerance for number, _ in costs)
 
     def written(forms: Sequence[str]) -> str:
         return f"{', '.join(forms[:-1])} and {forms[-1]}" if len(forms) > 1 else forms[0]
 
     def other_side(number: Decimal) -> list[str]:
-        # The posting the entry leaves out: what the goods sold for, as income or as the money received.
-        account, kind = (f"{income}:Sales", "an income") if number < 0 else (f"{assets}:Bank", "an asset")
+        # The posting the entry leaves out: what the goods sold for, as income or as the money received. A swap may give
+        # some back, so there it is the one of the two that is not stated.
+        left_out = not earned if swap and earned <= 0 else number < 0
+        account, kind = (f"{income}:Sales", "an income") if left_out else (f"{assets}:Bank", "an asset")
         return [f"{kind} account such as {shlex.quote(f'{account} {format(number, "f")} {paid_in}')}"] if number else []
 
     listing = listed(blank or spent[0][0])
@@ -636,7 +728,7 @@ def _expense_hint(
     loose = [
         not holding.lots and holding.loose >= -sale.units.number for sale, holding in zip(sales, holdings, strict=True)
     ]
-    each = _exact_quotient(left, -sales[0].units.number) if len(sales) == 1 and not blank else None
+    each = _exact_quotient(left, -sales[0].units.number) if len(sales) == 1 and not blank and left > 0 else None
     price = "PRICE" if each is None else format(each, "f")
     if any(loose):
         if not (takes and all(loose)):
@@ -656,40 +748,47 @@ def _expense_hint(
     ]
     several = any(len(found) > 1 for found in lots.legs.values())
     if is_cost(lots.currency, lots.cost):
-        amount = next(number for number in amounts if abs(number - lots.cost) <= tolerance)
+        said = next(words for number, words in costs if abs(number - lots.cost) <= tolerance)
         missing = Decimal(0) if blanks or abs(left - lots.cost) <= tolerance else _to_cents(lots.cost - left)
-        what = f"{format(-sales[0].units.number, 'f')} {sales[0].units.currency}" if len(sales) == 1 else "those units"
         name = "name each lot, oldest first," if several else "name the lot"
         return _ExpenseForm(
-            f"{format(amount, 'f')} {paid_in} is what {what} cost, so {name} and leave the rest as it is: "
-            f"{written([*at_cost, *other_side(missing)])}.",
+            f"{said}, so {name} and leave the rest as it is: {written([*at_cost, *other_side(missing)])}.",
             lots.legs,
         )
-    if not takes:
+    if not takes and not (back and lots.currency == paid_in and lots.cost in amounts):
         return None
 
     # At what they cost: the expense that takes them is left for Beancount to fill, beside what the entry leaves out.
     account, number = (blank, Decimal(0)) if blank else max(spent, key=lambda leg: (leg[1] == left, leg[1]))
-    missing = -unexplained if blank and (unexplained > 0 or unpaid) else Decimal(0)
-    beside = left - number + missing
+    missing = -unexplained if unexplained > 0 or unpaid or (back and not earned) else Decimal(0)
+    # The expense takes nothing where a supplier gives other goods and the rest in money.
+    even = back and lots.currency == paid_in and abs(left - lots.cost) <= tolerance
+    filled = bool(blanks) and not blank  # Another posting has no amount, and takes what is left.
+    missing = Decimal(0) if even or filled else missing
+    rest = Decimal(0) if filled else left - back - number + missing
     takes_lots = not listing or lots.currency in listing
-    if beside > (lots.cost if paid_in == lots.currency else 0) or (beside and not takes_lots):
+    if rest > (lots.cost if paid_in == lots.currency else 0) or (rest and not takes_lots):
         return None
-    expense = f"'{account}' with no amount"
+    amount = f"{format(_to_cents(lots.cost - back), 'f')} {lots.currency}"
+    expense = f"'{account} {amount}'" if filled else f"'{account}' with no amount"
     if not takes_lots:
         expense = f"an expense account that takes {lots.currency} in place of '{account}', with no amount"
-    cost = "" if blank else f", {format(_to_cents(lots.cost), 'f')} {lots.currency}"
     order = ", one posting for each lot, oldest first" if several else ""
+    cost = f"{_LESS if back else ''}{'' if blank else f', {amount}'}{order}"
     goods = (
-        f"For goods sold, written off or given away, the expense is what they cost{cost}{order}: "
+        f"For goods sold, written off or given away, the expense is what they cost{cost}: "
         f"{written([*at_cost, *other_side(missing), expense])}."
     )
+    if filled:
+        return _ExpenseForm(goods, lots.legs)
     # At their value: the sale form, with what the expense states as what the units fetched.
     priced_in = paid_in if number else lots.currency if takes_lots else listing[0]
     commodities = " and ".join(dict.fromkeys(sale.units.currency for sale in sales))
     what, worth = f"a fee or a purchase paid in {commodities}, at its value", "PROCEEDS"
     if missing < 0:
         what, worth = "a sale of shares held at cost", "FEE"  # Money came in, so the expense is what the sale cost.
+    elif back:
+        worth = "FEE"  # The units pay for what comes in as well, so the expense is not all that they fetched.
     value = _sale_hint(
         entry,
         sales,

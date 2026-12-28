@@ -3423,6 +3423,13 @@ are still out are said to be so. Goods moved to another account, sent back to th
 supplier or made into others are not sold, and stock written off comes back only
 where the entry gives back no income or the sales do not cover it.
 
+Where the customer takes other goods for them and pays the difference, the expense
+is what those cost less the cost of what came back. `Assets:Stock -2 MUG` beside
+`'Assets:Stock 1 PLATE {4.00 GBP, 2023-10-10}'`, `Expenses:COGS`, `Assets:Bank 8.00
+GBP` and `Income:Sales -8.00 GBP` is told only the lot of the mugs, and Beancount
+fills in 3.00 GBP. The plate is no money received, so no income is asked for it.
+Stock bought for cash in the same entry takes nothing off that cost.
+
 Units made from others are not sold either: a gift set packed from mugs and
 plates, a set taken apart, funds merged into one. `Assets:Stock -10 MUG` and
 `Assets:Stock -5 PLATE` beside `'Assets:Stock 5 SET {11.00 GBP}'`, with no price,

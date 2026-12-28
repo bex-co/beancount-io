@@ -35,12 +35,14 @@ from bea_engine.ledger.lot_specs import (
     _move_legs,
     _open_cost,
     _positive_lots,
+    _reductions,
     _spec_matches,
     _transfer_form,
 )
 from bea_engine.ledger.proposal import Proposal
 from bea_engine.ledger.rounding import _rounded_figures
 from bea_engine.ledger.sale_forms import (
+    _LESS,
     _SALE_OF_HELD,
     _expense_hint,
     _ExpenseForm,
@@ -126,16 +128,26 @@ def _expense_form(proposal: Proposal, entry: Any, sales: Sequence[Any], left: bo
                 given.append(leg)
                 holdings.append(held)
     hint = _expense_hint(
-        entry,
+        _with_lots_back(proposal, entry),
         given,
         holdings,
         listed=lambda account: proposal.listed_currencies.get(account, ()),
+        stocked=lambda leg: (leg.account, leg.units.currency) in proposal.lot_postings,
         options=proposal.options,
     )
     if hint and any(held.lots and held.booking is Booking.AVERAGE for held in holdings):
         unbooked = _average_booking_suffix(SimpleNamespace(entry=entry), proposal.options, proposal.lifecycles)
         hint = hint._replace(text=f"{unbooked.removeprefix('. ')} {hint.text}")
     return hint
+
+
+def _with_lots_back(proposal: Proposal, entry: Any) -> Any:
+    """`entry` with the lots that its goods coming back are told, where it does not say what they cost (w1/778)."""
+    if (reversal := _reversal(proposal, entry)) is None or (back := taken_back(proposal, entry)) is None:
+        return entry
+    told = {leg.meta["lineno"] for leg in reversal.goods if leg.units.currency in back.named}
+    kept = [leg for leg in entry.postings if (leg.meta or {}).get("lineno") not in told]
+    return entry._replace(postings=[*kept, *_reductions(back.lots)])
 
 
 def rounded_purchase(proposal: Proposal, entry: Any, residual: Any, metadata: Mapping[str, Any]) -> list[str]:
@@ -362,9 +374,11 @@ def or_made(proposal: Proposal, entry: Any, sale: list[str]) -> list[str]:
     if told_made(proposal, entry) is None:
         # A ticker change that `sale` ends with has the same postings (w1/705).
         return sale if corporate_action(proposal, entry) is not None else _allowed_once([*sale, made.hint])
-    # An expense beside them that takes nothing of that cost leaves the same postings to write (w1/732).
+    # An expense beside them that takes nothing of that cost leaves the same postings to write (w1/732). One that takes
+    # what they cost less the new ones reads as a swap, and both are said (w1/778).
     same = made.hint.partition(" with no price, and ")[2]
-    return sale if same and any(said.endswith(same) for said in sale) else _allowed_once([made.hint, *sale])
+    alone = same and any(said.endswith(same) and _LESS not in said for said in sale)
+    return sale if alone else _allowed_once([made.hint, *sale])
 
 
 def _allowed_once(advice: list[str]) -> list[str]:
@@ -992,6 +1006,7 @@ class _Reversal:
     income: Decimal  # what is given back of it
     expenses: dict[str, Decimal | None]  # what is taken back, by account; None where Beancount is to fill it in
     rest: dict[str, Decimal] | None  # what the postings with an amount leave over beside the goods
+    swap: bool  # whether other goods go out for them, whose cost the expense has as well (w1/778)
 
     @cached_property
     def stated(self) -> Decimal:
@@ -1073,15 +1088,17 @@ def _booked_under(root: str, entry: Any) -> dict[str, Decimal | None]:
 
 
 def _reversal(proposal: Proposal, entry: Any) -> _Reversal | None:
-    """One of the write's transactions read so; None for a purchase, an exchange, or what gives anything else up."""
+    """One of the write's transactions read so; None for a purchase, or where it gives other goods up and has no income
+    beside them, as an exchange."""
     if not proposal.own(entry) or (written := proposal.typed_entry(entry)) is None:
         return None  # As loaded, an expense left blank may hold the goods themselves.
-    goods, others, income = [], [], Decimal(0)
+    goods, others, income, swap = [], [], Decimal(0), False
     for leg in written.postings:
         root, number = leg.account.split(":", 1)[0], _number(leg)
         if number is None or number < 0:
             if number is not None and (leg.cost or not _is_money(proposal, written, leg.units.currency)):
-                return None
+                swap = True
+                continue
         elif number and (leg.cost is None or _stated_cost(leg) is None):
             if (leg.account, leg.units.currency) in proposal.lot_postings:
                 goods.append(leg)
@@ -1089,9 +1106,11 @@ def _reversal(proposal: Proposal, entry: Any) -> _Reversal | None:
             income += number if root == proposal.income else 0
         if number is not None and leg.cost is None:
             others.append(leg)
+    if swap and not _booked_under(proposal.income, written):
+        return None
     spent = _booked_under(proposal.expenses, written)
-    expenses = {account: number for account, number in spent.items() if number is None or number < 0}
-    back = _Reversal(written, goods, income, expenses, _left_over(others))
+    expenses = {account: number for account, number in spent.items() if number is None or number < 0 or swap}
+    back = _Reversal(written, goods, income, expenses, _left_over(others), swap)
     # Beside money that they may have been bought for, only `{}` says that they are not new.
     return back if goods and (back.even or all(leg.cost is not None for leg in goods)) else None
 
@@ -1123,11 +1142,12 @@ def _taken_back(proposal: Proposal, back: _Reversal) -> TakenBack | None:
         forms = [shlex.quote(f"{account} {format(-lot.units, 'f')} {commodity} {lot.spec}") for lot in there]
         names = list(dict.fromkeys(out.by for _, out in taken))
         named.setdefault(commodity, []).append(f"{_listed(forms)} for those that {_listed(names)}")
-    blank = "" if short else _left_blank(back, used, -sum((lot.units * lot.cost.number for lot in lots), Decimal(0)))
+    cost = -sum((lot.units * lot.cost.number for lot in lots), Decimal(0))
+    blank = "" if short or back.swap else _left_blank(back, used, cost)
     if blank is None or (short and not back.income):
         return None  # Other money or a posting with no amount takes the difference, or there was no sale to look for.
-    cost = f"{{COST {proposal.operating or 'CURRENCY'}}}"
-    legs = [f"{leg.account} {format(leg.units.number, 'f')} {leg.units.currency} {cost}" for leg in bought]
+    paid = f"{{COST {proposal.operating or 'CURRENCY'}}}"
+    legs = [f"{leg.account} {format(leg.units.number, 'f')} {leg.units.currency} {paid}" for leg in bought]
     purchase = _purchase_form(legs) if legs else ""
     return TakenBack(lots, named, short, blank, purchase, refund=back.income > 0)
 
@@ -1474,15 +1494,15 @@ class LotsTold:
         sales = [leg for leg in sales if (leg.account, leg.units.currency) in proposal.lot_postings]
         if (made := told_made(proposal, entry)) is not None:
             return self._rewritten(line, made.postings)
-        if (back := taken_back(proposal, entry)) is not None:
-            return [*back.lots, *self._costed(entry, unbooked)]
+        back = taken_back(proposal, entry)
         if not sales:
-            return []  # Told of no lot, so it is refused for something else.
+            # Told of no lot, it is refused for something else.
+            return [] if back is None else [*back.lots, *self._costed(entry, unbooked)]
         unpriced = [leg for leg in sales if leg.price is None]
         expense = expense_form(proposal, entry, unpriced) if unpriced else None
         if expense is None and (action := corporate_action(proposal, entry)) is not None and not action.price:
             return self._rewritten(line, action.postings)
-        lots: list[MovedLot] = []
+        lots = [] if back is None else [*back.lots]
         for leg in sales:
             at_cost = expense is not None and leg.price is None
             legs = expense.legs.get(id(leg), []) if expense is not None and at_cost else self._sale_legs(entry, leg)
