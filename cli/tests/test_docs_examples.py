@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -258,11 +259,14 @@ def apply_cd(line: str, cwd: Path, root: Path) -> Path:
 
 @pytest.fixture
 def runner_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
-    bea = shutil.which("bea")
-    assert bea, "bea is not on PATH; run pytest through `uv run`"
+    # The `bea` under test is the one beside this interpreter. Without `uv run`, PATH may name another
+    # installed bea, or none.
+    scripts = Path(sys.executable).parent
+    assert (scripts / "bea").exists(), f"no bea in {scripts}; run `uv sync --all-groups`, then pytest through `uv run`"
     assert shutil.which("jq"), "jq is required to run the documented JSON examples"
     env = {k: v for k, v in os.environ.items() if k not in ("BEA_FILE", "BEA_TOKEN")}
     env["BEA_NO_UPDATE_NOTIFIER"] = "1"
+    env["PATH"] = os.pathsep.join([str(scripts), env["PATH"]])
     return env
 
 
