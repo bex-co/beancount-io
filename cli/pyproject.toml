@@ -95,6 +95,10 @@ target-version = "py312"
 line-length = 120
 exclude = ["src/cli/api/rest_client/", "src/cli/commands/cloud/generated/"]
 
+# Vendored: linted, but kept in upstream's own formatting so it stays comparable.
+[tool.ruff.format]
+exclude = ["src/fava/**"]
+
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP"]
 ignore = ["B008"]
