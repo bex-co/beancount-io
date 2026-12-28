@@ -23,10 +23,18 @@ rolled back automatically.
 
 ## Prepare and tag
 
-After choosing the release version, update `pyproject.toml`,
-`src/cli/engine/manifest.json` (runtime version), and
-`src/bea_engine/__init__.py` (`FALLBACK_VERSION`). Regenerate locks with
-`uv lock` and `make release-lock`.
+After choosing the release version, set it in:
+
+- `pyproject.toml`, `src/cli/engine/manifest.json` (`engine_version`) and
+  `src/bea_engine/__init__.py` (`FALLBACK_VERSION`);
+- `action/action.yml` (the default of `version`), and
+  `docs/examples/ledger-check.yml` and `docs/examples/ledger-check.md`. Their
+  `cli-vX.Y.Z` commit pins stay on the last release: this release's commit has
+  no hash yet. Move the pins once it is published.
+
+Then regenerate the locks and the command reference with `uv lock`,
+`make release-lock`, `uv sync --all-groups` and `make docs`. An older uv
+rewrites all of `uv.lock`: only the version line of `beancount-io` may change.
 
 Then review the upgrade steps in [UPGRADING.md](UPGRADING.md), which open the
 release notes:

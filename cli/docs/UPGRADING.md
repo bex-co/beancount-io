@@ -5,7 +5,7 @@ skip versions, read every section after the one you have (`bea --version`).
 Everything else that changed is in the
 [release notes](https://github.com/bex-co/beancount-io/releases).
 
-## Next release
+## 0.6.0
 
 - **`bea ask` is gone,** with its `ask` extra. Use `bea query` and `bea report`
   for figures, or put your question to your own AI agent with the

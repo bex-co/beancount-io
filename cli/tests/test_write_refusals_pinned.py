@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
+from cli.config import package_version
 from cli.main import app
 
 RECORDED = Path(__file__).parent / "fixtures" / "write_refusals.json"
@@ -474,7 +475,7 @@ def answer(case: Case, folder: Path, form: str) -> dict[str, Any]:
     def plain(text: str) -> Any:
         for path in (str(folder.resolve()), str(folder)):
             text = text.replace(path, "<ledger>")
-        return text
+        return text.replace(f'{{"bea": "{package_version()}"', '{"bea": "<version>"')
 
     before, after = case.ledger, (folder / "main.bean").read_text()
     return {
