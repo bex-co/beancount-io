@@ -12,8 +12,9 @@
  * once and the engine has no such column, w1/226).
  *
  * It also checks the figures a playbook promises: the spending total over an
- * `@`-priced charge is one currency (w1/230), and the close's business queries
- * give the period-end balances, movements and days open (w2/144).
+ * `@`-priced charge is one currency (w1/230), the close lists each commodity an
+ * account holds and has asserted (w1/670), and its business queries give the
+ * period-end balances, movements and days open (w2/144).
  *
  * The rest of the list is not served: backend-v2 asks it itself, and its unit
  * tests mock the answers. `bankImportLookup` is what a hosted bank import asks
@@ -124,7 +125,8 @@ const BANK_IMPORT_LEDGER = `2026-01-01 open Assets:Bank:Checking USD
 
 /**
  * Each kind of lot the hosted holdings tell apart: sold, labelled, bought with a
- * price and no cost, costed at zero, and a long and a short that net to zero.
+ * price and no cost, costed at zero, and a long and a short that net to zero. At
+ * the end of March one commodity of five is asserted, and another a day early.
  */
 const HOLDINGS_LEDGER = `2026-01-01 open Assets:Broker
 2026-01-01 open Assets:Cash
@@ -160,6 +162,9 @@ const HOLDINGS_LEDGER = `2026-01-01 open Assets:Broker
 2026-02-01 price VTI 141.00 USD
 2026-02-01 price VTI 140.00 USD
 2026-02-01 price DROP 0 USD
+
+2026-03-31 balance Assets:Broker  50 DROP
+2026-04-01 balance Assets:Broker   5 VTI
 `;
 
 /** What the agent puts in place of a served query's `<placeholders>`. */
@@ -197,16 +202,43 @@ async function run(query: string, over = service) {
   return result.table;
 }
 
+/** The one served query that names `column`. */
+function servedQuery({ queries }: Claims, column: string): string {
+  const served = queries.filter((query) => query.includes(column));
+  if (served.length !== 1)
+    throw new Error(`${served.length} served queries hold "${column}", not 1`);
+  return served[0];
+}
+
+/** What the close playbook checks at 2026-03-31: each commodity of each account. */
+async function verifyCloseCommodities(claims: Claims): Promise<void> {
+  const shell = shellOver(HOLDINGS_LEDGER);
+  const rows = async (column: string) =>
+    (await run(bind(servedQuery(claims, column)), shell)).rows;
+
+  // Account, commodity, units, last posting. QNET is flat and did not move in March.
+  deepStrictEqual(await rows("AS last_posting"), [
+    ["Assets:Broker", "DROP", "50", "2026-01-07"],
+    ["Assets:Broker", "ETH", "2", "2026-01-06"],
+    ["Assets:Broker", "VTI", "5", "2026-01-05"],
+    ["Assets:Cash", "BTC", "-0.10", "2026-01-06"],
+    ["Assets:Cash", "USD", "-296.00", "2026-01-08"],
+  ]);
+  // The assertion dated 31 March leaves out that day, so it pins nothing.
+  deepStrictEqual(await rows("AS asserted"), [
+    ["Assets:Broker", "VTI", "2026-04-01"],
+  ]);
+}
+
 /** The close playbook's business figures as of 2026-03-31 (w2/144). */
-async function verifyBusinessClose({ queries }: Claims): Promise<void> {
-  const rows = async (column: string, values: Partial<typeof MARCH> = {}) => {
-    const served = queries.filter((query) => query.includes(column));
-    if (served.length !== 1)
-      throw new Error(`${served.length} served queries hold "${column}", not 1`);
-    return (
-      await run(bind(served[0], { ...MARCH, ...values }), businessService)
+async function verifyBusinessClose(claims: Claims): Promise<void> {
+  const rows = async (column: string, values: Partial<typeof MARCH> = {}) =>
+    (
+      await run(
+        bind(servedQuery(claims, column), { ...MARCH, ...values }),
+        businessService,
+      )
     ).rows;
-  };
 
   // Account, currency, opening, debits, credits, closing.
   deepStrictEqual(await rows("AS closing"), [
@@ -338,6 +370,7 @@ export async function verifyServedBql(): Promise<void> {
     );
   }
 
+  await verifyCloseCommodities(claims);
   await verifyBusinessClose(claims);
 
   // Asked about `held` and `new`, the ledger names the one it holds, once.
@@ -350,6 +383,6 @@ export async function verifyServedBql(): Promise<void> {
   await verifyHoldingsReads(claims);
 
   console.log(
-    `✓ the engine runs all ${statements.length} BQL claims the MCP surface serves, the spending total is one currency, the close's business figures hold, a bank import finds what the ledger holds, and the hosted holdings and account list read every lot, price and posting`,
+    `✓ the engine runs all ${statements.length} BQL claims the MCP surface serves, the spending total is one currency, the close lists each commodity held and asserted and its business figures hold, a bank import finds what the ledger holds, and the hosted holdings and account list read every lot, price and posting`,
   );
 }

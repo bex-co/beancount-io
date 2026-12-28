@@ -26,7 +26,9 @@
     "BALANCES"
   ],
   "queries": [
+    "SELECT account, currency(amount) AS currency, max(date) AS asserted FROM #balances WHERE date >= <day-after> GROUP BY account, currency ORDER BY account, currency",
     "SELECT account, currency, sum(number * int(date < <start>)) AS opening, sum(number * int(date >= <start> AND number > 0)) AS debits, sum(number * int(date >= <start> AND number < 0)) AS credits, sum(number) AS closing WHERE account IN (<accounts>) AND date < <day-after> GROUP BY account, currency HAVING sum(number) != 0 OR max(date) >= <start> ORDER BY account, currency",
+    "SELECT account, currency, sum(number) AS balance, max(date) AS last_posting WHERE account ~ '^(Assets|Liabilities):' AND date < <day-after> GROUP BY account, currency HAVING sum(number) != 0 OR max(date) >= <start> ORDER BY account, currency",
     "SELECT account, str(any_meta('<key>')) AS document, coalesce(str(first(any_meta('client'))), first(payee)) AS party, min(date) AS issued, first(any_meta('due')) AS due, DATE_DIFF(<period-end>, min(date)) AS days_outstanding, DATE_DIFF(<period-end>, first(any_meta('due'))) AS days_past_due, sum(number) AS open, currency WHERE account IN (<accounts>) AND date < <day-after> GROUP BY account, document, currency HAVING sum(number) != 0 ORDER BY account, issued, document, currency",
     "SELECT date, account, payee, narration, number, currency, other_accounts WHERE account IN (<accounts>) AND date >= <start> AND date < <day-after> ORDER BY date, account",
     "SELECT date, payee, narration, position, other_accounts, entry_meta('import-id')"
