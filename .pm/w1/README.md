@@ -51,6 +51,10 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Dropped
 
+- ~~**544**~~ — `bea import` books every purchase backwards from a card CSV that lists purchases as positive (Discover, Amex, Apple Card), with no hint — dropped 2026-12-28: the owner approved option (b), a hint, in `bea` and in the dashboard; promoted to [w32/002](../w32/002.md) and [w32/003](../w32/003.md) via `/pmx`. Full text at `32823c8b2`.
+
+- ~~**560**~~ — `bea import` drops an unmapped Fee column without a word, so the account drifts from the bank's balance by every fee — dropped 2026-12-28: the owner approved option (b), a note and no new field; promoted to [w32/004](../w32/004.md) via `/pmx`, which gives the note only where the file's balance proves the fee was left out. Full text at `32823c8b2`.
+
 - ~~**599**~~ — `bea report cash-flow` reports legs in commodities no cash account holds (`VACHR`, `IRAUSD`) as cash flows — dropped 2026-12-15: duplicates [blocked/584](./blocked/584.md), which waits on the same owner decision with the same two options, (a) report only the legs in a currency the transaction's cash legs move, on both surfaces, or (b) keep every leg of a cash-touching transaction and say so, for the same cause (`_cash_flow` in `cli/src/bea_engine/report.py`; `cashActivityFilter` on the dashboard). Reproduced unchanged at `f2bb758cb`: the `bea example` ledger's `-t 2024` prints `Total operating: -18,500.00 IRAUSD  44,728.57 USD  130 VACHR`. One detail 584 does not name: under (b), the report header "Row amounts are cash impact" (`cli/src/cli/commands/report.py`) needs the same rewording as `cli/docs/USAGE.md`.
 
 - ~~**178**~~ — Give the server-side `purchase` its traffic source — dropped 2026-10-20: purchases are recorded in the browser, which carries the traffic source natively, and the server-side reporter is retired ([w2/m54](../w2/blocked/m54/README.md)).
