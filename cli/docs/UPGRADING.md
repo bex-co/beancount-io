@@ -28,6 +28,15 @@ Everything else that changed is in the
 - **`bea ingest` without `--config`.** It now looks for `ingest.py` only beside
   your main ledger file, not in the folder you run it from. If yours is
   somewhere else, name it: `bea ingest extract --config ingest.py downloads/`.
+- **Bank files that `bea import` read wrongly.** 0.5.0 booked every row as money
+  in when a file has no minus signs and says the direction in a column of
+  `OUT`/`IN`, `支出`/`收入`, `Soll`/`Haben` or `S`/`H`, as exports from Wise, Alipay,
+  WeChat Pay and Volksbank can. bea now stops on such a file until you add
+  `direction=` with that column's name to `--csv`; after one successful import it
+  remembers. First delete the wrong entries that the file still covers, because
+  the import adds the right ones, and correct older ones by hand. From a
+  brokerage OFX file 0.5.0 took the deposits and left out the trades without
+  saying so. bea now refuses the file: import it with a Python importer.
 - **Imports with an `id=` column.** Two rows of one file whose IDs differ are now
   two transactions, even with the same date, text and amount, and also when your
   ledger already has one of them. bea used to stop and ask for `--duplicates`, and
@@ -37,3 +46,30 @@ Everything else that changed is in the
   `status=` with that column's name. Python importers that set `bank_id` need the
   same check. See
   [Duplicate decisions](https://github.com/bex-co/beancount-io/blob/main/cli/docs/IMPORTING.md#duplicate-decisions).
+- **Reports over more than one currency.** Income and expenses are now valued at
+  the price on each entry's own date, not at the period's last price, so past
+  figures can change. An entry dated before its currency's first price now stops
+  `bea balance` and the overview, income statement, balance sheet and trial
+  balance with exit code 1. The message names the currency and the dates: add a
+  price on or before the first one, as in
+  `bea add price --date 2026-01-05 --currency EUR --amount "1.05 USD"`, or pass
+  `--allow-errors` to leave those amounts unconverted.
+- **Scripts and importers that record share trades.** Where an account holds a
+  share at cost, bea now refuses to add a purchase, sale or transfer of it that
+  states no cost, also with `--allow-errors`: Beancount would book it beside the
+  lot, with no gain. Write a purchase as `10 AAPL {120 USD}`, and a sale as
+  `-2 AAPL {} @ 120 USD` with a posting to an income account for the gain. The
+  message gives the form for your entry, transfers included. Entries already in
+  your ledger still load.
+- **Scripts that read report output.** Read CSV columns by name, not by position:
+  `bea report capital-gains` has a new `label` column after `acquired`, and
+  `bea report register` has `cost_label` after `cost_date` and `checked` at the
+  end. In `--json`, `balance_signs` is now `gain_signs` in capital gains and
+  `actual_signs` in budget. `bea --json list transaction` gives `null` as the
+  `date` of a cost whose entry states none; that lot has the entry's own date.
+- **A Beancount.io server of your own.** bea now sends a login only to the server
+  that issued it, and takes one saved by 0.5.0 or earlier for beancount.io's, so
+  cloud commands stop with exit code 3 until you log in again. Upgrade the server
+  first, because an older one cannot complete the new login. Then set both
+  `BEA_API_URL` and `BEA_DASHBOARD_URL` to it and run `bea cloud login`. `BEA_TOKEN`
+  still works there without a login.
