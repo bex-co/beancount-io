@@ -142,6 +142,19 @@ class JsSelectionTest(unittest.TestCase):
         self.assertTrue((changed.ROOT / self.SOURCE).exists())
 
 
+class PackageNameTest(unittest.TestCase):
+    def test_a_package_is_named_or_given_by_its_path(self) -> None:
+        for name, home in changed.PACKAGES.items():
+            for given in (name, home, f"{home}/"):
+                with self.subTest(given):
+                    self.assertEqual(changed.package_name(given), name)
+
+    def test_anything_else_is_left_for_the_parser_to_refuse(self) -> None:
+        for given in ("backend-cluster", "backend-cluster/idl", ""):
+            with self.subTest(given):
+                self.assertNotIn(changed.package_name(given), changed.PACKAGES)
+
+
 class PlanTest(unittest.TestCase):
     def test_an_unknown_base_and_the_switch_run_everything(self) -> None:
         with mock.patch.dict(os.environ, {"TEST_SELECTION": ""}):

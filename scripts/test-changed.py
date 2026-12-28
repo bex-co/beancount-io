@@ -239,6 +239,12 @@ def matrix(stages: dict[str, list[str]], slow: dict[str, float]) -> list[dict[st
     return jobs
 
 
+def package_name(given: str) -> str:
+    """The package GIVEN by its name or by its path from the repo root."""
+    path = given.rstrip("/")
+    return next((name for name, home in PACKAGES.items() if home == path), given)
+
+
 def command(package: str, files: list[str] | None, workers: int) -> list[str]:
     """The runner's command line; FILES None means the whole suite."""
     home = PACKAGES[package]
@@ -308,7 +314,7 @@ def cli_stages(base: str, full: bool) -> tuple[dict[str, list[str]], str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the tests a change can affect.")
-    parser.add_argument("package", choices=PACKAGES)
+    parser.add_argument("package", type=package_name, choices=PACKAGES, help="its name, or its path from the repo root")
     parser.add_argument("--base", default="origin/main")
     parser.add_argument("--full", action="store_true", help="run the whole suite")
     parser.add_argument("--stage", choices=("all", "direct", "history"), default="all", help="cli: run one stage")
