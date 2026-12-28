@@ -289,6 +289,32 @@ def _is_login_redirect(location: str, url: str) -> bool:
     return not target.netloc or target.hostname == urlsplit(url).hostname
 
 
+def _listed_pair_urls(text: str, url: str) -> list[str]:
+    """The feeds a 200 lists instead of prices, or none for any other body.
+
+    The price service answers a name that is one side of its pairs
+    (`/prices/VTI`) with their URLs, one a line. Each is rebuilt from the alias
+    the URL policy read, so nothing else in the body can reach a message.
+    """
+    asked = urlsplit(url)
+    origins = (_origin(asked.scheme, asked.hostname or "", asked.port),)
+    pairs: list[str] = []
+    for line in text.splitlines():
+        if not line:
+            continue
+        listed = parse_managed_price_url(line, origins)
+        if not isinstance(listed, AllowedUrl):
+            return []
+        pairs.append(listed.url)
+    return pairs
+
+
+def _first_pairs(pairs: list[str]) -> str:
+    """Up to three of `pairs`, a USD one first: BTC has nineteen, listed by name."""
+    first = sorted(pairs, key=lambda pair: not pair.endswith("-USD"))[:3]
+    return " or ".join(filter(None, [", ".join(first[:-1]), first[-1]]))
+
+
 _MALFORMED_REPLY = "the price service sent a malformed HTTP response"
 
 
@@ -503,6 +529,12 @@ def _exchange(
         text = body.decode("utf-8")
     except UnicodeDecodeError:
         return FetchFailed(reason="not-utf8", message="body is not valid UTF-8")
+    if pairs := _listed_pair_urls(text, url):
+        return FetchFailed(
+            reason="not-found",
+            message=f"no such price pair; did you mean {_first_pairs(pairs)}? "
+            "Choose one at https://beancount.io/live-prices.",
+        )
     return FetchedFeed(text=text, etag=response.headers.get("ETag"))
 
 

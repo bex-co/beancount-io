@@ -435,6 +435,41 @@ class TestManagedPriceFetch:
         assert result.reason == "not-found"
         assert "HTTP 404: unknown price source" in result.message
 
+    @pytest.mark.parametrize(
+        ("listed", "named"),
+        [
+            (["VTI-USD"], "{0}/prices/VTI-USD"),
+            (["A-EUR", "A-USD"], "{0}/prices/A-USD or {0}/prices/A-EUR"),
+            (
+                ["BTC-AUD", "BTC-AUSD", "BTC-CAD", "BTC-USD"],
+                "{0}/prices/BTC-USD, {0}/prices/BTC-AUD or {0}/prices/BTC-AUSD",
+            ),
+        ],
+    )
+    def test_a_name_that_is_no_pair_names_its_pairs(self, feed_server: str, listed: list[str], named: str) -> None:
+        """w31-routine/670: `prices/VTI` answers 200 with VTI's pairs, which read as an invalid feed."""
+        body = "".join(f"{feed_server}/prices/{alias}\n" for alias in listed)
+        _FeedHandler.routes["/prices/BARE"] = {"body": body.encode("utf-8")}
+
+        result = fetch_managed_price_feed(f"{feed_server}/prices/BARE")
+
+        assert isinstance(result, FetchFailed)
+        assert result.reason == "not-found"
+        assert result.message == (
+            f"no such price pair; did you mean {named.format(feed_server)}? "
+            "Choose one at https://beancount.io/live-prices."
+        )
+
+    @pytest.mark.parametrize("body", ["https://other.example/prices/VTI-USD\n", "{0}/prices/VTI-USD\nDown\n", "\n"])
+    def test_any_other_body_is_left_to_the_validator(self, feed_server: str, body: str) -> None:
+        text = body.format(feed_server)
+        _FeedHandler.routes["/prices/BARE"] = {"body": text.encode("utf-8")}
+
+        result = fetch_managed_price_feed(f"{feed_server}/prices/BARE")
+
+        assert isinstance(result, FetchedFeed)
+        assert result.text == text
+
     def test_rate_limit_carries_retry_after(self, feed_server: str) -> None:
         result = fetch_managed_price_feed(f"{feed_server}/prices/RATE-LIMITED")
 
