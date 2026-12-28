@@ -390,25 +390,6 @@ def test_both_decimal_parsers_give_the_same_refusal(typed: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "text",
-    [
-        *(case[0] for case in BESIDE),
-        f"{EURO}12 50",
-        f"12 50 {EURO}",
-        f"{EURO}1 234.567,50",
-        f"{EURO}1'250.50",
-        f"{EURO}1,250.50",
-        "$1000",
-        "CHF 1'234.50",
-        "EUR 12 50",
-    ],
-)
-def test_both_sides_of_the_engine_boundary_read_a_sign_or_code_alike(text: str) -> None:
-    assert frontend.signed_amount(text) == engine.signed_amount(text)
-    assert frontend.code_first_amounts(text) == engine.code_first_amounts(text)
-
-
-@pytest.mark.parametrize(
     ("text", "number"),
     [
         (f"{EURO}12 50", None),

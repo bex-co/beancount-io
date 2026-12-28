@@ -668,7 +668,7 @@ def space_joined_numbers(text: str) -> list[SpaceJoined]:
         digits = found["digits"]
         reading = None
         if _SPACE_GROUPED.fullmatch(digits):
-            reading = found["sign"].replace("\u2212", "-") + digits.replace(" ", "").replace(",", ".")
+            reading = found["sign"].replace(TYPOGRAPHIC_MINUS, "-") + digits.replace(" ", "").replace(",", ".")
         joined.append(SpaceJoined(text[found.start() : found.end()], reading))
     return joined
 

@@ -8,6 +8,4 @@ None yet.
 
 ## Inbox
 
-From `/pm-brainstorm simplification and correctness and quality improvement`, 2026-12-28, after an independent review of each proposal; user request via /pmx, 2026-12-28; user routed to w32. The notes are independent.
-
-- [006](./006.md) — A test catches a one-sided edit to the rules `bea` keeps in two places
+None open.

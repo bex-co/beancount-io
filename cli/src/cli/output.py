@@ -456,18 +456,17 @@ def write_target(path: Path, into: str) -> dict[str, Any]:
 # (`include"x"`), and the string may carry backslash escapes (w1/159).
 _INCLUDE_DIRECTIVE = re.compile(r'^\s*include\s*"((?:[^"\\]|\\.)+)"', re.MULTILINE | re.DOTALL)
 _REMOTE_INCLUDE = re.compile(r"https?://", re.IGNORECASE)
-_STRING_ESCAPE = re.compile(r"\\(.)", re.DOTALL)
-_ESCAPED = {"n": "\n", "t": "\t", "r": "\r", "f": "\f", "b": "\b"}
+_STRING_CONTROLS = {"n": "\n", "t": "\t", "r": "\r", "f": "\f", "b": "\b"}
 
 
-def _unescape(raw: str) -> str:
+def _unescape(text: str) -> str:
     """A quoted string's value, as the lexer unescapes it.
 
     `\\n`, `\\t`, `\\r`, `\\f` and `\\b` are control characters; a backslash
     before anything else yields that character, so `"d\\ata.bean"` and
     `"data\\.bean"` both name `data.bean`.
     """
-    return _STRING_ESCAPE.sub(lambda match: _ESCAPED.get(match.group(1), match.group(1)), raw)
+    return re.sub(r"\\(.)", lambda match: _STRING_CONTROLS.get(match[1], match[1]), text, flags=re.DOTALL)
 
 
 _DOCUMENTS_OPTION = re.compile(r'^\s*option\s*"documents"\s*"((?:[^"\\]|\\.)*)"', re.MULTILINE | re.DOTALL)
@@ -1353,16 +1352,12 @@ def _same_directory(found: Path, wanted: Path) -> bool:
     """
     if found == wanted:
         return True
-    if _folded(str(found)) != _folded(str(wanted)):
+    if unicodedata.normalize("NFC", str(found)).casefold() != unicodedata.normalize("NFC", str(wanted)).casefold():
         return False
     try:
         return os.path.samefile(found, wanted)
     except OSError:
         return False
-
-
-def _folded(spelling: str) -> str:
-    return unicodedata.normalize("NFC", spelling).casefold()
 
 
 def refuse_input_alias(destination: Path, source: Path) -> None:

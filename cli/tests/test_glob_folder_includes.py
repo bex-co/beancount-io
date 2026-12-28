@@ -88,10 +88,6 @@ def test_the_outermost_folder_a_glob_cannot_match_is_named(
     assert twin.unmatchable_folder(directory) == expected
 
 
-def test_the_twins_are_identical() -> None:
-    assert Path(frontend_glob.__file__).read_bytes() == Path(engine_glob.__file__).read_bytes()
-
-
 def test_a_bracketed_target_whose_file_exists_is_told_its_escaped_spelling(twin: ModuleType, tmp_path: Path) -> None:
     cause = twin.unmatchable_include_cause
     (tmp_path / '2024 [old] "q".bean').touch()

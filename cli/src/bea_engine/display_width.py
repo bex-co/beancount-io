@@ -3,7 +3,7 @@
 The engine twin of ``cli.output.display_width`` and ``cli.output.pad``. Keep it
 identical: the two execution environments cannot import one another, and the
 engine runs in a child process whose environment has no ``cli`` package.
-``tests/test_display_width_twins.py`` pins that the copies agree.
+``tests/test_twin_definitions.py`` fails when the copies differ.
 """
 
 from __future__ import annotations

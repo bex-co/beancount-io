@@ -912,7 +912,7 @@ def _spec_column(column: str) -> str:
 #: Words a header names one side of a split money column by, wider than the
 #: synonyms (`Debit Amt`, `Withdrawal Amount`). They only shape advice, never
 #: a mapping. The engine reads the same words
-#: (`bea_engine.csv_mapper._MONEY_SIDE_WORDS`); a test keeps the two equal.
+#: (`bea_engine.csv_mapper.MONEY_SIDE_WORDS`); a test keeps the two equal.
 MONEY_SIDE_WORDS = {
     "debit": ("debit", "debits", "withdrawal", "withdrawals", "money out", "paid out"),
     "credit": ("credit", "credits", "deposit", "deposits", "money in", "paid in"),

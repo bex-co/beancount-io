@@ -1,4 +1,4 @@
-"""The engine's `JsonFloat` transport marker matches its frontend twin.
+"""The engine restores what the frontend's `JsonFloat` transport marker carries.
 
 A refused JSON float crosses the request pipe as `{marker: <literal>`: the
 frontend encodes it with `json_float_default` and the engine restores it
@@ -6,7 +6,7 @@ with `restore_json_float`. The two environments cannot import each other's
 modules (ADR014), so each carries its own copy of the marker string. A
 marker changed on one side but not the other would silently stop floats
 being restored — the engine would read the dict as a plain object — so
-this pins that the copies agree and the round trip holds.
+this pins the round trip.
 """
 
 from __future__ import annotations
@@ -15,12 +15,6 @@ import pytest
 
 from bea_engine import amounts as engine_amounts
 from cli import amounts as frontend_amounts
-
-
-def test_the_marker_strings_stay_one_string() -> None:
-    # The two copies cannot import each other (ADR014), so pin them equal: a
-    # marker change on one side must land in the other.
-    assert engine_amounts.JSON_FLOAT_MARKER == frontend_amounts.JSON_FLOAT_MARKER
 
 
 @pytest.mark.parametrize("literal", ["1.10", "1.234567890123456789", "12345678901234567890.123456789"])

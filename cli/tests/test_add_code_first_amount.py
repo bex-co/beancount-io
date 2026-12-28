@@ -22,10 +22,9 @@ from pathlib import Path
 
 import pytest
 
-from bea_engine import amounts as engine_amounts
 from bea_engine import protocol
 from bea_engine.ledger import adding
-from cli import amounts as frontend_amounts
+from cli.amounts import code_first_amounts
 
 ROOT = Path(__file__).resolve().parents[1]
 EUR = (
@@ -172,25 +171,13 @@ def test_a_bulk_amount_names_the_order(tmp_path: Path, amount: str, typed: str, 
         "EUR 1.234,50",
         "CHF 1'234.50",
         "EUR .5",
-        # None of these is a code typed before a number bea reads.
-        "-EUR -12.50",
-        "EUR12.50",
-        "EUR 1,2,3",
-        "CHF 1'234,50",
-        "EUR 2026-01-01",
-        '"EUR 12" x',
-        "Assets:US 100",
-        "12.50 USD lunch",
     ],
 )
-def test_the_frontend_and_engine_twins_agree(text: str) -> None:
-    found = frontend_amounts.code_first_amounts(text)
-    assert found == engine_amounts.code_first_amounts(text)
+def test_the_advice_quotes_the_text_it_found(text: str) -> None:
+    found = code_first_amounts(text)
+    assert found
     for amount in found:
         assert text[amount.start : amount.end] == amount.typed
-        assert frontend_amounts.code_first_advice(amount.typed, amount.written) == engine_amounts.code_first_advice(
-            amount.typed, amount.written
-        )
 
 
 # ---------------------------------------------------------------- real bea ---

@@ -360,16 +360,12 @@ def test_a_time_that_cannot_be_is_refused_at_its_row(tmp_path: Path) -> None:
         " 10:23:45 CET",
     ],
 )
-def test_the_frontend_and_engine_read_a_time_the_same_way(cell: str) -> None:
-    from bea_engine import csv_mapper as engine
+def test_a_time_of_day_reads_as_strptime_reads_it(cell: str) -> None:
     from cli import csv_mapper as frontend
 
-    assert engine._TIME_OF_DAY.pattern == frontend._TIME_OF_DAY.pattern
-    assert engine._ZONE_NAMES == frontend.ZONE_NAMES
     match = frontend._TIME_OF_DAY.search(cell)
     assert match is not None
     read = frontend._clock(match)
-    assert read == engine._clock(match)
     if frontend._zone_name(match) is not None:
         # strptime's `%Z` reads these on some computers and keeps no offset:
         # such a column is never offered a format (w1/578).

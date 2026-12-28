@@ -28,13 +28,6 @@ SAMPLES = [
 ]
 
 
-def test_the_shared_pattern_stays_one_pattern() -> None:
-    # The two copies cannot import each other (ADR014), so pin them equal: a
-    # spelling addition to one side must land in the other.
-    assert engine_paths._DESCRIPTOR.pattern == frontend_paths._DESCRIPTOR.pattern
-    assert engine_paths._DESCRIPTOR.flags == frontend_paths._DESCRIPTOR.flags
-
-
 @pytest.mark.parametrize("path", SAMPLES)
 def test_the_twins_recognize_the_same_spellings(path: str) -> None:
     assert engine_paths.is_descriptor_path(path) == frontend_paths.is_descriptor_path(path)

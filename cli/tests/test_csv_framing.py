@@ -360,13 +360,6 @@ def test_a_typed_skip_rides_along_in_the_columns_advice(tmp_path: Path) -> None:
     assert ING_NAME_THEM in proc.stderr
 
 
-def test_the_frontend_and_engine_search_the_same_head() -> None:
-    from bea_engine import csv_mapper as engine
-    from cli import csv_mapper as frontend
-
-    assert frontend._HEADER_SEARCH_RECORDS == engine._HEADER_SEARCH_RECORDS
-
-
 def test_repeated_header_skipped_with_note(tmp_path: Path) -> None:
     ledger = _write(tmp_path, "main.bean", LEDGER)
     csv = _write(tmp_path, "repeat.csv", REPEAT)

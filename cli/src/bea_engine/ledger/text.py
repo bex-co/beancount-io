@@ -6,6 +6,7 @@ import datetime
 import difflib
 import os
 import re
+import shlex
 import unicodedata
 import warnings
 from collections import Counter
@@ -16,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from bea_engine import protocol
+from bea_engine.compat import UTF8_BOM
 
 #: Control characters that must never reach a ledger file or a terminal:
 #: the C0 range apart from CR and LF (which become spaces just below), DEL,
@@ -115,8 +117,6 @@ def _quoted(path: str) -> str:
     `shlex.quote` alone keeps the byte, so the line named another path or
     acted on the terminal. The spelling is plain ASCII.
     """
-    import shlex
-
     if not _ANY_CONTROL.search(path):
         return shlex.quote(path)
     spelled = "".join(
@@ -260,8 +260,6 @@ def checked_operating_currencies(options: Mapping[str, Any]) -> list[str]:
 
 def _option_location(options: Mapping[str, Any], name: str, value: str) -> str:
     """` at FILE:LINE` for the option line setting `value`, or nothing when no file shows it."""
-    from bea_engine.compat import UTF8_BOM
-
     line = re.compile(rf'^\s*option\s+"{re.escape(name)}"\s+"{re.escape(value)}"')
     for filename in options.get("include") or ():
         try:
@@ -432,8 +430,6 @@ def decode_error_message(path: object, exc: UnicodeDecodeError | None, data: byt
     for such bytes that still decode, BOM-less UTF-16 of ASCII text; pass
     them as `data`.
     """
-    from bea_engine.compat import UTF8_BOM
-
     raw = data if data is not None else exc.object if exc is not None else b""
     wide = wide_encoding(raw)
     if wide is not None:
@@ -847,8 +843,6 @@ def iter_includes(content: bytes) -> Iterator[IncludeSpan]:
     """
     from beancount.parser.lexer import lex_iter_string
 
-    from bea_engine.compat import UTF8_BOM
-
     if content.startswith(UTF8_BOM):
         # A BOM glued to a first-line `include` lexes as an error token;
         # spaces keep the byte offsets below valid while restoring the keyword.
@@ -874,8 +868,6 @@ def account_and_string_spans(content: bytes) -> Iterator[tuple[str, int, int, tu
     and the strings already read after it, or nothing under any other one.
     """
     from beancount.parser.lexer import lex_iter_string
-
-    from bea_engine.compat import UTF8_BOM
 
     if content.startswith(UTF8_BOM):
         content = b"   " + content[len(UTF8_BOM) :]

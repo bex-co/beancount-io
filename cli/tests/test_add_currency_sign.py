@@ -32,10 +32,8 @@ from pathlib import Path
 import pytest
 import typer
 
-from bea_engine import amounts as engine_amounts
 from bea_engine import protocol
 from bea_engine.ledger import adding
-from cli import amounts as frontend_amounts
 from cli.commands.init import _prompted_opening_amount
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -176,40 +174,6 @@ def test_a_bulk_amount_names_the_sign(tmp_path: Path, ledger_text: str, amount: 
     details = _refused(_ledger(tmp_path, ledger_text), "transactions", {"rows": rows}, protocol.LedgerError)
     (detail,) = [line for line in details if line.startswith("Row 1")]
     assert f"Could not parse amount {amount!r} as a posting fragment: {advice} Use 'NUMBER CURRENCY'" in detail
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "$12.50",
-        "-$12.50",
-        "$-12.50",
-        "12.50 $",
-        "12.50$",
-        "€12.50",
-        "¥1000",
-        "$12.50 USD",
-        "2 VTI {$1}",
-        "US$12",
-        "12 USD $",
-        "€1.234,50",
-        "€12,50",
-        "-€0,99",
-        "12,50 €",
-        "1.234,50€",
-        "2 VTI {€1.234,50}",
-        "€1,000",
-        "€1.2.3",
-    ],
-)
-@pytest.mark.parametrize("operating", [["USD"], ["JPY"], [], ["USD", "EUR"]])
-def test_the_frontend_and_engine_twins_agree(text: str, operating: list[str]) -> None:
-    signed = frontend_amounts.signed_amount(text)
-    assert signed == engine_amounts.signed_amount(text)
-    if signed is not None:
-        assert frontend_amounts.currency_sign_advice(signed, lambda: operating) == engine_amounts.currency_sign_advice(
-            signed, lambda: operating
-        )
 
 
 @pytest.mark.parametrize("value", ["$1000", "1000 $", "-€25"])

@@ -170,13 +170,9 @@ def test_a_filter_that_matches_nothing_still_matches_nothing(tmp_path: Path) -> 
     assert result.stdout == ""
 
 
-def test_fold_account_twins_agree() -> None:
-    """The boundary forbids sharing the helper, so pin that the copies match."""
-    from bea_engine.ledger.text import fold_account as engine_fold
-    from cli.utils import fold_account as frontend_fold
+def test_fold_account_folds_case_and_unicode_form_alone() -> None:
+    from bea_engine.ledger.text import fold_account
 
-    for name in (NFC, NFD, "Assets:Cash", "assets:cash", "Expenses:Straße", ""):
-        assert engine_fold(name) == frontend_fold(name)
-    assert engine_fold(NFC) == engine_fold(NFD)
-    assert engine_fold("Assets:Cash") == engine_fold("assets:cash")
-    assert engine_fold("Assets:Cash") != engine_fold("Assets:Bank")
+    assert fold_account(NFC) == fold_account(NFD)
+    assert fold_account("Assets:Cash") == fold_account("assets:cash")
+    assert fold_account("Assets:Cash") != fold_account("Assets:Bank")

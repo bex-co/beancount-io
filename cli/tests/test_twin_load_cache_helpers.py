@@ -19,14 +19,6 @@ from bea_engine.query import same_file as engine_same_file
 from cli import output as frontend_output
 
 
-def test_the_shared_cache_variable_stays_one_spelling() -> None:
-    # The two copies cannot import each other (ADR014), so pin them equal: a
-    # rename on one side must land on the other, or the loader and the guard
-    # read different environment variables.
-    assert engine_write.CACHE_ENV == frontend_output.CACHE_ENV
-    assert engine_write.CACHE_ENV == "BEANCOUNT_LOAD_CACHE_FILENAME"
-
-
 def test_the_twins_agree_whether_paths_name_one_file(tmp_path: Path) -> None:
     first = tmp_path / "first.bean"
     first.write_text("; synthetic ledger\n")

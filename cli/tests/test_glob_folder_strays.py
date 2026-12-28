@@ -123,10 +123,6 @@ def test_a_folder_further_up_is_the_one_named(twin: ModuleType, tmp_path: Path) 
     assert told.endswith(f"Rename the folder {tmp_path / 'a*'} without *, ? or [ ].")
 
 
-def test_the_twins_are_identical() -> None:
-    assert Path(frontend_glob.__file__).read_bytes() == Path(engine_glob.__file__).read_bytes()
-
-
 @pytest.mark.parametrize(
     ("folder", "sibling"),
     [("Books*", "Books-old"), ("Books?", "Books1"), ("Books [2026]", "Books 2")],

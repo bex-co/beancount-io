@@ -16,8 +16,7 @@ from pathlib import Path
 
 import pytest
 
-import bea_engine.csv_mapper as engine
-from cli.csv_mapper import MONEY_SIDE_WORDS, refusal_roles
+from cli.csv_mapper import refusal_roles
 from tests.test_import_source_facts import _bea
 
 LEDGER = """option "operating_currency" "GBP"
@@ -178,7 +177,3 @@ def test_a_refusal_whose_header_has_an_amount_offers_amount_alone(books: Path) -
 )
 def test_no_pair_is_named_unless_one_column_names_each_side(header: list[str]) -> None:
     assert "debit" not in refusal_roles(header)
-
-
-def test_the_engine_reads_the_same_money_side_words() -> None:
-    assert engine._MONEY_SIDE_WORDS == MONEY_SIDE_WORDS

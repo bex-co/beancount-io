@@ -1964,7 +1964,7 @@ def on_read_only_file_system(path: Path) -> bool:
         return False
 
 
-def read_only_refusal(file: Path) -> AuthError:
+def read_only_refusal(path: Path) -> AuthError:
     """The one refusal for a write to a read-only file system, from the pre-check or the staged copy (w1/529).
 
     `add` and `update transaction` told the user to change permissions, which
@@ -1972,7 +1972,7 @@ def read_only_refusal(file: Path) -> AuthError:
     called it a failed staged copy with the validation exit status.
     """
     return AuthError(
-        f"Cannot write {file}: it is on a read-only file system. Nothing was written; use a writable disk "
+        f"Cannot write {path}: it is on a read-only file system. Nothing was written; use a writable disk "
         "or remount the volume read-write, then retry."
     )
 

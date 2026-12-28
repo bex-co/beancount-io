@@ -71,6 +71,8 @@ from typing import Any, NamedTuple, TextIO, get_args, get_origin
 
 from bea_engine import protocol, stopping
 from bea_engine.compat import without_line_editor
+from bea_engine.display_width import display_width
+from bea_engine.display_width import pad as _pad_columns
 from bea_engine.paths import expand_path, is_descriptor_path
 
 LEDGER_DSN = "beancount:"
@@ -3093,8 +3095,6 @@ def _renderer_for(datatype: Any, ctx: Any) -> Any:
 
 def _rjust_columns(text: str, width: int) -> str:
     """`str.rjust` measured in columns rather than code points."""
-    from bea_engine.display_width import display_width
-
     return " " * max(0, width - display_width(text)) + text
 
 
@@ -3109,10 +3109,10 @@ def _fit_header(header: str, width: int) -> str:
     """
     kept = ""
     for char in header:
-        if _display_width(kept) + _columns(char) > width:
+        if display_width(kept + char) > width:
             break
         kept += char
-    gap = width - _display_width(kept)
+    gap = width - display_width(kept)
     # `str.center`'s odd-column bias, counted in columns.
     left = gap // 2 + (gap & width & 1)
     return " " * left + kept + " " * (gap - left)
@@ -3144,9 +3144,6 @@ def _render_text_display_width(
     `--file` text table renders here; the `--source` shell keeps upstream's.
     """
     from beanquery.query_render import Align, RenderContext, render_rows
-
-    from bea_engine.display_width import display_width
-    from bea_engine.display_width import pad as _pad_columns
 
     if not rows:
         return
@@ -4954,27 +4951,6 @@ def _listed(names: list[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
-def _display_width(text: str) -> int:
-    """How many terminal columns this text occupies, as the frontend's tables count them.
-
-    The frontend's `display_width` cannot be imported across the engine
-    boundary, so the rule is repeated here: East Asian Wide or Fullwidth
-    takes two columns, a combining mark, format character or emoji modifier
-    takes none, and the soft hyphen keeps its cell (w5/726).
-    """
-    return sum(_columns(character) for character in text)
-
-
-def _columns(character: str) -> int:
-    if character == "\u00ad":
-        return 1
-    if unicodedata.combining(character) or unicodedata.category(character) in {"Mn", "Me", "Cf"}:
-        return 0
-    if "\U0001f3fb" <= character <= "\U0001f3ff":
-        return 0
-    return 2 if unicodedata.east_asian_width(character) in "WF" else 1
-
-
 def _caret_lines(statement: str, position: int) -> list[str]:
     """The statement a line per detail, with a caret under the character at `position`.
 
@@ -4994,7 +4970,7 @@ def _caret_lines(statement: str, position: int) -> list[str]:
         end = start + len(raw)
         if start <= position and (position < end or index == len(lines) - 1):
             prefix = text[: max(0, min(position - start, len(text)))]
-            details.append(f"  {' ' * _display_width(prefix)}^")
+            details.append(f"  {' ' * display_width(prefix)}^")
         start = end
     return details
 

@@ -537,7 +537,7 @@ def _unparseable_amount(where: str, column: str, value: str) -> UsageError:
 
 #: Words a header names one side of a split money column by, as the
 #: frontend's `cli.csv_mapper.MONEY_SIDE_WORDS`; a test keeps the two equal.
-_MONEY_SIDE_WORDS = {
+MONEY_SIDE_WORDS = {
     "debit": ("debit", "debits", "withdrawal", "withdrawals", "money out", "paid out"),
     "credit": ("credit", "credits", "deposit", "deposits", "money in", "paid in"),
 }
@@ -549,7 +549,7 @@ def _money_side(header: str) -> str | None:
     `Debit/Credit` names both and says a row's direction, so it is neither.
     """
     words = f" {' '.join(re.findall(r'[^\W_]+', header.casefold()))} "
-    sides = [side for side, names in _MONEY_SIDE_WORDS.items() if any(f" {name} " in words for name in names)]
+    sides = [side for side, names in MONEY_SIDE_WORDS.items() if any(f" {name} " in words for name in names)]
     return sides[0] if len(sides) == 1 else None
 
 
@@ -1687,7 +1687,7 @@ _TIME_OF_DAY = re.compile(
 #: The zone names a time of day may end in, each as its fixed UTC offset in
 #: hours: `cli.csv_mapper.ZONE_NAMES`, which a test pins this to (w1/578).
 #: strptime's `%Z` reads only UTC, GMT and the computer's own zone names.
-_ZONE_NAMES = {
+ZONE_NAMES = {
     "UTC": 0,
     "GMT": 0,
     "EST": -5,
@@ -1725,9 +1725,9 @@ def _clock(match: re.Match[str]) -> time | None:
     if zone == "Z":
         offset = UTC
     elif zone[:1].isalpha():
-        if zone not in _ZONE_NAMES:
+        if zone not in ZONE_NAMES:
             return None
-        offset = timezone(timedelta(hours=_ZONE_NAMES[zone]))
+        offset = timezone(timedelta(hours=ZONE_NAMES[zone]))
     elif zone:
         minutes = int(zone[-2:]) if len(zone) > 3 else 0
         if minutes > 59:
@@ -1748,7 +1748,7 @@ def _zone_name_hint(value: str, date_format: str) -> str:
 
     strptime's `%Z` reads only UTC, GMT and the computer's own zone names, so
     Cash App's `EST` read on a New York computer and was refused on a
-    Pacific one. Inference reads the names in `_ZONE_NAMES` as their fixed
+    Pacific one. Inference reads the names in `ZONE_NAMES` as their fixed
     offsets on every computer.
     """
     if "%Z" not in date_format.replace("%%", ""):
@@ -1762,8 +1762,8 @@ def _zone_name_hint(value: str, date_format: str) -> str:
         # `%Z` reads this name here, so it is not what refused the cell.
         return ""
     reads = "UTC, GMT and this computer's own zone" + (f" ({', '.join(own)})" if own else "")
-    if zone in _ZONE_NAMES:
-        hours = _ZONE_NAMES[zone]
+    if zone in ZONE_NAMES:
+        hours = ZONE_NAMES[zone]
         return (
             f" %Z reads only {reads}, so the file would read on one computer and not another. Leave "
             f"--date-format unset: bea then reads each row's zone name as its fixed offset ({zone} as "
