@@ -3756,9 +3756,14 @@ async function verifyQueryWithBalanceDiagnostic(): Promise<void> {
 
 async function verifyEngineVersion(): Promise<void> {
   const version = await getRustledgerVersion();
+  const pinned = JSON.parse(
+    readFileSync(join(__dirname, "../package.json"), "utf8"),
+  ).dependencies["@rustledger/wasm"];
   assert(
-    typeof version === "string" && version.length > 0,
-    `version resolved: ${version}`,
+    version === pinned,
+    version === pinned
+      ? `the engine is the pinned @rustledger/wasm ${pinned}`
+      : `the installed @rustledger/wasm is ${version}, package.json pins ${pinned}: run \`yarn install\``,
   );
 }
 
@@ -8827,7 +8832,6 @@ async function verifyRawPluginMode(): Promise<void> {
 const CHECKS: Check[] = [
   verifyKeptBehaviour,
   verifyQueryWithBalanceDiagnostic,
-  verifyEngineVersion,
   verifyIncludedFileParse,
   verifyPoisonedWorkerRecovery,
   verifyWorkerHeapLimit,
@@ -9132,6 +9136,9 @@ async function verifyStockStringPositions(): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  // The checks describe the pinned engine; with another one installed, their
+  // failures would read as faults in the code.
+  await verifyEngineVersion();
   if (await runChecks(CHECKS, engineInstanceHealthy)) {
     console.log("\nAll rustledger engine checks passed.");
   } else {
