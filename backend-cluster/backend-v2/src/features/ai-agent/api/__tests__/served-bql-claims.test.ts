@@ -1,5 +1,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { ACCOUNT_ENTRY_COUNTS_QUERY } from "@/features/ledger/utils/account-entries";
+import {
+  HOLDINGS_PRICE_CURRENCIES_QUERY,
+  HOLDINGS_PRICES_QUERY,
+  holdingsDetailQuery,
+} from "@/features/ledger/utils/holdings";
 import { importedTransactionsQuery } from "@/features/plaid/utils/plaid-constants";
 import type { Identity } from "@/server/api/identity";
 import { MCP_PROMPTS } from "../mcp-prompts";
@@ -25,9 +31,10 @@ import { MCP_TOOLS } from "../mcp-tools";
  * the proof it matches the served text. CI (backend parity) also runs when the
  * list changes, so a hand edit of it cannot skip the comparison.
  *
- * The list also carries the bank import's own query for what the ledger already
- * holds. No client reads that one, but its unit tests mock the answer, and it
- * found nothing on a real ledger for two months (w2/146).
+ * The list also carries the queries this package asks for itself: the bank
+ * import's for what the ledger already holds, the holdings reads, and the
+ * postings per account. No client reads those, but their unit tests mock the
+ * answer, and the first found nothing on a real ledger for two months (w2/146).
  */
 const identity: Identity = {
   userId: "usr_1",
@@ -97,6 +104,12 @@ describe("the BQL claims in the served text", () => {
   const claims = {
     ...extractClaims(servedBqlText()),
     bankImportLookup: importedTransactionsQuery(["held", "new"]),
+    holdings: {
+      lots: holdingsDetailQuery(),
+      prices: HOLDINGS_PRICES_QUERY,
+      priceCurrencies: HOLDINGS_PRICE_CURRENCIES_QUERY,
+    },
+    accountEntryCounts: ACCOUNT_ENTRY_COUNTS_QUERY,
   };
 
   it("finds the columns, the statement forms, the expressions and the queries the text names", () => {

@@ -15,9 +15,11 @@
  * `@`-priced charge is one currency (w1/230), and the close's business queries
  * give the period-end balances, movements and days open (w2/144).
  *
- * The list's `bankImportLookup` is not served: it is the query a hosted bank
- * import asks before it writes, and it has to find the entry an earlier import
- * wrote (w2/146).
+ * The rest of the list is not served: backend-v2 asks it itself, and its unit
+ * tests mock the answers. `bankImportLookup` is what a hosted bank import asks
+ * before it writes, and it has to find the entry an earlier import wrote
+ * (w2/146). `holdings` and `accountEntryCounts` are what the hosted holdings and
+ * account list are built from.
  */
 import { deepStrictEqual } from "node:assert";
 import { readFileSync } from "node:fs";
@@ -31,6 +33,8 @@ type Claims = {
   forms: string[];
   queries: string[];
   bankImportLookup: string;
+  holdings: { lots: string; prices: string; priceCurrencies: string };
+  accountEntryCounts: string;
 };
 
 /** A ledger with a charge in a second currency, priced with `@`. */
@@ -118,6 +122,46 @@ const BANK_IMPORT_LEDGER = `2026-01-01 open Assets:Bank:Checking USD
   Expenses:Food           3.10 USD
 `;
 
+/**
+ * Each kind of lot the hosted holdings tell apart: sold, labelled, bought with a
+ * price and no cost, costed at zero, and a long and a short that net to zero.
+ */
+const HOLDINGS_LEDGER = `2026-01-01 open Assets:Broker
+2026-01-01 open Assets:Cash
+2026-01-01 open Assets:Unused
+2026-01-01 open Income:Gains
+
+2026-01-03 * "Buy the lot sold below"
+  Assets:Broker    10 VTI {100.00 USD}
+  Assets:Cash   -1000.00 USD
+
+2026-01-04 * "Buy a labelled lot"
+  Assets:Broker     5 VTI {120.00 USD, "second"}
+  Assets:Cash    -600.00 USD
+
+2026-01-05 * "Sell the first lot"
+  Assets:Broker   -10 VTI {100.00 USD} @ 130.00 USD
+  Assets:Cash    1300.00 USD
+  Income:Gains   -300.00 USD
+
+2026-01-06 * "Buy with a price and no cost"
+  Assets:Broker     2 ETH @ 0.05 BTC
+  Assets:Cash      -0.10 BTC
+
+2026-01-07 * "A grant that cost nothing"
+  Assets:Broker    50 DROP {0 USD}
+  Income:Gains      0 USD
+
+2026-01-08 * "A long and a short lot"
+  Assets:Broker     4 QNET {10.00 USD}
+  Assets:Broker    -4 QNET {11.00 USD}
+  Assets:Cash       4.00 USD
+
+2026-02-01 price VTI 141.00 USD
+2026-02-01 price VTI 140.00 USD
+2026-02-01 price DROP 0 USD
+`;
+
 /** What the agent puts in place of a served query's `<placeholders>`. */
 const MARCH = {
   start: "2026-03-01",
@@ -201,6 +245,53 @@ async function verifyBusinessClose({ queries }: Claims): Promise<void> {
   );
 }
 
+/**
+ * What the hosted holdings and account list read. Stock answers the same rows, but
+ * lists one day's prices in the ledger's order.
+ */
+async function verifyHoldingsReads({
+  holdings,
+  accountEntryCounts,
+}: Claims): Promise<void> {
+  const shell = shellOver(HOLDINGS_LEDGER);
+
+  // A sold lot is a row with no units. A lot costed at zero keeps its units.
+  const lots = await run(holdings.lots, shell);
+  deepStrictEqual(
+    lots.types.map(({ name }) => name),
+    ["account", "currency", "cost_currency", "cost_number", "cost_date", "cost_label", "units", "book_value"],
+  );
+  deepStrictEqual(lots.rows, [
+    ["Assets:Broker", "DROP", "USD", "0", "2026-01-07", null, { DROP: "50" }, {}],
+    ["Assets:Broker", "ETH", null, null, null, null, { ETH: "2" }, { ETH: "2" }],
+    ["Assets:Broker", "QNET", "USD", "10.00", "2026-01-08", null, { QNET: "4" }, { USD: "40.00" }],
+    ["Assets:Broker", "QNET", "USD", "11.00", "2026-01-08", null, { QNET: "-4" }, { USD: "-44.00" }],
+    ["Assets:Broker", "VTI", "USD", "100.00", "2026-01-03", null, {}, {}],
+    ["Assets:Broker", "VTI", "USD", "120.00", "2026-01-04", "second", { VTI: "5" }, { USD: "600.00" }],
+    ["Assets:Cash", "BTC", null, null, null, null, { BTC: "-0.10" }, { BTC: "-0.10" }],
+    ["Assets:Cash", "USD", null, null, null, null, { USD: "-296.00" }, { USD: "-296.00" }],
+    ["Income:Gains", "USD", null, null, null, null, { USD: "-300.00" }, { USD: "-300.00" }],
+  ]);
+
+  // Only the directives, never the sale's `@` price, and a day's later line last.
+  deepStrictEqual((await run(holdings.prices, shell)).rows, [
+    ["2026-02-01", "DROP", { USD: "0" }, "USD"],
+    ["2026-02-01", "VTI", { USD: "141.00" }, "USD"],
+    ["2026-02-01", "VTI", { USD: "140.00" }, "USD"],
+  ]);
+  // In no stated order; null is for the postings with no price.
+  deepStrictEqual(
+    (await run(holdings.priceCurrencies, shell)).rows.map(([name]) => name).sort(),
+    ["BTC", "USD", null],
+  );
+  // `Assets:Unused` has no posting, so no row.
+  deepStrictEqual((await run(accountEntryCounts, shell)).rows, [
+    ["Assets:Broker", 7],
+    ["Assets:Cash", 5],
+    ["Income:Gains", 2],
+  ]);
+}
+
 /** The statement each claim stands for. */
 function statementsFor(claims: Claims): string[] {
   return [
@@ -256,7 +347,9 @@ export async function verifyServedBql(): Promise<void> {
   );
   deepStrictEqual(imported.rows, [["plaid:held"]]);
 
+  await verifyHoldingsReads(claims);
+
   console.log(
-    `✓ the engine runs all ${statements.length} BQL claims the MCP surface serves, the spending total is one currency, the close's business figures hold, and a bank import finds what the ledger holds`,
+    `✓ the engine runs all ${statements.length} BQL claims the MCP surface serves, the spending total is one currency, the close's business figures hold, a bank import finds what the ledger holds, and the hosted holdings and account list read every lot, price and posting`,
   );
 }

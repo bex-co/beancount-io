@@ -31,5 +31,11 @@
     "SELECT date, account, payee, narration, number, currency, other_accounts WHERE account IN (<accounts>) AND date >= <start> AND date < <day-after> ORDER BY date, account",
     "SELECT date, payee, narration, position, other_accounts, entry_meta('import-id')"
   ],
-  "bankImportLookup": "SELECT DISTINCT entry_meta('import-id') WHERE entry_meta('import-id') IN ('plaid:held', 'plaid:new')"
+  "bankImportLookup": "SELECT DISTINCT entry_meta('import-id') WHERE entry_meta('import-id') IN ('plaid:held', 'plaid:new')",
+  "holdings": {
+    "lots": "SELECT account, currency, cost_currency, cost_number, cost_date, cost_label, units(sum(position)) AS units, cost(sum(position)) AS book_value GROUP BY account, currency, cost_currency, cost_number, cost_date, cost_label ORDER BY account, currency, cost_currency, cost_number, cost_date, cost_label",
+    "prices": "SELECT date, currency, amount, currency(amount) AS quote FROM prices ORDER BY date",
+    "priceCurrencies": "SELECT DISTINCT currency(price) AS price_currency"
+  },
+  "accountEntryCounts": "SELECT account, count(account) ORDER BY account"
 }

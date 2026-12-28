@@ -98,6 +98,10 @@ export function closeEnding<T extends { account: string; date: string }>(
     byAccount.get(account)?.find((close) => close.date >= date);
 }
 
+/** Counts the postings of each account that has one; `yarn verify:rustledger` runs it. */
+export const ACCOUNT_ENTRY_COUNTS_QUERY =
+  "SELECT account, count(account) ORDER BY account";
+
 /**
  * How many postings each account has; none are known for a ledger BQL cannot
  * read (`amortize_over` spreading a purchase into an `AVERAGE` account), whose
@@ -110,7 +114,7 @@ export async function getAccountEntryCounts(
 ): Promise<Map<string, number>> {
   const response = await client.shell
     .queryShellPost(owner, repoName, {
-      query: "SELECT account, count(account) ORDER BY account",
+      query: ACCOUNT_ENTRY_COUNTS_QUERY,
     })
     .catch((error: unknown) => {
       if (error instanceof FavaApiError && error.status === 400) return null;
