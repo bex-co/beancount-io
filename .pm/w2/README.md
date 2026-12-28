@@ -78,6 +78,7 @@
 
 ## Inbox
 
+- [146](./146.md) — The hosted import never refuses a bank row the ledger already holds: its check reads `import-id` from the posting, and the id is on the transaction (A1; found closing 142)
 - [145](./145.md) — `bea add --allow-errors` refuses a write that the plain command makes, where the ledger loads only with that write (A1; pinned as it is by m61)
 - [144](./144.md) — The hosted close-month prompt asks for statements for receivables, payables, tax and payroll accounts, and leaves out the business figures the close skill now reports (A1; from m59's surface walk)
 - [143](./143.md) — Codex writes a plain, fully specified `beancount-add` entry before the user's yes in about 1 run of 6, whatever the wording of the rule (A1; measured in m47)
