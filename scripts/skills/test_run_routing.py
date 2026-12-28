@@ -325,6 +325,4 @@ class TestRunOne(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    runner = unittest.TextTestRunner(verbosity=2)
-    result = runner.run(unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__]))
-    sys.exit(0 if result.wasSuccessful() else 1)
+    unittest.main(verbosity=2)

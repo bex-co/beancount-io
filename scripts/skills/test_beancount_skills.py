@@ -3,8 +3,9 @@
 
 Stdlib unittest only (the skills CI has no pytest): run with
 `python3 scripts/skills/test_beancount_skills.py` from the repository root.
-Add `--installer` to run only the installer lifecycle, which needs neither
-`bea` nor network access (the Windows CI job runs it that way).
+Add test names (`TestInstall`) to run only those, or `--installer` to run only
+the installer lifecycle, which needs neither `bea` nor network access (the
+Windows CI job runs it that way).
 Tests install the real suite into temporary destinations and assert file
 effects; the Git tests rehearse the documented clone and update commands.
 """
@@ -4623,6 +4624,4 @@ def installer_tests() -> int:
 if __name__ == "__main__":
     if sys.argv[1:] == ["--installer"]:
         sys.exit(installer_tests())
-    runner = unittest.TextTestRunner(verbosity=2)
-    result = runner.run(unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__]))
-    sys.exit(0 if result.wasSuccessful() else 1)
+    unittest.main(verbosity=2)
