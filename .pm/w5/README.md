@@ -33,6 +33,8 @@
 
 - [ ] **m18** — [Release the `bea` fixes made since 0.5.0](./m18/README.md) (9 tasks, ~4h) ← user request via /pmx, 2026-12-27; user routed to w5
 
+- [ ] **m19** — [Retire the model proxy that `bea ask` used](./blocked/m19/README.md) (6 tasks, ~2½h) ← follow-up promised when `bea ask` was removed; user request 2026-12-27 — **blocked:** waits for the release in m18, then 30 days and near-zero traffic, or the owner's decision to retire it sooner
+
 ## Dropped
 
 - ~~**1605**~~ — Since w5/1495, the Balance Sheet and Income Statement name the accounts they leave out on screen, but their Markdown and Print / Save as PDF exports do not: the exported Balance Sheet is 3,000.00 out of balance and sends the reader to "unclosed earnings, partial filters, valuation or conversion effects, and ledger errors" instead — dropped 2026-12-09: promoted to [w4/m68](../w4/blocked/m68/README.md); [QA report](../w4/blocked/m68/source-w5-1605.md) preserved with the milestone; user routed it to w4 via /pmx.
