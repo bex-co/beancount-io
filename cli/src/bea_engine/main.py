@@ -708,6 +708,13 @@ def import_entries(
         str | None,
         typer.Option("--remembered", help="What import memory, not the command line, supplied: a JSON object."),
     ] = None,
+    sign_advice: Annotated[
+        str | None,
+        typer.Option(
+            "--sign-advice",
+            help="With no sign= chosen for the --csv file: the --csv value its note offers to read it ledger-signed.",
+        ),
+    ] = None,
 ) -> None:
     """Extract bank-export entries, review duplicates, optionally append.
 
@@ -758,6 +765,7 @@ def import_entries(
                 time_per_row=time_per_row,
                 recalled_settings=recalled_settings,
                 remembered=remembered,
+                sign_advice=sign_advice,
             )
 
 

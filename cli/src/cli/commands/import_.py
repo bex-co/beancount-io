@@ -2492,6 +2492,8 @@ def import_entries(
     carried_delimiter = chosen_delimiter
     typed_keys: Any = None
     sign_typed = False
+    # Memory's own note on the file's sign spoke, so the engine asks nothing more about it (w32/002).
+    sign_noted = False
     # What the ledger says of remembered accounts, each asked for once: only a run whose header row belongs to
     # another account than the one typed, or to several, pays for this second load (w1/748).
     account_states: dict[str, _State] = {}
@@ -2646,6 +2648,7 @@ def import_entries(
         try:
             peek = parse_mapping(csv_request)
             malformed = False
+            sign_typed = any(part.partition("=")[0].strip() == "sign" for part in split_spec(csv_request))
         except UsageError:
             # The mapping itself is judged later, with more context; the keys
             # that decide how the file is read are judged now (w5/332), and
@@ -2692,7 +2695,6 @@ def import_entries(
                 is not None
             ):
                 typed_keys = peek
-                sign_typed = any(part.partition("=")[0].strip() == "sign" for part in split_spec(csv_request))
                 csv_request = None
             else:
                 recall_notes += unused_notes
@@ -2916,6 +2918,7 @@ def import_entries(
                 sign_change = (source, recalled_sign_ledger)
                 csv_to_remember = {**(csv_to_remember or remembered), "source": source.name, **signed}
             elif sign_files:
+                sign_noted = True
                 # `sign=ledger` belongs to the files it was chosen for. Replaying
                 # one of them keeps it, so `--apply` writes what the preview
                 # showed; any other file sharing the header must say its sign.
@@ -3242,6 +3245,8 @@ def import_entries(
                 argv += ["--delimiter-source", "detected"]
         if csv_rules_arg is not None:
             argv += ["--rules", str(csv_rules_arg)]
+        if not sign_typed and not sign_noted:
+            argv += ["--sign-advice", beside_typed("sign=ledger")]
         if remembered_run:
             # Advice that offers a whole --csv repeats what memory supplied (w1/644).
             argv.append(f"--recalled-settings={' '.join(recalled_flags(date_format))}")

@@ -62,7 +62,7 @@ from bea_engine.protocol import ConflictError, EngineError, LedgerError, PluginE
 from bea_engine.query import format_errors
 
 if TYPE_CHECKING:
-    from bea_engine.csv_mapper import CsvImporter, CsvRule
+    from bea_engine.csv_mapper import CsvImporter, CsvRule, ReversedSigns
     from bea_engine.ledger.adding import MisstatedBalance, WriteTo
     from bea_engine.remembered import Remembered
 
@@ -224,6 +224,7 @@ def answer(
     headerless: bool = False,
     recalled_settings: str | None = None,
     remembered: str | None = None,
+    sign_advice: str | None = None,
 ) -> dict[str, Any]:
     """Extract, review, optionally write, and answer with the preview payload.
 
@@ -241,6 +242,7 @@ def answer(
         parse_delimiter,
         parse_encoding,
         parse_mapping,
+        reversed_signs,
     )
     from bea_engine.ledger.reader import (
         declared_entry,
@@ -1544,6 +1546,15 @@ def answer(
     uncounted = old_rows.note({row["row"] - 1 for row in rows if row["status"] == "new"})
     if uncounted is not None:
         notes.append(uncounted)
+    booked_before = sum(row["status"] == "duplicate" for row in rows)
+    if (
+        csv_importer is not None
+        and sign_advice is not None
+        and account.split(":", 1)[0] == roots[1]
+        and (turned := reversed_signs(csv_importer.signed_rows)) is not None
+    ):
+        booked = apply or booked_before > 0
+        notes.append(_sign_question(turned, source, account, sign_advice, booked=booked))
 
     validation_errors = [*refused_rows, *(error for error in validation_errors if error not in refused_rows)]
     preview: dict[str, Any] = {
@@ -1566,7 +1577,7 @@ def answer(
         "rows": rows,
         "ready": len(texts),
         "written": 0,
-        "duplicates": sum(row["status"] == "duplicate" for row in rows),
+        "duplicates": booked_before,
         "possible_duplicates": sum(row["status"] == "possible_duplicate" for row in rows),
         # Conflicts were tracked only as the boolean that gates exit 4, so the
         # one status that forces a human to look was the one counted nowhere:
@@ -1693,6 +1704,33 @@ def answer(
         preview["written"] = len(texts)
     preview["validation_warnings"] = [*validation_warnings, *gains.said]
     return preview
+
+
+def _sign_question(turned: ReversedSigns, source: Path, account: str, advice: str, *, booked: bool) -> str:
+    """The note on a card's file whose rows look signed the other way round (w32/002).
+
+    A question: a file of refunds alone, or a loan's, can look the same. With
+    the signs turned, bea no longer knows a row that is `booked` as read, and
+    following the advice would book it a second time.
+    """
+    one = turned.found == 1
+    if turned.payments:
+        rows = "Its 1 row worded as a payment is" if one else f"All {turned.found} rows worded as payments are"
+        seen = f"{rows} negative, and bea books a negative amount on {account} as a purchase"
+        then = "it is a payment" if one else "they are payments"
+    else:
+        rows = f"{turned.found} of its {turned.total} amount{'' if turned.total == 1 else 's'} {'is' if one else 'are'}"
+        seen = f"{rows} positive, and bea books a positive amount on {account} as a payment or a refund"
+        then = "it is a purchase" if one else "they are purchases"
+    first = (
+        " Take the entries already booked from this file out of the ledger first, or they are booked twice."
+        if booked
+        else ""
+    )
+    return (
+        f"Does {source.name} list purchases as positive amounts? {seen}. If {then}, pass --csv {advice} to turn the "
+        f"sign of every row.{first}"
+    )
 
 
 def _raw_mode_warnings(

@@ -1056,6 +1056,60 @@ def is_unread_status(value: str | None) -> bool:
     return bool(text) and text not in POSTED_STATUSES and not is_pending(text)
 
 
+#: Headers (alphanumerics only, casefolded) of a column that says what kind of
+#: row each one is: Apple Card's `Type`, Discover's `Category`.
+_KIND_HEADERS = frozenset({"type", "transactiontype", "category"})
+_PAYMENT_WORD = re.compile(r"\b(?:payments?|pymt|pmt|autopay)\b")
+_ACKNOWLEDGED = re.compile(r"\b(?:thanks?|received)\b")
+#: What a card writes around the word payment when it names no one: `Online
+#: payment from CHK 1234`, `Payments and Credits`. `card` alone is not among
+#: them, since `Card payment` is a purchase in many exports.
+_PAYMENT_FILLER = re.compile(
+    r"\b(?:auto|automatic|online|internet|mobile|web|phone|electronic|ach|direct debit|credit card"
+    r"|from|chk|checking|savings|account|and|credits?)\b"
+)
+
+
+def is_card_payment(text: str) -> bool:
+    """Whether a cell of a card's export is worded as a payment made to the card.
+
+    Merchants write the word too (`ATT*BILL PAYMENT`, `LATE PAYMENT FEE`), so
+    it counts only beside thanks or a receipt (`INTERNET PAYMENT - THANK YOU`),
+    or when every other word is one a payment is described with. A row it
+    misses only leaves the question to the majority (`reversed_signs`).
+    """
+    words = " ".join(re.findall(r"[^\W\d_]+", text.casefold()))
+    if _PAYMENT_WORD.search(words) is None:
+        return False
+    return _ACKNOWLEDGED.search(words) is not None or not _PAYMENT_FILLER.sub("", _PAYMENT_WORD.sub("", words)).strip()
+
+
+class ReversedSigns(NamedTuple):
+    """Why a card's rows look signed the other way round: `found` of `total` rows, worded as payments or not."""
+
+    payments: bool
+    found: int
+    total: int
+
+
+def reversed_signs(rows: Sequence[tuple[Decimal, bool]]) -> ReversedSigns | None:
+    """Whether a card's file lists purchases as positive, from each row's amount and whether it is a payment.
+
+    Amex, Discover and Apple Card do, and read bank-signed each purchase
+    lowered what the card owes (w32/002). A zero amount says nothing. Payments
+    that all have one sign decide: negative means reversed. With none, or with
+    both signs among them, more than half of the rows being positive does, so
+    a tie is not reversed.
+    """
+    moved = [(number, payment) for number, payment in rows if number]
+    payments = [number for number, payment in moved if payment]
+    negative = sum(number < 0 for number in payments)
+    if payments and negative in (0, len(payments)):
+        return ReversedSigns(True, negative, negative) if negative else None
+    positive = sum(number > 0 for number, _ in moved)
+    return ReversedSigns(False, positive, len(moved)) if positive * 2 > len(moved) else None
+
+
 def _row_summary(row: dict[str, str], columns: dict[str, str]) -> str:
     cells = (
         row.get(columns[field], "").strip()
@@ -1933,6 +1987,8 @@ class CsvImporter:
         self._recased: dict[str, str] = {}
         # What the preview says of how the rows' commodities were read, once extraction ran.
         self.currency_notes: list[str] = []
+        # Of a single amount column, each row's amount and whether it is worded as a payment (`reversed_signs`).
+        self.signed_rows: list[tuple[Decimal, bool]] = []
         self._decimal_comma = False
         # Each amount column's own convention when it is inferred: a debit
         # column's `1,234` is thousands whatever the credit column's `0,50` is (w5/895).
@@ -2787,6 +2843,11 @@ class CsvImporter:
             elif "direction" not in columns:
                 self._refuse_unmapped_direction(source, headers, numbered, category_header)
             unread_currency = self._unread_currency_columns(headers, [row for _, _, row in numbered], amount_columns)
+            kind_headers = [
+                header
+                for header in headers
+                if "".join(char for char in header.casefold() if char.isalnum()) in _KIND_HEADERS
+            ]
             for row_number, line, row in numbered:
                 where = _at(row_number, line)
                 date_column = columns["date"]
@@ -2897,6 +2958,9 @@ class CsvImporter:
                 narration = self._cell(row, where, "narration")
                 if payee is None and not narration:
                     self.textless_rows.append(row_number)
+                if "amount" in columns and "direction" not in columns:
+                    texts = [payee or "", narration, *(row.get(header) or "" for header in kind_headers)]
+                    self.signed_rows.append((number, any(map(is_card_payment, texts))))
                 counter, flag, rule, attribution = self._categorize(row, where, payee, narration, category_header)
                 meta = new_metadata(filepath, line)
                 meta["_csv_rule"] = rule

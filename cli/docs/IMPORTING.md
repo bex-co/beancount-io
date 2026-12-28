@@ -164,7 +164,15 @@ minor unit) imports as decimals with a note naming both readings; pass
 never write them. A failed parse names the cell, the row, and the accepted
 spellings, or the other `decimal=` when only the one in force rules the cell out.
 Amounts default to bank sign (outflows negative); add `sign=ledger`
-when the export uses the opposite convention. A row's commodity is resolved in
+when the export uses the opposite convention, as Amex, Discover and Apple Card
+do for a card: a purchase is positive there and a payment negative. When a
+single `amount=` column of a `Liabilities:` account looks like that and no
+`sign=` was chosen, a note asks about it and gives the `--csv` line to paste.
+Rows worded as payments (`ONLINE PAYMENT - THANK YOU`, or `Payment` in a `Type`
+or `Category` column) decide when they all have one sign; otherwise more than
+half of the amounts being positive does. It is a question, since a file of
+refunds alone looks the same, and `bea` never turns the signs by itself. A typed
+`sign=bank` is an answer to it. A row's commodity is resolved in
 this order: the `currency=` column, then the source account's own currency when
 its `open` directive names exactly one, then the ledger's single
 `operating_currency`; with none of the three, the row is refused. `currency=`
