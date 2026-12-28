@@ -62,6 +62,26 @@ describe("a typed amount, read in the app language", () => {
     ["en", "1 234,56", decimal("1234.56")],
     ["en", "1’234.50", decimal("1234.50")],
     ["en", "۱,۲۵۰", decimal("1250")],
+    // A decimal mark with no digits after it after a grouped whole is the
+    // amount so far while its fraction is typed, as the dashboard reads it
+    // and bea's grammar reads `1,234.`: `1,234.` and `1.234,` are the
+    // grouped whole so far. The mark that groups in that spelling refuses:
+    // `1,234,` could still grow a group, and `1.234.` is no spelling.
+    ["en", "1,234.", decimal("1234")],
+    ["en", "1.234,", decimal("1234")],
+    ["de", "1,234.", decimal("1234")],
+    ["de", "1.234,", decimal("1234")],
+    ["en", "-1,234.", decimal("-1234")],
+    ["en", "1,234,567.", decimal("1234567")],
+    ["de", "1.234.567,", decimal("1234567")],
+    ["en", "12,34,567.", decimal("1234567")],
+    ["en", "1,00,000.", decimal("100000")],
+    ["fa", "۱٬۲۳۴.", decimal("1234")],
+    ["fa", "۱٬۲۳۴٫", decimal("1234")],
+    ["en", "1,234,", invalid],
+    ["de", "1,234,", invalid],
+    ["en", "1.234.", invalid],
+    ["de", "12,34,567,", invalid],
     // The ledger's exponent form, as the dashboard reads it: `1e3` is 1000
     // there, and pasting it here booked nothing.
     ["en", "1e3", decimal("1000")],
@@ -121,6 +141,8 @@ describe("a typed amount, read in the app language", () => {
       expect(readTypedAmount("1.500", 0, comma)).toEqual(decimal("1500"));
       expect(readTypedAmount("1,500", 0, comma)).toEqual(decimal("1500"));
       expect(readTypedAmount("0,500", 0, comma)).toEqual(decimal("0.500"));
+      expect(readTypedAmount("1,500.", 0, comma)).toEqual(decimal("1500"));
+      expect(readTypedAmount("1.500,", 0, comma)).toEqual(decimal("1500"));
     }
   });
 
@@ -161,6 +183,13 @@ describe("New Transaction with a lone group of three", () => {
     expect(recordedAmountNote(paid.amountInput, paid.amount, 2, false)).toBe(
       "1250",
     );
+  });
+
+  it("books a grouped amount typed up to its decimal mark", () => {
+    const [paid, auto] = updatePostingAmount(form(), 0, "-1,234.", 2, false);
+    expect(paid.amount).toBe("-1234");
+    expect(auto.amount).toBe("1234.00");
+    expect(validatePostings([paid, auto])).toBe(null);
   });
 
   it("asks in German, and keeps Done off until a reading is picked", () => {

@@ -174,7 +174,7 @@ export function readTypedAmount(
   // dashboard reads the comma as its decimal, but w21/386 pinned the refusal
   // for this mixed spelling, so it stays.
   if (trimmed.includes("\u066c")) {
-    if (!/^-?\d{1,3}(\u066c\d{3})+(\.\d+)?$/.test(trimmed)) return invalid;
+    if (!/^-?\d{1,3}(\u066c\d{3})+(\.\d*)?$/.test(trimmed)) return invalid;
     trimmed = trimmed.replace(/\u066c/g, "");
   }
 
@@ -209,8 +209,24 @@ export function readTypedAmount(
 
   // A decimal mark with no digits after it is the amount so far, mid-typing, and
   // Beancount reads "123." as 123: not an error to show under every keystroke
-  // (w21/996). Only plain digits before it; "1,234," stays a guess we don't make.
+  // (w21/996). "1,234," stays a guess we don't make: its comma may still grow
+  // the next group.
   let normalized = trimmed.replace(/^(-?\d+)[.,]$/, "$1");
+  // The same mark after a grouped whole — "1,234." while "1,234.56" is typed,
+  // "1.234," (German) while "1.234,56" is — is that whole so far, as the
+  // dashboard reads both and bea's grammar reads "1,234." as 1234. Only the
+  // decimal mark of that spelling settles it: a trailing point after point
+  // groups ("1.234.") is no spelling and stays refused below. Ungrouping
+  // here, before the lone group of three is read, keeps "1.234," settled as
+  // the whole in every language, as the dashboard's reading settles it.
+  if (
+    /^-?\d{1,3}(,\d{3})+\.$/.test(normalized) ||
+    /^-?\d{1,2}(,\d{2})+,\d{3}\.$/.test(normalized)
+  ) {
+    normalized = normalized.slice(0, -1).replace(/,/g, "");
+  } else if (/^-?\d{1,3}(\.\d{3})+,$/.test(normalized)) {
+    normalized = normalized.slice(0, -1).replace(/\./g, "");
+  }
   // One group of thousands in a currency with no decimals: "1.500" yen is
   // 1500. Never after a lone zero, which no thousands group follows: "0.500"
   // read as 500, a thousand times what was typed (w21/794). A stray zero
