@@ -1,6 +1,6 @@
 # w2 · m61 — Every refusal `bea` makes before a write is its own check
 
-**Worker:** worker2 **Goal:** changing one write refusal in the CLI means reading and editing one small check, not a 2,446-line function **Status:** todo
+**Worker:** worker2 **Goal:** changing one write refusal in the CLI means reading and editing one small check, not a 2,446-line function **Status:** todo (t001 done)
 
 **Internal:** no user sees a difference. Every message, JSON envelope, exit code and written byte stays as it is.
 
@@ -8,7 +8,7 @@
 
 | id   | title | est | depends_on |
 | ---- | ----- | --- | ---------- |
-| t001 | Pin what each refusal says, and which one wins | 30m | — |
+| t001 | Pin what each refusal says, and which one wins — **DONE** | 30m | — |
 | t002 | Turn the refusals into an ordered list of checks | 60m | t001 |
 | t003 | Move the checks out of `write.py` | 30m | t002 |
 | t004 | Simplify | 15m | t003 |
