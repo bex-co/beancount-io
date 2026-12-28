@@ -1,5 +1,9 @@
 import type { BeancountError } from "@rustledger/wasm";
-import { reportUrlIncludes } from "../url-include-errors";
+import type { ManagedPriceSource } from "@/foundation/managed-prices";
+import {
+  reportUrlIncludes,
+  withManagedPriceCauses,
+} from "../url-include-errors";
 
 const ORIGINS = ["https://beancount.io"];
 
@@ -72,5 +76,54 @@ describe("reportUrlIncludes", () => {
     expect(
       reportUrlIncludes(errors, { "main.bean": 'include "a.bean"' }, ORIGINS),
     ).toEqual(errors);
+  });
+});
+
+describe("withManagedPriceCauses", () => {
+  const URL_VTI = "https://beancount.io/prices/VTI";
+  const files = { "books/a.bean": `include "${URL_VTI}"\n` };
+  const errors = reportUrlIncludes(
+    [
+      missing("books/https:/beancount.io/prices/VTI", "books/a.bean"),
+      { ...missing("x"), message: "Account not open" },
+    ],
+    files,
+    ORIGINS,
+  );
+  const named = (source: Partial<ManagedPriceSource>) =>
+    withManagedPriceCauses(errors, [
+      {
+        includedFrom: [{ file: "books/a.bean", line: 1, target: URL_VTI }],
+        error: null,
+        noSuchPair: false,
+        ...source,
+      } as ManagedPriceSource,
+    ]).map(({ message }) => message);
+
+  it("ends an outage with its cause", () => {
+    expect(named({ error: "fetch failed (http): HTTP 503" })).toEqual([
+      `include "${URL_VTI}": managed price source is unavailable; no validated price feed could be fetched yet: fetch failed (http): HTTP 503`,
+      "Account not open",
+    ]);
+  });
+
+  it("does not call a name that is no pair an outage", () => {
+    expect(
+      named({ error: "no such price pair; choose one", noSuchPair: true }),
+    ).toEqual([
+      `include "${URL_VTI}": no such price pair; choose one`,
+      "Account not open",
+    ]);
+  });
+
+  it("keeps the parse's words for a source nobody has asked for", () => {
+    expect(named({})).toEqual(errors.map(({ message }) => message));
+  });
+
+  it("leaves the same include in another file alone", () => {
+    const elsewhere = [{ file: "main.bean", line: 1, target: URL_VTI }];
+    expect(named({ includedFrom: elsewhere, error: "HTTP 503" })).toEqual(
+      errors.map(({ message }) => message),
+    );
   });
 });

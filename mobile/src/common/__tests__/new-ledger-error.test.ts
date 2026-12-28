@@ -320,6 +320,12 @@ const SAME_ERROR: [string, string, string][] = [
     "AAPL260619P00150000 assignment: option leg priced at 0.00 USD, not its cost 310.00 USD; close it at cost and fold the premium into the AAPL leg",
     "AAPL260619P00150000 assignment: option leg priced at 1.00 USD, not its cost 310.00 USD; close it at cost and fold the premium into the AAPL leg",
   ],
+  // Why a managed price include has no prices (w31-routine/670).
+  [
+    'include "https://beancount.io/prices/VTI": managed price source is unavailable; no validated price feed could be fetched yet: fetch failed (http): HTTP 503',
+    'include "https://beancount.io/prices/VTI": no such price pair; did you mean https://beancount.io/prices/VTI-USD? Choose one at https://beancount.io/live-prices',
+    'include "https://beancount.io/prices/ITOT": no such price pair; choose one at https://beancount.io/live-prices',
+  ],
   // The words of a server older than the app.
   [
     "Balance failed for 'A:B': expected 0 USD != accumulated 49.75 USD (49.75 too much)",

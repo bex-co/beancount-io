@@ -86,6 +86,10 @@ function matchingMessage(message: string): string {
     .replace(/^(\S+ assignment: .*?[,;] (?:expected|not its cost)) .*$/s, "$1")
     .replace(/^(Missing Commodity directive for '[^']*') in '.*'$/s, "$1")
     .replace(
+      /^(include "[^"]*": )(?:managed price source is unavailable|no such price pair); .*$/s,
+      "$1",
+    )
+    .replace(
       MIXED_ACCOUNT,
       (_, head: string, currencies: string) =>
         `${head}${currencies.split(",").sort().join(",")}`,

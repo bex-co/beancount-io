@@ -61,6 +61,7 @@ import {
   type ReplacedSourceRange,
   type ReportAccounts,
 } from "@/foundation/rustledger";
+import { withManagedPriceCauses } from "@/foundation/rustledger/url-include-errors";
 import {
   loadCachedFileMapForRepo,
   overlayProjectedManagedPrices,
@@ -374,7 +375,9 @@ export class LedgerDataService {
   async getErrors(params: AtCommitParams): Promise<BeancountErrorPublic[]> {
     const { ledgerId, userId, ref } = params;
     const snapshot = await this.loadSnapshot(ledgerId, userId, undefined, ref);
-    return toBeancountErrorsPublic(snapshot.errors);
+    return toBeancountErrorsPublic(
+      withManagedPriceCauses(snapshot.errors, snapshot.managedPrices),
+    );
   }
 
   async getFavaOptions(params: AtCommitParams): Promise<FavaOptionsPublic> {
@@ -426,7 +429,7 @@ export class LedgerDataService {
       addedFiles?: readonly string[];
     },
   ): Promise<BeancountErrorPublic[]> {
-    const { projected, entryPoint, repoPaths } =
+    const { projected, entryPoint, repoPaths, managedPrices } =
       await this.projectFileMap(params);
     // The engine throws on a missing entry point, which reached callers as an
     // outage; a projection that removes it is a ledger that will not load,
@@ -445,7 +448,9 @@ export class LedgerDataService {
     const snapshot = await parseLedgerFiles(projected, entryPoint, {
       repoPaths,
     });
-    return toBeancountErrorsPublic(snapshot.errors);
+    return toBeancountErrorsPublic(
+      withManagedPriceCauses(snapshot.errors, managedPrices),
+    );
   }
 
   async projectedEntryIds(
@@ -481,9 +486,9 @@ export class LedgerDataService {
   }
 
   /**
-   * The repository's file map with `overlays` applied (`null` deletes), and
-   * the paths of the tree the commit would leave (`repoPaths`), `addedFiles`
-   * included.
+   * The repository's file map with `overlays` applied (`null` deletes), the
+   * paths of the tree the commit would leave (`repoPaths`), `addedFiles`
+   * included, and the status of its managed price includes.
    */
   private async projectFileMap(
     params: AtCommitParams & {
@@ -495,6 +500,7 @@ export class LedgerDataService {
     projected: Record<string, string>;
     entryPoint: string;
     repoPaths: string[];
+    managedPrices: ManagedPriceSource[];
   }> {
     const { ledgerId, userId, overlays, enforceInputLimits = true } = params;
     // No file-count cap here: the commit accepts any number of files, so a
@@ -569,7 +575,12 @@ export class LedgerDataService {
       ),
     ];
     if (!Object.hasOwn(projected, entryPoint)) {
-      return { projected, entryPoint, repoPaths: projectedPaths };
+      return {
+        projected,
+        entryPoint,
+        repoPaths: projectedPaths,
+        managedPrices: [],
+      };
     }
     // A write that adds an include of a committed file the load never reached
     // (`include "accounts.txt"`, a glob over `.ldg` files) gets that file from
@@ -582,12 +593,18 @@ export class LedgerDataService {
     );
     // A write that adds or moves a managed include gets its feed, from the
     // cache or one fetch, as the commit's own load would (w1/221).
-    const overlaid = await overlayProjectedManagedPrices(
-      included,
+    const { files: overlaid, managedPrices } =
+      await overlayProjectedManagedPrices(
+        included,
+        entryPoint,
+        this.cacheHelper,
+      );
+    return {
+      projected: overlaid,
       entryPoint,
-      this.cacheHelper,
-    );
-    return { projected: overlaid, entryPoint, repoPaths: projectedPaths };
+      repoPaths: projectedPaths,
+      managedPrices,
+    };
   }
 
   async checkLedgerFiles(params: {

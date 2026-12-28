@@ -255,8 +255,9 @@ async function withManagedPrices<
 /**
  * Resolve the managed price includes of a projected map — a load's committed
  * files with a write's overlays applied — the way the load after the commit
- * will. A write that added or moved an include previewed it as unavailable,
- * because the load's overlay only knew the committed includes (w1/221).
+ * will, with the status of each. A write that added or moved an include
+ * previewed it as unavailable, because the load's overlay only knew the
+ * committed includes (w1/221).
  * `files` must hold no virtual feed file: drop the load's
  * `managedPricePaths` before applying the overlays.
  */
@@ -265,13 +266,12 @@ export async function overlayProjectedManagedPrices(
   entryPoint: string,
   cacheHelper: CacheHelper,
   options: CachedLoadOptions = {},
-): Promise<FileMap> {
-  const overlaid = await withManagedPrices(
+): Promise<Pick<LoadedLedgerWithManagedPrices, "files" | "managedPrices">> {
+  return withManagedPrices(
     { files, sourceFiles: collectSourceFiles(files, entryPoint) },
     cacheHelper,
     options,
   );
-  return overlaid.files;
 }
 
 /**

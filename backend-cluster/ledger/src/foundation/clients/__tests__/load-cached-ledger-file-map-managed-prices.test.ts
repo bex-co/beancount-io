@@ -185,7 +185,7 @@ describe("overlayProjectedManagedPrices", () => {
     const helper = memoryCache();
     const text = feedText([["2026-09-15", "76000", "2026-09-15T08:29:00Z"]]);
     const { fetchImpl, calls } = scriptedFetch([feedResponse(text, '"e1"')]);
-    const files = await overlayProjectedManagedPrices(
+    const { files } = await overlayProjectedManagedPrices(
       PROJECTED,
       "main.bean",
       helper,
@@ -207,7 +207,7 @@ describe("overlayProjectedManagedPrices", () => {
     const { client } = giteaClient(LEDGER);
     await loadCachedFileMapForRepo(client, helper, "o", "r", { managedPrices });
 
-    const files = await overlayProjectedManagedPrices(
+    const { files } = await overlayProjectedManagedPrices(
       PROJECTED,
       "main.bean",
       helper,
@@ -219,7 +219,7 @@ describe("overlayProjectedManagedPrices", () => {
 
   it("adds nothing when the projection holds no managed include", async () => {
     const { fetchImpl, calls } = scriptedFetch([]);
-    const files = await overlayProjectedManagedPrices(
+    const { files } = await overlayProjectedManagedPrices(
       { "main.bean": "2020-01-01 open Assets:Cash USD\n" },
       "main.bean",
       memoryCache(),

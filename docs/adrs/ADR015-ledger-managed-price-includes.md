@@ -1,7 +1,7 @@
 # ADR015: Managed price includes in the ledger service
 
 - Status: Done
-- Status notes: Implementation reviewed 2026-09-27. Accepted 2026-09-15; section 3 amended 2026-09-16 (relayed caller credential, ADR 016 section 7); section 8 amended 2026-11-15 (freshness by price date); section 3 amended again 2026-12-21 (a load with no credential is served the cached gated feed and never fetches it, ADR 016 section 7). Implements the ledger-layer scope of `docs/prfaqs/PRFAQ002-include-live-price.md` (FAQ 16, "Ledger service" row).
+- Status notes: Implementation reviewed 2026-09-27. Accepted 2026-09-15; section 3 amended 2026-09-16 (relayed caller credential, ADR 016 section 7); section 8 amended 2026-11-15 (freshness by price date); section 3 amended again 2026-12-21 (a load with no credential is served the cached gated feed and never fetches it, ADR 016 section 7); section 10 amended 2026-12-27 (the ledger error names the cause, and a wrong pair is not an outage). Implements the ledger-layer scope of `docs/prfaqs/PRFAQ002-include-live-price.md` (FAQ 16, "Ledger service" row).
 - Decision owner: Ledger service (`backend-cluster/ledger`)
 
 ## Context
@@ -68,6 +68,12 @@ Virtual keys are never in `sourceFiles`, never counted toward the directive limi
 ### 10. Errors stay inspectable
 
 When a managed URL has no validated revision, the engine's missing-file report is rewritten to name the include as written, its file and line, and to say the managed source is unavailable; the cause (a timeout, a 429, "body contained a transaction directive", and so on) travels in that source's status record, because the parse runs in a worker that has no access to the feed cache. A URL that fails the policy in section 2 gets a distinct message saying it is not an allowed managed price source and why. The feed cache also refuses a body whose header alias disagrees with the requested alias (compared ignoring case and separators, so `BTC-USD` and `BTCUSD` agree), or whose commodity pair differs from the revision it would replace, so a wrong instrument can never silently replace a right one. The books remain loadable in both cases: accounts, balances, and queries work, and the valuation simply lacks that pair.
+
+**Amended 2026-12-27.** This replaces "the cause travels in that source's status record" above, which left a refused write with nowhere to look: its include is not in the ledger, so no status lists it.
+
+- **The ledger error names the cause.** The parse still words the error without one. The service, which holds the source records beside the errors, ends the message with the source's `error`, on a load and on a write's projected check alike. A visitor's load of a feed nobody has fetched has no cause, and keeps the parse's words.
+- **A wrong pair is not an outage.** The price server answers a name it has no feed for with a 404 that opens `unknown price pair "…"` or `unknown price alias "…"`, and one side of a pair (`/prices/VTI`) with a 200 that lists the pairs' URLs. Both read `no such price pair`, with where to choose one and up to three of the listed pairs, a USD pair first. The URLs are rebuilt from aliases that pass section 2, never copied from the body. Only those two answers count: any other 404 can be a route that is down, so it stays "unavailable" with `HTTP 404`.
+- **Another cause is not another error.** The cause can change between two reads, so the write gates and the apps match these errors on the include alone.
 
 ## Consequences
 

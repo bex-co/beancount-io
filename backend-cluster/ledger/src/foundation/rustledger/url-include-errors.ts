@@ -1,5 +1,6 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
 import { config } from "@/config";
+import type { ManagedPriceSource } from "@/foundation/managed-prices";
 import { parseManagedPriceUrl } from "@/foundation/managed-prices/managed-price-policy";
 import {
   extractIncludeDeclarations,
@@ -8,6 +9,12 @@ import {
 } from "./file-map-loader";
 
 const READ_FAILURE = "failed to read included file ";
+const UNAVAILABLE =
+  "managed price source is unavailable; no validated price feed could be fetched yet";
+
+/** The parse's words: its worker cannot see the feed cache, so no cause. */
+const unavailableMessage = (target: string) =>
+  `include "${target}": ${UNAVAILABLE} (see the ledger's managed price status)`;
 
 /**
  * An allowed managed price URL is missing only when no validated revision
@@ -17,7 +24,7 @@ const READ_FAILURE = "failed to read included file ";
 function urlIncludeMessage(target: string, origins: readonly string[]): string {
   const decision = parseManagedPriceUrl(target, origins);
   return decision.allowed
-    ? `include "${target}": managed price source is unavailable; no validated price feed could be fetched yet (see the ledger's managed price status)`
+    ? unavailableMessage(target)
     : `include "${target}": not an allowed managed price source (${decision.detail}); include targets must be paths inside the ledger repository or an allowed managed price URL`;
 }
 
@@ -47,5 +54,35 @@ export function reportUrlIncludes(
           message: urlIncludeMessage(include.target, origins),
           hint: null,
         };
+  });
+}
+
+/**
+ * A load's errors with the cause of each managed price include that has no
+ * prices, from the source records the load resolved beside them: a refused
+ * write has no status to look it up in. A name the price server does not know
+ * is not an outage, and does not read as one. A source nobody has asked for
+ * yet (a visitor's load) has no cause, and keeps the parse's words.
+ */
+export function withManagedPriceCauses(
+  errors: BeancountError[],
+  sources: readonly ManagedPriceSource[],
+): BeancountError[] {
+  const at = (file: string | null | undefined, message: string) =>
+    `${file}\0${message}`;
+  const causes = new Map<string, string>();
+  for (const { error, noSuchPair, includedFrom } of sources) {
+    if (error === null) continue;
+    for (const { file, target } of includedFrom) {
+      causes.set(
+        at(file, unavailableMessage(target)),
+        `include "${target}": ${noSuchPair ? error : `${UNAVAILABLE}: ${error}`}`,
+      );
+    }
+  }
+  if (causes.size === 0) return errors;
+  return errors.map((error) => {
+    const message = causes.get(at(error.file, error.message));
+    return message === undefined ? error : { ...error, message };
   });
 }

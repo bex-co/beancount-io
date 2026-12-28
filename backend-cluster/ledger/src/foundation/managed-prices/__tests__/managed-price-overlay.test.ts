@@ -78,6 +78,7 @@ describe("overlayManagedPrices", () => {
         ).toISOString(),
         freshness: "recent",
         error: null,
+        noSuchPair: false,
         shadowedCount: 0,
         effectiveDates: expect.any(Array),
       },

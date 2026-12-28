@@ -1058,4 +1058,46 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     after: at("Account Income:Gains was never opened", "main.bean", 11),
     matches: false,
   },
+  {
+    rule: "a managed price include whose feed fails another way (w31-routine/670)",
+    before: at(
+      'include "https://beancount.io/prices/VTI-USD": managed price source is unavailable; no validated price feed could be fetched yet: fetch failed (timeout): timed out after 5000 ms',
+      "main.bean",
+      4,
+    ),
+    after: at(
+      'include "https://beancount.io/prices/VTI-USD": managed price source is unavailable; no validated price feed could be fetched yet: fetch failed (http): HTTP 503',
+      "main.bean",
+      9,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a managed price include found to name no pair once its source answers (w31-routine/670)",
+    before: at(
+      'include "https://beancount.io/prices/VTI": managed price source is unavailable; no validated price feed could be fetched yet (see the ledger\'s managed price status)',
+      "main.bean",
+      4,
+    ),
+    after: at(
+      'include "https://beancount.io/prices/VTI": no such price pair; did you mean https://beancount.io/prices/VTI-USD? Choose one at https://beancount.io/live-prices',
+      "main.bean",
+      4,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a managed price include of another name (w31-routine/670)",
+    before: at(
+      'include "https://beancount.io/prices/VTI": no such price pair; choose one at https://beancount.io/live-prices',
+      "main.bean",
+      4,
+    ),
+    after: at(
+      'include "https://beancount.io/prices/ITOT": no such price pair; choose one at https://beancount.io/live-prices',
+      "main.bean",
+      4,
+    ),
+    matches: false,
+  },
 ];

@@ -87,6 +87,17 @@ describe("LedgerDataService managed price status", () => {
     });
   });
 
+  it("names the pairs a bare ticker has, without the engine-only flag", async () => {
+    const { service } = setup(WITH_FEED, [
+      feedResponse("https://beancount.io/prices/BTC-EUR\n"),
+    ]);
+    const [status] = await getManagedPrices(service);
+    expect(status.error).toBe(
+      "no such price pair; did you mean https://beancount.io/prices/BTC-EUR? Choose one at https://beancount.io/live-prices",
+    );
+    expect(status).not.toHaveProperty("noSuchPair");
+  });
+
   it("returns an empty list for a ledger with no managed include", async () => {
     const { service, calls } = setup(WITHOUT_FEED, []);
     await expect(getManagedPrices(service)).resolves.toEqual([]);

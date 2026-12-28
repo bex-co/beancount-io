@@ -49,6 +49,8 @@ export interface PriceFeedHead {
   nextRefreshAt: number;
   /** Why the last refresh failed, cleared by the next success. */
   lastError: string | null;
+  /** That failure was the server's answer that the URL names no pair. */
+  noSuchPair?: true;
 }
 
 export interface ManagedPriceFeedDeps {
@@ -351,6 +353,8 @@ export async function resolveManagedPriceFeed(
           : `invalid feed at line ${validation.line}: ${validation.reason}`;
     } else if (result.kind === "not-modified") {
       message = "server answered 304 without a cached revision to reuse";
+    } else if (result.kind === "no-such-pair") {
+      message = result.message;
     } else {
       message = `fetch failed (${result.reason}): ${result.message}`;
     }
@@ -360,6 +364,7 @@ export async function resolveManagedPriceFeed(
       checkedAt: at,
       nextRefreshAt: at + config.retryMs,
       lastError: message,
+      ...(result.kind === "no-such-pair" && { noSuchPair: true }),
     };
     await writeHead(cache, urlHash, degraded);
     log.warn("managed price feed refresh failed; serving the last revision", {

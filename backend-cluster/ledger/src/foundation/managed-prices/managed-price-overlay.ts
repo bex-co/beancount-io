@@ -53,6 +53,8 @@ export interface ManagedPriceSource {
   nextRefreshAt: string | null;
   freshness: ManagedPriceFreshness;
   error: string | null;
+  /** `error` is that the URL names no pair, not that its feed is down. */
+  noSuchPair: boolean;
   /** Managed prices withheld because the ledger declares the same date/pair. */
   shadowedCount: number;
   /**
@@ -433,6 +435,7 @@ export async function overlayManagedPrices(
         ? managedPriceFreshness(latestPriceDate, now())
         : "unavailable",
       error: head.lastError,
+      noSuchPair: head.noSuchPair === true,
       shadowedCount: effective?.shadowedCount ?? 0,
       effectiveDates: effective?.effectiveDates ?? [],
     };

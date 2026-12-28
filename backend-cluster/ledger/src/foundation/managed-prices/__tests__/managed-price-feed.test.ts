@@ -406,7 +406,6 @@ describe("fetchManagedPriceFeed", () => {
   it.each([
     [301, "redirect"],
     [302, "redirect"],
-    [404, "http"],
     [429, "http"],
     [500, "http"],
   ])(
@@ -430,6 +429,73 @@ describe("fetchManagedPriceFeed", () => {
       }
     },
   );
+
+  // w31-routine/670: the answers beancount.io gives a name that is no pair.
+  describe("a name that is no pair", () => {
+    const fetched = (status: number, body: string, url = "VTI") =>
+      fetchManagedPriceFeed(`https://beancount.io/prices/${url}`, {
+        ...options,
+        fetchImpl: (async () =>
+          response(status, body)) as unknown as typeof fetch,
+      });
+    const listed = (...aliases: string[]) =>
+      aliases.map((alias) => `https://beancount.io/prices/${alias}\n`).join("");
+
+    it.each([
+      'unknown price pair "NOPE-XXX": no price path for NOPE-XXX: no native or inverse leg, and no pivot path (see /prices for the index)\n',
+      'unknown price alias "NOPE" (pairs are BASE-QUOTE; see /prices)\n',
+    ])("says so for the server's 404: %s", async (body) => {
+      await expect(fetched(404, body)).resolves.toEqual({
+        kind: "no-such-pair",
+        message:
+          "no such price pair; choose one at https://beancount.io/live-prices",
+      });
+    });
+
+    it.each([
+      ["a missing route", "<html>Not Found</html>"],
+      ["an empty body", ""],
+      [
+        "a page longer than the server's line",
+        `unknown price pair "A"${" ".repeat(5000)}`,
+      ],
+    ])("keeps any other 404 a failed fetch: %s", async (_label, body) => {
+      await expect(fetched(404, body)).resolves.toEqual({
+        kind: "failed",
+        reason: "http",
+        message: "HTTP 404",
+      });
+    });
+
+    it.each([
+      [["VTI-USD"], "https://beancount.io/prices/VTI-USD"],
+      [
+        ["A-EUR", "A-USD"],
+        "https://beancount.io/prices/A-USD or https://beancount.io/prices/A-EUR",
+      ],
+      [
+        ["BTC-AUD", "BTC-AUSD", "BTC-CAD", "BTC-USD", "BTC-USDT"],
+        "https://beancount.io/prices/BTC-USD, https://beancount.io/prices/BTC-AUD or https://beancount.io/prices/BTC-AUSD",
+      ],
+    ])("names pairs of the %j a 200 lists", async (aliases, named) => {
+      await expect(fetched(200, listed(...aliases))).resolves.toEqual({
+        kind: "no-such-pair",
+        message: `no such price pair; did you mean ${named}? Choose one at https://beancount.io/live-prices`,
+      });
+    });
+
+    it.each([
+      ["another host's URLs", "https://other.example/prices/VTI-USD\n"],
+      ["a line that is no price URL", `${listed("VTI-USD")}Service down\n`],
+      ["a URL that is no price path", "https://beancount.io/auth/login\n"],
+      ["a blank body", "\n"],
+    ])("leaves a 200 with %s to the validator", async (_label, body) => {
+      await expect(fetched(200, body)).resolves.toMatchObject({
+        kind: "fetched",
+        text: body,
+      });
+    });
+  });
 
   it("stops reading past the byte cap", async () => {
     const fetchImpl = async () => response(200, "x".repeat(2048));

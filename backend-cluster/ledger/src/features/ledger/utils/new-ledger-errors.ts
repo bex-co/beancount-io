@@ -142,6 +142,11 @@ const placedAcrossFiles = (message: string) =>
  * it takes, and the option plugins count the contracts still open and work
  * out what an assigned leg should cost. Matching keeps what the entry states
  * and ignores the rest.
+ *
+ * A managed price include with no prices ends with why ("fetch failed (http):
+ * HTTP 503"), which is another reason once the feed is asked again. The
+ * include is the error's identity: matching ignores the reason
+ * (w31-routine/670).
  */
 function withoutEntryTag(message: string): string {
   return message
@@ -185,6 +190,10 @@ function withoutEntryTag(message: string): string {
     )
     .replace(/^(\S+ assignment: .*?[,;] (?:expected|not its cost)) .*$/s, "$1")
     .replace(/^(Missing Commodity directive for '[^']*') in '.*'$/s, "$1")
+    .replace(
+      /^(include "[^"]*": )(?:managed price source is unavailable|no such price pair); .*$/s,
+      "$1",
+    )
     .replace(
       MIXED_ACCOUNT,
       (_, head: string, currencies: string) =>

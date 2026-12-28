@@ -1,5 +1,6 @@
 import { isIsoDate } from "@/foundation/rustledger/directive-filter";
 import { withStockLines } from "@/foundation/rustledger/stock-lines";
+import { parseManagedPriceUrl } from "./managed-price-policy";
 
 /**
  * Fetch one managed price feed within hard bounds and accept only bodies that
@@ -24,6 +25,8 @@ export interface FetchManagedPriceFeedOptions {
 type ManagedPriceFetchResult =
   | { kind: "not-modified" }
   | { kind: "fetched"; text: string; etag: string | null }
+  /** The server answered, and its answer is that the URL names no pair. */
+  | { kind: "no-such-pair"; message: string }
   | {
       kind: "failed";
       reason:
@@ -36,6 +39,51 @@ function failure(
   message: string,
 ): ManagedPriceFetchResult {
   return { kind: "failed", reason, message };
+}
+
+const LIVE_PRICES_URL = "https://beancount.io/live-prices";
+/** How the price server opens the 404 for a name it has no feed for. */
+const UNKNOWN_NAME_RE = /^unknown price (?:pair|alias) "/u;
+/** That answer is one line; a longer 404 body is some other page. */
+const MAX_UNKNOWN_NAME_BYTES = 4 * 1024;
+const MAX_SUGGESTED_PAIRS = 3;
+
+/**
+ * The feeds a 200 lists instead of prices, which is how the price server
+ * answers a name that is one side of its pairs (`/prices/VTI`), or null for
+ * any other body. Each is rebuilt from the alias the URL policy read, so
+ * nothing else in the body can reach an error message.
+ */
+function listedPairUrls(text: string, url: string): string[] | null {
+  const { origin } = new URL(url);
+  const pairs: string[] = [];
+  for (const line of text.split(/\r?\n/u)) {
+    if (line === "") continue;
+    const decision = parseManagedPriceUrl(line, [origin]);
+    if (!decision.allowed) return null;
+    pairs.push(decision.url);
+  }
+  return pairs.length === 0 ? null : pairs;
+}
+
+/** Why a name is refused, with the pairs the server listed for it. */
+function noSuchPair(listed: readonly string[] = []): ManagedPriceFetchResult {
+  // The server lists by name: `BTC-USD` is the fifteenth of BTC's pairs.
+  const inUsd = (url: string) => url.endsWith("-USD");
+  const named = [
+    ...listed.filter(inUsd),
+    ...listed.filter((url) => !inUsd(url)),
+  ].slice(0, MAX_SUGGESTED_PAIRS);
+  const suggested = [named.slice(0, -1).join(", "), named.at(-1)]
+    .filter(Boolean)
+    .join(" or ");
+  return {
+    kind: "no-such-pair",
+    message:
+      suggested === ""
+        ? `no such price pair; choose one at ${LIVE_PRICES_URL}`
+        : `no such price pair; did you mean ${suggested}? Choose one at ${LIVE_PRICES_URL}`,
+  };
 }
 
 /** Read a body up to `maxBytes`; `null` when it would exceed the cap. */
@@ -65,6 +113,9 @@ async function readCapped(
  * caller's own credential relayed for beancount.io's login-gated price routes
  * (ADR 015 §3, amended by ADR 016 §7). Redirects are still refused, so that
  * cookie can never follow a hop to another host.
+ *
+ * A name with no feed is told from an outage only by the price server's own
+ * words: any other 404 can be a route that is down.
  */
 export async function fetchManagedPriceFeed(
   url: string,
@@ -94,6 +145,12 @@ export async function fetchManagedPriceFeed(
         `redirects are not followed (HTTP ${response.status})`,
       );
     }
+    if (response.status === 404 && response.body) {
+      const body = await readCapped(response.body, MAX_UNKNOWN_NAME_BYTES);
+      if (body !== null && UNKNOWN_NAME_RE.test(body.toString("utf8"))) {
+        return noSuchPair();
+      }
+    }
     if (response.status !== 200) {
       const retryAfter = response.headers.get("retry-after");
       return failure(
@@ -114,6 +171,8 @@ export async function fetchManagedPriceFeed(
     } catch {
       return failure("not-utf8", "body is not valid UTF-8");
     }
+    const listed = listedPairUrls(text, url);
+    if (listed !== null) return noSuchPair(listed);
     return { kind: "fetched", text, etag: response.headers.get("etag") };
   } catch (error) {
     const aborted =

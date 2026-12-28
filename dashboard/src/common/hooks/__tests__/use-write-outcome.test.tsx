@@ -538,6 +538,22 @@ describe("useWriteOutcome (w3-routine/640)", () => {
           'Ambiguous matches for "1 QAV {}": 6 QAV {30 USD, 2026-11-02}, 1 QAV {40 USD, 2026-11-02}',
         matches: true,
       },
+      {
+        rule: "why a managed price include has no prices (w31-routine/670)",
+        before:
+          'include "https://beancount.io/prices/VTI": managed price source is unavailable; no validated price feed could be fetched yet: fetch failed (http): HTTP 503',
+        after:
+          'include "https://beancount.io/prices/VTI": no such price pair; did you mean https://beancount.io/prices/VTI-USD? Choose one at https://beancount.io/live-prices',
+        matches: true,
+      },
+      {
+        rule: "another managed price include",
+        before:
+          'include "https://beancount.io/prices/VTI": no such price pair; choose one at https://beancount.io/live-prices',
+        after:
+          'include "https://beancount.io/prices/ITOT": no such price pair; choose one at https://beancount.io/live-prices',
+        matches: false,
+      },
     ])("$rule (same error: $matches)", async (row) => {
       state.before = [{ message: row.before }];
       state.after = [{ message: row.after }];

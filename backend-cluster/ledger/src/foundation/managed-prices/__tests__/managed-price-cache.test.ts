@@ -426,6 +426,34 @@ describe("resolveManagedPriceFeed", () => {
     expect(recovered.head.lastError).toBeNull();
   });
 
+  it("marks a name that is no pair until the server answers otherwise, and keeps serving a cached revision", async () => {
+    const unknown = () =>
+      feedResponse('unknown price pair "BTC-USD": no price path\n', null, 404);
+    const { deps, clock } = feedDeps([
+      unknown(),
+      feedResponse("nope", null, 503),
+      feedResponse(T1, '"e1"'),
+      unknown(),
+    ]);
+    const first = await resolve(deps);
+    expect(first.blob).toBeNull();
+    expect(first.head).toMatchObject({
+      noSuchPair: true,
+      lastError:
+        "no such price pair; choose one at https://beancount.io/live-prices",
+    });
+    clock.advance(TEST_CONFIG.retryMs);
+    const down = await resolve(deps);
+    expect(down.head.lastError).toBe("fetch failed (http): HTTP 503");
+    expect(down.head).not.toHaveProperty("noSuchPair");
+    clock.advance(TEST_CONFIG.retryMs);
+    expect((await resolve(deps)).head.lastError).toBeNull();
+    clock.advance(TEST_CONFIG.refreshMs);
+    const delisted = await resolve(deps);
+    expect(delisted.blob?.revision).toBe("e1");
+    expect(delisted.head.noSuchPair).toBe(true);
+  });
+
   it("re-fetches when the head is fresh but its blob was evicted", async () => {
     const { deps, cache, calls } = feedDeps([
       feedResponse(T1, '"e1"'),
