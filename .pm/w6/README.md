@@ -521,7 +521,7 @@ linked under Dropped.
 
 - [016](./blocked/016.md) — Adopt corrected PRINT filtering and cost-preserving rendering (major; ledger; 45–60m after release) — **blocked:** native and local API acceptance pass; the hosted check waits for the owner to deploy the 0.25.0 ledger service.
 
-- [017](./blocked/017.md) — Adopt upstream BQL date subtraction support (minor; ledger; 35–50m after release) — **blocked:** native and local API acceptance pass; the hosted check waits for the owner to deploy the 0.25.0 ledger service.
+- [017](./blocked/017.md) — Adopt upstream BQL date subtraction support (minor; ledger; 35–50m after release) — **blocked:** native, local API and hosted GraphQL acceptance pass; the hosted REST and MCP reads need a QA API key.
 
 - [018](./blocked/018.md) — Adopt upstream MIN/MAX support for posting amounts (minor; ledger; 35–50m after release) — **blocked:** native and local API acceptance pass; the hosted check waits for the owner to deploy the 0.25.0 ledger service.
 
