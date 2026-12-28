@@ -23,6 +23,10 @@ and untracked files.
   the jobs `--matrix` prints.
 - mobile: always everything. Most of its tests read source files and the whole
   suite takes two minutes.
+- dashboard and mobile: a changed GraphQL document also runs, first, the
+  backend-v2 tests that check every client document (each operation is a listed
+  metric name and passes the gateway's limits). They need backend-v2's
+  node_modules. In CI they are `CI (backend parity)`'s.
 
 Whatever cannot be mapped (a lockfile, a test config, a shared fixture, a file
 no test is known to cover, an unknown base) runs the full suite. The scheduled
@@ -63,8 +67,10 @@ PACKAGES = {
 }
 JS_TEST = re.compile(r"\.(test|spec)\.[jt]sx?$")
 JS_SOURCE = re.compile(r"\.([cm]?[jt]sx?|json)$")
+# What a backend-v2 test imports to read every GraphQL document the clients send.
+CLIENT_DOCUMENTS = "helpers/client-documents"
 # Reads the import graph cannot follow.
-UNSEEN_INPUT = re.compile(r"readFile|readdir|import\.meta\.glob|globSync|child_process")
+UNSEEN_INPUT = re.compile(rf"readFile|readdir|import\.meta\.glob|globSync|child_process|{CLIENT_DOCUMENTS}")
 CLI_TEST = re.compile(r"^cli/tests/(?:.*/)?test_[^/]*\.py$")
 # Shared by every CLI test, or deciding how all of them run.
 CLI_SHARED = re.compile(r"^cli/(pyproject\.toml|uv\.lock|\.python-version|tests/.*)$")
@@ -191,6 +197,25 @@ def select_js(home: str, changed: list[str], unseen: set[str]) -> tuple[set[str]
             continue
         inputs.add(path)
     return inputs, f"{len(changed)} changed file(s)"
+
+
+def holds_document(path: str) -> bool:
+    """Whether the client source at PATH is a GraphQL document or has one inline."""
+    file = ROOT / path
+    return path.endswith(".graphql") or (path.endswith((".ts", ".tsx")) and file.exists() and "gql`" in file.read_text())
+
+
+def document_tests(package: str, base: str) -> list[str]:
+    """The backend-v2 tests that read every client document, when the change to a client PACKAGE holds one."""
+    if package not in ("dashboard", "mobile"):
+        return []
+    try:
+        changed = changed_files(base)[1]
+    except LookupError:
+        changed = None  # an unknown change may hold one
+    if changed is not None and not any(p.startswith(f"{package}/src/") and holds_document(p) for p in changed):
+        return []
+    return git("grep", "-l", CLIENT_DOCUMENTS, "--", f"{PACKAGES['backend-v2']}/src/*.test.ts").split()
 
 
 def seconds() -> dict[str, float]:
@@ -349,19 +374,32 @@ def main() -> int:
         runs = [files]
         why = f"{'full suite' if files is None else 'selected'}: {why}"
     print(f"test-changed: {args.package}: {why}", flush=True)
+    jobs = [(args.package, files) for files in runs if files != []]
+    documents = [] if os.environ.get("CI") else document_tests(args.package, args.base)
+    if documents:
+        print(f"test-changed: backend-v2: {len(documents)} tests check the GraphQL documents {args.package} sends", flush=True)
+        jobs.insert(0, ("backend-v2", documents))
     if args.list:
-        print("\n".join(file for files in runs for file in files or []))
+        print("\n".join(file for _, files in jobs for file in files or []))
         return 0
-    runs = [files for files in runs if files != []]
+    backend = ROOT / PACKAGES["backend-v2"]
+    if documents and not (backend / "node_modules").is_dir():
+        inside = " ".join(str((ROOT / file).relative_to(backend)) for file in documents)
+        print(
+            "test-changed: backend-v2 is not installed here, so its tests are left to CI. To run them:\n"
+            f"  cd {PACKAGES['backend-v2']} && yarn install --frozen-lockfile && yarn test {inside}",
+            flush=True,
+        )
+        jobs.pop(0)
     cores = os.cpu_count() or 2
     spare = cores * 2 // 3 if args.package == "cli" else cores // 2
     workers = cores if os.environ.get("CI") else max(2, spare)
     env = {**os.environ, "JEST_LITE_MAX_WORKERS": str(workers)}
-    if not runs:
+    if not jobs:
         return 0
     with machine_lock():
-        for files in runs:
-            done = subprocess.run(command(args.package, files, workers), cwd=ROOT / PACKAGES[args.package], env=env, check=False)
+        for package, files in jobs:
+            done = subprocess.run(command(package, files, workers), cwd=ROOT / PACKAGES[package], env=env, check=False)
             if done.returncode != 0:
                 return done.returncode
     return 0

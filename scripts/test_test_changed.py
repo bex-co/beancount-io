@@ -142,6 +142,40 @@ class JsSelectionTest(unittest.TestCase):
         self.assertTrue((changed.ROOT / self.SOURCE).exists())
 
 
+class ClientDocumentTest(unittest.TestCase):
+    DOCUMENT = "mobile/src/common/graphql/queries/planOffer.graphql"
+    INLINE = "dashboard/src/features/ai-agent/pages/agent/use-temp-asset-download-url.ts"
+    SOURCE = "dashboard/src/router.tsx"
+    TESTS = {
+        "backend-cluster/backend-v2/src/metrics/__tests__/first-party-operations.test.ts",
+        "backend-cluster/backend-v2/src/server/graphql/__tests__/first-party-documents.test.ts",
+    }
+
+    def select(self, package: str, *paths: str) -> list[str]:
+        with mock.patch.object(changed, "changed_files", return_value=("", list(paths))):
+            return changed.document_tests(package, "HEAD")
+
+    def test_a_changed_client_document_runs_the_backend_tests_that_read_them_all(self) -> None:
+        self.assertEqual(set(self.select("mobile", self.SOURCE, self.DOCUMENT)), self.TESTS)
+        self.assertEqual(set(self.select("dashboard", self.INLINE)), self.TESTS)
+
+    def test_other_changes_run_none(self) -> None:
+        self.assertEqual(self.select("dashboard", self.SOURCE, self.DOCUMENT, "dashboard/src/gone.ts"), [])
+        self.assertEqual(self.select("backend-v2", self.DOCUMENT), [])
+
+    def test_an_unknown_base_runs_them(self) -> None:
+        self.assertEqual(set(changed.document_tests("mobile", "0" * 40)), self.TESTS)
+
+    def test_the_backends_own_selection_holds_them(self) -> None:
+        with mock.patch.dict(os.environ, {"TEST_SELECTION": ""}):
+            self.assertLessEqual(self.TESTS, set(changed.plan("backend-v2", "HEAD")[0] or self.TESTS))
+
+    def test_the_example_files_exist(self) -> None:
+        for path in (self.DOCUMENT, self.INLINE, self.SOURCE, *self.TESTS):
+            with self.subTest(path):
+                self.assertTrue((changed.ROOT / path).exists())
+
+
 class PackageNameTest(unittest.TestCase):
     def test_a_package_is_named_or_given_by_its_path(self) -> None:
         for name, home in changed.PACKAGES.items():
