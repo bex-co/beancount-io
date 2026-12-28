@@ -71,18 +71,32 @@ function extractClaims({
       [...text.matchAll(/`([a-z_]+\([^`]*\))`/g)].map((span) => span[1]),
     ),
   );
-  return { columns, expressions: [...expressions].sort(), forms };
+  // Every whole `SELECT ...` code span, without the filter the prose adds.
+  const queries = new Set(
+    texts.flatMap((text) =>
+      [...text.matchAll(/`(SELECT [^`]+)`/g)].map((span) => span[1]),
+    ),
+  );
+  return {
+    columns,
+    expressions: [...expressions].sort(),
+    forms,
+    queries: [...queries].sort(),
+  };
 }
 
 describe("the BQL claims in the served text", () => {
   const claims = extractClaims(servedBqlText());
 
-  it("finds the columns, the statement forms and the expressions the text names", () => {
+  it("finds the columns, the statement forms, the expressions and the queries the text names", () => {
     expect(claims.columns).toEqual(
       expect.arrayContaining(["date", "account", "weight", "position"]),
     );
     expect(claims.forms).toEqual(["JOURNAL", "BALANCES"]);
     expect(claims.expressions).toContain("sum(weight)");
+    expect(claims.queries).toContainEqual(
+      expect.stringContaining("entry_meta('import-id')"),
+    );
   });
 
   it("matches the list the ledger package replays against its engine (regenerate with UPDATE_SERVED_BQL=1)", () => {

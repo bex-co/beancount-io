@@ -2,7 +2,8 @@
  * Replays what the hosted MCP surface tells an agent about BQL (w23-routine/m40).
  *
  * backend-v2 serves a `runBqlQuery` description that lists columns and
- * statement forms, and prompts that name expressions ("use `sum(weight)`").
+ * statement forms, and prompts that name expressions ("use `sum(weight)`")
+ * or spell out a whole `SELECT`.
  * An agent acts on those words, so each one has to run. The claims are
  * extracted from the served text by backend-v2's `served-bql-claims.test.ts`,
  * which keeps this directory's `served-bql-claims.json` equal to them; this
@@ -22,6 +23,7 @@ type Claims = {
   columns: string[];
   expressions: string[];
   forms: string[];
+  queries: string[];
 };
 
 /** A ledger with a charge in a second currency, priced with `@`. */
@@ -66,6 +68,7 @@ function statementsFor(claims: Claims): string[] {
     ...claims.columns.map((column) => `SELECT ${column} LIMIT 1`),
     ...claims.expressions.map((expression) => `SELECT ${expression}`),
     ...claims.forms,
+    ...claims.queries,
   ];
 }
 

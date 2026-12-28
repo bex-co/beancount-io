@@ -24,5 +24,8 @@
   "forms": [
     "JOURNAL",
     "BALANCES"
+  ],
+  "queries": [
+    "SELECT date, payee, narration, position, other_accounts, entry_meta('import-id')"
   ]
 }
