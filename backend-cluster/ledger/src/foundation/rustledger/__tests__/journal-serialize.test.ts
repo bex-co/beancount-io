@@ -696,3 +696,47 @@ describe("a one-letter currency (w6/m14)", () => {
     ).toMatch(/ X ,USD,Y$/mu);
   });
 });
+
+describe("an account that ends in a no-break or full-width space (w31-routine/667)", () => {
+  // Beancount reads such a space as part of the name, so text without it names
+  // another account. Only the blanks the printer adds are layout.
+  const entry = (rest: object) =>
+    ({ date: "2026-01-02", meta: {}, ...rest }) as unknown as DirectiveJson;
+
+  it.each([
+    ["U+00A0", "\u00a0"],
+    ["U+2003", "\u2003"],
+    ["U+3000", "\u3000"],
+  ])("keeps its name: %s", (_name, space) => {
+    const account = `Assets:Cash${space}`;
+    const usd = (number: string) => ({ number, currency: "USD" });
+    expect(
+      directiveToText(
+        entry({
+          type: "transaction",
+          flag: "*",
+          narration: "pasted",
+          tags: [],
+          links: [],
+          postings: [
+            { account, units: usd("-5.00") },
+            { account: `Expenses:Food${space}` },
+          ],
+        }),
+      ),
+    ).toBe(
+      '2026-01-02 * "pasted"\n' +
+        `  ${account}                                        -5.00 USD\n` +
+        `  Expenses:Food${space}\n`,
+    );
+    expect(
+      directiveToText(entry({ type: "balance", account, amount: usd("0") })),
+    ).toBe(`2026-01-02 balance ${account}                           0 USD\n`);
+    expect(
+      directiveToText(entry({ type: "open", account, currencies: [] })),
+    ).toBe(`2026-01-02 open ${account}\n`);
+    expect(directiveToText(entry({ type: "close", account }))).toBe(
+      `2026-01-02 close ${account}\n`,
+    );
+  });
+});

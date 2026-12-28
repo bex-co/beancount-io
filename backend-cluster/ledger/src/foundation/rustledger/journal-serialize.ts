@@ -669,10 +669,15 @@ const MAX_INDENT = 200;
 /** Stock's printer writes posting metadata 4 deep, whatever the indent. */
 const POSTING_META_INDENT = "    ";
 const META_IGNORE = new Set(["filename", "lineno"]);
-// Matches `fava.core.misc.ALIGN_RE`.
+// `fava.core.misc.ALIGN_RE`, splitting on the blanks the printer writes. `\s`
+// is every Unicode space too, and Beancount reads one after an account
+// (`Assets:Cash<U+00A0>`) as part of its name: dropped, the text named another
+// account (w31-routine/667).
 const ALIGN_RE = withStockLines(
-  /^([^";]*?)\s+([-+]?\s*[\d,]+(?:\.\d*)?)\s+([A-Z][A-Z0-9'._-]{0,22}[A-Z0-9]\b.*)$/,
+  /^([^";]*?)[ \t]+([-+]?[ \t]*[\d,]+(?:\.\d*)?)[ \t]+([A-Z][A-Z0-9'._-]{0,22}[A-Z0-9]\b.*)$/,
 );
+/** The blanks that end a line, and no other space, as in {@link ALIGN_RE}. */
+const TRAILING_BLANKS_RE = /[ \t]+$/;
 // Matches beancount `align_position_strings`' currency-search (first uppercase).
 const FIRST_UPPER_RE = /[A-Z]/;
 
@@ -958,7 +963,7 @@ function renderTransaction(
       aligned[index],
       widthPosition,
     )}`;
-    out += `${line.replace(/\s+$/, "")}\n`;
+    out += `${line.replace(TRAILING_BLANKS_RE, "")}\n`;
     out += renderMetadata(posting.meta, POSTING_META_INDENT, options);
   });
   return out;
@@ -1000,7 +1005,7 @@ export function directiveToText(
       const booking = directive.booking ? `"${directive.booking}"` : "";
       raw =
         `${directive.date} open ${account} ${currencies} ${booking}`.replace(
-          /\s+$/,
+          TRAILING_BLANKS_RE,
           "",
         ) +
         "\n" +
@@ -1151,7 +1156,7 @@ function stripAndAlign(raw: string, currencyColumn: number): string {
   const rstripped = alignedLines.map((line) => {
     const startsInside = inside;
     inside = endsInsideString(line, startsInside);
-    return inside ? line : line.replace(/\s+$/, "");
+    return inside ? line : line.replace(TRAILING_BLANKS_RE, "");
   });
   return rstripped.join("\n") + (hadTrailingNewline ? "\n" : "");
 }

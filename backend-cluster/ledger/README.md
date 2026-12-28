@@ -986,6 +986,11 @@ the price without its sign (w31-routine/666), as stock reads it: `price` and
 `weight` are stock's, and no balance changes, since the amounts are booked by
 then. The journal keeps the sign.
 
+An account typed with a no-break or full-width space after it
+(`Assets:Cash<U+00A0>`) names another account, as in stock, so the file and the
+plaintext export keep that space (w31-routine/667): only a space or a tab at a
+line's end is layout.
+
 The engine's parse turns a number or a date in metadata into text, so writing
 the entry out again cannot tell `ref: "00123"` from `ref: 00123`. The service
 reads that from the source, by the entry's date, the key and the value

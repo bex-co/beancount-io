@@ -11,6 +11,7 @@ import {
   queryLedgerFilesResult,
   stockKeptEntries,
 } from "@/foundation/rustledger";
+import { HANDLED_PLUGIN_NAMES } from "@/foundation/rustledger/plugins";
 
 const OPENS = [
   "2026-01-01 open Assets:Cash",
@@ -1193,6 +1194,56 @@ async function verifyUnopenedAccounts(): Promise<void> {
 }
 
 /**
+ * An account typed with a no-break or full-width space after it names another
+ * account (w31-routine/667), and still does beside a Fava plugin, where the
+ * errors and BQL read a copy of the entries: the errors, their lines and the
+ * rows are those of the ledger without the plugin, and BQL names the accounts
+ * the reports do. An account opened with such a space is no error.
+ */
+async function verifySpacesAfterAccounts(): Promise<void> {
+  const typed = (account: string) => [
+    `2026-02-01 * "a"\n  ${account}  -5.00 USD\n  Assets:Cash  5.00 USD\n`,
+    `2026-02-01 * "a"\n  Assets:Cash  -5.00 USD\n  ${account}\n`,
+    `2026-02-01 balance ${account} 0 USD\n`,
+    `2026-02-01 close ${account}\n`,
+  ];
+  const read = async (plugin: string, source: string) => {
+    const files = { "main.bean": `${plugin}\n${OPENS}\n${source}` };
+    const { directives, errors } = await parseLedgerFiles(files, "main.bean");
+    const { rows } = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      "SELECT account, sum(number) GROUP BY account ORDER BY account",
+    );
+    const posted = directives.flatMap((entry) =>
+      entry.type === "transaction"
+        ? entry.postings.map(({ account }) => account)
+        : [],
+    );
+    deepStrictEqual(
+      rows.map(([account]) => account),
+      [...new Set(posted)].sort(),
+      `${plugin} ${source}`,
+    );
+    return { rows, errors: errors.map(({ line, message }) => [line, message]) };
+  };
+  for (const space of ["\u00a0", "\u2003", "\u3000"]) {
+    const account = `Expenses:Food${space}`;
+    for (const entry of typed(account)) {
+      const opened = `2026-01-01 open ${account}\n${entry}`;
+      const plain = await read("", entry);
+      ok(plain.errors.length > 0, entry);
+      deepStrictEqual((await read("", opened)).errors, [], opened);
+      for (const name of HANDLED_PLUGIN_NAMES) {
+        const plugin = `plugin "${name}"`;
+        deepStrictEqual(await read(plugin, entry), plain, plugin + entry);
+        deepStrictEqual((await read(plugin, opened)).errors, [], plugin);
+      }
+    }
+  }
+}
+
+/**
  * Prices below zero (w31-routine/666), each with the posting's price and
  * weight as stock Beancount 3.2.3 reads them.
  */
@@ -1277,8 +1328,8 @@ async function verifyNegativePrices(): Promise<void> {
  * transaction the engine could not book, a day's trades in two files booked by
  * line where the engine refuses one, an account active again from an open
  * after its close, errors on the line that causes them, BQL over a ledger
- * written out as it was booked, no balance error of a copy's own, and queries
- * that answer beside a price below zero.
+ * written out as it was booked, no balance error of a copy's own, queries that
+ * answer beside a price below zero, and accounts named as they are written.
  */
 export async function verifyKeptBehaviour(): Promise<void> {
   // One day reads by line, whichever file an entry is in.
@@ -1406,5 +1457,6 @@ export async function verifyKeptBehaviour(): Promise<void> {
   await verifyTotalsBesideAPlugin();
   await verifyUnopenedAccounts();
   await verifyNegativePrices();
+  await verifySpacesAfterAccounts();
   console.log("✓ the behaviour this service adds to the engine holds");
 }
