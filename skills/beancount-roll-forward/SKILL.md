@@ -40,7 +40,7 @@ This skill exists because "why is this balance what it is" is the question a led
 
 ## Prefer `bea`
 
-Read beancount-init's `references/bea-cli.md` (from this skill's folder, `../beancount-init/references/bea-cli.md`; a copy at `references/bea-cli.md` when this skill was installed alone) before running ledger commands. Without `bea`, use beancount-init's `references/compatibility.md`. Run the queries yourself: `bea ask` hands the question to another model, and its figures are not queries you can show.
+Read beancount-init's `references/bea-cli.md` (from this skill's folder, `../beancount-init/references/bea-cli.md`; a copy at `references/bea-cli.md` when this skill was installed alone) before running ledger commands. Without `bea`, use beancount-init's `references/compatibility.md`. Run the queries yourself and never hand the question to another model: its figures are not queries you can show.
 
 ## Scope
 
