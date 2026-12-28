@@ -80,11 +80,15 @@ def test_the_scan_reads_no_price_stock_refuses(line: str) -> None:
 
 
 def test_a_long_run_of_blanks_after_the_base_is_read_in_linear_time() -> None:
-    """Blanks may follow the base or sit in the amount; a long run of them is read once."""
+    """Blanks may follow the base or sit in the amount; a long run of them is read once.
+
+    Read as CPU time, with a bound far above the linear scan (a few ms) and far
+    below a quadratic one (about 36 s here), so a loaded machine cannot fail it.
+    """
     text = "2026-01-01 price ABC" + " " * 100_000 + "x\n2026-01-02 price ABC  USD 5\n2026-01-03 price ABC \t 1 \t EUR\n"
-    started = time.perf_counter()
+    started = time.process_time()
     pairs = collect_ledger_price_pairs(text)
-    assert time.perf_counter() - started < 0.05
+    assert time.process_time() - started < 1
     assert pairs == {("2026-01-02", "ABC", "USD"), ("2026-01-03", "ABC", "EUR")}
 
 
