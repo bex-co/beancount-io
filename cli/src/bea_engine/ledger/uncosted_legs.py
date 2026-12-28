@@ -104,6 +104,11 @@ _FILLED_EXPENSE = (
     "filling {filled}, which was given no amount, with {units}: the lot stays whole and the expense has no value in "
     "money."
 )
+# The same beside units that it may have been made into (w1/776).
+_FILLED_PARTS = (
+    "gives up {currency} that {account} holds at cost with neither a lot nor a price, and Beancount balanced it by "
+    "filling {filled}, which was given no amount, with {units}: the lot stays whole."
+)
 _FILLED_PURCHASE = (
     "buys {currency} that {account} holds at cost with neither a cost nor a price, and Beancount balanced it by "
     "filling {filled}, which was given no amount, with {units}: the units have no cost basis beside the lot and "

@@ -346,8 +346,17 @@ AT_COST = f"'{JAN} @ 100.00 USD' and an income account such as 'Income:Gains' wi
                 "Assets:Old 2 META {300.00 USD, 2025-02-10}",
             ],
         ),
-        # New units with no date may have been bought for what the lot fetched.
-        (_books(*TWO), [EMPTY, "Assets:Old 10 META {100.00 USD}"], [f"{AMBIGUOUS}{SALE} {AT_COST}"], [JAN, RENAMED]),
+        # New units with no date may have been bought for what the lot fetched, or made of it (w1/776).
+        (
+            _books(*TWO),
+            [EMPTY, "Assets:Old 10 META {100.00 USD}"],
+            [
+                "The 10 VTI given up cost 1000.00 USD, as much as the other postings add up to. If nothing was sold, "
+                f"name the lot, with no price, and leave the rest as it is: '{JAN}'.",
+                f"{AMBIGUOUS}{SALE} {AT_COST}",
+            ],
+            [JAN, RENAMED],
+        ),
     ],
     ids=["ratio", "uneven-ratio", "two-lots", "empty-cost", "across-lots", "new-units-undated"],
 )

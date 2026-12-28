@@ -228,8 +228,10 @@ class CurrencyLessCost:
     others: tuple[int, ...]  # the other postings at a cost that names no currency either
     amountless: tuple[str, ...]  # the accounts of the postings left without an amount
     purchase: bool  # no other posting takes the commodity out, so the posting buys it
+    entry: Any  # the transaction, as written
     source: Path
     lineno: int
+    made: str = ""  # what to write instead, where the units may be made of others that the transaction gives up
 
     @property
     def why(self) -> str:
@@ -251,6 +253,8 @@ class CurrencyLessCost:
     @property
     def tail(self) -> str:
         """What is missing and what to write, worded to follow the posting's name and a colon."""
+        if self.made:
+            return f"{self.why}. {self.made}"
         alone = not self.stated and not self.others
         remedy = f"write '{_cost_spec_text(self.cost, self.currency)}'"
         if not isinstance(self.cost.number_per, Decimal):
@@ -358,6 +362,7 @@ def currency_less_costs(
                 tuple(others),
                 tuple(amountless),
                 purchase,
+                entry,
                 source,
                 posting.meta["lineno"],
             )

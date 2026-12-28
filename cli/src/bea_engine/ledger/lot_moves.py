@@ -170,7 +170,9 @@ class UndatedSwap:
 
     `-10 FB {}` beside `10 META {100.00 USD}` is a ticker change, which keeps
     the lot's date, or a swap at exactly the lot's cost, which does not.
-    Nothing in the entry says which, so it writes and is told both.
+    Nothing in the entry says which, so it writes and is told both. Where
+    several commodities became one, or one several, they may be goods made
+    from parts, which are new (w1/776).
     """
 
     entry: int  # its transaction's line
@@ -179,6 +181,7 @@ class UndatedSwap:
     lots: tuple[MovedLot, ...]  # given up
     legs: tuple[str, ...]  # the postings that keep the lots' dates; none where the entry leaves open which take which
     uneven: tuple[str, ...]  # as in `UndatedMove`
+    several: bool = False  # commodities on a side, with none on both
 
     @property
     def note(self) -> str:
@@ -198,6 +201,12 @@ class UndatedSwap:
             "If this is a ticker change, a merger or a spin-off that carries the holding period over, the new units "
             f"keep the {dates} of the {given} given up:",
         ]
+        if self.several:
+            said = [
+                f"The {'lot of' if one else 'lots of'} {added} {'is' if one else 'are'} dated {self.date}, which is "
+                "right for goods made that day.",
+                f"Shares that replace others, as in a merger or a split-up, keep the {dates} of the {given} given up:",
+            ]
         if self.legs:
             said.append(f"replace the posting{'' if one else 's'} with {listed(map(shlex.quote, self.legs))}.")
             said += _rewritten_costs(self.uneven, [])
@@ -1283,6 +1292,7 @@ def _undated_swap(
         tuple(lots.values()),
         tuple(legs),
         tuple(uneven),
+        old.isdisjoint(new) and len(old) + len(new) > 2,
     )
 
 

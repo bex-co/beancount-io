@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from functools import cached_property
@@ -142,6 +142,8 @@ class Proposal:
     _as_written: dict[int, Any] | None = field(init=False, default=None)
     _parsed_files: dict[Path, dict[int, Any]] = field(init=False, default_factory=dict)
     _read_last: tuple[Any, dict[Any, Any]] = field(init=False, default=(None, {}))
+    #: What each transaction that the write adds is told if it made the units it takes in (w1/776), by its line.
+    made: dict[int, Any] = field(init=False, default_factory=dict)
     _cost_flows: dict[tuple[str, str], tuple[dict[Any, Decimal], Counter[Any]]] = field(
         init=False, default_factory=dict
     )
@@ -419,6 +421,35 @@ class Proposal:
             refused=sold | {_meta_location(entry) for entry, _ in self.priced_legs},
             told=self.told.moved,
         )
+
+    @cached_property
+    def tendered(self) -> set[Any]:
+        """The commodities that the ledger before the write holds with no cost, or states a cost or a price in."""
+        return {
+            getattr(amount, "currency", None)
+            for entry in self._standing
+            for leg in entry.postings
+            for amount in (leg.cost, leg.price, None if leg.cost else leg.units)
+        }
+
+    @cached_property
+    def quoted(self) -> set[Any]:
+        """The commodities that the ledger before the write has a market price for: in a `price` directive that no
+        plugin made of a posting, or in a posting."""
+        from beancount.core.data import Price
+
+        listed = {
+            entry.currency
+            for entry in self.entries
+            if isinstance(entry, Price) and "__implicit_prices__" not in entry.meta
+        }
+        return listed | {leg.units.currency for entry in self._standing for leg in entry.postings if leg.price}
+
+    @property
+    def _standing(self) -> Iterator[Any]:
+        from beancount.core.data import Transaction
+
+        return (entry for entry in self.entries if isinstance(entry, Transaction) and not self.own(entry))
 
     @cached_property
     def unfound(self) -> set[int]:

@@ -67,7 +67,9 @@ def _lot_spec(cost: Any, total: Decimal | str | None = None) -> str:
     return f"{{{inner}}}" if total is None else f"{{{{{inner}}}}}"
 
 
-def _total_cost_legs(account: str, units: Decimal, commodity: str, cost: Any, total: Decimal) -> list[str]:
+def _total_cost_legs(
+    account: str, units: Decimal, commodity: str, cost: Any, total: Decimal, *, places: int = 10
+) -> list[str]:
     """Postings adding `units` of `commodity` for `total`, with `cost`'s currency, date and label (w1/556).
 
     The total-cost form when the total divided by the units ends. When it
@@ -75,9 +77,9 @@ def _total_cost_legs(account: str, units: Decimal, commodity: str, cost: Any, to
     times that miss the total by a fraction no posting's tolerance covers on
     a split, which has no posting in the cost currency. So the units become
     two lots whose costs sum to the total exactly: all but one unit at the
-    cost per unit rounded down to the total's decimal places, and one unit
-    carrying the rest (the last digit's worth, for a holding of one unit or
-    less).
+    cost per unit rounded down to the total's decimal places, `places` of them
+    at most, and one unit carrying the rest (the last digit's worth, for a
+    holding of one unit or less).
     """
     count = abs(units)
     sign = "-" if units < 0 else ""
@@ -85,7 +87,7 @@ def _total_cost_legs(account: str, units: Decimal, commodity: str, cost: Any, to
         return [f"{account} {sign}{format(count, 'f')} {commodity} {_lot_spec(cost, total)}"]
     rest = Decimal(1) if count > 1 else Decimal(1).scaleb(_exponent(count))
     # A lot's own 28-digit cost gives a total as long, which a cost per unit of that many places would overflow.
-    per = (total / count).quantize(Decimal(1).scaleb(max(_exponent(total), -10)), rounding=ROUND_DOWN)
+    per = (total / count).quantize(Decimal(1).scaleb(max(_exponent(total), -places)), rounding=ROUND_DOWN)
     with localcontext() as wide:
         wide.prec = 100
         last = (total - (count - rest) * per) / rest
@@ -152,10 +154,31 @@ def _lots_taken(account: str, held: Iterable[Any], units: Decimal, booking: Any)
     return taken
 
 
+def _lots_booked(lots: Iterable[Any], units: Decimal, booking: Any) -> list[tuple[Decimal, Any]]:
+    """The lots, oldest first in `lots`, that Beancount takes `units` from for a `{}`, and how many from each.
+
+    It sorts them by date or by cost alone, so those of one day stay in the order they came in.
+    """
+    from beancount.core.data import Booking
+
+    picked = sorted(
+        lots,
+        key=lambda lot: lot.cost.number if booking is Booking.HIFO else lot.cost.date,
+        reverse=booking in (Booking.LIFO, Booking.HIFO),
+    )
+    taken = []
+    for lot in picked:
+        if units <= 0:
+            break
+        taken.append((min(lot.units.number, units), lot))
+        units -= taken[-1][0]
+    return taken
+
+
 def _lots_named(account: str, held: Iterable[Any], legs: Iterable[tuple[Decimal, str]], booking: Any) -> list[MovedLot]:
     """The lots that postings of these units and cost specs take of the positions `held`, each from what is left.
 
-    `{}` takes them in the order of the account's booking. A spec with no
+    `{}` takes them as Beancount books it. A spec with no
     label takes the labeled lots at its cost and date too, but under NONE
     booking, which matches nothing by it (w1/463).
     """
@@ -167,10 +190,17 @@ def _lots_named(account: str, held: Iterable[Any], legs: Iterable[tuple[Decimal,
         fit = [
             lot
             for cost, lot in left.items()
-            if spec in ("{}", _lot_spec(cost))
+            if spec == _lot_spec(cost)
             or (cost.label and booking is not Booking.NONE and spec == _lot_spec(cost._replace(label=None)))
         ]
-        for lot in _lots_taken(account, fit, units, booking):
+        found = _lots_taken(account, fit, units, booking)
+        if spec == "{}":
+            own = [lot for lot in left.values() if lot.units.number > 0]
+            found = [
+                MovedLot(account, number, lot.units.currency, lot.cost)
+                for number, lot in _lots_booked(own, units, booking)
+            ]
+        for lot in found:
             taken.append(lot)
             units_left = left[lot.cost].units
             left[lot.cost] = left[lot.cost]._replace(units=units_left._replace(number=units_left.number - lot.units))

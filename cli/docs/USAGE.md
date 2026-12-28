@@ -3409,6 +3409,21 @@ no form, only what the account holds on that date, and units held with no cost
 are given up at a price alone. Bulk input and `bea import` say the
 same.
 
+Units made from others are not sold either: a gift set packed from mugs and
+plates, a set taken apart, funds merged into one. `Assets:Stock -10 MUG` and
+`Assets:Stock -5 PLATE` beside `'Assets:Stock 5 SET {11.00 GBP}'`, with no price,
+no income account and no money coming in, are refused with the lots to name and no
+price, `'Assets:Stock -10 MUG {}'` and `'Assets:Stock -5 PLATE {}'`, so no gain is
+booked. The new units cost what was given up for them, with the money paid beside
+it and less what went to an expense. New units with no cost get that one in the
+form, as `'Assets:Stock 2 SET {3.33 GBP}'` and `'Assets:Stock 1 SET {3.34 GBP}'`
+for 10.00 GBP over three sets; where several have none, how they share it is yours
+to say. A cost off only by its rounding per unit gets the exact one. Where the
+costs differ by more, or are not there, the refusal gives the sale form too. That
+comes first when the ledger has a market price for one of the commodities, as for
+shares and coins, and when one commodity is given up for one other, which may be a
+swap. Bulk input and `bea import` say the same.
+
 Rows of one file that are refused together are told lots that fit together. Each
 is given what the rows before it leave, by date and then by their place in the
 file, and a refused row counts as if it took the lots it is told to take. After
@@ -3572,7 +3587,9 @@ which. So it is written, with a warning on stderr (in `--json`, under
 period carries over, the posting to write instead
 (`'Assets:Broker 10 META {100.00 USD, 2024-01-10}'`), one for each lot given up.
 Where the transaction does not say which lot became which units, the warning
-lists the lots with their dates. To correct a transaction already written, undo
+lists the lots with their dates. Where several commodities become one, or one
+becomes several, they may be goods made that day, and the warning says that their
+date is then right. To correct a transaction already written, undo
 it, then record it with those postings. Bulk input says it under `Row N`, as
 `bea import` does in the preview and with `--apply` (in `--json`, under
 `validation_warnings`). There is

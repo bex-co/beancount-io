@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from typing import Any, Literal, cast
 
 from bea_engine.ledger import own_units, unheld_lots
+from bea_engine.ledger.assemblies import Assembly, assembly
 from bea_engine.ledger.entry_places import _described_change, _location, _meta_location, _posts_to
 from bea_engine.ledger.error_hints import _average_booking_suffix
 from bea_engine.ledger.lot_specs import (
@@ -53,6 +54,7 @@ from bea_engine.ledger.text import bea_command
 from bea_engine.ledger.uncosted_legs import (
     _AMBIGUOUS_EMPTY_COST,
     _FILLED_EXPENSE,
+    _FILLED_PARTS,
     _FILLED_PURCHASE,
     _FILLED_SALE,
     _NO_POSITION,
@@ -269,32 +271,157 @@ def uncosted_purchase(proposal: Proposal, posting: Any) -> tuple[str, str]:
     return leg, _priced_purchase_hint(bought, posting.units.number, sign == "@@", number, currency)
 
 
+def _is_money(proposal: Proposal, entry: Any, currency: str) -> bool:
+    """Whether a commodity is a currency, or one the ledger holds with no cost: what a sale brings in, not a new
+    share."""
+    return (
+        currency in (proposal.options.get("operating_currency") or ())
+        or (currency in _tender(proposal) and currency not in proposal.held_at_cost(entry))
+        or currency in proposal.tendered
+    )
+
+
+def _tender(proposal: Proposal) -> Collection[str]:
+    """The currencies: the ISO codes and the ledger's operating ones."""
+    from bea_engine.csv_mapper import _iso_currencies
+
+    return _iso_currencies() | {*(proposal.options.get("operating_currency") or ())}
+
+
+def made_of(proposal: Proposal, entry: Any) -> Assembly | None:
+    """What a transaction the write adds is told if it made the units it takes in from those it gives up, by what its
+    accounts hold before it, less what refused rows before it take (w1/776)."""
+    from beancount.core.data import Booking
+
+    if not proposal.own(entry) or (written := proposal.typed_entry(entry)) is None:
+        return None
+    if (line := written.meta["lineno"]) in proposal.made:
+        return cast(Assembly | None, proposal.made[line])
+    unbooked = ""
+
+    def held(leg: Any, left: bool) -> _Holding | None:
+        nonlocal unbooked
+        if any(lot.units.number < 0 for lot in proposal.holding(written, leg.account, leg.units.currency)):
+            return None
+        holding = proposal.all_held(written, leg, left=left)
+        if holding.lots and holding.booking is Booking.AVERAGE:
+            unbooked = _average_booking_suffix(SimpleNamespace(entry=written), proposal.options, proposal.lifecycles)
+        return holding
+
+    def read_with(left: bool) -> Assembly | None:
+        money = partial(_is_money, proposal, written)
+        return assembly(written, partial(held, left=left), money, _tender(proposal), proposal.options)
+
+    if (made := read_with(True)) is not None:
+        taken = proposal.told.taken(written, {(leg.account, leg.units.currency) for leg in made.unnamed})
+        if taken and ((alone := read_with(False)) is None or alone.hint != made.hint):
+            made = replace(made, hint=f"{made.hint} This allows for {taken} first.")
+        if unbooked:
+            made = replace(made, hint=f"{unbooked.removeprefix('. ')} {made.hint}")
+    proposal.made[line] = made
+    return made
+
+
+def told_made(proposal: Proposal, entry: Any) -> Assembly | None:
+    """`made_of`, where that goes before the sale the transaction may be instead, or stands alone.
+
+    The costs say that nothing was sold where they agree. Where they do not, or are not there, one commodity given up
+    for one other reads as a sale first, and so do several that the ledger has a market price for.
+    """
+    if (made := made_of(proposal, entry)) is None:
+        return None
+    if made.settled and (made.several or not made.unstated or corporate_action(proposal, entry) is None):
+        return made
+    return made if made.several and not _quoted(proposal, made) else None
+
+
+def _quoted(proposal: Proposal, made: Assembly) -> bool:
+    """Whether the ledger prices one of the commodities given up or taken in, as it does shares and coins."""
+    return not proposal.quoted.isdisjoint(leg.units.currency for leg in (*made.postings, *made.unstated))
+
+
+def made_from_several(proposal: Proposal, entry: Any) -> list[str]:
+    """All that a transaction is told that gives up several commodities for others, or takes several in for one, and
+    may have made them: that, and the sale it may be instead, in the order `told_made` says."""
+    if (made := made_of(proposal, entry)) is None or not made.several:
+        return []
+    if made.settled:
+        return [made.hint]
+    sale = _made_sold(proposal, entry, made)
+    return _allowed_once([made.hint, sale] if told_made(proposal, entry) is not None else [sale, made.hint])
+
+
+def or_made(proposal: Proposal, entry: Any, sale: list[str]) -> list[str]:
+    """`sale`, what a transaction is told of the units it gives up, with what it is told if it made others of them."""
+    if (made := made_of(proposal, entry)) is None or made.several:
+        return made_from_several(proposal, entry) or sale
+    if told_made(proposal, entry) is None:
+        # A ticker change that `sale` ends with has the same postings (w1/705).
+        return sale if corporate_action(proposal, entry) is not None else _allowed_once([*sale, made.hint])
+    # An expense beside them that takes nothing of that cost leaves the same postings to write (w1/732).
+    same = made.hint.partition(" with no price, and ")[2]
+    return sale if same and any(said.endswith(same) for said in sale) else _allowed_once([made.hint, *sale])
+
+
+def _allowed_once(advice: list[str]) -> list[str]:
+    """`advice`, with what it allows for of other rows left out where a later form says the same (w1/775)."""
+    said = []
+    for n, text in enumerate(advice, 1):
+        form, at, allowed = text.rpartition(" This allows for ")
+        said.append(form if at and any(at + allowed in later for later in advice[n:]) else text)
+    return said
+
+
+def made_at_cost(proposal: Proposal, entry: Any) -> list[str]:
+    """What a transaction is told that only an amount in the lots' currency leaves unbalanced, where the new units cost
+    what was given up: with other lots than the booking takes, or but for a cost rounded per unit."""
+    made = made_of(proposal, entry)
+    return [made.hint] if made is not None and made.settled else []
+
+
+def bare_sale(proposal: Proposal, entry: Any, sales: Sequence[Any]) -> list[str]:
+    """What the postings `sales`, which give up units held at cost for neither a lot nor a price, are told (w1/398)."""
+    sale = expensed(proposal, entry, sales) or _sale_hint(
+        entry,
+        sales,
+        partial(proposal.sale_lots, entry),
+        income=proposal.income,
+        currency=proposal.operating,
+        what=sold_for(proposal, entry),
+    )
+    action = corporate_action(proposal, entry)
+    return or_made(proposal, entry, [sale, *(() if action is None else (action.hint,))])
+
+
+def _made_sold(proposal: Proposal, entry: Any, made: Assembly) -> str:
+    """The sale that a transaction may be which gives up several commodities or takes several in, in one sentence."""
+    written, currency = cast(Any, proposal.typed_entry(entry)), made.currency
+    beside = [
+        f"{leg.account} {format(leg.units.number, 'f')} {leg.units.currency} {{COST {currency}}}"
+        for leg in made.unstated
+    ]
+    if made.blank is not None:
+        spent = made.blank.split(":", 1)[0] == proposal.expenses
+        beside.append(f"{made.blank} {'FEE' if spent else 'PROCEEDS'} {currency}")
+    return _sale_hint(
+        written,
+        made.unnamed,
+        partial(proposal.sale_lots, written),
+        income=proposal.income,
+        prices=[f"@ PRICE {currency}"] * len(made.unnamed),
+        beside=beside,
+        what=sold_for(proposal, entry),
+    )
+
+
 def corporate_action(proposal: Proposal, entry: Any) -> _CarriedCost | None:
     """The corporate action a transaction the write adds may be as well as a sale, by what its accounts hold
     before it (w1/705), less what refused rows before it take (w1/775)."""
-    from beancount.core.data import Transaction
-
     if not (proposal.appended_costs or proposal.appended_moves) or not proposal.own(entry):
         return None
     written = proposal.typed_entry(entry)
     if written is None:
         return None
-    held_at_cost = proposal.held_at_cost(entry)
-    operating = proposal.options.get("operating_currency") or ()
-
-    def money(currency: str) -> bool:
-        # A currency, or a commodity the ledger holds with no cost: what a sale brings in, not a new share.
-        from bea_engine.csv_mapper import _iso_currencies
-
-        if currency in operating or (currency in _iso_currencies() and currency not in held_at_cost):
-            return True
-        return any(
-            currency == getattr(amount, "currency", None)
-            for prior in proposal.entries
-            if isinstance(prior, Transaction) and not proposal.own(prior)
-            for leg in prior.postings
-            for amount in (leg.cost, leg.price, None if leg.cost else leg.units)
-        )
 
     def read(held: Callable[[Any, str, str], Any]) -> _CarriedCost | None:
         return _carried_cost(
@@ -304,7 +431,7 @@ def corporate_action(proposal: Proposal, entry: Any) -> _CarriedCost | None:
             proposal.booking,
             income=proposal.income,
             expenses=proposal.expenses,
-            money=money,
+            money=partial(_is_money, proposal, entry),
         )
 
     action = read(proposal.told.left)
@@ -364,7 +491,15 @@ def filled_leg(proposal: Proposal, entry: Any, posting: Any) -> tuple[str, str, 
             hint += " " + _transfer_form(legs, f" to {filled.account} instead")
     if (action := corporate_action(proposal, entry)) is not None:
         hint += " " + action.hint
-    return leg, tail, hint
+    if parts := made_from_several(proposal, entry):
+        tail = _FILLED_PARTS.format(
+            currency=units.currency,
+            account=posting.account,
+            filled=filled.account,
+            units=f"{format(took, 'f')} {units.currency}",
+        )
+        return leg, tail, " ".join(parts)
+    return leg, tail, " ".join(or_made(proposal, entry, [hint]))
 
 
 def moved_leg(proposal: Proposal, move: _UncostedMove) -> tuple[str, str, str]:
@@ -560,7 +695,7 @@ def ambiguous_sale(proposal: Proposal, entry: Any, message: str) -> list[str]:
             and getattr(posting.units, "number", None) == number
         ):
             sale = empty_cost_sale(proposal, entry, posting) if found.re is _AMBIGUOUS_EMPTY_COST else []
-            return or_corporate_action(proposal, entry, posting, sale)
+            return or_made(proposal, entry, or_corporate_action(proposal, entry, posting, sale))
     return []
 
 
@@ -582,11 +717,11 @@ def unfilled_sale(proposal: Proposal, metadata: Mapping[str, Any]) -> list[str]:
             and proposal.booking(posting.account) is Booking.NONE
             and (advice := empty_cost_sale(proposal, entry, posting))
         ):
-            return or_corporate_action(proposal, entry, posting, advice)
+            return or_made(proposal, entry, or_corporate_action(proposal, entry, posting, advice))
     for posting in entry.postings:
         if _open_cost(posting) and (advice := no_lot_sale(proposal, entry, posting)):
             return advice
-    return []
+    return made_from_several(proposal, entry)
 
 
 def no_lot_sale(proposal: Proposal, entry: Any, posting: Any) -> list[str]:
@@ -836,7 +971,7 @@ def empty_cost_shorts(proposal: Proposal) -> Iterator[tuple[Any, Any, Any]]:
 #: What the loader says of a transaction that is told which lots to name.
 _TOLD_LOTS = re.compile(
     r"Ambiguous matches for |No position matches |Transaction does not balance|Invalid currency |"
-    r"Too many missing numbers for currency group "
+    r"Too many missing numbers for currency group |Failed to categorize posting "
 )
 #: Where a row books among the others: its date, its number and the line it has in the load, or 0 where it is not there.
 _Place = tuple[datetime.date, int, int]
@@ -1076,6 +1211,8 @@ class LotsTold:
             or (line not in self._transfers and _gives_no_lot(leg))
         ]
         sales = [leg for leg in sales if (leg.account, leg.units.currency) in proposal.lot_postings]
+        if (made := told_made(proposal, entry)) is not None:
+            return self._rewritten(line, made.postings)
         if not sales:
             return []  # Told of no lot, so it is refused for something else.
         unpriced = [leg for leg in sales if leg.price is None]

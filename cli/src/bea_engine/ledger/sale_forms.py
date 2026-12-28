@@ -11,7 +11,15 @@ from decimal import Decimal
 from functools import partial
 from typing import Any, NamedTuple
 
-from bea_engine.ledger.lot_specs import _cost_terms, _exact_quotient, _lot_spec, _lots_taken, _positive_lots, _to_cents
+from bea_engine.ledger.lot_specs import (
+    _cost_terms,
+    _exact_quotient,
+    _lot_spec,
+    _lots_booked,
+    _lots_taken,
+    _positive_lots,
+    _to_cents,
+)
 
 # What a sale form is for, where the transaction brings in none of the units itself.
 _SALE_OF_HELD = "a sale of shares held at cost"
@@ -166,6 +174,11 @@ def _sale_proceeds(
             received[weight.currency] = received.get(weight.currency, Decimal(0)) + weight.number
     paid = [name for name, number in received.items() if number > 0]
     if len(paid) == 1:
+        # Units at a cost bring that in. Where the entry is read as written, booking has not weighed them by it.
+        bought = [leg for leg in entry.postings if leg.cost and getattr(leg.units, "currency", None) == paid[0]]
+        each, costed_in = _cost_terms(bought[0].cost, bought[0].units)[:2] if len(bought) == 1 else (None, None)
+        if each and costed_in:
+            return costed_in, received[paid[0]] * each
         return paid[0], received[paid[0]]
     return currency, None
 
@@ -530,16 +543,7 @@ def _spent_lots(
         costs = {_lot_spec(lot.cost): lot.cost for lot in lots}
         taken = [(number, costs[spec]) for number, spec in found if spec != "{}"]
         if not taken:
-            # `{}` takes them as Beancount sorts them, lots of one day in the order they came in.
-            picked = sorted(
-                lots,
-                key=lambda lot: lot.cost.number if booking is Booking.HIFO else lot.cost.date,
-                reverse=booking in (Booking.LIFO, Booking.HIFO),
-            )
-            left = units
-            for lot in picked:
-                taken.append((min(lot.units.number, left), lot.cost))
-                left -= taken[-1][0]
+            taken = [(number, lot.cost) for number, lot in _lots_booked(lots, units, booking)]
         if len(sales) == 1 and not is_cost(currency, sum(number * lot.number for number, lot in taken)):
             for lot in (lot for lot in lots if lot.units.number >= units):
                 if is_cost(currency, units * lot.cost.number):

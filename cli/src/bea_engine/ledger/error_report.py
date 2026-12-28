@@ -46,12 +46,16 @@ from bea_engine.ledger.error_hints import (
 from bea_engine.ledger.held_units import LedgerHoldings
 from bea_engine.ledger.lot_advice import (
     ambiguous_sale,
-    corporate_action,
+    bare_sale,
     cost_in_another_currency,
     expensed,
     filled_short,
     lost_lot,
+    made_at_cost,
+    made_from_several,
+    made_of,
     no_lot,
+    or_made,
     own_once,
     own_units_of,
     priced_in_another_currency,
@@ -75,7 +79,6 @@ from bea_engine.ledger.sale_forms import (
     _interpolated_leg_hint,
     _purchase_hint,
     _purchase_legs,
-    _sale_hint,
 )
 from bea_engine.ledger.standing import _MISSED, _MISSING_COMMODITY, _UNBOOKED, _unanchored
 from bea_engine.ledger.text import (
@@ -145,7 +148,7 @@ class ErrorReport:
         #: Each pad hint once: two inactive accounts on one pad are two errors (w5/395).
         self.pad_hints: set[str] = set()
         #: What an entry has been told already, by its place, so that several errors of one say it once.
-        self.expenses_told: set[tuple[Any, str]] = set()
+        self.told: set[tuple[Any, str]] = set()
         self.own_told: set[Any] = set()
         #: The last error told what the rewritten transactions do to it (w1/736).
         self.judged: int | None = None
@@ -757,14 +760,30 @@ def _unopened_close(report: ErrorReport, said: Words) -> None:
 
 
 def _expensed_once(report: ErrorReport, entry: Any, sales: Sequence[Any]) -> str | None:
-    """`expensed`, said in full once for all the errors of one transaction."""
+    """`expensed`, or that the units were made into others, said in full once for all the errors of one transaction."""
     hint = expensed(report.proposal, entry, sales)
-    if hint is None:
-        return None
-    if (told := (_meta_location(entry), hint)) in report.expenses_told:
-        return "The advice above covers them too."
-    report.expenses_told.add(told)
-    return hint
+    advice = made_from_several(report.proposal, entry) or ([] if hint is None else [hint])
+    return " ".join(_once(report, entry, advice)) or None
+
+
+def _once(report: ErrorReport, entry: Any, advice: list[str]) -> list[str]:
+    """`advice`, without what other errors of the same transaction have told it."""
+    place = _meta_location(entry)
+    fresh = [hint for hint in advice if (place, hint) not in report.told]
+    report.told.update((place, hint) for hint in advice)
+    return fresh if fresh == advice else [*fresh, "The advice above covers them too."]
+
+
+def _made_once(report: ErrorReport, said: Words) -> None:
+    """What a transaction that may have made its new units is told, once for all its errors (w1/776)."""
+    from beancount.core.data import Transaction
+
+    if not (said.appended and said.hints):
+        return
+    # An error that Beancount found in booking has the place of its transaction alone.
+    entry = said.error.entry or report.proposal.typed_at(said.metadata)
+    if isinstance(entry, Transaction) and made_of(report.proposal, entry) is not None:
+        said.hints = _once(report, entry, said.hints)
 
 
 def _refused_currency(report: ErrorReport, said: Words) -> None:
@@ -810,10 +829,12 @@ def _refused_currency(report: ErrorReport, said: Words) -> None:
             own = own_units_of(proposal, error.entry) if said.appended and interpolated else None
             said.hints.extend(own_once(report.own_told, error.entry, own))
             if own is None or not own.certain:
-                said.hints.append(
-                    interpolated
-                    or _currency_widen_hint(invalid["currency"], opened, proposal.filenames, proposal.located_lines)
+                hint = interpolated or _currency_widen_hint(
+                    invalid["currency"], opened, proposal.filenames, proposal.located_lines
                 )
+                # Of several commodities made into others, `interpolated` has said it all.
+                told = not interpolated or made_from_several(proposal, error.entry)
+                said.hints.extend([hint] if told else or_made(proposal, error.entry, [hint]))
 
 
 def _told_apart(proposal: Proposal, copies: Sequence[Any], blamed: Any) -> tuple[Any | None, Any | None]:
@@ -945,7 +966,8 @@ def _unbalanced(report: ErrorReport, said: Words) -> None:
     if len(residual.currencies()) <= 1:
         # A split's `{{1000.00 USD}}` over 30 units: dust no tolerance covers (w1/556).
         dust = _total_cost_dust(error.entry, residual, proposal.written_line)
-        said.hints.extend(dust or rounded_purchase(proposal, error.entry, residual, said.metadata))
+        rounded = dust or rounded_purchase(proposal, error.entry, residual, said.metadata)
+        said.hints.extend(rounded or made_at_cost(proposal, error.entry))
         return
     if said.appended and proposal.operating_defaults:
         redirect = _operating_default_balance_hint(error.entry, residual, proposal.operating_defaults)
@@ -958,20 +980,8 @@ def _unbalanced(report: ErrorReport, said: Words) -> None:
     # A price alone books a sale as a new uncosted short beside the lot, so
     # the sale form names the lot and a gains leg (w1/398).
     sales = [posting for posting in _bare_reductions(error.entry.postings) if posting.units.currency in held_with_cost]
-    if sales:
-        said.hints.append(
-            expensed(proposal, error.entry, sales)
-            or _sale_hint(
-                error.entry,
-                sales,
-                partial(proposal.sale_lots, error.entry),
-                income=proposal.income,
-                currency=proposal.operating,
-                what=sold_for(proposal, error.entry),
-            )
-        )
-        if (action := corporate_action(proposal, error.entry)) is not None:
-            said.hints.append(action.hint)
+    if told := bare_sale(proposal, error.entry, sales) if sales else made_from_several(proposal, error.entry):
+        said.hints.extend(told)
         return
     purchases = _purchase_legs(error.entry.postings, proposal.options)
     if purchases:
@@ -1139,5 +1149,6 @@ HINTS: tuple[Callable[[ErrorReport, Words], None], ...] = (
     _unused_account,
     _unused_pad,
     _failed_assertion,
+    _made_once,
     _trigger_last,  # A hint above may name the plugin in its own advice.
 )

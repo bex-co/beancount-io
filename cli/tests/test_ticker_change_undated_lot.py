@@ -256,10 +256,13 @@ def test_lots_that_no_posting_tells_apart_are_named_with_their_dates(tmp_path: P
 
     (note,) = _said(ledger, TICKER, "Assets:Broker -10 OLD {}", META, "Assets:Broker 10 NEW {50.00 USD}")
 
-    assert "The cost of the 10 META and 10 NEW added has no date, so those lots are dated 2025-06-01," in note
+    # Several commodities given up for others may be goods made from parts, whose lot is new (w1/776).
+    assert note.startswith(
+        "The lots of 10 META and 10 NEW are dated 2025-06-01, which is right for goods made that day."
+    )
     assert note.endswith(
-        "the new units keep the dates of the FB and OLD given up: write a posting for the units each lot became, with "
-        f"that lot's date. The lots are 10 FB {{100.00 USD, {JAN}}} and 10 OLD {{50.00 USD, {MAR}}}."
+        "a merger or a split-up, keep the dates of the FB and OLD given up: write a posting for the units each lot "
+        f"became, with that lot's date. The lots are 10 FB {{100.00 USD, {JAN}}} and 10 OLD {{50.00 USD, {MAR}}}."
     )
 
 

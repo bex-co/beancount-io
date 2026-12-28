@@ -29,12 +29,14 @@ from bea_engine.ledger.error_hints import _average_inheritance_warnings, _held_b
 from bea_engine.ledger.error_report import ErrorReport
 from bea_engine.ledger.lot_advice import (
     LotsTold,
+    corporate_action,
     empty_cost_sale,
     empty_cost_shorts,
     filled_leg,
     held_by,
     moved_leg,
     or_corporate_action,
+    or_made,
     own_at,
     own_first,
     own_units_of,
@@ -135,7 +137,7 @@ def refuse_currency_less_costs(proposal: Judged) -> None:
     if not proposal.appended_costs:
         return
     if bare := [
-        item
+        replace(item, made=" ".join(or_made(proposal, item.entry, [])))
         for item in proposal.currency_less
         if item.lineno not in proposal.unfound and item.lineno not in proposal.lot_costs_at
     ]:
@@ -201,6 +203,8 @@ def _moves_of_no_lot(proposal: Proposal) -> Iterator[UncostedLeg]:
     """
     for move in proposal.moves:
         leg, tail, hint = moved_leg(proposal, move)
+        if corporate_action(proposal, move.entry) is None:
+            hint = " ".join(or_made(proposal, move.entry, [hint]))
         # A lot moved beside a purchase books no gain that a leg given no amount could take (w1/709).
         sale = move.sale if move.given else move.posting.units.number < 0
         moves = move.posting.units.currency not in move.bought and bool(move.into or not move.given)
@@ -229,7 +233,7 @@ def _empty_cost_shorts(proposal: Proposal, told: set[Any]) -> Iterator[UncostedL
         advice = empty_cost_sale(proposal, written, posting, gain_to)
         if not advice:
             continue
-        advice = or_corporate_action(proposal, written, posting, advice)
+        advice = or_made(proposal, written, or_corporate_action(proposal, written, posting, advice))
         leg = f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency} {{}}"
         if posting.price is not None:
             sign, price, currency = proposal.written_price(posting)
