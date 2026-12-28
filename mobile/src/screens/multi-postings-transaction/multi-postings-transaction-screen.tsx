@@ -111,6 +111,7 @@ import { useTwoPostingSuggestions } from "@/screens/add-transaction-screen/hooks
 import { useIsHere } from "@/common/hooks/use-is-here";
 import { useRouteParams } from "@/common/hooks/use-route-params";
 
+const AMOUNT_PLACEHOLDER = "0.00";
 const SIGN_TOGGLE_SIZE = 28;
 const POSTING_ROW_PADDING_V = 14;
 /**
@@ -247,6 +248,21 @@ const getStyles = (theme: ColorTheme) =>
       fontWeight: fontWeights.medium,
       includeFontPadding: false,
     },
+    // As tall as its row, with the text centred in it: hugging the text, it was
+    // rounded to pixels on its own and put the digits a pixel lower at XXL.
+    postingAmountField: {
+      minWidth: 88,
+      alignSelf: "stretch",
+      justifyContent: "center",
+    },
+    postingAmountRoom: {
+      opacity: 0,
+    },
+    postingAmountInputAuto: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+    },
     // TextInput can't be an AmountText; compose the tokens directly.
     postingAmountInput: {
       ...amountStyle,
@@ -254,7 +270,6 @@ const getStyles = (theme: ColorTheme) =>
       fontWeight: fontWeights.medium,
       textAlign: trailingInputTextAlign(),
       padding: 0,
-      minWidth: 88,
     },
     // The final row's automatic-balance switch is always mounted, so the two
     // states have to be told apart by more than colour: the enabled tag is
@@ -568,27 +583,49 @@ const PostingRow = ({
             ) : !isRtlLayout() ? (
               <View style={styles.signTogglePlaceholder} />
             ) : null}
-            <TextInput
-              style={[styles.postingAmountInput, { color: amountColor }]}
-              maxFontSizeMultiplier={amountMaxFontSizeMultiplier}
-              value={absValue}
-              onChangeText={handleAbsValueChange}
-              editable={!locked}
-              keyboardType="decimal-pad"
-              autoCorrect={false}
-              placeholder="0.00"
-              placeholderTextColor={theme.controlPlaceholder}
-              selectTextOnFocus
-              accessibilityLabel={amountA11y.label}
-              accessibilityValue={{ text: amountA11y.value }}
-              accessibilityHint={
-                unparsed
-                  ? t("multiPostingsAmountFormat")
-                  : posting.readings
-                    ? t("amountAmbiguous", { text: absValue })
-                    : t("postingAmountHint")
-              }
-            />
+            <View style={styles.postingAmountField}>
+              {/* React Native sizes a field one change late when code sets its
+                  text: the automatic 25000000 had room for 2500000 and lost its
+                  last digit (w23-routine/587). The same text, unseen, makes the
+                  room. A typed field sizes itself: it holds its new digit
+                  before React does. */}
+              {posting.isAuto ? (
+                <AmountText
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  numberOfLines={1}
+                  ellipsizeMode="clip"
+                  style={[styles.postingAmountInput, styles.postingAmountRoom]}
+                >
+                  {absValue || AMOUNT_PLACEHOLDER}
+                </AmountText>
+              ) : null}
+              <TextInput
+                style={[
+                  styles.postingAmountInput,
+                  posting.isAuto && styles.postingAmountInputAuto,
+                  { color: amountColor },
+                ]}
+                maxFontSizeMultiplier={amountMaxFontSizeMultiplier}
+                value={absValue}
+                onChangeText={handleAbsValueChange}
+                editable={!locked}
+                keyboardType="decimal-pad"
+                autoCorrect={false}
+                placeholder={AMOUNT_PLACEHOLDER}
+                placeholderTextColor={theme.controlPlaceholder}
+                selectTextOnFocus
+                accessibilityLabel={amountA11y.label}
+                accessibilityValue={{ text: amountA11y.value }}
+                accessibilityHint={
+                  unparsed
+                    ? t("multiPostingsAmountFormat")
+                    : posting.readings
+                      ? t("amountAmbiguous", { text: absValue })
+                      : t("postingAmountHint")
+                }
+              />
+            </View>
           </View>
           {/* Mounted for the whole life of the final row, not only while it is
               automatic: gating the mount on `isAuto` made the switch vanish the
