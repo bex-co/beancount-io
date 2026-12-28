@@ -10188,7 +10188,8 @@ def validate_candidate(
             stood = _preexisting_errors(
                 errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
             )
-            rebooked = rewrites.Rebooked(update, _tried, row_at, needs_flag=bool(stood) and not allow_errors)
+            needs_flag = bool(stood) and not allow_errors
+            rebooked = rewrites.Rebooked(update, _tried, row_at, needs_flag=needs_flag, has_flag=allow_errors)
         return rebooked
 
     def _refigured(written: bool) -> list[str]:

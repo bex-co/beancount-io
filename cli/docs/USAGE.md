@@ -3218,6 +3218,27 @@ naming their lots would leave the new one to it. A refusal names at most 20
 transactions, and the next run names the next. `bea add transactions` and
 `bea import` also name the rows that bring the lots in.
 
+Goods sold, used up or written off state their cost, not a gain. Where an
+expense is just what the lots cost, that is the amount to change, and the sales
+stay as they are. Of a carton broken in February and entered in March, when ten
+mugs had been sold:
+
+```text
+This write takes 95 MUG {3.50 GBP, 2024-01-10} out of Assets:Stock before the sale at main.bean:17 "Market" "10 mugs at 10.00" dated 2024-03-01, which under FIFO booking then takes other lots than until now and no longer balances. State the cost that FIFO booking now makes, then run the same command again.
+In place of main.bean:19, write:
+  Expenses:COGS         36.50 GBP
+```
+
+Several articles can share one cost or have one each. Where the entry does not
+say which amount depends on the lots, as with a cost over two accounts, one that
+an asset account takes, or one with freight in it, the refusal says what the
+lots cost now and before (`at a cost of 36.50 GBP and not 35.00 GBP`) and gives
+no line for it.
+
+With a new cost or gain stated, the ledger does not balance until the write is
+made. `bea update` and `bea import` then need `--allow-errors`, and the refusal
+says so.
+
 Where every sale the new lot reaches leaves its gain blank, the ledger still
 balances, so the write goes through (exit **0**) and the gain of an old sale
 changes, perhaps of a year already filed. A warning, on stderr or under
@@ -3239,7 +3260,9 @@ that Beancount fills in, such as the cost of units given away. A sale that takes
 other lots at the same gain is not mentioned, nor is a transfer, but a sale that
 a transfer then hands other lots to is. A write that takes a lot from an older
 sale, as a sale entered late does, is told the same way; no line can give that
-lot back, and the warning says so.
+lot back, and the warning says so. Where the old entry states the cost of goods
+and leaves another amount blank, such as its sales, the warning gives the line
+with the cost that brings that amount back.
 
 A lot is named where it is held. Beancount reduces a lot only in an account that
 holds the commodity: in one that holds none,
