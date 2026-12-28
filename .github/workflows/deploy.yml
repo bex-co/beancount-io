@@ -13,8 +13,9 @@ name: Release (mobile)
 #   next push, would build and submit the version again. If the re-run fails
 #   too (GitHub can refuse the job's token a tag on an older commit), a
 #   maintainer creates the tag and release on that run's commit.
-# - The native build+submit is gated on the missing tag, so a push without a
-#   `yarn bump` verifies checks but ships nothing.
+# - The release job is gated on the missing tag, so a push without a `yarn bump`
+#   ends after `check`, without asking for the production approval. ci.yml runs
+#   that push's lint, typecheck and tests.
 # - No over-the-air update is published here. A build already embeds this code,
 #   and on a retry from a newer commit the update would reach the same version's
 #   earlier build, whose native code may differ. See mobile-hotfix.yml.
@@ -36,7 +37,41 @@ permissions:
   contents: read
 
 jobs:
+  # Outside the production environment: a run that waits for approval holds the
+  # concurrency group, so only a run with something to ship may wait.
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      needs_release: ${{ steps.state.outputs.needs_release }}
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tags decide whether a release is needed
+          persist-credentials: false
+
+      - name: Is this version still untagged?
+        id: state
+        run: |
+          VERSION=$(jq -r '.version' package.json)
+          APP_VERSION=$(jq -r '.expo.version' app.json)
+          if [ "$VERSION" != "$APP_VERSION" ]; then
+            echo "::error::package.json ($VERSION) and app.json ($APP_VERSION) versions differ — run yarn bump"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/mobile-v$VERSION" >/dev/null; then
+            echo "mobile-v$VERSION already released; nothing to deploy"
+            echo "needs_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "mobile-v$VERSION not yet released; the release job needs approval"
+            echo "needs_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   release:
+    needs: check
+    if: needs.check.outputs.needs_release == 'true'
     runs-on: ubuntu-latest
     environment: production
     outputs:
@@ -51,6 +86,8 @@ jobs:
           fetch-depth: 0 # tags decide whether a release is needed
           persist-credentials: false
 
+      # Again, not from `check`: the version can be tagged while this job waits for
+      # approval, and "Re-run failed jobs" keeps the outputs `check` had then.
       - name: Determine release state
         id: state
         run: |

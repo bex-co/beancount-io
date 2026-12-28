@@ -78,7 +78,7 @@ API parity does not prove publication. Check the review/publishing state in Play
 
 Review the final diff and run the required secret scan before pushing. Use the repository's [land skill](../land/SKILL.md) for the reviewed release files, including notes and staging receipt. If rebasing changes release contents or bound inputs, update the notes, repeat affected checks and parity verification before the push.
 
-The main push triggers `Release (mobile)`: checks → receipt verification → EAS builds for both platforms with auto-submit, waiting for builds and submissions → tag/GitHub release. Use this workflow as the single build kickoff; do not also start duplicate local builds. Locate the run for the landed SHA with `gh`, follow it, and capture the exact EAS build and submission IDs for both platforms. Poll long jobs in bounded waits while giving progress updates.
+The main push triggers `Release (mobile)`: untagged version → a reviewer's approval of the `production` environment → checks → receipt verification → EAS builds for both platforms with auto-submit, waiting for builds and submissions → tag/GitHub release. Use this workflow as the single build kickoff; do not also start duplicate local builds. Locate the run for the landed SHA with `gh`, follow it, and capture the exact EAS build and submission IDs for both platforms. Poll long jobs in bounded waits while giving progress updates.
 
 Complete each store's remaining steps with available authenticated tools, checking current CLI help/documentation:
 
