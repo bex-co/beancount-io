@@ -96,6 +96,18 @@ jobs:
       # and regenerate the dashboard's types from it, which CI (dashboard) checks.
       - run: yarn schema:print ../../dashboard/api-gateway.graphql
       - run: git diff --exit-code ../../dashboard/api-gateway.graphql
+      # `yarn eval` makes billed calls, so nothing here runs it, and a dependency
+      # change once left promptfoo unable to start. This starts it and loads each
+      # config with its prompt and provider files; it calls no model and needs no key.
+      - name: The evaluation configs load
+        env:
+          PROMPTFOO_DISABLE_TELEMETRY: "1"
+          PROMPTFOO_DISABLE_UPDATE: "1"
+        run: |
+          for config in evals/*/promptfooconfig.yaml; do
+            echo "$config"
+            yarn -s promptfoo validate -c "$config"
+          done
       # Last, because it removes the dev tools: install what the Dockerfile
       # installs and start the server on it, up to its own refusal of an empty
       # AUTH_SECRET. lint:deps cannot see what ts-node itself needs.
