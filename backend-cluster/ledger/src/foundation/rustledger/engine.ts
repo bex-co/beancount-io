@@ -370,6 +370,30 @@ const asBooked = (directive: DirectiveJson): DirectiveJson =>
     : directive;
 
 /**
+ * `directive` with no price below zero. The engine reports one and keeps it,
+ * but answers no query over a source that states it; Beancount reports it and
+ * reads the price without its sign.
+ */
+const withUnsignedPrices = (directive: DirectiveJson): DirectiveJson =>
+  directive.type === "transaction" &&
+  directive.postings.some(({ price }) => price?.number.startsWith("-"))
+    ? {
+        ...directive,
+        postings: directive.postings.map((posting) =>
+          posting.price
+            ? {
+                ...posting,
+                price: {
+                  ...posting.price,
+                  number: posting.price.number.replace(/^-/u, ""),
+                },
+              }
+            : posting,
+        ),
+      }
+    : directive;
+
+/**
  * `directives` for the engine to book again as it did: each day's transactions
  * in the order they were booked, where the reports list them by line, and a
  * sale from an `AVERAGE` account at `{}`. Its cost is the average at its place
@@ -988,7 +1012,10 @@ function queryStreamOf(
     files[entryPoint],
     {
       quotedMeta: quotedMetaInSource(files, entryPoint),
-      write: kind === "accounts" ? (directive) => directive : asBooked,
+      write: (directive) =>
+        withUnsignedPrices(
+          kind === "accounts" ? directive : asBooked(directive),
+        ),
     },
   );
   streams.set(kind, stream);
@@ -1005,13 +1032,13 @@ export async function queryLedgerFilesResultInProcess(
   const { repoPaths } = options;
   const { files } = withPluginDeclarationsCapped(given, entryPoint);
   let parsed: Promise<LedgerSnapshot> | undefined;
+  const parse = (parseOptions: ParseLedgerOptions = {}) =>
+    parseLedgerFilesInProcess(given, entryPoint, {
+      ...parseOptions,
+      ...(repoPaths !== undefined && { repoPaths }),
+    });
   // From the files as given, so a parse request's snapshot answers it.
-  const snapshot = () =>
-    (parsed ??= parseLedgerFilesInProcess(
-      given,
-      entryPoint,
-      repoPaths === undefined ? {} : { repoPaths },
-    ));
+  const snapshot = () => (parsed ??= parse());
   const changesStream =
     collectLedgerPlugins(files[entryPoint]).some((name) =>
       HANDLED_PLUGIN_NAMES.has(name),
@@ -1024,20 +1051,28 @@ export async function queryLedgerFilesResultInProcess(
     if (answer !== undefined) return answer;
   }
   const read = await snapshot();
-  const answerOver = async (kind: QueryStream) => {
-    const stream = queryStreamOf(read, kind, files, entryPoint);
-    return (await answerQuery(
-      query,
-      stream.files,
-      MATERIALIZED_ENTRY_POINT,
-      stream,
-    ))!;
+  const answerFrom = async (entries: LedgerSnapshot) => {
+    const answerOver = async (kind: QueryStream) => {
+      const stream = queryStreamOf(entries, kind, files, entryPoint);
+      return (await answerQuery(
+        query,
+        stream.files,
+        MATERIALIZED_ENTRY_POINT,
+        stream,
+      ))!;
+    };
+    if (readsAccountsTable(query)) return answerOver("accounts");
+    const byLine = await answerOver("by line");
+    return byLine.errors.some(isRefusedStream)
+      ? answerOver("as booked")
+      : byLine;
   };
-  if (readsAccountsTable(query)) return answerOver("accounts");
-  const byLine = await answerOver("by line");
-  const answer = byLine.errors.some(isRefusedStream)
-    ? await answerOver("as booked")
-    : byLine;
+  let answer = await answerFrom(read);
+  // Without a plugin, a parse places its entries only when it is asked to:
+  // here for the error alone, on a ledger no query answers on.
+  if (answer.errors.some((e) => isRefusedStream(e) && e.file === null)) {
+    answer = await answerFrom(await parse({ includeSourceDetails: true }));
+  }
   return isPrint(query) ? withStatedMethods(answer, read.directives) : answer;
 }
 
@@ -1045,18 +1080,19 @@ export async function queryLedgerFilesResultInProcess(
 const isRefusedStream = ({ phase }: BeancountError) => phase === "validate";
 
 /**
- * That error, at the entry it is about. The engine's own is of the copy, and
- * without one the answer would read as an empty ledger.
+ * That error, at the entry its `cause` is about. The engine's own is of the
+ * copy, and without one the answer would read as an empty ledger.
  */
 function refusedStream(
-  ledger: Ledger,
+  cause: BeancountError | undefined,
   { sourceByLine }: MaterializedDirectiveStream,
 ): QueryResult {
-  const cause = ledger.getErrors().find(isBookingError);
+  const place = sourceByLine.get(cause?.line ?? 0);
+  const at = place ? ` at ${place.filename}:${place.lineno}` : "";
   return failedQuery(
-    `BQL cannot read this ledger, so no query on it has an answer. It reads a copy of the booked entries, and that copy was refused${cause ? `: ${cause.message}` : ""}. The journal and the reports do not read the copy and still answer.`,
+    `BQL cannot read this ledger, so no query on it has an answer. It reads a copy of the booked entries, and that copy was refused${at}${cause ? `: ${cause.message}` : ""}. The journal and the reports do not read the copy and still answer.`,
     "validate",
-    sourceByLine.get(cause?.line ?? 0),
+    place,
   );
 }
 
@@ -1131,15 +1167,14 @@ async function answerQuery(
       if (stream === undefined && refusesQueries(ledger)) return undefined;
       if (stream !== undefined) {
         // A renderer defect must never let BQL execute over a partial stream.
-        const parseErrors = ledger
-          .getErrors()
+        const errors = ledger.getErrors();
+        const unread = errors.find(
           // An option it refuses is a parse error too, but one entry reads past.
-          .filter((error) => error.phase === "parse" && isSyntaxError(error))
-          .map((error) => remapMaterializedError(error, stream.sourceByLine));
-        if (parseErrors.length > 0) {
-          return { columns: [], rows: [], errors: parseErrors };
+          (error) => error.phase === "parse" && isSyntaxError(error),
+        );
+        if (unread !== undefined || refusesQueries(ledger)) {
+          return refusedStream(unread ?? errors.find(isBookingError), stream);
         }
-        if (refusesQueries(ledger)) return refusedStream(ledger, stream);
         const located = materializedLocationError(query);
         if (located !== undefined) return located;
       }

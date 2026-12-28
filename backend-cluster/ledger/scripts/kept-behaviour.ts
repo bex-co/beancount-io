@@ -1193,13 +1193,92 @@ async function verifyUnopenedAccounts(): Promise<void> {
 }
 
 /**
+ * Prices below zero (w31-routine/666), each with the posting's price and
+ * weight as stock Beancount 3.2.3 reads them.
+ */
+const NEGATIVE_PRICES: Array<[string, string, string, string]> = [
+  ["  Assets:Cash  10 EUR @ -1.10 USD\n", "  Assets:Cash  11.00 USD\n", "1.1 USD", "11 USD"],
+  ["  Assets:Cash  10 EUR @@ -11.00 USD\n", "  Assets:Cash  11.00 USD\n", "1.1 USD", "11 USD"],
+  ["  Assets:Cash  10 EUR @ (1-2.1) USD\n", "  Assets:Cash  11.00 USD\n", "1.1 USD", "11 USD"],
+  ["  Assets:Stock  2 ACME {5 USD} @ -5 USD\n", "  Assets:Cash  -10.00 USD\n", "5 USD", "10 USD"],
+  ["  Assets:Cash  10 EUR @ -1.10 USD\n", "  Equity:Opening\n", "1.1 USD", "11 USD"],
+];
+
+/**
+ * A price below zero is one error, on its line, and the queries still answer,
+ * with the balances the reports show: the engine answers none over a source
+ * that states one.
+ */
+async function verifyNegativePrices(): Promise<void> {
+  for (const plugin of ["", 'plugin "fava.plugins.link_documents"\n']) {
+    for (const [leg, other, price, weight] of NEGATIVE_PRICES) {
+      const files = {
+        "main.bean": `${plugin}${PADDED}2026-12-21 * "sign typo"\n${leg}${other}`,
+      };
+      const line = files["main.bean"].split(leg)[0]!.split("\n").length;
+      const { directives, errors } = await parseLedgerFiles(files, "main.bean");
+      deepStrictEqual(
+        errors.map((error) => [error.code, error.line]),
+        [["P0012", line]],
+        leg,
+      );
+      const ask = async (query: string) => {
+        const answer = await queryLedgerFilesResult(files, "main.bean", query);
+        deepStrictEqual(answer.errors, [], `${leg}: ${query}`);
+        return answer.rows;
+      };
+      const sums = await ask(
+        "SELECT account, sum(number), currency GROUP BY account, currency",
+      );
+      const entries = stockKeptEntries(directives);
+      deepStrictEqual(
+        sums
+          .map(([account, sum, currency]) =>
+            [account, Number(sum), currency].join(" "),
+          )
+          .sort(),
+        ["Assets", "Equity"]
+          .flatMap((root) =>
+            accountHierarchy(
+              entries,
+              root,
+              "units",
+              buildPriceMap(entries),
+            ).children.flatMap(({ account, balance }) =>
+              Object.entries(balance).map(
+                ([currency, sum]) => `${account} ${Number(sum)} ${currency}`,
+              ),
+            ),
+          )
+          .sort(),
+        `${leg}: BQL sums what the reports do`,
+      );
+      const amount = (cell: unknown) => {
+        const { number, currency } = cell as Record<string, string>;
+        return `${Number(number)} ${currency}`;
+      };
+      deepStrictEqual(
+        (
+          await ask("SELECT price, weight WHERE narration = 'sign typo'")
+        )[0]!.map(amount),
+        [price, weight],
+        leg,
+      );
+      // `#accounts` reads a copy of its own.
+      deepStrictEqual((await ask("SELECT account FROM #accounts")).length, 4);
+    }
+  }
+}
+
+/**
  * What this service adds to the engine on purpose: Beancount's order for one
  * day's entries, documents of the repository, account open dates in BQL, one
  * set of files for every read, strings read whole, pads that leave out a
  * transaction the engine could not book, a day's trades in two files booked by
  * line where the engine refuses one, an account active again from an open
  * after its close, errors on the line that causes them, BQL over a ledger
- * written out as it was booked, and no balance error of a copy's own.
+ * written out as it was booked, no balance error of a copy's own, and queries
+ * that answer beside a price below zero.
  */
 export async function verifyKeptBehaviour(): Promise<void> {
   // One day reads by line, whichever file an entry is in.
@@ -1326,5 +1405,6 @@ export async function verifyKeptBehaviour(): Promise<void> {
   await verifyBookedAgain();
   await verifyTotalsBesideAPlugin();
   await verifyUnopenedAccounts();
+  await verifyNegativePrices();
   console.log("✓ the behaviour this service adds to the engine holds");
 }

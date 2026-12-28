@@ -182,13 +182,58 @@ describe("a query over a ledger written out as booked", () => {
     expect(errors).toEqual([
       expect.objectContaining({
         message: expect.stringMatching(
-          /^BQL cannot read this ledger, .* refused: No matching lot for A\. /u,
+          /^BQL cannot read this ledger, .* refused at main\.bean:6: No matching lot for A\. /u,
         ),
         severity: "error",
         file: "main.bean",
         line: 6,
       }),
     ]);
+  });
+
+  it("names the entry's line on a ledger with no plugin too", async () => {
+    mockErrors = [{ ...refusal(1, "b.bean"), code: "P0001", phase: "parse" }];
+    mockCopyErrors = (copy) => [
+      {
+        ...refusal(
+          copy.split("\n").findIndex((line) => line.includes('"sell"')) + 1,
+          "__plugin_transformed__.bean",
+        ),
+        code: "P0012",
+        phase: "parse",
+      },
+    ];
+    const files = {
+      ...FILES,
+      "main.bean": FILES["main.bean"].replace(/^plugin .*\n/u, ""),
+    };
+    for (const text of ["SELECT date", "SELECT account FROM #accounts"]) {
+      const { columns, errors } = await queryLedgerFilesResultInProcess(
+        files,
+        "main.bean",
+        text,
+      );
+      expect(columns).toEqual([]);
+      expect(errors).toEqual([
+        expect.objectContaining({ file: "b.bean", line: 1 }),
+      ]);
+    }
+  });
+
+  // w31-routine/666: the engine reads no price below zero, in either copy.
+  it("writes a price below zero without its sign", async () => {
+    const buy = mockDirectives[2] as Transaction;
+    mockDirectives[2] = {
+      ...buy,
+      postings: [
+        { ...buy.postings[0]!, price: { number: "-21.00", currency: "USD" } },
+        buy.postings[1]!,
+      ],
+    };
+    for (const text of ["SELECT price", "SELECT account FROM #accounts"]) {
+      const copy = String((await query(text)).rows[0]?.[0]);
+      expect(copy).toMatch(/\{20\.00 USD, 2026-12-18\} @ +21\.00 USD\n/u);
+    }
   });
 
   it("opens each account as it states, then under NONE, for #accounts", async () => {

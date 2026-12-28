@@ -529,7 +529,11 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
     expect(result.rows).toEqual([]);
     expect(result.errors).toEqual([
       expect.objectContaining({
-        message: "renderer emitted invalid syntax",
+        message: expect.stringMatching(
+          /^BQL cannot read this ledger, .* refused at main\.bean:2: renderer emitted invalid syntax\. /u,
+        ),
+        // The shell service calls an error of any other phase the query's own.
+        phase: "validate",
         file: "main.bean",
         line: 2,
       }),

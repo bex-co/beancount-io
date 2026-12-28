@@ -970,13 +970,21 @@ rows and no error. `PRINT` and `#accounts` still give the method each account
 states. An `AVERAGE` account keeps its method, since BQL merges the lots of one.
 Where the engine refuses a sale from such an account, the file is written once
 more in the order of booking, with those sales at `{}`, and a day's rows come in
-that order. A file it refuses all the same answers with an error that says so,
-as when `amortize_over` spreads a purchase over months after a sale took the
-average of all of it. A ledger queried as written pays nothing for this. One of
-37,000 transactions that is written out takes about 0.35 s for the first query
-and 35 ms for the next, as before; the first on `#accounts` takes as long again,
-and the first on a ledger written out twice about 1.3 s.
+that order. A file it refuses all the same answers with an error that says so
+and names the entry's file and line, as when `amortize_over` spreads a purchase
+over months after a sale took the average of all of it. Only then is a ledger
+with no plugin parsed once more, to place its entries. A ledger queried as
+written pays nothing for this. One of 37,000 transactions that is written out
+takes about 0.35 s for the first query and 35 ms for the next, as before; the
+first on `#accounts` takes as long again, and the first on a ledger written out
+twice about 1.3 s.
 `scripts/kept-behaviour.ts` pins the rows.
+
+A price below zero (`10 EUR @ -1.10 USD`) is an error the engine reports, and it
+keeps the entry but answers no query over a file that states one. So the file has
+the price without its sign (w31-routine/666), as stock reads it: `price` and
+`weight` are stock's, and no balance changes, since the amounts are booked by
+then. The journal keeps the sign.
 
 The engine's parse turns a number or a date in metadata into text, so writing
 the entry out again cannot tell `ref: "00123"` from `ref: 00123`. The service
