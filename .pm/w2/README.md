@@ -78,6 +78,7 @@
 
 ## Inbox
 
+- [145](./145.md) — `bea add --allow-errors` refuses a write that the plain command makes, where the ledger loads only with that write (A1; pinned as it is by m61)
 - [144](./144.md) — The hosted close-month prompt asks for statements for receivables, payables, tax and payroll accounts, and leaves out the business figures the close skill now reports (A1; from m59's surface walk)
 - [143](./143.md) — Codex writes a plain, fully specified `beancount-add` entry before the user's yes in about 1 run of 6, whatever the wording of the rule (A1; measured in m47)
 - [142](./142.md) — The hosted categorize-imports prompt flags a duplicate only when descriptions are similar, so a row already recorded from a PDF is proposed again (A1; from m47's surface walk)
