@@ -1110,6 +1110,42 @@ def reversed_signs(rows: Sequence[tuple[Decimal, bool]]) -> ReversedSigns | None
     return ReversedSigns(False, positive, len(moved)) if positive * 2 > len(moved) else None
 
 
+#: Header words of a column of fees: Revolut's `Fee`, Wise's `Total fees`.
+_FEE_WORDS = frozenset({"fee", "fees", "commission", "commissions"})
+
+
+class UnbookedFees(NamedTuple):
+    """An unmapped fee column that the file's running balance counts beside the amounts.
+
+    `costs` has, by row number, the commodity and what the fee takes from the account.
+    """
+
+    column: str
+    balance: str
+    costs: dict[int, tuple[str, Decimal]]
+
+
+def _balance_moves_by(rows: Sequence[tuple[str, Decimal, Decimal]]) -> bool:
+    """Whether a running balance moves by these rows, each its commodity, its move and the balance after it.
+
+    The file runs oldest row first or newest first, and the balance of each
+    commodity is its own. The oldest row has no balance before it, so rows
+    that are all the oldest of their commodity prove nothing.
+    """
+    for ordered in (rows, rows[::-1]):
+        held: dict[str, Decimal] = {}
+        proven = 0
+        for currency, move, balance in ordered:
+            if currency in held:
+                if balance - held[currency] != move:
+                    break
+                proven += 1
+            held[currency] = balance
+        else:
+            return proven > 0
+    return False
+
+
 def _row_summary(row: dict[str, str], columns: dict[str, str]) -> str:
     cells = (
         row.get(columns[field], "").strip()
@@ -1989,6 +2025,8 @@ class CsvImporter:
         self.currency_notes: list[str] = []
         # Of a single amount column, each row's amount and whether it is worded as a payment (`reversed_signs`).
         self.signed_rows: list[tuple[Decimal, bool]] = []
+        # A column of fees that the amounts leave out, as the file's own balance shows (w32/004).
+        self.unbooked_fees: UnbookedFees | None = None
         self._decimal_comma = False
         # Each amount column's own convention when it is inferred: a debit
         # column's `1,234` is thousands whatever the credit column's `0,50` is (w5/895).
@@ -2992,7 +3030,72 @@ class CsvImporter:
                 ]
                 rows.append(Transaction(meta, day, flag, payee, narration, frozenset(), frozenset(), postings))
             self._note_currencies(source, headers, numbered, rows, unread_currency)
+            self.unbooked_fees = self._find_unbooked_fees(headers, numbered, rows)
         return rows
+
+    def _find_unbooked_fees(
+        self, headers: list[str], numbered: list[tuple[int, int, dict[str, str]]], entries: list[Any]
+    ) -> UnbookedFees | None:
+        """The unmapped fee column whose fees the file's balance takes on top of the amounts, if it proves one.
+
+        A Revolut row of -100.00 with a fee of 0.50 lowers the balance by
+        100.50 and was booked as 100.00 without a word (w32/004). A Wise fee
+        is inside the amount already, so nothing is said unless every balance
+        in the file moves by the amount less the fee, nor when some balance
+        column moves by the amounts alone. A row with no balance of its own,
+        such as a charge that is still pending, takes no part. PayPal writes
+        its fees negative: the sign most of them have is a cost.
+        """
+        mapped = set(self._mapping.columns.values())
+        fees: dict[str, list[Decimal]] = {}
+        balances: dict[str, list[Decimal | None]] = {}
+        for header in headers:
+            words = _header_words(header)
+            if header in mapped or words.isdisjoint({"balance", *_FEE_WORDS}):
+                continue
+            cells = self._numbers(header, numbered)
+            if cells is None:
+                continue
+            if "balance" in words:
+                balances[header] = cells
+            elif charged := [cell for cell in cells if cell]:
+                sign = Decimal(-1 if sum(cell < 0 for cell in charged) * 2 > len(charged) else 1)
+                fees[header] = [sign * (cell or 0) for cell in cells]
+        posted = [entry.postings[0].units for entry in entries]
+
+        def moves_by_amounts_less(costs: list[Decimal], stated: list[Decimal | None]) -> bool:
+            rows = zip(posted, costs, stated, strict=True)
+            return _balance_moves_by(
+                [(units.currency, units.number - cost, held) for units, cost, held in rows if held is not None]
+            )
+
+        if any(moves_by_amounts_less([Decimal()] * len(posted), stated) for stated in balances.values()):
+            return None
+        for balance, stated in balances.items():
+            for column, costs in fees.items():
+                if moves_by_amounts_less(costs, stated):
+                    rows = zip(numbered, posted, costs, stated, strict=True)
+                    charges = {
+                        number: (units.currency, cost)
+                        for (number, _line, _row), units, cost, held in rows
+                        if cost and held is not None
+                    }
+                    return UnbookedFees(column, balance, charges)
+        return None
+
+    def _numbers(self, column: str, numbered: list[tuple[int, int, dict[str, str]]]) -> list[Decimal | None] | None:
+        """An unmapped column's cells as numbers, a blank one as None, or None for a column that holds anything else."""
+        cells = [(number, row.get(column, "")) for number, _line, row in numbered]
+        try:
+            comma = self._forced_decimal_comma
+            if comma is None:
+                comma = _resolve_decimal_comma(cells)
+            return [
+                _parse_amount_cell(f"Row {number}", column, cell, decimal_comma=comma) if cell.strip() else None
+                for number, cell in cells
+            ]
+        except UsageError:
+            return None
 
     def _categorize(
         self,

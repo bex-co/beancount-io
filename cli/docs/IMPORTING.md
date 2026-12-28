@@ -172,7 +172,14 @@ Rows worded as payments (`ONLINE PAYMENT - THANK YOU`, or `Payment` in a `Type`
 or `Category` column) decide when they all have one sign; otherwise more than
 half of the amounts being positive does. It is a question, since a file of
 refunds alone looks the same, and `bea` never turns the signs by itself. A typed
-`sign=bank` is an answer to it. A row's commodity is resolved in
+`sign=bank` is an answer to it. A column of fees (`Fee`, `Fees`,
+`Commission`) is not booked: a Revolut row with `-100.00` in `Amount` and `0.50`
+in `Fee` imports as `-100.00`. When the file's own `Balance` column moves by the
+amount less the fee on every row, a note names the fee column, the number of
+rows, and the total per currency that you still have to book. It counts only the
+rows this import books. There is no note when the balance moves by the amounts
+alone (the fee in a Wise statement is inside them), when it fits neither, or
+when the file has no balance. A row's commodity is resolved in
 this order: the `currency=` column, then the source account's own currency when
 its `open` directive names exactly one, then the ledger's single
 `operating_currency`; with none of the three, the row is refused. `currency=`

@@ -62,7 +62,7 @@ from bea_engine.protocol import ConflictError, EngineError, LedgerError, PluginE
 from bea_engine.query import format_errors
 
 if TYPE_CHECKING:
-    from bea_engine.csv_mapper import CsvImporter, CsvRule, ReversedSigns
+    from bea_engine.csv_mapper import CsvImporter, CsvRule, ReversedSigns, UnbookedFees
     from bea_engine.ledger.adding import MisstatedBalance, WriteTo
     from bea_engine.remembered import Remembered
 
@@ -1555,6 +1555,10 @@ def answer(
     ):
         booked = apply or booked_before > 0
         notes.append(_sign_question(turned, source, account, sign_advice, booked=booked))
+    if csv_importer is not None and (fees := csv_importer.unbooked_fees) is not None:
+        unbooked = _unbooked_fees_note(fees, account, {row["row"] for row in rows if row["include"]})
+        if unbooked is not None:
+            notes.append(unbooked)
 
     validation_errors = [*refused_rows, *(error for error in validation_errors if error not in refused_rows)]
     preview: dict[str, Any] = {
@@ -1730,6 +1734,25 @@ def _sign_question(turned: ReversedSigns, source: Path, account: str, advice: st
     return (
         f"Does {source.name} list purchases as positive amounts? {seen}. If {then}, pass --csv {advice} to turn the "
         f"sign of every row.{first}"
+    )
+
+
+def _unbooked_fees_note(fees: UnbookedFees, account: str, booked: Collection[int]) -> str | None:
+    """The note on fees that the rows this import books leave out (w32/004).
+
+    Only of those rows: the fee of one that is in the ledger already may have been booked since.
+    """
+    charged = [cost for row, cost in fees.costs.items() if row in booked]
+    totals: dict[str, Decimal] = {}
+    for currency, cost in charged:
+        totals[currency] = totals.get(currency, Decimal()) + cost
+    missing = ", ".join(f"{total:f} {currency}" for currency, total in totals.items() if total)
+    if not missing:
+        return None
+    return (
+        f"The amounts leave out the fees in column {fees.column!r}, as column {fees.balance!r} shows: it moves by the "
+        f"amount less the fee. {len(charged)} row(s) here have a fee that this import does not book. Still to be "
+        f"booked, from {account} to an expense account: {missing}."
     )
 
 
