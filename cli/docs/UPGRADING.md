@@ -12,7 +12,9 @@ Everything else that changed is in the
   [Beancount skills](https://github.com/bex-co/beancount-io/tree/main/skills).
   Install plain `beancount-io` where you had `beancount-io[ask]`. bea no longer
   reads `ask_history` or `skills/` in its configuration directory
-  (`~/.config/bea`), so you can delete both.
+  (`~/.config/bea`). You can delete `ask_history`. `skills/` holds the skills you
+  wrote yourself: to keep using one, move its folder to where your agent looks
+  for skills (`~/.claude/skills/` for Claude Code).
 - **Scripts that read `BEA_TOKEN`.** bea still uses `BEA_TOKEN` for its own
   requests, but no longer passes it to the programs it starts: plugins,
   importers, ingest scripts, price sources, and the `uv`, `pipx` or `brew` that
