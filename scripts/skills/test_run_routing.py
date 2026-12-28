@@ -99,7 +99,7 @@ class TestClaudeDetection(unittest.TestCase):
 
     def test_running_out_of_turns_is_not_an_error_but_a_failed_session_is(self):
         self.assertEqual(
-            routing.claude_event({"type": "result", "is_error": True, "subtype": "error_max_turns"}, {}), (None, None)
+            routing.claude_event({"type": "result", "is_error": True, "subtype": "error_max_turns"}, {}), ([], None)
         )
         self.assertEqual(
             routing.claude_event({"type": "result", "is_error": True, "subtype": "error_during_execution"}, {}),
@@ -252,6 +252,20 @@ class TestRunOne(unittest.TestCase):
 
     def test_a_session_that_ends_without_a_skill_chose_none(self):
         self.fake("claude", 'import json\nprint(json.dumps({"type": "result", "is_error": False}))\n')
+        entry = {"id": "q", "prompt": "q", "expected": "none"}
+        result = routing.run_one("claude", entry, self.workspace, None, timeout=30)
+        self.assertEqual((result["opened"], result["error"]), ([], None))
+        self.assertEqual(routing.result_label(result, SUITE), "none")
+
+    def test_a_session_stopped_at_the_turn_cap_chose_none(self):
+        self.fake(
+            "claude",
+            '''
+            import json, sys
+            print(json.dumps({"type": "result", "is_error": True, "subtype": "error_max_turns"}), flush=True)
+            sys.exit(1)
+            ''',
+        )
         entry = {"id": "q", "prompt": "q", "expected": "none"}
         result = routing.run_one("claude", entry, self.workspace, None, timeout=30)
         self.assertEqual((result["opened"], result["error"]), ([], None))

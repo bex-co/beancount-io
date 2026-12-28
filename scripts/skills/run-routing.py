@@ -126,7 +126,11 @@ def codex_command(prompt: str, model: str | None) -> list[str]:
 
 
 def claude_event(event: dict, meta: dict) -> tuple[list[str] | None, str | None]:
-    """Return (skills opened, error) for one Claude Code stream-json event."""
+    """Return (skills opened, error) for one Claude Code stream-json event.
+
+    `([], None)` settles the run: Claude Code reached its turn cap, where it
+    exits 1, having opened no skill.
+    """
     if event.get("type") == "system" and event.get("subtype") == "init":
         meta.setdefault("model", event.get("model"))
     if event.get("type") == "assistant":
@@ -135,7 +139,9 @@ def claude_event(event: dict, meta: dict) -> tuple[list[str] | None, str | None]
                 tool_input = part.get("input", {})
                 meta["evidence"] = json.dumps(tool_input)[:300]
                 return [str(tool_input.get("skill", ""))], None
-    if event.get("type") == "result" and event.get("is_error") and event.get("subtype") != "error_max_turns":
+    if event.get("type") == "result" and event.get("is_error"):
+        if event.get("subtype") == "error_max_turns":
+            return [], None
         return None, str(event.get("result") or event.get("subtype"))
     return None, None
 
@@ -180,6 +186,7 @@ def run_one(client: str, entry: dict, workspace: Path, model: str | None, timeou
     command, handle = CLIENTS[client]
     meta: dict = {}
     opened: list[str] = []
+    settled = False
     error: str | None = None
     started = time.monotonic()
     # Startup failures may have only stderr, without a single JSON event.
@@ -206,7 +213,7 @@ def run_one(client: str, entry: dict, workspace: Path, model: str | None, timeou
                     continue
                 found, error = handle(event, meta)
                 if found is not None or error is not None:
-                    opened = found or []
+                    opened, settled = found or [], True
                     break
         finally:
             watchdog.cancel()
@@ -219,11 +226,11 @@ def run_one(client: str, entry: dict, workspace: Path, model: str | None, timeou
                     process.wait()
             if process.stdout is not None:
                 process.stdout.close()
-        if not opened and error is None and time.monotonic() - started >= timeout:
+        if not settled and time.monotonic() - started >= timeout:
             error = f"timeout after {timeout:.0f}s"
-        if not opened and error is None:
+        if not settled and error is None:
             error = meta.get("reconnecting")
-        if not opened and error is None and process.returncode:
+        if not settled and error is None and process.returncode:
             error = f"client exited with status {process.returncode}"
             stderr.seek(0, 2)
             stderr.seek(max(0, stderr.tell() - 1200))
