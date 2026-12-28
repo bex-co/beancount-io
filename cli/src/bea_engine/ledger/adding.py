@@ -5150,6 +5150,7 @@ class _Trials:
         self.taken: _Booked | None = None
         self.refused: _Booked | None = None
         self._last: list[int] | None = None
+        self._asked: tuple[list[int], protocol.LedgerError | None, _Booked | None] | None = None
         self._placed: MutableMapping[protocol.LedgerError, tuple[dict[int, list[int]], list[int]]] = (
             weakref.WeakKeyDictionary()
         )
@@ -5171,6 +5172,18 @@ class _Trials:
         error, booked = self._load(rows)
         self._keep(rows, error, booked)
         return error, {rows[position]: errors for position, errors in self.placed(error, rows)[0].items()}
+
+    def look(
+        self, numbers: Collection[int]
+    ) -> tuple[protocol.LedgerError | None, _Booked | None, dict[int, list[int]]]:
+        """How these rows book, what the ledger refuses them for, and the errors of each, for a comparison alone."""
+        rows = sorted(numbers)
+        if rows == self._last:
+            return None, self.taken, {}
+        if self._asked is None or self._asked[0] != rows:
+            self._asked = rows, *self._load(rows)
+        _, error, booked = self._asked
+        return error, booked, {rows[at]: errors for at, errors in self.placed(error, rows)[0].items()}
 
     def _keep(self, rows: list[int], error: protocol.LedgerError | None, booked: _Booked | None) -> None:
         if error is None:
@@ -5352,9 +5365,12 @@ class _JudgedRows:
         self._unbooked = set(self._unread)
         self._every_error = error is None
         self._broken: set[tuple[Path, int | None]] = set()
+        self._undone = False
         if isinstance(error, refusals.CandidateRejected):
             self._elsewhere = error.details_at(unplaced)
             self._every_error, self._broken = error.every_error, error.entries_failed()
+            #: Whether a row makes an entry of the ledger fail, so that later rows find other lots than there are.
+            self._undone = any(error.undone_at(at) is not None for at in range(len(error.locations)))
             self.named = {number: error.details_at(placed[number]) for number in sorted(placed)}
             self._lots.add(error, placed)
             self._unbooked |= {number for number in placed if self._lots.misbooked(number)}
@@ -5364,11 +5380,17 @@ class _JudgedRows:
         """Judge the rows that the batch's own errors name."""
         named, lots, trials, needs, unsure = self.named, self._lots, self._trials, self._needs, self._unsure
         needs.update({number: givers for number in named if (givers := lots.givers(number))})
+        undoing = {number for number in named if lots.undoes(number)}
         error: protocol.LedgerError | None = None
         still: dict[int, list[int]] = {}
+        shown: dict[int, list[int]] = {}
         proven = False
+        retold: dict[int, list[str]] = {}
+        doubted = {number: others for number in named if number not in needs and (others := lots.misled_by(number))}
         if tried := {
-            number: others for number in named if number not in needs and (others := lots.disturbed_by(number))
+            number: sorted({*others, *doubted.get(number, ())})
+            for number in named
+            if number not in needs and ((others := lots.disturbed_by(number)) or number in doubted)
         }:
             # Whether they find their lots without those rows.
             without = {other for others in tried.values() for other in others} - tried.keys()
@@ -5376,29 +5398,68 @@ class _JudgedRows:
             proven = error is None or getattr(error, "every_error", False)
             if isinstance(error, refusals.CandidateRejected):
                 lots.add_hidden(error, {number: errors for number, errors in still.items() if number not in named})
+                # What they are refused for there, and not beside an entry of the ledger that did not book, or beside a
+                # row that took the lots they would undo one for.
+                shown = {
+                    number: errors
+                    for number, errors in still.items()
+                    if number in named and (number in doubted or any(map(error.causes_at, errors)))
+                }
+                lots.add(error, shown)
         for number in [number for number in named if number not in needs]:
-            others = tried.get(number, [])
+            others, doubtful = tried.get(number, []), number in doubted
             finds = bool(others) and proven and number not in still
             # A short position is there because of a mistake; what else took units may be right to.
-            beside_shorts = bool(others) and all(map(lots.leaves_a_short, others))
+            beside_shorts = bool(others) and all(
+                lots.leaves_a_short(other) or lots.only_misleads(other, number) for other in others
+            )
             if finds and beside_shorts:
                 needs[number] = others
                 self.again.add(number)
             elif givers := lots.givers(number):
                 needs[number] = givers
-            elif finds or (others := [other for other in others if other in still and lots.leaves_a_short(other)]):
+            elif finds or (
+                others := [
+                    other
+                    for other in {*others, *(lots.misled_by(number) if doubtful else ())}
+                    if other in still and (lots.leaves_a_short(other) or lots.undoes(other))
+                ]
+            ):
                 # Left there, a short position hides what is wrong with a later row, or makes it fail.
                 needs[number] = others
                 unsure.add(number)
                 self.again.add(number)
-            elif others := lots.unsettled_by(number) or lots.hidden_givers(number):
+            elif others := lots.unsettled_by(number) or lots.hidden_givers(number) or lots.mended_by(number):
                 needs[number] = others
                 unsure.add(number)
-            elif beside_shorts and number in still and isinstance(error, refusals.CandidateRejected):
-                # Its own, and what it is shows without them: beside one, the ledger says that nothing is held.
-                named[number] = error.details_at(still[number])
-        self._at_fault = {number: lines for number, lines in named.items() if number not in needs}
+            elif (number in shown or (beside_shorts and number in still)) and isinstance(
+                error, refusals.CandidateRejected
+            ):
+                # Its own, and what it is shows without them: beside one, the ledger says that nothing is held. What to
+                # write for an old entry was said for all the rows that undo it, though, since they are sent together.
+                if number not in undoing:
+                    retold[number] = error.details_at(still[number])
+        self._at_fault = {number: lines for number, lines in named.items() if number not in needs | retold.keys()}
+        for number, lines in retold.items():
+            self._at_fault[number] = named[number] if self._clashing(number, lines) else lines
         self._along(needs)
+
+    def _blame(self, number: int, lines: list[str]) -> None:
+        """Say that a row is to correct, or that it waits for those that `lines` give other figures than."""
+        if others := self._clashing(number, lines):
+            self._needs[number] = others
+            self._unsure.add(number)
+        else:
+            self._at_fault[number] = lines
+
+    def _clashing(self, number: int, lines: list[str]) -> list[int]:
+        """The rows to correct that got other words for a line of the ledger, where only one of the two can stand."""
+        edits = dict(_edits(lines))
+        return [
+            other
+            for other, said in self._at_fault.items()
+            if other != number and any(edits.get(place, text) != text for place, text in _edits(said))
+        ]
 
     def _along(self, numbers: Iterable[int]) -> None:
         """What holds for a row that brings in a lot holds for those that need it."""
@@ -5421,26 +5482,36 @@ class _JudgedRows:
         lots.add(error, failing)
         tried = self._settle(asked)
         for number, errors in failing.items():
-            others = lots.disturbed_by(number)
+            # A row that undoes an entry does nothing to this one where it is left out.
+            others = [other for other in lots.disturbed_by(number) if other in failing or not lots.undoes(other)]
             if givers := lots.givers(number):
                 needs[number] = givers
             elif givers := lots.hidden_givers(number):
                 needs[number] = givers
                 self._unsure.add(number)
                 tried.pop(number, None)  # Without the rows it was refused beside, this is what is left to correct.
+            elif misleading := lots.misled_by(number, failing):
+                needs[number] = misleading
+                self._unsure.add(number)
+                self.again.add(number)
             elif number not in tried and (
                 not self._every_error or lots.at_fault(number) or self._broken & error.entries_failed(errors)
             ):
                 # Its own: the batch was refused before all its errors were read, or did not book this row either,
                 # or another row had been told of the ledger entry that this one makes fail as well.
-                self._at_fault[number] = error.details_at(errors)
+                self._blame(number, error.details_at(errors))
             elif others:
                 needs[number] = others
                 self._unsure.add(number)
                 if not failing.keys().isdisjoint(others):
                     self.again.add(number)
-            elif number in tried or not (roots := sorted(self._at_fault.keys() | self._unread)):
-                self._at_fault[number] = error.details_at(errors)
+            elif number in tried or not (
+                # The ledger is as it should be without a row that undid an entry of it.
+                roots := [
+                    root for root in sorted(self._at_fault.keys() | self._unread) if lots.can_leave_short(root, number)
+                ]
+            ):
+                self._blame(number, error.details_at(errors))
             else:
                 needs[number] = lots.alike(number, roots)
                 if not lots.explained(number):
@@ -5647,12 +5718,13 @@ class _JudgedRows:
         booked beside it shows whether that changes. Where it did not, by a
         mistyped account or lot, the row is held back if it can.
         """
-        lots, batch, now = self._lots, self._trials.all, self._trials.taken
+        lots, now = self._lots, self._trials.taken
         out = lots.left_out(taken)
         hanging = {number: others for number in taken if (others := lots.bought_unread(number))}
-        if batch is None or now is None or not out:
-            return hanging
         sales = [number for number in taken if number not in hanging and lots.row(number).takes]
+        batch, unbooked = self._compared(out) if out and sales else (None, set())
+        if batch is None or now is None:
+            return hanging
         booked = {
             number
             for number in sales
@@ -5690,15 +5762,33 @@ class _JudgedRows:
             number: others
             for number in sales
             if number not in hanging
-            and (others := lots.concerning(number, out, booked=number in booked, unbooked=self._unbooked))
+            and (others := lots.concerning(number, out, booked=number in booked, unbooked=unbooked))
         }
         if asked:
-            gone = {other: _lots_moved(batch.rows.get(other)) for other in out - self._unbooked}
+            gone = {other: _lots_moved(batch.rows.get(other)) for other in out - unbooked}
             for number, others in asked.items():
                 shown = gone if number in booked else None
-                if others := lots.reaching(number, others, left, shown, unbooked=self._unbooked):
+                if others := lots.reaching(number, others, left, shown, unbooked=unbooked):
                     hanging[number] = others
         return hanging
+
+    def _compared(self, out: Collection[int]) -> tuple[_Booked | None, set[int]]:
+        """The load that shows how rows book beside those left `out`, and which of these did not book.
+
+        That is the whole batch, but for an entry of the ledger that failed in
+        it: that gave back the lots it takes, which later rows then took, or
+        took others. No correction leaves it so, but for a restated gain. So
+        the rows that undo one are not in the load that the others are judged
+        by, and count as rows that did not book (w1/779).
+        """
+        gone = {number for number in out if self._undone and self._lots.undoes(number)}
+        if not gone or self._trials.all is None:
+            return self._trials.all, self._unbooked
+        error, booked, named = self._trials.look(set(range(len(self._trials.texts))) - gone)
+        lots = _RefusedLots(self._trials.texts, {}, booked)
+        if isinstance(error, refusals.CandidateRejected):
+            lots.add(error, named)
+        return booked, self._unread | gone | {number for number in named if lots.misbooked(number)}
 
     def told(self, left: Collection[int] = (), *, recoverable: int | None, more: bool = False) -> RefusedRows:
         """What to say of the rows but those `left`, which the ledger takes."""
@@ -5783,6 +5873,13 @@ class _LotsLeft:
 #: The accounts and commodities that a refusal says a row names wrongly.
 _MISNAMED = re.compile(r"Invalid reference to \w+ account '(?P<account>[^']+)'|Invalid currency (?P<currency>\S+) for ")
 _UNBALANCED = "Transaction does not balance"
+#: What Beancount says of a sale that finds no lot, or too few units, which no other sale can be missing for.
+_MISSING = (
+    unheld_lots.NO_LOT_HELD,
+    "No position matches ",
+    "Not enough lots to reduce ",
+    "Too many missing numbers for currency group ",
+)
 #: What Beancount says of a sale that leaves its lot open, where the lots held are not the ones it was written for.
 _CHOOSING = ("Ambiguous matches for ", "Too many missing numbers for currency group ", _UNBALANCED)
 #: The amounts by which a transaction does not balance, and the lots of which a sale takes more units than there are.
@@ -5811,6 +5908,24 @@ def _same(one: Decimal, other: Decimal) -> bool:
     return abs(one - other) < Decimal("0.01")
 
 
+def _drops(kind: str) -> bool:
+    """Whether an error keeps the postings of its transaction out of the ledger."""
+    return standing._UNBOOKED.search(kind) is not None and not kind.startswith(_UNBALANCED)
+
+
+class _Undone(NamedTuple):
+    """An entry of the ledger that a row makes fail (w1/761)."""
+
+    kind: str
+    #: As typed.
+    entry: Any
+    #: Whether the row does so without the others of the batch.
+    alone: bool
+
+    def place(self) -> tuple[datetime.date, int]:
+        return self.entry.date, self.entry.meta.get("lineno") or 0
+
+
 class _Unread(NamedTuple):
     """A posting at cost whose amount cannot be read, of a row refused before the ledger was, and if it takes units."""
 
@@ -5828,8 +5943,8 @@ class _RefusedRow:
     kinds: list[str]
     #: Which load says so, as a count of them; 0 where none refused it.
     load: int
-    #: Whether the errors are its own, and none is that of a ledger entry it makes fail (w1/761).
-    own: bool
+    #: The entries of the ledger that it makes fail, whose errors are not among its own.
+    undone: list[_Undone]
     #: What it names that its errors call wrong.
     accounts: set[str]
     currencies: set[str]
@@ -5850,15 +5965,14 @@ class _RefusedRow:
         it also fails to balance when that cost is wrong. No lot is missed on
         an account that is not open.
         """
-        return (
-            self.own
-            and not self.accounts
-            and all(
-                any(lot[0] is None for _, lot in self.takes)
-                if kind.startswith(_UNBALANCED)
-                else kind == unheld_lots.NO_LOT_HELD or standing._UNBOOKED.search(kind) is not None
-                for kind in self.kinds
-            )
+        return not self.undone and self.only_misses_lots()
+
+    def only_misses_lots(self) -> bool:
+        return not self.accounts and all(
+            any(lot[0] is None for _, lot in self.takes)
+            if kind.startswith(_UNBALANCED)
+            else kind == unheld_lots.NO_LOT_HELD or standing._UNBOOKED.search(kind) is not None
+            for kind in self.kinds
         )
 
     def moves(self) -> list[tuple[Any, tuple[Any, ...]]]:
@@ -5872,7 +5986,21 @@ class _RefusedRow:
 
     def moves_on(self, account: str, commodity: str) -> bool:
         """Whether it moves units of a commodity at cost on an account, or may mean to."""
-        return bool(self.hides(account, commodity)) or any(self.on(leg, account, commodity) for leg, _ in self.moves())
+        return (
+            bool(self.hides(account, commodity))
+            or self.recosts(account, commodity) is not None
+            or any(self.on(leg, account, commodity) for leg, _ in self.moves())
+        )
+
+    def recosts(self, account: str, commodity: str) -> datetime.date | None:
+        """The day of an entry it undoes that brings units in there at what the lots it gives up cost, if any."""
+        for undone in self.undone:
+            brings, takes = _lots_named(undone.entry)
+            if any(lot[0] is None for _, lot in takes) and any(
+                lot[0] is None and (leg.account, leg.units.currency) == (account, commodity) for leg, lot in brings
+            ):
+                return cast(datetime.date, undone.entry.date)
+        return None
 
     def hides(self, account: str, commodity: str) -> list[_Unread]:
         """Its postings that cannot be read on an account and commodity, or that may be meant for it."""
@@ -5940,13 +6068,23 @@ class _RefusedLots:
         return held.union(brought, (leg.units.currency for row in rows for leg, _ in row.brings))
 
     def add(self, error: refusals.CandidateRejected, named: Mapping[int, list[int]]) -> None:
-        """Take in the rows `error` names, each with the positions of its errors."""
+        """Take in the rows `error` names, each with the positions of its errors.
+
+        Those of an entry of the ledger that a row makes fail are not its own.
+        """
         from beancount.parser import parser
 
         self._loads += 1
         for number, positions in named.items():
-            entry: Any = next(iter(parser.parse_string(self._texts[number])[0]), None)
-            kinds = error.kinds_at(positions)
+            text = self._texts[number]
+            entry: Any = next(iter(parser.parse_string(text)[0]), None)
+            kinds, undone = [], []
+            for at, kind in zip(positions, error.kinds_at(positions), strict=True):
+                if error.causes_at(at):
+                    alone = any(text is one for one in error.alone_at(at))
+                    undone.append(_Undone(kind, error.undone_at(at), alone))
+                else:
+                    kinds.append(kind)
             misnamed = [found for kind in kinds for found in _MISNAMED.finditer(kind)]
             off = dict(_amounts(_MISSED_BY, kinds))
             brings, takes = _lots_named(entry, off)
@@ -5954,7 +6092,7 @@ class _RefusedLots:
                 entry,
                 kinds,
                 load=self._loads,
-                own=not any(error.causes_at(position) for position in positions),
+                undone=undone,
                 accounts={found["account"] for found in misnamed if found["account"]} | self._unopened(entry),
                 currencies={found["currency"] for found in misnamed if found["currency"]}
                 | ({leg.units.currency for leg, _ in takes} - self._bought if self._load else set()),
@@ -5972,7 +6110,7 @@ class _RefusedLots:
             return self._rows[number]
         if number not in self._read:
             entry: Any = next(iter(parser.parse_string(self._texts[number])[0]), None)
-            self._read[number] = _RefusedRow(entry, [], 0, True, set(), set(), {}, Decimal(0), *_lots_named(entry))
+            self._read[number] = _RefusedRow(entry, [], 0, [], set(), set(), {}, Decimal(0), *_lots_named(entry))
         return self._read[number]
 
     def leave_out(self, number: int) -> None:
@@ -5981,7 +6119,7 @@ class _RefusedLots:
 
     def beside(self, number: int, others: Collection[int]) -> bool:
         """Whether a refused row misses a lot where one of `others`, before it, takes units."""
-        return self._rows[number].misses_a_lot() and any(
+        return self.row(number).misses_a_lot() and any(
             other in others for other in self._beside(number, lambda row: True, lambda row: row.takes)
         )
 
@@ -6008,6 +6146,78 @@ class _RefusedLots:
         ]
         for number in accepted:
             del self._rows[number]
+
+    def undoes(self, number: int) -> bool:
+        """Whether it makes an entry of the ledger fail (w1/761)."""
+        return bool(self._rows[number].undone)
+
+    def misled_by(self, number: int, among: Collection[int] | None = None) -> list[int]:
+        """The rows that make an entry of the ledger fail, where that may be why this one is refused (w1/779).
+
+        An entry that does not book gives back the lots it takes and brings
+        none in, so what comes after it finds others than there are. That is
+        not the fault of a row which only misses a lot, or makes a later entry
+        fail, or the same one but not by itself.
+        """
+        row = self._rows[number]
+        if not (row.kinds or row.undone) or not row.only_misses_lots():
+            return []
+        places = [one.place() for one in row.undone]
+        first = min([*places, *([(row.entry.date, math.inf)] if row.kinds else [])])
+        alone = any(one.alone for one in row.undone if one.place() == first)
+        mine = _commodities(row.entry)
+        return [
+            other
+            for other, that in self._rows.items()
+            if other != number
+            and (among is None or other in among)
+            and any(
+                (one.place() < first or (one.place() == first and one.alone and not alone))
+                and not mine.isdisjoint(_commodities(one.entry))
+                for one in that.undone
+            )
+        ]
+
+    def only_misleads(self, other: int, number: int) -> bool:
+        """Whether all that a row does to a later one is to make an entry of the ledger before it fail."""
+        that, row = self._rows[other], self._rows[number]
+        moved = {(leg.account, leg.units.currency) for leg, _ in row.moves()}
+        return self.undoes(other) and not (row.kinds and any(that.moves_on(*key) for key in moved))
+
+    def can_leave_short(self, other: int, number: int) -> bool:
+        """Whether a row can fail for want of another: where one of them undoes an entry, only for the lots it moves."""
+        that, row = self.row(other), self._rows[number]
+        sold = any(that.on(leg, own.account, own.units.currency) for leg, _ in that.takes for own, _ in row.brings)
+        if not (that.undone or row.undone) or self._supplies(that, row) or sold:
+            return True
+        choosing = bool(row.kinds) and not any(kind.startswith(_MISSING) for kind in row.kinds)
+        return choosing and any(that.moves_on(leg.account, leg.units.currency) for leg, _ in row.moves())
+
+    @staticmethod
+    def _supplies(other: _RefusedRow, row: _RefusedRow) -> bool:
+        """Whether one row brings in what another takes, or may mean to."""
+        return any(
+            other.may_bring(leg.account, leg.units.currency)
+            or any(other.on(bought, leg.account, leg.units.currency) for bought, _ in other.brings)
+            for leg, _ in row.takes
+        )
+
+    def mended_by(self, number: int) -> list[int]:
+        """The rows that did not book as written and may bring in the units that the entries it makes fail lack."""
+        row, found = self._rows[number], set[int]()
+        for one in row.undone:
+            others = [
+                other
+                for other, that in self._rows.items()
+                if _drops(one.kind)
+                and that.entry.date <= one.entry.date
+                and self.misbooked(other)
+                and self._supplies(that, row)
+            ]
+            if row.kinds or not others:
+                return []
+            found.update(others)
+        return sorted(found)
 
     def at_fault(self, number: int) -> bool:
         """Whether an error is its own whatever the other rows are: what it names, or its amounts."""
@@ -6180,7 +6390,7 @@ class _RefusedLots:
 
         among = [other for other in rows if self.place(other) < self.place(number)] or list(rows)
         for shared in (at_cost, accounts):
-            if found := [other for other in among if shared(self._rows[other]) & shared(self._rows[number])]:
+            if found := [other for other in among if shared(self.row(other)) & shared(self.row(number))]:
                 return found
         return among
 
@@ -6256,6 +6466,10 @@ class _RefusedLots:
             account, commodity = leg.account, leg.units.currency
             taken = left.after(number, (account, commodity))
             pinned = wanted[0] is not None and wanted[2] is not None
+            if wanted[0] is None:
+                # A lot whose cost follows from the lots that a row left out moves (w1/779).
+                days = {lot[2] for lot in taken}
+                found.update(other for other in others if self._rows[other].recosts(account, commodity) in days)
             if not taken or (pinned and booked):
                 continue
             giving: dict[tuple[Any, ...], list[tuple[int, Decimal]]] = {}
@@ -6358,6 +6572,11 @@ class _RefusedLots:
         ]
 
 
+def _commodities(entry: Any) -> set[str]:
+    """The commodities that a transaction moves at a cost."""
+    return {leg.units.currency for leg in getattr(entry, "postings", None) or () if leg.cost is not None and leg.units}
+
+
 def _lots_named(
     entry: Any, off: Mapping[str, Decimal] | None = None
 ) -> tuple[list[tuple[Any, tuple[Any, ...]]], list[tuple[Any, tuple[Any, ...]]]]:
@@ -6434,7 +6653,18 @@ def _unread_row(item: Any) -> _RefusedRow:
     brings, takes = _lots_named(entry)
     if date is None:
         brings = [(leg, (*lot[:2], getattr(leg.cost, "date", None), lot[3])) for leg, lot in brings]
-    return _RefusedRow(entry, [], 0, True, set(), set(), {}, Decimal(0), brings, takes, tuple(unread))
+    return _RefusedRow(entry, [], 0, [], set(), set(), {}, Decimal(0), brings, takes, tuple(unread))
+
+
+def _edits(lines: Iterable[str]) -> list[tuple[str, tuple[str, ...]]]:
+    """Each line to edit by hand that a refusal gives, with what to write there."""
+    places: list[tuple[str, tuple[str, ...]]] = []
+    for line in lines:
+        if line.startswith(rewrites.EDIT_AT):
+            places.append((line.partition(", in the ")[0].removesuffix(", write:"), ()))
+        elif places and line.startswith("  "):
+            places[-1] = places[-1][0], (*places[-1][1], line)
+    return places
 
 
 def rows_told(refused: Mapping[int, list[str]]) -> dict[int, tuple[list[str], list[str]]]:
@@ -6444,16 +6674,11 @@ def rows_told(refused: Mapping[int, list[str]]) -> dict[int, tuple[list[str], li
     transaction of the ledger fail have the same ones, given once (w1/761).
     """
     told: dict[int, tuple[list[str], list[str]]] = {}
-    given: dict[tuple[str, ...], int] = {}
+    given: dict[tuple[str, tuple[str, ...]], int] = {}
     for row, lines in refused.items():
         at = next((n for n, line in enumerate(lines) if line.startswith(rewrites.EDIT_AT)), len(lines))
         said, edits = lines[:at], lines[at:]
-        places: list[tuple[str, ...]] = []  # each with what to write there
-        for line in edits:
-            if line.startswith(rewrites.EDIT_AT):
-                places.append((line.partition(", in the ")[0].removesuffix(", write:"),))
-            elif line.startswith("  "):
-                places[-1] += (line,)
+        places = _edits(edits)
         if places and all(place in given for place in places):
             rows = sorted({given[place] for place in places})
             named = f"row{'s' * (len(rows) > 1)} {' and '.join(map(str, rows))}"

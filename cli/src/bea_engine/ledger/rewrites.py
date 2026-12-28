@@ -1274,6 +1274,10 @@ class Books:
                     lot.append((_order(entry), leg.units.number + (lot[-1][1] if lot else 0)))
         return lots
 
+    def lots_of(self, place: tuple[str, str]) -> list[_AccountLot]:
+        """Every lot that an account has held of a commodity."""
+        return [lot for lot in self._lots if lot[:2] == place]
+
     def held(self, lot: _AccountLot, entry: Any) -> Decimal:
         """How many units of a lot there are ahead of a transaction."""
         after = self._lots.get(lot, [])
@@ -1286,8 +1290,11 @@ class Told(NamedTuple):
 
     hints: tuple[str, ...] = ()
     advice: tuple[str, ...] = ()
-    #: The first lines of the transactions the write adds that make it fail.
+    #: The first lines of the transactions the write adds that make it fail, the texts of those rows of a batch that do
+    #: without the others, and the transaction that fails, as typed.
     causes: tuple[int, ...] = ()
+    alone: tuple[str, ...] = ()
+    undone: Any = None
 
 
 UNTOLD = Told()
@@ -1323,8 +1330,9 @@ class _Failing:
     adds: dict[_AccountLot, Decimal] = field(default_factory=dict)
     takes: dict[_AccountLot, Decimal] = field(default_factory=dict)
     lacks: dict[_AccountLot, Decimal] = field(default_factory=dict)
-    #: The transactions of the write that do.
+    #: The transactions of the write that do, and those of them that would without the others.
     causes: list[Any] = field(default_factory=list)
+    alone: list[Any] = field(default_factory=list)
     #: Whether it had no lot to take, and opened a short.
     short: bool = False
 
@@ -1390,16 +1398,29 @@ class Rebooked:
 
     def told(self, source: Mapping[str, Any]) -> Told:
         """What the transaction with an error at `source` is told, where the write's lots are known to be why."""
+        blamed = self.blamed(source)
+        if blamed == UNTOLD:
+            return UNTOLD
+        key = self._holds(self._now.place(source))
+        assert key is not None
+        if key in self._settled.lines:
+            return blamed._replace(advice=self._naming)
+        if key in self._restated:
+            return blamed._replace(advice=self._restating)
+        return blamed._replace(hints=(self._left(self._failing[key]),))
+
+    def blamed(self, source: Mapping[str, Any]) -> Told:
+        """Which transactions of the write make the one with an error at `source` fail, for one told in other words."""
         key = self._holds(self._now.place(source))
         if key is None or key not in self._failing:
             return UNTOLD
         failing = self._failing[key]
-        causes = tuple(entry.meta["lineno"] for entry in failing.causes if self._update._key(entry) not in self._was)
-        if key in self._settled.lines:
-            return Told((), self._naming, causes)
-        if key in self._restated:
-            return Told((), self._restating, causes)
-        return Told((self._left(failing),), (), causes)
+
+        def lines(entries: Sequence[Any]) -> tuple[int, ...]:
+            return tuple(entry.meta["lineno"] for entry in entries if self._update._key(entry) not in self._was)
+
+        alone = tuple(map(self._row_at, lines(failing.alone))) if self._row_at is not None else ()
+        return Told((), (), lines(failing.causes), alone, failing.typed)
 
     # Which transactions fail, and for which lots.
 
@@ -1420,14 +1441,14 @@ class Rebooked:
     def _failing(self) -> dict[_Place, _Failing]:
         """Those that the errors of the write are about."""
         found = {}
-        dropped = False
+        before: set[tuple[str, str]] = set()
         for error in self._now.errors:
             message = str(getattr(error, "message", ""))
             key = self._holds(self._now.place(error.source or {})) if standing._UNBOOKED.search(message) else None
             if key is not None:
-                if (failing := self._judged(key, message, self._now, dropped=dropped)) is not None:
+                if (failing := self._judged(key, message, self._now, shifted=before)) is not None:
                     found[key] = failing
-                dropped = True
+                before |= {(leg.account, leg.units.currency) for leg in self._was[key][0].postings}
         return found
 
     def _entry(self, key: _Place, books: Books) -> Any:
@@ -1448,10 +1469,13 @@ class Rebooked:
                 found.append((change.entry, {lot: number for lot, number in units.items() if number}))
         return found
 
-    def _judged(self, key: _Place, message: str, books: Books, *, dropped: bool = False) -> _Failing | None:
+    def _judged(
+        self, key: _Place, message: str, books: Books, *, shifted: Collection[tuple[str, str]] = ()
+    ) -> _Failing | None:
         """A transaction with the lots it took, where the write changes those it can take; else None.
 
-        `dropped` is whether an older one lost its postings, which may have brought lots in.
+        `shifted` is what the older ones that fail move, by account and commodity: how many units it finds of that
+        hangs on them as well.
         """
         update, unbalanced = self._update, "does not balance" in message
         typed = update._as_typed(key)
@@ -1468,6 +1492,8 @@ class Rebooked:
         failing = _Failing(key, self._was[key][0], typed, unbalanced)
         taken = {(leg.account, leg.units.currency, leg.cost) for leg in loaded.postings}
         sooner: set[_AccountLot] = set()  # added lots that booking takes ahead of those it took
+        missing = False  # a lot it took that an older one, which fails, has not brought in
+        asks: list[tuple[Any, dict[_AccountLot, Decimal]]] = []
         for line in typed.postings:
             legs = [leg for leg in failing.entry.postings if _line(leg) == _line(line) and leg.cost is not None]
             if not legs or line.cost is None:
@@ -1497,25 +1523,62 @@ class Rebooked:
                 failing.short, takes = bool(adds), {}
             if adds or takes:
                 failing.legs.append(_Leg((key[0], _line(line)), line, legs))
+                asks.append((wanted, asked))
             failing.adds |= adds
             failing.takes |= takes
             for lot, units in asked.items():
-                if (lot in takes or (takes and not dropped)) and abs(books.held(lot, loaded)) < abs(units):
+                left = books.held(lot, loaded) * (1 if units < 0 else -1)  # below zero where the write opened a short
+                if left >= abs(units):
+                    continue
+                if lot in takes or (takes and place not in shifted):
                     failing.lacks[lot] = -units
+                else:
+                    missing = True
             if (rank := self._rank(line.account)) is not None:
                 sooner |= {lot for lot in adds if any(rank(lot[2]) <= rank(leg.cost) for leg in legs)}
-        why = failing.lacks.keys() & failing.takes.keys() or (failing.takes.keys() if failing.lacks else set())
+        why: set[_AccountLot] = set()
+        for account, commodity in {lot[:2] for lot in failing.lacks}:  # a lot of one commodity is no lack of another
+            near = {lot: units for lot, units in failing.takes.items() if lot[:2] == (account, commodity)}
+            why |= failing.lacks.keys() & near.keys() or near.keys()
         if unbalanced:
-            why = why | (failing.adds.keys() & (taken | sooner))
+            why |= failing.adds.keys() & (taken | sooner)
         elif not failing.lacks:
-            why = failing.adds.keys()
+            why = set(failing.adds)
         causes = [(entry, lots) for entry, lots in ahead if why & lots.keys()]
         failing.causes = [entry for entry, _ in causes]
+        enough = failing.adds.keys() if ambiguous else sooner
+        failing.alone = [
+            entry
+            for entry, lots in causes
+            if any(lots.get(lot, 0) * failing.adds[lot] > 0 for lot in enough)
+            or any(self._leaves_too_few(failing, *ask, lots) for ask in asks)
+        ]
         if causes:  # what they do; else the lots of the write that only shift which others are taken
             theirs = {lot for _, lots in causes for lot in lots}
             failing.adds = {lot: units for lot, units in failing.adds.items() if lot in theirs}
             failing.takes = {lot: units for lot, units in failing.takes.items() if lot in theirs}
+        elif missing:
+            return None  # it books again once the older one does
         return failing if failing.adds or failing.lacks or (unbalanced and failing.takes) else None
+
+    def _leaves_too_few(
+        self, failing: _Failing, wanted: Any, asked: Mapping[_AccountLot, Decimal], moved: Mapping[_AccountLot, Decimal]
+    ) -> bool:
+        """Whether what one transaction moves leaves too few units of the lots that a posting took, or can take."""
+        units = sum(asked.values(), Decimal(0))
+        sign = -1 if units > 0 else 1
+        if failing.unbalanced:
+            return any(
+                sign * (self._before.held(lot, failing.entry) + moved.get(lot, 0)) < abs(number)
+                for lot, number in asked.items()
+            )
+        place = next(iter(asked))[:2]
+        held = sum(
+            self._before.held(lot, failing.entry) + moved.get(lot, 0)
+            for lot in {*self._before.lots_of(place), *(lot for lot in moved if lot[:2] == place)}
+            if lot_specs._lot_matches(wanted, lot_specs._cost_terms(lot[2], None))
+        )
+        return sign * held < abs(units)
 
     def _rank(self, account: str) -> Callable[[Any], Any] | None:
         """What booking sorts the lots of an account by, where it picks among them."""

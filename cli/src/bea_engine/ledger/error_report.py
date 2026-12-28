@@ -168,8 +168,7 @@ class ErrorReport:
                     said.hints,
                     said.source,
                     said.note,
-                    said.rebooking.advice,
-                    said.rebooking.causes,
+                    *said.rebooking[1:],
                 )
             )
         # A transaction the write leaves without its lot that Beancount takes, and that explains no error, is said last.
@@ -615,6 +614,9 @@ def _left_without_lot(report: ErrorReport, said: Words) -> None:
         said.rebooking = proposal.rebooked.told(said.metadata)
         if said.rebooking != rewrites.UNTOLD:
             said.hints = list(said.rebooking.hints)
+    elif proposal.is_refused and update is None:
+        # Told in other words, which name no row of a batch: it left an old sale's account with no lot (w1/779).
+        said.rebooking = proposal.rebooked.blamed(said.metadata)
 
 
 def _none_held(report: ErrorReport, said: Words) -> None:

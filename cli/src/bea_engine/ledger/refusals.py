@@ -55,6 +55,14 @@ class CandidateRejected(LedgerError):
         """The lines of the write's own entries that make an entry of the ledger fail at this position (w1/761)."""
         return self._records[position].causes
 
+    def alone_at(self, position: int) -> tuple[str, ...]:
+        """The texts of the rows at `causes_at` that would make it fail without the others (w1/779)."""
+        return self._records[position].alone
+
+    def undone_at(self, position: int) -> Any:
+        """The entry of the ledger that fails at this position, as typed, where the write is known to be why."""
+        return self._records[position].undone
+
     def entries_failed(self, positions: Iterable[int] | None = None) -> set[tuple[Path, int | None]]:
         """Where the ledger's own entries fail, of the errors at these positions, or of all."""
         at = range(len(self.locations)) if positions is None else positions
@@ -128,6 +136,9 @@ class _ErrorRecord:
     #: The same in several lines, ahead of the notes, and the lines of the write's entries behind the error (w1/761).
     advice: tuple[str, ...] = ()
     causes: tuple[int, ...] = ()
+    #: The texts of the rows there that are enough by themselves, and the entry they make fail, as typed (w1/779).
+    alone: tuple[str, ...] = ()
+    undone: Any = None
 
 
 def _collapse_repeats(records: list[_ErrorRecord]) -> list[str]:

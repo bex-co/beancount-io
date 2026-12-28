@@ -2995,6 +2995,11 @@ it is left out too. Correct row 2, and send both again.` A sale that names its
 cost and date in full is still written, as long as that lot has enough units for
 it and for the earlier sales that are left out.
 
+A row dated before a sale that is already in the ledger can take the lot of that
+sale. The row is the one to correct, and its reason names the sale that it makes
+fail. The other rows are judged by how they book while that sale keeps its lot,
+so `--partial` writes them with those lots.
+
 Where a balance assertion holds only with a row that is left out, the last rows
 it counts are left out with it, as `Row 5 fails only without row 7: … Balance
 failed for …`. Where the batch breaks an assertion by itself, or a plugin
