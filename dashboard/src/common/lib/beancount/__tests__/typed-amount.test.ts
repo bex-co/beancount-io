@@ -114,6 +114,30 @@ describe("parseTypedAmount", () => {
     expect(parseTypedAmount(text, false)).toEqual({ kind: "invalid" });
   });
 
+  // A trailing decimal mark after plain digits is the amount so far
+  // (Beancount reads `123.` as 123), as mobile reads it. After a grouped
+  // whole it stays refused, as mobile refuses `1,234,` (w21/996): the
+  // grouped part could still grow a fraction, so booking the whole alone
+  // would silently book a thousand times a German `1.234,` still being
+  // typed.
+  it.each([
+    ["123.", false, "123"],
+    ["123,", true, "123"],
+  ])(
+    "reads a trailing mark after plain digits %j as %s",
+    (text, commaDecimal, expected) => {
+      expect(parseTypedAmount(text, commaDecimal)).toEqual(decimal(expected));
+    },
+  );
+
+  it.each(["1,234.", "1.234,", "1,234,567.", "12,34,567.", "1.234.567,"])(
+    "refuses a trailing decimal mark after a grouped whole %j in either language",
+    (text) => {
+      expect(parseTypedAmount(text, false)).toEqual({ kind: "invalid" });
+      expect(parseTypedAmount(text, true)).toEqual({ kind: "invalid" });
+    },
+  );
+
   // A grouping mark that does not group three digits is refused, not
   // stripped and guessed: `bea` and mobile refuse misgrouped separators
   // (`1'23.45` booked 123.45 here).

@@ -146,7 +146,11 @@ export function parseTypedAmount(
     const at = body.lastIndexOf(point);
     const fraction = body.slice(at + 1);
     const whole = ungroup(body.slice(0, at), group);
-    if (whole === null || !/^\d*$/.test(fraction)) return { kind: "invalid" };
+    // An empty fraction after a grouped whole is a decimal mark still
+    // being typed (`1.234,` in German, `1,234.` in English): refusing it,
+    // as mobile refuses `1,234,`, instead of booking the grouped whole
+    // alone. After plain digits the mark is the amount so far, below.
+    if (whole === null || !/^\d+$/.test(fraction)) return { kind: "invalid" };
     return decimal(`${sign}${whole}.${fraction}`);
   }
   if (commas + dots === 0) return decimal(sign + body);
