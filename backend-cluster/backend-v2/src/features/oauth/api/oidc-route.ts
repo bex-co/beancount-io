@@ -42,6 +42,7 @@ import {
   oauthResources,
   shouldRotateRefreshToken,
 } from "@/features/oauth/data/config";
+import { renderOAuthErrorPage } from "./oauth-error-page";
 
 /** Every scope this server grants; `scopes_supported` advertises the same. */
 const SUPPORTED_SCOPES: readonly string[] = [
@@ -532,6 +533,25 @@ export function setOidcRoutes(
         }
         return consentUrl.toString();
       },
+    },
+
+    // Called with the status already set, and at the authorization endpoint
+    // only for an error that must not go to the client's redirect URI.
+    renderError: (ctx, out, error) => {
+      const clientId = ctx.oidc.params?.client_id;
+      ctx.type = "html";
+      ctx.body = renderOAuthErrorPage({
+        out,
+        error,
+        clientId,
+        clientIsListed:
+          typeof clientId === "string" &&
+          isReviewedClientMetadataDocument(clientId),
+        apiKeysUrl: new URL(
+          "settings/api-keys",
+          `${config.oauth.interactionUrl}/`,
+        ).toString(),
+      });
     },
 
     // accountId (this function's `sub` param) is "userId:ledgerId" for MCP grants,

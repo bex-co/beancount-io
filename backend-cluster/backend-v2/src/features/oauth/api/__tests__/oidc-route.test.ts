@@ -962,6 +962,128 @@ describe("oidc-route: unified MCP + identity provider", () => {
     expect(await res.text()).toContain("redirect_uri");
   });
 
+  // w31-routine/669: the app hears nothing of these errors, so the page has to
+  // say what to do next; oidc-provider's own page only named the error.
+  describe("an authorization error the app cannot be told about", () => {
+    const API_KEYS_LINK = 'href="ISSUER/settings/api-keys"';
+    const LOOPBACK = "http://localhost:51999/callback";
+
+    async function errorPage(url: URL, headers: Record<string, string> = {}) {
+      const res = await fetch(url, { headers, redirect: "manual" });
+      expect({
+        status: res.status,
+        type: res.headers.get("content-type"),
+        cache: res.headers.get("cache-control"),
+        location: res.headers.get("location"),
+      }).toEqual({
+        status: 400,
+        type: "text/html; charset=utf-8",
+        cache: "no-store",
+        location: null,
+      });
+      return (await res.text()).replaceAll(ISSUER, "ISSUER");
+    }
+
+    /** The page contacts no one: its only address is the link it may offer. */
+    function expectLoadsNothing(page: string) {
+      expect(page).not.toMatch(/<(script|link|img|iframe|base)|@import|url\(/i);
+      expect(page.match(/(href|src|action)="[^"]*"/g) ?? []).toEqual(
+        page.includes(API_KEYS_LINK) ? [API_KEYS_LINK] : [],
+      );
+    }
+
+    it.each([
+      [
+        "a metadata document that is not listed",
+        "https://example.com/client.json",
+        "client_id metadata document fetch not allowed",
+      ],
+      ["an unknown client", "nope", "client is invalid"],
+    ])("offers an API key to %s", async (_case, clientId, errorDescription) => {
+      const page = await errorPage(authUrlFor(clientId, LOOPBACK));
+      expect(page).toContain("can't sign in to Beancount.io this way");
+      expect(page).toContain(API_KEYS_LINK);
+      expect(page).toContain("error: invalid_client");
+      expect(page).toContain(`error_description: ${errorDescription}`);
+      expect(page).toContain(`client_id: ${clientId}`);
+      expectLoadsNothing(page);
+    });
+
+    it("sends the person back to the app for a redirect it did not register", async () => {
+      const page = await errorPage(
+        authUrlFor("cursor", "https://attacker.example.test/callback"),
+      );
+      expect(page).toContain("Beancount.io");
+      expect(page).toContain("Go back to the app");
+      expect(page).toContain("error: invalid_redirect_uri");
+      // Nothing on it leads to the address that was refused.
+      expect(page).not.toContain("attacker.example.test");
+      expect(page).not.toContain(API_KEYS_LINK);
+      expectLoadsNothing(page);
+    });
+
+    it("says an authorization request has expired", async () => {
+      const started = await fetch(authUrlFor("cursor", LOOPBACK), {
+        redirect: "manual",
+      });
+      const consent = new URL(started.headers.get("location")!);
+      const uid = consent.searchParams.get("uid")!;
+      const jar = new CookieJar();
+      jar.absorb(started);
+      await new MemoryAdapter("Interaction").destroy(uid);
+
+      const resume = `${ISSUER}/api-gateway/oauth/auth`;
+      for (const [request, cookie, reason] of [
+        ["no-such-request", "", "authorization request has expired"],
+        [uid, jar.header(), "interaction session not found"],
+      ]) {
+        const page = await errorPage(new URL(`${resume}/${request}`), {
+          cookie,
+        });
+        expect(page).toContain("Beancount.io");
+        expect(page).toContain("This authorization request has expired");
+        expect(page).toContain("connect again");
+        expect(page).toContain(`error_description: ${reason}`);
+        expect(page).toContain("error: invalid_request");
+        expect(page).not.toContain(API_KEYS_LINK);
+        expectLoadsNothing(page);
+      }
+    });
+
+    it("does not tell a listed app whose document could not be read that it is refused", async () => {
+      const realFetch = globalThis.fetch;
+      const listed = `https://${OAUTH_CONFIG.clientMetadataDocuments.hosts[0]}/missing.json`;
+      const fetchMock = jest
+        .spyOn(globalThis, "fetch")
+        .mockImplementation((input, init) =>
+          (input instanceof Request ? input.url : String(input)) === listed
+            ? Promise.resolve(new Response(null, { status: 404 }))
+            : realFetch(input, init),
+        );
+      try {
+        const page = await errorPage(authUrlFor(listed, LOOPBACK));
+        expect(page).toContain("error: invalid_client");
+        expect(page).toContain("start again");
+        expect(page).not.toContain(API_KEYS_LINK);
+      } finally {
+        fetchMock.mockRestore();
+      }
+    });
+
+    it("shows markup in the request as text", async () => {
+      const url = authUrlFor(`"><script>alert('id')</script>`, LOOPBACK);
+      url.searchParams.set("state", "</footer><script>alert(1)</script>");
+      const page = await errorPage(url);
+      expect(page).toContain(
+        "client_id: &quot;&gt;&lt;script&gt;alert(&#039;id&#039;)&lt;/script&gt;",
+      );
+      expect(page).toContain(
+        "state: &lt;/footer&gt;&lt;script&gt;alert(1)&lt;/script&gt;",
+      );
+      expectLoadsNothing(page);
+    });
+  });
+
   it("identity flow: rejects an interaction-login POST for an unknown uid", async () => {
     const res = await fetch(
       `${ISSUER}/api-gateway/oauth/interaction/does-not-exist/login`,
