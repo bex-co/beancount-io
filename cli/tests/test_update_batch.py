@@ -139,10 +139,13 @@ class TestEngineBatch:
         assert ledger.read_text() == LEDGER
 
     def test_in_loop_revalidation_rejects_late(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from bea_engine.ledger import write as ledger_write
+        from bea_engine.ledger import checks
 
         root = tmp_path / "main.bean"
-        root.write_text('option "operating_currency" "USD"\ninclude "a.bean"\ninclude "b.bean"\n')
+        root.write_text(
+            'option "operating_currency" "USD"\ninclude "a.bean"\ninclude "b.bean"\n'
+            "2026-02-01 balance Assets:Nowhere 0 USD\n"
+        )
         first = tmp_path / "a.bean"
         first.write_text(
             "2026-01-01 open Assets:Checking\n"
@@ -161,20 +164,21 @@ class TestEngineBatch:
             "  Expenses:Uncategorized 5.00 USD\n"
             "  Assets:Checking\n"
         )
-        real_validate = ledger_write.validate_candidate
+        real_validate = checks.validate_candidate
         calls = 0
 
         def fail_fourth(candidate: Path, target: Path, **kwargs: Any) -> list[str]:
-            # One judgment per file, the second beside the first (2), then the write loop: its second file is the 4th.
+            # An error the ledger already had is judged again against the ledger each write finds. So: one
+            # judgment per file, the second beside the first (2), then the write loop: its second file is the 4th.
             nonlocal calls
             calls += 1
             if calls == 4:
                 raise protocol.LedgerError("the second file no longer validates")
             return real_validate(candidate, target, **kwargs)
 
-        monkeypatch.setattr(ledger_write, "validate_candidate", fail_fourth)
+        monkeypatch.setattr(checks, "validate_candidate", fail_fourth)
         with pytest.raises(protocol.LedgerError, match="Updated 1 of 2 transactions"):
-            updating.answer(root, "transactions", {"rows": ROWS}, apply=True)
+            updating.answer(root, "transactions", {"rows": ROWS}, apply=True, allow_errors=True)
         assert "Expenses:Groceries  9.99 USD" in first.read_text()
         assert "Expenses:Uncategorized 5.00 USD" in second.read_text()
 
@@ -187,7 +191,7 @@ class TestEngineBatch:
             raise protocol.ConflictError("The ledger changed during the operation.")
 
         monkeypatch.setattr(ledger_write, "replace_checked", fail_once)
-        with pytest.raises(protocol.ConflictError, match="already written") as caught:
+        with pytest.raises(protocol.ConflictError, match="changed during the operation") as caught:
             updating.answer(ledger, "transactions", {"rows": ROWS}, apply=True)
         assert caught.value.result == {"written": 0, "written_rows": [], "rejected_rows": []}
         assert ledger.read_text() == LEDGER

@@ -88,7 +88,9 @@ def _data(done: subprocess.CompletedProcess[str]) -> dict[str, Any]:
     return dict(json.loads(done.stdout)["data"])
 
 
-def _conditional_advice(done: subprocess.CompletedProcess[str], source: Path, *, as_json: bool) -> None:
+def _conditional_advice(
+    done: subprocess.CompletedProcess[str], source: Path, *, as_json: bool, typed: str = ""
+) -> None:
     assert done.returncode == 2, done.stdout + done.stderr
     assert done.stdout == ""
     if as_json:
@@ -99,7 +101,9 @@ def _conditional_advice(done: subprocess.CompletedProcess[str], source: Path, *,
         message = " ".join(done.stderr.split())
     assert source.name in message and "not valid UTF-8" in message
     assert "Re-save the export as UTF-8" in message
-    assert "--csv encoding=cp1252 only if" in message
+    # What was typed is kept beside the encoding (w1/648).
+    offered = f"{typed},encoding=cp1252" if typed else "encoding=cp1252"
+    assert f"--csv {offered} only if" in message
     assert "Western European Windows-1252 (cp1252)" in message
     assert "looks like another code page" not in message
     assert "Read as cp1252 it shows" not in message
@@ -124,7 +128,7 @@ def test_undecidable_non_utf8_exports_always_get_conditional_advice(
         as_json=as_json,
     )
 
-    _conditional_advice(done, source, as_json=as_json)
+    _conditional_advice(done, source, as_json=as_json, typed=MAPPING if as_json else "")
     assert {path: path.read_bytes() for path in before} == before
     assert not list((root.parent / "config" / "importers").glob("csv-*.json"))
 

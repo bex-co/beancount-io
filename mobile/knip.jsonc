@@ -12,6 +12,8 @@
     "src/scripts/**/*.{ts,tsx}!",
     "scripts/**/*.{js,ts}!",
     "babel.config.js!",
+    // Local Expo config plugins, which app.json loads by path at prebuild.
+    "plugins/**/*.js!",
   ],
   // Test helpers under `__tests__` are test code as well, so production mode
   // leaves them out of the project too.

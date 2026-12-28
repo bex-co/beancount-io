@@ -2,7 +2,7 @@
 
 Rules for the `dashboard/` web client that its tests and lint cannot check; feature guides under `src/features/` add their own.
 
-The handoff and CI checks are `yarn format:check`, `yarn lint`, `yarn test`, `yarn build`, and `yarn perf:locales`. Run the budget check after the production build.
+The handoff and CI checks are `yarn format:check`, `yarn lint`, `python3 ../scripts/test-changed.py dashboard` (the tests the change can affect; CI runs them all on a schedule), `yarn build`, and `yarn perf:locales`. Run the budget check after the production build.
 
 - Route files in `src/routes/` stay thin and import the feature page or loader. Features never import each other; shared code goes in `src/common/` (old crossings are frozen in `src/test/feature-isolation.test.ts`).
 - Shared Radix-based primitives live in `src/common/components/ui/`; features compose those instead of importing `@radix-ui/*`.

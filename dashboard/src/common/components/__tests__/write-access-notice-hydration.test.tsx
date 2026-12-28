@@ -15,7 +15,7 @@ import { LedgerWriteAccessNotice } from "../ledger-write-access-notice";
 vi.mock("@/common/hooks/use-is-authenticated", () => ({
   useIsAuthenticated: () => false,
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: null }),
 }));
 

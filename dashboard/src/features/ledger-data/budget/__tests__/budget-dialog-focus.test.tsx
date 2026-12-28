@@ -488,6 +488,7 @@ describe("Budget Delete focus across the list refresh", () => {
           input: {
             entryHash: target.entry_hash,
             sha256sum: "fixture-checksum",
+            requestId: expect.any(String),
           },
         },
       ]);

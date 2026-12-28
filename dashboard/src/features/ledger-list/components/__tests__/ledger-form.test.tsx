@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LedgerForm } from "../ledger-form";
+import { creationKey, unsettledCreations } from "../../lib/unsettled-creations";
 import { SUPPORTED_LANGUAGES } from "@/i18n/config";
 import type { TranslationEntry } from "@/i18n";
 import {
@@ -21,8 +22,14 @@ const ledgerListLocales = import.meta.glob<Record<string, TranslationEntry>>(
 );
 
 // Mock Apollo Client
-vi.mock("@apollo/client/react", () => ({
+vi.mock("@apollo/client/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@apollo/client/react")>()),
   useQuery: vi.fn(),
+}));
+
+// The limit notice links to the plans, which needs a router.
+vi.mock("@/common/components/upgrade-prompt-link", () => ({
+  UpgradePromptLink: () => null,
 }));
 
 // Mock ReactNativeBridgeProvider context
@@ -605,6 +612,69 @@ describe("LedgerForm", () => {
       // Should show the slugified version without special chars
       expect(screen.getByText("Repository name:")).toBeInTheDocument();
       expect(screen.getByText("my-ledger-2024")).toBeInTheDocument();
+    });
+  });
+
+  // w23-routine/568
+  describe("after a create whose answer was lost", () => {
+    const limits = { ledgersUsed: 1, ledgersMax: 1 };
+    const show = (listLedgers: { id: string; name: string }[]) =>
+      vi.mocked(apolloClient.useQuery).mockImplementation(((
+        document: unknown,
+      ) =>
+        createMockQueryResult({
+          data:
+            document === ListLedgersDocument
+              ? { listLedgers }
+              : { userProfile: { tier: "FREE", limits } },
+        })) as never);
+    const form = () => (
+      <LedgerForm onSubmit={mockOnSubmit} onCancel={mockOnCancel} />
+    );
+    afterEach(() => void unsettledCreations(new Map()));
+
+    it("lets the same creation through at the plan's limit, and no other", async () => {
+      show([]);
+      unsettledCreations(
+        new Map([
+          [
+            creationKey({
+              name: "lost",
+              description: undefined,
+              private: true,
+            }),
+            "id-1",
+          ],
+        ]),
+      );
+      const user = userEvent.setup();
+      render(form());
+      const name = screen.getByLabelText("Ledger Name");
+      const submit = screen.getByRole("button", { name: "Create Ledger" });
+
+      await user.clear(name);
+      await user.type(name, "another");
+      expect(submit).toBeDisabled();
+      expect(screen.getByText("Ledger Limit Reached")).toBeInTheDocument();
+
+      await user.clear(name);
+      await user.type(name, "Lost");
+      expect(submit).toBeEnabled();
+      expect(screen.queryByText("Ledger Limit Reached")).toBeNull();
+      await user.click(submit);
+      await waitFor(() => expect(mockOnSubmit).toHaveBeenCalledTimes(1));
+    });
+
+    it("does not refill a cleared name when the list is read again", async () => {
+      show([]);
+      const user = userEvent.setup();
+      const { rerender } = render(form());
+      const name = screen.getByLabelText("Ledger Name");
+      expect(name).toHaveValue("my-book");
+      await user.clear(name);
+      show([{ id: "testuser/my-book", name: "my-book" }]);
+      rerender(form());
+      expect(name).toHaveValue("");
     });
   });
 

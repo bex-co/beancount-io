@@ -25,13 +25,13 @@ jobs:
         shell: bash
         working-directory: cli
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v5.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python }}
-      - uses: actions/download-artifact@v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ inputs.artifact }}
           path: cli/dist
@@ -45,9 +45,6 @@ jobs:
           else
             python scripts/test-install.py dist/beancount_io-*.tar.gz --python "$PYTHON_VERSION" --installer pip
           fi
-      - name: Verify optional AI dependencies
-        if: matrix.distribution == 'wheel' && matrix.python == '3.12'
-        run: python scripts/test-install.py dist/beancount_io-*.whl --python 3.12 --ask
 
   homebrew:
     name: Homebrew (${{ matrix.os }})
@@ -57,11 +54,11 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-latest]
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: Homebrew/actions/setup-homebrew@2026.09.13.1
-      - uses: actions/download-artifact@v4.3.0
+      - uses: Homebrew/actions/setup-homebrew@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ inputs.artifact }}
           path: cli/dist

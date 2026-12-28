@@ -34,8 +34,8 @@ export interface IncludeLine {
 /**
  * Decode Beancount's string-literal escapes as the ledger service's
  * `decodeStringLiteral` (`collect-plugins.ts`) decodes them: `\n`, `\t`, `\r`,
- * `\\` and `\"` map to their control/literal characters, and any other
- * `\<char>` drops the backslash and keeps the following character.
+ * `\b`, `\f`, `\\` and `\"` map to their control/literal characters, and any
+ * other `\<char>` drops the backslash and keeps the following character.
  */
 function decodeStringLiteral(raw: string): string {
   let out = "";
@@ -45,6 +45,8 @@ function decodeStringLiteral(raw: string): string {
       if (ch === "n") out += "\n";
       else if (ch === "t") out += "\t";
       else if (ch === "r") out += "\r";
+      else if (ch === "b") out += "\b";
+      else if (ch === "f") out += "\f";
       else out += ch;
       escaped = false;
     } else if (ch === "\\") {
@@ -365,8 +367,8 @@ export function movedDocumentTarget(
   exists: (path: string) => boolean,
 ): string | undefined {
   if (!target || target.startsWith("/") || isUrlTarget(target)) return;
-  const before = resolveIncludeTarget(oldPath, target);
-  if (before === resolveIncludeTarget(newPath, target) || !exists(before))
+  const before = resolveDocumentTarget(oldPath, target);
+  if (before === resolveDocumentTarget(newPath, target) || !exists(before))
     return;
   return includeTargetFor(newPath, before, target);
 }
@@ -387,7 +389,7 @@ export function refileDocuments(
   return scanIncludeLines(content)
     .map(({ line, document }) => {
       if (!document?.target || isUrlTarget(document.target)) return line;
-      const to = moves.get(resolveIncludeTarget(path, document.target));
+      const to = moves.get(resolveDocumentTarget(path, document.target));
       return to === undefined
         ? line
         : formatDocumentLine(
@@ -547,20 +549,40 @@ export function isUrlTarget(target: string): boolean {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(target);
 }
 
-/** The repo-relative path (or pattern) `target` names from `includingPath`. */
+/**
+ * The repo-relative path (or pattern) an `include` of `target` names from
+ * `includingPath`. The ledger reads a `\` as a `/`, drops a trailing one, and
+ * takes `/../x.bean` for a file outside the ledger (w23-routine/533).
+ */
 export function resolveIncludeTarget(
   includingPath: string,
   target: string,
 ): string {
+  const joined = (
+    target.startsWith("/")
+      ? target
+      : `${posix.dirname(includingPath)}/${target}`
+  ).replaceAll("\\", "/");
+  if (isGlobPattern(joined)) return posix.normalize(joined).replace(/^\/+/, "");
+  const path = posix.normalize(joined.replace(/^\/+/, ""));
+  return path.endsWith("/") ? path.slice(0, -1) : path;
+}
+
+/**
+ * The repo-relative path a `document` filename names from the file at `path`.
+ * A `\` in one is part of the name to the ledger, which finds no such file.
+ */
+export function resolveDocumentTarget(path: string, target: string): string {
   const joined = target.startsWith("/")
     ? target
-    : posix.join(posix.dirname(includingPath), target);
+    : posix.join(posix.dirname(path), target);
   return posix.normalize(joined).replace(/^\/+/, "");
 }
 
 /**
  * The target that names `path` from `includingPath`, in the style of the
- * target it replaces: root-anchored stays root-anchored, and `./` is kept.
+ * target it replaces: root-anchored stays root-anchored, and `./` is kept. It
+ * is written with `/`, which every system reads (w23-routine/533).
  */
 export function includeTargetFor(
   includingPath: string,
@@ -569,13 +591,42 @@ export function includeTargetFor(
 ): string {
   if (previous.startsWith("/")) return `/${path}`;
   const relative = posix.relative(posix.dirname(includingPath), path);
-  return previous.startsWith("./") && !relative.startsWith("../")
+  return /^\.[/\\]/.test(previous) && !relative.startsWith("../")
     ? `./${relative}`
     : relative;
 }
 
 export function isGlobPattern(target: string): boolean {
   return /[*?[]/.test(target);
+}
+
+/** A glob character in a class of its own, as Python's `glob.escape` writes it. */
+const ESCAPED_GLOB_CHAR_RE = /\[([*?[])\]/g;
+
+/**
+ * The one repo path a resolved include target names, or null for a pattern.
+ * An include has to write a file named `a[1].bean` as `a[[]1].bean`, so a
+ * target whose every glob character is escaped names one file, like a plain
+ * one (w23-routine/483).
+ */
+export function literalIncludePath(resolved: string): string | null {
+  return isGlobPattern(resolved.replace(ESCAPED_GLOB_CHAR_RE, ""))
+    ? null
+    : resolved.replace(ESCAPED_GLOB_CHAR_RE, "$1");
+}
+
+/**
+ * The one repo path an `include` of `target` in `includingPath` names, or null
+ * for a URL or a pattern: what the delete guard, `removeIncludes` and rename
+ * all match a file against, so they cannot disagree.
+ */
+export function includedPath(
+  includingPath: string,
+  target: string,
+): string | null {
+  return isUrlTarget(target)
+    ? null
+    : literalIncludePath(resolveIncludeTarget(includingPath, target));
 }
 
 /**

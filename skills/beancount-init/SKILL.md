@@ -283,7 +283,9 @@ its output: never edit them afterwards. If `bea` fails at any step, follow
 4. **Report.** Show the user the root and file count, which agent files were
    written or kept, and each `data.attention` item as its `location`,
    `message` and `next`. Do not act on those next steps; removing a plugin or
-   an option is the user's decision. When an item is `plugin-beside-ledger`,
+   an option is the user's decision. A count in `data.unlisted` is what only an
+   encrypted file declares: give the count, and never write those names into
+   `AGENTS.md` or another plaintext file. When an item is `plugin-beside-ledger`,
    run later `bea` commands from the ledger's folder with `PYTHONPATH=.`, as
    the written `AGENTS.md` says. A `broken-link` or `not-a-file` entry means
    the setup is not finished: say what stands at that name and do not report

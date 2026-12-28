@@ -17,7 +17,7 @@ Rules for the Expo app in `mobile/` that its tests and lint cannot check.
 - Icon-only controls take `accessibilityRole="button"`; a chart gets one summarizing `accessibilityLabel` instead of exposing its SVG nodes.
 - French copy addresses the user as _vous_, Catalan as _vós_ (`form-of-address.test.ts`), with commands on buttons and menus kept impersonal (_Desa_, _Torna-ho a provar_).
 - Tab screens use `LedgerDrawerHeader` and its `action` descriptor: no custom header buttons or height overrides.
-- `src/generated-graphql/` is `yarn codegen` output: re-run it after schema changes, never hand-edit.
+- `src/generated-graphql/` is `yarn codegen` output, never hand-edited: it snapshots the deployed server (`EXPO_PUBLIC_SERVER_URL`, production by default), which the document tests read as today's server, so re-run it after each backend deploy rather than from backend-v2 source.
 - Store builds meet older servers: never add a field or argument to an existing GraphQL document. Add a separate document, fall back via `isUnsupportedDocumentError`, deploy the backend first.
 - Validate both documents against `src/common/__tests__/fixtures/older-server.schema.graphql`.
 - `mobile/.pm/` is the app's historical board; the active board is the root `.pm/`.

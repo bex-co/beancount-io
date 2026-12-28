@@ -1,10 +1,13 @@
 import type { FileMap } from "@rustledger/wasm";
 import type { BeancountErrorPublic } from "@/foundation/ledger-api-types";
-import { readCrossFileSource } from "@/foundation/rustledger/cross-file-order";
+import { isCalendarDate } from "@/foundation/rustledger/directive-filter";
 import { unescapeStringLiteral } from "@/foundation/rustledger/custom-strings";
 import { collectSourceFiles } from "@/foundation/rustledger/file-map-loader";
 import { SOURCE_DATE } from "@/foundation/rustledger/source-date";
-import { probeBlocks } from "@/foundation/rustledger/source-slice";
+import {
+  probeBlocks,
+  withoutByteOrderMark,
+} from "@/foundation/rustledger/source-slice";
 import { withStockLines } from "@/foundation/rustledger/stock-lines";
 
 /** Account tokens start with an uppercase, titlecase, or caseless letter. */
@@ -49,17 +52,30 @@ type Declarations = {
   budgets: { lineno: number; account: string }[];
 };
 
+/** A source date's parts as written (any spelling the lexer reads). */
+const SOURCE_DATE_PARTS = /^(\d{4,})[-/](\d+)[-/](\d+)/u;
+
 /**
  * Read a file's dated blocks the way the slice writes split them, so a
  * comment, an org-mode heading or a line inside a multi-line string is never
  * read as a directive. A byte-order mark before the first date is skipped.
+ * A header on a date no calendar day has (`2026-13-01`, `2026-02-30`) is no
+ * directive either, as stock refuses the date: backend-v2's twin ignores
+ * such opens and budgets (w31-routine/576), and reading them here would
+ * refuse a write for a budget that matched nothing before it either.
  */
 function declarations(text: string): Declarations {
   const opened: string[] = [];
   const budgets: Declarations["budgets"] = [];
-  for (const block of probeBlocks(readCrossFileSource(text))) {
+  for (const block of probeBlocks(withoutByteOrderMark(text))) {
     if (!block.isDated) continue;
     const header = block.text.split("\n", 1)[0] ?? "";
+    const parts = SOURCE_DATE_PARTS.exec(header);
+    if (
+      parts === null ||
+      !isCalendarDate(Number(parts[1]), Number(parts[2]), Number(parts[3]))
+    )
+      continue;
     const open = OPEN_HEADER.exec(header)?.[1];
     if (open && ACCOUNT_START.test(open)) opened.push(open);
     const budget = budgetAccount(header);

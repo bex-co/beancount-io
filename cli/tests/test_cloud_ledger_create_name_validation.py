@@ -37,7 +37,29 @@ def test_invalid_name_is_a_usage_error_not_an_auth_error(tmp_path: Path) -> None
     result = _bea(tmp_path, "cloud", "ledger", "create", "UPPERCASE")
     assert result.returncode == 2, result.stderr
     assert "not a valid ledger name" in result.stderr
-    assert "lowercase letters, digits, hyphens and underscores" in result.stderr
+    assert "joined by single hyphens" in result.stderr
+    assert "Not logged in" not in result.stderr
+
+
+def test_a_name_the_service_refuses_for_its_shape_is_refused_locally(tmp_path: Path) -> None:
+    # The service's create rule (backend-v2's NEW_LEDGER_NAME_PATTERN, the REST
+    # create schema's regex): letters, digits and underscores joined by single
+    # hyphens, with at least one letter or digit. The wider pattern for naming
+    # an existing ledger let these through to the credentials check.
+    for name, suggestion in [("a--b", "a-b"), ("foo-", "foo"), ("___", None), ("_", None)]:
+        result = _bea(tmp_path, "cloud", "ledger", "create", name)
+        assert result.returncode == 2, (name, result.stderr)
+        assert "not a valid ledger name" in result.stderr
+        assert "joined by single hyphens" in result.stderr
+        assert "Not logged in" not in result.stderr
+        if suggestion is not None:
+            assert f"Try '{suggestion}'." in result.stderr
+
+
+def test_a_leading_hyphen_name_suggests_the_trimmed_name(tmp_path: Path) -> None:
+    result = _bea(tmp_path, "cloud", "ledger", "create", "--", "-foo")
+    assert result.returncode == 2, result.stderr
+    assert "Try 'foo'." in result.stderr
     assert "Not logged in" not in result.stderr
 
 

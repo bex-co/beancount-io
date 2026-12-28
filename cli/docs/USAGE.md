@@ -14,7 +14,6 @@ bea check | format | query "<BQL>"
 bea list <type> | bea add <type>          # eleven directive types; add transactions --from PATH
 bea report balance-sheet | income-statement | trial-balance | overview | holdings | register ACCOUNT | capital-gains
 bea balance [ACCOUNT…]                    # trial balance pruned to matching subtrees
-bea ask ["question"]                      # requires beancount-io[ask] and hosted credentials
 
 # Cloud — the beancount.io hosted service
 bea cloud login | logout | status
@@ -27,7 +26,7 @@ bea engine status
 bea engine enable beangulp|beanprice
 ```
 
-Everything outside `bea cloud` works on local files (`ask` is the one exception: its model calls run through the hosted AI proxy). Everything under `bea cloud` needs a session from `bea cloud login` or `BEA_TOKEN`.
+Everything outside `bea cloud` works on local files. Everything under `bea cloud` needs a session from `bea cloud login` or `BEA_TOKEN`.
 
 ## One install — no separate Beancount setup
 
@@ -86,8 +85,8 @@ bea price --no-cache -e USD:yahoo/AAPL   # fetch quotes (not bea add price)
 Each enable installs a reviewed, hash-pinned lock (`engine-optional-*.lock` in
 release artifacts) into the engine venv only. `bea import --csv` continues to
 work without Beangulp. `bea add price` still records a supplied quote without
-Beanprice. Licenses are recorded in
-[ADR014](../../docs/adrs/ADR014-cli-beancount-parity.md#optional-ecosystem-licenses-m20).
+Beanprice. Licenses are recorded in the
+[engine manifest](../src/cli/engine/manifest.json).
 Customer ledger skills follow the same one-install boundary (m21).
 
 ## Global options
@@ -100,7 +99,7 @@ Global options come before the command.
 | `--json` | Emit the JSON envelope on stdout and JSON errors on stderr. Implies `--no-input`. |
 | `--no-input` | Never prompt. Missing confirmation or input fails with exit 2 instead of waiting. |
 | `--strict` | Refuse partial answers even in a terminal; `--allow-errors` opts into them. |
-| `--offline` | Never fetch, except an explicit `upgrade --check`: reuse cached managed prices and skip background update checks. Forwarded `price` quote fetching, `price refresh`, `engine enable`, `upgrade`, every `bea cloud` command, and `bea ask` exit 2 instead of sending anything. Local engine commands reuse an available engine; if installation is needed, they exit 2 before starting it. Run once without `--offline` with network access to install the engine. |
+| `--offline` | Never fetch, except an explicit `upgrade --check`: reuse cached managed prices and skip background update checks. Forwarded `price` quote fetching, `price refresh`, `engine enable`, `upgrade`, and every `bea cloud` command exit 2 instead of sending anything. Local engine commands reuse an available engine; if installation is needed, they exit 2 before starting it. Run once without `--offline` with network access to install the engine. |
 | `--strict-prices` | Fail the load when a managed price source is stale, unavailable, or failed to refresh. |
 | `--yes / -y` | Answer confirmations with yes. |
 | `--debug` | Include exception tracebacks; JSON errors gain a `traceback` string. |
@@ -114,6 +113,23 @@ bea --file main.bean check
 bea --json list transaction --limit 100
 bea --shell zsh --show-completion
 ```
+
+`--install-completion` adds the completion script to your shell's own files:
+
+| Shell | What it writes |
+|---|---|
+| bash | `~/.bash_completions/bea.sh`, and a line in `~/.bashrc` that sources it |
+| zsh | `~/.zfunc/_bea`, and a line in `.zshrc` that loads it; also a menu-selection `zstyle` when that file sets no `zstyle`. The `.zshrc` is the one in `$ZDOTDIR` when that is exported, otherwise `~/.zshrc` |
+| fish | `$XDG_CONFIG_HOME/fish/completions/bea.fish`, or `~/.config/fish/completions/bea.fish` when that variable is unset or relative |
+| powershell, pwsh | The script itself, at the end of the profile that shell reports as `$PROFILE` |
+
+Installing again adds no second copy of a line. When bea cannot write `.zshrc`,
+it exits **1** and prints the line to add.
+
+It never changes PowerShell's execution policy. Under `Restricted` or
+`AllSigned`, PowerShell does not load the profile, so bea names the policy and
+prints the command that allows it, `Set-ExecutionPolicy RemoteSigned -Scope
+CurrentUser`, for you to run or not.
 
 ### Choosing the ledger
 
@@ -135,8 +151,17 @@ the hint names the including root (`--file ../household.beancount`), never a
 month file, and names every root when several include it. The search is the
 bounded one writes use: the folder, the three above it and their immediate
 subfolders, stopping at a folder that holds `.git`. `bea doctor <op> DIRECTORY`
-gives the same hint. Running with no ledger in the working directory suggests
-`bea init books` only when the folder holds no ledger file at all, no
+gives the same hint. An encrypted ledger file there (`main.bean.gpg`,
+`2025.beancount.asc`) counts too, and is named first. A hint never decrypts
+one, so when other ledger files sit beside it, the hint names them all, says
+that an encrypted one may include the others, and asks for the root. A read
+that fails on a file without opens for the accounts it uses, other than
+`main.bean` or `main.beancount`, names the encrypted ledger files in its folder
+and the three above it for the same reason, and a plaintext ledger there that
+includes an encrypted file. A refused write on such a file does too (see
+[Adding directives](#adding-directives)). Running with no ledger in the
+working directory suggests `bea init books` only when the folder holds no
+ledger file at all, no
 `main.bean` one directory down, and no ledger in the three folders above it
 (stopping at `.git`). From an empty folder inside existing books, such as
 their `documents` folder, the hint names those books' root instead, since new
@@ -229,15 +254,18 @@ destination is refused with exit **2**, before anything is written, when it
 
 When the input is an included file, the guard also checks nearby ledgers
 that include it: `format txns/2026.bean -o txns/backup.bean` cannot add a
-copy to a root's `include "txns/*.bean"`. Formatting stdin, `example -o`,
+copy to a root's `include "txns/*.bean"`, and `bea --file books/invest.bean
+price export` is refused when the root's `include "books/**/*.bean"` would
+read its default `books/invest-export/`. Formatting stdin, `example -o`,
 `treeify -o` and `ingest extract -o` check the working ledger selected by
 `--file`, `BEA_FILE`, or the usual `main.bean` discovery, and also the books
 around the destination, found as the hints find them: the destination
 folder's root (its `main.bean`, its ledger files no other file there
 includes, or the ledger nearby that includes them) and the root of the
 nearest folder above that holds a ledger, searching three folders up and
-stopping at one that holds `.git`. So the include guard holds when no ledger
-is selected: from a year folder (`2026/`) or beside a root with its own name
+stopping at one that holds `.git`. An encrypted root is not among them, since
+its include patterns are not decrypted for a guard. So the include guard holds
+when no ledger is selected: from a year folder (`2026/`) or beside a root with its own name
 (`household.beancount` with `include "2026/*.bean"`), `example -o
 2026/sample.bean` is refused like the same command with `--file`.
 
@@ -246,7 +274,9 @@ is selected: from a year folder (`2026/`) or beside a root with its own name
 the books around it (found the same way) would include is refused before
 anything is created, naming the path, the include and the file that holds
 it, with `bea init --existing ROOT` as the way to set up those books instead.
-This holds for a directory or file target and for `--file`.
+This holds for a directory or file target and for `--file`, whether or not
+the folder exists yet: `bea init 2027` under `include "20*/*.bean"` is refused
+before `2027/` is created.
 
 bea reads the include lines of an encrypted ledger member (`.gpg`, or an
 armored `.asc`) from its plaintext, decrypted in memory as described below, so
@@ -264,13 +294,17 @@ loads the ledger, `bea check` and `doctor` included, exits **2** in one line
 naming the encrypted file, the file that includes it, and gpg's own reason,
 instead of upstream's traceback. `doctor context` cannot inspect a location
 inside an encrypted member; use a location in a plaintext ledger file instead.
-An entry the loader read from an encrypted member is still written ledger
-content: to tell it from a plugin's copy, bea decrypts the member in memory the
-way the loader does (`gpg --batch --decrypt`, never to disk; nor does a load
-cache keep its entries, see below). So `bea import`
-skips a row whose ID the encrypted file holds, `add balance`, `add price` and
-`add close` answer "already recorded" for a directive it holds, and `list`
-neither marks its entries `generated` nor drops them under `--on-disk`. bea
+`doctor roundtrip` prints every entry to scratch files beside the ledger, so it
+refuses a ledger with an encrypted file, exit **2**, before decrypting it.
+An entry the loader read from an encrypted member, an include or the root
+itself (`--file main.bean.gpg`), is still written ledger content: to tell it
+from a plugin's copy, bea decrypts the member in memory the way the loader does
+(`gpg --batch --decrypt`, never to disk; nor does a load cache keep its
+entries, see below). So `bea import` skips a row whose ID the encrypted file
+holds, `add balance`, `add price` and `add close` answer "already recorded" for a directive it holds, and `list`
+neither marks its entries `generated` nor drops them under `--on-disk`. Entries
+and errors name the encrypted file and the line of its plaintext
+(`main.bean.gpg:9`), `bea check` and its bean-check options included. bea
 never writes into an encrypted member: `update` of an entry there and
 `add`/`import --into` the file exit **2** naming it, and leave every file
 byte-identical. Decrypt it, make the change, and encrypt it again, or write to a
@@ -281,11 +315,12 @@ ledger, the member included. A URL include inside an encrypted member is
 refused at its line, naming the member, and `price status` lists it as
 refused: move it to a plaintext ledger file. An encrypted root's relative
 includes, `document` paths and `option "documents"` folders resolve beside it,
-as an encrypted member's do, whatever folder `bea` runs from: Beancount resolves
-them against the working directory, so bea loads such a root from its own
-folder, and `check` and `doctor` read it there too. The optional `bea price`
-and `bea ingest` forwarders run upstream programs, which resolve them against
-the working directory; run those from the root's folder.
+as an encrypted member's do, whatever folder `bea` runs from. Beancount itself
+loads such a root as unnamed text, resolves them against the working directory
+and reports the root's lines at `<string>`; bea, `check` and `doctor` included,
+loads it under its own path. The optional `bea price` and `bea ingest`
+forwarders run upstream programs, which load it Beancount's way; run those from
+the root's folder.
 
 A destination with a name longer than the filesystem allows is refused the
 same way, exit **2** naming the flag, and so is such a `--file` or `--into`
@@ -429,8 +464,9 @@ through as an undocumented status. Beancount's parser crashes this way on a
 zero divisor in an amount expression, literal (`100/0`, `100 / 0`) or computed
 (`120/(3-3)`), so when a load crashes, `bea check` and every read scan the
 ledger's include closure and name that amount's `FILE:LINE` first in the
-details; a write still exits 4. A zero divisor whose result feeds more
-arithmetic (`(30/0)*2`, `(1/0)+1`) is no crash: Beancount drops the entry that
+details; a write still exits 4. When every file was read and none divides by
+zero, the details say so instead of suggesting a search for `/0`. A zero
+divisor whose result feeds more arithmetic (`(30/0)*2`, `(1/0)+1`) is no crash: Beancount drops the entry that
 holds it and reports CPython's `SystemError` at its line, which `bea check`
 (without bean-check's own options), `--json check` and every read name as a
 division by zero at that `FILE:LINE`, exit 1. The exceptions are the two signals that mean
@@ -458,7 +494,7 @@ In `--json` mode a failure writes nothing to stdout and one object to stderr:
 `request_id` is included when the backend supplied one; a text-mode error
 prints it as a last `  Request ID: …` line, for support. `code` and `hint` are
 the server's own `error.code` and `error.metadata.hint` when a cloud command's
-or `ask`'s refusal carried them, so an agent can branch on the code rather
+refusal carried them, so an agent can branch on the code rather
 than the sentence. `result` carries
 the partial effects when the command wrote some of what it promised (the
 `formatted` paths for `format`, the `written` rows for `add transactions`);
@@ -472,8 +508,7 @@ everything else — including `404`, rate limiting, and server errors — exits
 **1**. A `CONFIGURATION_ERROR` (HTTP `503`: the deployment lacks something its
 operator must set up, such as object storage or an AI key) also exits **1**, with
 the server's sentence followed by its hint naming the variables to set, never
-`Server error`; retrying will not help. `ask` also accepts a single plain-text sentence of at most 200 characters;
-markup, multiline or longer raw bodies fall back to the HTTP status. A message
+`Server error`; retrying will not help. A message
 inside JSON can span lines. A write whose outcome the CLI cannot know (a timeout
 mid-delete, or a gateway's `504` or Cloudflare's `520`, `522` or `524`) exits
 **4** and says so rather than guessing. Cloudflare's `521` (connection refused)
@@ -519,7 +554,7 @@ upstream's output unchanged; these are the failure modes:
 |---|---|
 | `parse`, `lex` | The ledger has syntax errors (upstream's trace still prints) |
 | `print-options` | The ledger or any file it includes does not parse; no default options are printed |
-| `roundtrip` | The ledger or any file it includes does not parse (the trace prints without its congratulations), **or** the comparison reports `Entries differ!` — a valid ledger that does not survive upstream's own print/parse cycle. `roundtrip` exits **4** without running when `<stem>.roundtrip1<suffix>` or `.roundtrip2<suffix>` already exists beside the ledger (beside its target, for a symlinked ledger), since upstream would overwrite and then delete them |
+| `roundtrip` | The ledger or any file it includes does not parse (the trace prints without its congratulations), **or** the comparison reports `Entries differ!` — a valid ledger that does not survive upstream's own print/parse cycle. `roundtrip` exits **4** without running when `<stem>.roundtrip1<suffix>` or `.roundtrip2<suffix>` already exists beside the ledger (beside its target, for a symlinked ledger), since upstream would overwrite and then delete them. While it runs, those two files hold every entry in plain text, so a ledger with an encrypted file, the root or any file it includes, exits **2** naming that file, with nothing decrypted and nothing written. SIGTERM, SIGHUP and Ctrl-C remove the two files before `bea` exits with the signal's status |
 | `linked`, `region` | The ledger or any file it includes does not parse, or an include matches no file, before anything prints, **or** the link or region matches no entries |
 | `missing-open` | The ledger or any file it includes does not parse, or an include matches no file, before anything prints; **or** postings reference an inactive account, dated before its `open` or after its `close` (upstream's missing opens still print on stdout, and the inactive references on stderr, so the output can be appended to the ledger) |
 | `directories` | Upstream reports an `ERROR:` line. With no `DIRS`, it checks the folders the root ledger's `option "documents"` names, resolved against the ledger's folder as Beancount resolves them, and names them on stderr first; it exits 1 without running when one of them does not exist or is not a folder, and exits **2** when the ledger sets no `option "documents"` (upstream would check nothing and exit 0) |
@@ -540,10 +575,10 @@ with only other errors (an unopened account, a failed balance) still runs.
 
 Every operation reads a BOM-marked file, and NFC and NFD spellings of one
 account, as the rest of `bea` does: such a ledger runs the same upstream
-operation inside the helper instead of the stock executable, so
-`print-options` shows its real options and `missing-open` proposes no `open`
-for an account that is already open. `lex` then dumps the tokens of the text
-as loaded — without the mark, account names in NFC.
+operation inside the helper instead of the stock executable (`roundtrip` always
+runs there), so `print-options` shows its real options and `missing-open`
+proposes no `open` for an account that is already open. `lex` then dumps the
+tokens of the text as loaded — without the mark, account names in NFC.
 
 A ledger with a [managed price include](#managed-price-includes) runs inside
 the helper too, for every operation that loads it (all but `lex` and `parse`,
@@ -636,9 +671,9 @@ their `include` patterns would load exits **4** (see [Output
 destinations](#output-destinations)), and so does a `main.bean` or
 `main.beancount` that cwd discovery would read in place of a root already in
 that folder (`main.beancount`, a root with its own name such as
-`household.beancount`, or the ledger nearby that includes the folder's
-files). Both refusals name the root and `bea init --existing ROOT`. A folder
-that holds no ledger file, such as the books' `documents/`, is not refused.
+`household.beancount`, an encrypted one such as `main.bean.gpg`, or the ledger
+nearby that includes the folder's files). Both refusals name the root and
+`bea init --existing ROOT`. A folder that holds no ledger file, such as the books' `documents/`, is not refused.
 Pass a directory (creates `main.bean`) or a `.bean`/`.beancount`
 path. An existing directory is a directory target even when its name ends in
 `.bean` or `.beancount`. The global `--file` can also name the new file, but use
@@ -670,7 +705,10 @@ such as `ledger.beancount`; a directory's `main.bean` uses the printed `cd`
 before the plain `bea` commands.
 Without a terminal, `--currency` is required and the date defaults to
 today. Interactively, choose the earliest date you intend to record. Use
-`--date` when importing older history; opening balances must be as of that date.
+`--date` when importing older history; opening balances must be as of the start of that
+date. `bea import` takes that day's rows as new, and holds back older ones the
+opening balance already counts
+([below](#start-a-new-year-in-its-own-file)).
 An inactive-account error shows the account's opening/closing date and file
 location so you can correct the date without creating another open directive.
 Invalid answers re-prompt the current question while keeping earlier answers.
@@ -749,9 +787,22 @@ the command that describes the whole ledger:
 `01.beancount is included by …/household.beancount, the root of the ledger.`
 `Run bea init --existing …/household.beancount to describe the whole ledger.`
 With several such roots it names them all. A working ledger that a forecast
-or Fava overlay includes is still a root of its own. Options that only shape a new
-ledger (`--currency`, `--date`, `--opening-balance`, `--preset`, `--title`,
-`--module`, `--property-name`) exit **2** with `--existing`.
+or Fava overlay includes is still a root of its own.
+
+An encrypted ledger file (`main.bean.gpg`, or an armored `main.bean.asc`) can
+be that root. `init --existing` decrypts it in memory to describe the ledger,
+so it also reads which files it includes: in a folder that holds
+`main.bean.gpg` and the `2025.bean` it includes, `.` describes `main.bean.gpg`,
+and naming `2025.bean` is refused with the root's name. It looks at the
+encrypted ledger files in the folder and in the three above it, stopping at
+one that holds `.git`. When gpg cannot decrypt one of them and no other root
+includes the file, it says so with gpg's reason, exits **2** and writes
+nothing. A `main.bean` or `main.beancount` that opens every account it uses is
+described without opening an encrypted file beside it, such as its own backup.
+
+Options that only shape a new ledger (`--currency`, `--date`,
+`--opening-balance`, `--preset`, `--title`, `--module`, `--property-name`) exit
+**2** with `--existing`.
 
 The `AGENTS.md` it writes describes that ledger: its root and included files,
 that new entries go into the root unless a write names an included file with
@@ -763,6 +814,23 @@ run the check before the first change instead. A plugin whose module sits in
 the ledger's folder loads only through `PYTHONPATH`, because the engine never
 imports from the working directory; the check command then reads
 `PYTHONPATH=. bea --file ROOT check`.
+
+`AGENTS.md` is plain text that is kept, and usually committed, beside the
+ledger, so neither it nor the command's output, `--json` included, repeats what
+only an encrypted file (`.gpg`, or an armored `.asc`) declares. An open account,
+an operating currency or, in an encrypted root, a plugin is listed when a
+plaintext file declares it too, and is counted otherwise, with the query that
+lists every open account. An encrypted include is named and marked
+`(encrypted)`; a file outside the ledger's folder that only an encrypted file
+names is counted. An error in a ledger that holds an encrypted file keeps its
+`file:line`, and its text too when it is a syntax error or an include of a
+plaintext file; any other can quote an encrypted entry or a balance that counts
+one, and `bea check` shows it. When such a ledger cannot be loaded, the refusal
+sends you to `bea check` for the reason, unless gpg could not decrypt a file.
+bea never writes into an encrypted file, so `AGENTS.md` sends new entries, and
+the import rules an agent keeps, to a plaintext file: with an encrypted root, an
+include named with `--into`. When no plaintext file is listed, it says that no
+write has a destination yet.
 
 It then lists what needs attention before an agent works on the ledger, each
 item at its `file:line` with one next step:
@@ -800,8 +868,11 @@ about a missing `AGENTS.md`, and about either name holding a dangling link or a
 folder (with the same step `init` gives for it); it writes nothing and exits **0**. A ledger
 with errors still gets its files; the command says how many errors it loads
 with and exits **0**. In JSON mode
-`data` holds the root, `files`, `operating_currencies`, `open_accounts`,
-`plugins` (each with its `file` and `line`, `loaded`, `source`:
+`data` holds the `root` and `root_encrypted`, `files` and those of them that are
+encrypted (`encrypted_files`), `operating_currencies`, `open_accounts`,
+`unlisted` (how many `files`, `operating_currencies`, `open_accounts` and
+`plugins` only an encrypted file declares), `plugins` (each with its `name`,
+`null` when only an encrypted root gives it, its `file` and `line`, `loaded`, `source`:
 `beancount`, `beside-ledger` or `package`, and `replacement`, the bundled
 plugin to use instead or `null`), `errors` (each with `file`,
 `line`, `message`, `option` when it is an option Beancount does not
@@ -840,6 +911,22 @@ bea query "PRINT"          # parseable directives, not a table
 bea query                  # needs a terminal; exits 2 without one
 ```
 
+Loading a ledger runs its plugins, as `bean-check` does: `bea check` and every
+other command that loads the ledger execute the Python its `plugin` lines name.
+With `option "insert_pythonpath" "TRUE"` in the root or any included file, that
+includes modules shipped beside the ledger. Do not check an untrusted ledger on
+a machine you trust: use a disposable container or virtual machine without your
+credentials. In CI, do not check a fork's ledger under `pull_request_target` or
+in a job that holds secrets; see
+[Check a ledger with GitHub Actions](examples/ledger-check.md#ledgers-you-do-not-trust).
+
+The same holds for a ledger you share. Anyone with write access can add a
+plugin by Git push or file upload, and it runs on your computer, as you, the
+next time you check or query your copy. Give write access only to people you
+would let run code on your machine, and after a pull, before you run `bea` or
+`bean-check`, review new `plugin` and `insert_pythonpath` lines and any changed
+plugin files.
+
 `bea check` reports a `plugin` line that cannot be imported as `FILE:LINE:
 Cannot import plugin "NAME": CAUSE` followed by the next step. That step is
 to check the spelling and the installation, unless the missing module is a
@@ -853,6 +940,25 @@ string) — the lines `--json check` and every other read give — instead of
 bean-check's traceback at `<load>:0`, and exits **1**. With no bean-check options the
 ledger's other load errors are listed beside it; with options such as `-v` or
 `--auto`, which can change those, only the plugin failures are.
+Beancount asks a plugin for errors with a `source` (a file and a line), a
+`message` and the `entry` they are about. bean-check ends in a traceback on an
+error without one of them, such as a plain string, and prints none of the
+errors after it. bea reports such an error like any other, with the ledger's
+other errors, and `--allow-errors` applies to it: at its line, or that of the
+entry it names; and when it has neither, as `FILE:LINE: Plugin "NAME" reports:
+MESSAGE` at the `plugin` line that returned it.
+When a plugin refuses what a write adds or edits, the refusal names it, one of
+your own beside the ledger included: `The ledger's plugin
+beancount.plugins.onecommodity reports this error.` under an error in the new
+entry, and `The proposed append (not written) triggers this error from plugin
+NAME.` (`change` for an update) under one at a line already in the ledger.
+An error Beancount reports itself, such as a transaction that does not balance,
+names no plugin.
+Under `beancount.plugins.noduplicates`, alone or through `pedantic`, a second
+identical transaction is refused with where the first one is: `first entered at
+FILE:LINE` for one in the ledger, `the same as row 1 of this import` (`of this
+batch` for `add transactions`) for another row. That plugin does not compare
+metadata, so to keep both, give one of them another description.
 A plugin that calls `sys.exit()` also fails with exit **1**, including exits
 0 and 7 or an argument parser rejecting its configuration. The failure names
 the plugin, its `SystemExit` value, and what it printed. This stops the load
@@ -1026,7 +1132,10 @@ a `--date-birth` after the begin year's January 1 — naming the errors and
 writing nothing: `-o` is written by `bea`, only after the run validates, so a
 failed run leaves no new file and an existing `--force` target untouched.
 `bea treeify` exits 2 when its input has no hierarchical column to render,
-naming what it looked for — piping plain text is not a tree. It also
+naming what it looked for — piping plain text is not a tree. Neither is a column
+of bare root names (`Assets`, `Income`) with no full account name in it:
+`bea balance` and `bea report` print their own indented tree, so pipe the
+account query above instead. It also
 exits 2, naming both lines, when a row comes after a row that belongs under it
 (`Expenses:Food` after `Expenses:Food:Dining`), as a ranked `ORDER BY total
 DESC` or a `GROUP BY` without `ORDER BY` can list them: the rows must be in
@@ -1130,7 +1239,7 @@ copy beside the file, which then replaces it in one atomic step, so a Ctrl-C
 (exit **130**), a crash, or a power loss mid-run cannot empty or truncate a
 ledger, and no staging copy is left behind. Each target is also locked for the
 whole pass, so `format -i` is serialized against every other `bea` write —
-`add`, `add transactions`, `import --apply`, `ask` — and against another
+`add`, `add transactions`, `import --apply` — and against another
 `format -i`: a concurrent append either lands before the formatting reads the
 file or waits for it, and can no longer be discarded by it. Two `format -i` runs
 on the same ledger both finish, and the second reports nothing to do. The wait
@@ -1277,7 +1386,10 @@ An amount booking inferred for an omitted leg as a division quotient prints at
 the precision its transaction states that currency in, as `list --details`
 shows it: `-100.00 USD` for the cash leg of `90.00 EUR @@ 100.00 USD`, not
 `-99.99999999999999999999999999 USD`, which would make every report of the
-reloaded export print USD to 26 decimals. So does one booking padded with
+reloaded export print USD to 26 decimals; where the transaction states that
+currency only in whole numbers and no `inferred_tolerance_default` covers
+the quotient's residue, the leg prints open with its currency instead, as
+`list --details` prints it. So does one booking padded with
 zeros to a tolerance: under `inferred_tolerance_default` `*:0.001`, which
 `bea init --preset` writes, the cash leg of `Expenses:Food 30 USD` prints
 `-30 USD`, not `-30.000 USD`. One that multiplies units by a per-unit price
@@ -1297,6 +1409,34 @@ rests on, wherever the ledger changes them from Beancount's defaults: renamed
 roots (`name_assets` …), `account_rounding`, `booking_method`,
 `tolerance_multiplier`, `infer_tolerance_from_cost`, `use_precise_interpolation` and each
 `inferred_tolerance_default`. Other options and `plugin` lines are not carried.
+An export holding entries Beancount makes for `OPEN ON`, `CLOSE` or `CLEAR`
+opens the accounts they post to, which Beancount names and does not open:
+`Equity:Opening-Balances`, `Equity:Earnings:Previous` or `:Current` and
+`Equity:Conversions:Previous` or `:Current`, or the names the ledger's
+`account_previous_*` and `account_current_*` options give. Each `open` has no
+currency list, is dated the day of the first of those entries and stands before
+that day's entries. Where the ledger opens such an account itself, its own
+`open` is printed once, moved back to that day if it is later and with the
+entries' currencies added to its list if it has one. A `close` dated before the
+last of those entries moves to that entry's day: an income account closed in
+March is cleared in December. An account the ledger opens and such an export
+uses gets its own `open` back when the window or its filter leaves it out.
+Those entries hold sums, and a quotient booked before the date leaves its
+rounding in them: after that euro exchange the bank opens at
+`2900.000000000000000000000000 USD`. Such a sum prints at the digits before the
+residue, with at least the decimals the ledger's reports print that currency
+with, `2900.00 USD`, and so does the leg that balances it. A balance that is
+nothing but residue gets no entry. A sum without residue keeps every digit it
+has, `2900.1000 USD` or a coin's eighteen decimals, and a lot keeps its cost:
+beside `3 HOOL {33.33333333333333333333333333 USD}` the opening leg prints
+`-100.00 USD`. In a currency written only in whole numbers, which Beancount
+balances to the last digit, that leg prints open. Two kinds of amount keep a
+quotient's digits: one that does not come out even, such as what is left of a
+`{{100.00 USD}}` lot of 3 after one is sold, and an opening balance that a
+later whole-number `balance` needs to the digit. `SELECT` tables, `--format csv`
+and `--json` give these sums as before.
+Other directives dated before an `OPEN ON` are not printed, though some still
+apply: [what to copy](#start-a-new-year-in-its-own-file).
 When included directives use default root names, the export switches `name_*`
 options around those directives without changing their result order, then
 restores the root ledger's names at the end. A directive needing both the
@@ -1339,6 +1479,8 @@ reads it: a leading `~/` expands to the home directory, and one pair of
 surrounding quotes is removed, so `.output "my export.csv"` names a path with a
 space (`./-` names a file called `-`). A failed redirection reports the path and
 reason on stderr, keeps the current output destination, and leaves the shell usable.
+A query the shell refuses, typed or run with `.run`, `.explain` or `.parse`, gets
+the one-shot's reason and suggestions, and the shell stays open.
 
 One-shot queries carry exactly one statement: an empty or whitespace-only
 query, a `.output` with no query, a `.run` naming no stored query, and two
@@ -1395,7 +1537,7 @@ completes, so no session answers from a partly read ledger: at startup the
 shell exits 130 without opening, and a `.reload` returns to the prompt.
 
 Query tables preserve the precision of result values, including calculated
-amounts and commodity quantities. Interactive queries and the `ask` BQL tool
+amounts and commodity quantities. Interactive queries
 use the same precision policy; cents are never discarded because most entries
 in the ledger happen to use whole amounts. A text table shows each currency
 with at least the decimals the ledger writes it in (posting amounts, balance
@@ -1411,7 +1553,12 @@ USD`, so `sum(weight)` over it and its `-100.00 USD` cash leg is
 `-0.00000000000000000000000001 USD`, and a `4.50 USD` coffee added on the same
 day makes it `-4.50000000000000000000000001 USD`. A summed amount's digits
 after a run of ten zeros or nines are that residue, so those read `0.00 USD`
-and `-4.50 USD`, and a zero prints without a sign. The rule applies only to
+and `-4.50 USD`, and a zero prints without a sign. Nor does a sum of such
+quotients whose leading digits cancel, once its digits run as far as a
+quotient of its column's largest value would: converted at `price EUR 1.08
+USD`, a `2300.00 USD` salary less a `2000.00 USD` rent is
+`277.777777777777777777777778 EUR`, which reads `277.78 EUR` beside the
+salary's `-2129.63 EUR`. The rule applies only to
 sums: a `0.000000000012 USD` price keeps its twelve decimals. A currency no
 posting names, such as a `convert()` target the ledger only quotes, shows two
 decimals. A quotient rounded to its column's decimals still keeps at least two
@@ -1437,11 +1584,20 @@ and a zero prints without a sign: the cash leg of `3 HOOL {{100.00 USD}}` reads
 `-100.00`, its unit cost `33.33`, and the account it empties `0.00`;
 `getprice('USD', 'BTC')` at that `95000.00 USD` reads `0.000011`. `--json`,
 `--format csv`, and their `-m` columns keep every digit.
-`tags` and `links` hold a whole set per entry, so BQL cannot compare them:
-`SELECT DISTINCT tags` and `GROUP BY tags` are refused (exit **2**) with the
-recipes that work — `SELECT DISTINCT joinstr(tags)` for distinct combinations,
+`SELECT DISTINCT` compares a set by its members: `SELECT DISTINCT tags` prints
+one row per combination, in whichever order its members were written, alone or
+beside other columns. The blank cell of a directive that has no `tags`, such as
+an `open` in `#entries`, is a value of its own, apart from the empty set of an
+untagged transaction. `bean-query` stops on both with a Python error.
+`tags` and `links` hold a whole set per entry, so BQL cannot group by them:
+`GROUP BY tags` is refused (exit **2**) with the recipes that work —
+`SELECT DISTINCT joinstr(tags)` for distinct combinations,
 `SELECT joinstr(tags), count(*) GROUP BY joinstr(tags)` for counts, and
-`WHERE 'grocery' IN tags` for one tag at a time. `joinstr` returns a string,
+`WHERE 'grocery' IN tags` for one tag at a time, or the same three for `links`
+when the query uses `links`. The recipes in a refusal read the table the query
+reads: on `#transactions` the second is
+`SELECT joinstr(tags), count(*) FROM #transactions GROUP BY joinstr(tags)`.
+`joinstr` returns a string,
 which behaves like any other column, with a set's members in sorted order: an
 entry tagged `#car #bike` and one tagged `#bike #car` both read `bike,car`, so
 each combination is one row and one count in every run. `bean-query` joins
@@ -1449,6 +1605,11 @@ them in the set's own order, which can list one combination twice. A list such
 as `other_accounts` joins in its own order. `str(tags)` and `str(links)` keep
 `bean-query`'s text, `frozenset({'bike', 'car'})`, with the members sorted the
 same way, so grouping by it also gives one count per combination.
+On `#notes` and `#documents`, BQL can group by `tags` and `links`, so
+`SELECT tags, count(*) FROM #notes GROUP BY tags` runs as written, with one row
+per combination; `joinstr`,
+`findfirst` and `length` read them there too. `bean-query` refuses that
+`GROUP BY` and those three functions.
 Grouping by a column BQL cannot hash — `other_accounts`, `balance`, `meta`,
 `entry.meta`, or a directive such as `entry` — is a usage error (exit **2**)
 naming the column as the query writes it, with its type, whether `GROUP BY`
@@ -1463,7 +1624,9 @@ A query that groups or aggregates can select and order by only what it groups
 by, or an aggregate. `SELECT account, sum(position) GROUP BY account ORDER BY
 date` is a usage error (exit **2**) naming `date` and both ways out: add it to
 `GROUP BY`, or order by an aggregate of it, `ORDER BY max(date)`, which keeps
-one row per account. An aggregate listed in `GROUP BY`, written out or through
+one row per account. A column BQL cannot hash is added by its text instead,
+`SELECT joinstr(other_accounts), ... GROUP BY payee, joinstr(other_accounts)`,
+and a directive such as `entry` is offered only as an aggregate. An aggregate listed in `GROUP BY`, written out or through
 an alias or a position, is named as the aggregate (`count(*)` for `GROUP BY n`
 or `GROUP BY 2`) with the clause that remains. `= ANY(number)` names the
 operand and its type: `ANY` and `ALL` take a set, a list or a subquery, and
@@ -1554,6 +1717,77 @@ in-place results also include `skipped` (empty when none were skipped), as do
 reported in-place failure results. `scanned` counts the plaintext files and
 does not include the encrypted files in `skipped`.
 
+### Start a new year in its own file
+
+```bash
+# Everything before 2027 becomes one opening entry per account; 2027's entries follow
+bea query "PRINT FROM OPEN ON 2027-01-01" -o 2027.bean
+# The older directives that still apply: fiscal year end, budgets, commodities, stored queries
+bea query "PRINT FROM date < 2027-01-01 AND type IN ('commodity', 'custom', 'query')" >> 2027.bean
+bea --file 2027.bean check
+bea --file 2027.bean balance
+```
+
+`2027.bean` is a ledger of its own, so add the new year's entries to it and do
+not `include` it from the old ledger, which would count every balance twice.
+Each lot keeps its cost, date and label. Income and expense accounts start the
+year at zero, with their earlier total in `Equity:Earnings:Previous`. If your
+year starts on another day, give that day in both commands, such as
+`2026-07-01`.
+
+The second command is needed because `OPEN ON` leaves out every `custom` and
+`commodity` directive and stored `query` dated before the new year. Without the
+`fiscal-year-end` line, `-t FY2027` in the new file means the calendar year, and
+without the `budget` lines it has no budget. Two things are left to do by hand:
+
+- Delete a `budget` line if its account and every account under it were closed
+  before the new year. The new file has no `close` for them, so it would go on
+  counting that budget.
+- Copy the `plugin` lines, and the `option` lines `2027.bean` lacks, such as
+  `operating_currency` and `title`.
+
+The rest is history and stays in the old file: every `transaction`, `balance`,
+`pad`, `note`, `document` and `event` dated before the new year, each `price`
+but the last of its pair, and the `open` and `close` of an account closed by
+then. To keep the old events too, add `'event'` to the list in the second
+command.
+
+The first download of the year usually reaches back into the old one. Those
+rows are in the opening balance already, so `bea import` holds each back as a
+[possible duplicate](IMPORTING.md#duplicate-decisions) that names the opening
+entry, and `--apply` exits **4** until you choose: `--duplicates skip` writes the
+new year's rows only, and `include` also writes a row the old file missed. An
+account that stood at zero has no opening entry, so its older rows are new:
+take them out of the download first. Which rows an opening balance counts
+depends on how it was made:
+
+| Opening balance of the imported account | Rows it counts |
+|---|---|
+| The `S` entry of `OPEN ON` | Its own day and earlier, in any currency: it sums up the whole day before the new year |
+| From `bea init --opening-balance`, or typed by hand | Before its day, in a currency it states. A row of its own day is new, since the balance may be from the start of that day |
+| Either of those with a `balance` of the same amount on the next day, as `bea init --preset` writes | Its own day and earlier, in that currency |
+
+An opening typed by hand is known by its accounts, not its words: the account's
+first entry, between balance-sheet accounts and `Equity:Opening-Balances` (or
+the name the ledger's `account_previous_balances` gives) or init's
+`Equity:OpeningBalances`. One against another equity account holds no row back.
+Neither does a `pad`, which adjusts itself to the older rows, nor an entry that
+corrects an account with older entries of its own. An `S` entry still counts
+beside a missed row you wrote later, but not beside the old year's own entries.
+
+A transfer under way over the year end, such as a card payment the bank dates 30
+December and the card 2 January, is in the opening balances whole, because the
+old ledger books both sides on one day. Its January row is new, as a transfer
+made on 2 January would be, so look for it in the old ledger. If it is there,
+leave the row out: delete it from the download, or its entry from `2027.bean`
+after the import. A note from `bea import` names the rows to look for, those
+dated no later than three days after the `S` entry of the account they post to.
+It cannot name a row no rule matched, or one whose other account stood at zero.
+
+`bea query "PRINT FROM CLOSE ON 2027-01-01 CLEAR" -o closed.bean` writes the
+other half: every entry before 2027, then one entry for each income and expense
+account that moves its balance to `Equity:Earnings:Current`.
+
 ### GitHub Actions and pre-commit for a ledger repository
 
 Copy the [ledger-check workflow](examples/ledger-check.yml) into your ledger
@@ -1629,6 +1863,13 @@ answering exactly what `grep` would find in the file. `list pad` heads the
 funding account `FROM` (JSON `source_account`), so the provenance column is
 the only `SOURCE`.
 
+`fava.plugins.forecast` and `fava.plugins.amortize_over` each generate at most
+100,000 entries per `plugin` line; 100 items amortized over 120 months are
+12,000. The first template or transaction whose copies do not fit, and every one
+after it, stays as written, and `bea check` reports one error at the first with
+their number. The hosted ledger has the same limit, counted across all of its
+`plugin` lines.
+
 A plugin can also consume a written directive and keep no copy of it:
 `fava.plugins.amortize_over` keeps no part of a transaction dated after today,
 and `close_tree` drops the close of a parent account that was never opened.
@@ -1655,6 +1896,14 @@ amortized line lists as `"Annual policy"` with its full amount, like the same
 text dated after today, and `--on-disk --account Expenses:Uncategorized` finds
 the leg a categorizer reads as another account, the name `bea update`
 retargets.
+
+A plugin can also leave several entries at one line on one date, such as a
+transaction it edited and a copy, or its two halves. `--on-disk` lists the
+directive once, as its lines write it. Plain `list` shows every loaded entry
+and marks all but one of them `generated`: the one left unmarked is the entry
+that reads as the line writes it, or the first when none does. `bea update`
+changes a directive there only when exactly one loaded entry reads as the line
+writes it, and otherwise refuses; edit the entry in the file instead.
 
 The transaction table shows signed amounts by account and currency, with the
 cost basis and price that tell one lot from another — `5 HOOL {50.00 USD,
@@ -1695,7 +1944,8 @@ the lot sold. The table and `--details` show every lot date as the ledger
 holds it. `--details`
 labels its output as transactions rendered in Beancount syntax and shows every
 posting and its metadata, including inferred amounts; only an undated lot's
-inferred quantity is left open, so the text reloads as the same lot. An
+inferred quantity is left open, so the text reloads as the same lot, and so
+is a quotient leg the pasted text could not balance (below). An
 inferred amount that booking left as a division quotient (the omitted cash
 leg of `90.00 EUR @@ 100.00 USD`, or of a `{{100.00 USD}}` purchase of 3
 units, books `-99.99999999999999999999999999 USD`) shows in the table and in
@@ -1711,7 +1961,13 @@ digit is never dropped. A padding transaction's amounts show the same way:
 the `-4.500 USD` a pad inserts after that `-30.000 USD` leg shows as
 `-4.50 USD` where the reports print cents. The pasted text balances within its tolerance, and
 its reports keep the ledger's precision instead of printing the currency to
-26, 4 or 3 decimals. Amounts on opposite sides are not combined into
+26, 4 or 3 decimals. A quotient whose transaction states that currency only
+in whole numbers (`90 EUR @@ 100 USD`, `{{10000 JPY}}`) shows as `-100 USD`
+in the table, but that literal brings no tolerance for the residue it drops,
+so unless the ledger's `inferred_tolerance_default` covers it
+(`bea init --preset` writes `*:0.001`), `--details` leaves the leg open with
+its currency, `Liabilities:CreditCard  USD`, and booking infers the same
+amount again. Amounts on opposite sides are not combined into
 a zero total.
 
 
@@ -1852,7 +2108,9 @@ quotient that does not terminate, such as `100/3 USD` in a `--posting`, a bulk
 `amount`, or `add balance --amount`, is refused and nothing is written:
 Beancount would store it rounded to 28 digits, and every report in that
 currency would print that many decimals. The refusal names an amount to write
-instead, such as `33.33 USD`. Costs and prices are judged the same way:
+instead, such as `33.33 USD`. So is a balance tolerance:
+`--amount '1000.00 ~ 1/3 USD'` is refused, naming `1000.00 ~ 0.33 USD`, while
+`~ 1/4` is written `~ 0.25`. Costs and prices are judged the same way:
 `{100/3 USD}`, `{{100/3 USD}}`, `@ 100/3 USD` and `@@ 100/3 USD` are refused
 too. A `@@` total is judged as typed, so an exact total over units it does not
 divide (`3 HOOL @@ 100 USD`) is still written. A zero divisor, literal (`100/0`,
@@ -1882,10 +2140,11 @@ dividing line. A stop (SIGTERM, SIGINT, SIGHUP) that arrives during the replace
 or after it never undoes the write or silences it. bea prints the write's normal
 result, adds `Stopped (SIGTERM) after the write had completed; its result
 stands.` on stderr, and exits 0, so a retry is never needed. A multi-file
-`format -i` stopped after a rewrite ends before the next file and exits **1**,
-listing the files it formatted and the ones it did not attempt; re-running it
-formats the rest. A helper that cannot finish within the grace period after a
-stop is killed, and the write then exits **4**, its outcome unknown. Only a
+`format -i` or `update transactions --apply` stopped after a rewrite ends before
+the next file and exits **1**, listing the files it formatted and the ones it did
+not attempt, or the rows it wrote and the ones it did not; re-running it does
+the rest. A helper that cannot finish within 5 seconds of a stop is killed by
+bea, and the write then exits **4**, its outcome unknown. Only a
 `kill -9` of the helper itself in that moment can end it unreported: SIGKILL
 cannot be caught, so after one, check the ledger before retrying.
 
@@ -1902,7 +2161,7 @@ is refused with exit 2 before anything is written. A name with brackets alone
 created only when a validated write succeeds; its parent directory must already
 exist. Previews, rejected writes, and duplicate-only imports leave it absent.
 New destinations are private (`0600` on POSIX). When `--file` names an included file anyway, a
-write (`add`, `import`, `ask`) that has no `--into` finds the ledger that
+write (`add`, `import`) that has no `--into` finds the ledger that
 includes it — searching the file's directory and up to three above it (stopping
 at a `.git` directory), each with its immediate subdirectories, checking at most
 64 qualifying `.bean`/`.beancount` candidates — and runs through that root
@@ -1928,9 +2187,25 @@ they include it directly or through a shared intermediate such as one year
 index, the write exits **2** listing both, whatever the files are named; pick
 one with `--file` and `--into`.
 
+An encrypted root (`main.bean.gpg`) is not looked for this way, since only gpg
+could tell what it includes. A write on `2025.bean` beside it is checked against
+`2025.bean` alone, so an account the root opens is unknown there. When the file
+lacks opens for accounts it uses, or opens none yet, the refusal does not advise
+`bea add open`, which would open the account a second time. It names the
+encrypted file, says that bea has not looked inside, and gives the command that
+works if that file includes this one:
+`bea --file main.bean.gpg <command> --into 2025.bean`. `bea add open` on such a
+file still writes, since the two may be unrelated, and warns that the encrypted
+one may open the account already: `bea --file main.bean.gpg check` tells. All
+writes agree, `import` included, and none runs gpg to say this. A
+plaintext ledger nearby that includes an encrypted file is different: which
+ledger the write is checked against can depend on what that file includes and
+opens, so a write with no `--into` decrypts it in memory.
+
 `update` uses the same governing-root discovery, then locates entries across
 that whole ledger and edits each in its existing file. It does not infer an
-`--into` constraint from the file the command started on.
+`--into` constraint from the file the command started on; its note names the
+root it searched, not a destination.
 
 Across one discovery request, the search allows 8,192 directory-entry and
 metadata steps, 128 distinct reads of nearby ledger files that might include
@@ -2078,9 +2353,12 @@ retargeting a payroll's 500.00 leg onto a checking account it already paid
 is not named. Its remedy is to leave the change out or, when the edit brings a
 leg onto the account, to retarget that leg to an account outside it; never to
 re-date the entry, which `bea update` cannot do and which would move the legs
-the assertion counted too. A pad of the asserted account itself keeps the
-advice to review or edit that assertion. For an opening adjustment, prefer an
-explicit atomic pad and balance:
+the assertion counted too. When what breaks it is an entry the update leaves as
+it is but takes the lot from (a transfer that no longer books), that entry is
+named with the way to follow its lot, and the hint says the assertion fails
+because that entry no longer books, or holds again once it follows. A pad of the
+asserted account itself keeps the advice to review or edit that assertion. For
+an opening adjustment, prefer an explicit atomic pad and balance:
 
 ```bash
 bea add balance --date 2026-01-02 --account Assets:Checking \
@@ -2088,7 +2366,8 @@ bea add balance --date 2026-01-02 --account Assets:Checking \
 ```
 
 The pad defaults to the preceding day; `--pad-date` can select another date
-before the assertion. Both accounts must be open by the pad date. If an
+before the assertion. Both accounts must be open by the pad date; a plugin that
+opens accounts on first use, such as `auto_accounts`, opens them for the pad. If an
 explicit pad date is before the account opens, move `--pad-date` to the open
 date or later and keep the balance `--date` later than that pad date; moving
 only the balance leaves an explicit pad date unchanged. When the
@@ -2101,30 +2380,104 @@ different source refuses. A written pad says what it inserts (`the pad inserts
 154.08 USD into …`), at the decimal places the reports print that currency in. Liabilities, equity and income balances are negative in
 Beancount, so an assertion that is exactly such an account's balance negated is
 almost always a statement's positive figure. `add balance` names the sign in
-that case. With `--pad-from`, it refuses (exit **2**) and says what the pad would
-insert, unless you pass `--force`. A generated opening adjustment for such an
-account with a positive amount also offers the negative one. A balance assertion
-runs at the start of its day, so a statement's closing balance is asserted on the
-following day. When the asserted amount is what the account holds at the end of
+that case (an account that is already in credit is told that instead). With
+`--pad-from`, it refuses (exit **2**) and says what the pad would insert, unless
+you pass `--force`. On a liability or income account it refuses the same way when
+a pad already in the ledger would fill the assertion, naming the pad to delete
+first if only this assertion could use it. Any other positive amount on a
+liability or income account that holds a negative balance or none may be a real
+credit, so it is not refused for its sign. A failed assertion's advice then says
+how an amount owed is asserted (`-520.00 USD` for a statement's `520.00 USD`). A
+pad that makes the assertion hold, written by `--pad-from` or already in the
+ledger, is written with that same line as a warning, in `warnings` under
+`--json`: the balance it was padded to counts toward net worth (or, on an income
+account, against net profit). `bea import` judges the `balance` rows of a
+[Python importer](IMPORTING.md#a-python-importer---config) the same way. A
+generated opening adjustment for such an account with a positive amount also
+offers the negative one. A balance assertion runs at the start of its day, so a
+statement's closing balance is asserted on the following day. When the asserted
+amount is what the account holds at the end of
 `--date` but not at its start, the pad would only count that day's own
 transactions twice: `--pad-from` refuses (exit **2**), names those postings and
-the `--date` to retry with, which needs no pad, unless you pass `--force`.
+the `--date` to retry with, which needs no pad, unless you pass `--force`. A
+pad already in the ledger that would fill the assertion is refused the same way,
+naming that pad and, if only this assertion could use it, telling you to delete
+it first; `bea import` refuses a Python importer's `balance` row
+by the same rule. A liability's or income account's closing balance typed as a positive figure is
+refused the same way, with the negative `--amount` to retry with as well.
 Beancount cannot pad a commodity that the account, or an account under it,
 holds in lots at cost when the assertion runs, because the padded units would
 have no cost. `--pad-from` refuses that case before writing (exit **1**, with or
 without `--force`). It lists the lots at the ledger's precision and gives the
-`add transaction` that records the missing units with their cost and acquisition
-date (or reduces a lot when the books hold more), then the `add balance` to run
-without `--pad-from`. A plain `add balance` that a pad already in the ledger
+`add transaction` that records the gap, then the `add balance` to run without
+`--pad-from`. Missing units leave their cost and acquisition date to fill in,
+which only the statement has. Units that left name the lot they reduce: the
+oldest that covers them, or the oldest in turn until they are covered. Name
+another lot if the statement does. The lot is `{}` where that is enough: the
+account has one lot, gives up all of them, or books them FIFO, LIFO or HIFO. If
+`--pad-from` is an asset account that holds the commodity too, the transaction
+transfers the lots at their cost. Both commands are tried on the ledger before
+they are printed. When it takes no such transaction, for example because a later
+assertion counts those units, its reason is printed instead of a command. A
+plain `add balance` that a pad already in the ledger
 would fill (one staged with `add pad`, or one an earlier assertion used for
 another currency) is refused the same way, naming that pad's line. When the pad
 is staged for this assertion alone, it also says to delete that pad first, since
-once the units are recorded it has nothing left to fill. A currency held without
-cost, such as cash in a brokerage account, pads as usual.
+once the units are recorded it has nothing left to fill. Units that the
+assertion day's own postings bring are not missing: a closing balance beside
+lots is refused for its date (exit **2**), as one in cash is, and `--force` then
+gives the `add transaction` for units the account did hold before that day. A
+currency held without cost, such as cash in a brokerage account, pads as usual.
+
+A balance assertion in a currency counts only that currency, not what else the
+account holds. A retirement or brokerage statement leads with a total in money,
+and `922.50 USD` asserted on an account that holds 20.500 VFIFX and no cash is
+`922.50 too little`. When the amount is what the account's units are worth, alone
+or together with its cash, the failure says so and gives the `add balance` to run
+instead, one for each commodity in each account that holds it, such as
+`--amount '20.500 VFIFX'`. A pad would put that amount of cash beside the units
+and count their value twice, so `--pad-from`, and a pad already in the ledger,
+refuse it (exit **2**) with the same commands, unless you pass `--force`. The
+units are valued as the reports value them, at the latest price by the
+assertion's day or the day before it, or at cost, and the amount may be off by
+the rounding of each holding to the cent or by the assertion's own tolerance.
+When the ledger has no price for the statement's day and the amount gives one, an
+`add price` command follows. A pad to any other amount is written. If the account
+held units and none of that currency before, a warning says so, with the
+assertions to write if the amount is what the statement says the units are worth;
+a failed assertion says it too, before the usual advice. A currency is not a
+holding here, with a cost (`100 EUR {1.10 USD}`) or without one, and units with
+neither a cost nor a price are left out. `bea import` judges a `balance` by the
+same rule.
+
 Under `--json` every `add balance` answer has one layout: `directive` is the
 assertion and `pad` the inserted pad (or `null` when none was written), each in
 the shape `list balance` and `list pad` return, beside `written`, `duplicate`
 and `source`. A written `pad` also carries `amount`, the units it inserts.
+Under `option "plugin_processing_mode" "raw"` Beancount processes no pads, so
+`--pad-from` warns that the pad inserts nothing and names the balance the
+account keeps; `amount` is `null` and no insertion is printed. In that mode it
+writes the assertion alone when the book already matches or when an existing
+pad from the same source is already waiting for the assertion, and refuses one
+from another source, so no second pad goes unused once the raw mode is dropped.
+Raw mode also skips the balance checks, so a plain `add balance` the book does
+not meet is written with a warning naming what the account holds (or the pad
+waiting for it, which inserts nothing), and so is one that a pad an earlier
+assertion used would otherwise fill. Raw mode runs exactly the `plugin`
+lines the ledger lists: with `plugin "beancount.ops.pad"` pads are processed
+and `add balance` answers as it does by default, and with
+`plugin "beancount.ops.balance"` assertions are checked.
+With `plugin "beancount.ops.balance"` listed but not `beancount.ops.pad`,
+`--pad-from` on a book that does not meet the assertion is refused (exit
+**1**), naming the pad plugin it lacks, and a failed assertion's advice offers
+no `--pad-from` command. Raw mode runs its plugins in the order listed, so the
+same holds when `beancount.ops.balance` is listed before `beancount.ops.pad`:
+the checks run before anything is padded, and the refusal says to list the pad
+plugin first. A lone `add pad` that raw mode does not process is no
+`Unused Pad` there: it is written with a warning that it inserts nothing (with
+the pad plugin listed it is refused as below). `bea import` warns the same
+way in `validation_warnings`, naming the row: a pad row inserts nothing, and a
+balance row the book does not meet stays `new` with what the account holds.
 A staged pad still waiting for its balance refuses the write, naming it. A pad
 fills only the first later assertion in each currency, so an assertion between
 `--pad-date` and `--date` is named as the reason the pad went unused. Ordinary
@@ -2136,6 +2489,9 @@ reach the same ledger, leaving the balance `--date` and amount to supply.
 Advanced users can stage `add pad --allow-errors`,
 add the later balance, then run `bea check`. The staged pad reports `Unused Pad`
 until a matching balance consumes it; complete that pair before other writes.
+Several pads can wait on one account, one a month for example: each fills from
+the balance dated after it and no later than the next pad, as its warning says.
+While another pad waits, `add balance` needs `--allow-errors` too.
 Balance amounts accept native tolerance syntax, for example
 `--amount '1538 ~ 1 EUR'`. The assertion succeeds only within the supplied
 nonnegative tolerance. This also works with `--pad-from`.
@@ -2232,7 +2588,11 @@ narration, so without `--date` a narration that is a date (`2026-01-05`,
 `01/05/2026`) is refused (exit 2) rather than written today, and one that is
 an account or an amount is written with a warning that postings go in `-p`.
 One posting may omit its amount;
-Beancount infers the balancing amount. When a numbered posting omits its
+Beancount infers the balancing amount, rounded to the coarsest amount with
+decimals that the entry writes in that currency: `12.34 USD` and `2.5 USD` leave
+`-14.8 USD`, not `-14.84 USD`. `add transaction` and `add transactions` write
+such an entry with a warning naming the leg, the exact amount and the amount to
+write out (`2.50 USD`). When a numbered posting omits its
 currency, the CLI uses the account's sole allowed currency, otherwise the
 ledger's sole operating currency. Ambiguous currencies require an explicit
 symbol, and so does a posting with a cost or a price when that default would be
@@ -2248,7 +2608,7 @@ charge, booking fills it in as the units' own currency, so
 `Liabilities:Card -8.00 USD {}` is refused the same way rather than written as
 a dollar lot that `report holdings` would list. A sale that names its lot
 (`Assets:Broker -5 AAPL {}`) still writes. `add transactions` refuses such a row,
-`bea ask` refuses such a proposal, and `bea import` marks such an importer row
+and `bea import` marks such an importer row
 `invalid`. A lot's date is the day its units were acquired, so a posting that
 opens or adds to a lot dated after its own transaction
 (`Assets:Broker 2 HOOL {100.00 USD, 2026-06-01}` on a 2025-06-01 purchase) is
@@ -2270,9 +2630,24 @@ sum to the total where it does not divide evenly into the new units (see
 below). A cost per unit the posting states is kept, with the date, when the
 units at that cost come to what the moved units cost; one that misses it, as
 `30 VTI {33.3333 USD}` misses 1000.00 USD by 0.0010, is replaced by the lot's
-own cost in those forms, and the refusal says by how much it missed. Into an account holding
-none of the commodity yet, the same move gets this refusal rather than
-Beancount's `Failed to categorize posting 2`. Out of an account booked `"NONE"`
+own cost in those forms, as is a total that misses it, and the refusal says by
+how much it missed. When several lots move in one transaction, each new posting
+gets the lot its cost names, per unit or in total, whichever line the lot
+stands on; postings whose costs do not tell the lots apart (`{}`, or two lots
+at one cost) take them in the order the lots leave the transaction. One refusal
+names every posting to rewrite. Units bought in the same transaction, or given
+up as a fee, are no part of the move: a purchase keeps the transaction's own day
+and is not named. A return of capital and a spin-off put the lot back at another
+cost and keep its date too, so with the date left out they are refused the same
+way, and the posting to write has the cost typed and the lot's date
+(`Assets:Broker 10 VTI {95.00 USD, 2023-01-10}` beside `Assets:Cash 50.00 USD`).
+Units back at another cost are a sale and a repurchase, which writes, only when
+the transaction books the difference: an account under the ledger's income root
+(`name_income`) takes at least half of it, or an expense account does for a
+loss. Cash, another lot, an equity account or a dividend beside the move
+realizes nothing. Into an account holding none of the
+commodity yet, the same move gets this refusal rather than Beancount's
+`Failed to categorize posting 2`. Out of an account booked `"NONE"`
 (or under `option "booking_method" "NONE"`), which matches no lot, a posting
 with no price that reduces the account's net holding moves the one held lot at
 its cost number (and label or date, when it names one), the lot
@@ -2286,11 +2661,12 @@ match, the refusal lists the account's lots and asks for the cost and date of
 the one moved. A reduction larger than the holding is written as before.
 `add transactions` names such a row at `postings.<i>.cost`. A move that writes
 a date, even the transaction's own, still writes, as do a sale with a price that
-buys the commodity back, a buy-back at another cost whose difference goes to a
-gains leg, a purchase, and a swap into another commodity. Other
-directive types keep their explicit dates. Only `add transaction`
-defaults the date to today; the other types require it. The transaction flag
-defaults to `*`; `!` marks an entry for review.
+buys the commodity back, a buy-back at another cost whose difference is booked
+as income, a purchase, and a swap into another commodity, which may be a ticker
+change and is then answered with a warning (see below). Other directive types
+keep their explicit dates. Only `add transaction` defaults the date to today;
+the other types require it. The transaction flag defaults to `*`; `!` marks an
+entry for review.
 
 Tags, links, flags and commodities are written as bare tokens, so each value
 must be exactly one. A tag or link takes an optional leading `#` or `^`, then
@@ -2342,6 +2718,16 @@ document outside the dated layout, in a folder outside the option's tree or
 under a name that does not start with the date. The same file under another
 account or date, an undated name, and a file outside the folder are written
 as before.
+
+Under `option "plugin_processing_mode" "raw"` Beancount runs
+`beancount.ops.documents`, which lists a documents folder's files and checks
+that each document's file exists, only when the ledger lists
+`plugin "beancount.ops.documents"`. Without it no read lists a folder's files,
+so `add document` writes the directive for one, with `--tag` or `--link` too,
+and a path that names no file is written (exit **0**) with a warning, in text
+and in `--json` `warnings`, naming the path it resolves to. `bea import` warns
+the same way in `validation_warnings`, naming the row. With the plugin listed,
+both answer as they do by default.
 
 Use repeated `--meta` options for native Beancount transaction metadata:
 
@@ -2549,6 +2935,19 @@ two — rejects its own row, naming the field, like any other invalid row.
 
 Every row is validated before anything is written. If any row is invalid the ledger is left byte-identical and the command exits **1**, listing the rejected rows. `--partial` appends the valid rows instead — and still exits **1**, so a partial write can never look like a clean one.
 
+Each row to correct is named with its reason, and a row that fails only because
+of it is told apart: where row 2 buys for a mistyped total and row 4 sells that
+lot, the refusal says `Row 2: … Transaction does not balance: (-0.90 USD)`, then
+`Row 4 fails only because of row 2. Correct row 2, and change row 4 only if it
+still fails then.` It says `may fail` where row 4 can have a mistake of its own,
+and ends with `Other rows may fail for the same reason.` where a long chain of
+transfers was not followed to its end. In the JSON error, `rejected_rows` holds
+the rows to correct, and with `--partial` every row that was not written, those
+that wait for another included. An error that no row can be named for, such as a
+balance assertion of the ledger that the batch breaks, keeps its own line, after
+the rows. The refusal gives the number of rows that `--partial` would append
+only when it is known.
+
 A posting can also use `{"account":"Assets:Cash","amount":"-45 USD"}`.
 Omit `units`/`amount` for a balancing posting; it carries no `cost`, so a
 `cost` without `units`/`amount` rejects its row. Supplying both forms or unknown
@@ -2581,16 +2980,36 @@ sale only it could fill is refused, naming it (see split ledgers above). When
 that order does not book, a same-day order is built row by row,
 backing up when an early row (a transfer or sale that opens a short) would
 strand the rest, so a newest-first custody chain or a split listed after its
-sale still books whole. Partial
-recovery tries rows in input order and validates each accepted subset. Rows
-the failure names are dropped first; what remains is scanned forward, keeping
-every leading run that loads and refusing the row that breaks it, judging the
-rest in order once bisection would cost more than row-by-row trials. The kept
-rows always load together, and which rows are kept is deterministic for a given
-row order — but around a balance assertion a kept row can fail on its own when
-a later kept row offsets it, so reorder the rows when a surprising row is
-refused. When the ledger already fails on its own, `--partial` reports that
-failure once instead of judging rows. When some rows are written, the JSON error includes `result.written`, `written_rows`,
+sale still books whole. Beside a row that no order can book, the order that
+refuses the fewest rows is used.
+
+`--partial` leaves rows out in rounds: those the ledger refuses, then those it
+refuses without them, until it takes the rest. A file that lists the newest row
+first therefore gives the same result as one that lists the oldest first, except
+where rows of one date compete for a lot, and one wrong row costs a few loads of
+the ledger, not one for each row. A row that the ledger would take is left out
+too where it may book another lot than it does beside the corrected row: under
+`FIFO`, a `{}` sale takes the next lot, at another cost, when the purchase before
+it is missing. The line for it is `Row 4 may take another lot without row 2, so
+it is left out too. Correct row 2, and send both again.` A sale that names its
+cost and date in full is still written, as long as that lot has enough units for
+it and for the earlier sales that are left out.
+
+A row dated before a sale that is already in the ledger can take the lot of that
+sale. The row is the one to correct, and its reason names the sale that it makes
+fail. The other rows are judged by how they book while that sale keeps its lot,
+so `--partial` writes them with those lots.
+
+Where a balance assertion holds only with a row that is left out, the last rows
+it counts are left out with it, as `Row 5 fails only without row 7: … Balance
+failed for …`. Where the batch breaks an assertion by itself, or a plugin
+refuses it without naming a row, the rows are tried by date: every leading run
+that loads is kept and the row that breaks it is refused, one row at a time once
+halving would cost more. The kept rows always load together, but there one can
+fail on its own when a later one offsets it. When the ledger already fails on
+its own, `--partial` reports that failure once instead of judging rows.
+
+When some rows are written, the JSON error includes `result.written`, `written_rows`,
 and `rejected_rows` (zero-based indexes); a failed atomic batch reports zero
 written and `unwritten_rows` when the failure concerns the combined ledger.
 This command appends supplied transactions and does not deduplicate them. Use
@@ -2618,8 +3037,49 @@ That refusal (exit **1**, nothing written) names the posting, the cost per unit
 and the amount it misses by, and gives two lots on the same date whose costs
 sum to the total exactly: all but one unit at the cost per unit rounded down to
 the total's decimal places, and one unit carrying the rest
-(`29 VTI {33.33 USD, 2025-02-03}` and `1 VTI {33.43 USD, 2025-02-03}`). Any
-other imbalance is reported in Beancount's words alone.
+(`29 VTI {33.33 USD, 2025-02-03}` and `1 VTI {33.43 USD, 2025-02-03}`).
+
+A statement prints exact dollars beside rounded shares, so shares times price
+miss what was paid by some cents: `2.190 VFIFX {45.6567 USD}` is 99.988173 USD,
+for 100.00 USD. Write such a purchase or reinvested dividend at its total cost,
+`-p 'Assets:Brokerage 2.190 VFIFX {{100.00 USD}}' -p 'Assets:Cash -100.00 USD'`.
+Typed at the printed price, it is refused, and the refusal says why and gives
+that form (in bulk input, as the JSON posting), with the lot's date, label and
+price. Units at a price alone get theirs with `@@`, and so does a currency
+exchange at a rounded rate (`1000.00 EUR @@ 1083.65 USD`). The form is given
+only when rounding accounts for the whole miss: half the last digit of the units,
+times their price. For money exchanged, and for units whose last digit is worth
+half a cent or less, it is half the last digit of the price, times the units.
+Whole shares are not rounded, and rounding that could come to more than 0.50 USD
+(50 JPY) explains nothing, since a fee you left out may be that small. When one
+transaction buys two funds, the refusal names both lots and leaves their totals
+to you. Any other imbalance, and that of a sale, is reported in Beancount's
+words alone.
+
+A cost per unit that names no currency (`{250.00}`, `{}`) takes the one the
+other postings state, or the one the account's lots are held in. When neither
+gives one, as on an account's first purchase beside a cash leg left without an
+amount, the posting is refused (exit **2** for `--posting`, nothing written;
+`Row N, postings.<i>.cost` in bulk input, where `--partial` writes the other
+rows) with the cost to write (`{250.00 USD}`) or the leg to give its amount,
+instead of Beancount's `Failed to categorize posting 1`.
+Beancount looks for that currency in everything the account holds, not in the
+lots of the posting's own commodity. So in an account that holds a US fund and
+a euro fund, a split, a transfer or a sale with no price that selects two lots
+by date (`-10 VTI {2025-01-10}`), cost or label finds none. It is refused the
+same way, with the currency of the lots each posting selects:
+
+```text
+--posting 1: the cost {2025-01-10} names no currency, and Assets:Broker holds
+lots in USD and EUR: write '{USD, 2025-01-10}'. In posting 3, write
+'{USD, 2025-02-10}'.
+```
+
+Where the currency alone would not single a lot out (two lots bought that day,
+or an account booked `"NONE"`), the refusal gives the lot's whole cost, or each
+lot the transaction balances with. A cost that matches no lot is answered with
+the lots the account holds, and a transaction that would still fail with those
+costs (one that does not balance, say) is told why.
 A `@@` total is written back with `@@` and its exact total, never divided
 into a repeating unit price. A cost is written whole: a total cost keeps its
 total (`{0 # 250.00 USD}`, the same lot as `{{250.00 USD}}`), a currency-only
@@ -2658,7 +3118,7 @@ Open `Assets:Brokerage` in AAPL and `Assets:Cash` in USD before applying this pu
 For a sale, use negative units with the existing cost and optionally
 `"price": {"number": "120", "currency": "USD"}` on that posting, plus the cash
 proceeds and realized gain postings. Use `"price_total"` instead of `"price"`
-for a total price; the two are mutually exclusive. Booking validates that the lot exists.
+for a total price; the two are mutually exclusive. The account must hold the lot named (below).
 Cost dates are optional; specify one to select a particular acquisition lot.
 Bulk `amount` shorthand accepts the same lot spelling: `"amount": "5 HOOL
 {10 USD}"`, with optional date, label, and `@`/`@@` price, and the partial
@@ -2685,10 +3145,20 @@ all, or the unlabeled lot only in a split after the labeled lots before it. Only
 reduces a lot only at a price in its cost currency: where the account holds
 the commodity only at a cost in another currency, the refusal says so and
 names no lot, and the sale is priced in that currency with the proceeds at
-their rate in it. Bulk input rejects the row as `Row N, postings.<i>`, `bea import`
-marks it `invalid`, and `bea ask` text is refused the same way. A `{}` sale
+their rate in it. A sale whose cost, date or label does pick its lot, `{}`
+included, is told the same when only its price is in another currency
+(`-0.1 BTC {} @ 50000.00 EUR` beside a lot costed in USD): the refusal (exit
+**1**) says so instead of `No position matches`, and with the lot's cost typed
+(`{30000.00 USD} @ 50000.00 EUR`) the advice follows `Cost and price currencies
+must match` (exit **2** from `--posting`). Where several lots would still
+match, it names the one to sell, or gives one leg per lot. A sale no lot
+matches, or one larger than the lots it matches, is refused as before, and so
+is a `{}` sale from an account that also holds a lot in the price's currency.
+Bulk input rejects the row as `Row N, postings.<i>`, and `bea import`
+marks it `invalid`. A `{}` sale
 the write adds that `STRICT` booking finds ambiguous among several lots
-(`Ambiguous matches`) is refused with the same lots named; a sale larger than
+(`Ambiguous matches`) is refused with the same lots named (a transfer, a split
+or another corporate action gets its own form, below); a sale larger than
 the whole holding is refused as before. `NONE` booking never fills `{}` from a
 held lot, so advice for an account under it always names lots, the same way:
 the oldest lot that covers the sale, or one leg per lot, oldest first. A `{}`
@@ -2707,18 +3177,187 @@ leg with no amount, leaves both the lot's cost and the gains to fill
 then the accounts that hold the commodity in a lot costed in the sale's
 currency, with their lots, and both ways on: the sale from that account, or
 the cost stated (`{130.00 USD}`) with no gains leg, to open a short on
-purpose. Bulk input says it under `Row N`. An `update transaction` that leaves an
-existing `{}` sale's account holding none of it, such as one retargeting the
-purchase the sale reduces, is refused at the sale's line as before, and the
-refusal names the sale's location, the account it sells from and the
-transaction the change rewrites, so the sale moves with it in one
-`bea update transactions` batch or the purchase stays. An added sale that
-takes the lot from a later one is told the same way. A price-only leg in a commodity the
+purpose. Bulk input says it under `Row N`. A lot named there by its date, label or
+currency alone (`{2026-01-10}`, `{"cold"}`, `{USD}`) is told the same. An
+`update transaction` that leaves an existing `{}` sale's account holding none of
+it, such as one retargeting the purchase the sale reduces, is refused at the
+sale's line as before, and the refusal names the sale's location, the account it
+sells from and the transaction the change rewrites, so the sale moves with it in one
+`bea update transactions` batch or the purchase stays. A transaction counts as
+rewritten only when the update changes its own lines. One the lot went on
+through, such as a transfer to a second wallet, is told the same way, with the
+`OLD=NEW` that moves its leg and a row for each other one that has to follow. A
+sale after it that fails only because that transfer no longer books says no more
+than that. The refusal asks for a batch only when the ledger loads with it.
+Where only every file changed at once would load, as a batch writes one file at
+a time, it gives the edit to make by hand; where no way is known to load, it
+says to leave the change out. An added sale that takes the lot from a
+later one is told the same way. A price-only leg in a commodity the
 account holds no lots of (a currency exchange, an uncosted holding, a
 deliberate short) and an account under `NONE` booking are written as before.
 In a ledger that already holds such a short, the next purchase at cost is
 refused for want of a position to match, and that refusal names the line of
 the sale that opened the short and the form to rewrite it in.
+
+A purchase entered late can reach a sale that is already there. A forgotten buy,
+a reinvested dividend, a vest or a transfer in, dated before a `{}` sale, leaves
+that sale with more lots than it had to choose from, so Beancount fails the old
+sale, not the new entry. The write is refused (exit **1**, nothing written), and
+after Beancount's line the refusal says which new lot is the reason and gives the
+line to write in place of the old one, with the lot that the sale takes today:
+
+```text
+This write adds 0.5 VTI {250.00 USD, 2024-03-20} to Assets:Broker before the sale at main.bean:14 "Sell VTI" dated 2024-11-15, so "-10 VTI {}" there no longer says which lot it takes. Name the lot it takes today, so that its gain stays as it is, then run the same command again.
+In place of main.bean:15, write:
+  Assets:Broker  -10 VTI {200.00 USD, 2024-02-15} @ 280.00 USD
+```
+
+A sale that took several lots gets one line for each. A transfer and units used
+up as a cost are told the same way. The edit is made by hand, as no `bea` command
+changes the cost of a posting that is already in the ledger. Under `FIFO`,
+`LIFO` or `HIFO` booking the method picks the lots again: a sale that states its
+gain then no longer balances, and the refusal gives both ways on, the lots it
+took, which keep the gain as it was filed, and the gain that the method now
+makes. A sale that leaves its gain blank is listed with the others only where
+naming their lots would leave the new one to it. A refusal names at most 20
+transactions, and the next run names the next. `bea add transactions` and
+`bea import` also name the rows that bring the lots in.
+
+Goods sold, used up or written off state their cost, not a gain. Where an
+expense is just what the lots cost, that is the amount to change, and the sales
+stay as they are. Of a carton broken in February and entered in March, when ten
+mugs had been sold:
+
+```text
+This write takes 95 MUG {3.50 GBP, 2024-01-10} out of Assets:Stock before the sale at main.bean:17 "Market" "10 mugs at 10.00" dated 2024-03-01, which under FIFO booking then takes other lots than until now and no longer balances. State the cost that FIFO booking now makes, then run the same command again.
+In place of main.bean:19, write:
+  Expenses:COGS         36.50 GBP
+```
+
+Several articles can share one cost or have one each. Where the entry does not
+say which amount depends on the lots, as with a cost over two accounts, one that
+an asset account takes, or one with freight in it, the refusal says what the
+lots cost now and before (`at a cost of 36.50 GBP and not 35.00 GBP`) and gives
+no line for it.
+
+With a new cost or gain stated, the ledger does not balance until the write is
+made. `bea update` and `bea import` then need `--allow-errors`, and the refusal
+says so.
+
+Where every sale the new lot reaches leaves its gain blank, the ledger still
+balances, so the write goes through (exit **0**) and the gain of an old sale
+changes, perhaps of a year already filed. A warning, on stderr or under
+`warnings` in `--json`, then names each such sale with its gain before and
+after, and gives the line that keeps the old one:
+
+```text
+This write adds 5 VTI {150.00 USD, 2024-01-20} to Assets:Broker before the sale at main.bean:14 "Sell VTI" dated 2024-11-15, which now takes other lots under FIFO booking: its gain goes from 800.00 USD to 1050.00 USD. The write is made.
+To keep the gain as it was, edit the file by hand to name the lot it took until now.
+In place of main.bean:15, write:
+  Assets:Broker  -10 VTI {200.00 USD, 2024-02-15} @ 280.00 USD
+```
+
+Leave the line out if the new gain is the right one. `bea import` (under
+`validation_warnings` in JSON) and `bea update` say it in their preview, before
+anything is written. A gain that `report capital-gains` moves between "one year
+or less" and "more than one year" counts as changed, and so does another amount
+that Beancount fills in, such as the cost of units given away. A sale that takes
+other lots at the same gain is not mentioned, nor is a transfer, but a sale that
+a transfer then hands other lots to is. A write that takes a lot from an older
+sale, as a sale entered late does, is told the same way; no line can give that
+lot back, and the warning says so. Where the old entry states the cost of goods
+and leaves another amount blank, such as its sales, the warning gives the line
+with the cost that brings that amount back.
+
+A lot is named where it is held. Beancount reduces a lot only in an account that
+holds the commodity: in one that holds none,
+`Assets:Kraken -0.05 BTC {60000.00 USD, 2026-01-10} @ 80000.00 USD` opens a new
+short at that cost and books the gain, while the lot stays whole in the account
+that has it and `report capital-gains` lists no sale. A write that adds one is
+refused (exit **1**, nothing written, `--allow-errors` or not) with
+`Assets:Kraken holds no BTC on 2026-08-01, so "-0.05 BTC {60000.00 USD, 2026-01-10}" has no lot to sell`,
+then the accounts that hold the commodity, the lot named first, and the sale or
+the transfer to write from there. Where no account holds it, the advice is the
+entry that records how it came. It is refused where the cost is dated before the
+transaction; where the cost, `{}` included, comes to another price than the
+posting sells at and an income account takes the difference; and where a posting
+with no price only moves the units to another account at the same cost. An
+account holds what the booked ledger says it does at the end of that day, so
+rows of the same batch, entries of the same day in any order, included files,
+pads and plugins all count. These are written as before: a short opened on
+purpose, whose cost is the price it sells at, with no earlier date and no gains
+leg; more of a short, its cover, and a short moved to another account; units
+given up by a liability; an entry with an equity account, such as a position
+brought in from other books; and `NONE` booking. An update that leaves a sale or
+a transfer with no lot this way, by moving the purchase, the transfer that
+brought the lot in, or the sale itself, is refused like one that leaves a `{}`
+sale so; a `bea update transactions` batch that moves both is written. A new
+entry that takes the lot from a sale or transfer dated after it, such as a
+transfer recorded late, is written with a warning that names the later one. A
+ledger that already holds such a short loads, checks and takes other writes as
+before.
+
+The same holds for a transaction that puts units of the commodity back into the
+account: a stock split, a return of capital, an improvement added to a
+property's cost, or shares sold and bought back. Beancount matches a posting
+only against what the account held before its transaction, never against what the
+transaction adds, so in an account that holds none the old units open a short
+beside the new ones. It is refused with
+`Assets:Vanguard holds no HOOL on 2025-08-01, so "-10 HOOL {100.00 USD, 2025-02-10}" has no lot to split`,
+then the accounts that hold the lot and the same transaction written there, each
+posting on this account with its own: a split, a return of capital, a ticker
+change or a merger with no price and no income account, a sale with its price as
+typed. Old units with no date, or a `{}` Beancount fills from the other
+postings, are dated the transaction's own day, as a short is, so they are
+refused only where something says they were bought before: the new units carry an
+earlier date; units change hands at one total cost with no money or price
+beside them; or another account holds the lot at that very cost. Units that come
+in and go out again in one transaction as the same lot (cost, date and label) are
+written, and so is a day trade with its cost typed or its gain stated, a short
+sold and covered in one transaction, and a short's own split. An update that
+moves the purchase and leaves the split behind is refused at the split's line,
+with the `bea update transactions` batch that moves both. What the split made
+moves along, so a sale or a transfer of the new units is given a row of that
+batch as well.
+
+Shares given up on the day they came in take two transactions for that reason:
+those withheld for tax at a vest, or sold at once from an ESPP purchase or an
+option exercise. What comes in goes first. The second names the lot by its cost
+and date, and needs an income account only where the shares went at another
+price than their cost:
+
+```bash
+bea add transaction "Vest" --date 2026-08-15 \
+  -p "Assets:Brokerage 100 AAPL {160.00 USD}" -p "Income:Stock-Awards -16000.00 USD"
+bea add transaction "Shares withheld" --date 2026-08-15 \
+  -p "Assets:Brokerage -37 AAPL {160.00 USD, 2026-08-15} @ 160.00 USD" -p "Expenses:Taxes 5920.00 USD"
+```
+
+One transaction can hold all of it only with the cost typed on the shares given
+up, in an account that had no such shares before, as at a first vest, or under
+`NONE` booking. A purchase of an earlier day entered after it breaks it there.
+Any other is refused with the two to record, made from what was typed: as
+commands, or as two rows for bulk input. So is a
+first vest or purchase whose shares go at a price alone
+(`-37 AAPL @ 160.00 USD`), which would leave a short with no cost beside the
+whole lot, and the gain in no account; the same goes for a currency or points
+bought at a cost and spent in one transaction. A short of more than comes in,
+and units that another posting takes in or that the account holds with no cost,
+are written. A cost with no number (`{}`, `{USD}`, or a date or a label alone)
+names no lot where none was held either: Beancount takes the number from the
+other postings, and it is the lot's only where the shares went for what they
+cost, or where the gain is stated. Such a line is written, and any other is
+refused with the same two. One that misses the lot's cost by the rounding of the
+amounts alone (37 shares at `150.123` for `5554.55 USD`) is written with a
+warning that has the two, since the short it leaves stops the next purchase.
+`NONE` booking writes them all, with a warning where a short is left. Where the
+shares may as well be older ones (a gains leg, a price other than the cost, only
+cash paid), those two come first, and the form for
+`a sale of AAPL held before this transaction` after them. A vest that books by
+taking an older lot, as `{}` does, is written with a warning that names that
+lot. A sale beside a purchase is read as one of older shares, and gets the sale
+form alone, where it names their lot, gives up more than comes in, or has a
+gains leg while cash paid for a purchase at the sale's own price.
 
 A purchase of more of a holding kept at cost records its cost. A leg that adds
 units to an asset account already holding lots of them at cost, with a price
@@ -2744,11 +3383,235 @@ the cash, from the lots costed in its currency,
 `'Assets:Brokerage -3 VTI {} @ 130.00 USD'` and
 `'Income:CapitalGains'` with no amount (or the proceeds to write, when the
 leg given no amount was the cash), and a purchase with its cost per unit.
-Bulk input, `bea import` and `bea ask` text are refused as above. A fill into
-an account that already holds that commodity (the other side of an in-kind
-transfer) or whose open lists it, a commodity the account holds no lots of,
+When the leg given no amount is another asset account and no cash is stated,
+the refusal gives the transfer form below as well. Bulk input and `bea import`
+are refused as above. A commodity the account holds no lots of
 and `NONE` booking are written as before; an open that lists only other
 currencies refuses the fill with its own message, as before.
+
+Units held at cost that an expense takes are either goods used up or a payment in
+kind, and a refusal gives a form for each. `Assets:Inventory -20 MUG` beside
+`Expenses:COGS`, blank or with an amount, writes nothing (exit **2** for a blank
+expense whose open lists no currency, else **1**). Goods sold, written off or
+given away are an expense at what they cost, so the first form names the lot with
+no price, `'Assets:Inventory -20 MUG {}'` and `'Expenses:COGS'` with no amount:
+Beancount fills in the cost, 70.00 GBP for 20 mugs bought at 3.50, and no gain is
+booked. The money the goods fetched goes in the same transaction, as
+`Assets:Bank 200.00 GBP` and `Income:Sales -200.00 GBP`. A fee or a purchase paid
+in tokens or shares is an expense at their value, so the second is the sale form,
+with that value as the expense. An amount that is what the units cost
+(`Expenses:COGS 70.00 GBP`), of the lots the booking takes or of one other lot,
+gets a single form: the same entry with the lot named. Where Beancount would not
+find the lots from `{}`, the form names them, one posting for each when it takes
+several, oldest first, and under `AVERAGE` booking, which reduces nothing, it
+comes after the open directive to edit. Units the account's lots do not cover get
+no form, only what the account holds on that date, and units held with no cost
+are given up at a price alone. Bulk input and `bea import` say the
+same.
+
+Goods that a customer brings back take the cost and date of the lot they left,
+never the price they were sold at. Beancount fills `{}` only for units that leave,
+so the sale typed the other way round, `Assets:Stock 2 MUG {}` with `Expenses:COGS`
+blank, `Assets:Bank -20.00 GBP` and `Income:Sales 20.00 GBP`, is refused with the
+posting to write, `'Assets:Stock 2 MUG {3.50 GBP, 2023-10-10}'`, and the entry that
+took those mugs. The rest stays as typed, and the cost of goods goes down by 7.00 GBP.
+The same goes for a lot named by its date alone, a price (`@ 10.00 GBP`) and
+neither. The lot is the one the last sale took, one at the price given back before
+the others; where it is another one's, name that. Units over several sales get one
+posting for each lot, units returned before are not returned twice, and more than
+are still out are said to be so. Goods moved to another account, sent back to the
+supplier or made into others are not sold, and stock written off comes back only
+where the entry gives back no income or the sales do not cover it.
+
+Units made from others are not sold either: a gift set packed from mugs and
+plates, a set taken apart, funds merged into one. `Assets:Stock -10 MUG` and
+`Assets:Stock -5 PLATE` beside `'Assets:Stock 5 SET {11.00 GBP}'`, with no price,
+no income account and no money coming in, are refused with the lots to name and no
+price, `'Assets:Stock -10 MUG {}'` and `'Assets:Stock -5 PLATE {}'`, so no gain is
+booked. The new units cost what was given up for them, with the money paid beside
+it and less what went to an expense. New units with no cost get that one in the
+form, as `'Assets:Stock 2 SET {3.33 GBP}'` and `'Assets:Stock 1 SET {3.34 GBP}'`
+for 10.00 GBP over three sets; where several have none, how they share it is yours
+to say. A cost off only by its rounding per unit gets the exact one. Where the
+costs differ by more, or are not there, the refusal gives the sale form too. That
+comes first when the ledger has a market price for one of the commodities, as for
+shares and coins, and when one commodity is given up for one other, which may be a
+swap. Bulk input and `bea import` say the same.
+
+Rows of one file that are refused together are told lots that fit together. Each
+is given what the rows before it leave, by date and then by their place in the
+file, and a refused row counts as if it took the lots it is told to take. After
+`-20 MUG {}` a row of 90 mugs is told the next lot, and its advice ends with
+`This allows for the 20 MUG that row 1 takes first.` So every row can be
+corrected at once. Where you name another lot for one of them, send the file
+again before you correct the rows after it. A row that the lots left do not cover
+is told how many units are left and names no lot, a row refused for another
+reason counts only what it books, and a lot that a later row names itself is not
+kept for that row. `bea import` does the same for the rows of a statement.
+
+Units held at cost that pay for something else name their lot too. An exchange
+quotes a swap in the coin paid (`2 ETH @ 0.05 BTC`, or `{0.05 BTC}`, beside
+`-0.1 BTC`), and a stock can be bought in euros held at a cost in dollars
+(`10 SAP {100.00 EUR}` beside `-1000.00 EUR`). Beancount reduces no lot for the
+posting that pays, so the lot stays whole beside a short and no gain is booked.
+Where the account gives up more units than it holds with no cost, and holds lots
+of them at cost, that is refused (exit **2**, nothing written) with the sale form
+in the lot's own currency: `'Assets:Exchange -0.1 BTC {30000.00 USD, 2025-01-10} @
+PRICE USD'`, `'Assets:Exchange 2 ETH {COST USD}'` and an income account with no
+amount. Both sides are worth the same, so 0.1 times `PRICE` is 2 times `COST`.
+Where the entry says what the units fetched in that currency (`1100.00 USD @@
+1000.00 EUR`), the price is worked out. A fee in the coin paid becomes an expense
+at its value, units sent to another account in the same transaction take their lot
+with them, and a posting given no amount counts as what Beancount fills in. Bulk input
+and `bea import` are refused the same way. Units held with no cost,
+a commodity the account holds no lots of, a deliberate short and its cover, and
+accounts under `NONE` or `AVERAGE` booking are written as before.
+
+The side that receives records its cost. `0.1 BTC` beside `-6000.00 USD @@ 0.1
+BTC`, or beside `-2 ETH @ 0.05 BTC`, balances, but Beancount books the BTC with
+no cost basis beside the lots the account holds, as a price alone would. That is
+refused (exit **2**, nothing written) with the purchase form in the lots' own
+currency: `'Assets:Exchange 0.1 BTC {60000.00 USD}'` and `'Assets:Cash -6000.00
+USD'`. What was paid in that currency gives the cost, per unit when it divides
+exactly and as a `{{1000.00 USD}}` total otherwise. For the ETH, the form has
+`{COST USD}` and `'Assets:Wallet -2 ETH @ PRICE USD'`, and 0.1 times `COST` is 2
+times `PRICE`. A posting given no amount counts as what Beancount fills in, and
+bulk input and `bea import` are refused the same way.
+
+A fee taken out of the coin bought is given its value. `0.099 BTC` and
+`Expenses:Fees 0.001 BTC` beside `-6000.00 USD @@ 0.1 BTC` is told
+`'Assets:Exchange 0.099 BTC {60000.00 USD}'`, `'Expenses:Fees 60.00 USD'` and
+`'Assets:Cash -6000.00 USD'`, and so is the entry with no amount on
+`Expenses:Fees`. Where that does not come out in cents, the parts are totals that
+add up to what was paid. A rebate in the coin gets its value too
+(`Income:Rebates -30.00 USD`), and so does coin with no cost that another account
+gives up beside the purchase (`Assets:Wallet -0.1 BTC @ 60000.00 USD`); coin that
+account holds at cost moves with its lot, as a transfer below does. Units
+received by an account that holds no lots of them, that cover a short, or that
+only pass through are written as before, and so are `NONE` booking, the sale of a
+lot costed in the units received, and coin that comes in with no purchase beside
+it: a reward, a refund, a transfer.
+
+A purchase is stated once. With the cost on the coin, `-6000.00 USD @@ 0.1 BTC`
+says it a second time, and Beancount fills a posting given no amount with both
+halves: beside `0.099 BTC {60000.00 USD}`, a blank `Expenses:Fees` would take 0.1
+BTC and -5940.00 USD. That is refused (exit **2**, nothing written), whatever the
+account holds and under any booking, and the refusal says to drop the BTC price
+from `'Assets:Cash -6000.00 USD'` and what the blank posting takes then, 60.00 USD.
+Where nothing is left for it, it says to leave the posting out. A posting given no
+amount that takes several currencies with nothing stated twice (an opening
+balance, a trip paid in two currencies, an exchange's trading account) is written
+as before, and so is a purchase with every amount stated. Two deals in the same
+coin and currency settled through one blank posting can read the same as one
+stated twice; give that posting its amounts.
+
+A sale is stated once too. The lot has its cost, so `7000.00 USD @@ 0.1 BTC`
+beside `-0.1 BTC {} @ 70000.00 USD` gives up the coin a second time, and a blank
+`Income:Gains` would take the lot's 3000.00 USD and -0.1 BTC, a loss where `report
+capital-gains` has a gain. That is refused the same way: drop the BTC price from
+`'Assets:Cash 7000.00 USD'`, and `Income:Gains` takes -4000.00 USD, as in the
+report. A sale with no price is given one, what the cash says each unit fetched
+(`'Assets:Exchange -0.1 BTC {30000.00 USD, 2025-01-10} @ 70000.00 USD'`), or an
+`@@` total for each lot where that does not divide exactly. A fee in the coin is
+given its value, and a gain already stated in money sets the price. Proceeds in
+another currency, a swap written in the lot's own currency, a sale with every
+amount stated, and a short or its cover stated once are written as before. So are
+proceeds in a second coin (`2 ETH @ 0.05 BTC`) beside a lot sold at a cost in
+dollars, which leave the same two halves in a blank posting: write those in
+dollars.
+
+A transfer names its lot in both postings. `Assets:OldBroker -4 VTI` beside
+`Assets:NewBroker 4 VTI` balances, but Beancount reduces no lot for it: the old
+account keeps its whole lot beside `-4 VTI`, and the new one gets shares with no
+cost and no purchase date, so their sale never reaches `report capital-gains`. A
+transaction that moves more units out of an account than it holds with no cost,
+where it holds lots of them at cost, is refused (exit **2**, nothing written)
+with the postings to write: `'Assets:OldBroker -4 VTI {100.00 USD, 2025-01-10}'`
+and `'Assets:NewBroker 4 VTI {100.00 USD, 2025-01-10}'`, one group of postings
+per lot when it takes several. Lots are taken in the order of the account's
+booking, oldest first under `STRICT`; name others if those are the ones that
+moved. A network fee paid in the same units (`-0.2 BTC` out, `0.1999 BTC` in,
+`0.0001 BTC` to `Expenses:Fees`) carries the same lot cost, and so do units
+given or spent with no amount in money. A posting given no amount counts as what
+Beancount fills in. Bulk input rejects the row as `Row N, postings.<i>`, with
+the lots the rows before it leave, sales as well as transfers, and `bea import`
+marks it `invalid`. Units held with no cost (cash, points,
+shares recorded without one) move as before, as do a commodity the account holds
+no lots of, a transfer undone from the account it went to, a move into an
+account that is short of the commodity, and accounts under `NONE` or `AVERAGE`
+booking, which match no lot. Transfers a ledger already holds in this form are
+not reported; to correct one, undo it, then record it with its lot.
+
+A transfer that names the lot in only one posting, or as `{}`, writes when
+Beancount finds that lot (`Assets:OldBroker -4 VTI {}` from an account's one lot,
+or from the oldest under `FIFO`, beside `4 VTI {100.00 USD, 2025-01-10}`). Where
+it does not, the refusal gives the same form (exit **2**, nothing written) and
+says why: `STRICT` finds `{}` ambiguous among several lots, `FIFO` takes another
+lot than the one the other posting names, `NONE` never fills `{}` from a held
+lot, or a posting with no cost cannot take the lot's. The lot a posting names is
+the one moved, a fee comes out of the same lot, and units with no lot named leave
+in the order of the account's booking. A transfer is a transaction whose units
+leave one account and all arrive in others, with no price. One that also takes
+in money, for a gains leg or from the account the units go to (as with trading
+accounts), is a sale, and keeps the sale form above.
+
+A stock split gives up the old units and takes the new ones back into the same
+account for the same total cost, so its old units name their lot and its new
+units keep that lot's date: `'Assets:Broker -10 VTI {100.00 USD, 2025-01-10}'` and
+`'Assets:Broker 20 VTI {50.00 USD, 2025-01-10}'`. With `{}` on the old units it
+writes when Beancount finds the lot: an account's one lot, the whole holding, or
+the oldest under `FIFO`. Where it finds none, or another one, the refusal gives
+those postings (exit **2**, nothing written) and says why. The lot is the one
+whose cost, or date, the new units carry; where neither tells lots apart they are
+taken in the order of the account's booking, and the refusal says so. New units
+keep the cost as typed, take the lot's date over any other, and are given the
+lot's own cost where a rounded one (`30 VTI {33.3333 USD}` for 1000.00 USD) would
+not balance; one posting for several lots becomes one for each. Bulk input
+and `bea import` are refused the same way. A split has no price
+and brings in no money: a transaction with either or with an income account is a
+sale beside a purchase, and keeps the sale form above, unless it is a return of
+capital or a spin-off, next.
+
+A return of capital takes the units back at a lower cost beside the cash it paid,
+a spin-off beside the new company's shares, and a ticker change or a
+share-for-share merger gives the lot's whole cost and its date to another
+commodity. None is a sale, so the old units name their lot and get no price:
+`'Assets:Broker -10 VTI {100.00 USD, 2025-01-10}'` beside
+`'Assets:Broker 10 VTI {95.00 USD, 2025-01-10}'` and `'Assets:Cash 50.00 USD'`, or
+beside `'Assets:Broker 5 NEWCO {200.00 USD, 2025-01-10}'`. Where they name none (no
+cost, or a `{}` for which Beancount finds no lot, or another one) and the
+transaction balances with a lot held at its cost, the refusal names that lot
+(exit **2**, nothing written), and rewrites the new units only to give them the
+lot's date or a cost that balances. When several lots balance it says which, and
+takes them in the order of the account's booking. Some transactions read as a sale
+too, and are given both forms: shares of another commodity with no cost, or with
+one that carries no lot's date; and cash left to fill beside new units with no
+date. When units come back and no lot balances, the refusal says what the lot would
+have cost and which comes nearest. Bulk input and `bea import` are
+refused the same way. The sale form stands alone where money comes in and no units
+do, and wherever a posting has a price or an income account (record a dividend paid
+the same day on its own) or an expense takes the difference.
+
+New shares of another commodity written with no lot date are dated the
+transaction's own day, as a purchase is. `'Assets:Broker -10 FB {}'` beside
+`'Assets:Broker 10 META {100.00 USD}'` is a ticker change that keeps the day FB
+was bought, or a swap at exactly its cost that does not, and nothing in it says
+which. So it is written, with a warning on stderr (in `--json`, under
+`warnings`) that gives the day the new lot is dated and, for when the holding
+period carries over, the posting to write instead
+(`'Assets:Broker 10 META {100.00 USD, 2024-01-10}'`), one for each lot given up.
+Where the transaction does not say which lot became which units, the warning
+lists the lots with their dates. Where several commodities become one, or one
+becomes several, they may be goods made that day, and the warning says that their
+date is then right. To correct a transaction already written, undo
+it, then record it with those postings. Bulk input says it under `Row N`, as
+`bea import` does in the preview and with `--apply` (in `--json`, under
+`validation_warnings`). There is
+no warning when the new lot has a date, even the transaction's own, or when the
+lots given up are of that day. Nor is there one for a sale or a purchase: a
+posting that gives units up has a price, one has no cost (cash, an income or an
+expense account), or either side is money held at cost, which is a currency, or
+units that cost exactly one each, as a money market fund or a stablecoin does.
 
 Round-trip guarantee: the `units`, `cost`, `price`, and `price_total` shapes
 in `add transaction --json` output are valid `add transactions` input, so a
@@ -2806,8 +3669,11 @@ onto the entry's only other account (the queue leg of a row imported from
 `Assets:Checking`, moved to `Assets:Checking`) would post against its own
 source and cancel out, so it exits **2** and writes nothing, as `bea import`
 refuses that account; a batch rejects that row. Merging the leg into another
-account the entry splits to beside its source still writes. `--flag`,
-`--tag`, and `--narration` retouch the header. Every form previews a diff and
+account the entry splits to beside its source still writes. An entry with
+no postings, such as a dated reminder, has no leg to retarget: either form of
+`--account` on it exits **2** and writes nothing, and a batch rejects that
+row. `--flag`, `--tag`, and `--narration` retouch the header, of that entry
+too. Every form previews a diff and
 writes only with `--apply`, and only the entry's own lines change. A
 retargeted posting line is written the way `add` writes a new one: aligned
 where `bea format` would put it in the edited file, so a formatted file stays
@@ -2950,6 +3816,12 @@ assertion), the row that breaks the rows kept before it is rejected, and its
 reason names the kept rows it fails with; every row outside the conflict still
 writes. Fix the rejected rows and run the same mapping again: a row it already
 applied reports `unchanged`, so the rerun exits 0 once every row is valid.
+An edit an editor saves while the batch runs stops it with exit **4** and is
+kept, as in any write: files already written stay written, the message and
+`result.written_rows` name their rows, and the same rerun applies the rest.
+A stop, or a later file bea cannot write (read-only, hard-linked, a full disk),
+ends the batch the same way with its own exit status, and also lists the rows it
+did not write in `result.unwritten_rows`.
 
 ## Reports
 
@@ -3044,7 +3916,10 @@ of a period — `--time` counting as the first — is refused (exit 2, before th
 ledger loads) with the quoted range to pass, as `bea report` refuses the same
 extra words. So `bea balance food -t 2026-01 - 2026-03` answers `quote the
 range: -t '2026-01 - 2026-03'`, and `bea balance 2026-01 to 2026-03` answers
-`-t '2026-01 to 2026-03'`, whatever accounts the ledger holds. Without a period
+`-t '2026-01 to 2026-03'`, whatever accounts the ledger holds. A lone en or em
+dash there (`2026-01 – 2026-03`, as a document or a chat reply types the range)
+is refused the same way, with the range spelled with the hyphen `--time` reads:
+`quote the range with a plain hyphen: -t '2026-01 - 2026-03'`. Without a period
 on both sides the term is an ordinary substring: `bea balance -- -` matches
 hyphenated accounts and `bea balance to` matches `Assets:Stock`.
 
@@ -3085,17 +3960,24 @@ still a holding, and so is an uncosted `500 EUR` that no lot is costed in
 (valued at its quote) unless EUR is declared with
 `option "operating_currency" "EUR"`. Only a ledger that declares no
 `operating_currency` also treats every posting-price and `price`-directive
-quote currency as cash. Only balance-sheet accounts hold positions: an uncosted
-balance under Income, Expenses or Equity (`Expenses:Travel 100 EUR @ 1.1 USD`)
-is a flow and never a holding. Every other
+quote currency as cash. Only balance-sheet accounts hold positions: a balance
+under Income, Expenses or Equity is a flow and never a holding, with a cost (the
+`Expenses:Fees 0.001 BTC {60000.00 USD}` a transfer paid in coin) or without one
+(`Expenses:Travel 100 EUR @ 1.1 USD`), so units that were spent are neither
+listed nor valued, and `--account Expenses` answers `No holdings.`;
+`bea balance Expenses --conversion units` shows them. Every other
 uncosted position — shares bought as `3 AAPL @ 200 USD` — is a holding with an
 unknown basis: it joins the costed group of the same commodity when there is
-exactly one and a period-end quote (in that group's cost currency or the
-requested one) values it, and its group's average cost and cost basis are
+exactly one and a period-end quote (in the requested currency, or in that
+group's cost currency under `units`, `at_cost` and `at_value`) values it, and
+its group's average cost and cost basis are
 `null` (text `—`). With no such quote it keeps its own row in its units, as it
 would in another account, beside the costed lots valued at cost (`2 HOOL` and
 `90.00 USD`; "costed lots valued at cost, the rest shown in units"), so the
-grouping never changes the totals. The cost-basis total then leaves those
+grouping never changes the totals. As on the balance sheet, only a lot steps
+through a second currency, the one it was costed in: with `price KES 0.0070
+EUR` and `price EUR 1.10 USD`, an uncosted `100,000 KES` has no USD value until
+the ledger holds a `price KES … USD`. The cost-basis total then leaves those
 groups out, and `cost_basis_complete` is `false` (text: "excludes positions
 without a cost basis").
 `register` takes the account as a positional argument instead of `--account`
@@ -3120,10 +4002,15 @@ sums to the balance. The asserted figure is `asserted`; text reads
 `Balance check: 70.00 USD`. A failed assertion (shown with
 `--allow-errors`) reads `Balance check failed: 80.00 USD asserted`, and its
 `difference` is Beancount's accumulated minus asserted (`-10.00 USD` when the
-account held 10.00 USD less); a passing one has `difference: null`. CSV
-carries both in the trailing `asserted`, `asserted_currency` and
-`difference` columns. COST names the lot behind a posting as `list
-transaction` does: the per-unit cost, then its date and label
+account held 10.00 USD less); a passing one has `difference: null` and
+`checked: true`. Under `option "plugin_processing_mode" "raw"` without
+`plugin "beancount.ops.balance"`, Beancount checks no assertion, so each reads
+`Balance assertion (not checked): 70.00 USD` whether or not the account meets
+it, with `difference: null` and `checked: false`. CSV carries these in the
+trailing `asserted`, `asserted_currency`, `difference` and `checked` columns;
+rows that are not assertions have `checked: null` (an empty CSV cell). COST
+names the lot behind a posting as `list transaction` does: the per-unit cost,
+then its date and label
 (`100.00 USD (2024-02-01, "grant-1")`), so lots with the same cost and date,
 such as two grants vested on one day, read apart. `--json` carries
 `cost.date` and `cost.label` (`null` without a label), CSV `cost_date` and
@@ -3134,7 +4021,15 @@ managed quote reads `1,700 USD (stale)`; under `--json` each group names the
 source behind its quotes in `price_source` / `conversion_source`.
 `capital-gains` lists one row per closed lot — acquired and sold dates,
 quantity, proceeds, basis, and gain — with `--from-date / --to-date`
-bounding the sales (both ends inclusive). A lot's label follows its acquired
+bounding the sales (both ends inclusive). `--account / -a` selects the account
+that held what was sold (`Assets:Broker`), not the one that took the gain, the
+cash or a fee. When it finds no sale there, but sales in the period (or
+reductions without a price, below) do post to an account it matches, the report
+says so and names up to five accounts to ask for: `No sales from
+Income:Gains:Taxable: --account selects the account that held what was sold.
+Sales that post to Income:Gains:Taxable are listed under Assets:Broker.` Text
+has this line in place of `No sales.`, `--json` has it in `warnings` (otherwise
+empty), and with CSV it goes to stderr. A lot's label follows its acquired
 date, spelled as in `list transaction` (`2024-02-01 "grant-1"`), so sales
 from two lots with the same cost and date, such as two grants vested on one
 day, are told apart; `--json` and CSV carry it as `label` (`null` or empty
@@ -3161,6 +4056,24 @@ each rounded half-even to the total's written decimal places. Three 1-unit
 lots sold `@@ 1000.00 USD` read `333.33`, `333.34` and `333.33 USD`, which
 sum to the total and so tie to the booked gain; a cover shares its total
 the same way as basis.
+A lot bought at a total cost, `{{1000.00 USD}}` or a compound
+`{300.00 # 10.00 USD}`, keeps only the per-unit cost Beancount divided out
+of it, which three units do not divide. A sale's basis (a cover's
+proceeds) is its quantity times that cost, rounded only as the sale's own
+gain is booked. When the sale leaves an amount to booking (a bare
+`Income:Gains`), Beancount rounds it to the decimal places the sale's
+amounts are written in, and the basis is rounded there too. A sale written
+in whole numbers rounds nothing, so its basis and gain keep the 28 digits
+its gain is booked with (`266.6666666666666666666666667` in `--json` and
+CSV), and text prints them at the ledger's places. When the sale writes
+every amount, the basis is rounded to the most decimal places any of them
+is written with, so a gain written `-266.667` beside `600.00` reads
+`266.667`. A whole `{{1000.00 USD}}` lot sold for `1700.00` reads
+`1000.00`; three separate 1-unit sales for `600.00` read `333.33` each,
+and their `266.67` gains are the `-266.67` each sale books. The compound
+lot reads `910.00`, as `{{910.00 USD}}` does.
+A sale's row reads the same whether `--time` or the date bounds select it,
+even when its lot was bought before the period.
 A closed lot is whatever a priced posting actually reduced, long or short:
 covering a short (or settling a costed foreign-currency payable) reports the
 opening cost as proceeds and the cover price as basis, and opening a short
@@ -3180,16 +4093,102 @@ CSV's `term` is `unknown`, its gain totals under holding unknown, and the text
 ends with `1 sale reduces a lot dated after it, so its holding period is
 unknown: main.bean:15 (correct the lot's date where the lot was acquired).`
 `--json` lists each such sale under `lots_dated_after_sale` (date, `file`,
-`line`, account, commodity, acquired and label). A reduction without a price states no
-proceeds, so it is never a row. Splits and own-account transfers are such reductions, and the
-same transaction takes the commodity back in, so they stay out. Any other
-one, such as a sale to cash written without `@ PRICE`, still booked its gain,
+`line`, account, commodity, acquired and label).
+
+`bea update` changes no price, amount or lot, so a sale recorded wrong is
+undone, then recorded again. The entry that undoes it puts the units back into
+the lot they left, named with its date, at the price they were sold at, and
+turns the sale's other postings round:
+
+```bash
+bea add transaction "Undo: wrong price" --date 2026-08-01 \
+  -p 'Assets:Coinbase 0.03 BTC {60000.00 USD, 2026-01-10} @ 80000.00 USD' \
+  -p 'Assets:Checking -2400.00 USD' -p 'Income:Gains'
+bea report capital-gains --time 2026
+```
+
+`capital-gains` lists it as a row that takes the sale back: its quantity,
+proceeds, basis and gain are negative, and it is dated the day of the undoing.
+Its acquired date, days held and total are the undone sale's, so the two cancel
+in one total, even when the lot's anniversary came between them. A sale undone
+the next year stays in its own year and is taken back in the next, as in the
+books. An entry takes a sale back when it names a lot (cost, date and label)
+the account sold units of by the end of that day, and gives the sale back:
+
+- It takes the gain back: at its price, it debits the account that took the gain
+  or credits the one that took the loss. That is an account the sale posted to
+  or, beside a cash leg, any income account (or, for a loss, any expense account).
+- A sale at cost has no gain to take back. There the entry is at the sale's
+  price and takes the cash back out of an account the sale paid it into.
+- On the day the lot was bought, a purchase opens the same lot. There the entry
+  has to take both the gain and the cash back from the accounts of that sale, so
+  shares bought back the same day stay a purchase.
+
+Any other units that come into a sold lot take nothing back: a purchase, a
+transfer (out and back too), a split, a return of capital, a lot carried through
+equity. No more units are taken back than were sold. When several sales of the
+lot fit, the one nearest in price is taken back, then one whose accounts are all
+the entry posts to, then one of as many units, then the latest, since a mistake
+is mostly found soon. A cover of a short is undone the same way. An entry that
+leaves out the lot's date (`{60000.00 USD}`) on a later day buys a new lot, and
+the sale stays.
+
+A reduction without a price states no proceeds, so it is never a row. Splits, own-account transfers and
+returns of capital are such reductions, and the same transaction takes the commodity back in
+with the basis it had, less any capital paid back, so they stay out, also beside a dividend, a fee or a cent of rounding. So do a
+ticker change, a share-class conversion and a stock-for-stock merger
+(`-10 OLDCO {100.00 USD, 2025-01-02}` beside `5 NEWCO {200.00 USD, 2025-01-02}`):
+every posting of the transaction is a lot held at cost and one runs the other
+way, so it balances lot for lot, carries the basis over and books no gain. Any other
+one has a leg outside the lots, such as a sale to cash written without `@ PRICE`
+or a merger paid partly in cash, and may have booked a gain,
 so the report names it instead of totalling short: text ends with
 `1 lot reduction without a price is not counted: main.bean:25 (add @ PRICE to
 report it as a sale).` (never a bare `No sales.`), `--json` lists each under
 `unpriced_reductions` (date, `file`, `line`, account, commodity, acquired,
 label, quantity and per-unit `cost`), and CSV adds it as a row with empty proceeds,
 basis and gain and its location in `unpriced_at`.
+
+A transaction can also take the commodity back in and book a gain or a loss on
+it. So the report compares the cost the lots left at with the cost they come
+back at, and names the reduction, in the same three places, when income or an
+expense takes the difference. A price is not the way on for each of them, so
+text says what to do:
+
+| What the transaction did | The way on |
+| --- | --- |
+| Sold a lot and bought it back at another cost, in the same account or another one | Add `@ PRICE`, the price it was sold at, to the posting that gives it up |
+| Sold a part: a split with cash for a fraction, or a transfer that sells some units on the way | No price there, which would report every unit as sold. Record the split or the transfer whole, then sell the part `@ PRICE` in an entry of its own |
+| Paid out more than the lot cost, so that it comes back at no cost | Add `@ PRICE`, the cash received per unit, to the posting that gives it up |
+
+So a 3-for-2 split of 15 shares with 35.00 USD for the half share is:
+
+```beancount
+2025-06-02 * "3-for-2 split"
+  Assets:Broker   -15 VTI {90.00 USD, 2024-01-02}
+  Assets:Broker  22.5 VTI {60.00 USD, 2024-01-02}
+
+2025-06-02 * "Cash for half a share"
+  Assets:Broker  -0.5 VTI {60.00 USD, 2024-01-02} @ 70.00 USD
+  Assets:Bank   35.00 USD
+  Income:Gains
+```
+
+Two entries that book a gain look the same as one that carries the basis along,
+so the report does not name them: as many units back in the same lot at a lower
+cost, with cash and income, which reads as a return of capital and a dividend;
+and units bought back at exactly the cost they left at.
+
+An entry that undoes a purchase is listed there too: it posts only to lots and
+accounts of that purchase, with the signs turned round. It is no sale, and a
+price would report one that never happened, but a sale at cost is written the same
+way. So text says `1 lot reduction without a price books no gain and is not
+counted: main.bean:25 (leave it as it is if it undoes a purchase; if it is a sale
+at cost, add its cost as @ PRICE).` An entry that undoes a sale but has no price
+leaves the sale counted. Its quantity is negative in the list, and text says `1
+undone sale without a price is not taken back above: main.bean:25 (add @ PRICE,
+the price it was sold at).`
+
 `cash-flow` is a direct-method statement at cost: operating, investing and
 financing rows explain the change in cash and cash equivalents over `--time`
 intersected with `--from-date / --to-date` (both inclusive), and cash held
@@ -3223,6 +4222,13 @@ Cash accounts are the Assets accounts named like cash (`Cash`, `Checking`,
 `cash-flow-role: "cash"` — under any root, so an overdraft declared cash counts
 its negative balance in opening and closing cash. A declared operating,
 investing or financing role takes an account out of cash and into that section.
+Every other account goes by its root: income and expenses are operating, assets
+investing, liabilities and equity financing. So an invoice collected through
+`Assets:AccountsReceivable` reads as investing and a bill paid through
+`Liabilities:AccountsPayable` as financing, until their `open` declares
+`cash-flow-role: "operating"`. The text report names the investing and
+financing rows placed by their root below `Cash accounts`; in JSON each row's
+`role_source` is `declared` or `heuristic`.
 A bank named after its institution (`Assets:Revolut`, `Assets:Wise`) is not
 cash until its `open` declares the role. When no account counts as cash, no
 transaction is cash activity: the text and CSV reports say so on stderr, with
@@ -3258,6 +4264,12 @@ bea add custom --date 2026-01-01 -t budget \
   -v account:Expenses:Food -v text:monthly -v 'amount:300.00 USD'
 ```
 
+A budget on a whole root, such as all spending, names it in quotes, since an
+account in Beancount has at least two parts: `-v text:Expenses` writes
+`custom "budget" "Expenses" "monthly" 3200.00 USD`, the line the app writes for
+it. The name is the ledger's own (`"Gastos"` under `option "name_expenses"
+"Gastos"`). `bea` 0.5.0 and older ignore such a line, and the report says so.
+
 It refuses (exit **2**, nothing written), in the words the report would use for
 the line, a budget the report would ignore: a first value that is not an
 account, an interval other than daily, weekly, monthly, quarterly or yearly
@@ -3274,8 +4286,8 @@ for EUR only), the report, which never converts, could only ever read 0 actual
 against it. The refusal names each limiting `open`, where it is, and the
 currencies it allows. A subtree with any account opened without a currency list
 takes a budget in any currency. An account closed on or before the budget's
-date counts as not open for both checks, since Beancount refuses every posting
-to it after its `close`: a budget dated then on `Expenses:Dining`, closed
+date, and not opened again later, counts as not open for both checks, since
+Beancount refuses every posting to it after its `close`: a budget dated then on `Expenses:Dining`, closed
 `2025-06-30`, is refused naming that `close` and where it is, and one on
 `Expenses:Home` still needs an account under it open on that date.
 `--allow-errors` records any of these anyway, with a warning, as hosted
@@ -3392,7 +4404,8 @@ The table holds the figures `--json` carries, with these rules:
   `section,item,date,currency,amount`; `holdings`, `register` and
   `capital-gains` have their own, one row per holding, posting (repeated per
   currency of its running balance, `line` identifies the posting) and lot
-  (then one per reduction without a price, located by `unpriced_at`).
+  (negative where it takes an undone sale back, then one per reduction without
+  a price, located by `unpriced_at`).
 - An empty period prints the header alone and exits 0. `--json` and
   `--format csv` cannot be combined.
 - A redirect, a pipe and `-o FILE` receive the same bytes. Printed straight to
@@ -3566,6 +4579,11 @@ EUR`. A holding valued through its cost currency (a USD-cost stock in a EUR
 ledger) gets the dated wording from the first date both legs are quoted.
 A cost currency routes only rows holding a lot at that cost: one sold
 before the row, or bought after it, leaves the undated wording.
+When other currencies do price the commodity, the undated line names them and
+the price that would value it: `KES has no USD price at any date; shown in
+units (KES is priced in EUR only; add a direct KES price in USD)`. Lots that
+wait only for their cost currency's rate get no such advice, since that one
+rate values them all.
 Under `--json`, with piped stdout, under `CI`, or with `--strict`, a
 missing price exits **1** unless `--allow-errors` is passed; the error's
 `details` carry the same per-commodity summary, and `error.result` keeps the
@@ -3658,7 +4676,8 @@ general remote include: only allowlisted origins and exact
 `/prices/<ALIAS>` paths resolve, redirects are refused, and the request
 carries no ledger name or ledger content. Sign in with `bea cloud login` or
 set `BEA_TOKEN` before fetching Beancount.io prices. The frontend relays the
-credential to the helper in its environment; only the exact HTTPS
+credential to the helper, which removes it from its environment before any
+plugin or importer runs; only the exact HTTPS
 `beancount.io/prices/<ALIAS>` endpoint receives a bearer header. Additional
 allowlisted origins and redirects never receive it. `BEA_TOKEN` is relayed
 only while `BEA_API_URL` names the managed service (unset, or
@@ -3745,7 +4764,12 @@ lists the jobs its commodities' `price:` metadata declares, and
 `price export` snapshots a self-contained copy for stock tools: each feed
 lands at `prices/<ALIAS>.beancount` as a `custom "bea-managed-source"`
 marker directive plus the exact effective text the load parsed, and every
-include is rewritten relative. Each copy keeps its source's permission bits
+include is rewritten relative. `bea` reads past two things stock Beancount does
+not, so the copies, never the sources, are written without them: a leading
+UTF-8 byte-order mark is dropped, and an account name is spelled in Unicode
+NFC, also where a root-name option, a `plugin` line or a `query` repeats it.
+Payees, narrations, comments and the paths of includes and documents keep
+their exact bytes, and encrypted files stay as they are. Each copy keeps its source's permission bits
 whatever the umask — a `0600` ledger, include or receipt stays `0600`, a feed
 file takes the root ledger's — and directories the export creates are `0700`.
 An existing output directory must be readable and searchable as well as
@@ -3819,141 +4843,6 @@ include "https://beancount.io/prices/BTC-USD"   # bea: fetched, cached, refreshe
 include "prices/BTC-USD.beancount"              # stock tools: the exported snapshot
 ```
 
-## Ask (optional extra)
-
-`bea ask` needs the AI dependencies, which the default install does not carry:
-
-```bash norun
-# Installs software; needs uv plus network.
-uv tool install 'beancount-io[ask]'
-
-# or, from a local clone of this repo
-uv tool install './cli[ask]'
-```
-
-With Homebrew, keep the managed base CLI and run the optional AI environment
-with `uvx --from 'beancount-io[ask]' bea ask "QUESTION" --print`. Both installations
-use the same `bea cloud login` credentials. Model calls use the hosted
-Beancount.io AI service even though the ledger is local.
-
-```bash norun
-# Needs the ask extra plus hosted credentials and a real ledger.
-# Interactive session over your ledger
-bea ask
-
-# One question, one answer, no REPL
-bea ask "what did I spend on groceries last month?" --print
-```
-
-Without the extra the command exits **2** with the install command. It also needs hosted credentials: the model runs through the Beancount.io AI proxy, so a local ledger still requires `bea cloud login`. `bea ask` has no `--json` mode; use `bea query` for machine-readable results. Ledger queries and validation run locally, while questions, supplied skill context, and tool results are sent to the hosted service. The current command uses `gpt-4o` and has no model-selection flag.
-
-`bea ask` sends the proxy bea's credential and headers only. It ignores the
-OpenAI SDK's `OPENAI_*` environment variables (`OPENAI_API_KEY`,
-`OPENAI_BASE_URL`, `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID`,
-`OPENAI_CUSTOM_HEADERS`, `OPENAI_LOG` and the rest): they belong to your own
-OpenAI account or gateway, so none of them reaches Beancount.io or replaces
-your bea login, and the SDK's request log never prints your questions or
-ledger rows to stderr.
-
-Print mode and noninteractive use require a nonblank question: empty or
-whitespace-only input exits **2** before constructing the agent or making a
-request. A blank starting question in an interactive session leaves the prompt
-empty.
-
-Interactive write requests are validated before confirmation, then appended
-atomically only if the root ledger and included files still match the preview.
-The confirmation names the file the write will actually change — with
-`--into FILE` that is the included destination, not the root ledger — and shows
-the directive as it will be appended, aligned as `bea format` leaves it (a
-model's tab indentation shows as the spaces that are written). Its heading
-says how many directives it approves (`these 60 directives`), and so does the
-**Yes** option. A destination the write creates is marked `(new file, created
-by this write)`, with the `option "name_*"` lines it starts with shown above the
-directives, since they are written too. Text still
-carrying a control character in a string is escaped to a visible `\xNN`, and an
-invisible format character (a zero-width space, a soft hyphen, a BOM) to
-`\uNNNN`, so what is on screen is what will be written. An account the text
-opens or posts to that carries a format character is refused before any panel,
-unless the ledger already opens that exact name, so an approval can never
-create a lookalike of an existing account. The panel starts on **No**, so Enter alone
-declines. Arrows, `j`/`k`, the option numbers `1`–`4` and the letters `y`, `n`,
-`a` (yes to all) and `d` (deny all) move the selection, Enter confirms it, and
-Ctrl-C declines. When one model reply proposes several writes, their panels
-come one at a time, each previewed after the write before it, so each answer
-applies to the directive on its panel. Raw directive text carrying a control
-character is refused rather than rewritten, so no AI-proposed write can leave one
-in a ledger file. Use `ask --into FILE` for an included destination. The write
-tool accepts dated directives; configure plugins, options and includes
-separately. Noninteractive
-sessions do not write ledger entries: a proposed write is skipped before it is
-validated, so the model is told the same thing whatever the text names and
-learns nothing about local files from it. In an interactive session an
-AI-proposed `document` must name a file inside the ledger's folder; one outside
-it is refused before anything checks whether it exists. The interactive session draws its prompt
-and approval panel on the terminal, so with stdout redirected it exits **2**
-instead; save one answer with `bea ask QUESTION --print > FILE` — the saved
-text keeps every character and the line breaks the model wrote, never wrapped,
-padded or cut. AI write permission is separate from
-global `--yes`: one-answer and non-interactive mode cannot obtain it and never
-apply AI-proposed writes.
-
-In a session, one turn is one unit of failure. Ctrl-C clears the line you are
-typing, or abandons the turn in flight, and returns to the prompt with the
-conversation intact; Ctrl-D (or `/exit`) ends the session. A failed turn — a
-server error, a question the assistant cannot complete — prints the failure and
-returns to the prompt with the earlier history still loaded. A turn that fails
-or is cancelled after an approved write names the directives it already wrote
-and the file they went to — they stay in the ledger — and the conversation keeps
-that turn, so the assistant knows the entry exists. A rejected
-credential is the one exception: it ends the session with exit **3**, because
-every later turn would fail the same way. Each question also has a fixed budget
-of hosted requests and ledger queries; a model that keeps querying without
-answering stops there, reports what was written (nothing, unless you approved a
-write), and costs no more.
-Each answer also carries an explicit output cap rather than reserving the
-model's default allowance. An answer that reaches it is printed with a notice
-that it was cut off, and `--print` then exits **1**: ask a narrower question.
-An answer the provider's content filter stops partway prints its partial text
-with a notice naming the filter instead, and `--print` exits **1** the same
-way: rephrase the question and retry.
-
-A question the hosted service refuses for quota says which quota refused it.
-`This account's monthly hosted AI quota is used up …` is your plan's monthly
-allowance; it gives the reset time (the start of the next UTC month), and
-`bea query` keeps working meanwhile. `The hosted AI service is at capacity …`
-is the service's shared model capacity: it is not your account's quota, the
-refused question used none of it, and it names when to try again. Both exit
-**1** with `--print`, and both name anything the turn already wrote. Your
-monthly usage is reported by the dashboard and by
-`GET /api-gateway/v1/account/ai-cfo-usage`; shared capacity is not reported.
-
-A query's result reaches the assistant as rows with a row count, the relation
-they came from, what one row is — one per posting for an unaggregated query over
-postings, one per group with `GROUP BY` or an aggregate, one per value with
-`DISTINCT`, one per account for `BALANCES` — and a zero written as `0`: a total
-that nets to zero is a zero, not missing data. Results are bounded: past a few hundred rows, or roughly
-12,000 characters, the result is truncated and the answer says so; a single row
-longer than that is cut short with a marked cut. Enumerating a
-large ledger therefore returns a truncated list instead of failing; ask for a
-total, a `GROUP BY` or a date range to see everything that matters. The BQL tool
-runs `SELECT` (and `BALANCES` / `JOURNAL`); it refuses `PRINT`, pointing the
-assistant at `SELECT … FROM #entries`, and dot commands. Both remain available
-in `bea query`. A proxy that cannot be reached reads the same in `ask`
-as anywhere else — `Could not reach the server (…)`.
-
-Ask discovers project skills as `NAME/SKILL.md` files in `.agents/skills/`
-under the working directory (regardless of `--file`) and user skills in
-`skills/` under the configuration directory. Project skills override user
-skills with the same name. Every run names the project skills it loaded, and
-any user skill one replaces, on stderr: their descriptions are sent to the
-model on every turn, so run `ask` only in a directory you trust. A description
-is cut to 1,024 characters and the whole skill index to 32 KiB, with a note. Each file needs YAML frontmatter with a nonempty
-`name` and `description`, followed by Markdown instructions; invalid files are
-skipped. Names and descriptions are supplied up front and full instructions
-load on demand. Interactive prompt history is saved in `ask_history` in the
-configuration directory, owner-only (`0600` in a `0700` directory, like
-`credentials.json`); set `BEA_NO_ASK_HISTORY=1` to keep it in memory only.
-
 ## Cloud: authentication
 
 Hosted commands need a session. `bea cloud login` prints a one-time code and opens the dashboard's device page; enter the code there, check that the device shown is this machine, and approve. The link itself carries no secret, so a device page opened from anywhere else cannot authorize this CLI. The credential is stored as `credentials.json` in the configuration directory — `$BEA_CONFIG_DIR` when set, else `$XDG_CONFIG_HOME/bea`, else `~/.config/bea` (mode 0600, in a 0700 directory).
@@ -3964,6 +4853,21 @@ bea cloud login
 bea cloud status
 bea cloud logout
 ```
+
+The code and the address are written to stderr, so `bea cloud login | tee log`
+still shows them while it waits, and stdout carries only the result. When stderr
+is redirected and stdout is a terminal, they are shown on stdout.
+
+While it waits for the approval, `cloud login` rides out a dropped connection,
+a rate limit (for as long as `Retry-After` asks, up to a minute) and a server
+error by asking again. It exits **1** with the last error once those have gone
+on for about a minute.
+
+The private code `cloud login` polls and redeems with goes to the server only
+in request bodies (`POST /api-gateway/v1/cli-sessions/poll` and `…/consume`),
+never in a URL. A self-hosted server older than these routes cannot complete
+the login: `cloud login` exits **3** saying the server is older than this bea,
+and asks you to upgrade it.
 
 Only the dashboard of the server that issued a code can approve it, so
 `BEA_API_URL` and `BEA_DASHBOARD_URL` name one deployment: both left at the
@@ -3991,7 +4895,7 @@ to disk, and `cloud status` reports `source: environment`.
 
 A stored login belongs to the server that issued it, and bea sends it to no
 other. `credentials.json` records that server (`apiUrl`) at login. When
-`BEA_API_URL` names a different one, hosted commands and `bea ask` send
+`BEA_API_URL` names a different one, hosted commands send
 nothing and exit **3** naming both servers: run `bea cloud login` to log in to
 the server `BEA_API_URL` names, or unset or correct `BEA_API_URL` to use the
 stored login. `cloud git setup` does the same once it has asked that server,
@@ -4012,6 +4916,14 @@ managed service issued it. `BEA_TOKEN` belongs to the server the shell's
 `BEA_API_URL` names, and every command sends it there; a price include carries
 it only when that is the managed service, and otherwise carries a stored login
 the managed service issued, or none.
+
+Plugins, importers, ingest scripts and price sources do not receive
+`BEA_TOKEN` or the price credential: bea leaves both out of the environment
+they run in. A script that calls Beancount.io itself needs its own variable,
+under another name. This prevents accidental leaks and is not a sandbox: such
+code runs as you and can read the files you can, `credentials.json` included.
+The engine install and `bea upgrade` leave both out for `uv`, `pipx` and `brew`
+too; proxy, package index, cache and certificate variables still reach them.
 
 `cloud logout` revokes the stored session and deletes the credential file
 after an attempted revocation, including when that attempt fails. It first
@@ -4083,7 +4995,21 @@ What it does, and the decisions behind it (w22/m12):
   first ledger the account can reach, because Git may be served from another
   address than the API (`BEA_API_URL`). An account with no ledger yet exits
   **2** and says to create one first. An address that is not plain `https://`
-  (no credentials in it; plain `http://` only on this machine) is refused.
+  (no credentials in it; plain `http://` only on this machine) is refused, as
+  is a host that is not one name by one spelling: only letters, digits, `-`
+  and dots (or a bracketed IPv6 address), with no `*` wildcard, `%` escape or
+  trailing dot. A Git host that is not plainly the server's own is asked
+  about before anything is minted or written: the API's host, a subdomain of
+  it, or a host sharing a parent of at least two labels with it
+  (`git.example.com` beside `api.example.com`) goes ahead, and an IP address
+  must be the API's exactly. Anything else (`https://github.com` from a
+  server at `api.example.com`) asks, and without a terminal exits **2**
+  unless `--yes` agrees. Every shipped deployment serves Git from the API's
+  own host, so none of them asks.
+- **The token has to fit Git's protocol.** A minted token that is not
+  printable ASCII without spaces is revoked again and `setup` exits **1**,
+  writing nothing; a stored one like it is never handed to Git, and the next
+  Git command mints a replacement.
 - **Only that address is touched.** `setup` writes two values to the global
   Git config under `credential.<git address>.helper`: an empty one, which
   resets Git's helper list for that address so a Keychain or Git Credential
@@ -4233,8 +5159,9 @@ prints no table: stderr says `No ledgers on page 99.`, or on page 1
 `No ledgers yet; create one with bea cloud ledger create NAME.`, and the
 command still exits 0.
 
-A ledger name uses lowercase letters, digits, hyphens and underscores, at most
-100 characters — the service's own rule. `create` checks it before touching
+A ledger name uses lowercase letters, digits and underscores joined by single
+hyphens, with at least one letter or digit, at most 100 characters — the
+service's own rule for a new ledger. `create` checks it before touching
 credentials, so a malformed name exits **2** naming the rule and a slugified
 suggestion rather than exiting **3** with "Not logged in", which would say
 nothing about the name.
@@ -4372,7 +5299,7 @@ $ bea --json cloud status | jq '{source: .data.source, tier: .data.tier}'
 
 Report JSON carries the same tree the text renderer walks — `account`, `balance`, `balance_children`, `has_txns`, `children` — not a rendering of it.
 
-Commands that cannot produce JSON keep their own shapes: `ask`, `doctor`,
+Commands that cannot produce JSON keep their own shapes: `doctor`,
 `example`, `treeify`, `ingest`, `query --source`, and `price` when it forwards to
 `bean-price` reject JSON mode (`price status`, `refresh` and `export` answer
 with the envelope), `cloud login` requires interaction,
@@ -4390,15 +5317,14 @@ select targets, endpoints, and state directories:
 | Variable | Default | Description |
 |---|---|---|
 | `BEA_FILE` | — | Ledger entry file, when `--file` is not passed |
-| `BEA_TOKEN` | — | Hosted credential for unattended jobs; never written to disk |
-| `BEA_CONFIG_DIR` | `$XDG_CONFIG_HOME/bea`, else `~/.config/bea` | Per-user state: credentials, `ask` history, user skills. The query shell's history and init file stay at Beanquery's `~/.config/beanquery/` |
+| `BEA_TOKEN` | — | Hosted credential for unattended jobs; never written to disk, and not passed to plugins, importers, ingest scripts, or the programs that install the engine or upgrade bea |
+| `BEA_CONFIG_DIR` | `$XDG_CONFIG_HOME/bea`, else `~/.config/bea` | Per-user state: credentials and importer settings. The query shell's history and init file stay at Beanquery's `~/.config/beanquery/` |
 | `XDG_DATA_HOME` | `~/.local/share` | Root for the managed PyPI engine under `…/bea/engine/<version>` |
 | `XDG_CACHE_HOME` | `~/.cache` | Root for ledger write locks under `…/bea/locks`, managed price feeds under `…/bea/managed-prices` and Beancount's load cache under `…/bea/load-cache` |
 | `BEA_LOCK_TIMEOUT` | `60` | Seconds a write waits for another `bea` write on the same file before exiting 4; `0` does not wait, and anything but a number zero or greater is a usage error (exit 2) |
-| `BEA_API_URL` | `https://api.v3.beancount.io` | API base URL; empty means the default, and a value that is not an `http(s)://` URL with a host, or that carries a query, a fragment or a `user:password@`, is a usage error (exit 2) that names the variable and never prints the password: bea signs in only with its own login or `BEA_TOKEN`. A stored login is sent only to the server that issued it; under another server, cloud commands and `ask` exit 3 without sending it |
+| `BEA_API_URL` | `https://api.v3.beancount.io` | API base URL; empty means the default, and a value that is not an `http(s)://` URL with a host, or that carries a query, a fragment or a `user:password@`, is a usage error (exit 2) that names the variable and never prints the password: bea signs in only with its own login or `BEA_TOKEN`. A stored login is sent only to the server that issued it; under another server, cloud commands exit 3 without sending it |
 | `BEA_DASHBOARD_URL` | `https://beancount.io` | Dashboard URL, used by the device login flow; validated like `BEA_API_URL`. Whenever either is set, it must name the same server's dashboard as `BEA_API_URL` (on a self-hosted stack, the same address): when one names another server and the other is left at the managed service, `cloud login` exits 2 before any request, naming the variable to set |
 | `BEA_NO_UPDATE_NOTIFIER` | — | Truthy disables the update notice entirely |
-| `BEA_NO_ASK_HISTORY` | — | Truthy keeps `bea ask`'s prompt history in memory; no `ask_history` file is written |
 | `CI` | — | Truthy implies `--no-input`, and disables the update notice |
 | `MANAGED_PRICE_ORIGINS` | `https://beancount.io` | Comma-separated origin allowlist for managed price includes; empty disables them. Each entry compares as its origin (`https://Beancount.io:443/` is `https://beancount.io`); one that is not an http(s) URL is ignored, and when every entry is, the refusal names them instead of saying includes are disabled |
 | `MANAGED_PRICE_OFFLINE` | — | Truthy resolves managed includes from the cache only, like `--offline` |
@@ -4406,9 +5332,13 @@ select targets, endpoints, and state directories:
 
 `BEA_API_URL` and `BEA_DASHBOARD_URL` also validate Unicode and punycode
 hostnames. An invalid endpoint exits **2** before any request; `cloud logout`
-keeps the stored credential when endpoint validation fails.
+keeps the stored credential when endpoint validation fails. A plain `http://`
+endpoint on another machine is used as given, but a login, `BEA_TOKEN` and ledger
+data cross it unencrypted, so bea prints one `Warning:` line
+on stderr per run naming the variable (none under `--json`, and none for
+`localhost`, `127.0.0.1` or `::1`).
 
-Hosted commands and `ask` also use HTTP(S) proxies from `HTTP_PROXY`,
+Hosted commands also use HTTP(S) proxies from `HTTP_PROXY`,
 `HTTPS_PROXY`, and `ALL_PROXY` (including lowercase and mixed-case spellings).
 Unsupported schemes, malformed proxy URLs (including one with no host, such as
 `http:/proxy` with a slash missing), and SOCKS proxies without the client's
@@ -4433,7 +5363,8 @@ Homebrew sets `BEA_ENGINE_DIR` to the keg-local engine so installs never look
 for a separately provisioned copy. bea builds an engine there only in a
 directory that is missing, empty, or one it built before (it marks each with a
 `.bea-engine` file); a directory holding anything else is refused by name and
-left untouched, never replaced. Advanced overrides (`BEA_ENGINE_PYTHON`,
+left untouched, never replaced. `bea engine status` shows that refusal, and
+`--json` carries it as `refused`. Advanced overrides (`BEA_ENGINE_PYTHON`,
 `BEA_UV`) exist for tests and recovery tooling; ordinary installs do not need
 them. Both are checked before use: one that names a path which does not exist,
 a directory or a file without the execute bit, a program that is not a Python
@@ -4443,13 +5374,13 @@ it; a write refused this way exits 1, since nothing ran. `bea engine status` rep
 which engine would serve.
 
 Python's own `PYTHONOPTIMIZE` (or `python -OO`) does not change what bea
-prints or sends. Level 2 drops docstrings, which bea's help, completion and
-`bea ask`'s tool descriptions are written in, so `bea` starts once more without
+prints or sends. Level 2 drops docstrings, which bea's help and completion
+are written in, so `bea` starts once more without
 it; the engine never inherits the setting.
 
 Truthy values are `1`, `true`, `yes`, and `on`, ignoring case and surrounding
 whitespace. The configuration directory holds `credentials.json` (mode 0600 on
-POSIX), `ask_history`, user `skills/`, remembered importer paths and column
+POSIX), remembered importer paths and column
 mappings under `importers/`, and channel-specific update-check caches.
 Ledger plugins and importer configurations run their own Python code and
 control any I/O they perform. What they print — including from a child process

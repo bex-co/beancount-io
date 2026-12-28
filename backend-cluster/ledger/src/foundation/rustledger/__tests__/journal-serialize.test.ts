@@ -584,3 +584,159 @@ describe("serializeDirective metadata order", () => {
     ]);
   });
 });
+
+// w23-routine/544: units times a quotient cut to 28 digits can miss the total.
+describe("a total for the engine to read back", () => {
+  const UNIT = "28.57142857142857142857142857";
+  type Posting = Partial<
+    Extract<DirectiveJson, { type: "transaction" }>["postings"][number]
+  >;
+  const text = (units: string, posting: Posting, totals = true) =>
+    directiveToText(
+      {
+        type: "transaction",
+        date: "2026-01-02",
+        flag: "*",
+        tags: [],
+        links: [],
+        postings: [
+          {
+            account: "Assets:Broker",
+            units: { number: units, currency: "ACME" },
+            ...posting,
+          },
+        ],
+      },
+      { totals },
+    )
+      .split("\n")[1]!
+      .replace(/ +/gu, " ")
+      .trim();
+  const cost: Posting["cost"] = {
+    number: { kind: "per_unit_from_total", per_unit: UNIT, total: "200" },
+    currency: "USD",
+    date: "2026-01-01",
+    label: "a",
+  };
+  const price = { number: UNIT, currency: "USD" };
+
+  it("is written for a cost and for a price", () => {
+    expect(text("7", { cost })).toBe(
+      'Assets:Broker 7 ACME {{200 USD, 2026-01-01, "a"}}',
+    );
+    expect(text("-7", { price })).toBe("Assets:Broker -7 ACME @@ 200 USD");
+  });
+
+  it("is a cost's alone where a posting has both", () => {
+    expect(text("7", { cost, price })).toContain(`"a"}} @ ${UNIT} USD`);
+  });
+
+  it("is not the whole's for a part of a purchase", () => {
+    expect(text("2", { cost })).toContain(`2 ACME {${UNIT} USD, `);
+    expect(text("2", { price })).toContain(`2 ACME @ ${UNIT} USD`);
+  });
+
+  it("weighs a part the same at a cost and at a price", () => {
+    // Close enough to a round number to be read as one: both legs are.
+    const [per_unit, units] = ["1666.666666666666666666666667", "0.6"];
+    const number = { kind: "per_unit_from_total" as const, per_unit };
+    expect(
+      text(units, { cost: { ...cost, number: { ...number, total: "5000" } } }),
+    ).toContain("{{1000 USD, ");
+    expect(text(units, { price: { ...price, number: per_unit } })).toContain(
+      "@@ 1000 USD",
+    );
+  });
+
+  it("is only written when asked for", () => {
+    expect(text("7", { cost }, false)).toContain(`{${UNIT} USD, 2026-01-01`);
+    expect(text("7", { price }, false)).toContain(`@ ${UNIT} USD`);
+  });
+});
+
+describe("a one-letter currency (w6/m14)", () => {
+  // Stock's lexer, and the engine's since 0.25, reads one only before a blank.
+  it("is written with a blank before a cost's date or brace", () => {
+    const text = (date?: string) =>
+      directiveToText({
+        type: "transaction",
+        date: "2026-01-02",
+        flag: "*",
+        payee: null,
+        narration: "buy",
+        tags: [],
+        links: [],
+        meta: {},
+        postings: [
+          {
+            account: "Assets:Broker",
+            units: { number: "5", currency: "VTI" },
+            cost: {
+              number: { kind: "per_unit", value: "100" },
+              currency: "X",
+              ...(date !== undefined && { date }),
+            },
+          },
+        ],
+      } as unknown as DirectiveJson);
+    expect(text("2026-01-02")).toContain("5 VTI {100 X , 2026-01-02}");
+    expect(text()).toContain("5 VTI {100 X }");
+  });
+
+  it("is written with a blank before the next currency of an open", () => {
+    expect(
+      directiveToText({
+        type: "open",
+        date: "2026-01-01",
+        account: "Assets:Cash",
+        currencies: ["X", "USD", "Y"],
+        booking: null,
+        meta: {},
+      } as unknown as DirectiveJson),
+    ).toMatch(/ X ,USD,Y$/mu);
+  });
+});
+
+describe("an account that ends in a no-break or full-width space (w31-routine/667)", () => {
+  // Beancount reads such a space as part of the name, so text without it names
+  // another account. Only the blanks the printer adds are layout.
+  const entry = (rest: object) =>
+    ({ date: "2026-01-02", meta: {}, ...rest }) as unknown as DirectiveJson;
+
+  it.each([
+    ["U+00A0", "\u00a0"],
+    ["U+2003", "\u2003"],
+    ["U+3000", "\u3000"],
+  ])("keeps its name: %s", (_name, space) => {
+    const account = `Assets:Cash${space}`;
+    const usd = (number: string) => ({ number, currency: "USD" });
+    expect(
+      directiveToText(
+        entry({
+          type: "transaction",
+          flag: "*",
+          narration: "pasted",
+          tags: [],
+          links: [],
+          postings: [
+            { account, units: usd("-5.00") },
+            { account: `Expenses:Food${space}` },
+          ],
+        }),
+      ),
+    ).toBe(
+      '2026-01-02 * "pasted"\n' +
+        `  ${account}                                        -5.00 USD\n` +
+        `  Expenses:Food${space}\n`,
+    );
+    expect(
+      directiveToText(entry({ type: "balance", account, amount: usd("0") })),
+    ).toBe(`2026-01-02 balance ${account}                           0 USD\n`);
+    expect(
+      directiveToText(entry({ type: "open", account, currencies: [] })),
+    ).toBe(`2026-01-02 open ${account}\n`);
+    expect(directiveToText(entry({ type: "close", account }))).toBe(
+      `2026-01-02 close ${account}\n`,
+    );
+  });
+});

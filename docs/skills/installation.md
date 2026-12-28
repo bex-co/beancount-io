@@ -65,6 +65,22 @@ Next: get a first answer from a sample ledger with the [first-query walkthrough]
 
 For investment and property accounts, follow the [first-year investor guide](first-year-investor.md).
 
+### Codex: have it ask before it writes
+
+The skills that change a ledger show you the exact entries and wait for your yes. Codex's own instructions put your request above a skill's rules, so with the skills alone it sometimes takes "record it" for that yes and writes in the same turn. A rule in the ledger's `AGENTS.md` counts as yours, and Codex keeps it. Write one beside the root ledger:
+
+```sh
+bea init --existing main.beancount
+```
+
+It changes no ledger file; [Bring an existing ledger](existing-ledger.md#3-let-bea-read-the-ledger) shows what it writes. A ledger that `beancount-init` or `bea init --agent-files` created has the file already. If you keep an `AGENTS.md` of your own, `bea` leaves it alone, so add the line below to it. Do the same, in a new `AGENTS.md`, if `bea init --help` does not list `--existing` and you cannot run `bea upgrade`:
+
+```markdown
+- Propose every write first and wait for an explicit yes before changing files.
+```
+
+We measured this on 2026-12-28 with Codex CLI 0.177.4 (`gpt-6.1-sol`), one request to record an entry per run. With the skills alone, Codex wrote before the yes in 13 of 162 runs. With the `AGENTS.md` from `bea init --existing`, it never did in 144.
+
 ### When a skill does not appear
 
 1. Run `verify` and fix what its `FAIL` lines name. `install` repairs missing links. A skill whose directory is incomplete needs its checkout restored (`git -C "$SKILLS_SRC" restore skills`).

@@ -58,6 +58,7 @@ describe("assertLedgerAccess - Three-Party Authorization", () => {
       updateLastSeenAt: jest.fn(),
       getRecentlySeenUsers: jest.fn(),
       countUsers: jest.fn(),
+      lockFirstAccount: jest.fn(),
     };
 
     mockGetLedgerCollaboratorPermission = jest.fn();

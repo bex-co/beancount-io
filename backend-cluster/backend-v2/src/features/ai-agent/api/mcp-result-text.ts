@@ -1,4 +1,7 @@
 import { BQL_ROW_COUNT, BQL_TRUNCATED } from "../tools/bql-result-metadata";
+import { cutChars } from "@/shared/errors";
+import { rowTotal } from "@/shared/page-info";
+import { CUT_AT_CEILING, CUT_AT_RESULT_CEILING } from "../utils/result-ceiling";
 
 /**
  * What a tool result looks like as *text* (w2/m28:t001).
@@ -113,24 +116,49 @@ function summaryLine(
     return `${toolName}: ${payload}`;
   }
   if (typeof payload === "string") return firstLine(payload);
-  if (Array.isArray(payload)) return countNoun(payload.length, "item");
+  const page = (
+    structured as { page?: { offset?: unknown; nextOffset?: unknown } }
+  )?.page;
+  const cut = Reflect.get(payload as object, CUT_AT_RESULT_CEILING) === true;
+  if (Array.isArray(payload)) {
+    // A listing that counts the whole folder says which part it holds
+    // (w31-routine/637).
+    const total = rowTotal(payload);
+    return total === undefined
+      ? countNoun(payload.length, "item")
+      : entriesLine(countNoun(total, "item"), total, payload.length, page, cut);
+  }
 
   const record = payload as Record<string, unknown>;
   // Every write tool leads with `summary` for exactly this reason (w2/m26).
-  if (typeof record.summary === "string") return firstLine(record.summary);
+  if (typeof record.summary === "string") {
+    // A write cut at the ceiling ends its summary with what was cut, and the
+    // lead keeps that however long the verdict runs (w31-routine/633).
+    const cut = Reflect.get(record, CUT_AT_RESULT_CEILING);
+    return typeof cut === "string" && record.summary.endsWith(` ${cut}`)
+      ? `${firstLine(record.summary.slice(0, -cut.length - 1))} ${cut}`
+      : firstLine(record.summary);
+  }
   if (typeof record.errorCount === "number" && Array.isArray(record.errors)) {
-    const offset = (structured as { page?: { offset?: unknown } } | null)?.page
-      ?.offset;
-    return errorCountLine(
-      record.errorCount,
-      record.errors,
-      typeof offset === "number" ? offset : 0,
+    return errorCountLine(record.errorCount, record.errors, page, cut);
+  }
+  if (typeof record.total === "number" && Array.isArray(record.data)) {
+    return entriesLine(
+      countNoun(record.total, "entry", "entries"),
+      record.total,
+      record.data.length,
+      page,
+      cut,
     );
   }
   if (typeof record.rowCount === "number") {
     const truncated = record.truncated === true ? " (truncated)" : "";
     return `${countNoun(record.rowCount, "row")}${truncated}`;
   }
+  // A read that names its own cut leads with it: getLedgerContext's lists
+  // and where each is read whole (w31-routine/638).
+  const note = Reflect.get(record, CUT_AT_RESULT_CEILING);
+  if (typeof note === "string") return firstLine(`${toolName}: ${note}`);
   // A payload that is one collection under one key — `{ledgers: [...]}`,
   // `{files: [...]}` — is countable, and the count is the useful line.
   const entries = Object.entries(record);
@@ -146,20 +174,53 @@ function summaryLine(
  * `checkLedger`'s lead (w31-routine/470): how many errors, which of them this
  * page shows, and the first one, the way a write preview leads. It read
  * `checkLedger: ok` for a clean ledger and for one with 1,000 errors alike.
+ * A page the result ceiling cut also says so and where the next page starts
+ * (w31-routine/635).
  */
 function errorCountLine(
   count: number,
   errors: unknown[],
-  offset: number,
+  page: { offset?: unknown; nextOffset?: unknown } | undefined,
+  cut: boolean,
 ): string {
   if (count === 0) return "No bean-check errors.";
   const total = countNoun(count, "bean-check error");
+  const offset = typeof page?.offset === "number" ? page.offset : 0;
   if (errors.length === 0) return `${total} (none at offset ${offset})`;
+  const ceiling =
+    cut && typeof page?.nextOffset === "number"
+      ? `, ${CUT_AT_CEILING}; next offset ${page.nextOffset}`
+      : "";
   const shown =
     errors.length === count
       ? ""
-      : ` (showing ${offset + 1}–${offset + errors.length})`;
+      : ` (showing ${offset + 1}–${offset + errors.length}${ceiling})`;
   return firstLine(`${total}${shown}: ${describeError(errors[0])}`);
+}
+
+/**
+ * `listLedgerEntries`'s lead (w31-routine/628), and `listLedgerFiles'`
+ * (w31-routine/637): `count` of how many match, which of them this page
+ * holds, whether the result ceiling cut it, and where the next page starts.
+ * It read `listLedgerEntries: ok` for 20 entries and for a page cut at
+ * 100 KB alike.
+ */
+function entriesLine(
+  count: string,
+  total: number,
+  returned: number,
+  page: { offset?: unknown; nextOffset?: unknown } | undefined,
+  cut: boolean,
+): string {
+  if (returned === total) return count;
+  const offset = typeof page?.offset === "number" ? page.offset : 0;
+  if (returned === 0) return `${count} (none at offset ${offset})`;
+  const ceiling = cut ? `, ${CUT_AT_CEILING}` : "";
+  const next =
+    typeof page?.nextOffset === "number"
+      ? `; next offset ${page.nextOffset}`
+      : "";
+  return `${count} (showing ${offset + 1}–${offset + returned}${ceiling}${next})`;
 }
 
 /** `message (file:line)`, as a write preview names a new error. */
@@ -175,11 +236,11 @@ function describeError(error: unknown): string {
   return `${text} (${file}${line})`;
 }
 
-function countNoun(count: number, noun: string): string {
-  return `${count} ${count === 1 ? noun : `${noun}s`}`;
+function countNoun(count: number, noun: string, plural = `${noun}s`): string {
+  return `${count} ${count === 1 ? noun : plural}`;
 }
 
 function firstLine(text: string): string {
   const [line = ""] = text.split("\n");
-  return line.length > 200 ? `${line.slice(0, 197)}...` : line;
+  return cutChars(line, 200, "...", 197);
 }

@@ -1,0 +1,159 @@
+name: Hotfix (mobile)
+
+# Publishes a JavaScript-only fix to the store builds people already have,
+# without a store release:
+# - `publish` rebuilds the released code (the latest `mobile-v*` tag), adds the
+#   listed commits from main, and sends the result to the `production` channel.
+#   Each update replaces the previous one, so list every fix since the release.
+# - `rollback` returns that version to the code embedded in its store build.
+# - runtimeVersion follows the app version, so nothing but the checks below
+#   stops an update from reaching a build whose native code it does not match.
+# The `production` environment requires a reviewer and only accepts main.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Publish an update, or roll back to the store build's own code"
+        type: choice
+        options: [publish, rollback]
+        default: publish
+      commits:
+        description: "publish: full SHAs on main, oldest first, separated by spaces"
+        type: string
+      message:
+        description: "One-line message shown in EAS"
+        type: string
+        required: true
+
+# One hotfix at a time. Not the `mobile-release` group: a release waiting for
+# its reviewer would hold up an urgent fix, and the two never share a version.
+concurrency:
+  group: mobile-hotfix
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  hotfix:
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # release tags + the commits to apply
+          persist-credentials: false
+
+      - name: Check out the latest release
+        id: release
+        run: |
+          TAG=$(git for-each-ref --merged "$GITHUB_SHA" --sort=-v:refname --count=1 \
+            --format='%(refname:short)' 'refs/tags/mobile-v*')
+          if [ -z "$TAG" ]; then
+            echo "::error::no mobile-v* release tag found"
+            exit 1
+          fi
+          git checkout --quiet --detach "$TAG"
+          if [ "$(jq -r '.build.production.channel' eas.json)" != "production" ]; then
+            echo "::error::$TAG was built without the production channel, so it cannot receive updates; cut a store release instead"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#mobile-v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # Same runtime as deploy.yml.
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: mobile/yarn.lock
+
+      - run: yarn install --frozen-lockfile
+
+      - name: Fingerprint the released native inputs
+        if: inputs.action == 'publish'
+        run: ./node_modules/.bin/fingerprint fingerprint:generate > "$RUNNER_TEMP/released.json"
+
+      - name: Apply the fixes
+        if: inputs.action == 'publish'
+        env:
+          COMMITS: ${{ inputs.commits }}
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          read -r -a SHAS <<< "$COMMITS"
+          if [ "${#SHAS[@]}" -eq 0 ]; then
+            echo "::error::list at least one commit to publish"
+            exit 1
+          fi
+          for SHA in "${SHAS[@]}"; do
+            if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::every commit must be a full 40-character SHA"
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor "$SHA" "$GITHUB_SHA"; then
+              echo "::error::$SHA is not on main"
+              exit 1
+            fi
+            if ! git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              cherry-pick "$SHA"; then
+              echo "::error::$SHA is already in $TAG or does not apply to it"
+              exit 1
+            fi
+          done
+          for APP_VERSION in "$(jq -r '.version' package.json)" "$(jq -r '.expo.version' app.json)"; do
+            if [ "$APP_VERSION" != "$VERSION" ]; then
+              echo "::error::app version $APP_VERSION differs from the released $VERSION"
+              exit 1
+            fi
+          done
+
+      # The fixes may change yarn.lock.
+      - if: inputs.action == 'publish'
+        run: yarn install --frozen-lockfile
+
+      - name: Require unchanged native inputs
+        if: inputs.action == 'publish'
+        run: |
+          ./node_modules/.bin/fingerprint fingerprint:generate > "$RUNNER_TEMP/hotfix.json"
+          ./node_modules/.bin/fingerprint fingerprint:diff \
+            "$RUNNER_TEMP/released.json" "$RUNNER_TEMP/hotfix.json" > "$RUNNER_TEMP/diff.json"
+          if [ "$(jq 'length' "$RUNNER_TEMP/diff.json")" != "0" ]; then
+            jq -r '.[] | "\(.op): \((.addedSource // .removedSource // .beforeSource) | .filePath // .id)"' "$RUNNER_TEMP/diff.json"
+            echo "::error::native inputs changed since the release; cut a store release instead"
+            exit 1
+          fi
+
+      # Same gate as deploy.yml. Its lint step can autofix, so also require that
+      # the tree still is what was checked above.
+      - name: Verify (lint, typecheck, unit)
+        if: inputs.action == 'publish'
+        run: |
+          yarn test
+          git diff --exit-code
+
+      - name: Publish the update
+        if: inputs.action == 'publish'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          MESSAGE: ${{ inputs.message }}
+        run: |
+          ./node_modules/.bin/eas update --channel production --platform all \
+            --environment production --non-interactive \
+            --message "$MESSAGE"
+
+      - name: Roll back to the store build
+        if: inputs.action == 'rollback'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          MESSAGE: ${{ inputs.message }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          ./node_modules/.bin/eas update:roll-back-to-embedded --channel production \
+            --runtime-version "$VERSION" --platform all --non-interactive \
+            --message "$MESSAGE"

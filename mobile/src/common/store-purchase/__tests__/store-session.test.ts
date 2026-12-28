@@ -86,6 +86,8 @@ let grantsPlan = true;
 let confirmFailure: unknown = null;
 /** What StoreKit's purchase request returns. */
 let requested: TestPurchase | null = null;
+/** Holds a store or server call, by its event name, until it is released. */
+let holds: Record<string, Promise<void> | undefined> = {};
 let flow: PurchaseFlow<TestPurchase> | null = null;
 let stop: (() => void) | undefined;
 
@@ -120,6 +122,7 @@ const client = {
   },
   query: async ({ query }: { query: string }) => {
     events.push(query);
+    await holds.identity;
     return {
       data: {
         storeBillingIdentity: {
@@ -164,6 +167,7 @@ function loadSession(platform: "ios" | "android") {
       },
       initConnection: async () => {
         events.push("connect");
+        await holds.connect;
         return true;
       },
       endConnection: async () => {
@@ -175,7 +179,12 @@ function loadSession(platform: "ios" | "android") {
         request: { apple?: { sku: string } };
       }) => {
         events.push(`request ${request.apple?.sku}`);
+        await holds.request;
         return requested;
+      },
+      syncIOS: async () => {
+        events.push("sync");
+        await holds.sync;
       },
       showInAppMessagesAndroid: async () => ({ responseCode: "ok" }),
       subscriptionBillingIssueListener: () => ({ remove() {} }),
@@ -208,6 +217,9 @@ function loadSession(platform: "ios" | "android") {
       offerToken: string | null;
       current: purchaseRules.CurrentStorePlan | null;
     }) => Promise<purchaseRules.PurchaseNotice | null>;
+    restoreStorePurchases: (
+      platform: "ios" | "android",
+    ) => Promise<purchaseRules.PurchaseNotice | null>;
   };
 }
 
@@ -221,6 +233,7 @@ beforeEach(() => {
   grantsPlan = true;
   confirmFailure = null;
   requested = null;
+  holds = {};
   flow = null;
   stop = undefined;
 });
@@ -414,6 +427,134 @@ describe("an App Store change scheduled for the next renewal", () => {
     expect(events.slice(-2)).toEqual([
       "confirmStorePurchase jws-t6 no-cache",
       "finish t6",
+    ]);
+  });
+});
+
+describe("a purchase whose session ends before the store answers", () => {
+  /** Makes the named call wait, and returns its release. */
+  function hold(name: "connect" | "identity" | "request" | "sync") {
+    let release = () => {};
+    holds[name] = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return release;
+  }
+
+  async function signedIn() {
+    const session = loadSession("ios");
+    session.useStorePurchases("account-1");
+    await settle();
+    events = [];
+    return session;
+  }
+
+  /** Signs out and in as the next account, whose own start-up is not at issue. */
+  async function switchAccount(session: ReturnType<typeof loadSession>) {
+    stop?.();
+    const held = holds;
+    holds = {};
+    session.useStorePurchases("account-2");
+    await settle();
+    holds = held;
+    events = [];
+  }
+
+  const buy = (session: ReturnType<typeof loadSession>) =>
+    session.buyStorePlan({
+      platform: "ios",
+      plan: storePlan("PREMIUM", "month"),
+      offerToken: null,
+      current: null,
+    });
+
+  it("sends and finishes nothing after a sign-out, and the next session's recovery confirms it", async () => {
+    const session = await signedIn();
+    requested = applePurchase("t7");
+    const release = hold("request");
+    const bought = buy(session);
+    await settle();
+    stop?.();
+    events = [];
+    release();
+    expect(await bought).toBe(null);
+    expect(events).toEqual([]);
+
+    pendingIOS = [applePurchase("t7")];
+    session.useStorePurchases("account-2");
+    await settle();
+    expect(events).toEqual([
+      "connect",
+      "confirmStorePurchase jws-t7 no-cache",
+      "finish t7",
+    ]);
+  });
+
+  it("sends and finishes nothing once the next account is signed in", async () => {
+    const session = await signedIn();
+    requested = applePurchase("t8");
+    const release = hold("request");
+    const bought = buy(session);
+    await settle();
+    await switchAccount(session);
+    release();
+    expect(await bought).toBe(null);
+    expect(events).toEqual([]);
+  });
+
+  it("does not confirm a change at renewal for the next account", async () => {
+    const session = await signedIn();
+    requested = applePurchase("t9", "io.beancount.growth.yearly");
+    const release = hold("request");
+    const bought = buy(session);
+    await settle();
+    await switchAccount(session);
+    release();
+    expect(await bought).toBe(null);
+    expect(events).toEqual([]);
+  });
+
+  it("asks for no billing identity when the connection opens after the switch", async () => {
+    const session = await signedIn();
+    const release = hold("connect");
+    const bought = buy(session);
+    await settle();
+    await switchAccount(session);
+    release();
+    expect(await bought).toBe(null);
+    expect(events).toEqual([]);
+  });
+
+  it("opens no payment sheet when the identity arrives after the switch", async () => {
+    const session = await signedIn();
+    const release = hold("identity");
+    const bought = buy(session);
+    await settle();
+    await switchAccount(session);
+    release();
+    expect(await bought).toBe(null);
+    expect(events).toEqual([]);
+  });
+
+  it("restores nothing for the next account, and restores for a live session", async () => {
+    const session = await signedIn();
+    available = [applePurchase("t10")];
+    const release = hold("sync");
+    const abandoned = session.restoreStorePurchases("ios");
+    await settle();
+    await switchAccount(session);
+    release();
+    expect(await abandoned).toBe(null);
+    expect(events).toEqual([]);
+
+    expect((await session.restoreStorePurchases("ios"))?.key).toBe(
+      "planPurchaseDone",
+    );
+    expect(events).toEqual([
+      "connect",
+      "sync",
+      "confirmStorePurchase jws-t10 no-cache",
+      "finish t10",
     ]);
   });
 });

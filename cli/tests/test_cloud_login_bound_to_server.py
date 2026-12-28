@@ -1,7 +1,7 @@
 """A stored login goes only to the server that issued it (w1/487).
 
 `credentials.json` held a token and no record of its server, so under another
-`BEA_API_URL` every hosted command and `bea ask` sent it there: a beancount.io
+`BEA_API_URL` every hosted command sent it there: a beancount.io
 session reached a self-hosted server's operator, or the reverse. `cloud logout`
 was worse: the foreign server refused the token with 401, bea read that as
 "already revoked", deleted the only local copy and printed `Logged out.`,
@@ -28,7 +28,6 @@ from typer.testing import CliRunner
 from cli.auth.credentials import ForeignCredentials, load_credentials, save_credentials
 from cli.main import app
 from cli.servers import DEFAULT_API_URL
-from tests.conftest import StubModel, model_answer
 
 TOKEN = "synthetic-stored-login"
 PROFILE = {
@@ -76,8 +75,8 @@ class _Handler(BaseHTTPRequestHandler):
                     "expiresAt": "2099-01-01T00:10:00.000Z",
                     "pollIntervalSeconds": 2,
                 },
-                "/api-gateway/v1/cli-sessions/dc": {"status": "AUTHORIZED"},
-                "/api-gateway/v1/cli-sessions/dc/consume": {
+                "/api-gateway/v1/cli-sessions/poll": {"status": "AUTHORIZED"},
+                "/api-gateway/v1/cli-sessions/consume": {
                     "token": "synthetic-new-login",
                     "expireAt": "2099-01-31T00:00:00.000Z",
                 },
@@ -133,13 +132,11 @@ def _stored(bea_config_dir: Path) -> Path:
     return bea_config_dir / "credentials.json"
 
 
-def _commands(ledger: Path) -> dict[str, list[str]]:
-    return {
-        "status": ["cloud", "status"],
-        "ledger-list": ["--json", "cloud", "ledger", "list"],
-        "ask": ["--file", str(ledger), "ask", "What is my checking balance?", "--print"],
-        "git-setup": ["cloud", "git", "setup"],
-    }
+_COMMANDS = {
+    "status": ["cloud", "status"],
+    "ledger-list": ["--json", "cloud", "ledger", "list"],
+    "git-setup": ["cloud", "git", "setup"],
+}
 
 
 @pytest.fixture(autouse=True)
@@ -151,15 +148,15 @@ def _isolated_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 # ── Under another server, nothing is sent ───────────────────────────────────
 
 
-@pytest.mark.parametrize("command", ["status", "ledger-list", "ask", "git-setup"])
+@pytest.mark.parametrize("command", ["status", "ledger-list", "git-setup"])
 def test_a_login_for_server_a_is_never_sent_to_server_b(
-    issuer: Stub, other: Stub, ledger: Path, bea_config_dir: Path, monkeypatch: pytest.MonkeyPatch, command: str
+    issuer: Stub, other: Stub, bea_config_dir: Path, monkeypatch: pytest.MonkeyPatch, command: str
 ) -> None:
     save_credentials(TOKEN, "2099-01-01T00:00:00Z", api_url=issuer.url)
     before = _stored(bea_config_dir).read_bytes()
     monkeypatch.setenv("BEA_API_URL", other.url)
 
-    result = CliRunner().invoke(app, _commands(ledger)[command])
+    result = CliRunner().invoke(app, _COMMANDS[command])
 
     # `cloud git setup` first asks whether the server is self-hosted: a public
     # read, sent without the login (w1/608). Nothing else reaches either server.
@@ -279,19 +276,6 @@ def test_the_issuing_server_respelled_still_gets_the_login(
         ("GET", "/api-gateway/v1/ledgers", f"Bearer {TOKEN}"),
         ("POST", "/api-gateway/v1/logout", f"Bearer {TOKEN}"),
     ]
-
-
-def test_ask_sends_the_login_to_the_issuing_server_respelled(
-    stub_model: StubModel, ledger: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    save_credentials(TOKEN, "2099-01-01T00:00:00Z", api_url=stub_model.url)
-    monkeypatch.setenv("BEA_API_URL", stub_model.url.replace("http://", "HTTP://"))
-    stub_model.reply = lambda n: model_answer("ok")
-
-    result = CliRunner().invoke(app, ["--file", str(ledger), "ask", "hello", "--print"])
-
-    assert result.exit_code == 0, result.output
-    assert stub_model.count == 1
 
 
 def test_an_explicit_default_port_and_capital_host_are_the_same_server(
@@ -436,10 +420,10 @@ def _logged_in_by_device_flow(httpx_mock: HTTPXMock, api_url: str) -> CliRunner:
             "pollIntervalSeconds": 2,
         },
     )
-    httpx_mock.add_response(method="GET", url=f"{v1}/cli-sessions/dc", json={"status": "AUTHORIZED"})
+    httpx_mock.add_response(method="POST", url=f"{v1}/cli-sessions/poll", json={"status": "AUTHORIZED"})
     httpx_mock.add_response(
         method="POST",
-        url=f"{v1}/cli-sessions/dc/consume",
+        url=f"{v1}/cli-sessions/consume",
         json={"token": "synthetic-new-login", "expireAt": "2099-01-31T00:00:00.000Z"},
     )
     return CliRunner()
@@ -586,10 +570,10 @@ def test_login_with_both_urls_on_one_self_hosted_server_opens_its_device_page(
 
     assert result.exit_code == 0, result.output
     assert opened == [f"{issuer.url}/auth/login/device"]
-    assert [path for _, path, _ in issuer.requests] == [
-        "/api-gateway/v1/cli-sessions",
-        "/api-gateway/v1/cli-sessions/dc",
-        "/api-gateway/v1/cli-sessions/dc/consume",
+    assert [(method, path) for method, path, _ in issuer.requests] == [
+        ("POST", "/api-gateway/v1/cli-sessions"),
+        ("POST", "/api-gateway/v1/cli-sessions/poll"),
+        ("POST", "/api-gateway/v1/cli-sessions/consume"),
     ]
     assert json.loads(_stored(bea_config_dir).read_text())["apiUrl"] == issuer.url
 
@@ -748,6 +732,7 @@ def test_a_price_fetch_carries_what_the_relay_hands_over_and_names_the_way_to_a_
     from unittest.mock import Mock
     from urllib.error import HTTPError
 
+    from bea_engine import price_credential
     from bea_engine.managed_prices import FetchFailed, fetch_managed_price_feed
     from cli.engine.launch import _helper_env
 
@@ -759,6 +744,8 @@ def test_a_price_fetch_carries_what_the_relay_hands_over_and_names_the_way_to_a_
             monkeypatch.setenv(name, child[name])
         else:
             monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(price_credential, "_token", "")
+    price_credential.take_from_environment()
     url = "https://beancount.io/prices/BTC-USD"
     opener = Mock()
     opener.open.side_effect = HTTPError(url, 401, "", Message(), None)

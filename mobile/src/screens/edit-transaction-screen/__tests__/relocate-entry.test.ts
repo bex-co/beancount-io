@@ -178,13 +178,25 @@ describe("finding a changed entry again", () => {
         "utf8",
       )
       .replace(/\s+/g, "");
+    // The entry under its old ID, or else the one now at its place.
+    const read = screen.slice(
+      screen.indexOf("constreadCurrentEntry=useCallback("),
+      screen.indexOf("consthandleReload=useCallback("),
+    );
+    expect(read.includes("if(context)return{entryHash:id,context};")).toBe(
+      true,
+    );
+    expect(read.includes("returnrelocateEntry();},")).toBe(true);
     const reload = screen.slice(
       screen.indexOf("consthandleReload=useCallback("),
     );
     expect(
       reload.includes(
-        'constmoved=awaitrelocateEntry();if(moved){entryHashRef.current=moved.entryHash;context=moved.context;}}if(!context||reloadOutcome(shaRef.current,context.sha256sum)==="changed-or-removed"){setHasUnsavedChanges(false);setEntryGone(true);',
+        'constcurrent=read.value;if(!current||reloadOutcome(shaRef.current,current.context.sha256sum)==="changed-or-removed"){setHasUnsavedChanges(false);setEntryGone(true);',
       ),
+    ).toBe(true);
+    expect(
+      reload.includes("entryHashRef.current=current.entryHash;constepoch"),
     ).toBe(true);
     expect(
       screen.split("locationRef.current=entryLocation(context.entry);").length -

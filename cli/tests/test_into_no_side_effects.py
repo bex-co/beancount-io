@@ -216,6 +216,7 @@ def test_new_destination_obeys_the_include_glob(tmp_path: Path, include: str, de
 def test_concurrent_target_creation_preserves_the_other_writers_file(
     ledger: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from bea_engine.ledger import commit
     from bea_engine.ledger import write as ledger_write
     from bea_engine.protocol import ConflictError
 
@@ -236,7 +237,7 @@ def test_concurrent_target_creation_preserves_the_other_writers_file(
     monkeypatch.setattr(ledger_write.os, "link", collide)
 
     with pytest.raises(ConflictError):
-        ledger_write.append(ledger, [TRANSACTION], into=Path("parts/new.bean"))
+        commit.append(ledger, [TRANSACTION], into=Path("parts/new.bean"))
 
     assert attempts == [target]
     assert _tree(ledger.parent) == {**before, "parts/new.bean": competitor}
@@ -246,7 +247,7 @@ def test_concurrent_target_creation_preserves_the_other_writers_file(
 def test_retargeted_include_directory_refuses_a_new_file_outside_the_ledger(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from bea_engine.ledger import write as ledger_write
+    from bea_engine.ledger import checks, commit
     from bea_engine.protocol import ConflictError
 
     ledger = _make_ledger(tmp_path, "alias/*.bean")
@@ -257,7 +258,7 @@ def test_retargeted_include_directory_refuses_a_new_file_outside_the_ledger(
     alias = ledger.parent / "alias"
     alias.symlink_to(first, target_is_directory=True)
     original = ledger.read_bytes()
-    validate = ledger_write.validate_candidate
+    validate = checks.validate_candidate
 
     def retarget(candidate: Path, file: Path, **kwargs: Any) -> list[str]:
         warnings = validate(candidate, file, **kwargs)
@@ -265,10 +266,10 @@ def test_retargeted_include_directory_refuses_a_new_file_outside_the_ledger(
         alias.symlink_to(second, target_is_directory=True)
         return warnings
 
-    monkeypatch.setattr(ledger_write, "validate_candidate", retarget)
+    monkeypatch.setattr(checks, "validate_candidate", retarget)
 
     with pytest.raises(ConflictError):
-        ledger_write.append(ledger, [TRANSACTION], into=Path("alias/new.bean"))
+        commit.append(ledger, [TRANSACTION], into=Path("alias/new.bean"))
 
     assert alias.resolve() == second
     assert list(first.iterdir()) == list(second.iterdir()) == []

@@ -1,37 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 620" width="1280" height="620" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328">
   <title>ADR028 wireframe: receipt upload results</title>
-  <desc>Wireframe of the receipt page after Record. The upload and review steps are unchanged. The result is one of three: the receipt was added to an existing bank entry, a new entry was recorded, or the receipt was recorded and flagged because several bank entries could be its purchase. Each result offers an undo, and the flagged one asks the owner to choose.</desc>
-  <rect width="1280" height="620" fill="#ffffff"/>
+  <desc>Wireframe of the receipt page after Record. The upload step is unchanged, and the review step shows the card that paid. The result is one of three: the receipt was added to an existing bank entry, giving it the receipt's date, payee and category while the bank's amount stays; a new entry was recorded; or the receipt was recorded and flagged because several bank entries could be its purchase. Each result offers an undo of that receipt alone, and the flagged one asks the owner to choose.</desc>
+  <rect width="1280" height="640" fill="#ffffff"/>
   <text x="30" y="38" font-size="20" font-weight="600">ADR028 wireframe — Receipt upload, after Record</text>
-  <text x="30" y="58" fill="#57606a">Journey J6. Upload, parsing and the review form stay as they are; the page and the mobile screen make one call and show one of three results (D10).</text>
+  <text x="30" y="58" fill="#57606a">Journey J6. The review step also shows the card that paid (D15); the page and the mobile screen make one call and show one of three results (D10).</text>
 
   <!-- Steps strip -->
   <rect x="30" y="80" width="1220" height="64" rx="8" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.5"/>
   <rect x="50" y="98" width="230" height="28" rx="6" fill="#ffffff" stroke="#8c959f"/>
   <text x="165" y="116" text-anchor="middle">1 · Drop or photograph the receipt</text>
   <text x="296" y="116" fill="#57606a">→</text>
-  <rect x="320" y="98" width="230" height="28" rx="6" fill="#ffffff" stroke="#8c959f"/>
-  <text x="435" y="116" text-anchor="middle">2 · Review date, payee, amount</text>
-  <text x="566" y="116" fill="#57606a">→</text>
-  <rect x="590" y="98" width="110" height="28" rx="6" fill="#1f2328"/>
-  <text x="645" y="116" text-anchor="middle" fill="#ffffff" font-weight="600">3 · Record</text>
-  <text x="716" y="116" fill="#57606a">→</text>
-  <text x="740" y="116" fill="#57606a">insertReceiptTransaction looks for the bank entry, then answers with an outcome</text>
+  <rect x="320" y="98" width="260" height="28" rx="6" fill="#ffffff" stroke="#8c959f"/>
+  <text x="450" y="116" text-anchor="middle">2 · Review date, payee, amount, card</text>
+  <text x="596" y="116" fill="#57606a">→</text>
+  <rect x="620" y="98" width="110" height="28" rx="6" fill="#1f2328"/>
+  <text x="675" y="116" text-anchor="middle" fill="#ffffff" font-weight="600">3 · Record</text>
+  <text x="746" y="116" fill="#57606a">→</text>
+  <text x="770" y="116" fill="#57606a">insertReceiptTransaction looks for the bank entry, then answers with an outcome</text>
 
   <!-- Result A: attached -->
   <rect x="30" y="170" width="390" height="330" rx="8" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.5"/>
   <rect x="46" y="186" width="124" height="20" rx="10" fill="#eefbf1" stroke="#2f8f4e"/>
   <text x="108" y="200" text-anchor="middle" font-size="11" fill="#2f8f4e">outcome: attached</text>
   <text x="46" y="234" font-size="15" font-weight="600">Added to your card transaction</text>
-  <text x="46" y="256" fill="#57606a">The bank already recorded this purchase,</text>
-  <text x="46" y="274" fill="#57606a">so nothing new was written.</text>
+  <text x="46" y="256" fill="#57606a">The bank already recorded this purchase;</text>
+  <text x="46" y="274" fill="#57606a">your receipt completed it. Nothing new was written.</text>
   <rect x="46" y="290" width="358" height="118" rx="6" fill="#ffffff" stroke="#8c959f"/>
-  <text x="62" y="314" font-weight="600">Nov 5 · Corner Cafe</text>
+  <text x="62" y="314" font-weight="600">Nov 3 · Corner Cafe</text>
   <text x="388" y="314" text-anchor="end" font-weight="600">21.60 USD</text>
   <text x="62" y="336" fill="#57606a">Rewards card ••7715 → Expenses:Food</text>
-  <text x="62" y="358" fill="#57606a">Your receipt said 18.00; the bank's amount</text>
-  <text x="62" y="376" fill="#57606a">includes the tip and is kept.</text>
-  <text x="62" y="398" fill="#57606a">Receipt attached</text>
+  <text x="62" y="356" fill="#57606a">Your date, payee and category are kept; the</text>
+  <text x="62" y="374" fill="#57606a">bank's 21.60 includes the tip (receipt: 18.00).</text>
+  <text x="62" y="396" fill="#57606a">Receipt attached</text>
   <rect x="46" y="424" width="110" height="28" rx="6" fill="#ffffff" stroke="#57606a"/>
   <text x="101" y="442" text-anchor="middle">View entry</text>
   <rect x="166" y="424" width="70" height="28" rx="6" fill="#ffffff" stroke="#57606a"/>
@@ -51,7 +51,8 @@
   <text x="477" y="314" font-weight="600">Nov 3 · Corner Cafe</text>
   <text x="803" y="314" text-anchor="end" font-weight="600">18.00 USD</text>
   <text x="477" y="336" fill="#57606a">Rewards card ••7715 → Expenses:Food</text>
-  <text x="477" y="358" fill="#57606a">Waiting for the bank: no bank ID yet.</text>
+  <text x="477" y="356" fill="#57606a">Card read from the receipt: ••7715</text>
+  <text x="477" y="374" fill="#57606a">Waiting for the bank: no bank ID yet.</text>
   <text x="477" y="398" fill="#57606a">Receipt attached</text>
   <rect x="461" y="424" width="110" height="28" rx="6" fill="#ffffff" stroke="#57606a"/>
   <text x="516" y="442" text-anchor="middle">View entry</text>
@@ -78,21 +79,24 @@
   <text x="931" y="442" text-anchor="middle" fill="#ffffff" font-weight="600">Confirm</text>
   <rect x="996" y="424" width="110" height="28" rx="6" fill="#ffffff" stroke="#57606a"/>
   <text x="1051" y="442" text-anchor="middle">Decide later</text>
-  <text x="876" y="482" fill="#57606a" font-size="11">Decide later leaves it in the review list, flagged !.</text>
+  <text x="876" y="482" fill="#57606a" font-size="11">Decide later leaves it on the To review page, flagged !.</text>
 
   <!-- Notes -->
-  <rect x="30" y="520" width="390" height="76" rx="8" fill="#eefbf1" stroke="#2f8f4e" stroke-width="1.5"/>
-  <text x="46" y="542" font-weight="600">Attached · D10</text>
-  <text x="46" y="562">Exactly one bank entry matched. Undo reverts the commit;</text>
-  <text x="46" y="582">“Not this one” reverts it and records a separate entry.</text>
+  <rect x="30" y="520" width="390" height="96" rx="8" fill="#eefbf1" stroke="#2f8f4e" stroke-width="1.5"/>
+  <text x="46" y="542" font-weight="600">Attached · D10, D14</text>
+  <text x="46" y="562">Exactly one bank entry matched; it takes the receipt's</text>
+  <text x="46" y="582">date, payee and category. Undo restores the bank entry;</text>
+  <text x="46" y="602">“Not this one” records a separate entry instead.</text>
 
-  <rect x="445" y="520" width="390" height="76" rx="8" fill="#eefbf1" stroke="#2f8f4e" stroke-width="1.5"/>
-  <text x="461" y="542" font-weight="600">Inserted · D10</text>
-  <text x="461" y="562">No candidate. The waiting line shows only when the payment</text>
-  <text x="461" y="582">account is linked to a bank; it is never a flag.</text>
+  <rect x="445" y="520" width="390" height="96" rx="8" fill="#eefbf1" stroke="#2f8f4e" stroke-width="1.5"/>
+  <text x="461" y="542" font-weight="600">Inserted · D10, D15</text>
+  <text x="461" y="562">No candidate. The card on the receipt chose the payment</text>
+  <text x="461" y="582">account. The waiting line shows only when that account</text>
+  <text x="461" y="602">is linked to a bank; it is never a flag.</text>
 
-  <rect x="860" y="520" width="390" height="76" rx="8" fill="#eefbf1" stroke="#2f8f4e" stroke-width="1.5"/>
-  <text x="876" y="542" font-weight="600">Needs review · D10</text>
+  <rect x="860" y="520" width="390" height="96" rx="8" fill="#eefbf1" stroke="#2f8f4e" stroke-width="1.5"/>
+  <text x="876" y="542" font-weight="600">Needs review · D10, D16</text>
   <text x="876" y="562">Confirming a candidate moves the receipt onto it and removes</text>
-  <text x="876" y="582">the receipt's own entry, in one commit.</text>
+  <text x="876" y="582">the receipt's own entry, in one commit. A near match on</text>
+  <text x="876" y="602">another card is asked the same way (D15).</text>
 </svg>

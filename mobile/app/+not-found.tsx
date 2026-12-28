@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
@@ -59,12 +59,18 @@ const getStyles = (theme: ColorTheme) =>
 export default function NotFoundScreen() {
   const styles = useThemeStyle(getStyles);
   const { t } = useTranslations();
+  // Keys the texts, so a text-size change while this is open remeasures them.
+  const { fontScale } = useWindowDimensions();
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
-        <Text style={styles.title}>{t("notFoundTitle")}</Text>
-        <Text style={styles.body}>{t("notFoundBody")}</Text>
+        <Text key={`title-${fontScale}`} style={styles.title}>
+          {t("notFoundTitle")}
+        </Text>
+        <Text key={`body-${fontScale}`} style={styles.body}>
+          {t("notFoundBody")}
+        </Text>
         <Button style={styles.button} onPress={() => router.replace("/")}>
           {t("notFoundGoHome")}
         </Button>

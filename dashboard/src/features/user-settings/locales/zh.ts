@@ -36,7 +36,7 @@ const zhUserSettings: Record<string, TranslationEntry> = {
     "userSettings.apiKeyLedgerScope": "账本限制（可选）",
     "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
     "userSettings.apiKeyLedgerScopeDescription":
-      "使用 owner/ledger 将令牌限制到一个账本。",
+      "使用 owner/ledger 将令牌限制到一个账本。受限令牌无法管理 SSH 密钥或个人访问令牌。",
     "userSettings.apiKeyExpiration": "到期日期（可选）",
     "userSettings.apiKeyExpirationDescription": "令牌有效至该 UTC 日期结束。",
     "userSettings.apiKeyPaidFeature": "创建个人访问令牌需要付费方案。",

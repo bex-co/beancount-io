@@ -19,6 +19,9 @@ let fontScale = 1;
 // State a render starts from, by the order of the screen's useState calls.
 let stateCalls = 0;
 let forcedState: Record<number, unknown> = {};
+// What saving and restoring do, and how often the screen went back.
+let changeServer: () => Promise<void> = async () => {};
+let backCalls = 0;
 const react = {
   createElement(type: any, props: any, ...children: any[]) {
     return typeof type === "function"
@@ -47,14 +50,15 @@ function loadServerSettings(): any {
                 : typeof initial === "function"
                   ? initial()
                   : initial,
-              () => {},
+              // Kept for the next render.
+              (value: unknown) => {
+                forcedState[index] = value;
+              },
             ];
           },
         };
       if (id === "react-native")
         return {
-          KeyboardAvoidingView: "KeyboardAvoidingView",
-          Platform: { OS: "ios" },
           ScrollView: "ScrollView",
           StyleSheet: { create: (styles: unknown) => styles },
           Text: "Text",
@@ -63,11 +67,15 @@ function loadServerSettings(): any {
           useWindowDimensions: () => ({ fontScale }),
         };
       if (id === "expo-router")
-        return { Stack: { Screen: "StackScreen" }, router: {} };
+        return {
+          Stack: { Screen: "StackScreen" },
+          router: { back: () => (backCalls += 1) },
+        };
       if (id === "react-native-safe-area-context")
         return { SafeAreaView: "SafeAreaView" };
       if (id === "@apollo/client")
         return { useReactiveVar: (read: () => unknown) => read() };
+      if (id === "@/common/rtl") return { LEADING_TEXT_ALIGN: "left" };
       if (id === "@/common/theme")
         return {
           prefersStackedLayout: dynamicType.prefersStackedLayout,
@@ -84,8 +92,8 @@ function loadServerSettings(): any {
         };
       if (id === "@/common/server-url-actions")
         return {
-          restoreDefaultServerUrl: async () => {},
-          selectServerUrl: async () => {},
+          restoreDefaultServerUrl: () => changeServer(),
+          selectServerUrl: () => changeServer(),
         };
       if (id === "@/common/vars/server-url")
         return { serverUrlOverrideVar: () => null };
@@ -94,8 +102,10 @@ function loadServerSettings(): any {
         return { PressableScale: "PressableScale" };
       if (id === "./connection-test-gate") return { createConnectionTestGate };
       if (id === "./connection-tone") return connectionTone;
-      if (id === "@/common/hooks/use-stack-keyboard-offset")
-        return { useStackKeyboardOffset: () => 0 };
+      if (id === "@/common/hooks/use-focused-field-in-view")
+        return { useFocusedFieldInView: () => ({}) };
+      if (id === "@/components/above-keyboard-view")
+        return { AboveKeyboardView: "AboveKeyboardView" };
       if (id === "@/components/inline-error")
         return { InlineError: "InlineError" };
       throw new Error(`Unexpected dependency: ${id}`);
@@ -262,5 +272,84 @@ describe("Server settings texts across a live text-size change", () => {
       const floor = props.minimumFontScale;
       expect(floor > 0.5 && floor < 0.74).toBe(true);
     }
+  });
+});
+
+describe("Server settings while the server changes", () => {
+  const byId = (testID: string): Node =>
+    find(render(1).tree, (n) => n.props.testID === testID)[0];
+  const errors = () =>
+    find(render(1).tree, (n) => n.type === "InlineError").map(
+      (n) => n.props.message,
+    );
+  // The handlers start their work with `void`, so an error they do not catch
+  // is an unhandled rejection; collect those while a press settles.
+  let unhandled: unknown[] = [];
+  const press = async (testID: string) => {
+    const saved = process.listeners("unhandledRejection");
+    process.removeAllListeners("unhandledRejection");
+    process.on("unhandledRejection", (reason) => unhandled.push(reason));
+    try {
+      byId(testID).props.onPress();
+      const loadingAtOnce = byId("save-server-url").props.loading;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return loadingAtOnce;
+    } finally {
+      process.removeAllListeners("unhandledRejection");
+      for (const listener of saved) process.on("unhandledRejection", listener);
+    }
+  };
+  const fail = async () => {
+    throw new Error("storage unavailable");
+  };
+
+  beforeEach(() => {
+    forcedState = {};
+    backCalls = 0;
+    unhandled = [];
+  });
+
+  afterEach(() => {
+    forcedState = {};
+    changeServer = async () => {};
+  });
+
+  it("says a save failed, offers Save again and stays on the screen", async () => {
+    changeServer = fail;
+    expect(await press("save-server-url")).toBe(true);
+    expect(byId("save-server-url").props.loading).toBe(false);
+    expect(byId("test-server-connection").props.disabled).toBe(false);
+    expect(errors()).toEqual(["saveFailed"]);
+    expect(unhandled).toEqual([]);
+    expect(backCalls).toBe(0);
+  });
+
+  it("says restoring the default failed and offers both actions again", async () => {
+    changeServer = fail;
+    expect(await press("restore-default-server")).toBe(true);
+    expect(byId("save-server-url").props.loading).toBe(false);
+    expect(byId("restore-default-server").props.disabled).toBe(false);
+    expect(errors()).toEqual(["saveFailed"]);
+    expect(unhandled).toEqual([]);
+    expect(backCalls).toBe(0);
+  });
+
+  it("drops the failure once the address is edited or a retry works", async () => {
+    changeServer = fail;
+    await press("save-server-url");
+    byId("server-url-input").props.onChangeText("https://ledger.example.com/");
+    expect(errors()).toEqual([]);
+
+    await press("restore-default-server");
+    expect(errors()).toEqual(["saveFailed"]);
+    changeServer = async () => {};
+    await press("restore-default-server");
+    expect(errors()).toEqual([]);
+  });
+
+  it("goes back once after a save succeeds", async () => {
+    expect(await press("save-server-url")).toBe(true);
+    expect(byId("save-server-url").props.loading).toBe(false);
+    expect(backCalls).toBe(1);
   });
 });

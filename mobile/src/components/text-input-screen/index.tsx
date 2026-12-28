@@ -1,5 +1,6 @@
 import { cleanFreeText } from "@/common/clean-free-text";
 import { isDraftDirty } from "@/common/draft-dirty";
+import { useTopOnNewSearch } from "@/common/hooks/use-top-on-new-search";
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
 import { matchSuggestions } from "./match-suggestions";
 import React, { useMemo, useRef, useState } from "react";
@@ -10,7 +11,6 @@ import {
   Pressable,
   ScrollView,
   Text,
-  KeyboardAvoidingView,
   Platform,
   useWindowDimensions,
 } from "react-native";
@@ -26,6 +26,7 @@ import { ColorTheme } from "@/types/theme-props";
 import { router, Stack } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { AboveKeyboardView } from "@/components/above-keyboard-view";
 import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView } from "@/components/crossfade";
 import {
@@ -33,7 +34,6 @@ import {
   leadingInputTextAlign,
   letterSpacing,
 } from "@/common/rtl";
-import { useStackKeyboardOffset } from "@/common/hooks/use-stack-keyboard-offset";
 
 const MAX_SUGGESTIONS = 30;
 const SKELETON_ROW_WIDTHS = [176, 128, 200, 144];
@@ -160,7 +160,6 @@ export const TextInputScreen: React.FC<TextInputScreenProps> = ({
   const theme = useTheme().colorTheme;
   const styles = getStyles(theme);
   const { fontScale } = useWindowDimensions();
-  const keyboardVerticalOffset = useStackKeyboardOffset();
   const [value, setValue] = useState<string>(initialValue);
 
   const matches = useMemo(
@@ -169,6 +168,11 @@ export const TextInputScreen: React.FC<TextInputScreenProps> = ({
   );
 
   const showSkeleton = !!suggestionsLoading && matches.length === 0;
+
+  const suggestionsRef = useRef<ScrollView>(null);
+  useTopOnNewSearch(value, showSkeleton ? null : matches, () =>
+    suggestionsRef.current?.scrollTo({ y: 0, animated: false }),
+  );
 
   // Back and swipe-back ask before they drop typed text, as on every other
   // edit screen: only Save or a suggestion hands it to the form
@@ -197,12 +201,13 @@ export const TextInputScreen: React.FC<TextInputScreenProps> = ({
   const suggestionsList =
     matches.length > 0 || showSkeleton ? (
       <ScrollView
+        ref={suggestionsRef}
         style={styles.suggestionsScroll}
         contentContainerStyle={styles.suggestionsContent}
         keyboardShouldPersistTaps="handled"
         // The last matches scroll above the keyboard instead of staying
         // under it (w21/145). Not in the multiline layout: its
-        // KeyboardAvoidingView already shrinks the list by the keyboard, and
+        // AboveKeyboardView already shrinks the list by the keyboard, and
         // insetting the content as well left a ~300 pt blank band (w21/319).
         automaticallyAdjustKeyboardInsets={Platform.OS === "ios" && !multiline}
         keyboardDismissMode="on-drag"
@@ -290,11 +295,7 @@ export const TextInputScreen: React.FC<TextInputScreenProps> = ({
         }}
       />
       {multiline ? (
-        <KeyboardAvoidingView
-          style={styles.multilineBody}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          keyboardVerticalOffset={keyboardVerticalOffset}
-        >
+        <AboveKeyboardView style={styles.multilineBody}>
           {/* Input and list share the space above the keyboard, so a long
               draft stays visible while the list narrows. */}
           <View style={[styles.inputContainer, styles.multilineBody]}>
@@ -315,7 +316,7 @@ export const TextInputScreen: React.FC<TextInputScreenProps> = ({
             />
           </View>
           {suggestionsList}
-        </KeyboardAvoidingView>
+        </AboveKeyboardView>
       ) : (
         <>
           <View style={styles.inputContainer}>

@@ -5,8 +5,8 @@ arguments, and answers with one JSON envelope (see `protocol`). Nothing here
 knows about the frontend's terminal rendering, credentials or AI clients — the
 frontend reads the envelope and decides how to show it.
 
-`shell`, `source-shell`, `source-query` and `scoped` stream terminal output instead of an
-envelope. Every other command answers exactly one JSON object.
+`shell`, `source-shell`, `source-query`, `scoped` and `bean-check` stream terminal output
+instead of an envelope. Every other command answers exactly one JSON object.
 
 Init and import accounting operations live here as `init` / `import` (t021).
 Balances and Fava reports live as `report` / `balance` (t020).
@@ -57,6 +57,8 @@ def check(
     `{"valid": false, "errors": [...], "plugin_failures": [...]}` for one, as
     it does with `booking_failures` for a transaction bean-check raises on and
     `valueless_customs` for a `custom` with no values, which fails its pad plugin.
+    `unprintable` lists the forms, `text` and `json`, in which bean-check
+    cannot print an error a plugin returned.
     `clean` says whether bean-check itself would find nothing: no loader
     error and none from the validations it adds.
     """
@@ -66,7 +68,13 @@ def check(
 
 @app.command()
 def describe(
-    file: Annotated[Path, typer.Option("--file", "-f", help="Root ledger file to describe.")],
+    file: Annotated[
+        list[Path],
+        typer.Option("--file", "-f", help="Root ledger file to describe; repeat for each a folder's root may be."),
+    ],
+    withhold_encrypted: Annotated[
+        bool, typer.Option("--withhold-encrypted", help="Count what only an encrypted file declares; never quote it.")
+    ] = False,
 ) -> None:
     """What a ledger is made of: its files, currencies, open accounts, plugins and errors.
 
@@ -74,9 +82,9 @@ def describe(
     package's README. A ledger with load errors still answers. Reads only.
     """
     with protocol.answering("describe") as answer:
-        from bea_engine.describing import describe as describe_ledger
+        from bea_engine.describing import describe_one_of
 
-        answer.data = describe_ledger(_ledger(file))
+        answer.data = describe_one_of([_ledger(path) for path in file], withhold_encrypted=withhold_encrypted)
 
 
 @app.command()
@@ -94,6 +102,22 @@ def syntax(
         from bea_engine.ledger import text
 
         answer.data = {"files": {str(path): text.syntax_errors(path) for path in files}}
+
+
+@app.command()
+def plaintext(
+    file: Annotated[Path, typer.Option("--file", "-f", help="Root ledger file whose include graph to walk.")],
+) -> None:
+    """Refuse a ledger that holds an encrypted file, without decrypting it or loading the ledger.
+
+    Answers `{"files": [path, ...]}`, the root and every file it includes,
+    when none is encrypted. For `bea doctor roundtrip`, which prints every
+    entry to files beside the ledger (w1/694).
+    """
+    with protocol.answering("plaintext") as answer:
+        from bea_engine.scoped import plaintext_files
+
+        answer.data = {"files": [str(path) for path in plaintext_files(_ledger(file))]}
 
 
 @app.command("format")
@@ -163,8 +187,8 @@ def query(
     """Run one query and answer with its result.
 
     `--format json` answers `{"columns": [...], "rows": [...]}` with amounts as
-    strings. Any other format answers `{"text": "..."}` holding upstream's own
-    rendering, dispatched through the shell so `PRINT` prints directives rather
+    strings, exact. Any other format answers `{"text": "..."}` holding upstream's own rendering,
+    dispatched through the shell so `PRINT` prints directives rather
     than a `ROW(*)` table.
 
     Both shapes also carry `errors`, the ledger's load errors formatted as
@@ -177,7 +201,12 @@ def query(
 
         resolved = _ledger(file)
         if format == "json":
-            answer.data = bql.rows_answer(resolved, query_string, allow_errors=allow_errors, numberify=numberify)
+            answer.data = bql.rows_answer(
+                resolved,
+                query_string,
+                allow_errors=allow_errors,
+                numberify=numberify,
+            )
         else:
             answer.data = bql.text_answer(
                 resolved,
@@ -345,7 +374,7 @@ def update(
 
         selected = _ledger(file)
         try:
-            ledger, _, redirect = write.write_through_root(selected, into)
+            ledger, redirect = write.lookup_through_root(selected, into)
         except write.IncompleteRootSearch as exc:
             if type in updating.TYPES:
                 import shlex
@@ -437,7 +466,7 @@ def append(
 ) -> None:
     """Validate and append raw Beancount directive text.
 
-    For `bea ask`: the model produces free-form ledger text, the frontend
+    For free-form ledger text rather than a typed `add`: the caller
     confirms with the user, and this command does the parse / validate / write.
     `--dry-run` answers `{"count", "target", "warnings", "token"}` without
     writing; a subsequent call with the same `--text` and that `--token`
@@ -659,7 +688,10 @@ def import_entries(
         str, typer.Option("--config-source", help="Label for how the importer/mapping was chosen (for the preview).")
     ] = "--config",
     delimiter_source: Annotated[
-        str, typer.Option("--delimiter-source", help="Where the delimiter was given: --delimiter or --csv.")
+        str,
+        typer.Option(
+            "--delimiter-source", help="Where the delimiter was given: --delimiter or --csv, or detected in the file."
+        ),
     ] = "--delimiter",
     time_per_row: Annotated[
         bool,
@@ -668,6 +700,14 @@ def import_entries(
             help="Read each --csv date cell's time of day on its own; --date-format's date reads the date.",
         ),
     ] = False,
+    recalled_settings: Annotated[
+        str | None,
+        typer.Option("--recalled-settings", help="On a remembered --csv run, the flags its advice must repeat."),
+    ] = None,
+    remembered: Annotated[
+        str | None,
+        typer.Option("--remembered", help="What import memory, not the command line, supplied: a JSON object."),
+    ] = None,
 ) -> None:
     """Extract bank-export entries, review duplicates, optionally append.
 
@@ -716,7 +756,29 @@ def import_entries(
                 config_source="--ofx" if ofx else config_source,
                 delimiter_source=delimiter_source,
                 time_per_row=time_per_row,
+                recalled_settings=recalled_settings,
+                remembered=remembered,
             )
+
+
+@app.command("remembered-accounts")
+def remembered_accounts(
+    file: Annotated[Path, typer.Option("--file", "-f", help="Root ledger file to read.")],
+    account: Annotated[list[str], typer.Option("--account", help="An account import memory names; repeat for each.")],
+) -> None:
+    """What the accounts of remembered import settings are in a ledger today.
+
+    Answers `{"complete": bool, "accounts": {name: {"opened", "closed",
+    "held_by"}}}`: `closed` is the date of its close, if any, and `held_by`
+    the accounts that hold the entries once imported into a name that is not
+    open. `complete` is false when a file, include or plugin was not read, so
+    a missing `open` proves nothing. The frontend asks only when settings of
+    several accounts, or of another than the one typed, read a header row.
+    """
+    with protocol.answering("remembered-accounts") as answer:
+        from bea_engine import remembered
+
+        answer.data = remembered.answer(_ledger(file), account)
 
 
 @app.command()
@@ -865,12 +927,31 @@ def scoped_command(
     Like `shell`, this streams upstream's own output rather than an envelope:
     `bea` captures it, and the tree upstream prints is the answer.
 
-    Any other operation runs here unchanged when its ledger carries a BOM or a
-    non-NFC account name, which only this process reads as `bea` does (w5/135).
+    `roundtrip` always runs here, where no file is decrypted for it (w1/694).
+    Any other operation does when its ledger carries a BOM or a non-NFC account
+    name, which only this process reads as `bea` does (w5/135).
     """
     from bea_engine import scoped
 
     raise SystemExit(scoped.run(op, list(ctx.args)))
+
+
+@app.command(
+    "bean-check",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+)
+def bean_check_command(ctx: typer.Context) -> None:
+    """Run upstream's `bean-check` over bea's load, for a ledger its own executable reports wrongly.
+
+    That is an encrypted root, which it names in no error (w1/693), and a
+    plugin's error it cannot print (w1/715).
+
+    Like `scoped`, this streams upstream's own output and answers with its exit
+    status rather than an envelope.
+    """
+    from bea_engine import scoped
+
+    raise SystemExit(scoped.check(list(ctx.args)))
 
 
 @app.command("version")
@@ -1077,6 +1158,7 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
         is_booking_failure,
         is_encrypted_url_include,
         is_valueless_custom,
+        unprinted_by_bean_check,
     )
     from bea_engine.query import (
         backslash_document,
@@ -1108,8 +1190,8 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
     # bean-check's own validations count here too: a plugin's malformed
     # entries failed text `check` and passed `--json check`, the verdict
     # scripts gate on (w5/493). `--documents-only` leaves them to bean-check.
-    if (errors or validation_errors) and not documents_only:
-        found = [*errors, *validation_errors]
+    found = [*errors, *validation_errors]
+    if found and not documents_only:
         raise protocol.LedgerError(
             f"{file}: {len(found)} error(s).",
             details=[*format_errors(found, file), *([hint] if hint else [])],
@@ -1147,6 +1229,11 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
     # An included file that refuses a root the root file renames: bean-check
     # never says that Beancount applies `option "name_*"` per file (w1/600).
     renamed = default_root_errors(errors, file)
+    # An error a plugin returned without the fields Beancount asks for:
+    # bean-check stops at it with a traceback, before the errors after it (w1/715).
+    unprintable = sorted(
+        {form for error in found for form in unprinted_by_bean_check(error)} if options.get("plugin") else ()
+    )
     if (
         failed
         or unbookable
@@ -1158,12 +1245,14 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
         or divisors
         or backslashed
         or renamed
+        or unprintable
     ):
         # bean-check prints these as a traceback at `<load>:0`, raises on the
         # transaction booking cannot do the arithmetic for (w5/538), or accepts
         # metadata that overwrites an entry's location (w5/630); the caller,
         # which knows the options bean-check was given, picks the lines to show (w5/256).
-        worded = format_errors(errors, file)
+        # A list that stands in for bean-check's own holds what its validations find, too.
+        worded = format_errors(found if unprintable else errors, file)
         return {
             "valid": False,
             "errors": worded,
@@ -1177,6 +1266,7 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
             "zero_divisors": divisors,
             "backslash_documents": backslashed,
             "renamed_roots": [worded[index] for index in renamed],
+            "unprintable": unprintable,
             "root_hint": hint,
             "clean": False,
         }

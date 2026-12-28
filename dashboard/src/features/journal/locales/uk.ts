@@ -603,6 +603,12 @@ const ukJournal: Record<string, TranslationEntry> = {
     message: "Джерело змінено",
     description: "Notice that entry source has unsaved changes",
   },
+  "journal.sourceCarriageReturn": {
+    message:
+      "Цей запис містить усередині рядка символ повернення каретки. Редактор показує його як розрив рядка, і після збереження на його місці залишиться розрив рядка.",
+    description:
+      "Warning under the entry source editor when a line of the entry holds a lone carriage return character, for example in an imported narration",
+  },
   "journal.entrySavedSuccess": {
     message: "Запис успішно збережено",
     description: "Toast shown after saving an entry",

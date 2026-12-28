@@ -158,9 +158,10 @@ export function buildServiceLayer(input: {
   );
   // Every plan source a tier check reads (ADR 001 D3).
   const tiers: TierDeps = { stripe, stores: storeBilling };
-  // Credential pins identify a ledger by repository ID (w23-routine/065).
+  // Credential pins identify a ledger by repository ID (w23-routine/065), and
+  // follow a rename only for a holder who can still read the ledger.
   const pins = createLedgerPinResolver(input.clients.favaClientFactory);
-  configureLedgerPinResolver(pins);
+  configureLedgerPinResolver(pins, authorization);
   const apiKey = new ApiKeyService({
     pins,
     db: input.database.db,
@@ -181,6 +182,7 @@ export function buildServiceLayer(input: {
   const assetStorage = new AssetStorageService(
     input.config.tempAssetS3,
     authorization,
+    input.config,
   );
   const featureUsage = new FeatureUsageService(
     input.database.models,
@@ -209,6 +211,7 @@ export function buildServiceLayer(input: {
   const directiveAppend = new DirectiveAppendWorkflow(
     ledgerRepo,
     input.clients.favaClientFactory,
+    input.clients.giteaClientFactory,
     directiveLimitPreview,
   );
   const authMail = new AuthMailService(
@@ -217,6 +220,7 @@ export function buildServiceLayer(input: {
     input.clients.sendgrid,
     input.config.jwt.secret,
     input.config.dashboard.url,
+    input.clients.favaClientFactory,
   );
   const auth = new AuthService(
     input.database.models,
@@ -227,6 +231,7 @@ export function buildServiceLayer(input: {
     input.config,
     isPwnedPassword,
     authMail.enqueue,
+    authMail.enqueuePasswordChanged,
   );
   return {
     authMail,
@@ -235,6 +240,7 @@ export function buildServiceLayer(input: {
     subscriptions,
     storeBilling,
     apiKey,
+    ledgerPinCache: pins,
     tokenIntrospection,
     assetStorage,
     featureUsage,
@@ -323,6 +329,7 @@ export function buildServiceLayer(input: {
       input.clients.plaidClient,
       authorization,
       storeBilling,
+      pins,
     ),
     auth,
     oidcLogin: new OidcLoginService(
@@ -346,6 +353,7 @@ export function buildServiceLayer(input: {
         ...ledgerLimitsDeps,
         favaClientFactory: input.clients.favaClientFactory,
       },
+      input.config,
     ),
     feed: new FeedService(
       input.clients.cacheHelper,
@@ -395,6 +403,7 @@ export function buildWorkflowLayer(input: {
         input.database.db,
       ),
     ),
+    input.services.ledgerPinCache,
   );
   const ledgerCollaborators = new LedgerCollaboratorsWorkflow(
     input.clients.favaClientFactory,

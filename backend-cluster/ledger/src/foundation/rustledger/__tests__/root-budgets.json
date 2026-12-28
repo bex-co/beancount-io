@@ -1,0 +1,106 @@
+[
+  {
+    "options": {
+      "name_income": "Income",
+      "name_expenses": "Expenses"
+    },
+    "item": {
+      "date": "2026-12-01",
+      "type": "budget",
+      "values": [
+        {
+          "kind": "text",
+          "value": "Expenses"
+        },
+        {
+          "kind": "text",
+          "value": "monthly"
+        },
+        {
+          "kind": "amount",
+          "number": "3200",
+          "currency": "USD"
+        }
+      ]
+    },
+    "line": "2026-12-01 custom \"budget\" \"Expenses\" \"monthly\" 3200 USD"
+  },
+  {
+    "options": {
+      "name_income": "Income",
+      "name_expenses": "Expenses"
+    },
+    "item": {
+      "date": "2026-12-01",
+      "type": "budget",
+      "values": [
+        {
+          "kind": "text",
+          "value": "Income"
+        },
+        {
+          "kind": "text",
+          "value": "monthly"
+        },
+        {
+          "kind": "amount",
+          "number": "-5000.00",
+          "currency": "EUR"
+        }
+      ]
+    },
+    "line": "2026-12-01 custom \"budget\" \"Income\" \"monthly\" -5000.00 EUR"
+  },
+  {
+    "options": {
+      "name_income": "Einnahmen",
+      "name_expenses": "Ausgaben"
+    },
+    "item": {
+      "date": "2026-12-01",
+      "type": "budget",
+      "values": [
+        {
+          "kind": "text",
+          "value": "Ausgaben"
+        },
+        {
+          "kind": "text",
+          "value": "monthly"
+        },
+        {
+          "kind": "amount",
+          "number": "3200",
+          "currency": "EUR"
+        }
+      ]
+    },
+    "line": "2026-12-01 custom \"budget\" \"Ausgaben\" \"monthly\" 3200 EUR"
+  },
+  {
+    "options": {
+      "name_income": "Доходы",
+      "name_expenses": "Расходы"
+    },
+    "item": {
+      "date": "2026-12-01",
+      "type": "budget",
+      "values": [
+        {
+          "kind": "text",
+          "value": "Расходы"
+        },
+        {
+          "kind": "text",
+          "value": "monthly"
+        },
+        {
+          "kind": "amount",
+          "number": "90000",
+          "currency": "RUB"
+        }
+      ]
+    },
+    "line": "2026-12-01 custom \"budget\" \"Расходы\" \"monthly\" 90000 RUB"
+  }
+]

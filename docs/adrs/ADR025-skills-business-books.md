@@ -1,6 +1,7 @@
 # ADR025: Business books in the customer skill suite
 
-- Status: Proposed
+- Status: Done
+- Status notes: Closed 2026-12-27, when `beancount-close` gained its business section ([w2/m59](../../.pm/w2/done/m59/README.md)), the last capability in section 5. The `business@2` preset ([w2/097](../../.pm/w2/blocked/097.md)) and the two proposed `DO_NOT_DO.md` lines still wait on the owner.
 - Date: 2026-10-26
 - Decision owners: Customer-facing skills (`skills/`); the `bea` CLI for the import-rule key in [w2/m55](../../.pm/w2/done/m55/README.md)
 - Scope: The names, identities, and boundaries every business-books procedure in the suite shares: receivables and payables, invoice and bill identity, the client/project dimension, collected tax, payroll liabilities, processor clearing, owner equity, where each procedure lives, and what the suite will not do. This record implements nothing; [w2/m55–m59](../../.pm/w2/README.md) build on it.
@@ -23,7 +24,7 @@ What `bea` 0.3.1 already supports, checked in source at the `cli-v0.3.1` tag and
 | Transaction metadata, tags, links on a one-off write | `bea add transaction --meta 'key:value' --tag … --link …` |
 | Posting-level metadata | Batch JSON (`add transactions --from -`): each posting takes `meta`. The native `--posting` text is one posting line and carries none. |
 | Reading metadata | Beanquery `meta(key)` (posting), `entry_meta(key)` (transaction), `any_meta(key)` (posting, falling back to the transaction) |
-| Age of an open item | Local date subtraction (`2026-02-01 - min(date)`); hosted query surfaces lack it ([w6/blocked/017](../../.pm/w6/blocked/017.md)) |
+| Age of an open item | Local date subtraction (`2026-02-01 - min(date)`); hosted query surfaces lack it ([w6/017](../../.pm/w6/blocked/017.md)) |
 
 On the scratch ledger, an invoice of 1,080 (1,000 services plus 80 stated tax) and a second of 500, then one processor payout applying 400 to the first and 500 to the second with a 26.40 fee, left one open invoice of 680.00. That figure equals the receivable balance. An invoice written with the native recipe and its identity at transaction level aged the same way. A software charge split 30.00/20.00 across two projects reported per project. The per-project totals plus the unattributed bucket equalled the income and expense totals.
 
@@ -79,7 +80,7 @@ Placement follows [ADR020](./ADR020-skills-accounting-workflow-candidates.md)'s 
 | Invoices, bills, collected tax, payment application, aging | A new skill, `beancount-invoices` | [w2/m56](../../.pm/w2/done/m56/README.md) |
 | Payroll runs and remittances | Decided by the milestone's routing probe: a procedure in an existing skill unless its trigger and evals stand apart | [w2/m57](../../.pm/w2/done/m57/README.md) |
 | Processor payout exports | `beancount-import` reference, in the broker-activity mapper pattern | [w2/m58](../../.pm/w2/done/m58/README.md) |
-| The accountant's page at month end | A section of `beancount-close`, shown only when business accounts exist | [w2/m59](../../.pm/w2/m59/README.md) |
+| The accountant's page at month end | A section of `beancount-close`, shown only when business accounts exist | [w2/m59](../../.pm/w2/done/m59/README.md) |
 
 Rejected: one `beancount-business` skill for every business event, because its trigger would overlap `beancount-add`, `beancount-import`, and `beancount-close` on every request and its evals would mix unrelated deliverables; and folding invoices into `beancount-accruals`, whose input is a stated schedule, not a document.
 
@@ -102,4 +103,4 @@ Proposed for `.pm/DO_NOT_DO.md`, pending the owner's decision:
 - Every business procedure shares one set of names and identities, so receivables, aging, collected tax, and the close page compose without a translation layer. A ledger that already uses other names keeps them: procedures read the ledger's accounts before proposing any of these.
 - A payment that spans several documents must go through the batch recipe, because only batch postings carry their own metadata. A future native posting-metadata option would lift that without changing the convention.
 - The catalog needs a new preset version to open collected-tax and payroll liabilities and a draws account for `business@1` users ([w2/097](../../.pm/w2/blocked/097.md)). Until then, procedures propose those opens at first use.
-- Aging works on local `bea` only until hosted queries support date subtraction ([w6/blocked/017](../../.pm/w6/blocked/017.md)).
+- The skills' aging queries work on local `bea` only until hosted queries support date subtraction ([w6/017](../../.pm/w6/blocked/017.md)). The hosted `close-month` prompt counts the days with `DATE_DIFF` instead.

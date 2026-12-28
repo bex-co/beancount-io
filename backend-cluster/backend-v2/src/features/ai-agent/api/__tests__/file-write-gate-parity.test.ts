@@ -9,6 +9,7 @@ import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { clearRateLimitShadows } from "@/server/api/rate-limit";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import { DIRECTORY_NOT_FILE_HINT } from "@/features/ledger/utils/directory-listing";
+import { unifiedDiff } from "@/shared/unified-diff";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { Identity } from "@/server/api/identity";
@@ -3140,5 +3141,98 @@ describe("a file write refuses a post-close wrong-currency budget even when an e
         valid: true,
         newErrors: [],
       });
+    }));
+});
+
+/**
+ * w31-routine/633: a file write's diff grows with the change up to 10,000
+ * rendered lines, about five times the result ceiling, so a 3,000-line append
+ * was a 112 KB MCP result, past the limit at which a host cuts or refuses one
+ * before the agent reads `validation`. The tool cuts the diff at a line
+ * boundary to fit 100 KB and keeps the verdict whole.
+ */
+describe("an updateLedgerFiles preview stays within 100 KB on MCP", () => {
+  const HEAD = "; head\n";
+  const appended = (count: number) =>
+    Array.from(
+      { length: count },
+      (_, i) => `2026-11-01 * "qa payee ${i}" "qa card purchase ${i}"\n`,
+    ).join("");
+  const preview = async (
+    f: Awaited<ReturnType<typeof fixture>>,
+    content: string,
+  ) => {
+    const result = await f.mcp("updateLedgerFiles", {
+      files: [{ path: "main.bean", content, sha: shaOf("main.bean") }],
+      dry_run: true,
+    });
+    expect(result.isError).toBeFalsy();
+    const [block] = result.content as { type: "text"; text: string }[];
+    expect(Buffer.byteLength(block.text)).toBeLessThanOrEqual(100_000);
+    const lines = block.text.split("\n");
+    expect(JSON.parse(lines[lines.length - 1])).toEqual(
+      result.structuredContent,
+    );
+    return {
+      lead: lines[0],
+      body: (result.structuredContent as any).result as {
+        summary: string;
+        diff: { path: string; diff: string }[];
+        validation: unknown;
+      },
+    };
+  };
+
+  it("cuts a 9,999-line diff at a line boundary, verdict whole", () =>
+    withFixture({ projected: [], files: { "main.bean": HEAD } }, async (f) => {
+      const content = `${HEAD}${appended(9999)}`;
+      const whole = unifiedDiff("main.bean", HEAD, content);
+      expect(Buffer.byteLength(whole)).toBeGreaterThan(400_000);
+      const { lead, body } = await preview(f, content);
+      expect(body.validation).toMatchObject({
+        errorsBefore: 0,
+        errorsAfter: 0,
+        newErrors: [],
+        valid: true,
+      });
+      const [{ path, diff }] = body.diff;
+      expect(path).toBe("main.bean");
+      const [marker = "", shown, total] =
+        /@@ cut at 100 KB: (\d+) of (\d+) lines shown @@$/.exec(diff) ?? [];
+      expect(Number(total)).toBe(whole.match(/\n/g)?.length);
+      expect(Number(shown)).toBeGreaterThan(1000);
+      expect(Number(shown)).toBeLessThan(Number(total));
+      const kept = diff.slice(0, -marker.length);
+      expect(kept.endsWith("\n")).toBe(true);
+      expect(whole.startsWith(kept)).toBe(true);
+      expect(body.summary).toMatch(
+        new RegExp(
+          `No new bean-check errors\\. Result cut at 100 KB: diff shows ${shown} of ${total} lines\\.$`,
+        ),
+      );
+      expect(lead).toBe(body.summary);
+      // REST previews the same write; it has no diff to cut.
+      const rest = await f.send("PUT", "main.bean", {
+        content,
+        sha: shaOf("main.bean"),
+        message: "m",
+        dryRun: true,
+      });
+      expect(await rest.json()).toMatchObject({
+        dryRun: true,
+        valid: true,
+        newErrors: [],
+      });
+      expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+    }));
+
+  it("returns a 100-line diff whole", () =>
+    withFixture({ projected: [], files: { "main.bean": HEAD } }, async (f) => {
+      const content = `${HEAD}${appended(100)}`;
+      const { body } = await preview(f, content);
+      expect(body.diff).toEqual([
+        { path: "main.bean", diff: unifiedDiff("main.bean", HEAD, content) },
+      ]);
+      expect(body.summary).not.toContain("cut at");
     }));
 });

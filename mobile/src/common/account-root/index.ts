@@ -51,6 +51,18 @@ export function getAccountRoot(
 }
 
 /**
+ * Whether a budget may be on `account`: one under the ledger's own income or
+ * expense root. On a card or a savings account the sign runs the other way and
+ * the verdict read backwards (w21/304). Everything that can put an account on a
+ * new budget asks this: the picker's list and a name typed into it, Open
+ * Account, and the form as it takes the account (w23-routine/521).
+ */
+export function takesBudget(account: string, roots: RootNames = {}): boolean {
+  const root = getAccountRoot(account, roots);
+  return root === "income" || root === "expenses";
+}
+
+/**
  * Pick the root that best describes a directive from all the accounts it
  * touches, using {@link ROOT_PRIORITY}.
  * @param accounts - Every account on the directive (postings, or its own).

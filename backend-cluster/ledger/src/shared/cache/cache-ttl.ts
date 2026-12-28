@@ -1,7 +1,7 @@
 /**
  * Centralized TTL constants for caching, expressed in milliseconds.
  *
- * The cache layer (`cache-manager` + Keyv) takes TTLs in milliseconds, so all
+ * The cache layer takes TTLs in milliseconds, so all
  * values here are ms. Use these constants instead of scattering literals like
  * `5 * 60 * 1000` across services — it keeps cache durations auditable in one
  * place and makes the intent of each TTL explicit at the call site.
@@ -23,8 +23,6 @@ export const TTL = {
   MIN_30: 30 * 60 * 1000,
   /** 1 hour */
   HOUR_1: 60 * 60 * 1000,
-  /** 2 hours */
-  HOUR_2: 2 * 60 * 60 * 1000,
   /** 24 hours */
   HOUR_24: 24 * 60 * 60 * 1000,
 } as const;

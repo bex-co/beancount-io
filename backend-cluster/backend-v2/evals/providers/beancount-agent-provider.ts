@@ -9,57 +9,53 @@ import {
 } from "../../src/features/llm/utils/fallback-language-model";
 import { BeancountAgent } from "../../src/features/ai-agent/service/agent-handler/beancount-agent";
 import type { ToolContext } from "../../src/features/ai-agent/tools/types";
-import type { createFavaApi } from "../../src/foundation/fava";
 
-type FavaApiClient = ReturnType<typeof createFavaApi>;
+const STUB_FILE = {
+  path: "main.bean",
+  content:
+    "2024-01-01 open Assets:Checking USD\n2024-01-01 open Expenses:Food USD\n",
+  sha: "stub-sha",
+};
 
 /**
  * A stub ToolContext: the model calls real tools with real schemas, but
- * execution never touches Fava/Gitea/S3 — each method returns canned data
- * in the shape unwrapFavaResponse/decodeFileContent expect. Used to test
+ * execution never touches Fava/Gitea/S3 — each service method the read tools
+ * call returns canned data. Used to test
  * which tool the model chooses and with what arguments, not real side effects.
  */
 function buildStubToolContext(): ToolContext {
-  const favaApi = {
-    shell: {
+  const services = {
+    ledgerShell: {
       queryShellText: async () => ({
-        data: {
-          success: true,
-          data: { text: "Assets:Checking  1234.56 USD" },
-        },
+        text: "Assets:Checking  1234.56 USD",
+        rowCount: 1,
       }),
     },
-    ledgers: {
-      getLedgerDirContent: async () => ({
-        data: {
-          success: true,
-          data: [{ name: "main.bean", path: "main.bean", type: "file" }],
+    ledgerRepo: {
+      listDirContent: async () => [
+        {
+          name: STUB_FILE.path,
+          path: STUB_FILE.path,
+          type: "file",
+          size: STUB_FILE.content.length,
+          sha: STUB_FILE.sha,
+          lastCommitSha: null,
+          lastCommitterDate: null,
+          lastAuthorDate: null,
         },
-      }),
-      getLedgerFilesContent: async () => ({
-        data: {
-          success: true,
-          data: [
-            {
-              path: "main.bean",
-              content:
-                "2024-01-01 open Assets:Checking USD\n2024-01-01 open Expenses:Food USD\n",
-              encoding: undefined,
-              sha: "stub-sha",
-            },
-          ],
-        },
-      }),
-      changeLedgerFiles: async () => ({
-        data: { success: true, data: { commitSha: "stub-commit-sha" } },
-      }),
+      ],
+      getFilesContent: async () => [STUB_FILE],
     },
-  } as unknown as FavaApiClient;
+  } as unknown as ToolContext["services"];
 
   return {
-    favaApi,
+    services,
+    identity: {
+      userId: "test-user-id",
+      method: "session",
+      scopes: new Set<string>(),
+    },
     ledgerId: "testuser/testledger",
-    userId: "test-user-id",
     llmService: {
       parseFile: async () => {
         throw new Error("parseFile not stubbed");
@@ -69,10 +65,14 @@ function buildStubToolContext(): ToolContext {
         payee: "Test Cafe",
         description: "Lunch",
         amount: -12,
+        currency: "USD",
         sourceAccount: "Assets:Checking",
         targetAccount: "Expenses:Food:Dining",
       }),
       suggestCategories: async () => [],
+      invokeOpenAI: async () => {
+        throw new Error("invokeOpenAI not stubbed");
+      },
     },
     ledgerReceiptWorkflow: {
       insertReceiptTransaction: async () => ({ success: true }),
@@ -91,7 +91,8 @@ export default class BeancountAgentProvider implements ApiProvider {
   ): Promise<ProviderResponse> {
     if (!isLlmConfigured()) {
       return {
-        error: "ANTHROPIC_API_KEY or OPENAI_API_KEY is required to run LLM evals",
+        error:
+          "ANTHROPIC_API_KEY or OPENAI_API_KEY is required to run LLM evals",
       };
     }
     const { userMessage } =

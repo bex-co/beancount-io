@@ -129,6 +129,65 @@ describe("findDanglingDeleteIncluders and planIncludeRemovals for syntax-recover
     expect(dangling.size).toBe(0);
   });
 
+  // w23-routine/483: the guard and the removal read one rule for an escaped name.
+  it("flags and strips an include of an escaped name, and neither for a pattern", async () => {
+    const main = [
+      'include "a[[]1].bean"',
+      'include "a[1].bean"',
+      'include "a*.bean"',
+      'include "**/*.bean"',
+      "",
+    ].join("\n");
+    const files = { "main.bean": main, "a[1].bean": "; a\n", "a1.bean": "" };
+    const both = ["a[1].bean", "a1.bean"];
+    expect(
+      await findDanglingDeleteIncluders({
+        ...access(files),
+        deletedPaths: both,
+      }),
+    ).toEqual(new Map([["a[1].bean", ["main.bean"]]]));
+    expect(
+      await planIncludeRemovals({ ...access(files), deletedPaths: both }),
+    ).toEqual([
+      {
+        path: "main.bean",
+        sha: "sha-main.bean",
+        droppedLines: [1],
+        content: main.slice(main.indexOf("\n") + 1),
+      },
+    ]);
+    // A batch that drops the line itself leaves nothing dangling.
+    const dropped = await findDanglingDeleteIncluders({
+      ...access(files),
+      deletedPaths: both,
+      overlays: new Map([["main.bean", 'include "a[1].bean"\n']]),
+    });
+    expect(dropped.size).toBe(0);
+  });
+
+  // w23-routine/533: the ledger loads the file, so deleting it needs the guard.
+  it("flags and strips an include written with Windows separators", async () => {
+    const files = {
+      "main.bean":
+        'include "txns\\\\2026.bean"\ninclude "txns\\\\*.bean"\ninclude "txns\\2026.bean"\n',
+      "books/index.bean": 'include "..\\\\txns\\\\2026.bean"\n',
+      "txns/2026.bean": "; txns\n",
+    };
+    const deletedPaths = ["txns/2026.bean"];
+    expect(
+      await findDanglingDeleteIncluders({ ...access(files), deletedPaths }),
+    ).toEqual(new Map([["txns/2026.bean", ["main.bean", "books/index.bean"]]]));
+    const removals = await planIncludeRemovals({
+      ...access(files),
+      deletedPaths,
+    });
+    // A single `\` is an escape, so that line names `txns2026.bean`.
+    expect(removals.map(({ path, content }) => [path, content])).toEqual([
+      ["books/index.bean", ""],
+      ["main.bean", 'include "txns\\\\*.bean"\ninclude "txns\\2026.bean"\n'],
+    ]);
+  });
+
   it("flags and strips clean standalone indented includes while leaving refused trailing-text ones untouched (w31-routine/604)", async () => {
     const main = [
       "2026-01-01 open Assets:Cash USD",

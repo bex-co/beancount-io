@@ -132,10 +132,6 @@ const faCollaboration: Record<string, TranslationEntry> = {
     message: "این دفتر هنوز هیچ همکاری ندارد.",
     description: "Empty state description for collaborators",
   },
-  "collaboration.noEmail": {
-    message: "ایمیل ندارد",
-    description: "Label when user has no email",
-  },
   "collaboration.noUsersFound": {
     message: "مطابقت دقیقی پیدا نشد. نام کاربری یا نشانی ایمیل را بررسی کنید.",
     description: "Message when the exact user search returns no results",

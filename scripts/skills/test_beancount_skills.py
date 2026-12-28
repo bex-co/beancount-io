@@ -22,13 +22,15 @@ import os
 import re
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import textwrap
 import unittest
+import zlib
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from string import Template
@@ -1459,6 +1461,26 @@ class TestExistingLedgerGuide(unittest.TestCase):
             self.assertFalse((books / "__pycache__").exists())
 
 
+def import_digest(hashed: str) -> str:
+    """The 16 hex characters dedup.md's `<source>:sha256:` ids carry for this input."""
+    return hashlib.sha256(hashed.encode()).hexdigest()[:16]
+
+
+class TestAgentsRule(unittest.TestCase):
+    def test_the_line_offered_for_a_users_own_agents_md_is_the_one_bea_writes(self):
+        """Codex kept the yes in every run whose AGENTS.md held this line, and not on the skills alone (w2/143)."""
+
+        def rules(path: Path) -> list[str]:
+            text = " ".join(path.read_text(encoding="utf-8").split())
+            return re.findall(r"- Propose every write[^.]*\.", text)
+
+        references = SUITE / "beancount-init" / "references"
+        written = rules(references / "agents-template.md")  # The new-ledger and the existing-ledger text.
+        self.assertEqual(len(written), 2)
+        self.assertEqual({*written, *rules(references / "bea-cli.md"), *rules(INSTALL_DOC)}, {written[0]})
+        self.assertEqual([len(rules(path)) for path in (references / "bea-cli.md", INSTALL_DOC)], [1, 1])
+
+
 class TestDedupConvention(unittest.TestCase):
     def test_the_lot_example_hashes_to_the_id_bea_writes(self):
         # bea hashes a source posting's lot with its units (w5/349); the
@@ -1468,7 +1490,7 @@ class TestDedupConvention(unittest.TestCase):
         self.assertIsNotNone(example, "dedup.md must show a lot-bearing example")
         hashed, written = example.groups()
         self.assertEqual(hashed, "2026-05-07|10 AAPL {100 USD}|BUY AAPL|Assets:Broker:AAPL")
-        self.assertEqual(hashlib.sha256(hashed.encode()).hexdigest()[:16], written)
+        self.assertEqual(import_digest(hashed), written)
         self.assertEqual(written, "d11701f46efbd599")
 
     def test_the_pdf_example_hashes_to_its_documented_id(self):
@@ -1477,7 +1499,95 @@ class TestDedupConvention(unittest.TestCase):
         self.assertIsNotNone(example, "dedup.md must show a PDF worked example")
         hashed, written = example.groups()
         self.assertEqual(hashed, "2026-06-03|-12.4 USD|STARBUCKS STORE 12345|Assets:Bank:Checking")
-        self.assertEqual(hashlib.sha256(hashed.encode()).hexdigest()[:16], written)
+        self.assertEqual(import_digest(hashed), written)
+
+
+class TestEvalDocuments(unittest.TestCase):
+    """The synthetic statements and receipts behind the PDF and receipt evals."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.generator = load("generate_eval_documents", "generate-eval-documents.py")
+
+    def text(self, name: str) -> list[list[str]]:
+        """The lines each page of a committed PDF shows, blank ones left out."""
+        content = (SUITE / name).read_bytes().decode("ascii")
+        shown = [re.findall(r"^\((.*)\) Tj T\*$", stream, re.M) for stream in re.findall(r"stream\n(.*?)\nendstream", content, re.S)]
+        return [[re.sub(r"\\(.)", r"\1", line) for line in page if line.strip()] for page in shown]
+
+    def rows(self, name: str) -> list[tuple[str, Decimal, str]]:
+        """(date, ledger-sign amount, description) for each dated line of a statement, wrapped lines joined."""
+        rows = []
+        for line in (line for page in self.text(name) for line in page):
+            dated = re.match(r"(\d\d)/(\d\d)   (.+?)\s{2,}([\d,]+\.\d\d)$", line)
+            if dated:
+                month, day, description, printed = dated.groups()
+                # The deposits column ends past the withdrawals column.
+                sign = 1 if len(line) > 60 else -1
+                rows.append((f"2026-{month}-{day}", sign * Decimal(printed.replace(",", "")), description))
+            elif rows and re.match(r" {8}[A-Z -]+[0-9]*$", line):
+                date, amount, description = rows[-1]
+                rows[-1] = (date, amount, f"{description} {line.strip()}")
+        return rows
+
+    def balances(self, name: str) -> tuple[Decimal, Decimal]:
+        printed = "\n".join(line for page in self.text(name) for line in page)
+        return tuple(
+            Decimal(re.search(rf"{label} balance \S+\s+([\d,.]+)", printed)[1].replace(",", ""))
+            for label in ("Opening", "Closing")
+        )
+
+    def test_the_committed_files_are_what_the_generator_writes(self):
+        for name, build in self.generator.DOCUMENTS.items():
+            with self.subTest(name=name):
+                self.assertEqual((SUITE / name).read_bytes(), build())
+
+    def test_every_document_an_eval_reads_comes_from_the_generator(self):
+        committed = {
+            path.relative_to(SUITE).as_posix()
+            for pattern in ("*.pdf", "*.png")
+            for path in SUITE.glob(f"beancount-*/evals/files/**/{pattern}")
+        }
+        self.assertEqual(committed, set(self.generator.DOCUMENTS))
+
+    def test_each_pdf_object_sits_at_its_cross_reference_offset(self):
+        for name in self.generator.DOCUMENTS:
+            if not name.endswith(".pdf"):
+                continue
+            with self.subTest(name=name):
+                content = (SUITE / name).read_bytes()
+                offsets = [int(at) for at in re.findall(rb"^(\d{10}) 00000 n $", content, re.M)]
+                self.assertTrue(offsets)
+                for number, offset in enumerate(offsets, 1):
+                    self.assertTrue(content[offset:].startswith(b"%d 0 obj\n" % number))
+                self.assertTrue(content[int(re.search(rb"startxref\n(\d+)", content)[1]):].startswith(b"xref\n"))
+
+    def test_the_receipt_image_holds_the_pixels_its_header_declares(self):
+        content = (SUITE / "beancount-add/evals/files/eval22/receipt.png").read_bytes()
+        width, height, depth, color = struct.unpack(">IIBB", content[16:26])
+        length = struct.unpack(">I", content[33:37])[0]
+        pixels = zlib.decompress(content[41:41 + length])
+        self.assertEqual((depth, color, len(pixels)), (1, 0, height * (1 + (width + 7) // 8)))
+        self.assertIn(0, pixels[1:])
+
+    def test_only_the_misprinted_statement_fails_to_tie(self):
+        gaps = {}
+        for number in (32, 33, 34):
+            name = f"beancount-import/evals/files/eval{number}_statement.pdf"
+            opening, closing = self.balances(name)
+            gaps[number] = closing - opening - sum(amount for _, amount, _ in self.rows(name))
+        self.assertEqual(gaps, {32: 0, 33: Decimal("50.00"), 34: 0})
+
+    def test_the_repeat_ledger_holds_the_ids_the_statement_lines_hash_to(self):
+        # dedup.md's rule applied to the printed lines, so evals 35 and 36 start
+        # from the ledger eval 32 ends with rather than from invented ids.
+        expected = [
+            import_digest(f"{date}|{amount.normalize():f} USD|{description}|Assets:Bank:Checking")
+            for date, amount, description in self.rows("beancount-import/evals/files/eval32_statement.pdf")
+        ]
+        self.assertEqual(len(set(expected)), 8)
+        ledger = (SUITE / "beancount-import/evals/files/eval35_ledger.beancount").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'import-id: "pdf:sha256:([0-9a-f]{16})"', ledger), expected)
 
 
 RECIPE_MARK = re.compile(r"<!-- recipe: ([a-z0-9-]+) -->")
@@ -1600,6 +1710,16 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual(self.decoy.read_bytes(), self.decoy_before)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)["data"]
+
+    def documented_meta(self, key: str, value: str, skill: str = "beancount-invoices") -> tuple[str, str]:
+        """`--meta` and its argument as `skill` prints it for `key`, its placeholder filled the way
+        bea-cli.md's Statement text in commands says; `shell_recipe` adds the outer single quotes."""
+        text = (SUITE / skill / "SKILL.md").read_text(encoding="utf-8")
+        printed = re.search(rf"`--meta '({key}:[^']*)'`", text)
+        self.assertIsNotNone(printed, f"{skill} prints a --meta for {key}")
+        if '"' in printed[1]:
+            value = value.replace("\\", "\\\\").replace('"', '\\"')
+        return "--meta", re.sub(r"<.*>", lambda _: value, printed[1])
 
     def query_recipe(self, name: str, **placeholders: str):
         """Run a shipped BQL recipe, filling its `<placeholder>` slots."""
@@ -1802,9 +1922,10 @@ class TestBeaRecipes(unittest.TestCase):
         names = RECIPE_MARK.findall(self.documents)
         self.assertEqual([n for n, count in Counter(names).items() if count > 1], [])
 
-    def one_off(self, date: str = "2026-05-07", amount: str = "12.50", *, succeeds: bool = True):
+    def one_off(self, date: str = "2026-05-07", amount: str = "12.50", *, succeeds: bool = True,
+                extra: tuple[str, ...] = ()):
         return self.recipe(
-            "transaction", succeeds=succeeds, entry_date=date, payee="Pizzeria", narration="Dinner",
+            "transaction", succeeds=succeeds, extra=extra, entry_date=date, payee="Pizzeria", narration="Dinner",
             posting_1=f"Expenses:Dining {amount} USD", posting_2="Assets:Checking",
         )
 
@@ -1848,8 +1969,9 @@ class TestBeaRecipes(unittest.TestCase):
         rows = self.recipe("dimension-prior", payee="Pizzeria")["rows"]
         self.assertEqual(rows, [["acme", None, 2], [None, None, 1]])
         # The approved key rides on the one-off recipe as transaction metadata.
-        self.recipe("transaction", extra=("--meta", "client:acme"), entry_date="2026-05-07", payee="Pizzeria",
-                    narration="Team lunch", posting_1="Expenses:Dining 12.50 USD", posting_2="Assets:Checking")
+        self.recipe("transaction", extra=self.documented_meta("client", "acme", "beancount-add"),
+                    entry_date="2026-05-07", payee="Pizzeria", narration="Team lunch",
+                    posting_1="Expenses:Dining 12.50 USD", posting_2="Assets:Checking")
         self.assertIn('client: "acme"', self.target.read_text())
         # A split whose postings belong to different projects goes through the batch.
         self.batch([{
@@ -1873,6 +1995,19 @@ class TestBeaRecipes(unittest.TestCase):
         with self.target.open("a", encoding="utf-8") as books:
             books.write('2026-05-09 * "Bakery" "Bread"\n  Expenses:Dining 3.00 USD\n  Assets:Checking\n')
         self.assertEqual(self.recipe("dimension-prior", payee="Bakery")["rows"], [[None, None, 1]])
+
+    def test_project_named_by_a_year_is_one_project_however_it_was_written(self):
+        with self.target.open("a", encoding="utf-8") as books:
+            # What an unquoted `--meta 'project:2026'` wrote before w1/730: a number.
+            books.write('2026-06-02 * "Hotel" "Offsite"\n  project: 2026\n  Expenses:Dining 200.00 USD\n  Assets:Checking\n')
+        self.shell_recipe(
+            "transaction", extra=self.documented_meta("project", "2026", "beancount-add"), entry_date="2026-06-03",
+            payee="Hotel", narration="Offsite", posting_1="Expenses:Dining 50.00 USD", posting_2="Assets:Checking",
+        )
+        self.assertIn('project: "2026"', self.target.read_text(encoding="utf-8"))
+        self.assertEqual(self.recipe("dimension-prior", payee="Hotel")["rows"], [[None, "2026", 2]])
+        ((project, side, total),) = self.query_recipe("dimension-pnl", **{"'client'": "'project'"})
+        self.assertEqual((project, side, total[0]["units"]["number"]), ("2026", "Expenses", "250.00"))
 
     def test_statement_text_with_quotes_and_shell_metacharacters_round_trips(self):
         # Payees and notes copied from a statement, bound as bea-cli.md's
@@ -2013,6 +2148,79 @@ class TestBeaRecipes(unittest.TestCase):
         kept.unlink()
         self.recipe("check", succeeds=False)
 
+    def receipt(self) -> tuple[str, tuple[str, str]]:
+        """beancount-add's worked receipt: the copy's file name, and the link its entry and document share."""
+        example = (SUITE / "beancount-add" / "references" / "receipts.md").read_text(encoding="utf-8")
+        entry = re.search(r'\d{4}-\d\d-\d\d \* "[^"]+" "[^"]+" \^(\S+)', example)
+        account, folder, name, link = re.search(r'document (\S+) "documents/([^"]+)/([^"/]+)" \^(\S+)', example).groups()
+        self.assertEqual(entry[1], link, "the example's entry and document share one link")
+        self.assertEqual(folder, account.replace(":", "/"), "the example files it under the paying account")
+        self.assertIn('`--link "$document_link"`', self.documents, "bea-cli.md says how to link both")
+        return name, ("--link", link)
+
+    def test_a_receipt_shares_a_link_with_its_entry_and_check_needs_the_file(self):
+        name, link = self.receipt()
+        kept = self.documents_option() / name
+        kept.write_bytes(b"%PDF-1.4\n")
+        self.one_off(extra=link)
+        self.recipe("document", extra=link, document_date="2026-05-07",
+                    document_path=os.path.relpath(kept, self.target.parent))
+        written = self.target.read_text()
+        self.assertRegex(written, rf'(?m)^2026-05-07 \* "Pizzeria" "Dinner" \^{link[1]}$')
+        self.assertRegex(written, rf'(?m)^2026-05-07 document Assets:Checking "[^"]+" \^{link[1]}$')
+        # The option finds only dated names, so the directive is the one listing.
+        # This strict read also needs a ledger that passes its check.
+        self.assertEqual(self.documents_listed(), [(kept.resolve(), 1)])
+        kept.unlink()
+        failed = self.recipe("check", succeeds=False)
+        self.assertIn(name, failed.stdout + failed.stderr)
+
+    def test_a_dated_receipt_in_the_documents_layout_cannot_carry_the_link(self):
+        # Why the skill names a receipt's copy `receipt-…` and not by its date.
+        folder = self.documents_option()
+        _, link = self.receipt()
+        dated = folder / "2026-05-07.pizzeria.pdf"
+        dated.write_bytes(b"%PDF-1.4\n")
+        values = {"document_date": "2026-05-07", "document_path": os.path.relpath(dated, self.target.parent)}
+        if self.published:
+            # 0.5.0 and earlier write it, and the file is then listed twice.
+            self.recipe("document", extra=link, **values)
+            self.assertEqual(self.documents_listed(), [(dated.resolve(), 2)])
+            return
+        before = self.target.read_bytes()
+        self.recipe("document", succeeds=False, extra=link, **values)
+        self.assertEqual(self.target.read_bytes(), before)
+
+    def test_a_later_csv_finds_pdf_rows_by_id_or_by_the_cross_source_review(self):
+        # dedup.md's two worked rows: the same wording matches across sources by
+        # digest; the bank's other wording a day later matches only by Layer 2c.
+        text = (SUITE / "beancount-import" / "references" / "dedup.md").read_text(encoding="utf-8")
+        digest = re.search(r"input `2026-06-03\|[^`]+` → `import-id: \"pdf:sha256:([0-9a-f]{16})\"`", text)[1]
+        later = re.search(r"a July CSV export offers `([^`]+)`", text)[1].split(", ")
+        account = "Assets:Bank:Checking"
+        self.open_ledger(account, "Expenses:Dining", "Expenses:Uncategorized")
+        self.target.write_text(
+            f'2026-06-03 * "STARBUCKS STORE 12345"\n  import-id: "pdf:sha256:{digest}"\n'
+            f"  {account}  -12.40 USD\n  Expenses:Dining  12.40 USD\n"
+        )
+        self.csv(
+            f"Date,Amount,Description\n2026-06-03,-12.40,Starbucks  Store 12345\n{','.join(later)}\n",
+            "date=Date,amount=Amount,narration=Description,sign=bank",
+        )
+        rows = self.recipe("csv-preview", account=account)["rows"]
+        self.assertEqual(
+            [(row["status"], bool(row["match"])) for row in rows],
+            [("possible_duplicate" if self.published else "duplicate", True), ("new", False)],
+        )
+        # The CLI calls the second row new, so the skill's own read has to show the pair.
+        window = {
+            edge: (datetime.fromisoformat(later[0]) + timedelta(days=days)).date().isoformat()
+            for edge, days in (("window_start", -3), ("window_end", 3))
+        }
+        listed = self.recipe("duplicate-window", **window)["rows"]
+        self.assertEqual([(row[0], row[4]) for row in listed], [("2026-06-03", f"pdf:sha256:{digest}")])
+        self.assertIn("-12.4", str(listed[0][3]))
+
     def test_a_document_outside_the_ledger_directory_is_not_attached_in_place(self):
         outside = self.root / "Downloads" / "2026-05-31.statement.pdf"
         outside.parent.mkdir()
@@ -2056,6 +2264,17 @@ class TestBeaRecipes(unittest.TestCase):
         self.values.update(account="Expenses:Uncategorized", open_date="2026-01-01")
         before = self.ledger.read_bytes()
 
+        # The same refusal and staging, for an open that declares its role.
+        role = {"account": "Assets:AccountsReceivable", "role": "operating"}
+        if not self.published:
+            refused = self.recipe("open-with-role", succeeds=False, **role)
+            self.assertIn("Unused account 'Assets:AccountsReceivable'", refused.stdout + refused.stderr)
+            self.assertEqual(self.ledger.read_bytes(), before)
+            self.recipe("open-staged", extra=("--meta", "cash-flow-role:operating"))
+            self.assertIn('open Assets:AccountsReceivable\n  cash-flow-role: "operating"\n', self.ledger.read_text())
+            self.ledger.write_bytes(before)
+        self.values["account"] = "Expenses:Uncategorized"
+
         # The plain open is refused only as unused; the documented two-step
         # stages it, and the batch that posts to it clears the check (w5/553).
         refused = self.recipe("open", succeeds=False)
@@ -2078,6 +2297,116 @@ class TestBeaRecipes(unittest.TestCase):
         }])
         self.recipe("batch")
         self.recipe("check")
+
+    def add_printed_role_line(self, account: str) -> None:
+        """What the user does with an open that declares no role: add the line the
+        reference prints under the line `open-role` names (bea-cli.md)."""
+        ((_, role, file, line),) = self.recipe("open-role", account=account)["rows"]
+        self.assertIsNone(role)
+        text = Path(file).read_text(encoding="utf-8").splitlines(keepends=True)
+        self.assertIn(f" open {account}", text[line - 1])
+        printed = re.search(
+            r"directly under line `line` of\n`file`, indented as here:\n\n```beancount\n(.*?\n)```", self.documents, re.DOTALL)
+        self.assertIsNotNone(printed, "bea-cli.md must print the line to add")
+        text.insert(line, printed.group(1))
+        Path(file).write_text("".join(text), encoding="utf-8")
+        self.recipe("check")
+
+    def test_business_accounts_open_as_operating_and_their_cash_stays_in_operating(self):
+        # The accounts business-books.md says to open with the role, by the names its table proposes.
+        table = (SUITE / "beancount-init/references/business-books.md").read_text(encoding="utf-8")
+        accounts = {
+            "Assets:AccountsReceivable": "`Assets:AccountsReceivable`",
+            "Liabilities:AccountsPayable": "`Liabilities:AccountsPayable`",
+            "Liabilities:SalesTax": "`Liabilities:SalesTax`",
+            "Liabilities:Payroll:IncomeTax": "`Liabilities:Payroll:<Item>`",
+            "Assets:Clearing:Stripe": "`Assets:Clearing:<Processor>`",
+        }
+        for proposed in accounts.values():
+            self.assertIn(proposed, table)
+        self.open_ledger("Assets:Bank", "Income:Sales", "Expenses:Contractors", "Expenses:Payroll:Wages")
+        for account in accounts:
+            if self.published:
+                # 0.4.1 and earlier have no `--meta`: the plain open, then the user's line (Version notes).
+                refused = self.recipe("open-with-role", succeeds=False, account=account, role="operating")
+                self.assertIn("--meta", refused.stdout + refused.stderr)
+                self.recipe("open", open_date="2026-01-01")
+                self.add_printed_role_line(account)
+            else:
+                self.recipe("open-with-role", account=account, role="operating", open_date="2026-01-01")
+            ((name, role, file, line),) = self.recipe("open-role")["rows"]
+            self.assertEqual((name, role), (account, "operating"))
+            self.assertIn(f"open {account}", Path(file).read_text(encoding="utf-8").splitlines()[line - 1])
+
+        def moved(day: str, narration: str, *postings: dict) -> dict:
+            return {"date": f"2026-02-{day}", "flag": "*", "narration": narration, "postings": list(postings)}
+
+        self.batch([
+            moved("01", "Invoice with tax", leg("Assets:AccountsReceivable", "1080.00"),
+                  leg("Income:Sales", "-1000.00"), leg("Liabilities:SalesTax", "-80.00")),
+            moved("05", "Invoice paid", leg("Assets:Bank", "1080.00"), leg("Assets:AccountsReceivable", "-1080.00")),
+            moved("06", "Bill", leg("Expenses:Contractors", "300.00"), leg("Liabilities:AccountsPayable", "-300.00")),
+            moved("07", "Bill paid", leg("Liabilities:AccountsPayable", "300.00"), leg("Assets:Bank", "-300.00")),
+            moved("08", "Card sale", leg("Assets:Clearing:Stripe", "50.00"), leg("Income:Sales", "-50.00")),
+            moved("09", "Payout", leg("Assets:Bank", "50.00"), leg("Assets:Clearing:Stripe", "-50.00")),
+            moved("15", "Payroll", leg("Expenses:Payroll:Wages", "200.00"),
+                  leg("Liabilities:Payroll:IncomeTax", "-40.00"), leg("Assets:Bank", "-160.00")),
+            moved("20", "Payroll deposit", leg("Liabilities:Payroll:IncomeTax", "40.00"), leg("Assets:Bank", "-40.00")),
+            moved("25", "Tax return", leg("Liabilities:SalesTax", "80.00"), leg("Assets:Bank", "-80.00")),
+        ])
+        self.recipe("batch")
+        if self.published:
+            return  # The published minimum bea has no `report cash-flow`.
+        flow = self.cash_flow("2026-02")
+        # Every one of these moved the bank balance through ordinary trade:
+        # 1080 - 300 + 50 - 160 - 40 - 80 = 550.
+        self.assertEqual(flow["totals"], {"operating": {"USD": "550.00"}, "investing": {}, "financing": {}})
+        sources = {row["account"]: row["role_source"] for row in flow["sections"]["operating"]}
+        # Withheld and deposited in one month, the payroll liability nets to no row.
+        self.assertEqual(sources, {
+            "Assets:AccountsReceivable": "declared", "Assets:Clearing:Stripe": "declared",
+            "Expenses:Payroll:Wages": "heuristic", "Liabilities:AccountsPayable": "declared",
+            "Liabilities:SalesTax": "declared"})
+
+    def test_an_account_already_open_takes_the_printed_role_line_where_open_role_points(self):
+        # The books keep their own name for the receivable, opened in an included file.
+        self.open_ledger("Assets:Bank", "Income:Sales", body=(
+            '2026-02-01 * "Invoice"\n  Assets:Debtors  100.00 USD\n  Income:Sales\n'
+            '2026-02-09 * "Paid"\n  Assets:Bank  100.00 USD\n  Assets:Debtors\n'))
+        self.target.write_text('; accounts\n2026-01-01 open Assets:Debtors USD\n  note: "clients"\n', encoding="utf-8")
+        if not self.published:  # The published minimum bea has no `report cash-flow`.
+            self.assertEqual(self.cash_flow("2026-02")["totals"]["investing"], {"USD": "100.00"})
+        before = self.ledger.read_bytes()
+        self.add_printed_role_line("Assets:Debtors")
+        self.assertEqual(self.ledger.read_bytes(), before)
+        self.assertEqual(
+            self.target.read_text(encoding="utf-8"),
+            '; accounts\n2026-01-01 open Assets:Debtors USD\n  cash-flow-role: "operating"\n  note: "clients"\n')
+        self.assertEqual(self.recipe("open-role", account="Assets:Debtors")["rows"][0][1], "operating")
+        if not self.published:
+            totals = self.cash_flow("2026-02")["totals"]
+            self.assertEqual((totals["operating"], totals["investing"]), ({"USD": "100.00"}, {}))
+
+    def test_an_account_a_plugin_opened_takes_its_role_from_a_written_open(self):
+        if self.published:
+            self.skipTest("0.4.1 and earlier have no `add open --meta` (bea-cli.md, Version notes)")
+        self.ledger.write_text(
+            'option "operating_currency" "USD"\nplugin "beancount.plugins.auto_accounts"\n'
+            '2026-02-09 * "Paid"\n  Assets:Bank  100.00 USD\n  Assets:AccountsReceivable\n', encoding="utf-8")
+        row = self.recipe("open-role", account="Assets:AccountsReceivable")["rows"][0]
+        self.assertEqual(row[1:3], [None, "<auto_accounts>"])
+        self.recipe("open-with-role", role="operating", open_date="2026-02-09")
+        row = self.recipe("open-role")["rows"][0]
+        self.assertEqual((row[1], Path(row[2]).name), ("operating", self.ledger.name))
+        self.assertEqual(self.cash_flow("2026-02")["totals"]["operating"], {"USD": "100.00"})
+
+    def cash_flow(self, month: str) -> dict:
+        result = subprocess.run(
+            [*self.bea, "--file", self.values["ledger"], "--json", "--no-input", "report", "cash-flow", "--time", month],
+            cwd=self.root, env=self.env, capture_output=True, text=True, timeout=90,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)["data"]
 
     def test_option_batch_and_native_expiry_preserve_lot_booking_and_links(self):
         before = self.target.read_bytes()
@@ -2451,6 +2780,134 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual(self.recipe("realized-gains-booked")["rows"], [["390.00"]])
         self.assertEqual(ledger.read_bytes(), before)
 
+    def option_entries(self, reference):
+        """Every transaction in a beancount-options reference, in document order."""
+        text = (SUITE / "beancount-options/references" / f"{reference}.md").read_text(encoding="utf-8")
+        blocks = "\n".join(re.findall(r"^```\n(.*?)^```$", text, re.DOTALL | re.MULTILINE))
+        return re.findall(r'^\d{4}-\d{2}-\d{2} \* "[^\n]*\n(?:  [^\n]+\n)+', blocks, re.MULTILINE)
+
+    def option_entry(self, reference, narration):
+        found = [entry for entry in self.option_entries(reference) if entry[14:].startswith(narration)]
+        self.assertEqual(len(found), 1, f"{narration} in {reference}.md")
+        return found[0]
+
+    def test_option_templates_price_expiries_but_not_assignments_or_exercises(self):
+        seen = Counter()
+        for path in sorted((SUITE / "beancount-options/references").glob("*.md")):
+            for entry in self.option_entries(path.stem):
+                kind = entry[14:].split()[0]
+                if kind not in ("ASSN", "EXER", "EXP"):
+                    continue
+                for option_leg in re.findall(r"^.*_(?:PUT|CALL)_.*$", entry, re.MULTILINE):
+                    seen[kind] += 1
+                    with self.subTest(reference=path.name, leg=option_leg.strip()):
+                        self.assertEqual("@" in option_leg, kind == "EXP")
+        self.assertEqual(set(seen), {"ASSN", "EXER", "EXP"})
+
+    def test_option_templates_report_the_gains_they_book(self):
+        """Run the reference templates to a flat position: what `capital-gains` reports,
+        what the income accounts book and the cash made before fees must all agree."""
+        def entry(date, *postings):
+            return f'{date} * "Test fixture"\n' + "".join(f"  {posting}\n" for posting in postings)
+
+        cash, stock, options = (f"Assets:Brokerage:Robinhood:{name}" for name in ("Cash", "Stock", "Options"))
+        gains = "Income:Trading:CapitalGains"
+
+        def buy(date, units, cost, total):
+            return entry(date, f"{stock} {units} {{{cost} USD}}", f"{cash} -{total} USD")
+
+        def sell(date, units, price, total):
+            return entry(date, f"{stock} -{units} {{}} @ {price} USD", f"{cash} {total} USD", gains)
+
+        def cover(date, units, proceeds, price, total):
+            return entry(date, f"{stock} {units} {{{proceeds} USD}} @ {price} USD", f"{cash} -{total} USD", gains)
+
+        def option(date, units, premium):
+            sign = "-" if not units.startswith("-") else ""
+            return entry(date, f"{options} {units} {{{premium} USD}}", f"{cash} {sign}{premium} USD")
+
+        example = self.option_entry
+        short_call = option("2026-05-01", "-1 AAPL_CALL_20260620_00160000", "200.00")
+        long_put = option("2026-05-01", "1 AAPL_PUT_20260620_00140000", "150.00")
+        held_since_2025 = buy("2025-01-15", "100 AAPL", "120.00", "12000.00")
+        # Scenario: its entries, and the gain of each closed lot, computed by hand.
+        scenarios = {
+            # Expired call 200; stock (167.50 - 148.50) x 100.
+            "Wheel": (self.option_entries("wheel"), ["200", "1900"]),
+            "PutAssigned": ([
+                option("2026-04-01", "-1 SPY_PUT_20260501_00480000", "210.00"),
+                example("assignment", "ASSN SPY 480P"), sell("2026-07-01", "100 SPY", "480.00", "48000.00"),
+            ], ["210"]),
+            "CoveredCallAssigned": ([
+                buy("2026-03-20", "100 AAPL", "148.00", "14800.00"), short_call,
+                example("assignment", "ASSN AAPL 160C 6/20 → sold"),
+            ], ["1400"]),
+            "NakedCallAssigned": ([
+                short_call, example("assignment", "ASSN AAPL 160C 6/20 → short"),
+                cover("2026-07-01", "100 AAPL", "162.00", "155.00", "15500.00"),
+            ], ["700"]),
+            "CallExercised": ([
+                option("2026-05-01", "1 AAPL_CALL_20260620_00150000", "200.00"),
+                example("exercise", "EXER AAPL 150C"), sell("2026-07-01", "100 AAPL", "160.00", "16000.00"),
+            ], ["800"]),
+            "PutExercised": ([
+                held_since_2025, long_put, example("exercise", "EXER AAPL 140P 6/20 → sold"),
+            ], ["1850"]),
+            "PutExercisedShort": ([
+                long_put, example("exercise", "EXER AAPL 140P 6/20 → short"),
+                cover("2026-07-01", "100 AAPL", "138.50", "130.00", "13000.00"),
+            ], ["850"]),
+            "ProtectivePut": ([
+                held_since_2025, example("stock-plus-option", "BTO AAPL 140P"),
+                example("stock-plus-option", "EXER AAPL 140P"),
+            ], ["1850"]),
+            # The assigned leg's 210 is in the stock's 477.90; the expired leg loses its 100.
+            "SpreadPartlyAssigned": ([
+                example("verticals", "STO bull put spread"), example("verticals", "ASSN SPY 480P"),
+                example("verticals", "EXP SPY 475P"), sell("2026-07-01", "100 SPY", "478.00", "47800.00"),
+            ], ["-100", "10"]),
+            "SpreadBoughtBack": ([
+                example("verticals", "STO bull put spread"), example("verticals", "BTC bull put spread"),
+            ], ["-90", "160"]),
+            "SpreadExpired": ([
+                example("verticals", "STO bull put spread"), example("verticals", "EXP bull put spread"),
+            ], ["-100", "210"]),
+        }
+        body = 'option "operating_currency" "USD"\n'
+        for name, (entries, _) in scenarios.items():
+            text = "".join(entries).replace(":Robinhood:", f":{name}:").replace("Trading:", f"Trading:{name}:")
+            accounts = sorted(set(re.findall(r"(?:Assets|Income|Expenses):[\w:]+", text)))
+            body += "".join(f"2025-01-01 open {account}\n" for account in accounts) + "\n" + text + "\n"
+
+        def read(ledger, *args):
+            result = subprocess.run(
+                [*self.bea, "--file", str(ledger), "--json", "--no-input", *args],
+                cwd=self.root, env=self.env, capture_output=True, text=True, timeout=90,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return json.loads(result.stdout)["data"]
+
+        for plugin in ("", 'plugin "beancount.plugins.sellgains"\n'):
+            ledger = self.books / "options.bean"
+            ledger.write_text(plugin + body, encoding="utf-8")
+            read(ledger, "check")
+            totals = {
+                account: Decimal(total) for account, total in
+                read(ledger, "query", "SELECT account, sum(number) WHERE currency = 'USD' GROUP BY account")["rows"]
+            }
+            # The published minimum bea has no `report capital-gains`.
+            report = None if self.published else read(
+                ledger, "report", "capital-gains", "--from-date", "2026-01-01", "--to-date", "2026-12-31")
+            for name, (_, lots) in scenarios.items():
+                with self.subTest(scenario=name, plugin=plugin.strip()):
+                    expected = sorted(map(Decimal, lots))
+                    booked = -sum(total for account, total in totals.items() if account.startswith(f"Income:Trading:{name}:"))
+                    made = totals[f"Assets:Brokerage:{name}:Cash"] + totals.get(f"Expenses:Trading:{name}:Fees", 0)
+                    self.assertEqual((booked, made), (sum(expected), sum(expected)))
+                    if report is not None:
+                        rows = [row for row in report["rows"] if f":{name}:" in row["account"]]
+                        self.assertEqual(sorted(Decimal(row["gain"]["number"]) for row in rows), expected)
+
     def property_example(self, heading):
         text = (SUITE / "beancount-property/SKILL.md").read_text(encoding="utf-8")
         self.assertIn(heading + "\n", text)
@@ -2562,13 +3019,13 @@ class TestBeaRecipes(unittest.TestCase):
         # Statement ties against itself: computed ending equals printed, gap zero.
         self.assertEqual(
             self.recipe("statement-arithmetic")["rows"],
-            [["-66.20", "933.80", "0.00", "933.80"]],
+            [["-66.20", "933.80", "0.00"]],
         )
         # A printed ending the rows do not reach is an extraction gap, signed.
         self.values.update(printed_ending="930.00")
         self.assertEqual(
             self.recipe("statement-arithmetic")["rows"],
-            [["-66.20", "933.80", "-3.80", "933.80"]],
+            [["-66.20", "933.80", "-3.80"]],
         )
         # Credits belong in the source net, not just in the ending balance.
         statement = SUITE / "beancount-reconcile/evals/files/eval2_statement.csv"
@@ -2580,8 +3037,59 @@ class TestBeaRecipes(unittest.TestCase):
         )
         answer = self.recipe("statement-arithmetic")["rows"][0]
         self.assertEqual(Decimal(answer[0]), sum(amounts))
-        self.assertEqual(answer[1:], ["2902.70", "0.00", "933.80"])
+        self.assertEqual(answer[1:], ["2902.70", "0.00"])
         self.assertEqual(ledger.read_bytes(), before)
+
+    def test_statement_gap_and_first_tie_out_answer_with_no_postings(self):
+        # w1/671: a sum over no postings returns no row, which hid a misread
+        # statement's gap and left a new account's residual uncomputed.
+        ledger = self.books / "main.bean"
+        ledger.write_text(
+            'option "operating_currency" "USD"\n'
+            "2026-01-01 open Assets:Checking\n"
+            "2026-01-01 open Assets:Savings USD,EUR\n"
+            "2026-01-01 open Equity:Opening\n"
+            '2026-05-31 * "Opening"\n  Assets:Checking 1450.00 USD\n  Equity:Opening\n'
+        )
+        before = ledger.read_bytes()
+        self.values.update(
+            ledger=str(ledger), account="Assets:Checking", currency="USD",
+            opening="1450.00", included_total="(500.00 + -42.00)", printed_ending="1918.00",
+        )
+        # The same misread statement shows its gap in a month with no postings and one with some.
+        for start, end, window in (("2026-06-01", "2026-07-01", []),
+                                   ("2026-05-01", "2026-06-01", [["USD", 1, "1450.00"]])):
+            with self.subTest(start=start):
+                self.values.update(start=start, end_plus_1=end)
+                self.assertEqual(self.recipe("coverage-ledger-side")["rows"], window)
+                self.assertEqual(self.recipe("statement-arithmetic")["rows"], [["458.00", "1908.00", "10.00"]])
+
+        # A new account's first statement: no tie-out row, no postings, then an executed zero residual.
+        self.values.update(account="Assets:Savings", assertion_date="2026-07-01",
+                           proposed_net="(500.00 + -66.20)", statement_ending="433.80")
+        self.assertEqual(self.recipe("tie-out")["rows"], [])
+        self.assertEqual(self.recipe("postings-before-assertion")["rows"], [])
+        empty = [["Assets:Savings", ["USD", "EUR"], "0.00", "433.80", "0.00"]]
+        self.assertEqual(self.recipe("tie-out-no-postings")["rows"], empty)
+        self.assertEqual(self.recipe("tie-out-no-postings", statement_ending="430.80")["rows"][0][-1], "-3.00")
+        # A mistyped account has no postings either, but never gets a residual.
+        self.values.update(account="Assets:Savngs", statement_ending="433.80")
+        self.assertEqual(self.recipe("postings-before-assertion")["rows"], [])
+        self.assertEqual(self.recipe("tie-out-no-postings")["rows"], [])
+        # An account that does have postings says so, so a mistyped currency is caught.
+        self.values.update(account="Assets:Checking", currency="USDD")
+        self.assertEqual(self.recipe("tie-out")["rows"], [])
+        self.assertEqual(self.recipe("postings-before-assertion")["rows"], [["USD", 1]])
+        self.assertEqual(ledger.read_bytes(), before)
+
+        # The first statement's own assertion can already be in the ledger, failing.
+        ledger.write_text(ledger.read_text() + "2026-07-01 balance Assets:Savings 433.80 USD\n")
+        self.values.update(account="Assets:Savings", currency="USD")
+        self.recipe("tie-out-no-postings", succeeds=False)
+        self.assertEqual(self.recipe("tie-out-on-a-red-ledger")["rows"], [])
+        for name, rows in (("postings-before-assertion", []), ("tie-out-no-postings", empty),
+                           ("statement-arithmetic", [["458.00", "1908.00", "10.00"]])):
+            self.assertEqual(self.recipe(name, extra=("--allow-errors",))["rows"], rows)
 
     def test_coverage_window_keeps_its_last_day_reports_an_empty_window_and_keeps_precision(self):
         # w2/m48/t007: the window's edges, an empty window, and a fund's
@@ -2617,7 +3125,7 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual(self.recipe("coverage-ledger-side")["rows"], [["FUND", 2, "1.245"]])
         self.assertEqual(
             self.recipe("statement-arithmetic")["rows"],
-            [["1.245", "1.245", "-0.005", "1.245"]],
+            [["1.245", "1.245", "-0.005"]],
         )
         self.assertEqual(ledger.read_bytes(), before)
 
@@ -2763,7 +3271,7 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual(hashed, f"{date}|{format(Decimal(total).normalize(), 'f')} USD|{narration}|{account}")
 
         def migrated_id(text):
-            return "monarch:sha256:" + hashlib.sha256(text.encode()).hexdigest()[:16]
+            return "monarch:sha256:" + import_digest(text)
 
         opens = "".join(
             f"2026-01-01 open {name} USD\n"
@@ -2838,7 +3346,7 @@ class TestBeaRecipes(unittest.TestCase):
         self.recipe("batch")
         open_rows = self.recipe("invoice-open")["rows"]
         self.assertEqual([(r[0], r[2]) for r in open_rows], [("INV-031", "600.00"), ("INV-032", "500.00")])
-        self.assertEqual(self.recipe("document-balance", account="Assets:AccountsReceivable")["rows"], [["1100.00"]])
+        self.assertEqual(self.recipe("document-balance", account="Assets:AccountsReceivable")["rows"], [["1100.00", "USD"]])
         history = self.recipe("invoice-postings", invoice="INV-031")["rows"]
         self.assertEqual([(r[0], r[3]) for r in history], [("2026-10-01", "1000.00"), ("2026-10-10", "-400.00")])
         self.batch([
@@ -2854,24 +3362,104 @@ class TestBeaRecipes(unittest.TestCase):
         self.recipe("check")
         self.assertEqual(self.recipe("invoice-open")["rows"], [])
         # Nothing open, and the account itself agrees.
-        balances = {row[0]: row[1] for row in self.query_recipe("account-balances")}
-        self.assertEqual(balances["Assets:AccountsReceivable"], [])
+        balances = {row[0]: row[2] for row in self.query_recipe("account-balances")}
+        self.assertEqual(balances["Assets:AccountsReceivable"], "0.00")
 
-    def test_invoice_number_with_a_quote_reads_only_its_own_postings(self):
-        self.open_ledger("Assets:AccountsReceivable", "Income:Services")
-        self.values["receivable"] = "Assets:AccountsReceivable"
-        # Numbers as printed on the documents, issued through the shell like any one-off.
-        for day, invoice in enumerate(["INV-031", "O'NEIL-7", "O'NEIL-70"], 1):
+    def test_invoice_number_is_stored_as_printed_and_reads_only_its_own_postings(self):
+        reference = (SUITE / "beancount-init/references/bea-cli.md").read_text(encoding="utf-8")
+        for number in ("1042", "O'NEIL-7", '7" PIPE'):
+            self.assertIn(f"`--meta {single_quoted(self.documented_meta('invoice', number)[1])}`", reference)
+        self.open_ledger("Assets:Checking", "Assets:AccountsReceivable", "Income:Services")
+        self.values.update(receivable="Assets:AccountsReceivable", today="2026-10-31")
+        # Numbers as printed on the documents, issued through the shell like any one-off. Unquoted, Beancount
+        # would read 1042, 42 and 1042.50 as numbers and 2026-10-04 as a date, and bea 0.3.1 0042 as 42.
+        numbers = ["INV-031", "O'NEIL-7", "O'NEIL-70", "1042", "0042", "42", "1042.50", "2026-10-04", "INV 7 B",
+                   '7" PIPE', r"A\n-$HOME-$(touch substituted)-`touch substituted`"]
+        for day, invoice in enumerate(numbers, 1):
             self.shell_recipe(
-                "transaction", extra=("--meta", f"invoice:{invoice}"),
-                entry_date=f"2026-10-0{day}", payee="Client", narration=f"Invoice {invoice}",
+                "transaction",
+                extra=(*self.documented_meta("invoice", invoice), *self.documented_meta("client", "2026"),
+                       *self.documented_meta("due", "2026-10-30")),
+                entry_date=f"2026-10-{day:02}", payee="Client", narration=f"Invoice {invoice}",
                 posting_1=f"Assets:AccountsReceivable {day}00.00 USD", posting_2="Income:Services",
             )
         self.recipe("check")
-        for day, invoice in enumerate(["INV-031", "O'NEIL-7", "O'NEIL-70"], 1):
+        self.assertFalse((self.root / "substituted").exists())
+        written = self.target.read_text(encoding="utf-8")
+        for line in ('  invoice: "1042"\n', '  invoice: "0042"\n', '  client: "2026"\n', "  due: 2026-10-30\n"):
+            self.assertIn(line, written)
+        # Every number reads back as printed, one invoice each, and its due date still counts days.
+        aging = self.recipe("invoice-aging")["rows"]
+        self.assertEqual([(r[0], r[1], r[5], r[6]) for r in aging],
+                         [(number, "2026", 1, f"{day}00.00") for day, number in enumerate(numbers, 1)])
+        self.assertEqual([(r[0], r[2]) for r in self.recipe("invoice-open")["rows"]],
+                         sorted((number, f"{day}00.00") for day, number in enumerate(numbers, 1)))
+        for day, invoice in enumerate(numbers, 1):
+            if '"' in invoice:
+                continue  # BQL's other quote, as Statement text in commands says.
             with self.subTest(invoice=invoice):
                 rows = self.shell_recipe("invoice-postings", invoice=invoice)["rows"]
                 self.assertEqual([(r[2], r[3]) for r in rows], [(f"Invoice {invoice}", f"{day}00.00")])
+        # One payment for them all goes through the batch, whose postings name the same documents.
+        self.batch([{"date": "2026-10-20", "flag": "*", "payee": "Client", "narration": "Payment", "postings": [
+            *(leg("Assets:AccountsReceivable", f"-{day}00.00", invoice=number) for day, number in enumerate(numbers, 1)),
+            leg("Assets:Checking", f"{sum(range(len(numbers) + 1))}00.00"),
+        ]}])
+        self.recipe("batch")
+        self.assertEqual(self.recipe("invoice-open")["rows"], [])
+        self.assertEqual(self.recipe("invoice-aging")["rows"], [])
+
+    def test_document_stored_as_a_number_and_as_text_is_one_document(self):
+        # Books written before the recipes quoted the identity, or typed by hand, hold both forms (w1/730).
+        receivable, payable = "Assets:AccountsReceivable", "Liabilities:AccountsPayable"
+
+        def entry(day, meta, account, amount, other="Income:Services", terms=""):
+            identity = f"  {meta}\n" if meta else ""
+            return f'2026-{day} * "Party" "Entry"\n{identity}{terms}  {account}  {amount} USD\n  {other}\n'
+
+        terms = '  client: "acme"\n  due: 2026-02-09\n'
+        self.open_ledger("Assets:Checking", receivable, payable, "Income:Services", "Expenses:Printing", body="".join([
+            # Paid in full, in both orders.
+            entry("01-10", "invoice: 1042", receivable, "1000.00", terms=terms),
+            entry("02-05", 'invoice: "1042"', receivable, "-1000.00", "Assets:Checking"),
+            entry("01-11", 'invoice: "1043"', receivable, "500.00", terms=terms),
+            entry("02-06", "invoice: 1043", receivable, "-500.00", "Assets:Checking"),
+            # Paid in part: one row, with the terms of the entry that issued it.
+            entry("01-12", "invoice: 1044", receivable, "300.00", terms=terms),
+            entry("02-07", 'invoice: "1044"', receivable, "-240.00", "Assets:Checking"),
+            entry("01-13", "invoice: 1042.50", receivable, "10.00"),
+            entry("02-08", 'invoice: "1042.50"', receivable, "-4.00", "Assets:Checking"),
+            # Another invoice each: a leading zero, and texts that no missing value may join.
+            entry("01-14", 'invoice: "0042"', receivable, "12.00"),
+            entry("01-15", "invoice: 42", receivable, "13.00"),
+            entry("01-16", 'invoice: "None"', receivable, "17.00"),
+            entry("01-17", 'invoice: ""', receivable, "16.00"),
+            # No identity: receivable money no document explains, in one row of its own.
+            entry("01-18", "", receivable, "14.00"),
+            entry("01-19", "", receivable, "15.00"),
+            entry("01-10", "bill: 7781", payable, "-80.00", "Expenses:Printing"),
+            entry("02-05", 'bill: "7781"', payable, "80.00", "Assets:Checking"),
+            entry("01-11", 'bill: "7782"', payable, "-70.00", "Expenses:Printing"),
+            entry("02-06", "bill: 7782", payable, "20.00", "Assets:Checking"),
+        ]))
+        self.values.update(receivable=receivable, payable=payable, today="2026-03-31")
+        expected = [(None, "29.00"), ("", "16.00"), ("0042", "12.00"), ("1042.50", "6.00"),
+                    ("1044", "60.00"), ("42", "13.00"), ("None", "17.00")]
+        self.assertEqual([(r[0], r[2]) for r in self.recipe("invoice-open")["rows"]], expected)
+        aging = {r[0]: r[1:] for r in self.recipe("invoice-aging")["rows"]}
+        self.assertEqual({invoice: row[-2] for invoice, row in aging.items()}, dict(expected))
+        self.assertEqual(aging["1044"], ["acme", "2026-01-12", "2026-02-09", 78, 50, "60.00", "USD"])
+        march = {"<period-end>": "2026-03-31", "<period-end+1>": "2026-04-01"}
+        closing = {row[0]: row[1:] for row in self.close_aging("invoice", receivable, **march)}
+        self.assertEqual({invoice: row[-2] for invoice, row in closing.items()}, dict(expected))
+        self.assertEqual(closing["1044"], aging["1044"])
+        self.assertEqual([(r[0], r[2]) for r in self.recipe("bill-open")["rows"]], [("7782", "-50.00")])
+        self.assertEqual([(r[0], r[-2]) for r in self.recipe("bill-aging")["rows"]], [("7782", "-50.00")])
+        # The read of one invoice finds the same postings as the read of them all.
+        for invoice, amounts in (("1042", [1000, -1000]), ("1044", [300, -240]), ("42", [13]), ("0042", [12])):
+            with self.subTest(invoice=invoice):
+                rows = self.recipe("invoice-postings", invoice=invoice)["rows"]
+                self.assertEqual([Decimal(r[3]) for r in rows], amounts)
 
     def test_bill_open_balances_follow_partial_payments(self):
         self.open_ledger("Assets:Checking", "Liabilities:AccountsPayable", "Expenses:Printing")
@@ -2918,8 +3506,8 @@ class TestBeaRecipes(unittest.TestCase):
         ])
         self.recipe("batch")
         self.values.update(tax_account="Liabilities:SalesTax", start="2026-07-01", end="2026-10-01")
-        self.assertEqual(self.recipe("tax-period")["rows"], [["-80.00"]])
-        self.assertEqual(self.recipe("tax-owed")["rows"], [["-80.00"]])
+        self.assertEqual(self.recipe("tax-period")["rows"], [["-80.00", "USD"]])
+        self.assertEqual(self.recipe("tax-owed")["rows"], [["-80.00", "USD"]])
         # The filed Q3 remittance clears the quarter; Q4's collection stays owed.
         self.batch([
             {"date": "2026-10-20", "flag": "*", "payee": "State Revenue", "narration": "Q3 remittance",
@@ -2929,10 +3517,49 @@ class TestBeaRecipes(unittest.TestCase):
         ])
         self.recipe("batch")
         self.recipe("check")
-        self.assertEqual(self.recipe("tax-period")["rows"], [["-80.00"]])
-        self.assertEqual(self.recipe("tax-owed", end="2026-11-01")["rows"], [["-16.00"]])
+        self.assertEqual(self.recipe("tax-period")["rows"], [["-80.00", "USD"]])
+        self.assertEqual(self.recipe("tax-owed", end="2026-10-21")["rows"], [["-16.00", "USD"]])
+        self.assertEqual(self.recipe("tax-period", start="2026-10-01", end="2026-10-21")["rows"], [["-16.00", "USD"]])
         # Q4 holds both a collection and the Q3 remittance: only the collection counts.
-        self.assertEqual(self.recipe("tax-period", start="2026-10-01", end="2027-01-01")["rows"], [["-16.00"]])
+        self.assertEqual(self.recipe("tax-period", start="2026-10-01", end="2027-01-01")["rows"], [["-16.00", "USD"]])
+
+    def test_read_after_a_remittance_shows_whether_it_covered_the_period(self):
+        text = (SUITE / "beancount-invoices/SKILL.md").read_text(encoding="utf-8")
+        documented = re.search(
+            r"run `tax-owed` with `\$end` set to (.+?), then `tax-period` with "
+            r"`\$start` set to (.+?) and `\$end` set to (.+?) \(", text)
+        self.assertIsNotNone(documented, "the skill says how to read the period after its remittance")
+        # The period is Q3; every remittance below is dated 2026-10-20.
+        dates = {"the period's `$end`": "2026-10-01", "the day after the remittance": "2026-10-21"}
+        owed_end, later_start, later_end = (dates[phrase] for phrase in documented.groups())
+
+        tax = "Liabilities:SalesTax"
+
+        def entry(day, amount):
+            return f'{day} * "Tax"\n  {tax}  {amount}\n  Equity:Other\n'
+
+        q3, q4 = entry("2026-09-01", "-80.00 USD"), entry("2026-10-05", "-16.00 USD")
+        euros = entry("2026-09-02", "-50.00 EUR") + entry("2026-10-06", "-7.00 EUR")
+        paid, short = entry("2026-10-20", "80.00 USD"), entry("2026-10-20", "75.00 USD")
+        cases = {
+            "covered": (q3 + q4 + paid, {}),
+            "5.00 short": (q3 + q4 + short, {"USD": -5}),
+            "overpaid": (q3 + q4 + entry("2026-10-20", "90.00 USD"), {"USD": 10}),
+            "covered, nothing collected since": (q3 + paid, {}),
+            "5.00 short, nothing collected since": (q3 + short, {"USD": -5}),
+            "one currency unpaid": (q3 + q4 + euros + paid, {"EUR": -50}),
+            "both currencies paid": (q3 + q4 + euros + paid + entry("2026-10-20", "50.00 EUR"), {}),
+            "paid in the wrong currency": (q3 + entry("2026-10-20", "80.00 EUR"), {"EUR": 80, "USD": -80}),
+        }
+        self.values.update(tax_account=tax)
+        for name, (body, expected) in cases.items():
+            with self.subTest(case=name):
+                self.mixed_currency_ledger(tax, "Equity:Other", body=body)
+                owed = {row[1]: Decimal(row[0]) for row in self.recipe("tax-owed", end=owed_end)["rows"]}
+                later = {row[1]: Decimal(row[0]) for row in
+                         self.recipe("tax-period", start=later_start, end=later_end)["rows"]}
+                gaps = {c: owed.get(c, 0) - later.get(c, 0) for c in {*owed, *later}}
+                self.assertEqual({c: gap for c, gap in gaps.items() if gap}, expected)
 
     def test_aging_reads_terms_from_the_issuing_posting_and_ties_to_the_balance(self):
         self.open_ledger("Assets:Checking", "Assets:AccountsReceivable", "Liabilities:AccountsPayable",
@@ -2986,12 +3613,110 @@ class TestBeaRecipes(unittest.TestCase):
         self.values.update(today="2026-10-27", receivable="Assets:AccountsReceivable",
                            payable="Liabilities:AccountsPayable")
         aging = self.recipe("invoice-aging")["rows"]
-        self.assertEqual(aging, [["INV-050", "acme", "2026-09-01", "2026-10-01", 56, 26, "500.00"],
-                                 ["INV-051", "globex", "2026-10-20", None, 7, None, "300.00"]])
-        self.assertEqual(self.recipe("document-balance", account="Assets:AccountsReceivable")["rows"], [["800.00"]])
+        self.assertEqual(aging, [["INV-050", "acme", "2026-09-01", "2026-10-01", 56, 26, "500.00", "USD"],
+                                 ["INV-051", "globex", "2026-10-20", None, 7, None, "300.00", "USD"]])
+        self.assertEqual(self.recipe("document-balance", account="Assets:AccountsReceivable")["rows"], [["800.00", "USD"]])
         self.assertEqual(self.recipe("bill-aging")["rows"],
-                         [["bolt-printing:7781", "2026-10-14", "2026-11-15", 13, -19, "-450.00"]])
-        self.assertEqual(self.recipe("document-balance", account="Liabilities:AccountsPayable")["rows"], [["-450.00"]])
+                         [["bolt-printing:7781", "2026-10-14", "2026-11-15", 13, -19, "-450.00", "USD"]])
+        self.assertEqual(self.recipe("document-balance", account="Liabilities:AccountsPayable")["rows"], [["-450.00", "USD"]])
+
+    def mixed_currency_ledger(self, *accounts, body):
+        """A root ledger whose accounts hold any currency, unlike `open_ledger`'s."""
+        opens = "".join(f"2026-01-01 open {account}\n" for account in accounts)
+        self.ledger.write_text(f'option "operating_currency" "USD"\n{opens}{body}')
+
+    def test_open_documents_net_and_tie_out_within_one_currency(self):
+        def document(day, key, number, account, amount, other):
+            return f'{day} * "Party" "{number}"\n  {key}: "{number}"\n  {account}  {amount}\n  {other}\n'
+
+        receivable, payable = "Assets:AccountsReceivable", "Liabilities:AccountsPayable"
+        self.mixed_currency_ledger(
+            "Assets:Bank", receivable, payable, "Income:Consulting", "Expenses:Printing",
+            body=document("2026-09-01", "invoice", "INV-1", receivable, "1000.00 USD", "Income:Consulting")
+            + document("2026-09-02", "invoice", "INV-2", receivable, "500.00 EUR", "Income:Consulting")
+            + document("2026-09-03", "invoice", "INV-3", receivable, "90000 JPY", "Income:Consulting")
+            + document("2026-09-04", "invoice", "INV-4", receivable, "550.00 EUR", "Income:Consulting")
+            # 550 EUR invoiced, 550 USD booked against it: the bare figures cancel.
+            + document("2026-10-04", "invoice", "INV-4", receivable, "-550.00 USD", "Assets:Bank")
+            + document("2026-09-05", "bill", "ink:1", payable, "-80.00 USD", "Expenses:Printing")
+            + document("2026-09-06", "bill", "ink:2", payable, "-70.00 EUR", "Expenses:Printing")
+            + document("2026-10-06", "bill", "ink:2", payable, "70.00 USD", "Assets:Bank"),
+        )
+        self.values.update(receivable=receivable, payable=payable, today="2026-10-31")
+        invoices = [("INV-1", "1000.00", "USD"), ("INV-2", "500.00", "EUR"), ("INV-3", "90000", "JPY"),
+                    ("INV-4", "550.00", "EUR"), ("INV-4", "-550.00", "USD")]
+        bills = [("ink:1", "-80.00", "USD"), ("ink:2", "-70.00", "EUR"), ("ink:2", "70.00", "USD")]
+        for name, expected in (("invoice-open", invoices), ("invoice-aging", invoices),
+                               ("bill-open", bills), ("bill-aging", bills)):
+            with self.subTest(recipe=name):
+                self.assertEqual([(r[0], *r[-2:]) for r in self.recipe(name)["rows"]], expected)
+        october = {"<period-end>": "2026-10-31", "<period-end+1>": "2026-11-01"}
+        for key, account, expected in (("invoice", receivable, invoices), ("bill", payable, bills)):
+            with self.subTest(recipe="close-aging", key=key):
+                self.assertEqual([(r[0], *r[-2:]) for r in self.close_aging(key, account, **october)], expected)
+        for account, expected in ((receivable, [["1050.00", "EUR"], ["90000", "JPY"], ["450.00", "USD"]]),
+                                  (payable, [["-70.00", "EUR"], ["-10.00", "USD"]])):
+            with self.subTest(balance=account):
+                self.assertEqual(self.recipe("document-balance", account=account)["rows"], expected)
+
+    def test_payment_in_another_currency_clears_the_invoice_in_its_own(self):
+        self.mixed_currency_ledger(
+            "Assets:Bank", "Assets:AccountsReceivable", "Income:Consulting",
+            body='2026-09-04 * "Paris SA" "INV-4"\n  invoice: "INV-4"\n'
+                 "  Assets:AccountsReceivable  550.00 EUR\n  Income:Consulting\n",
+        )
+        # The amounts the skill's own example gives for the payment.
+        text = (SUITE / "beancount-invoices/SKILL.md").read_text(encoding="utf-8")
+        example = re.search(r"`(-[\d.]+ EUR @@ [\d.]+ USD)` against `([\d.]+ USD)` of cash", text)
+        self.assertIsNotNone(example, "the skill shows a payment in another currency")
+        self.recipe("transaction", extra=("--meta", "invoice:INV-4"), target=self.ledger.name,
+                    entry_date="2026-10-04", payee="Paris SA", narration="Payment INV-4",
+                    posting_1=f"Assets:AccountsReceivable {example[1]}", posting_2=f"Assets:Bank {example[2]}")
+        self.assertEqual(self.recipe("invoice-open", receivable="Assets:AccountsReceivable")["rows"], [])
+
+    def test_account_totals_keep_currencies_apart(self):
+        tax, clearing = "Liabilities:SalesTax", "Assets:Clearing:Stripe"
+        payroll, loan = "Liabilities:Payroll:IncomeTax", "Liabilities:Mortgage:OakSt"
+        accounts = (tax, clearing, payroll, loan)
+        self.mixed_currency_ledger(
+            *accounts, "Equity:Other",
+            body="".join(
+                f'2026-07-10 * "{account}"\n  {account}  {sign}100.00 {currency}\n  Equity:Other\n'
+                for account in accounts
+                for sign, currency in (("-", "USD"), ("-" if account != clearing else "", "EUR"))
+            ),
+        )
+        both = [["-100.00", "EUR"], ["-100.00", "USD"]]
+        self.values.update(tax_account=tax, start="2026-07-01", end="2026-10-01",
+                           clearing=clearing, as_of="2026-10-01")
+        self.assertEqual(self.recipe("tax-period")["rows"], both)
+        self.assertEqual(self.recipe("tax-owed")["rows"], both)
+        # These two cancel as bare figures and would read as an emptied account.
+        self.assertEqual(self.recipe("clearing-balance")["rows"], [["100.00", "EUR"], ["-100.00", "USD"]])
+        per_account = [[payroll, *row] for row in both]
+        self.assertEqual(self.recipe("payroll-liabilities")["rows"], per_account)
+        self.assertEqual(self.query_recipe("payroll-quarter"), per_account)
+        self.assertEqual(self.query_recipe("payroll-withheld"), per_account)
+        # The property skill's loan read is inline, not a marked recipe.
+        text = (SUITE / "beancount-property/SKILL.md").read_text(encoding="utf-8")
+        query = re.search(r"`(SELECT [^`]*Liabilities:Mortgage:<Name>[^`]*)`", text)[1]
+        result = subprocess.run(
+            [*self.bea, "--file", str(self.ledger), "--json", "--no-input", "query",
+             query.replace("<Name>", "OakSt")],
+            cwd=self.root, env=self.env, capture_output=True, text=True, timeout=90,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertCountEqual(json.loads(result.stdout)["data"]["rows"], both)
+
+    def test_anomaly_threshold_applies_within_one_currency(self):
+        self.mixed_currency_ledger(
+            "Assets:Bank", "Expenses:Travel",
+            body='2026-02-01 * "Mixed" "150 and 100"\n  Expenses:Travel  150.00 USD\n'
+                 "  Expenses:Travel  100.00 EUR\n  Assets:Bank  -150.00 USD\n  Assets:Bank  -100.00 EUR\n"
+                 '2026-02-03 * "Large" "250 less a refund"\n  Expenses:Travel  250.00 USD\n'
+                 "  Expenses:Travel  -100.00 EUR\n  Assets:Bank  -250.00 USD\n  Assets:Bank  100.00 EUR\n",
+        )
+        self.assertEqual([row[1] for row in self.query_recipe("anomalies")], ["Large"])
 
     def test_payroll_run_ties_printed_figures_and_books_liabilities(self):
         self.open_ledger("Assets:Checking", "Expenses:Payroll:Wages", "Expenses:Payroll:EmployerTaxes",
@@ -3061,8 +3786,8 @@ class TestBeaRecipes(unittest.TestCase):
                                     "Liabilities:Payroll:SocialSecurity": "-1984.00"})
         # The add skill's read: what is still owed as of the quarter's end.
         owed = self.recipe("payroll-liabilities", as_of="2026-10-01")["rows"]
-        self.assertEqual(owed, [["Liabilities:Payroll:IncomeTax", "-1100.00"],
-                                ["Liabilities:Payroll:SocialSecurity", "-992.00"]])
+        self.assertEqual(owed, [["Liabilities:Payroll:IncomeTax", "-1100.00", "USD"],
+                                ["Liabilities:Payroll:SocialSecurity", "-992.00", "USD"]])
 
     def test_processor_payout_ties_to_its_rows_and_empties_clearing(self):
         self.open_ledger("Assets:Checking", "Assets:Clearing:Stripe", "Income:Sales", "Expenses:Fees",
@@ -3104,8 +3829,8 @@ class TestBeaRecipes(unittest.TestCase):
         self.recipe("batch")
         self.recipe("check")
         self.values["clearing"] = "Assets:Clearing:Stripe"
-        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-06")["rows"], [["0.00"]])
-        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-07")["rows"], [["48.25"]])
+        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-06")["rows"], [["0.00", "USD"]])
+        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-07")["rows"], [["48.25", "USD"]])
 
     def test_bank_deposit_meets_the_payout_transfer_in_the_duplicate_window(self):
         self.open_ledger("Assets:Checking", "Assets:Clearing:Stripe", "Income:Sales")
@@ -3128,9 +3853,9 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual([(r[0], r[4]) for r in rows], [("2026-10-05", "stripe:po_1")])
         # Skipping that deposit leaves revenue booked once and clearing settled.
         self.values["clearing"] = "Assets:Clearing:Stripe"
-        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-08")["rows"], [["0.00"]])
-        balances = {row[0]: row[1] for row in self.query_recipe("account-balances")}
-        self.assertEqual(balances["Assets:Checking"][0]["units"]["number"], "157.28")
+        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-08")["rows"], [["0.00", "USD"]])
+        balances = {row[0]: row[2] for row in self.query_recipe("account-balances")}
+        self.assertEqual(balances["Assets:Checking"], "157.28")
 
     def test_processor_charge_settling_an_invoice_credits_the_receivable_at_gross(self):
         self.open_ledger("Assets:Checking", "Assets:AccountsReceivable", "Assets:Clearing:Stripe", "Income:Services",
@@ -3152,9 +3877,9 @@ class TestBeaRecipes(unittest.TestCase):
         self.recipe("batch")
         self.recipe("check")
         self.assertEqual(self.recipe("invoice-open")["rows"], [])
-        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-02")["rows"], [["970.70"]])
+        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-02")["rows"], [["970.70", "USD"]])
         # The sale was revenue when invoiced; settling it adds none.
-        self.assertEqual(self.recipe("document-balance", account="Income:Services")["rows"], [["-1000.00"]])
+        self.assertEqual(self.recipe("document-balance", account="Income:Services")["rows"], [["-1000.00", "USD"]])
 
     def test_payout_reimport_finds_every_booked_row_by_its_processor_id(self):
         self.open_ledger("Assets:Checking", "Assets:Clearing:Stripe", "Income:Sales")
@@ -3223,13 +3948,131 @@ class TestBeaRecipes(unittest.TestCase):
         )
 
         # Closing February: the bound is the first day after the period.
-        rows = self.query_recipe("period-end-balances", **{"<period-end+1>": "2026-03-01"})
+        rows = self.query_recipe("period-end-balances", **{"<period-end+1>": "2026-03-01", "<start>": "2026-02-01"})
 
-        balances = {
-            account: [(lot["units"]["number"], lot["units"]["currency"]) for lot in balance]
-            for account, balance in rows
+        self.assertEqual(rows, [["Assets:Checking", "USD", "2814.25", "2026-02-10"]])
+
+    def commodity_ledger(self):
+        """Books whose accounts hold several commodities, or lots a total at cost hides."""
+        self.ledger.write_text(
+            'option "operating_currency" "USD"\n'
+            + "".join(f"2026-01-01 open {account}\n" for account in (
+                "Assets:Brokerage", "Assets:Emptied", "Assets:Sold", "Assets:Wallet", "Assets:Wise",
+                "Expenses:Food", "Equity:Opening"))
+            + '2026-01-01 * "Opening"\n  Assets:Wise 1000.00 USD\n  Assets:Wise 1000.00 EUR\n'
+            "  Assets:Emptied 5.00 USD\n  Assets:Sold 5 BND {80.00 USD}\n  Equity:Opening\n"
+            '2026-02-01 * "Emptied before the period"\n  Assets:Emptied -5.00 USD\n  Equity:Opening\n'
+            '2026-05-01 * "Airdrop"\n  Assets:Wallet 100 XYZ {0 USD}\n'
+            '2026-05-10 * "Buy; its deposit was never recorded"\n'
+            "  Assets:Brokerage 10 VTI {250.00 USD}\n  Assets:Brokerage -2500.00 USD\n"
+            '2026-06-10 * "Cafe"\n  Assets:Wise -4.00 EUR\n  Expenses:Food 4.00 EUR\n'
+            '2026-06-12 * "Sold out"\n  Assets:Sold -5 BND {80.00 USD}\n  Equity:Opening 400.00 USD\n'
+            "2026-06-30 balance Assets:Wise 996.00 EUR\n"
+            "2026-07-01 balance Assets:Wise 1000.00 USD\n"
+        )
+
+    JUNE = {"<start>": "2026-06-01", "<period-end+1>": "2026-07-01", "<period-end>": "2026-06-30"}
+
+    def test_close_checks_each_commodity_an_account_holds(self):
+        self.commodity_ledger()
+
+        held = [tuple(row[:3]) for row in self.query_recipe("period-end-balances", **self.JUNE)]
+
+        # Lots and the cash that paid for them do not cancel, a zero-cost lot is
+        # held, and a fund sold out in the period is still checked, against 0.
+        self.assertEqual(held, [
+            ("Assets:Brokerage", "USD", "-2500.00"),
+            ("Assets:Brokerage", "VTI", "10"),
+            ("Assets:Sold", "BND", "0"),
+            ("Assets:Wallet", "XYZ", "100"),
+            ("Assets:Wise", "EUR", "996.00"),
+            ("Assets:Wise", "USD", "1000.00"),
+        ])
+        # The USD assertion pins USD alone; EUR's is dated the period's last day.
+        asserted = self.query_recipe("period-end-assertions", **{"<period-end+1>": "2026-07-01"})
+        self.assertEqual(asserted, [["Assets:Wise", "USD", "2026-07-01"]])
+
+    CLOSE_FIXTURES = SUITE / "beancount-close" / "evals" / "files"
+
+    def close_fixture(self, number: int):
+        fixture = self.CLOSE_FIXTURES / f"eval{number}_ledger.beancount"
+        self.ledger.write_text(fixture.read_text(encoding="utf-8"))
+
+    def test_close_tells_business_accounts_from_household_ones(self):
+        business = ("Assets:AccountsReceivable", "Assets:Accounts-Receivable-A-R", "Assets:Current:Receivables",
+                    "Liabilities:AccountsPayable", "Liabilities:Payable", "Liabilities:SalesTax:Ohio",
+                    "Liabilities:VAT", "Liabilities:Payroll:IncomeTax", "Equity:OwnerContributions",
+                    "Equity:Owner:Draws", "Equity:Drawings", "Equity:Capital:Partner-A")
+        # Near misses a household or a group of friends uses, then every account the
+        # household close fixtures open.
+        household = {
+            "Assets:MemberReceivables", "Liabilities:MemberPayables", "Liabilities:IncomeTax", "Liabilities:Mortgage",
+            "Expenses:Payroll:Wages", "Expenses:SalesTax", "Equity:OpeningBalances", "Equity:RetainedEarnings",
         }
-        self.assertEqual(balances, {"Assets:Checking": [("2814.25", "USD")]})
+        for fixture in self.CLOSE_FIXTURES.glob("eval*_ledger.beancount"):
+            if fixture.name.split("_")[0] not in ("eval16", "eval17", "eval18"):
+                household.update(re.findall(r"^\S+ open (\S+)", fixture.read_text(encoding="utf-8"), re.M))
+        self.assertIn("Liabilities:CreditCard:Amex", household)
+        accounts = (*business, *sorted(household))
+        self.open_ledger("Income:Other", *accounts, include=False, body="".join(
+            f'2026-06-05 * "Entry"\n  {account}  10.00 USD\n  Income:Other\n' for account in accounts))
+        self.assertEqual([row[0] for row in self.query_recipe("business-balances", **self.JUNE)], sorted(business))
+
+    def test_close_business_figures_agree_with_the_period_end_balances(self):
+        self.close_fixture(16)
+        rows = {row[0]: row[2:] for row in self.query_recipe("business-balances", **self.JUNE)}
+        # Opening, debits, credits, closing. July's payment and draw are in none of them.
+        self.assertEqual(rows, {
+            "Assets:AccountsReceivable": ["3240.00", "540.00", "-1400.00", "2380.00"],
+            "Equity:OwnerContributions": ["-10000.00", "0.00", "-5000.00", "-15000.00"],
+            "Equity:OwnerDrawings": ["1000.00", "1500.00", "0.00", "2500.00"],
+            "Liabilities:AccountsPayable": ["0.00", "200.00", "-450.00", "-250.00"],
+            "Liabilities:Payroll:IncomeTax": ["-440.00", "440.00", "-440.00", "-440.00"],
+            "Liabilities:Payroll:SocialSecurity": ["-496.00", "496.00", "-496.00", "-496.00"],
+            "Liabilities:SalesTax": ["-400.00", "160.00", "-40.00", "-280.00"],
+        })
+        # The same balances the close enumerates for every account.
+        held = {row[0]: row[2] for row in self.query_recipe("period-end-balances", **self.JUNE)}
+        for account, row in rows.items():
+            if not account.startswith("Equity:"):
+                self.assertEqual(held[account], row[-1], account)
+        owners = "'Equity:OwnerContributions', 'Equity:OwnerDrawings'"
+        entries = self.query_recipe("owner-entries", **self.JUNE, **{"<accounts>": owners})
+        self.assertEqual([(row[0], row[1], row[4]) for row in entries], [
+            ("2026-06-05", "Equity:OwnerContributions", "-5000.00"), ("2026-06-28", "Equity:OwnerDrawings", "1500.00")])
+
+    def close_aging(self, key: str, account: str, **period: str):
+        """The close's aging rows for one account, without the account column."""
+        rows = self.query_recipe("close-aging", **(period or self.JUNE), **{"<key>": key, "<accounts>": f"'{account}'"})
+        return [row[1:] for row in rows]
+
+    def test_close_aging_is_as_of_the_period_end(self):
+        self.close_fixture(16)
+        # INV-031 was paid in July and INV-020 in May: only the first was open on June 30.
+        self.assertEqual(self.close_aging("invoice", "Assets:AccountsReceivable"), [
+            ["INV-031", "acme", "2026-05-12", "2026-06-11", 49, 19, "1840.00", "USD"],
+            ["INV-032", "globex", "2026-06-20", "2026-07-20", 10, -20, "540.00", "USD"]])
+        # A bill has no client, so its supplier comes from the payee.
+        self.assertEqual(self.close_aging("bill", "Liabilities:AccountsPayable"), [
+            ["bolt-printing:7781", "Bolt Printing", "2026-06-02", "2026-07-02", 28, -2, "-250.00", "USD"]])
+
+        # An account under the ledger's own name, two currencies, no stated terms, and money no invoice explains.
+        self.close_fixture(17)
+        rows = self.close_aging("invoice", "Assets:Debtors")
+        self.assertEqual([(row[0], *row[4:]) for row in rows], [
+            ("1001", 57, 27, "1210.00", "EUR"), ("1002", 41, None, "800.00", "USD"), (None, 22, None, "300.00", "EUR")])
+        held = {row[1]: row[2] for row in self.query_recipe("period-end-balances", **self.JUNE) if row[0] == "Assets:Debtors"}
+        self.assertEqual({c: str(sum(Decimal(row[-2]) for row in rows if row[-1] == c)) for c in held}, held)
+
+    def test_account_balances_show_every_commodity_an_account_holds(self):
+        self.commodity_ledger()
+
+        balances = {(row[0], row[1]): row[2] for row in self.query_recipe("account-balances")}
+
+        self.assertEqual(balances[("Assets:Brokerage", "VTI")], "10")
+        self.assertEqual(balances[("Assets:Brokerage", "USD")], "-2500.00")
+        self.assertEqual(balances[("Assets:Wallet", "XYZ")], "100")
+        self.assertEqual(balances[("Assets:Wise", "EUR")], "996.00")
 
     def test_accrual_calculation_handles_booked_reversed_and_negative(self):
         # The ADR020 worked case: 1200 over 12 months, monthly, cumulative;
@@ -3294,6 +4137,53 @@ class TestBeaRecipes(unittest.TestCase):
         rows = self.query_recipe("accrual-booked", **scope)
         self.assertEqual(Decimal(rows[0][0][0]["units"]["number"]), Decimal("200"))
         self.assertEqual(len(self.query_recipe("accrual-postings", **scope)), 1)
+
+    def test_accrual_lists_expense_booked_through_other_accounts(self):
+        fixture = SUITE / "beancount-accruals" / "evals" / "files" / "eval7_ledger.beancount"
+        books = fixture.read_text(encoding="utf-8")
+        scope = {
+            "<expense-account>": "Expenses:Rent", "<accrual-account-re>": "^Liabilities:AccruedRent$",
+            "<scope-start>": "2025-01-01", "<as-of>": "2025-03-01",
+        }
+        payable = "Liabilities:AccountsPayable"
+
+        def elsewhere(extra=""):
+            self.ledger.write_text(books + extra)
+            return [
+                (day, sorted(others), Decimal(amount["number"]), amount["currency"],
+                 Decimal(weight["number"]), weight["currency"])
+                for day, _, _, others, amount, weight in self.query_recipe("accrual-elsewhere", **scope)
+            ]
+
+        # The invoice alone: January's accrual is already in accrual-booked.
+        invoice = ("2025-02-10", [payable], Decimal("100"), "USD", Decimal("100"), "USD")
+        self.assertEqual(elsewhere(), [invoice])
+        rows = self.query_recipe("accrual-booked", **scope)
+        accrued = Decimal(rows[0][0][0]["units"]["number"])
+        target = Decimal("1200") * 2 / 12
+        self.assertEqual(target - (accrued + invoice[2]), 0)  # it belongs to the schedule
+        self.assertEqual(target - accrued, Decimal("100"))  # it is unrelated
+
+        # A payment from the bank, a credit note, a split invoice, and foreign
+        # entries each show their own signed part, in their own currency.
+        self.assertEqual(elsewhere(
+            "2024-12-31 open Assets:Checking\n2024-12-31 open Expenses:Utilities\n"
+            '2025-02-11 * "Landlord"\n  Expenses:Rent 10 USD\n  Assets:Checking\n'
+            '2025-02-12 * "Landlord" "Credit note"\n  Liabilities:AccountsPayable 25 USD\n  Expenses:Rent\n'
+            '2025-02-13 * "Landlord" "Split"\n  Expenses:Rent 70 USD\n  Expenses:Utilities 30 USD\n'
+            "  Liabilities:AccountsPayable\n"
+            '2025-02-14 * "Vermieter"\n  Expenses:Rent 90 EUR\n  Liabilities:AccountsPayable\n'
+            '2025-02-15 * "Vermieter"\n  Expenses:Rent 90 EUR @ 1.10 USD\n  Liabilities:AccountsPayable\n'
+            # On the cutoff, so it is the next period's.
+            '2025-03-01 * "Landlord"\n  Expenses:Rent 100 USD\n  Liabilities:AccountsPayable\n'
+        ), [
+            invoice,
+            ("2025-02-11", ["Assets:Checking"], Decimal("10"), "USD", Decimal("10"), "USD"),
+            ("2025-02-12", [payable], Decimal("-25"), "USD", Decimal("-25"), "USD"),
+            ("2025-02-13", ["Expenses:Utilities", payable], Decimal("70"), "USD", Decimal("70"), "USD"),
+            ("2025-02-14", [payable], Decimal("90"), "EUR", Decimal("90"), "EUR"),
+            ("2025-02-15", [payable], Decimal("90"), "EUR", Decimal("99"), "USD"),
+        ])
 
     def test_variance_recipes_list_contributing_postings(self):
         fixture = SUITE / "beancount-ask" / "evals" / "files" / "eval1_ledger.beancount"
@@ -3417,16 +4307,16 @@ class TestBeaRecipes(unittest.TestCase):
 
         rows = self.query_recipe("account-balances")
 
-        # The AAPL lot reads at its cost; income, expense and equity accounts stay out.
-        balances = {
-            account: [(lot["units"]["number"], lot["units"]["currency"]) for lot in balance]
-            for account, balance in rows
-        }
-        self.assertEqual(balances, {
-            "Assets:Brokerage": [("1500", "USD")],
-            "Assets:Checking": [("1500.00", "USD")],
-            "Liabilities:Card": [("-185.75", "USD")],
-        })
+        # The AAPL lot shows its units beside its cost; income, expense and equity accounts stay out.
+        balances = [
+            (account, currency, units, [(lot["units"]["number"], lot["units"]["currency"]) for lot in book_value])
+            for account, currency, units, book_value in rows
+        ]
+        self.assertEqual(balances, [
+            ("Assets:Brokerage", "AAPL", "10", [("1500", "USD")]),
+            ("Assets:Checking", "USD", "1500.00", [("1500.00", "USD")]),
+            ("Liabilities:Card", "USD", "-185.75", [("-185.75", "USD")]),
+        ])
 
     def test_flag_sweep_counts_each_flagged_transaction_once(self):
         self.ledger.write_text(
@@ -3582,9 +4472,62 @@ class TestBeaRecipes(unittest.TestCase):
         total = self.query_recipe("holdings-market-total")
         self.assertEqual([(row[0], dec(row[1])) for row in total], [("USD", Decimal("34800.00"))])
         allocation = {row[0]: dec(row[3]) for row in self.query_recipe(
-            "holdings-allocation", **{"<total_market>": "34800.00"})}
+            "holdings-allocation", **{"<total_market>": "34800.00", "<cost_currency>": "USD"})}
         self.assertEqual(allocation["VTI"], Decimal("13.79310344827586206896551724"))
         self.assertEqual(sum(allocation.values()), Decimal("100.0000000000000000000000000"))
+
+    def test_holdings_recipes_leave_out_a_lot_that_was_spent_or_earned(self):
+        # A network fee paid in coin and a reward's income leg keep a lot under
+        # Expenses and Income. `report holdings` lists neither (w1/734).
+        self.ledger.write_text(
+            'option "operating_currency" "USD"\n'
+            "2026-01-01 open Assets:Exchange BTC\n"
+            "2026-01-01 open Assets:Wallet BTC,GAS\n"
+            "2026-01-01 open Liabilities:Loan BTC\n"
+            "2026-01-01 open Income:Rewards BTC\n"
+            "2026-01-01 open Expenses:Fees BTC,GAS\n"
+            "2026-01-01 open Equity:OpeningBalances\n"
+            '2026-01-10 * "Opening"\n  Assets:Exchange 0.10 BTC {60000.00 USD}\n  Assets:Wallet 3 GAS {2.00 USD}\n'
+            "  Equity:OpeningBalances -6006.00 USD\n"
+            '2026-02-01 * "To the wallet"\n  Assets:Exchange -0.05 BTC {60000.00 USD, 2026-01-10}\n'
+            "  Assets:Wallet 0.049 BTC {60000.00 USD, 2026-01-10}\n  Expenses:Fees 0.001 BTC {60000.00 USD, 2026-01-10}\n"
+            '2026-02-02 * "All the gas"\n  Assets:Wallet -3 GAS {2.00 USD, 2026-01-10}\n  Expenses:Fees 3 GAS {2.00 USD, 2026-01-10}\n'
+            '2026-03-01 * "Reward"\n  Assets:Wallet 0.02 BTC {70000.00 USD}\n  Income:Rewards -0.02 BTC {70000.00 USD}\n'
+            '2026-04-01 * "Borrowed"\n  Assets:Wallet 0.01 BTC {80000.00 USD}\n  Liabilities:Loan -0.01 BTC {80000.00 USD}\n'
+            "2026-04-02 price BTC 90000.00 USD\n"
+        )
+        held = {
+            ("Assets:Exchange", "2026-01-10"): Decimal("0.05"),
+            ("Assets:Wallet", "2026-01-10"): Decimal("0.049"),
+            ("Assets:Wallet", "2026-03-01"): Decimal("0.02"),
+            ("Assets:Wallet", "2026-04-01"): Decimal("0.01"),
+            ("Liabilities:Loan", "2026-04-01"): Decimal("-0.01"),
+        }
+        lots = {(row[0], row[3]): Decimal(str(row[4])) for row in self.query_recipe("holdings-lots")}
+        self.assertEqual(lots, held)
+        market = {(row[0], row[2]): Decimal(str(row[4])) for row in self.query_recipe("holdings-lots-market")}
+        self.assertEqual(market, held)
+        # The gas is gone, so it needs no price.
+        self.assertEqual(self.query_recipe("holdings-unpriced"), [])
+        total = self.query_recipe("holdings-market-total")
+        self.assertEqual([(row[0], Decimal(str(row[1]))) for row in total], [("USD", Decimal("10710.00"))])
+        allocation = self.query_recipe(
+            "holdings-allocation", **{"<total_market>": "10710.00", "<cost_currency>": "USD"})
+        self.assertEqual([(row[0], Decimal(str(row[3]))) for row in allocation], [("BTC", Decimal(100))])
+
+    def test_allocation_lists_only_the_lots_its_total_covers(self):
+        self.mixed_currency_ledger(
+            "Assets:Brokerage", "Equity:Other",
+            body='2026-01-02 * "Buy"\n  Assets:Brokerage 10 VTI {250.00 USD}\n  Assets:Brokerage 5 SAP {200.00 EUR}\n'
+                 "  Equity:Other -2500.00 USD\n  Equity:Other -1000.00 EUR\n"
+                 "2026-02-01 price VTI 300.00 USD\n2026-02-01 price SAP 240.00 EUR\n",
+        )
+        totals = {row[0]: row[1] for row in self.query_recipe("holdings-market-total")}
+        self.assertEqual({c: Decimal(t) for c, t in totals.items()}, {"USD": Decimal(3000), "EUR": Decimal(1200)})
+        for currency, commodity in (("USD", "VTI"), ("EUR", "SAP")):
+            rows = self.query_recipe(
+                "holdings-allocation", **{"<total_market>": totals[currency], "<cost_currency>": currency})
+            self.assertEqual([(r[0], r[1], Decimal(r[3])) for r in rows], [(commodity, currency, Decimal(100))])
 
     def test_price_status_and_refresh_recipes_answer_without_managed_sources(self):
         # A plain ledger has no managed price includes: both recipes answer

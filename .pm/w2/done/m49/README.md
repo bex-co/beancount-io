@@ -16,7 +16,7 @@
 
 ## Closeout
 
-2026-11-26. Every definition-of-done item holds on both clients: per-lot holdings with market value and unrealized gain only where a price exists, and unpriced ACME named as a gap (evals 10–11); allocation 83.33/16.67 over the 36000.00 priced total, with the cost basis tied to the book-value recipe (eval 12 and the t001 recipe test); the price-refresh path named on missing prices (eval 11). Evals 10–13 passed 16/16 across two runs per client, and 12/12 on the final text, with Claude Code 2.1.332 and Codex CLI 0.171.0 (t003). The fix ships with the preserved candidate `4f078e663` and suite 0.4.45. Pre-existing misses elsewhere in `beancount-ask` (evals 4 and 16) are [w2/140](../../140.md).
+2026-11-26. Every definition-of-done item holds on both clients: per-lot holdings with market value and unrealized gain only where a price exists, and unpriced ACME named as a gap (evals 10–11); allocation 83.33/16.67 over the 36000.00 priced total, with the cost basis tied to the book-value recipe (eval 12 and the t001 recipe test); the price-refresh path named on missing prices (eval 11). Evals 10–13 passed 16/16 across two runs per client, and 12/12 on the final text, with Claude Code 2.1.332 and Codex CLI 0.171.0 (t003). The fix ships with the preserved candidate `4f078e663` and suite 0.4.45. Pre-existing misses elsewhere in `beancount-ask` (evals 4 and 16) are [w2/140](../140.md).
 
 ## Previous blocker
 

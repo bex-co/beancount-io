@@ -5,14 +5,14 @@ import { z } from "@/shared/zod-openapi-setup";
 export const ledgerEditorRedirectSchema = z
   .object({
     location: z.string().url().openapi({
-      description: "Dashboard URL with one-time authentication token",
+      description:
+        "Dashboard URL, with a one-time authentication token only for a request that sent an Authorization header",
       example:
         "https://beancount.io/auth?oneTimeToken=507f1f77bcf86cd799439011",
     }),
   })
   .openapi("LedgerEditorRedirect", {
-    description:
-      "Redirect response to dashboard with one-time token for seamless authentication",
+    description: "Redirect response to the dashboard",
   });
 
 export const ledgerEditorErrorSchema = z

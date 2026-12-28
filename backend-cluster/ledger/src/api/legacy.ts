@@ -10,7 +10,7 @@ import {
 import { failedBalanceDiffs, parseLedgerFiles } from "@/foundation/rustledger";
 import { buildEntryIdMap } from "@/foundation/rustledger/entry-hash";
 import type { EntrySourceLocation } from "@/foundation/rustledger";
-import { runLegacyJournal } from "@/features/ledger/service/ledger-legacy-journal";
+import { getLegacyJournal } from "@/features/ledger/service/ledger-legacy-journal";
 
 function floatQuery(value: string | string[] | undefined): number | undefined {
   const first = strQuery(value);
@@ -46,7 +46,7 @@ export function setLegacyHandler(router: Router): void {
       );
 
       const entryTypes = strQuery(ctx.query.entry_types);
-      const result = runLegacyJournal(
+      const result = await getLegacyJournal(
         snapshot.directives,
         {
           first: intQuery(ctx.query.first),

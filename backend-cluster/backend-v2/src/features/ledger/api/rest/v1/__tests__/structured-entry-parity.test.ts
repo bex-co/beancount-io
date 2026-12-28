@@ -135,6 +135,8 @@ async function fixture(
     failCommit: false,
     unbalanced: false,
     wouldBreak: false,
+    /** The error the ledger names while `wouldBreak` is set. */
+    newError: "Duplicate open directive for Assets:Cash",
     /** bcio `account_file` routing template, when the ledger routes opens. */
     accountFile: null as string | null,
     /** bcio `transaction_file` routing template, when the ledger routes transactions. */
@@ -164,7 +166,7 @@ async function fixture(
     hold: null as Promise<void> | null,
     /**
      * The ledger's token refusal (`assertEntryTokens`), which it sends before
-     * reading anything, a dry run included (w23-routine/033, w31-routine/252).
+     * reading anything, a dry run included (w23-routine/033).
      */
     tokenRefusal: null as string | null,
     /**
@@ -221,7 +223,7 @@ async function fixture(
               errors_after: 1,
               new_errors: [
                 {
-                  message: "Duplicate open directive for Assets:Cash",
+                  message: state.newError,
                   source: { filename: "main.bean", lineno: 74 },
                 },
               ],
@@ -234,7 +236,7 @@ async function fixture(
     // The ledger service's pre-commit check (w0/m2): entries that would add
     // bean-check errors are refused unless the caller records them anyway.
     if (state.wouldBreak && body.allowInvalid !== true) {
-      const detail = "Duplicate open directive for Assets:Cash (main.bean:74)";
+      const detail = `${state.newError} (main.bean:74)`;
       throw new FavaApiError(
         `adding these entries would introduce 1 new bean-check error: ${detail}`,
         400,
@@ -312,10 +314,17 @@ async function fixture(
     }),
     getPublicApiClient: async () => ({
       entries: { addBulkEntries: write },
+      repo: {
+        repoGetAllCommits: async () => ({
+          data: { success: true, data: [{ sha: "0".repeat(40) }] },
+        }),
+      },
       reports: {
         getLedgerBcioOptions: getBcioOptions,
         getLedgerFavaOptions: async () =>
           envelope({ fiscal_year_end: state.fiscalYearEnd }),
+        getLedgerOptions: async () =>
+          envelope({ name_income: "Income", name_expenses: "Expenses" }),
         getLedgerAccounts: async () =>
           envelope(
             Object.fromEntries(state.accounts.map((account) => [account, {}])),
@@ -504,6 +513,7 @@ async function fixture(
         success: !response.isError,
         result: (response.structuredContent as { result?: unknown })?.result,
         full: response.structuredContent,
+        text: (response.content as { type: "text"; text: string }[])[0]?.text,
       };
     },
     close: async () => {
@@ -990,36 +1000,124 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w31-routine/252: since w31-routine/251 the check reports an account whose first part after
-// the root starts with a caseless or titlecase letter, as stock does, so the
-// ledger service refuses one in a structured entry before it reads anything.
-// Every surface must refuse it the same way, as bad input, on a preview too:
-// not as a preview whose validation comes back invalid. The refusal's wording
-// is the ledger's (`entry-tokens.test.ts` there pins the rule itself).
+// Stock Beancount refuses an account whose first part after the root starts
+// with a caseless or titlecase letter, so the ledger service refuses to open
+// one before it reads anything (w31-routine/252). Every surface must refuse it
+// the same way, as bad input, on a preview too: not as a preview whose
+// validation comes back invalid. The refusal's wording is the ledger's
+// (`entry-tokens.test.ts` there pins the rule itself). The engine loads the
+// name, so an entry on one that a file opens is written like any other
+// (w23-routine/581).
 describe.each(["rest", "gql", "mcp"])(
   "an account name stock refuses via %s",
   (surface) => {
-    const lunch = (account: string): LedgerEntryInput[] => [
+    const account = "Expenses:食物";
+    const lunch = (name: string): LedgerEntryInput[] => [
       {
         type: "transaction",
         entry: {
           date,
           flag: "*",
           narration: "Lunch",
-          postings: [{ account: "Assets:Cash", units: amount }, { account }],
+          postings: [
+            { account: "Assets:Cash", units: amount },
+            { account: name },
+          ],
         },
       },
     ];
-    const refusal =
-      'entry 0: postings[1].account "Expenses:食物" is not a valid account: stock Beancount reports it as an invalid account name, since the part after the root must start with an uppercase letter or a digit 0–9; a later part may also start with a caseless letter, as in Expenses:Food:食物';
+    const budgetOn = (name: string): LedgerEntryInput => ({
+      type: "budget",
+      entry: { date, account: name, interval: "monthly", amount },
+    });
+    const refusal = `entry 0: account ${JSON.stringify(account)} is not a valid account: stock Beancount reports it as an invalid account name, since the part after the root must start with an uppercase letter or a digit 0–9; a later part may also start with a caseless letter, as in Expenses:Food:食物`;
+
+    // Stock loads the last two; no write opens them either (w23-routine/583).
+    it.each([account, "Expenses:Food:épicerie", "Assets:Cash:🍕"])(
+      "writes a transaction, balance, note and budget on %s where the ledger opens it",
+      async (opened) => {
+        const f = await fixture();
+        f.state.accounts.push(opened);
+        try {
+          const outcome = await f.call(surface, [
+            ...lunch(opened),
+            { type: "balance", entry: { date, account: opened, amount } },
+            { type: "note", entry: { date, account: opened, content: "x" } },
+            budgetOn(opened),
+          ]);
+          expect(outcome.success).toBe(true);
+          expect(f.committed).toMatchObject([
+            {
+              item: {
+                postings: [{ account: "Assets:Cash" }, { account: opened }],
+              },
+            },
+            { type: "balance", item: { account: opened } },
+            { type: "note", item: { account: opened } },
+            {
+              type: "custom",
+              item: { values: [{ kind: "account", value: opened }, {}, {}] },
+            },
+          ]);
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it.each([
+      ["transaction", lunch(account)],
+      ["balance", [{ type: "balance", entry: { date, account, amount } }]],
+      ["note", [{ type: "note", entry: { date, account, content: "x" } }]],
+      ["budget", [budgetOn(account)]],
+    ] as [string, LedgerEntryInput[]][])(
+      "refuses a %s on one the ledger does not open, as on any other account",
+      async (type, batch) => {
+        const f = await fixture();
+        // The ledger's check sees the first three; the budget is refused here.
+        f.state.wouldBreak = true;
+        f.state.newError = `Account ${account} was never opened`;
+        const named =
+          type === "budget"
+            ? `budget account ${account} is not opened in this ledger`
+            : f.state.newError;
+        try {
+          const outcome = await f.call(surface, batch);
+          expect(outcome.success).toBe(false);
+          expect(f.committed).toEqual([]);
+          if (surface === "gql") {
+            expect(outcome.errors?.[0]?.originalError).toMatchObject({
+              category: "VALIDATION_FAILED",
+              message: expect.stringContaining(named),
+            });
+          } else {
+            expect(
+              surface === "rest" ? outcome.result : outcome.full,
+            ).toMatchObject({
+              ok: false,
+              error: {
+                code: "VALIDATION_FAILED",
+                message: expect.stringContaining(named),
+              },
+            });
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
 
     it.each([{}, { dryRun: true, dry_run: true }])(
-      "refuses it as bad input, writing nothing (%j)",
+      "refuses to open it as bad input, writing nothing (%j)",
       async (opts) => {
         const f = await fixture();
         f.state.tokenRefusal = refusal;
         try {
-          const outcome = await f.call(surface, lunch("Expenses:食物"), opts);
+          const outcome = await f.call(
+            surface,
+            [{ type: "open", entry: { date, account } }],
+            opts,
+          );
           expect(outcome.success).toBe(false);
           expect(f.committed).toEqual([]);
           if (surface === "gql") {
@@ -1392,11 +1490,19 @@ describe.each(["rest", "gql", "mcp"])(
         await f.close();
       }
     });
-    it.each(["Expenses:Food", "Expenses"])("accepts %s", async (account) => {
+    // A whole root is no account token, so it is sent as text (w23-routine/535).
+    it.each([
+      ["Expenses:Food", "account"],
+      ["Expenses", "text"],
+    ])("accepts %s, sent as %s", async (account, kind) => {
       const f = await fixture();
       try {
         expect((await f.call(surface, [budget(account)])).success).toBe(true);
         expect(f.write).toHaveBeenCalledTimes(1);
+        expect(f.write.mock.calls[0][2].entries[0].item.values[0]).toEqual({
+          kind,
+          value: account,
+        });
       } finally {
         await f.close();
       }
@@ -5041,3 +5147,303 @@ describe.each(["rest", "gql", "mcp"])(
     });
   },
 );
+
+/**
+ * w31-routine/633: a write's preview and error list grow with its input. A
+ * 1,000-entry preview was a 172 KB MCP result and a commit refused for 400
+ * new errors 107 KB, past the limit at which a host cuts or refuses a tool
+ * result before the agent reads its verdict. The MCP tool cuts the bulk to
+ * 100 KB, verdict whole; REST and GraphQL return all of it.
+ */
+describe("a bulk addLedgerEntries result stays within 100 KB on MCP only", () => {
+  const purchases = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      type: "transaction" as const,
+      entry: {
+        date: "2026-11-01",
+        flag: "*",
+        payee: `qa payee ${i}`,
+        narration: `card purchase ${i}`,
+        postings: [
+          {
+            account: "Expenses:Food",
+            units: { number: "1.25", currency: "USD" },
+          },
+          {
+            account: "Assets:Cash",
+            units: { number: "-1.25", currency: "USD" },
+          },
+        ],
+      },
+    }));
+  /** The ledger's preview of `count` card purchases, about 170 bytes each. */
+  const previewOf = (count: number) =>
+    Array.from(
+      { length: count },
+      (_, i) =>
+        `2026-11-01 * "qa-20261222-payee ${i}" "qa-20261222 card purchase at the corner shop ${i}"\n` +
+        `  Expenses:Food:Groceries  1.25 USD\n  Liabilities:CreditCard:Visa  -1.25 USD\n`,
+    ).join("\n");
+  const unknown = (account: string) =>
+    `Invalid reference to unknown account '${account}'`;
+  const unknownAccount = unknown("Expenses:Uncategorized");
+  const lineOf = (i: number) => 3 + i * 4;
+  const ledgerErrors = (count: number, message = unknownAccount) =>
+    Array.from({ length: count }, (_, i) => ({
+      message,
+      source: { filename: "main.bean", lineno: lineOf(i) },
+      code: "E1004",
+    }));
+  const named = (errors: ReturnType<typeof ledgerErrors>) =>
+    errors
+      .map(({ message, source }) => `${message} (main.bean:${source.lineno})`)
+      .join("; ");
+  const marker = /@@ cut at 100 KB: (\d+) of (\d+) lines shown @@$/;
+  const linesOf = (text: string) => text.match(/\n/g)?.length ?? 0;
+
+  /** The ledger previews `text` with `errors`, and refuses the commit for them. */
+  function ledgerAnswers(
+    f: Awaited<ReturnType<typeof fixture>>,
+    text: string,
+    errors: ReturnType<typeof ledgerErrors>,
+  ) {
+    f.write.mockImplementation(
+      async (_owner: string, _name: string, body: { dryRun?: boolean }) => {
+        if (body.dryRun !== true) {
+          const refusal = `adding these entries would introduce ${errors.length} new bean-check errors: ${named(errors)}`;
+          throw new FavaApiError(refusal, 400, {
+            error: refusal,
+            code: "NEW_LEDGER_ERRORS",
+            details: { count: errors.length, detail: named(errors) },
+          });
+        }
+        return {
+          data: {
+            success: true,
+            data: {
+              entry_hashes: [],
+              included_files: [],
+              preview: [{ path: "main.bean", text }],
+              errors_before: 0,
+              errors_after: errors.length,
+              new_errors: errors,
+            },
+          },
+        };
+      },
+    );
+  }
+
+  /** The MCP text block: within the ceiling, its last line the structured result. */
+  function textBlock(mcp: { text?: string; full?: unknown }) {
+    const text = mcp.text ?? "";
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(100_000);
+    const lines = text.split("\n");
+    expect(JSON.parse(lines[lines.length - 1])).toEqual(mcp.full);
+    return lines;
+  }
+
+  it("cuts a 1,000-entry preview to 100 KB and keeps the verdict whole", async () => {
+    const f = await fixture();
+    const text = previewOf(1000);
+    expect(Buffer.byteLength(text) / 1000).toBeGreaterThan(165);
+    ledgerAnswers(f, text, []);
+    const verdict = {
+      errorsBefore: 0,
+      errorsAfter: 0,
+      newErrors: [],
+      valid: true,
+    };
+    try {
+      const batch = purchases(1000);
+      for (const surface of ["rest", "gql"]) {
+        const { success, result } = await f.call(surface, batch, {
+          dryRun: true,
+        });
+        expect(success).toBe(true);
+        expect(result).toMatchObject({
+          preview: [{ path: "main.bean", text }],
+          ...verdict,
+        });
+      }
+
+      const mcp = await f.call("mcp", batch, { dry_run: true });
+      expect(mcp.success).toBe(true);
+      const [lead] = textBlock(mcp);
+      const body = mcp.result as {
+        summary: string;
+        preview: { path: string; text: string }[];
+        validation: unknown;
+      };
+      expect(body.validation).toEqual(verdict);
+      const [file] = body.preview;
+      expect(file.path).toBe("main.bean");
+      const [cutMarker = "", shown, total] = marker.exec(file.text) ?? [];
+      expect(Number(total)).toBe(linesOf(text));
+      expect(Number(shown)).toBeGreaterThan(1000);
+      expect(Number(shown)).toBeLessThan(Number(total));
+      const kept = file.text.slice(0, -cutMarker.length);
+      expect(text.startsWith(kept)).toBe(true);
+      expect(kept.endsWith("\n")).toBe(true);
+      expect(body.summary).toBe(
+        `Would add 1000 entries. No new bean-check errors. Result cut at 100 KB: preview shows ${shown} of ${total} lines.`,
+      );
+      expect(lead).toBe(body.summary);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("keeps the leading new errors of a 1,000-error preview before any entry text", async () => {
+    const f = await fixture();
+    const text = previewOf(1000);
+    ledgerAnswers(f, text, ledgerErrors(1000));
+    const whole = Array.from({ length: 1000 }, (_, i) => ({
+      message: unknownAccount,
+      source: `main.bean:${lineOf(i)}`,
+      code: "E1004",
+    }));
+    try {
+      const batch = purchases(1000);
+      for (const surface of ["rest", "gql"]) {
+        const { result } = await f.call(surface, batch, { dryRun: true });
+        expect(result).toMatchObject({
+          preview: [{ path: "main.bean", text }],
+          errorsBefore: 0,
+          errorsAfter: 1000,
+          newErrors: whole,
+          valid: false,
+        });
+      }
+
+      const mcp = await f.call("mcp", batch, { dry_run: true });
+      const [lead] = textBlock(mcp);
+      const body = mcp.result as {
+        summary: string;
+        preview: { text: string }[];
+        validation: { newErrors: unknown[] };
+      };
+      const kept = body.validation.newErrors.length;
+      expect(kept).toBeGreaterThan(100);
+      expect(kept).toBeLessThan(1000);
+      expect(body.validation).toEqual({
+        errorsBefore: 0,
+        errorsAfter: 1000,
+        newErrors: whole.slice(0, kept),
+        valid: false,
+      });
+      // The errors fill the room first, so no entry text is left.
+      const lines = linesOf(text);
+      expect(body.preview).toEqual([
+        {
+          path: "main.bean",
+          text: `@@ cut at 100 KB: 0 of ${lines} lines shown @@`,
+        },
+      ]);
+      expect(body.summary).toBe(
+        `Would add 1000 entries. 1000 new bean-check errors: ${unknownAccount} (main.bean:3). Result cut at 100 KB: newErrors lists ${kept} of 1000; preview shows 0 of ${lines} lines.`,
+      );
+      expect(lead).toBe(body.summary);
+    } finally {
+      await f.close();
+    }
+  });
+
+  // 500 errors fit once the message stops repeating them; 1,000 longer ones
+  // do not, and the hint says how many the result names.
+  it.each([
+    { count: 500, account: "Expenses:Uncategorized", all: true },
+    {
+      count: 1000,
+      account: "Expenses:Uncategorized:Imported:CreditCard:Visa:Purchases",
+      all: false,
+    },
+  ])(
+    "bounds a commit refused for $count new errors (all named: $all)",
+    async ({ count, account, all }) => {
+      const f = await fixture();
+      const errors = ledgerErrors(count, unknown(account));
+      ledgerAnswers(f, "", errors);
+      const whole = named(errors);
+      try {
+        const batch = purchases(count);
+        const rest = await f.call("rest", batch);
+        expect(rest.result).toMatchObject({
+          ok: false,
+          error: {
+            code: "VALIDATION_FAILED",
+            metadata: { field: "entries", newLedgerErrors: whole },
+          },
+        });
+        const gql = await f.call("gql", batch);
+        expect(
+          (gql.errors?.[0]?.originalError as { metadata?: unknown } | undefined)
+            ?.metadata,
+        ).toMatchObject({ field: "entries", newLedgerErrors: whole });
+
+        const mcp = await f.call("mcp", batch);
+        expect(mcp.success).toBe(false);
+        const [lead, hint] = textBlock(mcp);
+        const { error } = mcp.full as {
+          error: {
+            code: string;
+            message: string;
+            hint: string;
+            newLedgerErrors: string;
+          };
+        };
+        expect(error.code).toBe("VALIDATION_FAILED");
+        // The count and the first errors, then an ellipsis.
+        const sentence = `Validation failed for entries: adding these entries would introduce ${count} new bean-check errors: `;
+        expect(
+          error.message.startsWith(
+            `${sentence}${unknown(account)} (main.bean:3); `,
+          ),
+        ).toBe(true);
+        expect(error.message.endsWith("; …")).toBe(true);
+        expect(Buffer.byteLength(error.message)).toBeLessThanOrEqual(1000);
+        expect(
+          `${sentence}${whole}`.startsWith(error.message.slice(0, -"…".length)),
+        ).toBe(true);
+        const kept = error.newLedgerErrors.split("; ").length;
+        if (all) {
+          expect(error.newLedgerErrors).toBe(whole);
+          expect(error.hint).toMatch(
+            new RegExp(`newLedgerErrors names all ${count} new errors\\.$`),
+          );
+        } else {
+          expect(kept).toBeGreaterThan(count / 2);
+          expect(kept).toBeLessThan(count);
+          expect(whole.startsWith(`${error.newLedgerErrors}; `)).toBe(true);
+          expect(error.hint).toMatch(
+            new RegExp(
+              `newLedgerErrors names the first ${kept} of ${count} new errors\\.$`,
+            ),
+          );
+        }
+        expect(lead).toBe(`VALIDATION_FAILED: ${error.message}`);
+        expect(hint).toBe(`Hint: ${error.hint}`);
+        expect(f.committed).toEqual([]);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it("returns a 200-entry preview whole", async () => {
+    const f = await fixture();
+    const text = previewOf(200);
+    ledgerAnswers(f, text, []);
+    try {
+      const mcp = await f.call("mcp", purchases(200), { dry_run: true });
+      const [lead] = textBlock(mcp);
+      expect(mcp.result).toMatchObject({
+        summary: "Would add 200 entries. No new bean-check errors.",
+        preview: [{ path: "main.bean", text }],
+      });
+      expect(lead).toBe("Would add 200 entries. No new bean-check errors.");
+    } finally {
+      await f.close();
+    }
+  });
+});

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { consumeSlidingWindows } from "@/foundation/redis/redis-admission";
 import { CACHE_KEYS, TTL } from "@/shared/cache";
 import { RateLimitedError, ServiceUnavailableError } from "@/shared/errors";
+import { rateLimitAddress } from "@/server/client-address";
 
 function bucket(
   purpose: string,
@@ -15,6 +16,16 @@ function bucket(
     max,
     windowMs,
   };
+}
+
+/** A {@link bucket} for a source address, charged as {@link rateLimitAddress} groups it. */
+function sourceBucket(
+  purpose: string,
+  ip: string,
+  max: number,
+  windowMs: number,
+) {
+  return bucket(purpose, rateLimitAddress(ip), max, windowMs);
 }
 
 async function consume(buckets: ReturnType<typeof bucket>[]) {
@@ -36,7 +47,7 @@ export async function enforceSignupRequestLimits(
   email: string,
   ip: string,
 ): Promise<void> {
-  await enforce([bucket("signup-ip", ip, 10, TTL.HOUR_1)]);
+  await enforce([sourceBucket("signup-ip", ip, 10, TTL.HOUR_1)]);
   await enforce([
     bucket("signup-email", email.trim().toLowerCase(), 5, TTL.HOUR_1),
   ]);
@@ -48,8 +59,8 @@ export async function enforceMailRequestLimits(
   ip: string,
 ): Promise<void> {
   await enforce([
-    bucket("mail-ip", ip, 10, TTL.MIN_1),
-    bucket("mail-ip", ip, 50, TTL.HOUR_1),
+    sourceBucket("mail-ip", ip, 10, TTL.MIN_1),
+    sourceBucket("mail-ip", ip, 50, TTL.HOUR_1),
   ]);
   await enforce([
     bucket("mail-email", email.trim().toLowerCase(), 10, TTL.MIN_1),
@@ -68,7 +79,7 @@ export async function consumeMailDelivery(email: string): Promise<boolean> {
 }
 
 export async function enforceSignupOtpIpLimits(ip: string): Promise<void> {
-  await enforce([bucket("signup-otp-ip", ip, 30, TTL.MIN_10)]);
+  await enforce([sourceBucket("signup-otp-ip", ip, 30, TTL.MIN_10)]);
 }
 
 export async function enforceSignupOtpAccountLimits(
@@ -85,7 +96,7 @@ export async function enforceRecoveryProofLimits(
   challengeId: string,
   ip: string,
 ): Promise<void> {
-  await enforce([bucket("recovery-otp-ip", ip, 30, TTL.MIN_10)]);
+  await enforce([sourceBucket("recovery-otp-ip", ip, 30, TTL.MIN_10)]);
   await enforce([bucket("recovery-otp-challenge", challengeId, 5, TTL.MIN_10)]);
 }
 

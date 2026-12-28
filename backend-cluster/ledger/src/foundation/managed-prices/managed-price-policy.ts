@@ -57,7 +57,47 @@ export function parseManagedPriceUrl(
       detail: "the path must be /prices/<ALIAS> (letters, digits, . _ -)",
     };
   }
-  return { allowed: true, url: `${url.origin}${url.pathname}`, alias: match[1] };
+  return {
+    allowed: true,
+    url: `${url.origin}${url.pathname}`,
+    alias: match[1],
+  };
+}
+
+/**
+ * Whether `url` is a price page behind `gateHost`'s login gate, which answers
+ * a request without a credential with a redirect to its login page. An empty
+ * `gateHost` gates nothing (the relay is off, as on every self-hosted target).
+ *
+ * The path half reuses `PRICES_PATH_RE`, so this decision and the "is this a
+ * managed price URL" decision cannot drift apart. The host half is matched on
+ * `hostname`, deliberately looser than the origin allowlist above: every scheme
+ * and port of the gate's host is behind the same login. Attaching the cookie
+ * takes more than this (`managedPriceCookieFor`).
+ *
+ * The scheme, credential, and query checks restate `parseManagedPriceUrl`'s,
+ * which today every caller has already passed. That is deliberate rather than
+ * redundant: `managedPriceCookieFor` hands out a live credential on this
+ * answer, and a decision of that kind should not rest on a caller two layers
+ * up having checked first.
+ */
+export function isGatedManagedPriceUrl(url: string, gateHost: string): boolean {
+  if (gateHost === "") return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  return (
+    (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+    parsed.username === "" &&
+    parsed.password === "" &&
+    parsed.search === "" &&
+    parsed.hash === "" &&
+    parsed.hostname === gateHost &&
+    PRICES_PATH_RE.test(parsed.pathname)
+  );
 }
 
 /**
@@ -70,40 +110,17 @@ export function parseManagedPriceUrl(
  * API key, and a session JWT from this one cookie alike, so narrowing by shape
  * here would only break the cases that work.
  *
- * The path half reuses `PRICES_PATH_RE`, so the cookie decision and the "is
- * this a managed price URL" decision cannot drift apart. The host half is
- * matched on `hostname`, deliberately looser than the origin allowlist above:
- * the include is written `https://` but the gate redirects to `http://`, so
- * both schemes must qualify. Redirects are still never followed, so the
- * credential cannot travel to another host. Outside a request — a background
- * refresh with no caller — there is no token and the fetch goes out anonymous.
- *
- * The scheme, credential, and query checks restate `parseManagedPriceUrl`'s,
- * which today every caller has already passed. That is deliberate rather than
- * redundant: this function decides whether to hand out a live credential, and
- * a decision of that kind should not rest on a caller two layers up having
- * checked first. Attaching the cookie is refused here for anything it cannot
- * verify itself.
+ * Only a gated URL (`isGatedManagedPriceUrl`) gets the cookie, and only over
+ * https on the default port. Redirects are never followed, so the credential
+ * cannot travel to another host.
  */
 export function managedPriceCookieFor(
   url: string,
   sessionToken: string | undefined,
   gate: { host: string; cookieName: string },
 ): string | null {
-  if (!sessionToken || gate.host === "") return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  const gated =
-    (parsed.protocol === "https:" || parsed.protocol === "http:") &&
-    parsed.username === "" &&
-    parsed.password === "" &&
-    parsed.search === "" &&
-    parsed.hash === "" &&
-    parsed.hostname === gate.host &&
-    PRICES_PATH_RE.test(parsed.pathname);
-  return gated ? `${gate.cookieName}=${sessionToken}` : null;
+  if (!sessionToken || !isGatedManagedPriceUrl(url, gate.host)) return null;
+  const { protocol, port } = new URL(url);
+  if (protocol !== "https:" || port !== "") return null;
+  return `${gate.cookieName}=${sessionToken}`;
 }

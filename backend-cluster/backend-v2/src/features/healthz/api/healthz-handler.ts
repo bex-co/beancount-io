@@ -7,6 +7,7 @@ import {
 } from "@/foundation/composition";
 import { registerRoute } from "@/server/rest/openapi-registry";
 import { healthCheckResponseSchema } from "./healthz-schema";
+import { cutChars } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 
 const healthLogger = logger.child({ module: "healthz" });
@@ -69,10 +70,7 @@ function describeHealthFailure(error: unknown): {
 } {
   const message = error instanceof Error ? error.message : String(error);
   const line = message.replace(/\s+/g, " ").trim() || "unknown error";
-  const reason =
-    line.length > MAX_LOGGED_REASON_LENGTH
-      ? `${line.slice(0, MAX_LOGGED_REASON_LENGTH)}…`
-      : line;
+  const reason = cutChars(line, MAX_LOGGED_REASON_LENGTH);
   if (error instanceof HealthProbeHttpError) {
     return { reason, status: error.status };
   }

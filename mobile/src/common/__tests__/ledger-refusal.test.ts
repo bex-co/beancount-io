@@ -606,6 +606,115 @@ describe("a refusal read in the editor's terms", () => {
   });
 });
 
+// w23-routine/447: since w23-routine/087 an edit whose one new error is
+// imbalance is refused UNBALANCED, not VALIDATION_FAILED, and Edit Transaction
+// showed the server's English with the file's line: "Transaction does not
+// balance: residual 0.45 USD (main.bean:95)" over an entry it numbers from 1.
+describe("an imbalance refusal", () => {
+  const words = {
+    t: (key: string, params?: Record<string, string>) =>
+      key === "ledgerWouldBreak"
+        ? `Would break: ${params?.detail}`
+        : key === "ledgerRefusalUnbalanced"
+          ? `off by ${params?.residual}`
+          : key === "ledgerRefusalLine"
+            ? `line ${params?.line}`
+            : key === "ledgerRefusalNearEntry"
+              ? "near this entry"
+              : key,
+  };
+  const unbalanced = (message: string, residual?: unknown) =>
+    Object.assign(new Error(message), {
+      graphQLErrors: [
+        {
+          message,
+          extensions: {
+            code: "UNBALANCED",
+            ...(residual !== undefined && { residual }),
+            hint: `residual ${String(residual)}; add a posting or pass allowInvalid: true`,
+          },
+        },
+      ],
+    });
+  const REPLY = unbalanced(
+    "Transaction does not balance: residual 0.45 USD (main.bean:95)",
+    "0.45 USD",
+  );
+  const where = { filename: "main.bean", lineno: 95, lineCount: 3 };
+
+  it("says it in the app's words, at the editor's line", () => {
+    const shown = ledgerWriteFailureMessage(REPLY, words, { where });
+    expect(shown).toBe("Would break: off by 0.45 USD (line 1)");
+    expect(shown?.includes("main.bean:95")).toBe(false);
+  });
+
+  it("maps the line as the other refusals do", () => {
+    // Below a blank line the server dropped from the top of the draft.
+    expect(
+      ledgerWriteFailureMessage(
+        unbalanced(
+          "Transaction does not balance: residual 1 EUR (main.bean:96)",
+          "1 EUR",
+        ),
+        words,
+        { where: { ...where, lineCount: 4 }, draft: "\n2026-12-20 *\n  A\n" },
+      ),
+    ).toBe("Would break: off by 1 EUR (line 3)");
+    // Another file keeps its citation.
+    expect(
+      ledgerWriteFailureMessage(
+        unbalanced(
+          "Transaction does not balance: residual 1 EUR (2025.bean:4)",
+          "1 EUR",
+        ),
+        words,
+        { where },
+      ),
+    ).toBe("Would break: off by 1 EUR (2025.bean:4)");
+  });
+
+  it("names every currency left over", () => {
+    expect(
+      ledgerWriteFailureMessage(
+        unbalanced(
+          "Transaction does not balance: residual 0.003 EUR, -1 JPY (main.bean:96)",
+          "0.003 EUR, -1 JPY",
+        ),
+        words,
+        { where },
+      ),
+    ).toBe("Would break: off by 0.003 EUR, -1 JPY (line 2)");
+  });
+
+  it("keeps the file's line where no editor numbers the entry", () => {
+    expect(ledgerWriteFailureMessage(REPLY, words)).toBe(
+      "Would break: off by 0.45 USD (main.bean:95)",
+    );
+    // A structured add cites no line, and an appended entry has none yet.
+    for (const message of [
+      "entry 0: Transaction does not balance: residual 5 USD",
+      "Transaction does not balance: residual 5 USD (in the entry being added to main.bean)",
+    ]) {
+      expect(
+        ledgerWriteFailureMessage(unbalanced(message, "5 USD"), words, {
+          where,
+        }),
+      ).toBe("Would break: off by 5 USD");
+    }
+  });
+
+  it("keeps an older server's text, which names no residual apart", () => {
+    const message = "Transaction does not balance: residual 0.45 USD";
+    for (const residual of [undefined, message, "", 5]) {
+      expect(
+        ledgerWriteFailureMessage(unbalanced(message, residual), words, {
+          where,
+        }),
+      ).toBe(message);
+    }
+  });
+});
+
 // w21/659: the ledger's entry-token refusal reached the screen as English API
 // text naming wire fields ("entry 0: postings[0].account … is not a valid
 // account") in every language.

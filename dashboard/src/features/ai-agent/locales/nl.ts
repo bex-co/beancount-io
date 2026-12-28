@@ -185,6 +185,36 @@ const nlAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "Dit bestandstype kan niet worden gelezen. Voeg een PDF-, CSV-, OFX-, JPEG-, PNG-, GIF- of WebP-bestand bij. Sla een spreadsheet eerst op als CSV, of een afbeelding in een ander formaat als JPEG of PNG.",
+    description:
+      "Reason a file is refused, before upload or once sent, because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentTooLarge": {
+    message:
+      "Bijlagen mogen maximaal {limit} zijn. Exporteer een kortere periode, of sla de scan of foto op in een lagere resolutie.",
+    description:
+      "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentGone": {
+    message:
+      "Het geüploade bestand is niet meer beschikbaar. Voeg het bestand opnieuw bij.",
+    description:
+      "Reason a sent file is refused because its upload was deleted or belongs to another account, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentsTooLarge": {
+    message:
+      "CSV-, OFX- en andere tekstbestanden in één bericht mogen samen maximaal {limit} zijn. Voeg minder bestanden bij of exporteer een kortere periode.",
+    description:
+      "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentUndecodable": {
+    message:
+      "De tekstcodering van het bestand kan niet worden gelezen. Sla het bestand op als UTF-8 en voeg het opnieuw bij.",
+    description:
+      "Reason a sent text file, such as a CSV saved as Shift_JIS, is refused because its encoding cannot be decoded, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.scrollToBottom": {
     message: "Naar beneden scrollen",
     description: "Aria label for the scroll to bottom button in the chat",
@@ -320,6 +350,23 @@ const nlAiAgent: Record<string, TranslationEntry> = {
     message: "Genereren…",
     description:
       "Short status label beside the stop button while a response is generating",
+  },
+  "aiAgent.replyCutOff": {
+    message:
+      "Dit antwoord stopte voordat het klaar was. Vraag om verder te gaan of stel een gerichtere vraag.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
+  "aiAgent.tokensUsedUp": {
+    message:
+      "Je hebt de AI-tokens van deze maand verbruikt. Ze worden op {date} vernieuwd.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply between two steps, or refused the next message - interpolation: {date} is when they renew, a date and time formatted in the app language",
+  },
+  "aiAgent.tokensUsedUpNoDate": {
+    message: "Je hebt de AI-tokens van deze maand verbruikt.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply or refused the next message, and when they renew is unknown",
   },
   "aiAgent.restorePrompt": {
     message: "Vraag herstellen",

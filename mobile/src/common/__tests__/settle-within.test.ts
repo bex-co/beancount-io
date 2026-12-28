@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { settleWithin } from "../settle-within";
+import { settleWithin, waitForReadBack } from "../settle-within";
 
 // w21/183: the splash waited out the OS's ~60 s request timeout on a lossy
 // network, with the cache ready.
@@ -33,6 +33,14 @@ describe("settleWithin", () => {
       caught = (error as Error).message;
     }
     expect(caught).toBe("gone");
+  });
+
+  // w23-routine/556. The limit itself: hooks/__tests__/use-read-back.test.ts.
+  it("counts reads that failed as ended, and never rejects", async () => {
+    expect(await waitForReadBack(Promise.resolve())).toBe(true);
+    expect(await waitForReadBack(Promise.reject(new Error("offline")))).toBe(
+      true,
+    );
   });
 
   it("bounds the splash's ledger check and keeps watching it", () => {

@@ -1,5 +1,12 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { EditorProps } from "@monaco-editor/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { toast } from "sonner";
@@ -25,6 +32,8 @@ const mocks = vi.hoisted(() => ({
   deleteMutation: vi.fn(),
   updateMutation: vi.fn(),
   mutationCallCount: 0,
+  /** What the source editor was given, one for each render. */
+  editorProps: [] as EditorProps[],
 }));
 
 vi.mock("@apollo/client/react", () => ({
@@ -90,7 +99,7 @@ vi.mock("@/common/hooks/use-apollo-cache", () => ({
   useLedgerWriteRefresh: () => vi.fn(),
 }));
 
-vi.mock("@/common/hooks/use-theme", () => ({
+vi.mock("@/common/providers/theme-provider", () => ({
   useIsDarkTheme: () => mocks.dark,
 }));
 
@@ -105,31 +114,23 @@ vi.mock("@/common/lib/errors/error-message", () => ({
 }));
 
 vi.mock("@/common/components/monaco-editor", () => ({
-  MonacoEditor: ({
-    ariaLabel,
-    value,
-    options,
-    onChange,
-    theme,
-  }: {
-    ariaLabel: string;
-    value: string;
-    options?: {
-      readOnly?: boolean;
-      tabFocusMode?: boolean;
-    };
-    onChange?: (value: string | undefined) => void;
-    theme?: string;
-  }) => (
-    <textarea
-      aria-label={ariaLabel}
-      data-tab-focus-mode={options?.tabFocusMode}
-      data-theme={theme}
-      value={value}
-      readOnly={options?.readOnly}
-      onChange={(event) => onChange?.(event.target.value)}
-    />
-  ),
+  MonacoEditor: (props: EditorProps & { ariaLabel: string }) => {
+    mocks.editorProps.push(props);
+    const { ariaLabel, value, options, onChange, theme } = props;
+    return (
+      <textarea
+        aria-label={ariaLabel}
+        data-tab-focus-mode={options?.tabFocusMode}
+        data-word-break={options?.wordBreak}
+        data-theme={theme}
+        value={value}
+        readOnly={options?.readOnly}
+        onChange={(event) =>
+          onChange?.(event.target.value, {} as Parameters<typeof onChange>[1])
+        }
+      />
+    );
+  },
 }));
 
 vi.mock("@/common/lib/editor/monaco-beancount-language-vscode", () => ({
@@ -154,6 +155,7 @@ describe("EntryContextPanel", () => {
     mocks.loading = false;
     mocks.error = undefined;
     mocks.queryOptions.length = 0;
+    mocks.editorProps.length = 0;
     mocks.fileNavigate.mockReset();
     mocks.mutationCallCount = 0;
     mocks.deleteMutation.mockReset().mockResolvedValue({ data: {} });
@@ -220,6 +222,7 @@ describe("EntryContextPanel", () => {
           entryHash: "hash-1",
           sha256sum: "abc123",
           newContent: `${original}${posting}\n`,
+          requestId: expect.any(String),
         },
       },
     });
@@ -335,7 +338,96 @@ describe("EntryContextPanel", () => {
     const source = screen.getByRole("textbox", { name: "journal.entrySource" });
     expect(source).toHaveAttribute("readonly");
     expect(source).toHaveAttribute("data-tab-focus-mode", "true");
+    // A Chinese account name stays on one line (w23-routine/580).
+    expect(source).toHaveAttribute("data-word-break", "keepAll");
     expect(screen.queryByText("common.delete")).not.toBeInTheDocument();
+  });
+
+  describe("the source editor's rows", () => {
+    /** Mounts Monaco's part of the panel: its size, and what it tells. */
+    const mountEditor = () => {
+      const listeners: Record<string, (() => void)[]> = {};
+      const on = (event: string) => (listener: () => void) => {
+        (listeners[event] ??= []).push(listener);
+        return { dispose: () => {} };
+      };
+      const line = "  Assets:Bank:Checking".padEnd(49) + "-1,234.56 USD";
+      const size = { width: 432, contentHeight: 110 };
+      const editor = {
+        getModel: () => ({
+          getLanguageId: () => "beancount",
+          getLinesContent: () => [line],
+          getOptions: () => ({ tabSize: 2 }),
+        }),
+        getOption: () => ({
+          typicalHalfwidthCharacterWidth: 7,
+          typicalFullwidthCharacterWidth: 12,
+        }),
+        getLayoutInfo: () => ({
+          width: size.width,
+          viewportColumn: Math.floor((size.width - 12) / 7),
+        }),
+        getContentHeight: () => size.contentHeight,
+        onDidLayoutChange: on("layout"),
+        onDidContentSizeChange: on("size"),
+        onDidChangeModelContent: on("text"),
+      };
+      render(
+        <EntryContextPanel entryHash="hash-1" ledgerId="open_ledger/example" />,
+      );
+      const shown = () => mocks.editorProps.at(-1)!;
+      act(() =>
+        shown().onMount?.(
+          editor as never,
+          { editor: { EditorOption: { fontInfo: 59 } } } as never,
+        ),
+      );
+      return {
+        shown,
+        tell: (event: string, next: Partial<typeof size>) => {
+          Object.assign(size, next);
+          act(() => listeners[event]?.forEach((listener) => listener()));
+          return shown().height;
+        },
+      };
+    };
+
+    // w23-routine/582: "-1," ended one row and "234.56 USD" began the next.
+    it("keep an amount whole and beside its currency", () => {
+      const { shown, tell } = mountEditor();
+      // 60 columns reach past the number, not past its currency.
+      expect(shown().options).toMatchObject({
+        wordWrap: "bounded",
+        wordWrapColumn: 48,
+        wordWrapBreakAfterCharacters: " \t",
+        wordWrapBreakBeforeCharacters: "",
+      });
+      tell("layout", { width: 500 });
+      expect(shown().options?.wordWrap).toBe("on");
+    });
+
+    it("give the box its height, within bounds", () => {
+      const { shown, tell } = mountEditor();
+      expect(shown().height).toBe(110);
+      expect(tell("size", { contentHeight: 146 })).toBe(146);
+      expect(tell("size", { contentHeight: 128 })).toBe(128);
+      expect(tell("size", { contentHeight: 900 })).toBe(420);
+      expect(tell("size", { contentHeight: 60 })).toBe(96);
+    });
+
+    it("do not bring and remove the page scrollbar by turns", () => {
+      const { tell } = mountEditor();
+      tell("size", { width: 800, contentHeight: 290 });
+      expect(tell("size", { width: 432, contentHeight: 416 })).toBe(416);
+      // The page scrollbar takes 10px, where the entry needs two rows fewer.
+      expect(tell("size", { width: 422, contentHeight: 398 })).toBe(416);
+      expect(tell("size", { contentHeight: 380 })).toBe(416);
+      // The box fits again once it is wider, or its text changes.
+      expect(tell("layout", { width: 426 })).toBe(380);
+      expect(tell("size", { width: 432, contentHeight: 416 })).toBe(416);
+      expect(tell("size", { width: 422, contentHeight: 380 })).toBe(416);
+      expect(tell("text", { contentHeight: 362 })).toBe(362);
+    });
   });
 
   it("skips the query when asked", () => {
@@ -368,6 +460,80 @@ describe("EntryContextPanel", () => {
     });
     await waitFor(() => {
       expect(onDeleted).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // An identical entry beside this one takes over its hash and its checksum, so
+  // a second Delete or Save without the first one's id reached that entry too.
+  describe("a repeat after a lost answer (w23-routine/549)", () => {
+    const ids = (mutation: typeof mocks.deleteMutation) =>
+      mutation.mock.calls.map(
+        ([options]) =>
+          (options as { variables: { input: { requestId?: string } } })
+            .variables.input.requestId,
+      );
+
+    beforeEach(() => {
+      for (const mutation of [mocks.deleteMutation, mocks.updateMutation]) {
+        mutation
+          .mockReset()
+          .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+          .mockResolvedValue({ data: {} });
+      }
+      render(<EntryContextPanel entryHash="hash-1" ledgerId="alice/books" />);
+    });
+
+    it("sends the same delete again, then a new one", async () => {
+      fireEvent.click(screen.getByText("common.delete"));
+      for (const sent of [1, 2]) {
+        fireEvent.click(await screen.findByText("journal.entryDeleteConfirm"));
+        await waitFor(() =>
+          expect(ids(mocks.deleteMutation)).toHaveLength(sent),
+        );
+        await waitFor(() =>
+          expect(screen.getByText("common.delete")).toBeEnabled(),
+        );
+      }
+      await waitFor(() =>
+        expect(screen.queryByText("journal.entryDeleteConfirm")).toBeNull(),
+      );
+      fireEvent.click(screen.getByText("common.delete"));
+      fireEvent.click(await screen.findByText("journal.entryDeleteConfirm"));
+      await waitFor(() => expect(ids(mocks.deleteMutation)).toHaveLength(3));
+
+      const [first, second, third] = ids(mocks.deleteMutation);
+      expect(first).toEqual(expect.any(String));
+      expect(second).toBe(first);
+      expect(third).not.toBe(first);
+    });
+
+    it("sends the same edit again, and a new one once the text differs", async () => {
+      const save = () => screen.getByText("common.save").closest("button")!;
+      const saveText = async (text: string, sent: number) => {
+        fireEvent.change(
+          screen.getByRole("textbox", { name: "journal.entrySource" }),
+          { target: { value: text } },
+        );
+        await waitFor(() => expect(save()).toBeEnabled());
+        fireEvent.click(save());
+        await waitFor(() =>
+          expect(ids(mocks.updateMutation)).toHaveLength(sent),
+        );
+        await waitFor(() =>
+          expect(screen.getByText("common.delete")).toBeEnabled(),
+        );
+      };
+      mocks.updateMutation.mockRejectedValueOnce(
+        new TypeError("Failed to fetch"),
+      );
+      await saveText("5.50", 1);
+      await saveText("5.50", 2);
+      await saveText("6.00", 3);
+
+      const [first, second, third] = ids(mocks.updateMutation);
+      expect(first).toEqual(expect.any(String));
+      expect(second).toBe(first);
+      expect(third).not.toBe(first);
     });
   });
 

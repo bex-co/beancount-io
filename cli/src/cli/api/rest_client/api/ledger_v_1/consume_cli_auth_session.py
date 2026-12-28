@@ -1,27 +1,33 @@
 from http import HTTPStatus
 from typing import Any
-from urllib.parse import quote
 
 import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.consume_cli_auth_session_body import ConsumeCliAuthSessionBody
 from ...models.consume_cli_auth_session_response_200 import ConsumeCliAuthSessionResponse200
 from ...models.v1_error import V1Error
-from ...types import Response
+from ...types import UNSET, Response, Unset
 
 
 def _get_kwargs(
-    device_code: str,
+    *,
+    body: ConsumeCliAuthSessionBody | Unset = UNSET,
 ) -> dict[str, Any]:
+    headers: dict[str, Any] = {}
 
     _kwargs: dict[str, Any] = {
         "method": "post",
-        "url": "/api-gateway/v1/cli-sessions/{device_code}/consume".format(
-            device_code=quote(str(device_code), safe=""),
-        ),
+        "url": "/api-gateway/v1/cli-sessions/consume",
     }
 
+    if not isinstance(body, Unset):
+        _kwargs["json"] = body.to_dict()
+
+    headers["Content-Type"] = "application/json"
+
+    _kwargs["headers"] = headers
     return _kwargs
 
 
@@ -96,9 +102,9 @@ def _build_response(
 
 
 def sync_detailed(
-    device_code: str,
     *,
     client: AuthenticatedClient,
+    body: ConsumeCliAuthSessionBody | Unset = UNSET,
 ) -> Response[ConsumeCliAuthSessionResponse200 | V1Error]:
     """Retrieve and consume the token from an authorized CLI session
 
@@ -106,7 +112,7 @@ def sync_detailed(
     is a 30-day CLI session credential; store it with owner-only file permissions.
 
     Args:
-        device_code (str): The private verifier returned when the session was created.
+        body (ConsumeCliAuthSessionBody | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -117,7 +123,7 @@ def sync_detailed(
     """
 
     kwargs = _get_kwargs(
-        device_code=device_code,
+        body=body,
     )
 
     response = client.get_httpx_client().request(
@@ -128,9 +134,9 @@ def sync_detailed(
 
 
 def sync(
-    device_code: str,
     *,
     client: AuthenticatedClient,
+    body: ConsumeCliAuthSessionBody | Unset = UNSET,
 ) -> ConsumeCliAuthSessionResponse200 | V1Error | None:
     """Retrieve and consume the token from an authorized CLI session
 
@@ -138,7 +144,7 @@ def sync(
     is a 30-day CLI session credential; store it with owner-only file permissions.
 
     Args:
-        device_code (str): The private verifier returned when the session was created.
+        body (ConsumeCliAuthSessionBody | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -149,15 +155,15 @@ def sync(
     """
 
     return sync_detailed(
-        device_code=device_code,
         client=client,
+        body=body,
     ).parsed
 
 
 async def asyncio_detailed(
-    device_code: str,
     *,
     client: AuthenticatedClient,
+    body: ConsumeCliAuthSessionBody | Unset = UNSET,
 ) -> Response[ConsumeCliAuthSessionResponse200 | V1Error]:
     """Retrieve and consume the token from an authorized CLI session
 
@@ -165,7 +171,7 @@ async def asyncio_detailed(
     is a 30-day CLI session credential; store it with owner-only file permissions.
 
     Args:
-        device_code (str): The private verifier returned when the session was created.
+        body (ConsumeCliAuthSessionBody | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -176,7 +182,7 @@ async def asyncio_detailed(
     """
 
     kwargs = _get_kwargs(
-        device_code=device_code,
+        body=body,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -185,9 +191,9 @@ async def asyncio_detailed(
 
 
 async def asyncio(
-    device_code: str,
     *,
     client: AuthenticatedClient,
+    body: ConsumeCliAuthSessionBody | Unset = UNSET,
 ) -> ConsumeCliAuthSessionResponse200 | V1Error | None:
     """Retrieve and consume the token from an authorized CLI session
 
@@ -195,7 +201,7 @@ async def asyncio(
     is a 30-day CLI session credential; store it with owner-only file permissions.
 
     Args:
-        device_code (str): The private verifier returned when the session was created.
+        body (ConsumeCliAuthSessionBody | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -207,7 +213,7 @@ async def asyncio(
 
     return (
         await asyncio_detailed(
-            device_code=device_code,
             client=client,
+            body=body,
         )
     ).parsed

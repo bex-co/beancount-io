@@ -186,6 +186,35 @@ const skAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "Tento typ súboru sa nedá prečítať. Priložte súbor PDF, CSV, OFX, JPEG, PNG, GIF alebo WebP. Tabuľku najprv uložte ako CSV a obrázok v inom formáte ako JPEG alebo PNG.",
+    description:
+      "Reason a file is refused, before upload or once sent, because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentTooLarge": {
+    message:
+      "Prílohy môžu mať najviac {limit}. Exportujte kratšie obdobie alebo uložte sken či fotografiu v nižšom rozlíšení.",
+    description:
+      "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentGone": {
+    message: "Nahraný súbor už nie je dostupný. Priložte súbor znova.",
+    description:
+      "Reason a sent file is refused because its upload was deleted or belongs to another account, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentsTooLarge": {
+    message:
+      "Súbory CSV, OFX a ďalšie textové súbory v jednej správe môžu mať spolu najviac {limit}. Priložte menej súborov alebo exportujte kratšie obdobie.",
+    description:
+      "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentUndecodable": {
+    message:
+      "Kódovanie textu v súbore sa nedá prečítať. Uložte súbor ako UTF-8 a priložte ho znova.",
+    description:
+      "Reason a sent text file, such as a CSV saved as Shift_JIS, is refused because its encoding cannot be decoded, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.scrollToBottom": {
     message: "Posunúť sa nadol",
     description: "Aria label for the scroll to bottom button in the chat",
@@ -361,6 +390,22 @@ const skAiAgent: Record<string, TranslationEntry> = {
     message: "Generuje sa…",
     description:
       "Short status label beside the stop button while a response is generating",
+  },
+  "aiAgent.replyCutOff": {
+    message:
+      "Táto odpoveď sa zastavila skôr, než bola dokončená. Požiadajte o pokračovanie alebo položte konkrétnejšiu otázku.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
+  "aiAgent.tokensUsedUp": {
+    message: "Minuli ste AI tokeny na tento mesiac. Obnovia sa {date}.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply between two steps, or refused the next message - interpolation: {date} is when they renew, a date and time formatted in the app language",
+  },
+  "aiAgent.tokensUsedUpNoDate": {
+    message: "Minuli ste AI tokeny na tento mesiac.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply or refused the next message, and when they renew is unknown",
   },
   "aiAgent.restorePrompt": {
     message: "Obnoviť otázku",

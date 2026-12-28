@@ -71,15 +71,16 @@ vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock("@/common/lib/errors/error-message", () => ({
+vi.mock("@/common/lib/errors/error-message", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   useErrorMessage: () => (error: unknown) => String(error),
 }));
 
-vi.mock("@/common/hooks/use-theme", () => ({
+vi.mock("@/common/providers/theme-provider", () => ({
   useIsDarkTheme: () => false,
 }));
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerName: "books" }),
 }));
 

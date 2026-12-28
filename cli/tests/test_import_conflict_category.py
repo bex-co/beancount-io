@@ -63,13 +63,13 @@ def _run_with_injected_failure(tmp_path: Path, raises: str) -> subprocess.Comple
             import json, sys
             from pathlib import Path
             from bea_engine import importing
-            from bea_engine.ledger import write as ledger_write
+            from bea_engine.ledger import commit
             from bea_engine.protocol import AuthError, ConflictError, LedgerError, UsageError
 
             def boom(*args, **kwargs):
                 raise {raises}
 
-            ledger_write.validate_append = boom
+            commit.validate_append = boom
 
             try:
                 importing.answer(

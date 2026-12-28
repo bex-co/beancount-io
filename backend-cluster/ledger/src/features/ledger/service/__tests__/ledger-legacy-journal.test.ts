@@ -3,7 +3,6 @@ import {
   runLegacyJournal,
   serialiseV1Directive,
 } from "@/features/ledger/service/ledger-legacy-journal";
-import { markStockPerUnitFigures } from "@/foundation/rustledger/stock-per-unit";
 import { BadUserInputError } from "@/shared/errors";
 
 const tx = (
@@ -72,50 +71,6 @@ describe("serialiseV1Directive", () => {
     );
   });
 
-  it("renders a total's per-unit cost and price at stock's 28 digits, like the journal (w31-routine/265)", () => {
-    // The engine's stream for `0.7 DDD {{33.33 USD}} @@ 33.33 USD`: both
-    // figures at its 29 digits, where stock reads 47.61428571428571428571428571.
-    const directive = {
-      ...tx("2024-01-04", "total cost and price", "33.33"),
-      postings: [
-        {
-          account: "Assets:Broker",
-          units: { number: "0.7", currency: "DDD" },
-          cost: {
-            number: {
-              kind: "per_unit_from_total",
-              per_unit: "47.614285714285714285714285714",
-              total: "33.33",
-            },
-            currency: "USD",
-            date: "2024-01-04",
-          },
-          price: { number: "47.614285714285714285714285714", currency: "USD" },
-        },
-        {
-          account: "Assets:Cash",
-          units: { number: "-33.33", currency: "USD" },
-        },
-      ],
-    } as unknown as DirectiveJson;
-    markStockPerUnitFigures(
-      [directive],
-      {
-        "main.bean": [
-          '2024-01-04 * "P" "total cost and price"',
-          "  Assets:Broker  0.7 DDD {{33.33 USD}} @@ 33.33 USD",
-          "  Assets:Cash  -33.33 USD",
-          "",
-        ].join("\n"),
-      },
-      "main.bean",
-    );
-    const out = serialiseV1Directive(directive);
-    expect((out.postings as Array<{ amount: string }>)[0].amount).toBe(
-      "0.7 DDD {47.61428571428571428571428571 USD, 2024-01-04} @ 47.61428571428571428571428571 USD",
-    );
-  });
-
   it("renders Event with description only (type overwritten, Python parity)", () => {
     const out = serialiseV1Directive({
       type: "event",
@@ -142,6 +97,31 @@ describe("runLegacyJournal", () => {
     expect(out.map((e) => e.narration)).toEqual(["c", "b"]);
     const lastTwo = runLegacyJournal(ds, { last: 2 }, idsOf(ds), noLocations);
     expect(lastTwo.map((e) => e.narration)).toEqual(["b", "a"]);
+  });
+
+  // `last` is a count of entries to fetch from the end (the GraphQL
+  // `JournalEntriesArgs.last` description), so 0 fetches none — not all
+  // of them, which `slice(-0)` returned. A count below zero fetches none
+  // either, rather than dropping entries from the other end.
+  it("honours a zero or negative first/last as fetching nothing", () => {
+    expect(runLegacyJournal(ds, { last: 0 }, idsOf(ds), noLocations)).toEqual(
+      [],
+    );
+    expect(runLegacyJournal(ds, { first: 0 }, idsOf(ds), noLocations)).toEqual(
+      [],
+    );
+    expect(
+      runLegacyJournal(ds, { first: 2, last: 0 }, idsOf(ds), noLocations),
+    ).toEqual([]);
+    expect(
+      runLegacyJournal(ds, { first: 0, last: 2 }, idsOf(ds), noLocations),
+    ).toEqual([]);
+    expect(runLegacyJournal(ds, { last: -1 }, idsOf(ds), noLocations)).toEqual(
+      [],
+    );
+    expect(runLegacyJournal(ds, { first: -1 }, idsOf(ds), noLocations)).toEqual(
+      [],
+    );
   });
 
   it("sorts by amount ascending", () => {

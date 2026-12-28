@@ -54,7 +54,7 @@ import { z, type ZodTypeAny } from "zod";
 
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
-import { BadUserInputError, NotFoundError } from "@/shared/errors";
+import { BadUserInputError, cutChars, NotFoundError } from "@/shared/errors";
 import { assertNoNulDeep } from "@/shared/assert-no-nul";
 import { NUL_EXEMPT_PATHS } from "@/shared/nul-exempt-paths";
 import { logger } from "@/shared/logger";
@@ -132,6 +132,10 @@ import {
   renderToolText,
   withStructuredContent,
 } from "@/features/ai-agent/api/mcp-result-text";
+import {
+  refusalWithin,
+  writeResultWithin,
+} from "@/features/ai-agent/api/mcp-result-ceiling";
 
 import {
   gqlOpId,
@@ -1074,7 +1078,7 @@ export function assembleMcpRegistry(
         return refuseMcpRequest(
           new NotFoundError(
             "Prompt",
-            name.length > 120 ? `${name.slice(0, 120)}…` : name,
+            cutChars(name, 120),
             "No prompt by that name. Call `prompts/list` for the inventory.",
           ),
           "MCP prompt fetch failed",
@@ -1105,6 +1109,9 @@ export function assembleMcpRegistry(
   // The other three list methods keep the SDK's handlers, but a malformed
   // `params` (a non-string `cursor`) failed the SDK's own parse as `-32603`
   // with the raw zod dump. Each is wrapped to answer like the methods above.
+  // Each comes in one page and never sends a `nextCursor`, so any cursor is
+  // one this server did not issue: it is refused like a stale `resources/list`
+  // cursor, not answered with the whole list again (w31-routine/640).
   const sdkHandlers = (
     server.server as unknown as {
       _requestHandlers: Map<
@@ -1119,7 +1126,7 @@ export function assembleMcpRegistry(
     [ListPromptsRequestSchema, "prompts/list"],
   ] as const) {
     const sdkHandler = sdkHandlers.get(inventory)!;
-    const listParamsHint = `\`${inventory}\` takes an optional string \`params.cursor\` and no other parameters.`;
+    const listParamsHint = `\`${inventory}\` sends its whole list in one page; send it without \`params.cursor\`.`;
     Protocol.prototype.setRequestHandler.call(
       server.server,
       schema.pick({ method: true }).passthrough(),
@@ -1128,6 +1135,15 @@ export function assembleMcpRegistry(
         const validated = schema.safeParse(rawRequest);
         if (!validated.success) {
           return refuseMcpParameters(validated.error, listParamsHint);
+        }
+        if (validated.data.params?.cursor !== undefined) {
+          return refuseMcpParameters(
+            new BadUserInputError(
+              "`params.cursor` is not a cursor this server issued",
+              "params.cursor",
+            ),
+            listParamsHint,
+          );
         }
         return sdkHandler(rawRequest, extra);
       },
@@ -1490,7 +1506,10 @@ function toolFailureResult(
    */
   rest: Record<string, unknown> = {},
 ): CallToolResult {
-  const structuredContent = { ...rest, ok: false, error: { ...envelope } };
+  // A refusal that names its new errors stays within the ceiling every MCP
+  // result shares (w31-routine/633).
+  const bounded = refusalWithin(envelope, rest);
+  const structuredContent = { ...rest, ok: false, error: { ...bounded } };
   return {
     isError: true,
     // The serialized envelope follows the readable lines: it is the only
@@ -1500,7 +1519,7 @@ function toolFailureResult(
       {
         type: "text" as const,
         text: withStructuredContent(
-          renderErrorText(envelope),
+          renderErrorText(bounded),
           structuredContent,
         ),
       },
@@ -1554,19 +1573,22 @@ function makeMcpToolHandler(
           );
           return toolFailureResult(descriptor.name, envelope, rest);
         }
+        // A write's preview and error list are cut to the ceiling every MCP
+        // result shares; its verdict arrives whole (w31-routine/633).
+        const fitted = writeResultWithin(result as Record<string, unknown>);
         // Text leads with what a person would read and then carries the same
         // payload as the structured channel, because some clients hand the
         // model only the text (w2/m28:t001).
         const structuredContent = withPageSignal(
           descriptor.name,
           input as Record<string, unknown>,
-          result as Record<string, unknown>,
+          fitted,
         );
         return {
           content: [
             {
               type: "text" as const,
-              text: renderToolText(descriptor.name, result, structuredContent),
+              text: renderToolText(descriptor.name, fitted, structuredContent),
             },
           ],
           structuredContent,

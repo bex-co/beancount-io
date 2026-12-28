@@ -186,11 +186,11 @@ const jaBql: Record<string, TranslationEntry> = {
     description:
       "Query error when the pattern after ~ is not a valid regular expression",
   },
-  "bql.errors.dateArithmetic": {
+  "bql.errors.unsupportedRegex": {
     message:
-      "このクエリエンジンでは + や - で日数を加算・減算できません。日付をずらすには {dateAdd}、2 つの日付の間の日数を数えるには {dateDiff} を使用してください。",
+      "このクエリエンジンは、先読みや後方参照など、この正規表現の一部に対応していません。より単純なパターンにしてください。",
     description:
-      "Query error for date arithmetic with + or -; {dateAdd} and {dateDiff} are BQL functions left untranslated",
+      "Query error when a valid regular expression uses syntax this query engine does not support",
   },
   "bql.errors.stringConcat": {
     message:
@@ -232,47 +232,11 @@ const jaBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
-  "bql.errors.nullFunctionArgument": {
+  "bql.errors.atValuePrice": {
     message:
-      "この関数は {nullValue} 値を受け取るとエラーになります。先に {where} などで除外するか、集計してから関数を適用してください。",
+      "{atValue} には {commodities} の価格が必要です。価格ディレクティブを追加するか、{units} または {cost} を使用してください。",
     description:
-      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
-  },
-  "bql.errors.negateInventory": {
-    message:
-      "ポジションの符号を反転するには、{units} で数量の符号を反転して合計してください。数値の場合は、{numbers} を使い、通貨ごとにグループ化してください。",
-    description:
-      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
-  },
-  "bql.errors.filterPositionCurrency": {
-    message:
-      "この関数は在庫を絞り込みます。まず {inventory} でポジションを集計してください。",
-    description:
-      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
-  },
-  "bql.errors.balancesWindowLots": {
-    message:
-      "この期間の売却には、期間開始前に購入したロットが含まれています。この期間の仕訳行を合計するには、{balances} を {postings} に置き換え、同じフィルターを使ってください。",
-    description:
-      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
-  },
-  "bql.errors.printFrom": {
-    message:
-      "このクエリエンジンでは {printFrom} で絞り込めません。絞り込んだ行には {select} を、Beancount 構文の帳簿全体には条件なしの {print} を使用してください。",
-    description:
-      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
-  },
-  "bql.errors.clearScope": {
-    message:
-      "このクエリエンジンは {clear} を無視します。収益と費用の残高はそのまま残り、利益の行も表示されません。{clear} を削除し、期間の利益は {earnings} で確認してください。",
-    description:
-      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
-  },
-  "bql.errors.atValue": {
-    message:
-      "このクエリエンジンでは {atValue} を適用できません。{statement} は時価ではなく数量を返します。代わりに {replacement} を使用してください。",
-    description:
-      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+      "Query error for BALANCES or JOURNAL … AT value over a commodity with no price directive; {commodities} lists its currency codes, and {atValue}, {units} and {cost} are BQL left untranslated",
   },
   "bql.errors.mixedComparison": {
     message:
@@ -280,11 +244,23 @@ const jaBql: Record<string, TranslationEntry> = {
     description:
       "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
   },
-  "bql.errors.quotedColumn": {
+  "bql.errors.fromColumn": {
     message:
-      "二重引用符で囲むと、{quoted} はここでは {column} 列ではなくテキストになります。列名は引用符なしで {column} と書いてください。",
+      "{from} ではこのクエリを絞り込めません。代わりに {example} のような条件を使用してください。",
     description:
-      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+      "Query error for a FROM units or FROM balance filter; {from} is the clause from the query and {example} a BQL condition to use instead, both left untranslated",
+  },
+  "bql.errors.quotedFromColumn": {
+    message:
+      "{from} の後の {quoted} は {column} 列ではなくテーブルとして読まれます。列名は引用符なしで {column} と書いてください。",
+    description:
+      "Query error for a column name in double quotes after FROM; {from} is the BQL keyword, {quoted} the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.locationColumns": {
+    message:
+      "pad、プラグイン、または読み取れない行によってクエリが読む記帳が変わるため、この帳簿では {filename} と {lineno} を使えません。クエリからこれらの列を外してください。",
+    description:
+      "Query error for the filename and lineno columns on a ledger queried over a copy of its entries; {filename} and {lineno} are BQL column names, and pad is a Beancount directive",
   },
   "bql.errors.starAlias": {
     message:

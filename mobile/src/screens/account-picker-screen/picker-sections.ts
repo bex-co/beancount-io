@@ -6,10 +6,12 @@
  * Kept free of any `@/` imports so the jest-lite runner can require it.
  */
 import {
+  firstOpeningAfter,
   nameKey,
   openOn,
   type CloseDates,
 } from "../../common/account-close-dates";
+import { takesBudget, type RootNames } from "../../common/account-root";
 import { foldAccents } from "../../common/accent-fold";
 import { filterAccounts } from "../../common/account-search";
 import { foldDottedI } from "../../common/merchant-key";
@@ -160,8 +162,8 @@ function offersCreate(type?: string): boolean {
 /**
  * Whether the create-account row belongs in the empty state. It renders exactly
  * when a query matched nothing (no sections at all — see
- * `visibleAccountSections`), or the picker has no accounts at all (a new
- * ledger, w21/643), *and* the caller may write to this ledger:
+ * `visibleAccountSections`), or the picker has no accounts to offer
+ * (`blankPickerNote`, w21/643), *and* the caller may write to this ledger:
  * offering Create to a read-only collaborator only walks them into the open
  * account screen's write guard.
  *
@@ -304,23 +306,20 @@ export function withParentAccounts(accounts: readonly string[]): string[] {
  * the server rolls children up by prefix, and a budget's account need not be
  * opened itself, so `Expenses:Food` was reachable only through a spurious
  * `open` (w21/396), and so are the roots (w21/876). A posting gets only
- * accounts open on its date. A budget is offered only the ledger's Income and
- * Expenses roots (`budgetRoots`): on a card or a savings account the sign runs
- * the other way and the verdict read backwards (w21/304).
+ * accounts open on its date. A budget is offered only the accounts it may be on
+ * (`takesBudget`, w21/304).
  */
 export function pickerAccounts(
   type: string,
   opened: readonly string[],
   onDate: string,
   closeDates: CloseDates,
-  budgetRoots: readonly string[] = ["Income", "Expenses"],
+  rootNames: RootNames = {},
 ): string[] {
   if (type === "filter") return withParentAccounts(opened);
   const allOpen = openOn(opened, onDate, closeDates);
   if (type !== "budget") return allOpen;
-  const open = allOpen.filter((account) =>
-    budgetRoots.includes(account.split(":")[0]!),
-  );
+  const open = allOpen.filter((account) => takesBudget(account, rootNames));
   // And the roots themselves, each ahead of its accounts: "Total monthly
   // spending" budgets Expenses whole, and the server rolls its children up by
   // prefix (w21/876).
@@ -329,4 +328,106 @@ export function pickerAccounts(
     ...roots.filter((root) => !open.includes(root)),
     ...withParentAccounts(open),
   ];
+}
+
+/** What a picker with nothing to browse says before anything is typed. */
+interface BlankPickerNote {
+  /** Its translation key, filled with `date` when the sentence names a day. */
+  key: string;
+  date?: string;
+  /** Whether the way on is to open an account, rather than change the date. */
+  opensAccount: boolean;
+}
+
+/**
+ * Why a picker offers nothing (`pickerAccounts` is empty), or null when that
+ * needs no more than "No matching accounts". It asks about the accounts this
+ * picker could offer, not the ledger's: one bank account was enough to leave a
+ * budget's picker, which takes Income and Expenses only, blank with no reason
+ * and no way on (w23-routine/520). Each reason holds on `onDate`, the day the
+ * entry is dated: no such account yet, one that opens later (w21/643), or none
+ * still open.
+ */
+export function blankPickerNote(
+  type: string,
+  opened: readonly string[],
+  onDate: string,
+  closeDates: CloseDates,
+  rootNames: RootNames = {},
+): BlankPickerNote | null {
+  if (opened.length === 0) {
+    return { key: "accountPickerNoAccounts", opensAccount: true };
+  }
+  if (type !== "budget") {
+    const date = firstOpeningAfter(opened, onDate, closeDates);
+    return date
+      ? { key: "accountPickerOpenLater", date, opensAccount: false }
+      : null;
+  }
+  const offered = opened.filter((account) => takesBudget(account, rootNames));
+  if (offered.length === 0) {
+    return { key: "accountPickerNoBudgetAccounts", opensAccount: true };
+  }
+  const date = firstOpeningAfter(offered, onDate, closeDates);
+  return date
+    ? { key: "accountPickerBudgetOpensLater", date, opensAccount: false }
+    : {
+        key: "accountPickerNoBudgetAccountOpen",
+        date: onDate,
+        opensAccount: true,
+      };
+}
+
+/**
+ * A name's words: its segments, their hyphenated parts, the humps of
+ * `CreditCard`, and every Han character, which no space sets apart.
+ */
+const WORD_BREAK = /[\s:_-]+|(?<=\p{Ll})(?=\p{Lu})|(?=\p{Script=Han})/u;
+
+/**
+ * Whether each word of `query` starts at a word of `account`: "sav", "savings"
+ * and "liab:visa" name an account, "rent" does not name `Assets:Current`. The
+ * scattered letters that search also accepts would name one for any word.
+ */
+function namesAccount(query: string, account: string): boolean {
+  const words = (text: string) =>
+    text.normalize("NFC").split(WORD_BREAK).filter(Boolean);
+  const key = (text: string) => foldAccents(foldDottedI(nameKey(text)));
+  const parts = words(account).map(key);
+  const typed = query.split(/[\s:_-]+/).filter(Boolean);
+  return (
+    typed.length > 0 &&
+    typed.every((word) =>
+      parts.some((_, at) => parts.slice(at).join("").startsWith(key(word))),
+    )
+  );
+}
+
+/**
+ * What a search in a budget's picker asks for that no budget may be on
+ * (`takesBudget`), or null (w23-routine/521):
+ *
+ * - `"name"`: the typed name is under another root ("liabilities:visa"), so it
+ *   is not offered to create either;
+ * - `"account"`: it names an account the picker leaves out and none it lists.
+ *   `Assets:Savings` read as "No matching accounts". A budget's own "savings"
+ *   may still be created, as `Expenses:Savings`.
+ */
+export function leftOutOfBudget(
+  query: string,
+  /** The full name Create would give the query (`createdAccountName`). */
+  createdName: string,
+  opened: readonly string[],
+  results: readonly string[],
+  rootNames: RootNames = {},
+): "name" | "account" | null {
+  if (!isSearchQuery(query)) return null;
+  if (!takesBudget(createdName, rootNames)) return "name";
+  if (results.some((account) => namesAccount(query, account))) return null;
+  return opened.some(
+    (account) =>
+      !takesBudget(account, rootNames) && namesAccount(query, account),
+  )
+    ? "account"
+    : null;
 }

@@ -56,6 +56,10 @@ never over syntax errors, and lists what it tolerated under
 `validation_warnings` in JSON. Syntax errors stop both preview and apply,
 even with the flag: fix the named file and line before any rows can be
 reported ready.
+Rows dated before a sale that the ledger already has can change the gain of that
+sale, where a method such as `FIFO` picks its lots. The preview says which gain
+changes and gives the line that keeps it, before anything is written; see
+[USAGE.md](USAGE.md#investment-postings-and-metadata).
 A concurrent ledger change during preparation causes exit **4**; no entries
 are appended. An `--apply` refused because duplicates need review also exits
 **4**, including under `--no-input`. A successful preview or an explicit
@@ -92,7 +96,8 @@ other row keeps `payee=`. Switching an existing import to `payer=` keeps its
 earlier rows' ids: such a row is also looked up under the id it had with its
 payee read from `payee=`, which counts only for an entry of the same date and
 source amounts that no other row's own id names, so the overlap of the next
-export is skipped rather than booked again under who paid. `payer=` needs
+export is skipped rather than booked again under who paid. If you re-dated the
+entry since, its row is a possible duplicate. `payer=` needs
 `payee=`; Smart Import reads DKB's export the same way. `id` and `currency`
 are optional. Amounts
 take either `amount=Column` or the `debit=A,credit=B` pair (exactly one of the
@@ -102,14 +107,39 @@ bank signed the cell, so a `Money Out` column printed `-4.50` still posts
 `-4.50`. A column that mixes non-zero signs is refused naming the column and
 the two disagreeing rows — map it as `amount=` instead, where the sign *is* the
 direction. When the export carries unsigned magnitudes with a direction column
-(`Type` holding DEBIT/CREDIT, D/C, Dr/Cr, or Af/Bij), map it with
+(`Type` holding DEBIT/CREDIT, D/C, Dr/Cr, or Af/Bij; PayPal's
+`Balance Impact` holding Credit/Debit; Wise's `Direction` holding OUT/IN;
+Alipay's and WeChat Pay's `收/支` holding 支出/收入; a Volksbank or
+Raiffeisenbank `Soll/Haben` holding S/H or Soll/Haben), map it with
 `direction=Column`: the column decides each row's sign and the cell supplies
-only the magnitude, as with the pair. Unknown or blank direction cells are
-refused with the row named. `direction=` combines with `amount=` only — not
-with the pair, which already decides the direction, and never with
-`sign=ledger`. An unmapped column whose values are only direction words is
-refused while the amounts carry no sign, naming the column and the mapping
-that reads it. Exactly one cell per row must be filled, and a cell that parses to
+only the magnitude, as with the pair. A row that PayPal marks `Memo`
+(an invoice sent, an authorization) moved no money: it is left out, its date
+is not read, the preview names it ("Left out 1 row(s) that move no money, …"),
+and `skipped_no_money` counts it. Unknown or blank direction cells are refused
+with the row named, and so is a row that has no direction although its money
+can have moved: Wise's `NEUTRAL`, Alipay's `不计收支` and WeChat Pay's `/`
+stand on conversions, withdrawals and transfers between your own accounts.
+Write the file's word for money out or in (`OUT` or `IN`, `支出` or `收入`) in
+that cell of the export, by what the row did to the account you import, or
+delete the line if it did nothing to it.
+`direction=` combines with `amount=` only — not with the pair, which already
+decides the direction, and never with `sign=ledger`. An unmapped column whose
+values are only direction words is refused while the amounts carry no sign,
+naming the column and the mapping that reads it; neutral rows among them do
+not clear it. Amounts with signs do not need the column, unless it marks a row
+`Memo`: that file is refused too, with those rows and the whole `--csv` line
+that leaves them out, or they would be booked as money. DEBIT/CREDIT, 支出/收入
+and Soll/Haben count under any header, while the abbreviations, OUT/IN and S/H
+count only under a header that names a direction (`Type`, `Direction`,
+`Balance Impact`, `收/支`, `Soll/Haben`, `S/H`,
+`Soll-/Haben-Kennzeichen`), so a `Note` column of In/Out or a `Size` column
+of S/H is left alone. A blank header counts as one that names a direction,
+since nothing says the column is anything else. No `--csv` name reaches such
+a column, so its refusal gives the mapping in use by position instead:
+`header=none`, a `skip=` that also passes the header row, each column by its
+number, and `direction=` the blank column's, keeping `encoding=`,
+`decimal=` and the delimiter.
+Exactly one cell per row must be filled, and a cell that parses to
 zero counts as empty, so the `Debit=30.00,Credit=0.00` shape banks zero-fill
 imports as `-30.00`. Amount, debit, and credit cells must use decimal notation (`1000`,
 not `1e3`); a notation error names the row and column before anything is written.
@@ -132,7 +162,7 @@ minor unit) imports as decimals with a note naming both readings; pass
 `decimal=comma` (or `decimal=point`) inside `--csv` to force one. `NaN` and
 `Infinity` are blocked at preview time with the row named, so `--apply` can
 never write them. A failed parse names the cell, the row, and the accepted
-spellings.
+spellings, or the other `decimal=` when only the one in force rules the cell out.
 Amounts default to bank sign (outflows negative); add `sign=ledger`
 when the export uses the opposite convention. A row's commodity is resolved in
 this order: the `currency=` column, then the source account's own currency when
@@ -147,9 +177,17 @@ constant must be a commodity the ledger already knows (declared with
 and the preview notes that every row posts in it; a value that differs from a
 header only by case (`currency=CURRENCY` for a `Currency` column) is refused
 with the header it probably meant, as is any other mistyped column. A
-currency cell must be exactly one commodity name (`USD`, `VFIAX`, `NT.TO`);
-anything else — a space, a comma, a line break — is refused naming the row and
-column before the preview, and nothing is written. A cell
+currency cell must be exactly one commodity name (`USD`, `VFIAX`, `NT.TO`),
+in any case when the ledger or ISO 4217 knows it (Stripe's `usd` posts as
+`USD`, with a note); anything else — a space, a comma, a line break, a
+`points` that neither knows — is refused naming the row and column before the
+preview, and nothing is written. A mapping that leaves the file's currency
+column out posts every row in the account's currency, and a note counts the
+rows for which that column names another one. bea cannot tell the currency of
+the amounts from that of a purchase the card settled in your own, so the note
+has a line for each: `currency=` naming the column, or `currency=USD` to keep
+the rows in USD. A column that names other money (`Original Currency`,
+`Local currency`) is not counted. A cell
 carrying a symbol that names exactly one commodity (`€`, `₹`, …) or an ISO
 4217 code (`EUR`), and contradicting the resolved currency, is refused naming
 the row and the symbol or code, rather than relabelled; `$` and `¥` name
@@ -162,8 +200,19 @@ currency says the same of every cell in its column: when the header of the
 symbol (`€`), holds one in parentheses (N26's `Amount (EUR)`, DKB's
 `Betrag (€)`, `Betrag(€)`), or ends in one (`Amount EUR`, `Betrag €`), a row
 that would post a commodity it does not name is refused naming the column and
-the code or symbol, with the same remedies as a `€` cell: `--csv
-…,currency=EUR`, or a source account opened for EUR. A code counts when it is
+the code or symbol, with the same remedies as a `€` cell. The refusal prints
+options that run as pasted, in place of the ones you typed: the whole mapping
+in use with `currency=EUR` added (`--csv currency=EUR` alone is refused, since
+`currency=` needs its mapping beside it), and for a remembered mapping the
+remembered `--account`, `--date-format`, `--rules` and `--default-account` too.
+When the source account's `open` leaves EUR out, `currency=EUR` cannot succeed,
+so the refusal leads with importing into an account open for EUR (`--account`),
+then adding EUR to the `open`. A `£`, `₩` or `₵` cell is offered a `currency=`
+only when the source account's `open` lists exactly one of the commodities it
+names (GBP for an account open for `USD,GBP`); otherwise the refusal offers an
+account open for one of them. When the file has a currency column with values
+in it, the refusal asks for the row's cell to be corrected, since a constant
+would relabel the other rows. A code counts when it is
 an ISO 4217 code or a commodity the ledger knows; a symbol counts as it does in
 a cell, so `Amount (£)` accepts any of GBP, GIP, FKP, SHP and EGP, and
 `Amount ($)` and `Amount (¥)` change nothing. A header naming no code or symbol
@@ -173,7 +222,10 @@ is required. The file may start with a BOM and with blank lines before the
 header (error line numbers still count them); when title lines push the header
 down, `--csv skip=N` starts the header after N leading records, and the
 refusals name the header's line with the skip that reaches it, searching the
-first 100 records. A header line found only because a transaction line
+first 100 records. The titles need not be split as the header is: unless you
+passed a separator, each one is tried, and the refusal gives a `delimiter=`
+beside the skip when the skip alone would read the file with another one. A
+header line found only because a transaction line
 follows it (ING's German export heads its date column `Buchung`, a name bea
 does not read as a date) is named with its columns and a `--csv` line
 carrying the skip, since the skip alone would not read it. Some banks
@@ -191,13 +243,26 @@ is spelled like a column name (`DEPOSIT`, `Memo`), since a header row holds no
 date — is never listed as the file's columns:
 with no `--csv`, and with `--csv auto`, the refusal says the file looks like
 it has no header row and gives the `header=none` line with the positions it
-could read off that line. It and the lines after it decide which of its
-numbers is the amount: never a column holding the same value on every line (an account
-number, as ABN AMRO's tab download leads with), nor bare digits (a row or
-reference number) beside a column with a decimal part, and of several left,
-the one whose sign changes from line to line, as a balance's does not. When
-none stands out, the line says `amount=N` and names the columns that hold
-numbers. A `--csv` that names its columns by that line's
+could read off that line. It and the 50 lines after it decide which of the
+numbers are the money. A running balance settles it, wherever it stands and
+overdrawn or not: the amounts are what it moves by from line to line, whether
+the file runs oldest or newest first, so the balance itself is not named (a
+file of two lines may fit either way round, and the refusal then says so).
+Two columns never both filled on a line, or one beside an empty (or `0.00`)
+column, are money out and money in: `debit=` and `credit=`. For an `Assets:`
+account the balance's steps say which is which. Otherwise, with no balance or
+with a card's, which may be what is owed, the refusal says which column it
+took as money out, to swap if the preview shows the signs reversed. With no
+balance to go by, the amount is never a column holding the same value on
+every line (an account number, as ABN AMRO's tab download leads with), nor
+bare digits (a row or reference number) beside a column with a decimal part,
+and of several left it is the one whose sign changes from line to line. One
+amount column is named with a sentence to check when its signs run against the
+balance or the balance is a card's (`sign=ledger`), or when it has no signs
+and a column of words such as `D` and `C` may give them (`direction=`). When
+nothing stands out, the line says `amount=N`, names the columns that hold
+numbers, and gives the `debit=N,credit=N` form for separate columns.
+A `--csv` that names its columns by that line's
 cells (`date=01/15/2025,…`) is refused too, naming the line and the
 positional form, because read as the header that transaction would never be
 imported. The reverse is refused too, with or without `--date-format`: under
@@ -232,7 +297,8 @@ offered only on the condition that the export really uses that encoding;
 successful decoding alone cannot identify its code page. A file that
 neither UTF-8 nor cp1252 decodes is named as such: only latin-1, which reads
 any byte, would accept it, so pass `encoding=latin-1` only if that is the
-export's encoding. An `encoding=`, `delimiter=`, `decimal=`, or `skip=` value outside
+export's encoding. Either way the `--csv` value it offers keeps what you typed:
+`--csv sign=ledger` is answered with `--csv sign=ledger,encoding=cp1252`. An `encoding=`, `delimiter=`, `decimal=`, or `skip=` value outside
 the supported set is refused before the file is read, whatever its bytes. A
 valid one still decides how the file is read when the rest of `--csv` is
 wrong, so a cp1252 export with `debit=` but no `credit=` is refused for the
@@ -272,33 +338,41 @@ line), and one dated before the account's opening is refused as `invalid`, namin
 the opening date and its location, with `--apply` exiting **1**. An
 inactive account's row names the `close` or `open` and its line, and says to
 re-date it or to point the rule, category or `--default-account` at an open
-account. Each row names all its missing and inactive accounts together, so
+account. An `open` that a plugin made is on no line, so the row names the plugin
+instead. Each row names all its missing and inactive accounts together, so
 fixing one does not reveal another on the next preview. When the source account opens
-after the row and carries init's `Opening balances` transaction on that open
-date, the reason also names that transaction and its location: review and move
+after the row and has an [opening balance](#duplicate-decisions), the reason
+also names that transaction and its location: review and move
 or restate it to describe the balance before the imported history, so that
 history is not counted twice. Import does not edit existing opens or opening
-balances. A never-opened account's row names the missing account and the
+balances. A row that is on another account already, such as the card this one
+replaced, is no reason to re-date anything
+([below](#rows-of-the-account-it-replaced)). A never-opened account's row names the missing account and the
 `bea add open` line that fixes it. Every blocked row stays in the diff so the
 proposal stays visible, and `--apply` refuses with exit **4** while any row is
 blocked. Every row blocked on the same account prints the same
-line — dated for the earliest row of the import that posts there and allowing
-each currency the import posts — so running it once unblocks them all. The line
-carries `--file` for the ledger being imported (`bea --file books/main.bean add
-open …`) unless the working directory's own `main.bean` is that ledger, so it
-acts on the right books wherever it is pasted. "Opened"
+line — dated for the earliest of them, never later than the row it is printed
+on, and allowing each currency they post — so running it once unblocks them all.
+The line carries `--file` for the ledger being imported (`bea --file
+books/main.bean add open …`) unless the working directory's own `main.bean` is
+that ledger, so it acts on the right books wherever it is pasted. "Opened"
 is read from the ledger as the import would leave it: an account a plugin such
 as `auto_accounts` opens on first use, or one whose `open` the importer returns
-in the same batch, does not block its rows. On a ledger that loads
+in the same batch, does not block its rows. Nor does a row older than that first
+use, last year's export for example: it moves the plugin's `open` back, though an
+opening balance of the account holds the row back
+([below](#duplicate-decisions)). A plugin that opens the
+account on a later day all the same still blocks the row. On a ledger that loads
 `beancount.plugins.nounused` (or `pedantic`) the printed line ends in
 `--allow-errors`, because that plugin reports an account until something uses
 it; the account staged that way does not block the import that first posts to
 it. A currency mismatch offers a fix the run can apply first and widening the
 `open` directive last, since widening it would book the foreign amounts as the
-wrong commodity: on a CSV run's source account, the `--csv currency=` setting,
-unless the export's own mapped currency column named the row's commodity, when
-it is importing those rows into an account open for that currency with
-`--account` instead, since `currency=` would relabel money the file states;
+wrong commodity: on a CSV run's source account, the whole `--csv` mapping with
+the `currency=` the account allows, unless the export itself named the row's
+commodity (a mapped currency column, or the amount's header or cell), when it
+is importing those rows into an account open for that currency with `--account`
+instead, since `currency=` would relabel money the file states;
 on a rule, category or `--default-account` account, choosing an account open
 for that currency; and for a Python importer, having the importer post a
 currency the account allows. An account under a root the ledger
@@ -312,18 +386,35 @@ refuses by; a staged pad still completes as the two-step intends. Beside shares
 the account holds in lots at cost, which no pad can fill, the row is blocked
 with what `bea add balance` says for the same assertion: the pad's line, the
 `add transaction` that records the shares at cost, then the assertion (and, for
-a pad staged for that row alone, to delete the pad first). The same holds
-for the `--account` itself: a row posted against its own source cancels
-out, so a rule or `--default-account` naming it exits **2** and a category
-cell naming it queues the row for review.
+a pad staged for that row alone, to delete the pad first). When other rows of
+the import move those shares, the last step is to import the file again.
+The same holds for the `--account` itself: a row posted against its own source cancels
+out, so `--default-account` naming it exits **2**, a rule naming it is left
+out of that import with a note naming the rule (see
+[Categorization rules](#categorization-rules---rules)), and a category cell
+naming it queues the row for review. Under
+`option "plugin_processing_mode" "raw"`, which runs only the plugins the
+ledger lists, a `balance` row the book does not meet is checked by nothing
+without `plugin "beancount.ops.balance"`, a `pad` row inserts nothing
+without `plugin "beancount.ops.pad"`, and a `document` row whose path names
+no file is checked by nothing without `plugin "beancount.ops.documents"`:
+such rows stay `new`, and `validation_warnings` names each one, as
+`bea add balance`, `bea add pad` and `bea add document` warn. A used pad that
+raw mode does not process fills nothing, so it blocks no row there; with
+`plugin "beancount.ops.balance"` listed the row is `invalid` instead, as any
+assertion the book does not meet.
 
 ### Reading the header row
 
 With no `--csv`, no remembered mapping, and no Python importer configured, bea
 reads the mapping off the header row. `--csv auto` asks for the same reading
 outright and fails naming the file's actual columns when it cannot, with a
-`--csv` line to fill in: `amount=COLUMN`, or the `debit=`/`credit=` pair when
-one column names money out and another money in (`Debit Amt`, `Credit Amt`). A
+`--csv` line that names each column the header does name and leaves `COLUMN`
+only where it names none (or names two): a Westpac export whose description
+column bea does not read is offered
+`--csv 'date=Date,debit=Debit Amount,credit=Credit Amount,narration=COLUMN'`.
+The money is `amount=`, or the `debit=`/`credit=` pair when one column names
+money out and another money in (`Debit Amt`, `Credit Amt`). A
 row whose `amount=` cell is empty while such a column holds its figure is
 refused naming the pair too. A role is
 only filled when exactly one column claims it, so an export carrying both
@@ -332,9 +423,19 @@ columns, and a `--csv` line that resolves it — and leaves that
 role unmapped rather than guessing. A tied payee or narration refuses the
 import (exit **2**, nothing written or remembered) even when the other text
 column was read: the rows that column leaves empty would be booked with no
-text at all. The line names the column a bank usually
+text at all. For the same reason, a reading whose only text column is a payee
+that some rows leave blank is refused while a column bea left unmapped holds
+text on those rows (exit **2**, nothing written or remembered): the refusal
+counts the rows, names those columns, and gives the `--csv` line that adds
+`narration=`. An explicit `--csv` that writes rows with no payee and no
+narration writes them, with a note counting them. The line names the column a bank usually
 means: `Description` before `Memo` or `Details`, `Transaction Date` (or a
-card export's `Trans. Date`, `Trans Date`, `Txn Date`) before `Post Date`.
+card export's `Trans. Date`, `Trans Date`, `Txn Date`, or Revolut's
+`Started Date`) before `Post Date` (or Revolut's `Completed Date`). A Revolut
+export is therefore refused with that ambiguity and the line
+`--csv 'date=Started Date,amount=Amount,narration=Description,currency=Currency,status=State'`:
+its `State` column is read as the status, so rows still `PENDING` or
+`REVERTED` are left out.
 `Description`-style headers map to `narration`; `Payee` and
 `Merchant` map to `payee`. Besides English, bea reads the header names
 dashboard Smart Import reads in its other languages (Bulgarian, Catalan,
@@ -348,6 +449,14 @@ and so do `Fecha`, `Concepto`, `Importe` and `Divisa`, `Date opération`,
 `Naam / Omschrijving`, which maps to `payee`, so its export reads as
 `--csv 'date=Datum,amount=Bedrag (EUR),payee=Naam / Omschrijving,narration=Mededelingen',delimiter=';'`;
 its amounts carry no sign, so add `direction=Af Bij` to that line. A
+Volksbank or Raiffeisenbank export that heads its direction `Soll/Haben`
+reads as
+`--csv 'date=Buchungstag,amount=Umsatz,payee=Zahlungsempfänger,narration=Vorgang/Verwendungszweck,currency=Währung',delimiter=';'`,
+plus the `skip=` and `encoding=cp1252` its preamble and Latin-1 text need;
+its `Umsatz` carries no sign either, so add `direction=Soll/Haben`. When
+that column's header is blank, no `--csv` name reaches it, and the import
+is refused with that mapping by position: `header=none`, the `skip=` one
+past the header row, and `direction=` the blank column's number. A
 transaction date beside a booking date (`Datum` and `Buchungstag`) is
 ambiguous like `Transaction Date` beside `Post Date`, with the transaction
 date in the example. Sparkasse's `Buchungstext`, which names the kind of
@@ -356,13 +465,20 @@ it. DKB's `Zahlungsempfänger*in` is the payee, and beside it
 `Zahlungspflichtige*r` maps to `payer=`. When a header is refused, the
 `--csv` line to fill in keeps a currency column bea recognizes
 (`currency=Moneda`), so the rows are not booked in the operating currency.
+It also keeps the `encoding=`, `sign=`, `decimal=`, `delimiter=` and `skip=`
+you typed: `--csv sign=ledger` on such a header is offered
+`--csv date=COLUMN,amount=COLUMN,narration=COLUMN,sign=ledger`.
 N26, which has no `Description` column, maps its
 `Payment Reference` to `narration` and its `Partner Name` to `payee`.
 `Payment Reference` is the narration only when no other column claims it, so
 a Wise statement, which carries both, reads as
 `--csv date=Date,amount=Amount,payee=Merchant,narration=Description,currency=Currency`
-(only card rows fill `Merchant`). Lloyds's
-`Debit Amount` and `Credit Amount` map as the `debit=`/`credit=` pair.
+(only card rows fill `Merchant`). NAB heads its description
+`Transaction Details`, which maps to `narration`, beside a `Merchant Name` it
+fills for card purchases only. Lloyds's
+`Debit Amount` and `Credit Amount` map as the `debit=`/`credit=` pair, and
+Westpac's export, beside them, heads its description `Narrative`, so it reads
+as `--csv 'date=Date,debit=Debit Amount,credit=Credit Amount,narration=Narrative'`.
 Starling's `Counter Party` maps to `payee`, and its export has no description
 column, so each row takes the payee alone. To keep the payment's reference as
 the narration, pass
@@ -372,7 +488,11 @@ bank reference beside `Description`. NatWest, RBS and Ulster Bank head their
 money `Value`, so their statements read as
 `--csv date=Date,amount=Value,narration=Description`. `Value` is the amount
 only when no other column claims it: a header with both `Amount` and `Value`
-maps `Amount`. Those exports also start every text cell with `'`, the guard
+maps `Amount`. Up has no `Date` or `Amount` column, so its `Time`
+(`2026-01-15T10:23:45+11:00`) is the date and its `Total (AUD)` the amount,
+each only when no other column claims the role: Monzo's `Date` beside its
+`Time` stays the date. Neither `Value` nor `Total` is the amount beside
+columns naming money out and in, which stay the pair. Those exports also start every text cell with `'`, the guard
 that keeps a spreadsheet from reading it as a number or formula. bea reads a
 payee, payer or narration cell without one leading `'`, so `'BRITISH GAS` is
 `BRITISH GAS` to `--rules`, the preview and the written entry, while an
@@ -380,16 +500,18 @@ apostrophe anywhere else (`McDonald's`) stays as written. An amount, debit or cr
 currency code or a symbol that names one in parentheses, so Apple Card's
 `Amount (USD)`, N26's `Amount (EUR)` and `Amount (€)` map as the amount, and
 the currency is then checked against each row's commodity (see the currency
-rules under `--csv` above). A column whose values are only DEBIT/CREDIT words
-(Chase heads one `Details`) never claims `narration` or `payee`, so Chase's
-checking export reads with `Description` as the narration.
+rules under `--csv` above). A column whose values are only direction words
+(Chase heads a DEBIT/CREDIT one `Details`) never claims `narration` or
+`payee`, so Chase's checking export reads with `Description` as the narration.
 
 `--date-format` is likewise read from the file when unset: bea keeps the one
 `strptime` format that parses every date in the column. A column whose days
 never pass the twelfth cannot distinguish `%m/%d/%Y` from `%d/%m/%Y`, and bea
 says so instead of choosing quietly. Dotted dates are read day first, with a
-four- or a two-digit year (`15.01.2026`, DKB's `15.01.26`); a two-digit year
-reads as `%y` reads it, so `69` to `99` are the 1900s, as in Smart Import.
+four- or a two-digit year (`15.01.2026`, DKB's `15.01.26`), and so are dates
+with the month's English abbreviation (`15 Jan 2026`, NAB's `15 Jan 26`); a
+two-digit year reads as `%y` reads it, so `69` to `99` are the 1900s, as in
+Smart Import.
 A date cell that also gives the time of
 day (`2026-03-01 09:15:00`, `2026-03-01T09:15:00Z`, `03/01/2026 09:15`) has
 its date read the same way and its time read row by row: `T` or a space after
@@ -430,7 +552,8 @@ preview that writes nothing. An option you type always wins over one bea read or
 
 An `id` column becomes `bank_id` metadata, so stable bank IDs deduplicate like
 a Python importer's. Rows without one get the same `csv:sha256:` content hash
-described under [Duplicate decisions](#duplicate-decisions).
+described under [Duplicate decisions](#duplicate-decisions), which also says what
+happens to rows you imported before the bank added the column.
 
 ### Categorization rules (`--rules`)
 
@@ -474,7 +597,19 @@ the category value, or `unmatched`), and JSON rows carry the same value in
 `rule`. List the categorization queue with
 `bea list transaction --flag '!'`, categorize, and re-import only after
 opening any missing accounts: a rule naming an account the ledger does not
-open fails validation with the `bea add open` command to run.
+open fails validation with the `bea add open` command to run (with a remembered
+rules file, the row also says to change the name there if the account was renamed).
+
+One rules file can serve every account of a ledger. A rule naming the
+`--account` being imported could only post a row against its own source, so
+that import leaves the rule out and says so in a note
+(`Rule 3 (match 'card autopay') names Liabilities:CreditCard, the account being imported; it was not applied to this import, …`),
+and its rows go to the rules after it, then the category column, then
+`--default-account`. That is what lets both sides of a card payment share a
+file: `payment thank you` → `Assets:Checking` categorizes the card export's
+row, `card autopay` → `Liabilities:CreditCard` the checking export's, and the
+second import finds the first one's entry as the other side of a transfer
+(see [Duplicate decisions](#duplicate-decisions)).
 
 Clear the queue with `bea update transaction`: point `--id` at a row's
 import-id, at the bank's own ID the row was imported with (`TX-1001` for a
@@ -514,7 +649,8 @@ bea --file books/main.bean import category.csv --csv date=Date,amount=Amount,nar
 Card and bank exports often carry a `Status` column (`Pending`/`Posted`), and
 a pending charge often posts days later at another amount (a tip, a hold, a
 currency conversion). Map that column with `status=Column`, as header
-inference does for a `Status` header, and a row whose status reads `Pending…`,
+inference does for a `Status` header (or Revolut's `State`, when no `Status`
+column is there), and a row whose status reads `Pending…`,
 an authorization (`Authorized`, `Pre-authorized`, `Authorization`), a hold
 (`Hold`, `Held`, `On-Hold`, `Temporary Hold`), `Processing`, `Not Posted`,
 DKB's `Vorgemerkt` or Sparkasse's `Umsatz vorgemerkt` (map its `Info` column)
@@ -541,9 +677,9 @@ its number of columns, so next month's export, whose first transaction
 differs, still matches), along with the `--rules` path, `--default-account`, an explicit
 `--date-format`, a delimiter you passed (`--delimiter` or `delimiter=`; a
 detected one is re-detected for each file, and a remembered one that no longer
-reads the header gives way to detection with a note), a `decimal=` you
-passed, and a `skip=` you passed — but never `sign=`, which a different file
-always needs passed explicitly. The one exception keeps a preview honest: after
+reads the header gives way to detection with a note), and the `encoding=`,
+`decimal=`, `skip=` and `header=none` you passed — but never `sign=`, which a
+different file always needs passed explicitly. The one exception keeps a preview honest: after
 `sign=ledger`, a flag-free `--apply` of the byte-identical file re-applies it
 and says so; another file sharing the header is read bank-signed, with a note
 naming the file that used `sign=ledger`. Each file keeps its own sign, so
@@ -557,10 +693,20 @@ read the file bank-signed. A `--csv` that carries only keys —
 `--csv decimal=comma`, `--csv skip=3` — applies them
 on top of the mapping remembered for that header and account, keeping its
 columns, rules, default account and date format; it infers from the header only
-when nothing is remembered. When only one account uses those headers, the next import needs
-no flags. If checking and savings exports share headers, their mappings are
+when nothing is remembered. Once the run succeeds, those keys are remembered as
+in a whole mapping, `sign=` for its file only: the next month's export is read
+with them too, until you type the other value (`decimal=point`, `skip=0`).
+A `skip=` typed later does not lose the exports without those lines: a file the
+remembered `skip=` does not fit is read with one that read this header row
+before, with a note. With `header=none` there is no header row to find, so a
+note says when the skip leaves out a line that reads as a transaction. When
+only one account uses those headers, the next import needs no flags. If checking and savings exports share headers, their mappings are
 kept separately and subsequent previews and applies require
-`--account ACCOUNT`; bea refuses to choose between them. Always specify
+`--account ACCOUNT`; bea refuses to choose between them. Lines above the
+header row tell two accounts apart only when no `skip=` has read both. An
+account whose exports a [Python importer](#a-python-importer---config) reads counts as well,
+and [one that was renamed or replaced](#a-renamed-or-replaced-account) does not.
+Always specify
 `--account` when importing from a new account, since headers alone cannot
 identify a bank account. A run whose `--account` or `--default-account` the
 ledger does not open is not remembered — it says so — so a typo never becomes a
@@ -585,10 +731,11 @@ preview or apply replaces the remembered settings; settings it drops are named,
 never silently discarded. A remembered `--date-format` the refresh does not
 repeat is kept when the new file's dates read the same way, and named as
 discarded otherwise. An option typed on a run that used the remembered
-mapping — `--date-format`, `--rules`, `--default-account`, `--delimiter` — is
-saved with it once that run succeeds, and the run says so
-(`Updated remembered settings for <file>`), so a flag-free `--apply` writes the
-rows the last preview showed. Failed runs leave the saved settings unchanged,
+mapping — `--date-format`, `--rules`, `--default-account`, `--delimiter`, or
+`--csv` keys alone — is saved with it once that run succeeds. The run says so,
+with the value it replaced
+(`Updated remembered settings for <file>: --csv decimal=comma (was decimal=point)`),
+so a flag-free `--apply` writes the rows the last preview showed. Failed runs leave the saved settings unchanged,
 including an apply rejected for review with exit 4. A successful preview can
 remember its mapping even when some rows need review. Only a `--date-format`
 you passed is remembered as a setting, and even that is re-validated per file:
@@ -634,6 +781,125 @@ may name the importer the ledger relies on. The refusal names the file. Make
 it readable or delete it, or choose for that run with `--config FILE` or
 `--csv auto`.
 
+### A renamed or replaced account
+
+Remembered settings name an account as it was when they were saved. After it is
+renamed in the ledger, or closed because the bank replaced a card, a flag-free
+import stops with exit **2** and writes nothing. It asks for the account the
+export belongs to now, and names it when the ledger shows where the entries
+imported under the old name went. Pass it once:
+
+```bash norun
+# After Assets:Checking became Assets:Chase:Checking in the ledger.
+bea --file books/main.bean import february.csv --account Assets:Chase:Checking
+bea --file books/main.bean import march.csv --apply
+```
+
+The first `--account` that has no settings of its own for the header row takes
+over those of the one account there that the ledger no longer opens or has
+closed: its columns, `--rules`, `--default-account` and date format. bea does
+not ask whether the new account is at the same bank; a note says whose settings
+it took and lists them, and `--csv auto --account ACCOUNT` starts without them.
+Nothing is taken over from an account whose imported entries are on a third
+one, nor when several accounts are gone and nothing tells which of them this
+one was. A note then names their rules files.
+
+Rows of that export that were imported under the old name already are possible
+duplicates. The reason names their entries, and `--duplicates skip` leaves them
+out ([Duplicate decisions](#duplicate-decisions)). So are the rows of a card
+that this one [replaced](#rows-of-the-account-it-replaced).
+
+Later imports need no flags. An account that is not open in the ledger, or was
+closed before the file's first row, does not count among those that share a
+header row. The exception is a missing account that nothing ties to the one
+left: that one may be a second account at the same bank, so bea still asks for
+`--account`. The settings of the old name stay in the record, in case the
+ledger opens it again.
+
+Blocked rows ask for a remembered `--default-account` that is gone by its flag.
+When a `--config` importer still posts to an account the ledger has dropped,
+change the name in the importer. When part of the ledger did not load, bea
+cannot tell a missing account from an unread one, and takes nothing over.
+
+### Rows of the account it replaced
+
+The first download of a new card or account number often lists the old one's
+rows as well. The ledger has them on the old account, and the transaction that
+moved its balance brought their sum to the new one:
+
+```beancount
+2026-02-01 * "Card replaced"
+  Liabilities:Card      96.85 USD
+  Liabilities:NewCard  -96.85 USD
+```
+
+bea looks for those rows on the old account. One that is there is a possible
+duplicate. The reason names its entry and the transaction that moved the balance,
+and `--duplicates skip` leaves it out and imports the rest. Do not re-date the
+new account's `open` for such rows. If you did, they are still possible
+duplicates, and `include` would now count them twice. Before the `open`,
+`include` shows them `blocked`, because the ledger cannot take them there. The
+reason then says how to record one that is a purchase of the new account's own.
+
+An account counts as the old one when it was closed, or when the new account
+began with the transaction that took its balance. After that the old one can
+have one more entry, such as a late fee, or a small rest that stayed there.
+Any other account is in use, even if it came to 0: a card that is paid in full
+each month does, and so does a payment provider after each payout. Its rows are
+held back only when the file repeats them.
+
+bea knows that the new account began there when its `open` is dated after the
+old account's first entry, or once its own rows were imported. If a card was
+replaced twice, both older cards count. So does a closed account under the same
+root (`Assets` or `Liabilities`) whose rows the file repeats: a card paid off
+before it was replaced moved no balance. For a row before the new account's
+`open`, bea looks at every asset and liability account.
+
+An entry there is the row when it has the row's bank ID, was imported from the
+row, or has its date, amount and text. An entry you typed in other words, or up
+to a week away, is the row when the whole balance of an old account moved or the
+file repeats that account's rows. An entry answers for one row. When the file
+lists the transfer between the two accounts from both sides, both rows are
+possible duplicates of it. If the other account is in use and the file does not
+repeat its rows, only the side that came here is one: money that is passed on
+the day it comes, such as an owner's draw after a payout, looks like the other.
+
+After the new account's `open`, both cards can be in use. There a row is held
+back only if the file repeats the old account's rows: more than half of the
+entries the ledger has there on the file's days, and not just one that is alike
+by chance. So a coffee on the new card is new beside the same coffee on the old
+one. If the old card's balance came here later, a note names the two.
+
+One equal row on an account still in use proves nothing, as a bank charges the
+same fee to two accounts. The file repeats such an account's rows only when the
+amounts they share outnumber those the file lacks by two, and a row has the text
+or ID of its entry. Entries you typed in other words are enough if all the
+account held moved here, and once. One equal row is a possible duplicate only
+before an `open` that you dated yourself, since the ledger says that the new
+account did not exist yet. If the rows held back are the new account's own after
+all, `--duplicates include` writes them.
+
+A row that is on neither account stays `blocked`, and the reason says what the
+balance that moved makes of it. If that balance counts the row, record it on the
+old account with the command shown: that account is then left at 0. If it does
+not, re-date the new account's `open`, and the import adds the row to the
+balance here. When the ledger does not show which, the reason names both. Once
+the `open` is older than the row, the row is new, and a note names it if the old
+account is not left at 0.
+
+A row can also be the new account's own from before its `open`, and only you can
+tell. Then leave the old accounts as they are, and re-date the `open` to the day
+the reason names. If the reason asks you to close an old account first, do that
+too: nothing but that `open` told bea that the account ended, and its rows would
+be new.
+
+Close the old account with `bea add close`: that always counts. Without it, bea
+cannot tell that a card was replaced from a single row, or from the two sides of
+the transfer alone, if the new card was used before the balance moved or the old
+one had two or more entries since. A note names such a single row, and the side
+that left the old card is new. A balance that moved over a third account, such as
+`Equity:Transfers`, needs the `close` too.
+
 ## OFX without an importer (`--ofx`)
 
 An OFX or QFX export — the format banks offer beside CSV — imports with no
@@ -654,7 +920,9 @@ The first import previews every row; the account is remembered per OFX bank
 and account id (`BANKID` with `ACCTID`; a card statement has no bank), so
 `--apply` re-runs flag-free, as does next month's export from the same
 account. A mapping remembered for the same account number at another bank is
-not reused, and one saved before bea recorded the bank needs `--account` once. `--rules` match the statement text (merchant name, memo, and type
+not reused, and one saved before bea recorded the bank needs `--account` once.
+After the ledger renames or closes the account, `--account` with its successor
+[takes the settings over](#a-renamed-or-replaced-account); `--ofx --account ACCOUNT` starts without them. `--rules` match the statement text (merchant name, memo, and type
 joined with ` / `), `--default-account` catches the rest, and unmatched rows
 post to `<expenses root>:Uncategorized` with flag `!` for the review queue —
 the same mapping the CSV path uses. Pass `--ofx` to force the OFX path, for
@@ -749,7 +1017,32 @@ ingest script that keeps its list under another name, as
 `CONFIG = importers`; one that builds the list inside the `Ingest(...)` call
 is told to bind it to `CONFIG` at module level. An import
 executes this Python file, so select a trusted configuration with `--config`.
-After a successful run, bea remembers that selection per root ledger. Both this path and a `--csv` mapping
+After a successful run, bea remembers that selection per root ledger, so the
+`--apply` above needs no `--config`.
+
+Without flags, a CSV is read the way that same file was last read, or else the
+way its header row was last read with `--csv` or `--config`; when the header row
+belongs to more than one account, bea refuses (exit 2) and names what to type
+for each. A preview counts, so `--apply` writes the entries it showed. A header
+row that neither flag has read, and a file that is not CSV, go to the importer
+this ledger remembers. In detail:
+
+- For the same account the last explicit choice wins, and a run that changes
+  it says so: after `--config`, that account's next exports go to the importer
+  and the column mapping is kept but not used; after `--csv`, they go to the
+  mapping again.
+- When the importer reads checking and a `--csv` mapping reads the card's
+  exports with the same header row, pass `--config importers.py` for checking
+  and `--account Liabilities:Card` for the card, on previews and applies alike.
+  One importer that reads several accounts tells them apart itself.
+- A run that failed or was refused changes nothing. When no header row can be
+  found in the file, bea remembers the importer alone.
+- bea 0.5.0 and earlier saved the importer without the header rows it read.
+  Beside such a record a remembered mapping is still used, and the run says
+  that the importer may be the later choice until one `--csv` or `--config`
+  run settles it for that header row.
+
+Both the importer's path and a `--csv` mapping
 belong to the ledger file, not to the spelling typed for it: on a
 case-insensitive volume `Books/main.bean` and `books/main.bean` share one
 memory. An explicit `--config` overrides it. Older saved paths need one
@@ -757,15 +1050,16 @@ successful run with `--config` to record your selection. Without an explicit
 or previously confirmed selection, bea uses its built-in OFX or CSV handling.
 A saved path whose file has since been moved or deleted is ignored with a
 stderr note (`The remembered importer <path> is missing; ignoring it.`), and the
-run falls back to built-in handling.
+run falls back to built-in handling: a mapping remembered for the same account,
+or the header row.
 Human output reports `Using importers from <path> (<source>)` on stderr. The
 source is `--config` or `remembered`. JSON
 includes the path in `config` and its source in `config_source`.
 The importer chooses the account and categories itself, so `--account`,
 `--rules`, `--default-account`, `--date-format` and `--delimiter` are refused
 (exit 2) on a run that resolves to a Python importer, including a remembered
-one. Pass `--csv auto` with them to read the file by its header
-row instead.
+one. Pass `--csv` with them to read the file by its header
+row instead; the refusal prints the mapping to type.
 If multiple importers recognize the export, select one with `--importer NAME`.
 Importers that share a name, such as two instances of one class configured for
 different accounts, are listed as `NAME#1`, `NAME#2` in `CONFIG` order with the
@@ -806,6 +1100,35 @@ both hooks alone, Beangulp's default comparator is not run: it pairs
 different payees with the same amount within two days, which bea's own
 matching rules out. A `deduplicate()` that raises or exits stops the import
 (exit 1, nothing written), naming that method.
+
+An importer may return `balance` and `pad` entries beside its transactions. A
+statement prints what a card or loan owes as a positive number, and Beancount
+holds liability and income balances negative, so return `-520.00 USD` for
+520.00 owed. A pad makes the wrong sign pass Beancount's check. When an
+importer returns `balance Liabilities:Card 520.00 USD` for a card that holds
+-520.00 USD, and a pad it returns too, or one already waiting in the ledger,
+would make up the difference, the row is `invalid`, as `bea add balance`
+refuses it. The reason names the pad, the 1040.00 USD it would insert, and the
+figure to return instead. `--apply` exits **1** and writes nothing. What the
+card holds counts the ledger and every row of this import dated before the
+assertion. When only the assertion day's own rows reach the figure, as for a
+closing balance, the reason gives the following day's date as well. A `pad` row
+left with nothing else to fill is `invalid` with it. When a pad takes an account
+that holds a negative balance, or nothing, to any other positive figure, the
+row is written, because that may be a real credit. Its `reason` then says how an
+amount owed is asserted, and `validation_warnings` repeats it.
+
+Return a statement's closing balance dated the day after its last day, without a
+pad: Beancount checks a `balance` at the start of its day, before that day's
+transactions. When a pad would make up exactly what the account's transactions
+of the assertion's own day come to, from this import or the ledger, it would
+count them twice, so the row is `invalid` on any account. The reason names the
+pad, the amount it would insert and the following day's date to return. A pad
+that fills any other gap is written.
+
+A row that is not a transaction has no payee or source amount, so the preview
+table shows the directive itself: `balance Liabilities:Card 520.00 USD`.
+
 For importer exceptions, put `--debug` before the command to see the traceback:
 
 ```bash norun
@@ -885,13 +1208,18 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   into postings: a `-104 USD` withdrawal matches `-100 USD` and `-4 USD`, and a
   written `-4 HOOL` lot reduction matches a statement's `-1` and `-3` fills
   of it, provided each unit moves for the same account, in the same direction,
-  at the same price and from a lot both sides agree on. An ID repeated within one export with different data is a
+  at the same price and from a lot both sides agree on. A price or cost on the
+  booked posting does not matter to a row that states none, and a bank's rows
+  state none: `-1000.00 USD` is the row of the entry you typed as
+  `-1000.00 USD @@ 920.00 EUR`, with an ID or without one (a possible
+  duplicate, below). A row that does state one, from a Python importer, is
+  compared with it. An ID repeated within one export with different data is a
   conflict too; it names the ID and the earlier row of the import, and the fix
   is in the source file rather than the ledger: in an OFX file, one of the
   `<STMTTRN>` rows sharing the `FITID` the refusal names. An ID repeated within one export with the
   same amount on another date — a monthly autopay reusing one
   reference — is a possible duplicate naming the earlier row, never a silent
-  skip: choose
+  skip: unless the reason names another entry the row repeats, choose
   `--duplicates include` to keep both, or map that column to something other
   than `id`. A same-day repeat that differs only in its description is still one
   transaction and is written once. The same holds across exports, where a
@@ -901,13 +1229,22 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   amounts it is the conflict above, on any date. A re-import is matched to the entry under that ID
   dated nearest the row among those with its source amounts, so January's row is January's duplicate
   even when February's amount under the same reference differs; it is a conflict only when no entry
-  under the ID has the row's amounts. When the nearest such entry is a week or more away and another
-  entry repeats the row on its own date, the possible duplicate names that entry instead, since
-  `--duplicates include` would book it twice. Payee, narration, date, flag, and counter-account edits to an entry already in the ledger do
+  under the ID has the row's amounts. A reused reference, within one export or across exports, does not
+  say which entry the row is. So when the row also repeats another entry, on its own date or as the other
+  side of a transfer (below), the possible duplicate names that entry first and then the reused ID. When
+  the two are one transaction, choose `--duplicates skip`: `include` would book it twice. Payee, narration, date, flag, and counter-account edits to an entry already in the ledger do
   not change that identity (generated ids: see below). For a native ID, a date
   moved by less than a week still matches. The preview's `ID` column names each row's
   identifier source: `bank` for a bank column, `hash` for a content hash, or
   `importer` for an `import-id` the importer supplied.
+- A line listed twice, as in a file joined from two overlapping downloads, is an
+  exact duplicate of its first row: "Repeats row 1 of this import". The two
+  share an ID from the bank or the importer, the date, the amount and the text.
+  It does not matter whether the first row is written: `--duplicates skip`
+  leaves out a transfer's other side and the line that repeats it. A row that
+  shares only the ID with a row left out is another transaction, and is new.
+  When the ledger holds two transfers of one day under the ID, two such lines
+  are those two transfers. Equal rows without an ID are separate payments.
 - A row with a native ID is written with `import-id: "<kind>:<id>"` (`bank_id`
   becomes `bank:`, `fitid` becomes `ofx:`). A row without one is written with
   a content-hash import-id — `csv:sha256:<16 hex>` for CSV and `--config` rows,
@@ -933,8 +1270,10 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   itself contains `|` or `\` is written with each as `\|` or `\\` in the hash
   input, so payee `Shop|Branch` with narration `Purchase` and payee `Shop` with
   narration `Branch|Purchase` are different rows; ids written before that
-  (unescaped) still match, but only when the payee and narration agree. Identical rows within one
-  file take an occurrence suffix, so re-importing the same file skips every row.
+  (unescaped) still match, but only when the payee and narration agree (see
+  "Ids written before payees were hashed" below for an entry you reworded).
+  Identical rows within one file take an occurrence suffix, so re-importing the
+  same file skips every row.
   A row with one description is counted among the one-description rows only, so
   a blank payee cell beside rows that name a payee gives the same id wherever
   the row falls. Keep this metadata when editing
@@ -975,6 +1314,52 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   either export then skips every row. Rows without a time match exactly as
   before, and keep their ids. Keep the `time` metadata when editing entries:
   `bea update transaction` and `bea update transactions` leave it in place.
+- The account in the digest is the one the row was first imported to. An entry
+  that is on `--account` only since then, moved there with
+  `bea update transaction --account OLD=NEW` or renamed with its account, still
+  finds its row, however you reworded or re-dated it. That row is a possible
+  duplicate, and the reason names the entry's file and line and the account it
+  was first imported to. `--duplicates skip` leaves it out. It is not skipped
+  without asking, because another account can have had an equal row, such as one
+  fee charged to two accounts on one day. bea looks under each asset and
+  liability account the ledger opens, closed ones included, and each account it
+  remembers from this ledger's imports. The old name of a renamed account is only
+  among the remembered ones. So on another machine, or after you delete that
+  record, such a row is found only while its entry has the bank's date, amount
+  and text.
+- An entry answers only for the account it was moved to. A row of the account it
+  left is new there, equal or not. So is a row equal to a transfer from another
+  account when it moves money the other way: the entry of checking's `-300.00 USD`
+  puts 300.00 USD on savings, and savings' own `-300.00 USD` of that day is
+  another transaction. If such an entry has savings' own id and lists savings
+  first, the row is a possible duplicate: either you corrected its sign, or the
+  entry was first imported to savings by mistake.
+- A row that is on the account this one replaced is a possible duplicate as well.
+  Its entry stays on that account, and the balance that moved counts it
+  ([Rows of the account it replaced](#rows-of-the-account-it-replaced)).
+- A bank can start to give its rows IDs: it adds an ID column to its CSV, or you
+  change to its QFX. The next export then repeats rows of the last one with IDs
+  the ledger has never seen. bea looks such a row up by its content hash too,
+  under `--account` and the accounts named above. If an entry holds that hash,
+  the row is a possible duplicate, however you reworded or re-dated the entry,
+  and the reason names its file and line. The row is still written under its bank
+  ID, never under the hash. It is not skipped without asking: when the export
+  lists only one of two equal purchases of a day, nothing says which one it is.
+  An entry that has an ID from this bank is another transaction, and one entry
+  answers for one row. So a second row with the same date, text and amount and
+  another ID is new.
+- `--duplicates skip` leaves that row out and changes nothing on the old entry.
+  The question comes back with each export that still reaches back to it. To
+  settle it, add the row's ID below the entry's `import-id` in an editor
+  (`bank_id: "T3"` for a CSV column, `fitid: "T3"` for a QFX). The row is then an
+  exact duplicate.
+- The hash finds a row only if the new export gives it the same date, amount and
+  text as the old one did. A QFX often does not: bea joins its name, memo and
+  type into one text. Such a row is compared with the entry as it stands, like
+  any other row (see below), and is new when the texts differ, even if you never
+  edited the entry. The same goes for a bank that drops its ID column, because
+  the ledger has no hash of the rows imported with an ID. So compare the first
+  import after such a change with the ledger before you apply it.
 - Ids written before the amount was exact (it was rounded to two decimals with
   no commodity, or later to 28 significant digits), before the description
   was NFC-normalized, or since 0.3.1 with the description hashed after
@@ -982,22 +1367,41 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   whitespace) are still
   recognized: import offers every older spelling as a lookup-only key, matches
   it, and writes only the current one, so no re-hash pass is needed. An older
-  *amount* digest also has to agree with the date and source amounts before it counts
+  *amount* digest also has to agree with the source amounts before it counts
   as a match, because that form was lossy enough to give two different rows one
   digest — a disagreement is ignored rather than reported as a conflict. A
   reused **native** bank ID with different source amounts or commodities is
   still a conflict.
-- Ids written before payees were hashed (narration only) also stay
-  lookup-only. Because their occurrence suffixes followed the old export's row
+- Ids written before payees were hashed, or before the bank's export had a
+  payee column (narration only), also stay lookup-only. Because their
+  occurrence suffixes followed the old export's row
   order, every such id that a group of same-narration rows reaches is given to
   the row with that entry's payee — an entry with no payee to a row with no
   payee; an id whose payee no row has (edited since) stays with the row at its
   old position. One-description ids that an earlier release numbered behind
-  payee-bearing rows are matched the same way.
+  payee-bearing rows are matched the same way. If you re-dated such an entry
+  since, its row is a possible duplicate whose reason names the entry's file and
+  line, because the id does not say which of two merchants' equal rows the entry
+  was. An entry whose amount you edited is not found by an older id.
+- The same goes for an entry you reworded, if the row's text or the entry's has
+  a `|` or a `\`, as card networks write `DINER\OAKLAND\CA`. An older id does
+  not say where the payee ends in such a text, so with another payee or
+  narration on the entry its row is a possible duplicate, never skipped. When
+  the entry's payee and narration are the row's own text divided at another `|`,
+  the entry is another transaction and the row is new. One exception: a row with
+  a single description is a possible duplicate of an entry that has it divided
+  into a payee and a narration, because you may have done that.
 - Date, normalized payee, and signed source amount/currency identify a *possible*
-  duplicate even when bank IDs or narration differ. An OFX row whose `DTUSER`
-  purchase date differs from its `DTPOSTED` is also compared on the purchase
-  date against the ledger's entries, and a ledger entry recording a `dtuser`
+  duplicate of a ledger entry even when bank IDs or narration differ, whatever
+  price or cost the booked posting has if the row states none, because a bank
+  can give a row a new ID. Two rows of one import are another matter: when each
+  has an ID from the bank and the IDs differ, they are two transactions, and
+  neither is a possible duplicate of the other, nor of the entry that the other
+  one is by its ID. So the equal sales of a shop with one price, or two equal
+  fares on a card, are all new (see "Equal rows with different IDs" below). An
+  OFX row whose `DTUSER` purchase date differs from its `DTPOSTED` is also
+  compared on the purchase date against the ledger's entries, and a ledger entry
+  recording a `dtuser`
   purchase date is also compared on that date against every import's rows
   ([OFX without an importer](#ofx-without-an-importer---ofx)). A row with no payee (the
   one-description mapping) is compared by its normalized narration instead, so
@@ -1011,20 +1415,78 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   without one leading `'`, so an entry an earlier bea booked as
   `"'BRITISH GAS"` from a NatWest export meets the same row read as
   `BRITISH GAS` now. Two different named payees never meet on
-  a shared narration, and neither do two rows of one export. This does not prove
+  a shared narration, and neither do two rows of one export. Nor does a row meet
+  an entry you re-dated onto its day, when another row of the same import is that
+  entry by its ID: with a fare of 30 January that you dated 2 February, the fare
+  that the bank lists on 2 February is new. This does not prove
   duplication: two real purchases can have identical details. `--apply` requires
   `--duplicates skip` or `--duplicates include`; choose include to preserve
   legitimate repeated purchases. Review the rows before choosing;
   the choice applies to all possible matches in that invocation.
+  A ledger that loads `beancount.plugins.noduplicates` refuses a second
+  identical transaction whatever you choose here. The refusal names the row or
+  the ledger line it repeats; to keep both purchases, give one row another
+  description in the export, or skip it and add it yourself with
+  `bea add transaction` and another narration. Rows that their own IDs tell
+  apart are no possible duplicates, so `skip` does not leave the second one out:
+  give it another description.
+- Equal rows with different IDs: one import is everything one `bea import` run
+  reads, also when a Python importer reads several files. An ID counts when it
+  comes from the `id=` column, an OFX `FITID`, or a `bank_id` or an `import-id`
+  of the importer's own, and when no row of the import with another date or
+  amount has it too. A generated `csv:sha256:` id, a blank cell, a branch number
+  and a counter that starts again each day tell no rows apart, and equal rows
+  with these stay possible duplicates. When some of the equal rows have no ID,
+  each of those is one question, whatever the order: `T1`, `T2` and a blank cell
+  are two transactions and one possible duplicate. An entry in the ledger that
+  one of the rows is by its ID is that row, so no other row with an ID is asked
+  about it. A download ends at the hour it is made. If the last one ended with
+  `T1`, and the next one lists that day again with `T1` and `T2`, `T2` is new. A
+  row equal to an entry whose ID no row of the import has is still a possible
+  duplicate. So start each download with the day the last one ended in, or
+  earlier. Before you choose `--duplicates skip`, look at equal rows that have no
+  ID, and at those of a download that starts later in that day: `skip` leaves out
+  every row that is asked about. Map `id=` to the bank's own reference, never to
+  a line number or a number the download counts up. Those make every equal row
+  another transaction, and the next download gives the same rows other numbers,
+  or other rows the same ones. A charge that one file lists as pending and as
+  posted, on one day with two IDs, is two rows as well: `status=Column` leaves
+  the pending one out.
 - The other side of a transfer is a possible duplicate too, whatever each bank
   calls it. A transfer written by importing another balance-sheet account (its
   first posting) that posts this row's amount to `--account` within three days
   is named as "A transfer from … already posts …; this row may be its other
   side". So `TRANSFER TO SAVINGS` imported from checking and `TRANSFER FROM
   CHECKING` from savings are booked once, after `--duplicates skip`. A transfer
-  has one other side: it is offered only to the row of this import dated
-  nearest it (the earlier row when two are as near), so a deposit of the same
-  amount a day later is new and `--duplicates skip` keeps it.
+  has one other side, so it is offered to one row of this import: first a row
+  that posts to the account the transfer came from, then the row dated nearest
+  it, then the earlier row. So a transfer from savings goes to `TRANSFER TO
+  SAVINGS`, not to a brokerage transfer or a deposit of the same amount beside
+  it, which is new and which `--duplicates skip` keeps. When no row posts back,
+  because no rule matched it for instance, the nearest one is still offered the
+  transfer. A row whose own ID is already in the ledger is that entry, not a
+  transfer's other side, so an export that overlaps the last one still offers
+  the transfer to the row that may be it. A row that may be another ledger
+  entry, such as a deposit entered by hand, is offered the transfer only when
+  no other row fits.
+- A row that an opening balance of the source account already counts is a
+  possible duplicate too, and the reason names the opening entry with its file
+  and line. A ledger made with `PRINT FROM OPEN ON 2027-01-01` holds 2026 as one
+  sum for each account, without the IDs of the entries in it, so nothing else
+  says that a January download's last December rows are booked. The
+  [new-year recipe](USAGE.md#start-a-new-year-in-its-own-file) says which rows
+  each kind of opening counts. `--duplicates skip` leaves them out, and
+  `include` adds them to that balance, which is right for a row it missed. The
+  choice covers every possible duplicate of the run: to write one of several,
+  skip them all and record it with `bea add transaction`. An opening you typed
+  stops counting once the account has an older entry. So for a row it missed, or
+  to import the history before it, move that opening to before the rows instead,
+  with the balance the account had then. Only the source account's opening holds
+  a row back. A transfer that the other account's opening may count is new, and
+  changes that account's balance. If that opening is an `S` entry and the row is
+  dated no later than three days after it, a note names the row: look for the
+  transfer in the old ledger, and
+  [leave the row out](USAGE.md#start-a-new-year-in-its-own-file) if it is there.
 - Identical nontransaction directives are skipped. They are compared, and
   written, as the ledger reads them back: text in Unicode NFC, and a balance
   assertion without the difference a failing one reports. A `price` directive
@@ -1042,15 +1504,24 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   ledger edits.
 
 Both existing entries and accepted rows in the same batch participate in
-matching. Existing entries are the ones written in the ledger's files: a
-transaction a plugin generates — a `fava.plugins.forecast` projection, an
-amortization copy — is neither a duplicate nor a possible duplicate, so a real
-payment it predicted imports as new. This includes the projection on the
-template's own date and generated fees sharing a written transaction's line:
-content matching requires the transaction's payee and narration to be declared
-at that source location. A stable ID does not: a written transaction whose
-payee or narration a plugin rewrites — a header normalizer — keeps its
-`import-id` and bank ID, so the same export imported again is still skipped.
+matching. Existing entries are the ones written in the ledger's files, compared
+as their lines write them. A purchase you typed is still a possible duplicate
+when a plugin renames its payee, changes its amount or date, copies it or drops
+it, and `Existing entry at` shows it as you typed it. What only a plugin tells of
+is neither a duplicate nor a possible duplicate: a `fava.plugins.forecast`
+projection, an amortization copy, a renamed payee, a generated fee on a written
+transaction's line.
+
+A forecast's template is a plan, not a payment, so a real payment it predicted
+imports as new, on the template's own date too. With a forecast plugin of your
+own, an entry is a plan when the plugin takes a marker such as `[MONTHLY]` off
+its narration, drops it and it is flagged `#`, or posts its whole amount on two
+or more dates from its file and line. It is a payment if the entry on its own
+date keeps the payee and narration you typed.
+
+A stable ID counts whatever a plugin does to the payee or narration: the entry
+keeps its `import-id` and bank ID, so the same export imported again is still
+skipped.
 `bea add transactions --from FILE.json` remains a plain validated
 append operation and intentionally does not deduplicate.
 
@@ -1074,6 +1545,17 @@ bea ingest identify --config ingest.py downloads/
 bea ingest extract --config ingest.py downloads/ -o extracted.bean
 bea ingest archive --config ingest.py downloads/ -o documents/ --dry-run
 ```
+
+A file written for Beancount 2 imports `beancount.ingest`, `beancount.query` or
+`beancount.prices`, which Beancount 3 dropped. No package can be installed to
+add them, and the refusal names what replaced each. For `beancount.ingest`,
+read a CSV with `--csv` and an OFX file with `--ofx`, or port the file: enable
+Beangulp, import from `beangulp` instead of `beancount.ingest`, and list each
+importer in `CONFIG` as `beangulp.Adapter(Bank(...))`. Beancount 2's configured
+CSV importer (`beancount.ingest.importers.csv`) returns only the bank's side of
+each row unless it has a `categorizer`, and `bea import` shows such a row as
+`invalid`, so use `--csv` for those files. An installed importer package that
+does this needs a release made for Beancount 3.
 
 Beangulp 0.2.0, the version the managed engine pins, accepts
 `bea ingest extract --reverse` (`-r`) and exits 0 but ignores it: entries are
@@ -1107,7 +1589,9 @@ directive (an uppercase metadata key, a `NaN` amount, a tag with a space), a
 date that is not a `datetime.date`, and a source posting with no amount; the
 sentence goes on to name the field. A row the ledger refuses once appended,
 such as one that does not balance, is shown `invalid` with Beancount's reason,
-is not counted ready, and `--apply` refuses with exit **1** naming it. Custom directive boolean/date values also
+is not counted ready, and `--apply` refuses with exit **1** naming it. A row
+that fails only because of it, such as the sale of a lot that it buys, is
+`invalid` too, and its reason names the row to correct. Custom directive boolean/date values also
 survive listing and serialization. See [the JSON reference](USAGE.md#investment-postings-and-metadata)
 for the typed metadata representation used by `bea list transaction` and
 `bea add transactions`.

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { accountTokenProblem, isCompleteAccountToken } from "../account-token";
+import {
+  accountTokenProblem,
+  isCompleteAccountToken,
+  isLedgerAccountName,
+} from "../account-token";
 import { buildOpenAccountSchema } from "../open-account-schema";
 
 describe("isCompleteAccountToken", () => {
@@ -43,7 +47,7 @@ describe("isCompleteAccountToken", () => {
     // w4/1048: an initial Roman numeral or circled letter.
     "Assets:\u2163Fund",
     "Assets:\u24B6Fund",
-    // w31-routine/252: stock Beancount, and so the ledger's check, reports these.
+    // w31-routine/252: stock Beancount refuses these, so no form opens one.
     "Assets:现金",
     "Expenses:\u01C5ep",
     "资产:Cash",
@@ -52,8 +56,8 @@ describe("isCompleteAccountToken", () => {
     expect(isCompleteAccountToken(account)).toBe(false);
   });
 
-  // w4/1048: the ledger cannot parse a component that starts with another
-  // script's digits, though it accepts them after the first character.
+  // w4/1048: the ledger opens no component that starts with another script's
+  // digits, though it accepts them after the first character.
   it.each([
     "\u0661\u0662\u0663",
     "\u06F1\u06F4\u06F0\u06F2",
@@ -63,6 +67,96 @@ describe("isCompleteAccountToken", () => {
       kind: "component-start",
       component,
     });
+  });
+});
+
+describe("isLedgerAccountName (w23-routine/584)", () => {
+  it.each([
+    "Assets:银行",
+    "Expenses:食物",
+    "Expenses:\u01C5ep",
+    "Assets:Bank:épargne",
+    "Expenses:食物:épicerie",
+    "Assets:Cash:🍕",
+    "Assets:Bank:۱۲۳۴",
+    "Assets:١٢",
+    "Assets:Bank:\u2163",
+    "Assets:Bank:\u0301Foo",
+    "Assets:Bank:\u200CFoo",
+    "Gastos:食物",
+  ])("takes %s, which a file can open and no form may", (account) => {
+    expect(isLedgerAccountName(account)).toBe(true);
+    expect(isCompleteAccountToken(account)).toBe(false);
+  });
+
+  it.each([
+    "Assets:Cash",
+    "Assets:401k",
+    "Expenses:Food:食物",
+    "Assets:Bank:فارسی\u200Cحساب",
+    "Assets:Qa\u0915\u094D\u200D\u0937",
+    "Assets:Qa-20261020:E\u0301pargne",
+  ])("takes %s, which a form may open too", (account) => {
+    expect(isLedgerAccountName(account)).toBe(true);
+    expect(isCompleteAccountToken(account)).toBe(true);
+  });
+
+  // The ledger loads no account so spelled.
+  it.each([
+    "",
+    "Assets",
+    "Assets:",
+    "Assets::Cash",
+    "Assets:Bank:",
+    "Assets:checking",
+    "Assets:épargne",
+    "Assets:🍕",
+    "Assets:Bank:checking",
+    "Assets:Bank:-x",
+    "Assets:Bank_1",
+    "Assets:Bank:é.x",
+    "资产:Cash",
+    "assets:Cash",
+  ])("refuses %j", (account) => {
+    expect(isLedgerAccountName(account)).toBe(false);
+  });
+
+  // Each would end the name, or the line, in the text of an entry, or is a
+  // character the ledger writes in no name.
+  it.each([
+    " ",
+    "\t",
+    "\n",
+    "\r",
+    "\u0000",
+    "\u0085",
+    "\u00A0",
+    "\u00AD",
+    "\u200B",
+    "\u200E",
+    "\u2028",
+    "\u2029",
+    "\u202E",
+    "\u3000",
+    "\uFEFF",
+    "\uD800",
+    '"',
+    ";",
+    "{",
+    "@",
+    "#",
+  ])("refuses %j at any place in a name", (character) => {
+    for (const account of [
+      `${character}Assets:银行`,
+      `Assets${character}:银行`,
+      `Assets:${character}银行`,
+      `Assets:银${character}行`,
+      `Assets:银行${character}`,
+      `Assets:银行:${character}`,
+      `Assets:银行${character}2026-01-01 open Assets:Other`,
+    ]) {
+      expect(isLedgerAccountName(account), JSON.stringify(account)).toBe(false);
+    }
   });
 });
 
@@ -183,8 +277,8 @@ describe("account name reasons (w0/017)", () => {
     expect(message("Assets:Bank_1")).toBe("invalid-character:Bank_1");
   });
 
-  // w31-routine/252: the check reports a first part that starts with a caseless or
-  // titlecase letter, as stock Beancount does, so the form says so first.
+  // w31-routine/252: stock Beancount refuses a first part that starts with a caseless
+  // or titlecase letter, and the ledger opens none, so the form says so first.
   it.each([
     ["Expenses:食物", "食物"],
     ["Expenses:식비", "식비"],

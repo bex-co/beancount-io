@@ -36,8 +36,9 @@ import { BadUserInputError } from "@/shared/errors";
  * ledger-common precision). Ordinary decimal source (including trailing scale
  * like `1.2300`) is emitted verbatim. Scientific notation from JS
  * `Number#toString` / wire numbers (`1e-8`) is expanded to an ordinary decimal
- * via BigNumber so rustledger-WASM can parse the generated text — matching
- * Python Decimal → `format_entries` behavior.
+ * with the places the Decimal holds (`1.0E-7` → `0.00000010`) via BigNumber so
+ * rustledger-WASM can parse the generated text — matching Python Decimal →
+ * `format_entries` behavior.
  */
 
 // --- input → DirectiveJson mapping ---------------------------------------
@@ -153,17 +154,23 @@ export function decimalNumberRefusal(value: unknown): string | null {
  * Beancount source rejects scientific notation and a bare leading `.`. Keep
  * ordinary decimals (including trailing zeros) byte-identical; expand only
  * finite exponent forms, and write `.5` as `0.5`, which the decimal check
- * accepts and the lexer could not read (w23-routine/043).
+ * accepts and the lexer could not read (w23-routine/043). An exponent form
+ * keeps the places Python's `Decimal` gives it, the mantissa's fraction digits
+ * less the exponent: `1.0E-7`, which `str(Decimal("0.00000010"))` spells, is
+ * `0.00000010`, not `0.0000001`, because a balance's tolerance and a
+ * currency's display precision come from those places (w31-routine/655).
  */
 function toBeancountNumber(value: string | number): string {
   const raw = (typeof value === "number" ? String(value) : value).replace(
     /^([+-]?)\./,
     "$10.",
   );
-  if (!/[eE]/.test(raw)) return raw;
+  const [mantissa, exponent] = raw.split(/[eE]/);
+  if (exponent === undefined) return raw;
   const amount = new BigNumber(raw);
   if (!amount.isFinite()) return raw;
-  return amount.toFixed();
+  const fraction = mantissa.split(".")[1] ?? "";
+  return amount.toFixed(Math.max(0, fraction.length - Number(exponent)));
 }
 
 /**

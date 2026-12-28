@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DeleteBudgetDialog } from "../delete-budget-dialog";
 import type { BudgetGroup } from "../types";
@@ -49,7 +50,7 @@ function setup() {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
 describe("DeleteBudgetDialog cancel focus (w4/1080)", () => {
@@ -94,7 +95,10 @@ describe("DeleteBudgetDialog failures", () => {
   it.each([
     [
       "the context read",
-      () => query.mockRejectedValueOnce(new Error("Failed to fetch")),
+      () =>
+        query
+          .mockRejectedValueOnce(new Error("Failed to fetch"))
+          .mockResolvedValueOnce(context),
     ],
     [
       "the delete",
@@ -117,18 +121,61 @@ describe("DeleteBudgetDialog failures", () => {
     expect(onSuccess).not.toHaveBeenCalled();
     expect(clearCache).not.toHaveBeenCalled();
 
-    query.mockResolvedValueOnce(context);
     mutate.mockResolvedValueOnce({ data: {} });
     await user.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
     expect(mutate).toHaveBeenLastCalledWith({
       variables: {
         ledgerId: "qa/books",
-        input: { entryHash: "h1", sha256sum: "abc" },
+        input: {
+          entryHash: "h1",
+          sha256sum: "abc",
+          requestId: expect.any(String),
+        },
       },
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(clearCache).toHaveBeenCalledTimes(1);
+  });
+
+  // Read again, the hash names an identical budget beside the deleted one, or
+  // nothing: neither says what became of the first delete (w23-routine/549).
+  it("sends the same delete again after its answer was lost", async () => {
+    query.mockResolvedValueOnce(context);
+    mutate.mockRejectedValueOnce(new Error("Failed to fetch"));
+    const { onSuccess, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await screen.findByRole("alert");
+    mutate.mockResolvedValue({ data: {} });
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(mutate.mock.calls[1]).toEqual(mutate.mock.calls[0]);
+
+    query.mockResolvedValueOnce(context);
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(3));
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(mutate.mock.calls[2]).not.toEqual(mutate.mock.calls[0]);
+  });
+
+  it("reads the entry again once the server said that it changed", async () => {
+    query.mockResolvedValueOnce(context).mockResolvedValueOnce({
+      data: { getLedgerEntryContext: { sha256sum: "def" } },
+    });
+    mutate
+      .mockRejectedValueOnce(
+        new CombinedGraphQLErrors({
+          errors: [{ message: "changed", extensions: { code: "CONFLICT" } }],
+        }),
+      )
+      .mockResolvedValueOnce({ data: {} });
+    const { onSuccess, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await screen.findByRole("alert");
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(mutate.mock.calls[1][0].variables.input.sha256sum).toBe("def");
   });
 
   it("returns focus to Delete after a failed source read (w4/1082)", async () => {

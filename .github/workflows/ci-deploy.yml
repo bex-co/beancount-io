@@ -9,6 +9,9 @@ on:
       - "deploy/docker/**"
       - "deploy/docker-mac/**"
       - "deploy/docker-single-psql/**"
+      - "backend-cluster/backend-v2/Dockerfile"
+      - "backend-cluster/ledger/Dockerfile"
+      - "dashboard/Dockerfile"
       - "scripts/check-bex-blueprint.py"
       - "scripts/test_check_bex_blueprint.py"
       - "scripts/check-docker-targets.py"
@@ -22,25 +25,28 @@ on:
       - "deploy/docker/**"
       - "deploy/docker-mac/**"
       - "deploy/docker-single-psql/**"
+      - "backend-cluster/backend-v2/Dockerfile"
+      - "backend-cluster/ledger/Dockerfile"
+      - "dashboard/Dockerfile"
       - "scripts/check-bex-blueprint.py"
       - "scripts/test_check_bex_blueprint.py"
       - "scripts/check-docker-targets.py"
       - "scripts/test_check_docker_targets.py"
       - ".github/workflows/ci-deploy.yml"
 
-permissions:
-  contents: read
-
 concurrency:
   group: deploy-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   bex-blueprint:
     name: bex Blueprint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Blueprint writes no hostname, internal address or input
@@ -54,10 +60,10 @@ jobs:
     name: Docker targets
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: OAuth key from AUTH_SECRET, Git through the proxy
+      - name: OAuth key from AUTH_SECRET, Git through the proxy, images run as node
         run: python3 scripts/check-docker-targets.py
       - name: Docker target guard tests
         run: python3 scripts/test_check_docker_targets.py

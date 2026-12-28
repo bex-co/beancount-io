@@ -563,6 +563,12 @@ const bgJournal: Record<string, TranslationEntry> = {
     message: "Източникът е променен",
     description: "Notice that entry source has unsaved changes",
   },
+  "journal.sourceCarriageReturn": {
+    message:
+      "Този запис има знак за връщане на каретката вътре в ред. Редакторът го показва като нов ред и при запазване на негово място остава нов ред.",
+    description:
+      "Warning under the entry source editor when a line of the entry holds a lone carriage return character, for example in an imported narration",
+  },
   "journal.entrySavedSuccess": {
     message: "Записът е запазен успешно",
     description: "Toast shown after saving an entry",

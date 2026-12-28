@@ -2,6 +2,7 @@ import BigNumber from "bignumber.js";
 import {
   bookedNumber,
   divideWithPythonDecimalContext,
+  writtenScale,
 } from "./decimal-context";
 
 /**
@@ -63,4 +64,28 @@ export function perUnitFromTotalCostString(
     0,
   );
   return perUnit.toFixed(Math.max(perUnit.decimalPlaces() ?? 0, idealScale));
+}
+
+/** A quotient the engine cut to 28 digits is longer than any price written. */
+const CUT_QUOTIENT_LENGTH = 20;
+
+/**
+ * The total a per-unit figure was divided from, as a `@@` price is handed over
+ * without one: its product with the units, rounded by no more than its last
+ * digit can make that miss. `undefined` for a figure that is no cut quotient.
+ */
+export function totalOfCutQuotient(
+  perUnit: string,
+  unitsNumber: string,
+): string | undefined {
+  if (perUnit.length < CUT_QUOTIENT_LENGTH) return undefined;
+  const units = bookedNumber(unitsNumber)?.abs();
+  if (units === undefined || units.isZero()) return undefined;
+  const scale = writtenScale(perUnit);
+  const product = units.times(perUnit);
+  const decimals = scale - Math.max(units.e ?? 0, 0) - 2;
+  const total = product.decimalPlaces(Math.max(decimals, 0));
+  return product.minus(total).abs().lte(units.shiftedBy(-scale))
+    ? total.toFixed()
+    : undefined;
 }

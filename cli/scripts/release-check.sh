@@ -31,4 +31,14 @@ if [[ "$tag" != "cli-v$version" ]]; then
   exit 1
 fi
 
+# Upgrade steps are written under "Next release" until the version is chosen,
+# and the release notes print only the section named after the version. A tag
+# that left the heading alone would publish without them.
+upgrading="$(dirname "$pyproject")/docs/UPGRADING.md"
+if [[ -n "${1:-}" && -f "$upgrading" ]] && grep -q '^## Next release' "$upgrading"; then
+  echo "error: docs/UPGRADING.md still has a '## Next release' section" >&2
+  echo "       rename it to '## $version', so the release notes print it" >&2
+  exit 1
+fi
+
 printf '%s\n' "$version"

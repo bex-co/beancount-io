@@ -7,7 +7,9 @@ import { MonacoEditor } from "@/common/components/monaco-editor";
 import en from "@/i18n/locales/en";
 import { TextEditor } from "../ledger-file-view/text-editor";
 
-vi.mock("@/common/hooks/use-theme", () => ({ useIsDarkTheme: () => false }));
+vi.mock("@/common/providers/theme-provider", () => ({
+  useIsDarkTheme: () => false,
+}));
 vi.mock("@/common/lib/editor/monaco-beancount-language-vscode", () => ({
   registerBeancountLanguage: vi.fn(),
 }));

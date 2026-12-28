@@ -9,10 +9,8 @@ import type {
   Tool,
 } from "@modelcontextprotocol/sdk/types.js";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
-import {
-  MAX_BQL_TEXT_BYTES,
-  MAX_STRUCTURED_BQL_ROWS,
-} from "../../tools/bql-query-tool";
+import { MAX_STRUCTURED_BQL_ROWS } from "../../tools/bql-query-tool";
+import { MAX_TOOL_RESULT_BYTES } from "../../utils/result-ceiling";
 import { ENTRY_WRITE_ATTEMPTS } from "@/features/ledger/utils/entry-write-race";
 import { MAX_BQL_QUERY_BYTES } from "@/features/ledger/utils/bql-query-size-limit";
 import { HOST_DEFAULT_LIMIT } from "@/shared/host-page";
@@ -144,9 +142,143 @@ const CLAIMS: Claim[] = [
     id: "BQL text is cut at 1,000 rows or 100 KB",
     doc: "cut at 1,000 rows or 100 KB",
     violations: () =>
-      MAX_STRUCTURED_BQL_ROWS === 1000 && MAX_BQL_TEXT_BYTES === 100_000
+      MAX_STRUCTURED_BQL_ROWS === 1000 && MAX_TOOL_RESULT_BYTES === 100_000
         ? []
-        : ["MAX_STRUCTURED_BQL_ROWS / MAX_BQL_TEXT_BYTES"],
+        : ["MAX_STRUCTURED_BQL_ROWS / MAX_TOOL_RESULT_BYTES"],
+  },
+  {
+    // w31-routine/626: the typed rows stop at the same byte ceiling.
+    id: "structured BQL stops at 1,000 rows or 100 KB",
+    doc: "`runBqlQueryStructured` stops at the same 1,000 rows or 100 KB",
+    violations: (s) => {
+      const tool = s.tools.get("runBqlQueryStructured");
+      const truncated = JSON.stringify(tool?.outputSchema ?? {});
+      return [
+        ...(tool?.description?.includes("At most 1000 rows or 100 KB")
+          ? []
+          : ["runBqlQueryStructured.description"]),
+        ...(truncated.includes("1000-row or 100 KB ceiling")
+          ? []
+          : ["runBqlQueryStructured.outputSchema truncated"]),
+      ];
+    },
+  },
+  {
+    // w31-routine/628: a journal page stops at the same byte ceiling, and
+    // the argument that sizes a page says so.
+    id: "listLedgerEntries stops a page at 100 KB",
+    doc: "`listLedgerEntries` stops a page at 100 KB of serialized result",
+    violations: (s) => {
+      const limit = (
+        s.tools.get("listLedgerEntries")?.inputSchema.properties as
+          | Record<string, { description?: string }>
+          | undefined
+      )?.limit;
+      return MAX_TOOL_RESULT_BYTES === 100_000 &&
+        limit?.description?.includes("a page also stops at 100 KB")
+        ? []
+        : ["listLedgerEntries.limit"];
+    },
+  },
+  {
+    // w31-routine/633: a write's preview and error list stop at the same
+    // byte ceiling, and the outputs that carry the bulk say so.
+    id: "write results stop at 100 KB",
+    doc: "A write result stays within 100 KB on MCP",
+    violations: (s) => {
+      const bulk = (tool: string, field: string) =>
+        (
+          (
+            s.tools.get(tool)?.outputSchema?.properties?.result as
+              | { properties?: Record<string, { description?: string }> }
+              | undefined
+          )?.properties?.[field]?.description ?? ""
+        ).includes("cut at 100 KB");
+      return [
+        ["addLedgerEntries", "preview"],
+        ["updateLedgerFiles", "diff"],
+        ["deleteEntrySources", "preview"],
+        ["moveEntrySources", "preview"],
+        ["renameAccount", "files"],
+      ]
+        .filter(
+          ([tool, field]) =>
+            MAX_TOOL_RESULT_BYTES !== 100_000 || !bulk(tool, field),
+        )
+        .map(([tool, field]) => `${tool}.${field}`);
+    },
+  },
+  {
+    // w31-routine/635: an errors page stops at the same byte ceiling, and the
+    // description that says how the errors are paged says so.
+    id: "checkLedger stops a page at 100 KB",
+    doc: "`checkLedger` also stops a page at 100 KB of serialized result",
+    violations: (s) =>
+      MAX_TOOL_RESULT_BYTES === 100_000 &&
+      s.tools
+        .get("checkLedger")
+        ?.description?.includes("(100 per page, cut at 100 KB; limit, offset)")
+        ? []
+        : ["checkLedger.description"],
+  },
+  {
+    // w31-routine/637: a directory listing stops at the same byte ceiling,
+    // and the description names it and the input that reads on.
+    id: "listLedgerFiles stops a listing at 100 KB",
+    doc: "`listLedgerFiles` stops a listing at 100 KB of serialized result",
+    violations: (s) =>
+      MAX_TOOL_RESULT_BYTES === 100_000 &&
+      s.tools
+        .get("listLedgerFiles")
+        ?.description?.includes("(cut at 100 KB; offset)")
+        ? []
+        : ["listLedgerFiles.description"],
+  },
+  {
+    // w31-routine/638: the vocabulary read stops at the same byte ceiling,
+    // and the description names it and where every open account is read.
+    id: "getLedgerContext stops at 100 KB",
+    doc: "`getLedgerContext` lists each name once and stops at 100 KB of serialized result",
+    violations: (s) =>
+      MAX_TOOL_RESULT_BYTES === 100_000 &&
+      s.tools
+        .get("getLedgerContext")
+        ?.description?.includes(
+          "lists are cut at 100 KB, accounts last, and beancount://{owner}/{name}/accounts?status=open lists them all",
+        )
+        ? []
+        : ["getLedgerContext.description"],
+  },
+  {
+    // w31-routine/639: the entry read cuts only its balance lists at the
+    // same ceiling, and the description says the edit's inputs are whole.
+    id: "getEntryContext stops at 100 KB",
+    doc: "A result stops at 100 KB by cutting `balances_before` and `balances_after`, never `slice` or `sha256sum`",
+    violations: (s) =>
+      MAX_TOOL_RESULT_BYTES === 100_000 &&
+      s.tools
+        .get("getEntryContext")
+        ?.description?.includes(
+          "Balances are cut at 100 KB (balances_counts counts all), never slice or sha256sum; the entry-context resource is whole.",
+        )
+        ? []
+        : ["getEntryContext.description"],
+  },
+  {
+    // The unpaged MCP catalog and staged listings stop at the same byte
+    // ceiling, and both descriptions name it and the input that reads on.
+    id: "unpaged listLedgers and listStagedBankTransactions stop at 100 KB",
+    doc: "`listLedgers` and `listStagedBankTransactions` stop an unpaged listing at 100 KB of serialized result",
+    violations: (s) =>
+      MAX_TOOL_RESULT_BYTES === 100_000 &&
+      s.tools
+        .get("listLedgers")
+        ?.description?.includes("(cut at 100 KB; offset)") &&
+      s.tools
+        .get("listStagedBankTransactions")
+        ?.description?.includes("(cut at 100 KB; offset)")
+        ? []
+        : ["listLedgers/listStagedBankTransactions.description"],
   },
   {
     // w31-routine/009: the guide said there was no query-length ceiling after
@@ -330,6 +462,8 @@ const STALE = [
   // w31-routine/364: a summary whose aggregates name no currency reads its accounts
   // (w31-routine/362), and an empty one falls back to the operating currency first.
   "use the USD fallback",
+  // w31-routine/626: the typed rows stop at 100 KB as well as 1,000 rows.
+  "stops at the same 1,000 rows (`truncated: true`, no total)",
   // w31-routine/472: resources/list stops at one page of ledgers; it does not
   // hold all of them.
   "each of the credential's ledgers' static reads",

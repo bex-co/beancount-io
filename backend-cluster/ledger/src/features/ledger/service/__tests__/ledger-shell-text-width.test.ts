@@ -14,13 +14,13 @@ describe("text table header widths", () => {
   it("keeps the full header over narrower values", () => {
     expect(
       queryResultToText(textResult(["payee", "number"], [["", "3000.00"]])),
-    ).toBe("payee  number \n-----  -------\n       3000.00\n");
+    ).toBe("payee   number\n-----  -------\n       3000.00\n");
   });
 
   it("keeps the full header over a 4-char value", () => {
     expect(
       queryResultToText(textResult(["payee", "number"], [["VISA", "-120.40"]])),
-    ).toBe("payee  number \n-----  -------\nVISA   -120.40\n");
+    ).toBe("payee   number\n-----  -------\nVISA   -120.40\n");
   });
 
   it("flattens a newline inside a column name", () => {

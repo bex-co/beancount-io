@@ -20,6 +20,7 @@ import {
   type GuestVisit,
 } from "@/common/guest/guest-state";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import { useTheme } from "@/common/theme";
 import { Button } from "@/components/button";
 import { DashboardScrollView } from "@/components/dashboard-scroll-view";
@@ -181,7 +182,7 @@ export function ExampleLedgerProvider({
 
 const styles = StyleSheet.create({
   error: { padding: 24, gap: 16, flexGrow: 1, justifyContent: "center" },
-  message: { fontSize: 16, lineHeight: 24 },
+  message: { fontSize: 16, lineHeight: 24, textAlign: LEADING_TEXT_ALIGN },
 });
 
 /** Remove stale content on access loss, including content in pushed detail routes. */

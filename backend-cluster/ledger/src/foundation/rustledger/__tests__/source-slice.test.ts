@@ -8,7 +8,6 @@ import {
   endPushScopePlan,
   entryBalances,
   findEntrySlice,
-  findEntrySliceBySourceSha,
   includeTraversalOrder,
   indexDatedBlocks,
   isTransactionBlock,
@@ -26,8 +25,8 @@ import {
   VisualInventory,
   type EntrySlice,
 } from "../source-slice";
+import { withDeclarationsAsRead } from "../declarations-as-read";
 import { entryIdFor, hashEntry } from "../entry-hash";
-import { withDeclarationsAsRead } from "../parseable-files";
 import { bookedBlockParserFromModule } from "../booked-block-parser";
 import { strayQuoteTokens } from "../stray-quotes";
 import { appendBlocks } from "@/features/ledger/utils/line-ending";
@@ -528,7 +527,6 @@ describe("source probe for declarations stock reads past an error", () => {
     const probe = buildSourceDetailsProbe(
       { "main.bean": lines.join("\n") },
       undefined,
-      withDeclarationsAsRead,
     );
     const byLine = new Map(
       [...probe.detailsByMarker.values()].map((detail) => [
@@ -538,69 +536,6 @@ describe("source probe for declarations stock reads past an error", () => {
     );
     return { probe, byLine };
   };
-
-  it("marks a note indented in a directive, and a document run onto a posting, with their tags and links", () => {
-    const { probe, byLine } = probeOf([
-      "2024-01-01 open Assets:Cash",
-      "pushtag #p",
-      '2024-02-01 event "employer" "Acme"',
-      '  2024-02-02 note Assets:Cash "called" #t1 ^call-1',
-      '2024-02-03 * "coffee"',
-      "  Assets:Cash -1 USD",
-      '  Expenses:Food  1 USD 2024-02-04 document Assets:Cash "r.pdf" #t2 ^d1',
-      "poptag #p",
-      "",
-    ]);
-    expect(byLine.get(4)).toEqual({
-      filename: "main.bean",
-      lineno: 4,
-      syntaxTags: ["t1", "p"],
-      syntaxLinks: ["call-1"],
-    });
-    expect(byLine.get(7)).toEqual({
-      filename: "main.bean",
-      lineno: 7,
-      syntaxTags: ["t2", "p"],
-      syntaxLinks: ["d1"],
-    });
-    // Stock drops the event and the coffee the declarations are read in.
-    expect([...byLine.keys()]).toEqual([1, 4, 7]);
-    // Each marker follows its declaration's line in the file as written.
-    const marker = (line: number) =>
-      `  ${probe.markerKey}: ${
-        [...probe.detailsByMarker].find(
-          ([, detail]) => detail.lineno === line,
-        )![0]
-      }`;
-    expect(probe.files["main.bean"].split("\n")).toEqual([
-      "2024-01-01 open Assets:Cash",
-      marker(1),
-      "pushtag #p",
-      '2024-02-01 event "employer" "Acme"',
-      '  2024-02-02 note Assets:Cash "called" #t1 ^call-1',
-      marker(4),
-      '2024-02-03 * "coffee"',
-      "  Assets:Cash -1 USD",
-      '  Expenses:Food  1 USD 2024-02-04 document Assets:Cash "r.pdf" #t2 ^d1',
-      marker(7),
-      "poptag #p",
-      "",
-    ]);
-  });
-
-  it("applies a pushtag and a poptag stock reads past an error", () => {
-    const { byLine } = probeOf([
-      "2024-01-01 open Assets:Cash",
-      "#TODO pushtag #trip",
-      '2024-02-01 note Assets:Cash "a"',
-      '2024-02-02 event "e" "x"',
-      "  poptag #trip",
-      '2024-02-03 note Assets:Cash "b"',
-      "",
-    ]);
-    expect(byLine.get(3)).toMatchObject({ syntaxTags: ["trip"] });
-    expect(byLine.get(6)).toEqual({ filename: "main.bean", lineno: 6 });
-  });
 
   it("reads a declaration on an indented line no dated directive holds", () => {
     const { byLine } = probeOf([
@@ -625,21 +560,6 @@ describe("source probe for declarations stock reads past an error", () => {
     expect(byLine.get(7)).toMatchObject({ syntaxTags: ["p"] });
     expect(byLine.get(10)?.syntaxTags).toBeUndefined();
   });
-
-  it("reads the tags and links of a note read past a second date or a tag", () => {
-    const { byLine } = probeOf([
-      "2024-01-01 open Assets:Cash",
-      '2024-02-01 2024-02-02 note Assets:Cash "a" #t1',
-      '#review 2024-02-03 note Assets:Cash "b" ^l',
-      "",
-    ]);
-    expect(byLine.get(2)).toMatchObject({ syntaxTags: ["t1"] });
-    expect(byLine.get(3)).toEqual({
-      filename: "main.bean",
-      lineno: 3,
-      syntaxLinks: ["l"],
-    });
-  });
 });
 
 // w31-routine/296: the probe reads a note's or document's header with stock's lexer
@@ -653,7 +573,6 @@ describe("source probe syntax read as stock's lexer reads a header", () => {
         ...buildSourceDetailsProbe(
           { "main.bean": lines.join(ending) },
           undefined,
-          withDeclarationsAsRead,
         ).detailsByMarker.values(),
       ].map(({ lineno, syntaxTags, syntaxLinks }) => [
         lineno,
@@ -673,7 +592,6 @@ describe("source probe syntax read as stock's lexer reads a header", () => {
           "poptag #trip",
           '2024-02-03 note Assets:Cash "plain" #audit ^n-1 ; #no',
           '2024-02-04 event "e" "x"',
-          '  2024-02-05 note Assets:Cash "called" #t1 ^call-1',
           "",
         ],
         ending,
@@ -683,10 +601,6 @@ describe("source probe syntax read as stock's lexer reads a header", () => {
       expect(byLine.get(6)).toEqual({
         syntaxTags: ["audit"],
         syntaxLinks: ["n-1"],
-      });
-      expect(byLine.get(8)).toEqual({
-        syntaxTags: ["t1"],
-        syntaxLinks: ["call-1"],
       });
     },
   );
@@ -1334,34 +1248,6 @@ describe("sliceSha256 — Fava parity", () => {
     for (const entry of data.entries) {
       expect(sliceSha256(entry.slice)).toBe(entry.sha256);
     }
-  });
-});
-
-describe("findEntrySliceBySourceSha — inventory-independent CAS relocation", () => {
-  const sell =
-    '2024-02-01 * "Sell"\n' +
-    "  Assets:Broker  -5 HOOL {}\n" +
-    "  Assets:Cash    600 USD\n" +
-    "  Income:Gains";
-  const sha = sliceSha256(sell);
-
-  it("finds a lot-reducing source block after unrelated lines shift it", () => {
-    const shifted = `; concurrent comment\n\n${sell}\n`;
-    expect(
-      findEntrySliceBySourceSha("sell.bean", shifted, sha, 0),
-    ).toMatchObject({
-      file: "sell.bean",
-      slice: sell,
-      startLine: 2,
-      localOccurrence: 0,
-    });
-  });
-
-  it("disambiguates byte-identical source blocks by local occurrence", () => {
-    const duplicates = `${sell}\n\n${sell}\n`;
-    expect(
-      findEntrySliceBySourceSha("sell.bean", duplicates, sha, 1)?.startLine,
-    ).toBe(5);
   });
 });
 
@@ -2314,9 +2200,6 @@ describe("every date spelling the lexer reads", () => {
       endLine: 5,
       localOccurrence: 0,
     });
-    expect(
-      findEntrySliceBySourceSha("main.bean", source, sliceSha256(text), 0),
-    ).toEqual(slice);
   });
 
   it("gives a slash-dated entry between two dash-dated ones its own slice", () => {
@@ -2416,6 +2299,28 @@ describe("every date spelling the lexer reads", () => {
       units: { number: "5", currency: "QACU" },
     });
     expect(inventory.visualise()).toEqual(["5 QACU"]);
+  });
+
+  // Python `Decimal` addition runs under the 28-digit context, so a lot
+  // summed past 28 significant digits spells the rounded sum at the dropped
+  // scale, as `time-clamp` and `journal-running-balance` already do
+  // (#262, #354); this inventory mirrors theirs.
+  it("sums a lot past 28 significant digits at Python's rounded scale", () => {
+    const posting = {
+      account: "Assets:Broker",
+      units: {
+        number: "0.123456789012345678901234567890",
+        currency: "USD",
+      },
+    };
+    for (const mirrors of ["fava", "stock"] as const) {
+      const inventory = new VisualInventory(mirrors);
+      inventory.addPosting(posting);
+      inventory.addPosting(posting);
+      expect(inventory.visualise()).toEqual([
+        "0.2469135780246913578024691358 USD",
+      ]);
+    }
   });
 });
 

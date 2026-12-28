@@ -73,12 +73,21 @@ selected server before signing in or writing anything.
   Sign In action, complete its browser OAuth/PKCE authorization, and verify that
   control returns to the app and survives a relaunch. Never inject a fabricated
   token/session into reactive variables to bypass the flow.
-- The pinned MCP has no typing or scrolling tool. For ordinary text, the local
-  Simulator hardware keyboard can be driven through `osascript` when macOS
-  Accessibility access is available. Credential typing must stay in a helper
-  and target a verified field. Do not assume an automation text tool exists.
+- The pinned MCP has no typing or scrolling tool. For ordinary text, tap a field
+  of the app, run
+  `node .agents/skills/qa-shared/scripts/qa-login.mjs --type-text '<text>'` from
+  the repo root (`$'\b'` deletes, `$'\n'` is Return), and read the field's value
+  back. Credentials go only through the same helper's `--type-field` modes, into
+  a verified field. Both need macOS Accessibility access and leave the Mac's
+  keyboard focus with whoever is using it: do not type through System Events,
+  activate the simulator, or paste (the contract says why).
 - Reach otherwise inaccessible screens with inspected Expo Router deep links:
   `xcrun simctl openurl <udid> 'beancount:///(app)/<route>?param=value'`.
+  iOS 27 asks "Open in “Beancount”?" before opening one until Open has been
+  accepted once on that device, and `automation_tap` lands in the app beneath
+  the alert, not on it. Record the approval that Open stores first, so the link
+  opens directly:
+  `xcrun simctl spawn <udid> defaults write com.apple.launchservices.schemeapproval 'com.apple.CoreSimulator.CoreSimulatorBridge-->beancount' -string io.beancount.ios`.
   Record that this proves the destination, not the navigation/scroll journey.
   Do not use malformed or fabricated ledger/transaction IDs as a valid control.
 - A development warning banner is not shipped UI. Inspect its underlying log,
@@ -103,8 +112,7 @@ selected server before signing in or writing anything.
 | accessibility  | Primary controls have meaningful labels; safe areas, keyboard, dialogs and tab navigation remain usable in light/dark at this device size.                                                                      |
 
 Wait for each journey to settle, capture evidence and relevant logs, and relaunch
-before retaining a failure. Do not flip `config.features.agentChat`; its disabled
-state is deliberate. Investigate source under `mobile/app/` (thin routes),
+before retaining a failure. Investigate source under `mobile/app/` (thin routes),
 `mobile/src/screens/` (behavior), `src/common/` (Apollo, OAuth, vars, selectors),
 and `src/components/`. Generated GraphQL code is evidence, not an edit target.
 Trace server failures under the relevant backend package's guidance.

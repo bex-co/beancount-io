@@ -64,6 +64,41 @@ function problems(source: string): string[] {
   return found;
 }
 
+// A screen a navigator declares by name: `<Stack.Screen name="…">`,
+// `<Tabs.Screen name="…">` or `<NativeTabs.Trigger name="…">`.
+const DECLARED_SCREEN =
+  /<(?:Stack|Tabs|NativeTabs)\.(?:Screen|Trigger)(?=[\s/>])(?:=>|[^>])*?\bname=\{?["']([^"']+)["']/g;
+
+function declaredScreens(source: string): string[] {
+  return [...source.matchAll(DECLARED_SCREEN)].map((match) => match[1]);
+}
+
+/** A layout's own source, or the `@/` module it re-exports as default. */
+function layoutSource(layoutFile: string): string {
+  const source = fs.readFileSync(layoutFile, "utf8");
+  const reexport = source.match(
+    /export\s*\{[^}]*\bas\s+default\b[^}]*\}\s*from\s*["']@\/([^"']+)["']/,
+  );
+  if (!reexport) return source;
+  const base = path.join(PKG_ROOT, "src", reexport[1]);
+  const file = [`${base}.tsx`, `${base}.ts`, path.join(base, "index.tsx")].find(
+    (candidate) => fs.existsSync(candidate),
+  );
+  if (!file)
+    throw new Error(`${layoutFile} re-exports missing @/${reexport[1]}`);
+  return fs.readFileSync(file, "utf8");
+}
+
+/** Declared names with no route beside the layout: `<name>.tsx` or `<name>/`. */
+function missingRoutes(layoutDir: string, source: string): string[] {
+  return declaredScreens(source).filter(
+    (name) =>
+      ![`${name}.tsx`, `${name}.ts`, name].some((entry) =>
+        fs.existsSync(path.join(layoutDir, entry)),
+      ),
+  );
+}
+
 describe("app/ routes mount screens from src/screens", () => {
   const files = routeFiles(APP_ROOT).map((file) =>
     path.relative(PKG_ROOT, file).split(path.sep).join("/"),
@@ -83,6 +118,47 @@ describe("app/ routes mount screens from src/screens", () => {
     if (violations.length > 0) {
       throw new Error(`${RULE}\n  ${violations.join("\n  ")}`);
     }
+  });
+
+  it("every screen a layout declares names a route beside it", () => {
+    // Expo Router warns `No route named "…"` on every launch and drops the
+    // entry when a navigator names a screen that has no route file.
+    const layouts = files.filter(
+      (file) => path.posix.basename(file) === "_layout.tsx",
+    );
+    let declared = 0;
+    const dangling = layouts.flatMap((file) => {
+      const source = layoutSource(path.join(PKG_ROOT, file));
+      declared += declaredScreens(source).length;
+      const dir = path.join(PKG_ROOT, path.posix.dirname(file));
+      return missingRoutes(dir, source).map(
+        (name) =>
+          `${file} declares "${name}" but ${path.posix.dirname(file)}/ has ` +
+          `no ${name}.tsx or ${name}/`,
+      );
+    });
+    expect(declared > 20).toBe(true);
+    if (dangling.length > 0) {
+      throw new Error(
+        "Remove the declaration, or add the route it names:\n  " +
+          dangling.join("\n  "),
+      );
+    }
+  });
+
+  it("recognises a declared screen with no route", () => {
+    const source = [
+      '<Stack.Screen name="settings" />',
+      '<Stack.Screen\n  options={{ headerLeft: () => null }}\n  name="gone"\n/>',
+      '<NativeTabs.Trigger name="index">',
+      "<NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>",
+      '<Stack.Screen options={{ title: "x" }} />',
+    ].join("\n");
+    expect(declaredScreens(source)).toEqual(["settings", "gone", "index"]);
+    expect(missingRoutes(path.join(APP_ROOT, "(app)"), source)).toEqual([
+      "gone",
+      "index",
+    ]);
   });
 
   it("the special-file allowlist names files that exist", () => {

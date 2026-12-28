@@ -198,14 +198,14 @@ class TrialBalanceData {
   @Field(() => GraphQLJSONObject, {
     nullable: true,
     description:
-      "What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and roundingResidual sum to zero. {} when there is none. The equity tree leaves the time filter's conversion booking to it. Null under units and units_by_cost, with ledger errors, and while a root holds a commodity the conversion could not value.",
+      "What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and roundingResidual sum to zero. {} when there is none. The equity tree leaves the time filter's conversion booking and opening plugs to it. Null under units and units_by_cost, with ledger errors, and while a root holds a commodity the conversion could not value.",
   })
   valuationAdjustment: Record<string, string> | null;
 
   @Field(() => GraphQLJSONObject, {
     nullable: true,
     description:
-      "The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two 3.333 USD legs against -6.67 USD leave 0.004 USD), valued like the roots. With a time filter it starts at the period's first day, since the opening balances net earlier transactions. {} when there is none. Null whenever valuationAdjustment is.",
+      "The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two 3.333 USD legs against -6.67 USD leave 0.004 USD), valued like the roots. With a time filter it counts earlier transactions too, unless the opening plugs stay. {} when there is none. Null whenever valuationAdjustment is.",
   })
   roundingResidual: Record<string, string> | null;
 }
@@ -545,12 +545,15 @@ class GainsLotDatedAfterSale {
 
 @ObjectType()
 class GainsData {
-  @Field(() => [GainsRow])
+  @Field(() => [GainsRow], {
+    description:
+      "One row per closed lot. An entry that undoes a sale is a row that takes it back: quantity, proceeds, basis and gain are negative, sold is the day it was undone, and acquired, heldDays, longHeld and its total are the undone sale's.",
+  })
   rows: GainsRow[];
 
   @Field(() => [GainsUnpricedReduction], {
     description:
-      "Lot reductions without a price that the same transaction does not offset with the same commodity (a split or an own-account transfer does): sales the rows and totals leave out because no proceeds were stated. Adding @ PRICE to the posting reports one as a sale.",
+      "Lot reductions without a price that may have booked a gain the rows and totals leave out, because no proceeds were stated: a sale to cash, a lot sold and bought back at another cost in one transaction, a split with cash for a fraction, a merger paid partly in cash. One that carries its basis along is not listed: a split, an own-account transfer, a return of capital, a ticker change, a stock-for-stock merger. Adding @ PRICE to the posting reports all its units as sold; where only a part was, record the split or the transfer whole and sell that part in a transaction of its own. A negative quantity undoes a sale, which stays counted until that entry has the sale's price; an undone purchase is no sale and needs none.",
   })
   unpricedReductions: GainsUnpricedReduction[];
 

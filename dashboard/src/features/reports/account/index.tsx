@@ -30,7 +30,7 @@ import {
   type GetLedgerAccountJournalQueryVariables,
 } from "@/graphql/definitions";
 import { DateBalanceChart } from "@/features/reports/income-statement/date-balance-chart";
-import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 import { clearLedgerFilters } from "@/common/lib/ledger-search-params/clear";
 import { useState, useEffect, useId, useMemo, useRef } from "react";
 import type { Dispatch, SetStateAction } from "react";
@@ -76,7 +76,7 @@ import {
   ReportErrorState,
 } from "@/common/components/state-components";
 import { EntryContextDialog } from "@/features/journal/components/entry-context-dialog";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import {
@@ -88,6 +88,9 @@ import { getAccountJournalWithChildren } from "@/common/lib/fava-options";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 
 import { getAccountChartState } from "./lib/account-report-empty";
+import { runningBalanceOn } from "./lib/running-balance";
+import { dayApart, endSeriesOnDay } from "@/features/reports/lib/reader-day";
+import { ledgerAccountRoots } from "@/features/reports/cash-flow/lib/account-roots";
 import { useReportConversion } from "@/features/reports/components/use-report-conversion";
 import { LongerIntervalAction } from "@/features/reports/components/longer-interval-action";
 import { RefusedConversionAction } from "@/features/reports/components/refused-conversion-action";
@@ -545,6 +548,7 @@ export default function AccountPage({ loadedToday }: { loadedToday?: string }) {
     primaryCurrency,
     conversionCurrencies,
     ledgerName: ledgerDisplayName,
+    ledgerData,
   } = useLedger();
   // In the URL too, so a shared scope edit regroups by the reader\'s choice.
   const [timeInterval, setTimeInterval] = useReportInterval(
@@ -593,6 +597,33 @@ export default function AccountPage({ loadedToday }: { loadedToday?: string }) {
   const accountReportData =
     data?.getLedgerAccountReport || previousData?.getLedgerAccountReport;
 
+  const day = dayApart({ today, time, interval: timeInterval, fiscalYearEnd });
+  // The one day itself, valued at that day's prices, for an account whose
+  // balance a window carries over: see `runningBalanceOn`.
+  const root = ledgerAccountRoots(ledgerData.options).get(
+    accountName.split(":", 1)[0],
+  );
+  const { data: dayData } = useQuery(GetLedgerAccountReportDocument, {
+    variables: { ...reportVariables, time: day },
+    skip: !day || (root !== "Assets" && root !== "Liabilities"),
+    fetchPolicy: "cache-first",
+  });
+  const endedReport = useMemo(() => {
+    const read = data?.getLedgerAccountReport;
+    if (!read || !day) return read;
+    return {
+      ...read,
+      accountBalanceData: endSeriesOnDay(
+        read.accountBalanceData,
+        dayData?.getLedgerAccountReport.accountBalanceData.at(-1)?.balance ??
+          runningBalanceOn(read.linechartData, day),
+        day,
+        timeInterval,
+        fiscalYearEnd,
+      ),
+    };
+  }, [data, dayData, day, timeInterval, fiscalYearEnd]);
+
   // Retained data belongs to the conversion and interval that were selected
   // when it arrived. Presenting it under a newly chosen basis relabels real
   // figures — the same reason the other reports withhold it — so the charts
@@ -601,7 +632,7 @@ export default function AccountPage({ loadedToday }: { loadedToday?: string }) {
   // own read, filters and page.
   const settled = selectSettledReportData(
     isPendingReportRead(report),
-    data?.getLedgerAccountReport,
+    endedReport,
   );
   const settledReport = settled.pending ? undefined : settled.data;
   // A long segment can be only a few pixels wider than the phone's heading.

@@ -1,35 +1,3 @@
-import { randomInt } from "node:crypto";
-
-const RANDOM_STRING_ALPHABET =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-
-export function getRandomString(length: number): string {
-  if (!Number.isSafeInteger(length) || length < 0) {
-    throw new RangeError("Random string length must be a non-negative integer");
-  }
-
-  let result = "";
-  for (let i = 0; i < length; i++) {
-    result += RANDOM_STRING_ALPHABET[randomInt(RANDOM_STRING_ALPHABET.length)];
-  }
-  return result;
-}
-
-export function getLedgerUsername(email: string): string {
-  return email
-    .split("@")[0]
-    .replace(/[^a-zA-Z0-9]/g, "")
-    .toLowerCase();
-}
-
-export function base64UrlEncode(str: string): string {
-  return Buffer.from(str).toString("base64url");
-}
-
-export function base64UrlDecode(str: string): string {
-  return Buffer.from(str, "base64url").toString();
-}
-
 export function createLedgerId(owner: string, name: string): string {
   return `${owner}/${name}`;
 }

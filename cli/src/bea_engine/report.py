@@ -22,9 +22,10 @@ from typing import Any
 
 from bea_engine import protocol
 from bea_engine.ledger.text import (
+    ISO_DATE,
     checked_operating_currencies,
     fold_account,
-    parse_iso_date,
+    raw_skips,
     regex_reads_otherwise,
 )
 from bea_engine.query import (
@@ -34,6 +35,8 @@ from bea_engine.query import (
     _significant_places,
     format_error,
     format_errors,
+    is_padding,
+    padding_locations,
 )
 
 KINDS = (
@@ -601,8 +604,24 @@ def budget_live_opens(opens: Iterable[Any], closes: Iterable[Any], day: date) ->
     budget dated on or after the close of every account under it would read
     0 actual against its whole amount, month after month.
     """
-    closed = {entry.account for entry in closes if entry.date <= day}
+    closed = {name for name, entry in budget_closes(opens, closes).items() if entry.date <= day}
     return [entry for entry in opens if entry.account not in closed]
+
+
+def budget_closes(opens: Iterable[Any], closes: Iterable[Any]) -> dict[str, Any]:
+    """The `close` each account ends with, by account: the first one on or after its last `open`.
+
+    Beancount takes postings again from a later `open` on, so a close before
+    it ends no budget (w23-routine/542).
+    """
+    last: dict[str, date] = {}
+    for entry in opens:
+        last[entry.account] = max(entry.date, last.get(entry.account, entry.date))
+    ended: dict[str, Any] = {}
+    for entry in sorted(closes, key=lambda entry: entry.date):
+        if entry.date >= last.get(entry.account, entry.date):
+            ended.setdefault(entry.account, entry)
+    return ended
 
 
 def budget_end(account: str, opens: Iterable[Any], closes: Iterable[Any]) -> date | None:
@@ -614,12 +633,11 @@ def budget_end(account: str, opens: Iterable[Any], closes: Iterable[Any]) -> dat
     never opens has no end here; the report reads whatever it matches.
     """
     opened = {entry.account for entry in budget_subtree(account, opens)}
-    closed: dict[str, date] = {}
-    for entry in budget_subtree(account, closes):
-        closed[entry.account] = min(entry.date, closed.get(entry.account, entry.date))
+    closed = budget_closes(opens, closes)
     if not opened or not opened <= closed.keys():
         return None
-    return max(closed[name] for name in opened)
+    last: date = max(closed[name].date for name in opened)
+    return last
 
 
 def budget_subtree(account: str, entries: Iterable[Any]) -> list[Any]:
@@ -994,10 +1012,16 @@ def _holdings(
     is a holding with an unknown basis: it joins the costed group of the
     same commodity when there is exactly one and a period-end quote values
     it, else forms its own (w1/314), and its group reports `cost_basis` and
-    `average_cost` as null. Only a balance
-    sheet position counts: an uncosted balance under Income, Expenses or
-    Equity (`Expenses:Travel 100 EUR @ 1.1 USD`) is a flow, not a holding
-    (w1/256).
+    `average_cost` as null. Under a currency conversion only the commodity's
+    own quote in that currency values it, as on the statements: the step
+    through a second currency belongs to a lot costed in it (w1/731).
+
+    Only a balance under the Assets or Liabilities root is held, with a cost
+    or without one: one under Income, Expenses or Equity is a flow
+    (`Expenses:Travel 100 EUR @ 1.1 USD`, w1/256). Coin that paid a fee or a
+    dinner leaves with its lot, and the lot listed under Expenses counted it
+    as still held; a reward's income leg took the coin it earned back off the
+    total (w1/734).
     """
     from fava.core.tree import Tree
 
@@ -1019,14 +1043,14 @@ def _holdings(
     # (scope..., commodity) -> [units, accounts] for uncosted non-cash units.
     uncosted: dict[tuple[str, ...], list[Any]] = {}
     for name, node in sorted(Tree(filtered.entries).items()):
-        if not name or (matches is not None and not matches(name)):
+        if name.split(":", 1)[0] not in positions or (matches is not None and not matches(name)):
             continue
         scope = (name,) if group_by == "account" else ()
         for (commodity, cost), number in node.balance.items():
             if number == 0:
                 continue
             if cost is None:
-                if commodity in money or name.split(":", 1)[0] not in positions:
+                if commodity in money:
                     continue
                 pending = uncosted.get((*scope, commodity))
                 if pending is None:
@@ -1049,15 +1073,12 @@ def _holdings(
     for prefix, (number, names) in uncosted.items():
         costed = [key for key in lots if key[:-1] == prefix]
         # Uncosted units join the one costed group of their commodity only
-        # when a period-end quote, in its cost currency or the requested one,
-        # values them. An unquoted group is valued at its basis, which these
-        # units do not have, so they keep their own row in units, as they do
-        # in another account (w1/314).
-        if len(costed) == 1 and any(
-            prices.get_price((prefix[-1], currency), end) is not None
-            for currency in (costed[0][-1], target)
-            if currency
-        ):
+        # when a period-end quote values them: one in the requested currency,
+        # or in the group's cost currency when none is requested. A group
+        # without it is valued at its basis or through its cost currency,
+        # which these units do not have, so they keep their own row in units,
+        # as they do in another account (w1/314, w1/731).
+        if len(costed) == 1 and prices.get_price((prefix[-1], target or costed[0][-1]), end) is not None:
             found = lots[costed[0]]
             found[0] += number
             found[2] |= names
@@ -1080,14 +1101,16 @@ def _holdings(
     for key, (units, basis, accounts, basis_known, digits) in sorted(lots.items()):
         commodity, held = key[-2], key[-1]
         if not held:
-            # No cost currency to value into: the first operating currency
-            # (or other currency the commodity is quoted in) with a quote,
-            # as Fava's `at_value` values cost-less positions. A position in
-            # the requested currency is already in it, at the price map's 1:
-            # 50 GBP under `-x GBP` searched only USD and refused the report
-            # for a GBP→USD quote it never needed (w31-routine/141).
-            candidates = [target] if target is not None else []
-            candidates += [*operating, *sorted(_quote_currencies(prices, commodity))]
+            # No cost currency to value into. Under a currency conversion the
+            # requested currency is the only one, as the statements and
+            # beanquery convert units held without a cost: KES quoted in EUR,
+            # and EUR in USD, read 770.00 USD here and `Unavailable` on the
+            # balance sheet (w1/731). A position in the requested currency is
+            # already in it, at the price map's 1 (w31-routine/141). Without
+            # one it is the first operating currency (or other currency the
+            # commodity is quoted in) with a quote, as Fava's `at_value`
+            # values cost-less positions.
+            candidates = [target] if target is not None else [*operating, *sorted(_quote_currencies(prices, commodity))]
             candidates = [c for c in dict.fromkeys(candidates) if c != commodity or c == target]
             held = next((c for c in candidates if prices.get_price((commodity, c), end) is not None), "")
             if not held:
@@ -1195,7 +1218,7 @@ def _merged_holding(parts: list[dict[str, Any]], group_by: str) -> dict[str, Any
     return group
 
 
-def _cost_digits(number: Decimal) -> int:
+def _cost_digits(number: Decimal, largest: int | None = None) -> int:
     """The fractional digits a text table shows a per-unit cost in, beyond the display precision.
 
     The digits the cost is written with: 4 for `{0.0042 USD}`, 2 for `{0.30
@@ -1204,11 +1227,18 @@ def _cost_digits(number: Decimal) -> int:
     per-unit one; a quotient that does not come out even runs to the decimal
     context's full precision, and AVG COST printed `33.33333333333333333333333333
     USD` (w1/324). Those digits are division noise and count for nothing.
+
+    So are a sum's that run as far as a quotient of the largest value beside
+    it would, given that value's adjusted exponent as `largest`. Adding such
+    quotients keeps their exponent but can cancel leading digits:
+    `2129.629629629629629629629630` less `1851.851851851851851851851852` is
+    `277.777777777777777777777778`, 27 digits long (w1/630).
     """
     _, digits, exponent = number.as_tuple()
-    if not isinstance(exponent, int) or len(digits) >= getcontext().prec:
+    if not isinstance(exponent, int):
         return 0
-    return max(0, -exponent)
+    span = len(digits) if largest is None else max(largest, number.adjusted()) - exponent + 1
+    return 0 if span >= getcontext().prec else max(0, -exponent)
 
 
 def _money_currencies(ledger: Any) -> set[str]:
@@ -1246,6 +1276,41 @@ def _quote_currencies(prices: Any, commodity: str) -> set[str]:
     return {quote for base, quote in prices.commodity_pairs(()) if base == commodity} | {
         base for base, quote in prices.commodity_pairs(()) if quote == commodity
     }
+
+
+def _other_quotes_hint(ledger: Any, commodity: str, quote: str, costs: Collection[str | None] = ()) -> str:
+    """What prices `commodity` when nothing ever quotes it in `quote`: " (KES is priced in EUR only; …)", or "".
+
+    "KES has no USD price at any date" is true of a ledger that prices KES in
+    EUR and EUR in USD, and hides that one direct price settles it (w1/731).
+    The currencies named are those `price` directives give the commodity's
+    price in, at any date as the line says, and the operating currencies its
+    price can be read back from (`price USD 129 KES`). Any other pair written
+    the other way round goes unnamed, and "only" with it: `price AAPL 220 USD`
+    does not price USD in AAPL. `costs` are the currencies the commodity's
+    postings are costed in (None: at no cost). When every one is a currency
+    named here, the gap is that currency's own rate, which values all of them
+    at once, so the line stays as it is.
+    """
+    from beancount.core.data import Price
+
+    given: set[str] = set()
+    inverted: set[str] = set()
+    for entry in ledger.all_entries:
+        if not isinstance(entry, Price):
+            continue
+        if entry.currency == commodity:
+            given.add(entry.amount.currency)
+        elif entry.amount.currency == commodity:
+            inverted.add(entry.currency)
+    # A quote of zero has no inverse, so the price map decides what is a price.
+    quoted = {c for c in given | inverted if c != commodity and ledger.prices.get_all_prices((commodity, c))}
+    named = sorted(quoted & (given | set(ledger.prices.operating_currencies)))
+    if not named or (costs and all(cost in named for cost in costs)):
+        return ""
+    listed = named[0] if len(named) == 1 else f"{', '.join(named[:-1])} and {named[-1]}"
+    only = " only" if len(named) == len(quoted) else ""
+    return f" ({commodity} is priced in {listed}{only}; add a direct {commodity} price in {quote})"
 
 
 def _uncosted_unvalued(
@@ -1332,7 +1397,8 @@ def _holdings_valuation(
             shown = "costed lots valued at cost, the rest shown in units"
         all_prices = ledger.prices.get_all_prices(leg)
         if not all_prices:
-            summary.append(f"{base} has no {quote} price at any date; {shown}")
+            hint = _other_quotes_hint(ledger, base, quote)
+            summary.append(f"{base} has no {quote} price at any date; {shown}{hint}")
             continue
         earliest = min(point[0] for point in all_prices)
         summary.append(f"{base} → {quote} has no price before {earliest}; earlier holdings {shown}")
@@ -1366,7 +1432,8 @@ def _register(filtered: Any, conversion: str, allow_errors: bool, ledger_errors:
     account every other matched posting account sits under, refused when the
     pattern spans several trees. The rows are that subtree's postings (plus
     its balance assertions, which move nothing: no `amount`, the figure in
-    `asserted`), oldest first, each naming its own account. Each row's
+    `asserted`, and `checked` false where raw plugin mode skips the checks),
+    oldest first, each naming its own account. Each row's
     running balance is valued at that row's date (w1/252); when a later
     quote moves the value, a closing row dated the as-of date carries the
     end-date valuation, so the last row is still the trial-balance total
@@ -1452,6 +1519,10 @@ def _register(filtered: Any, conversion: str, allow_errors: bool, ledger_errors:
     # (w1/337).
     flows = root is not None and _under_roots(root, _flow_roots(filtered)) and _reads_prices(conversion)
     read_as = UNITS if flows else conversion
+    # Only `beancount.ops.balance` sets `diff_amount`, and raw plugin mode
+    # runs it only when the ledger lists it: there every assertion read as
+    # passed, however far off the account was (w1/641).
+    checked = not raw_skips(filtered.ledger.options, "beancount.ops.balance")
     for row, name in ordered:
         if isinstance(row, TransactionPosting):
             posting = row.posting
@@ -1484,6 +1555,7 @@ def _register(filtered: Any, conversion: str, allow_errors: bool, ledger_errors:
                     ),
                     "asserted": None,
                     "difference": None,
+                    "checked": None,
                 }
             )
         elif isinstance(row, Balance):
@@ -1503,6 +1575,7 @@ def _register(filtered: Any, conversion: str, allow_errors: bool, ledger_errors:
                     "cost": None,
                     "asserted": {"number": row.amount.number, "currency": row.amount.currency},
                     "difference": {"number": diff.number, "currency": diff.currency} if diff is not None else None,
+                    "checked": checked,
                 }
             )
         else:
@@ -1537,6 +1610,7 @@ def _register(filtered: Any, conversion: str, allow_errors: bool, ledger_errors:
                     "cost": None,
                     "asserted": None,
                     "difference": None,
+                    "checked": None,
                     "balance": closing,
                 }
             )
@@ -1578,25 +1652,30 @@ def _register_root(pattern: str, active: list[str], matched: list[str]) -> str |
     return None
 
 
-def _date_bounds(from_date: str | None, to_date: str | None) -> tuple[date | None, date | None]:
-    """Inclusive window bounds for every report; malformed input is refused.
+def _date_bound(option: str, value: str | None) -> date | None:
+    """One window bound; a wrong shape and a day that does not exist are refused apart.
 
     Only YYYY-MM-DD, as every other date flag reads it: `date.fromisoformat`
     also reads ISO basic (`20260101`) and week dates (`2026-W01-1` is
     2025-12-29), so a typo would silently scope the report to another day.
-    The shared rule lives in `bea_engine.ledger.text.parse_iso_date`.
+    The shared shape is `bea_engine.ledger.text.ISO_DATE`. A value already in
+    it, such as `2026-06-31`, is told why it is no date, as the frontend's
+    `parse_date` does, not sent back to the format it has (w1/692).
     """
-    start = end = None
-    if from_date is not None:
-        try:
-            start = parse_iso_date(from_date)
-        except ValueError as exc:
-            raise protocol.UsageError(f"Invalid --from-date {from_date!r}. Use YYYY-MM-DD.") from exc
-    if to_date is not None:
-        try:
-            end = parse_iso_date(to_date)
-        except ValueError as exc:
-            raise protocol.UsageError(f"Invalid --to-date {to_date!r}. Use YYYY-MM-DD.") from exc
+    if value is None:
+        return None
+    if not ISO_DATE.fullmatch(value):
+        raise protocol.UsageError(f"Invalid {option} {value!r}. Use YYYY-MM-DD.")
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise protocol.UsageError(f"Invalid {option} {value!r}: not a calendar date ({exc}).") from exc
+
+
+def _date_bounds(from_date: str | None, to_date: str | None) -> tuple[date | None, date | None]:
+    """Inclusive window bounds for every report; malformed or reversed input is refused."""
+    start = _date_bound("--from-date", from_date)
+    end = _date_bound("--to-date", to_date)
     if start is not None and end is not None and start > end:
         raise protocol.UsageError(f"--from-date {from_date!r} is after --to-date {to_date!r}.")
     return start, end
@@ -1643,42 +1722,149 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     (w22/m4/t001, w1/249).
 
     A reduction without a price states no proceeds, so it is never a row.
-    Splits and own-account transfers are such reductions, offset in the same
-    transaction by the same commodity coming back in. Any other one — a sale
-    to cash written without `@` — still booked its gain, so it is listed in
-    `unpriced_reductions` rather than dropped: the report says what it left
-    out instead of totalling short (w1/308).
+    Splits and own-account transfers are such reductions, and so are ticker
+    changes and stock-for-stock mergers: they carry their basis along, which
+    `UnpricedSales` reads from the rest of the transaction. Any other one,
+    such as a sale to cash written without `@`, or units sold and bought back,
+    may have booked a gain, so it is listed in `unpriced_reductions` rather
+    than dropped: the report says what it left out instead of totalling short
+    (w1/308, w1/633, w1/763). `unpriced_kinds` says of each, in the same
+    order, how its units left, for the text to say how to price it.
 
     A lot dated after the sale that reduces it, which only a hand edit
     writes, has no holding period: a negative count filed the gain under one
     year or less (w1/549). Its row is held for an unknown time, as an
     undated lot's is, and `lots_dated_after_sale` names where the sale is.
+
+    An entry that undoes a sale, which `SoldLots` tells from a purchase, is a
+    row for each sale it takes back: every figure negative, under that sale's
+    holding period, so the two cancel in one bucket. Without a price it is
+    listed in `unpriced_reductions`, its quantity negative (w1/733).
+
+    `--account` selects the account that held the lot. Where it matches none
+    of those but another account the sales post to, such as the one that took
+    the gain, `warnings` says so and names the accounts to ask for (w1/768).
     """
     from beancount.core.data import Transaction
     from beancount.core.inventory import Inventory
     from beancount.core.position import Cost
 
+    from bea_engine.undone_sales import Return, Sale, SoldLots, Taken, long_held
+    from bea_engine.unpriced_sales import Unpriced, UnpricedSales
+
     matches = _report_filter_match(filtered.account, filtered.ledger.root_accounts) if filtered.account else None
     start, end = bounds
-    rows: list[dict[str, Any]] = []
-    unpriced: list[dict[str, Any]] = []
+    window = filtered.date_range
+    # Each row beside the place of its posting: an entry can take back a sale
+    # its day loads after it.
+    rows: list[tuple[tuple[int, int], dict[str, Any]]] = []
+    unpriced: list[tuple[tuple[int, int], dict[str, Any]]] = []
+    kinds: dict[tuple[int, int], Unpriced] = {}
+    # Where a listed reduction undoes a purchase: the price the text asks for
+    # would report a sale that never happened.
+    undone_purchases: list[str] = []
     dated_after: list[dict[str, Any]] = []
+    sold_lots = SoldLots(filtered.ledger.options)
     # A reduction is a posting that shrinks a lot the account already holds,
     # in either direction: a sale out of a long lot, or a cover (a payment
     # settling a costed payable) into a short one. Reading only negative
     # postings dropped every cover and reported each short opening as a sale
     # (w5/1035), so the lots are tracked from the first entry, whatever the
     # date bounds, and only what a posting actually closed is reported.
+    # `--time` picks the sales as the bounds do, so the walk reads the loaded
+    # transactions, not `filtered.entries`: its clamp replaces everything
+    # before the period with `<summarize>` entries that name no source line,
+    # and a `{{1000.00 USD}}` lot bought earlier lost its written total and
+    # read a basis of 333.333...3 (w1/673).
     held_lots: dict[str, Any] = {}
     # Each account's net units of a commodity per cost currency. `"NONE"`
     # booking matches no lot: a sale written `{100 USD}` is dated its own
     # day, so it runs against no held lot of its own key, only against this
     # net, at the cost Beancount balanced it and booked its gain at (w1/323).
     held_nets: dict[tuple[str, str, str], Decimal] = {}
-    for entry in filtered.entries:
+    # Each lot opened by a `{{T}}` or `{P # T}` cost. Booking keeps only the
+    # divided per-unit cost, so a sale's basis carried the quotient's residue
+    # (1000.00 over three units read 999.999...9) until `_at_cost` rounds it
+    # as the sale's gain was booked.
+    total_costs: set[tuple[Any, ...]] = set()
+    # The accounts whose sales, and whose reductions without a price, only
+    # `--account` leaves out, though it matches another account of the entry.
+    passed_over: dict[str, set[str]] = {"sales": set(), "lot reductions without a price": set()}
+
+    def reported(entry: Any, posting: Any) -> bool:
+        """Whether the report lists a sale; one that only `--account` leaves out goes to `passed_over`."""
+        if not (
+            (window is None or window.begin <= entry.date < window.end)
+            and (start is None or entry.date >= start)
+            and (end is None or entry.date <= end)
+        ):
+            return False
+        if matches is None or matches(posting.account):
+            return True
+        if any(matches(leg.account) for leg in entry.postings):
+            passed_over["sales" if posting.price is not None else "lot reductions without a price"].add(posting.account)
+        return False
+
+    def amounts(entry: Any, posting: Any, quantity: Decimal) -> tuple[Decimal, Decimal]:
+        """The first `quantity` units of a priced posting, at its price and at its lot's cost."""
+        at_price = _total_price_share(entry, posting, quantity)
+        if at_price is None:
+            at_price = quantity * posting.price.number
+        cost = _at_cost(total_costs, entry, posting.account, posting.units.currency, posting.cost, quantity)
+        return at_price, cost
+
+    def row(entry: Any, sale: Sale, quantity: Decimal, at_price: Decimal, at_cost: Decimal) -> dict[str, Any]:
+        """A row of `sale` on `entry`'s day, whose own it is or which takes it back."""
+        currency, commodity = sale.posting.cost.currency, sale.posting.units.currency
+        # A sale brings in its price for its lot's cost, a cover the other way round.
+        proceeds, basis = (at_price, at_cost) if sale.posting.units.number < 0 else (at_cost, at_price)
+        return {
+            "account": sale.posting.account,
+            "commodity": commodity,
+            "acquired": sale.acquired,
+            "label": sale.label,
+            "sold": entry.date,
+            "held_days": sale.held_days,
+            "long_held": sale.long_held,
+            "quantity": {"number": quantity, "currency": commodity},
+            "proceeds": {"number": proceeds, "currency": currency},
+            "basis": {"number": basis, "currency": currency},
+            "gain": {"number": proceeds - basis, "currency": currency},
+        }
+
+    def unpriced_row(entry: Any, posting: Any, sale: Sale, quantity: Decimal) -> dict[str, Any]:
+        return {
+            "date": entry.date,
+            "file": entry.meta.get("filename"),
+            "line": entry.meta.get("lineno"),
+            "account": posting.account,
+            "commodity": posting.units.currency,
+            "acquired": sale.acquired,
+            "label": sale.label,
+            "quantity": {"number": quantity, "currency": posting.units.currency},
+            "cost": {"number": posting.cost.number, "currency": posting.cost.currency},
+        }
+
+    def take_back(back: Return, taken: Taken) -> None:
+        entry, posting = back.entry, back.posting
+        if not reported(entry, posting):
+            return
+        if back.price is None:
+            unpriced.append((back.place, unpriced_row(entry, posting, taken.sale, _negative(taken.quantity))))
+            return
+        at_price, at_cost = amounts(entry, posting, taken.start + taken.quantity)
+        if taken.start:
+            # The posting's units before these took back another sale.
+            earlier_price, earlier_cost = amounts(entry, posting, taken.start)
+            at_price, at_cost = at_price - earlier_price, at_cost - earlier_cost
+        figures = (_negative(number) for number in (taken.quantity, at_price, at_cost))
+        rows.append((back.place, row(entry, taken.sale, *figures)))
+
+    for number, entry in enumerate(filtered.ledger.all_entries):
         if not isinstance(entry, Transaction):
             continue
-        for posting in entry.postings:
+        unpriced_sales = UnpricedSales(entry, filtered.ledger.options)
+        for leg, posting in enumerate(entry.postings):
             units = posting.units
             cost = posting.cost
             if (
@@ -1691,6 +1877,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
             lots = held_lots.setdefault(posting.account, Inventory())
             existing = lots.get((units.currency, cost))
             before = existing.units.number if existing is not None else Decimal(0)
+            opening = not _runs_against(before, units.number)
             acquired: date | None = cost.date
             # A lot label tells apart lots with the same cost and date, such
             # as two grants vested on one day (w1/407).
@@ -1698,106 +1885,82 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
             net_key = (posting.account, units.currency, cost.currency)
             net = held_nets.get(net_key, Decimal(0))
             held_nets[net_key] = net + units.number
-            if not _runs_against(before, units.number) and _runs_against(net, units.number):
+            keys = [(posting.account, units.currency, cost)]
+            # An undated `"NONE"` sale leaves its own key short beside a net
+            # that is not, so units put back into that key cover nothing.
+            if opening or not _runs_against(net, units.number):
+                back = Return(entry, posting, before, (number, leg))
+                if undone := sold_lots.take_back(back):
+                    lots.add_position(posting)
+                    for taken in undone:
+                        take_back(back, taken)
+                    continue
+            if opening and _runs_against(net, units.number):
                 before, named = net, _named_lot(lots, units, cost)
                 acquired = named.date if named is not None else None
                 label = named.label if named is not None else label
+                if named is not None:
+                    keys.append((posting.account, units.currency, named))
             lots.add_position(posting)
+            if opening:
+                _record_total_cost(total_costs, posting, before)
             if not _runs_against(before, units.number):
                 continue
-            if (start is not None and entry.date < start) or (end is not None and entry.date > end):
-                continue
-            if matches is not None and not matches(posting.account):
+            price = posting.price
+            if price is None:
+                if (left_as := unpriced_sales.kind(posting)) is None:
+                    continue
+                kinds[number, leg] = left_as
+            # An unfinished `@ USD` in a partial read has the parser's MISSING
+            # sentinel for a number, which crashed the multiplication (w5/1043).
+            # A partial read also keeps a posting whose price currency the
+            # parser refused against its cost; its gain would subtract 100 USD
+            # from 150 EUR and call the difference USD (w5/1046).
+            elif not isinstance(price.number, Decimal) or price.currency != cost.currency:
                 continue
             # `abs()` rounds to the 28-digit context; `copy_abs()` keeps the
             # exact posted magnitudes so the clamp cannot overstate a close.
             quantity = min(before.copy_abs(), units.number.copy_abs())
-            price = posting.price
-            if price is None:
-                if not _offset_in_entry(entry.postings, units):
-                    unpriced.append(
-                        {
-                            "date": entry.date,
-                            "file": entry.meta.get("filename"),
-                            "line": entry.meta.get("lineno"),
-                            "account": posting.account,
-                            "commodity": units.currency,
-                            "acquired": acquired,
-                            "label": label,
-                            "quantity": {"number": quantity, "currency": units.currency},
-                            "cost": {"number": cost.number, "currency": cost.currency},
-                        }
-                    )
-                continue
-            # An unfinished `@ USD` in a partial read has the parser's MISSING
-            # sentinel for a number, which crashed the multiplication (w5/1043).
-            if not isinstance(price.number, Decimal):
-                continue
-            # A partial read keeps a posting whose price currency the parser
-            # refused against its cost; its gain would subtract 100 USD from
-            # 150 EUR and call the difference USD (w5/1046).
-            if price.currency != cost.currency:
-                continue
-            at_price = _total_price_share(entry, posting, quantity)
-            if at_price is None:
-                at_price = quantity * price.number
-            proceeds: dict[str, Any]
-            basis: dict[str, Any]
-            if before > 0:
-                proceeds = {"number": at_price, "currency": price.currency}
-                basis = {"number": quantity * cost.number, "currency": cost.currency}
-            else:
-                proceeds = {"number": quantity * cost.number, "currency": cost.currency}
-                basis = {"number": at_price, "currency": price.currency}
-            if acquired is not None and acquired > entry.date:
-                dated_after.append(
-                    {
-                        "date": entry.date,
-                        "file": entry.meta.get("filename"),
-                        "line": entry.meta.get("lineno"),
-                        "account": posting.account,
-                        "commodity": units.currency,
-                        "acquired": acquired,
-                        "label": label,
-                    }
-                )
             known = acquired if acquired is not None and acquired <= entry.date else None
             held = (entry.date - known).days if known is not None else None
-            # "More than one year" is by calendar date, not `held > 365`: a
-            # year spanning 29 February has 366 days, so a lot held exactly
-            # one year passed the day count (w1/249). Comparing (year, month,
-            # day) treats 29 February plus a year as 28 February.
-            long_held = (
-                (entry.date.year, entry.date.month, entry.date.day) > (known.year + 1, known.month, known.day)
-                if known is not None
-                else None
-            )
-            gain = {"number": proceeds["number"] - basis["number"], "currency": cost.currency}
-            rows.append(
-                {
-                    "account": posting.account,
-                    "commodity": units.currency,
-                    "acquired": acquired,
-                    "label": label,
-                    "sold": entry.date,
-                    "held_days": held,
-                    "long_held": long_held,
-                    "quantity": {"number": quantity, "currency": units.currency},
-                    "proceeds": proceeds,
-                    "basis": basis,
-                    "gain": gain,
-                }
-            )
+            sale = Sale(entry, posting, quantity, acquired, label, held, long_held(acquired, entry.date))
+            kind = kinds.get((number, leg))
+            undoes_purchase = kind == "sold" and sold_lots.undoes_purchase(entry, keys)
+            if reported(entry, posting):
+                if price is None:
+                    unpriced.append(((number, leg), unpriced_row(entry, posting, sale, quantity)))
+                    if undoes_purchase:
+                        undone_purchases.append(f"{entry.meta.get('filename')}:{entry.meta.get('lineno')}")
+                else:
+                    if acquired is not None and acquired > entry.date:
+                        dated_after.append(
+                            {
+                                "date": entry.date,
+                                "file": entry.meta.get("filename"),
+                                "line": entry.meta.get("lineno"),
+                                "account": posting.account,
+                                "commodity": units.currency,
+                                "acquired": acquired,
+                                "label": label,
+                            }
+                        )
+                    rows.append(((number, leg), row(entry, sale, quantity, *amounts(entry, posting, quantity))))
+            # Units sold in part are not all sold, so no later entry takes the posting back.
+            whole = kind in ("sold", "bought_back")
+            if price is not None or (whole and sold_lots.books_gain(entry) and not undoes_purchase):
+                for back, taken in sold_lots.sold(sale, keys):
+                    take_back(back, taken)
+    listed, left_out = ([one for _, one in sorted(found, key=lambda item: item[0])] for found in (rows, unpriced))
     totals: dict[str, dict[str, Decimal]] = {"one_year_or_less": {}, "more_than_one_year": {}, "holding_unknown": {}}
-    for row in rows:
-        if row["long_held"] is None:
+    for one in listed:
+        if one["long_held"] is None:
             bucket = totals["holding_unknown"]
-        elif row["long_held"]:
+        elif one["long_held"]:
             bucket = totals["more_than_one_year"]
         else:
             bucket = totals["one_year_or_less"]
-        currency = row["gain"]["currency"]
-        bucket[currency] = bucket.get(currency, Decimal(0)) + row["gain"]["number"]
+        currency = one["gain"]["currency"]
+        bucket[currency] = bucket.get(currency, Decimal(0)) + one["gain"]["number"]
     # No quotes are read — every figure comes from booked postings — so
     # valuation is trivially complete; the keys stay for the shared heading.
     metadata = _bounded(_metadata(filtered, "units", ledger_errors), bounds) | {
@@ -1813,11 +1976,43 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     return metadata | {
         "display_precision": _display_precision(filtered),
         "gain_signs": "positive_for_gain",
-        "rows": rows,
+        "rows": listed,
         "totals": totals,
-        "unpriced_reductions": unpriced,
+        "unpriced_reductions": left_out,
+        # In the order of the list; an undone sale has none.
+        "unpriced_kinds": [kinds.get(place) for place, _ in sorted(unpriced, key=lambda item: item[0])],
+        "undone_purchases": undone_purchases,
         "lots_dated_after_sale": dated_after,
+        "warnings": (
+            [_sales_held_elsewhere(filtered.account, passed_over)]
+            if any(passed_over.values()) and not (listed or left_out)
+            else []
+        ),
     }
+
+
+#: How many accounts `_sales_held_elsewhere` names before it counts the rest.
+_ACCOUNTS_NAMED = 5
+
+
+def _sales_held_elsewhere(account: str, passed_over: Mapping[str, Collection[str]]) -> str:
+    """Why `--account` finds no sale where entries with sales post to an account it matches (w1/768).
+
+    A bare `No sales.` for `Income:Gains:Taxable` read as a year without any.
+    The matched account may be that of the gain, the cash or a fee, or one that
+    bought in the same entry, so the line says only that the sales post to it.
+    """
+    found = " and ".join(what for what, holders in passed_over.items() if holders)
+    names = sorted(set(chain.from_iterable(passed_over.values())))
+    named, last = names[:_ACCOUNTS_NAMED], ""
+    if rest := len(names) - len(named):
+        last = f" and {rest} more (leave out --account to list them all)"
+    elif len(named) > 1:
+        last = f" and {named.pop()}"
+    return (
+        f"No sales from {account}: --account selects the account that held what was sold. "
+        f"{found.capitalize()} that post to {account} are listed under {', '.join(named)}{last}."
+    )
 
 
 def _total_price_share(entry: Any, posting: Any, quantity: Decimal) -> Decimal | None:
@@ -1892,13 +2087,116 @@ def _total_price_share(entry: Any, posting: Any, quantity: Decimal) -> Decimal |
     return through(earlier + quantity) - through(earlier)
 
 
+def _record_total_cost(total_costs: set[tuple[Any, ...]], posting: Any, held_before: Decimal) -> None:
+    """Record a lot opened by a `{{T}}` or `{P # T}` cost, for `_at_cost`.
+
+    The written cost counts only when it is the one the cost came from: in
+    the cost's currency, and `(T + P × units) ÷ units` over the opening's
+    units the cost itself, as booking divides it and as `_total_price_share`
+    checks for `@@`. An opening that states none records nothing, and one
+    added to a lot a plain opening made cannot be told apart from it, so
+    neither records.
+    """
+    from bea_engine.amounts import split_total_cost
+    from bea_engine.ledger.reader import _source_lines
+
+    units, cost = posting.units, posting.cost
+    key = (posting.account, units.currency, cost)
+    if held_before and key not in total_costs:
+        return
+    meta = posting.meta or {}
+    filename, lineno = meta.get("filename"), meta.get("lineno")
+    lines = _source_lines(filename) if isinstance(filename, str) else None
+    written = (
+        split_total_cost(lines[lineno - 1])
+        if lines is not None and isinstance(lineno, int) and not isinstance(lineno, bool) and 1 <= lineno <= len(lines)
+        else None
+    )
+    opened = units.number.copy_abs()
+    if written is None or written[2] != cost.currency or not opened:
+        total_costs.discard(key)
+        return
+    per, total, _ = written
+    if (total + per * opened) / opened != cost.number:
+        total_costs.discard(key)
+        return
+    total_costs.add(key)
+
+
+def _at_cost(
+    total_costs: set[tuple[Any, ...]], entry: Any, account: str, currency: str, cost: Any, quantity: Decimal
+) -> Decimal:
+    """`quantity` at its lot's `cost` in the reducing `entry`: a sale's basis, a cover's proceeds.
+
+    Booking keeps only the per-unit quotient of a `{{T}}` or `{P # T}` cost,
+    and a quotient that does not terminate runs to the decimal context's 28
+    digits: `{300.00 # 10.00 USD}` over three units read a basis of
+    `909.9999999999999999999999999`. Each sale weighs that quotient times its
+    units unrounded, so such a lot's basis is that product, rounded only to
+    keep it level with the gain the sale books:
+
+    - When a line of the sale leaves an amount in the cost currency to
+      booking, booking fills it and rounds it with `quantize_with_tolerance`
+      on the entry's `__tolerances__`, so the basis is rounded the same way:
+      a whole `{{1000.00 USD}}` lot sold for `1700.00` reads `1000.00`, and
+      each of three separate 1-unit sales for `600.00` reads `333.33`, the
+      basis behind the `-266.67` each one books. A sale written in whole
+      numbers infers no quantum, so booking rounds nothing and its gain is
+      the 28-digit `-266.6666666666666666666666667`; the basis stays
+      unrounded beside it. Rounding it to the places the cost was written in
+      read `333` and `267` per row for `{{1000 USD}}` (w1/631).
+    - When the sale writes every amount in the cost currency, booking rounds
+      none, and the basis is rounded to the most decimal places any of them
+      is written with, so a gain written `-266.667` beside `600.00` reads
+      `266.667`, not `266.670`; with none past the unit it stays unrounded.
+
+    Sharing the total across separate sales by running quantity read
+    `333.34` for the middle one, a `266.66` gain no posting holds and none
+    can balance (w1/621): only the legs of one `@@` line meet in one booked
+    gain (`_total_price_share`). A quotient that terminates, or a cost
+    written per unit, multiplies back exactly.
+    """
+    from beancount.core.interpolate import AUTOMATIC_META, AUTOMATIC_TOLERANCES, quantize_with_tolerance
+
+    from bea_engine.ledger.reader import _number_left_open
+
+    at_cost: Decimal = quantity * cost.number
+    if (account, currency, cost) not in total_costs or len(cost.number.as_tuple().digits) < getcontext().prec:
+        return at_cost
+    legs = [
+        leg
+        for leg in entry.postings
+        if leg.units is not None and isinstance(leg.units.number, Decimal) and leg.units.currency == cost.currency
+    ]
+    # `__automatic__` also marks a leg whose price or cost booking filled in;
+    # only an amount the line leaves open is one booking rounds.
+    if any((leg.meta or {}).get(AUTOMATIC_META) and _number_left_open(leg) for leg in legs):
+        tolerances = (entry.meta or {}).get(AUTOMATIC_TOLERANCES)
+        if not isinstance(tolerances, dict):
+            return at_cost
+        booked: Decimal = quantize_with_tolerance(tolerances, cost.currency, at_cost)  # type: ignore[no-untyped-call]
+        return booked
+    exponents = [leg.units.number.as_tuple().exponent for leg in legs]
+    places = max((-exponent for exponent in exponents if isinstance(exponent, int) and exponent < 0), default=0)
+    # As many places as the product has, or more, round nothing (and past
+    # the context's digits, `quantize` raises).
+    if not places or places >= -int(at_cost.as_tuple().exponent):
+        return at_cost
+    return at_cost.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_EVEN)
+
+
 def _runs_against(held: Decimal, units: Decimal) -> bool:
     """Whether a posting of `units` shrinks a holding of `held`: a sale from a long one, a cover into a short one.
 
     A zero posting moves nothing either way, so it is neither, as
-    `_offset_in_entry` already holds for the same-transaction side.
+    `UnpricedSales` already holds for the same-transaction side.
     """
     return held != 0 and units != 0 and (held > 0) != (units > 0)
+
+
+def _negative(number: Decimal) -> Decimal:
+    """`number` with its sign turned round and every digit kept, zero as it is."""
+    return number.copy_negate() if number else number
 
 
 def _named_lot(lots: Any, units: Any, cost: Any) -> Any:
@@ -1918,23 +2216,6 @@ def _named_lot(lots: Any, units: Any, cost: Any) -> Any:
         and (cost.label is None or position.cost.label == cost.label)
     ]
     return named[0] if len(named) == 1 else None
-
-
-def _offset_in_entry(postings: Any, units: Any) -> bool:
-    """Whether the transaction takes `units`' commodity back in: a split or an own-account transfer, not a sale.
-
-    A transfer reduces one account and augments another; a split reduces
-    the old lot and augments the new one. Either way the same commodity
-    moves the other way within the one transaction.
-    """
-    return any(
-        other.units is not None
-        and isinstance(other.units.number, Decimal)
-        and other.units.currency == units.currency
-        and other.units.number != 0
-        and (other.units.number > 0) != (units.number > 0)
-        for other in postings
-    )
 
 
 # Cash-flow classification mirrors the dashboard statement (ADR003/ADR023):
@@ -2887,6 +3168,25 @@ def _held_lots(
     return {key: net for key, net in nets.items() if net != 0}
 
 
+def _posted_costs(ledger: Any, currency: str, accounts: Collection[str] | None) -> set[str | None]:
+    """The currencies the `currency` postings of the given accounts are costed in; None is one at no cost.
+
+    Not netted as `_held_lots` nets them: an opening balance of `5 KES` in
+    Assets against `-5 KES` in Equity is still units held at no cost.
+    """
+    from beancount.core.data import Transaction
+
+    return {
+        getattr(posting.cost, "currency", None)
+        for entry in ledger.all_entries
+        if isinstance(entry, Transaction)
+        for posting in entry.postings
+        if posting.units is not None
+        and posting.units.currency == currency
+        and (accounts is None or posting.account in accounts)
+    }
+
+
 def _price_summary_lines(
     missing: list[str],
     dated: list[dict[str, Any]],
@@ -2915,7 +3215,8 @@ def _price_summary_lines(
                 # quote the route has (w5/905).
                 leftover = routed is not None and any(key not in routed[1] for found in lots for key in found)
             if earliest is None:
-                lines.append(f"{currency} has no {conversion} price at any date; shown in units")
+                hint = _other_quotes_hint(ledger, currency, conversion, _posted_costs(ledger, currency, accounts))
+                lines.append(f"{currency} has no {conversion} price at any date; shown in units{hint}")
                 continue
             line = f"{currency} → {conversion} has no price before {earliest}; earlier rows shown in {currency}"
             if leftover and routed is not None:
@@ -3266,6 +3567,7 @@ def written_precision(entries: Sequence[Any], options: Mapping[str, Any]) -> dic
     from bea_engine.ledger.reader import forget_source_lines
 
     forget_source_lines()
+    pads = padding_locations(entries)
     precision: dict[str, int] = {}
     # A leg Beancount interpolated holds units times cost or price, with that
     # rate's digits: an amount nobody wrote. Once the ledger writes fractional
@@ -3311,7 +3613,7 @@ def written_precision(entries: Sequence[Any], options: Mapping[str, Any]) -> dic
                 rate(posting.cost)
                 rate(posting.price)
                 if posting.units is not None:
-                    if _computed_units(entry, posting):
+                    if _computed_units(entry, posting, pads):
                         pending.append((entry, posting))
                     else:
                         # A plugin that divides or rewrites a posting leaves it
@@ -3363,7 +3665,7 @@ def written_precision(entries: Sequence[Any], options: Mapping[str, Any]) -> dic
     return precision
 
 
-def _computed_units(entry: Any, posting: Any) -> bool:
+def _computed_units(entry: Any, posting: Any, pads: frozenset[tuple[Any, Any]]) -> bool:
     """Whether Beancount computed this posting's units rather than a ledger line writing them.
 
     A leg booking interpolated carries `__automatic__`. A padding transaction
@@ -3375,10 +3677,12 @@ def _computed_units(entry: Any, posting: Any) -> bool:
     (w1/576). Both kinds count only where the ledger writes no subunits in
     their currency (`written_precision`), and print without their padded
     zeros (`settled_number`).
-    """
-    from beancount.core.flags import FLAG_PADDING
 
-    return bool((posting.meta or {}).get("__automatic__")) or entry.flag == FLAG_PADDING
+    Only the padding at one of the ledger's `pads` (`is_padding`): a
+    transaction a ledger line flags `P` writes its amounts, and read as
+    padding, a written `1.005 USD` printed `1.01 USD` in every report (w1/618).
+    """
+    return bool((posting.meta or {}).get("__automatic__")) or is_padding(entry, pads)
 
 
 def reported_number(number: Decimal, digits: int | None) -> Decimal:
@@ -3464,8 +3768,17 @@ def _written_transaction_precision(
     A `pad` line writes no amount. What it inserts is an asserted amount less
     a balance, figures the reports print, so it states each currency at the
     reports' digits, and nothing without `reported` (w1/576).
+
+    A per-unit rate that runs to the decimal context's precision is a quotient
+    booking divided, as `list --details` and `PRINT` write the rate of a
+    `@@ 100 USD` total or a `{{100 USD}}` cost: `@ 1.111111111111111111111111111
+    USD`. Its digits are division noise (`_cost_digits`), so it states only
+    those its product keeps before the residue (`query._before_residue`):
+    beside `90 EUR`, none. Counted whole, it stated USD to 27 places, and the
+    leg such text leaves open printed to 26 in every report (w1/615).
     """
     from bisect import bisect_left, bisect_right
+    from collections import Counter, defaultdict
 
     from beancount.core.data import Pad, Transaction
     from beancount.core.display_context import Precision
@@ -3489,11 +3802,6 @@ def _written_transaction_precision(
     end = starts[index] - 1 if index < len(starts) else len(lines)
     text = "\n".join(lines[lineno - 1 : end]) + "\n"
     entries, _, options = parser.parse_string(text)
-    written = {
-        currency: digits
-        for currency, context in options["dcontext"].ccontexts.items()
-        if (digits := context.get_fractional(Precision.MAXIMUM)) is not None
-    }
     # @@ has already become a per-unit price in the parser's Posting. The
     # lexer preserves which original posting carried a total price, without
     # mistaking a quoted/commented @@ for notation.
@@ -3503,6 +3811,19 @@ def _written_transaction_precision(
     def places(number: Any) -> int:
         exponent = number.as_tuple().exponent if isinstance(number, Decimal) else 0
         return max(0, -exponent) if isinstance(exponent, int) else 0
+
+    # The fractional digits of each quotient rate, per currency, which the
+    # parser's display context counted as written.
+    noise: defaultdict[str, Counter[int]] = defaultdict(Counter)
+
+    def product(units: Any, rate: Any, currency: str) -> int:
+        if not isinstance(rate, Decimal) or len(rate.as_tuple().digits) < getcontext().prec:
+            return places(units) + places(rate)
+        noise[currency][places(rate)] += 1
+        if not isinstance(units, Decimal):
+            return 0
+        weight = units * rate
+        return _before_residue(weight, places(weight))
 
     multiplied: dict[str, int] = {}
     for transaction in entries:
@@ -3519,7 +3840,8 @@ def _written_transaction_precision(
                     and isinstance(cost.currency, str)
                 ):
                     multiplied[cost.currency] = max(
-                        multiplied.get(cost.currency, 0), places(posting.units.number) + places(cost.number_per)
+                        multiplied.get(cost.currency, 0),
+                        product(posting.units.number, cost.number_per, cost.currency),
                     )
             elif posting.price is not None:
                 start = (posting.meta or {}).get("lineno", 0)
@@ -3532,8 +3854,15 @@ def _written_transaction_precision(
                 if total == len(totals) or totals[total] >= stop:
                     currency = posting.price.currency
                     multiplied[currency] = max(
-                        multiplied.get(currency, 0), places(posting.units.number) + places(posting.price.number)
+                        multiplied.get(currency, 0), product(posting.units.number, posting.price.number, currency)
                     )
+    written = {}
+    for currency, context in options["dcontext"].ccontexts.items():
+        digits = context.get_fractional(Precision.MAXIMUM)
+        if currency in noise:
+            digits = max(Counter(context.fractional_dist.hist) - noise[currency], default=None)
+        if digits is not None:
+            written[currency] = digits
     for currency, digits in multiplied.items():
         written[currency] = max(written.get(currency, 0), digits)
         if reported is not None:
@@ -3544,6 +3873,7 @@ def _written_transaction_precision(
 def settled_number(
     entry: Any,
     posting: Any,
+    pads: frozenset[tuple[Any, Any]],
     sources: dict[str, tuple[tuple[str, ...], list[int]]] | None = None,
     reported: Callable[[], Mapping[str, int]] | None = None,
 ) -> Decimal | None:
@@ -3558,8 +3888,9 @@ def settled_number(
     It prints at the digits the transaction states the currency in
     (`_written_transaction_precision`), `-100.00 USD`, or at the digits before
     the quotient's residue (`query._before_residue`) where those are more. The
-    residue is all it drops, so the reloaded entry balances within its
-    tolerance and books the same position.
+    residue is all it drops, so the reloaded entry books the same position,
+    and balances wherever it has a tolerance for the residue: where it has
+    none, the leg prints open (`settled_unbalances`, w1/615).
 
     Booking also quantizes an interpolated number to its currency's tolerance,
     and a currency the entry writes only in whole numbers takes
@@ -3582,7 +3913,9 @@ def settled_number(
 
     A padding transaction's legs are computed too (`_computed_units`): an
     asserted `965.50 USD` less a booked `970.000 USD` inserts `-4.500 USD`,
-    which prints `-4.50 USD` in a cents ledger (w1/576).
+    which prints `-4.50 USD` in a cents ledger (w1/576). `pads` are the
+    ledger's `padding_locations`, which tell it from a transaction a ledger
+    line flags `P` (w1/618).
 
     Only an interpolated leg whose weight is its units: an inferred lot
     quantity or a converted amount is a real quotient that its cost or price
@@ -3591,7 +3924,7 @@ def settled_number(
     units = posting.units
     number = getattr(units, "number", None)
     if (
-        not _computed_units(entry, posting)
+        not _computed_units(entry, posting, pads)
         or posting.cost is not None
         or posting.price is not None
         or not isinstance(number, Decimal)
@@ -3619,6 +3952,40 @@ def settled_number(
     # states; unread, or silent on the currency, it prints as booked.
     target = max(kept, (stated or {}).get(units.currency, 0 if quotient else places))
     return _quantized(number, target) if target < places else None
+
+
+def settled_unbalances(entry: Any, posting: Any, settled: Decimal, options: Mapping[str, Any]) -> bool:
+    """Whether `settled`, printed for this leg, leaves a residue its reloaded transaction does not tolerate.
+
+    Rounding a quotient drops its residue, and the reloaded entry balances
+    only within its tolerance. `-100.00 USD` brings its own, half a cent. A
+    transaction that states USD only in whole numbers (`90 EUR @@ 100 USD`)
+    prints `-100 USD`, which brings none, and the per-unit price Beancount
+    keeps, `@ 1.111111111111111111111111111 USD`, weighs
+    `99.99999999999999999999999999 USD` on reload. Unless the ledger's
+    `inferred_tolerance_default` covers the `1E-26` residue, the pasted text
+    failed `check` while the source passed (w1/615). Such a leg prints open
+    instead, so booking infers the same quotient again. Upstream's own
+    tolerance and residual, as `check` computes them, on the postings as
+    printed: the leg loses `__automatic__`, since a number it states counts.
+    """
+    from beancount.core.amount import Amount
+    from beancount.core.interpolate import AUTOMATIC_META, compute_residual, infer_tolerances
+    from beancount.core.number import ZERO
+
+    currency = posting.units.currency
+    if settled == posting.units.number:
+        return False
+    meta = {key: value for key, value in (posting.meta or {}).items() if key != AUTOMATIC_META}
+    printed = posting._replace(units=Amount(settled, currency), meta=meta)
+    # A leg printed open in another currency (an undated lot's quantity) weighs nothing here.
+    postings = [
+        printed if other is posting else other
+        for other in entry.postings
+        if other is posting or isinstance(getattr(other.units, "number", None), Decimal)
+    ]
+    residual = compute_residual(postings).get_currency_units(currency).number  # type: ignore[no-untyped-call]
+    return bool(abs(residual) > infer_tolerances(postings, options).get(currency, ZERO))  # type: ignore[no-untyped-call]
 
 
 def _substring_match(accounts: Iterable[str]) -> Callable[[str], bool]:

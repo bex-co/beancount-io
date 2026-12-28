@@ -18,11 +18,9 @@ Three shapes, because the boundary carries three kinds of traffic:
 
 Never `shell=True` and never a joined string: arguments go across as an argv
 array, so a ledger path with spaces, quotes or a `$` in it needs no escaping
-and cannot turn into shell syntax. Nor is `cwd` set unless a caller names one —
-the child inherits the caller's working directory, so a relative path on the
-command line means to the engine what it meant in the shell. `bea check` names
-one for `bean-check` on an encrypted root, whose includes upstream resolves
-against the working directory (w1/513); its only path argument is absolute.
+and cannot turn into shell syntax. Nor is `cwd` set for a child reading a
+ledger — it inherits the caller's working directory, so a relative path on the
+command line means to the engine what it meant in the shell.
 
 Resolving the engine, in order:
 
@@ -130,7 +128,6 @@ def run_native(
     *,
     env: dict[str, str] | None = None,
     ledger: Path | str | None = None,
-    cwd: Path | None = None,
 ) -> int:
     """Run an upstream executable from the engine environment, streams inherited.
 
@@ -142,7 +139,6 @@ def run_native(
     `env` replaces the child's environment when set; otherwise the child gets
     `_native_env`, so a ledger's plugins resolve as they do in the helper, and
     the load cache of the `ledger` it reads stays out of the ledger's directory.
-    `cwd` is the folder the child runs in, the caller's own when unset.
 
     The child never hears Ctrl-C: upstream's programs answer it with Click's
     `Aborted!` or a traceback, and an interrupt is documented as silent. This
@@ -155,7 +151,6 @@ def run_native(
         deaf_to_interrupt=True,
         renamed=_BEA_NAMES.get(name),
         ledger=ledger,
-        cwd=cwd,
     )
     if code != 0 and code <= 128:
         # The streams are already upstream's; a damaged engine still gets its
@@ -284,7 +279,8 @@ def _native_env(ledger: Path | str | None = None) -> dict[str, str]:
     """
     root = paths.helper_source_root()
     inherited = os.environ.get("PYTHONPATH", "")
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join([inherited, str(root)]) if inherited else str(root)}
+    search_path = os.pathsep.join([inherited, str(root)]) if inherited else str(root)
+    env = {**paths.child_environment(), "PYTHONPATH": search_path}
     if ledger is not None:
         env[LOAD_CACHE_ENV] = load_cache_pattern(ledger)
     # Ledger text out of upstream is UTF-8 whatever the locale, as bea's own is:
@@ -354,7 +350,7 @@ def run_optional_script(feature: str, script: Path, args: Sequence[str], *, ledg
     if not script.is_file():
         raise UsageError(f"Ingest script not found: {script}")
     python = engine_python()
-    env = _helper_env()
+    env = _helper_env(relay_credential=False)
     if ledger is not None:
         env = {**(env if env is not None else os.environ), LOAD_CACHE_ENV: load_cache_pattern(ledger)}
     return _spawn([str(python), str(script), *args], env)
@@ -419,7 +415,6 @@ def capture_native(
     ledger: Path | str | None = None,
     pass_fds: Sequence[int] = (),
     input_text: str | None = None,
-    cwd: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run an upstream executable and keep its output instead of inheriting the streams.
 
@@ -429,11 +424,7 @@ def capture_native(
     Everything else should use `run_native` and let upstream own the streams.
     """
     completed = run_captured(
-        [str(native_command(name)), *args],
-        env=_native_env(ledger),
-        pass_fds=pass_fds,
-        input_text=input_text,
-        cwd=cwd,
+        [str(native_command(name)), *args], env=_native_env(ledger), pass_fds=pass_fds, input_text=input_text
     )
     if _suggests_engine_damage(completed):
         refuse_unusable_engine(completed)
@@ -491,10 +482,19 @@ def capture_engine(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
     envelope, where `bea` has to read the answer before it can decide what the
     exit status should be.
     """
+    return prepared_engine(argv)()
+
+
+def prepared_engine(argv: Sequence[str]) -> Callable[[], subprocess.CompletedProcess[str]]:
+    """`capture_engine` up to the run itself, which the caller starts.
+
+    For a caller that prepares files for the run under `stops_held`: finding
+    and probing the engine can take seconds, and a stop must not wait on it.
+    """
     refuse_unusable_engine()
     command, env = helper_command()
     line, stdin = _delivered(command, argv, None)
-    return _run_helper(line, env, stdin)
+    return lambda: _run_helper(line, env, stdin)
 
 
 def captured_status(completed: subprocess.CompletedProcess[str], *, ledger: Path | str | None = None) -> int:
@@ -679,8 +679,14 @@ def helper_json(
 #: How long the helper gets to unwind once we pass a termination signal on. It
 #: only has to drop a staged candidate file, so this is deliberately generous.
 _CLEANUP_GRACE_SECONDS = 5.0
+#: Why such a helper died: bea's own SIGKILL was blamed on an outside cause (w1/659).
+_OVERDUE_HINT = f"bea stopped it: it had not finished {_CLEANUP_GRACE_SECONDS:g} seconds after the stop."
 #: The status of a helper killed when that grace period runs out.
 _KILLED = -signal.SIGKILL if hasattr(signal, "SIGKILL") else None
+
+
+class _Overdue(subprocess.CompletedProcess[str]):
+    """A helper bea itself killed: a stop was passed on and it outlasted the grace period."""
 
 
 def _run_helper(
@@ -703,8 +709,9 @@ def _run_helper(
     approved write always commits and reports (w5/731).
     """
     stopped: list[int] = []
+    overdue: list[int] = []
     committed = False
-    with _forwarding_teardown(stopped, committed=lambda: committed) as attach:
+    with _forwarding_teardown(stopped, committed=lambda: committed, overdue=overdue) as attach:
         with _popen(
             command,
             env=env,
@@ -716,10 +723,8 @@ def _run_helper(
             # Group delivery plus forwarding could otherwise interrupt cleanup twice.
             # Worker threads cannot forward signals, so their reads stay in the
             # group and die with the terminal's Ctrl-C. Their writes cannot be
-            # told to stop at all, so those run shielded instead: an approved
-            # write outlives the stop, commits, and reports, and the caller —
-            # an ask worker the turn outlived — joins it before reporting
-            # (w5/731). Only ask writes off the main thread.
+            # told to stop at all, so those run shielded instead: the write
+            # outlives the stop, commits, and reports (w5/731).
             start_new_session=sys.platform != "win32"
             and (threading.current_thread() is threading.main_thread() or writes),
         ) as child:
@@ -739,8 +744,13 @@ def _run_helper(
         # Decide while forwarding handlers still own every stop. Restoring
         # defaults before installing the post-commit handlers left a window
         # where the frontend could die silently over a completed write.
-        completed = subprocess.CompletedProcess(command, child.returncode, out, "".join(kept))
+        answered = _Overdue if overdue else subprocess.CompletedProcess
+        completed = answered(command, child.returncode, out, "".join(kept))
         committed = writes and _reports_commit(completed)
+        if committed and _failure_result(completed).get("stopped"):
+            # The answer names the stop and what it left undone, so the note
+            # that the write had completed would contradict it (w1/659).
+            stopped.clear()
     # A writer SIGKILLed once the grace period ran out never said whether it
     # wrote: that is the unknown outcome `_parse` reports as exit 4, not a
     # silent death (w5/825). One that died of the stop itself did so before
@@ -841,8 +851,8 @@ def _reports_commit(completed: subprocess.CompletedProcess[str]) -> bool:
     """Whether the helper's answer says a write landed, whatever its exit status.
 
     A success does, and so does a failure whose result names what was already
-    written: a `--partial` add's rows, or the files a stopped `format -i` had
-    rewritten. Requiring exit 0 as well made a stop that killed the engine
+    written: a `--partial` add's rows, or what a stopped `format -i` or batch
+    update had rewritten. Requiring exit 0 as well made a stop that killed the engine
     after it answered look like no write at all (w5/825).
     """
     envelope = _envelope(completed)
@@ -850,15 +860,64 @@ def _reports_commit(completed: subprocess.CompletedProcess[str]) -> bool:
         return False
     if envelope.get("ok") is True:
         return True
-    failure = envelope.get("error")
+    result = _failure_result(completed)
+    return bool(result.get("written") or result.get("formatted"))
+
+
+def _failure_result(completed: subprocess.CompletedProcess[str]) -> dict[str, Any]:
+    """What a failed helper says it did before it failed; empty when it says nothing."""
+    failure = (_envelope(completed) or {}).get("error")
     result = failure.get("result") if isinstance(failure, dict) else None
-    return isinstance(result, dict) and bool(result.get("written") or result.get("formatted"))
+    return result if isinstance(result, dict) else {}
 
 
 def _die_by(number: int) -> None:
-    """End this process by `number` with its default disposition, keeping the status the shell reports."""
+    """End this process by `number` with its default disposition, keeping the status the shell reports.
+
+    Inside `stops_held` the signal is noted instead, and obeyed at the block's end.
+    """
+    if _held is not None:
+        _held.append(number)
+        return
     signal.signal(number, signal.SIG_DFL)
     os.kill(os.getpid(), number)
+
+
+#: The stops noted so far inside a `stops_held` block, or None outside one.
+_held: list[int] | None = None
+
+
+@contextmanager
+def stops_held() -> Iterator[None]:
+    """Let nothing but SIGKILL end this process inside the block; then die of the stop that came.
+
+    For a block that creates files, runs the helper over them and removes
+    them. A SIGTERM or SIGHUP ended the process before the caller's `finally`,
+    once the helper was gone, and left the files behind (w1/694). A Ctrl-C
+    raised between a file's creation and its being recorded, or while the
+    files were being removed, did the same. Inside, each of the three only
+    stops the helper, one already running or the next to start, and the block
+    then runs to its end. The caller sees the status it always did.
+    """
+    global _held
+    held: list[int] = []
+    installed: list[tuple[int, Any]] = []
+    try:
+        for number in _FORWARDED_SIGNALS:
+            try:
+                installed.append((number, signal.signal(number, lambda number, _frame: held.append(number))))
+            except (OSError, ValueError):  # As in `_forwarding_teardown`: an improvement, never a requirement.
+                continue
+        if installed:
+            _held = held
+        yield
+    finally:
+        _held = None
+        _restore_handlers(installed)
+        if held:
+            if held[0] == signal.SIGINT:
+                raise KeyboardInterrupt  # `cli.main` answers it: exit 130, without a message.
+            _die_by(held[0])
 
 
 #: Opens a stderr line the engine wants shown while it is still running
@@ -888,7 +947,10 @@ def _relay_notices(stream: TextIO, kept: list[str]) -> None:
 
 @contextmanager
 def _forwarding_teardown(
-    stopped: list[int] | None = None, *, committed: Callable[[], bool] | None = None
+    stopped: list[int] | None = None,
+    *,
+    committed: Callable[[], bool] | None = None,
+    overdue: list[int] | None = None,
 ) -> Iterator[Callable[[subprocess.Popen[str]], None]]:
     """Pass a termination signal on to `child`, and let it unwind before we go.
 
@@ -907,7 +969,8 @@ def _forwarding_teardown(
     restored after the child exits. Once the child is done we re-raise the signal
     with its default disposition, keeping the status the shell reports. A
     caller passing `stopped` gets the signal recorded there instead, and
-    decides once it has read the child's answer. Worker-thread writes skip
+    decides once it has read the child's answer; one passing `overdue` gets it
+    there too when the child outlasted the grace period and was killed. Worker-thread writes skip
     this path's protection: no handlers install there, and their helpers run
     shielded to completion instead (w5/731).
     """
@@ -923,6 +986,8 @@ def _forwarding_teardown(
         try:
             child.wait(timeout=_CLEANUP_GRACE_SECONDS)
         except subprocess.TimeoutExpired:
+            if overdue is not None:
+                overdue.append(number)
             child.kill()
         if stopped is not None:
             stopped.append(number)
@@ -946,6 +1011,8 @@ def _forwarding_teardown(
                 # `signal.signal` only works on the main thread. Forwarding is
                 # an improvement where it is available, never a requirement.
                 continue
+        if _held:  # A stop came before there was a child to pass it to.
+            pending = _held[0]
         yield attach
     finally:
         if committed is not None and committed():
@@ -956,8 +1023,7 @@ def _forwarding_teardown(
             _restore_handlers(installed)
         if pending is not None:
             # A failed spawn must not swallow a termination signal either.
-            signal.signal(pending, signal.SIG_DFL)
-            os.kill(os.getpid(), pending)
+            _die_by(pending)
 
 
 def _parse(completed: subprocess.CompletedProcess[str], args: Sequence[str], *, writes: bool = False) -> dict[str, Any]:
@@ -979,8 +1045,8 @@ def _parse(completed: subprocess.CompletedProcess[str], args: Sequence[str], *, 
                 name = f"signal {number}"
         else:
             refuse_unusable_engine(completed)
-        # A crash names the zero divisor that caused it, when the ledger holds one.
-        located = _crash_location(number, _ledger_argument(args)) if number > 0 else None
+        # A crash names the zero divisor that caused it, or says the ledger holds none.
+        cause = _crash_cause(number, _ledger_argument(args)) if number > 0 else None
         if writes:
             # A writer that produced no envelope may or may not have written.
             # Exit 4 says exactly that, and stops a caller from retrying a
@@ -989,7 +1055,9 @@ def _parse(completed: subprocess.CompletedProcess[str], args: Sequence[str], *, 
                 raise ConflictError(
                     f"The Beancount engine was killed by {name} answering 'bea-engine {' '.join(args)}'; "
                     "the outcome is unknown. Inspect the file before retrying.",
-                    details=[located, *printed] if located else [*printed, _signal_hint(number)],
+                    details=[cause, *printed]
+                    if cause
+                    else [*printed, _OVERDUE_HINT if isinstance(completed, _Overdue) else _signal_hint(number)],
                 ) from None
             raise ConflictError(
                 f"The Beancount engine did not answer 'bea-engine {' '.join(args)}' "
@@ -997,13 +1065,13 @@ def _parse(completed: subprocess.CompletedProcess[str], args: Sequence[str], *, 
                 details=printed,
             ) from None
         if number > 0:
-            hint = located or _signal_hint(number)
+            hint = cause or _signal_hint(number)
             raise SignalError(
                 f"The Beancount engine was killed by {name} answering "
                 f"'bea-engine {' '.join(args)}' and produced no result.",
                 signal_name=name,
                 hint=hint,
-                details=[located, *printed] if located else [*printed, hint],
+                details=[cause, *printed] if cause else [*printed, hint],
             ) from None
         raise BeaError(
             f"The Beancount engine did not answer 'bea-engine {' '.join(args)}' (exit {completed.returncode}).",
@@ -1026,7 +1094,7 @@ def engine_load_failure(python: Path) -> str | None:
     try:
         probe = subprocess.run(
             [str(python), "-P", "-c", f"import bea_engine.main; print({sentinel!r})"],
-            env=_helper_env(),
+            env=_helper_env(relay_credential=False),
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
@@ -1141,7 +1209,7 @@ def _delivered(command: list[str], args: Sequence[str], stdin: str | None) -> tu
     return [*command, _ARGUMENTS_ON_STDIN], json.dumps(list(args)) + "\n" + (stdin or "")
 
 
-def _helper_env(source_root: Path | None = None) -> dict[str, str] | None:
+def _helper_env(source_root: Path | None = None, *, relay_credential: bool = True) -> dict[str, str] | None:
     """Expose bundled helper sources only to child interpreters.
 
     Checkouts use src; installed releases use cli/_runtime. Neither adds the
@@ -1152,13 +1220,17 @@ def _helper_env(source_root: Path | None = None) -> dict[str, str] | None:
     them through each command's argv. Flags win over the process environment;
     without them the managed-price settings are inherited. Bytecode writing
     stays disabled so importing local plugins never adds files beside books.
+
+    `relay_credential` is off for a child that fetches no managed prices, such
+    as a user's ingest script. The helper takes the credential out of its own
+    environment before it runs any plugin or importer.
     """
     root = source_root if source_root is not None else paths.helper_source_root()
     if root is None:
         return None
     inherited = os.environ.get("PYTHONPATH", "")
     search_path = os.pathsep.join([str(root), inherited]) if inherited else str(root)
-    env = {**os.environ, "PYTHONPATH": search_path, "PYTHONDONTWRITEBYTECODE": "1"}
+    env = {**paths.child_environment(), "PYTHONPATH": search_path, "PYTHONDONTWRITEBYTECODE": "1"}
     # Helper output is UTF-8 whatever the parent exports: under utf-16 the
     # engine probe read gibberish and called a healthy engine damaged
     # (w5/724), as upstream output already is (w5/404).
@@ -1176,10 +1248,7 @@ def _helper_env(source_root: Path | None = None) -> dict[str, str] | None:
     # Credentials cross only in the child environment, never argv or requests
     # describing the ledger. Missing/invalid login must not break local books:
     # no failure reading the credential, of any kind, stops a local command (w5/589).
-    env.pop("BEA_MANAGED_PRICE_TOKEN", None)
-    env.pop("BEA_MANAGED_PRICE_AUTH_ERROR", None)
-    env.pop("BEA_MANAGED_PRICE_OTHER_SERVER", None)
-    if env.get("MANAGED_PRICE_OFFLINE", "").strip().lower() not in {"1", "true", "yes", "on"}:
+    if relay_credential and env.get("MANAGED_PRICE_OFFLINE", "").strip().lower() not in {"1", "true", "yes", "on"}:
         # The engine sends it only to beancount.io's price feeds, so a stored
         # login is relayed only when the managed service issued it, whatever
         # BEA_API_URL says (w1/487), and BEA_TOKEN only when BEA_API_URL names
@@ -1209,7 +1278,6 @@ def _spawn(
     deaf_to_interrupt: bool = False,
     renamed: str | None = None,
     ledger: Path | str | None = None,
-    cwd: Path | None = None,
     stdin: str | None = None,
 ) -> int:
     """Run a child with the caller's streams and working directory, and report its status.
@@ -1227,9 +1295,8 @@ def _spawn(
     `renamed` is the `bea` command an upstream program answers for: its stderr
     is then relayed with the program's name replaced in usage lines. `ledger`
     is the one the child reads, so a crash can name the amount that caused it.
-    `cwd` replaces the working directory when set. `stdin` is text the child
-    reads in place of ours: its arguments, when they are too long for a
-    command line (`_delivered`).
+    `stdin` is text the child reads in place of ours: its arguments, when they
+    are too long for a command line (`_delivered`).
     """
     rename = (Path(command[0]).name, renamed) if renamed else None
     if _stream_is_captured(sys.stdout) or _stream_is_captured(sys.stderr):
@@ -1237,7 +1304,6 @@ def _spawn(
             captured = subprocess.run(
                 command,
                 env=env,
-                cwd=cwd,
                 input=stdin,
                 capture_output=True,
                 encoding="utf-8",
@@ -1264,7 +1330,7 @@ def _spawn(
                     # bypass our stdout relay could reorder flushed writes.
                     stderr = stdout
             returncode = _run_inherited(
-                command, env, stderr, stdout=stdout, deaf_to_interrupt=deaf_to_interrupt, cwd=cwd, stdin=stdin
+                command, env, stderr, stdout=stdout, deaf_to_interrupt=deaf_to_interrupt, stdin=stdin
             )
         if failures:
             if failures[0].errno == errno.EPIPE:
@@ -1293,7 +1359,6 @@ def _run_inherited(
     *,
     stdout: int | None = None,
     deaf_to_interrupt: bool = False,
-    cwd: Path | None = None,
     stdin: str | None = None,
 ) -> int:
     """`subprocess.run` on our own streams, except a request to stop us stops the child too.
@@ -1317,7 +1382,7 @@ def _run_inherited(
     with (
         _stop_passed_on() as attach,
         _interrupt_withheld(deaf_to_interrupt) as hear_interrupts,
-        _popen(command, env=env, stdin=piped, stdout=stdout, stderr=stderr, cwd=cwd) as child,
+        _popen(command, env=env, stdin=piped, stdout=stdout, stderr=stderr) as child,
     ):
         attach(child)
         try:
@@ -1695,7 +1760,7 @@ def _died_on_signal(number: int, command: list[str], ledger: Path | str | None =
     program = Path(command[0]).name
     raise BeaError(
         f"The Beancount engine ({program}) was killed by {name} and produced no result.",
-        details=[_crash_location(number, ledger) or _signal_hint(number), f"Command: {' '.join(command)}"],
+        details=[_crash_cause(number, ledger) or _signal_hint(number), f"Command: {' '.join(command)}"],
     )
 
 
@@ -1709,15 +1774,18 @@ def _ledger_argument(args: Sequence[str]) -> str | None:
     return None
 
 
-def _crash_location(number: int, ledger: Path | str | None) -> str | None:
-    """`FILE:LINE` of the zero divisor a crashed load died on, when the ledger's files hold one.
+def _crash_cause(number: int, ledger: Path | str | None) -> str | None:
+    """What the ledger's files say about a crashed load: the zero divisor it died on, or that they hold none.
 
     Upstream's parser segfaults on a zero divisor in an amount expression,
     so the child says nothing about where; the hint to search for `/0`
     found nothing for `120/(3-3)` or `100 / 0` (w1/354). Read only on this
     failure path, so a healthy load pays nothing. Every reachable plaintext
-    file is scanned in include order with the scan `bea format` uses;
-    encrypted members are skipped, as format skips them, and nothing found
+    file is scanned in include order with the scan `bea format` uses. When
+    each was read and none divides by zero, the hint to search for `/0` sent
+    the user after a cause the scan had just ruled out (w1/626), so the
+    answer says so instead. A closure that cannot be walked, or a member
+    left unread (encrypted members are skipped, as format skips them),
     leaves the generic hint in place.
     """
     if number not in _CRASH_SIGNALS or not ledger:
@@ -1726,12 +1794,15 @@ def _crash_location(number: int, ledger: Path | str | None) -> str | None:
         members, _ = output.walk_closure(Path(ledger))
     except (OSError, ValueError, BeaError):
         return None
+    unread = False
     for member in members:
         if output.is_encrypted(member):
+            unread = True
             continue
         try:
             text = member.read_text(encoding="utf-8", errors="replace").removeprefix("\ufeff")
         except OSError:
+            unread = True
             continue
         line = crashing_divisor_line(text)
         if line is not None:
@@ -1739,7 +1810,12 @@ def _crash_location(number: int, ledger: Path | str | None) -> str | None:
                 f"{member}:{line}: Division by zero in an amount expression; Beancount's parser crashes on "
                 "a zero divisor, so fix that amount and re-run."
             )
-    return None
+    if unread:
+        return None
+    return (
+        "No amount in the ledger's files divides by zero, the crash Beancount's parser is known for, so this "
+        "is a bug in bea or Beancount: report it with the command that crashed."
+    )
 
 
 def _signal_hint(number: int) -> str:

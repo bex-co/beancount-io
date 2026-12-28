@@ -1,3 +1,4 @@
+import { isSelfHost } from "@/config/self-host";
 import { getRequestContext } from "@/shared/async-context";
 
 /**
@@ -8,7 +9,7 @@ import { getRequestContext } from "@/shared/async-context";
  * - Nothing here may be read for authorization at the far end — it is
  *   attacker-influenced, since this service accepts an inbound `X-Request-Id`.
  * - `session-token` is the one credential it may carry (ADR 016 §7), and it
- *   must never be logged.
+ *   must never be logged. A self-hosted stack omits it.
  */
 export const FORWARDED_CONTEXT_HEADER = "x-bcio-context";
 
@@ -56,6 +57,7 @@ export function forwardedContextHeaders(): Record<string, string> {
   }
   if (
     sessionToken &&
+    !isSelfHost() &&
     sessionToken.length <= MAX_VALUE_LENGTH &&
     TOKEN_RE.test(sessionToken)
   ) {

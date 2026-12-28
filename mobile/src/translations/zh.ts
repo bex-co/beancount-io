@@ -43,6 +43,7 @@ export const zh: Translations = {
   discoveryLoadError: "无法加载账本，请重试。",
   discoveryActionError: "操作未完成。请检查网络连接和账本访问权限后重试。",
   ledgerReadOnly: "此账本为只读。请选择你有编辑权限的账本进行修改。",
+  formLedgerNotSelected: "此表单所属的账本当前未选中。",
   ledgerGoneTitle: "此账本已不可用",
   ledgerGoneMessage: "它已被删除、重命名或取消共享。请选择其他账本继续。",
   ledgerEditorNotUtf8:
@@ -296,6 +297,10 @@ export const zh: Translations = {
   accountPickerOpensOn: "{{name}} 将于 {{date}} 开立。请更改日期以使用它。",
   accountPickerOpenLater: "你的账户将于 {{date}} 开立。请更改日期以使用它们。",
   accountPickerNoAccounts: "此账本还没有账户。",
+  accountPickerNoBudgetAccounts: "此账本还没有收入或支出账户。",
+  accountPickerNoBudgetAccountOpen: "在 {{date}} 没有可用的收入或支出账户。",
+  accountPickerBudgetOpensLater:
+    "你的下一个收入或支出账户将于 {{date}} 开立。请更改日期以使用它。",
   cancel: "取消",
   confirm: "确定",
   saving: "保存…",
@@ -338,7 +343,7 @@ export const zh: Translations = {
   noDataCharts: "添加数据以显示图例",
   notEnoughChartData: "数据不足，暂无法绘制图表",
   chartSummary:
-    "从 {{start}}（{{startValue}}）到 {{end}}（{{endValue}}）。最低 {{low}}，最高 {{high}}。",
+    "期初余额 {{startValue}}。{{start}} 至 {{end}}，期末余额 {{endValue}}。最低 {{low}}，最高 {{high}}。",
   chartPointValue: "{{period}}，{{value}}，自开始以来 {{change}}",
   chartAdjustHint: "向上或向下轻扫以逐月切换",
   chartAdjustHintAndroid: "打开操作菜单以逐月切换",
@@ -384,6 +389,8 @@ export const zh: Translations = {
   transactionsWelcomeInstructionFinal: "添加交易后，它们会显示在这里。",
   transactionsNoSearchResults: "没有符合搜索或筛选条件的交易。",
   transactionsLoadError: "加载交易记录失败",
+  transactionsAccountFilterRefused: "无法使用此账户筛选条件。",
+  clearAccountFilter: "清除账户筛选条件",
   // transactions filter modal
   filters: "筛选",
   filtersActive: "已启用：{{count}}",
@@ -420,12 +427,14 @@ export const zh: Translations = {
   ledgerWouldBreak: "这会给你的账本带来一个错误：{{detail}}",
   ledgerRefusalLine: "第 {{line}} 行",
   ledgerRefusalNearEntry: "此条目附近",
+  ledgerRefusalUnbalanced: "分录不平衡，相差 {{residual}}",
   ledgerRefusalQuoteHint: '要在文本中使用引号，请写成 \\"。',
   ledgerWriteOffline: "你已离线，未保存任何内容。",
   ledgerWriteUnconfirmed: "服务器未确认保存。请先检查，再重试。",
   ledgerDeleteOffline: "你已离线，未删除任何内容。",
   ledgerDeleteUnconfirmed: "服务器未确认删除。请先检查，再重试。",
   ledgerWriteRateLimited: "更改过于频繁，请稍后再试。",
+  savedListUpdating: "更改已保存，列表仍在更新。",
   ledgerInvalidAccount: "{{value}} 不是有效的账户名称。",
   ledgerInvalidCurrency: "{{value}} 不是有效的货币。",
   ledgerInvalidTag: "#{{value}} 不能用作标签。只能使用字母 A–Z、数字和 - _ . /",
@@ -462,6 +471,7 @@ export const zh: Translations = {
   a11yTapToCollapse: "双击收起",
   noEntries: "暂无记录",
   accountDetailUnavailable: "所选账本中没有这个账户。",
+  accountDetailUnknown: "此账本中没有名为 {{account}} 的账户。",
   transactionDetailUnavailable: "所选账本中没有这笔交易。",
   transactionDetailRemoved: "此交易已被更改或删除。返回即可查看最新列表。",
   entryDetailRemoved: "此条目已被更改或删除。返回即可查看最新列表。",
@@ -494,6 +504,9 @@ export const zh: Translations = {
   pad: "补齐",
   price: "价格",
   custom: "自定义",
+  event: "事件",
+  query: "查询",
+  commodity: "币种或证券",
   cleared: "已确认",
   pending: "待确认",
   entryUpcoming: "即将到来",
@@ -679,6 +692,7 @@ export const zh: Translations = {
   // ledger file editor
   ledgerEditorSave: "保存",
   ledgerEditorSaving: "正在保存…",
+  ledgerEditorLoading: "正在加载…",
   ledgerEditorSaveSuccess: "文件已保存",
   ledgerEditorSaveFailed: "保存失败",
   ledgerEditorSaveLeftErrorsTitle: "已保存，但账本出现新错误",
@@ -739,9 +753,9 @@ export const zh: Translations = {
     other: "{{count}} 条记录",
   },
   budgetNoBudgetsFound: "未找到预算",
-  budgetNoBudgetsFoundDescription: "为任意账户设置目标金额，即可开始跟踪。",
+  budgetNoBudgetsFoundDescription: "为收入或支出账户设置目标，即可开始跟踪。",
   budgetEmptyStateCta: "添加你的第一个预算",
-  budgetPanelEmpty: "为任意账户设置目标金额",
+  budgetPanelEmpty: "为收入或支出设置目标",
   budgetPanelEmptyGuest: "登录以设置支出目标",
   budgetPanelEmptyReader: "此账本没有预算",
   budgetNoBudgetsFoundReader: "此账本中尚未设定支出目标。",
@@ -750,6 +764,8 @@ export const zh: Translations = {
   budgetPanelRowValueIncome:
     "{{actual}} / 目标 {{budget}}，已达成 {{percent}}%，{{status}}",
   budgetPanelRowValueNoBudget: "{{actual}} / {{budget}}，{{status}}",
+  budgetPercentUsed: "已用 {{percent}}%",
+  budgetPercentReached: "已达成 {{percent}}%",
   budgetStartsOn: "{{date}} 开始",
   budgetLoadFailed: "加载预算失败",
   budgetIntervalDaily: "每日",
@@ -772,6 +788,7 @@ export const zh: Translations = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "未选择账户",
   budgetReplacesCurrent: "将替换该账户当前的预算。",
+  budgetAccountsOnly: "预算仅适用于收入和支出账户。",
   budgetAccountHelp:
     "预算适用于单个账户。同一账户和币种的新条目从其日期起生效。",
   budgetInterval: "时间间隔",
@@ -793,33 +810,8 @@ export const zh: Translations = {
   budgetDeleteFailed: "删除预算失败",
   budgetDeleteChanged: "此预算条目已在别处被更改。历史记录已刷新，请重试。",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "问问 Beancount.io",
-  agentWelcome:
-    "关于你的账本，什么都可以问我——余额、支出，或者某个数字是怎么来的。",
-  agentPlaceholder: "询问你的账本",
-  agentReadOnlyTitle: "只读助手",
-  agentReadOnlyBody:
-    "你可以提问和分析文件。更改账本需要写入权限，但我可以为你起草更改内容。",
-  agentThinking: "思考中…",
-  agentWorking: "正在查阅你的账本…",
-  agentSend: "发送",
-  agentStop: "停止",
-  agentNewChat: "新对话",
-  agentRetry: "重试",
-  agentErrorBody: "这个问题没有发送成功。",
-  agentNoAnswerBody:
-    "我查阅了你的账本，但在给出答案前用完了步骤。问得更具体一些通常就能得到结果。",
-  agentNotConfiguredTitle: "此服务器尚未设置该功能。",
-  agentQuotaTitle: "本月 AI 额度已用完",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody: "你已用完本月的 AI 额度，下月会重置。",
-  agentApprovalTitle: "请在网页端确认",
-  agentApprovalBody:
-    "这项改动需要你先确认才能写入账本，而 App 暂时还无法展示完整差异。请在 beancount.io 上打开此账本进行确认。",
-  agentAskCard: "询问你的账本",
-  agentPresetNetWorth: "我的净资产是多少？",
-  agentPresetTopSpending: "这个月我在什么上花得最多？",
-  agentPresetThisMonth: "这个月和上个月相比如何？",
 
   createLedgerTitle: "新建账本",
   createLedgerSubmit: "创建",
@@ -828,7 +820,8 @@ export const zh: Translations = {
   createLedgerNameRequired: "请输入账本名称。",
   createLedgerNameMaxLength: "名称不能超过 100 个字符。",
   createLedgerDescriptionMaxLength: "描述最多 2048 个字符。",
-  createLedgerNameInvalid: "名称至少包含一个字母或数字。",
+  createLedgerNameInvalid:
+    "请至少使用一个拉丁字母（A–Z）或数字（0–9）：名称会成为账本网址的一部分。",
   createLedgerNameConflict: "已存在同名账本。",
   createLedgerNameReserved:
     "该名称曾属于一个已改名的账本，目前仍会跳转到它。请换一个名称。",
@@ -857,6 +850,8 @@ export const zh: Translations = {
   createLedgerPlanLimit: "你已达到{{plan}}的账本上限（{{limit}}）。",
   createLedgerTierLimit: "已达到账本数量上限，无法创建新的账本。",
   createLedgerGenericError: "无法创建账本，请重试。",
+  createLedgerUnconfirmed:
+    "服务器未确认新账本。请再次点击“创建”，不会重复创建。",
   createLedgerDrawerRow: "新建账本",
   createLedgerEmptyTitle: "还没有账本",
   createLedgerEmptyBody: "创建一个账本，或发现公开示例。",
@@ -904,6 +899,7 @@ export const zh: Translations = {
   reportsThroughLatestMonth: "显示至 {{month}}，即有记录的最近一个月。",
   merchantTotalAtRates: "按记录的汇率：{{amount}}",
   merchantScheduledTotal: "{{amount}} 已安排",
+  merchantTotalAsPaid: "按支付币种：{{amount}}",
   feedCommittedTo: "提交到 {{ledger}}",
   feedCreatedLedger: "已创建账本 {{ledger}}",
   feedPushCommits: {

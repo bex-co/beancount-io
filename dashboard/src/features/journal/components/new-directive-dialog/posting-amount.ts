@@ -20,8 +20,8 @@ const POSTING =
   /^([^{}@"\r\n]+?)(?:(\{\{?)((?:[^{}"\\\r\n]|"(?:[^"\\\r\n]|\\["\\])*")*)(\}\}?))?(?:\s*(@@?)\s*([^{}@"\r\n]+))?$/;
 const COST_PART = /(?:[^",]|"(?:[^"\\\r\n]|\\["\\])*")+/g;
 const QUOTED = /^"(?:[^"\\\r\n]|\\["\\])*"$/;
-const CURRENCY_SUFFIX = /\s+(\/?[A-Z][^\s,"]*)$/;
-const COST_HEAD = /^([^"]+?)\s+(\/?[A-Z][^\s,"]*)(?=\s*(?:,|$))/;
+const CURRENCY_SUFFIX = /\s+((?:\/[0-9'._-]*)?[A-Z][^\s,"]*)$/;
+const COST_HEAD = /^([^"]+?)\s+((?:\/[0-9'._-]*)?[A-Z][^\s,"]*)(?=\s*(?:,|$))/;
 const date = z.iso.date();
 type ReadNumber = (text: string) => string | null;
 

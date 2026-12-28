@@ -10,4 +10,6 @@ export interface IMagicLinkTokenModel {
   regenerateToken(userId: string, expMins?: number): Promise<MagicLinkToken>;
   findOneAndDelete(id: string): Promise<MagicLinkToken | null>;
   findOne(id: string): Promise<MagicLinkToken | null>;
+  /** Delete every pending token issued to the user. */
+  deleteByUserId(userId: string): Promise<void>;
 }

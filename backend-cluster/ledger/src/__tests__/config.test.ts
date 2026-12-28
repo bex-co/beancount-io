@@ -133,4 +133,17 @@ describe("loadConfig", () => {
         .rustledgerWorkers,
     ).toBe(1);
   });
+
+  it("reads the ledger cache sizes in MB, else leaves the defaults", () => {
+    expect(loadConfig({} as NodeJS.ProcessEnv)).toMatchObject({
+      ledgerFileCacheMb: 256,
+      ledgerParsedCacheMb: 370,
+    });
+    expect(
+      loadConfig({
+        LEDGER_FILE_CACHE_MB: "2048",
+        LEDGER_PARSED_CACHE_MB: "1500",
+      } as unknown as NodeJS.ProcessEnv),
+    ).toMatchObject({ ledgerFileCacheMb: 2048, ledgerParsedCacheMb: 1500 });
+  });
 });

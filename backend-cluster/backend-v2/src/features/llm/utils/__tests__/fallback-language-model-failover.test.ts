@@ -5,6 +5,7 @@ import type {
 } from "@ai-sdk/provider";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
+import { config } from "@/config/config";
 import { createFallbackLanguageModel } from "../fallback-language-model";
 
 jest.mock("@ai-sdk/anthropic", () => ({ createAnthropic: jest.fn() }));
@@ -36,18 +37,21 @@ function arrange(anthropicGen: jest.Mock, openaiGen: jest.Mock) {
   (createOpenAI as jest.Mock).mockReturnValue(() => stubProvider(openaiGen));
 }
 
+const priorKeys = {
+  anthropic: config.anthropic.apiKey,
+  openai: config.openai.apiKey,
+};
+
+afterAll(() => {
+  config.anthropic.apiKey = priorKeys.anthropic;
+  config.openai.apiKey = priorKeys.openai;
+});
+
 describe("createFallbackLanguageModel failover order", () => {
-  const priorOpenai = process.env.OPENAI_API_KEY;
-
   beforeEach(() => {
-    process.env.ANTHROPIC_API_KEY = "sk-ant-test";
-    process.env.OPENAI_API_KEY = "sk-oai-test";
+    config.anthropic.apiKey = "sk-ant-test";
+    config.openai.apiKey = "sk-oai-test";
     jest.clearAllMocks();
-  });
-
-  afterAll(() => {
-    if (priorOpenai === undefined) delete process.env.OPENAI_API_KEY;
-    else process.env.OPENAI_API_KEY = priorOpenai;
   });
 
   it("falls through to the OpenAI provider when the primary fails", async () => {
@@ -82,7 +86,7 @@ describe("createFallbackLanguageModel failover order", () => {
   });
 
   it("uses only the primary when no fallback key is set", async () => {
-    delete process.env.OPENAI_API_KEY;
+    config.openai.apiKey = "";
     const anthropicGen = jest.fn().mockResolvedValue({ ok: true });
     const openaiGen = jest.fn();
     arrange(anthropicGen, openaiGen);
@@ -92,60 +96,41 @@ describe("createFallbackLanguageModel failover order", () => {
     expect(createOpenAI).not.toHaveBeenCalled();
   });
 
-  it("LLM_MODEL / LLM_FALLBACK_MODEL select the provider model ids", () => {
+  it("uses only the fallback when no primary key is set", async () => {
+    config.anthropic.apiKey = "";
+    const anthropicGen = jest.fn();
+    const openaiGen = jest.fn().mockResolvedValue({ ok: true });
+    arrange(anthropicGen, openaiGen);
+
+    const model = createFallbackLanguageModel() as unknown as LanguageModelV4;
+    await expect(model.doGenerate(options)).resolves.toEqual({ ok: true });
+    expect(createAnthropic).not.toHaveBeenCalled();
+    expect(createOpenAI).toHaveBeenCalledWith({ apiKey: "sk-oai-test" });
+  });
+
+  it("calls the provider models in config.llm", () => {
     const anthropicModel = jest.fn().mockReturnValue(stubProvider(jest.fn()));
     const openaiModel = jest.fn().mockReturnValue(stubProvider(jest.fn()));
     (createAnthropic as jest.Mock).mockReturnValue(anthropicModel);
     (createOpenAI as jest.Mock).mockReturnValue(openaiModel);
 
-    const priorPrimary = process.env.LLM_MODEL;
-    const priorFallback = process.env.LLM_FALLBACK_MODEL;
-    process.env.LLM_MODEL = "claude-custom-1";
-    process.env.LLM_FALLBACK_MODEL = "gpt-custom-2";
+    const prior = { ...config.llm };
+    config.llm.model = "claude-custom-1";
+    config.llm.fallbackModel = "gpt-custom-2";
     try {
       createFallbackLanguageModel();
       expect(anthropicModel).toHaveBeenCalledWith("claude-custom-1");
       expect(openaiModel).toHaveBeenCalledWith("gpt-custom-2");
     } finally {
-      if (priorPrimary === undefined) delete process.env.LLM_MODEL;
-      else process.env.LLM_MODEL = priorPrimary;
-      if (priorFallback === undefined) delete process.env.LLM_FALLBACK_MODEL;
-      else process.env.LLM_FALLBACK_MODEL = priorFallback;
-    }
-  });
-
-  it("defaults the primary to the alias, not a dated snapshot", () => {
-    const anthropicModel = jest.fn().mockReturnValue(stubProvider(jest.fn()));
-    (createAnthropic as jest.Mock).mockReturnValue(anthropicModel);
-    (createOpenAI as jest.Mock).mockReturnValue(() => stubProvider(jest.fn()));
-
-    const prior = process.env.LLM_MODEL;
-    delete process.env.LLM_MODEL;
-    try {
-      createFallbackLanguageModel();
-      expect(anthropicModel).toHaveBeenCalledWith("claude-sonnet-5");
-    } finally {
-      if (prior !== undefined) process.env.LLM_MODEL = prior;
+      Object.assign(config.llm, prior);
     }
   });
 });
 
 describe("createFallbackLanguageModel with no provider key", () => {
-  const prior = {
-    anthropic: process.env.ANTHROPIC_API_KEY,
-    openai: process.env.OPENAI_API_KEY,
-  };
-
   beforeEach(() => {
-    delete process.env.ANTHROPIC_API_KEY;
-    delete process.env.OPENAI_API_KEY;
-  });
-
-  afterAll(() => {
-    if (prior.anthropic === undefined) delete process.env.ANTHROPIC_API_KEY;
-    else process.env.ANTHROPIC_API_KEY = prior.anthropic;
-    if (prior.openai === undefined) delete process.env.OPENAI_API_KEY;
-    else process.env.OPENAI_API_KEY = prior.openai;
+    config.anthropic.apiKey = "";
+    config.openai.apiKey = "";
   });
 
   // ADR029 D5: a missing key is permanent operator setup, so the call fails

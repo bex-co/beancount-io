@@ -525,6 +525,42 @@ describe("splitToolFailure", () => {
     }).envelope;
     expect(explicitHint.hint).toBe("Custom backoff advice");
   });
+
+  // w31-routine/661: the ledger's full-queue refusal reached a write preview
+  // as "Too many requests" with no wait and the hint for the caller's budget.
+  it("reports the ledger's full queue as a busy server, with its wait", async () => {
+    const capacity =
+      "Ledger processing capacity is full. Please retry shortly.";
+    const result = await runToolSafely({
+      execute: async () => {
+        throw favaApiErrorToDomainError(
+          new FavaApiError(
+            capacity,
+            429,
+            { success: false, error: capacity } as never,
+            false,
+            1,
+          ),
+          "preview file operations",
+        );
+      },
+      logger: { warn: () => {}, error: () => {} } as never,
+      message: "Failed to commit file operations",
+      formatError: (msg) => `preview refused: ${msg}`,
+    });
+    const { envelope } = splitToolFailure(
+      result as unknown as Record<string, unknown>,
+    );
+    expect(envelope).toMatchObject({
+      code: "RATE_LIMITED",
+      message: `preview refused: ${capacity}`,
+      retryAfter: 1,
+    });
+    expect(envelope.hint).toContain("busy");
+    expect(envelope.hint).toContain("not your rate limit");
+    expect(envelope.hint).not.toMatch(/budget than writes|batch writes/);
+    expect(renderErrorText(envelope)).toContain("\nRetry after: 1s");
+  });
 });
 
 /**

@@ -36,21 +36,19 @@ import {
   collectEvents,
   collectLedgerAccounts,
   commodityPairsWithPrices,
-  deriveReportAccounts,
   entriesCountPerType,
   fetchProjectedIncludes,
   filterDirectivesAsync,
-  filterUsesSourceLocations,
   intervalTotals,
   isUnbookedDirective,
   linechartSeries,
-  ledgerFiscalYearEnd,
-  parseDateRange,
+  parseTimeWindow,
   parseFavaOptions,
   parseLedgerFiles,
   collectLedgerCommodities,
   resolveConversion,
   resolveEntryIdsAtSources,
+  serializeCost,
   shownPrice,
   stockKeptEntries,
   TimeFilterParseError,
@@ -63,6 +61,7 @@ import {
   type ReplacedSourceRange,
   type ReportAccounts,
 } from "@/foundation/rustledger";
+import { withManagedPriceCauses } from "@/foundation/rustledger/url-include-errors";
 import {
   loadCachedFileMapForRepo,
   overlayProjectedManagedPrices,
@@ -81,8 +80,11 @@ import {
   toManagedPricesPublic,
   toPostingsPerAccountPublic,
 } from "./ledger-data-mappers";
+import { buildLedgerSnapshot } from "./ledger-snapshot";
 
 type BaseParams = { ledgerId: string; userId: string | undefined };
+/** `ref` reads the ledger as that commit left it, not as it is now. */
+type AtCommitParams = BaseParams & { ref?: string };
 
 /** One projected file: base64 UTF-8 text, or `null` to project a deletion. */
 export type ProjectedFileOverlay = {
@@ -115,6 +117,7 @@ export class LedgerDataService {
     ledgerId: string,
     userId: string | undefined,
     filter?: string,
+    ref?: string,
   ): Promise<
     LedgerSnapshot & {
       reportAccounts: ReportAccounts;
@@ -133,26 +136,15 @@ export class LedgerDataService {
         this.cacheHelper,
         ledgerOwner,
         ledgerName,
+        { ref },
       );
-    const snapshot = await parseLedgerFiles(files, entryPoint, {
-      repoPaths,
-      ...(filterUsesSourceLocations(filter) && { includeSourceDetails: true }),
-    });
-    // The WASM does not surface `name_*` overrides; recover the real root names
-    // so account-selection honors `option "name_assets" "Actif"` etc.
-    const reportAccounts = deriveReportAccounts({
-      source: files[entryPoint],
-      operatingCurrencies: snapshot.options.operating_currencies ?? [],
-    });
-    // Fava `fiscal-year-end` (default `12-31`) as `MM-DD`, so `fyXXXX`/fiscal-
-    // quarter `time` filters resolve to the ledger's real accounting periods,
-    // or the declaration they are refused for (w31-routine/326).
-    const fiscalYearEnd = ledgerFiscalYearEnd(
-      snapshot.directives,
+    const snapshot = await buildLedgerSnapshot(
       files,
       entryPoint,
+      repoPaths,
+      filter,
     );
-    return { ...snapshot, reportAccounts, fiscalYearEnd, managedPrices };
+    return { ...snapshot, managedPrices };
   }
 
   private async loadAttributes(
@@ -173,7 +165,7 @@ export class LedgerDataService {
   ): IntervalWindow | undefined {
     if (!time) return undefined;
     try {
-      return parseDateRange(time, fiscalYearEnd);
+      return parseTimeWindow(time, fiscalYearEnd);
     } catch (error) {
       if (error instanceof TimeFilterParseError) {
         throw new BadUserInputError(error.message);
@@ -241,7 +233,7 @@ export class LedgerDataService {
       );
       return {
         directives: clamped,
-        window: { begin: range.begin, end: range.end },
+        window: range,
       };
     } catch (error) {
       if (
@@ -352,13 +344,20 @@ export class LedgerDataService {
           narration: directive.narration ?? "",
           tags: [...directive.tags],
           links: [...directive.links],
-          postings: directive.postings.map((posting) => ({
-            account: posting.account,
-            amount: posting.units?.number ?? "",
-            commodity: posting.units?.currency ?? "",
+          postings: directive.postings.map((posting) => {
             // A `@@` total's per-unit price as stock divides it (w31-routine/265).
-            price: shownPrice(posting)?.number ?? null,
-          })),
+            const price = shownPrice(posting);
+            return {
+              account: posting.account,
+              amount: posting.units?.number ?? "",
+              commodity: posting.units?.currency ?? "",
+              price: price?.number ?? null,
+              // Without these a template cannot be written back: a lot loses
+              // its cost and a price its currency (w31-routine/630).
+              priceCurrency: price?.currency ?? null,
+              cost: serializeCost(posting),
+            };
+          }),
         };
       }
     }
@@ -373,15 +372,17 @@ export class LedgerDataService {
     return accountsForPayee(snapshot.directives, payee);
   }
 
-  async getErrors(params: BaseParams): Promise<BeancountErrorPublic[]> {
-    const { ledgerId, userId } = params;
-    const snapshot = await this.loadSnapshot(ledgerId, userId);
-    return toBeancountErrorsPublic(snapshot.errors);
+  async getErrors(params: AtCommitParams): Promise<BeancountErrorPublic[]> {
+    const { ledgerId, userId, ref } = params;
+    const snapshot = await this.loadSnapshot(ledgerId, userId, undefined, ref);
+    return toBeancountErrorsPublic(
+      withManagedPriceCauses(snapshot.errors, snapshot.managedPrices),
+    );
   }
 
-  async getFavaOptions(params: BaseParams): Promise<FavaOptionsPublic> {
-    const { ledgerId, userId } = params;
-    const snapshot = await this.loadSnapshot(ledgerId, userId);
+  async getFavaOptions(params: AtCommitParams): Promise<FavaOptionsPublic> {
+    const { ledgerId, userId, ref } = params;
+    const snapshot = await this.loadSnapshot(ledgerId, userId, undefined, ref);
     return parseFavaOptions(snapshot.directives);
   }
 
@@ -422,13 +423,13 @@ export class LedgerDataService {
   }
 
   async checkProjectedErrors(
-    params: BaseParams & {
+    params: AtCommitParams & {
       overlays: ProjectedFileOverlay[];
       enforceInputLimits?: boolean;
       addedFiles?: readonly string[];
     },
   ): Promise<BeancountErrorPublic[]> {
-    const { projected, entryPoint, repoPaths } =
+    const { projected, entryPoint, repoPaths, managedPrices } =
       await this.projectFileMap(params);
     // The engine throws on a missing entry point, which reached callers as an
     // outage; a projection that removes it is a ledger that will not load,
@@ -447,11 +448,13 @@ export class LedgerDataService {
     const snapshot = await parseLedgerFiles(projected, entryPoint, {
       repoPaths,
     });
-    return toBeancountErrorsPublic(snapshot.errors);
+    return toBeancountErrorsPublic(
+      withManagedPriceCauses(snapshot.errors, managedPrices),
+    );
   }
 
   async projectedEntryIds(
-    params: BaseParams & {
+    params: AtCommitParams & {
       overlays: ProjectedFileOverlay[];
       ranges: ReplacedSourceRange[];
       enforceInputLimits?: boolean;
@@ -471,7 +474,7 @@ export class LedgerDataService {
   }
 
   async projectedSourceFiles(
-    params: BaseParams & {
+    params: AtCommitParams & {
       overlays: ProjectedFileOverlay[];
       enforceInputLimits?: boolean;
     },
@@ -483,12 +486,12 @@ export class LedgerDataService {
   }
 
   /**
-   * The repository's file map with `overlays` applied (`null` deletes), and
-   * the paths of the tree the commit would leave (`repoPaths`), `addedFiles`
-   * included.
+   * The repository's file map with `overlays` applied (`null` deletes), the
+   * paths of the tree the commit would leave (`repoPaths`), `addedFiles`
+   * included, and the status of its managed price includes.
    */
   private async projectFileMap(
-    params: BaseParams & {
+    params: AtCommitParams & {
       overlays: ProjectedFileOverlay[];
       enforceInputLimits?: boolean;
       addedFiles?: readonly string[];
@@ -497,6 +500,7 @@ export class LedgerDataService {
     projected: Record<string, string>;
     entryPoint: string;
     repoPaths: string[];
+    managedPrices: ManagedPriceSource[];
   }> {
     const { ledgerId, userId, overlays, enforceInputLimits = true } = params;
     // No file-count cap here: the commit accepts any number of files, so a
@@ -516,6 +520,7 @@ export class LedgerDataService {
         this.cacheHelper,
         ledgerOwner,
         ledgerName,
+        { ref: params.ref },
       );
     // The committed files alone: the managed feeds are resolved again below,
     // over the includes the projection holds.
@@ -570,7 +575,12 @@ export class LedgerDataService {
       ),
     ];
     if (!Object.hasOwn(projected, entryPoint)) {
-      return { projected, entryPoint, repoPaths: projectedPaths };
+      return {
+        projected,
+        entryPoint,
+        repoPaths: projectedPaths,
+        managedPrices: [],
+      };
     }
     // A write that adds an include of a committed file the load never reached
     // (`include "accounts.txt"`, a glob over `.ldg` files) gets that file from
@@ -583,12 +593,18 @@ export class LedgerDataService {
     );
     // A write that adds or moves a managed include gets its feed, from the
     // cache or one fetch, as the commit's own load would (w1/221).
-    const overlaid = await overlayProjectedManagedPrices(
-      included,
+    const { files: overlaid, managedPrices } =
+      await overlayProjectedManagedPrices(
+        included,
+        entryPoint,
+        this.cacheHelper,
+      );
+    return {
+      projected: overlaid,
       entryPoint,
-      this.cacheHelper,
-    );
-    return { projected: overlaid, entryPoint, repoPaths: projectedPaths };
+      repoPaths: projectedPaths,
+      managedPrices,
+    };
   }
 
   async checkLedgerFiles(params: {
@@ -798,27 +814,27 @@ export class LedgerDataService {
     return toPostingsPerAccountPublic(accountEntryCounts(directives));
   }
 
-  async getAccountReport(
-    params: BaseParams & AccountReportParams,
-  ): Promise<AccountReportPublic> {
-    const {
-      ledgerId,
-      userId,
-      accountName,
-      account,
-      filter,
-      time,
-      conversion,
-      interval,
-    } = params;
-
+  /**
+   * The shared prologue of `getAccountReport` and `getIntervalTotals`: the
+   * filtered/clamped stream for one account, valued against the FULL
+   * ledger's price map (see finance service — a `time` filter truncating
+   * future `Price` directives must not lose them), with the conversion
+   * target resolved as Fava resolves it: the ledger's OPERATING currency,
+   * not hardcoded USD, and the dashboard's "" ("no conversion" sentinel)
+   * the same way — parity with LedgerFinanceService, so the account page
+   * agrees with the overview/income-statement/balance-sheet reports.
+   */
+  private async loadAccountReportContext(
+    params: BaseParams & ConversionParams,
+  ) {
+    const { ledgerId, userId, account, filter, time, conversion, interval } =
+      params;
     const {
       directives: fullDirectives,
       options,
       reportAccounts,
       fiscalYearEnd,
     } = await this.loadSnapshot(ledgerId, userId, filter);
-    // Fava values against the FULL ledger's price map (see finance service).
     const priceMap = buildPriceMap(fullDirectives);
     const { directives, window } = await this.clampReportDirectives(
       fullDirectives,
@@ -830,10 +846,6 @@ export class LedgerDataService {
         clamp: reportAccounts.clamp,
       },
     );
-    // Fava's default report conversion is the ledger's OPERATING currency, not
-    // hardcoded USD, and the dashboard's "" ("no conversion" sentinel) must
-    // resolve the same way — parity with LedgerFinanceService, so the account
-    // page agrees with the overview/income-statement/balance-sheet reports.
     const { target } = resolveConversion(
       conversion,
       directives,
@@ -841,6 +853,30 @@ export class LedgerDataService {
       collectLedgerCommodities(fullDirectives),
     );
     const key = (interval ?? "month") as IntervalKey;
+    return {
+      directives,
+      window,
+      target,
+      priceMap,
+      reportAccounts,
+      fiscalYearEnd,
+      key,
+    };
+  }
+
+  async getAccountReport(
+    params: BaseParams & AccountReportParams,
+  ): Promise<AccountReportPublic> {
+    const { accountName } = params;
+    const {
+      directives,
+      window,
+      target,
+      priceMap,
+      reportAccounts,
+      fiscalYearEnd,
+      key,
+    } = await this.loadAccountReportContext(params);
     const strip = (rows: { date: string; balance: Record<string, string> }[]) =>
       rows.map((row) => ({ date: row.date, balance: row.balance }));
     return {
@@ -884,42 +920,16 @@ export class LedgerDataService {
   async getIntervalTotals(
     params: BaseParams & AccountReportParams,
   ): Promise<DateAndBalanceWithAccountBalancePublic[]> {
+    const { accountName } = params;
     const {
-      ledgerId,
-      userId,
-      accountName,
-      account,
-      filter,
-      time,
-      conversion,
-      interval,
-    } = params;
-
-    const {
-      directives: fullDirectives,
-      options,
+      directives,
+      window,
+      target,
+      priceMap,
       reportAccounts,
       fiscalYearEnd,
-    } = await this.loadSnapshot(ledgerId, userId, filter);
-    const priceMap = buildPriceMap(fullDirectives);
-    const { directives, window } = await this.clampReportDirectives(
-      fullDirectives,
-      {
-        account,
-        filter,
-        time,
-        fiscalYearEnd,
-        clamp: reportAccounts.clamp,
-      },
-    );
-    // Same operating-currency default as getAccountReport (see above).
-    const { target } = resolveConversion(
-      conversion,
-      directives,
-      options.operating_currencies ?? [],
-      collectLedgerCommodities(fullDirectives),
-    );
-    const key = (interval ?? "month") as IntervalKey;
+      key,
+    } = await this.loadAccountReportContext(params);
     // Income and expenses value each posting on its own date (w1/m49).
     return intervalTotals(
       directives,

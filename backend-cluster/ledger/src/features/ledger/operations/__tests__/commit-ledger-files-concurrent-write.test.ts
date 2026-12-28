@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import {
   commitLedgerFiles,
   LostWriteRaceError,
 } from "@/features/ledger/operations/commit-ledger-files";
 import { isGiteaWriteConflict } from "@/features/gitea/utils/gitea-error";
+import { droppedConnection } from "@/features/gitea/utils/__tests__/fake-git-host";
 import { ServiceUnavailableError } from "@/shared/errors";
 
 /**
@@ -203,22 +205,35 @@ describe("a commit that loses the race for the branch ref", () => {
       initial: string,
       onCommit: (call: number, body: string) => string | void,
     ) {
-      let remote = initial;
       let calls = 0;
-      let shaCounter = 0;
-      const shas = new Map<string, string>();
-      const shaOf = (text: string) => {
-        if (!shas.has(text)) shas.set(text, `blob-${(shaCounter += 1)}`);
-        return shas.get(text)!;
-      };
+      // What each commit left, the first one's text being `initial`.
+      const history = [initial];
+      const head = () => history.at(-1)!;
+      const shaOf = (text: string) =>
+        createHash("sha1")
+          .update(`blob ${Buffer.byteLength(text)}\0${text}`)
+          .digest("hex");
       const client = {
         repos: {
-          repoGetContents: jest.fn(async () => ({
-            data: {
-              content: Buffer.from(remote).toString("base64"),
-              encoding: "base64",
-              sha: shaOf(remote),
+          repoGetContents: jest.fn(
+            async (
+              _o: string,
+              _r: string,
+              _path: string,
+              query?: { ref?: string },
+            ) => {
+              const text = query?.ref ? history[Number(query.ref)]! : head();
+              return {
+                data: {
+                  content: Buffer.from(text).toString("base64"),
+                  encoding: "base64",
+                  sha: shaOf(text),
+                },
+              };
             },
+          ),
+          repoGetAllCommits: jest.fn(async () => ({
+            data: history.map((_text, at) => ({ sha: `${at}` })).reverse(),
           })),
           repoChangeFiles: jest.fn(
             async (
@@ -232,8 +247,7 @@ describe("a commit that loses the race for the branch ref", () => {
                 "base64",
               ).toString("utf8");
               const next = onCommit(calls, sent);
-              if (next !== undefined) remote = next;
-              else remote = sent;
+              history.push(next ?? sent);
               return undefined;
             },
           ),
@@ -242,9 +256,9 @@ describe("a commit that loses the race for the branch ref", () => {
       return {
         client,
         calls: () => calls,
-        remote: () => remote,
+        remote: head,
         setRemote: (text: string) => {
-          remote = text;
+          history.push(text);
         },
       };
     }
@@ -283,6 +297,70 @@ describe("a commit that loses the race for the branch ref", () => {
       await run(fixture.client, "; mine\n");
       expect(fixture.calls()).toBe(1);
       expect(fixture.remote()).toBe("; a\n; mine\n");
+    });
+
+    // w23-routine/548: no answer at all, unlike a status, came from no one.
+    describe("because the connection dropped", () => {
+      it("does not write again when the commit had landed", async () => {
+        const fixture = remoteWith("; a\n", (_call, sent) => {
+          fixture.setRemote(sent);
+          throw droppedConnection();
+        });
+        await run(fixture.client, "; mine\n");
+        expect(fixture.calls()).toBe(1);
+        expect(fixture.remote()).toBe("; a\n; mine\n");
+      });
+
+      it("says that the outcome is unknown when the file is as it was", async () => {
+        const fixture = remoteWith("; a\n", () => {
+          throw droppedConnection();
+        });
+        await expect(run(fixture.client, "; mine\n")).rejects.toBeInstanceOf(
+          ServiceUnavailableError,
+        );
+        expect(fixture.calls()).toBe(1);
+      });
+    });
+
+    // w23-routine/549: the retry deleted the other one of two identical entries.
+    describe.each([
+      ["an unknown 500", () => UNKNOWN],
+      ["a dropped connection", droppedConnection],
+    ])("after %s, on a file that moved on", (_name, failure) => {
+      it("finds its own commit under the other client's", async () => {
+        const fixture = remoteWith("; a\n", (_call, sent) => {
+          fixture.setRemote(sent);
+          fixture.setRemote(`${sent}; theirs\n`);
+          throw failure();
+        });
+        await expect(run(fixture.client, "; mine\n")).resolves.toEqual({
+          commit: "1",
+        });
+        expect(fixture.calls()).toBe(1);
+        expect(fixture.remote()).toBe("; a\n; mine\n; theirs\n");
+      });
+
+      it("retries when only the other client's commit is there", async () => {
+        const fixture = remoteWith("; a\n", (call, sent) => {
+          if (call > 1) return sent;
+          fixture.setRemote("; a\n; theirs\n");
+          throw failure();
+        });
+        await run(fixture.client, "; mine\n");
+        expect(fixture.remote()).toBe("; a\n; theirs\n; mine\n");
+      });
+
+      it("says that the outcome is unknown when it cannot read the history", async () => {
+        const fixture = remoteWith("; a\n", (_call, sent) => {
+          fixture.setRemote(`${sent}; theirs\n`);
+          throw failure();
+        });
+        fixture.client.repos.repoGetAllCommits.mockRejectedValue(UNKNOWN);
+        await expect(run(fixture.client, "; mine\n")).rejects.toBeInstanceOf(
+          ServiceUnavailableError,
+        );
+        expect(fixture.calls()).toBe(1);
+      });
     });
 
     it("still reports a failure that left the file alone as retryable, once", async () => {

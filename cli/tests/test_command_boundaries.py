@@ -6,7 +6,7 @@ of every frontend module outside `commands/cloud/` — a lazy in-function import
 or a helper module crosses the boundary just as much as a top-level import in a
 command. The rule is capability-level, not package-level:
 loading an existing credential is the sanctioned shape for a local verb that
-authenticates an outbound call (`bea ask` today), while the API gateway
+authenticates an outbound call, while the API gateway
 client, the interactive login ceremony, and server settings belong to `cloud`
 alone. Startup *cost* (nothing heavy at module import time) is covered
 separately by the contract suite's subprocess probe.
@@ -112,5 +112,5 @@ def test_the_checker_resolves_relative_imports() -> None:
 
 def test_the_scan_covers_helpers_but_not_the_cloud_side() -> None:
     scanned = {p.relative_to(FRONTEND).as_posix() for p in frontend_modules_outside_cloud()}
-    assert {"main.py", "output.py", "auth/credentials.py", "commands/ask.py"} <= scanned
+    assert {"main.py", "output.py", "auth/credentials.py", "commands/add.py"} <= scanned
     assert not {"commands/cloud/app.py", "api/client.py", "auth/device_flow.py", "settings.py"} & scanned

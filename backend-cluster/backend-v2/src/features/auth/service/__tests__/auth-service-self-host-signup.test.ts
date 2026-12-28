@@ -3,6 +3,7 @@ import {
   fakeRedisAdmission as mockFakeRedisAdmission,
   fakeRedisAdmissionState,
 } from "@/foundation/redis/__tests__/fake-redis-counter";
+import type { Identity } from "@/server/api/identity";
 import { AuthService } from "../auth-service";
 import { ErrorCategory, ForbiddenError } from "@/shared/errors";
 import type { IsPwnedPassword } from "@/features/auth/operations/is-pwned-password";
@@ -26,6 +27,12 @@ afterEach(() => {
   else process.env.SELF_HOST = original;
 });
 
+const browserIdentity: Identity = {
+  userId: "user-1",
+  method: "session",
+  scopes: new Set(),
+};
+
 function createService(existingAccounts = 0) {
   let accounts = existingAccounts;
   const user = {
@@ -34,8 +41,13 @@ function createService(existingAccounts = 0) {
       id,
       isBlocked: true,
     })),
+    getByIdForUpdate: jest.fn(async (_db: unknown, id: string) => ({
+      id,
+      isBlocked: true,
+    })),
     getUserByUsername: jest.fn().mockResolvedValue(null),
     countUsers: jest.fn(async () => accounts),
+    lockFirstAccount: jest.fn().mockResolvedValue(undefined),
     // The account exists once create resolves, a turn later than it began.
     create: jest.fn(async () => {
       await new Promise((resolve) => setImmediate(resolve));
@@ -215,6 +227,23 @@ describe("registerUser on a self-host", () => {
     expect(user.create).toHaveBeenCalledTimes(1);
   });
 
+  // The count is only as good as the lock it is read under: another instance
+  // shares the database, not this process's lock.
+  it("takes the database lock before counting accounts, in the same transaction", async () => {
+    process.env.SELF_HOST = "true";
+    const { service, user } = createService(0);
+
+    await register(service);
+
+    expect(user.lockFirstAccount).toHaveBeenCalledTimes(1);
+    expect(user.lockFirstAccount.mock.invocationCallOrder[0]).toBeLessThan(
+      user.countUsers.mock.invocationCallOrder[0],
+    );
+    const [[lockTx]] = user.lockFirstAccount.mock.calls;
+    const [[countTx]] = user.countUsers.mock.calls as unknown[][];
+    expect(countTx).toBe(lockTx);
+  });
+
   it("keeps registering as many accounts as asked on a managed deployment", async () => {
     delete process.env.SELF_HOST;
     const { service, user } = createService(10);
@@ -223,6 +252,7 @@ describe("registerUser on a self-host", () => {
 
     expect(user.create).toHaveBeenCalledTimes(2);
     expect(user.countUsers).not.toHaveBeenCalled();
+    expect(user.lockFirstAccount).not.toHaveBeenCalled();
   });
 });
 
@@ -249,7 +279,7 @@ describe("what an account is told and sent", () => {
     delete process.env.SELF_HOST;
     const { service } = createService(3);
 
-    await expect(service.refreshToken("user-1", "t")).rejects.toThrow(
+    await expect(service.refreshToken(browserIdentity, "t")).rejects.toThrow(
       "User is banned. If you need help, please contact https://beancount.io/tg.",
     );
   });
@@ -262,7 +292,7 @@ describe("what an account is told and sent", () => {
     await settle();
     expect(sendgrid.sendMail).not.toHaveBeenCalled();
 
-    await expect(service.refreshToken("user-1", "t")).rejects.toThrow(
+    await expect(service.refreshToken(browserIdentity, "t")).rejects.toThrow(
       "contact the person who runs this server",
     );
   });

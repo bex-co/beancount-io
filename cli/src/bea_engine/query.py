@@ -40,7 +40,10 @@ below need Beancount objects, which is why they live here and not in `bea`:
   and `0 BTC` (w1/385). `-m` cells in CSV and JSON stay lossless.
 - **Directive exports.** The shared writer printer preserves negative custom
   values, small decimal metadata, string escapes and whole cost specifications
-  so reloading an export does not silently change those values.
+  so reloading an export does not silently change those values. The entries
+  Beancount sums up for an OPEN, CLOSE or CLEAR open the accounts they use
+  (w1/718), which `check` asks for, and state no quotient's residue, which
+  every report of the new file would print (w1/723).
 """
 
 from __future__ import annotations
@@ -58,7 +61,7 @@ import stat
 import sys
 import unicodedata
 import warnings
-from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Hashable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from decimal import ConversionSyntax, Decimal, DecimalException, InvalidOperation, localcontext
@@ -67,6 +70,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, TextIO, get_args, get_origin
 
 from bea_engine import protocol, stopping
+from bea_engine.compat import without_line_editor
 from bea_engine.paths import expand_path, is_descriptor_path
 
 LEDGER_DSN = "beancount:"
@@ -475,16 +479,21 @@ def _sorted_set_text(values: set[Any] | frozenset[Any]) -> str:
 _NATIVE_QUERY: ContextVar[bool] = ContextVar("bea_native_query", default=False)
 
 
-class _MetadataUnique:
-    """Upstream's DISTINCT, comparing a metadata cell by the keys it shows (w1/517).
+class _Unique:
+    """Upstream's DISTINCT, comparing metadata by the keys it shows and a set by its members (w1/517, w1/652).
 
     Upstream compares the raw dictionary, whose loader keys differ on every
     directive and posting: `SELECT DISTINCT entry.meta` printed
-    `{"category": "groceries"}` once per transaction, and `DISTINCT meta FROM
-    entries` could not hash the `__tolerances__` dictionary at all. Here a
-    metadata column is compared by its user keys in sorted order, so one row
-    stands for each distinct set of keys and values; every other column
-    compares as upstream's does. A `--source` query keeps upstream's rows.
+    `{"category": "groceries"}` once per transaction. Here a metadata column is
+    compared by its user keys in sorted order, so one row stands for each
+    distinct set of keys and values. A `--source` query keeps upstream's rows.
+
+    Upstream also unpacks a set or a dictionary into the row's hash. That
+    raised a bare TypeError on a NULL, which `tags` holds on every `open` in
+    `#entries`, and on the `__tolerances__` dictionary in a transaction's
+    metadata. It did not compile with a set as the only column, and followed
+    the order a set was written in. Such a cell is compared by `_frozen`
+    instead. Every other column compares as upstream's does.
     """
 
     def __init__(self, columns: Sequence[Any]) -> None:
@@ -492,30 +501,40 @@ class _MetadataUnique:
         from beanquery.cursor import Column
         from beanquery.sources.beancount import Metadata
 
-        native = _NATIVE_QUERY.get()
-        self.metadata = frozenset(
-            index for index, column in enumerate(columns) if not native and column.datatype in (dict, Metadata)
-        )
+        metadata_key = _frozen if _NATIVE_QUERY.get() else _metadata_key
+        self.keys: dict[int, Callable[[Any], Any]] = {}
+        for index, column in enumerate(columns):
+            if column.datatype in (dict, Metadata):
+                self.keys[index] = metadata_key
+            elif column.datatype is set or get_origin(column.datatype) is set:
+                self.keys[index] = _frozen
+        # `frozenset` stands for any type Beanquery hashes as it is.
         self.wrap = hashable.make(
-            [Column(column.name, str) if index in self.metadata else column for index, column in enumerate(columns)]
+            [Column(column.name, frozenset) if index in self.keys else column for index, column in enumerate(columns)]
         )
 
     def __call__(self, iterable: Iterable[tuple[Any, ...]]) -> Iterator[tuple[Any, ...]]:
-        # `obj` and `__call__` are what `_distinct_unhashable` reads back.
         seen: set[Any] = set()
-        for obj in iterable:
-            key = (
-                tuple(
-                    _metadata_key(value) if index in self.metadata and type(value) is dict else value
-                    for index, value in enumerate(obj)
-                )
-                if self.metadata
-                else obj
-            )
-            hashed = self.wrap(key)
+        for row in iterable:
+            cells = list(row)
+            for index, key in self.keys.items():
+                if cells[index] is not None:
+                    cells[index] = key(cells[index])
+            hashed = self.wrap(tuple(cells))
             if hashed not in seen:
                 seen.add(hashed)
-                yield obj
+                yield row
+
+
+def _frozen(value: Any) -> Any:
+    """A set, list or dictionary as an equal value that hashes, whatever it nests."""
+    if isinstance(value, dict):
+        return frozenset((key, _frozen(item)) for key, item in value.items())
+    if isinstance(value, (set, frozenset)):
+        return frozenset(value)
+    if isinstance(value, (list, tuple)):
+        return tuple(_frozen(item) for item in value)
+    return value
 
 
 def _metadata_key(meta: Mapping[str, Any]) -> str:
@@ -529,19 +548,78 @@ def _metadata_key(meta: Mapping[str, Any]) -> str:
     return _metadata_cell({key: user[key] for key in sorted(user)})
 
 
+def _inventory_columns(name: str, rows: Sequence[Sequence[Any]], index: int) -> list[_PresentCell]:
+    """Upstream's `-m` split of an inventory column, a NULL cell left blank (w1/627).
+
+    A `PIVOT BY` over `sum(position)` holds NULL wherever a row key never met a
+    column key, such as an account with no postings in one of the pivoted years.
+    Upstream's numberify skips a NULL amount or position, but read
+    `.currencies()` off every inventory: `-m` on such a pivot stopped with a bare
+    AttributeError in text, CSV, `--json` and `--source` alike. A NULL cell now
+    names no currency and fills each currency's column as an empty inventory
+    would, blank.
+    """
+    from beanquery.numberify import convert_col_Inventory
+
+    present = [row for row in rows if row[index] is not None]
+    return [_PresentCell(converter) for converter in convert_col_Inventory(name, present, index)]
+
+
+class _PresentCell:
+    """A numberify converter that leaves a NULL cell blank instead of reading it."""
+
+    def __init__(self, converter: Any) -> None:
+        self.converter = converter
+        self.name = converter.name
+        self.dtype = converter.dtype
+
+    def __call__(self, row: Sequence[Any], dformat: Any) -> Any:
+        return None if row[self.converter.index] is None else self.converter(row, dformat)
+
+
+def _plain_frozensets() -> None:
+    """Type a note's and a document's `tags` and `links` as the hashable `frozenset` they hold (w1/649).
+
+    Upstream types a transaction's as `set` but leaves `#notes` and
+    `#documents` with the annotation, `frozenset[str]`. `issubclass` raises on
+    that, so `GROUP BY tags` was refused as unhashable, and DISTINCT compared
+    pickled bytes, which follow the set's own order: `#car #bike` and
+    `#bike #car` stayed two rows.
+    """
+    from beanquery.sources.beancount import _TABLES
+
+    for table in _TABLES:
+        for column in table.columns.values():
+            if get_origin(column.dtype) is frozenset:
+                column.dtype = frozenset
+
+
 def _patch_beanquery() -> None:
     """bea's corrections to upstream's evaluation, in place before a query compiles."""
+    from beancount.core.inventory import Inventory
     from beanquery import query_compile, query_env, query_execute  # noqa: F401 - query_env registers functions
     from beanquery.compiler import Compiler
+    from beanquery.numberify import CONVERTING_TYPES
     from beanquery.parser import ast as bql
     from beanquery.parser.parser import BQLParser, tatsumasu
 
     _null_safe_ordering()
+    # Every `-m` path reads this table: bea's own calls and upstream's shell behind `--source`.
+    CONVERTING_TYPES[Inventory] = _inventory_columns
+    _plain_frozensets()
+    # Every function upstream registers for `set` reads those columns too (w1/649, w1/650).
+    for intypes, outtype, function in (
+        ([frozenset], str, query_env.joinstr),
+        ([str, frozenset], str, query_env.findfirst),
+        ([frozenset], int, query_env.length),
+    ):
+        if intypes not in [known.__intypes__ for known in query_compile.FUNCTIONS[function.__name__]]:
+            query_env.function(intypes, outtype)(function)
     for joinstr in query_compile.FUNCTIONS["joinstr"]:
         joinstr.__call__ = _joinstr
     for str_function in query_compile.FUNCTIONS["str"]:
         str_function.__call__ = _str
-    query_execute.Unique = _MetadataUnique
+    query_execute.Unique = _Unique
     compile_node = vars(Compiler)["_compile"]
     for quantifier in (bql.Any, bql.All):
         compile_node.register(quantifier, _any_or_all)
@@ -582,8 +660,9 @@ def _any_or_all(self: Any, node: Any) -> Any:
     matched it: `'food' = ANY(tags)` was refused `operator "equal(str, object)"
     not supported` while `'food' IN tags` answered. Their members are text, as
     upstream types those of `accounts`. A note's or a document's tags, a
-    `frozenset[str]`, are a set too. An untyped left operand is cast to the
-    members' type, as upstream casts one side of a comparison to the other's.
+    `frozenset`, are a set too, of text under any alias: no other column has
+    that type. An untyped left operand is cast to the members' type, as
+    upstream casts one side of a comparison to the other's.
     """
     from beanquery import types
     from beanquery.compiler import CompilationError
@@ -610,7 +689,8 @@ def _any_or_all(self: Any, node: Any) -> Any:
         raise CompilationError(f"not a list or set but {right_dtype}", node.right)
     column = right.getter if isinstance(right, EvalGetter) else right
     name = getattr(column, "name", type(column).__name__)
-    untyped = str if isinstance(column, EvalColumn) and name in _TEXT_MEMBERS else object
+    text = right_dtype is frozenset or (isinstance(column, EvalColumn) and name in _TEXT_MEMBERS)
+    untyped = str if text else object
     (member,) = get_args(right.dtype) or (untyped,)
     left = self._compile(node.left)
     if left.dtype is object and (cast := types.MAP.get(member)) is not None:
@@ -640,12 +720,17 @@ def _remedy_for(file: Path, *, json_mode: bool) -> str:
 
 
 def rows_answer(
-    file: Path, query_string: str, *, allow_errors: bool = False, numberify: bool = False
+    file: Path,
+    query_string: str,
+    *,
+    allow_errors: bool = False,
+    numberify: bool = False,
 ) -> dict[str, Any]:
     """Columns, rows and load errors for one query, as JSON the frontend renders.
 
     The rows are JSON-ready: amounts as strings, a lot keeping the acquisition
-    date and label that tell it from another lot at the same price.
+    date and label that tell it from another lot at the same price. Numbers
+    are exact, division residue included.
     """
     # Built only when a hint is printed: a query that succeeds asks nothing of the cwd.
     _REMEDY.set(lambda: _remedy_for(file, json_mode=True))
@@ -911,7 +996,8 @@ def _native_shell(source: str, *, interactive: bool, format: str, numberify: boo
     """
     from urllib.parse import urlparse
 
-    from beanquery.shell import BQLShell
+    with without_line_editor():
+        from beanquery.shell import BQLShell
 
     _patch_beanquery()
     dsn = source if re.match("[a-z]{2,}:", source) else "beancount:" + source
@@ -957,7 +1043,7 @@ def _native_shell(source: str, *, interactive: bool, format: str, numberify: boo
 
         from bea_engine.ledger.write import keep_load_cache_private
         from bea_engine.managed_load import (
-            _load_encrypted_root_in_its_folder,
+            _load_encrypted_root_by_name,
             _pad_past_valueless_customs,
             _record_plugin_configs,
         )
@@ -967,7 +1053,7 @@ def _native_shell(source: str, *, interactive: bool, format: str, numberify: boo
         keep_load_cache_private()
         _record_plugin_configs(loader)
         _pad_past_valueless_customs()
-        _load_encrypted_root_in_its_folder()
+        _load_encrypted_root_by_name()
 
     class GuardedShell(BQLShell):  # type: ignore[misc]
         source_file = file
@@ -995,7 +1081,13 @@ def _native_shell(source: str, *, interactive: bool, format: str, numberify: boo
 
         def do_parse(self, arg: str) -> None:
             """Print the parsed sexp to outfile (not process stdout)."""
-            print(self.parse(arg).tosexp(), file=self.outfile)
+            _dot_command_bql(
+                self, lambda bql: print(self.parse(bql).tosexp(), file=self.outfile), arg, list, native=True
+            )
+
+        def do_explain(self, arg: str) -> None:
+            """Compile and print a compiled statement for debugging."""
+            _dot_command_bql(self, super().do_explain, arg, list, native=True)
 
         def do_reload(self, arg: Any = None) -> None:
             """Reload the Beancount input file."""
@@ -1150,12 +1242,19 @@ def _with_line_editor(make: Callable[[], Any]) -> Any:
     its first prompt. The constructor therefore runs without the line editor,
     which is then set up here as upstream does it, except that a history
     problem costs the history and one line rather than the session.
+
+    The editor is loaded here and nowhere else: upstream's module was imported
+    without it (`compat.without_line_editor`). It is handed back to that module
+    for `.history` and `.clear`.
     """
     import atexit
 
     import beanquery.shell as upstream
 
-    readline = upstream.readline
+    try:
+        import readline
+    except ImportError:
+        readline = None  # type: ignore[assignment]  # Python built without one.
     upstream.readline = None
     try:
         shell = make()
@@ -1473,6 +1572,23 @@ def _shell_error(shell: Any, message: str, report: Callable[[str], None]) -> Non
     )
 
 
+def _dot_command_bql(
+    shell: Any,
+    run: Callable[[str], None],
+    statement: str,
+    ledger_errors: Callable[[], list[str]],
+    *,
+    native: bool = False,
+) -> None:
+    """`.explain` and `.parse`: explain a refusal as `execute` does, against the BQL after the command (w1/653).
+
+    Neither goes through `execute`, so at the prompt their refusals went
+    unexplained, and a one-shot counted the caret from the dot command.
+    """
+    context = None if shell.interactive else shell.context
+    _compiled(lambda: run(statement), statement, ledger_errors, context, native=native)
+
+
 def _help_to_outfile(shell: Any, show: Callable[[str], None], arg: str) -> None:
     """Run upstream's `.help` with its stream pointed at the shell's outfile.
 
@@ -1502,9 +1618,10 @@ def _recovering(shell: Any, dispatch: Callable[[str], Any], line: str) -> Any:
     One-shot execution must still propagate: its exit code and its JSON error
     envelope are built from this exception.
 
-    Upstream renders its own errors well only when they carry a parse
-    position. One without — `ORDER BY 3` over two columns — got the same
-    traceback, so it is said here in the one-shot's words (w5/109).
+    Beanquery's own errors get the one-shot's reason and recipes too
+    (w1/653). One with a parse position keeps upstream's `error:` line and
+    caret above them; one without — `ORDER BY 3` over two columns — is said
+    in the one-shot's sentence (w5/109).
     """
     from beanquery import Error as BeanqueryError
 
@@ -1520,9 +1637,18 @@ def _recovering(shell: Any, dispatch: Callable[[str], Any], line: str) -> Any:
         _debug_traceback(shell, exc.__context__ or exc)
         return False
     except BeanqueryError as exc:
-        if not shell.interactive or getattr(exc, "parseinfo", None):
+        if not shell.interactive:
             raise
-        protocol.note(f"Cannot run this BQL query: {exc}.")
+        refusal = _usage_error(exc, "", shell.context, [], at_prompt=True)
+        if getattr(exc, "parseinfo", None):
+            from beanquery.shell import render_exception
+
+            caret = render_exception(exc).removeprefix(str(exc))
+            shell.error(str(refusal).removeprefix(_CANNOT_RUN).removesuffix(".") + caret)
+        else:
+            protocol.note(str(refusal))
+        for detail in refusal.details or ():
+            protocol.note(detail)
         _debug_traceback(shell, exc)
         return False
     except OSError:
@@ -1795,8 +1921,10 @@ def build_shell(
     """Upstream's `BQLShell`, attached to the exact file and rendering at result precision."""
     from beanquery.cursor import Column
     from beanquery.numberify import numberify_results
-    from beanquery.shell import FORMATS, BQLShell
     from beanquery.sources.beancount import Metadata
+
+    with without_line_editor():
+        from beanquery.shell import FORMATS, BQLShell
 
     _patch_beanquery()
 
@@ -1889,7 +2017,18 @@ def build_shell(
 
         def do_parse(self, arg: str) -> None:
             """Print the parsed sexp to outfile (not process stdout)."""
-            print(self.parse(arg).tosexp(), file=self.outfile)
+            _dot_command_bql(
+                self,
+                lambda bql: print(self.parse(bql).tosexp(), file=self.outfile),
+                _quote_reserved_tables(arg),
+                lambda: format_errors(self.context.errors, file),
+            )
+
+        def do_explain(self, arg: str) -> None:
+            """Compile and print a compiled statement for debugging."""
+            _dot_command_bql(
+                self, super().do_explain, _quote_reserved_tables(arg), lambda: format_errors(self.context.errors, file)
+            )
 
         def do_run(self, arg: str) -> None:
             """Run a named stored query, or list them; missing names are usage errors."""
@@ -2017,20 +2156,20 @@ def build_shell(
                     # unpadded machine cells so spreadsheets and Decimal() parse.
                     return _render_csv(description, rows, out, spreadsheet_safe=self.spreadsheet_safe)
                 if self.settings.format == "beancount":
-                    return _render_beancount(
-                        rows, out, file, self.context.tables["entries"].options, self._written_precision
+                    table = self.context.tables["entries"]
+                    pads = padding_locations(table.entries)
+                    rows = _with_summary_accounts(
+                        _with_settled_summary(rows, table, self._written_precision, pads), table
                     )
+                    return _render_beancount(rows, out, file, table.options, self._written_precision, pads)
                 if self.settings.format == "text":
                     rows = [tuple(_inert_cell(_text_cell(value)) for value in row) for row in rows]
                     # Upstream renders `set` sorted and separated but has no
-                    # renderer for `frozenset[str]`, the type of `tags` and
+                    # renderer for `frozenset`, the type of `tags` and
                     # `links` on `#notes` and `#documents`: those cells printed
                     # the Python repr in hash order (w5/179).
                     description = [
-                        Column(column.name, set)
-                        if (get_origin(column.datatype) or column.datatype) is frozenset
-                        else column
-                        for column in description
+                        Column(column.name, set) if column.datatype is frozenset else column for column in description
                     ]
                     # A metadata cell is already its text (`_metadata_cell`);
                     # upstream's renderers for these columns expect the dict.
@@ -2157,6 +2296,29 @@ def _source_location(entry: Any) -> tuple[Any, Any]:
     return (meta.get("filename"), meta.get("lineno"))
 
 
+def padding_locations(entries: Iterable[Any]) -> frozenset[tuple[Any, Any]]:
+    """Each `pad`'s own `(filename, lineno)`: where Beancount books the padding it synthesizes (`is_padding`)."""
+    from beancount.core.data import Pad
+
+    return frozenset(_source_location(entry) for entry in entries if isinstance(entry, Pad))
+
+
+def is_padding(entry: Any, pads: frozenset[tuple[Any, Any]]) -> bool:
+    """Whether `entry` is the padding transaction Beancount synthesized for a pad at one of `pads`.
+
+    Beancount books it with the `P` flag at its pad's own location. The flag
+    alone does not make one: any transaction a ledger line writes may carry
+    it (w1/283). Read as padding, such an entry's written amounts were
+    rounded in every report, and a write that broke an assertion with it was
+    told "the proposed pad of …" or the advice for writing that assertion
+    (w1/618).
+    """
+    from beancount.core.data import Transaction
+    from beancount.core.flags import FLAG_PADDING
+
+    return isinstance(entry, Transaction) and entry.flag == FLAG_PADDING and _source_location(entry) in pads
+
+
 # The options a ledger's validity rests on: the root names its accounts are
 # checked against, and how its amounts book and balance (w5/474).
 _ROOT_OPTIONS = (
@@ -2255,13 +2417,345 @@ def _export_root_changes(rows: Any, options: Mapping[str, Any]) -> tuple[list[st
     return switches, changed(current, original)
 
 
+# Where Beancount's `ops.summarize` says the entries of an OPEN, CLOSE or CLEAR come from.
+_SUMMARY_SOURCES = frozenset({"<summarize>", "<transfer_balances>", "<conversions>"})
+
+
+def _is_summary(entry: Any) -> bool:
+    """Whether Beancount made this entry to answer an OPEN, CLOSE or CLEAR."""
+    from beancount.core.data import Transaction
+
+    return isinstance(entry, Transaction) and _source_location(entry)[0] in _SUMMARY_SOURCES
+
+
+def _summary_accounts(options: Any) -> set[str]:
+    """Previous earnings, balances and conversions, then current earnings and conversions."""
+    from beancount.parser.options import get_current_accounts, get_previous_accounts
+
+    return {*get_previous_accounts(options), *get_current_accounts(options)}  # type: ignore[no-untyped-call]
+
+
+def _with_settled_summary(
+    rows: Any, ledger: Any, reported: Callable[[], Mapping[str, int]], pads: frozenset[tuple[Any, Any]]
+) -> Any:
+    """The rows, with no quotient's residue in the amounts of a summarizing entry (w1/723).
+
+    `90.00 EUR @@ 100.00 USD` books the leg left blank beside it at
+    `-99.99999999999999999999999999 USD`, and the opening entry of a new year's
+    file summed it into `2900.000000000000000000000000 USD`: an amount that
+    file states, so every report of it printed USD to 24 decimals. Such a sum
+    prints at the digits before the residue, and at least at those the reports
+    print the currency at, `reported`: `2900.00 USD`. A balance that is all
+    residue is none, and gets no entry, as Beancount makes none for zero.
+
+    The residue is what lies past the digits of every amount summed
+    (`_stated_places`). A sum with no digits past them prints as Beancount
+    has it, `2900.1000` and a coin's eighteen decimals included, and so does
+    one whose quotients do not come out even, `66.66666666666666666666666666`.
+
+    An amount and the leg that balances it settle alike. A lot keeps its cost
+    to the digit, so the leg beside `3 HOOL {33.33333333333333333333333333
+    USD}` is `-100.00 USD`, within the entry's tolerance (`_with_balance_left_open`).
+
+    An assertion in whole units has no tolerance, and a later quotient can
+    make up for the residue of an opening balance to the digit. That balance
+    keeps it.
+    """
+    from beancount.core.amount import Amount
+    from beancount.core.data import Balance, Transaction
+    from beancount.core.number import MISSING
+    from beancount.ops.balance import check, get_balance_tolerance
+
+    from bea_engine.report import reported_number
+
+    entries = [entry for (entry,) in rows]
+    summary = [entry for entry in entries if _is_summary(entry)]
+    if all(-leg.units.number.as_tuple().exponent <= _RESIDUE_RUN for entry in summary for leg in entry.postings):
+        return rows
+    # First: after a reload it drops the source lines read for the load before.
+    shown = reported()
+    stated = _stated_places(ledger.entries, max(entry.date for entry in summary), pads)
+    # They sum other accounts' amounts, so any amount of the ledger may be in theirs.
+    named = _summary_accounts(ledger.options)
+
+    def settled(units: Any, account: str | None) -> Any:
+        significant, finest = stated.get((None if account in named else account, units.currency), (0, 0))
+        places = -units.number.as_tuple().exponent
+        before = places if places <= finest else _before_residue(units.number, places, significant)
+        # Rounding leaves its last few digits past such a run. More of them are a tiny quotient's own.
+        past = (units.number - _quantized(units.number, before)).normalize()
+        if before == places or len(past.as_tuple().digits) > _RESIDUE_DIGITS:
+            return units
+        # The reports of whole amounts may print a quotient's digits, which no amount states.
+        finest = stated.get((None, units.currency), (0, 0))[1]
+        digits = min(shown.get(units.currency, finest), finest)
+        return Amount(reported_number(_quantized(units.number, max(before, digits)), digits), units.currency)
+
+    def settle(entries: Iterable[Any], exact: Collection[tuple[str, str]]) -> list[Any]:
+        kept = []
+        for entry in entries:
+            if not _is_summary(entry):
+                kept.append(entry)
+                continue
+            postings: list[Any] = []
+            # A conversion stands alone, at a zero price; any other amount is followed by the leg that balances it.
+            alone = _source_location(entry)[0] == "<conversions>"
+            for held, other in zip(
+                entry.postings if alone else entry.postings[::2],
+                itertools.repeat(None) if alone else entry.postings[1::2],
+                strict=False,
+            ):
+                if held.cost is not None:
+                    postings += [held, other._replace(units=settled(other.units, None))]
+                    continue
+                units = held.units
+                if not any(_under(held.account, account) and units.currency == currency for account, currency in exact):
+                    units = settled(units, held.account)
+                if units.number:
+                    postings.append(held._replace(units=units))
+                    if other is not None:
+                        postings.append(other._replace(units=-units))
+            if postings:
+                kept.append(entry._replace(postings=postings))
+        return kept
+
+    def unmet(entries: list[Any]) -> set[tuple[Any, str, str]]:
+        checked, _ = check(entries, ledger.options)  # type: ignore[no-untyped-call]
+        return {
+            (entry.date, entry.account, entry.amount.currency)
+            for entry in checked
+            if isinstance(entry, Balance) and entry.diff_amount
+        }
+
+    sources: dict[str, tuple[tuple[str, ...], list[int]]] = {}
+
+    def as_reloaded(entry: Any) -> Any:
+        """The transaction as its printed text books: a leg printed open, at what booking infers again."""
+        if not isinstance(entry, Transaction):
+            return entry
+        printed = _with_settled_units(entry, sources, reported, ledger.options, pads)
+        return entry._replace(
+            postings=[
+                booked if leg.units.number is MISSING else leg
+                for booked, leg in zip(entry.postings, printed.postings, strict=True)
+            ]
+        )
+
+    exact: set[tuple[str, str]] = set()
+    if any(isinstance(entry, Balance) and not get_balance_tolerance(entry, ledger.options) for entry in entries):  # type: ignore[no-untyped-call]
+        reloaded = [as_reloaded(entry) for entry in entries]
+        exact = {(account, currency) for _, account, currency in unmet(settle(reloaded, ())) - unmet(reloaded)}
+    return [
+        (_with_balance_left_open(entry, ledger.options) if _is_summary(entry) else entry,)
+        for entry in settle(entries, exact)
+    ]
+
+
+def _under(account: str, parent: str) -> bool:
+    return account == parent or account.startswith(parent + ":")
+
+
+def _with_balance_left_open(entry: Any, options: Mapping[str, Any]) -> Any:
+    """The summarizing entry, one leg printed open for booking to infer where its rounded legs do not balance.
+
+    `-10000 JPY` beside `3 FUND {3333.333333333333333333333333 JPY}` leaves
+    `1E-24 JPY`, for which whole yen have no tolerance (`settled_unbalances`).
+    The open leg comes last, so that the sum it is inferred from is the one
+    `check` makes: sums round to 28 digits, in the order of the legs.
+
+    Beside a quotient that does not come out even, a lot sold in part, the
+    entry has the tolerance of that number's last digit. Beancount rounds an
+    open leg to it and fails when that takes more than 28 digits, so there the
+    rounded legs go back to the digits they had.
+    """
+    from beancount.core.amount import Amount
+    from beancount.core.convert import get_cost
+    from beancount.core.interpolate import compute_residual, infer_tolerances
+    from beancount.core.number import MISSING
+
+    pairs: list[tuple[Any, Any]] = list(zip(entry.postings[::2], entry.postings[1::2], strict=False))
+    rounded: dict[str, list[int]] = {}
+    for index, (held, other) in enumerate(pairs):
+        if held.cost is not None and other.units != -get_cost(held):  # type: ignore[no-untyped-call]
+            rounded.setdefault(other.units.currency, []).append(index)
+    if not rounded:
+        return entry
+    residual = compute_residual(entry.postings)  # type: ignore[no-untyped-call]
+    tolerances = infer_tolerances(entry.postings, options)  # type: ignore[no-untyped-call]
+    for currency, indexes in rounded.items():
+        tolerance = tolerances.get(currency)
+        if abs(residual.get_currency_units(currency).number) <= (tolerance or 0):
+            continue
+        for index in indexes if tolerance else indexes[-1:]:
+            held, other = pairs[index]
+            units = -get_cost(held) if tolerance else Amount(MISSING, currency)  # type: ignore[arg-type, no-untyped-call]
+            pairs[index] = held, other._replace(units=units)
+    pairs.sort(key=lambda pair: pair[1].units.number is MISSING)
+    return entry._replace(postings=list(itertools.chain.from_iterable(pairs)))
+
+
+def _stated_places(
+    ledger_entries: Iterable[Any], last: Any, pads: frozenset[tuple[Any, Any]]
+) -> dict[tuple[str | None, str], tuple[int, int]]:
+    """The most fractional digits the ledger states, up to the date `last`, per account and currency.
+
+    Without trailing zeros, and with them. Under the account None, those of the
+    whole ledger: its assertions, and its lots at their cost, included.
+
+    A leg that booking left a quotient counts as `PRINT` writes it
+    (`settled_number`), `-99.99999999999999999999999999 USD` as `-100.00 USD`.
+    One that does not come out even counts for nothing, so that what such legs
+    add up to can be told: `6.666…` and `13.333…` make
+    `20.00000000000000000000000001`.
+    """
+    from beancount.core.convert import get_cost, get_weight
+    from beancount.core.data import Balance, Transaction
+
+    from bea_engine.report import _computed_units, _cost_digits, _without_trailing_zeros, settled_number
+
+    stated: dict[tuple[str | None, str], tuple[int, int]] = {}
+
+    def state(number: Decimal, currency: str, *accounts: str | None) -> None:
+        for account in accounts:
+            significant, finest = stated.get((account, currency), (0, 0))
+            stated[account, currency] = (
+                max(significant, -int(_without_trailing_zeros(number).as_tuple().exponent)),
+                max(finest, -int(number.as_tuple().exponent)),
+            )
+
+    def divided(entry: Any, posting: Any) -> bool:
+        """Whether a quotient's digits can be in the leg, rather than those a ledger line writes."""
+        if posting.cost is None:
+            return _computed_units(entry, posting, pads)
+        return bool(_cost_digits(posting.cost.number) < -posting.cost.number.as_tuple().exponent)
+
+    quotients: list[tuple[Any, Any, Any]] = []
+    for entry in ledger_entries:
+        if isinstance(entry, Balance):
+            state(*entry.amount, None)  # type: ignore[arg-type]
+        elif isinstance(entry, Transaction) and entry.date <= last:
+            for posting in entry.postings:
+                cost: Any = get_cost(posting)  # type: ignore[no-untyped-call]
+                if -cost.number.as_tuple().exponent > _RESIDUE_RUN and divided(entry, posting):
+                    quotients.append((entry, posting, cost))
+                else:
+                    state(*cost, None, *([posting.account] if posting.cost is None else []))
+
+    sources: dict[str, tuple[tuple[str, ...], list[int]]] = {}
+
+    def without_residue(entry: Any, posting: Any, number: Decimal, significant: int) -> Decimal | None:
+        """The number as the ledger states it; None for a quotient that does not come out even."""
+        places = -int(number.as_tuple().exponent)
+        if posting.cost is None and not is_padding(entry, pads):
+            # What one quotient leaves of another can be shorter than either (w1/630).
+            weights = [get_weight(leg) for leg in entry.postings]  # type: ignore[no-untyped-call]
+            largest = [weight.number.adjusted() for weight in weights if weight.currency == posting.units.currency]
+            if _cost_digits(number, max(largest, default=None)):
+                return number
+            printed = settled_number(entry, posting, pads, sources)
+            if printed is not None:
+                return printed
+            if not _cost_digits(number) and _before_residue(number, places) < places:
+                # Its transaction states the digits past that run, as `@@ 1000000000.000000000000000001` does.
+                return number
+        before = _before_residue(number, places, significant)
+        return None if before == places else _quantized(number, before)
+
+    # Padding last: it makes up for a balance, whose digits the other legs state.
+    for padded in (False, True):
+        whole = {currency: digits for (account, currency), digits in stated.items() if account is None}
+        for entry, posting, cost in quotients:
+            if is_padding(entry, pads) is not padded:
+                continue
+            number, currency = cost
+            significant, finest = whole.get(currency, (0, 0))
+            # No deeper than amounts the ledger writes, its digits may be real: a coin's last decimal, moved.
+            if -number.as_tuple().exponent > finest:
+                number = without_residue(entry, posting, number, significant)
+            if number is not None:
+                state(number, currency, None, *([posting.account] if posting.cost is None else []))
+    return stated
+
+
+def _with_summary_accounts(rows: Any, ledger: Any) -> Any:
+    """The rows, with the accounts they use open once they hold a summarizing entry (w1/718).
+
+    `PRINT FROM OPEN ON 2026-01-01` replaces the years before with opening
+    entries against `Equity:Opening-Balances` and `Equity:Earnings:Previous`,
+    accounts Beancount names and never opens, so the new year's file failed
+    `check`. Each gets an `open` with no currency list, dated the first of the
+    summarizing entries that post to it. An account the ledger opens gets that
+    `open` back where the window or its filter dropped it: one closed before
+    the date with a balance left, or named by a later document.
+
+    No account is opened or closed twice. The ledger's own `open` of an account
+    Beancount names moves back to the first of those entries and lists their
+    currencies too, and its `close` of any account waits for the last of them:
+    an income account closed in March is cleared in December.
+
+    Each stands where Beancount sorts it, so a second export leaves it there.
+    `ledger` is the whole ledger's entries table. An account that ledger uses
+    and never opens stays an error.
+    """
+    from beancount.core.data import SORT_ORDER, Close, Open, new_metadata
+    from beancount.core.getters import get_account_open_close, get_entry_accounts
+
+    summary = [entry for (entry,) in rows if _is_summary(entry)]
+    if not summary:
+        return rows
+    dates: dict[str, list[Any]] = {}
+    currencies: dict[str, set[str]] = {}
+    for entry in summary:
+        for posting in entry.postings:
+            dates.setdefault(posting.account, []).append(entry.date)
+            currencies.setdefault(posting.account, set()).add(posting.units.currency)
+    named = _summary_accounts(ledger.options).intersection(dates)
+
+    def fitted(entry: Any) -> Any:
+        if isinstance(entry, Close) and entry.account in dates:
+            return entry._replace(date=max(entry.date, *dates[entry.account]))
+        if isinstance(entry, Open) and entry.account in named:
+            listed = entry.currencies and [*entry.currencies, *sorted(currencies[entry.account] - {*entry.currencies})]
+            return entry._replace(date=min(entry.date, *dates[entry.account]), currencies=listed)
+        return entry
+
+    def order(entry: Any) -> tuple[Any, int]:
+        return entry.date, SORT_ORDER.get(type(entry), 0)
+
+    lives = get_account_open_close(ledger.entries)  # type: ignore[no-untyped-call]
+    opened = {entry.account for (entry,) in rows if isinstance(entry, Open)}
+    placed = []
+    for account in sorted({account for (entry,) in rows for account in get_entry_accounts(entry)} - opened):
+        if account in lives and lives[account][0] is not None:
+            placed.append(fitted(lives[account][0]))
+        elif account in named:
+            placed.append(Open(new_metadata("<summarize>", 0), min(dates[account]), account, [], None))
+    kept = []
+    for (entry,) in rows:
+        entry_fitted = fitted(entry)
+        if entry_fitted.date == entry.date:
+            kept.append((entry_fitted,))
+        else:
+            placed.append(entry_fitted)
+    for entry in placed:
+        later = (index for index, (row,) in enumerate(kept) if order(row) > order(entry))
+        kept.insert(next(later, len(kept)), (entry,))
+    return kept
+
+
 def _render_beancount(
-    rows: Any, out: TextIO, file: Path, options: Mapping[str, Any], reported: Callable[[], Mapping[str, int]]
+    rows: Any,
+    out: TextIO,
+    file: Path,
+    options: Mapping[str, Any],
+    reported: Callable[[], Mapping[str, int]],
+    ledger_pads: frozenset[tuple[Any, Any]],
 ) -> None:
     """Use the writer's syntax fixes with upstream's grouping and exact precision.
 
     `reported` returns the digits per currency the ledger's reports print, which
-    bound the zeros a settled leg keeps (`report.settled_number`).
+    bound the zeros a settled leg keeps (`report.settled_number`). `ledger_pads`
+    are the whole ledger's `padding_locations`, whose padding legs settle too.
     """
     from beancount.core.data import Balance, Commodity, Document, Pad, Transaction
     from beancount.core.display_context import DisplayContext
@@ -2281,13 +2775,13 @@ def _render_beancount(
     # but drops one currency's assertion must keep that currency's amount, and
     # a pad none of whose padding is derived again is left out instead, so it
     # is not reported unused.
-    pads = {_source_location(entry) for (entry,) in rows if isinstance(entry, Pad)}
+    pads = padding_locations(entry for (entry,) in rows)
     balances = {_source_location(entry) for (entry,) in rows if isinstance(entry, Balance)}
     derived: set[tuple[Any, Any]] = set()
     printed: set[tuple[Any, Any]] = set()
     kept = []
     for (entry,) in rows:
-        if isinstance(entry, Transaction) and entry.flag == "P" and _source_location(entry) in pads:
+        if is_padding(entry, pads):
             if entry.postings and _source_location(entry.postings[0]) in balances:
                 derived.add(_source_location(entry))
                 continue
@@ -2303,10 +2797,15 @@ def _render_beancount(
     # A leg booking left a division quotient, or padded with a tolerance's or
     # a product's zeros, prints at the transaction's own precision: as a
     # literal, every report of the reload printed its currency to 26 (w1/453),
-    # three (w1/564) or four (w1/569) decimals.
+    # three (w1/564) or four (w1/569) decimals. A quotient whose rounding the
+    # reload would not tolerate prints open (w1/615).
     sources: dict[str, tuple[tuple[str, ...], list[int]]] = {}
     rows = [
-        (_with_settled_units(entry, sources, reported) if isinstance(entry, Transaction) else entry,)
+        (
+            _with_settled_units(entry, sources, reported, options, ledger_pads)
+            if isinstance(entry, Transaction)
+            else entry,
+        )
         for (entry,) in rows
     ]
     _refuse_undated_lots(rows)
@@ -2364,21 +2863,36 @@ def _refuse_undated_lots(rows: Sequence[tuple[Any, ...]]) -> None:
 
 
 def _with_settled_units(
-    entry: Any, sources: dict[str, tuple[tuple[str, ...], list[int]]], reported: Callable[[], Mapping[str, int]]
+    entry: Any,
+    sources: dict[str, tuple[tuple[str, ...], list[int]]],
+    reported: Callable[[], Mapping[str, int]],
+    options: Mapping[str, Any],
+    pads: frozenset[tuple[Any, Any]],
 ) -> Any:
-    """The transaction with each leg booking interpolated at its settled number (w1/453, w1/564, w1/569)."""
+    """The transaction with each leg booking interpolated at its settled number (w1/453, w1/564, w1/569).
+
+    Or with no number, where that number leaves a residue the reloaded
+    transaction does not tolerate: booking infers the same quotient (w1/615).
+    `pads` are the ledger's `padding_locations`.
+    """
+    from typing import cast
+
     from beancount.core.amount import Amount
+    from beancount.core.number import MISSING
 
-    from bea_engine.report import settled_number
+    from bea_engine.report import settled_number, settled_unbalances
 
-    settled = [settled_number(entry, posting, sources, reported) for posting in entry.postings]
+    settled = [settled_number(entry, posting, pads, sources, reported) for posting in entry.postings]
     if all(number is None for number in settled):
         return entry
     # Not compared with `!=`: `-100.0150000000000000000000000` equals `-100.015`.
-    postings = [
-        posting if number is None else posting._replace(units=Amount(number, posting.units.currency))
-        for posting, number in zip(entry.postings, settled, strict=True)
-    ]
+    postings = []
+    for posting, number in zip(entry.postings, settled, strict=True):
+        if number is not None:
+            currency = posting.units.currency
+            unbalances = settled_unbalances(entry, posting, number, options)
+            posting = posting._replace(units=Amount(cast(Decimal, MISSING if unbalances else number), currency))
+        postings.append(posting)
     return entry._replace(postings=postings)
 
 
@@ -2777,7 +3291,8 @@ def _text_renderers() -> dict[type, type]:
         {{100.00 USD}}` purchase read `-99.99999999999999999999999999` beside
         the `-100.00 USD` its position cell showed (w1/334). A value keeps its
         digits as written, `1000.00` two and `3` none, unless they are noise
-        (`_meaningful_digits`). A noisy value prints at the most digits the
+        (`_meaningful_digits`), a sum's judged beside the column's largest
+        value (w1/630). A noisy value prints at the most digits the
         column's other values have, or the ledger's finest written precision
         when they have none, and a zero without a sign. Those widen until
         each noisy value keeps two significant digits (`_significant_places`,
@@ -2787,6 +3302,7 @@ def _text_renderers() -> dict[type, type]:
 
         nintegral: int
         summed = False
+        largest: int | None = None
 
         def __init__(self, ctx: Any) -> None:
             super().__init__(ctx)
@@ -2801,11 +3317,12 @@ def _text_renderers() -> dict[type, type]:
         def prepare(self) -> int:
             clean = kept = 0
             noisy: list[Decimal] = []
+            self.largest = max((value.adjusted() for value in self.values if value.is_finite()), default=None)
             for value in self.values:
                 if value.is_finite():
                     value = _whole(value)
                     digits = -int(value.as_tuple().exponent)
-                    meaningful = _meaningful_digits(value, self.summed)
+                    meaningful = _meaningful_digits(value, self.summed, self.largest)
                     if meaningful < digits:
                         kept = max(kept, meaningful)
                         noisy.append(value)
@@ -2814,7 +3331,7 @@ def _text_renderers() -> dict[type, type]:
             places = max(clean or self.places, kept)
             self.places = max([places, *(_significant_places(value, places, self.summed) for value in noisy)])
             for value in self.values:
-                shown = self._shown(value)
+                shown = self.shown(value)
                 if shown.is_finite():
                     super().update(shown)
                 else:
@@ -2822,16 +3339,17 @@ def _text_renderers() -> dict[type, type]:
             self.values.clear()
             return int(super().prepare())
 
-        def _shown(self, value: Decimal) -> Decimal:
+        def shown(self, value: Decimal) -> Decimal:
+            """The number as this column prints it, once `prepare` has sized the column."""
             if not value.is_finite():
                 return value
             value = _whole(value)
-            if _meaningful_digits(value, self.summed) < -int(value.as_tuple().exponent):
+            if _meaningful_digits(value, self.summed, self.largest) < -int(value.as_tuple().exponent):
                 value = _quantized(value, self.places)
             return value if value else value.copy_abs()
 
         def format(self, value: Decimal) -> str:
-            value = self._shown(value)
+            value = self.shown(value)
             if not value.is_finite():
                 return str(value).rjust(self.nintegral).ljust(self.maxwidth)
             # Upstream's padding with a fixed-point spelling: the widths it
@@ -2901,11 +3419,13 @@ def _text_renderers() -> dict[type, type]:
             self.values.clear()
             return int(super().prepare())
 
+        def shown(self, value: Any) -> Any:
+            """The amount, or the per-unit cost, at the digits this column prints, once every value is in."""
+            number = self.quantize(value.number, value.currency)
+            return value._replace(number=number if number else number.copy_abs())
+
         def format(self, value: Any) -> str:
-            number = value.number
-            if isinstance(number, Decimal) and number.is_signed() and not self.quantize(number, value.currency):
-                value = value._replace(number=number.copy_abs())
-            return str(super().format(value))
+            return str(super().format(self.shown(value)))
 
     class SummedInventoryRenderer(query_render.InventoryRenderer):  # type: ignore[misc]
         """Upstream's inventory column, whose units are sums (w1/326)."""
@@ -3037,7 +3557,8 @@ def _compiled(
     the statement that actually ran: a stored query reached through `.run`
     used to be explained against the `.run NAME` text, so it lost the caret,
     the column suggestions and the set-column advice its direct form gets.
-    The interactive prompt passes none and keeps upstream's rendering.
+    The interactive prompt passes none: `_recovering` explains them there,
+    under upstream's caret.
     """
     from beanquery import Error as BeanqueryError
 
@@ -3125,25 +3646,6 @@ def _compiled(
             details=details,
             ledger_errors=ledger_errors(),
         ) from None
-    except SyntaxError as exc:
-        # Beanquery compiles a query to Python. `SELECT DISTINCT tags` makes it
-        # emit code it cannot parse, and the SyntaxError that escapes says only
-        # "cannot use starred expression here" — nothing about the query, or the
-        # column, or what would work instead.
-        columns = _set_columns(statement)
-        if not columns:
-            raise protocol.UsageError(
-                f"Beanquery could not compile this BQL query: {exc}.",
-                details=_SET_COLUMN_ADVICE,
-                ledger_errors=ledger_errors(),
-            ) from None
-        named = ", ".join(columns)
-        kind = "a list" if columns == ["other_accounts"] else "a set"
-        raise protocol.UsageError(
-            f"BQL cannot use DISTINCT or GROUP BY on {named}: {kind} is not a value it can compare.",
-            details=_set_column_advice(columns),
-            ledger_errors=ledger_errors(),
-        ) from None
     except TypeError as exc:
         # The hashability check calls `issubclass(dtype, Hashable)`, which
         # raises TypeError on the parameterized `set[str]` behind `accounts` —
@@ -3153,8 +3655,8 @@ def _compiled(
         if "issubclass" in str(exc) and grouped:
             named = ", ".join(grouped)
             raise protocol.UsageError(
-                f"BQL cannot use DISTINCT or GROUP BY on {named}: a set is not a value it can compare.",
-                details=_set_column_advice(grouped),
+                f"BQL cannot use GROUP BY on {named}: a set is not a value it can compare.",
+                details=_set_column_advice(grouped, _recipe_table(_traceback_frames(exc), statement)),
                 ledger_errors=ledger_errors(),
             ) from None
         # A subquery joined by AND or OR is called as a row predicate, which
@@ -3167,13 +3669,8 @@ def _compiled(
         # check in either form and fails here too (w1/520).
         ungroupable = _ungroupable_columns(exc, statement)
         if ungroupable is not None:
-            raise _group_error(ungroupable[0], ledger_errors(), implicit=ungroupable[1]) from None
-        # DISTINCT hashes result rows after `execute_select` builds them, so
-        # the same unhashable column fails one frame deeper: `DISTINCT meta
-        # FROM entries` under `--source`, which compares the raw dictionary.
-        distinct = _distinct_unhashable(exc)
-        if distinct is not None:
-            raise _distinct_error(distinct, ledger_errors()) from None
+            table = _recipe_table(_traceback_frames(exc), statement)
+            raise _group_error(ungroupable[0], table, ledger_errors(), implicit=ungroupable[1]) from None
         _raise_evaluation_error(exc, statement, ledger_errors)
         raise
     except AttributeError as exc:
@@ -3274,7 +3771,37 @@ def _scalar_subquery_error(ledger_errors: list[str]) -> protocol.UsageError:
     )
 
 
-def _ungroupable_columns(exc: TypeError, statement: str) -> tuple[list[tuple[str, str]], bool] | None:
+class _Ungroupable(NamedTuple):
+    """A column BQL cannot group by: as the query spells it, its type, and the text to group by instead, or None."""
+
+    name: str
+    kind: str
+    text: str | None
+
+
+def _groupable(name: str, dtype: Any) -> str | None:
+    """What `GROUP BY` takes for an expression of this type: itself, its text, or None when neither works.
+
+    `joinstr` reads a set and `str` the other values BQL cannot hash. A note's
+    or a document's `tags` is a `frozenset`, which hashes. No function reads
+    the `typing.Set[str]` behind `accounts`, which `issubclass` rejects. A
+    directive compiles as hashable and fails on its metadata, and its text
+    carries the ledger's path and line numbers (w1/520, w1/647).
+    """
+    from beancount.core.data import ALL_DIRECTIVES
+
+    try:
+        hashable = issubclass(dtype, Hashable)
+    except TypeError:
+        return None
+    if dtype.__name__ in {directive.__name__ for directive in ALL_DIRECTIVES}:
+        return None
+    if hashable:
+        return name
+    return f"joinstr({name})" if issubclass(dtype, set) else f"str({name})"
+
+
+def _ungroupable_columns(exc: TypeError, statement: str) -> tuple[list[_Ungroupable], bool] | None:
     """The grouped `(column, type)` pairs Beanquery's aggregation could not hash, and whether implicitly.
 
     None unless the TypeError is that failure: an unhashable group key inside
@@ -3301,7 +3828,7 @@ def _ungroupable_columns(exc: TypeError, statement: str) -> tuple[list[tuple[str
     targets = getattr(query, "c_targets", None) or []
     grouped = list(getattr(query, "group_indexes", None) or [])
     select = _select_of(statement, targets)
-    found: list[tuple[str, str]] = []
+    found: list[_Ungroupable] = []
     # The key holds each grouped target once, in SELECT order, whatever order
     # GROUP BY lists them in.
     for index, value in zip(sorted(set(grouped)), key, strict=False):
@@ -3310,8 +3837,12 @@ def _ungroupable_columns(exc: TypeError, statement: str) -> tuple[list[tuple[str
         name = _grouped_spelling(select, grouped, index)
         if name is None and index < len(targets):
             name = getattr(targets[index], "name", None)
-        if isinstance(name, str) and (name, type(value).__name__) not in found:
-            found.append((name, type(value).__name__))
+        if not isinstance(name, str) or index >= len(targets):
+            continue
+        text = _groupable(name, targets[index].c_expr.dtype)
+        column = _Ungroupable(name, type(value).__name__, None if text == name else text)
+        if column not in found:
+            found.append(column)
     return found, getattr(select, "group_by", None) is None
 
 
@@ -3361,14 +3892,16 @@ def _grouped_spelling(select: Any, grouped: list[int], index: int) -> str | None
     return None
 
 
-def _explicit_ungroupable(exc: Exception) -> tuple[str, str] | None:
-    """The `(column, type)` a `GROUP BY` lists that Beanquery refused to hash as it compiled, or None.
+def _explicit_ungroupable(exc: Exception) -> list[_Ungroupable] | None:
+    """The columns a `GROUP BY` lists that Beanquery refuses to hash as it compiles, or None.
 
     Beanquery names the clause by its syntax tree (`"Attribute(operand=
     Column(name='entry'), name='meta')"`, or `"1"` for a position), which the
     implicit form's refusal never showed (w1/520). Its `_compile_group_by`
     frame holds the target the clause resolved to and that target's type,
     and the `_select` frame that called it the parsed query, which spells it.
+    Beanquery stops at the first such column; the ones after it are named
+    too, so the advice for `GROUP BY tags, links` covers both (w1/647).
     """
     frames = _traceback_frames(exc)
     position = next(
@@ -3388,12 +3921,36 @@ def _explicit_ungroupable(exc: Exception) -> tuple[str, str] | None:
         return None
     select = frames[position - 1].f_locals.get("node") if position > 0 else None
     grouped = list(scope.get("group_indexes") or [])
-    name = _grouped_spelling(select, grouped, index) or getattr(targets[index], "name", None)
-    if not isinstance(name, str):
-        return None
-    # Declared a set, `other_accounts` holds a sorted list per posting, which
-    # is how the implicit form names it.
-    return name, "list" if name == "other_accounts" else _type_kind(dtype)
+    listed = [(_grouped_spelling(select, grouped, index) or getattr(targets[index], "name", None), dtype)]
+    columns = getattr(getattr(select, "group_by", None), "columns", None) or []
+    listed += [_listed_column(column, select, scope) for column in columns[len(grouped) :]]
+    found: list[_Ungroupable] = []
+    for name, declared in listed:
+        text = _groupable(name, declared) if isinstance(name, str) else name
+        if name is None or text == name:
+            continue
+        # Declared a set, `other_accounts` holds a sorted list per posting,
+        # which is how the implicit form names it.
+        kind = "list" if name == "other_accounts" else _type_kind(declared) if isinstance(declared, type) else "set"
+        if (column := _Ungroupable(name, kind, text)) not in found:
+            found.append(column)
+    return found or None
+
+
+def _listed_column(column: Any, select: Any, scope: Mapping[str, Any]) -> tuple[str | None, Any]:
+    """A `GROUP BY` entry Beanquery had not reached, as the query spells what it names, and its type."""
+    from beanquery.compiler import CompilationError
+
+    targets = scope.get("c_targets") or []
+    index = column - 1 if isinstance(column, int) else scope["targets_name_map"].get(getattr(column, "name", None))
+    if index is None:
+        try:
+            return _spelled(column), scope["self"]._compile(column).dtype
+        except CompilationError:
+            return None, None  # its own refusal, once the columns named here are fixed
+    if not 0 <= index < len(targets):
+        return None, None
+    return _grouped_spelling(select, [], index) or targets[index].name, targets[index].c_expr.dtype
 
 
 def _type_kind(dtype: type) -> str:
@@ -3407,80 +3964,6 @@ def _type_kind(dtype: type) -> str:
     if dtype is type(None):
         return "NULL"
     return "dict" if dtype is Metadata else dtype.__name__
-
-
-def _kind_of(value: Any) -> str:
-    """The word a refusal uses for an unhashable value: `dict`, `set`, `list`, or its type name."""
-    if isinstance(value, dict):
-        return "dict"
-    if isinstance(value, (set, frozenset)):
-        return "set"
-    if isinstance(value, list):
-        return "list"
-    return type(value).__name__
-
-
-def _distinct_unhashable(exc: TypeError) -> list[tuple[str, str]] | None:
-    """The `(column, kind)` pairs DISTINCT could not hash, or None unless that failure.
-
-    DISTINCT wraps the result rows after `execute_select` builds them, so the
-    TypeError rises while hashing the wrapper — deepest in generated code —
-    from `_MetadataUnique.__call__`, bea's stand-in for Beanquery's `Unique`,
-    which holds the row, while the `execute_select` frame up the chain holds
-    the query and the result indexes that name each position.
-    """
-    if "unhashable type" not in str(exc):
-        return None
-    frames = _traceback_frames(exc)
-    inner = next(
-        (
-            frame
-            for frame in frames
-            if frame.f_code is _MetadataUnique.__call__.__code__ and isinstance(frame.f_locals.get("obj"), tuple)
-        ),
-        None,
-    )
-    if inner is None:
-        return None
-    row = inner.f_locals["obj"]
-    select = next(
-        (
-            frame
-            for frame in frames
-            if frame.f_code.co_name == "execute_select" and Path(frame.f_code.co_filename).parent.name == "beanquery"
-        ),
-        None,
-    )
-    if select is None:
-        return None
-    targets = getattr(select.f_locals.get("query"), "c_targets", None) or []
-    indexes = select.f_locals.get("result_indexes") or []
-    found: list[tuple[str, str]] = []
-    for position, value in enumerate(row):
-        index = indexes[position] if position < len(indexes) else None
-        name = getattr(targets[index], "name", None) if isinstance(index, int) and index < len(targets) else None
-        kind = _kind_of(value)
-        if isinstance(name, str) and not isinstance(value, Hashable) and (name, kind) not in found:
-            found.append((name, kind))
-    return found or None
-
-
-def _distinct_error(columns: list[tuple[str, str]], ledger_errors: list[str]) -> protocol.UsageError:
-    """The explained refusal for a DISTINCT over a column BQL cannot hash."""
-    named = ", ".join(f"{name} ({kind})" for name, kind in columns) or "a selected column"
-    details = []
-    for name, kind in columns:
-        # No function reads a set (w5/260), so there is no text form to offer.
-        if kind == "set":
-            continue
-        wrapped = f"joinstr({name})" if kind == "list" else f"str({name})"
-        details.append(f"Select its text instead: SELECT DISTINCT {wrapped}")
-    details.append("Or select it without DISTINCT.")
-    return protocol.UsageError(
-        f"Cannot run this BQL query: BQL cannot use DISTINCT on {named}, which it cannot hash.",
-        details=details,
-        ledger_errors=ledger_errors,
-    )
 
 
 def _function_over_set(exc: AttributeError) -> tuple[str, str] | None:
@@ -3542,35 +4025,31 @@ def _function_over_set_error(applied: tuple[str, str], ledger_errors: list[str])
     )
 
 
-def _group_error(columns: list[tuple[str, str]], ledger_errors: list[str], *, implicit: bool) -> protocol.UsageError:
+def _group_error(
+    columns: list[_Ungroupable], table: _RecipeTable, ledger_errors: list[str], *, implicit: bool
+) -> protocol.UsageError:
     """The explained refusal for grouping by a column BQL cannot hash, listed in `GROUP BY` or not.
 
     Both forms name the column as the query spells it, with its type, and
     the text to group by instead: the explicit one printed Beanquery's syntax
     tree and a `.tables` hint, though every column existed (w1/520).
     """
-    from beancount.core.data import ALL_DIRECTIVES
-
-    named = ", ".join(f"{name} ({kind})" for name, kind in columns) or "a selected column"
+    named = ", ".join(f"{column.name} ({column.kind})" for column in columns) or "a selected column"
     details = []
     if implicit:
         details.append("A column selected beside an aggregate is grouped by, as if it were listed in GROUP BY.")
-    directives = {directive.__name__ for directive in ALL_DIRECTIVES}
-    sets = [name for name, kind in columns if kind == "set" and name in ("tags", "links")]
+    sets = [column.name for column in columns if column.kind == "set" and column.name in ("tags", "links")]
     if sets:
-        details.extend(_set_column_advice(sets))
-    for name, kind in columns:
-        # `joinstr` reads a list and `str` most other values. No function can
-        # read the parameterized set behind `accounts`, and a directive's text
-        # carries the ledger's path and line numbers, so they get no recipe.
-        if kind not in ("set", *directives):
-            wrapped = f"joinstr({name})" if kind == "list" else f"str({name})"
-            details.append(f"Group by its text instead: SELECT {wrapped}, ... GROUP BY {wrapped}")
+        details.extend(_set_column_advice(sets, table))
+    for column in columns:
+        if column.text is not None and column.name not in sets:
+            recipe = f"SELECT {column.text}, ...{table.from_clause} GROUP BY {column.text}"
+            details.append(f"Group by its text instead: {recipe}")
     details.append(
         "Or select it without the aggregate." if implicit else "Or select it without GROUP BY or an aggregate."
     )
     return protocol.UsageError(
-        f"Cannot run this BQL query: BQL cannot group by {named}, which it cannot hash.",
+        f"{_CANNOT_RUN}BQL cannot group by {named}, which it cannot hash.",
         details=details,
         ledger_errors=ledger_errors,
     )
@@ -3821,7 +4300,8 @@ def _row_failure(exc: Exception, statement: str, node: Any, values: list[Any]) -
     name = type(node).__name__ if operator_name is None else operator_name
     written = _spelled(parsed) if parsed is not None else None
     if operator_name in ("In", "NotIn"):
-        membership = _membership_failure(node, values, written_operands, negated=operator_name == "NotIn")
+        table = _recipe_table(_traceback_frames(exc), statement)
+        membership = _membership_failure(node, values, written_operands, table, negated=operator_name == "NotIn")
         if membership is not None:
             return membership
     # A literal operand is in the text already; only what a row supplied needs showing.
@@ -3845,7 +4325,7 @@ def _row_failure(exc: Exception, statement: str, node: Any, values: list[Any]) -
 
 
 def _membership_failure(
-    node: Any, values: list[Any], written: list[str | None], *, negated: bool
+    node: Any, values: list[Any], written: list[str | None], table: _RecipeTable, *, negated: bool
 ) -> tuple[str, list[str]] | None:
     """`IN` over a value that is not a set, a list, a subquery or text, named with its type."""
     from beanquery import types
@@ -3863,13 +4343,15 @@ def _membership_failure(
         named = kind
     else:
         named = operand if kind.lower() == operand.lower() else f"{operand} ({kind})"
-    advice = [
-        f"Test whether a set such as tags holds a value: 'grocery' {keyword} tags",
-        f"Or each row of a subquery: account {keyword} (SELECT account WHERE number > 0)",
-    ]
+    advice = []
+    if "tags" in table.columns:
+        advice.append(f"Test whether a set such as tags holds a value: 'grocery' {keyword} tags")
+    if "account" in table.columns:
+        advice.append(f"{'Or' if advice else 'Test'} each row of a subquery: account {keyword} {table.subquery}")
     if operand is not None and written[0] and types.function_lookup(OPERATORS, bql.Equal, [node.left, node.right]):
+        equality = "!=" if negated else "="
         advice.append(
-            f"Or compare one value with {'!=' if negated else '='}: {operand} {'!=' if negated else '='} {written[0]}"
+            f"{'Or compare' if advice else 'Compare'} one value with {equality}: {operand} {equality} {written[0]}"
         )
     return f"{keyword} needs a set, a list, a subquery or text on its right, not {named}", advice
 
@@ -3944,84 +4426,90 @@ def _pattern_error(pattern: str, exc: re.error, statement: str, ledger_errors: l
     )
 
 
-_SET_COLUMNS = ("tags", "links", "other_accounts", "accounts")
-
 _SET_COLUMNS_PLUS_ACCOUNTS = ("tags", "links", "accounts")
 
-_SET_COLUMN_ADVICE = [
-    "`tags` and `links` hold a whole set per entry, so BQL cannot hash them.",
-    "Distinct combinations: SELECT DISTINCT joinstr(tags) — one row per combination, its tags in sorted order.",
-    "Counts per combination: SELECT joinstr(tags), count(*) GROUP BY joinstr(tags)",
-    "One tag at a time: SELECT date, narration WHERE 'grocery' IN tags",
-]
+#: What `tags` and `links` each hold, and a member for the recipe that tests one.
+_ENTRY_SETS = {"tags": ("tag", "grocery"), "links": ("link", "inv-1")}
 
-
-#: `other_accounts` is a list per posting: unhashable like the sets, with its
-#: own recipe rather than advice about `tags` (w5/563).
-_OTHER_ACCOUNTS_ADVICE = [
-    "`other_accounts` holds a list per posting (the entry's other accounts), so BQL cannot hash it.",
-    "Distinct combinations: SELECT DISTINCT joinstr(other_accounts)",
-    "Counts per combination: SELECT joinstr(other_accounts), count(*) GROUP BY joinstr(other_accounts)",
-]
 
 #: `accounts` is a set per entry no function reads: joining its text is not
 #: offered because `joinstr(accounts)` itself fails the function lookup (w5/760).
 _ACCOUNTS_ADVICE = [
     "`accounts` holds a set per entry (every account it posts to), so BQL cannot hash it, "
     "and no BQL function reads a set.",
-    "Select accounts without DISTINCT, GROUP BY, or an aggregate to see the sets.",
+    "Select accounts without GROUP BY or an aggregate to see the sets; SELECT DISTINCT accounts lists each once.",
 ]
 
 
-def _set_column_advice(columns: list[str]) -> list[str]:
+class _RecipeTable(NamedTuple):
+    """The table a refused query reads, as the recipes a refusal prints name it.
+
+    A recipe with no `FROM` reads postings: pasted for a query on
+    `#transactions`, `SELECT joinstr(tags), count(*) GROUP BY joinstr(tags)`
+    exited 0 with each transaction counted once per posting (w1/651).
+    """
+
+    #: What follows a recipe's targets: ` FROM #entries`, or nothing for postings.
+    from_clause: str
+    #: The columns an example may name.
+    columns: Collection[str]
+
+    @property
+    def subquery(self) -> str:
+        """The example subquery for `IN`, `ANY` and `ALL`: one with no `FROM` reads the outer query's table."""
+        return f"(SELECT account{' FROM #postings' if self.from_clause else ''} WHERE number > 0)"
+
+
+def _recipe_table(frames: list[Any], statement: str = "") -> _RecipeTable:
+    """The table read by the SELECT that failed, the innermost one the traceback's frames were in.
+
+    Beanquery's compiler holds the table it is reading, a nested SELECT's own
+    or the one it inherits, and `execute_select` the compiled query with its
+    table. A query over a subquery names that subquery.
+    """
+    from beanquery.compiler import Compiler
+    from beanquery.parser import ast as bql
+    from beanquery.query_compile import SubqueryTable
+    from beanquery.sources.beancount import PostingsTable
+
+    table = select = None
+    for frame in reversed(frames):
+        scope = frame.f_locals
+        if frame.f_code.co_name == "execute_select" and _in_beanquery(frame):
+            table = scope["query"].table
+            select = _select_of(statement, scope["query"].c_targets)
+            break
+        if isinstance(scope.get("self"), Compiler):
+            table = scope["self"].table
+            nodes = (outer.f_locals.get("node") for outer in reversed(frames))
+            select = next((node for node in nodes if isinstance(node, bql.Select)), None)
+            break
+    if isinstance(table, SubqueryTable):
+        text = _spelled(getattr(select, "from_clause", None))
+        return _RecipeTable(f" FROM ({text})" if text else " FROM (...)", table.columns)
+    if table is None or table.name == PostingsTable.name:
+        return _RecipeTable("", PostingsTable.columns)
+    return _RecipeTable(f" FROM #{table.name}", table.columns)
+
+
+def _set_column_advice(columns: list[str], table: _RecipeTable) -> list[str]:
     """The recipes for the unhashable columns a query names, one section per column kind."""
-    if columns == ["other_accounts"]:
-        return list(_OTHER_ACCOUNTS_ADVICE)
-    if columns == ["accounts"]:
-        return list(_ACCOUNTS_ADVICE)
-    advice = list(_SET_COLUMN_ADVICE)
-    if "other_accounts" in columns:
-        advice += _OTHER_ACCOUNTS_ADVICE
+    advice: list[str] = []
+    sets = [column for column in columns if column in _ENTRY_SETS and column in table.columns]
+    if sets:
+        advice.append("`tags` and `links` hold a whole set per entry, so BQL cannot hash them.")
+    for column in sets:
+        member, example = _ENTRY_SETS[column]
+        shown = ", ".join(name for name in ("date", "narration") if name in table.columns) or column
+        advice += [
+            f"Distinct combinations: SELECT DISTINCT joinstr({column}){table.from_clause} — one row per combination, "
+            f"its {column} in sorted order.",
+            f"Counts per combination: SELECT joinstr({column}), count(*){table.from_clause} GROUP BY joinstr({column})",
+            f"One {member} at a time: SELECT {shown}{table.from_clause} WHERE '{example}' IN {column}",
+        ]
     if "accounts" in columns:
         advice += _ACCOUNTS_ADVICE
     return advice
-
-
-def _set_columns(query_string: str) -> list[str]:
-    """The bare set-valued columns this query selects, which is what cannot be compared.
-
-    Only a bare column is a problem — `joinstr(tags)` is a string and behaves
-    like any other, which is why it is the recipe we point at. An alias
-    through a subquery reports its underlying column: `SELECT DISTINCT o FROM
-    (SELECT other_accounts AS o)` fails on the list, so the list's advice
-    fits, not the tags' (w5/760).
-    """
-    try:
-        from beanquery.parser import parse
-
-        parsed = parse(query_string)
-    except Exception:  # noqa: BLE001 - the query already failed; advice is best effort
-        return []
-    found: list[str] = []
-    for target in getattr(parsed, "targets", None) or []:
-        name = getattr(getattr(target, "expression", None), "name", None)
-        if name in _SET_COLUMNS and name not in found:
-            found.append(name)
-    if not found:
-        # A subquery arrives as a Select in the FROM clause, its aliases on
-        # `.name` over the underlying column's expression.
-        subquery = getattr(parsed, "from_clause", None)
-        aliased: dict[str, str] = {}
-        for target in getattr(subquery, "targets", None) or []:
-            underlying = getattr(getattr(target, "expression", None), "name", None)
-            alias = getattr(target, "name", None)
-            if underlying in _SET_COLUMNS and isinstance(alias, str):
-                aliased[alias] = underlying
-        for target in getattr(parsed, "targets", None) or []:
-            name = getattr(getattr(target, "expression", None), "name", None)
-            if name in aliased and aliased[name] not in found:
-                found.append(aliased[name])
-    return found
 
 
 def _grouped_columns(query_string: str) -> list[str]:
@@ -4188,29 +4676,35 @@ def _parse_literal_error(exc: BaseException) -> str | None:
     return None
 
 
-def _usage_error(exc: Exception, query_string: str, conn: Any, ledger_errors: list[str]) -> protocol.UsageError:
+#: How a refusal opens in full; under upstream's `error:` at the prompt it is dropped.
+_CANNOT_RUN = "Cannot run this BQL query: "
+
+
+def _usage_error(
+    exc: Exception, query_string: str, conn: Any, ledger_errors: list[str], *, at_prompt: bool = False
+) -> protocol.UsageError:
     """Point at the offending token, and name the columns that do exist.
 
     Beanquery reports 'syntax error' with a byte offset and nothing else, which
-    for a long query says only that one of its characters is wrong.
+    for a long query says only that one of its characters is wrong. `at_prompt`
+    leaves the caret to upstream's rendering and names commands as typed there.
     """
     if "non-hashable" in str(exc) and (grouped := _explicit_ungroupable(exc)) is not None:
-        return _group_error([grouped], ledger_errors, implicit=False)
+        return _group_error(grouped, _recipe_table(_traceback_frames(exc)), ledger_errors, implicit=False)
     frames = _traceback_frames(exc)
     message, advice = _explained_refusal(str(exc), frames) or (_as_written(str(exc), frames), [])
     details = []
     position = getattr(getattr(exc, "parseinfo", None), "pos", None)
-    if isinstance(position, int) and 0 <= position <= len(query_string):
+    if not at_prompt and isinstance(position, int) and 0 <= position <= len(query_string):
         details.extend(_caret_lines(query_string, position))
     details.extend(_column_suggestions(str(exc), conn))
-    if "non-hashable" in str(exc) and (columns := _set_columns(query_string)):
-        details.extend(_set_column_advice(columns))
     details.extend(advice)
     if _names_something_missing(exc):
-        # Not the interactive shell: under `--json` or without a terminal `bea query`
+        # Outside the prompt, not the interactive shell: under `--json` or without a terminal `bea query`
         # with no argument is itself a usage error, and `.tables` runs one-shot (w5/198).
-        details.append(f"Run {_REMEDY.get()()} .tables to list what you can query.")
-    return protocol.UsageError(f"Cannot run this BQL query: {message}.", details=details, ledger_errors=ledger_errors)
+        tables = ".tables" if at_prompt else f"{_REMEDY.get()()} .tables"
+        details.append(f"Run {tables} to list what you can query.")
+    return protocol.UsageError(f"{_CANNOT_RUN}{message}.", details=details, ledger_errors=ledger_errors)
 
 
 def _traceback_frames(exc: BaseException) -> list[Any]:
@@ -4282,23 +4776,30 @@ def _explained_refusal(message: str, frames: list[Any]) -> tuple[str, list[str]]
         return None
     raised, scope = frames[-1].f_code, frames[-1].f_locals
     if raised is _any_or_all.__code__ and message.startswith("not a list or set"):
-        return _any_operand_refusal(scope)
+        return _any_operand_refusal(scope, _recipe_table(frames))
     if not _in_beanquery(frames[-1]):
         return None
     if raised.co_name == "_select" and "targets are missing" in message:
-        return _ungrouped_refusal(scope)
+        return _ungrouped_refusal(scope, _recipe_table(frames))
     if raised.co_name == "_compile_group_by" and "GROUP-BY expressions may not" in message:
         select = frames[-2].f_locals.get("node") if len(frames) > 1 else None
         return _aggregate_grouped_refusal(scope, select)
     return None
 
 
-def _ungrouped_refusal(scope: Mapping[str, Any]) -> tuple[str, list[str]] | None:
+def _ungrouped_refusal(scope: Mapping[str, Any], table: _RecipeTable) -> tuple[str, list[str]] | None:
     """A query that groups or aggregates, selecting or ordering by what it does not group by.
 
     An ORDER BY expression no SELECT target names is compiled as a hidden
     target, whose name is None, and Beanquery's refusal printed that name.
     `order_spec` pairs each ORDER BY entry with its target, which finds it.
+
+    `GROUP BY` reads a leading integer as a target's position, so a target
+    written `2`, `1.5`, `2026-01-01` or `2 * number` is grouped by its own
+    position instead, which BQL accepts for every SELECT target (w1/620).
+    A column BQL cannot hash is grouped by its text, in SELECT and ORDER BY
+    too, and one with no text, such as a directive, gets only the aggregate
+    (w1/647).
     """
     select, targets = scope.get("node"), scope.get("c_targets") or []
     grouped = list(scope.get("group_indexes") or [])
@@ -4307,45 +4808,78 @@ def _ungrouped_refusal(scope: Mapping[str, Any]) -> tuple[str, list[str]] | None
     order_by = [_spelled(spec.column) for spec in getattr(select, "order_by", None) or []]
     if not missing or len(order) != len(order_by) or any(index >= len(targets) for index in missing):
         return None
-    selected: dict[str, None] = {}
-    ordered: dict[str, None] = {}
-    for index in missing:
-        if getattr(targets[index], "name", None) is not None:
-            selected[_grouped_spelling(select, grouped, index) or targets[index].name] = None
-            continue
-        spelled = next((entry for entry, (at, _) in zip(order_by, order, strict=True) if at == index), None)
-        if spelled is None:
+    names: dict[int, str] = {}
+    for index in [*grouped, *missing]:
+        name = _grouped_spelling(select, grouped, index) or targets[index].name
+        name = name or next((entry for entry, (at, _) in zip(order_by, order, strict=True) if at == index), None)
+        if name is None:
             return None
-        ordered[spelled] = None
+        names[index] = name
+    visible = [index for index in missing if targets[index].name is not None]
+    selected = list(dict.fromkeys(names[index] for index in visible))
+    ordered = list(dict.fromkeys(names[index] for index in missing if index not in visible))
 
-    def them(names: Mapping[str, None]) -> str:
-        return "it" if len(names) == 1 else "them"
-
-    clauses = [f"selects {_listed(list(selected))}"] if selected else []
-    if ordered:
-        clauses.append(f"orders by {_listed(list(ordered))}")
-    advice = ["A query that groups or aggregates can select and order by only what it groups by, or an aggregate."]
-    group_by = getattr(select, "group_by", None)
-    if group_by is not None:
-        listed = [_spelled(column) for column in group_by.columns]
-    else:
-        listed = [_grouped_spelling(select, grouped, index) or targets[index].name for index in grouped]
-    known = [column for column in listed if isinstance(column, str)]
-    if len(known) == len(listed):
-        having = _spelled(getattr(group_by, "having", None))
-        clause = ", ".join(dict.fromkeys([*known, *selected, *ordered])) + (f" HAVING {having}" if having else "")
-        advice.append(f"Group by {them({**selected, **ordered})} as well: GROUP BY {clause}")
-    if selected:
-        advice.append(
-            f"Or select an aggregate of {them(selected)} instead: {', '.join(f'max({name})' for name in selected)}"
-        )
-    if ordered and all(entry is not None for entry in order_by):
+    def ordering(spellings: Mapping[int, str]) -> str:
+        """The ORDER BY clause with these targets respelled, or nothing when it names none of them."""
         entries = [
-            (f"max({entry})" if index in missing else str(entry)) + (" DESC" if descending else "")
+            (spellings.get(index, entry) if not str(entry).isdecimal() else entry, descending)
             for entry, (index, descending) in zip(order_by, order, strict=True)
         ]
-        advice.append(f"Or order by an aggregate of {them(ordered)} instead: ORDER BY {', '.join(entries)}")
-    return f"it {' and '.join(clauses)}, which it does not group by", advice
+        if [entry for entry, _ in entries] == order_by:
+            return ""
+        return " ORDER BY " + ", ".join(f"{entry} DESC" if descending else f"{entry}" for entry, descending in entries)
+
+    clauses = [f"selects {_listed(selected)}"] if selected else []
+    if ordered:
+        clauses.append(f"orders by {_listed(ordered)}")
+    refusal = f"it {' and '.join(clauses)}, which it does not group by"
+    advice = ["A query that groups or aggregates can select and order by only what it groups by, or an aggregate."]
+    # The parameterized set behind `accounts`: no aggregate reads it either.
+    unread = list(
+        dict.fromkeys(names[index] for index in missing if not hasattr(targets[index].c_expr.dtype, "__mro__"))
+    )
+    if unread:
+        advice.append(f"No BQL function reads the set in {_listed(unread)}: leave it out, or drop the grouping.")
+        return refusal, advice
+
+    group_by = getattr(select, "group_by", None)
+    keys = {index: _groupable(name, targets[index].c_expr.dtype) for index, name in names.items()}
+    if None not in keys.values():
+        texts = {index: str(key) for index, key in keys.items() if key != names[index]}
+        # `GROUP BY` lists what the query wrote there, or what it groups by implicitly.
+        written = [] if group_by is None else [str(_spelled(column)) for column in group_by.columns]
+        listed = [
+            str(index + 1) if index in visible + grouped and re.match(r"[0-9]", names[index]) else str(keys[index])
+            for index in (grouped if group_by is None else []) + visible + [at for at in missing if at not in visible]
+        ]
+        having = _spelled(getattr(group_by, "having", None))
+        clause = "GROUP BY " + ", ".join(dict.fromkeys(written + listed)) + (f" HAVING {having}" if having else "")
+        reselected = dict.fromkeys(text for index, text in texts.items() if targets[index].name is not None)
+        if reselected:
+            clause = f"SELECT {', '.join(reselected)}, ...{table.from_clause} {clause}"
+        several = len(dict.fromkeys(listed[-len(missing) :])) > 1
+        by_text = list(dict.fromkeys(names[index] for index in texts))
+        if set(texts) == set(missing):
+            lead = f"Group by {'their' if several else 'its'} text as well"
+        else:
+            lead = f"Group by {'them' if several else 'it'} as well"
+            if by_text:
+                lead += f", {_listed(by_text)} by {'their' if len(by_text) > 1 else 'its'} text"
+        advice.append(f"{lead}: {clause}{ordering(texts)}")
+
+    def instead(verb: str, columns: list[str], recipe: str) -> None:
+        them = "them" if len(columns) > 1 else "it"
+        line = f"{verb} an aggregate of {them} instead: {recipe}"
+        advice.append(f"Or {line}" if len(advice) > 1 else line[0].upper() + line[1:])
+
+    if selected:
+        # An ORDER BY that names a selected column takes the same aggregate.
+        reordered = ordering({index: f"max({names[index]})" for index in visible})
+        recipe = ", ".join(f"max({name})" for name in selected)
+        instead("select", selected, f"SELECT {recipe}, ...{table.from_clause}{reordered}" if reordered else recipe)
+    if ordered:
+        instead("order by", ordered, ordering({index: f"max({names[index]})" for index in missing}).strip())
+    return refusal, advice
 
 
 def _aggregate_grouped_refusal(scope: Mapping[str, Any], select: Any) -> tuple[str, list[str]] | None:
@@ -4398,16 +4932,19 @@ def _aggregates(entry: Any, targets: Sequence[Any]) -> bool:
     )
 
 
-def _any_operand_refusal(scope: Mapping[str, Any]) -> tuple[str, list[str]] | None:
+def _any_operand_refusal(scope: Mapping[str, Any], table: _RecipeTable) -> tuple[str, list[str]] | None:
     """ANY or ALL over a value that is not a set, a list or a subquery, named with its type."""
     node, dtype = scope.get("node"), scope.get("right_dtype")
     operand = _spelled(getattr(node, "right", None))
     if operand is None or not isinstance(dtype, type):
         return None
     keyword = "ALL" if type(node).__name__ == "All" else "ANY"
-    advice = [f"Compare with each row of a subquery instead: account = {keyword}(SELECT account WHERE number > 0)"]
-    if keyword == "ANY":
-        advice.append("Or test whether a set such as tags holds a value with IN: 'grocery' IN tags")
+    advice = []
+    if "account" in table.columns:
+        advice.append(f"Compare with each row of a subquery instead: account = {keyword}{table.subquery}")
+    if keyword == "ANY" and "tags" in table.columns:
+        test = "Or test" if advice else "Test"
+        advice.append(f"{test} whether a set such as tags holds a value with IN: 'grocery' IN tags")
     kind = _type_kind(dtype)
     named = operand if kind.lower() == operand.lower() else f"{operand} ({kind})"
     return f"{keyword} needs a set, a list or a subquery, not {named}", advice
@@ -4616,7 +5153,7 @@ def format_error(error: Any, ledger_file: Path | str | None = None, occurrence: 
         plugin = _plugin_message(message, ledger_file, source)
         if plugin is not None:
             return plugin
-        duplicate = _duplicate_message(error, message)
+        duplicate = duplicate_message(error, message)
         if duplicate is not None:
             return duplicate
         divisor = dropped_zero_divisor(error)
@@ -5156,6 +5693,24 @@ def _repr_set(text: str) -> list[str]:
     return [] if text.strip() == "set()" else sorted(ast.literal_eval(text))
 
 
+def unmatched_posting(error: Any) -> Any:
+    """The posting a `No position matches` error names, as written, or None."""
+    message = getattr(error, "message", "")
+    no_lot = _NO_LOT.match(message)
+    if no_lot is None:
+        return None
+    account, units = no_lot["account"], no_lot["units"].strip()
+    postings = getattr(getattr(error, "entry", None), "postings", None) or []
+    candidates = [p for p in postings if p.account == account and str(p.units) == units]
+    # Two lots of one size sold together share account and units; upstream's
+    # posting carries its own line, which names the one it rejected (w5/510).
+    line = _POSTING_LINE.search(message)
+    return next(
+        (p for p in candidates if line is not None and (p.meta or {}).get("lineno") == int(line["lineno"])),
+        candidates[0] if candidates else None,
+    )
+
+
 def _booking_message(error: Any, message: str) -> str:
     """Two lot-booking messages without the namedtuple reprs upstream formats them with.
 
@@ -5184,16 +5739,7 @@ def _booking_message(error: Any, message: str) -> str:
     from bea_engine.ledger.writer import _cost_spec_text
 
     account, units = no_lot["account"], no_lot["units"].strip()
-    postings = getattr(getattr(error, "entry", None), "postings", None) or []
-    candidates = [p for p in postings if p.account == account and str(p.units) == units]
-    # Two lots of one size sold together share account and units; upstream's
-    # posting carries its own line, which names the one it rejected (w5/510).
-    line = _POSTING_LINE.search(message)
-    posting = next(
-        (p for p in candidates if line is not None and (p.meta or {}).get("lineno") == int(line["lineno"])),
-        candidates[0] if candidates else None,
-    )
-    cost = getattr(posting, "cost", None)
+    cost = getattr(unmatched_posting(error), "cost", None)
     requested = f"{units} {{{_cost_spec_text(cost, DisplayContext().build())}}}" if cost is not None else units
     message = f"No position matches {requested} in {account}; it holds {no_lot['held'].strip()}"
     label = getattr(cost, "label", None)
@@ -5781,30 +6327,32 @@ def _unescape(text: str) -> str:
     return re.sub(r"\\(.)", lambda match: _STRING_CONTROLS.get(match[1], match[1]), text, flags=re.DOTALL)
 
 
-def _duplicate_message(error: Any, message: str) -> str | None:
+#: How the loader's report of two equal directives starts: `Duplicate entry: {entry} == {entry}`.
+DUPLICATE_ENTRY = "Duplicate entry: "
+
+
+def duplicate_message(error: Any, message: str, first: str | None = None) -> str | None:
     """A duplicate report as one line: what repeats, and both locations.
 
     The loader message is `Duplicate entry: {txn} == {txn}` with two full
     reprs; the repeated transaction comes from the error's own entry and the
     original's location from the second repr, so no repr is ever displayed.
+    `first` says where the first copy is in place of that location, for a
+    write whose new lines no file holds (w1/716).
     """
-    if not message.startswith("Duplicate entry: "):
+    if not message.startswith(DUPLICATE_ENTRY):
         return None
     entry = getattr(error, "entry", None)
     if entry is None:
         return None
-    locations = _TXN_LOCATION.findall(message)
-    original = locations[-1] if len(locations) >= 2 else None
+    if first is None:
+        locations = _TXN_LOCATION.findall(message)
+        first = "first entered at {}:{}".format(*locations[-1]) if len(locations) >= 2 else None
     source = getattr(error, "source", None) or {}
     filename = source.get("filename", "<ledger>")
     lineno = source.get("lineno", 0)
-    summary = _entry_summary(entry)
-    if original is None:
-        return f"{filename}:{lineno}: Duplicate {summary}. Delete or change one of them."
-    return (
-        f"{filename}:{lineno}: Duplicate {summary}; "
-        f"first entered at {original[0]}:{original[1]}. Delete or change one of them."
-    )
+    also = "" if first is None else f"; {first}"
+    return f"{filename}:{lineno}: Duplicate {_entry_summary(entry)}{also}. Delete or change one of them."
 
 
 def _entry_summary(entry: Any) -> str:
@@ -5834,6 +6382,9 @@ def _entry_summary(entry: Any) -> str:
 #: A run this long of zeros or nines ends a sum's meaningful digits (w1/326).
 _RESIDUE_RUN = 10
 
+#: The most digits that the rounding of quotients of different sizes leaves in a sum (w1/723).
+_RESIDUE_DIGITS = 12
+
 #: The fractional digits of a currency the ledger never writes, as the reports print it (w1/385).
 _UNWRITTEN_DIGITS = 2
 
@@ -5841,7 +6392,7 @@ _UNWRITTEN_DIGITS = 2
 _SIGNIFICANT_DIGITS = 2
 
 
-def _before_residue(number: Decimal, digits: int) -> int:
+def _before_residue(number: Decimal, digits: int, stated: int = 0) -> int:
     """The fractional digits of a sum before a quotient's rounding residue (w1/326).
 
     `3 HOOL {{100 USD}}` weighs 99.99999999999999999999999999 USD, so the
@@ -5851,15 +6402,23 @@ def _before_residue(number: Decimal, digits: int) -> int:
     a trillion ends at least fourteen places past the cent, so ten zeros or
     nines in a row mark where the meaningful digits end: 0 and 1 places for
     those two. `digits` is the number's fractional digit count.
+
+    `stated` is the most fractional digits the amounts summed have, where the
+    caller knows them: no residue starts before them. After eighteen decimals
+    a quotient leaves no room for such a run, so there zeros or nines up to
+    its last two digits do: `1.523456789012345678000000001`.
     """
     fraction = "".join(map(str, number.as_tuple().digits)).rjust(digits, "0")[-digits:]
-    for start in range(digits - _RESIDUE_RUN + 1):
+    for start in range(stated, digits - _RESIDUE_RUN + 1):
         if fraction[start : start + _RESIDUE_RUN] in ("0" * _RESIDUE_RUN, "9" * _RESIDUE_RUN):
             return start
+    past = fraction[stated:]
+    if stated and (not past.strip("0") or (len(past) > 5 and set(past[:-2]) in ({"0"}, {"9"}))):
+        return stated
     return digits
 
 
-def _meaningful_digits(number: Decimal, summed: bool) -> int:
+def _meaningful_digits(number: Decimal, summed: bool, largest: int | None = None) -> int:
     """The fractional digits of a bare number a text table shows before any division noise (w1/334).
 
     Its digits as written, trailing zeros included, since no currency says
@@ -5868,8 +6427,10 @@ def _meaningful_digits(number: Decimal, summed: bool) -> int:
     of 3 costs `33.33333333333333333333333333` a unit, and its cash leg reads
     `-99.99999999999999999999999999`. In a sum, only those before a
     quotient's residue (`_before_residue`): the account that leg emptied
-    holds `0.00000000000000000000000001`. A number with fewer meaningful
-    digits than it has is noisy.
+    holds `0.00000000000000000000000001`. Nor any of a sum's that run as far
+    as a quotient of `largest`, its column's largest value's adjusted
+    exponent, would: one whose leading digits cancelled (w1/630). A number
+    with fewer meaningful digits than it has is noisy.
     """
     from bea_engine.report import _cost_digits
 
@@ -5878,7 +6439,7 @@ def _meaningful_digits(number: Decimal, summed: bool) -> int:
         before = _before_residue(number, digits)
         if before < digits:
             return before
-    return _cost_digits(number)
+    return _cost_digits(number, largest if summed else None)
 
 
 def _significant_places(number: Decimal, places: int, summed: bool) -> int:
@@ -5946,6 +6507,14 @@ class _Digits:
     without a sign. A lone amount keeps them: it is a posting's own value or
     a rate, which no sum has touched.
 
+    Nor does a sum of such quotients whose leading digits cancel (w1/630).
+    Converted at `price EUR 1.08 USD`, a `2300.00 USD` salary and a `2000.00
+    USD` rent are 28-digit quotients, and the checking account's sum of the
+    two, `277.777777777777777777777778 EUR`, is a digit shorter. Its digits
+    run as far as a quotient of the column's largest value, `-2129.63 EUR`,
+    would, so a text table sizes a currency once the column's last value is
+    in.
+
     A currency the ledger never writes, such as a `convert()` target it only
     quotes, takes the reports' two decimals, and a quotient keeps at least
     two significant digits (`_significant_places`, w1/385): converted at
@@ -5958,28 +6527,49 @@ class _Digits:
         self.written = written
         self.by_currency: dict[str, int] = dict(written or {})
         self.unwritten = 0 if written is None else _UNWRITTEN_DIGITS
+        # A text table's values per currency, and the currencies to size again.
+        self.learned: dict[str, list[tuple[Decimal, bool]]] = {}
+        self.unsized: set[str] = set()
 
     def places(self, currency: str) -> int:
         """The fractional digits the currency's values print at so far."""
+        if currency in self.unsized:
+            self.unsized.remove(currency)
+            self.by_currency[currency] = self._sized(currency)
         return self.by_currency.get(currency, self.unwritten)
 
     def learn(self, value: Any, summed: bool = False) -> None:
         """Widen the value's currency to its digits: an `Amount`'s, or a `Cost`'s per-unit number's."""
-        from bea_engine.report import _cost_digits, _without_trailing_zeros
-
         number = value.number
         if not isinstance(number, Decimal) or not number.is_finite():
             return
-        places = self.places(value.currency)
         if self.written is None:
-            digits = -int(number.as_tuple().exponent)
+            self.by_currency[value.currency] = max(self.places(value.currency), -int(number.as_tuple().exponent))
         else:
+            # A sum's digits are told beside the column's largest value (w1/630).
+            self.learned.setdefault(value.currency, []).append((number, summed))
+            self.unsized.add(value.currency)
+
+    def _sized(self, currency: str) -> int:
+        """A text table's digits for the currency: its written ones, widened by each value's meaningful ones."""
+        from bea_engine.report import _cost_digits, _without_trailing_zeros
+
+        learned = self.learned[currency]
+        largest = max(number.adjusted() for number, _ in learned)
+        places = (self.written or {}).get(currency, self.unwritten)
+        for number, summed in learned:
+            # A quotient is told by its digits as computed: with its last 0
+            # gone, `2129.629629629629629629629630` is 27 digits long and
+            # read as a value written with 23 decimals (w1/629). A sum of
+            # them that lost a digit, `277.777777777777777777777778`, by the
+            # digits a quotient of the column's largest value has (w1/630).
+            as_computed = _cost_digits(number, largest if summed else None)
             number = _without_trailing_zeros(number)
-            digits = _cost_digits(number)
+            digits = as_computed and _cost_digits(number)
             if summed and digits > places:
                 digits = _before_residue(number, digits)
-            digits = _significant_places(number, max(digits, places), summed)
-        self.by_currency[value.currency] = max(places, digits)
+            places = _significant_places(number, max(digits, places), summed)
+        return places
 
     def visit(self, value: Any, *, costs: bool) -> None:
         """Learn every amount in a cell, a row or a result; and every per-unit cost, with `costs`."""
@@ -6022,11 +6612,11 @@ class _Digits:
                 return _Digits(digits.written)
 
         context = ResultContext()
-        for currency, places in self.by_currency.items():
+        for currency in dict.fromkeys([*self.by_currency, *self.learned]):
             # Every value in a currency receives the most digits learned.
             # Beanquery's per-column formatter can then neither infer whole
             # units from a majority nor discard calculated fractions.
-            context.update(Decimal(1).scaleb(-places), currency)
+            context.update(Decimal(1).scaleb(-self.places(currency)), currency)
         return context
 
 

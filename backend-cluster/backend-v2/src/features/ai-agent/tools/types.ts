@@ -97,11 +97,13 @@ export const mcpErrorSchema = z
  * The has-more signal a paginated read carries beside its result
  * (`shared/page-info.ts`). Deliberately undescribed, like the error envelope:
  * only the two fields every page carries are published, because this object
- * is inlined into two tools' output schemas and `tools/list` has a byte
- * budget; `docs/mcp.md` lists the rest.
+ * is inlined into five tools' output schemas and `tools/list` has a byte
+ * budget; `docs/mcp.md` lists the rest. `returned` is a plain number for the
+ * same reason: `.int()` publishes the safe-integer bounds, 56 bytes a copy,
+ * which paid for `listLedgerFiles'` page (w31-routine/637).
  */
 export const pageInfoSchema = z
-  .object({ returned: z.number().int(), hasMore: z.boolean() })
+  .object({ returned: z.number(), hasMore: z.boolean() })
   .loose();
 
 /**

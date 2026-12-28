@@ -1,8 +1,10 @@
 """The release plumbing: the shell steps CI trusts, and the packaging they rely on.
 
-`scripts/render-formula.test.sh` is the real suite for the two shell scripts —
-it runs standalone during a release rehearsal. Running it from here is what puts
-it in `make check-all`, so a broken tag gate or formula cannot reach a tag.
+Two shell suites are the real tests of the release scripts:
+`scripts/render-formula.test.sh` for the formula and the tag gate, and
+`scripts/render-release-notes.test.sh` for the GitHub Release notes. Running them
+from here is what puts them in `make check-all`, so a break in any of the three
+cannot reach a tag.
 """
 
 from __future__ import annotations

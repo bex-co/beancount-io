@@ -241,15 +241,24 @@ def add_transaction(
     and prices (@ or @@). For shares held at cost, a purchase records its
     cost ({120 USD}) and a sale names its lot ({} or its cost); a price alone,
     or neither a cost nor a price, is refused for either, since Beancount books
-    it as a position with no cost beside the lot. Quote each posting. Examples:
+    it as a position with no cost beside the lot. Shares that a statement
+    rounds are bought at the total paid ({{100.00 USD}}). A transfer names the
+    lot's cost and date in both postings. Goods sold or used up name their lot
+    with no price, and their expense has no amount. Quote each posting. Examples:
 
       "Groceries" -p 'Expenses:Groceries 30' -p 'Assets:Checking'
 
       -p 'Assets:Stock 2 AAPL {100 USD}' -p 'Assets:Checking -200 USD'
 
     \b
+      -p 'Assets:Fund 2.190 VFIFX {{100.00 USD}}' \\
+        -p 'Assets:Checking -100.00 USD'
+
+    \b
       -p 'Assets:Stock -2 AAPL {} @ 120 USD' -p 'Assets:Checking 240 USD' \\
         -p 'Income:Gains'
+
+      -p 'Assets:Inventory -20 MUG {}' -p 'Expenses:COGS'
     """
     if narration_arg is not None and narration is not None and narration_arg != narration:
         raise UsageError(
@@ -350,8 +359,8 @@ def add_balance(
         typer.Option(
             "--force",
             help="Record the day's existing number again at another precision or tolerance (a different number "
-            "means correcting the existing assertion), or pad to an amount whose sign is refused or that the "
-            "assertion day's own transactions reach",
+            "means correcting the existing assertion), or pad to an amount whose sign is refused, that the "
+            "assertion day's own transactions reach, or that is what the account's holdings are worth",
         ),
     ] = False,
     pad_from: Annotated[

@@ -64,6 +64,30 @@ export function decimalQuery() {
   );
 }
 
+/**
+ * A string of at most `max` characters, counted as code points like Gitea,
+ * GraphQL's @MaxLength and JSON Schema's `maxLength` do. Zod's `.max` counts
+ * UTF-16 units, so it stopped emoji at half the limit on REST and MCP
+ * (w31-routine/645). The schema still publishes `maxLength` through `.meta`.
+ */
+export function maxChars(max: number, message?: string) {
+  return z
+    .string()
+    .superRefine((value, ctx) => {
+      if ([...value].length > max) {
+        ctx.addIssue({
+          code: "too_big",
+          origin: "string",
+          maximum: max,
+          inclusive: true,
+          input: value,
+          ...(message && { message }),
+        });
+      }
+    })
+    .meta({ maxLength: max });
+}
+
 export const paginationSchema = z
   .object({
     page: intQuery({ min: 1 }).optional().openapi({

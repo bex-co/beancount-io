@@ -15,6 +15,7 @@ interface PricePoint {
   rate: BigNumber;
   /** Decimal places the price was written with (an inverse: its own places). */
   scale: number;
+  inverseOf?: ScaledRate;
 }
 
 /** A rate with the decimal places Python's `Decimal` would keep for it. */
@@ -23,6 +24,8 @@ interface ScaledRate {
   scale: number;
   /** The quote as written, on the side it was quoted in; a divided rate has none. */
   text?: string;
+  /** The quote a divided rate was divided from. */
+  inverseOf?: ScaledRate;
 }
 
 /** One price quote in stream order. */
@@ -144,8 +147,8 @@ function settlePair(
   });
 }
 
-/** Quotes with a date on or before `day` (the lists are date-sorted). */
-function countUpTo(sortedDays: string[], day: string): number {
+/** How many of the sorted days are on or before `day`. */
+export function countUpTo(sortedDays: string[], day: string): number {
   let low = 0;
   let high = sortedDays.length;
   while (low < high) {
@@ -163,8 +166,15 @@ function exactOf(quote: PriceQuote): ScaledRate {
 function inverseOf(quote: PriceQuote): ScaledRate | null {
   if (quote.value.isZero()) return null;
   const value = divideWithPythonDecimalContext(1, quote.value);
-  return { value, scale: value.decimalPlaces() ?? 0 };
+  return {
+    value,
+    scale: value.decimalPlaces() ?? 0,
+    inverseOf: exactOf(quote),
+  };
 }
+
+const scaledRateOf = ({ rate, scale, inverseOf }: PricePoint): ScaledRate =>
+  inverseOf ? { value: rate, scale, inverseOf } : { value: rate, scale };
 
 const SEP = " ";
 const key = (base: string, quote: string): string => `${base}${SEP}${quote}`;
@@ -219,6 +229,7 @@ export function buildPriceMap(directives: DirectiveJson[]): PriceMap {
           date: day.date,
           rate: day.forward.value,
           scale: day.forward.scale,
+          inverseOf: day.forward.inverseOf,
         });
       }
       if (day.reverse !== null) {
@@ -226,6 +237,7 @@ export function buildPriceMap(directives: DirectiveJson[]): PriceMap {
           date: day.date,
           rate: day.reverse.value,
           scale: day.reverse.scale,
+          inverseOf: day.reverse.inverseOf,
         });
       }
     }
@@ -242,8 +254,7 @@ export function buildPriceMap(directives: DirectiveJson[]): PriceMap {
     const list = map.get(key(base, quote));
     if (!list || list.length === 0) return null;
     if (date === undefined) {
-      const last = list[list.length - 1];
-      return { value: last.rate, scale: last.scale };
+      return scaledRateOf(list[list.length - 1]);
     }
     // Latest point with date <= the requested date. Price histories can have
     // one entry per day for years; bisect instead of walking from the start on
@@ -261,8 +272,7 @@ export function buildPriceMap(directives: DirectiveJson[]): PriceMap {
       }
     }
     if (foundIndex === -1) return null;
-    const found = list[foundIndex];
-    return { value: found.rate, scale: found.scale };
+    return scaledRateOf(list[foundIndex]);
   };
 
   return {
@@ -271,35 +281,4 @@ export function buildPriceMap(directives: DirectiveJson[]): PriceMap {
     firstDate: (base, quote) =>
       base === quote ? null : (map.get(key(base, quote))?.[0]?.date ?? null),
   };
-}
-
-/**
- * Convert a units inventory (`currency -> BigNumber`) into `targetCurrency`
- * using market rates from `priceMap`. Amounts already in the target pass
- * through; amounts with no conversion path stay in their original currency
- * (matching fava's "leave unconvertible positions as-is" behavior).
- */
-export function convertInventory(
-  balance: Map<string, BigNumber>,
-  targetCurrency: string,
-  priceMap: PriceMap,
-  date?: string,
-): Map<string, BigNumber> {
-  const result = new Map<string, BigNumber>();
-  const addInto = (currency: string, value: BigNumber): void => {
-    const existing = result.get(currency);
-    result.set(currency, existing ? existing.plus(value) : value);
-  };
-
-  balance.forEach((number, currency) => {
-    if (currency === targetCurrency) {
-      addInto(targetCurrency, number);
-      return;
-    }
-    const rate = priceMap.getRate(currency, targetCurrency, date);
-    if (rate) addInto(targetCurrency, number.times(rate));
-    else addInto(currency, number);
-  });
-
-  return result;
 }

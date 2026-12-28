@@ -6,7 +6,7 @@ import { EntriesCountByType } from "./entries-count-by-type";
 import { AccountLastEntries } from "./account-last-entries";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 
 /**
  * Ledger Statistics Page Component

@@ -97,9 +97,13 @@ def test_a_code_that_contradicts_the_row_is_refused_like_the_euro_sign(tmp_path:
     for flags in ([], ["--apply"]):
         message = _refusal(_bea(tmp_path, *IMPORT, "--csv", MAPPING, *flags))
 
-        assert message.startswith("Row 1 (line 2): column '#Kwota' carries EUR, but the row would post PLN.")
-        assert "--csv currency=EUR (after bea add commodity --date YYYY-MM-DD --currency EUR)" in message
-        assert "open the source account for EUR. Nothing was written." in message
+        assert message.startswith(
+            "Row 1 (line 2): column '#Kwota' carries EUR, but the row would post PLN, and Assets:Checking is "
+            "open for PLN only. "
+        )
+        assert ",currency=EUR',delimiter=';'" in message
+        assert "(bea add open --account ACCOUNT --currency EUR --date YYYY-MM-DD opens one)" in message
+        assert "Import the file into an account open for EUR with --account ACCOUNT " in message
         assert (tmp_path / "main.bean").read_bytes() == before
 
 
@@ -108,8 +112,12 @@ def test_the_euro_sign_control_is_refused_with_the_same_remedies(tmp_path: Path)
 
     message = _refusal(_bea(tmp_path, *IMPORT, "--csv", MAPPING, "--apply"))
 
-    assert message.startswith("Row 1 (line 2): column '#Kwota' carries '€' (EUR), but the row would post PLN.")
-    assert "--csv currency=EUR (after bea add commodity --date YYYY-MM-DD --currency EUR)" in message
+    assert message.startswith(
+        "Row 1 (line 2): column '#Kwota' carries '€' (EUR), but the row would post PLN, and Assets:Checking is "
+        "open for PLN only. "
+    )
+    assert ",currency=EUR',delimiter=';'" in message
+    assert "(bea add open --account ACCOUNT --currency EUR --date YYYY-MM-DD opens one)" in message
     assert (tmp_path / "main.bean").read_bytes() == before
 
 

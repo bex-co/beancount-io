@@ -132,6 +132,24 @@ describe("Persian BiDi paragraph base direction (w23-routine/305)", () => {
     ).toBe(true);
   });
 
+  // w23-routine/477: a dot has no direction of its own, so after Persian text
+  // ".bean" was drawn "bean.", telling the user to type the wrong ending.
+  it("keeps a leading dot on the left of the Latin name it starts", () => {
+    const BARE_LEADING_DOT =
+      /(?:^|[\s\u200C\u200F«(]|[\u0600-\u06FF])\.[A-Za-z]/;
+    expect(BARE_LEADING_DOT.test("فایل .bean")).toBe(true);
+    expect(BARE_LEADING_DOT.test("ننویسید،.bean")).toBe(true);
+    expect(BARE_LEADING_DOT.test("فایل \u200E.bean")).toBe(false);
+    expect(BARE_LEADING_DOT.test("به main.bean اضافه شود.")).toBe(false);
+
+    const offenders = persianEntries()
+      .filter(([, text]) => HAS_PERSIAN.test(text))
+      .filter(([, text]) => BARE_LEADING_DOT.test(text))
+      .map(([key]) => key);
+
+    expect(offenders).toEqual([]);
+  });
+
   it("resolves both reproduced notices (paddingNotice, openAccountAlreadyOpen) to RTL", () => {
     expect(paragraphDirection(fa.paddingNotice)).toBe("rtl");
     expect(

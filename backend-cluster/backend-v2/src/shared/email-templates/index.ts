@@ -17,6 +17,12 @@ export {
 } from "./templates/password-reset.template";
 
 export {
+  renderPasswordChangedHtml,
+  renderPasswordChangedText,
+  type PasswordChangedParams,
+} from "./templates/password-changed.template";
+
+export {
   renderSignupOtpHtml,
   renderSignupOtpText,
 } from "./templates/signup-otp.template";

@@ -5,10 +5,10 @@ Usage:
   python3 scripts/skills/verify-bql-cookbook.py [--cookbook PATH] [--timeout SECS]
 
 Each recipe is a `<!-- cookbook: <name> | fixture: <repo-relative path> -->`
-marker directly above a fenced ```sql block in docs/skills/bql-cookbook.md.
-The runner executes every query through `bea --json query` on its declared
-fixture and fails when a query errors, returns zero rows, or names a missing
-fixture. One line per recipe; exit non-zero on any failure.
+marker directly above a fenced ```sql block in docs/skills/bql-cookbook.md,
+followed by an `*Expected shape: N rows` line. The runner executes every query
+through `bea --json query` on its declared fixture and fails when a query
+errors, returns zero rows or another count than N, or names a missing fixture. One line per recipe; exit non-zero on any failure.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ DEFAULT_COOKBOOK = REPO_ROOT / "docs" / "skills" / "bql-cookbook.md"
 
 RECIPE = re.compile(
     r"<!-- cookbook: (?P<name>[A-Za-z0-9_-]+) \| fixture: (?P<fixture>[^<>\s]+) -->"
-    r"\n```sql\n(?P<query>.*?)\n```",
+    r"\n```sql\n(?P<query>.*?)\n```(?:\n\n\*Expected shape: (?P<rows>\d+) rows?\b)?",
     re.DOTALL,
 )
 
@@ -35,6 +35,7 @@ class Recipe(NamedTuple):
     name: str
     fixture: str
     query: str
+    rows: int | None = None  # the count its expected shape states
 
 
 class RecipeResult(NamedTuple):
@@ -46,7 +47,10 @@ class RecipeResult(NamedTuple):
 def parse_recipes(text: str) -> list[Recipe]:
     """Every marked recipe in cookbook order; names must be unique."""
     recipes = [
-        Recipe(match.group("name"), match.group("fixture"), match.group("query").strip())
+        Recipe(
+            match.group("name"), match.group("fixture"), match.group("query").strip(),
+            int(match.group("rows")) if match.group("rows") else None,
+        )
         for match in RECIPE.finditer(text)
     ]
     seen: set[str] = set()
@@ -90,6 +94,8 @@ def run_recipe(bea: list[str], recipe: Recipe, timeout: float) -> RecipeResult:
         return RecipeResult(recipe, False, f"unparsable bea output: {exc}")
     if not rows:
         return RecipeResult(recipe, False, "zero rows")
+    if recipe.rows is not None and len(rows) != recipe.rows:
+        return RecipeResult(recipe, False, f"{len(rows)} rows, but its expected shape says {recipe.rows}")
     return RecipeResult(recipe, True, f"{len(rows)} rows")
 
 

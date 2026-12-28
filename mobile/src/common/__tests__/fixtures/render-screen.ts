@@ -23,13 +23,15 @@ const SRC = path.join(__dirname, "..", "..", "..");
  * the component, read the elements it returns and call their handlers. The
  * screens need the native runtime, which the unit runner lacks.
  *
- * State and refs persist across renders in call order, as React keeps them;
- * effects never run. `modules` answers imports by specifier, `real` names the
- * pure modules loaded for real (`@/` from `src/`, the rest from the screen's
- * folder), and anything else is `stub`. Components named in `expand` (a
- * screen's own rows, react-hook-form's `Controller`) render in place, so the
- * elements they return are searched too. `AccountText` is always the real one,
- * rendered in place: the tree holds the Text it draws.
+ * State and refs persist across renders in call order, as React keeps them.
+ * Effects run only with `effects`: after a render that changed one of their
+ * deps, without cleanups; render again to see the state they set. `modules`
+ * answers imports by specifier, `real` names the pure modules loaded for real
+ * (`@/` from `src/`, the rest from the screen's folder), and anything else is
+ * `stub`. Components named in `expand` (a screen's own rows, react-hook-form's
+ * `Controller`) render in place, so the elements they return are searched too.
+ * `AccountText` is always the real one, rendered in place: the tree holds the
+ * Text it draws.
  */
 export function loadScreen(options: {
   /** The screen's file, from `src/`. */
@@ -39,13 +41,17 @@ export function loadScreen(options: {
   modules: Record<string, unknown>;
   real?: readonly string[];
   expand?: readonly string[];
+  effects?: boolean;
 }) {
   const file = path.join(SRC, options.file);
   const dir = path.dirname(file);
   const states: unknown[] = [];
   const refs: { current: unknown }[] = [];
+  const effectDeps: (readonly unknown[] | undefined)[] = [];
+  let pending: (() => void)[] = [];
   let stateAt = 0;
   let refAt = 0;
+  let effectAt = 0;
 
   const react: Record<string, unknown> = {
     Fragment: "Fragment",
@@ -86,7 +92,14 @@ export function loadScreen(options: {
     },
     useMemo: (fn: () => unknown) => fn(),
     useCallback: (fn: unknown) => fn,
-    useEffect: () => undefined,
+    useEffect: (effect: () => void, deps?: readonly unknown[]) => {
+      if (!options.effects) return;
+      const at = effectAt++;
+      const before = effectDeps[at];
+      effectDeps[at] = deps;
+      if (!before || !deps || deps.some((dep, i) => !Object.is(dep, before[i])))
+        pending.push(effect);
+    },
     memo: (component: unknown) => component,
   };
   react.default = react;
@@ -142,7 +155,10 @@ export function loadScreen(options: {
     render: (props: Record<string, unknown> = {}) => {
       stateAt = 0;
       refAt = 0;
+      effectAt = 0;
+      pending = [];
       tree = loaded.__screen(props);
+      pending.forEach((effect) => effect());
       return tree;
     },
     findAll,

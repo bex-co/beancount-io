@@ -42,7 +42,7 @@ from typing import Any
 from cli import context, output
 from cli.engine import paths
 from cli.errors import AuthError, BeaError, ConflictError, EngineError, UsageError
-from cli.paths import expand_path
+from cli.paths import expand_path, find_program
 
 UV_ENV = "BEA_UV"
 FEATURES_FILE = "bea-features.json"
@@ -171,7 +171,9 @@ def provision(root: Path) -> None:
     reinstalled into the replacement before it is published.
     """
     _refuse_offline_install(root)
-    _refuse_foreign_root(root)
+    refusal = foreign_root_problem(root)
+    if refusal is not None:
+        raise EngineError(refusal)
     uv = _find_uv()
     remembered = enabled_features(root)
     version = paths.engine_version()
@@ -457,7 +459,13 @@ def _packages_importable(python: Path, packages: list[str]) -> bool:
     # path, so a `beanprice.py` in whatever folder bea ran from was executed
     # and a folder of that name made the feature look installed (w5/174).
     try:
-        completed = subprocess.run([str(python), "-P", "-c", probe], capture_output=True, text=True, check=False)
+        completed = subprocess.run(
+            [str(python), "-P", "-c", probe],
+            env=paths.child_environment(),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
     except OSError as exc:
         if exc.errno in SPAWN_LIMITS:
             raise ProbeNotRun(exc) from exc
@@ -511,7 +519,8 @@ def _find_packaged_file(name: str) -> Path | None:
     if not shipped:
         return None
     if isinstance(traversable, Path):
-        return traversable
+        # Absolute, because uv reads it from another directory (see `_run`).
+        return traversable.absolute()
     # A zipped install: uv needs a real file. Named by content, so a copy from
     # another bea version is never mistaken for this one, and written through
     # a temporary name so a reader never sees a partial file.
@@ -606,33 +615,46 @@ def _windows_process_alive(pid: int, kernel32: Any = None) -> bool:
 ENGINE_MARKER = ".bea-engine"
 
 
-def _refuse_foreign_root(root: Path) -> None:
-    """Refuse to build an engine over a directory bea did not make.
+def holds_files(root: Path) -> bool:
+    """Whether something is at `root`; a directory that cannot be listed counts."""
+    try:
+        return any(root.iterdir())
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+def foreign_root_problem(root: Path) -> str | None:
+    """Why bea will not build an engine at `root` and what to change, or None when it will.
 
     A rebuild replaces `root` and deletes what was there, and `BEA_ENGINE_DIR`
     is taken as given: a typo naming a data folder (`~/books`) would have
     been deleted once the install succeeded (w5/419). Only nothing, an empty
     directory, an engine bea marked, or bea's own default location (whose
-    engines from before the marker carry none) is replaced.
+    engines from before the marker carry none) is replaced. `bea engine
+    status` asks this too, so it never promises an install the next command
+    refuses (w1/686).
     """
     if not os.path.lexists(root):
-        return
+        return None
     if root.is_dir():
-        if (root / ENGINE_MARKER).is_file() or not any(root.iterdir()):
-            return
         if not os.environ.get(paths.DIR_ENV):
-            return
-        reason = "holds files but no engine bea built"
+            return None
+        try:
+            if (root / ENGINE_MARKER).is_file() or not any(root.iterdir()):
+                return None
+            reason = "holds files but no engine bea built"
+        except OSError as exc:
+            reason = f"cannot be read ({exc.strerror or exc})"
     else:
         reason = "is not a directory"
     if os.environ.get(paths.DIR_ENV):
-        raise EngineError(
+        return (
             f"{paths.DIR_ENV} points at '{root}', which {reason}, so bea will not install an engine over it. "
             f"Point {paths.DIR_ENV} at an empty or new directory, or unset it."
         )
-    raise EngineError(
-        f"The engine location '{root}' {reason}, so bea will not install over it. Move it aside, then rerun."
-    )
+    return f"The engine location '{root}' {reason}, so bea will not install over it. Move it aside, then rerun."
 
 
 #: Windows (Defender, the indexer) keeps a just-built environment open for up to about half a minute after
@@ -687,18 +709,26 @@ def _requirements() -> list[str]:
 
 
 def _find_uv() -> str:
-    """Locate uv, which builds the environment."""
+    """Locate uv, which builds the environment.
+
+    Always an absolute path: `_run` starts it in another directory, where a
+    relative `$BEA_UV` or `PATH` entry would name something else.
+    """
     override = os.environ.get(UV_ENV)
     if override:
-        # Checked here rather than left to `subprocess`, whose FileNotFoundError
+        # Checked here rather than left to `subprocess`, whose OSError
         # names the path but never the variable that supplied it — which is the
         # only part a user with an inherited profile or CI image cannot guess.
         # `paths.python_override()` validates its own variable the same way.
         expanded = expand_path(Path(override), f"${UV_ENV}")
         if not expanded.exists():
             raise EngineError(f"{UV_ENV} points at '{override}', which does not exist.")
-        return str(expanded)
-    found = shutil.which("uv")
+        if not expanded.is_file() or not os.access(expanded, os.X_OK):
+            raise EngineError(
+                f"{UV_ENV} points at '{override}', which is not an executable file. Correct or unset {UV_ENV}."
+            )
+        return str(expanded.absolute())
+    found = find_program("uv")
     if found:
         return found
     raise EngineError(
@@ -725,11 +755,16 @@ def _run(command: list[str], *, failure: str) -> None:
     what explains it, so it becomes the error's details. A stop aimed at bea
     alone still stops uv: a bare `subprocess.run` orphaned it, and a retry in
     that window left a partial directory that survived forever (w5/786).
+
+    uv starts beside the engine, not in the user's folder: it takes settings
+    from a `uv.toml` or `pyproject.toml` in its working directory, and a
+    project's settings are not meant for bea's engine. `--no-config` would
+    also drop the user's own mirror and proxy settings.
     """
     # Deferred: launch imports this module.
     from cli.engine.launch import run_captured
 
-    completed = run_captured(command)
+    completed = run_captured(command, env=paths.child_environment(), cwd=paths.engine_root().parent)
     if completed.returncode != 0:
         details = [line for line in (completed.stderr or completed.stdout or "").splitlines() if line.strip()]
         raise EngineError(f"{failure} (uv exited {completed.returncode}).", details=[*details[-20:], RETRY_ONCE_ONLINE])

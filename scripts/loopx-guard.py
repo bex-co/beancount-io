@@ -9,7 +9,9 @@ pick in the same breath. Prose cannot enforce itself. This can.
 This script answers questions of fact and keeps time; it never judges. What
 "actionable" means, in every mode:
 
-- An open inbox note (`.pm/<wN>/NNN.md`) is actionable.
+- An open inbox note (`.pm/<wN>/NNN.md`) is actionable. Only a name `/pm`
+  numbers is a note: any other file beside the notes (a source report,
+  `DO_NOT_DO.md`, the README) is reference, and is never listed or dispatched.
 - An open milestone (`.pm/<wN>/mN/`) is actionable when at least one of its
   open tasks has every written `depends_on` done. A milestone whose tasks all
   wait on unfinished work elsewhere is *waiting*: it neither holds the loop
@@ -75,10 +77,27 @@ ready. Run state stays in `.git/loopx/`, never on the public board.
 
 `/land` ends at the push and nobody reads CI afterwards, so the guard does:
 `outcome` records the commits a worker pushed, and `board` and `wait` ask `gh`
-whether one of those commits is where a workflow on main first went red.
+whether one of those commits is where a workflow on main first went red, or is
+in the batch a scheduled full run went red on.
 Red that started on someone else's commit is not reported. A run whose only
 failures are jobs GitHub never gave a runner is not red either: `board` lists
 it under `ci.starved`. Without `gh` the check is skipped and says so.
+
+A workstream can also live on the private board, `.internal/.pm/`: the same
+conventions, gitignored, never pushed. It is named by its path wherever a mode
+takes `<wN>` (`board .internal/.pm/w1`, `dispatch .internal/.pm/w1/m3`), its
+state files by `internal-w1`, and it is read from the working tree, because
+origin/main never has it; every mode refuses it while git would track it. Its
+work still lands in public commits, which must not give it away: `leaks` checks
+the unpushed commits for a path under `.internal/` (message or added line) or
+the private item's id (message), and `scripts/git-guard.py` runs it before
+every push in a session that loops on a private board. `outcome` reports
+`leaks` too, once they are already public. Its moves are never staged, so no
+index check catches one `/pm` left half-made: `board`, `outcome` and `tidy`
+first move its finished tasks, milestones and notes into their `done/` folders.
+No public check sees one private workstream's work from another, so
+`find-private` lists every private workstream's open and blocked items that
+mention given terms, and `/pm` runs it before filing there.
 
 Modes:
 
@@ -110,6 +129,22 @@ Modes:
                                 clean; clears the in-flight mark when it holds,
                                 unless --check (a worker checking itself).
                                 <id> is an item, `routine:<name>`, or `ci:<slug>`
+    loopx-guard.py leaks [.internal/.pm/<wN> [<id>]]
+                                before a push: the unpushed commits that give a
+                                private board away (JSON), exit 1 when any does;
+                                with no workstream, the calling session's loop
+                                and its in-flight item, if it is private
+    loopx-guard.py tidy .internal/.pm/<wN>
+                                move the private board's finished work into
+                                its done/ folders (JSON: moved, skipped);
+                                `board` and `outcome` do it first by themselves
+    loopx-guard.py find-private <term>...
+                                before filing on the private board: the open
+                                and blocked notes, milestones and tasks of
+                                every private workstream whose text holds any
+                                term (case ignored), one line each,
+                                `<workstream>/<id>: <title> [terms]`; done/ is
+                                skipped, and no private board prints nothing
     loopx-guard.py settle       clear the in-flight mark by hand
     loopx-guard.py env <wN> [set <key> [--user] [--check <cmd>] <text...> | drop <key>]
                                 list, record, or drop facts about the host
@@ -137,6 +172,7 @@ apply.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import pathlib
@@ -187,8 +223,20 @@ ENV_CHECK_TIMEOUT = 30
 ROUTINE_FAILURES_BEFORE_PAUSE = 3
 ROUTINE_PAUSED_INTERVAL = 24 * 3600.0
 # CI: how long a pushed commit is watched, and how many runs one `gh` call reads.
-CI_WINDOW = 6 * 3600.0
-CI_RUNS = 200
+# The window outlasts the six hours between scheduled full runs, plus the run itself.
+CI_WINDOW = 12 * 3600.0
+CI_RUNS = 300
+# Workflows that test a batch of commits on a schedule, and the paths they cover:
+# their red belongs to whoever pushed such a path since the previous verdict.
+BATCH_RUNS = {
+    "CI full (cli)": ("cli", "backend-cluster/backend-v2/docs/openapi/v1.json"),
+    "CI full (dashboard)": ("dashboard",),
+    "CI full (skills)": ("cli",),
+    "CI (cli install)": ("cli",),
+}
+# Workflows that run only the tests a push affects, and the full run of each. A
+# pass on another commit may never have run the test that failed on ours.
+SELECTED_RUNS = {"CI (cli)": "CI full (cli)", "CI (dashboard)": "CI full (dashboard)"}
 # While a pushed commit's CI is still running, poll at least this often.
 CI_WATCH_PAUSE = 300.0
 # A red workflow that has not run again for this long is no longer tracked.
@@ -205,13 +253,21 @@ DURATION_UNITS = {"m": 60, "h": 3600, "d": 86400, "w": 7 * 86400}
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 # A workstream: `w<N>`, optionally named with lowercase slug words (`w3-routine`).
 WS = r"w\d+(?:-[a-z0-9]+)*"
-WORKSTREAM = re.compile(WS)
+# The private board: `.pm/`'s conventions, gitignored, never pushed. Its
+# workstreams are named by their path, `.internal/.pm/w1`.
+PRIVATE_BOARD = ".internal/.pm"
+# A path into the gitignored `.internal/`, which public commits never name.
+PRIVATE_PATH = re.compile(r"(?<![\w.-])\.internal/")
+WS_NAME = rf"(?:\.internal/\.pm/)?{WS}"
+WORKSTREAM = re.compile(WS_NAME)
 ITEM_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 # A worker with no board item: `routine:<name>` or `ci:<workflow slug>`.
 PSEUDO_ID = re.compile(r"(?:routine|ci):[a-z0-9][a-z0-9-]{0,63}")
-ITEM_LABEL = re.compile(rf"({WS})/([A-Za-z0-9][A-Za-z0-9_.-]{{0,127}})")
+ITEM_LABEL = re.compile(rf"({WS_NAME})/([A-Za-z0-9][A-Za-z0-9_.-]{{0,127}})")
 COMMIT = re.compile(r"[0-9a-fA-F]{7,40}")
 TASK_FILE = re.compile(r"t\d+[\w.-]*\.md")
+# An inbox note, numbered as `/pm` numbers it: 001.md to 999.md, then 1000.md.
+NOTE_FILE = re.compile(r"\d{3,}\.md")
 DEP_TASK = re.compile(rf"({WS})/(m[\w.]+)/(t[\w.-]+)")
 DEP_MILESTONE = re.compile(rf"({WS})/(m[\w.]+)")
 DEP_NOTE = re.compile(rf"({WS})/(\d[\w.-]*)")
@@ -222,13 +278,27 @@ def project_dir() -> pathlib.Path:
     return pathlib.Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
 
 
+def private(workstream: str) -> bool:
+    """True for a workstream on the private board (`.internal/.pm/w1`)."""
+    return workstream.startswith(f"{PRIVATE_BOARD}/")
+
+
+def ws_dir(workstream: str) -> str:
+    """The workstream's directory, relative to the repository."""
+    return workstream if private(workstream) else f".pm/{workstream}"
+
+
+def state_name(workstream: str) -> str:
+    """WORKSTREAM as a state file name: `.internal/.pm/w1` is `internal-w1`."""
+    return workstream.replace(f"{PRIVATE_BOARD}/", "internal-")
+
+
 def state_dir() -> pathlib.Path:
     """Runtime state, never project content: `.git/` is inherently untracked."""
     git = project_dir() / ".git"
     if git.is_dir():
         return git / "loopx"
     # Worktrees and odd checkouts: fall back to a per-repo temp directory.
-    import hashlib
     import tempfile
 
     key = hashlib.sha256(str(project_dir()).encode()).hexdigest()[:16]
@@ -244,22 +314,22 @@ def mark_path(session: object) -> pathlib.Path | None:
 
 def wait_path(workstream: str) -> pathlib.Path:
     """The listener's state for a workstream: idle start, pid, gave_up."""
-    return state_dir() / f"wait-{workstream}.state"
+    return state_dir() / f"wait-{state_name(workstream)}.state"
 
 
 def board_state_path(workstream: str) -> pathlib.Path:
     """Which blocked items `board` has already listed, by content hash."""
-    return state_dir() / f"board-{workstream}.state"
+    return state_dir() / f"board-{state_name(workstream)}.state"
 
 
 def ci_state_path(workstream: str) -> pathlib.Path:
     """The loop's recent pushes, and the workflows one of them turned red."""
-    return state_dir() / f"ci-{workstream}.state"
+    return state_dir() / f"ci-{state_name(workstream)}.state"
 
 
 def env_path(workstream: str) -> pathlib.Path:
     """Facts about the host that every worker of this workstream should know."""
-    return state_dir() / f"env-{workstream}.state"
+    return state_dir() / f"env-{state_name(workstream)}.state"
 
 
 def calling_session() -> pathlib.Path | None:
@@ -317,14 +387,7 @@ def classify(entries: list[tuple[str, bool]]) -> tuple[list[str], list[str]]:
     moved there never counts.
     """
     milestones = sorted((name for name, is_dir in entries if is_dir and name.startswith("m")), key=natural)
-    notes = sorted(
-        (
-            name
-            for name, is_dir in entries
-            if not is_dir and name.endswith(".md") and name.lower() != "readme.md"
-        ),
-        key=natural,
-    )
+    notes = sorted((name for name, is_dir in entries if not is_dir and NOTE_FILE.fullmatch(name)), key=natural)
     return milestones, notes
 
 
@@ -339,23 +402,24 @@ def git(*args: str) -> subprocess.CompletedProcess:
 
 
 class Tree:
-    """Everything under `.pm/`: in the working tree, or at a git ref."""
+    """Everything under a board (`.pm/` by default): in the working tree, or at a git ref."""
 
-    def __init__(self, ref: str | None = None) -> None:
+    def __init__(self, ref: str | None = None, base: str = ".pm") -> None:
         self.ref = ref
+        self.base = base
         self.ok = True
         self.files: set[str] = set()
         self.kids: dict[str, dict[str, bool]] = {}
         if ref is None:
-            base = project_dir()
-            for dirpath, dirnames, filenames in os.walk(base / ".pm"):
-                rel = pathlib.Path(dirpath).relative_to(base).as_posix()
+            top = project_dir()
+            for dirpath, dirnames, filenames in os.walk(top / base):
+                rel = pathlib.Path(dirpath).relative_to(top).as_posix()
                 for name in dirnames:  # an empty directory is still an item
                     self._add(f"{rel}/{name}", True)
                 for name in filenames:
                     self._add(f"{rel}/{name}", False)
             return
-        listed = git("ls-tree", "-r", "-z", "--name-only", ref, "--", ".pm/")
+        listed = git("ls-tree", "-r", "-z", "--name-only", ref, "--", f"{base}/")
         if listed.returncode != 0:
             self.ok = False
             return
@@ -415,6 +479,11 @@ class Tree:
         return texts
 
 
+def board_tree(workstream: str, ref: str | None = None) -> Tree:
+    """WORKSTREAM's board at REF. A private board is never in git: its working tree is the only copy."""
+    return Tree(None, PRIVATE_BOARD) if private(workstream) else Tree(ref)
+
+
 def frontmatter(text: str) -> dict[str, str]:
     """The leading `---` block's keys; a YAML list becomes comma-separated."""
     lines = text.splitlines()
@@ -442,30 +511,34 @@ def dep_ids(value: str) -> list[str]:
 def dep_unmet(tree: Tree, dep: str) -> bool:
     """True while the task, milestone, or note DEP names is still open or blocked.
 
-    A name that resolves to nothing (dropped, renamed, mistyped) never holds
-    work back: the worker's triage deals with it.
+    DEP names work on the same board as the task that depends on it. A name
+    that resolves to nothing (dropped, renamed, mistyped) never holds work
+    back: the worker's triage deals with it.
     """
+    base = tree.base
     found = DEP_TASK.fullmatch(dep)
     if found:
         queue, milestone, task = found.groups()
         return any(
-            f".pm/{queue}/{place}{milestone}/{task}.md" in tree.files for place in ("", "blocked/")
+            f"{base}/{queue}/{place}{milestone}/{task}.md" in tree.files for place in ("", "blocked/")
         )
     found = DEP_MILESTONE.fullmatch(dep)
     if found:
         queue, milestone = found.groups()
-        return any(tree.has_dir(f".pm/{queue}/{place}{milestone}") for place in ("", "blocked/"))
+        return any(tree.has_dir(f"{base}/{queue}/{place}{milestone}") for place in ("", "blocked/"))
     found = DEP_NOTE.fullmatch(dep)
     if found:
         queue, note = found.groups()
-        note = note.removesuffix(".md")
-        return any(f".pm/{queue}/{place}{note}.md" in tree.files for place in ("", "blocked/"))
+        note = f"{note.removesuffix('.md')}.md"
+        return bool(NOTE_FILE.fullmatch(note)) and any(
+            f"{base}/{queue}/{place}{note}" in tree.files for place in ("", "blocked/")
+        )
     return False
 
 
 def board(tree: Tree, workstream: str) -> dict:
     """Ready milestones and notes in pick order, and what each waiting milestone waits on."""
-    root = f".pm/{workstream}"
+    root = ws_dir(workstream)
     milestones: dict[str, list[str]] = {}
     notes: list[str] = []
     for name, is_dir in tree.children(root):
@@ -473,7 +546,7 @@ def board(tree: Tree, workstream: str) -> dict:
             milestones[name] = [
                 task for task, nested in tree.children(f"{root}/{name}") if not nested and TASK_FILE.fullmatch(task)
             ]
-        elif not is_dir and name.endswith(".md") and name.lower() != "readme.md":
+        elif not is_dir and NOTE_FILE.fullmatch(name):
             notes.append(name)
     texts = tree.read_many([f"{root}/{name}/{task}" for name, tasks in milestones.items() for task in tasks])
 
@@ -513,24 +586,182 @@ def board(tree: Tree, workstream: str) -> dict:
 def actionable(workstream: str) -> tuple[list[str], list[str]]:
     """Ready milestones and open inbox notes in the working tree, in pick order."""
     try:
-        facts = board(Tree(), workstream)
+        facts = board(board_tree(workstream), workstream)
         return facts["milestones"], facts["notes"]
     except Exception:
         # Never let a parsing surprise release the loop: fall back to "it exists".
-        root = project_dir() / ".pm" / workstream
+        root = project_dir() / ws_dir(workstream)
         if not root.is_dir():
             return [], []
         return classify([(p.name, p.is_dir()) for p in root.iterdir()])
 
 
 def actionable_at(ref: str, workstream: str) -> dict | None:
-    """`board` facts at REF, or None when git cannot read it."""
-    tree = Tree(ref)
+    """`board` facts at REF (a private board's working tree), or None when git cannot read it."""
+    tree = board_tree(workstream, ref)
     return board(tree, workstream) if tree.ok else None
 
 
 def next_pick(workstream: str, milestones: list[str], notes: list[str]) -> str:
     return f"{workstream}/{milestones[0]}" if milestones else f"{workstream}/{notes[0]}"
+
+
+# A closed inbox note carries the paragraph `/pm done` appends.
+RESOLVED = re.compile(r"^\*\*Resolved\b", re.M)
+# A milestone README's status field, up to the next bold field on its line.
+STATUS_FIELD = re.compile(r"(\*\*Status:\*\*)[^\n]*?(?=[ \t]+\*\*[A-Z][\w ]*:\*\*|[ \t]*$)", re.M)
+
+
+def is_done(path: pathlib.Path) -> bool:
+    """A task or note `/pm done` finished: `status: done`, or a note's **Resolved** paragraph."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if frontmatter(text).get("status", "").lower() == "done":
+        return True
+    return bool(NOTE_FILE.fullmatch(path.name)) and bool(RESOLVED.search(text))
+
+
+def task_files(directory: pathlib.Path) -> list[pathlib.Path]:
+    if not directory.is_dir():
+        return []
+    return sorted((p for p in directory.iterdir() if p.is_file() and TASK_FILE.fullmatch(p.name)), key=lambda p: natural(p.name))
+
+
+def rewrite(path: pathlib.Path, *changes: tuple[str, object]) -> None:
+    """Apply (pattern, replacement) substitutions to PATH, multiline, writing only on change."""
+    if not path.is_file():
+        return
+    before = path.read_text(encoding="utf-8")
+    after = before
+    for pattern, replacement in changes:
+        after = re.sub(pattern, replacement, after, flags=re.M)
+    if after != before:
+        path.write_text(after, encoding="utf-8")
+
+
+def tidy(workstream: str) -> dict:
+    """Move a private board's finished work into its `done/` folders: the moves `/pm done` makes.
+
+    Nothing checks a private board's moves, because none are staged, and
+    finished work left in the open tree misleads every later pick: a done task
+    there still holds back the tasks that depend on it, and a finished
+    milestone is dispatched again. So `board`, `outcome` and `tidy` move
+    - a task whose `status:` is done to `mN/done/`, marking its table row DONE;
+    - a milestone with no open task left and at least one done to `done/mN/`,
+      with `**Status:** done` and its workstream checkbox checked;
+    - an inbox note with its `**Resolved` paragraph (or `status: done`) to
+      `done/`, dropping its workstream bullet.
+    A move whose destination already exists is skipped and reported, never
+    overwritten. The public board is never touched: its moves are commits.
+    """
+    moved: list[str] = []
+    skipped: list[str] = []
+    root = project_dir() / ws_dir(workstream)
+    if not private(workstream) or not root.is_dir():
+        return {"moved": moved, "skipped": skipped}
+
+    def free(source: pathlib.Path, target: pathlib.Path) -> bool:
+        if target.exists():
+            skipped.append(f"{source.relative_to(root).as_posix()}: {target.relative_to(root).as_posix()} already exists")
+            return False
+        return True
+
+    def move(source: pathlib.Path, target: pathlib.Path) -> None:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        source.rename(target)
+        moved.append(f"{source.relative_to(root).as_posix()} -> {target.relative_to(root).as_posix()}")
+
+    def done_row(found: re.Match) -> str:
+        head, title, tail = found.groups()
+        return found.group(0) if "**DONE**" in title else f"{head}{title} — **DONE**{tail}"
+
+    readme = root / "README.md"
+    for milestone in sorted((p for p in root.iterdir() if p.is_dir() and p.name.startswith("m")), key=lambda p: natural(p.name)):
+        for task in task_files(milestone):
+            target = milestone / "done" / task.name
+            if is_done(task) and free(task, target):
+                move(task, target)
+                task_id = re.escape(re.match(r"t\d+", task.name).group(0))
+                rewrite(milestone / "README.md", (rf"^(\|\s*{task_id}\s*\|)([^|\n]*?)(\s*\|)", done_row))
+        target = root / "done" / milestone.name
+        if task_files(milestone) or not task_files(milestone / "done") or not free(milestone, target):
+            continue
+        rewrite(milestone / "README.md", (STATUS_FIELD.pattern, r"\1 done"))
+        move(milestone, target)
+        name = re.escape(milestone.name)
+        rewrite(
+            readme,
+            (rf"^([ \t]*- \[) (\][ \t]+\*\*{name}\*\*)", r"\1x\2"),
+            (rf"\]\((\./)?{name}/", rf"](\g<1>done/{milestone.name}/"),
+        )
+    for note in sorted((p for p in root.iterdir() if p.is_file() and NOTE_FILE.fullmatch(p.name)), key=lambda p: natural(p.name)):
+        target = root / "done" / note.name
+        if is_done(note) and free(note, target):
+            move(note, target)
+            name = re.escape(note.name)
+            rewrite(
+                readme,
+                (rf"^- \[{re.escape(note.stem)}\]\((\./)?{name}\)[^\n]*\n?", ""),
+                (rf"\]\((\./)?{name}\)", rf"](\g<1>done/{note.name})"),
+            )
+    return {"moved": moved, "skipped": skipped}
+
+
+def tidied(workstream: str) -> dict:
+    """`tidy`'s report for a JSON payload: empty when nothing moved; a failure is reported, never raised."""
+    try:
+        report = tidy(workstream)
+    except (OSError, UnicodeError) as error:
+        report = {"moved": [], "skipped": [f"tidy stopped: {error}"]}
+    return {"tidied": report} if report["moved"] or report["skipped"] else {}
+
+
+def title_line(text: str) -> str:
+    """An item's title: a task's `title:`, else its first line of text without the heading `#`s."""
+    title = frontmatter(text).get("title", "").strip("\"' ")
+    first = next((line.strip().lstrip("#").strip() for line in text.splitlines() if line.strip()), "")
+    return (title or first)[:160]
+
+
+def find_private(terms: list[str]) -> list[str]:
+    """Every private workstream's open and blocked items whose text holds any of TERMS, case ignored.
+
+    Whoever files on one private workstream sees only that one, and public
+    checks read origin/main, which never has the private board: a new
+    workstream once got four items an older one already held, decisions and
+    all. So list each note (`<workstream>/NNN`), milestone README
+    (`<workstream>/mN`) and task (`<workstream>/mN/tNNN`) that holds a term,
+    marked `(blocked)` when parked, with its title and the terms it holds.
+    Work under `done/` is history and reference files are not items: neither
+    is listed. No private board lists nothing.
+    """
+    tree = Tree(None, PRIVATE_BOARD)
+
+    def kids(directory: str) -> list[tuple[str, bool]]:
+        return sorted(tree.children(directory), key=lambda kid: natural(kid[0]))
+
+    items: list[tuple[str, str]] = []  # (label, path)
+    for queue, is_dir in kids(PRIVATE_BOARD):
+        if not is_dir or not re.fullmatch(WS, queue):
+            continue
+        label = f"{PRIVATE_BOARD}/{queue}"
+        for place, mark in ((label, ""), (f"{label}/blocked", " (blocked)")):
+            for name, nested in kids(place):
+                if not nested and NOTE_FILE.fullmatch(name):
+                    items.append((f"{label}/{name.removesuffix('.md')}{mark}", f"{place}/{name}"))
+                elif nested and name.startswith("m"):
+                    for task, deeper in kids(f"{place}/{name}"):
+                        if not deeper and (task == "README.md" or TASK_FILE.fullmatch(task)):
+                            item = name if task == "README.md" else f"{name}/{task.removesuffix('.md')}"
+                            items.append((f"{label}/{item}{mark}", f"{place}/{name}/{task}"))
+    texts = tree.read_many([path for _, path in items])
+    found: list[str] = []
+    for label, path in items:
+        text = texts.get(path, "")
+        folded = text.casefold()
+        held = [term for term in terms if term.casefold() in folded]
+        if held:
+            found.append(f"{label}: {title_line(text)} [{', '.join(held)}]")
+    return found
 
 
 def pid_alive(pid: object) -> bool:
@@ -566,7 +797,7 @@ def listener_alive(state: dict) -> bool:
 
 
 def item_open_locally(workstream: str, item: str) -> bool:
-    root = project_dir() / ".pm" / workstream
+    root = project_dir() / ws_dir(workstream)
     stem = item.removesuffix(".md")
     return (root / stem).is_dir() or (root / f"{stem}.md").is_file() or any(root.glob(f"{stem}-*"))
 
@@ -823,15 +1054,27 @@ def parse_routines(text: str) -> tuple[list[dict], int, list[str]]:
 
 
 def routine_state_path(workstream: str) -> pathlib.Path:
-    return state_dir() / f"routine-{workstream}.state"
+    return state_dir() / f"routine-{state_name(workstream)}.state"
+
+
+def routine_list(workstream: str, ref: str = REMOTE_REF) -> str | None:
+    """The workstream's routine README at REF (a private board's from its working tree), or None."""
+    rel = f"{ws_dir(workstream)}/routine/README.md"
+    if private(workstream):
+        try:
+            return (project_dir() / rel).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return None
+    shown = git("show", f"{ref}:{rel}")
+    return shown.stdout if shown.returncode == 0 else None
 
 
 def due_routine(workstream: str, ref: str = REMOTE_REF) -> dict:
     """The first due routine at REF, or why none is: {"due": {...} | None, ...}."""
-    shown = git("show", f"{ref}:.pm/{workstream}/routine/README.md")
-    if shown.returncode != 0:
+    listed = routine_list(workstream, ref)
+    if listed is None:
         return {"due": None, "reason": "no routine list", "problems": [], "next_in": None}
-    routines, budget, problems = parse_routines(shown.stdout)
+    routines, budget, problems = parse_routines(listed)
     if not routines:
         return {"due": None, "reason": "routine list is empty", "problems": problems, "next_in": None}
 
@@ -976,6 +1219,48 @@ def starved_jobs(run: dict, cache: dict) -> list[str]:
     return cache[key]
 
 
+def carries_ours(workflow: str, run: dict, after: str, ours: set) -> bool:
+    """Whether RUN is a verdict on a commit in OURS.
+
+    A push run judges its head commit. A batch run judges every commit since
+    AFTER, the commit of the verdict before it, that touches its paths.
+    """
+    head = str(run.get("headSha", ""))
+    if workflow not in BATCH_RUNS:
+        return head in ours
+
+    def reaches(sha: str, tip: str) -> bool:
+        return bool(tip) and git("merge-base", "--is-ancestor", sha, tip).returncode == 0
+
+    return any(
+        reaches(sha, head)
+        and not reaches(sha, after)
+        and git("show", "--format=", "--name-only", sha, "--", *BATCH_RUNS[workflow]).stdout.strip()
+        for sha in ours
+    )
+
+
+def verdicts(workflow: str, by_workflow: dict[str, list[dict]], ours: set) -> list[dict]:
+    """WORKFLOW's runs, oldest first, that can say whether it is red.
+
+    Once a selected workflow failed on our commit, a pass on someone else's
+    commit is dropped, and a pass of its full run counts instead.
+    """
+    sequence = by_workflow[workflow]
+    if workflow not in SELECTED_RUNS:
+        return sequence
+    failed = [r for r in sequence if r.get("conclusion") == "failure" and r.get("headSha") in ours]
+    if not failed:
+        return sequence
+    since = str(failed[0].get("createdAt", ""))
+    kept = [
+        r for r in sequence
+        if r.get("conclusion") != "success" or r.get("headSha") in ours or str(r.get("createdAt", "")) < since
+    ]
+    kept += [r for r in by_workflow.get(SELECTED_RUNS[workflow], []) if r.get("conclusion") == "success"]
+    return sorted(kept, key=lambda r: str(r.get("createdAt", "")))
+
+
 def own_ci(workstream: str, mark: bool = False) -> dict:
     """Workflows on main that one of this loop's pushes turned red.
 
@@ -983,6 +1268,7 @@ def own_ci(workstream: str, mark: bool = False) -> dict:
     is on a commit this loop pushed. It stays ours until a run passes, and is
     reported again only when another of our commits (a fix attempt) fails too.
     Red that began on someone else's commit is theirs: never reported here.
+    `carries_ours` and `verdicts` say how scheduled and selected runs count.
     A failed run whose failed jobs all never got a runner (`starved_jobs`) is
     no verdict: it is left out of the streak, so it neither starts one nor
     counts as another attempt, and when it is on our commit it is listed under
@@ -1014,7 +1300,8 @@ def own_ci(workstream: str, mark: bool = False) -> dict:
     failures = []
     starved = []
     pending = 0
-    for workflow, sequence in by_workflow.items():
+    for workflow in by_workflow:
+        sequence = verdicts(workflow, by_workflow, ours)
         pending += sum(1 for r in sequence if r.get("status") != "completed" and r.get("headSha") in ours)
         settled = [r for r in sequence if r.get("status") == "completed" and r.get("conclusion") in ("success", "failure")]
         trailing: list[dict] = []
@@ -1022,17 +1309,23 @@ def own_ci(workstream: str, mark: bool = False) -> dict:
             if run.get("conclusion") != "failure":
                 break
             trailing.insert(0, run)
-        if trailing and workflow not in owned and not any(r.get("headSha") in ours for r in trailing):
+        judged = str(settled[-len(trailing) - 1].get("headSha", "")) if len(settled) > len(trailing) else ""
+        if trailing and workflow not in owned and not any(carries_ours(workflow, r, judged, ours) for r in trailing):
             continue  # red with none of our commits in it: no need to read its jobs
         streak: list[dict] = []
         no_verdict: dict[object, str] = {}  # starved run id -> its commit
+        mine = set()  # runs that judge a commit of ours
         for run in trailing:
             names = starved_jobs(run, jobs)
+            is_mine = carries_ours(workflow, run, judged, ours)
             if not names:
                 streak.append(run)
+                judged = str(run.get("headSha", ""))
+                if is_mine:
+                    mine.add(run.get("databaseId"))
                 continue
             no_verdict[run.get("databaseId")] = run.get("headSha", "")
-            if run.get("headSha") in ours:
+            if is_mine:
                 starved.append(
                     {
                         "workflow": workflow,
@@ -1054,10 +1347,10 @@ def own_ci(workstream: str, mark: bool = False) -> dict:
                 del owned[workflow]  # its red began on a starved run, so it never was red
                 entry = None
         if not isinstance(entry, dict):
-            if streak[0].get("headSha") not in ours:
+            if streak[0].get("databaseId") not in mine:
                 continue  # it went red on someone else's commit
             entry = owned[workflow] = {"since": streak[0].get("headSha", ""), "reported": [], "at": now}
-        fresh = [r for r in streak if r.get("headSha") in ours and r.get("databaseId") not in entry["reported"]]
+        fresh = [r for r in streak if r.get("databaseId") in mine and r.get("databaseId") not in entry["reported"]]
         if fresh:
             failures.append(
                 {
@@ -1089,14 +1382,35 @@ def own_ci(workstream: str, mark: bool = False) -> dict:
 
 def blocked_review(workstream: str) -> tuple[list[str], int]:
     """Blocked items whose content changed since `board` last listed them, and the count of the rest."""
-    listed = git("ls-tree", "HEAD", "--", f".pm/{workstream}/blocked/")
     current: dict[str, str] = {}
-    if listed.returncode == 0:
-        for line in listed.stdout.splitlines():
-            meta, _, path = line.partition("\t")
-            parts = meta.split()
-            if len(parts) >= 3 and path:
-                current[path.rsplit("/", 1)[-1]] = parts[2]
+    blocked = f"{ws_dir(workstream)}/blocked"
+
+    def item(name: str, is_dir: bool) -> bool:
+        """A blocked milestone (`mN/`) or inbox note (`NNN.md`), not a reference file parked beside them."""
+        return name.startswith("m") if is_dir else bool(NOTE_FILE.fullmatch(name))
+
+    if private(workstream):
+        # Not in git, so no blob or tree hashes: digest each item's files instead.
+        top = project_dir() / blocked
+        for entry in sorted(top.iterdir()) if top.is_dir() else []:
+            if not item(entry.name, entry.is_dir()):
+                continue
+            digest = hashlib.sha1()
+            for file in sorted(p for p in [entry, *entry.rglob("*")] if p.is_file()):
+                try:
+                    digest.update(file.relative_to(top).as_posix().encode() + b"\0" + file.read_bytes())
+                except OSError:
+                    pass
+            current[entry.name] = digest.hexdigest()
+    else:
+        listed = git("ls-tree", "HEAD", "--", f"{blocked}/")
+        if listed.returncode == 0:
+            for line in listed.stdout.splitlines():
+                meta, _, path = line.partition("\t")
+                parts = meta.split()
+                name = path.rsplit("/", 1)[-1]
+                if len(parts) >= 3 and path and item(name, parts[1] == "tree"):
+                    current[name] = parts[2]
     path = board_state_path(workstream)
     seen = read_json(path).get("blocked")
     seen = seen if isinstance(seen, dict) else {}
@@ -1173,8 +1487,44 @@ def read_payload() -> dict:
 
 def check_workstream(workstream: str) -> None:
     if not WORKSTREAM.fullmatch(workstream):
-        print(f"loopx guard: {workstream!r} is not a workstream id like w2 or w3-routine", file=sys.stderr)
+        print(
+            f"loopx guard: {workstream!r} is not a workstream id like w2, w3-routine, or {PRIVATE_BOARD}/w1",
+            file=sys.stderr,
+        )
         sys.exit(2)
+    if private(workstream):
+        # The private board must never reach a commit: refuse it the moment git would track it.
+        tracked = git("ls-files", "--", ".internal").stdout.strip()
+        if git("check-ignore", "-q", "--", f"{workstream}/README.md").returncode != 0 or tracked:
+            print(
+                f"loopx guard: {PRIVATE_BOARD} is not safely private here: "
+                + (f"git tracks {tracked.splitlines()[0]}" if tracked else ".internal is not gitignored")
+                + ". Fix that before looping on it.",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+
+
+def private_leaks(workstream: str, item: str | None, shas: list[str]) -> list[dict]:
+    """Where commits SHAS give WORKSTREAM's private board away.
+
+    Its work ships in public commits, so none may name a path under
+    `.internal/`, in the message or in an added line, and no message may name
+    the private item (`w1/m3`, as the public board's items are cited). A
+    hostname such as `ledger.internal` is not a path, and passes.
+    """
+    named = None
+    if item and not PSEUDO_ID.fullmatch(item):
+        bare = f"{workstream.removeprefix(f'{PRIVATE_BOARD}/')}/{item.removesuffix('.md')}"
+        named = re.compile(rf"(?<![\w./-]){re.escape(bare)}(?![\w-])")
+    found: list[dict] = []
+    for sha in shas:
+        message = git("log", "-1", "--format=%B", sha).stdout.splitlines()
+        added = [line for line in git("show", "--format=", "--no-color", "--unified=0", sha).stdout.splitlines() if line.startswith("+")]
+        hits = [("message", line) for line in message if PRIVATE_PATH.search(line) or (named and named.search(line))]
+        hits += [("diff", line) for line in added if PRIVATE_PATH.search(line)]
+        found += [{"sha": sha[:9], "in": where, "text": text.strip()[:160]} for where, text in hits]
+    return found
 
 
 def cmd_start(workstream: str, listen: bool) -> None:
@@ -1248,7 +1598,7 @@ def worker_label(label: str) -> str | None:
     """
     if ITEM_LABEL.fullmatch(label):
         return label
-    bare = re.sub(rf"^{WS}/", "", label)
+    bare = re.sub(rf"^{WS_NAME}/", "", label)
     return bare if PSEUDO_ID.fullmatch(bare) else None
 
 
@@ -1416,11 +1766,11 @@ def cmd_routine_done(workstream: str, name: str, result: str) -> None:
     if not ROUTINE_NAME.fullmatch(name) or result not in ("found", "empty", "failed"):
         print("loopx guard: usage: routine-done <wN> <name> found|empty|failed", file=sys.stderr)
         sys.exit(2)
-    shown = git("show", f"{REMOTE_REF}:.pm/{workstream}/routine/README.md")
-    routines, _, _ = parse_routines(shown.stdout) if shown.returncode == 0 else ([], 0, [])
+    listed = routine_list(workstream)
+    routines, _, _ = parse_routines(listed) if listed is not None else ([], 0, [])
     row = next((r for r in routines if r["name"] == name), None)
     if row is None:
-        print(f"loopx guard: {name} is not in .pm/{workstream}/routine/README.md", file=sys.stderr)
+        print(f"loopx guard: {name} is not in {ws_dir(workstream)}/routine/README.md", file=sys.stderr)
         sys.exit(2)
 
     base = row["every"]
@@ -1534,7 +1884,8 @@ def cmd_wait(workstream: str, options: dict[str, float]) -> None:
                 finish(
                     EXIT_WORK,
                     f"loopx wait: {workstream} has {count} actionable item(s) on "
-                    f"{REMOTE_REF}; next pick {next_pick(workstream, milestones, notes)}. "
+                    f"{'the private board' if private(workstream) else REMOTE_REF}; "
+                    f"next pick {next_pick(workstream, milestones, notes)}. "
                     "Run `git pull --rebase`, then pick it.",
                 )
             _, cleared = env_facts(workstream)
@@ -1601,19 +1952,18 @@ def cmd_outcome(workstream: str, item: str, shas: list[str], check: bool = False
     fetched = git("fetch", "-q", "origin", "main").returncode == 0
 
     where = "n/a"
+    swept: dict = {}
     if not pseudo:
         stem = item.removesuffix(".md")
 
         def matches(name: str) -> bool:
             return name == stem or name.removesuffix(".md") == stem or name.startswith(f"{stem}-")
 
-        tree = Tree(REMOTE_REF)
+        swept = tidied(workstream)  # a private item `/pm` left half-moved
+        tree = board_tree(workstream, REMOTE_REF)
+        root = ws_dir(workstream)
         where = "absent"
-        for place, directory in (
-            ("open", f".pm/{workstream}"),
-            ("done", f".pm/{workstream}/done"),
-            ("blocked", f".pm/{workstream}/blocked"),
-        ):
+        for place, directory in (("open", root), ("done", f"{root}/done"), ("blocked", f"{root}/blocked")):
             if any(matches(name) for name, _ in tree.children(directory)):
                 where = place
                 break
@@ -1626,6 +1976,8 @@ def cmd_outcome(workstream: str, item: str, shas: list[str], check: bool = False
     clean = tree_clean()
     ok = fetched and pushed and clean and not missing and where != "open"
     label = item if pseudo else f"{workstream}/{item}"
+    # Already public when found here; it is reported, and the outcome still stands.
+    leaked = private_leaks(workstream, item, [s for s in shas if s not in missing]) if private(workstream) else None
     if check:
         # A worker checking its own landing: it shares the orchestrator's
         # session, so settling here would clear the orchestrator's mark.
@@ -1648,13 +2000,41 @@ def cmd_outcome(workstream: str, item: str, shas: list[str], check: bool = False
                 "settled": settled,
                 "settled_reason": reason,
             }
+            | ({"leaks": leaked} if leaked is not None else {})
+            | swept
         )
     )
 
 
+def cmd_leaks(args: list[str]) -> None:
+    """Before a push: do the unpushed commits give a private board away? Exit 1 when they do."""
+    if args:
+        workstream, item = args[0], (args[1] if len(args) > 1 else None)
+        check_workstream(workstream)
+        if not private(workstream) or (item is not None and not (ITEM_ID.fullmatch(item) or PSEUDO_ID.fullmatch(item))):
+            print(f"loopx guard: usage: leaks [{PRIVATE_BOARD}/<wN> [<id>]]", file=sys.stderr)
+            sys.exit(2)
+    else:
+        # The calling session's loop (`git-guard.py` asks before every push).
+        path = calling_session()
+        state = read_json(path) if path is not None and path.is_file() else {}
+        workstream = state.get("workstream")
+        if not isinstance(workstream, str) or not WORKSTREAM.fullmatch(workstream) or not private(workstream):
+            print(json.dumps({"ok": True, "checked": False, "reason": "no private-board loop in this session"}))
+            return
+        found = ITEM_LABEL.fullmatch(str((state.get("inflight") or {}).get("label", "")))
+        item = found.group(2) if found and found.group(1) == workstream else None
+    listed = git("rev-list", f"{REMOTE_REF}..HEAD")
+    shas = listed.stdout.split() if listed.returncode == 0 else []
+    leaked = private_leaks(workstream, item, shas)
+    print(json.dumps({"ok": not leaked, "checked": True, "commits": [sha[:9] for sha in shas], "leaks": leaked}))
+    sys.exit(1 if leaked else 0)
+
+
 def cmd_board(workstream: str) -> None:
     check_workstream(workstream)
-    facts = board(Tree(), workstream)
+    swept = tidied(workstream)  # before reading: finished work must not be picked again
+    facts = board(board_tree(workstream), workstream)
     ci = own_ci(workstream, mark=True)
     env, env_cleared = env_facts(workstream)  # before the review: a cleared fact resets it
     review, unchanged = blocked_review(workstream)
@@ -1676,6 +2056,7 @@ def cmd_board(workstream: str) -> None:
         json.dumps(
             {
                 "workstream": workstream,
+                "private": private(workstream),
                 "next": nxt,
                 "ci": {k: ci[k] for k in ("checked", "own_failures", "still_red", "starved", "pending") if k in ci}
                 | ({"reason": ci["reason"]} if "reason" in ci else {}),
@@ -1686,8 +2067,26 @@ def cmd_board(workstream: str) -> None:
                 "env": [{k: fact[k] for k in ("key", "text", "user")} for fact in env],
             }
             | ({"env_cleared": env_cleared} if env_cleared else {})
+            | swept
         )
     )
+
+
+def cmd_tidy(workstream: str) -> None:
+    check_workstream(workstream)
+    if not private(workstream):
+        print("loopx guard: tidy is for the private board; the public board's moves are /pm's commits", file=sys.stderr)
+        sys.exit(2)
+    print(json.dumps(tidied(workstream).get("tidied", {"moved": [], "skipped": []})))
+
+
+def cmd_find_private(terms: list[str]) -> None:
+    """Read-only: print `find_private`'s lines, nothing when no item (or no private board) matches."""
+    terms = [term for term in terms if term.strip()]
+    if not terms:
+        usage()
+    for line in find_private(terms):
+        print(line)
 
 
 def cmd_hook() -> None:
@@ -1872,6 +2271,12 @@ def main() -> None:
         cmd_env(args[1], args[2:])
     elif args[0] == "board" and len(args) == 2:
         cmd_board(args[1])
+    elif args[0] == "tidy" and len(args) == 2:
+        cmd_tidy(args[1])
+    elif args[0] == "find-private" and len(args) >= 2:
+        cmd_find_private(args[1:])
+    elif args[0] == "leaks" and len(args) <= 3:
+        cmd_leaks(args[1:])
     elif args[0] == "dispatch" and len(args) == 2:
         cmd_dispatch(args[1])
     elif args == ["settle"]:

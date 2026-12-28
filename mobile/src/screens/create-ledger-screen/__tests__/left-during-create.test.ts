@@ -14,7 +14,9 @@ const screen = fs
 describe("a Create that lands after the user left", () => {
   it("only toasts, before it switches the ledger or navigates", () => {
     const landed = screen.slice(
-      screen.indexOf("awaitrefresh(result.data!.createLedger)"),
+      screen.indexOf(
+        "awaitwaitForReadBack(refresh(result.data!.createLedger))",
+      ),
     );
     const guard = landed.indexOf("if(!isHere()){");
     expect(guard > -1).toBe(true);

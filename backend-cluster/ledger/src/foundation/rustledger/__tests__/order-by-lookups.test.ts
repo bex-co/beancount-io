@@ -36,7 +36,6 @@ jest.mock("@/foundation/rustledger/loader", () => ({
 
 // Imported AFTER the mock so engine.ts picks up the stubbed loader.
 import { bqlComplexityRefusal } from "@/features/ledger/service/bql-complexity";
-import { queryLedgerFilesResultInProcess } from "@/foundation/rustledger/engine";
 import {
   MAX_ORDER_BY_LOOKUPS,
   orderByLookupError,
@@ -44,7 +43,6 @@ import {
   orderByLookups,
   WILDCARD_WIDTH,
 } from "../order-by-lookups";
-import { withStockOrderKeys } from "../stock-group-keys";
 import { scaled } from "./growth";
 
 /** The 262,144 bytes backend-v2 lets a query hold (`MAX_BQL_QUERY_BYTES`). */
@@ -218,40 +216,6 @@ describe("orderByLookupRefusal", () => {
 
 describe("the query path", () => {
   beforeEach(() => engineQuery.mockClear());
-
-  const FILES = { "main.bean": "2026-01-01 open Assets:Cash USD\n" };
-  const positions = (k: number) =>
-    `SELECT number ORDER BY ${Array.from({ length: k }, () => "position").join(", ")}`;
-
-  // A position key is ordered by the parts of stock's sort key, about a
-  // dozen keys in its place: within the limit as written, past it as run.
-  it("refuses a query the stock ORDER BY keys grow past the limit, before the engine reads it", async () => {
-    const query = positions(100);
-    expect(orderByLookupRefusal(query)).toBeUndefined();
-    expect(orderByLookupRefusal(withStockOrderKeys(query))).toBeDefined();
-    const result = await queryLedgerFilesResultInProcess(
-      FILES,
-      "main.bean",
-      query,
-    );
-    expect(result.errors[0]?.message).toMatch(
-      /^Query refused: ORDER BY looks up each of its/,
-    );
-    expect(result.rows).toEqual([]);
-    expect(engineQuery).not.toHaveBeenCalled();
-  });
-
-  it("hands the engine a query whose stock keys stay within the limit", async () => {
-    const result = await queryLedgerFilesResultInProcess(
-      FILES,
-      "main.bean",
-      positions(2),
-    );
-    expect(result.errors).toEqual([]);
-    expect(engineQuery).toHaveBeenCalledWith(
-      expect.stringContaining("length(currency)"),
-    );
-  });
 
   it("builds the refusal as the engine path's query error", () => {
     expect(orderByLookupError(listed(2, 2))).toBeUndefined();

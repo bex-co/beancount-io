@@ -370,6 +370,62 @@ describe("foldAccents is Latin only", () => {
   });
 });
 
+// w23-routine/574: a stroke is part of its letter in Unicode, so "dien nuoc"
+// found nothing beside Expenses:Home:Điện-nước and offered a second account.
+describe("account search across stroked letters", () => {
+  const chart = [
+    "Expenses:Home:Tiền-nhà",
+    "Expenses:Home:Điện-nước",
+    "Expenses:Dom:Opłaty",
+    "Expenses:Mat:Brød",
+    "Expenses:Ikel:Ħobż",
+    "Expenses:Ruota:Ruoŧŧa",
+    "Assets:Garðabær",
+  ];
+
+  it("finds each account from its plain spelling, and as it is written", () => {
+    const queries: [string, string][] = [
+      ["dien nuoc", "Expenses:Home:Điện-nước"],
+      ["điện nước", "Expenses:Home:Điện-nước"],
+      ["DIEN", "Expenses:Home:Điện-nước"],
+      ["oplaty", "Expenses:Dom:Opłaty"],
+      ["opłaty", "Expenses:Dom:Opłaty"],
+      ["brod", "Expenses:Mat:Brød"],
+      ["hobz", "Expenses:Ikel:Ħobż"],
+      ["ruotta", "Expenses:Ruota:Ruoŧŧa"],
+      ["gardab", "Assets:Garðabær"],
+    ];
+    for (const [query, account] of queries) {
+      expect(filterAccounts(query, chart)).toEqual([account]);
+    }
+  });
+
+  it("ranks the account spelled as typed first", () => {
+    const both = ["Expenses:Điện", "Expenses:Dien", "Expenses:Dien-lanh"];
+    expect(filterAccounts("dien", both)).toEqual([
+      "Expenses:Dien",
+      "Expenses:Điện",
+      "Expenses:Dien-lanh",
+    ]);
+    expect(filterAccounts("điện", both)[0]).toBe("Expenses:Điện");
+    // More often used, and still behind the exact name.
+    const usage = { "Expenses:Điện": { count: 50, lastUsedAt: 1_000 } };
+    expect(filterAccounts("dien", both, { usage, now: 1_000 })[0]).toBe(
+      "Expenses:Dien",
+    );
+  });
+
+  it("folds one letter for one, in both cases, and leaves the rest", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { foldAccents } = require("../accent-fold");
+    expect(foldAccents("đĐðÐłŁøØħĦŧŦ")).toBe("dDdDlLoOhHtT");
+    // A stroke and an accent on one letter.
+    expect(foldAccents("ǿǾ")).toBe("oO");
+    // Two letters each, and the dotless ı, which foldDottedI folds.
+    expect(foldAccents("ßæœþı")).toBe("ßæœþı");
+  });
+});
+
 // w23-routine/392: bank imports write payees in capitals and brands are cased
 // differently from ledger to ledger, and an uppercase letter matched only
 // itself, so the picker found nothing and offered to create a look-alike.
@@ -439,6 +495,29 @@ describe("account search ignores case", () => {
     ]);
     expect(fuzzyMatch("yapi", "Assets:YapıKredi") > 0).toBe(true);
     expect(fuzzyMatch("akaryakıt", "Expenses:Akaryakıt") > 0).toBe(true);
+  });
+
+  // Full-width Latin and half-width katakana read as their ordinary forms,
+  // as the dashboard's account search folds them (`foldAccountSearch` via
+  // the ledger's width fold, w21/912) and as every other mobile search does
+  // (`foldForSearch`, the Transactions filter): a picker typed on a Japanese
+  // full-width input mode found nothing at all.
+  it("finds an account typed full-width or half-width katakana", () => {
+    expect(
+      filterAccounts("Ｅｘｐｅｎｓｅｓ：Ｇｙｍ", [
+        "Expenses:Gym",
+        "Assets:Bank",
+      ]),
+    ).toEqual(["Expenses:Gym"]);
+    expect(
+      filterAccounts("expenses:gym", ["Ｅｘｐｅｎｓｅｓ：Ｇｙｍ"]),
+    ).toEqual(["Ｅｘｐｅｎｓｅｓ：Ｇｙｍ"]);
+    expect(
+      filterAccounts("ｽﾀｰﾊﾞｯｸｽ", ["Expenses:スターバックス", "Expenses:Gym"]),
+    ).toEqual(["Expenses:スターバックス"]);
+    expect(fuzzyMatch("Ｅｘｐｅｎｓｅｓ：Ｇｙｍ", "Expenses:Gym") > 0).toBe(
+      true,
+    );
   });
 
   it("finds a Turkish İ in capitals", () => {

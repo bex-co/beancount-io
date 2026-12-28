@@ -24,6 +24,7 @@ import { easeStandard } from "@/common/theme/motion-easing";
 import { switchTrackProps } from "@/common/theme/switch-colors";
 import { ColorTheme } from "@/types/theme-props";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useCloseOnLink } from "@/common/hooks/use-close-on-link";
 import { LEADING_TEXT_ALIGN, leadingInputTextAlign } from "@/common/rtl";
 
 const getStyles = (theme: ColorTheme) =>
@@ -200,6 +201,7 @@ export const TextInputModal: React.FC<TextInputModalProps> = ({
   const [inputText, setInputText] = useState("");
   const opacity = useSharedValue(0);
   const scale = useSharedValue(0.9);
+  useCloseOnLink(visible, onCancel);
 
   useEffect(() => {
     if (visible) {

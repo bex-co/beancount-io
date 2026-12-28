@@ -149,7 +149,7 @@ def test_native_json_check_locates_the_refusal_at_the_encrypted_file(books: Path
 
 
 def test_doctor_refuses_before_upstream_loads(books: Path) -> None:
-    result = _bea(books, "doctor", "roundtrip", "main.bean")
+    result = _bea(books, "doctor", "print-options", "main.bean")
 
     _assert_one_line(result, _refusal(books))
 

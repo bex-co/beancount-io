@@ -15,42 +15,125 @@ const posting = (
 const anyAccount = () => true;
 
 describe("postingsFromTemplate (w5/1270)", () => {
-  it("keeps a source purchase's total cost without reusing its booked lot date", () => {
-    const draft = postingsFromJournalTemplate(
-      {
-        entry_hash: "fixture-purchase",
-        directive_type: DirectiveType.TRANSACTION,
-        date: "2026-04-04",
-        flag: "*",
-        tags: [],
-        links: [],
-        source: {
-          text: '2026-04-04 * "Purchase"\n  Assets:Broker  10 VTI {{1800.00 EUR}}\n  Assets:Cash',
+  it.each([
+    [
+      "LF",
+      '2026-04-04 * "Purchase"\n  Assets:Cash\n  Assets:Broker  10 VTI {{1800.00 EUR}}',
+    ],
+    // The last line comes with the \r of its line break (w23-routine/513).
+    [
+      "CRLF",
+      '2026-04-04 * "Purchase"\r\n  Assets:Cash\r\n  Assets:Broker  10 VTI {{1800.00 EUR}}\r',
+    ],
+  ])(
+    "reads the last posting's total cost in a file with %s line endings",
+    (_, text) => {
+      const draft = postingsFromJournalTemplate(
+        {
+          entry_hash: "fixture-purchase",
+          directive_type: DirectiveType.TRANSACTION,
+          date: "2026-04-04",
+          flag: "*",
+          tags: [],
+          links: [],
+          source: { text },
+          postings: [
+            {
+              account: "Assets:Cash",
+              units: { number: "-1800.00", currency: "EUR" },
+            },
+            {
+              account: "Assets:Broker",
+              units: { number: "10", currency: "VTI" },
+              cost: { number: "180.00", currency: "EUR", date: "2026-04-04" },
+            },
+          ],
         },
-        postings: [
-          {
-            account: "Assets:Broker",
-            units: { number: "10", currency: "VTI" },
-            cost: { number: "180.00", currency: "EUR", date: "2026-04-04" },
+        "USD",
+        () => true,
+      );
+      expect(draft[1]?.amount).toBe("10 VTI {{1800.00 EUR}}");
+    },
+  );
+
+  it.each([
+    "Assets:Broker",
+    // A file can open each of these, and no form may (w23-routine/584).
+    "Assets:银行",
+    "Assets:Bank:épargne",
+    "Expenses:食物",
+    "Assets:Cash:🍕",
+    "Assets:Bank:۱۲۳۴",
+  ])(
+    "keeps the total cost of a source purchase on %s without reusing its booked lot date",
+    (account) => {
+      const draft = postingsFromJournalTemplate(
+        {
+          entry_hash: "fixture-purchase",
+          directive_type: DirectiveType.TRANSACTION,
+          date: "2026-04-04",
+          flag: "*",
+          tags: [],
+          links: [],
+          source: {
+            text: `2026-04-04 * "Purchase"\n  ${account}  10 VTI {{1800.00 EUR}}\n  Assets:Cash`,
           },
-          {
-            account: "Assets:Cash",
-            units: { number: "-1800.00", currency: "EUR" },
+          postings: [
+            {
+              account,
+              units: { number: "10", currency: "VTI" },
+              cost: { number: "180.00", currency: "EUR", date: "2026-04-04" },
+            },
+            {
+              account: "Assets:Cash",
+              units: { number: "-1800.00", currency: "EUR" },
+            },
+          ],
+        },
+        "USD",
+        () => true,
+      );
+      expect(draft).toEqual([
+        { account, amount: "10 VTI {{1800.00 EUR}}", currency: "VTI" },
+        { account: "Assets:Cash", amount: "-1800.00", currency: "EUR" },
+      ]);
+    },
+  );
+
+  // A posting flag other than * or ! (the ledger's grammar also reads a
+  // capital letter such as P, and & ? %), as in the last line of w23-routine/584.
+  it.each(["P", "&", "?", "%", "#"])(
+    "keeps the total cost of a source purchase whose posting is flagged %s",
+    (flag) => {
+      const draft = postingsFromJournalTemplate(
+        {
+          entry_hash: "fixture-purchase",
+          directive_type: DirectiveType.TRANSACTION,
+          date: "2026-04-04",
+          flag: "*",
+          tags: [],
+          links: [],
+          source: {
+            text: `2026-04-04 * "Purchase"\n  ${flag} Assets:Broker  10 HOOL {{1500 USD}}\n  Assets:Cash  -1500 USD`,
           },
-        ],
-      },
-      "USD",
-      () => true,
-    );
-    expect(draft).toEqual([
-      {
-        account: "Assets:Broker",
-        amount: "10 VTI {{1800.00 EUR}}",
-        currency: "VTI",
-      },
-      { account: "Assets:Cash", amount: "-1800.00", currency: "EUR" },
-    ]);
-  });
+          postings: [
+            {
+              account: "Assets:Broker",
+              units: { number: "10", currency: "HOOL" },
+              cost: { number: "150", currency: "USD", date: "2026-04-04" },
+            },
+            {
+              account: "Assets:Cash",
+              units: { number: "-1500", currency: "USD" },
+            },
+          ],
+        },
+        "USD",
+        () => true,
+      );
+      expect(draft[0]?.amount).toBe("10 HOOL {{1500 USD}}");
+    },
+  );
 
   it("copies a split that balances in each currency", () => {
     expect(

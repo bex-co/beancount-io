@@ -12,12 +12,12 @@ on:
       - "backend-cluster/backend-v2/authz/**"
       - ".github/workflows/ci-authz-model.yml"
 
-permissions:
-  contents: read
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
 
 env:
   FGA_CLI_VERSION: "0.7.20"
@@ -28,7 +28,7 @@ jobs:
     name: authz-model
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install OpenFGA CLI

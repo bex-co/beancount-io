@@ -35,6 +35,26 @@ const getStyles = (theme: ColorTheme) =>
       height: 13,
       width: 56,
     },
+    // At accessibility text sizes DateSectionHeader puts the total under the
+    // date. The stacked tiles and their gaps, here and in the rows, are sized to
+    // the enlarged text: a header is 66 pt at AX1 and 71 at AX2, a row 116 and
+    // 117.
+    sectionHeaderStacked: {
+      flexDirection: "column",
+      alignItems: "stretch",
+    },
+    dateTileStacked: {
+      height: 22,
+      width: 220,
+      marginVertical: 4,
+    },
+    totalTileStacked: {
+      alignSelf: "flex-end",
+      height: 16,
+      width: 70,
+      marginTop: 4,
+      marginBottom: 2,
+    },
     // Mirrors AccountEntryRow: 40px icon, 16/12 padding, trailing column of
     // change over its "Balance: …" caption.
     row: {
@@ -54,6 +74,13 @@ const getStyles = (theme: ColorTheme) =>
       flexDirection: "row",
       alignItems: "center",
     },
+    // No `flex: 1` in the column: where the page has a fixed height, as while a
+    // link's ledger is checked, it made this block 0 high and the icon lay over
+    // the bars below it (w23-routine/530).
+    stackedMain: {
+      flexDirection: "row",
+      alignItems: "center",
+    },
     iconTile: {
       width: 40,
       height: 40,
@@ -67,7 +94,7 @@ const getStyles = (theme: ColorTheme) =>
     trailingStacked: {
       alignItems: "flex-start",
       marginStart: 0,
-      marginTop: 4,
+      marginTop: 6,
     },
     changeTile: {
       height: 15,
@@ -77,6 +104,15 @@ const getStyles = (theme: ColorTheme) =>
       height: 11,
       width: 104,
       marginTop: 4,
+    },
+    changeTileStacked: {
+      height: 21,
+      width: 88,
+    },
+    balanceTileStacked: {
+      height: 16,
+      width: 146,
+      marginTop: 9,
     },
     state: {
       alignItems: "center",
@@ -107,19 +143,32 @@ function AccountJournalSkeleton(): JSX.Element {
       {TITLE_WIDTHS.map((width, index) => (
         <View key={width + index}>
           {index % ROWS_PER_SECTION === 0 && (
-            <View style={styles.sectionHeader}>
-              <LoadingTile style={styles.dateTile} />
-              <LoadingTile style={styles.totalTile} />
+            <View
+              style={[
+                styles.sectionHeader,
+                stacked && styles.sectionHeaderStacked,
+              ]}
+            >
+              <LoadingTile
+                style={stacked ? styles.dateTileStacked : styles.dateTile}
+              />
+              <LoadingTile
+                style={stacked ? styles.totalTileStacked : styles.totalTile}
+              />
             </View>
           )}
           <View style={[styles.row, stacked && styles.rowStacked]}>
-            <View style={styles.leading}>
+            <View style={stacked ? styles.stackedMain : styles.leading}>
               <LoadingTile style={styles.iconTile} />
-              <LoadingTile height={16} style={{ width }} />
+              <LoadingTile height={stacked ? 22 : 16} style={{ width }} />
             </View>
             <View style={[styles.trailing, stacked && styles.trailingStacked]}>
-              <LoadingTile style={styles.changeTile} />
-              <LoadingTile style={styles.balanceTile} />
+              <LoadingTile
+                style={stacked ? styles.changeTileStacked : styles.changeTile}
+              />
+              <LoadingTile
+                style={stacked ? styles.balanceTileStacked : styles.balanceTile}
+              />
             </View>
           </View>
         </View>

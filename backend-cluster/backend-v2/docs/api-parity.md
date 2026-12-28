@@ -20,11 +20,11 @@ of complete behavioral parity.
 The current `AuthorizationService` action catalog is the authority, rather than
 old exemption prose or the operation's rate-limit class. In particular:
 
-- `user.delete` accepts session and OAuth credentials and checks the exact-self
-  user lifecycle relationship. It does not require a native OAuth client ID or
-  `ledger.admin`; API keys remain forbidden. The MCP OAuth audience can therefore
-  reach this action once the account-scoped adapter exists. No credential-policy
-  expansion is required to close this row.
+- `user.delete` accepts a session, or an OAuth credential holding `ledger.admin`
+  with no ledger pin (what the Beancount app's sign-in always holds), and checks
+  the exact-self user lifecycle relationship. It does not require a native OAuth
+  client ID; API keys remain forbidden. MCP withholds it by directory policy.
+  No credential-policy expansion is required to close this row.
 - User profile updates/search, follow/unfollow, billing, and authentication
   ceremonies retain their existing credential exclusions, apart from the app's
   billing reads under [Plan limits and store billing](#plan-limits-and-store-billing-adr-001).
@@ -33,7 +33,9 @@ old exemption prose or the operation's rate-limit class. In particular:
   only to a ledger its minter can read: a ledger that does not exist and one
   private to others both refuse with the concealed `NOT_FOUND` "Ledger not
   found" that reads give, so minting never confirms a ledger exists
-  (w31-routine/444). API-key management is not on MCP at all (exception 9).
+  (w31-routine/444). Listing and revoking keys need an account-wide
+  credential: a ledger-pinned one is refused 403 on REST and GraphQL. API-key
+  management is not on MCP at all (exception 9).
 - Ledger and bank calls select a target, then the protected service checks current
   relationships and the credential pin. Target selection never grants authority.
 - The public social reads `getUserProfile`, `getUserRepositories` and
@@ -93,9 +95,9 @@ none can dissolve into stale exemption prose:
    temp-upload creation permit read-capability credentials by existing policy,
    despite their write-class transport budgets; the operation class is
    rate-limit metadata, not a credential grant.
-6. **`user.delete` needs no admin scope.** Sessions and OAuth may delete the
-   exact-self account; API keys may not. No native-client or `ledger.admin`
-   requirement exists.
+6. **`user.delete` needs an account-wide admin credential.** Sessions, and
+   OAuth credentials holding `ledger.admin` with no ledger pin, may delete the
+   exact-self account; API keys may not. No native-client requirement exists.
 7. **Raw-byte and browser-ceremony exclusions.** Archive bytes have no GraphQL
    twin (bytes, not fields); login/OTP/billing/Plaid-Link ceremonies stay on
    their browser surfaces with written reasons in the op-class table.
@@ -133,14 +135,18 @@ none can dissolve into stale exemption prose:
    account deletion (`Mutation.deleteAccount`), and plan tiers and usage
    (`Query.allTierQuotas`, `Query.aiCfoUsage`). `parity-baseline.test.ts` names
    the same ten verbs as the only rows whose frozen MCP eligibility may narrow.
-   Two verbs stay on MCP without their plan fields under the same plan rule:
+   Three verbs stay on MCP without their plan fields under the same plan rule:
    the `userProfile` resource (`Query.userProfile`) leaves out `tier`, `limits`,
    and `hasEverSubscribed` (w31-routine/388; `profile-parity.test.ts` compares
-   the MCP read with the REST profile minus those three fields), and the
+   the MCP read with the REST profile minus those three fields), the
    `ledgerSize` resource (`Query.getLedgerSize`) leaves out `maxRepoSizeKb`
    (w31-routine/512; `ledger-size-parity.test.ts` compares the MCP read with
-   `{ bytes, sha }` while REST and GraphQL keep `maxRepoSizeKb`). Both rows'
-   `mcpExempt` entries record the field-level exception.
+   `{ bytes, sha }` while REST and GraphQL keep `maxRepoSizeKb`), and the
+   `featureFlags` resource (`Query.featureFlags`) leaves out the store purchase
+   switches `appStorePurchase` and `googlePlayPurchase` (w31-routine/649;
+   `configuration-parity.test.ts` pins MCP to the other three flags while REST
+   and GraphQL keep all five). Each row's `mcpExempt` entry records the
+   field-level exception.
 
 ## Target selection
 
@@ -163,9 +169,19 @@ A pin identifies its ledger by repository ID, not by the name it was granted
 with. Each request resolves the ID to the ledger's current `owner/name`, so
 renaming `personal` to `personal-2025` keeps a pinned API key or OAuth token
 working under the new name on every surface, and the pin's listings and refusals
-show that name. The key list follows a rename only while the caller can still
+show that name. A ledger-pinned credential follows its ledger through a rename
+only while its holder can still read the ledger; once they cannot, it is refused
+and never shown the new name: 401 on REST and GraphQL, MCP's credential refusal,
+`active: false` on introspection and `invalid_grant` on an OAuth refresh. The
+check runs only when the current name differs from the one the credential was
+granted with. The key list follows a rename only while the caller can still
 read the ledger; otherwise it shows the name the key was minted with. A new ledger that takes the old name does not inherit the pin,
-and a pin whose repository was deleted is refused. A pin created before IDs were
+and a pin whose repository was deleted is refused. Deleting a ledger, or its
+owner's account, also ends the credentials pinned to it, whoever holds them: API
+keys are revoked at once and list as revoked, and OAuth grants go with their
+refresh tokens. Removing a collaborator, or their leaving, revokes the API keys
+and OAuth grants they hold pinned to that ledger; adding them back restores none
+of them. A pin created before IDs were
 recorded (a key without `ledger_scope_repo_id`, a token without `ledger_repo_id`)
 binds to the repository its name resolves to the first time it is used.
 
@@ -415,25 +431,29 @@ A paginated read says whether more remains without changing its result's shape. 
 
 ## Retry-safe entry writes (w3-routine/m61)
 
-Every entry append accepts an optional `requestId` with one contract on every
-surface. It is enforced in the three services they converge on, not in the
-adapters:
+Every entry append, edit and delete accepts an optional `requestId` with one
+contract on every surface. It is enforced in the services they converge on, not
+in the adapters:
 
-| Service                                          | REST                                     | GraphQL                     | MCP                        |
-| ------------------------------------------------ | ---------------------------------------- | --------------------------- | -------------------------- |
-| `LedgerEntryService.addBulkEntries`              | `POST …/entries`, `POST /legacy/entries` | `bulkEntries`, `addEntries` | `addLedgerEntries`         |
-| `LedgerEntryService.appendDirectiveText`         | `POST …/directives/text`                 | `appendLedgerText`          | `appendLedgerText`         |
-| `LedgerReceiptWorkflow.insertReceiptTransaction` | `POST …/import/insert-receipt`           | `insertReceiptTransaction`  | `insertReceiptTransaction` |
+| Service                                          | REST                                     | GraphQL                                 | MCP                        |
+| ------------------------------------------------ | ---------------------------------------- | --------------------------------------- | -------------------------- |
+| `LedgerEntryService.addBulkEntries`              | `POST …/entries`, `POST /legacy/entries` | `bulkEntries`, `addEntries`             | `addLedgerEntries`         |
+| `LedgerEntryService.appendDirectiveText`         | `POST …/directives/text`                 | `appendLedgerText`                      | `appendLedgerText`         |
+| `LedgerReceiptWorkflow.insertReceiptTransaction` | `POST …/import/insert-receipt`           | `insertReceiptTransaction`              | `insertReceiptTransaction` |
+| `LedgerJournalService.updateSourceSlice`         | `PUT …/entry-source`                     | `updateLedgerEntrySourceSlice`          | `updateEntrySource`        |
+| `LedgerJournalService.deleteSourceSlice`         | `POST …/entry-source/delete`             | `deleteLedgerEntrySourceSlice`          | `deleteEntrySource`        |
+| `LedgerJournalService.deleteMultiSourceSlices`   | `POST …/entry-source/delete-many`        | `deleteMultipleLedgerEntrySourceSlices` | `deleteEntrySources`       |
 
 The contract (`features/ledger/utils/entry-write-idempotency.ts`):
 
 - The id is claimed atomically in Redis, keyed by user, ledger, and id, and kept 24 hours. The ledger in the key is `canonicalLedgerId` (the owner in lowercase, the name as sent), so a retry that spells the owner in another case replays the first result instead of writing twice (w23-routine/m38, w1/234).
 - The same id and request returns the first result. A different request is `VALIDATION_FAILED`, and an attempt still writing is `CONFLICT` with `requestInProgress: true` and `reasonCode: "REQUEST_IN_PROGRESS"`, which REST returns in `error.metadata`, GraphQL in its extensions and MCP in its error envelope (w31-routine/391). Ledger creation's in-progress conflict carries the same two fields.
 - A failed write, or one reporting `success: false`, releases the id.
+- A write whose answer was lost keeps the id with what a repeat needs to find its commit. An edit or a delete keeps the commit the ledger was at (`features/ledger/utils/source-slice-idempotency.ts`): every attempt names its entries there (the ledger service's `base`), so none can take an identical entry that inherited the hash, and `dryRun` with that `base` finds the commit that made the change, on whatever version it landed (w23-routine/549).
 - An unreachable store lets the write proceed unprotected.
 - Without an id, Redis is never touched.
 
-Parity is pinned by `structured-entry-parity` (replay, mismatch, in-progress, store down), and by `directive-text-parity` and `receipt-insert-parity` (replay), all through the real services. `entry-write-race-parity`, `receipt-insert-parity` and `lifecycle-parity` send the same pair at once on each surface and compare the refused one's code, `requestInProgress` and `reasonCode` (w31-routine/391). MCP's field carries no description, to keep `tools/list` within its byte budget; the server instructions state the contract once.
+Parity is pinned by `structured-entry-parity` (replay, mismatch, in-progress, store down), by `directive-text-parity` and `receipt-insert-parity` (replay), and by `entry-source-request-id-parity` (a lost answer, for both of two identical entries), all through the real services. `entry-write-race-parity`, `receipt-insert-parity` and `lifecycle-parity` send the same pair at once on each surface and compare the refused one's code, `requestInProgress` and `reasonCode` (w31-routine/391). MCP's field carries no description, to keep `tools/list` within its byte budget; the server instructions state the contract once.
 
 ## Contract evidence required per operation
 
@@ -543,12 +563,31 @@ the milestone open even if all currently implemented tests pass.
   cells, text results, and refusal before querying. These are adapter/service
   contract tests, not deployment or live-PDP evidence.
 - Deliberate protocol difference: both MCP BQL tools bound what they hand a
-  model. `runBqlQueryStructured` returns at most 1,000 rows with `truncated`;
+  model. `runBqlQueryStructured` returns at most 1,000 rows or 100 KB of
+  serialized result (at least one row) with `truncated` (w31-routine/626);
   `runBqlQuery` cuts its text at 1,002 lines (header, separator, 1,000 rows) or
   100 KB, at a line boundary, ending with a `[truncated: …]` line. Its text
   block's lead line still gives the whole result's row count and says the
   output was truncated. REST and GraphQL `queryShell`/`queryShellText` return
   the full result (w23-routine/010).
+- Deliberate protocol difference: the `listLedgerEntries` tool stops a page at
+  100 KB of serialized result (at least one entry) as well as at `limit`, with
+  `page.returned`, `hasMore` and `nextOffset` following from the entries kept
+  and `total` still the whole filtered count (w31-routine/628). REST `journal`,
+  GraphQL `getLedgerJournal` and the journal resource return the whole page;
+  `journal-parity.test.ts` checks all four against one wide page.
+- Deliberate protocol difference: an MCP write result stays within 100 KB
+  (w31-routine/633). The verdict (`summary`, `validation` but its list,
+  `wrote`, `entryHashes`, `commit`) stays whole; `validation.newErrors` keeps
+  its leading items, and each `preview` text and `diff` is cut at a line
+  boundary and ends `@@ cut at 100 KB: <kept> of <total> lines shown @@`, as
+  do `renameAccount`'s changed lines; `summary` says what was cut. A
+  `VALIDATION_FAILED` refusal for new errors keeps its count and first errors
+  in the message and the leading errors in `newLedgerErrors`, the hint naming
+  how many of how many. REST and GraphQL return the whole preview and every
+  error; `structured-entry-parity.test.ts` checks the three surfaces with
+  1,000 entries and 1,000 errors, and `file-write-gate-parity.test.ts` a
+  9,999-line diff.
 - Deliberate protocol difference: the `plaintext-journal` MCP resource pages
   its export at 200 entries when no `limit` is given, because a whole ledger's
   text can run to hundreds of kilobytes in an agent's context. REST and GraphQL
@@ -564,6 +603,37 @@ the milestone open even if all currently implemented tests pass.
   count every error in the page signal's `total`; `checkLedger` also returns
   it as `errorCount` (w31-routine/470). `ledger-errors-page-parity.test.ts`
   reads the same page through each adapter.
+- Deliberate protocol difference: the `checkLedger` tool stops a page at
+  100 KB of serialized result (at least one error) as well as at `limit`, with
+  `page.returned`, `hasMore` and `nextOffset` following from the errors kept
+  and `errorCount` still every error (w31-routine/635). REST `…/errors`,
+  GraphQL `getLedgerErrors` and the `errors` resource return the whole page;
+  `ledger-errors-page-parity.test.ts` reads 1,000 long errors through all four.
+- Deliberate protocol difference: the `listLedgerFiles` tool stops a listing
+  at 100 KB of serialized result (at least one entry) and takes an `offset`
+  to read on, with `page.returned`, `hasMore` and `nextOffset` following from
+  the entries kept and `page.total` every entry of the folder
+  (w31-routine/637). REST `GET …/files` and GraphQL `getLedgerDirContent`
+  take no `offset` and list the whole folder, the list the dashboard and
+  mobile Files views read; `directory-listing-parity.test.ts` lists 400 files
+  through all three.
+- Deliberate protocol difference: the `getLedgerContext` tool lists each name
+  once, its `attributes` keeping `tags`, `links` and `closedAccounts` and
+  leaving out the accounts, currencies, years and payees the result already
+  lists, and stops at 100 KB of serialized result. It keeps the leading open
+  accounts (at least one), then the closed accounts, tags and links that fit,
+  with `accountCount` every open account (w31-routine/638). The `accounts` and
+  `attributes` resources, REST `…/accounts` and `…/attributes` and GraphQL
+  `getLedgerAttributes` return the whole list and document;
+  `ledger-context-ceiling.test.ts` reads 3,000 accounts through each.
+- Deliberate protocol difference: the `getEntryContext` tool stops at 100 KB
+  of serialized result by cutting `balances_before` and `balances_after`, each
+  account's list keeping its leading positions, with `balances_counts` every
+  position per account and side; `entry`, `slice`, `sha256sum` and the
+  `managed_source`, `generated_from` and `document_file` markers stay whole
+  (w31-routine/639). REST `…/entry-context`, GraphQL `getLedgerEntryContext`
+  and the `entry-context` resource return every position;
+  `entry-context-ceiling.test.ts` reads an account of 1,400 lots through each.
 
 The live registry now has 0 REST and 0 MCP deferred operations. The frozen
 baseline remains unchanged; none of these changes closes the milestone or
@@ -625,7 +695,8 @@ behavior is preserved rather than replaced by a transport-specific fallback.
 
 SSH public-key list/get/create/delete now have REST and MCP bindings through
 `LedgerPublicKeyService`. They preserve exact-self administrative authorization
-and account behavior for ledger-pinned credentials. The `managePublicKeys`
+and need an account-wide credential: an SSH key reaches every ledger on the
+account, so a ledger-pinned credential is refused 403. The `managePublicKeys`
 create/delete branches retain separate canonical actions and validate their
 own inputs. `public-key-parity.test.ts` runs the actual adapters, service, PDP,
 and exact-self relationship evaluator with controlled per-user key storage;
@@ -640,7 +711,9 @@ setup specification (`setup`, ADR026, including the personal-only `modules`), a 
 `previewLedgerSetup` (REST `POST …/ledgers/preview`, GraphQL query, MCP tool) returns the files
 and accounts a specification would create, with bean-check's `validation` of those files, without
 creating anything (creation refuses a setup whose files would not load, w23-routine/048), under the same
-`LEDGER_CREATE` authority. Creation uses account authority;
+`LEDGER_CREATE` authority. A creation whose answer was lost keeps its `requestId` with when it was sent
+and its files' blob ids, and a repeat returns the ledger that dates from then and holds those files in its first
+commit (`features/ledger/utils/unanswered-create.ts`, w23-routine/567). Creation uses account authority;
 update/delete resolve an existing ledger under its pin and administrative
 relationship. Nullable command types now accurately describe GraphQL's existing
 nullable inputs. The lifecycle adapter tests exercise actual workflows, the PDP,
@@ -673,7 +746,9 @@ Asset URL discovery now has REST/MCP adapters, and archive URL discovery has an
 MCP resource plus an anonymous-capable REST route at
 `GET /api-gateway/v1/ledgers/{owner}/{name}/archive-download-url`. Anonymous
 callers reach it only for ledgers the PDP authorizes publicly; a denied
-anonymous request gets 401 (authenticate), and PDP outages surface as 503
+anonymous request gets 401 (authenticate), a signed-in caller without access
+gets the concealed `NOT_FOUND`, a ledger that does not exist answers as a private
+one does, and PDP outages surface as 503
 without touching the archive origin. Repository-ID and asset-path validation live in the shared
 `LedgerAssetService`, so every adapter rejects invalid targets before signing.
 `download-url-parity.test.ts` follows generated URLs through controlled HTTP
@@ -714,11 +789,12 @@ retain the shared read capability and exact-self checks. MCP defaults an omitted
 userId to its authenticated caller and keeps the same protected service boundary.
 
 Account deletion now has REST and MCP bindings that retain the canonical
-USER_DELETE policy: interactive sessions and OAuth are eligible, API keys are
-not, and no extra admin scope or target selector is introduced. Real adapter
-tests run the account service against controlled external dependencies and local
-transaction state, checking cleanup order and its existing partial-failure
-boundaries. This is not live Stripe/Plaid/Gitea deletion evidence.
+USER_DELETE policy: interactive sessions and account-wide OAuth with
+`ledger.admin` are eligible, API keys are not, and no target selector is
+introduced. Real adapter tests run the account service against controlled
+external dependencies and local transaction state, checking cleanup order and
+its existing partial-failure boundaries. This is not live Stripe/Plaid/Gitea
+deletion evidence.
 
 Public follower, following, and starred-repository lists now have REST and MCP
 resource adapters. Real-adapter tests preserve pagination defaults, page-sized
@@ -1003,7 +1079,8 @@ take `include_source` (or `includeSource`): each returned entry then carries
 without one context read per entry. An entry with no editable source (a
 plugin's or a pad's copy, a managed price line) has `source: null`. A page
 with source is at most 200 entries (`BAD_USER_INPUT` naming the cap above
-it); the two spellings disagreeing is `BAD_USER_INPUT` before any ledger
+it); on the MCP tool it also stops at 100 KB, as every `listLedgerEntries`
+page does. The two spellings disagreeing is `BAD_USER_INPUT` before any ledger
 read; without the flag the response is unchanged. The ledger service
 resolves the page in one batch over one file map. `journal-parity.test.ts`
 covers the forwarding, the absent flag and the conflict on all three
@@ -1046,3 +1123,19 @@ batch reserved and settled in turn. A spent allowance is
 automatic mapping skips it, leaving the accounts for the user to map.
 `bank-suggested-categories-parity.test.ts` compares the suggestions and both
 refusals (checked and reserved) across the three surfaces.
+
+## A bank that needs its user to sign in again (w2/m3/012)
+
+REST `POST …/banks/{itemId}/sync`, GraphQL `syncPlaidTransactions` and MCP
+`syncBankTransactions` answer a bank whose login stopped working with the same
+`BAD_USER_INPUT` (REST 400): the same message, `reasonCode:
+BANK_LOGIN_REQUIRED` (REST `error.metadata`, GraphQL extensions, the MCP
+envelope) and a hint to reconnect the bank in the web app, where Plaid Link's
+update mode runs. That holds when Plaid refuses the sync or its preview with
+`ITEM_LOGIN_REQUIRED` and when the bank is already recorded as
+`requires_reauth`; it was a 500 "Transaction sync failed" or a status message
+with no remedy. A real sync still records the bank as needing sign-in, as
+Plaid's ITEM `ERROR` webhook does (w2/m2/010); a preview writes nothing. Every
+other failure (a disabled bank, a Plaid outage, rate limit or server error)
+answers as before. `bank-login-required-parity.test.ts` runs the real Plaid
+SDK against a stand-in behind the real service, PDP and adapters.

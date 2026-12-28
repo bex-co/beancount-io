@@ -1,3 +1,5 @@
+// First: schemas built by any module below must see this setting.
+import "./common/lib/zod-jitless";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
 import { getClient } from "./common/apollo/client";
@@ -5,6 +7,7 @@ import { createLocalization } from "./i18n/init";
 import { LocalizationProvider } from "./i18n/provider";
 import { ApolloProvider } from "@apollo/client/react";
 import { respectPreHydrationScroll } from "./common/lib/respect-pre-hydration-scroll";
+import { getRequestNonce } from "./common/lib/http/request-nonce";
 import { getScrollRestorationKey } from "./common/lib/navigation/list-scroll-restoration";
 import type { RouterContext } from "./common/types/router-context";
 import {
@@ -34,6 +37,9 @@ export function getRouter() {
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
     context,
+    // Every script the router writes into the page carries the request's
+    // nonce, which the Content-Security-Policy names (src/server.ts).
+    ssr: { nonce: getRequestNonce() },
     dehydrate: () => {
       return {
         language: localization.i18n.language,

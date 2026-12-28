@@ -9,9 +9,9 @@ import {
   type GetLedgerCashFlowQuery,
   type SerializableTreeNode,
 } from "@/graphql/definitions";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import type { JournalDirectiveType } from "@/common/types/journal";
-import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 import { clearLedgerFilters } from "@/common/lib/ledger-search-params/clear";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";

@@ -1,7 +1,15 @@
+import { HeaderMap, type ApolloServerPlugin } from "@apollo/server";
+import { GraphQLError } from "graphql";
 import type { MiddlewareFn } from "type-graphql";
 import type { IContext } from "./context";
-import { enforceRateLimit, isPreviewRequest } from "@/server/api/rate-limit";
+import {
+  consumeIntrospection,
+  enforceRateLimit,
+  isPreviewRequest,
+} from "@/server/api/rate-limit";
+import { CATEGORY_HTTP_STATUS, RateLimitedError } from "@/shared/errors";
 import { graphqlChargedOpId } from "./graphql-operation-id";
+import { chargesIntrospection } from "./introspection-limits";
 
 /**
  * The GraphQL half of the rate limiter.
@@ -38,3 +46,38 @@ export function graphqlRateLimitMiddleware(): MiddlewareFn<IContext> {
     return next();
   };
 }
+
+/**
+ * The other half: documents no resolver sees. graphql-js answers `__schema`,
+ * `__type` and `__typename` itself, so the middleware above never runs for
+ * them. An operation {@link chargesIntrospection} picks out spends one unit
+ * of the per-IP introspection family once it has validated, before it
+ * executes. A refusal answers the whole request, so it is HTTP 429 with
+ * `Retry-After`, in the same `RATE_LIMITED` shape a resolver's refusal has.
+ */
+export const introspectionRateLimitPlugin: ApolloServerPlugin = {
+  async requestDidStart() {
+    return {
+      async didResolveOperation({ operation, document, contextValue }) {
+        if (!operation || !chargesIntrospection(operation, document)) return;
+        const { allowed, retryAfterSeconds } = await consumeIntrospection(
+          (contextValue as IContext).clientIp,
+        );
+        if (allowed) return;
+        const refusal = new RateLimitedError(retryAfterSeconds);
+        throw new GraphQLError(refusal.message, {
+          extensions: {
+            code: refusal.category,
+            ...refusal.metadata,
+            http: {
+              status: CATEGORY_HTTP_STATUS[refusal.category],
+              headers: new HeaderMap([
+                ["retry-after", String(retryAfterSeconds)],
+              ]),
+            },
+          },
+        });
+      },
+    };
+  },
+};

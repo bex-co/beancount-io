@@ -38,12 +38,8 @@ const YEAR =
 /** A non-Latin leaf, which stock Beancount and the hosted engine both load (w31-routine/013). */
 const FOOD =
   '2026-01-01 open Expenses:Food:日本 USD\n2026-03-01 * "Ramen"\n  Expenses:Food:日本  12 USD\n  Expenses:Coffee\n';
-/**
- * An account whose last part starts with a Persian digit, which stock
- * Beancount loads and the hosted engine cannot read (w31-routine/212).
- */
-const DIGITS =
-  "2026-08-30 open Assets:Cash:۱۲۳۴ USD\n2026-08-31 close Assets:Cash:۱۲۳۴\n";
+const openAndClose = (account: string) =>
+  `2026-08-30 open ${account} USD\n2026-08-31 close ${account}\n`;
 /** Lines Beancount skips whole, one with an unmatched quote (w31-routine/099). */
 const SKIPPED = [
   "2026-08-30 open Assets:Qa:Wallet USD",
@@ -180,8 +176,8 @@ async function fixture(
     documentLines?: boolean;
     /** Custom books/statements.bean content (w31-routine/571). */
     statements?: string;
-    /** digits.bean holds an account whose part starts with `۱` (w31-routine/212). */
-    digits?: boolean;
+    /** file-only.bean opens and closes this account, which no write opens. */
+    fileOnly?: string;
     /** Lines main.bean starts with (w31-routine/214). */
     head?: string;
     /** budgets.bean, a loaded file of opens and budgets (w31-routine/437). */
@@ -206,8 +202,13 @@ async function fixture(
     ...(options.undeclaredUsd
       ? [["savings.bean", { content: SAVINGS, sha: "sha-savings" }] as const]
       : []),
-    ...(options.digits
-      ? [["digits.bean", { content: DIGITS, sha: "sha-digits" }] as const]
+    ...(options.fileOnly
+      ? [
+          [
+            "file-only.bean",
+            { content: openAndClose(options.fileOnly), sha: "sha-file-only" },
+          ] as const,
+        ]
       : []),
     ...(options.budgets
       ? [
@@ -758,40 +759,45 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
-  it("renames out of an account whose part starts with another script's digit (w31-routine/212)", async () => {
-    const env = await fixture({ digits: true });
-    const rename = { from: "Assets:Cash:۱۲۳۴", to: "Assets:Cash:N1234" };
-    try {
-      const preview = await env.call(surface, { ...rename, dryRun: true });
-      expect(preview.success).toBe(true);
-      expect(preview.result).toMatchObject({
-        files: [
-          {
-            path: "digits.bean",
-            changes: [
-              { line: 1, after: "2026-08-30 open Assets:Cash:N1234 USD" },
-              { line: 2, after: "2026-08-31 close Assets:Cash:N1234" },
-            ],
-          },
-        ],
-      });
-      expect(env.commits).toHaveLength(0);
-      const renamed = await env.call(surface, rename);
-      expect(renamed.success).toBe(true);
-      expect(env.commits).toEqual([
-        [
-          {
-            operation: "update",
-            path: "digits.bean",
-            content: DIGITS.replaceAll("Assets:Cash:۱۲۳۴", "Assets:Cash:N1234"),
-            sha: "sha-digits",
-          },
-        ],
-      ]);
-    } finally {
-      await env.close();
-    }
-  });
+  // Stock Beancount and the hosted engine load each of these and no write
+  // opens one (w31-routine/212, w23-routine/583).
+  it.each(["Assets:Cash:۱۲۳۴", "Assets:Cash:épargne", "Assets:Cash:🍕"])(
+    "renames out of %s",
+    async (from) => {
+      const env = await fixture({ fileOnly: from });
+      const rename = { from, to: "Assets:Cash:N1234" };
+      try {
+        const preview = await env.call(surface, { ...rename, dryRun: true });
+        expect(preview.success).toBe(true);
+        expect(preview.result).toMatchObject({
+          files: [
+            {
+              path: "file-only.bean",
+              changes: [
+                { line: 1, after: "2026-08-30 open Assets:Cash:N1234 USD" },
+                { line: 2, after: "2026-08-31 close Assets:Cash:N1234" },
+              ],
+            },
+          ],
+        });
+        expect(env.commits).toHaveLength(0);
+        const renamed = await env.call(surface, rename);
+        expect(renamed.success).toBe(true);
+        expect(env.commits).toEqual([
+          [
+            {
+              operation: "update",
+              path: "file-only.bean",
+              content: openAndClose(rename.to),
+              sha: "sha-file-only",
+            },
+          ],
+        ]);
+      } finally {
+        await env.close();
+      }
+    },
+  );
 
   it.each([
     "Expenses:Food:Épargne",

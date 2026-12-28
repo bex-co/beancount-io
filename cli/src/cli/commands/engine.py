@@ -64,6 +64,10 @@ def engine_status() -> None:
     if failure is not None:
         status["damaged" if source.tier == "managed" else "unusable"] = failure
     damaged = failure if source.tier == "managed" else None
+    # What an install would refuse, said here instead of promising one (w1/686).
+    refused = None if status["provisioned"] else provision.foreign_root_problem(paths.engine_root())
+    if refused is not None:
+        status["refused"] = refused
     if context.current().json_output:
         output.emit(status)
         return
@@ -86,11 +90,16 @@ def engine_status() -> None:
             typer.echo(f"Provisioned: yes; whether it loads is unknown — {unchecked}.")
         elif status["provisioned"]:
             typer.echo("Provisioned: yes")
-        elif paths.engine_root().exists():
+        elif refused is not None:
+            typer.echo(f"Provisioned: no — {refused}")
+        elif provision.holds_files(paths.engine_root()):
             typer.echo("Provisioned: no (the engine there is incomplete; the next local command rebuilds it)")
         else:
             typer.echo("Provisioned: no")
-    typer.echo(f"Serving from: {_TIER_LABELS[source.tier]} ({source.location})")
+    label = _TIER_LABELS[source.tier]
+    if refused is not None and source.tier == "first-use":
+        label = "not provisioned; local commands fail until the engine location is corrected"
+    typer.echo(f"Serving from: {label} ({source.location})")
 
     features = status.get("features") or {}
     if not features:

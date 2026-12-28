@@ -1,4 +1,4 @@
-import { withDeclarationsAsRead } from "@/foundation/rustledger/parseable-files";
+import { withDeclarationsAsRead } from "@/foundation/rustledger/declarations-as-read";
 import { endPushScopePlan } from "@/foundation/rustledger/source-slice";
 import type { LineEdit } from "./new-ledger-errors";
 

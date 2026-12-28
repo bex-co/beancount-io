@@ -86,4 +86,27 @@ describe("normalizeBqlQueryForEngine at the size cap", () => {
     expect(ms).toBeLessThan(limit);
     expect(value).toBe(query.replaceAll('"a"', "a"));
   });
+
+  it.each([
+    ["a list of columns", filled("SELECT ", '"date", ', "x")],
+    [
+      "keys beside a long alias of their name",
+      (size: number) =>
+        filled(
+          `SELECT ${"x + ".repeat(size / 8)}x AS date ORDER BY `,
+          '"date", ',
+          "x",
+        )(size),
+    ],
+    [
+      "subqueries",
+      (size: number) => {
+        const depth = Math.floor(size / 32);
+        return `${'SELECT "date" FROM ('.repeat(depth)}SELECT *${")".repeat(depth)}`;
+      },
+    ],
+  ])("quoted columns in %s read in linear time", async (_, sized) => {
+    const { ms, limit } = await atTheCap(sized);
+    expect(ms).toBeLessThan(limit);
+  });
 });

@@ -70,6 +70,8 @@ SINGLE_HOP = (
 
 ROUTED_LINE = "ACME → EUR has no price before 2026-02-27; earlier rows shown in ACME"
 NEVER_LINE = "ACME has no EUR price at any date; shown in units"
+# Held at no cost, the shares need a direct price, whatever USD is worth (w1/731).
+COSTLESS_LINE = NEVER_LINE + " (ACME is priced in USD only; add a direct ACME price in EUR)"
 
 
 def _bea(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -134,17 +136,17 @@ def test_a_holding_valued_through_its_cost_currency_names_the_first_priced_date(
 
 
 def test_a_holding_no_route_ever_values_keeps_the_at_any_date_wording(tmp_path: Path) -> None:
-    for name, text in (("half", HALF_ROUTED), ("costless", COSTLESS)):
+    for name, text, line in (("half", HALF_ROUTED, NEVER_LINE), ("costless", COSTLESS, COSTLESS_LINE)):
         home = tmp_path / name
         home.mkdir()
         ledger = _ledger(home, text)
 
         sheet = _partial(home, ledger, "report", "balance-sheet")
-        assert sheet["missing_price_summary"] == [NEVER_LINE], name
+        assert sheet["missing_price_summary"] == [line], name
         # Every row is unvalued, the last one included.
         assert {"from": "ACME", "to": "EUR", "date": "2026-03-31"} in sheet["missing_price_dates"], name
-        assert _refusal(home, ledger, "report", "balance-sheet")["details"] == [NEVER_LINE], name
-        assert _partial(home, ledger, "balance")["missing_price_summary"] == [NEVER_LINE], name
+        assert _refusal(home, ledger, "report", "balance-sheet")["details"] == [line], name
+        assert _partial(home, ledger, "balance")["missing_price_summary"] == [line], name
 
 
 def test_a_directly_quoted_holding_reads_as_before(tmp_path: Path) -> None:
@@ -190,7 +192,10 @@ def test_a_period_before_the_route_names_no_date_for_a_holding_that_never_takes_
         home = tmp_path / name
         home.mkdir()
         ledger = _ledger(home, text)
-        never = f"{commodity} has no EUR price at any date; shown in units"
+        never = (
+            f"{commodity} has no EUR price at any date; shown in units "
+            f"({commodity} is priced in USD only; add a direct {commodity} price in EUR)"
+        )
 
         assert _partial(home, ledger, "balance", "-t", "2025-12")["missing_price_summary"] == [never], name
         assert _refusal(home, ledger, "report", "balance-sheet", "-t", "2025-12")["details"] == [never], name
@@ -264,7 +269,9 @@ SOLD_AND_HELD_USD_LOTS = """option "operating_currency" "EUR"
 2026-01-01 price HOOL 120 USD
 2026-01-01 price USD 0.90 EUR
 """
-HOOL_NEVER = "HOOL has no EUR price at any date; shown in units"
+HOOL_NEVER = (
+    "HOOL has no EUR price at any date; shown in units (HOOL is priced in USD only; add a direct HOOL price in EUR)"
+)
 HOOL_ROUTED = "HOOL → EUR has no price before 2026-01-01; earlier rows shown in HOOL"
 # The mixed ledger pays EUR for its held USD-cost lot, leaving a genuine USD
 # conversion residual that stays unvalued in December.

@@ -2,9 +2,9 @@ import {
   capBqlText,
   executeBqlQuery,
   executeStructuredBqlQuery,
-  MAX_BQL_TEXT_BYTES,
   MAX_STRUCTURED_BQL_ROWS,
 } from "../bql-query-tool";
+import { MAX_TOOL_RESULT_BYTES } from "../../utils/result-ceiling";
 import { BQL_ROW_COUNT, BQL_TRUNCATED } from "../bql-result-metadata";
 import type { ToolContext } from "../types";
 
@@ -60,6 +60,80 @@ describe("runBqlQueryStructured", () => {
     expect(result.ok && result.result.table?.rows).toHaveLength(
       MAX_STRUCTURED_BQL_ROWS,
     );
+  });
+
+  /**
+   * w31-routine/626: 1,000 `PRINT` or `JOURNAL` rows of the demo ledger were
+   * 150–230 KB, over a host's tool-result limit, which cut or refused the
+   * result before the agent could read `truncated`.
+   */
+  describe("byte ceiling", () => {
+    const wideRows = (count: number) =>
+      Array.from({ length: count }, (_, i) => [
+        `2016-01-01 * "${String(i).padStart(4, "0")} ${"x".repeat(280)}"`,
+      ]);
+
+    it("keeps fewer than 1000 wide rows, within 100 KB, and says it cut", async () => {
+      const source = wideRows(MAX_STRUCTURED_BQL_ROWS);
+      expect(JSON.stringify(source).length).toBeGreaterThan(
+        3 * MAX_TOOL_RESULT_BYTES,
+      );
+      const { context } = ctx(source);
+      const result = await executeStructuredBqlQuery(context, { query: "x" });
+      if (!result.ok) throw new Error("expected a result");
+      const kept = result.result.table?.rows ?? [];
+      expect(result.result.truncated).toBe(true);
+      expect(kept.length).toBeGreaterThan(300);
+      expect(kept.length).toBeLessThan(MAX_STRUCTURED_BQL_ROWS);
+      expect(result.result.rowCount).toBe(kept.length);
+      // The first rows, in order, whole.
+      expect(kept).toEqual(source.slice(0, kept.length));
+      expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(
+        MAX_TOOL_RESULT_BYTES,
+      );
+    });
+
+    it("keeps every one of 1000 narrow rows", async () => {
+      const { context } = ctx(rows(MAX_STRUCTURED_BQL_ROWS));
+      const result = await executeStructuredBqlQuery(context, { query: "x" });
+      expect(result.ok && result.result.truncated).toBe(false);
+      expect(result.ok && result.result.rowCount).toBe(MAX_STRUCTURED_BQL_ROWS);
+    });
+
+    it("keeps a first row that alone is over the ceiling", async () => {
+      const { context } = ctx([["é".repeat(MAX_TOOL_RESULT_BYTES)], ["next"]]);
+      const result = await executeStructuredBqlQuery(context, { query: "x" });
+      expect(result).toMatchObject({
+        ok: true,
+        result: { rowCount: 1, truncated: true },
+      });
+      expect(result.ok && result.result.table?.rows).toHaveLength(1);
+    });
+
+    it("cuts a long text result as runBqlQuery's text is", async () => {
+      const contents = `${"é".repeat(2000)}\n`.repeat(40);
+      const queryShell = jest.fn(async () => ({
+        resultType: "text" as const,
+        text: { contents, t: "string" },
+      }));
+      const result = await executeStructuredBqlQuery(
+        {
+          services: { ledgerShell: { queryShell } },
+          identity: { userId: "usr_1" },
+          ledgerId: "alice/main",
+        } as unknown as Pick<ToolContext, "services" | "identity" | "ledgerId">,
+        { query: "x" },
+      );
+      expect(result).toMatchObject({
+        ok: true,
+        result: {
+          resultType: "text",
+          rowCount: 0,
+          truncated: true,
+          text: { contents: capBqlText(contents).text, t: "string" },
+        },
+      });
+    });
   });
 
   it("leaves a text result alone, with nothing to count", async () => {
@@ -133,7 +207,7 @@ describe("runBqlQuery text ceiling", () => {
     const source = Array.from({ length: 40 }, () => wide).join("\n");
     const { text, truncated } = capBqlText(source);
     expect(truncated).toBe(true);
-    expect(Buffer.byteLength(text)).toBeLessThan(MAX_BQL_TEXT_BYTES + 300);
+    expect(Buffer.byteLength(text)).toBeLessThan(MAX_TOOL_RESULT_BYTES + 300);
     const lines = text.trimEnd().split("\n");
     // Every kept line is whole; only the marker follows them.
     expect(lines.slice(0, -1).every((line) => line === wide)).toBe(true);

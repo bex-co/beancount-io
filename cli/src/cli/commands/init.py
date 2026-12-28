@@ -20,6 +20,7 @@ import typer
 
 from cli import context, existing_report, output
 from cli.agent_guidance import (
+    ENCRYPTED_ONLY,
     UNREADABLE_ENTRIES,
     AgentFilesRefused,
     baseline_errors,
@@ -28,6 +29,7 @@ from cli.agent_guidance import (
     claude_reads_agents,
     entry_problem,
     entry_state,
+    every_account_command,
     write_agent_files,
     write_existing_agent_files,
 )
@@ -44,7 +46,7 @@ from cli.amounts import (
 from cli.completion import fixed_values
 from cli.errors import AuthError, BeaError, ConflictError, UsageError
 from cli.paths import expand_path
-from cli.utils import inert_line, on_read_only_file_system, parse_date, read_only_refusal, shell_path
+from cli.utils import CURRENCY_SYMBOL, inert_line, on_read_only_file_system, parse_date, read_only_refusal, shell_path
 
 # Must match `bea_engine.initiating.ACCOUNTS` — the engine builds the template;
 # the frontend only uses this list to validate interactive opening balances.
@@ -66,17 +68,6 @@ _ACCOUNTS = (
 )
 
 
-#: One Beancount commodity token, as the lexer accepts it on an `open` line:
-#: one uppercase letter, optionally followed by the symbol alphabet and an
-#: alphanumeric final character. The general-purpose `CURRENCY_RE` also
-#: matches a trailing underscore, but the lexer refuses it (w5/693). Keep
-#: single-letter tickers such as `F` and internal punctuation such as `NT.TO`.
-#: The leading-`/` commodity-pair form is not an operating currency here.
-#: Restated rather than imported: the frontend loads no Beancount, and
-#: `tests/test_init_currency_symbols.py` verifies the ledger token boundary.
-_CURRENCY_SYMBOL = re.compile(r"[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?")
-
-
 #: The lexer reads these words as literals, never as commodity symbols, so an
 #: `open ... TRUE` line is a syntax error. Only the exact words: `TRUE1` is a
 #: symbol (w5/935).
@@ -90,7 +81,7 @@ def _currency(value: str) -> str:
             f"Invalid operating currency: {currency!r} is a reserved word in ledger syntax, not a commodity "
             "symbol. Use a symbol such as USD or EUR."
         )
-    if not _CURRENCY_SYMBOL.fullmatch(currency):
+    if not CURRENCY_SYMBOL.fullmatch(currency):
         raise typer.BadParameter(f"Invalid operating currency: {currency!r}. Use a symbol such as USD or EUR.")
     return currency
 
@@ -504,7 +495,8 @@ def _refuse_shadowed_root(file: Path) -> None:
     `household.beancount` left every bare command in that folder reading the
     new empty ledger. The folder's roots are those `output.folder_roots`
     names: its ledger files that no other includes, or the ledger nearby that
-    includes them. A folder that holds no ledger file is not refused.
+    includes them. A folder that holds no ledger file is not refused; one that
+    holds only an encrypted ledger is (w1/700).
     """
     found = output.folder_roots(file.parent)
     if found is None:
@@ -513,7 +505,8 @@ def _refuse_shadowed_root(file: Path) -> None:
     if found.where == "including":
         holds = f"The ledger files in {file.parent} are part of the ledger whose root is {root}"
     elif found.roots[1:]:
-        holds = f"Already exists: {output.listed_roots(found.roots, whole=True)}, the root ledgers in {file.parent}"
+        what = "ledger files" if found.unread else "root ledgers"
+        holds = f"Already exists: {output.listed_roots(found.roots, whole=True)}, the {what} in {file.parent}"
     else:
         holds = f"Already exists: {root}, the root ledger in {file.parent}"
     raise ConflictError(
@@ -540,12 +533,13 @@ def _folds_case(directory: Path) -> bool:
     return False
 
 
-def _existing_root(directory: Path) -> Path:
+def _existing_roots(directory: Path) -> list[Path]:
     """The root ledger `--existing` describes: named outright, or the one a directory holds.
 
     `--file` or a file argument names it; a directory goes through
-    `_root_in_directory`. Never guessed (w1/m42/t001). Refused as every other
-    command refuses it, before the engine reads it (w1/528).
+    `_roots_in_directory`, whose several candidates the engine tells apart.
+    Never guessed (w1/m42/t001). Refused as every other command refuses it,
+    before the engine reads it (w1/528).
     """
     ctx = context.current()
     if ctx.file is not None:
@@ -561,7 +555,18 @@ def _existing_root(directory: Path) -> Path:
         except PermissionError:
             # Under a folder without search permission: refused below.
             folder = False
-        candidate = _root_in_directory(target) if folder else target
+        if folder:
+            candidates = _roots_in_directory(target)
+            for candidate in candidates:
+                _refuse_unloadable(candidate, source)
+            return candidates
+        candidate = target
+    _refuse_unloadable(candidate, source)
+    return [candidate]
+
+
+def _refuse_unloadable(candidate: Path, source: str) -> None:
+    """Refuse a root the engine could not load, or would load as another file."""
     try:
         present, regular = candidate.exists(), candidate.is_file()
     except PermissionError:
@@ -576,16 +581,19 @@ def _existing_root(directory: Path) -> Path:
     # As plain `init` does: the loader expands `$VAR` in a root path, so it
     # would describe another ledger than the one the agent files sit beside.
     context.refuse_expanding_ledger_path(str(candidate))
-    return candidate
 
 
-def _root_in_directory(target: Path) -> Path:
-    """bea's own default names, else the one ledger file there that no other file includes."""
+def _roots_in_directory(target: Path) -> list[Path]:
+    """bea's own default names, else the one ledger file there that no other file includes.
+
+    Several when an encrypted ledger there or above may include them: only the
+    engine, which decrypts what it describes, can say which is the root (w1/700).
+    """
     from cli.config import default_entry
 
     default = default_entry(target)
     if default is not None:
-        return default
+        return [default]
     # Suffixes in any case (w5/865), read from the include lines; the other
     # commands' directory hints name the same root (w1/361).
     roots = output.ledger_roots(target)
@@ -597,12 +605,18 @@ def _root_in_directory(target: Path) -> Path:
         above = output.including_ledgers(roots)
         if above:
             _refuse_included(f"The ledger files in {target} are", [str(path) for path in above])
-        raise UsageError(
-            f"{target} holds several ledger files that no other file includes ({output.listed_roots(roots)}) "
-            f"and no main.bean. "
-            f"Name the root: bea init --existing {shell_path(str(target))}/{shell_path(roots[0].name)}"
-        )
-    return roots[0]
+        if not output.encrypted_ledger_around(target):
+            _refuse_several(target, roots)
+    return roots
+
+
+def _refuse_several(target: Path, roots: list[Path]) -> NoReturn:
+    """Ask which of a folder's ledger files is the root when no include line says so."""
+    raise UsageError(
+        f"{target} holds several ledger files that no other file includes ({output.listed_roots(roots)}) "
+        f"and no main.bean. "
+        f"Name the root: bea init --existing {shell_path(str(target))}/{shell_path(roots[0].name)}"
+    )
 
 
 def _refuse_included(subject: str, roots: list[str]) -> NoReturn:
@@ -628,15 +642,26 @@ def _init_existing(directory: Path) -> None:
     from cli.engine import launch
 
     ctx = context.current()
-    root = _existing_root(directory)
-    description = launch.helper_json(["describe", "--file", str(root)])
+    candidates = _existing_roots(directory)
+    # AGENTS.md and this output are plain text that can be kept and shared (w1/695).
+    asked = ["describe", "--withhold-encrypted"]
+    for candidate in candidates:
+        asked += ["--file", str(candidate)]
+    description = launch.helper_json(asked)
     included_by = description.pop("included_by", None)
+    if "roots" in description:
+        # Several are left once every include line is read.
+        target = candidates[0].parent
+        if included_by:
+            _refuse_included(f"The ledger files in {target} are", included_by)
+        _refuse_several(target, [Path(path) for path in description["roots"]])
+    root = Path(description["root"]) if candidates[1:] else candidates[0]
     if included_by:
         _refuse_included(f"{root.name} is", included_by)
-    if beside_ledger_plugins(description):
-        check = f"cd {shell_path(str(root.parent))} && {check_command(root.name, pythonpath=True)}"
-    else:
-        check = f"bea --file {shell_path(str(root))} check"
+    # A plugin beside the ledger loads only from its folder.
+    beside = bool(beside_ledger_plugins(description))
+    folder, named = (f"cd {shell_path(str(root.parent))} && ", root.name) if beside else ("", str(root))
+    check = folder + check_command(named, pythonpath=beside)
     items = existing_report.attention(description, check)
     try:
         agent_files = write_existing_agent_files(description, today=datetime.date.today().isoformat())
@@ -647,14 +672,20 @@ def _init_existing(directory: Path) -> None:
     if ctx.json_output:
         output.emit(data, target=output.file_target(root))
         return
-    files = len(description["files"]) + 1
-    accounts = len(description["open_accounts"])
-    currencies = ", ".join(description["operating_currencies"]) or "no operating currency set"
+    unlisted = description["unlisted"]
+    files = len(description["files"]) + unlisted["files"] + 1
+    accounts = len(description["open_accounts"]) + unlisted["open_accounts"]
+    currencies = ", ".join(description["operating_currencies"]) or (
+        "operating currency not shown" if unlisted["operating_currencies"] else "no operating currency set"
+    )
     output.success(
         f"Read {root.name}: {files} file{'s' if files != 1 else ''}, {accounts} open "
         f"account{'s' if accounts != 1 else ''}, {currencies}. No ledger file was changed."
     )
     _report_agent_files(data["agent_files"], Path(description["root"]).parent, root)
+    if any(unlisted.values()):
+        where = "here or in AGENTS.md" if agent_files["AGENTS.md"] == "created" else "here"
+        _report_unlisted(unlisted, where, folder + every_account_command(named, pythonpath=beside))
     # None when a plugin kept beside the ledger did not load: the report says
     # how to load it, and what the ledger reports then was not measured here.
     count = baseline_errors(description)
@@ -666,6 +697,19 @@ def _init_existing(directory: Path) -> None:
         # Paths and plugin names come from the user's files (w5/887), and a
         # path can hold a line break (w1/589).
         typer.echo(inert_line(line))
+
+
+def _report_unlisted(unlisted: dict[str, int], where: str, every_account: str) -> None:
+    """Say how much only an encrypted file declares: neither this output nor `AGENTS.md` names it (w1/695)."""
+    nouns = {
+        "files": ("included file", "included files"),
+        "operating_currencies": ("operating currency", "operating currencies"),
+        "open_accounts": ("open account", "open accounts"),
+        "plugins": ("plugin", "plugins"),
+    }
+    counts = [f"{count} {nouns[kind][count != 1]}" for kind, count in unlisted.items() if count]
+    lists = f" Every open account: {every_account}" if unlisted["open_accounts"] else ""
+    output.note(f"Not named {where}, because {ENCRYPTED_ONLY}: {', '.join(counts)}.{lists}")
 
 
 def _report_agent_files(result: dict[str, str], folder: Path, ledger: Path) -> None:
@@ -831,10 +875,17 @@ def init(
                 if sibling == file:
                     continue
                 if sibling.exists() or sibling.is_symlink():
+                    # `--existing` cannot read a dangling link or a folder of that name (w1/677).
+                    adopt = (
+                        " To set up that ledger for bea and coding agents without changing it: "
+                        f"bea init --existing {shell_path(str(sibling))}"
+                        if sibling.is_file()
+                        else ""
+                    )
                     raise ConflictError(
                         f"Already exists: {sibling}. Init would create {file} and cwd discovery "
                         f"would prefer main.bean over main.beancount — choose a new path; init never "
-                        f"shadows an existing root ledger."
+                        f"shadows an existing root ledger.{adopt}"
                     )
         _refuse_joining_ledger(file)
         if discovered:

@@ -1,6 +1,7 @@
 import { setSocialRoutes } from "@/features/gitea/user-profile/api/social-read-routes";
 import { setAccountRoutes } from "@/features/auth/api/account-routes";
 import { setConfigurationRoutes } from "@/features/healthz/api/configuration-routes";
+import { setCliAuthRoutes } from "@/features/auth/api/cli-auth-routes";
 import http from "node:http";
 import Koa from "koa";
 import Router, { RouterContext } from "@koa/router";
@@ -44,6 +45,8 @@ export interface V1TestFragments {
   configuration?: boolean;
   accountReads?: boolean;
   social?: boolean;
+  /** The CLI's device-flow routes and logout; off unless asked for. */
+  cliAuth?: boolean;
 }
 
 export interface V1TestServer {
@@ -79,6 +82,7 @@ export async function startV1TestServer(
     setConfigurationRoutes(router, { layers, config });
   if (fragments.ledger !== false) setLedgerV1Routes(router, layers, config);
   if (fragments.apiKeys !== false) setApiKeyRoutes(router, layers, config);
+  if (fragments.cliAuth) setCliAuthRoutes(router, { layers, config });
   // The gate index the composition root builds at assembly time, rebuilt here
   // the same way — off the router, not off a second list that could disagree.
   router.stack.slice(before).forEach((layer) => {

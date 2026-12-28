@@ -4,6 +4,8 @@ import {
   type JournalPosting,
   type JournalTransaction,
 } from "@/common/types/journal";
+import { foldLedgerAccountFilter } from "../account-search";
+import { MAX_PATTERN_LENGTH } from "../pattern-complexity";
 import {
   makeAccountMatcher,
   summarizeTransaction,
@@ -665,6 +667,82 @@ describe("summarizeTransaction", () => {
       expect(makeAccountMatcher(":Bank:")("Assets:FooBank:Main")).toBe(false);
       expect(makeAccountMatcher(":Assets")("Assets:Bank")).toBe(false);
     });
+
+    // Python's `casefold`, which `bea`'s account filter folds with, spells ß
+    // and the capital sharp S as "ss", so `strasse` names the same component
+    // as `Straße` and `STRAẞE` there, as the ledger's plain run reads it.
+    it("reads ß and ẞ as ss in a plain account filter, as bea's casefold does", () => {
+      expect(makeAccountMatcher("strasse")("Assets:Straße:Cash")).toBe(true);
+      expect(makeAccountMatcher("straße")("Assets:Straße:Cash")).toBe(true);
+      expect(makeAccountMatcher("strasse")("Assets:STRAẞE:Cash")).toBe(true);
+      expect(makeAccountMatcher("straße")("Assets:STRAẞE:Cash")).toBe(true);
+      expect(makeAccountMatcher("straße")("Assets:Strasse:Cash")).toBe(true);
+      expect(makeAccountMatcher("STRAẞE")("Assets:Strasse:Cash")).toBe(true);
+      expect(makeAccountMatcher("strasse")("Assets:Strassen:Cash")).toBe(false);
+    });
+
+    // A pattern keeps Python `re`'s reading: ß matches ẞ, but never "ss"
+    // (the ledger folds the pair to one letter with its `iu` flags; the `i`
+    // flag here folds neither spelling to the other, so both sides fold
+    // ẞ to ß).
+    it("reads ß and ẞ as one letter in a pattern filter, never as ss", () => {
+      expect(makeAccountMatcher("^Assets:Straße$")("Assets:STRAẞE")).toBe(true);
+      expect(makeAccountMatcher("^Assets:STRAẞE$")("Assets:Straße")).toBe(true);
+      expect(makeAccountMatcher("^Assets:Straße$")("Assets:Strasse")).toBe(
+        false,
+      );
+      expect(makeAccountMatcher("^Assets:Strasse$")("Assets:Straße")).toBe(
+        false,
+      );
+    });
+  });
+});
+
+describe("makeAccountMatcher pattern limits", () => {
+  const LONG_ACCOUNT = "Expenses:Health:Insurance:GroupTermLife";
+
+  // `probe` is a short text the pattern matches if it runs, so a pattern that
+  // is no longer refused fails there, before it meets the long account.
+  it.each([
+    ["(.|.)*Z", "Z"],
+    ["[^](.|.)*Z]", "aZ]"],
+    ["[]|(.|.)*Zs]", "Zs]"],
+    ["a(?#\\)(.|.)*Z|$", "aZ"],
+    // These compile only once their Python syntax is rewritten.
+    ["(?i)(.|.)*Z", "Z"],
+    ["(?P<name>.|.)*Z", "Z"],
+    // Full-width syntax folds to ASCII before it compiles.
+    ["(．｜．)＊Z", "Z"],
+  ])("compares %s as plain text", (filter, probe) => {
+    const matches = makeAccountMatcher(filter);
+    expect(matches(probe)).toBe(false);
+    expect(matches(foldLedgerAccountFilter(filter))).toBe(true);
+    const start = performance.now();
+    expect(matches(LONG_ACCOUNT)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+
+  it("limits a pattern's length as the ledger does", () => {
+    const pattern = (length: number) => `^${"A".repeat(length - 1)}`;
+    const account = "A".repeat(MAX_PATTERN_LENGTH);
+    expect(makeAccountMatcher(pattern(MAX_PATTERN_LENGTH))(account)).toBe(true);
+    expect(makeAccountMatcher(pattern(MAX_PATTERN_LENGTH + 1))(account)).toBe(
+      false,
+    );
+  });
+
+  it.each([
+    "^Expenses:(Food|Rent|Health)",
+    ".*health.*",
+    "Expenses:.*:.*Life$",
+    "\\AExpenses:.*Life\\Z",
+    "(?i)insurance:",
+    "(?P<leaf>GroupTermLife)$",
+    "Health(?#a comment):",
+    "[^:]+:Health:",
+  ])("runs the ordinary pattern %s", (filter) => {
+    expect(makeAccountMatcher(filter)(LONG_ACCOUNT)).toBe(true);
+    expect(makeAccountMatcher(filter)("Assets:Cash")).toBe(false);
   });
 });
 

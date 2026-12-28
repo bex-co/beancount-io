@@ -151,14 +151,18 @@ export async function projectMerge(
  * push and the shrinking write at the same moment — including locking a user
  * out of fixing a syntax error in their own ledger. Both ingresses share this
  * one rule so they cannot drift apart on it.
+ *
+ * `limits` is the push's one ledger-limits lookup, shared with the push
+ * allowance.
  */
 export async function evaluateDirectiveLimit(
   deps: DirectiveLimitGateDeps,
   owner: string,
   repo: string,
+  limits?: Promise<LedgerLimits>,
 ): Promise<DirectiveLimitVerdict> {
   const limit = await readLimit(
-    lookupLedgerLimits(deps, owner),
+    limits ?? lookupLedgerLimits(deps, owner),
     "maxDirectives",
   );
   if (typeof limit !== "number") return limit;

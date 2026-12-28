@@ -41,13 +41,10 @@ import {
   collectSourceFiles,
   deleteSliceFromFile,
   discoveredDocumentFile,
-  deriveReportAccounts,
   directiveToText,
   entryBalances,
   entryDocumentFiles,
-  filesAsStockLexes,
   filterDirectivesAsync,
-  filterUsesSourceLocations,
   matchesJournalDisplayFilters,
   findEntrySliceAsync,
   findEntrySlicesAsync,
@@ -58,7 +55,6 @@ import {
   hashEntry,
   parseDateRange,
   parseEntryId,
-  ledgerFiscalYearEnd,
   parseFavaOptions,
   parseLedgerFiles,
   normalizeSliceReplacement,
@@ -78,6 +74,7 @@ import {
   type EntryDocumentFiles,
   type EntrySlice,
   type FiscalYearEndOption,
+  type IntervalWindow,
   type JournalItem,
   type ReplacedSourceRange,
   type ReportAccounts,
@@ -102,12 +99,15 @@ import {
   type LedgerFileTransform,
 } from "@/features/ledger/operations/commit-ledger-files";
 import type { LedgerLimitOptions } from "@/core/ledger-limits";
+import { findCommitOfChange } from "@/features/gitea/utils/landed-commit";
+import { isGiteaNotFound } from "@/features/gitea/utils/gitea-error";
 import { entryCommitMessage } from "@/features/ledger/utils/commit-message";
 import { toBeancountErrorsPublic } from "@/features/ledger/service/ledger-data-mappers";
 import {
   plaintextJournalRoots,
   rootOptionLines,
 } from "./plaintext-journal-roots";
+import { buildLedgerSnapshot } from "./ledger-snapshot";
 import {
   atLinesBeforeEdits,
   projectNewLedgerErrors,
@@ -377,6 +377,25 @@ function relocateSlices(
   });
 }
 
+/**
+ * The commit a slice write names its entries on: the one the ledger was at
+ * when the write was first sent (w23-routine/549). An entry's hash counts the
+ * identical ones before it, so once the write has landed the same hash names
+ * the twin that is left. Read on `base`, it names the entry it was sent for on
+ * every repeat, and a ledger with one twin fewer refuses it.
+ *
+ * With `dryRun` it also asks whether the write already landed: then the answer
+ * is the one the write gave, `commit` included, and otherwise the preview.
+ */
+type SliceWriteBase = string;
+
+/** The ledger a slice write names its entries on, and the one it changes. */
+interface SliceWriteLedgers {
+  loaded: LoadedLedgerWithManagedPrices;
+  /** The commit that already made the write, on top of `loaded`. */
+  landed?: string;
+}
+
 /** Where each transform edited its file, recorded when it runs (w31-routine/116). */
 type LineEdits = Map<string, LineEdit[]>;
 
@@ -581,6 +600,12 @@ export type JournalResult = {
   total: number;
   data: Record<string, unknown>[];
   is_empty: boolean;
+  /**
+   * The window `time` names, as Fava's `TimeFilter.date_range`: its first
+   * day and the day after its last; null without `time`. A caller that
+   * bounds the window further can tell a bound that misses it (w31-routine/648).
+   */
+  date_range: IntervalWindow | null;
 };
 
 export type EntryContextResult = {
@@ -622,11 +647,7 @@ function documentFilesOf(
 ): Map<DirectiveJson, EntryDocumentFiles> {
   let written: WrittenMeta | undefined;
   return entryDocumentFiles(directives, (directive, key, account) =>
-    (written ??= writtenMetaInSource(filesAsStockLexes(files)))(
-      directive,
-      key,
-      account,
-    ),
+    (written ??= writtenMetaInSource(files))(directive, key, account),
   );
 }
 
@@ -727,7 +748,8 @@ export type UpdateSliceResult = TouchedFiles &
   CommitSha &
   ReportedProjection & {
     message: string;
-    entryHash: string;
+    /** The same as `newEntryHash`. */
+    entryHash: string | null;
     preview: SlicePreview;
     newSha256sum: string;
     /** The edit leaves the file's bytes as they were: nothing was committed (w23-routine/m43). */
@@ -735,9 +757,10 @@ export type UpdateSliceResult = TouchedFiles &
     /**
      * The entry's public ID after the commit, re-read from the fresh
      * post-commit parse — the input `entryHash` is stale the moment the commit
-     * lands, and following it up would 404 (w2/m26).
+     * lands, and following it up would 404 (w2/m26). Null when the engine
+     * reads no entry at the replaced lines (w31-routine/636).
      */
-    newEntryHash: string;
+    newEntryHash: string | null;
   };
 
 export type JournalQueryParams = {
@@ -947,34 +970,17 @@ export class LedgerJournalService {
     filter?: string,
     includeSourceDetails = false,
   ) {
-    const snapshot = await parseLedgerFiles(files, entryPoint, {
-      repoPaths,
-      ...((includeSourceDetails || filterUsesSourceLocations(filter)) && {
-        includeSourceDetails: true,
-      }),
-    });
-    // The WASM does not surface `name_*` overrides; recover the real report root
-    // names (and the derived clamp account names) from the raw entry-point source
-    // so the account-journal `time` clamp and the plaintext export honor
-    // `option "name_assets" "Actif"` etc. instead of the beancount defaults.
-    const reportAccounts = deriveReportAccounts({
-      source: files[entryPoint],
-      operatingCurrencies: snapshot.options.operating_currencies ?? [],
-    });
-    // Fava `fiscal-year-end` (default `12-31`) as `MM-DD`, so `fyXXXX`/fiscal-
-    // quarter `time` filters resolve to the ledger's real accounting periods,
-    // or the declaration they are refused for (w31-routine/326).
-    const fiscalYearEnd = ledgerFiscalYearEnd(
-      snapshot.directives,
+    const snapshot = await buildLedgerSnapshot(
       files,
       entryPoint,
+      repoPaths,
+      filter,
+      includeSourceDetails,
     );
     // The file map rides along, so a read that also needs source text
     // (`includeSource`) slices the same revision it parsed (w1/m44).
     return {
       ...snapshot,
-      reportAccounts,
-      fiscalYearEnd,
       files,
       entryPoint,
       managedPricePaths,
@@ -985,6 +991,7 @@ export class LedgerJournalService {
   private async loadFileMap(
     ledgerId: string,
     userId: string | undefined,
+    ref?: string,
   ): Promise<LoadedLedgerWithManagedPrices> {
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     const client = await this.giteaClientFactory.getPublicApiClient(
@@ -996,7 +1003,70 @@ export class LedgerJournalService {
       this.cacheHelper,
       ledgerOwner,
       ledgerName,
+      { ref },
     );
+  }
+
+  /** The ledger a slice write names its entries on ({@link SliceWriteBase}). */
+  private async loadNamedOn(params: {
+    ledgerId: string;
+    userId: string;
+    base?: SliceWriteBase;
+  }): Promise<LoadedLedgerWithManagedPrices> {
+    const { ledgerId, userId, base } = params;
+    try {
+      return await this.loadFileMap(ledgerId, userId, base);
+    } catch (error) {
+      // A rewritten history no longer holds the commit, nor so the entry.
+      if (
+        base !== undefined &&
+        (error instanceof NotFoundError || isGiteaNotFound(error))
+      ) {
+        throw new ConflictError("Entry", STALE_TARGET);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * The ledger a slice write changes: the latest, or, when a preview on a
+   * `base` finds the commit that already made the change, the one that commit
+   * was made on, so the write is worked out again exactly as it landed.
+   */
+  private async loadChangedBy(
+    params: {
+      ledgerId: string;
+      userId: string;
+      dryRun?: boolean;
+      base?: SliceWriteBase;
+    },
+    namedOn: LoadedLedgerWithManagedPrices,
+    transforms: ReadonlyMap<string, LedgerFileTransform>,
+  ): Promise<SliceWriteLedgers> {
+    const { ledgerId, userId, dryRun, base } = params;
+    if (base === undefined) return { loaded: namedOn };
+    if (dryRun) {
+      const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
+      const client = await this.giteaClientFactory.getPublicApiClient(
+        ledgerId,
+        userId,
+      );
+      const made = await findCommitOfChange(
+        client,
+        ledgerOwner,
+        ledgerName,
+        transforms,
+        base,
+      );
+      if (made) {
+        return {
+          loaded: await this.loadFileMap(ledgerId, userId, made.parent),
+          landed: made.commit,
+        };
+      }
+    }
+    const latest = await this.loadFileMap(ledgerId, userId);
+    return { loaded: latest.ref === namedOn.ref ? namedOn : latest };
   }
 
   /**
@@ -1217,7 +1287,7 @@ export class LedgerJournalService {
    * the account journal's running balance starts from the pre-window opening
    * balance. Both journals read through here, so a transaction that failed
    * booking is in neither one's opening balance (w31-routine/376). Maps a bad
-   * `time`/`filter` to a 400.
+   * `time`/`filter` to a 400. `window` is the range `time` names.
    */
   private async clampForJournal(
     directives: DirectiveJson[],
@@ -1228,15 +1298,23 @@ export class LedgerJournalService {
       fiscalYearEnd?: FiscalYearEndOption;
       clamp: ReportAccounts["clamp"];
     },
-  ): Promise<DirectiveJson[]> {
+  ): Promise<{ directives: DirectiveJson[]; window?: IntervalWindow }> {
     try {
       const filtered = await filterDirectivesAsync(directives, {
         account: opts.account,
         filter: opts.filter,
       });
-      if (!opts.time) return filtered;
-      const range = parseDateRange(opts.time, opts.fiscalYearEnd);
-      return clampListingUnbooked(filtered, range.begin, range.end, opts.clamp);
+      if (!opts.time) return { directives: filtered };
+      const window = parseDateRange(opts.time, opts.fiscalYearEnd);
+      return {
+        directives: clampListingUnbooked(
+          filtered,
+          window.begin,
+          window.end,
+          opts.clamp,
+        ),
+        window,
+      };
     } catch (error) {
       if (
         error instanceof TimeFilterParseError ||
@@ -1297,25 +1375,34 @@ export class LedgerJournalService {
     );
     const documentFiles = documentFilesOf(snapshot.directives, snapshot.files);
 
-    const filtered = await this.clampForJournal(snapshot.directives, {
-      account: query?.account || undefined,
-      filter: query?.filter || undefined,
-      time: query?.time || undefined,
-      fiscalYearEnd: snapshot.fiscalYearEnd,
-      clamp: snapshot.reportAccounts.clamp,
-    });
+    const { directives: filtered, window } = await this.clampForJournal(
+      snapshot.directives,
+      {
+        account: query?.account || undefined,
+        filter: query?.filter || undefined,
+        time: query?.time || undefined,
+        fiscalYearEnd: snapshot.fiscalYearEnd,
+        clamp: snapshot.reportAccounts.clamp,
+      },
+    );
 
     // Drop the time clamp's conversion ("C") and summarize ("S") transactions,
     // reverse (newest first), then serialize — mirrors journal.py get_journal.
     // Only the clamp's own: they are absent from the ledger's id map, where an
     // entry written with flag S or C is not, and it was missing (w21/745).
+    // The clamp also carries each pair's last price from before the window to
+    // value it; Fava's journal lists no price, so the listing keeps only the
+    // window's own (w31-routine/629).
     let items: JournalItem[] = filtered
       .filter(
         (d) =>
           !(
-            d.type === "transaction" &&
-            (d.flag === "C" || d.flag === "S") &&
-            !entryIds.has(d)
+            (d.type === "transaction" &&
+              (d.flag === "C" || d.flag === "S") &&
+              !entryIds.has(d)) ||
+            (d.type === "price" &&
+              window !== undefined &&
+              d.date < window.begin)
           ),
       )
       .reverse()
@@ -1344,6 +1431,7 @@ export class LedgerJournalService {
       // out-of-range page over matches elsewhere keeps total and reports
       // false (w23-routine/111).
       is_empty: total === 0,
+      date_range: window ?? null,
     };
   }
 
@@ -1499,22 +1587,22 @@ export class LedgerJournalService {
     const { ledgerId, userId, query } = params;
     const { limit, offset } = journalPage(query, {});
     const ledger = await this.loadFileMap(ledgerId, userId);
-    const rootPlan = plaintextJournalRoots(
-      filesAsStockLexes(ledger.files),
-      ledger.entryPoint,
-    );
+    const rootPlan = plaintextJournalRoots(ledger.files, ledger.entryPoint);
     const snapshot = await this.loadSnapshot(
       ledger,
       query?.filter,
       rootPlan.needsSource,
     );
-    const filtered = await this.clampForJournal(snapshot.directives, {
-      account: query?.account || undefined,
-      filter: query?.filter || undefined,
-      time: query?.time || undefined,
-      fiscalYearEnd: snapshot.fiscalYearEnd,
-      clamp: snapshot.reportAccounts.clamp,
-    });
+    const { directives: filtered } = await this.clampForJournal(
+      snapshot.directives,
+      {
+        account: query?.account || undefined,
+        filter: query?.filter || undefined,
+        time: query?.time || undefined,
+        fiscalYearEnd: snapshot.fiscalYearEnd,
+        clamp: snapshot.reportAccounts.clamp,
+      },
+    );
 
     // The parsed title is a raw string that may itself contain quotes (escaped
     // quotes are legal beancount syntax); re-escape it so the emitted option
@@ -1654,13 +1742,16 @@ export class LedgerJournalService {
     // balance into the window; honors the ledger's fiscal-year-end + clamp
     // account names. Target-account selection stays in accountJournalItems,
     // so the whole stream is clamped here.
-    const filtered = await this.clampForJournal(snapshot.directives, {
-      account: query.filter_account || undefined,
-      filter: query.filter || undefined,
-      time: query.time || undefined,
-      fiscalYearEnd: snapshot.fiscalYearEnd,
-      clamp: snapshot.reportAccounts.clamp,
-    });
+    const { directives: filtered } = await this.clampForJournal(
+      snapshot.directives,
+      {
+        account: query.filter_account || undefined,
+        filter: query.filter || undefined,
+        time: query.time || undefined,
+        fiscalYearEnd: snapshot.fiscalYearEnd,
+        clamp: snapshot.reportAccounts.clamp,
+      },
+    );
     // Value/currency conversions use the FULL ledger's price map (fava values
     // against `ledger.prices`, not the filtered/clamped stream).
     const prices =
@@ -1726,6 +1817,7 @@ export class LedgerJournalService {
     allowInvalid?: boolean;
     /** Run every check and commit nothing. */
     dryRun?: boolean;
+    base?: SliceWriteBase;
   }): Promise<DeleteSliceResult> {
     return this.rerunLostRace((fence) =>
       this.deleteSourceSliceOnce(params, fence),
@@ -1738,8 +1830,8 @@ export class LedgerJournalService {
   ): Promise<DeleteSliceResult> {
     const { ledgerId, userId, entryHash, sha256sum, allowInvalid, dryRun } =
       params;
-    const loaded = await this.loadFileMap(ledgerId, userId);
-    const { files, entryPoint, repoPaths, managedPricePaths } = loaded;
+    const namedOn = await this.loadNamedOn(params);
+    const { files, entryPoint, repoPaths, managedPricePaths } = namedOn;
     const source = await this.resolveSourceEntryId(
       files,
       entryPoint,
@@ -1769,14 +1861,20 @@ export class LedgerJournalService {
     const transforms = new Map([
       [found.file, makeDeleteTransform(found.file, [target], edits)],
     ]);
+    const { loaded, landed } = await this.loadChangedBy(
+      params,
+      namedOn,
+      transforms,
+    );
+    const preview = dryRun && !landed;
     const validation = await this.projectWriteErrors(
       loaded,
       transforms,
       "delete",
-      { allowInvalid, dryRun },
+      { allowInvalid: allowInvalid || landed !== undefined, dryRun: preview },
       edits,
     );
-    let commit: CommitSha = {};
+    let commit: CommitSha = landed ? { commit: landed } : {};
     if (!dryRun) {
       commit = await this.commitTransforms(
         ledgerId,
@@ -1787,7 +1885,9 @@ export class LedgerJournalService {
       );
     }
     return {
-      message: dryRun ? "Would delete the entry" : "Entry deleted successfully",
+      message: preview
+        ? "Would delete the entry"
+        : "Entry deleted successfully",
       entryHash,
       files: [found.file],
       preview: [{ path: found.file, text: found.slice }],
@@ -1804,6 +1904,7 @@ export class LedgerJournalService {
     allowInvalid?: boolean;
     /** Run every check and commit nothing. */
     dryRun?: boolean;
+    base?: SliceWriteBase;
   }): Promise<DeleteMultiSlicesResult> {
     if (params.entries.length === 0) {
       throw new BadUserInputError(
@@ -1821,24 +1922,30 @@ export class LedgerJournalService {
     fence: LocationFence,
   ): Promise<DeleteMultiSlicesResult> {
     const { ledgerId, userId, entries, allowInvalid, dryRun } = params;
-    const loaded = await this.loadFileMap(ledgerId, userId);
+    const namedOn = await this.loadNamedOn(params);
     const edits: LineEdits = new Map();
     const { removed, transforms } = await this.planSliceRemoval(
-      loaded,
+      namedOn,
       entries,
       fence,
       edits,
     );
     const deletedHashes = removed.map(({ hash }) => hash);
 
+    const { loaded, landed } = await this.loadChangedBy(
+      params,
+      namedOn,
+      transforms,
+    );
+    const preview = dryRun && !landed;
     const validation = await this.projectWriteErrors(
       loaded,
       transforms,
       "delete",
-      { allowInvalid, dryRun },
+      { allowInvalid: allowInvalid || landed !== undefined, dryRun: preview },
       edits,
     );
-    let commit: CommitSha = {};
+    let commit: CommitSha = landed ? { commit: landed } : {};
     if (!dryRun) {
       commit = await this.commitTransforms(
         ledgerId,
@@ -1850,7 +1957,7 @@ export class LedgerJournalService {
     }
     return {
       // "1 entries" read wrong in every preview of a single delete (w1/226).
-      message: dryRun
+      message: preview
         ? `Would delete ${entryCount(deletedHashes.length)}`
         : `Deleted ${entryCount(deletedHashes.length)} successfully`,
       deletedHashes,
@@ -2138,6 +2245,11 @@ export class LedgerJournalService {
       repoPaths,
       ranges,
     );
+    // Unlike an edit's new text (w31-routine/636), a moved block is text the
+    // engine already read as this entry, changed only by its scope's tags and
+    // metadata and a document's filename, and these are the files the check
+    // just parsed. So every block resolves, and the fallback is only for a
+    // failed resolve parse: an unrewritten entry keeps its hash.
     const movedHashes = moved.map(({ hash }, index) => resolved[index] ?? hash);
     let commit: CommitSha = {};
     if (!dryRun) {
@@ -2173,6 +2285,7 @@ export class LedgerJournalService {
     allowInvalid?: boolean;
     /** Run every check and commit nothing. */
     dryRun?: boolean;
+    base?: SliceWriteBase;
   }): Promise<UpdateSliceResult> {
     const { newContent } = params;
     // Control characters are checked against the entry being replaced, once
@@ -2196,8 +2309,8 @@ export class LedgerJournalService {
       allowInvalid,
       dryRun,
     } = params;
-    const loaded = await this.loadFileMap(ledgerId, userId);
-    const { files, entryPoint, repoPaths, managedPricePaths } = loaded;
+    const namedOn = await this.loadNamedOn(params);
+    const { files, entryPoint, repoPaths, managedPricePaths } = namedOn;
     const source = await this.resolveSourceEntryId(
       files,
       entryPoint,
@@ -2250,16 +2363,22 @@ export class LedgerJournalService {
         ),
       ],
     ]);
+    const { loaded, landed } = await this.loadChangedBy(
+      params,
+      namedOn,
+      transforms,
+    );
+    const preview = dryRun && !landed;
     // The projection also reports to `applied`; the commit's run overwrites it.
     // On a dry run the projection's report is the preview's ground truth.
     const validation = await this.projectWriteErrors(
       loaded,
       transforms,
       "update",
-      { allowInvalid, dryRun },
+      { allowInvalid: allowInvalid || landed !== undefined, dryRun: preview },
       edits,
     );
-    let commit: CommitSha = {};
+    let commit: CommitSha = landed ? { commit: landed } : {};
     if (!dryRun) {
       commit = await this.commitTransforms(
         ledgerId,
@@ -2271,8 +2390,10 @@ export class LedgerJournalService {
     }
     // The entry's identity is content-derived, so the edit almost always
     // changed it. Resolve the NEW hash from the committed content so a client
-    // can keep the edited entry on screen; fall back to echoing the request
-    // (the historical contract) when the new content holds nothing dated.
+    // can keep the edited entry on screen. Dated text the engine does not read
+    // as an entry (`balance … 49.75 usd` under allowInvalid) leaves no entry at
+    // those lines, and the request's hash names nothing after the commit, so
+    // the answer is null rather than that hash (w31-routine/636).
     // newEntryHash repeats the new identity explicitly for clients (REST,
     // MCP) that key follow-up edits off a named field.
     const newEntryHash =
@@ -2280,9 +2401,9 @@ export class LedgerJournalService {
         ? entryHash
         : ((
             await this.resolveEntryHashesAt(
-              { ...files, [found.file]: applied.current.content },
+              { ...loaded.files, [found.file]: applied.current.content },
               entryPoint,
-              repoPaths,
+              loaded.repoPaths,
               [
                 {
                   file: found.file,
@@ -2291,9 +2412,11 @@ export class LedgerJournalService {
                 },
               ],
             )
-          )[0] ?? entryHash);
+          )[0] ?? null);
     return {
-      message: dryRun ? "Would update the entry" : "Entry updated successfully",
+      message: preview
+        ? "Would update the entry"
+        : "Entry updated successfully",
       entryHash: newEntryHash,
       files: [found.file],
       ...commit,

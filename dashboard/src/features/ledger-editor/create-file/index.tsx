@@ -66,12 +66,9 @@ import {
   includeNewFile,
   isFileIncluded,
 } from "./include-new-file";
-import {
-  FileWriteUnconfirmedError,
-  isFileWriteWithoutReply,
-  readFileForVerification,
-  verifyFileWrite,
-} from "../shared/lib/file-write";
+import { recoverCreatedFile } from "./recover-created-file";
+import { FileWriteUnconfirmedError } from "../shared/lib/file-write";
+import { FileNameTakenError } from "../shared/lib/find-created-file";
 import {
   filePathIssueMessage,
   filePathRefusalMessage,
@@ -126,10 +123,15 @@ const CreateFilePage = () => {
     reason: string | null;
   } | null>(null);
   const [addInclude, setAddInclude] = useState(true);
+  // The creates that may have made their file, or may still (w23-routine/554).
+  const [unconfirmed, setUnconfirmed] = useState<
+    readonly { ledgerId: string; path: string; content: string }[]
+  >([]);
   const [completedCreate, setCompletedCreate] = useState<{
     scope: string;
     paths: string[];
     failedIncludePath?: string;
+    unconfirmedPath?: string;
   } | null>(null);
   const warning = completedCreate?.scope === scope ? completedCreate : null;
   // Escape can dismiss an unconfirmed name without a second prompt.
@@ -179,12 +181,19 @@ const CreateFilePage = () => {
     ? `${dirPath}/${normalizedFilename}`
     : normalizedFilename;
   const offersInclude = canIncludeNewFile(fullPath);
+  const isThisFile = (sent: { ledgerId: string; path: string }) =>
+    sent.ledgerId === ledgerId && sent.path === fullPath;
+  const earlier = unconfirmed.filter(isThisFile).map(({ content }) => content);
 
-  const nameIssue = createFileNameIssue(
+  const listedIssue = createFileNameIssue(
     normalizedFilename,
     folder.names,
     dirPath,
   );
+  // The listed file may be the one this page sent. Create File finds out, and
+  // is the way to its include.
+  const nameIssue =
+    listedIssue === "exists" && earlier.length > 0 ? null : listedIssue;
   let filenameError: string | null = null;
   switch (nameIssue) {
     case "exists":
@@ -258,8 +267,9 @@ const CreateFilePage = () => {
     setFailure(null);
     const journey = journeyRef.current;
     const before = writeOutcome.snapshot();
+    const encoded = base64Encode(content);
+    const sentAt = Date.now();
     try {
-      const encoded = base64Encode(content);
       let recovered = false;
       const created = await createFileMutation({
         variables: {
@@ -271,25 +281,28 @@ const CreateFilePage = () => {
       })
         .then((result) => result?.data?.createLedgerFile)
         .catch(async (error: unknown) => {
-          if (!isFileWriteWithoutReply(error)) throw error;
-          const latest = await verifyFileWrite(
-            { content: encoded, error },
-            async () => {
-              const file = await readFileForVerification(
-                client,
-                ledgerId,
-                fullPath,
-              );
-              return file?.path === fullPath ? file : null;
-            },
-          );
+          await recoverCreatedFile({
+            client,
+            ledgerId,
+            path: fullPath,
+            content: encoded,
+            sentAt,
+            earlier,
+            error,
+            message: t("ledgerEditor.updateFileCommit", { path: fullPath }),
+          });
           recovered = true;
-          return { ...latest, notLoaded: undefined };
+          return { notLoaded: null };
         });
+      setUnconfirmed((sent) => sent.filter((item) => !isThisFile(item)));
 
       let paths = created?.notLoaded ?? [];
       let failedIncludePath: string | undefined;
+      let unconfirmedPath: string | undefined;
+      // Only the answer to a write says which files nothing includes.
+      let unknown = recovered && offersInclude;
       if (created && offersInclude && addInclude) {
+        unknown = false;
         try {
           await includeNewFile({
             client,
@@ -298,17 +311,28 @@ const CreateFilePage = () => {
             notLoaded: paths,
             message: t("ledgerEditor.updateFileCommit", { path: ENTRY_POINT }),
           });
-        } catch {
-          failedIncludePath = fullPath;
+        } catch (error) {
+          unknown = true;
+          if (error instanceof FileWriteUnconfirmedError) {
+            unconfirmedPath = ENTRY_POINT;
+          } else {
+            failedIncludePath = fullPath;
+          }
         }
         paths = paths.filter((path) => path !== fullPath);
-      } else if (recovered && offersInclude) {
-        // Only the lost mutation response carried the unloaded-file list.
-        // Recover the warning without adding an include the reader declined.
+      }
+      if (unknown) {
+        // The include can be there all the same, when its answer was lost or
+        // it was sent twice. One the reader declined is only warned about.
         const included = await isFileIncluded(client, ledgerId, fullPath).catch(
           () => undefined,
         );
-        if (included === false) paths = [fullPath];
+        if (included) {
+          failedIncludePath = undefined;
+          unconfirmedPath = undefined;
+        } else if (included === false && !failedIncludePath) {
+          paths = [fullPath];
+        }
       }
       // The new file is a commit even when nothing includes it: Out of date
       // takes it, and the include, as the reader's own (w5/1230).
@@ -324,8 +348,13 @@ const CreateFilePage = () => {
       if (journey !== journeyRef.current) return;
       // View errors can open another page while this saved form is unmounting.
       savedDraftRef.current = { scope, path: fullPath, content };
-      if (paths.length || failedIncludePath) {
-        setCompletedCreate({ scope, paths, failedIncludePath });
+      if (paths.length || failedIncludePath || unconfirmedPath) {
+        setCompletedCreate({
+          scope,
+          paths,
+          failedIncludePath,
+          unconfirmedPath,
+        });
         return;
       }
       // The new file opens where it now lives; the tree beside it marks it.
@@ -341,12 +370,21 @@ const CreateFilePage = () => {
       // A twin the folder listing did not show yet (a nested path, or a
       // write since): refreshing cannot fix it, so say what it collides with.
       const twin = portableTwinOf(error);
-      const reason =
-        error instanceof FileWriteUnconfirmedError
-          ? null
+      const open = error instanceof FileWriteUnconfirmedError;
+      const taken = error instanceof FileNameTakenError;
+      const reason = open
+        ? null
+        : taken
+          ? t("ledgerEditor.fileAlreadyExists")
           : twin
             ? t("ledgerEditor.fileExistsAs", { name: twin })
             : (filePathRefusalMessage(error, t) ?? formatError(error));
+      if (open) {
+        const sent = { ledgerId, path: fullPath, content: encoded };
+        setUnconfirmed((others) => [...others, sent]);
+      } else if (taken) {
+        setUnconfirmed((sent) => sent.filter((item) => !isThisFile(item)));
+      }
       // Said beside Create File, and kept there; a toast, only once this
       // page is closed.
       if (journey === journeyRef.current) {
@@ -506,24 +544,26 @@ const CreateFilePage = () => {
       {!isSaveDisabled && <EditorSaveShortcutHint isMac={isMac} />}
     </Button>
   );
-  const createFailure = failure?.path === fullPath && (
-    <p
-      role="alert"
-      className={cn(
-        "shrink-0 bg-destructive/5 px-3 py-2 text-base text-destructive wrap-anywhere md:text-sm dark:bg-destructive/10",
-        phone ? "border-t" : "border-b",
-      )}
-    >
-      {failure.reason === null
-        ? t("ledgerEditor.fileSaveUnconfirmed", {
-            filename: normalizedFilename,
-          })
-        : t("ledgerEditor.fileNotCreated", {
-            filename: normalizedFilename,
-            reason: failure.reason,
-          })}
-    </p>
-  );
+  // A name that is taken has its own line, which says all there is to say.
+  const createFailure = failure?.path === fullPath &&
+    nameIssue !== "exists" && (
+      <p
+        role="alert"
+        className={cn(
+          "shrink-0 bg-destructive/5 px-3 py-2 text-base text-destructive wrap-anywhere md:text-sm dark:bg-destructive/10",
+          phone ? "border-t" : "border-b",
+        )}
+      >
+        {failure.reason === null
+          ? t("ledgerEditor.fileSaveUnconfirmed", {
+              filename: normalizedFilename,
+            })
+          : t("ledgerEditor.fileNotCreated", {
+              filename: normalizedFilename,
+              reason: failure.reason,
+            })}
+      </p>
+    );
 
   return (
     <FilesWorkspace
@@ -619,10 +659,10 @@ const CreateFilePage = () => {
                 beforeMount={(monaco) => {
                   registerBeancountLanguage(monaco);
                 }}
-                onMount={(editor) => {
+                onMount={(editor, monaco) => {
                   editorRef.current = editor;
                   setMountedEditor(editor);
-                  watchWidth(editor);
+                  watchWidth(editor, monaco);
                   watchKeys(editor);
                   editor.focus();
                 }}

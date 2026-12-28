@@ -14,10 +14,11 @@ const read = (...parts: string[]) =>
 describe("Back from a dirty short form", () => {
   it("asks before Open Account drops a typed name", () => {
     const screen = read("open-account-screen", "open-account-screen.tsx");
-    // The type, currency and date count too (w21/810).
+    // The type, currency and date count too (w21/810). The type is the first
+    // part of the name (typed-spaces.test.ts compares the names).
     expect(
       screen.includes(
-        "useUnsavedChangesGuard(!saved&&isDraftDirty({rootPrefix,subPath,currency,date:getFormatDate(date)},{rootPrefix:seed.rootPrefix,subPath:seed.subPath,currency:defaultCurrency.current,date:initialDate.current,},),savedOutRef,loading,);",
+        "useUnsavedChangesGuard(!saved&&isDraftDirty({account,currency,date:getFormatDate(date)},{account:composeAccountName(ledgerRootName(seed.rootPrefix,roots),seed.subPath,),currency:defaultCurrency.current,date:initialDate.current,},),savedOutRef,loading,);",
       ),
     ).toBe(true);
     expect(
@@ -36,18 +37,17 @@ describe("Back from a dirty short form", () => {
 describe("Open Account's draft", () => {
   const { isDraftDirty } = require("../../../common/draft-dirty");
   const initial = {
-    rootPrefix: "Assets",
-    subPath: "",
+    account: "Assets",
     currency: "USD",
     date: "2026-10-23",
   };
 
   it("is changed by the type, currency or date alone", () => {
     for (const change of [
-      { rootPrefix: "Liabilities" },
+      { account: "Liabilities" },
       { currency: "EUR" },
       { date: "2026-10-01" },
-      { subPath: "Bank" },
+      { account: "Assets:Bank" },
     ]) {
       expect([
         change,

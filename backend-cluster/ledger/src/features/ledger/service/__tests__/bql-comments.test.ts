@@ -25,7 +25,9 @@ describe("stripBqlBlockComments", () => {
     it("keeps line boundaries in a multiline comment", () => {
       const query = "/* line one\nline two */\nSELECT account FROM accounts";
       const stripped = stripBqlBlockComments(query);
-      expect(stripped).toBe("           \n           \nSELECT account FROM accounts");
+      expect(stripped).toBe(
+        "           \n           \nSELECT account FROM accounts",
+      );
       expect(stripped).toHaveLength(query.length);
     });
 

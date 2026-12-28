@@ -1,5 +1,8 @@
 import type { AccountRoot, RootNames } from "../../common/account-root";
-import { withoutInvisibleMarks } from "../../common/clean-free-text";
+import {
+  withoutComposingGaps,
+  withoutInvisibleMarks,
+} from "../../common/clean-free-text";
 
 /** The five canonical Beancount account roots, in conventional display order. */
 export const ACCOUNT_ROOT_PREFIXES = [
@@ -50,11 +53,15 @@ export type AccountNameValidation =
       component: string;
     };
 
-/** Join a selected root to a user-entered sub-path. */
+/**
+ * Join a selected root to a user-entered sub-path. What Open Account previews,
+ * checks and writes all comes from here, so words the field still shows apart
+ * are one component in each of them.
+ */
 export function composeAccountName(rootName: string, subPath: string): string {
   // NFC, so a keyboard's decomposed "É" (E + U+0301) is written composed and
   // the already-open check compares like with like (w21/041).
-  const components = subPath
+  const components = joinTypedWords(subPath)
     .normalize("NFC")
     .split(":")
     .map((component) => withoutInvisibleMarks(component).trim())
@@ -70,7 +77,8 @@ export function composeAccountName(rootName: string, subPath: string): string {
  * right prefix; everything after it stays verbatim, letting the screen's normal
  * validation speak instead of silently rewriting what the user typed, except
  * that words separated by spaces become one component (`credit card` seeds
- * `CreditCard`), since a space is never valid in a name. A string
+ * `CreditCard`), since a space is never valid in a name. A search handed over
+ * before its Pinyin word was chosen is one word, not one per syllable. A string
  * with no recognizable root becomes the sub-path under `fallbackRoot`.
  */
 export function splitPrefillAccountName(
@@ -78,7 +86,11 @@ export function splitPrefillAccountName(
   fallbackRoot: AccountRootPrefix = "Assets",
   roots: RootNames = {},
 ): { rootPrefix: AccountRootPrefix; subPath: string } {
-  const split = splitPrefillRoot(input, fallbackRoot, roots);
+  const split = splitPrefillRoot(
+    withoutComposingGaps(input),
+    fallbackRoot,
+    roots,
+  );
   return { ...split, subPath: joinPrefillWords(split.subPath) };
 }
 
@@ -115,14 +127,20 @@ export function rootButtonLabel(
 }
 
 /**
- * Words with a space between them join into one component as they are typed or
- * pasted, as they do after a root (w21/255): "Credit Card" and
- * "Assets:Credit Card" gave different results, the first refused (w21/628). A
- * trailing space, the one just typed after a word, is left alone so typing the
- * next word is not fought.
+ * Words with a space between them join into one component, as they do after a
+ * pasted root (w21/255): "Credit Card" and "Assets:Credit Card" gave different
+ * names, the first refused (w21/628). A single word keeps its case, with or
+ * without a space after it.
+ *
+ * Only the name is joined, never the text in the field: any value but the one
+ * the keyboard sent ends the word an input method is composing, so `Vis ` and
+ * then `xin` left `VisXin` and 信用卡 was never offered (w23-routine/505). The
+ * gaps the Pinyin keyboard shows between syllables are not typed spaces
+ * (w23-routine/501).
  */
 function joinTypedWords(typed: string): string {
-  return /\S\s+\S/.test(typed) ? joinPrefillWords(typed) : typed;
+  const words = withoutComposingGaps(typed);
+  return /\S\s+\S/.test(words) ? joinPrefillWords(words) : words;
 }
 
 function splitPrefillRoot(
@@ -151,7 +169,8 @@ function splitPrefillRoot(
  * (w21/004). Only a root followed by `:` is peeled — a bare `Assets` may still
  * be the start of a component — and the rest stays verbatim, so validation
  * still refuses what the user actually typed. Text without a leading root is
- * returned unchanged under the current root.
+ * returned unchanged under the current root, spaces included:
+ * `composeAccountName` joins its words.
  */
 export function peelTypedRoot(
   typed: string,
@@ -164,7 +183,7 @@ export function peelTypedRoot(
   );
   return root
     ? splitPrefillAccountName(typed, root, roots)
-    : { rootPrefix: currentRoot, subPath: joinTypedWords(typed) };
+    : { rootPrefix: currentRoot, subPath: typed };
 }
 
 /**
@@ -185,9 +204,9 @@ const startsSubcomponent = (component: string): boolean => {
 /**
  * Whether the part right after the root starts as stock Beancount reads it:
  * an uppercase letter or an ASCII digit. Stock refuses a caseless or titlecase
- * initial there ("Expenses:日本", "Expenses:ǅep") and the ledger's check
- * reports it on every line that writes it (w31-routine/251), though one may start any
- * later part ("Expenses:Food:日本", w31-routine/252).
+ * initial there ("Expenses:日本", "Expenses:ǅep") and the ledger opens none,
+ * though it takes entries on one a file opens (w23-routine/581), and one may start
+ * any later part ("Expenses:Food:日本", w31-routine/252).
  */
 const startsFirstComponent = (component: string): boolean =>
   /^[\p{Lu}0-9]/u.test(component);
@@ -289,7 +308,8 @@ export function ledgerSpelling(
  * the ledger ("Duplicate open directive"), so the ledger's accounts must be
  * known first: until they load, a new name cannot be told from an existing
  * one. Beancount account names are case-sensitive, so only an exact match is
- * a duplicate (w0/037).
+ * a duplicate (w0/037). While the form is busy a match is its own new account,
+ * read back before the form closes, not a duplicate (w23-routine/562).
  */
 export function openAccountSubmitState(input: {
   /** The composed name, as "Will be created as" shows it. */
@@ -303,6 +323,7 @@ export function openAccountSubmitState(input: {
 }): { canSubmit: boolean; alreadyOpen: boolean } {
   const alreadyOpen =
     input.nameOk &&
+    !input.busy &&
     ledgerSpelling(input.account, input.openAccounts) !== undefined;
   return {
     alreadyOpen,
@@ -336,22 +357,25 @@ export function openAccountCurrencyChoices(
  * Beancount's commodity grammar: one uppercase letter, or an uppercase letter
  * then letters, digits and `'._-`, ending in a letter or digit (EUR, VTI,
  * USDC, A1B), of any length, as Beancount 3 reads one (w31-routine/378); or a futures
- * contract, a slash then such a code (`/ESZ26`). The same rule the backend
+ * contract, a slash then such a code, with digits and `'._-` allowed before
+ * its first capital (`/ESZ26`, `/6E`, w6/m14). The same rule the backend
  * applies to a posting amount (w21/190) and a structured write, so a typed
  * code the app accepts the server accepts too.
  */
 export function isCommodityCode(code: string): boolean {
-  return /^\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/.test(code);
+  return /^(?:\/[0-9'._-]*)?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/.test(code);
 }
 
 /**
  * A currency typed into Open Account's "Other…": trimmed and upper-cased, or
  * null when it is not a commodity code. The picker lists only commodities the
  * ledger has posted, so opening a first EUR, GBP or stock account had no way
- * to name its commodity (w21/234).
+ * to name its commodity (w21/234). Marks nobody sees are left out first: `gbp`
+ * on the Pinyin keyboard is `g` U+2006 `b` U+2006 `p` until Return, and was
+ * refused with nothing wrong on screen (w23-routine/507).
  */
 export function typedCurrencyCode(input: string): string | null {
-  const code = input.trim().toUpperCase();
+  const code = withoutInvisibleMarks(input).trim().toUpperCase();
   return isCommodityCode(code) ? code : null;
 }
 

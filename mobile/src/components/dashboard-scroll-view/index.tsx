@@ -25,6 +25,9 @@ const styles = StyleSheet.create({
   },
 });
 
+/** The scroll content's box, for a skeleton drawn where nothing scrolls yet. */
+export const dashboardContentStyle = styles.content;
+
 type Props = {
   refreshing: boolean;
   onRefresh: () => void;

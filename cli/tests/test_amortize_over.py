@@ -16,6 +16,8 @@ import pytest
 from beancount.core import data
 from beancount.loader import load_string
 
+from fava.plugins import amortize_over as plugin
+from fava.plugins import forecast
 from fava.plugins.amortize_over import MAX_AMORTIZE_MONTHS, amortize_over, split_amount
 
 HEADER = """\
@@ -162,3 +164,31 @@ def test_split_amount_handles_a_century_of_months() -> None:
     split = split_amount(Decimal("1000.00"), 1200)
     assert len(split) == 1200
     assert sum(split) == Decimal("1000.00")
+
+
+def test_a_pass_makes_a_bounded_number_of_copies(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first transaction that does not fit, and all after it, stay as written."""
+    monkeypatch.setattr(plugin, "MAX_GENERATED_COPIES", 8)
+    entries, errors, options_map = load_string(
+        textwrap.dedent(HEADER) + "".join(_amortized(months) for months in ("5", "4", "2", "3"))
+    )
+    assert not errors, errors
+    new_entries, plugin_errors = amortize_over(entries, options_map)
+    txns = [e for e in new_entries if isinstance(e, data.Transaction)]
+    assert [t.narration for t in txns] == [f"Insurance ({n}/5)" for n in range(1, 6)] + ["Insurance"] * 3
+    assert [e.message for e in plugin_errors] == [
+        "Transactions not amortized: 3. Plugins can generate at most 8 entries in one ledger."
+    ]
+    # Placed at the first one left whole.
+    assert plugin_errors[0].entry is txns[5]
+
+
+def test_copies_after_today_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(plugin, "MAX_GENERATED_COPIES", 1)
+    start = datetime.date.today().replace(day=1)
+    txns, messages, _ = _run(_amortized("1200").replace("2017-06-01", start.isoformat()))
+    assert (messages, [t.narration for t in txns]) == ([], ["Insurance (1/1200)"])
+
+
+def test_ordinary_use_is_far_below_the_copy_limit() -> None:
+    assert plugin.MAX_GENERATED_COPIES == forecast.MAX_GENERATED_COPIES == 100_000

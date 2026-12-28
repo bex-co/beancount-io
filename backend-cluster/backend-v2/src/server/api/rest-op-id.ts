@@ -88,14 +88,50 @@ export function requestOpId(
  * which is exactly how the router itself picks.
  */
 export function matchedOpId(ctx: RouterContext): string | undefined {
-  const layers = ctx.matched;
+  return lastRouteOpId(ctx.matched, ctx.method);
+}
+
+/**
+ * The op id `router` dispatches a request to, for code that runs outside the
+ * router's chain: the app-wide error listener also hears errors thrown by
+ * middleware ahead of routing, before `ctx.matched` is set.
+ */
+export function routeOpId(
+  router: Router,
+  method: string,
+  path: string,
+): string | undefined {
+  return lastRouteOpId(router.match(path, method).path, method);
+}
+
+/**
+ * The path template of the route this request was dispatched to, such as
+ * `/git{/*path}`: never the request's own path, which can name a user or ledger.
+ */
+export function matchedRoutePath(ctx: {
+  matched?: readonly Router.Layer[];
+  method: string;
+}): string | undefined {
+  const layer = lastRoute(ctx.matched ?? [], ctx.method.toUpperCase());
+  return layer && String(layer.path);
+}
+
+function lastRouteOpId(
+  layers: readonly Router.Layer[] | undefined,
+  method: string,
+): string | undefined {
   if (!layers) return undefined;
-  const method = ctx.method.toUpperCase();
-  for (let i = layers.length - 1; i >= 0; i -= 1) {
-    const layer = layers[i];
-    if (layer.methods.length > 0 && layer.methods.includes(method)) {
-      return requestOpId(layer.methods, layer.path, method);
-    }
-  }
-  return undefined;
+  const upper = method.toUpperCase();
+  const layer = lastRoute(layers, upper);
+  return layer && requestOpId(layer.methods, layer.path, upper);
+}
+
+/** The last of `layers` that is a route accepting `method` (upper case). */
+function lastRoute(
+  layers: readonly Router.Layer[],
+  method: string,
+): Router.Layer | undefined {
+  return layers.findLast(
+    (layer) => layer.methods.length > 0 && layer.methods.includes(method),
+  );
 }

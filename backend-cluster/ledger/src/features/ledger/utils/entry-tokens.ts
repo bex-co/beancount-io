@@ -1,4 +1,4 @@
-import { isSkippedLine } from "@/foundation/rustledger/parseable-files";
+import { isSkippedLine } from "@/foundation/rustledger/tag-lines";
 import {
   DATED_HEADER_TOKEN,
   SOURCE_DATE,
@@ -21,29 +21,36 @@ import { BadUserInputError } from "@/shared/errors";
  * a tag ended the entry and started directives the caller never sent, and the
  * projected bean-check passed because the smuggled text was valid Beancount.
  *
- * Non-ASCII is accepted wherever rustledger's lexer accepts it, so Unicode
- * account names keep working: a root starts with an uppercase, titlecase, or
- * caseless letter (`Lu`, `Lt`, `Lo`), each `:` sub-component starts with one
- * of those or an ASCII digit (`0-9` — non-ASCII `\p{Nd}` digits like `١` are
- * not accepted by rustledger as component starts and silently truncate `open`/
- * `close` to the parent account), and continuation characters allow any
- * non-ASCII code point other than whitespace or controls (w31-routine/082). An account
- * must also be one stock Beancount loads, as the check reports the rest
- * (w31-routine/251): a root `is_valid_root` takes, and a first part after it that
- * starts with an uppercase letter or a digit, so `Expenses:食物` is refused and
- * `Expenses:Food:食物` taken (w31-routine/252).
+ * An account takes any non-ASCII character past the start of a part, other
+ * than whitespace and controls (w31-routine/082), and its root must be one
+ * `is_valid_root` takes, as no option can name another. How a part starts
+ * depends on the field:
+ *
+ * - An `open` names a new account, so it takes only a name stock Beancount
+ *   loads too (w31-routine/252): the first part after the root starts with an
+ *   uppercase letter or a digit, so `Expenses:食物` is refused and
+ *   `Expenses:Food:食物` taken. A later part starts with an uppercase,
+ *   titlecase or caseless letter (`Lu`, `Lt`, `Lo`) or `0-9`.
+ * - Every other field names an account the ledger should have already, so it
+ *   takes what the engine reads: `Expenses:食物` and `Assets:Bank:۱۲۳۴`
+ *   (w23-routine/581), and a later part that starts with any non-ASCII
+ *   character, such as `Assets:Bank:épargne` or `Assets:Cash:🍕`
+ *   (w23-routine/583). One that is not open is refused as an unopened
+ *   `Expenses:Food` is, by the projected check.
+ *
  * Tags and links are ASCII in both engines' lexers (`#café` read as `#caf`,
  * `#旅行` not at all), and a quoted flag (`'X`) is not Beancount syntax, so
  * neither is accepted (w21/653).
  */
 const NON_ASCII = "[^\\x00-\\x7F]";
-const ROOT_START = "[\\p{Lu}\\p{Lt}\\p{Lo}]";
-const COMPONENT_START = "[\\p{Lu}\\p{Lt}\\p{Lo}0-9]";
-const ACCOUNT = new RegExp(
-  `^${ROOT_START}(?:[A-Za-z0-9-]|${NON_ASCII})*` +
-    `(?::${COMPONENT_START}(?:[A-Za-z0-9-]|${NON_ASCII})*)+$`,
-  "u",
-);
+/** A root, a first part and any later parts, each part by how it may start. */
+const accountToken = (firstPart: string, laterPart: string) => {
+  const rest = `(?:[A-Za-z0-9-]|${NON_ASCII})*`;
+  return new RegExp(
+    `^[\\p{Lu}\\p{Lt}\\p{Lo}]${rest}:${firstPart}${rest}(?::${laterPart}${rest})*$`,
+    "u",
+  );
+};
 // ZWNJ and ZWJ are format characters (`\p{Cf}`) that Persian and Indic
 // words carry ("خانه‌ها"); both engines read them in an account, and the
 // app's Open Account allows them (w21/192), so they are not refused (w21/649).
@@ -61,34 +68,52 @@ const TOKEN_RULES = {
   link: /^[A-Za-z0-9_/.-]+$/,
   // Any length, as Beancount 3's lexer and the engine read one; the
   // 24-character cap was Beancount 2's (w31-routine/378). A futures contract starts
-  // with a slash (`/ESZ24`, w21/651). A digit right after it is valid
-  // Beancount (`/6E`), but the hosted check reports it, as rustledger reads
-  // `1 /6E` as one sixth of `E` (w31-routine/250), so the slash must be followed by a
-  // letter.
-  currency: /^\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/,
+  // with a slash (`/ESZ24`, w21/651), and stock's lexer and, since 0.25, the
+  // engine take a digit or `'._-` before its first capital (`/6E`,
+  // w31-routine/250, w6/m14).
+  // Its first capital ends the run before it, so no length backtracks.
+  currency: /^(?:\/[0-9'._-]*)?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/,
   // Not `filename` or `lineno`: the parser sets them to where an entry is
   // written, and the renderer hides them, so a caller's own committed as
   // nothing with a success (w1/217). Two characters at least: the lexer's key
   // is `[a-z][A-Za-z0-9_-]+`, so a lone `k:` is `Invalid token` and, past this
   // guard, surfaced late as an unnamed parse error (w23-routine/237).
   "metadata key": /^(?!(?:filename|lineno)$)[a-z][A-Za-z0-9_-]+$/,
-  account: ACCOUNT,
+  account: accountToken(
+    "[\\p{Lu}\\p{Lt}\\p{Lo}\\p{Nd}]",
+    `(?:[A-Z0-9]|${NON_ASCII})`,
+  ),
+  /** The account of an `open`. */
+  "new account": accountToken(
+    "[\\p{Lu}\\p{Lt}\\p{Lo}0-9]",
+    "[\\p{Lu}\\p{Lt}\\p{Lo}0-9]",
+  ),
 } as const;
 
 type TokenKind = keyof typeof TOKEN_RULES;
+
+/** What stock Beancount refuses in an account the lexer reads, where `kind` minds it. */
+function accountProblem(
+  kind: TokenKind,
+  value: string,
+): ReturnType<typeof stockAccountProblem> {
+  if (kind !== "account" && kind !== "new account") return null;
+  const problem = stockAccountProblem(value);
+  return kind === "account" && problem === "first part" ? null : problem;
+}
 
 function isToken(kind: TokenKind, value: unknown): boolean {
   return (
     typeof value === "string" &&
     !NOT_IN_A_TOKEN.test(value) &&
     TOKEN_RULES[kind].test(value) &&
-    (kind !== "account" || stockAccountProblem(value) === null)
+    accountProblem(kind, value) === null
   );
 }
 
 /**
- * Why stock Beancount refuses an account the lexer reads, which the hosted
- * check would then report on every line that writes it (w31-routine/251).
+ * Why stock Beancount refuses an account the lexer reads. The hosted check
+ * reports a wrong root itself, but takes a first part that stock refuses.
  */
 const STOCK_ACCOUNT_WHY = {
   root: ": stock Beancount reports it as an invalid account name, since a root is an uppercase letter followed by letters, digits or hyphens",
@@ -108,13 +133,12 @@ const FLAG_RULE =
 const SIGIL = { tag: "#", link: "^" } as const;
 /**
  * The currency and date rules, in words, for the same reason (w31-routine/453).
- * A currency is stock 3.2.3's lexer's, except that a futures contract's `/`
- * must be followed by a letter here (w31-routine/250). A date is the one
+ * A currency is stock 3.2.3's lexer's (w31-routine/250, w6/m14). A date is the one
  * spelling a structured entry writes, though stock's lexer also reads
  * `2026/02/03` and `2026-2-3`.
  */
 const CURRENCY_RULE =
-  "starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract puts `/` before one, as in /ESZ24";
+  "starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract starts with `/` and may hold those before its first capital, as in /ESZ24 or /6E";
 const DATE_RULE =
   "YYYY-MM-DD, a four-digit year, a two-digit month and a two-digit day joined by `-`, as in 2026-02-03";
 const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
@@ -145,12 +169,8 @@ function refusalReason(kind: TokenKind, value: unknown): string {
       return ": a metadata key needs at least two characters";
     return "";
   }
-  if (
-    kind === "account" &&
-    !NOT_IN_A_TOKEN.test(value) &&
-    TOKEN_RULES.account.test(value)
-  ) {
-    const problem = stockAccountProblem(value);
+  if (!NOT_IN_A_TOKEN.test(value) && TOKEN_RULES[kind].test(value)) {
+    const problem = accountProblem(kind, value);
     if (problem !== null) return STOCK_ACCOUNT_WHY[problem];
   }
   return "";
@@ -185,7 +205,7 @@ function rowTokens(row: {
     );
 
   add("date", item.date, "date");
-  add("account", item.account, "account");
+  add("account", item.account, row.type === "open" ? "new account" : "account");
   // Every directive may carry metadata (w23-routine/m43); its keys are tokens too.
   addMetaKeys("meta", item.meta);
   switch (row.type) {
@@ -260,8 +280,10 @@ export function assertEntryTokens(
   rows.forEach((row, idx) => {
     for (const [field, value, kind] of rowTokens(row)) {
       if (!isToken(kind, value)) {
+        // The app reads the kind off this text to say it in its own words.
+        const noun = kind === "new account" ? "account" : kind;
         throw new BadUserInputError(
-          `entry ${idx}: ${field} ${JSON.stringify(value)} is not a valid ${kind}${refusalReason(kind, value)}`,
+          `entry ${idx}: ${field} ${JSON.stringify(value)} is not a valid ${noun}${refusalReason(kind, value)}`,
           field,
         );
       }

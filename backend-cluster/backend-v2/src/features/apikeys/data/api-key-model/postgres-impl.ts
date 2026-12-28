@@ -3,6 +3,23 @@ import { type DbExecutor } from "@/drizzle/drizzle";
 import { apiKeys } from "./schema";
 import type { ApiKey, CreateApiKeyInput, IApiKeyModel } from "./types";
 
+/** Live keys pinned to one ledger: bound to its repository, or unbound and naming it. */
+function livePinnedTo(repoId: number, ledgerId: string) {
+  return and(
+    // A key revoked earlier keeps its first revocation time.
+    isNull(apiKeys.revokedAt),
+    or(
+      eq(apiKeys.ledgerScopeRepoId, repoId),
+      // The host reads ledger names without regard to case, and a pin is
+      // stored as it was typed.
+      and(
+        isNull(apiKeys.ledgerScopeRepoId),
+        eq(sql`lower(${apiKeys.ledgerScope})`, ledgerId.toLowerCase()),
+      ),
+    ),
+  );
+}
+
 export class ApiKeyPostgresModel implements IApiKeyModel {
   private toPlainObject(row: typeof apiKeys.$inferSelect): ApiKey {
     return {
@@ -98,6 +115,31 @@ export class ApiKeyPostgresModel implements IApiKeyModel {
       .where(and(eq(apiKeys.id, id), eq(apiKeys.userId, ownerUserId)))
       .returning();
     return rows[0] ? this.toPlainObject(rows[0]) : null;
+  }
+
+  public async revokePinnedToLedger(
+    db: DbExecutor,
+    repoId: number,
+    ledgerId: string,
+    revokedAt: Date,
+  ): Promise<void> {
+    await db
+      .update(apiKeys)
+      .set({ revokedAt, updatedAt: revokedAt })
+      .where(livePinnedTo(repoId, ledgerId));
+  }
+
+  public async revokeUserPinnedToLedger(
+    db: DbExecutor,
+    userId: string,
+    repoId: number,
+    ledgerId: string,
+    revokedAt: Date,
+  ): Promise<void> {
+    await db
+      .update(apiKeys)
+      .set({ revokedAt, updatedAt: revokedAt })
+      .where(and(eq(apiKeys.userId, userId), livePinnedTo(repoId, ledgerId)));
   }
 
   public async touchLastUsedAt(

@@ -185,6 +185,36 @@ const ptAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "Este tipo de arquivo não pode ser lido. Anexe um arquivo PDF, CSV, OFX, JPEG, PNG, GIF ou WebP. Antes, salve a planilha como CSV, ou a imagem de outro formato como JPEG ou PNG.",
+    description:
+      "Reason a file is refused, before upload or once sent, because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentTooLarge": {
+    message:
+      "Os anexos podem ter até {limit}. Exporte um período mais curto ou salve a digitalização ou a foto em uma resolução menor.",
+    description:
+      "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentGone": {
+    message:
+      "O arquivo enviado não está mais disponível. Anexe o arquivo novamente.",
+    description:
+      "Reason a sent file is refused because its upload was deleted or belongs to another account, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentsTooLarge": {
+    message:
+      "Os arquivos CSV, OFX e outros arquivos de texto de uma mesma mensagem podem ter até {limit} no total. Anexe menos arquivos ou exporte um período mais curto.",
+    description:
+      "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentUndecodable": {
+    message:
+      "Não é possível ler a codificação do texto do arquivo. Salve o arquivo como UTF-8 e anexe-o novamente.",
+    description:
+      "Reason a sent text file, such as a CSV saved as Shift_JIS, is refused because its encoding cannot be decoded, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.scrollToBottom": {
     message: "Rolar até o fim",
     description: "Aria label for the scroll to bottom button in the chat",
@@ -340,6 +370,23 @@ const ptAiAgent: Record<string, TranslationEntry> = {
     message: "Gerando…",
     description:
       "Short status label beside the stop button while a response is generating",
+  },
+  "aiAgent.replyCutOff": {
+    message:
+      "Esta resposta parou antes de terminar. Peça para continuar ou faça uma pergunta mais específica.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
+  "aiAgent.tokensUsedUp": {
+    message:
+      "Você usou os tokens de IA deste mês. Eles são renovados em {date}.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply between two steps, or refused the next message - interpolation: {date} is when they renew, a date and time formatted in the app language",
+  },
+  "aiAgent.tokensUsedUpNoDate": {
+    message: "Você usou os tokens de IA deste mês.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply or refused the next message, and when they renew is unknown",
   },
   "aiAgent.restorePrompt": {
     message: "Restaurar mensagem",

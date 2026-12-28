@@ -8,7 +8,7 @@
 
 import { toPlainSearchFilter } from "../../transactions-screen/utils/plain-search-filter";
 
-/** The longest filter pattern the ledger service accepts. */
+/** The longest filter pattern, in characters, the ledger service accepts. */
 const MAX_FILTER_PATTERN_LENGTH = 256;
 
 export interface PayeeBearing {
@@ -79,11 +79,12 @@ export function exactPayeeFilter(
     // The filter's string literal has no escapes, so a quote is spelled \x22.
     .map((payee) => payee.replace(/"/g, "\\x22"));
   const pattern = `^\\s*(?:${alternatives.join("|")})\\s*$`;
-  // The ledger service refuses a pattern longer than this, which failed the
-  // whole journal for a merchant with long merged spellings. Fall back to
-  // matching the primary spelling as text; `filterExactPayee` still narrows
-  // the rows on the client.
-  return pattern.length > MAX_FILTER_PATTERN_LENGTH
+  // The ledger service refuses a pattern longer than this in characters
+  // (code points, not UTF-16 units, as `pattern-complexity.ts` counts them),
+  // which failed the whole journal for a merchant with long merged
+  // spellings. Fall back to matching the primary spelling as text;
+  // `filterExactPayee` still narrows the rows on the client.
+  return [...pattern].length > MAX_FILTER_PATTERN_LENGTH
     ? toPlainSearchFilter(spellings[0])
     : `payee:"${pattern}"`;
 }

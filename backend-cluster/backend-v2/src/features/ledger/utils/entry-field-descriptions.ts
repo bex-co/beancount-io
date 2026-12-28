@@ -30,6 +30,13 @@ export const DIRECTIVE_META_DESCRIPTION =
 export const UNCHANGED_EDIT_DESCRIPTION =
   "True when the edit leaves the entry's text as it was: nothing was written and no commit was made.";
 
+/**
+ * The `newEntryHash` of an entry edit's result; the same words on each surface.
+ * Text the engine does not read as an entry has no hash (w31-routine/636).
+ */
+export const NEW_ENTRY_HASH_DESCRIPTION =
+  "The entry's hash after the edit, for its next edit; null when newContent is not read as an entry.";
+
 /** The `booking` of an `open` (w31-routine/146); the same words on each surface. */
 export const OPEN_BOOKING_DESCRIPTION =
   "Booking method for the account: STRICT, STRICT_WITH_SIZE, NONE, FIFO, LIFO or HIFO. AVERAGE is refused: beancount cannot reduce a position booked that way";

@@ -3,7 +3,7 @@
 
 Runs every query in ``queries.json`` through stock beanquery against the
 checked-in fixture ledgers and writes ``bql-oracle.json``. The ledger engine's
-``yarn verify:rustledger`` replays the same queries and diffs against it.
+``yarn compare:bql-oracle`` replays the same queries and lists the differences.
 
 Offline by design: stock beanquery reads a local ledger loaded by
 ``beancount.loader`` and has no data source of its own. Fixtures must carry

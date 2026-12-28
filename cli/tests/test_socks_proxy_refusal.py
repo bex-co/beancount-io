@@ -57,13 +57,11 @@ def _bea(tmp_path: Path, proxy: dict[str, str], *args: str) -> subprocess.Comple
     ],
     ids=["ALL_PROXY", "all_proxy-with-no_proxy"],
 )
-@pytest.mark.parametrize(
-    "args", [("cloud", "ledger", "list"), ("cloud", "status"), ("-f", "main.bean", "ask", "--print", "q")]
-)
+@pytest.mark.parametrize("args", [("cloud", "ledger", "list"), ("cloud", "status")])
 def test_a_socks_proxy_is_refused_naming_the_variable(
     tmp_path: Path, proxy: dict[str, str], named: str, args: tuple[str, ...]
 ) -> None:
-    result = _bea(tmp_path, proxy, "--json", *args) if args[0] == "cloud" else _bea(tmp_path, proxy, *args)
+    result = _bea(tmp_path, proxy, "--json", *args)
 
     assert result.returncode == 2, result.stdout + result.stderr
     text = result.stdout + result.stderr
@@ -71,5 +69,4 @@ def test_a_socks_proxy_is_refused_naming_the_variable(
     assert "pip install" not in text
     assert "--debug" not in text
     assert "secret" not in text
-    if args[0] == "cloud":
-        assert json.loads(result.stdout or result.stderr)["error"]["category"] == "usage"
+    assert json.loads(result.stdout or result.stderr)["error"]["category"] == "usage"

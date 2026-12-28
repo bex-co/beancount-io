@@ -251,6 +251,12 @@ const frPlaid: Record<string, TranslationEntry> = {
       "Échec de la synchronisation des transactions. Veuillez réessayer.",
     description: "Toast description when Sync All fails",
   },
+  "plaid.management.toast.syncLoginRequiredDescription": {
+    message:
+      "Une banque vous demande de vous identifier à nouveau. Reconnectez-la dans Gérer les banques.",
+    description:
+      "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

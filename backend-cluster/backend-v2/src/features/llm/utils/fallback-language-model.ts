@@ -1,12 +1,14 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
-import { APICallError, type LanguageModel } from "ai";
+import { APICallError } from "ai";
 import {
   type LanguageModelV4,
   type LanguageModelV4CallOptions,
 } from "@ai-sdk/provider";
+import { config } from "@/config/config";
 import { ConfigurationError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
+import { summarizeAiError } from "./ai-error-summary";
 
 const fallbackLogger = logger.child({ module: "fallback-language-model" });
 
@@ -14,18 +16,18 @@ function isNonRetriableError(err: unknown): boolean {
   return APICallError.isInstance(err) && !err.isRetryable;
 }
 
-// Model ids are env-configurable so an upgrade is config, not a code change
-// (w2/m30/t003). The primary default is an undated id. It still names one model, which the
-// provider retires on its own schedule, so bump it here when that happens.
-const DEFAULT_PRIMARY_MODEL = "claude-sonnet-5";
-const DEFAULT_FALLBACK_MODEL = "gpt-4o";
-
-function primaryModelId(): string {
-  return process.env.LLM_MODEL || DEFAULT_PRIMARY_MODEL;
-}
-
-function fallbackModelId(): string {
-  return process.env.LLM_FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL;
+/**
+ * A provider's failure as its log line reads it: the provider, its model and
+ * the error's summary. The error itself holds the request it sent (the
+ * prompt, so statement text, chat messages and signed upload URLs) and the
+ * provider's raw reply, so it is never logged whole (w2/m2/007).
+ */
+function providerFailure(p: LanguageModelV4, err: unknown) {
+  return {
+    provider: p.provider,
+    modelId: p.modelId,
+    error: summarizeAiError(err),
+  };
 }
 
 /**
@@ -50,32 +52,35 @@ export const UNCONFIGURED_PROVIDER = "unconfigured";
  * this instead of waiting for the model to fail.
  */
 export function isLlmConfigured(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY);
+  return Boolean(config.anthropic.apiKey || config.openai.apiKey);
 }
 
 /**
  * Creates an Anthropic → OpenAI fallback LanguageModel from direct provider
- * credentials: `ANTHROPIC_API_KEY` (primary) and `OPENAI_API_KEY` (fallback).
- * A provider is only included when its key is set, so the fallback order is
- * preserved. Connection-level failures (rate limits, server errors) are
- * caught before streaming begins, so the next provider is tried
- * transparently.
+ * credentials: `config.anthropic.apiKey` (primary, `ANTHROPIC_API_KEY`) and
+ * `config.openai.apiKey` (fallback, `OPENAI_API_KEY`), calling the models in
+ * `config.llm`. A provider is only included when its key is set, so the
+ * fallback order is preserved. Connection-level failures
+ * (rate limits, server errors) are caught before streaming begins, so the
+ * next provider is tried transparently.
  *
  * Construction never throws (ADR 0011): with no key set this returns a model
  * whose calls fail with {@link llmNotConfiguredError}, so services can be
  * built — and the server can boot — without any LLM credential.
  */
-export function createFallbackLanguageModel(): LanguageModel {
-  const anthropicKey = process.env.ANTHROPIC_API_KEY;
-  const openaiKey = process.env.OPENAI_API_KEY;
+export function createFallbackLanguageModel(): LanguageModelV4 {
+  const anthropicKey = config.anthropic.apiKey;
+  const openaiKey = config.openai.apiKey;
 
   const providers: LanguageModelV4[] = [];
 
   if (anthropicKey) {
-    providers.push(createAnthropic({ apiKey: anthropicKey })(primaryModelId()));
+    providers.push(createAnthropic({ apiKey: anthropicKey })(config.llm.model));
   }
   if (openaiKey) {
-    providers.push(createOpenAI({ apiKey: openaiKey })(fallbackModelId()));
+    providers.push(
+      createOpenAI({ apiKey: openaiKey })(config.llm.fallbackModel),
+    );
   }
 
   if (providers.length === 0) {
@@ -85,12 +90,12 @@ export function createFallbackLanguageModel(): LanguageModel {
     const unconfigured: LanguageModelV4 = {
       specificationVersion: "v4",
       provider: UNCONFIGURED_PROVIDER,
-      modelId: primaryModelId(),
+      modelId: config.llm.model,
       supportedUrls: {},
       doGenerate: async () => fail(),
       doStream: async () => fail(),
     };
-    return unconfigured as LanguageModel;
+    return unconfigured;
   }
 
   const primary = providers[0];
@@ -118,10 +123,7 @@ export function createFallbackLanguageModel(): LanguageModel {
           if (isLast && isNonRetriableError(err)) throw err;
           fallbackLogger.warn(
             "LLM provider failed in doGenerate, trying next",
-            {
-              modelId: p.modelId,
-              error: err,
-            },
+            providerFailure(p, err),
           );
           lastError = err;
         }
@@ -138,10 +140,10 @@ export function createFallbackLanguageModel(): LanguageModel {
           return await p.doStream(options);
         } catch (err) {
           if (isLast && isNonRetriableError(err)) throw err;
-          fallbackLogger.warn("LLM provider failed in doStream, trying next", {
-            modelId: p.modelId,
-            error: err,
-          });
+          fallbackLogger.warn(
+            "LLM provider failed in doStream, trying next",
+            providerFailure(p, err),
+          );
           lastError = err;
         }
       }
@@ -149,5 +151,5 @@ export function createFallbackLanguageModel(): LanguageModel {
     },
   };
 
-  return model as LanguageModel;
+  return model;
 }

@@ -121,10 +121,6 @@ const jaCollaboration: Record<string, TranslationEntry> = {
     message: "このレジャーにはまだコラボレーターがいません。",
     description: "Empty state description for collaborators",
   },
-  "collaboration.noEmail": {
-    message: "メールなし",
-    description: "Label when user has no email",
-  },
   "collaboration.noUsersFound": {
     message:
       "完全に一致するユーザーが見つかりません。ユーザー名またはメールアドレスを確認してください。",

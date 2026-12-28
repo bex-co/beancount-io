@@ -1,51 +1,73 @@
-import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
+import type {
+  BeancountError,
+  DirectiveJson,
+  FileMap,
+  LedgerOptions,
+} from "@rustledger/wasm";
 
 /**
- * Wiring test (w21/678): BQL books the source itself, so a transaction that
- * fails booking (a sale with no matching lot) was counted by every query while
- * Beancount drops it. The query now runs over the source with that transaction
- * blanked. The live check is the same fixture through the real engine; here
- * the loader is stubbed: a fake ledger reports the BOOK error for the sale and
- * records the source each query ran against.
+ * BQL lists a transaction the engine could not book as its header, without
+ * postings, and leaves out one with two blank amounts, as Beancount does. Only
+ * a ledger with such a transaction is written out for that. The engine is
+ * stubbed (WASM-free); the counts on the real one are in
+ * `scripts/kept-behaviour.ts`.
  */
-const built: string[] = [];
-const queried: string[] = [];
+type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
 
-const BOOK_ERROR = {
-  message: 'No matching lot for VTI in Assets:Broker (2026-03-01, "QA Sell")',
-  code: "BOOK",
-  phase: "validate",
-  hint: null,
-  file: null,
-  line: null,
-  column: null,
-  end_line: null,
-  end_column: null,
-  severity: "error",
-};
+const leg = (account: string, number?: string) => ({
+  account,
+  ...(number !== undefined && { units: { number, currency: "USD" } }),
+});
+const entry = (
+  narration: string,
+  postings: Transaction["postings"],
+): Transaction => ({
+  type: "transaction",
+  date: "2026-11-05",
+  flag: "!",
+  payee: "Broker",
+  narration,
+  tags: ["tag"],
+  links: ["link"],
+  meta: { ref: "a" },
+  postings,
+});
+const FULL = [leg("Assets:Cash", "250.00"), leg("Income:Gains", "-250.00")];
+const error = (code: string, message: string, line: number | null = null) =>
+  ({
+    code,
+    phase: "validate",
+    message,
+    file: line === null ? null : "main.bean",
+    line,
+    severity: "error",
+  }) as BeancountError;
+const refusal = (narration: string) =>
+  error("E4002", `Not enough units (2026-11-05, "${narration}")`);
+
+let mockDirectives: DirectiveJson[] = [];
+let mockErrors: BeancountError[] = [];
+const mockRuns: string[] = [];
 
 jest.mock("@/foundation/rustledger/loader", () => ({
   loadRustledger: async () => ({
     Ledger: {
-      fromFiles: (files: Record<string, string>, entryPoint: string) => {
-        const text = files[entryPoint];
-        built.push(text);
+      fromFiles: (files: FileMap) => {
+        mockRuns.push(Object.values(files).join("\n").trim());
+        // The stream written out has none of the ledger's errors.
+        const errors = mockRuns.length < 3 ? mockErrors : [];
         return {
-          isValid: () => true,
-          getErrors: () => (text.includes("QA Sell") ? [BOOK_ERROR] : []),
+          isValid: () => errors.length === 0,
+          getErrors: () => errors,
           getOptions: () =>
             ({ title: null, operating_currencies: [] }) as LedgerOptions,
-          getDirectives: () => [] as DirectiveJson[],
           expandPads: () => ({
-            directives: [] as DirectiveJson[],
+            directives: mockDirectives,
             padding_transactions: [],
             errors: [],
           }),
-          directiveCount: () => 0,
-          query: () => {
-            queried.push(text);
-            return { columns: ["value"], rows: [["1"]], errors: [] };
-          },
+          directiveCount: () => mockDirectives.length,
+          query: () => ({ columns: ["n"], rows: [[1]], errors: [] }),
           free: () => undefined,
         };
       },
@@ -59,58 +81,65 @@ import {
   queryLedgerFilesResultInProcess,
 } from "@/foundation/rustledger/engine";
 
-const SALE = [
-  '2026-03-01 * "QA Sell"',
-  "  Assets:Broker  -5 VTI {101.00 USD} @ 120.00 USD",
-  "  Assets:BrCash  600.00 USD",
-  "  Income:Gains",
-];
-const GOOD = [
-  "2026-01-01 open Assets:BrCash USD",
-  '2026-01-02 * "QA Fund"',
-  "  Assets:BrCash  5000.00 USD",
-  "  Equity:Opening",
-];
+const SOURCE = '2026-11-05 ! "Broker" "x"\n  Assets:Cash';
 
-beforeEach(() => {
-  built.length = 0;
-  queried.length = 0;
+/** What the engine was given: the ledger, and the stream if one was written. */
+async function query(
+  directives: DirectiveJson[],
+  errors: BeancountError[],
+): Promise<string[]> {
   clearLedgerSnapshotCache();
   clearQueryLedgerCache();
-});
+  mockRuns.length = 0;
+  mockDirectives = directives;
+  mockErrors = errors;
+  const { rows } = await queryLedgerFilesResultInProcess(
+    { "main.bean": SOURCE },
+    "main.bean",
+    "SELECT count(*) AS n FROM #entries",
+  );
+  expect(rows).toEqual([[1]]);
+  return [...mockRuns];
+}
 
-describe("BQL over a ledger with a transaction that failed booking", () => {
-  it("runs over the source without it, keeping every other line where it was", async () => {
-    const main = [
-      ...GOOD,
-      "",
-      ...SALE,
-      "",
-      '2026-04-01 note Assets:BrCash "x"',
-    ].join("\n");
-    await queryLedgerFilesResultInProcess(
-      { "main.bean": main },
-      "main.bean",
-      "SELECT account",
-    );
-    expect(queried).toHaveLength(1);
-    const ran = queried[0];
-    expect(ran).not.toContain("QA Sell");
-    expect(ran).not.toContain("Income:Gains");
-    expect(ran).toContain("QA Fund");
-    expect(ran).toContain("2026-04-01 note");
-    expect(ran.split("\n")).toHaveLength(main.split("\n").length);
+/** The option every stream starts with: its entries are booked. */
+const NONE = 'option "booking_method" "NONE"';
+const header = (narration: string) =>
+  `${NONE}\n\n2026-11-05 ! "Broker" "${narration}" #tag ^link\n  ref: "a"`;
+
+describe("a query over a ledger with a transaction that is not booked", () => {
+  it("reads its header, without postings", async () => {
+    const runs = await query([entry("sell", FULL)], [refusal("sell")]);
+    expect(runs).toEqual([SOURCE, SOURCE, header("sell")]);
   });
 
-  it("queries a ledger with no booking error over its own source", async () => {
-    const main = GOOD.join("\n");
-    await queryLedgerFilesResultInProcess(
-      { "main.bean": main },
-      "main.bean",
-      "SELECT account",
+  it("finds it by a narration an error quotes as it is", async () => {
+    const narration = 'a "b"\n\tc\\d';
+    const [, , stream = ""] = await query(
+      [entry("booked", FULL), entry(narration, FULL)],
+      [refusal(narration)],
     );
-    expect(queried).toEqual([main]);
-    // One parse, shared with the probe.
-    expect(built).toEqual([main]);
+    expect(stream).toContain("Assets:Cash");
+    expect(stream.endsWith(`c\\\\d" #tag ^link\n  ref: "a"`)).toBe(true);
+  });
+
+  it("leaves out one with two blank amounts, filled in or not", async () => {
+    const twoBlank = error(
+      "E3002",
+      "Transaction has 2 postings with missing amounts; at most one is allowed when any of them has no currency to interpolate in",
+      2,
+    );
+    expect((await query([entry("x", FULL)], [twoBlank]))[2]).toBe(NONE);
+    const blanks = [...FULL, leg("Assets:A"), leg("Assets:B")];
+    expect((await query([entry("x", blanks)], [refusal("x")]))[2]).toBe(NONE);
+    expect(
+      (await query([entry("x", blanks.slice(0, 3))], [refusal("x")]))[2],
+    ).toBe(header("x"));
+  });
+
+  it("costs no other ledger a second run", async () => {
+    expect(await query([entry("sell", FULL)], [])).toEqual([SOURCE]);
+    const unopened = error("E1001", "Account Assets:Cash was never opened", 2);
+    expect(await query([entry("sell", FULL)], [unopened])).toEqual([SOURCE]);
   });
 });

@@ -16,6 +16,7 @@ import {
   ServiceUnavailableError,
 } from "@/shared/errors";
 import { logger } from "@/shared/logger";
+import { aiQuotaHoldUsageRatio } from "@/metrics/metrics-definitions";
 import type { Identity } from "@/server/api/identity";
 import {
   AUTHORIZATION_ACTIONS,
@@ -26,6 +27,39 @@ import {
 const usageLogger = logger.child({ module: "ai-cfo-usage-service" });
 
 export const FEATURE_KEY_AI_CFO = "ai_cfo";
+
+/**
+ * The metered AI calls that hold the allowance (ADR 0011 D4): the
+ * OpenAI-compatible model proxy, Smart Import's statement and receipt parses
+ * and category suggestions, Bank Sync's category and account-mapping
+ * suggestions, and an AI assistant turn.
+ */
+export type AiUsageSurface =
+  | "proxy"
+  | "parseFile"
+  | "parseReceipt"
+  | "suggestCategories"
+  | "bankSuggestCategories"
+  | "bankAccountMapping"
+  | "agent";
+
+/** The metered call a hold is taken for. */
+export type AiUsageCall = {
+  surface: AiUsageSurface;
+  /**
+   * The model that answered the call, as its provider reports it (a
+   * fallback provider's when the primary failed); the model it asked for
+   * when it reports none, failed or was cut off.
+   */
+  model?: string;
+};
+
+/** A hold to settle, with the call it was taken for. */
+export type AiUsageHold = Pick<
+  UsageReservation,
+  "billingMonth" | "reservedTokens"
+> &
+  AiUsageCall;
 
 export type AiCfoUsageInfo = {
   currentCount: number;
@@ -40,15 +74,74 @@ export type AiCfoUsageInfo = {
  */
 export interface IAiCfoUsageService {
   check(userId: string): Promise<UsageCheckResult>;
-  assertQuotaAvailable(userId: string): Promise<void>;
   addTokenUsage(userId: string, totalTokens: number): Promise<void>;
   reserve(userId: string, estimatedTokens: number): Promise<UsageReservation>;
+  reserveOrRefuse(
+    userId: string,
+    estimatedTokens: number,
+    maxAllowed?: number,
+  ): Promise<UsageReservation>;
   settle(
     userId: string,
-    reservation: Pick<UsageReservation, "billingMonth" | "reservedTokens">,
+    hold: AiUsageHold,
     actualTokens: number,
   ): Promise<void>;
   getUsage(identity: Identity): Promise<AiCfoUsageInfo>;
+}
+
+/**
+ * What a settled hold held against what its call used, so hold estimates can
+ * be tuned from real traffic: one log line and one ratio observation. Only
+ * counts and fixed names, never the request, its reply or a ledger. A call
+ * settled to 0 (failed, cut off, or reporting no usage) is `released`.
+ */
+function recordSettledHold(
+  userId: string,
+  hold: AiUsageHold,
+  actualTokens: number,
+): void {
+  const used = Math.max(0, actualTokens);
+  const outcome = used > 0 ? "charged" : "released";
+  usageLogger.info("AI usage hold settled", {
+    userId,
+    surface: hold.surface,
+    model: hold.model,
+    outcome,
+    reservedTokens: hold.reservedTokens,
+    actualTokens: used,
+  });
+  if (hold.reservedTokens > 0) {
+    aiQuotaHoldUsageRatio.observe(
+      { surface: hold.surface, outcome },
+      used / hold.reservedTokens,
+    );
+  }
+}
+
+/** The account's spent monthly allowance, with when it resets. */
+function monthlyQuotaRefusal(
+  userId: string,
+  usage: UsageCheckResult,
+): RateLimitedError {
+  usageLogger.warn("AI CFO token limit reached", {
+    userId,
+    currentCount: usage.currentCount,
+    maxAllowed: usage.maxAllowed,
+    billingMonth: usage.billingMonth,
+  });
+  const blockedUntil = billingMonthReset(usage.billingMonth);
+  return new RateLimitedError(
+    undefined,
+    `This account's monthly AI quota is used up (${usage.currentCount} of ${usage.maxAllowed} tokens in ${usage.billingMonth}). It resets at ${blockedUntil}.`,
+    {
+      quotaScope: "account_monthly" satisfies QuotaScope,
+      blockedUntil,
+      currentCount: usage.currentCount,
+      maxAllowed: usage.maxAllowed,
+      billingMonth: usage.billingMonth,
+      limitOwner: "REQUESTER" satisfies LimitOwner,
+    },
+  );
 }
 
 export class AiCfoUsageService implements IAiCfoUsageService {
@@ -73,32 +166,32 @@ export class AiCfoUsageService implements IAiCfoUsageService {
     return result;
   }
 
-  async assertQuotaAvailable(userId: string): Promise<void> {
+  /**
+   * `reserve` for a caller that answers a spent allowance with the account's
+   * monthly refusal (429 `account_monthly`: the model proxy and the agent):
+   * holds `estimatedTokens` until `settle`, or throws that refusal and holds
+   * nothing.
+   */
+  async reserveOrRefuse(
+    userId: string,
+    estimatedTokens: number,
+    maxAllowed?: number,
+  ): Promise<UsageReservation> {
+    const reservation = await this.readUsageStore(userId, () =>
+      this.reserve(userId, estimatedTokens, maxAllowed),
+    );
+    if (!reservation.allowed) throw monthlyQuotaRefusal(userId, reservation);
+    return reservation;
+  }
+
+  /** A tier or usage-store failure is the AI service being unavailable. */
+  private async readUsageStore<T>(
+    userId: string,
+    read: () => Promise<T>,
+  ): Promise<T> {
     try {
-      const result = await this.check(userId);
-      if (!result.allowed) {
-        usageLogger.warn("AI CFO token limit reached", {
-          userId,
-          currentCount: result.currentCount,
-          maxAllowed: result.maxAllowed,
-          billingMonth: result.billingMonth,
-        });
-        const blockedUntil = billingMonthReset(result.billingMonth);
-        throw new RateLimitedError(
-          undefined,
-          `This account's monthly AI quota is used up (${result.currentCount} of ${result.maxAllowed} tokens in ${result.billingMonth}). It resets at ${blockedUntil}.`,
-          {
-            quotaScope: "account_monthly" satisfies QuotaScope,
-            blockedUntil,
-            currentCount: result.currentCount,
-            maxAllowed: result.maxAllowed,
-            billingMonth: result.billingMonth,
-            limitOwner: "REQUESTER" satisfies LimitOwner,
-          },
-        );
-      }
+      return await read();
     } catch (err) {
-      if (err instanceof RateLimitedError) throw err;
       usageLogger.error("AI CFO usage check failed", {
         userId,
         error: err instanceof Error ? err.message : String(err),
@@ -122,36 +215,42 @@ export class AiCfoUsageService implements IAiCfoUsageService {
   /**
    * Admits an LLM request against the user's tier quota and holds its
    * estimated tokens until `settle`. Call it right before the model call;
-   * `allowed: false` means the quota is spent.
+   * `allowed: false` means the quota is spent. With `maxAllowed`, the limit
+   * an earlier reservation of the same work returned, the tier is not looked
+   * up again: for a paying user that is a call to Stripe.
    */
   async reserve(
     userId: string,
     estimatedTokens: number,
+    maxAllowed?: number,
   ): Promise<UsageReservation> {
-    const tier = await getUserTier({ ...this.tiers, userId });
+    maxAllowed ??= getTierLimits(
+      await getUserTier({ ...this.tiers, userId }),
+    ).aiCfoTokensMax;
     return this.featureUsageService.reserveUsage(
       userId,
       FEATURE_KEY_AI_CFO,
-      getTierLimits(tier).aiCfoTokensMax,
+      maxAllowed,
       estimatedTokens,
     );
   }
 
   /**
-   * Settles a reservation to the tokens the request actually used (0 when
-   * it failed).
+   * Settles a hold to the tokens its call actually used (0 when it failed),
+   * and records the hold against that usage.
    */
   async settle(
     userId: string,
-    reservation: Pick<UsageReservation, "billingMonth" | "reservedTokens">,
+    hold: AiUsageHold,
     actualTokens: number,
   ): Promise<void> {
     await this.featureUsageService.settleUsage(
       userId,
       FEATURE_KEY_AI_CFO,
-      reservation,
+      hold,
       actualTokens,
     );
+    recordSettledHold(userId, hold, actualTokens);
   }
 
   /**

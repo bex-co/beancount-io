@@ -100,7 +100,10 @@ export function NoteForm({
       const variables: BulkEntriesMutationVariables = {
         ledgerId,
         entries: [
-          ...accounts.openEntries([data.account], data.date),
+          ...entryWrite.keepOpens(
+            { ledgerId, note: noteInput },
+            accounts.openEntries([data.account], data.date),
+          ),
           { type: LedgerEntryType.Note, note: noteInput },
         ],
       };

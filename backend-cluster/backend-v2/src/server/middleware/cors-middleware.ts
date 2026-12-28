@@ -1,5 +1,9 @@
 import cors from "@koa/cors";
-import { isAllowedOrigin } from "@/server/api/allowed-origin";
+import {
+  isAllowedOrigin,
+  isCredentialedOrigin,
+  type CredentialedOriginConfig,
+} from "@/server/api/allowed-origin";
 import { PAGE_RESPONSE_HEADERS } from "@/server/rest/page-headers";
 
 /**
@@ -16,11 +20,15 @@ const EXPOSED_RESPONSE_HEADERS: string[] = [
 ];
 
 /**
- * CORS with credentials for cookie-based auth. Origins are matched by pattern
- * (no env vars needed): an allowed origin is echoed back and anything else
- * gets no `Access-Control-Allow-Origin` at all.
+ * CORS for browser clients. An allowed origin (`isAllowedOrigin`) is echoed
+ * back and anything else gets no `Access-Control-Allow-Origin` at all. Only
+ * credentialed origins (`isCredentialedOrigin`, read per request) also get
+ * `Access-Control-Allow-Credentials`, so only they can use the sign-in cookie;
+ * the other allowed origins authenticate with a bearer token or API key.
  */
-export function corsMiddleware(): ReturnType<typeof cors> {
+export function corsMiddleware(
+  cfg: CredentialedOriginConfig,
+): ReturnType<typeof cors> {
   return cors({
     origin: (ctx) => {
       const origin = ctx.get("Origin");
@@ -32,9 +40,13 @@ export function corsMiddleware(): ReturnType<typeof cors> {
 
       // A rejected origin gets an empty string, which keeps the
       // Access-Control-Allow-Origin header from being set
-      return isAllowedOrigin(origin) ? origin : "";
+      return isAllowedOrigin(origin, cfg) ? origin : "";
     },
-    credentials: true,
+    credentials: (ctx) => {
+      const origin = ctx.get("Origin");
+      // No Origin (same-origin or non-browser request): headers as before.
+      return !origin || isCredentialedOrigin(origin, cfg);
+    },
     exposeHeaders: EXPOSED_RESPONSE_HEADERS,
   });
 }

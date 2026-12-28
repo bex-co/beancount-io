@@ -3,7 +3,7 @@ import type { User } from "@/features/gitea/client/gitea-api";
 import { authMiddleware, giteaClientForRequest } from "@/server/auth";
 import { successResponse } from "@/server/envelope";
 import { toUserPublic, type UserPublic } from "./serializers";
-import { intQuery } from "./query-params";
+import { intQuery, usernamePathParam } from "./query-params";
 import { isGiteaNotFound } from "@/features/gitea/utils/gitea-error";
 import { NotFoundError } from "@/shared/errors/domain-errors";
 
@@ -14,17 +14,31 @@ interface LedgerCollaboratorPermission {
   user: UserPublic | null;
 }
 
+/** The route's params, with the owner and collaborator held to a username. */
+function accountParams(params: Record<string, string>): {
+  owner: string;
+  repo_name: string;
+  collaborator: string;
+} {
+  return {
+    owner: usernamePathParam(params.owner, "owner"),
+    repo_name: params.repo_name,
+    collaborator: usernamePathParam(params.collaborator, "collaborator"),
+  };
+}
+
 export function setCollaboratorsHandler(router: Router): void {
   // operationId: listLedgerCollaborators — GET /collaborators/{o}/{r}
   router.get(
     "/collaborators/:owner/:repo_name",
     authMiddleware,
     async (ctx) => {
+      const owner = usernamePathParam(ctx.params.owner, "owner");
       const client = giteaClientForRequest(ctx);
       const page = intQuery(ctx.query.page);
       const limit = intQuery(ctx.query.limit);
       const res = await client.repos.repoListCollaborators(
-        ctx.params.owner,
+        owner,
         ctx.params.repo_name,
         { page, limit },
       );
@@ -39,8 +53,8 @@ export function setCollaboratorsHandler(router: Router): void {
     "/collaborators/:owner/:repo_name/:collaborator",
     authMiddleware,
     async (ctx) => {
+      const { owner, repo_name, collaborator } = accountParams(ctx.params);
       const client = giteaClientForRequest(ctx);
-      const { owner, repo_name, collaborator } = ctx.params;
       // The host answers a permission lookup for any account, with that
       // account's email and last login, so a ledger admin could read any
       // user's profile by naming them. Answer only for the owner and actual
@@ -50,7 +64,7 @@ export function setCollaboratorsHandler(router: Router): void {
           await client.repos.repoCheckCollaborator(
             owner,
             repo_name,
-            encodeURIComponent(collaborator),
+            collaborator,
           );
         } catch (error) {
           if (isGiteaNotFound(error)) {
@@ -60,9 +74,9 @@ export function setCollaboratorsHandler(router: Router): void {
         }
       }
       const res = await client.repos.repoGetRepoPermissions(
-        ctx.params.owner,
-        ctx.params.repo_name,
-        ctx.params.collaborator,
+        owner,
+        repo_name,
+        collaborator,
       );
       const p = res.data as {
         permission?: string;
@@ -86,13 +100,11 @@ export function setCollaboratorsHandler(router: Router): void {
       const body = (ctx.request.body ?? {}) as {
         permission?: "read" | "write" | "admin" | null;
       };
+      const { owner, repo_name, collaborator } = accountParams(ctx.params);
       const client = giteaClientForRequest(ctx);
-      await client.repos.repoAddCollaborator(
-        ctx.params.owner,
-        ctx.params.repo_name,
-        ctx.params.collaborator,
-        { permission: body.permission ?? undefined },
-      );
+      await client.repos.repoAddCollaborator(owner, repo_name, collaborator, {
+        permission: body.permission ?? undefined,
+      });
       ctx.body = successResponse(null);
     },
   );
@@ -102,12 +114,9 @@ export function setCollaboratorsHandler(router: Router): void {
     "/collaborators/:owner/:repo_name/:collaborator",
     authMiddleware,
     async (ctx) => {
+      const { owner, repo_name, collaborator } = accountParams(ctx.params);
       const client = giteaClientForRequest(ctx);
-      await client.repos.repoDeleteCollaborator(
-        ctx.params.owner,
-        ctx.params.repo_name,
-        ctx.params.collaborator,
-      );
+      await client.repos.repoDeleteCollaborator(owner, repo_name, collaborator);
       ctx.body = successResponse(null);
     },
   );

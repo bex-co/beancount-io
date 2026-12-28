@@ -10,18 +10,6 @@ import type { IModels } from "@/foundation/models";
 import type { IGiteaClientFactory } from "@/foundation/clients/gitea-client-factory";
 import { Activity, Repository, User } from "@/features/gitea/client/gitea-api";
 import {
-  UserProfile,
-  UserActivityFeedItem,
-  UserRepository,
-  PublicUserProfileResponse,
-  FollowUserResponse,
-  UserListItem,
-  UserListResponse,
-  RepositoryListItem,
-  RepositoryListResponse,
-  UserRepositoryPage,
-} from "../api/user-profile-resolver.types";
-import {
   profileLedgerSearch,
   readProfileLedgerSearch,
   type ProfileLedgerArgs,
@@ -62,6 +50,82 @@ export type ProfileViewer = Pick<Identity, "userId" | "ledgerScope">;
  */
 function selfViewerId(viewer?: ProfileViewer): string | undefined {
   return viewer?.ledgerScope === undefined ? viewer?.userId : undefined;
+}
+
+/** The profile shapes this service returns, field for field as the GraphQL classes declare them. */
+export interface UserProfile {
+  username: string;
+  fullName?: string;
+  avatarUrl?: string;
+  bio?: string;
+  location?: string;
+  website?: string;
+  followersCount: number;
+  followingCount: number;
+  starredReposCount: number;
+  created?: Date;
+}
+
+export interface UserActivityFeedItem {
+  id: string;
+  type: string;
+  content: string;
+  createdAt: Date;
+  repoName?: string;
+  repoFullName?: string;
+}
+
+export interface UserRepository {
+  name: string;
+  fullName: string;
+  description?: string;
+  isPrivate: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface UserRepositoryPage {
+  repositories: UserRepository[];
+  total: number;
+}
+
+export interface PublicUserProfileResponse {
+  profile: UserProfile;
+  isFollowing?: boolean;
+  activities: UserActivityFeedItem[];
+  repositories: UserRepository[];
+}
+
+export interface FollowUserResponse {
+  success: boolean;
+  isFollowing?: boolean;
+  message?: string;
+}
+
+export interface UserListItem {
+  username: string;
+  fullName?: string;
+  avatarUrl?: string;
+  bio?: string;
+}
+
+export interface UserListResponse {
+  users: UserListItem[];
+  total: number;
+}
+
+export interface RepositoryListItem {
+  name: string;
+  fullName: string;
+  description?: string;
+  isPrivate: boolean;
+  updatedAt: Date;
+  starsCount?: number;
+}
+
+export interface RepositoryListResponse {
+  repositories: RepositoryListItem[];
+  total: number;
 }
 
 export interface IUserProfileService {

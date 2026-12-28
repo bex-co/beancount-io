@@ -58,7 +58,6 @@ export function CloseAccountDialog({
   const formatError = useErrorMessage();
   const [error, setError] = useState<string | null>(null);
   const [addEntryClose] = useMutation(BulkEntriesDocument);
-  const entryWrite = useEntryWrite();
   // One in-flight close owns this opening: dismissal waits for it, and its
   // completion cannot land on a later account's confirmation (w4/1085).
   const { run, pending } = usePendingAction();
@@ -70,6 +69,7 @@ export function CloseAccountDialog({
   // prepared request always name the same day even if the clock rolls over
   // meanwhile (w4/1084); the next opening starts from its own day.
   const isClosing = open && account !== null && account.closedAt == null;
+  const entryWrite = useEntryWrite(isClosing);
   const openKey = isClosing ? account.entryHash : null;
   const [draft, setDraft] = useState<{
     key: string;
@@ -115,19 +115,16 @@ export function CloseAccountDialog({
     const scheduled = closeDate > todayIsoDate();
     setError(null);
     try {
-      const result = await entryWrite.send(() =>
-        addEntryClose({
-          variables: entryWrite.withRequestId({
-            ledgerId,
-            entries: [
-              {
-                type: LedgerEntryType.Close,
-                close: { account: account.account, date: closeDate },
-              },
-            ],
-          }),
-        }),
-      );
+      const variables = entryWrite.withRequestId({
+        ledgerId,
+        entries: [
+          {
+            type: LedgerEntryType.Close,
+            close: { account: account.account, date: closeDate },
+          },
+        ],
+      });
+      const result = await entryWrite.send(() => addEntryClose({ variables }));
       if (result.data?.bulkEntries.success) {
         toast.success(
           scheduled

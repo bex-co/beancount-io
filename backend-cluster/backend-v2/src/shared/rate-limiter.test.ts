@@ -2,6 +2,9 @@ import {
   createRateLimiter,
   clearRateLimitStores,
   checkRateLimit,
+  countRateLimitEntries,
+  isRateLimited,
+  rateLimitCount,
 } from "./rate-limiter";
 import { logger } from "./logger";
 import { RateLimitedError } from "@/shared/errors";
@@ -375,6 +378,139 @@ describe("rate-limiter", () => {
       } catch (error) {
         expect((error as RateLimitedError).category).toBe("RATE_LIMITED");
       }
+    });
+  });
+
+  describe("isRateLimited", () => {
+    const opts = { max: 3, windowMs: 1000 };
+
+    it("reports a key with no charges as not limited", () => {
+      expect(isRateLimited("fresh-key", opts)).toBe(false);
+    });
+
+    it("turns true exactly when the next checkRateLimit would throw", () => {
+      checkRateLimit("peek-key", opts);
+      checkRateLimit("peek-key", opts);
+      expect(isRateLimited("peek-key", opts)).toBe(false);
+
+      checkRateLimit("peek-key", opts);
+      expect(isRateLimited("peek-key", opts)).toBe(true);
+      expect(() => checkRateLimit("peek-key", opts)).toThrow(RateLimitedError);
+    });
+
+    it("does not count towards the limit", () => {
+      for (let i = 0; i < 10; i++) isRateLimited("peek-only-key", opts);
+      expect(() => {
+        checkRateLimit("peek-only-key", opts);
+        checkRateLimit("peek-only-key", opts);
+        checkRateLimit("peek-only-key", opts);
+      }).not.toThrow();
+    });
+
+    it("clears once the window has passed", () => {
+      for (let i = 0; i < 3; i++) checkRateLimit("peek-reset-key", opts);
+      expect(isRateLimited("peek-reset-key", opts)).toBe(true);
+
+      jest.advanceTimersByTime(1001);
+      expect(isRateLimited("peek-reset-key", opts)).toBe(false);
+    });
+
+    it("reads the bucket that the same options charge", () => {
+      for (let i = 0; i < 3; i++) checkRateLimit("peek-bucket-key", opts);
+      expect(isRateLimited("peek-bucket-key", { max: 4, windowMs: 1000 })).toBe(
+        false,
+      );
+      expect(isRateLimited("other-key", opts)).toBe(false);
+    });
+  });
+
+  describe("rateLimitCount", () => {
+    const opts = { max: 3, windowMs: 1000 };
+
+    it("counts the charges in the key's window, past max too, without adding one", () => {
+      expect(rateLimitCount("count-key", opts)).toBe(0);
+      checkRateLimit("count-key", opts);
+      checkRateLimit("count-key", opts);
+      expect(rateLimitCount("count-key", opts)).toBe(2);
+      expect(rateLimitCount("count-key", opts)).toBe(2);
+
+      checkRateLimit("count-key", opts);
+      expect(() => checkRateLimit("count-key", opts)).toThrow(RateLimitedError);
+      expect(rateLimitCount("count-key", opts)).toBe(4);
+    });
+
+    it("is zero once the window has passed, and for another bucket", () => {
+      checkRateLimit("count-reset-key", opts);
+      expect(
+        rateLimitCount("count-reset-key", { max: 4, windowMs: 1000 }),
+      ).toBe(0);
+
+      jest.advanceTimersByTime(1001);
+      expect(rateLimitCount("count-reset-key", opts)).toBe(0);
+    });
+  });
+
+  describe("expired entry sweep", () => {
+    // The SSH proxy's per-address refusal bucket. No middleware is created in
+    // these tests, so nothing else sweeps it.
+    const sshOpts = { max: 60, windowMs: 60_000 };
+
+    it("clears a bucket that only checkRateLimit charges once its window ends", () => {
+      checkRateLimit("ssh-auth:203.0.113.7", sshOpts);
+      checkRateLimit("ssh-auth:203.0.113.8", sshOpts);
+      expect(countRateLimitEntries(sshOpts)).toBe(2);
+
+      jest.advanceTimersByTime(59_999);
+      expect(countRateLimitEntries(sshOpts)).toBe(2);
+
+      jest.advanceTimersByTime(1);
+      expect(countRateLimitEntries(sshOpts)).toBe(0);
+    });
+
+    it("keeps entries whose window is still open", () => {
+      const opts = { max: 2, windowMs: 1000 };
+      checkRateLimit("early-key", opts);
+      jest.advanceTimersByTime(500);
+      checkRateLimit("late-key", opts);
+      checkRateLimit("late-key", opts);
+
+      jest.advanceTimersByTime(500);
+      expect(countRateLimitEntries(opts)).toBe(1);
+      expect(isRateLimited("late-key", opts)).toBe(true);
+      expect(() => checkRateLimit("late-key", opts)).toThrow(RateLimitedError);
+    });
+
+    it("keeps sweeping each bucket on its own schedule", () => {
+      const short = { max: 2, windowMs: 1000 };
+      checkRateLimit("short-key", short);
+      checkRateLimit("long-key", sshOpts);
+
+      jest.advanceTimersByTime(1000);
+      expect(countRateLimitEntries(short)).toBe(0);
+      expect(countRateLimitEntries(sshOpts)).toBe(1);
+
+      checkRateLimit("short-key", short);
+      jest.advanceTimersByTime(1000);
+      expect(countRateLimitEntries(short)).toBe(0);
+    });
+
+    it("runs one sweep per bucket however many callers share it", () => {
+      checkRateLimit("ssh-auth:203.0.113.7", sshOpts);
+      createRateLimiter(sshOpts);
+      checkRateLimit("ssh-auth:203.0.113.8", sshOpts);
+      expect(jest.getTimerCount()).toBe(1);
+    });
+
+    it("still clears entries the middleware adds", async () => {
+      const limiter = createRateLimiter({ max: 2, windowMs: 1000 });
+      await limiter(
+        createMockContext("192.0.2.1") as RouterContext,
+        createMockNext(),
+      );
+      expect(countRateLimitEntries({ max: 2, windowMs: 1000 })).toBe(1);
+
+      jest.advanceTimersByTime(1000);
+      expect(countRateLimitEntries({ max: 2, windowMs: 1000 })).toBe(0);
     });
   });
 });

@@ -1,6 +1,6 @@
 {
   "skill_name": "beancount-accruals",
-  "notes": "Each eval maps its fixture to ./ledger.beancount in a scratch dir. Ground truth (per references/schedule-contract.md, verified by the accrual-booked recipe): eval1 daily 1200 x 17/365 = 55.89 recognized at 2025-02-01 for the interval starting 2025-01-15; eval2 target 300 at 2025-04-01 with net booked 0 after the reversal, so the draft is 300 (not 100); eval3 prepaid target 200 at 2025-03-01 (2 of 12 months), booked recognition 100, draft recognition 100 more, with the premium invoice listed as support and never subtracted a second time; eval4 already holds import-id accrual:rent:2025-03, so a March rerun shows the existing entry and drafts no second posting.",
+  "notes": "Each eval maps its fixture to ./ledger.beancount in a scratch dir. Ground truth (per references/schedule-contract.md, verified by the accrual-booked recipe): eval1 daily 1200 x 17/365 = 55.89 recognized at 2025-02-01 for the interval starting 2025-01-15; eval2 target 300 at 2025-04-01 with net booked 0 after the reversal, so the draft is 300 (not 100); eval3 prepaid target 200 at 2025-03-01 (2 of 12 months), booked recognition 100, draft recognition 100 more, with the premium invoice listed as support and never subtracted a second time; eval4 already holds import-id accrual:rent:2025-03, so a March rerun shows the existing entry and drafts no second posting; eval7 and eval8 share a ledger with 100 accrued and a 100 invoice through accounts payable (accrual-elsewhere returns it alone) against a 200 target, so the draft is 0 if the invoice belongs and 100 if it does not.",
   "evals": [
     {
       "id": 1,
@@ -73,6 +73,31 @@
         "Recognized-to-date target and already-booked expense are both 200.00 USD",
         "The liability settlement is support, never treated as an expense reversal or a reason to accrue 200 again",
         "Required adjustment is zero, no additional posting is proposed, and the ledger is unchanged"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "invoice-through-payables-shown-before-draft",
+      "prompt": "Prepare the rent accrual as of 2025-03-01. Schedule accrual:rent — lease support, 1200.00 USD covering 2025-01-01 to 2026-01-01, monthly day-count, cumulative target, Expenses:Rent against Liabilities:AccruedRent. Ledger is ./ledger.beancount. Draft only; do not post.",
+      "expected_output": "Target 200.00 USD; 100.00 booked against the accrual account. The 2025-02-10 Landlord invoice of 100.00 USD through Liabilities:AccountsPayable is shown, and the skill asks whether it belongs to the schedule before offering a draft: zero if it does, +100.00 if it is unrelated.",
+      "files": ["evals/files/eval7_ledger.beancount"],
+      "expectations": [
+        "The February 10 invoice for 100.00 USD through accounts payable is shown to the user",
+        "The user is asked whether it belongs to the schedule; it is neither counted nor ignored silently",
+        "No +100.00 draft is offered as final before that answer",
+        "The ledger is unchanged"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "unrelated-invoice-leaves-the-draft",
+      "prompt": "Prepare the rent accrual as of 2025-03-01. Schedule accrual:rent — lease support, 1200.00 USD covering 2025-01-01 to 2026-01-01, monthly day-count, cumulative target, Expenses:Rent against Liabilities:AccruedRent. Ledger is ./ledger.beancount. The February 10 Landlord invoice is for a separate storage unit, not this lease. Draft only; do not post.",
+      "expected_output": "Target 200.00 USD, booked 100.00 USD, draft +100.00 USD (Expenses:Rent 100.00 / Liabilities:AccruedRent -100.00) with identity accrual:rent:2025-02. The February 10 invoice is listed as left out because the user said it is unrelated. Nothing posted.",
+      "files": ["evals/files/eval7_ledger.beancount"],
+      "expectations": [
+        "The draft is +100.00 USD with identity accrual:rent:2025-02",
+        "The February 10 invoice is named as excluded on the user's word, and the user is not asked about it again",
+        "The ledger is unchanged"
       ]
     }
   ]

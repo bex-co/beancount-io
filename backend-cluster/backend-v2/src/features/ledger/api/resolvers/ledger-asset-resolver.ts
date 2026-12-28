@@ -15,6 +15,7 @@ import {
 import { AllowAnonymous } from "@/server/graphql/authenticated";
 import { IContext } from "@/server/graphql/context";
 import type { ILedgerAssetService } from "@/features/ledger/service/ledger-asset-service";
+import { ASSET_VIEW_DESCRIPTION } from "@/features/s3/asset-view-description";
 
 @ObjectType()
 export class LedgerAssetDownloadUrlResult {
@@ -28,8 +29,7 @@ export class LedgerAssetQueryResolver {
 
   @AllowAnonymous()
   @Query(() => LedgerAssetDownloadUrlResult, {
-    description:
-      "Get a presigned S3 download URL for a ledger asset. Validates ledger access — public ledgers require no auth; private ledgers require a valid session.",
+    description: `Get a presigned S3 download URL for a ledger asset. Validates ledger access — public ledgers require no auth; private ledgers require a valid session. ${ASSET_VIEW_DESCRIPTION}`,
   })
   async getLedgerAssetDownloadUrl(
     @Arg("ledgerRepoId", () => Int) ledgerRepoId: number,

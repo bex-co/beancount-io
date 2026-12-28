@@ -199,7 +199,7 @@ export function rangeStartMonth(
   // "Year to date" names the calendar year, so it cannot follow a stale
   // ledger's latest point back into a past year the way a rolling range can.
   if (range === "YTD") {
-    return `${currentYear}-01`;
+    return `${String(currentYear).padStart(4, "0")}-01`;
   }
   const [year, month] = referenceYearMonth.split("-").map(Number);
   const monthsBack = RANGE_MONTHS[range];
@@ -209,7 +209,11 @@ export function rangeStartMonth(
     m += 12;
     y -= 1;
   }
-  return `${y}-${String(m).padStart(2, "0")}`;
+  // Four digits, as a ledger writes 0050 (w21/043): every caller compares
+  // this key lexicographically against a point's `YYYY-MM` slice, so an
+  // unpadded year ("50-03") sorts after every "0050-…" month and windows a
+  // pre-1000 ledger empty.
+  return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`;
 }
 
 /**

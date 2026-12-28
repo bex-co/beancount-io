@@ -130,13 +130,17 @@ function parseDateToken(
   fiscalYearEnd: FiscalYearEnd,
 ): DateRange | null {
   const value = token.trim().toLowerCase();
-  let match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+
+  // Fava refines a year by a NUMBER of one to three digits, so `2010-3-15`,
+  // `2026-3` and `2026-012` are periods it reads; `utcDate` still refuses the
+  // month and day values no calendar holds.
+  let match = /^(\d{4})-(\d{1,3})-(\d{1,3})$/.exec(value);
   if (match) {
     const start = utcDate(Number(match[1]), Number(match[2]), Number(match[3]));
     return start ? { start, endExclusive: addDays(start, 1) } : null;
   }
 
-  match = /^(\d{4})-(\d{2})$/.exec(value);
+  match = /^(\d{4})-(\d{1,3})$/.exec(value);
   if (match) {
     const start = utcDate(Number(match[1]), Number(match[2]), 1);
     return start ? { start, endExclusive: addMonths(start, 1) } : null;

@@ -67,6 +67,43 @@ describe("globToRegExp safety bounds", () => {
     expect(globToRegExp("accounts/[z-a].bean")).toBeNull();
   });
 
+  // Python's glob (and backend-v2's `globMatches`, which restates this rule)
+  // reads a `]` right after `[` or `[!` as a literal class member, and
+  // splits a pattern on `/` even inside a class, so a class the `/` cuts
+  // short is a literal `[`. Reading the first `]` as the close made
+  // `[]].bean` load a file named `[].bean` here while backend-v2 guarded
+  // `].bean` as the included one.
+  it("reads a leading `]` in a class as a member, as Python's glob does", () => {
+    const bracket = globToRegExp("accounts/[]].bean");
+    expect(bracket?.test("accounts/].bean")).toBe(true);
+    expect(bracket?.test("accounts/[].bean")).toBe(false);
+    const negated = globToRegExp("accounts/[!]].bean");
+    expect(negated?.test("accounts/].bean")).toBe(false);
+    expect(negated?.test("accounts/x.bean")).toBe(true);
+    const pair = globToRegExp("accounts/[]a].bean");
+    expect(pair?.test("accounts/].bean")).toBe(true);
+    expect(pair?.test("accounts/a.bean")).toBe(true);
+    expect(pair?.test("accounts/b.bean")).toBe(false);
+    const negatedPair = globToRegExp("accounts/[!]a].bean");
+    expect(negatedPair?.test("accounts/b.bean")).toBe(true);
+    expect(negatedPair?.test("accounts/].bean")).toBe(false);
+    expect(negatedPair?.test("accounts/a.bean")).toBe(false);
+    // No second `]`: the class never closes, so `[` is a literal.
+    expect(globToRegExp("accounts/[].bean")?.test("accounts/[].bean")).toBe(
+      true,
+    );
+    expect(globToRegExp("accounts/[!].bean")?.test("accounts/[!].bean")).toBe(
+      true,
+    );
+  });
+
+  it("cuts a class short at a `/`, as Python's glob splits the pattern", () => {
+    const pattern = globToRegExp("x[a/b]y");
+    expect(pattern?.test("x[a/b]y")).toBe(true);
+    expect(pattern?.test("xay")).toBe(false);
+    expect(pattern?.test("xy")).toBe(false);
+  });
+
   // w21/657: Python's glob skips hidden names, which rustledger's matched.
   it("never lets a wildcard match a hidden file or directory name", () => {
     const pattern = globToRegExp("y/*.bean");
@@ -636,6 +673,57 @@ describe("loadLedgerFileMap", () => {
     ]);
   });
 
+  // w23-routine/533
+  it("follows includes written with Windows separators", async () => {
+    const contents = {
+      "main.bean":
+        'include "books\\\\2026.bean"\ninclude "a\\\\1.txt"\ninclude "lists\\\\*.txt"\n',
+      "books/2026.bean": 'include "..\\\\shared.bean"\n',
+      "shared.bean": "",
+      "a/1.txt": 'include "b\\\\2.txt"\n',
+      "a/b/2.txt": "",
+      "lists/x.txt": "",
+      "notes.txt": "nothing includes this",
+    };
+    const { client } = mockClient(
+      Object.keys(contents).map((path) => ({ path, type: "blob" })),
+      contents,
+    );
+    const { files, sourceFiles } = await loadLedgerFileMap(
+      client,
+      "alice",
+      "books",
+    );
+    const reached = [
+      "a/1.txt",
+      "a/b/2.txt",
+      "books/2026.bean",
+      "lists/x.txt",
+      "main.bean",
+      "shared.bean",
+    ];
+    expect(Object.keys(files)).toEqual(reached);
+    expect(sourceFiles).toEqual(reached);
+  });
+
+  it("asks the repository for no path outside the ledger, nor one holding a `\\`", async () => {
+    const contents = {
+      "main.bean":
+        'include "..\\\\..\\\\x.txt"\ninclude "/..\\\\x.txt"\ninclude "a\\\\b.txt"\n',
+      "x.txt": "",
+      "a\\b.txt": "",
+    };
+    const { client, repoGetContents } = mockClient(
+      Object.keys(contents).map((path) => ({ path, type: "blob" })),
+      contents,
+    );
+    const { sourceFiles } = await loadLedgerFileMap(client, "alice", "books");
+    expect(sourceFiles).toEqual(["main.bean"]);
+    expect(repoGetContents.mock.calls.map((call) => call[2])).toEqual([
+      "main.bean",
+    ]);
+  });
+
   it("does not fetch an include target that is not in the repo (typo)", async () => {
     const { client, repoGetContents } = mockClient(
       [{ path: "main.bean", type: "blob" }],
@@ -754,6 +842,32 @@ describe("include targets", () => {
     expect(
       resolveIncludeTarget("books/main.bean", "..//shared//opens.bean"),
     ).toBe("shared/opens.bean");
+  });
+
+  // w23-routine/533: the paths the live engine reads for each target; stock
+  // takes a `\` for a folder separator only on Windows.
+  it.each([
+    ["main.bean", "txns\\2026.bean", "txns/2026.bean"],
+    ["main.bean", ".\\x.bean", "x.bean"],
+    ["books/index.bean", "..\\x.bean", "x.bean"],
+    ["books/index.bean", "y\\x.bean", "books/y/x.bean"],
+    ["main.bean", "a\\b/c.bean", "a/b/c.bean"],
+    ["main.bean", "a\\b/../c.bean", "a/c.bean"],
+    ["main.bean", "txns\\\\2026.bean", "txns/2026.bean"],
+    ["main.bean", "C:\\books\\x.bean", "C:/books/x.bean"],
+    ["books/index.bean", "C:\\books\\x.bean", "books/C:/books/x.bean"],
+    ["books/index.bean", "\\x.bean", "books/x.bean"],
+    ["books/index.bean", "/y\\x.bean", "y/x.bean"],
+    ["main.bean", "x.bean\\", "x.bean"],
+    ["main.bean", "x.bean/", "x.bean"],
+    ["main.bean", "..\\..\\x.bean", "../../x.bean"],
+    ["main.bean", "/../x.bean", "../x.bean"],
+    ["main.bean", "/", "."],
+    ["main.bean", "\\", "."],
+    ["main.bean", "txns\\*.bean", "txns/*.bean"],
+    ["books/index.bean", "..\\txns\\**\\[a-m]?.bean", "txns/**/[a-m]?.bean"],
+  ])("in %s, %j is %s, as the engine reads it", (file, target, path) => {
+    expect(resolveIncludeTarget(file, target)).toBe(path);
   });
 
   it("reports each include with its line", () => {

@@ -249,6 +249,79 @@ describe("bank column names (w0/m11)", () => {
     });
   });
 
+  it("refuses Wise's OUT/IN and Alipay's 支出/收入 beside unsigned amounts, naming the column (w1/623)", () => {
+    expect(
+      parseLines([
+        "Date,Description,Amount,Direction",
+        "2026-01-15,Rent Jan,99.50,OUT",
+        "2026-01-16,Salary,2000.00,IN",
+        "2026-01-17,Convert,10.00,NEUTRAL",
+      ]).fileFailure,
+    ).toEqual({
+      kind: "posting-column",
+      column: "Direction",
+      role: "direction",
+    });
+    expect(
+      parseLines([
+        "日期,描述,金额,收/支",
+        "2026-01-15,房租,99.50,支出",
+        "2026-01-16,工资,2000.00,收入",
+      ]).fileFailure,
+    ).toEqual({ kind: "posting-column", column: "收/支", role: "direction" });
+    // In/Out under a header that names no direction is left alone.
+    const note = parseLines([
+      "Date,Description,Amount,Note",
+      "2026-01-15,Rent Jan,99.50,Out",
+      "2026-01-16,Salary,2000.00,In",
+    ]);
+    expect(note.fileFailure).toBeUndefined();
+    expect(note.rows.map((row) => row.amountInput)).toEqual([
+      "99.50",
+      "2000.00",
+    ]);
+  });
+
+  it("refuses a Volksbank export's Soll/Haben beside its unsigned Umsatz, naming the column (w1/624)", () => {
+    // Without its `Währung` column, which the free reading stops at first.
+    expect(
+      parseLines([
+        "Buchungstag;Vorgang/Verwendungszweck;Umsatz;Soll/Haben",
+        "15.01.2025;REWE Markt;12,50;S",
+        "16.01.2025;Gehalt Januar;2.500,00;H",
+      ]).fileFailure,
+    ).toEqual({
+      kind: "posting-column",
+      column: "Soll/Haben",
+      role: "direction",
+    });
+    // S/H under a header that names no direction is left alone.
+    const size = parseLines([
+      "Date,Description,Amount,Size",
+      "2025-01-15,Shirt,12.50,S",
+      "2025-01-16,Coat,80.00,H",
+    ]);
+    expect(size.fileFailure).toBeUndefined();
+    expect(size.rows.map((row) => row.amountInput)).toEqual(["12.50", "80.00"]);
+  });
+
+  it("refuses a Volksbank export's S/H under a blank header, naming its position (w1/625)", () => {
+    for (const blank of [" ", "", '""']) {
+      expect(
+        parseLines([
+          `Buchungstag;Vorgang/Verwendungszweck;Umsatz;${blank}`,
+          "15.01.2025;REWE Markt;12,50;S",
+          "16.01.2025;Gehalt Januar;2.500,00;H",
+        ]).fileFailure,
+      ).toEqual({
+        kind: "posting-column",
+        column: "",
+        role: "direction",
+        position: 4,
+      });
+    }
+  });
+
   it("refuses two payee columns rather than pick one", () => {
     expect(
       parseLines([
@@ -829,5 +902,132 @@ describe("ING exports as downloaded (w1/610)", () => {
       amount: "Bedrag (EUR)",
       description: "Mededelingen",
     });
+  });
+});
+
+/**
+ * NAB heads its description `Transaction Details` and fills `Merchant Name`
+ * for card purchases only. No alias named the description column, so a
+ * salary or a transfer kept no text at all, as `bea import` wrote it
+ * (w1/616).
+ */
+describe("NAB exports as downloaded (w1/616)", () => {
+  it("maps Transaction Details as the description beside Merchant Name", () => {
+    const header =
+      "Date,Amount,Account Number,,Transaction Type,Transaction Details,Balance,Category,Merchant Name".split(
+        ",",
+      );
+    const { supported, fields } = detectHeaderRow(header);
+    expect(supported).toBe(true);
+    expect(
+      Object.fromEntries(
+        fields.flatMap((field, index) =>
+          field ? [[field, header[index]]] : [],
+        ),
+      ),
+    ).toEqual({
+      date: "Date",
+      amount: "Amount",
+      description: "Transaction Details",
+      payee: "Merchant Name",
+    });
+  });
+});
+
+/**
+ * Revolut dates a row `Started Date` and `Completed Date`, Westpac heads its
+ * description `Narrative`, and Up has only `Time` and `Total (AUD)` for its
+ * date and amount. No alias named them, as `bea import` read none of them
+ * either (w1/617).
+ */
+describe("Revolut, Westpac and Up exports as downloaded (w1/617)", () => {
+  const mapped = (header: string[]) => {
+    const { fields } = detectHeaderRow(header);
+    return Object.fromEntries(
+      fields.flatMap((field, index) => (field ? [[field, header[index]]] : [])),
+    );
+  };
+
+  it("maps Revolut's Started Date as the date, over its Completed Date", () => {
+    const header =
+      "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance".split(
+        ",",
+      );
+    expect(detectHeaderRow(header).supported).toBe(true);
+    expect(mapped(header)).toEqual({
+      date: "Started Date",
+      description: "Description",
+      amount: "Amount",
+    });
+    // Its Currency column stops the import, as Wise's does, so a PENDING
+    // or REVERTED row is never booked through it.
+    expect(
+      parseLines([
+        header.join(","),
+        "CARD_PAYMENT,Current,2026-01-17,,Uber,-8.20,0.00,GBP,PENDING,",
+      ]).fileFailure,
+    ).toEqual({ kind: "posting-column", column: "Currency", role: "currency" });
+  });
+
+  it("maps Westpac's Narrative as the description", () => {
+    const header =
+      "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial".split(
+        ",",
+      );
+    // Money out and in stay apart, which Smart Import does not read.
+    expect(mapped(header)).toEqual({ date: "Date", description: "Narrative" });
+  });
+
+  it("maps Up's Time and Total (AUD) as the date and the amount", () => {
+    const header =
+      "Time,BSB / Account Number,Transaction Type,Payee,Description,Category,Tags,Subtotal (AUD),Currency,Subtotal (Transaction Currency),Round Up (AUD),Total (AUD),Payment Method,Settled Date".split(
+        ",",
+      );
+    const { supported, amountCurrency } = detectHeaderRow(header);
+    expect(supported).toBe(true);
+    expect(mapped(header)).toEqual({
+      date: "Time",
+      payee: "Payee",
+      description: "Description",
+      amount: "Total (AUD)",
+    });
+    expect(amountCurrency).toEqual({
+      column: "Total (AUD)",
+      currencies: ["AUD"],
+    });
+  });
+
+  it("keeps Monzo's Date as the date beside its Time", () => {
+    const header =
+      "Transaction ID,Date,Time,Type,Name,Emoji,Category,Amount,Currency,Local amount,Local currency,Notes and #tags,Address,Receipt,Description,Category split,Money Out,Money In".split(
+        ",",
+      );
+    expect(mapped(header)).toMatchObject({ date: "Date", amount: "Amount" });
+  });
+
+  it("takes Amount over Total, and refuses Total beside Value rather than pick one", () => {
+    expect(mapped(["Date", "Description", "Total", "Amount"])).toEqual({
+      date: "Date",
+      description: "Description",
+      amount: "Amount",
+    });
+    expect(
+      detectHeaderRow(["Date", "Description", "Total", "Value"]).supported,
+    ).toBe(false);
+  });
+
+  it("reads NAB's two-digit-year dates as bea import does", () => {
+    const parsed = parseLines([
+      "Date,Amount,Description",
+      "15 Jan 26,-12.50,Woolworths",
+      "31 Dec 68,-1.00,a",
+      "01 Jan 69,-2.00,b",
+    ]);
+    expect(parsed.errorCount).toBe(0);
+    expect(parsed.rows.map(({ date }) => date)).toEqual([
+      "2026-01-15",
+      "2068-12-31",
+      "1969-01-01",
+    ]);
   });
 });

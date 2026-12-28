@@ -90,8 +90,11 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.black80,
       textAlign: LEADING_TEXT_ALIGN,
     },
+    // One line and its padding are 33 pt, short of a target (w23-routine/472).
     emptyRow: {
+      minHeight: rowMinHeight,
       paddingVertical: space.sm,
+      justifyContent: "center",
     },
     emptyText: {
       fontSize: fontSizes.md,

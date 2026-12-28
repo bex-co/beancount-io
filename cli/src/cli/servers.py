@@ -20,6 +20,8 @@ DEFAULT_API_URL = "https://api.v3.beancount.io"
 DEFAULT_DASHBOARD_URL = "https://beancount.io"
 #: The ports an address may leave out.
 _DEFAULT_PORTS = {"http": 80, "https": 443}
+#: Host names that reach this machine, where plain `http://` crosses no network.
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 def server_identity(url: str) -> str | None:

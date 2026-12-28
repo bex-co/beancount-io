@@ -1,5 +1,7 @@
 import { renderToolText } from "../mcp-result-text";
 import { BQL_ROW_COUNT } from "../../tools/bql-result-metadata";
+import { CUT_AT_RESULT_CEILING } from "../../utils/result-ceiling";
+import { countedRows } from "@/shared/page-info";
 
 function bqlResult(text: string, rowCount: unknown) {
   return Object.defineProperty({ ok: true, result: text }, BQL_ROW_COUNT, {
@@ -189,6 +191,23 @@ describe("renderToolText", () => {
     expect(carried(text)).toEqual(envelope);
   });
 
+  // w31-routine/638: a read with no count of its own names its cut itself.
+  it("leads a cut read with the note it carries, and the rest with ok", () => {
+    const payload = { accounts: ["Assets:Cash"], accountCount: 2 };
+    const note = "2 open accounts (showing 1–1, cut at 100 KB)";
+    const cut = Object.defineProperty({ ...payload }, CUT_AT_RESULT_CEILING, {
+      value: note,
+    });
+    const text = renderToolText("getLedgerContext", { ok: true, result: cut });
+    expect(text.split("\n")[0]).toBe(`getLedgerContext: ${note}`);
+    expect(carried(text)).toEqual({ ok: true, result: payload });
+    expect(
+      renderToolText("getLedgerContext", { ok: true, result: payload }).split(
+        "\n",
+      )[0],
+    ).toBe("getLedgerContext: ok");
+  });
+
   it("counts the one collection a payload wraps", () => {
     const envelope = {
       ok: true,
@@ -234,11 +253,18 @@ describe("renderToolText", () => {
       errorCount: number,
       errors: unknown[],
       page?: Record<string, unknown>,
+      cut = false,
     ) => {
-      const result = {
-        ok: true,
-        result: { errorCount, errors, entriesCount: [], latestCommit: null },
+      const check = {
+        errorCount,
+        errors,
+        entriesCount: [],
+        latestCommit: null,
       };
+      if (cut) {
+        Object.defineProperty(check, CUT_AT_RESULT_CEILING, { value: true });
+      }
+      const result = { ok: true, result: check };
       const text = renderToolText(
         "checkLedger",
         result,
@@ -267,6 +293,112 @@ describe("renderToolText", () => {
       );
       expect(lead(300, [], { offset: 300 })).toBe(
         "300 bean-check errors (none at offset 300)",
+      );
+      // A page that fits names no next offset, as it did before the ceiling.
+      expect(
+        lead(300, [error(40)], { offset: 0, hasMore: true, nextOffset: 1 }),
+      ).toBe(
+        "300 bean-check errors (showing 1–1): Account Expenses:Food was never opened (main.bean:40)",
+      );
+    });
+
+    // w31-routine/635: a page cut at 100 KB read like one cut at `limit`.
+    it("says the ceiling cut the page and where the next starts", () => {
+      expect(
+        lead(
+          1002,
+          [error(12), error(16)],
+          { offset: 430, hasMore: true, nextOffset: 432 },
+          true,
+        ),
+      ).toBe(
+        "1002 bean-check errors (showing 431–432, cut at 100 KB; next offset 432): Account Expenses:Food was never opened (main.bean:12)",
+      );
+    });
+  });
+
+  // w31-routine/628: `listLedgerEntries: ok` led 20 entries and a page cut at
+  // 100 KB alike.
+  describe("listLedgerEntries' entry count", () => {
+    const lead = (
+      total: number,
+      returned: number,
+      page?: Record<string, unknown>,
+      cut = false,
+    ) => {
+      const journal = {
+        total,
+        data: Array.from({ length: returned }, (_, i) => ({ entry_hash: i })),
+        is_empty: total === 0,
+      };
+      if (cut) {
+        Object.defineProperty(journal, CUT_AT_RESULT_CEILING, { value: true });
+      }
+      const result = { ok: true, result: journal };
+      const structured = page ? { ...result, page } : result;
+      const text = renderToolText("listLedgerEntries", result, structured);
+      expect(carried(text)).toEqual(structured);
+      return text.split("\n")[0];
+    };
+
+    it("counts a whole result", () => {
+      expect(lead(0, 0, { offset: 0, hasMore: false })).toBe("0 entries");
+      expect(lead(1, 1)).toBe("1 entry");
+      expect(lead(20, 20, { offset: 0, hasMore: false })).toBe("20 entries");
+    });
+
+    it("says which entries a page shows and where the next starts", () => {
+      expect(
+        lead(2053, 200, { offset: 200, hasMore: true, nextOffset: 400 }),
+      ).toBe("2053 entries (showing 201–400; next offset 400)");
+      expect(lead(2053, 53, { offset: 2000, hasMore: false })).toBe(
+        "2053 entries (showing 2001–2053)",
+      );
+      expect(lead(2053, 0, { offset: 3000, hasMore: false })).toBe(
+        "2053 entries (none at offset 3000)",
+      );
+    });
+
+    it("says the ceiling cut the page", () => {
+      expect(
+        lead(1044, 150, { offset: 0, hasMore: true, nextOffset: 150 }, true),
+      ).toBe("1044 entries (showing 1–150, cut at 100 KB; next offset 150)");
+    });
+  });
+
+  // w31-routine/637: a directory listing cut at 100 KB led `277 items`, the
+  // entries it kept, with nothing saying the folder held more.
+  describe("listLedgerFiles' item count", () => {
+    const lead = (
+      total: number,
+      returned: number,
+      page: Record<string, unknown>,
+      cut = false,
+    ) => {
+      const rows = Array.from({ length: returned }, (_, i) => ({ path: i }));
+      if (cut)
+        Object.defineProperty(rows, CUT_AT_RESULT_CEILING, { value: true });
+      const result = { ok: true, result: countedRows(rows, total) };
+      const structured = { ...result, page };
+      const text = renderToolText("listLedgerFiles", result, structured);
+      expect(carried(text)).toEqual(structured);
+      return text.split("\n")[0];
+    };
+
+    it("counts a folder that fits as it did", () => {
+      expect(lead(2, 2, { offset: 0, hasMore: false })).toBe("2 items");
+      expect(lead(0, 0, { offset: 0, hasMore: false })).toBe("0 items");
+    });
+
+    it("says the ceiling cut the listing and where the next page starts", () => {
+      expect(
+        lead(400, 277, { offset: 0, hasMore: true, nextOffset: 277 }, true),
+      ).toBe("400 items (showing 1–277, cut at 100 KB; next offset 277)");
+      expect(lead(400, 123, { offset: 277, hasMore: false })).toBe(
+        "400 items (showing 278–400)",
+      );
+      expect(lead(400, 0, { offset: 500, hasMore: false })).toBe(
+        "400 items (none at offset 500)",
       );
     });
   });

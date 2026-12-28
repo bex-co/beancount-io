@@ -1,0 +1,14 @@
+option "operating_currency" "USD"
+
+2024-12-31 open Expenses:Rent
+2024-12-31 open Liabilities:AccruedRent
+2024-12-31 open Liabilities:AccountsPayable
+
+2025-01-31 * "Accrue" "January rent"
+  import-id: "accrual:rent:2025-01"
+  Expenses:Rent                    100.00 USD
+  Liabilities:AccruedRent         -100.00 USD
+
+2025-02-10 * "Landlord" "February invoice"
+  Expenses:Rent                    100.00 USD
+  Liabilities:AccountsPayable     -100.00 USD

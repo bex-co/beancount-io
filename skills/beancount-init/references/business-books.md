@@ -22,12 +22,35 @@ Keep existing account names; never rename them to fit this table.
 | Processor or bank fees | `Expenses:Fees` |
 | Owner funding and withdrawals | The ledger's equity accounts, such as `Equity:OwnerContributions` / `Equity:OwnerDrawings` or `Equity:Capital`; confirm a missing role with the user |
 
+Open receivables, payables, collected tax, payroll liabilities and processor
+clearing with the cash-flow role `operating`, through the `open-with-role`
+recipe in beancount-init's `references/bea-cli.md` (`role` bound to
+`operating`). The proposal shows the role under the `open`:
+
+```beancount
+2026-01-01 open Assets:AccountsReceivable
+  cash-flow-role: "operating"
+```
+
+Without it `bea report cash-flow` classes the account by its root: an invoice
+collected reads as investing and a bill, tax or payroll deposit paid as
+financing, so both drop out of operating cash flow and out of
+beancount-business-metrics' burn and runway. The other accounts in the table
+need no role, and neither does a loan or an investment.
+
+An account of these five roles that is already open, whatever its name, needs
+the same line. Read `open-role` (same file) for it. When it declares no role,
+show the user once, beside the proposal, the line to add and the file and line
+number to add it under. The entry does not wait for that edit.
+
 ## Documents and payments
 
 - An invoice's identity is `invoice: "<number as printed>"`; a supplier bill's
   is `bill: "<supplier>:<number as printed>"`. A single-document entry carries
   it on the transaction. An entry settling several documents has one receivable
   or payable posting per document, each with its own identity in posting metadata.
+  The identity is text even when it is all digits: `invoice: "1042"`, never
+  `invoice: 1042` (beancount-init's `references/bea-cli.md`, One-off entries).
 - Carry a navigation link on every transaction touching a document:
   `^inv-<number>` or `^bill-<supplier>-<number>`, lowercased and using characters
   Beancount links allow (spaces become hyphens). Metadata assigns amounts;
@@ -35,37 +58,40 @@ Keep existing account names; never rename them to fit this table.
 - An issuing invoice carries its confirmed `client:` and its stated `due:`
   date. A received bill carries its stated `due:`. Read the client and due date
   from the issuing entry when reporting aging; payment entries need not repeat
-  them. Open balances group `any_meta('invoice')` or `any_meta('bill')` on the
-  receivable/payable account, never by client.
+  them. Open balances group `str(any_meta('invoice'))` or
+  `str(any_meta('bill'))` on the receivable/payable account, never by client;
+  `str()` joins an identity stored as a number to the same one stored as text.
 - `import-id` identifies an imported source row, independently of its invoice
   or bill identity. Preserve both when a bank or processor row pays a document.
   An accrual schedule retains its own `accrual:<slug>:<period>` identity.
 
 For a bank inflow, read `invoice-open` in beancount-init's
-`references/bea-cli.md`. An inflow equal to one open invoice's balance is a
-suggested payment, shown beside that invoice in the proposal; its other leg
-reduces the receivable instead of recording income again. When several invoices
-match, or their sum matches, ask which documents it pays. Offer a smaller amount
-as a part payment only when the user names the invoice. Write only after the
-row's confirmation, through the batch recipe when the receivable posting
-carries document metadata. An empty identity in the open-balance read is
-unexplained receivable money: report it rather than assigning it to a document.
+`references/bea-cli.md`. An inflow equal to one open invoice's balance in the
+same currency is a suggested payment (500.00 USD does not match 500.00 EUR),
+shown beside that invoice in the proposal; its other leg reduces the receivable
+instead of recording income again. When several invoices match, or their sum in
+that currency matches, ask which documents it pays. Offer a smaller amount as a
+part payment only when the user names the invoice. Write only after the row's
+confirmation, through the batch recipe when the receivable posting carries
+document metadata. An empty identity in the open-balance read is unexplained
+receivable money: report it rather than assigning it to a document.
 
 ## Client and project
 
-`client:` and `project:` are optional string metadata, with values explicitly
-named by the user or proposed from the ledger's attributed merchant/payee
-history. Manual entries use the `dimension-prior` read; imports use the same
-merchant matches as their category suggestions. For each key, propose a value
-when every attributed match agrees, citing the count; ask when they disagree.
-With no attributed match, leave the key unset unless the user names a value.
-Show the unset attribution in the proposal or review table when the ledger
-uses these keys elsewhere. The proposal's yes approves the final values.
+`client:` and `project:` are optional string metadata, quoted like an invoice's
+number (`project: "2026"`), with values explicitly named by the user or
+proposed from the ledger's attributed merchant/payee history. Manual entries
+use the `dimension-prior` read; imports use the same merchant matches as their
+category suggestions. For each key, propose a value when every attributed
+match agrees, citing the count; ask when they disagree. With no attributed
+match, leave the key unset unless the user names a value. Show the unset
+attribution in the proposal or review table when the ledger uses these keys
+elsewhere. The proposal's yes approves the final values.
 
 Put a key on the transaction by default; a split posting overrides it with its
-own metadata through the batch recipe. Reports read `any_meta('client')` and
-`any_meta('project')`, including the unattributed bucket so totals tie. Tags or
-new accounts per client/project do not represent this dimension.
+own metadata through the batch recipe. Reports read `str(any_meta('client'))`
+and `str(any_meta('project'))`, including the unattributed bucket so totals
+tie. Tags or new accounts per client/project do not represent this dimension.
 
 ## Figures and workflow boundaries
 

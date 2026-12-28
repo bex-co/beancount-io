@@ -16,6 +16,7 @@ import {
   parseBcioOptions,
   parseFavaOptions,
   resolveConversion,
+  stockKeptEntries,
 } from "@/foundation/rustledger";
 import { BadUserInputError } from "@/shared/errors";
 import { accountReferenceCounts } from "@/features/ledger/utils/account-entries";
@@ -65,8 +66,8 @@ export function setReportsHandler(router: Router): void {
     );
   });
 
-  // operationId: refreshLedgerManagedPrices — make every managed feed the
-  // ledger names due now and return the re-resolved status (ADR 015 §5).
+  // operationId: refreshLedgerManagedPrices — re-fetch every managed feed
+  // the ledger names, unless just checked, and return the status (ADR 015 §5).
   router.post(`${base}/managed-prices/refresh`, authMiddleware, async (ctx) => {
     const { data } = servicesForRequest(ctx);
     ctx.body = successResponse(
@@ -393,7 +394,8 @@ export function setReportsHandler(router: Router): void {
       operatingCurrencies: snapshot.options.operating_currencies ?? [],
     });
     const tree = accountHierarchy(
-      snapshot.directives,
+      // A transaction the engine could not book is in no balance.
+      stockKeptEntries(snapshot.directives),
       accountName,
       typeof target === "string" ? target : conversion,
       priceMap,

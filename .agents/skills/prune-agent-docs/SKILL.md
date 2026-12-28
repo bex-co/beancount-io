@@ -20,9 +20,7 @@ package only.
 Before changing anything, record the baseline: list every doc, rule, and
 skill file in scope with its byte size. In this repo that means the root
 `AGENTS.md`, per-package `AGENTS.md` files, `.agents/skills/*/SKILL.md`,
-`skills/*/SKILL.md`, `skills/AGENTS.md`, cursor rules (for example
-`backend-cluster/backend-v2/.cursor/`), and architecture/spec markdown under
-`docs/`. Never touch the skills symlink, `AGENTS.md` files outside your
+`skills/*/SKILL.md`, `skills/AGENTS.md`, and architecture/spec markdown under `docs/`. Never touch the skills symlink, `AGENTS.md` files outside your
 landing plan, lockfiles, codegen output, or `.env*`.
 
 ## 1. Inventory and classify

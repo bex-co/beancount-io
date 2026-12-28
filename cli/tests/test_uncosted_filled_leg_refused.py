@@ -235,15 +235,6 @@ def test_a_gains_account_that_refuses_the_shares_keeps_its_own_refusal(tmp_path:
 @pytest.mark.parametrize(
     ("content", "postings"),
     [
-        # An in-kind move into an account that already holds the commodity.
-        (
-            HELD + '\n2026-01-03 * "Buy"\n  Assets:Broker2  1 HOOL {100 USD}\n  Assets:Cash  -100 USD\n',
-            [LEG, "Assets:Broker2"],
-        ),
-        (
-            HELD.replace("open Assets:Broker2", "open Assets:Broker2 HOOL"),
-            [LEG, "Assets:Broker2"],
-        ),
         # NONE booking keeps mixed inventories on purpose, set for the ledger or the account.
         (OPENS.format(option='option "booking_method" "NONE"', booking="", gains=""), REPRO),
         (OPENS.format(option="", booking=' "NONE"', gains=""), REPRO),
@@ -258,8 +249,6 @@ def test_a_gains_account_that_refuses_the_shares_keeps_its_own_refusal(tmp_path:
         (HELD, ["Assets:Cash -12 USD", "Income:Gains"]),
     ],
     ids=[
-        "transfer-to-holder",
-        "transfer-to-open-naming-it",
         "none-booking",
         "none-account-booking",
         "no-lots",

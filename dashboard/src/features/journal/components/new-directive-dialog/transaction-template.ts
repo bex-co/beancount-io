@@ -1,10 +1,11 @@
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
-import { isCompleteAccountToken } from "@/common/lib/beancount/account-token";
+import { isLedgerAccountName } from "@/common/lib/beancount/account-token";
 import type { JournalTransaction } from "@/common/types/journal";
 import {
   parseDecimalNumber,
   sumDecimalNumbers,
 } from "@/common/lib/beancount/decimal-number";
+import { servedEntryText } from "@/common/lib/beancount/served-entry-text";
 import {
   isZeroDecimal,
   type TransactionPostingDraft,
@@ -122,9 +123,14 @@ export type JournalTemplate = JournalTransaction & {
 };
 
 function sourcePostings(source: string | undefined) {
-  return (source ?? "").split(/\r?\n/).flatMap((line) => {
-    const match = /^\s+(?:[*!]\s+)?(\S+)(?:\s+(.*))?$/.exec(line);
-    if (!match || !isCompleteAccountToken(match[1])) return [];
+  const lines = servedEntryText(source ?? "").split(/\r?\n/);
+  return lines.flatMap((line) => {
+    // The flag as the ledger's grammar reads a posting head
+    // (`POSTING_HEAD`): * ! & # ? %, or one capital letter such as P.
+    const match = /^\s+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?(\S+)(?:\s+(.*))?$/.exec(
+      line,
+    );
+    if (!match || !isLedgerAccountName(match[1])) return [];
     const literal =
       /^(?:[^";]|"(?:[^"\\]|\\.)*")*/.exec(match[2] ?? "")?.[0] ?? "";
     return [{ account: match[1], amount: parsePostingAmount(literal) }];

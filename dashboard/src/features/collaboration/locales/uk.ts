@@ -148,10 +148,6 @@ const ukCollaboration: Record<string, TranslationEntry> = {
     message: "У цій книзі ще немає співробітників.",
     description: "Empty state description for collaborators",
   },
-  "collaboration.noEmail": {
-    message: "Немає електронної пошти",
-    description: "Label when user has no email",
-  },
   "collaboration.noUsersFound": {
     message:
       "Точного збігу немає. Перевірте ім’я користувача або адресу електронної пошти.",

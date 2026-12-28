@@ -79,15 +79,6 @@ BEA=/absolute/path/to/the/bea/you/verified
   not a version problem: the first local command, such as `bea check`, sets
   the engine up once the network is available.
 
-The default installation omits AI dependencies. For `bea ask`, install the
-extra (or run it without replacing your `bea`):
-
-```bash norun
-# Installs software; needs uv plus network.
-uv tool install 'beancount-io[ask]'
-uvx --from 'beancount-io[ask]' bea ask --help
-```
-
 ## Quick start
 
 ```bash
@@ -132,7 +123,6 @@ and options Beancount 3 does not load), and changes no ledger file. See
 | `bea treeify` | Render an account column in any text as a tree |
 | `bea report TYPE` | Overview, income statement, balance sheet, trial balance, holdings, register, capital gains, cash flow, or budget versus actual; `--format csv` for a spreadsheet |
 | `bea balance [ACCOUNT…]` | Trial-balance subtrees for matching accounts |
-| `bea ask [QUESTION]` | Ask about a local ledger through the hosted AI service |
 | `bea cloud …` | Sign in and manage hosted ledgers |
 | `bea engine status\|enable` | Inspect or enable optional engine features (Beangulp / Beanprice) |
 | `bea upgrade [--check]` | Check for an update or invoke the owning package manager |
@@ -200,6 +190,8 @@ and output exceptions.
   no-code CSV and OFX import, rules, and Python importers.
 - [Reference](https://github.com/bex-co/beancount-io/blob/main/cli/docs/REFERENCE.md):
   every command's usage, arguments, and options, generated from the code.
+- [Upgrading](https://github.com/bex-co/beancount-io/blob/main/cli/docs/UPGRADING.md):
+  what to do before moving to a new version.
 - [BQL cookbook](https://github.com/bex-co/beancount-io/blob/main/docs/skills/bql-cookbook.md):
   22 tested query recipes for humans and agents, each executed by CI.
 

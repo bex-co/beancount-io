@@ -101,7 +101,7 @@ function installFetch(responses: Record<string, string>): jest.Mock {
   return fetchMock;
 }
 
-function createService() {
+function createService(profileLocale = "en") {
   const store = new Map<string, unknown>();
   const cacheHelper = {
     get: jest.fn(async (key: string) => store.get(key)),
@@ -113,7 +113,7 @@ function createService() {
     id: "user-123",
     email: "test@example.com",
     ledger_username: "testuser",
-    locale: "en",
+    locale: profileLocale,
   });
   const giteaClientFactory = {
     getUserApiClient: jest.fn().mockRejectedValue(new Error("gitea offline")),
@@ -276,4 +276,102 @@ describe("FeedService changelog source", () => {
     expect(page.total).toBe(2);
     expect(page.hasMore).toBe(false);
   });
+});
+
+describe("FeedService locale cache keys", () => {
+  const identity = createMockContext().getCurrentIdentity();
+  const originalFetch = global.fetch;
+  const SUPPORTED_LOCALES = [
+    "en",
+    "bg",
+    "ca",
+    "de",
+    "es",
+    "fa",
+    "fr",
+    "ja",
+    "ko",
+    "nl",
+    "pt",
+    "ru",
+    "sk",
+    "uk",
+    "zh",
+  ];
+
+  beforeEach(() => {
+    jest.spyOn(logger, "warn").mockImplementation(() => undefined);
+    jest.spyOn(logger, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.restoreAllMocks();
+  });
+
+  function feedCacheKeys(cacheHelper: {
+    get: jest.Mock;
+    set: jest.Mock;
+  }): string[] {
+    const keys = [...cacheHelper.get.mock.calls, ...cacheHelper.set.mock.calls]
+      .map(([key]) => key as string)
+      .filter((key) => /^feed:(blog|changelog):/.test(key));
+    return [...new Set(keys)].sort();
+  }
+
+  it.each([
+    ["an unsupported locale", "xx"],
+    ["a 1 MiB locale", "a".repeat(1024 * 1024)],
+  ])("serves %s from the English cache keys", async (_label, locale) => {
+    const fetchMock = installFetch({
+      [EN_CHANGELOG]: rssFeed([RELEASE_EN]),
+      [EN_BLOG]: atomFeed([BLOG_POST]),
+    });
+    const { service, cacheHelper } = createService();
+
+    const result = await service.getFeed(
+      { offset: 0, limit: 10, locale },
+      identity,
+    );
+
+    expect(feedCacheKeys(cacheHelper)).toEqual([
+      "feed:blog:en",
+      "feed:changelog:en",
+    ]);
+    expect(fetchMock.mock.calls.map(([url]) => url).sort()).toEqual([
+      EN_BLOG,
+      EN_CHANGELOG,
+    ]);
+    expect(result.items.map((item) => item.title)).toEqual([
+      BLOG_POST.title,
+      RELEASE_EN.title,
+    ]);
+  });
+
+  it("uses the English cache keys for an unsupported profile locale", async () => {
+    installFetch({});
+    const { service, cacheHelper } = createService("xx");
+
+    await service.getFeed({ offset: 0, limit: 10 }, identity);
+
+    expect(feedCacheKeys(cacheHelper)).toEqual([
+      "feed:blog:en",
+      "feed:changelog:en",
+    ]);
+  });
+
+  it.each(SUPPORTED_LOCALES)(
+    "keeps the supported locale %s under its own cache keys",
+    async (locale) => {
+      installFetch({});
+      const { service, cacheHelper } = createService();
+
+      await service.getFeed({ offset: 0, limit: 10, locale }, identity);
+
+      expect(feedCacheKeys(cacheHelper)).toEqual([
+        `feed:blog:${locale}`,
+        `feed:changelog:${locale}`,
+      ]);
+    },
+  );
 });

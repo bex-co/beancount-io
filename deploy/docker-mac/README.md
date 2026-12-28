@@ -17,6 +17,12 @@ The post script is idempotent: it creates the Gitea admin user (from
 `FAVA_API_ADMIN_USER` / `FAVA_API_ADMIN_PASSWORD` in `.env`) and applies
 backend-v2's database migrations. Re-run it any time.
 
+It also lists every value in `.env` that still holds `change-me`, and backend-v2
+logs the same warning for its own secrets. Unlike the production targets, this
+development stack starts with them anyway, on a first boot and after an
+upgrade. Replace them if other devices can reach it: set new values before the
+first boot, since the Gitea admin's password is stored in Gitea once created.
+
 Then open the dashboard at **http://localhost:42600**.
 
 To exercise paid API-key creation without contacting Stripe, add the local
@@ -33,6 +39,15 @@ checks for conflicts: `lsof -iTCP:42600-42602 -sTCP:LISTEN`.
 | 42600     | dashboard  | http://localhost:42600                     |
 | 42601     | backend-v2 | http://localhost:42601/api-gateway/ (GraphQL), `/healthz`, `/git/<owner>/<ledger>.git` ([Git over HTTP](#git-over-http)) |
 | 42602     | gitea      | http://localhost:42602 (web UI)            |
+
+These ports (and 42607 once [Git over SSH](#git-over-ssh-optional) is on)
+listen on `127.0.0.1`, so only this Mac can reach them. To test from a phone or
+another computer, replace the `change-me` secrets (see
+[Quick start](#quick-start)), set `BIND_HOST=0.0.0.0` in `.env` and run
+`docker compose up -d`. A browser on the other device also needs
+`VITE_API_URL`, `SERVER_URL` and `DASHBOARD_URL` to name this Mac's address
+instead of `localhost`; `VITE_API_URL` is baked in at build time, so add
+`--build`.
 
 Everything else — both PostgreSQL instances, Redis, and the ledger service —
 is **not** published to the host. They are reachable only inside the compose
@@ -52,8 +67,11 @@ To temporarily publish one for a GUI client, drop a gitignored
 services:
   postgres-backend:
     ports:
-      - "42605:5432"
+      - "127.0.0.1:42605:5432"
 ```
+
+Keep the `127.0.0.1` prefix: PostgreSQL here uses default passwords and Redis
+none, and a port without it listens on every interface.
 
 ## Common commands
 
@@ -98,15 +116,12 @@ point), not in Gitea. It is off by default. To enable:
 1. Set `SSH_PROXY_ENABLED=true` in `.env` and fill `SSH_PROXY_HOST_KEY` with
    Gitea's existing host key: `./print-ssh-host-key.sh > /tmp/hostkey` (see the
    script header for the safe one-liner).
-2. Uncomment the `42607:42607` port mapping under `backend-v2` in
+2. Uncomment the `42607` port mapping under `backend-v2` in
    `docker-compose.yml`.
 3. `docker compose up -d backend-v2`.
 
 ## Caveats
 
-- `backend-cluster/backend-v2` intentionally does not commit its `yarn.lock` (see its
-  `.gitignore`). A local checkout that has run `yarn install` bakes that
-  lockfile into the image; a fresh clone resolves dependencies unpinned.
 - AI features need `ANTHROPIC_API_KEY` (or `OPENAI_API_KEY`); unset, the
   server still boots and AI calls fail with a clear "LLM is not configured"
   error. The `bea ask` model proxy needs `OPENAI_API_KEY` (and honours
@@ -127,6 +142,13 @@ point), not in Gitea. It is off by default. To enable:
     -H "x-admin-token: $(sed -n 's/^ADMIN_TOKEN=//p' .env)" \
     -H "Content-Type: application/json" -d '{"email":"you@example.com"}'
   ```
+- beancount.io's managed price feeds
+  (`include "https://beancount.io/prices/BTC-USD"`) need a beancount.io
+  sign-in, which this stack cannot present, so such includes show as
+  Unavailable on the Commodities page. To exercise price includes, set
+  `MANAGED_PRICE_ORIGINS` in `.env` to a feed host you run that serves the same
+  `/prices/<ALIAS>` format and include its URLs instead, or fetch quotes with
+  `bea price` and commit them as `price` entries.
 - This stack is for local use: default database passwords, `NODE_ENV=development`,
   no TLS. For the production-oriented topology (reverse proxy, named volumes,
   and no directly published application ports), see [`../docker/`](../docker/).

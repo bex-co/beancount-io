@@ -16,7 +16,7 @@ vi.mock("@monaco-editor/react", () => ({
   ),
 }));
 
-vi.mock("@/common/hooks/use-theme", () => ({
+vi.mock("@/common/providers/theme-provider", () => ({
   useIsDarkTheme: () => false,
 }));
 

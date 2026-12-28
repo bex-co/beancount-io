@@ -53,6 +53,7 @@ function setup(
     subscriptions?: Stripe.Subscription[];
     invoice?: Partial<Stripe.Invoice>;
     couponProducts?: string[];
+    now?: Date;
   } = {},
 ) {
   const stripe = {
@@ -113,7 +114,7 @@ function setup(
       paidCustomer: { findByUserIdAndClientId },
     } as unknown as Pick<IModels, "paidCustomer">,
     db: {} as DbExecutor,
-    now: () => NOW,
+    now: () => options.now ?? NOW,
   };
   const preview = (priceId: string) =>
     previewPlanChange(deps, "usr_1", BILLING_CLIENT_ID, priceId);
@@ -121,6 +122,43 @@ function setup(
 }
 
 describe("previewPlanChange", () => {
+  // A first period that ends past the next month's length clamps to its
+  // last day, as Stripe ends it: Jan 31 monthly renews Feb 28, not Mar 3,
+  // and a Feb 29 yearly renews Feb 28, not Mar 1.
+  it.each([
+    [
+      "monthly from Jan 31",
+      PREMIUM_MONTHLY,
+      "2027-01-31T12:00:00Z",
+      "2027-02-28T12:00:00Z",
+    ],
+    [
+      "monthly from Mar 31",
+      PREMIUM_MONTHLY,
+      "2027-03-31T12:00:00Z",
+      "2027-04-30T12:00:00Z",
+    ],
+    [
+      "yearly from Feb 29",
+      PREMIUM_YEARLY,
+      "2028-02-29T12:00:00Z",
+      "2029-02-28T12:00:00Z",
+    ],
+  ])(
+    "previews the %s next charge on the clamped day",
+    async (_label, priceId, now, nextChargeAt) => {
+      const { preview } = setup({
+        binding: false,
+        now: new Date(now),
+      });
+
+      await expect(preview(priceId)).resolves.toMatchObject({
+        kind: "NEW",
+        nextChargeAt: new Date(nextChargeAt),
+      });
+    },
+  );
+
   it("sends a customer without a subscription to Checkout at the list price", async () => {
     const { stripe, preview } = setup({ binding: false });
 

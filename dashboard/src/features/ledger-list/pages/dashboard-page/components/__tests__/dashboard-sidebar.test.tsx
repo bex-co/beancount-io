@@ -62,10 +62,13 @@ function createDashboardRouter() {
   });
 }
 
-vi.mock("@apollo/client/react", () => ({
+vi.mock("@apollo/client/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@apollo/client/react")>()),
   useQuery: vi.fn(),
   useMutation: vi.fn(),
   useApolloClient: vi.fn(() => ({
+    query: vi.fn().mockResolvedValue({}),
+    refetchQueries: vi.fn(),
     cache: {
       evict: vi.fn(),
       gc: vi.fn(),
@@ -585,6 +588,7 @@ describe("DashboardSidebar", () => {
             name: "new-ledger",
             description: undefined,
             private: true,
+            requestId: expect.any(String),
           },
         });
       });
@@ -601,6 +605,41 @@ describe("DashboardSidebar", () => {
           screen.queryByTestId("create-ledger-dialog"),
         ).not.toBeInTheDocument();
       });
+    });
+
+    it("opens the ledger of a create whose answer was lost, from a dialog opened again", async () => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      setLedgerQueryResult({ data: { listLedgers: [] }, loading: false });
+      mockCreateMutation
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValue({
+          data: { createLedger: makeLedger({ id: "alice/new-ledger" }) },
+        });
+
+      renderSidebar();
+      const user = await openDialogAndSubmit("New Ledger");
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          "The server didn't confirm the new ledger. Choose Create Ledger again; it won't be created twice.",
+        ),
+      );
+      expect(screen.getByLabelText("Ledger Name")).toHaveValue("New Ledger");
+
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await user.click(await screen.findByRole("button", { name: "Discard" }));
+      await openDialogAndSubmit("New Ledger");
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith({
+          to: "/ledger/alice/new-ledger",
+        }),
+      );
+      const [first, second] = mockCreateMutation.mock.calls.map(
+        ([{ variables }]) => variables.requestId,
+      );
+      expect(second).toBe(first);
+      consoleError.mockRestore();
     });
 
     it("shows an error toast and does not navigate when creation fails", async () => {

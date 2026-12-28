@@ -93,6 +93,18 @@ describe("exactPayeeFilter", () => {
     ).toBe(true);
   });
 
+  // The server's 256 limit counts characters (code points), as its refusal
+  // names them (`pattern-complexity.ts`), so a spelling of astral characters
+  // whose pattern fits in characters is sent exactly, not fallen back to a
+  // substring search over payee and narration for the primary spelling only.
+  it("counts the server's pattern limit in characters, not UTF-16 units", () => {
+    const astral = "𠀀".repeat(130);
+    expect(exactPayeeFilter([astral])).toBe(`payee:"^\\s*(?:${astral})\\s*$"`);
+    // One character over the limit still falls back to the primary spelling.
+    const over = exactPayeeFilter(["𠀀".repeat(245)])!;
+    expect(over.startsWith("payee:")).toBe(false);
+  });
+
   it("is nothing for no payee", () => {
     expect(exactPayeeFilter([" "])).toBe(undefined);
   });

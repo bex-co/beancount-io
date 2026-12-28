@@ -91,6 +91,17 @@ function net(
 
 const finance = () => new LedgerFinanceService(factory as never, {} as never);
 
+/** Fava's legacy `unrealized` option, as `custom "fava-option"` writes it. */
+const favaUnrealized = (value: string): DirectiveJson => ({
+  type: "custom",
+  date: "2024-03-01",
+  custom_type: "fava-option",
+  values: [
+    { type: "string", value: "unrealized" },
+    { type: "string", value },
+  ],
+});
+
 describe("the balance sheet of a ledger that exchanged currencies", () => {
   beforeEach(() =>
     configure([
@@ -266,21 +277,7 @@ describe("the balance sheet of a lot worth more than it cost", () => {
       "prefers the explicit Beancount account over the legacy Fava account",
     ],
   ])("with Beancount source %j uses %s and %s", async (source, expected) => {
-    configure(
-      [
-        ...lot(),
-        {
-          type: "custom",
-          date: "2024-03-01",
-          custom_type: "fava-option",
-          values: [
-            { type: "string", value: "unrealized" },
-            { type: "string", value: "Unrealized" },
-          ],
-        },
-      ],
-      source,
-    );
+    configure([...lot(), favaUnrealized("Unrealized")], source);
     const report = await finance().getBalanceSheet({
       ...params,
       conversion: "at_value",
@@ -288,6 +285,24 @@ describe("the balance sheet of a lot worth more than it cost", () => {
     expect(
       find(report.equity_hierarchy_data, expected)?.balance_children,
     ).toEqual({ USD: "-1500" });
+    expect(net(report)).toEqual({});
+  });
+
+  // The legacy option is free text; only a valid account name is an account.
+  it.each([
+    ["<b>", "Equity:Earnings:Unrealized"],
+    ["lowercase", "Equity:Earnings:Unrealized"],
+    ["Gains:Unrealized", "Equity:Gains:Unrealized"],
+  ])("with the legacy Fava account %j uses %s", async (legacy, expected) => {
+    configure([...lot(), favaUnrealized(legacy)]);
+    const report = await finance().getBalanceSheet({
+      ...params,
+      conversion: "at_value",
+    });
+    expect(
+      find(report.equity_hierarchy_data, expected)?.balance_children,
+    ).toEqual({ USD: "-1500" });
+    expect(JSON.stringify(report.equity_hierarchy_data)).not.toContain("<");
     expect(net(report)).toEqual({});
   });
 

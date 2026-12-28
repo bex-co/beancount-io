@@ -12,10 +12,7 @@ import {
   loadCachedFileMapForRepo,
   type GiteaCommitClient,
 } from "@/foundation/clients/load-cached-ledger-file-map";
-import {
-  isPlainPrint,
-  stockPrintText,
-} from "@/foundation/rustledger/stock-print";
+import { isPrint, stockPrintText } from "@/foundation/rustledger/stock-print";
 import type { CacheHelper } from "@/shared/cache";
 import { BadUserInputError } from "@/shared/errors";
 import {
@@ -41,6 +38,7 @@ import { unquoteBqlFromTables } from "./bql-from-quotes";
 import { stripBqlStatementTerminator } from "./bql-terminator";
 import { unquoteBqlAliases } from "./bql-alias-quotes";
 import { rewriteBqlBetween } from "./bql-between";
+import { unquoteBqlColumns } from "./bql-column-quotes";
 import { foldBqlIdentifierCase } from "./bql-identifier-case";
 import { foldBqlWhitespace } from "./bql-whitespace";
 import {
@@ -55,10 +53,11 @@ import {
  * exactly one place. Whitespace first (every later stage — and the engine's
  * own ASCII-only tokenizer — sees plain gaps), then comments (a `;` or `FROM`
  * inside one is not syntax), then quoted aliases (`AS "p"` is `AS p`), then
- * identifier case (columns and aliases resolve exactly in the engine,
- * case-insensitively in stock), then BETWEEN (the engine refuses it over a
- * NULL where it accepts the ordering pair), then unquote (quoted names classify as their
- * bare selves), then the window rescue (a top-level window over `FROM
+ * quoted columns (`"payee"` is `payee` where the rows have one, so every later
+ * stage and guard reads it), then identifier case (columns and aliases resolve
+ * exactly in the engine, case-insensitively in stock), then BETWEEN (the engine
+ * refuses it over a NULL where it accepts the ordering pair), then unquote
+ * (quoted table names classify as their bare selves), then the window rescue (a top-level window over `FROM
  * postings` drops to the bare form the engine numbers, before any stage reads
  * the FROM), then the terminator (a trailing `;` breaks bare-table
  * resolution), then the integer routing (dead-zone literals join the decimal
@@ -76,8 +75,10 @@ export function normalizeBqlQueryForEngine(query: string): string {
             unquoteBqlFromTables(
               rewriteBqlBetween(
                 foldBqlIdentifierCase(
-                  unquoteBqlAliases(
-                    stripBqlBlockComments(foldBqlWhitespace(query)),
+                  unquoteBqlColumns(
+                    unquoteBqlAliases(
+                      stripBqlBlockComments(foldBqlWhitespace(query)),
+                    ),
                   ),
                 ),
               ),
@@ -265,9 +266,9 @@ export class LedgerShellService {
       userId,
       query,
     );
-    // The engine answers the same normalized text from the snapshot's
-    // entries; as text it is Beancount, not a one-column table (w31-routine/418).
-    if (isPlainPrint(normalized)) {
+    // As text PRINT is Beancount, not a one-column table (w31-routine/418): plain
+    // PRINT from the snapshot's entries, PRINT FROM from the engine (w6/m14).
+    if (isPrint(normalized)) {
       return { text: stockPrintText(result), rowCount: result.rows.length };
     }
     return {
@@ -293,52 +294,51 @@ function assertBqlReady(query: string): void {
  * columns/rows, so silently mapping it reads as "query ran, zero matches" to
  * the dashboard AND to the AI/MCP BQL tools (which are prompted to retry on
  * error but never see one). Surface severity-`error` entries as
- * BadUserInputError; warnings pass through.
+ * BadUserInputError; warnings pass through. One of phase `validate` is of the
+ * ledger, which no other query would get past, so it is not called the query's.
  */
 function assertQuerySucceeded(result: QueryResult): void {
   const failures = result.errors.filter((error) => error.severity === "error");
   if (failures.length > 0) {
+    const ofLedger = failures.some(({ phase }) => phase === "validate");
     throw new BadUserInputError(
-      `Invalid BQL query: ${failures.map((error) => withSupportedSpelling(error.message)).join("; ")}`,
+      `${ofLedger ? "" : "Invalid BQL query: "}${failures.map((error) => withSupportedSpelling(error.message)).join("; ")}`,
       "query",
     );
   }
 }
 
 /**
- * Documented beanquery forms the pinned engine (rustledger 0.24.0) refuses,
- * and the spelling it does accept (w23-routine/016). The refusal is the engine's own
- * type error, which names no way forward, while the tool descriptions point
- * agents at the upstream BQL reference. Only the message carries this: the
- * error envelope has no hint field. Drop an entry when an engine bump accepts
- * the upstream form — `scripts/verify-rustledger.ts` checks each one.
+ * BQL forms stock answers and the pinned engine still refuses where the query
+ * path cannot rewrite them (w31-routine/641), and the spelling it does accept
+ * (w23-routine/016). The refusal is the engine's own type error, which names
+ * no way forward, while the tool descriptions point agents at the upstream BQL
+ * reference. Only the message carries this: the error envelope has no hint
+ * field. Drop an entry when an engine bump accepts the upstream form —
+ * `scripts/verify-rustledger.ts` checks each one.
  */
 const ENGINE_GAPS: ReadonlyArray<{ match: RegExp; supported: string }> = [
   {
-    match: /NEG expects a number or amount|negation requires numeric value/,
+    match: /SUBSTR expects \(string|(?:ROUND|ROOT) second arg must be integer/,
     supported:
-      "This engine negates numbers and amounts, not inventories: negate each posting with sum(neg(units(position))), or a number with neg(sum(number)) grouped by currency.",
+      "This engine takes only an integer value here, and reads an integer computed with +, - or * as a decimal, where stock keeps it an integer. Wrap it in int(…).",
   },
   {
-    // `BALANCES FROM <window>` books the window's reductions against lots
-    // opened before it and fails (w23-routine/020).
-    match: /No matching lot for /,
-    supported:
-      "BALANCES with a FROM window fails on this engine when the window sells a lot bought before it: sum the window's postings with SELECT account, sum(position) FROM <the same filter> GROUP BY account.",
+    match: /ROOT second arg must be a non-negative integer/,
+    supported: `Stock drops that many components from the end. Nest parent() once for each component to drop.`,
   },
   {
-    // The strict camp (w23-routine/m14/t004): these builtins error on a NULL argument
-    // where `upper`, `year`, `month`, and `day` read NULL as NULL, as stock
-    // does. A NULL payee, narration, or date makes the whole query fail.
-    match:
-      /DATE: argument must be a string or date|WEEKDAY expects a date|SUBSTR expects \(string|SUBST expects \(pattern|STARTSWITH expects two strings|MAXWIDTH: first argument must be a string/,
+    // In a row, then in HAVING (w31-routine/651).
+    match: /negation requires numeric value|Cannot negate non-numeric value/,
     supported:
-      "This engine rejects a NULL argument here, where stock (and upper, year, month, day) pass NULL through, so one NULL payee, narration, or date fails the whole query. Drop the NULL rows first (WHERE payee IS NOT NULL), or apply the function after aggregating.",
+      "A minus takes only a number here, and refuses the whole query where one row reads NULL (cost_number without a cost, number(price) without a price) or holds an amount, position or inventory. neg(x) answers all of these, NULL as NULL: write neg(cost_number) for -cost_number.",
   },
   {
-    match: /FILTER_CURRENCY expects \(inventory, string\)/,
+    // Not convert(…, 'USD'): it answers an inventory where a currency has no
+    // price, so the outer sum() is refused again (w31-routine/668).
+    match: /SUM requires numeric or position value/,
     supported:
-      "This engine filters an inventory, not a position: use filter_currency(sum(position), 'USD').",
+      "sum() takes a number, an amount or a position here, and refuses an inventory, such as balance or a subquery's own sum(weight), where stock adds it up. Sum one row per currency: in the subquery, select currency(weight) AS currency, sum(number(weight)) AS total and add currency to its GROUP BY, then group by currency outside too. For one currency alone, select only('USD', sum(weight)) AS total in the subquery, which leaves the others out.",
   },
 ];
 

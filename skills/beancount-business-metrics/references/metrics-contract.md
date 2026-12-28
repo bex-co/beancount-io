@@ -3,6 +3,9 @@
 ## Perimeter and time basis
 
 - **Cash** is what `bea report cash-flow` treats as cash: Assets accounts named like cash (`Cash`, `Checking`, `Savings`, `Bank`) and their children, plus any account whose `open` declares `cash-flow-role: "cash"`. The script prints the accounts and whether each was declared or chosen by name; the user confirms them before the figures are relied on.
+- **Every other account** is in the section its declared `cash-flow-role` names or, without one, the section of its root: income and expenses are operating, assets investing, liabilities and equity financing. Only operating is burn. The script lists the investing and financing accounts that no declared role put there, with their net amount over the months shown (`classed_by_root` in `--json`), and names the assets and liabilities among them for the user to confirm.
+  - Belong in burn, so need `cash-flow-role: "operating"`: customer invoices, supplier bills, collected tax, payroll withholdings, prepaid expenses, a payment processor's balance, a card for ordinary expenses. Undeclared, the invoices collected and bills paid through them are missing from burn and runway.
+  - Belong outside burn, so stay as they are: investments, equipment, loans and owner funding. Declaring `"investing"` or `"financing"` records that, and the script stops listing the account.
 - **Transfers between cash accounts** are not flows: they never reach any section, so moving money to savings is neither burn nor income.
 - **Time basis:** calendar months by `bea --time YYYY-MM`, at cost, in each currency separately. Months outside the ledger's dated entries — before its first entry or after its last — are not counted.
 
@@ -24,4 +27,4 @@ ARR, MRR, CAC, LTV, churn, retention and cohort measures need a dated customer o
 
 ## What can make a figure wrong
 
-A misclassified account (see `heuristic` in the perimeter), an unrecorded payment, an undated or mis-dated entry, and rounding disclosed by the cash-flow report (the script notes a residual). The skill reports these as questions; it does not adjust a number.
+A misclassified account (see `heuristic` and the accounts classed by their root in the perimeter), an unrecorded payment, an undated or mis-dated entry, and rounding disclosed by the cash-flow report (the script notes a residual). The skill reports these as questions; it does not adjust a number.

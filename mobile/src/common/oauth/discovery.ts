@@ -135,6 +135,9 @@ async function fetchJson(url: string, fetcher: Fetch, signal?: AbortSignal) {
   try {
     response = await fetcher(url, {
       headers: { accept: "application/json" },
+      // Redirects are followed: the address a server names itself by is read
+      // from the answer and offered to the user.
+      credentials: "omit",
       signal,
     });
   } catch (error: unknown) {

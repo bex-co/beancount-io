@@ -40,7 +40,7 @@ const frUserSettings: Record<string, TranslationEntry> = {
     "userSettings.apiKeyLedgerScope": "Restriction au registre (facultatif)",
     "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
     "userSettings.apiKeyLedgerScopeDescription":
-      "Limitez ce jeton à un registre avec owner/ledger.",
+      "Limitez ce jeton à un registre avec owner/ledger. Un jeton limité ne peut gérer ni les clés SSH ni les jetons d’accès personnels.",
     "userSettings.apiKeyExpiration": "Date d’expiration (facultatif)",
     "userSettings.apiKeyExpirationDescription":
       "Le jeton reste valide jusqu’à la fin de cette date UTC.",

@@ -52,7 +52,7 @@ vi.mock("@/common/hooks/use-is-authenticated", () => ({
 vi.mock("@/common/hooks/use-auth-status", () => ({
   useAuthStatus: () => "signed-in",
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerData: { permissions: { push: true, admin: false } },
   }),

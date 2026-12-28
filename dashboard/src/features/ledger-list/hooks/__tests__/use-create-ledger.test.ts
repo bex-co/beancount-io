@@ -5,6 +5,7 @@ import * as apolloClient from "@apollo/client/react";
 import {
   CreateLedgerDocument,
   CreateLedgerInCurrencyDocument,
+  GetCurrentUserDocument,
   LedgerTemplate,
   ListLedgersDocument,
 } from "@/graphql/definitions";
@@ -12,7 +13,10 @@ import { useCreateLedger } from "../use-create-ledger";
 
 vi.mock("@apollo/client/react", () => ({
   useMutation: vi.fn(),
+  useApolloClient: vi.fn(),
 }));
+
+const requestId = expect.stringMatching(/./);
 
 /**
  * w3-routine/m62: a server validates the whole document, so one declaring `currency`
@@ -51,6 +55,7 @@ describe("useCreateLedger (w3-routine/m62)", () => {
           name: "book",
           private: true,
           template: LedgerTemplate.Sample,
+          requestId,
         },
       },
     ]);
@@ -71,6 +76,7 @@ describe("useCreateLedger (w3-routine/m62)", () => {
           private: true,
           description: "Euro books",
           currency: "EUR",
+          requestId,
         },
       },
     ]);
@@ -90,5 +96,52 @@ describe("useCreateLedger (w3-routine/m62)", () => {
     expect(selection(print(CreateLedgerInCurrencyDocument))).toBe(
       selection(print(CreateLedgerDocument)),
     );
+  });
+});
+
+/** Create, no answer, Create again was refused (w23-routine/568). */
+describe("useCreateLedger after an answer that was lost", () => {
+  const starter = { name: "lost", private: true };
+  const euro = { ...starter, currency: "EUR" };
+
+  it.each([
+    ["CreateLedger", starter],
+    ["CreateLedgerInCurrency", euro],
+  ])("sends %s again under its id, then looks no more", async (_, values) => {
+    vi.useFakeTimers();
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    send.mockResolvedValue({ data: { createLedger: { id: "me/lost" } } });
+    vi.mocked(apolloClient.useMutation).mockReturnValue([
+      send,
+      { loading: false },
+    ] as never);
+    const query = vi.fn().mockResolvedValue({});
+    const refetchQueries = vi.fn();
+    vi.mocked(apolloClient.useApolloClient).mockReturnValue({
+      query,
+      refetchQueries,
+    } as never);
+    const create = () =>
+      renderHook(() => useCreateLedger([])).result.current[0];
+
+    await expect(create()(values)).rejects.toThrow("not confirmed");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(query).toHaveBeenCalledWith({
+      query: GetCurrentUserDocument,
+      fetchPolicy: "network-only",
+    });
+    expect(refetchQueries).toHaveBeenCalledWith({
+      include: [ListLedgersDocument],
+    });
+
+    await create()(values);
+    const [first, second] = send.mock.calls.map(([options]) => options);
+    expect(first.variables.requestId).toEqual(requestId);
+    expect(second).toEqual(first);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(refetchQueries).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });

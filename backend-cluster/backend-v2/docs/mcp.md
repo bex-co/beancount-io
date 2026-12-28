@@ -35,7 +35,12 @@ on tools and with the `{owner}/{name}` components of resource URIs.
    and optionally fill **Ledger restriction (optional)** with `alice/books`.
    A pinned key defaults every call to that ledger and cannot widen past it; an
    unpinned key works too, but must then select `ledger: "owner/name"` on each
-   ledger tool call and name the ledger in resource URIs.
+   ledger tool call and name the ledger in resource URIs. A ledger-pinned
+   credential follows its ledger through a rename only while its holder can
+   still read the ledger; once they cannot, it is refused and never shown the
+   new name. Removing a collaborator, or their leaving, revokes the API keys
+   and OAuth grants they hold pinned to that ledger; adding them back restores
+   none of them. Deleting the ledger revokes every credential pinned to it.
 3. Copy the plaintext key when it is shown. Only its digest and display prefix
    are stored, so the plaintext cannot be retrieved later.
 4. Add the endpoint and bearer header to your MCP client's private configuration.
@@ -84,10 +89,9 @@ client's authorization flow:
    `scope="openid offline_access ledger.read ledger.write ledger.admin"`: the
    same set that document lists as `scopes_supported`.
 2. That document identifies the MCP resource and authorization server. The
-   client discovers the authorization, registration, and token endpoints.
-3. The client identifies itself — by the URL of a published client metadata
-   document (CIMD) when it supports one, as Claude, Claude Code, ChatGPT, and
-   VS Code do, or by dynamic client registration otherwise — then requests
+   client discovers the authorization and token endpoints.
+3. The client identifies itself in one of the two ways
+   [below](#how-a-client-identifies-itself), then requests
    scopes in authorization code flow with PKCE. The request must include at
    least one ledger scope (`ledger.read`, `ledger.write` or `ledger.admin`).
    A request without one, including one that sends no `scope` at all, is sent
@@ -105,6 +109,29 @@ client's authorization flow:
    tokens to obtain new access tokens. Every token is a plain bearer: the server
    does not issue DPoP-bound tokens (RFC 9449), so it ignores a `DPoP` proof sent
    to the token endpoint and answers `token_type: "Bearer"`.
+
+#### How a client identifies itself
+
+- **By its own metadata document (CIMD).** Claude, Claude Code, ChatGPT, Codex,
+  VS Code, Hermes Agent, LobeHub, Glama, Grok, Perplexity, Zed, opencode and
+  goose publish one and use it by themselves: give them the endpoint URL and
+  nothing else. So does the Grok Build terminal app, with Grok's or Cursor's
+  document. [opencode 1.x](#opencode) needs its document's URL as well. The
+  server fetches documents only from the publishers listed in
+  `OAUTH_CONFIG.clientMetadataDocuments`
+  ([`config.ts`](../src/features/oauth/data/config.ts)). Any other document is
+  refused with `invalid_client`, except that a connection made while its
+  document was accepted keeps refreshing until it expires or is revoked. The
+  server logs a warning with the host and path of each document it refuses, once
+  per process and for at most 50 documents.
+- **By a fixed client id** you enter in the client's configuration: `cursor`,
+  `cline`, `claude`, `codex` or `pi`. There is no secret. Cursor (now the Grok
+  Build desktop app) and Cline need theirs. The other three are for a version
+  that does not use its document.
+
+A client that can do neither connects with a
+[personal API key](#personal-api-key). Do not rely on dynamic client
+registration: the MCP specification deprecates it.
 
 A client that requests `offline_access` gets a refresh token whether or not it
 also sends `prompt=consent`, because a third-party app always sees the consent
@@ -153,7 +180,7 @@ refused is told so.
 
 Each host below has a fixture in
 [`oidc-route.test.ts`](../src/features/oauth/api/__tests__/oidc-route.test.ts).
-The fixture registers the host the way the host documents, then authorizes
+The fixture identifies the host the way the host documents, then authorizes
 with the redirect the host really uses. A host without a fixture is not called
 supported here
 ([ADR 019](../../../docs/adrs/ADR019-backend-v2-mcp-host-compatibility.md) D8).
@@ -170,19 +197,176 @@ with an existing signed-in account on 2026-10-29. A fresh sign-in with the
 default callback port occupied remains unverified. See the
 [VS Code native acceptance record](./marketplace-submissions/github/native-accounting-acceptance-20261029.json).
 
-| Host                                | Identifies itself by                                            | Redirect the fixture authorizes with                                                                                  | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ----------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Claude (claude.ai, Desktop, mobile) | CIMD; the fixture covers its DCR fallback                       | `https://claude.ai/api/mcp/auth_callback`                                                                             | Add the endpoint as a custom connector.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Claude Code                         | Its CIMD document, or DCR                                       | Loopback on an ephemeral port                                                                                         | `claude mcp add --transport http beancount <endpoint>`, then sign in from `/mcp`.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ChatGPT                             | CIMD; DCR otherwise                                             | `https://chatgpt.com/connector_platform_oauth_redirect`                                                               | Calls tools only. Every id a tool argument needs is returned by another tool. ChatGPT cannot send an API key.                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Cursor                              | DCR, with no `application_type`                                 | `cursor://anysphere.cursor-mcp/oauth/callback` (also registers `localhost:8787` and `www.cursor.com`)                 | Add the endpoint as a remote server in `mcp.json`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| GitHub Copilot in VS Code           | CIMD, or DCR with no `application_type`                         | `http://127.0.0.1:33418/`, or any loopback port when 33418 is busy                                                    | Add the endpoint as an `http` server in `mcp.json`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| OpenClaw                            | DCR, with no `application_type`                                 | `http://127.0.0.1:8989/oauth/callback`; a per-requester gateway uses `https://<its public origin>/oauth/mcp/callback` | `openclaw mcp add beancount --url https://beancount.io/api-gateway/mcp --transport streamable-http --auth oauth`, then `openclaw mcp login beancount`. Keep `--transport`: without it OpenClaw uses SSE. Resources and prompts arrive as `beancount__resources_*` and `beancount__prompts_*` tools.                                                                                                                                                                                                                      |
-| Hermes Agent                        | Its CIMD document (`nousresearch.github.io`); DCR as a fallback | `http://127.0.0.1:27890/callback`, or the next of ports 27890–27894                                                   | Under `mcp_servers` in `~/.hermes/config.yaml`, add `beancount` with `url: https://beancount.io/api-gateway/mcp` and `auth: oauth`, then run `hermes mcp login beancount` in a terminal. Resources and prompts arrive through `list_resources`, `read_resource`, `list_prompts`, and `get_prompt`. `--flow device` is not supported; on a headless machine, paste the redirect URL back at the login prompt. Install Hermes with its own installer: the older PyPI package has no MCP support without the `[mcp]` extra. |
+| Host                                | Identifies itself by                                             | Redirect the fixture authorizes with                                                                                                   | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude (claude.ai, Desktop, mobile) | Its CIMD document                                                | `https://claude.ai/api/mcp/auth_callback`                                                                                              | Add the endpoint as a custom connector.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Claude Code                         | Its CIMD document                                                | Loopback on an ephemeral port                                                                                                          | `claude mcp add --transport http beancount <endpoint>`, then sign in from `/mcp`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ChatGPT                             | Its CIMD document                                                | `https://chatgpt.com/connector_platform_oauth_redirect`                                                                                | Calls tools only. Every id a tool argument needs is returned by another tool. ChatGPT cannot send an API key.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Codex                               | Its CIMD document (`chatgpt.com`)                                | Loopback on an ephemeral port                                                                                                          | `codex mcp add beancount --url <endpoint>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Cursor (Grok Build desktop)         | The fixed client id `cursor`                                     | `http://localhost:8787/callback`, `https://www.cursor.com/agents/mcp/oauth/callback` or `cursor://anysphere.cursor-mcp/oauth/callback` | See [Cursor](#cursor).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Grok Build (terminal, `grok`)       | Grok's CIMD document on 1.x, Cursor's on 2.x                     | `http://127.0.0.1:8787/callback` on 1.x, `http://localhost:8787/callback` on 2.x                                                       | See [Grok Build (terminal)](#grok-build-terminal).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| GitHub Copilot in VS Code           | Its CIMD document                                                | `http://127.0.0.1:33418/`, or any loopback port when 33418 is busy                                                                     | Add the endpoint as an `http` server in `mcp.json`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| OpenClaw                            | The CIMD document Beancount.io publishes for it (`beancount.io`) | `http://127.0.0.1:8989/oauth/callback`                                                                                                 | `openclaw mcp add beancount --url <endpoint> --transport streamable-http --auth oauth --oauth-client-metadata-url https://beancount.io/.well-known/openclaw-client-metadata.json`, then `openclaw mcp login beancount`. Keep `--transport`: without it OpenClaw uses SSE. Signing in from its Control UI or a per-person gateway returns to that gateway's own address, which the document cannot list: use a [personal API key](#personal-api-key) there. Resources and prompts arrive as `beancount__resources_*` and `beancount__prompts_*` tools. |
+| Cline (CLI and VS Code)             | The fixed client id `cline`                                      | `http://127.0.0.1:1456/mcp/oauth/callback`, or the next free port                                                                      | See [Cline](#cline).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Hermes Agent                        | Its CIMD document (`nousresearch.github.io`)                     | `http://127.0.0.1:27890/callback`, or the next of ports 27890–27894                                                                    | Under `mcp_servers` in `~/.hermes/config.yaml`, add `beancount` with `url: https://beancount.io/api-gateway/mcp` and `auth: oauth`, then run `hermes mcp login beancount` in a terminal. Resources and prompts arrive through `list_resources`, `read_resource`, `list_prompts`, and `get_prompt`. `--flow device` is not supported; on a headless machine, paste the redirect URL back at the login prompt. Install Hermes with its own installer: the older PyPI package has no MCP support without the `[mcp]` extra.                              |
+| LobeHub                             | Its CIMD document (`app.lobehub.com`)                            | `https://app.lobehub.com/oauth/connector/callback`                                                                                     | Choose **Connect via HTTP** with OAuth, and leave the client ID and secret empty.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Glama                               | Its CIMD document (`glama.ai`)                                   | `https://glama.ai/mcp/inspector/oauth/callback`                                                                                        | Enter the endpoint in the MCP Inspector.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| opencode                            | Its CIMD document (`opencode.ai`)                                | Loopback on an ephemeral port on 2.x, `http://127.0.0.1:19876/mcp/oauth/callback` on 1.x                                               | See [opencode](#opencode).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| goose                               | Its CIMD document (`goose-docs.ai`)                              | Loopback on an ephemeral port                                                                                                          | See [goose](#goose).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Zed                                 | Its CIMD document (`zed.dev`)                                    | Loopback on an ephemeral port                                                                                                          | In **Settings → AI → MCP Servers**, choose **Add Server**, then **Add Remote Server** ([Zed's guide](https://zed.dev/docs/ai/mcp)). Zed asks you to sign in when the entry has no `Authorization` header.                                                                                                                                                                                                                                                                                                                                             |
+| Grok (grok.com)                     | Its CIMD document (`grok.com`)                                   | `https://grok.com/connectors-oauth-exchange-code/`                                                                                     | At `grok.com/connectors`, choose **New Connector**, then **Custom**, and enter the endpoint ([Grok's guide](https://docs.grok.com/grok/connectors)). In a Business or Enterprise team, an admin [adds it first](https://docs.grok.com/grok/connector-management).                                                                                                                                                                                                                                                                                     |
+| Perplexity                          | Its CIMD document (`www.perplexity.ai`)                          | `https://www.perplexity.ai/rest/connections/oauth_callback`                                                                            | Add the endpoint as a [custom remote connector](https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors).                                                                                                                                                                                                                                                                                                                                                                                                          |
 
-A host that registers through DCR without stating `application_type` is
-treated as a native app. That is what lets custom-scheme and loopback
-redirects such as Cursor's and VS Code's register. GitHub Copilot's cloud
+The fixed client ids and OpenClaw's document need a deployment built from this
+repository on or after 2026-12-23. An older one answers `invalid_client`: leave
+the client id or document URL out there.
+
+#### Cursor
+
+Cursor became the Grok Build desktop app on 2026-11-30. Its configuration file
+and the client id `cursor` are
+[unchanged](https://docs.grok.com/build/agents-window/mcp). For the `grok`
+command, see [Grok Build (terminal)](#grok-build-terminal).
+
+In `mcp.json`, put the client id beside the URL:
+
+```json
+{
+  "mcpServers": {
+    "beancount": {
+      "url": "https://books.example.com/api-gateway/mcp",
+      "auth": { "CLIENT_ID": "cursor" }
+    }
+  }
+}
+```
+
+An entry installed from a link or an older listing may have only the URL. If
+sign-in fails there, add the `auth` line. A connection that already works needs
+no change.
+
+#### Grok Build (terminal)
+
+The terminal app needs only the URL, and version 1.0.99 or newer (`grok update`):
+
+```bash
+grok mcp add --transport http beancount https://beancount.io/api-gateway/mcp
+```
+
+Then sign in:
+
+- **2.x:** open `/mcps` in `grok`, select **beancount** and press `i`. The
+  consent page may say "Cursor", because 2.x identifies itself as Cursor.
+- **1.x:** run `grok mcp login beancount`.
+
+Sign-in returns to port 8787 on your computer and can fail while another
+program uses that port. 2.x then names the port; `grok mcp login` on 1.x says
+only that the sign-in "did not finish". Stop that program and sign in again.
+
+`grok` also reads Cursor's `mcp.json`. It ignores the `auth` line there, so one
+file works for both apps.
+
+#### Cline
+
+In the CLI, run `cline mcp add --transport streamableHttp beancount <endpoint>`
+without `--yes`, choose **OAuth**, enter `cline` as the client ID and leave the
+secret empty. Cline for VS Code reads the same setting from
+`cline_mcp_settings.json` (**Edit Configuration**); then choose
+**Authenticate**:
+
+```json
+{
+  "mcpServers": {
+    "beancount": {
+      "type": "streamableHttp",
+      "url": "https://books.example.com/api-gateway/mcp",
+      "oauthClient": { "clientId": "cline" }
+    }
+  }
+}
+```
+
+#### opencode
+
+opencode 2.x needs only the URL:
+
+```bash
+opencode mcp add beancount --global --url https://beancount.io/api-gateway/mcp
+opencode mcp auth beancount
+```
+
+Without `--global` the server is added to the current folder's `opencode.json`.
+If `opencode mcp auth` says "MCP server not found" right after opencode starts,
+run it again a few seconds later.
+
+The npm package `opencode-ai` is still 1.x (`opencode --version`); 2.x is
+`@opencode/cli`. 1.x does not use its document by itself, so give it the
+document's URL as the client id. In `~/.config/opencode/opencode.jsonc`:
+
+```json
+{
+  "mcp": {
+    "beancount": {
+      "type": "remote",
+      "url": "https://beancount.io/api-gateway/mcp",
+      "oauth": {
+        "clientId": "https://opencode.ai/oauth/opencode/client.json"
+      }
+    }
+  }
+}
+```
+
+Then run `opencode mcp auth beancount`. 1.x returns to port 19876 on your
+computer. If another program holds that port, sign-in waits without an error:
+stop that program and sign in again.
+
+#### goose
+
+goose needs only the URL, and version 1.32.0 or newer. Set up a model first,
+then run `goose configure` and choose **Add Extension**, then **Remote Extension
+(Streamable HTTP)**. Enter `beancount`, the endpoint, a timeout such as `300`
+and any description, and answer **No** to custom headers. That writes this to
+`~/.config/goose/config.yaml`:
+
+```yaml
+extensions:
+  beancount:
+    enabled: true
+    type: streamable_http
+    name: beancount
+    description: Beancount.io
+    uri: https://beancount.io/api-gateway/mcp
+    timeout: 300
+```
+
+Sign-in opens in the browser when you next run `goose session`. In goose
+Desktop, choose **Extensions**, then **Add custom extension**, with the type
+**Streamable HTTP**
+([goose's guide](https://goose-docs.ai/docs/getting-started/using-extensions)).
+
+#### Client versions checked
+
+Each of these completed sign-in against this repository's OAuth routes running
+locally with dynamic client registration turned off: Grok Build on 2026-12-26,
+opencode and goose on 2026-12-27, and the others on 2026-12-23:
+
+| Client | Version | Signed in with |
+| --- | --- | --- |
+| Claude Code | 2.1.354 | The endpoint URL alone |
+| Codex CLI | 0.177.4 | The endpoint URL alone |
+| Cursor CLI | 2026.09.18 | Client id `cursor`; with the URL alone it needs registration |
+| Grok Build (terminal) | 1.0.99, 1.0.116 | The endpoint URL alone. 1.0.98 fails: it needs registration. |
+| Grok Build (terminal) | 2.0.25 | The endpoint URL alone |
+| Cline CLI | 3.0.77 | Client id `cline` |
+| Cline for VS Code | 4.1.30 | Client id `cline`, through the `@cline/core` sign-in call the extension makes. The extension window itself was not driven. |
+| OpenClaw | 2026.12.18 | Beancount.io's document for it |
+| opencode | 2.0.0, 2.6.7 | The endpoint URL alone |
+| opencode | 1.19.6 | Its document's URL as `clientId`; with the URL alone it needs registration |
+| goose CLI | 1.32.0, 1.64.0 | The endpoint URL alone. 1.31.1 fails: it has no document. |
+
+A client whose metadata states no `application_type` is treated as a native
+app, which is what lets loopback redirects work on any port. GitHub Copilot's cloud
 agent does not support OAuth for remote servers, so use a personal API key in
 a header there.
 
@@ -229,9 +413,9 @@ Five calls cover almost every session. Each links to the section that defines it
    when the result says `valid: true` ([the preview rule](#the-preview-rule)).
 3. **Commit.** Send the identical call with `dry_run: false`, then call
    `checkLedger` to confirm the ledger is still clean.
-4. **Retry safely.** Add a new `requestId` to an entry write. If the reply is
-   lost, resend the same call with the same id: the first result comes back and
-   nothing is written twice
+4. **Retry safely.** Add a new `requestId` to an entry write, edit or delete.
+   If the reply is lost, resend the same call with the same id: the first
+   result comes back and nothing is written twice
    ([retry-safe entry writes](#retry-safe-entry-writes-requestid)).
 5. **Edit one entry.** Take its `entry_hash` from `listLedgerEntries`, read
    `getEntryContext` for the current `sha256sum`, and send both with
@@ -275,7 +459,12 @@ by the requested scopes. Neither choice is selected automatically. Account-wide
 approval works before creating a ledger; choosing to create the first ledger
 returns to the same interaction. The backend rejects an omitted choice or a
 combined ledger pin and account-wide choice. Refresh preserves the chosen
-restriction and the MCP audience.
+restriction and the MCP audience. A ledger-pinned credential follows its
+ledger through a rename only while its holder can still read the ledger; once
+they cannot, it is refused and never shown the new name, and its refresh is
+told `invalid_grant`. Removing a collaborator, or their leaving, revokes the
+API keys and OAuth grants they hold pinned to that ledger; adding them back
+restores none of them.
 
 The registry lists all tools regardless of the caller's permissions; discovery
 is not proof that a call is authorized. Identity is resolved for each HTTP
@@ -326,7 +515,8 @@ has it, and its POST still gets its result, so a write the client cancels still
 commits, and so does one the client disconnects from. When the reply was lost,
 resend an entry write with the same `requestId`
 ([retry-safe entry writes](#retry-safe-entry-writes-requestid)) to get its first
-result, or read the latest commit from `checkLedger`.
+result, or read the latest commit from `checkLedger`. `createLedger` takes a
+`requestId` too ([ledger lifecycle](#ledger-lifecycle)).
 
 ## Tools
 
@@ -336,23 +526,23 @@ the principal inputs; inspect the schema before constructing a call.
 | Tool                            | Inputs and behavior                                                                                                                                                                                                                                                                                                                                                                                                       | Capability         |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | `runBqlQuery`                   | `{ "query": "BALANCES" }`; returns formatted query output as a string, cut at 1,000 rows or 100 KB with a closing `[truncated: …]` line.                                                                                                                                                                                                                                                                                  | Read               |
-| `runBqlQueryStructured`         | `{ "query": "BALANCES" }`; returns column metadata (`dtype` labels) and rows, or a structured text result, matching REST JSON and GraphQL `queryShell`.                                                                                                                                                                                                                                                                   | Read               |
-| `listLedgers`                   | Optional `page`, `limit` (at most 100); omit both for every ledger. A pinned credential returns its one ledger. Start here, then `getLedgerContext`.                                                                                                                                                                                                                                                                      | Read               |
-| `checkLedger`                   | Optional `limit` (default 100, at most 1,000), `offset`; `errorCount` (every bean-check error), one page of the errors with file and line in file and line order, entry counts, and the latest commit, in one call. The text leads with the count and the first error, or `No bean-check errors.` Call after any write. | Read               |
-| `getLedgerContext`              | Optional `payeeLimit`; attributes, open accounts, currencies, payees, years, and source files with counts.                                                                                                                                                                                                                                                                                                                | Read               |
-| `listLedgerEntries`             | Optional `account`, `filter`, `time`, `directiveTypes`, `transactionSubtypes`, `documentSubtypes`, `customSubtypes`, `limit`, `offset`; journal entries with the `entry_hash` other tools take. `include_source` adds each entry's `source` (`path`, `lineno`, `text`, `sha256sum`, the text and checksum `getEntryContext` returns), or `null` for a copy or a managed price line; at most 200 entries per page with it. | Read               |
-| `getEntryContext`               | `entryHash` or `entry_hash` from `listLedgerEntries`; the source context around one entry — read before editing it. `generated_from` names the source of a plugin or pad copy. `document_file` names the file of a document the `option "documents"` folder supplies: its `slice` and `sha256sum` are empty and `updateEntrySource` and `deleteEntrySource` refuse it, so rename, move or delete that file instead. `not_booked: true` marks a transaction the ledger could not book; no balance counts it.                                                                                                                                                    | Read               |
-| `listLedgerFiles`               | Optional `dir_path`; lists one directory level, directories first. A trailing `/` is ignored, so `Reports/` lists `Reports`. A `dir_path` that does not exist, or names a file, is `NOT_FOUND`. Each entry carries `path`, `name`, `type`, `size`, `sha` (the lock a delete or update sends back), `lastCommitSha`, `lastCommitterDate` and `lastAuthorDate` (`null` when unknown), as REST `GET …/files` returns them.                                                             | Read               |
+| `runBqlQueryStructured`         | `{ "query": "BALANCES" }`; returns column metadata (`dtype` labels) and rows, or a structured text result, matching REST JSON and GraphQL `queryShell`, cut at 1,000 rows or 100 KB with `truncated: true`.                                                                                                                                                                                                               | Read               |
+| `listLedgers`                   | Optional `page`, `limit` (at most 100); omit both for every ledger, stopping at 100 KB with `offset` to read on. A pinned credential returns its one ledger. Start here, then `getLedgerContext`.                                                                                                                                                                                                                                                                      | Read               |
+| `checkLedger`                   | Optional `limit` (default 100, at most 1,000), `offset`; `errorCount` (every bean-check error), one page of the errors with file and line in file and line order, entry counts, and the latest commit, in one call. A page also stops at 100 KB, so long errors return fewer than `limit`: `page.nextOffset` is where the next page starts. The text leads with the count and the first error, or `No bean-check errors.` Call after any write. | Read               |
+| `getLedgerContext`              | Optional `payeeLimit` (default 50); open accounts, currencies, payees, years and source files, with `accountCount`, `payeeCount` and `sourceFileCount`, and `attributes` holding `tags`, `links` and `closedAccounts`. Each name appears once, and a result stops at 100 KB, accounts kept longest: when `accountCount` is larger than `accounts`, `beancount://{owner}/{name}/accounts?status=open` lists them all. | Read               |
+| `listLedgerEntries`             | Optional `account`, `filter`, `time`, `directiveTypes`, `transactionSubtypes`, `documentSubtypes`, `customSubtypes`, `limit`, `offset`; journal entries with the `entry_hash` other tools take. `include_source` adds each entry's `source` (`path`, `lineno`, `text`, `sha256sum`, the text and checksum `getEntryContext` returns), or `null` for a copy or a managed price line; at most 200 entries per page with it. A page also stops at 100 KB, so wide entries return fewer than `limit`: `page.nextOffset` is where the next page starts. | Read               |
+| `getEntryContext`               | `entryHash` or `entry_hash` from `listLedgerEntries`; the source context around one entry — read before editing it. A result stops at 100 KB by cutting `balances_before` and `balances_after`, never `slice` or `sha256sum`; `balances_counts` then counts every position, and the `entry-context` resource lists them all. `generated_from` names the source of a plugin or pad copy. `document_file` names the file of a document the `option "documents"` folder supplies: its `slice` and `sha256sum` are empty and `updateEntrySource` and `deleteEntrySource` refuse it, so rename, move or delete that file instead. `not_booked: true` marks a transaction the ledger could not book; no balance counts it.                                                                                                                                                    | Read               |
+| `listLedgerFiles`               | Optional `dir_path`, `offset`; lists one directory level, directories first. A trailing `/` is ignored, so `Reports/` lists `Reports`. A `dir_path` that does not exist, or names a file, is `NOT_FOUND`. Each entry carries `path`, `name`, `type`, `size`, `sha` (the lock a delete or update sends back), `lastCommitSha`, `lastCommitterDate` and `lastAuthorDate` (`null` when unknown), as REST `GET …/files` returns them. A listing stops at 100 KB, about 300 entries: `page.total` counts the folder and `page.nextOffset` is where the next page starts. | Read               |
 | `readLedgerFiles`               | `files: [{ path, start_line?, end_line? }]`; returns text and line-range metadata.                                                                                                                                                                                                                                                                                                                                        | Read               |
 | `appendLedgerText`              | `text`, optional `path`, `dry_run`, `allowInvalid`, `requestId`; appends Beancount directive text, routed by type and date and inserted in date order.                                                                                                                                                                                                                                                                    | Write              |
 | `addLedgerEntries`              | `entries: [{type, entry}]`, optional `dry_run`, `allowInvalid`, `requestId`; appends structured directives, routed by type and date. A preview returns the per-file entry text. `custom`/`query`/`option`/`plugin` have no typed form — add them as raw text.                                                                                                                                                             | Write              |
-| `refreshManagedPrices`          | Optional `ledger`; re-fetches every managed price include (`include "https://beancount.io/prices/BTC-USD"`) now and returns each source's status. Never edits the ledger.                                                                                                                                                                                                                                                 | Write              |
+| `refreshManagedPrices`          | Optional `ledger`; re-fetches every managed price include (`include "https://beancount.io/prices/BTC-USD"`) not checked in the last 30 seconds and returns each source's status. Never edits the ledger.                                                                                                                                                                                                                  | Write              |
 | `createLedgerFiles`             | `description` or `message`, `files: [{ path, content }]`, optional `dry_run`; creates new files in one commit.                                                                                                                                                                                                                                                                                                            | Write              |
 | `updateLedgerFiles`             | `description` or `message`, `files: [{ path, old_string, new_string } \| { path, content }]`, optional `dry_run`; replaces exact text or whole files in one commit.                                                                                                                                                                                                                                                       | Write              |
 | `deleteLedgerFiles`             | `description` or `message`, `files: [{ path }]`, optional `dry_run`; deletes files in one commit.                                                                                                                                                                                                                                                                                                                         | Write              |
-| `updateEntrySource`             | `entryHash`, `sha256sum`, `newContent`, optional `dry_run`; replaces one entry's source. A preview returns the stored replacement.                                                                                                                                                                                                                                                                                        | Write              |
-| `deleteEntrySource`             | `entryHash`, `sha256sum`, optional `dry_run`; deletes one entry's source.                                                                                                                                                                                                                                                                                                                                                 | Write              |
-| `deleteEntrySources`            | `entries: [{entryHash, sha256sum}]`, optional `dry_run`; deletes entries' source in one commit.                                                                                                                                                                                                                                                                                                                           | Write              |
+| `updateEntrySource`             | `entryHash`, `sha256sum`, `newContent`, optional `dry_run`, `allowInvalid`, `requestId`; replaces one entry's source. A preview returns the stored replacement.                                                                                                                                                                                                                                                           | Write              |
+| `deleteEntrySource`             | `entryHash`, `sha256sum`, optional `dry_run`, `allowInvalid`, `requestId`; deletes one entry's source.                                                                                                                                                                                                                                                                                                                    | Write              |
+| `deleteEntrySources`            | `entries: [{entryHash, sha256sum}]`, optional `dry_run`, `allowInvalid`, `requestId`; deletes entries' source in one commit.                                                                                                                                                                                                                                                                                              | Write              |
 | `moveEntrySources`              | `entries: [{entryHash, sha256sum}]`, `toPath`, optional `includeFrom`, `allowInvalid`, `dry_run`; moves entries' source text into another file in one commit, adding its include to `includeFrom` when the ledger does not load it yet. A preview returns each moved entry's text and reports the same `validation` the commit will.                                                                                      | Write              |
 | `renameAccount`                 | `from`, `to`, optional `allowInvalid`, `dry_run`; renames an account and every account under it across the loaded files in one commit, moves its documents folders with the `document` lines that name their files, and moves the bank mappings that name it. A preview lists every changed line and mapping and reports the same `validation` the commit will.                                                           | Write              |
 | `renameLedgerFile`              | `oldPath`, `newPath`, optional `description` or `message`, `updateIncludes`, `dry_run`; moves a file, rewriting includes. A preview names the move plus the rewritten include lines and reports the same `validation` the commit will.                                                                                                                                                                                    | Write              |
@@ -366,7 +556,7 @@ the principal inputs; inspect the schema before constructing a call.
 | `refreshBankConnection`         | `itemId`; re-reads a connection's health.                                                                                                                                                                                                                                                                                                                                                                                 | Admin              |
 | `unlinkBankConnection`          | `itemId`, optional `dry_run`; severs a linked bank.                                                                                                                                                                                                                                                                                                                                                                       | Admin              |
 | `listBankConnections`           | `{}`; linked bank connections and their accounts (with mapping) — the `banks` and `bank-accounts` resources as a tool. Each row's own `id` is what the bank tools take as `itemId` or `accountId`; the rows' `itemId` and `accountId` fields are Plaid's.                                                                                                                                                                 | Admin              |
-| `listStagedBankTransactions`    | Optional `accountId`, `page`, `limit` (at most 100); transactions staged for import, newest first, with the ids `importStagedBankTransactions` and `discardStagedBankTransactions` take — the `bank-transactions/unsynced` resource as a tool. Omit `page` and `limit` for every row (`page` alone reads pages of 30); after importing or discarding a page, read page 1 again.                                           | Read               |
+| `listStagedBankTransactions`    | Optional `accountId`, `page`, `limit` (at most 100); transactions staged for import, newest first, with the ids `importStagedBankTransactions` and `discardStagedBankTransactions` take — the `bank-transactions/unsynced` resource as a tool. Omit `page` and `limit` for every row, stopping at 100 KB with `offset` to read on (`page` alone reads pages of 30); after importing or discarding a page, read page 1 again.                                           | Read               |
 | `updateLedger`                  | `name`, `description`, `private`, optional `dry_run`; renames a ledger or changes its description or visibility. A preview returns the current→new diff, with a flip to public called out. Commits echo `dry_run: false`.                                                                                                                                                                                                 | Admin              |
 | `deleteLedger`                  | Optional `dry_run`; permanently deletes a ledger, including its history and linked-bank cleanup. A preview returns the destroy summary — identity, emptiness, size (Git storage in KiB, history included), and warnings. Commits echo `dry_run: false`.                                                                                                                                                                   | Admin              |
 | `setLedgerCollaborator`         | `collaborator`, optional `permission` (read, write, or admin; omitted uses the repository default), `dry_run`; grants or changes access. A preview returns the would-be grant, current→requested. Commits echo `dry_run: false`.                                                                                                                                                                                          | Admin              |
@@ -473,6 +663,23 @@ The published `outputSchema` declares all three, and a client that validates
 `structuredContent` against it accepts the result; a key the schema omitted
 would make that client reject the whole preview.
 
+A write result stays within 100 KB on MCP, because a host cuts or refuses a
+larger tool result before the agent reads its verdict, and a bulk preview
+passes that: 1,000 entries, or a 3,000-line diff. The verdict always arrives
+whole: `summary`, `validation` with `valid`, `errorsBefore` and `errorsAfter`,
+`wrote`, `entryHashes` and `commit`. What grows with the input is cut to fit,
+in this order: `validation.newErrors` keeps its leading items (`summary` still
+counts every new error), then each `preview` text and each `diff`, cut at a
+line boundary and ending `@@ cut at 100 KB: <kept> of <total> lines shown @@`,
+then `renameAccount`'s changed lines. `summary` and the text block's lead line
+end with what was cut, as in `Would add 1000 entries. No new bean-check
+errors. Result cut at 100 KB: preview shows 2732 of 3999 lines.` A commit
+refused `VALIDATION_FAILED` for new errors keeps to the same 100 KB: its
+message keeps the count and the first errors, then `…`; `newLedgerErrors`
+keeps the leading errors that fit; and the hint ends `newLedgerErrors names
+the first <n> of <total> new errors.` REST and GraphQL return the whole
+preview and every error (w31-routine/633).
+
 An error is new only when the ledger did not already have it. Errors match on
 message and file, not line, so an error the write merely moves is not new,
 while a second copy of a known message is. The match leaves out the parts of
@@ -481,7 +688,12 @@ a message that a write can change without causing the error: the entry's
 (`got …`, or `accumulated …` for the zero balance `check_drained` checks on
 a close), and a lot error's available units (`available …`) or number of
 matching lots (`… lots match`). A changed account, expected amount or
-requested amount still makes the error new. The commodity plugins' errors
+requested amount still makes the error new. A transaction that could not be
+booked before the write, and cannot be after it for a reason of another kind,
+has the same error: a sale recorded before its purchases reads `interpolation
+failed`, then `Not enough units`, then `Ambiguous lot match` as they are
+added, and no purchase is refused for it. The entry's date, narration and
+file tell which one it is. The commodity plugins' errors
 match on what they are about. `check_commodity`'s missing-commodity error
 matches on its currency alone, because it names whichever account uses the
 currency first, so opening an account that sorts before that one, or
@@ -503,9 +715,8 @@ price sits on the later copy by date and line, so lines written above one
 copy move it. So do a second `commodity` directive for a currency
 (`Duplicate commodity directives for '<currency>'`), a second `open` or
 `close` of an account (`Account <account> is already open (opened on …)`,
-or `Account <account> is opened again after its close on …` for an open
-after a close, which reads the account active again as stock does,
-w31-routine/454; `Account <account> already closed`) and `noduplicates`' `Duplicate
+also for an open after a close, which reads the account active again as
+stock does, w31-routine/454; `Account <account> already closed`) and `noduplicates`' `Duplicate
 transaction: …`, while `Unused Pad entry` sits on the earlier of one day's
 two pads of an account, which lines written above it move the same way. Each
 of those matches on its message in any file too (w31-routine/374). A second currency
@@ -752,12 +963,12 @@ starts with a capital letter or a digit 0–9. Each later component starts with
 an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic) or
 a digit 0–9. ASCII inside a component is limited to letters, digits and
 hyphens, and a name holds no spaces or control characters. `from` may also be a
-name only one of the two loads: one whose root or first component starts with a
-non-ASCII letter, such as `Expenses:日本`, which only the hosted engine reads,
-or one with a component that starts with another script's digit, such as
-`Assets:Bank:۱۲۳۴`, which only stock Beancount loads. The hosted check reports
-each line that writes either, as stock reports `Expenses:日本` (w31-routine/251).
-Renaming it to a name both load is how a ledger gets rid of it.
+name no form or tool opens: one whose root or first component starts with a
+non-ASCII letter, such as `Expenses:日本`, which the hosted engine loads and
+stock Beancount refuses, one with a component that starts with another
+script's digit, such as `Assets:Bank:۱۲۳۴`, or one with a later component that
+starts with any other non-ASCII character, such as `Assets:Bank:épargne` or
+`Assets:Cash:🍕` (w23-routine/583). Renaming it is how a ledger gets rid of it.
 
 It refuses, writing nothing:
 
@@ -943,45 +1154,36 @@ write would add, and for `addLedgerEntries`, on REST and GraphQL as on MCP
 (w31-routine/282). An entry that holds no quote, such as a `balance` or a `price`, is
 read below such a line and goes in as usual.
 
-Before committing, it bean-checks the projected ledger. The ledger's check is
-stock beancount's: where the pinned engine loads text stock `bean-check`
-refuses, the ledger reports stock's error itself, at its line, like any
-bean-check error. Among those constructs are an unquoted booking method
-(`open Assets:Stock ABC STRICT`, where the grammar wants `"STRICT"`), a booking
-method that is not Beancount's exact name (`option "booking_method" "fifo"`,
-`open Assets:Broker "Fifo"`), which stock refuses and does not apply, a second
+Before committing, it checks the projected ledger, as `bean-check` would, with
+the ledger engine's own words and codes. Among the text it refuses are an
+unquoted booking method (`open Assets:Stock ABC STRICT`, where the grammar wants
+`"STRICT"`), a booking method that is not Beancount's exact name
+(`option "booking_method" "fifo"`, `open Assets:Broker "Fifo"`), a second
 `commodity` directive for one currency, a metadata key repeated on one
 transaction or one posting, a negative price (`10 EUR @ -1.10 USD`) and an
-account with a colon after it (`Assets:Cash:`). The ledger lists them, with
-stock's message for each, under
-[stock errors the engine does not raise](../../ledger/README.md#validation-stock-errors-the-engine-does-not-raise).
-Stock tests a repeated key by object identity, so it accepts a repeated
-`TRUE`, a repeated one-character string or a repeated account name, and so does
-the ledger; a repeated key on an `open` or `commodity` is accepted by both.
-An account name stock refuses is reported the same way, though the engine
-reads it: a first part after the root that starts with a caseless or
-titlecase letter (`Expenses:食物`, `Expenses:식비`, `Expenses:ǅx`) or a root
-no option names is `Invalid account name: Expenses:食物` on every line that
-writes it, and a `name_*` or leaf option stock refuses
+account with a colon after it (`Assets:Cash:`). The ledger README lists
+[what the service adds to the engine's errors](../../ledger/README.md#validation-what-the-service-adds-to-the-engines-errors)
+and [where an answer differs from stock Beancount](../../ledger/README.md#where-an-answer-differs-from-stock-beancount).
+Stock accepts a repeated key whose value is the same object (a repeated `TRUE`,
+a one-character string), where the engine refuses any; a repeated key on an
+`open` or `commodity` is accepted by both.
+An account under a root no option names is `Invalid account name` on every
+line that writes it, and a `name_*` or leaf option stock refuses
 (`option "name_expenses" "支出"`, `option "account_current_earnings" "收益"`)
-is `Error for option …` at its line. The root stays the one stock keeps.
-`Expenses:Food:食物` and `Expenses:Еда` stay clean
-([an account name stock refuses](../../ledger/README.md#validation-an-account-name-stock-refuses), w31-routine/251).
-The structured writes refuse such a name before writing it: `addLedgerEntries`,
-`createLedger`'s setup accounts, `insertReceiptTransaction`'s
-`documentAccount` and the bank tools' accounts (w31-routine/252).
-The other way round, two kinds of text stock loads are reported where the
-pinned engine would misread them: an account part that starts with another
-script's digit (`Assets:Bank:۱۲۳۴`), which the engine reads as its parent, and
-a futures currency with a digit after its slash (`/6E`, `/6JZ26`), which it
-reads as a division, so `2 /6E` would book two sixths of a currency `E`. Each
-line that writes one carries an error naming it, the directive reads nowhere
-until it is renamed or the engine is upgraded, and a write that adds one is
-refused unless `allowInvalid`. A futures currency with a capital after the
-slash (`/ESZ26`) reads as written. The ledger README lists both under
-[an account part that starts with another script's digit](../../ledger/README.md#validation-an-account-part-that-starts-with-another-scripts-digit)
-and
-[a futures currency with a digit after its slash](../../ledger/README.md#validation-a-futures-currency-with-a-digit-after-its-slash).
+is an error at its line. The root stays the one stock keeps.
+One name stock refuses loads without an error here: a first part after the
+root that starts with a caseless or titlecase letter (`Expenses:食物`,
+`Expenses:식비`, `Expenses:ǅx`;
+[an account name stock refuses](../../ledger/README.md#validation-an-account-name-stock-refuses)).
+No structured write opens such an account: not an `open` in
+`addLedgerEntries`, nor `createLedger`'s setup accounts (w31-routine/252).
+Where a file already opens it, `addLedgerEntries`, `insertReceiptTransaction`'s
+`documentAccount` and the bank tools take it like any other (w23-routine/581).
+The same goes for an account part that starts with another script's digit
+(`Assets:Bank:۱۲۳۴`) and a later part that starts with any other non-ASCII
+character (`Assets:Bank:épargne`, `Assets:Cash:🍕`, w23-routine/583), which
+stock loads too. A futures currency with a digit after its slash (`/6E`,
+`/6JZ26`) loads clean and is written like any other.
 New errors are a refusal — `UNBALANCED` when a transaction does not balance —
 unless `allowInvalid` records them deliberately. `dry_run` returns the unified diff
 and the projected errors without committing, with `valid: false` when there are
@@ -990,7 +1192,8 @@ new errors: every write preview (`appendLedgerText`, `addLedgerEntries`, the
 which is what to gate on. The diff is sized by the change, not the file: a
 one-entry append to a 100,000-line file is one small hunk, and only a change
 that would render more than 10,000 diff lines (a whole-file rewrite, say)
-reads `@@ too large to preview (<lines before> → <lines after> lines) @@`.
+reads `@@ too large to preview (<lines before> → <lines after> lines) @@`,
+and a shorter one is still cut at 100 KB ([the preview rule](#the-preview-rule)).
 At most 50 directives per call.
 
 Prefer it over `updateLedgerFiles` for adding directives: `updateLedgerFiles`
@@ -1070,13 +1273,14 @@ converges: sent again, it commits nothing. A repeated `deleteLedgerFiles` or
 `renameLedgerFile` finds its path gone and answers `NOT_FOUND`, so both keep
 `idempotentHint: true` (w31-routine/436).
 
-A `.bean` or `.beancount` file that the write creates or rewrites but no loaded
-file includes is named in `notLoaded`, and the summary says its entries don't
-count and were not checked. The write is neither refused nor the file included:
-add the `include` line to a loaded file yourself (w1/227). REST `PUT` and the
-GraphQL file create and update return the same `notLoaded`. To split existing
-entries into a new file, `moveEntrySources` with `includeFrom` moves them and
-adds the include in one commit, so no orphan is ever committed (w1/m45).
+A `.bean` or `.beancount` file (in any letter case, such as `new.BEAN`) that the
+write creates or rewrites but no loaded file includes is named in `notLoaded`,
+and the summary says its entries don't count and were not checked. The write is
+neither refused nor the file included: add the `include` line to a loaded file
+yourself (w1/227). REST `PUT` and the GraphQL file create and update return the
+same `notLoaded`. To split existing entries into a new file, `moveEntrySources`
+with `includeFrom` moves them and adds the include in one commit, so no orphan
+is ever committed (w1/m45).
 
 Several items may name the same file. They apply in order, each exact-text
 replacement matching the text the items before it produced, and the file is
@@ -1094,7 +1298,9 @@ Deleting any other file still `include`d by another ledger file is refused
 the same way on all three delete spellings, naming the includers. An include counts the
 way the ledger loads it — its target resolves to the deleted path relative
 to the directory of the file that declares it — and glob includes never
-count. The files whose includes count are every `.bean`/`.beancount` file,
+count. A name whose glob characters are escaped is one file and not a glob:
+`a[[]1].bean` names `a[1].bean`, for delete and rename alike (w23-routine/483).
+The files whose includes count are every `.bean`/`.beancount` file,
 loaded or not, and every other file the ledger loads, such as a `.txt` that
 `main.bean` includes; a file the ledger never loads, such as a README that
 quotes an include line, never counts (w31-routine/023). `remove_includes: true`
@@ -1250,6 +1456,10 @@ input schema is in [`bank-import-tool.ts`](../src/features/ai-agent/tools/bank-i
 relative to its asset directory. The service resolves the ledger, enforces the
 credential pin and file-read permission, and signs the URL. REST exposes this
 at `GET /api-gateway/v1/asset-download-url` with the same query arguments.
+This URL and the temporary asset URL below preview PDFs, images, `.csv`
+and `.txt` files inline and download any other file as an attachment; the
+description of each binding on every surface lists the extensions
+(`ASSET_VIEW_DESCRIPTION` in `src/features/s3/asset-view-description.ts`).
 An ID the caller cannot use is refused the same way whether a ledger has it or
 not, and the refusal never names the ledger the ID resolved to: `UNAUTHENTICATED`
 for an anonymous caller, `FORBIDDEN` for a credential without `ledger.read` or
@@ -1266,6 +1476,9 @@ JSON-RPC endpoint; the credential pin, per-ledger read authority and the shared
 archive-download budget apply as on the REST download. REST and GraphQL callers
 still get the v1 URL. Every archive fetch checks access again and returns a
 `private, no-store` response. Credentials are never embedded in archive URLs.
+Discovery refuses a ledger the caller cannot read and one that does not exist
+the same way: `NOT_FOUND` "Ledger not found", or on REST and GraphQL
+`UNAUTHENTICATED` for an anonymous caller.
 
 Asset URLs use object-storage signatures and their configured expiry. Previously
 issued asset URLs remain usable until that expiry; relationship revocation
@@ -1405,9 +1618,13 @@ SAMPLE` (the demonstration ledger stays in `USD`), or with `setup` (use
   it with different inputs is a validation error, and a repeat while the first
   call is still running is a conflict carrying `requestInProgress: true` and
   `reasonCode: "REQUEST_IN_PROGRESS"`, as an entry write's does. A call that
-  fails — a plan limit, a refused name, an outage — releases its `requestId`,
-  so repeating it runs the creation again. A successful `requestId` is
-  remembered for 24 hours.
+  is refused (a plan limit, a refused name) releases its `requestId`, so
+  repeating it runs the creation again. A call whose answer was lost on the way
+  (`SERVICE_UNAVAILABLE`, or no reply) may have made the ledger. The repeat
+  looks for it first: it returns that ledger, whatever was written to it since,
+  and otherwise creates it. While that ledger has no files yet, for at most
+  three minutes after the first call, the repeat is the same conflict
+  (w23-routine/567). A successful `requestId` is remembered for 24 hours.
 - `private` controls who can read the ledger. On create, an omitted or null
   value keeps it private; `false` publishes it: its transactions, balances,
   files and full commit history, with each commit's author name and email,
@@ -1495,7 +1712,8 @@ that undo it on each surface, a delete of what the commit added and then a
 create of what it removed, the commit details that show what it removed, and
 `git revert` over Git (w31-routine/463).
 Undoing a `renameAccount` commit also moves back the bank mappings it moved,
-and lists them in `bankMappings`
+and lists them in `bankMappings`. A mapping moves only when the files the
+ledger loads after the undo name the old account and no longer name the new one
 ([Renaming an account](#renaming-an-account-w1m43)).
 
 ## Resources
@@ -1514,7 +1732,10 @@ the order `listLedgers` returns them. A page of 20 carries an opaque
 page without one is the last, so when the ledger count is a multiple of 20 the
 last page is empty. A ledger-pinned credential lists its one ledger on one
 page. A `cursor` the server did not issue is refused with `-32602` and
-`BAD_USER_INPUT` (w31-routine/472). A template with a required argument a URI
+`BAD_USER_INPUT` (w31-routine/472). `tools/list`, `resources/templates/list`
+and `prompts/list` each send their whole list in one page and never a
+`nextCursor`, so they refuse any `params.cursor`, `""` included, the same way
+(w31-routine/640). A template with a required argument a URI
 cannot guess, such as `{archive}` or `{prNumber}`, is not enumerable and
 appears only in the template list. Clients vary in how they expose these reads
 to an agent.
@@ -1607,12 +1828,26 @@ Every read that takes an `account` argument (the journal, the statements, the
 trial balance, the register, holdings and capital gains among them) reads it as
 an account name or as a case-insensitive regular expression searched in the
 account names as Python's `re` reads it: `Expenses:Food`,
-`Expenses:(Food|Rent)`, `.*Food.*`. A value Python's `re` cannot compile, such
-as the shell glob `*Food*`, `Fo)(od` or `[`, is refused with `BAD_USER_INPUT`
-giving Python's reason and those forms, as `bea report --account` refuses it,
-rather than answered with zero totals and no rows (w31-routine/281). Inside `filter`,
-such a value (`account:"*Food*"`) is still compared as plain text, as Fava
-does.
+`Expenses:(Food|Rent)`, `.*Food.*`. An account name brings in the accounts
+under it and none that only begins with the same letters: `Expenses:食物`
+leaves `Expenses:食物费` out (w23-routine/583). A value Python's `re` cannot
+compile, such as the shell glob `*Food*`, `Fo)(od` or `[`, is refused with
+`BAD_USER_INPUT` giving Python's reason and those forms, as
+`bea report --account` refuses it, rather than answered with zero totals and no
+rows (w31-routine/281). Inside `filter`, such a value (`account:"*Food*"`) is
+still compared as plain text, as Fava does.
+Capital gains take `time` and `fromDate`/`toDate` together and report the
+sales both allow. Bounds that share no day with `time`'s period, such as
+`time=2026-11` with `fromDate=2026-12-01`, are refused with `BAD_USER_INPUT`
+naming the period (`from-date '2026-12-01' is after the time period
+2026-11-01 through 2026-11-30.`), as a reversed `fromDate`/`toDate` is and as
+`bea report capital-gains` refuses them, rather than answered with no rows and
+zero totals (w31-routine/648). A bound on the period's last day still reports.
+A sale that a later entry undid stays a row, and the undoing entry is another
+one with a negative quantity, proceeds, basis and gain, dated the day of the
+undoing and held as long as the sale it takes back, so sum the rows or read
+`totals` rather than count them; with no price it is in `unpriced_reductions`
+with a negative quantity and the sale is still counted (w1/733).
 Plaintext journal's text holds the ledger's transactions, balance assertions and
 pads only, the same text the dashboard's Export journal downloads: no `close`,
 `commodity`, `price`, `event`, `note`, `document` or `custom` directives, and
@@ -1787,14 +2022,19 @@ earlier spending (w1/m49, w31-routine/479). A holding with no
 directive is valued at cost, and holdings answers `valuation: "partial"` naming
 the missing leg. A position with no cost basis has no cost to fall back on: it
 stays in its own units, and its `missing_price_summary` line says `shown in
-units` instead of `valued at cost` (w1/266). Under a currency conversion a
+units` instead of `valued at cost` (w1/266). When other currencies do price the
+commodity, the line names them and the price that would value it: `(KES is
+priced in EUR only; add a direct KES price in USD)`. Under a currency conversion a
 holding is valued at its commodity's own quote in that currency when the
 ledger has one, as `bea report holdings` and stock beancount convert it, and
 only otherwise through the currency it was costed in: 10 VT bought at 90 EUR
 in a USD ledger that quotes VT at 110 USD is worth 1,100 USD, with no VT
 quote in EUR needed. Its cost basis still converts through that cost
 currency, and stays in it, with that leg named missing, when the cost
-currency has no quote in the conversion currency (w1/290).
+currency has no quote in the conversion currency (w1/290). A position with no
+cost basis has no such second step: 100,000 KES in a ledger that quotes KES in
+EUR and EUR in USD stays 100,000 KES under `conversion=USD`, as on the balance
+sheet, until the ledger quotes KES in USD (w1/731).
 
 Holdings agree with `bea report holdings` on three more rules (w1/292). A
 `price` directive of zero is a quote: a delisted share quoted at `0 USD` is
@@ -1899,9 +2139,20 @@ both are `null` under `units` and `units_by_cost`.
 currency conversion, the operating-currency default included, as it spells
 its other headline totals, and `{}` under `at_cost` and `at_value`. The two
 spellings are deliberate and mean the same zero: read a missing currency as
-zero instead of comparing keys (w31-routine/032). With a time filter the hosted
-rounding line starts at the period's first day, because the hosted opening
-balances net the earlier transactions.
+zero instead of comparing keys (w31-routine/032).
+
+With a time filter, the trial balance splits equity the way the unfiltered
+report does, as `bea`'s does (w31-routine/647). The period opens with one
+summary per account: the account's own balance, then a plug on
+`Equity:Opening-Balances` at that balance's cost. Under every valued
+conversion the equity tree leaves out those plugs and the closing conversion
+booking. So foreign cash or shares bought with `@` before the period
+translate in `valuation_adjustment`, not in `Opening-Balances`, and the
+rounding line counts the earlier transactions too. The plugs stay only when
+earlier earnings hold a commodity that no account held at the period's start
+and the conversion cannot value. Only the plugs net it, and the rounding line
+then starts at the period's first day. `units` and `units_by_cost` keep every
+clamp entry.
 
 Collaborator reads also require `ledger.admin` and current administrative
 access, even though they do not modify data:
@@ -1913,10 +2164,13 @@ access, even though they do not modify data:
   must be the owner or a collaborator; any other name, whether or not the
   account exists, answers `NOT_FOUND` with the same message.
 
-Optional user fields omitted in REST/MCP appear as `null` when selected in
-GraphQL. The workflow preserves its existing behavior: a failed per-member
-permission request omits that member from listing, while a failed standalone
-permission request fails the call.
+A member's user information is their `id`, `login`, `fullName` and `created`.
+The `email`, `active`, `isAdmin` and `lastLogin` fields stay in the schemas but
+are never filled: adding someone takes no consent from them, so their email and
+account activity stay private to them. Optional user fields omitted in REST/MCP
+appear as `null` when selected in GraphQL. The workflow preserves its existing
+behavior: a failed per-member permission request omits that member from
+listing, while a failed standalone permission request fails the call.
 
 Ledger metadata is available at `beancount://{owner}/{name}/metadata`.
 Its `size`, like the `size` that `listLedgers`, `createLedger`, `updateLedger`
@@ -2082,6 +2336,31 @@ errors on GraphQL; genuine service failures remain errors. Discover the
 canonical template with `resources/templates/list` in Claude Code, Codex or any
 other MCP client.
 
+The result is a template for the next entry, so each posting carries what it
+takes to write it back: `amount` and `commodity`, `price` with its
+`priceCurrency`, and the per-unit `cost` as the journal shows it (`number`,
+`currency`, `date`, `label`). A field the posting does not have is `null`. The
+source posting `2 VTI {50.00 EUR} @ 55.00 EUR` reads:
+
+```json
+{
+  "account": "Assets:Broker",
+  "amount": "2",
+  "commodity": "VTI",
+  "price": "55.00",
+  "priceCurrency": "EUR",
+  "cost": {
+    "number": "50.00",
+    "currency": "EUR",
+    "date": "2026-12-20",
+    "label": null
+  }
+}
+```
+
+Write it back as `2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR`, as Fava's own
+template does.
+
 ## Prompts
 
 Four prompts bring the `beancount-*` ledger playbooks to agents that cannot read
@@ -2092,7 +2371,7 @@ with the credential's scopes and ledger restriction.
 | Prompt               | Arguments (all optional)                                        | What it asks the agent to do                                                                                                                                                                                                                                                                  |
 | -------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `spending-report`    | `period` (`2026-08`, `last quarter`), `question`, `ledger`      | Answer spending questions without writing, showing the BQL behind every figure                                                                                                                                                                                                                |
-| `close-month`        | `month` (`YYYY-MM`), `ledger`                                   | Walk a month-end close and report unverified accounts and unpinned assertions instead of claiming a finished close                                                                                                                                                                            |
+| `close-month`        | `month` (`YYYY-MM`), `ledger`                                   | Walk a month-end close and report unverified accounts and unpinned assertions instead of claiming a finished close. On business books, add receivable and payable aging, tax and payroll owed, and the owner's contributions and draws                                                        |
 | `reconcile-account`  | `account`, `period`, `statement` (CSV or pasted text), `ledger` | Classify every difference against one statement, then append missing entries and a balance assertion after confirmation                                                                                                                                                                       |
 | `categorize-imports` | `item_id`, `ledger`                                             | Categorize staged bank transactions into existing accounts, flag duplicates, and submit after confirmation. `item_id` is the connection's own `id` (pitm\_…), not its Plaid `itemId`. Listing linked banks needs `ledger.admin`; otherwise pass `item_id` or work with what is already staged |
 
@@ -2249,9 +2528,13 @@ to a ceiling: past 1,002 lines (header, separator, and 1,000 rows) or 100 KB,
 the text is cut at a line boundary and ends with a `[truncated: showing the
 first N of M lines (B of T bytes) …]` line. The lead line then reads
 `3209 rows (output truncated; …)`. The count is still the whole result's. Add
-`LIMIT` or a narrower `WHERE` to see the rest; `runBqlQueryStructured` stops at
-the same 1,000 rows (`truncated: true`, no total).
-REST and GraphQL `queryShellText` return the full text.
+`LIMIT` or a narrower `WHERE` to see the rest. `runBqlQueryStructured` stops at
+the same 1,000 rows or 100 KB, so wide rows such as `PRINT`'s or `JOURNAL`'s stop
+sooner: it keeps rows while its serialized result stays within 100 KB, and always
+the first. `truncated: true` says either ceiling cut, `rowCount` counts the rows
+kept, and there is no total. A structured text result is cut as `runBqlQuery`'s
+text is (w31-routine/626).
+REST and GraphQL `queryShell` and `queryShellText` return the full result.
 
 BQL `today()` is the server's date in UTC too, so in an evening west of UTC it
 is the user's tomorrow. To ask about the user's day, write the date as a
@@ -2307,31 +2590,19 @@ and the structured result sum them per currency: two VTI lots of 5 and 3 read
 `8 VTI` as text and `{"VTI": "8"}` structured. A lot that a sale emptied is
 left out, as stock leaves it out: after the 5 VTI lot is sold, the cell reads
 `3 VTI`, not `0 VTI, 3 VTI`. An inventory with nothing left is blank (`{}`
-structured). Neither form shows a lot's cost, because the engine's inventory
-cell carries none, where stock lists each lot with its cost
-(`3 VTI {110.00 USD}`). For costs, select `position` per posting (each
+structured). Neither form shows a lot's cost, where stock lists each lot with
+its cost (`3 VTI {110.00 USD}`). For costs, select `position` per posting (each
 lot with its cost and date, `3 VTI {110.00 USD, 2026-01-03}`), or
-`cost(sum(position))` for the total cost (`330.00 USD`). The engine answers the
-cost of an inventory as one amount, so a `cost(…)` of an inventory whose lots
-cost in more than one currency (`cost(balance)` of `400.00 EUR, 670.00 USD`,
-or a USD balance beside a currency that has netted to zero ahead of it) is
-refused with `BAD_USER_INPUT`, naming `sum(cost(position))`, which returns one
-amount per currency.
+`cost(sum(position))` for the total cost (`330.00 USD`). It lists one
+amount per cost currency (`cost(balance)` of `400.00 EUR, 670.00 USD` reads
+both).
 
 `value(…)` of an inventory, with or without a date, answers as stock does,
 valuing each lot at its market price in its cost currency and keeping every
-other currency as it is, or is refused with `BAD_USER_INPUT` naming
-`sum(value(position))` (`sum(value(position, <date>))` for a dated call). The
-engine converts every currency an inventory that holds a lot can price into
-that lot's cost currency, so `value(sum(position))` of
-`670.00 USD, 400.00 EUR` beside `2 QAVTI {150.00 USD}` priced at
-`200.00 USD` read `1510.0000 USD` where stock reads
-`(1070.00 USD, 400.00 EUR)`. A `value(sum(position))` grouped so that no group
-holds a lot beside another priced currency (`GROUP BY account` of a brokerage
-account that holds only its lots and their cost currency, or by `currency`
-and `cost_currency`), `value(balance)` of such rows, and a subquery's column
-over them still answer. See the
-[ledger notes](../../ledger/README.md#bql-value-of-an-inventory).
+other currency as it is: `value(sum(position))` of `670.00 USD, 400.00 EUR`
+beside `2 QAVTI {150.00 USD}` priced at `200.00 USD` reads
+`(1070.00 USD, 400.00 EUR)`. See the
+[ledger notes](../../ledger/README.md#bql-cost-and-value-of-an-inventory).
 
 A selected `description` cell joins the payee and narration with ` | ` and
 leaves out an empty one, as stock does: `* "Shop" ""` reads `Shop`,
@@ -2342,206 +2613,166 @@ transaction. Filter on `payee` and `narration`, which match exactly
 (`WHERE payee = 'Shop'`). See the
 [ledger notes](../../ledger/README.md#bql-description-with-an-empty-payee-or-narration).
 
-BQL has no bare `cost` column here, as stock has none. The engine had one that
-read a sale's cost without its minus sign (`-2 VTI {100.00 USD}` read
-`200.00 USD`), so `sum(cost)` added sales to the cost basis. The query is now
-refused with a message that names `cost(position)`, which keeps the sign
-(`-200.00 USD`), and `number * cost_number` for the signed cost number.
-`cost(position)` reads a posting held without cost as its units, so add
-`WHERE cost_number IS NOT NULL` to keep only the lots. An alias named `cost`
-(`-number * cost_number AS cost`) is unaffected. See the
-[ledger notes](../../ledger/README.md#bql-cost-column-is-refused).
+The service answers as its engine does and does not rewrite a query to match
+stock beanquery. Some answers differ without an error, so check for these when a
+figure looks wrong. The ledger README has
+[the whole list](../../ledger/README.md#bql-answers-that-differ-from-stock):
 
-`parent()` and `leaf()` read as they do in stock: `parent('Assets')` is `''`,
-and `parent('')` and `leaf('')` are NULL. So
-`WHERE parent(parent(account)) = ''` finds the postings on two-component
-accounts, and a `parent()` chain groups them under `''`. The engine itself
-reverses both edges, and the query path rewrites every call in every clause.
-An unaliased call keeps its column name, and an error names the function as
-written. `root(account, n)` agrees with stock as well. See the
-[ledger notes](../../ledger/README.md#bql-parent-and-leaf-at-a-root).
+- `splitcomp(account, ':', -1)` reads the first component, not the last. Write
+  `leaf(account)`.
+- `parse_date('12/31/25')` reads the year 25. Name the format:
+  `parse_date('12/31/25', '%m/%d/%y')`.
+- `getprice('eur', 'usd')` is NULL: write currencies in upper case.
+- `getprice()` and `convert()` given a NULL date, such as `cost_date` on a
+  posting held without a cost, read the latest price. Add
+  `WHERE cost_date IS NOT NULL`.
+- `only('USD', …)` of an inventory that holds no USD, and `sum()` of a group
+  whose values are all NULL (`sum(cost_number)` without a cost, `sum(price)`
+  without a price), read NULL, where stock reads `0` (an empty inventory for
+  `sum(price)`). So `HAVING sum(cost_number) = 0` lists no such group. Wrap them
+  in `coalesce(…, 0)`, in `HAVING` too: `coalesce(sum(cost_number), 0)`,
+  `coalesce(number(only(…)), 0)`.
+- `round(x, 2)` does not pad to two places: `round(12.5, 2)` reads `12.5`, not
+  `12.50`, and `0.00 * 2` reads `0`. The value is the same, but
+  `str(round(number, 2)) = '12.50'` misses a posting written `12.5`. Add a zero
+  with the places you want: `round(sum(number), 2) + 0.00`.
+- `cost_label IS NULL` matches every posting held without a cost as well as the
+  lots without a label. `WHERE cost_number IS NULL` finds the postings held
+  without a cost.
+- A metadata value is compared by its own type: `check: 1234` matches
+  `entry_meta('check') = 1234`, not `= '1234'`, and `due: 2026-09-15` takes
+  `< 2026-10-01`, not a quoted date.
+- A grouped query answers a column that is neither grouped nor aggregated with
+  the group's first row, and `GROUP BY balance` (or `units(balance)`) puts every
+  row in one group. Stock refuses both. Aggregate the column (`max(date)`), and
+  list inventories with `SELECT DISTINCT units(balance)`.
+- A transaction in two or more currencies lists its postings as written, a blank
+  leg's further currencies last, where stock lists one currency group at a time.
+  `LIMIT` and the running `balance` inside it can differ.
 
-`cost_label` reads as it does in stock: `''` on a posting held without a cost
-(cash, income, expenses), NULL on a lot without a label, and the label
-otherwise. So `WHERE cost_label IS NULL` finds the lots that have no label,
-and `WHERE cost_number IS NULL` finds the postings held without a cost. The
-engine itself reads NULL for both, and the query path rewrites the column in
-`SELECT`, `WHERE`, `GROUP BY`, `ORDER BY` and `HAVING`. It does not rewrite a
-`FROM cost_label …` filter. See the
-[ledger notes](../../ledger/README.md#bql-cost_label-without-a-cost).
+These are refused with `BAD_USER_INPUT`, where stock answers: string `+`,
+`repr(x)` (write `str(x)`), `open_meta(account)` with no key (write
+`open_meta(account, 'key')`), and `date_part()` or `date_trunc()` of a field
+other than year, quarter, month, week, day and, for `date_part()`, the weekday
+and the day of the year.
+
+`sum()` of an inventory is refused too, where stock adds it up: `sum(balance)`,
+or `sum(total)` over a subquery's `sum(weight) AS total`, as in the
+[cookbook](../../../docs/skills/bql-cookbook.md)'s recurring-charge recipe,
+which is written for `bea`. Sum one row per currency instead. This counts each
+merchant's charges, and answers the same in `bea`:
+
+```sql
+SELECT merchant, currency, count(id) AS n, sum(total) AS total
+FROM (SELECT coalesce(payee, narration) AS merchant, id,
+             currency(weight) AS currency, sum(number(weight)) AS total
+      WHERE account ~ '^Expenses:' GROUP BY merchant, id, currency)
+GROUP BY merchant, currency ORDER BY n DESC
+```
+
+`only('USD', sum(weight)) AS total` in the subquery answers for one currency and
+leaves the others out.
+
+The `cost` column, which stock lacks, reads a sale's cost without its minus sign
+(`-2 VTI {100.00 USD}` reads `200.00 USD`), so `sum(cost)` adds sales to the cost
+basis. Use `cost(position)`, which keeps the sign (`-200.00 USD`), or
+`number * cost_number` for the signed cost number. `cost(position)` reads a
+posting held without cost as its units, so add `WHERE cost_number IS NOT NULL`
+to keep only the lots. See the
+[ledger notes](../../ledger/README.md#bql-cost-column-has-no-sign).
+
+`substr()` positions, `round()` places and a `root()` count take an integer, and
+integer arithmetic is a decimal here, so
+`substr(narration, 0, length(narration) - 3)` is refused with `BAD_USER_INPUT`
+naming `int(…)`: `substr(narration, 0, int(length(narration) - 3))` answers.
+`root(account, -1)` is refused too: `parent(account)` drops the last component.
+See the
+[ledger notes](../../ledger/README.md#bql-integer-arguments-to-substr-round-and-root).
+
+`getprice()`, `convert()` and `value()` take a purchase or sale newer than the
+last `price` directive as a price, where stock reads the `price` directives
+alone. To read the last quote, name its date
+(`getprice('HOOL', 'USD', 2026-08-01)`). The reports and holdings value from the
+`price` directives. See the
+[ledger notes](../../ledger/README.md#bql-market-values-and-a-newer-trade).
+
+A minus of a NULL is refused, where stock reads NULL: `-cost_number` over a
+posting held without a cost, `-number(price)` over one without a price, in any
+clause. One such row refuses the whole query with `BAD_USER_INPUT`
+(`negation requires numeric value`), and so does a minus of an amount, a
+position or an inventory. The refusal names `neg(…)`, which answers all of
+these and reads NULL as NULL: `neg(cost_number)`. See the
+[ledger notes](../../ledger/README.md#bql-minus-of-a-null).
 
 `accounts` on `#entries` (or `FROM entries`) reads as it does in stock: an
 `open`, `close`, `balance`, `note` or `document` lists its account, not only a
 transaction. So `SELECT date, type FROM #entries WHERE 'Assets:Cash' IN
 accounts` finds the account's open, balance assertions, notes, documents and
-close with its transactions. The engine itself fills the column for a
-transaction only, and the query path answers a membership test with a string
-literal and a plain `accounts` column. It refuses any other read of the column
-on `#entries` with `BAD_USER_INPUT` naming the forms that work, unless the
-`WHERE` keeps only transactions (`type = 'transaction'`). See the
-[ledger notes](../../ledger/README.md#bql-accounts-on-entries).
+close with its transactions.
 
-`other_accounts` reads as it does in stock when a transaction names one account
-on two or more postings (a buy and its cash in one brokerage account, a sale
-booked against two lots, a charge and its fee on one card): each posting lists
-every other account once, and its own account too when another posting names
-it. So `WHERE 'Assets:Broker' IN other_accounts` finds both legs of a buy
-written in `Assets:Broker`, and the fee leg reads `Assets:Broker` once. The
-engine itself left that account out and repeated the others. On a ledger with
-such a transaction the query path answers a membership test with a string
-literal, `length(other_accounts)` and a plain `other_accounts` column, and
-refuses any other read of the column (`joinstr()`, `findfirst()`, `GROUP BY`,
-`ORDER BY`, a subquery's column) with `BAD_USER_INPUT` naming the forms that
-work. See the
-[ledger notes](../../ledger/README.md#bql-other_accounts-of-a-transaction-that-names-an-account-twice).
+`other_accounts` and `accounts` read as they do in stock when a transaction
+names one account on two or more postings (a buy and its cash in one brokerage
+account, a sale booked against two lots, a charge and its fee on one card).
+`other_accounts` lists every other account once, and the posting's own account
+too when another posting names it, so `WHERE 'Assets:Broker' IN
+other_accounts` finds both legs of a buy written in `Assets:Broker`.
+`accounts` lists each account once.
 
-`accounts` lists each account of the transaction once, as in stock, when a
-transaction names one account on two or more postings: a payment split over
-two cash postings reads `Assets:Cash  Expenses:Travel` on each of its rows,
-and `length(accounts)` reads 2. The engine itself repeated the account on the
-default table (no `FROM`, or a `FROM` filter); `FROM #postings` and
-`#entries` were right. On a ledger with such a transaction the query path
-answers a membership test, `length(accounts)`, and a plain `accounts` column,
-`SELECT DISTINCT` included, and refuses any other read of the column on the
-default table (`joinstr()`, `findfirst()`, `ORDER BY`, a subquery's column)
-with `BAD_USER_INPUT` naming those forms and `FROM #postings`. See the
-[ledger notes](../../ledger/README.md#bql-accounts-of-a-transaction-that-names-an-account-twice).
+`entry.accounts` on a posting reads its transaction's accounts, as in stock:
+`'Assets:Cash' IN entry.accounts` counts the postings of every transaction
+that touches the account. Any other `entry.<name>` outside stock's eight
+(`meta`, `date`, `flag`, `payee`, `narration`, `tags`, `links`, `accounts`),
+such as `entry.type` or `entry.filename`, is refused with `BAD_USER_INPUT`.
+See the
+[ledger notes](../../ledger/README.md#bql-accounts-other_accounts-entryaccounts-and-findfirst).
 
 `GROUP BY` on a set column (`tags`, `links`, `other_accounts` or `accounts`),
-by name, alias or ordinal, is refused with `BAD_USER_INPUT`, as stock refuses
-it (`GROUP-BY a non-hashable type is not supported`). The engine itself keyed a
-set by the order its members were written in, so a transaction tagged
-`#work #trip` and one tagged `#trip #work` read as two groups with the same
-key, and `HAVING count(*) > 1` dropped them. `SELECT DISTINCT tags` lists each
-set once, and `WHERE 'trip' IN tags AND 'work' IN tags` counts and totals the
-rows that hold both. See the
-[ledger notes](../../ledger/README.md#bql-group-by-and-distinct-keys).
-
-`GROUP BY` on an inventory, the `balance` column or a call that returns one
-(`units`, `cost`, `value`, `convert` or `filter_currency` of `balance` or of
-another such call), by expression, alias or ordinal, is refused with
-`BAD_USER_INPUT`, as stock refuses it. The engine itself put every row in one
-group (`GROUP BY units(balance)` read one row of 83 on the example ledger's
-ETrade postings, where `SELECT DISTINCT units(balance)` finds 74) or split
-rows into groups that print alike. `SELECT DISTINCT units(balance)` lists each
-inventory once; `GROUP BY units(position)` and other calls over a posting's
-amount still group. See the
-[ledger notes](../../ledger/README.md#bql-group-by-and-distinct-keys).
+which stock refuses, makes one group for each set, whatever order its members
+were written in.
 
 `ORDER BY` on an amount (`units(position)`, `weight`, `cost(position)`,
 `price`, or an alias or ordinal of one) orders by currency, then number, as
 stock does, so with a `300.00 EUR` hotel and a `45.00 USD` coffee
 `ORDER BY amount DESC LIMIT 1` reads the coffee. `ORDER BY position` orders by
 stock's sort key: `USD`, `EUR`, `JPY`, `CAD`, `GBP`, `AUD`, `NZD`, `CHF` first,
-other currencies by the length of their name, then cost and units. The engine
-itself compared the numbers alone, across currencies. A grouped query and an
-inventory (`sum(position)`, `balance`) still order as the engine does: by the
-number alone, and an inventory by its first position, a settled account as
-`0` where stock puts it first. Select `only('USD', units(sum(position)))` and
-order by it to sort balances in one currency as stock. See the
+then cost and units, but it ranks other currencies by name, not by the length of
+their name. An inventory (`sum(position)`, `balance`) orders by its positions, a
+settled account first, as in stock. A call sorts by a selected column that has
+the function's name, so write `ORDER BY (currency(weight))` in parentheses beside
+`currency`. `SELECT DISTINCT payee ORDER BY date` repeats a payee for each date;
+group by `payee` and order by `max(date)` instead. See the
 [ledger notes](../../ledger/README.md#bql-order-by-on-amounts-positions-and-inventories).
 
 `findfirst(pattern, values)` matches as stock's `re.match` does: at the start
-of each value, and in case. So `findfirst('Bank', other_accounts)` is NULL,
-where the engine itself matched `Assets:Bank:Checking`, and on a payroll
-deposit `findfirst('Income', other_accounts)` reads `Income:Salary`, not
-`Expenses:Taxes:Income`. Write `(?i)` for a match in any case and `.*` for one
-anywhere. The query path rewrites a pattern written as one string literal; a
-pattern read from a column still matches anywhere and in any case. Without a
-`FROM`, `other_accounts` reaches the function in posting order, so when two
-accounts match it can pick another one than stock; `FROM #postings` reads them
-in name order. See the [ledger notes](../../ledger/README.md#bql-findfirst).
-
-`only(currency, inventory)` reads as it does in stock: `0 USD` when the
-inventory holds no USD, because the account never held it or its balance nets
-to zero, and NULL only when an argument is NULL. So a paid-off card reads
-`0 USD` (`{"USD": "0"}` in a structured result), `number(only(…))` reads `0`,
-`HAVING number(only('USD', units(sum(position)))) = 0` lists the settled
-accounts, and `ORDER BY` puts them between the negative and positive balances.
-The engine itself read NULL, and the query path fills the zero in every clause.
-An inventory that is itself NULL, such as a `sum()` over no rows on the
-default postings scope, reads a zero too; over an explicit `FROM` table
-(`FROM postings`, `FROM #postings`, `FROM #balances`, or a subquery), an
-ungrouped aggregate over no rows still reads NULL. See the
-[ledger notes](../../ledger/README.md#bql-only).
+of each value, and in case. So `findfirst('Bank', other_accounts)` is NULL, and
+on a payroll deposit `findfirst('Income', other_accounts)` reads
+`Income:Salary`, not `Expenses:Taxes:Income`. Write `(?i)` for a match in any
+case and `.*` for one anywhere. See the
+[ledger notes](../../ledger/README.md#bql-accounts-other_accounts-entryaccounts-and-findfirst).
 
 `x BETWEEN low AND high` drops the rows where `x` is NULL, as stock does, so
 `WHERE cost_number BETWEEN 100 AND 200`, `WHERE cost_date BETWEEN 2025-01-01
 AND 2025-12-31` and `WHERE number(price) BETWEEN 1 AND 2` answer on a ledger
-that holds postings without a cost or a price. The engine itself refuses such
-a query (`cannot compare values`), and the query path runs a column or a call
-between two literals as `(x >= low AND x <= high)`. Selected, that reads
-`false` where stock reads NULL. An operand or bound inside a larger
-expression (`2 * x BETWEEN …`) is left as written; spell out the pair. See the
-[ledger notes](../../ledger/README.md#bql-between).
-
-`parse_date(text)` with one argument reads a short year as stock does, in the
-century within 50 years of today: `parse_date('12/31/25')` is `2025-12-31`,
-`'4/7/26'` is `2026-04-07`, and `WHERE date >= parse_date('1/1/16')` keeps the
-rows from 2016 on. The engine itself read a year before 100 (`0025-12-31`),
-with no error. A string literal written `M/D/YY`, `Mon D YY`, `D Mon YY` or
-`July 2026` reads as stock; a column or `meta()` value the engine would read
-before the year 100 is refused with `BAD_USER_INPUT` naming the two-argument
-form, `parse_date(x, '%m/%d/%y')`, which reads as stock. Day-first and dotted
-four-digit forms (`13/01/2026`, `2026.07.04`) stay refused; name their format.
-See the [ledger notes](../../ledger/README.md#bql-parse_date-with-one-argument).
-
-A metadata value compared with a string, a number or a date is converted to
-that type first, as stock does, so `check: 1234` matches
-`WHERE entry_meta('check') = '1234'` (and `!= '1234'` drops it), `due:
-2026-09-15` matches `entry_meta('due') < '2026-10-01'` and `~ '2026-09'`,
-`num: "12"` matches `entry_meta('num') > 10`, and `memo: "2026-04-01"` matches
-`entry_meta('memo') = 2026-04-01`. The engine itself compared the value's own
-type: `=` read no rows, `!=` every row, and `<` and `~` were refused. This
-covers `meta()`, `entry_meta()`, `any_meta()`, `open_meta(account, key)`,
-`commodity_meta(currency, key)`, `getitem(dict, key)`, `meta['key']` and a
-subquery column that reads one, against a literal, a column or a function of
-that type, in every clause. Against a number only a plain decimal numeral
-converts (stock also reads `1e3`, ` 12 ` and a boolean as a number), and
-against a date only `YYYY-MM-DD` text (stock also reads `2026-4-1`); anything
-else reads NULL and drops out. A boolean or NULL on the other side, two
-metadata values, `IN` and a value inside arithmetic are left as written. See
-the [ledger notes](../../ledger/README.md#bql-metadata-compared-with-a-value-of-another-type).
-
-Stock's other `date_part` fields (`isodow`, `isoweekday`, `isoyear`, `epoch`,
-`decade`, `century`, `millennium`) and `date_trunc` units (`decade`,
-`century`, `millennium`) answer as stock, and so do `has_account('pattern')`
-on `#entries` and `getitem(open_meta(account), 'key')`. Three stock forms are
-refused with `BAD_USER_INPUT` naming what to write instead: `repr(x)` (write
-`str(x)`), `getitem(dict, key, default)` (write
-`coalesce(getitem(dict, key), default)`, which also reads the default where
-the dict is NULL) and `open_meta(account)` with no key (write
-`open_meta(account, 'key')`). See the
-[ledger notes](../../ledger/README.md#bql-functions-the-engine-lacks).
+that holds postings without a cost or a price. The engine itself refuses such a
+query (`cannot compare values`), and the query path runs a column or a call
+between two literals as `(x >= low AND x <= high)`. An operand or bound inside
+a larger expression (`2 * x BETWEEN …`) is left as written; spell out the pair.
+See the [ledger notes](../../ledger/README.md#bql-between).
 
 `BALANCES` lists the accounts as stock, Fava and `bea query` do: by account
 type (Assets, Liabilities, Equity, Income, Expenses), then by name, with or
 without `AT`, `FROM` and `WHERE`. Renamed roots (`option "name_income"
-"Revenue"`) take the type their option gives them. The engine itself listed
-the rows by name, so Equity, Expenses and Income came before Liabilities. The
-column is still named `balance`, where stock prints `SUM((position))`. See the
-[ledger notes](../../ledger/README.md#bql-balances-order).
+"Revenue"`) take the type their option gives them. The column is named
+`balance`, where stock prints `SUM((position))`. See the [ledger
+notes](../../ledger/README.md#bql-balances-order).
 
-A transaction that weighs in two or more currencies lists its postings one
-currency group at a time, as stock, Fava and `bea query` do: a posting's group
-is its cost currency, else its price currency, else its units currency; the
-groups follow their first written posting; and a blank leg is filled in each
-group at its written place. So `Assets:Usd 100.00 USD`, `Assets:Eur 50.00 EUR`,
-`Equity:Opening` reads `Usd, Equity -100.00 USD, Eur, Equity -50.00 EUR` in BQL
-rows, `LIMIT`, the running `balance` column, `JOURNAL` and `PRINT`, and in the
-postings of `listLedgerEntries` and `getEntryContext`. The engine itself kept
-the written order with the blank leg's currencies at the end. A transaction in
-one currency, or one that writes each currency's postings together, reads as
-written; entry IDs do not change. A transaction the `currency_accounts` plugin
-rewrites keeps its neutralizing legs at the end. See the
-[ledger notes](../../ledger/README.md#a-transaction-in-two-currencies-posting-order).
-
-On a ledger with a `pad`, `FROM entries` has no `pad` row, where stock lists
-one with `type = 'pad'`. The padding transaction it adds (`flag = 'P'`) is
-there. Metadata and payees read as on a ledger without a pad: a quoted
-`ref: "00123"` stays the string `"00123"`, and `* "" "Rent"` keeps the payee
-`""`. See the
-[ledger notes](../../ledger/README.md#bql-on-a-ledger-with-a-pad).
+On a ledger with a `pad`, `FROM entries` lists the `pad` and the padding
+transaction it adds (`flag = 'P'`), as stock does. On one that also declares a
+Fava plugin, or holds a transaction that could not be booked, it lists the
+padding transaction alone, and `filename` and `lineno` are refused. Metadata
+and payees read as on a ledger without a pad: a quoted `ref: "00123"` stays the
+string `"00123"`, and `* "" "Rent"` keeps the payee `""`. See the [ledger
+notes](../../ledger/README.md#bql-on-a-ledger-with-a-pad).
 
 ```json
 { "ok": true, "result": "tool-specific payload" }
@@ -2647,6 +2878,17 @@ A resource's first content item stays byte-identical to the REST body; the
 second carries only the signal, so a host that shows content text and not
 `_meta` still learns whether more remains.
 
+`listLedgerEntries` stops a page at 100 KB of serialized result as well as at
+`limit`, because a host cuts or refuses a larger tool result before the agent
+reads its `page`. It keeps entries in order while the result fits, and always
+the first. `total` still counts every match, so `page.returned` is the entries
+kept, `hasMore` is true and `nextOffset` names the first entry left out. The
+text block leads with the count and the page, as in `2053 entries (showing
+1–150, cut at 100 KB; next offset 150)`. REST `journal`, GraphQL
+`getLedgerJournal` and the journal resource return the whole page
+(w31-routine/628). A write's preview and error list, and a refusal naming new
+errors, stop at the same 100 KB ([the preview rule](#the-preview-rule)).
+
 The `page` object holds `returned` (entries in this page), `hasMore`, and, when
 they apply, `limit`, `offset` or `page` (where this page began), `total` (the
 whole filtered count, only where the read knows it), and `nextOffset` or
@@ -2662,8 +2904,9 @@ and the next page is empty.
 | plaintext journal                             | `offset`/`limit` | exact (`truncated`)       |
 | feed                                          | `offset`/`limit` | exact (`total`)           |
 | `checkLedger`, ledger errors                  | `offset`/`limit` | exact (`total`)           |
-| `listLedgers`, owned and searched ledgers     | `page`/`limit`   | "the page came back full" |
-| staged bank transactions                      | `page`/`limit`   | "the page came back full" |
+| `listLedgerFiles`                             | `offset`         | exact (`total`)           |
+| `listLedgers`, owned and searched ledgers     | `page`/`limit`; unpaged MCP `offset` | "the page came back full"; exact (`total`) when cut |
+| staged bank transactions                      | `page`/`limit`; unpaged MCP `offset` | "the page came back full"; exact (`total`) when cut |
 | commits, collaborators, public keys           | `page`/`limit`   | "the page came back full" |
 | followers, following, starred ledgers         | `page`/`limit`   | "the page came back full" |
 
@@ -2676,9 +2919,74 @@ error without a `limit`, the list the dashboard and mobile read. Every surface
 counts all of them: `errorCount` on the tool, `total` in the page signal
 everywhere (w31-routine/470).
 
+`checkLedger` also stops a page at 100 KB of serialized result, because 1,000
+of those errors ran to 233 KB and a host cut the result before the agent read
+its `page`. It keeps errors in file and line order while the result fits, and
+always the first. `errorCount` still counts every error, so `page.returned` is
+the errors kept, `hasMore` is true and `nextOffset` names the first error left
+out. The text block leads with the cut, as in `1002 bean-check errors (showing
+1–427, cut at 100 KB; next offset 427): …`. REST `…/errors`, GraphQL
+`getLedgerErrors` and the `errors` resource return the whole page
+(w31-routine/635).
+
+`listLedgerFiles` stops a listing at 100 KB of serialized result too, because
+an entry runs to about 350 bytes and the receipt flow files every receipt in
+one folder (`documents` by default): 400 of them were 143 KB. It keeps entries
+in its order, directories first and then by name, while the result fits, and
+always the first; pass `offset` to read on. `page.total` counts every entry of
+the folder, `page.returned` is the entries kept, and `nextOffset` names the
+first entry left out. The text block leads with the cut, as in `400 items
+(showing 1–277, cut at 100 KB; next offset 277)`. A folder that fits returns
+whole, as before. REST `GET …/files` and GraphQL `getLedgerDirContent` list the
+whole folder (w31-routine/637).
+
+`listLedgers` and `listStagedBankTransactions` stop an unpaged listing at
+100 KB of serialized result too. A staged row runs to about 380 bytes and a
+sync stages hundreds of transactions, so 1,000 of them were about 380 KB; a
+catalog row runs to about 355 bytes. Each tool keeps rows in order while the
+result fits, and always the first; pass `offset` to read on. `page.total`
+counts every row, `page.returned` is the rows kept, and `nextOffset` names
+the first row left out. The text block leads with the cut, as in `1000 items
+(showing 1–277, cut at 100 KB; next offset 277)`. A listing that fits returns
+whole, as before, and a `page`/`limit` call is unchanged. REST, GraphQL and
+the `accessibleLedgers` and `bankUnsyncedTransactions` resources list every
+row.
+
+`getEntryContext` stops at 100 KB of serialized result too. Its
+`balances_before` and `balances_after` list every position of each account
+the entry posts to, one per lot, before and after it, so a buy in an account
+of 1,400 lots made 119 KB with `sha256sum` and `slice` after the 100 KB mark.
+Past 100 KB the tool keeps `entry`, `slice`, `sha256sum`, `managed_source`,
+`generated_from` and `document_file` whole and shares the room left between
+the balance lists, each keeping its leading positions; an entry whose own text
+is over 100 KB keeps no positions at all. `balances_counts` counts every
+position per account, as `{"before": 1399, "after": 1400}`, and the text block
+leads with the cut, as in `getEntryContext: balances cut at 100 KB, slice and
+sha256sum whole: Assets:Coin holds 1399 positions before, 1400 after; the
+entry-context resource lists them all`. An entry that fits returns as before.
+REST `…/entry-context`, GraphQL `getLedgerEntryContext` and the `entry-context`
+resource return every position (w31-routine/639).
+
+`getLedgerContext` lists each name once and stops at 100 KB of serialized
+result too. Its `attributes` repeated every open account, currency, year and
+payee the result already lists, so 1,512 open accounts made 124 KB; they now
+hold only `tags`, `links` and `closedAccounts`, the accounts that are not
+open, and the same 1,512 accounts make 62 KB. Past 100 KB the tool keeps the
+leading open accounts, at least one, then the closed accounts, tags and links
+that still fit. `accountCount` and `payeeCount` count all of them, and the
+text block leads with the cut, as in `getLedgerContext: 3000 open accounts
+(showing 1–2411, cut at 100 KB; beancount://alice/main/accounts?status=open
+lists them all)`. A ledger that fits returns its lists whole. The `accounts`,
+`tags`, `links` and `attributes` resources, REST `…/accounts` and
+`…/attributes`, and GraphQL `getLedgerAttributes` return every name
+(w31-routine/638).
+
 `listLedgers` and `listStagedBankTransactions` called with neither `page` nor
-`limit` return every row and report `hasMore: false`; the dashboard's Bank
-Sync table reads the staging area that way. Importing or discarding staged
+`limit` return every row on REST, GraphQL and the resources and report
+`hasMore: false`; the dashboard's Bank
+Sync table reads the staging area that way. On MCP the two tools stop an
+unpaged listing at 100 KB and count every row instead, resuming by `offset`
+(as above). Importing or discarding staged
 rows removes them from the list, so an agent that acts on one page reads
 page 1 again rather than the next page. `listLedgers`, the owned ledgers, and `listStagedBankTransactions` called with
 a `page` but no `limit` read pages of 30. Ledger search never
@@ -2710,7 +3018,9 @@ request's own `id` with `BAD_USER_INPUT` (`-32602`) naming the field, such as
 `params._meta.progressToken`; the rest of a batch still runs. A notification
 has no `id` to answer, so a body holding one with a malformed `_meta` gets
 HTTP `400` with the same error and `id: null`, the field led by the
-notification's batch index (`[1].params._meta`) (w31-routine/474).
+notification's batch index (`[1].params._meta`) (w31-routine/474). A `params`
+that is not an object (a by-position array, `null`, a string, a number or a
+boolean) is answered the same way, naming `params` (w31-routine/664).
 
 A refusal quotes at most 120 characters of any value it echoes: a longer
 value, words and all, ends in `…` (w31-routine/284), and so does one that holds the
@@ -2732,8 +3042,8 @@ A `NOT_FOUND` on a bank connection, pull request, commit, branch, archive or use
 | `RESOURCE_LIMIT_REACHED` | `-32003` | A limit is reached. Remove something; `limitOwner`, when present, says whose plan set it.                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `OPERATION_NOT_ALLOWED`  | `-32003` | The ledger's current state forbids it.                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `CONFLICT`               | `-32000` | Something changed since you read it. Re-read with `getEntryContext` and resend the fresh `sha256sum`. A whole-file `updateLedgerFiles` or a `deleteLedgerFiles` takes a file `sha` instead: re-read with `readLedgerFiles` and resend its current `sha`. `addLedgerEntries`, `appendLedgerText`, `insertReceiptTransaction` and `importStagedBankTransactions` take no `sha` and retry a lost race themselves: from them it means every attempt lost, so send the same call again (with its `requestId`, where it takes one). `renameAccount` and `renameLedgerFile` take no `sha` either: from them it means another write changed a file the rename touches, nothing was renamed, and the same call sent again re-reads the files. `revertCommit` takes a commit, not a file `sha`: a `CONFLICT` naming a file a later commit changed means the undo would discard newer work, and one saying another write changed a file after the revert read it means nothing was reverted and the same call sent again re-reads the files. The entry-source edits, deletes and move also run again on a lost race: a `CONFLICT` from them whose hint says to send the same call again means every attempt lost and nothing was written. |
-| `RATE_LIMITED`           | `-32000` | Over budget. Wait `retryAfter` seconds; batch writes rather than looping.                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `SERVICE_UNAVAILABLE`    | `-32000` | A dependency is down, or the ledger did not answer before its deadline (30 seconds for a read, 90 for a write). Retry with backoff; the request is not the problem. After a timeout a write may already have committed: re-read the ledger before repeating it, or resend an entry write with the same `requestId` ([retry-safe entry writes](#retry-safe-entry-writes-requestid)).                                                                                                               |
+| `RATE_LIMITED`           | `-32000` | Over budget, or the ledger service is busy (the hint says which). Wait `retryAfter` seconds; for a budget, batch writes rather than looping.                                                                                                                                                                                                                                                                                                                                                      |
+| `SERVICE_UNAVAILABLE`    | `-32000` | A dependency is down, or the ledger did not answer before its deadline (30 seconds for a read, 90 for a write). Retry with backoff; the request is not the problem. After a timeout a write may already have committed: re-read the ledger before repeating it, or resend an entry write or a `createLedger` with the same `requestId` ([retry-safe entry writes](#retry-safe-entry-writes-requestid)).                                                                                           |
 | `CONFIGURATION_ERROR`    | `-32000` | The deployment is missing configuration it needs (object storage for uploads, an LLM key for AI features). Do not retry: the hint names the variables the operator must set. REST answers `503`.                                                                                                                                                                                                                                                                                                  |
 | `INTERNAL_SERVER_ERROR`  | `-32000` | Server-side failure. Retry once; changing the request will not help. In production its message is always `Internal server error`, whatever the failure said (w1/189).                                                                                                                                                                                                                                                                                                                             |
 
@@ -2741,14 +3051,30 @@ A `NOT_FOUND` on a bank connection, pull request, commit, branch, archive or use
 | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | HTML or an SSR error after posting to `/mcp`                                                        | Use `/api-gateway/mcp` and check proxy routing.                                                                                                                                                                                                                                                                                                                         |
 | `401` with `resource_metadata`                                                                      | Missing/invalid credential, browser session, expired OAuth token, or wrong OAuth audience. Follow discovery or supply a valid key, requesting the scopes the challenge's `scope` names. A bearer that was sent and rejected adds `error="invalid_token"` to the challenge (RFC 6750); no credential, or a browser session, gets the challenge without `error` (w1/206). |
+| The browser says "This app can't sign in to Beancount.io this way" (`invalid_client`)               | The server does not know the client id, or its metadata document is not on the reviewed list. Connect with a [personal API key](#personal-api-key) if the client can send one. See [how a client identifies itself](#how-a-client-identifies-itself).                                                                                                                   |
 | Authorization returns `error=invalid_scope`                                                         | The request named no ledger scope. Request at least one of `ledger.read`, `ledger.write` and `ledger.admin`, such as the set the `401` challenge names; nobody was asked to sign in or approve (w31-routine/446).                                                                                                                                                       |
 | Tool error requesting a ledger                                                                      | Pass `ledger: "owner/name"` when using an unpinned credential. A refusal that names a slug rule means the value was malformed, not missing.                                                                                                                                                                                                                             |
-| `403`, JSON-RPC error with `id: null`                                                               | The request carried an `Origin` header outside the trusted set (any HTTPS `beancount.io` host, or HTTP/HTTPS `localhost` or `127.0.0.1` on any port, in canonical origin form). Browser pages on other sites cannot call the endpoint; native and server-side clients send no `Origin` and are unaffected. An anonymous request still gets `401` first. |
+| `403`, JSON-RPC error with `id: null`                                                               | The request carried an `Origin` header outside the trusted set (the `DASHBOARD_URL` origin, any HTTPS `beancount.io` host when `DASHBOARD_URL` is itself on `beancount.io`, HTTP/HTTPS `localhost` or `127.0.0.1` on any port, or an `EXTRA_ALLOWED_ORIGINS` entry, in canonical origin form). Browser pages on other sites cannot call the endpoint; native and server-side clients send no `Origin` and are unaffected. An anonymous request still gets `401` first. A trusted page authenticates with a bearer token (see the note below the table). |
 | `405`, `Allow: POST`, on any authenticated non-POST method (GET, DELETE, HEAD, OPTIONS, PUT, PATCH) | Expected behavior; use Streamable HTTP POST.                                                                                                                                                                                                                                                                                                                            |
 | `400`/`406` before tool execution                                                                   | Check JSON-RPC, protocol version, content type, and both Accept values.                                                                                                                                                                                                                                                                                                 |
 | `isError: true`                                                                                     | Read `structuredContent.error.code` and follow `error.hint`; the table above lists every code.                                                                                                                                                                                                                                                                          |
 | Resources appear absent                                                                             | Call `resources/templates/list`; verify the client supports resource reads.                                                                                                                                                                                                                                                                                             |
 | OAuth metadata returns `503 oauth_not_configured`                                                   | Fix the deployment's signing configuration. A valid API key can still authenticate independently of OAuth.                                                                                                                                                                                                                                                              |
+
+Trusted is not the same as credentialed. Every trusted origin may read
+responses (`Access-Control-Allow-Origin`), but only these also get
+`Access-Control-Allow-Credentials`, the browser's permission to send the sign-in
+cookie with a REST or GraphQL call: the `DASHBOARD_URL` origin, each
+`EXTRA_ALLOWED_ORIGINS` entry, every trusted `beancount.io` host except the Git
+host (`git.beancount.io` or the configured `EXTERNAL_GITEA_HOST_NAME`), which
+keeps first-party pages such as `https://beancount.io/prices` signed in, and
+`localhost` / `127.0.0.1` only outside production. A server whose
+`DASHBOARD_URL` is not on `beancount.io` does not trust `beancount.io` hosts;
+list one in `EXTRA_ALLOWED_ORIGINS` to allow it. MCP never accepts the cookie,
+so a browser-hosted MCP client on any trusted origin, a `localhost` inspector
+included, works the same with its bearer token.
+[ADR 0007 D12](../../../docs/adrs/ADR007-backend-v2-mcp-surface.md) has the
+reasoning.
 
 ## Deployment and diagnostics
 
@@ -2944,7 +3270,11 @@ not a check of database or ledger-service readiness.
 The legacy `userId` argument is optional and does not change the result, which
 is the same for every caller: `spendingReportSubscription` (always `false`),
 `emailDelivery` (whether this deployment can send mail) and `selfHost` (whether
-the operator runs this stack for their own users).
+the operator runs this stack for their own users). REST and GraphQL also return
+the apps' store purchase switches, `appStorePurchase` and `googlePlayPurchase`;
+MCP leaves them out because the connector directories forbid an app to display
+subscription plans, and whether an app may sell one reads as that
+([ADR 019](../../../docs/adrs/ADR019-backend-v2-mcp-host-compatibility.md#amendments), 2026-10-09).
 
 These REST and GraphQL reads allow anonymous callers. MCP still requires its
 transport credential, but neither resource requires ledger scopes or a ledger
@@ -3060,7 +3390,12 @@ returns `uploadUrl`, `objectKey`, and `expiresIn` (seconds). A given `mimeType`
 is signed into the URL, and the result carries `uploadHeaders`
 (`{"Content-Type": <mimeType>}`): PUT the bytes with exactly those headers, or
 the store refuses the upload (w1/231). An upload that declared no type is read
-by its key's extension, which keeps the filename's. Then use the object key in an ingestion
+by its key's extension, which keeps the filename's. The URL signs no length,
+but the API takes at most 20 MiB (`tempAssetMaxBytes` in `src/config/config.ts`):
+parsing a larger upload, or inserting it as a receipt, is refused with
+`BAD_USER_INPUT` before any download, commit or charge, and each surface's
+upload-URL description says so. A download URL for a larger upload is refused
+with the same `BAD_USER_INPUT`. Then use the object key in an ingestion
 operation or read `beancount://temp-assets/download-url{?objectKey,s3ObjectKey,receiptObjectKey}` to obtain a
 `downloadUrl` and its `expiresIn`.
 
@@ -3075,12 +3410,14 @@ missing.
 The existing policy requires read capability for both operations, including URL
 creation. Neither requires a ledger target. Keys are bound to the authenticated
 user; foreign, permanent, and malformed references receive a concealed denial.
-The upload tool has no preview. Issuing a URL does not upload data or establish
-that an object exists. URLs retain their configured lifetime once issued. A key
-whose object is absent — issued but never uploaded, or already consumed by a
-receipt insert, which promotes and deletes the upload — gets the same
-`NOT_FOUND` "Temporary asset not found" as an unknown key, before any model
-call or charge (w1/190).
+The upload tool has no preview. Issuing an upload URL does not upload data or
+establish that an object exists; a download URL is signed only after one HEAD
+finds the object. URLs retain their configured lifetime once issued. A key
+whose object is absent — issued but never uploaded, already consumed by a
+receipt insert, which promotes and deletes the upload, or expired by the
+operator's lifecycle rule on `tmp/` — gets the same `NOT_FOUND` "Temporary
+asset not found" as an unknown key: no download URL is signed, and an
+ingestion operation is refused before any model call or charge (w1/190).
 
 ### AI CFO usage
 
@@ -3250,6 +3587,13 @@ Three tools reach the existing journal service:
 - `updateEntrySource`: `entryHash`, `sha256sum`, and `newContent`; returns
   `message`, `newSha256sum`, and `newEntryHash` — the request's `entryHash` is
   stale after the commit, so use `newEntryHash` for the next edit.
+  `newEntryHash` (and `entryHash` with it) is `null`, and MCP `entryHashes` is
+  empty, when the ledger does not read `newContent` as an entry: dated text
+  with a token Beancount drops, such as `2026-08-29 balance Assets:Cash 49.75
+  usd`, committed with `allowInvalid` or previewed. The line then holds no
+  entry, so no entry tool can reach it, and the message says so: fix it with
+  `updateLedgerFiles` (`old_string`), or REST `PUT` on the file and GraphQL
+  `updateLedgerFile` (w31-routine/636).
   `newContent` must be exactly one dated directive with its indented lines
   (comments may surround it); an `option`, `plugin` or `include` line, a
   second entry, or nothing at all is refused as `BAD_USER_INPUT`. Its date is
@@ -3279,7 +3623,8 @@ delegates source validation and mutation to the ledger service. With
 runs, then returns what it would change — a `Would …` message and the
 affected text per file in `preview` — without committing anything: no slice
 touched, no files reported written, no new hashes minted (an update still
-names the hash the entry would carry, for the next edit).
+names the hash the entry would carry, for the next edit, or `null` when
+`newContent` would not be read as an entry).
 
 An edit or delete that would leave the ledger with a bean-check error it did
 not have — deleting an entry a balance assertion depends on, or re-dating it
@@ -3331,13 +3676,15 @@ raw text. Posting `tags` and `links` are refused (w23-routine/171). An `open` ta
 `AVERAGE` included, because stock beancount cannot reduce a position booked
 that way (w31-routine/146). A `balance` takes `tolerance`, a plain-decimal slack
 rendered `~`. A `pad` takes `sourceAccount`.
-Every account an entry names must be one stock Beancount loads: the root a
+An account an `open` names must be one stock Beancount loads: the root a
 capital letter followed by letters, digits or hyphens, the first part after it
 starting with a capital letter or a digit 0–9. A later part may start with a
-caseless letter, so `Expenses:Food:食物` is written and `Expenses:食物` is
+caseless letter, so `Expenses:Food:食物` is opened and `Expenses:食物` is
 refused with `BAD_USER_INPUT` before anything is read, a `dry_run` included,
-naming the field and the rule, since the check reports such a name on every
-line that writes it (w31-routine/251, w31-routine/252). REST and GraphQL refuse it the same way.
+naming the field and the rule (w31-routine/252). Every other entry may name
+`Expenses:食物` or `Assets:Bank:épargne` once a file opens it, and is refused
+with `VALIDATION_FAILED` when none does, as on any account that is not open
+(w23-routine/581, w23-routine/583). REST and GraphQL answer the same way.
 A budget's account must be one the ledger opens, a parent of one (a budget on
 `Expenses:Food` covers its children), or one the same call opens. bean-check
 never reads a `custom "budget"` account, so otherwise the budget would match no
@@ -3349,7 +3696,11 @@ An account written as a quoted string (`custom "budget" "Expenses:Food" …`)
 is the budget's account too, since Fava reads it so, and every check here
 judges its text, with Beancount's escapes read, as it judges an unquoted
 account; a string that spells no opened account or parent of one is refused
-as unopened (w31-routine/450). The writes
+as unopened (w31-routine/450). A budget on the ledger's whole income or expense
+root must be written so, since an account token has at least two parts:
+`addLedgerEntries` given the account `Expenses` writes
+`custom "budget" "Expenses" …`, by the ledger's own `name_income` and
+`name_expenses`, and any other single word is refused (w23-routine/535). The writes
 treat a budget's currency the same way, by the rule `bea add custom` applies
 (w1/443): when every account opened at or under the budget's account names its
 currencies and none is the budget's (`300.00 USDD` on an account opened for USD
@@ -3483,11 +3834,12 @@ way (w31-routine/433).
 
 ### Retry-safe entry writes (`requestId`)
 
-`addLedgerEntries`, `appendLedgerText`, and `insertReceiptTransaction` take an
+`addLedgerEntries`, `appendLedgerText`, `insertReceiptTransaction`,
+`updateEntrySource`, `deleteEntrySource` and `deleteEntrySources` take an
 optional `requestId` (1–200 characters), as do their REST and GraphQL twins and
-the legacy `addEntries` (w3-routine/m61). It copies ledger creation's contract
-(ADR026). Send a new id for each write, and reuse it only to retry that write
-after a timeout or a dropped reply (a ledger timeout answers `SERVICE_UNAVAILABLE` with a hint saying so):
+the legacy `addEntries` (w3-routine/m61, w23-routine/549). `moveEntrySources`
+does not. It copies ledger creation's contract (ADR026). Send a new id for each
+write, and reuse it only to retry that write after a timeout or a dropped reply (a ledger timeout answers `SERVICE_UNAVAILABLE` with a hint saying so):
 
 - Within 24 hours, the same id with the same request returns the first
   result without writing again, including its `validation` and `summary`.
@@ -3496,8 +3848,22 @@ after a timeout or a dropped reply (a ledger timeout answers `SERVICE_UNAVAILABL
   `error.requestInProgress: true` and `error.reasonCode: "REQUEST_IN_PROGRESS"`
   (REST `error.metadata`, GraphQL extensions). Wait a few seconds and send the
   same call with the same id.
-- A write that is refused or fails releases its id, so the retry runs again.
+- A write that is refused releases its id, so the retry runs again.
+- A write whose answer was lost on the way (`SERVICE_UNAVAILABLE`, or no reply)
+  may have landed. The retry looks for its commit in the ledger's history first,
+  under whatever was written since: when it is there, that result comes back and
+  nothing is written, and otherwise the retry writes. It can be sent at once,
+  since the first attempt and the retry cannot both commit (w23-routine/548).
 - Without an id, nothing changes: the write is not deduplicated.
+
+An edit or a delete needs the id most when the ledger holds two identical
+entries. An `entry_hash` counts the identical entries before it, so once a
+delete of the first has landed, the same hash names the second, and a plain
+repeat deletes that one too. Under an id, every attempt means the entry the
+hash named when the first was sent. If identical entries were added or removed
+since, by anything but this write, the retry is `CONFLICT` and changes nothing:
+read the entries again and send a new id. To delete both on purpose, send two
+calls, each with its own id.
 
 Ids are scoped to the caller and the ledger. A dry run is never deduplicated
 and records nothing, but it answers as its commit would, so a `valid: true`
@@ -3509,7 +3875,7 @@ says the commit returns the first result and writes nothing, with an empty
 diff or preview (w31-routine/136). If the server's idempotency store is unreachable,
 the write still goes ahead, unprotected, rather than failing, and a preview
 runs as if the id were new. The dashboard and the mobile app send an id with
-every entry save.
+every entry they add, edit or delete.
 
 ### Legacy transaction insertion
 

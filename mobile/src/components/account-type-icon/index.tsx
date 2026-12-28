@@ -24,6 +24,9 @@ import { config } from "@/config";
 import { getRootIcon, TINT_ALPHA, type RootIcon } from "./root-icon";
 
 const SIZE = 40;
+const GAP = 12;
+/** Width a row's icon takes, its gap included: where the row's text starts. */
+export const ROW_ICON_SPACE = SIZE + GAP;
 const RADIUS = 12;
 const GLYPH_SIZE = 20;
 // Brand logos are inset on a neutral chip and given their own rounded corners so
@@ -44,7 +47,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
-    marginEnd: 12,
+    marginEnd: GAP,
     flexShrink: 0,
   },
   // The chip's background + hairline border are set inline from the theme so

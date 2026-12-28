@@ -141,7 +141,9 @@ describe("which ledgers a checked write counts", () => {
     ).resolves.toEqual({ count: 2, sha: "sha-a" });
   });
 
-  it("counts a pinned commit for the merge check, still resolving HEAD as the access check", async () => {
+  // The loader checks the caller's access to a pinned commit itself, before
+  // its cache (directive-count-pinned-ref-access.test.ts), so HEAD is not read.
+  it("counts a pinned commit for the merge check without resolving HEAD", async () => {
     headMock.mockClear();
     loadMock.mockClear();
 
@@ -155,17 +157,7 @@ describe("which ledgers a checked write counts", () => {
       "l",
       { committedOnly: true, ref: "feedbeef" },
     );
-    expect(headMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("refuses the count when the caller cannot resolve HEAD, even if the commit is cached", async () => {
-    headMock.mockRejectedValueOnce(
-      Object.assign(new Error("not found"), { status: 404 }),
-    );
-
-    await expect(
-      countDirectivesForRepo({} as never, "alice", "l", "feedbeef"),
-    ).rejects.toThrow("not found");
+    expect(headMock).not.toHaveBeenCalled();
   });
 
   it("lets the write through and logs it when the worker pool refuses the count", async () => {

@@ -22,6 +22,7 @@ import {
   type IAuthorizationService,
 } from "@/server/api/authorization";
 import { logger } from "@/shared/logger";
+import { summarizeHttpError } from "@/shared/http-error-summary";
 import { type IPlaidClient } from "./plaid-client";
 import { encryptToken, decryptToken } from "../utils/encryption";
 import { mapToCategorizationFormat } from "../utils/plaid-mapper";
@@ -40,9 +41,10 @@ import {
   withAssistedQuota,
   type AssistedAiAllowance,
 } from "@/features/llm/service/assisted-ai-quota";
-import type { CategorySuggestion } from "@/features/llm/api/ai-categorization-resolver.types";
-import type { BankAccountToMap } from "@/features/llm/types";
-import type { PlaidAccountMappingSuggestion } from "../api/resolvers/plaid-resolver.types";
+import type {
+  BankAccountMappingSuggestion,
+  BankAccountToMap,
+} from "@/features/llm/types";
 import type { PlaidTransaction } from "../data/plaid-transaction-model/types";
 import type { PlaidAccount } from "../data/plaid-account-model/types";
 import type { PlaidItem } from "../data/plaid-item-model/types";
@@ -56,9 +58,11 @@ const itemServiceLogger = logger.child({ module: "plaid-item-service" });
  * ledger's check on a structured write: one uppercase letter, or an uppercase
  * letter then uppercase letters, digits, and `'._-`, ending in an uppercase
  * letter or digit, of any length (w31-routine/378); or a futures contract, a slash
- * then such a code (w21/651).
+ * then such a code, with digits and `'._-` allowed before its first capital
+ * (`/6E`, w21/651, w6/m14).
  */
-const BEANCOUNT_COMMODITY_RE = /^\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/;
+const BEANCOUNT_COMMODITY_RE =
+  /^(?:\/[0-9'._-]*)?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/;
 
 function assertBankCurrency(currency: string): void {
   if (!BEANCOUNT_COMMODITY_RE.test(currency)) {
@@ -136,6 +140,21 @@ export interface PlaidTransactionResult {
   ledgerAccount?: string;
 }
 
+/**
+ * One staged row's suggested ledger account, paired with the row by its
+ * Plaid `transactionId` (the staging queue can change between reads, so
+ * `rowIndex` alone does not name the row on a later read). `source` is
+ * `"ai"` for every row this service suggests.
+ */
+export interface PlaidCategorySuggestionResult {
+  rowIndex: number;
+  transactionId?: string | null;
+  targetAccount: string;
+  confidence: number;
+  source: string;
+  reasoning?: string;
+}
+
 export interface PlaidAccountReconcileResult {
   success: boolean;
   addedCount: number;
@@ -195,9 +214,9 @@ export interface IPlaidItemService {
   getItems(identity: Identity, ledgerId: string): Promise<PlaidItemResult[]>;
   /**
    * One bank connection. With `ledgerId` (REST and MCP name it in the path)
-   * the item must belong to that ledger; without it (GraphQL) its own ledger
-   * is resolved. Either way a missing or foreign item is the concealed
-   * "Bank connection not found".
+   * the item must belong to that ledger; without it (GraphQL) the ledger is a
+   * pinned credential's pin, else the caller's own item's. Either way a
+   * missing or foreign item is the concealed "Bank connection not found".
    */
   getItem(
     identity: Identity,
@@ -223,12 +242,12 @@ export interface IPlaidItemService {
     identity: Identity,
     ledgerId: string,
     accountId?: string | null,
-  ): Promise<CategorySuggestion[]>;
+  ): Promise<PlaidCategorySuggestionResult[]>;
   suggestAccountMapping(
     identity: Identity,
     ledgerId: string,
     itemId: string,
-  ): Promise<PlaidAccountMappingSuggestion[]>;
+  ): Promise<BankAccountMappingSuggestion[]>;
   createLinkToken(
     identity: Identity,
     ledgerId: string,
@@ -343,7 +362,7 @@ export class PlaidItemService implements IPlaidItemService {
       itemServiceLogger.error("Authorized bank ledger source unavailable", {
         action,
         ledgerId,
-        error,
+        error: summarizeHttpError(error),
       });
       throw new ServiceUnavailableError("Bank ledger source");
     }
@@ -361,7 +380,7 @@ export class PlaidItemService implements IPlaidItemService {
     } catch (error) {
       itemServiceLogger.error("Bank ledger binding source unavailable", {
         ledgerRepoId,
-        error,
+        error: summarizeHttpError(error),
       });
       throw new ServiceUnavailableError("Bank ledger source");
     }
@@ -417,6 +436,26 @@ export class PlaidItemService implements IPlaidItemService {
     return { account, item, ledgerRepoId };
   }
 
+  /**
+   * The ledger of one of the caller's own connections, for a read that names
+   * none. Another user's connection is missing to this caller, exactly as an
+   * id that names nothing is.
+   */
+  private async ownItemLedgerId(
+    identity: Identity,
+    id: string,
+  ): Promise<string> {
+    const item = await this.models.plaidItem.getById(this.db, id);
+    if (!item || item.userId !== identity.userId) {
+      throw new NotFoundError(
+        "Bank connection",
+        undefined,
+        BANK_NOT_FOUND_HINT,
+      );
+    }
+    return this.resolveLedgerId(item.ledgerRepoId);
+  }
+
   async getItems(
     identity: Identity,
     ledgerId: string,
@@ -441,19 +480,13 @@ export class PlaidItemService implements IPlaidItemService {
   ): Promise<PlaidItemResult> {
     // Authorization runs before any lookup when the path names the ledger, so
     // a credential without bank authority is refused the same way whether or
-    // not the id exists (w23-routine/004).
+    // not the id exists (w23-routine/004). GraphQL names none, so a pinned
+    // credential is authorized against its pin the same way.
     assertBankId(id, "itemId");
-    let targetLedgerId = ledgerId;
-    if (targetLedgerId === undefined) {
-      const located = await this.models.plaidItem.getById(this.db, id);
-      if (!located)
-        throw new NotFoundError(
-          "Bank connection",
-          undefined,
-          BANK_NOT_FOUND_HINT,
-        );
-      targetLedgerId = await this.resolveLedgerId(located.ledgerRepoId);
-    }
+    const targetLedgerId =
+      ledgerId ??
+      identity.ledgerScope ??
+      (await this.ownItemLedgerId(identity, id));
     // The PDP checks the item belongs to the caller and to this ledger, and
     // conceals a mismatch as "Bank connection not found".
     const { ledgerRepoId } = await this.authorizeBankAction(
@@ -689,7 +722,7 @@ export class PlaidItemService implements IPlaidItemService {
     identity: Identity,
     ledgerId: string,
     accountId?: string | null,
-  ): Promise<CategorySuggestion[]> {
+  ): Promise<PlaidCategorySuggestionResult[]> {
     const { userId } = identity;
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
 
@@ -723,7 +756,7 @@ export class PlaidItemService implements IPlaidItemService {
     // One prompt per MAX_SUGGEST_TRANSACTIONS rows, in turn, each held against
     // the allowance and settled on its own: a first sync's thousands of rows
     // are not one oversized prompt, and a spent allowance stops the next batch.
-    const suggestions: CategorySuggestion[] = [];
+    const suggestions: PlaidCategorySuggestionResult[] = [];
     for (
       let start = 0;
       start < rows.length;
@@ -738,7 +771,11 @@ export class PlaidItemService implements IPlaidItemService {
       const result = await withAssistedQuota(
         this.aiAllowance,
         userId,
-        estimateCategorizationTokens(request),
+        {
+          surface: "bankSuggestCategories",
+          model: this.llmClient.modelId,
+          estimatedTokens: estimateCategorizationTokens(request),
+        },
         () => categorizeTransactions(this.llmClient, request),
       );
       for (const suggestion of result.suggestions) {
@@ -768,7 +805,7 @@ export class PlaidItemService implements IPlaidItemService {
     identity: Identity,
     ledgerId: string,
     itemId: string,
-  ): Promise<PlaidAccountMappingSuggestion[]> {
+  ): Promise<BankAccountMappingSuggestion[]> {
     const { userId } = identity;
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
 
@@ -936,7 +973,7 @@ export class PlaidItemService implements IPlaidItemService {
       itemServiceLogger.warn("Failed to reconcile accounts", {
         userId,
         itemId,
-        error: err,
+        error: summarizeHttpError(err),
       });
       throw new BadUserInputError(
         "Could not read accounts from your bank. Reconnect this bank and try again.",
@@ -986,7 +1023,11 @@ export class PlaidItemService implements IPlaidItemService {
     return withAssistedQuota(
       this.aiAllowance,
       userId,
-      estimateAccountMappingTokens(params),
+      {
+        surface: "bankAccountMapping",
+        model: this.llmClient.modelId,
+        estimatedTokens: estimateAccountMappingTokens(params),
+      },
       () => suggestAccountMappingWithLLM(this.llmClient, params),
     );
   }
@@ -1056,7 +1097,7 @@ export class PlaidItemService implements IPlaidItemService {
     } catch (err) {
       itemServiceLogger.warn(
         "Failed to auto-suggest account mapping, accounts remain unmapped",
-        { itemId, error: err },
+        { itemId, error: summarizeHttpError(err) },
       );
     }
   }
@@ -1090,7 +1131,7 @@ export class PlaidItemService implements IPlaidItemService {
       } catch (err) {
         itemServiceLogger.warn("Failed to get institution name", {
           institutionId: itemDetails.institutionId,
-          error: err,
+          error: summarizeHttpError(err),
         });
       }
     }
@@ -1338,7 +1379,7 @@ export class PlaidItemService implements IPlaidItemService {
     } catch (err) {
       itemServiceLogger.warn(
         "Failed to remove Item from Plaid (may already be removed)",
-        { itemId, error: err },
+        { itemId, error: summarizeHttpError(err) },
       );
     }
     const deleted = await this.models.plaidItem.deleteForBinding(

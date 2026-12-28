@@ -11,7 +11,7 @@ The suite shares [command recipes](beancount-init/references/bea-cli.md) that se
 | Skill | Use it to |
 | ----- | --------- |
 | [beancount-init](beancount-init/SKILL.md) | Create a ledger with `bea init`, including investor account and booking choices (optional Fava browser setup); or set up books you already keep in Beancount for an agent with `bea init --existing`, changing no ledger file. |
-| [beancount-add](beancount-add/SKILL.md) | Record a purchase, transfer, payroll run, new or closed account, price, or note you describe. |
+| [beancount-add](beancount-add/SKILL.md) | Record a purchase, transfer, payroll run, new or closed account, price, or note you describe, or a receipt from a photo or PDF with the file attached. |
 | [beancount-trade](beancount-trade/SKILL.md) | Record stock, fund, and crypto events with correct lots, one at a time or as a batch confirmed once — including swaps, staking/airdrop income and own-wallet network fees — and report realized gains. |
 | [beancount-property](beancount-property/SKILL.md) | Record property purchases, mortgages, escrow, rent, deposits, and sales from the figures you provide. |
 | [beancount-import](beancount-import/SKILL.md) | Import bank/card statements (including PDFs), broker and crypto-exchange activity exports, and payment-processor payouts, with duplicate review and opening-lot support. |
@@ -24,7 +24,7 @@ The suite shares [command recipes](beancount-init/references/bea-cli.md) that se
 | [beancount-invoices](beancount-invoices/SKILL.md) | Record invoices you issue and bills you receive, apply payments to them, and see who owes what and how overdue. |
 | [beancount-report-pack](beancount-report-pack/SKILL.md) | Package a period's statements into CSV files with a summary whose tie-outs between them must pass. |
 | [beancount-business-metrics](beancount-business-metrics/SKILL.md) | Answer net burn, cash and runway questions from the ledger's cash movements, and decline ARR/CAC/LTV-style figures it cannot support. |
-| [beancount-close](beancount-close/SKILL.md) | Reconcile and close an accounting period, with each account's evidence and state: tied, partial, partly covered, unverified or blocked. |
+| [beancount-close](beancount-close/SKILL.md) | Reconcile and close an accounting period, with each account's evidence and state: tied, partial, partly covered, unverified or blocked. A ledger with business accounts also gets receivable and payable aging, tax and payroll owed, and owner contributions and draws. |
 | [beancount-options](beancount-options/SKILL.md) | Record options trades and lifecycle events. |
 
 ## Install

@@ -1,15 +1,15 @@
 /**
  * A futures currency with a digit after its slash on the live engine through
  * the real services (w31-routine/250). Beancount's lexer reads `/6E` (Euro FX),
- * `/6J` and `/6JZ26` as one currency; rustledger 0.24.0 reads a currency only
- * with a capital right after the slash, so it reads `/6E` as `/`, `6` and
- * `E`: `2 /6E {1.0850 USD}` booked a third of `E`, `price /6E 1.09 USD` read
- * as `price E 6 USD`, `commodity /6E` declared `E` and `1/6JZ26` booked a
- * sixth of `JZ26`, with no error. The parse never hands the engine such a
- * directive and names the currency at each line (`unreadable-currencies.ts`).
+ * `/6J` and `/6JZ26` as one currency; rustledger 0.24.0 read a currency only
+ * with a capital right after the slash, so it read `/6E` as `/`, `6` and
+ * `E`: `2 /6E {1.0850 USD}` booked a third of `E`, with no error, and the
+ * parse refused each such line. Since 0.25 the engine reads it as written
+ * (rustledger 8013f043b9), and so do the service and the entry writer
+ * (w6/m14).
  *
  * Stock `bean-check` 3.2.3 reads the ledger below clean, with `/6E` and
- * `/6JZ26` as written; the hosted answer is a refusal, never a misread.
+ * `/6JZ26` as written, and `bean-query` answers as pinned below.
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
@@ -93,13 +93,7 @@ const read = (directives: DirectiveJson[]) =>
     }
   });
 
-const unreadable = (line: number, column: number, currency: string) =>
-  `${line}:${column} P0012 Currency "${currency}" cannot be read here yet: the hosted engine needs a capital letter right after "/", not "6"`;
-
 export async function verifyFuturesCurrencies(): Promise<void> {
-  // The raw engine still reads `/6E` as a division. Once it reads the
-  // currency as written (rustledger 8013f043b9), delete
-  // unreadable-currencies.ts and widen entry-tokens.ts's currency rule.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": LEDGER }, "main.bean");
   const rawRead = [
@@ -112,42 +106,26 @@ export async function verifyFuturesCurrencies(): Promise<void> {
     [
       [],
       [
-        "open Assets:Margin USD,E",
-        "commodity E",
+        "open Assets:Margin USD,/6E",
+        "commodity /6E",
         "commodity /ESZ26",
-        "price E 6 USD",
+        "price /6E 1.09 USD",
         "price /ESZ26 5000 USD",
-        "0.3333333333333333333333333333 E",
-        "0.1666666666666666666666666667 JZ26",
+        "2 /6E",
+        "1 /6JZ26",
         "1 /ESZ26",
-        "balance 0.3333333333333333333333333333 E",
+        "balance 2 /6E",
       ],
     ],
-    "the raw engine reads /6E as written now; delete unreadable-currencies.ts (w31-routine/250)",
+    "the raw engine reads /6E as written, as stock (w31-routine/250)",
   );
 
   const files = { "main.bean": LEDGER };
   const snapshot = await parseLedgerFiles(files, "main.bean");
   deepStrictEqual(
-    [
-      snapshot.errors.map(
-        (error) =>
-          `${error.line}:${error.column} ${error.code} ${error.message}`,
-      ),
-      read(snapshot.directives),
-    ],
-    [
-      [
-        unreadable(10, 35, "/6E"),
-        unreadable(11, 22, "/6E"),
-        unreadable(13, 18, "/6E"),
-        unreadable(17, 20, "/6E"),
-        unreadable(21, 19, "/6JZ26"),
-        unreadable(28, 37, "/6E"),
-      ],
-      ["commodity /ESZ26", "price /ESZ26 5000 USD", "1 /ESZ26"],
-    ],
-    "each line that writes /6E or /6JZ26 is reported, naming it, and nothing books E or JZ26 (w31-routine/250)",
+    [snapshot.errors.map((error) => error.message), read(snapshot.directives)],
+    rawRead,
+    "the service reads /6E and /6JZ26 as written, clean, as stock (w31-routine/250)",
   );
 
   const repo = fileMapRepoFactory(files) as never;
@@ -161,25 +139,28 @@ export async function verifyFuturesCurrencies(): Promise<void> {
   deepStrictEqual(
     [
       await rows(
-        "SELECT account, sum(position) GROUP BY account ORDER BY account",
+        "SELECT account, units(sum(position)) GROUP BY account ORDER BY account",
       ),
       await rows("SELECT currency, amount FROM #prices"),
       await rows("SELECT name FROM #commodities"),
     ],
     [
       [
-        ["Assets:Broker", { "/ESZ26": "1" }],
-        ["Assets:Cash", { USD: "39.75" }],
+        ["Assets:Broker", { "/6E": "2", "/6JZ26": "1", "/ESZ26": "1" }],
+        ["Assets:Cash", { USD: "37.5733" }],
         ["Equity:Opening", { USD: "-49.75" }],
       ],
-      [["/ESZ26", { USD: "5000" }]],
-      [["/ESZ26"]],
+      [
+        ["/6E", { USD: "1.09" }],
+        ["/ESZ26", { USD: "5000" }],
+      ],
+      [["/6E"], ["/ESZ26"]],
     ],
-    "BQL books, prices and lists no E or JZ26 (w31-routine/250)",
+    "BQL books, prices and lists /6E and /6JZ26 as stock does (w31-routine/250)",
   );
 
   // Every write preview and gate diffs this error list: appending the buy
-  // adds the refusal, so it previews invalid and is refused unless forced.
+  // adds no error, and the entry writer takes the currency.
   const before = OPENS.join("\n");
   const { factory } = committingRepo({ "main.bean": before });
   const service = new LedgerDataService(factory as never, {} as never);
@@ -198,21 +179,11 @@ export async function verifyFuturesCurrencies(): Promise<void> {
     () => service.getErrors(params),
   );
   deepStrictEqual(
-    [
-      projected.errorsBefore,
-      projected.newErrors.map(
-        (error) => `${error.source?.lineno} ${error.message}`,
-      ),
-    ],
-    [
-      0,
-      [
-        `${OPENS.length + 2} Currency "/6E" cannot be read here yet: the hosted engine needs a capital letter right after "/", not "6"`,
-      ],
-    ],
-    "appending the buy previews the refusal naming /6E, not a misread (w31-routine/250)",
+    [projected.errorsBefore, projected.newErrors.map((error) => error.message)],
+    [0, []],
+    "appending the buy previews clean (w31-routine/250)",
   );
   console.log(
-    "✓ a futures currency with a digit after its slash is reported, not read as a division, in checks, BQL and write previews (w31-routine/250)",
+    "✓ a futures currency with a digit after its slash reads as written, as stock reads it, in checks, BQL and write previews (w31-routine/250)",
   );
 }

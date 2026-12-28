@@ -49,9 +49,9 @@ export function buildPayeeSeriesBql(
   cutoffDate: string,
   roots?: { expenses?: string; income?: string },
 ): string {
-  // Debited legs too, for a payee that is only ever a transfer (a card
-  // payment, an ATM withdrawal); `mapPayeeSeries` uses them only for such a
-  // payee (w21/173). Their cost, for one bought at cost (w21/711).
+  // Debited legs too, for a payee that is mostly transfers (a card payment, an
+  // ATM withdrawal); `mapPayeeSeries` uses them only for such a payee
+  // (w21/173). Their cost, for one bought at cost (w21/711).
   return (
     "SELECT date as txn_date, payee, number as amount, currency, account, " +
     "cost_number, cost_currency " +
@@ -106,11 +106,61 @@ export function shiftLedgerMonths(
   return `${String(nextYear).padStart(4, "0")}-${String(nextMonth).padStart(2, "0")}-${String(nextDay).padStart(2, "0")}`;
 }
 
-/** How many distinct days a `${date}\0${currency}` series has events on. */
-function distinctDates(byKey: ReadonlyMap<string, number>): number {
-  const dates = new Set<string>();
-  for (const key of byKey.keys()) dates.add(key.slice(0, key.indexOf("\0")));
-  return dates.size;
+/** One payee's legs by day: date → currency → summed amount. */
+type DayAmounts = Map<string, Map<string, number>>;
+
+function addLeg(
+  legs: Map<string, DayAmounts>,
+  payee: string,
+  date: string,
+  currency: string,
+  amount: number,
+): void {
+  const days: DayAmounts = legs.get(payee) ?? new Map();
+  legs.set(payee, days);
+  const day = days.get(date) ?? new Map<string, number>();
+  days.set(date, day);
+  // Summed legs carry float noise (10.99 + 0.88 is 11.870000000000001).
+  day.set(currency, Number(((day.get(currency) ?? 0) + amount).toFixed(10)));
+}
+
+/**
+ * Whether a payee reads from its debited transfer legs (`moved`) instead of its
+ * Expenses/Income legs (`money`): it does when more of its days are transfers
+ * than payments. A day is a transfer when it has no Expenses/Income leg, or
+ * only a fee: a smaller one, beside an amount the payee also moves without any.
+ *
+ * So a card payment or a withdrawal is a transfer (w21/173), with or without
+ * fees (w21/334). A mortgage payment and a paycheck are not, although they
+ * debit the loan and the bank account: while those legs counted, one real
+ * transfer made the whole payee a transfer (w23-routine/510).
+ */
+function isMostlyTransfers(moved: DayAmounts, money: DayAmounts): boolean {
+  const movedAlone = new Set<string>();
+  let transferDays = 0;
+  for (const [date, amounts] of moved) {
+    if (money.has(date)) continue;
+    transferDays += 1;
+    for (const [currency, amount] of amounts) {
+      movedAlone.add(`${amount} ${currency}`);
+    }
+  }
+  let moneyDays = 0;
+  for (const [date, amounts] of money) {
+    const beside = moved.get(date) ?? new Map<string, number>();
+    const isFee =
+      [...beside].some(([currency, amount]) =>
+        movedAlone.has(`${amount} ${currency}`),
+      ) &&
+      // A fee in another currency than the transfer has no size to compare.
+      [...amounts].every(
+        ([currency, amount]) =>
+          Math.abs(amount) < (beside.get(currency) ?? Infinity),
+      );
+    if (isFee) transferDays += 1;
+    else moneyDays += 1;
+  }
+  return transferDays > moneyDays;
 }
 
 /** Cutoff date for the series window ending on `today`. */
@@ -143,10 +193,10 @@ export function mapPayeeSeries(
   const costNumberIdx = columnIndex(table.types, COL.costNumber);
   const costCurrencyIdx = columnIndex(table.types, COL.costCurrency);
 
-  /** payee → `${date}\0${currency}` → summed amount, Expenses/Income legs */
-  const sums = new Map<string, Map<string, number>>();
-  /** The same from debited transfer legs, for payees with no money legs. */
-  const transfers = new Map<string, Map<string, number>>();
+  /** Expenses/Income legs, by payee. */
+  const money = new Map<string, DayAmounts>();
+  /** The other debited legs, for payees that are mostly transfers. */
+  const moved = new Map<string, DayAmounts>();
 
   for (const row of table.rows) {
     if (!Array.isArray(row)) {
@@ -161,12 +211,6 @@ export function mapPayeeSeries(
     }
     const account = accountIdx < 0 ? null : asString(row[accountIdx]);
     const moneyLeg = account === null || isMoneyLeg(account, roots);
-    const target = moneyLeg ? sums : transfers;
-    let forPayee = target.get(payee);
-    if (!forPayee) {
-      forPayee = new Map();
-      target.set(payee, forPayee);
-    }
     // A transfer into a holding bought at cost (a monthly $500 into VTI) is
     // the money paid, not the shares: 1.5625 VTI read as "~1.5625 VTI"
     // (w21/711).
@@ -180,37 +224,23 @@ export function mapPayeeSeries(
       costNumber !== null && costCurrency
         ? [amount * costNumber, costCurrency]
         : [amount, currency];
-    const key = `${date}\0${unit}`;
-    forPayee.set(key, (forPayee.get(key) ?? 0) + value);
+    addLeg(moneyLeg ? money : moved, payee, date, unit, value);
   }
 
-  // A payee whose events are mostly transfers reads its debited legs instead:
-  // whichever of the two series has more distinct dates, ties going to the
-  // money legs. Deciding on the mere presence of a money leg lost a whole
-  // transfer series to one ATM fee (an Expenses leg) anywhere in the window
-  // (w21/334).
-  const transferOnly = new Set<string>();
-  for (const [payee, byKey] of transfers) {
-    const money = sums.get(payee);
-    if (!money || distinctDates(byKey) > distinctDates(money)) {
-      sums.set(payee, byKey);
-      transferOnly.add(payee);
-    }
-  }
-
-  for (const [payee, byKey] of sums) {
+  for (const payee of new Set([...money.keys(), ...moved.keys()])) {
+    const ownMoney: DayAmounts = money.get(payee) ?? new Map();
+    const ownMoved: DayAmounts = moved.get(payee) ?? new Map();
+    const transfer = isMostlyTransfers(ownMoved, ownMoney);
     const points: SeriesPoint[] = [];
-    for (const [key, amount] of byKey) {
-      const sep = key.indexOf("\0");
-      const date = key.slice(0, sep);
-      const currency = key.slice(sep + 1);
-      // Summed legs carry float noise (10.99 + 0.88 is 11.870000000000001).
-      points.push({
-        date,
-        currency,
-        amount: Number(amount.toFixed(10)),
-        ...(transferOnly.has(payee) ? { transfer: true as const } : {}),
-      });
+    for (const [date, amounts] of transfer ? ownMoved : ownMoney) {
+      for (const [currency, amount] of amounts) {
+        points.push({
+          date,
+          currency,
+          amount,
+          ...(transfer ? { transfer: true as const } : {}),
+        });
+      }
     }
     points.sort((a, b) => {
       const byDate = a.date.localeCompare(b.date);

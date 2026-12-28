@@ -1,5 +1,9 @@
 import { executeBqlQuery } from "../bql-query-tool";
-import { executeListLedgerFiles } from "../list-ledger-files-tool";
+import {
+  executeListLedgerFiles,
+  executeListLedgerFilesPage,
+} from "../list-ledger-files-tool";
+import { createAgentTools } from "..";
 import {
   executeReadLedgerFiles,
   readLedgerFilesInputSchema,
@@ -160,6 +164,51 @@ describe("executeListLedgerFiles", () => {
       });
     },
   );
+});
+
+// w31-routine/637: only MCP's listing is cut, because only MCP says so in a
+// page signal and a lead line. The in-app agent has neither, so a cut there
+// would hide the rest of the folder.
+describe("the in-app agent's listLedgerFiles", () => {
+  const folder = Array.from({ length: 400 }, (_, i) => ({
+    path: `documents/${String(i).padStart(4, "0")}-${"r".repeat(300)}.txt`,
+    name: `${String(i).padStart(4, "0")}.txt`,
+    type: "file",
+    size: 37,
+    sha: "a".repeat(40),
+    lastCommitSha: null,
+    lastCommitterDate: null,
+    lastAuthorDate: null,
+  }));
+  const ctx = {
+    services: {
+      ledgerRepo: { listDirContent: jest.fn().mockResolvedValue(folder) },
+    } as any,
+    identity: IDENTITY,
+    ledgerId: LEDGER_ID,
+  };
+
+  it("lists a folder past 100 KB whole and takes no offset", async () => {
+    expect(JSON.stringify(folder).length).toBeGreaterThan(100_000);
+    const result = await executeListLedgerFiles(ctx, {});
+    expect(result.ok && result.result).toHaveLength(400);
+    const tools = createAgentTools(ctx as any, "read");
+    const shape = (
+      tools.listLedgerFiles.inputSchema as unknown as {
+        shape: Record<string, unknown>;
+      }
+    ).shape;
+    expect(Object.keys(shape)).toEqual(["dir_path"]);
+  });
+
+  it("is what MCP's listing pages", async () => {
+    const first = await executeListLedgerFilesPage(ctx, {});
+    const kept = first.ok ? first.result : [];
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.length).toBeLessThan(400);
+    const rest = await executeListLedgerFilesPage(ctx, { offset: kept.length });
+    expect([...kept, ...(rest.ok ? rest.result : [])]).toEqual(folder);
+  });
 });
 
 describe("executeReadLedgerFiles", () => {

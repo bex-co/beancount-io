@@ -7,6 +7,8 @@ import {
 } from "@apollo/client";
 import { onError } from "@apollo/client/link/error";
 import { getMainDefinition } from "@apollo/client/utilities";
+import { readLimitLink } from "../apollo/read-limit";
+import { fetchUntil } from "../fetch-until";
 import { endpointFor } from "../server-url-validation";
 import {
   EXAMPLE_IDS,
@@ -34,6 +36,7 @@ const PUBLIC_OPERATIONS = new Set([
   "LedgerReadContext",
   "BalanceSheet",
   "BalanceSheetBasis",
+  "BalanceSheetOnDay",
   "TrialBalance",
   "IncomeStatement",
   "LedgerPrices",
@@ -137,21 +140,20 @@ export function createGuestClient(
         const failure = guestReadFailure(error);
         if (flagsSession(failure, anythingLoaded)) onFailure?.(failure);
       }),
+      // The 15 seconds below end with the headers; this bounds the rest.
+      readLimitLink,
       new HttpLink({
         uri: endpointFor(serverUrl, "api-gateway/"),
         credentials: "omit",
         headers: { "x-app-id": "beancount-mobile" },
         // No authentication middleware, shared cache, or persisted storage.
         fetch: async (uri, options) => {
-          const controller = new AbortController();
-          const abort = () => controller.abort();
-          options?.signal?.addEventListener("abort", abort);
-          const timer = setTimeout(abort, 15_000);
+          const limit = new AbortController();
+          const timer = setTimeout(() => limit.abort(), 15_000);
           try {
-            return await fetch(uri, { ...options, signal: controller.signal });
+            return await fetchUntil(limit.signal)(uri, options);
           } finally {
             clearTimeout(timer);
-            options?.signal?.removeEventListener("abort", abort);
           }
         },
       }),

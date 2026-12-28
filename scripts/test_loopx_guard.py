@@ -14,6 +14,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -170,6 +171,16 @@ class GuardTest(GuardFixture):
         self.assertIn("ends when drained", self.run_guard("start", "w2", "--no-listen", session=A).stdout)
         self.drain_w2()
         self.assertEqual(self.stop(A), {})
+        self.assertEqual(self.marks(), [])
+
+    def test_files_beside_the_notes_are_not_work(self) -> None:
+        self.run_guard("start", "w5", "--no-listen", session=A)
+        root = self.repo / ".pm" / "w5"
+        (root / "report.md").write_text("the source report the notes came from\n")
+        (root / "DO_NOT_DO.md").write_text("never this\n")
+        self.assertIn("the next pick is w5/779.md", self.stop(A)["reason"])
+        (root / "779.md").unlink()
+        self.assertEqual(self.stop(A), {})  # only reference files are left: drained
         self.assertEqual(self.marks(), [])
 
     def test_drained_listening_loop_is_held_until_a_wait_runs(self) -> None:
@@ -341,6 +352,12 @@ class DependencyTest(GuardFixture):
         done = self.repo / ".pm" / "w5" / "done"
         done.mkdir()
         (self.repo / ".pm" / "w5" / "m9").rename(done / "m9")
+        self.assertIn("the next pick is w2/m60", self.stop(A)["reason"])
+
+    def test_a_dependency_on_a_file_that_is_not_a_note_holds_nothing_back(self) -> None:
+        self.run_guard("start", "w2", session=A)
+        self.task("w2/m60/t001.md", depends_on=["w5/2026-review"])
+        (self.repo / ".pm" / "w5" / "2026-review.md").write_text("a source report\n")
         self.assertIn("the next pick is w2/m60", self.stop(A)["reason"])
 
     def test_one_workable_task_makes_the_milestone_actionable(self) -> None:
@@ -1073,8 +1090,8 @@ class BoardTest(RemoteFixture):
         self.push("board")
         self.pull()
 
-    def board(self) -> dict:
-        result = self.run_guard("board", "w2")
+    def board(self, workstream: str = "w2") -> dict:
+        result = self.run_guard("board", workstream)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
@@ -1094,6 +1111,25 @@ class BoardTest(RemoteFixture):
         self.assertEqual(self.board()["blocked"], {"review": ["113.md"], "unchanged": 1})
         self.run_guard("start", "w2")  # a new run reviews every blocked item once
         self.assertEqual(self.board()["blocked"]["review"], ["113.md", "m3"])
+
+    def test_files_beside_the_notes_are_neither_ready_nor_blocked(self) -> None:
+        self.write(".pm/w3/README.md", "# w3\n")
+        self.write(".pm/w3/001.md", "note\n")
+        self.write(".pm/w3/report.md", "the source report the notes came from\n")
+        self.write(".pm/w3/DO_NOT_DO.md", "never this\n")
+        self.write(".pm/w3/blocked/002.md", "blocked: needs the owner\n")
+        self.write(".pm/w3/blocked/report.md", "evidence for 002\n")
+        self.push("a workstream with its source report")
+        self.pull()
+        facts = self.board("w3")
+        self.assertEqual((facts["ready"], facts["next"]), (["001.md"], "w3/001.md"))
+        self.assertEqual(facts["blocked"], {"review": ["002.md"], "unchanged": 0})
+
+    def test_a_note_past_999_is_still_a_note(self) -> None:
+        self.write(".pm/w2/1000.md", "note\n")
+        self.push("note 1000")
+        self.pull()
+        self.assertEqual(self.board()["ready"], ["m4", "010.md", "1000.md"])
 
     def test_a_due_routine_is_next_only_when_nothing_is_ready(self) -> None:
         self.write(".pm/w2/routine/README.md", "| name | command | every |\n| --- | --- | --- |\n| cli-qa | `/qa-find-bugs-cli w2 LAND=1` | 30m |\n")
@@ -1254,10 +1290,53 @@ class CITest(RemoteFixture):
         self.gh_says(*history)
         second = self.ci()["own_failures"]
         self.assertEqual((len(second), second[0]["attempt"], second[0]["since"]), (1, 2, self.ours[:9]))
-        history.append(self.run_on("CI (cli)", "e" * 40, "success"))
+        history.append(self.run_on("CI full (cli)", "e" * 40, "success"))
         self.gh_says(*history)
         green = self.ci()
         self.assertEqual((green["own_failures"], green["still_red"]), ([], []))
+
+    def test_a_pass_on_someone_elses_commit_does_not_hide_our_selected_red(self) -> None:
+        """`CI (cli)` runs only the tests a push affects: another push's pass may never have run ours."""
+        self.pushed(self.ours)
+        history = [
+            self.run_on("CI (cli)", self.theirs, "success"),
+            self.run_on("CI (cli)", self.ours, "failure"),
+            self.run_on("CI (cli)", "f" * 40, "success"),
+        ]
+        self.gh_says(*history)
+        self.assertEqual([f["since"] for f in self.ci()["own_failures"]], [self.ours[:9]])
+        history.append(self.run_on("CI full (cli)", "e" * 40, "success"))
+        self.gh_says(*history)
+        self.assertEqual(self.ci()["still_red"], [])
+
+    def test_a_red_full_run_is_ours_when_our_commit_is_in_its_batch(self) -> None:
+        self.pushed(self.ours)
+        tip = self.local_commit("docs/other.md", "x\n")  # someone else's, on top of ours
+        history = [self.run_on("CI full (cli)", self.theirs, "success"), self.run_on("CI full (cli)", tip, "failure")]
+        self.gh_says(*history)
+        first = self.ci()["own_failures"]
+        self.assertEqual([(f["workflow"], f["attempt"], f["since"]) for f in first], [("CI full (cli)", 1, tip[:9])])
+        # The next scheduled run is still red with nothing new of ours in it: not another attempt.
+        history.append(self.run_on("CI full (cli)", self.local_commit("docs/other.md", "y\n"), "failure"))
+        self.gh_says(*history)
+        self.assertEqual(self.ci()["own_failures"], [])
+        fix = self.local_commit("cli/app.py", "print(2)\n")
+        self.pushed(fix)
+        history.append(self.run_on("CI full (cli)", fix, "failure"))
+        self.gh_says(*history)
+        self.assertEqual([f["attempt"] for f in self.ci()["own_failures"]], [2])
+
+    def test_a_red_full_run_is_not_ours_without_our_paths_or_after_a_pass(self) -> None:
+        self.pushed(self.ours)
+        tip = self.local_commit("docs/other.md", "x\n")
+        self.gh_says(
+            self.run_on("CI full (dashboard)", self.theirs, "success"),
+            self.run_on("CI full (dashboard)", tip, "failure"),  # ours touched only cli/
+            self.run_on("CI full (cli)", self.ours, "success"),
+            self.run_on("CI full (cli)", tip, "failure"),  # ours had already passed
+        )
+        ci = self.ci()
+        self.assertEqual((ci["own_failures"], ci["still_red"]), ([], []))
 
     def test_without_a_working_gh_the_check_is_skipped_and_says_so(self) -> None:
         self.pushed(self.ours)  # no runs.json: the fake gh exits 1, as when not signed in
@@ -1295,7 +1374,7 @@ class CITest(RemoteFixture):
         calls = self.gh_calls()
         self.assertEqual(self.ci()["starved"], [listed])  # listed until a later run passes,
         self.assertEqual(self.gh_calls(), calls + 1)  # with its jobs read only once
-        self.gh_says(base, starved, self.run_on("CI (cli)", "e" * 40, "success"))
+        self.gh_says(base, starved, self.run_on("CI full (cli)", "e" * 40, "success"))
         self.assertEqual(self.ci()["starved"], [])
 
     def test_a_job_that_started_or_got_a_runner_keeps_the_run_a_failure(self) -> None:
@@ -1771,6 +1850,246 @@ class EnvTest(BoardTest):
         self.assertEqual(self.env("set", "codex-auth").returncode, 2)
         self.assertEqual(self.env("forget", "codex-auth").returncode, 2)
         self.assertEqual(self.run_guard("env", "../w2").returncode, 2)
+
+
+PRIVATE = ".internal/.pm/w1"
+GIT_GUARD = GUARD.parent / "git-guard.py"
+
+
+class PrivateBoardTest(RemoteFixture):
+    """A gitignored `.internal/.pm` board: read from the working tree, and never named by a public commit."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.write(".gitignore", ".internal\n")
+        self.push("ignore .internal")
+        self.pull()
+        self.private("README.md", "# private w1\n")
+        self.private("m3/README.md", "milestone\n")
+        self.private("m3/t001.md", task_text("w1/m3/t001.md"))
+        self.private("m4/README.md", "milestone\n")
+        self.private("m4/t001.md", task_text("w1/m4/t001.md", depends_on=["w1/m3"]))
+        self.private("005.md", "note\n")
+        self.private("blocked/007.md", "blocked: needs the owner\n")
+
+    def private(self, rel: str, text: str, workstream: str = PRIVATE) -> pathlib.Path:
+        path = self.repo / workstream / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def commit(self, rel: str, text: str, message: str, push: bool = True) -> str:
+        path = self.repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        self.git(self.repo, "add", "--", rel)
+        self.git(self.repo, "commit", "-q", "-m", message)
+        if push:
+            self.git(self.repo, "push", "-q", "origin", "HEAD:main")
+        return self.git(self.repo, "rev-parse", "HEAD").strip()
+
+    def json_of(self, *args: str, session: str | None = None) -> dict:
+        result = self.run_guard(*args, session=session)
+        self.assertIn(result.returncode, (0, 1), result.stderr)
+        return json.loads(result.stdout)
+
+    def test_board_reads_the_private_working_tree(self) -> None:
+        facts = self.json_of("board", PRIVATE)
+        self.assertTrue(facts["private"])
+        self.assertEqual(facts["ready"], ["m3", "005.md"])
+        self.assertEqual(facts["waiting"], {"m4": ["w1/m3"]})  # a dependency names work on the same board
+        self.assertEqual(facts["next"], f"{PRIVATE}/m3")
+        self.assertEqual(facts["blocked"]["review"], ["007.md"])
+        self.assertEqual(self.json_of("board", PRIVATE)["blocked"]["review"], [])
+        self.private("blocked/007.md", "blocked: the owner answered\n")
+        self.assertEqual(self.json_of("board", PRIVATE)["blocked"]["review"], ["007.md"])
+        self.assertEqual(self.json_of("board", "w1")["ready"], [])  # the public w1 is another queue
+        self.assertTrue((self.repo / ".git" / "loopx" / "board-internal-w1.state").exists())
+
+    def test_files_beside_the_private_notes_are_neither_work_nor_tidied(self) -> None:
+        report = self.private("report.md", "the source report\n\n**Resolved** findings are listed last\n")
+        self.private("DO_NOT_DO.md", "never this\n")
+        self.private("blocked/report.md", "evidence for 007\n")
+        facts = self.json_of("board", PRIVATE)
+        self.assertEqual(facts["ready"], ["m3", "005.md"])
+        self.assertEqual(facts["blocked"]["review"], ["007.md"])
+        self.assertNotIn("tidied", facts)
+        self.assertTrue(report.is_file())
+
+    def test_refuses_a_private_board_that_git_would_track(self) -> None:
+        (self.repo / ".gitignore").write_text("")
+        refused = self.run_guard("board", PRIVATE)
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("not gitignored", refused.stderr)
+        self.assertEqual(self.run_guard("start", PRIVATE, session=A).returncode, 2)
+        self.assertEqual(self.run_guard("board", ".internal/.pm/../w1").returncode, 2)
+
+    def test_the_stop_hook_and_the_listener_follow_the_private_board(self) -> None:
+        self.run_guard("start", PRIVATE, session=A)
+        self.assertIn(f"the next pick is {PRIVATE}/m3", self.stop(A)["reason"])
+        self.assertIn(f"{PRIVATE}/m3 in flight", self.run_guard("dispatch", f"{PRIVATE}/m3", session=A).stdout)
+        self.assertEqual(self.stop(A), {})  # its worker is running
+        woke = self.run_guard("wait", PRIVATE, *FAST)
+        self.assertEqual(woke.returncode, 0, woke.stderr)
+        self.assertIn("on the private board", woke.stdout)
+
+    def test_outcome_reads_the_private_board_and_reports_leaks_already_public(self) -> None:
+        self.run_guard("start", PRIVATE, session=A)
+        self.run_guard("dispatch", f"{PRIVATE}/005.md", session=A)
+        clean = self.commit("cli/fix.py", "host = 'ledger.internal'\n", "fix(cli): tighten input handling")
+        self.assertEqual(self.json_of("outcome", PRIVATE, "005", clean, "--check", session=A)["where"], "open")
+        (self.repo / PRIVATE / "005.md").rename(self.private("done/005.md", ""))
+        checked = self.json_of("outcome", PRIVATE, "005", clean, "--check", session=A)
+        self.assertEqual((checked["ok"], checked["where"], checked["leaks"]), (True, "done", []))
+        leaky = self.commit("cli/notes.txt", "see .internal/.pm/w1/done/005.md\n", "fix(cli): the bug (w1/005)")
+        verified = self.json_of("outcome", PRIVATE, "005", clean, leaky, session=A)
+        self.assertTrue(verified["ok"])  # the outcome stands: the leak is reported, not undone
+        self.assertTrue(verified["settled"])
+        self.assertEqual([(leak["sha"], leak["in"]) for leak in verified["leaks"]], [(leaky[:9], "message"), (leaky[:9], "diff")])
+        self.assertNotIn("leaks", self.json_of("outcome", "w2", "001", clean))  # a public board is not checked
+
+    def test_leaks_checks_unpushed_commits_before_the_push(self) -> None:
+        self.run_guard("start", PRIVATE, session=A)
+        self.run_guard("dispatch", f"{PRIVATE}/m3", session=A)
+        self.commit("cli/fix.py", "x = 1\n", "fix(cli): a crash (w1/m3)", push=False)
+        leaked = self.run_guard("leaks", session=A)
+        self.assertEqual(leaked.returncode, 1, leaked.stderr)
+        self.assertEqual(json.loads(leaked.stdout)["leaks"][0]["in"], "message")
+        self.assertEqual(self.run_guard("leaks", PRIVATE, "m3").returncode, 1)
+        self.git(self.repo, "commit", "-q", "--amend", "-m", "fix(cli): handle an empty row")
+        self.assertEqual(self.run_guard("leaks", session=A).returncode, 0)
+        # Public loops, and sessions with no loop, are not checked; a public workstream is not a target.
+        self.run_guard("start", "w2", session=B)
+        self.assertFalse(json.loads(self.run_guard("leaks", session=B).stdout)["checked"])
+        self.assertEqual(self.run_guard("leaks", "w2").returncode, 2)
+
+    def test_git_guard_refuses_a_push_that_would_publish_the_private_board(self) -> None:
+        def push_verdict(session: str) -> dict:
+            result = subprocess.run(
+                [sys.executable, str(GIT_GUARD)], capture_output=True, text=True, env=self.guard_env(), check=False,
+                input=json.dumps({"session_id": session, "tool_name": "Bash", "tool_input": {"command": "git push origin main"}}),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout) if result.stdout.strip() else {}
+
+        self.run_guard("start", PRIVATE, session=A)
+        self.run_guard("start", "w2", session=B)
+        self.commit("cli/notes.txt", "evidence in .internal/qa-run/out.txt\n", "fix(cli): a crash", push=False)
+        refused = push_verdict(A)["hookSpecificOutput"]
+        self.assertEqual(refused["permissionDecision"], "deny")
+        self.assertIn("private board", refused["permissionDecisionReason"])
+        self.assertEqual(push_verdict(B), {})  # a public loop may cite .internal evidence, as it does today
+        (self.repo / "cli/notes.txt").write_text("evidence kept locally\n")
+        self.git(self.repo, "commit", "-q", "--amend", "-a", "-m", "fix(cli): a crash")
+        self.assertEqual(push_verdict(A), {})
+
+    def test_board_moves_finished_private_work_into_done(self) -> None:
+        self.private(
+            "README.md",
+            "# private w1\n\n- [ ] **m3** — [Build](./m3/README.md) (2 tasks)\n- [ ] **m4** — [Ship](./m4/README.md) (1 task)\n\n"
+            "## Inbox\n\n- [005](./005.md) — a fixed bug\n- [006](./006.md) — an open bug, after [005](./005.md)\n",
+        )
+        self.private(
+            "m3/README.md",
+            "# w1 · m3\n\n**Worker:** worker1 **Status:** todo\n\n| id | title | est | depends_on |\n| --- | --- | --- | --- |\n"
+            "| t001 | Build it | 1h | — |\n| t002 | Closeout | 15m | t001 |\n",
+        )
+        self.private("m3/t001.md", task_text("w1/m3/t001.md", status="done"))
+        self.private("m3/t002.md", task_text("w1/m3/t002.md", depends_on=["w1/m3/t001"]))
+        self.private("005.md", "a bug\n\n---\n\n**Resolved 2026-12-22** — fixed in `abc1234` (`cli`)\n")
+        self.private("006.md", "an open bug that cites a **Resolved** one\n")
+        root = self.repo / PRIVATE
+
+        facts = self.json_of("board", PRIVATE)
+        self.assertEqual(facts["tidied"], {"moved": ["m3/t001.md -> m3/done/t001.md", "005.md -> done/005.md"], "skipped": []})
+        self.assertEqual(facts["ready"], ["m3", "006.md"])  # t002's dependency is done once t001 sits in done/
+        self.assertEqual(facts["waiting"], {"m4": ["w1/m3"]})
+        self.assertIn("| t001 | Build it — **DONE** | 1h | — |\n| t002 | Closeout | 15m | t001 |", (root / "m3/README.md").read_text())
+        readme = (root / "README.md").read_text()
+        self.assertNotIn("- [005]", readme)
+        self.assertIn("- [006](./006.md) — an open bug, after [005](./done/005.md)", readme)
+        self.assertNotIn("tidied", self.json_of("board", PRIVATE))  # nothing left to move
+
+        self.private("m3/t002.md", task_text("w1/m3/t002.md", status="done", depends_on=["w1/m3/t001"]))
+        facts = self.json_of("board", PRIVATE)
+        self.assertEqual(facts["tidied"]["moved"], ["m3/t002.md -> m3/done/t002.md", "m3 -> done/m3"])
+        self.assertEqual((facts["ready"], facts["waiting"]), (["m4", "006.md"], {}))
+        self.assertFalse((root / "m3").exists())
+        self.assertEqual(sorted(p.name for p in (root / "done/m3/done").iterdir()), ["t001.md", "t002.md"])
+        milestone = (root / "done/m3/README.md").read_text()
+        self.assertIn("**Worker:** worker1 **Status:** done\n", milestone)
+        self.assertIn("| t002 | Closeout — **DONE** | 15m | t001 |", milestone)
+        self.assertIn("- [x] **m3** — [Build](./done/m3/README.md)", (root / "README.md").read_text())
+        self.assertIn("- [ ] **m4** — [Ship](./m4/README.md)", (root / "README.md").read_text())
+
+        # An existing destination is reported, never overwritten; an empty milestone is left for triage.
+        self.private("done/006.md", "an older note\n")
+        self.private("006.md", "an open bug\n\n**Resolved 2026-12-22** — fixed\n")
+        self.private("m9/README.md", "milestone with no tasks yet\n")
+        facts = self.json_of("board", PRIVATE)
+        self.assertEqual(facts["tidied"], {"moved": [], "skipped": ["006.md: done/006.md already exists"]})
+        self.assertEqual((root / "done/006.md").read_text(), "an older note\n")
+        self.assertIn("m9", facts["ready"])
+
+        # The public board is never tidied: its moves are /pm's commits.
+        self.assertEqual(self.run_guard("tidy", "w2").returncode, 2)
+        (root / "done/006.md").unlink()
+        tidy = self.run_guard("tidy", PRIVATE)
+        self.assertEqual(tidy.returncode, 0, tidy.stderr)
+        self.assertEqual(json.loads(tidy.stdout), {"moved": ["006.md -> done/006.md"], "skipped": []})
+
+    def test_outcome_finishes_a_move_the_worker_left_half_made(self) -> None:
+        self.run_guard("start", PRIVATE, session=A)
+        self.run_guard("dispatch", f"{PRIVATE}/005.md", session=A)
+        fix = self.commit("cli/fix.py", "x = 1\n", "fix(cli): handle an empty row")
+        self.private("005.md", "a bug\n\n---\n\n**Resolved 2026-12-22** — fixed\n")  # resolved, never moved
+        verified = self.json_of("outcome", PRIVATE, "005", fix, session=A)
+        self.assertEqual((verified["ok"], verified["where"], verified["settled"]), (True, "done", True))
+        self.assertEqual(verified["tidied"]["moved"], ["005.md -> done/005.md"])
+
+    def test_find_private_lists_open_and_blocked_items_of_every_private_workstream(self) -> None:
+        older = f"{pathlib.PurePosixPath(PRIVATE).parent}/w2"
+        self.private("README.md", "# private w2\n", older)
+        self.private("003.md", "Throttle logins in `auth/session.py`\n", older)
+        self.private("blocked/m2/README.md", "# w2 · m2 — Harden sessions\n\nSee AUTH/SESSION.PY\n", older)
+        self.private("blocked/m2/t001.md", task_text("w2/m2/t001.md") + "rotate_signing_key\n", older)
+        self.private("report.md", "the source report on auth/session.py\n", older)  # reference, not an item
+        self.private("done/004.md", "Expire sessions in auth/session.py\n\n**Resolved 2026-12-01** — fixed\n", older)
+        self.private("done/m1/README.md", "# w2 · m1 — expire_session_token\n", older)
+        self.private("m5/README.md", "# w2 · m5 — Audit\n", older)
+        self.private("m5/done/t001.md", task_text("w2/m5/t001.md", status="done") + "expire_session_token\n", older)
+        self.private("005.md", "Log failed logins\n")
+
+        found = self.run_guard("find-private", "auth/session.py", "rotate_signing_key", "failed logins")
+        self.assertEqual((found.returncode, found.stderr), (0, ""))
+        self.assertEqual(
+            found.stdout.splitlines(),
+            [
+                f"{PRIVATE}/005: Log failed logins [failed logins]",
+                f"{older}/003: Throttle logins in `auth/session.py` [auth/session.py]",
+                f"{older}/m2 (blocked): w2 · m2 — Harden sessions [auth/session.py]",
+                f"{older}/m2/t001 (blocked): a task [rotate_signing_key]",
+            ],
+        )
+        only_done = self.run_guard("find-private", "expire_session_token")
+        self.assertEqual((only_done.returncode, only_done.stdout), (0, ""))
+        self.assertEqual(self.run_guard("find-private", " ").returncode, 2)
+
+    def test_find_private_without_a_private_board_prints_nothing(self) -> None:
+        shutil.rmtree((self.repo / PRIVATE).parents[1])
+        found = self.run_guard("find-private", "auth/session.py")
+        self.assertEqual((found.returncode, found.stdout, found.stderr), (0, "", ""))
+
+    def test_a_private_routine_list_is_read_from_the_working_tree(self) -> None:
+        shutil.rmtree(self.repo / PRIVATE / "m3")
+        shutil.rmtree(self.repo / PRIVATE / "m4")
+        (self.repo / PRIVATE / "005.md").unlink()
+        self.private("routine/README.md", "| name | command | every |\n| --- | --- | --- |\n| audit | review the auth paths | 1d |\n")
+        self.assertEqual(self.json_of("board", PRIVATE)["next"], "routine:audit")
+        done = self.run_guard("routine-done", PRIVATE, "audit", "empty")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIsNone(self.json_of("board", PRIVATE)["next"])
+        self.assertTrue((self.repo / ".git" / "loopx" / "routine-internal-w1.state").exists())
 
 
 if __name__ == "__main__":

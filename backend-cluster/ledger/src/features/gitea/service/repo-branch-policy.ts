@@ -128,7 +128,9 @@ async function listTagRules(
   client: GiteaApi<unknown>,
   owner: string,
   repo: string,
-): Promise<Array<{ id?: number; name_pattern?: string; whitelist_usernames?: string[] }>> {
+): Promise<
+  Array<{ id?: number; name_pattern?: string; whitelist_usernames?: string[] }>
+> {
   const res = await client.repos.repoListTagProtection(owner, repo);
   return (res.data ?? []) as Array<{
     id?: number;

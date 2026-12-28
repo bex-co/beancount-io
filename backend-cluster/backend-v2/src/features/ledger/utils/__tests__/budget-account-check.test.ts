@@ -51,11 +51,13 @@ describe("extractDirectiveBudgetAccounts", () => {
       openedInCall: [
         {
           account: "Expenses:Travel",
+          date: "2026-01-01",
           currencies: ["USD", "EUR"],
           where: "directive 0 of this call",
         },
         {
           account: "Expenses:Home",
+          date: "2026-01-01",
           currencies: [],
           where: "directive 1 of this call",
         },
@@ -513,7 +515,12 @@ describe("fileBudgetAccounts", () => {
         },
       ],
       opens: [
-        { line: 3, account: "Expenses:Food:Groceries", currencies: ["USD"] },
+        {
+          line: 3,
+          account: "Expenses:Food:Groceries",
+          date: "2026-01-01",
+          currencies: ["USD"],
+        },
       ],
       closes: [
         { line: 14, account: "Expenses:Food:Groceries", date: "2026-06-30" },
@@ -583,10 +590,30 @@ describe("fileBudgetAccounts", () => {
         },
       ],
       opens: [
-        { line: 1, account: "Expenses:Food", currencies: ["USD"] },
-        { line: 5, account: "Expenses:Indented", currencies: ["EUR"] },
-        { line: 11, account: "Expenses:RecoveredOpen", currencies: ["GBP"] },
-        { line: 14, account: "Expenses:MetaHolder", currencies: ["USD"] },
+        {
+          line: 1,
+          account: "Expenses:Food",
+          date: "2026-01-01",
+          currencies: ["USD"],
+        },
+        {
+          line: 5,
+          account: "Expenses:Indented",
+          date: "2026-01-02",
+          currencies: ["EUR"],
+        },
+        {
+          line: 11,
+          account: "Expenses:RecoveredOpen",
+          date: "2026-01-07",
+          currencies: ["GBP"],
+        },
+        {
+          line: 14,
+          account: "Expenses:MetaHolder",
+          date: "2026-01-11",
+          currencies: ["USD"],
+        },
       ],
       closes: [
         { line: 2, account: "Expenses:Old", date: "2026-03-31" },
@@ -667,8 +694,18 @@ describe("fileBudgetAccounts", () => {
         },
       ],
       opens: [
-        { line: 1, account: "Expenses:QAExt", currencies: ["USD"] },
-        { line: 2, account: "Expenses:QAPadded", currencies: ["EUR"] },
+        {
+          line: 1,
+          account: "Expenses:QAExt",
+          date: "2026-01-01",
+          currencies: ["USD"],
+        },
+        {
+          line: 2,
+          account: "Expenses:QAPadded",
+          date: "2026-01-02",
+          currencies: ["EUR"],
+        },
       ],
       closes: [
         { line: 3, account: "Expenses:QAExt", date: "2026-06-01" },
@@ -684,9 +721,11 @@ const journalOpen = (
   currencies: string[] | null,
   path = "main.bean",
   lineno = 1,
+  date = "2026-01-01",
 ) => ({
   directive_type: "Open",
   account,
+  date,
   currencies,
   source: { path, lineno },
 });
@@ -750,7 +789,13 @@ describe("checkBudgetAccountsExist", () => {
         { index: 1, account: "Expenses:Food:Grocery" },
         { index: 2, account: "Expenses:Travel" },
       ],
-      openedInCall: [{ account: "Expenses:Travel:Flights", currencies: [] }],
+      openedInCall: [
+        {
+          account: "Expenses:Travel:Flights",
+          date: "2026-01-01",
+          currencies: [],
+        },
+      ],
       field: "text",
       itemLabel: "directive",
     });
@@ -933,7 +978,13 @@ describe("a budget's currency", () => {
     const widened = check(
       { account: "Expenses:Food", currency: "EUR" },
       [FOOD],
-      [{ account: "Expenses:Food:Abroad", currencies: ["EUR"] }],
+      [
+        {
+          account: "Expenses:Food:Abroad",
+          date: "2026-01-01",
+          currencies: ["EUR"],
+        },
+      ],
     );
     expect(await widened.issues).toEqual([]);
     const [issue] = await check(
@@ -942,6 +993,7 @@ describe("a budget's currency", () => {
       [
         {
           account: "Expenses:Travel",
+          date: "2026-01-01",
           currencies: ["EUR"],
           where: "entry 1 of this call",
         },
@@ -1026,7 +1078,7 @@ describe("checkBudgetAccountsExist on an account closed by the budget's date", (
         | ReturnType<typeof journalClose>
         | ReturnType<typeof journalOpen>
       )[];
-      openedInCall?: { account: string; currencies: string[] }[];
+      openedInCall?: { account: string; date: string; currencies: string[] }[];
       closedInCall?: { account: string; date: string; where?: string }[];
       field?: "entries" | "newContent";
     } = {},
@@ -1138,6 +1190,122 @@ describe("checkBudgetAccountsExist on an account closed by the budget's date", (
     );
   });
 
+  // w23-routine/542: the close counted whatever opened the account after it.
+  describe("when the ledger opens an account again", () => {
+    const RENT = ["Expenses:Rent"];
+    const open = (date: string, account = "Expenses:Rent") =>
+      journalOpen(account, ["USD"], "main.bean", 1, date);
+    const FIRST = [
+      open("2026-01-01"),
+      journalClose("Expenses:Rent", "2026-03-31"),
+    ];
+    const refusal = async (
+      date: string,
+      journal: (
+        | ReturnType<typeof journalClose>
+        | ReturnType<typeof journalOpen>
+      )[],
+      openedInCall?: { account: string; date: string; currencies: string[] }[],
+    ) =>
+      (
+        await check(
+          { account: "Expenses:Rent", date, currency: "USD" },
+          { accounts: RENT, journal, openedInCall },
+        ).issues
+      )[0]?.metadata?.reason;
+
+    it.each([
+      ["after it is opened again", "2026-10-15", "2026-09-01"],
+      ["on the day it is opened again", "2026-09-01", "2026-09-01"],
+      [
+        "before that, whose later months it can match",
+        "2026-07-15",
+        "2026-09-01",
+      ],
+    ])("accepts a budget dated %s", async (_case, day, reopened) => {
+      expect(await refusal(day, [...FIRST, open(reopened)])).toBeUndefined();
+    });
+
+    it("accepts one an `open` in the same call opens again", async () => {
+      expect(
+        await refusal("2026-10-15", FIRST, [
+          { account: "Expenses:Rent", date: "2026-10-01", currencies: [] },
+        ]),
+      ).toBeUndefined();
+    });
+
+    it("refuses one after it is closed again, naming that close", async () => {
+      const journal = [
+        ...FIRST,
+        open("2026-09-01"),
+        journalClose("Expenses:Rent", "2026-10-31", "main.bean", 12),
+      ];
+      expect(await refusal("2026-10-15", journal)).toBeUndefined();
+      expect(await refusal("2026-11-01", journal)).toContain(
+        "budget account Expenses:Rent is closed on 2026-10-31 at main.bean:12, on or before the budget's date 2026-11-01",
+      );
+    });
+
+    it("refuses one when the second open is on the day of the close", async () => {
+      expect(
+        await refusal("2026-04-01", [...FIRST, open("2026-03-31")]),
+      ).toContain("is closed on 2026-03-31 at main.bean:9");
+    });
+
+    it("accepts one on an account opened twice, or closed only later", async () => {
+      expect(
+        await refusal("2026-10-15", [open("2026-01-01"), open("2026-09-01")]),
+      ).toBeUndefined();
+      expect(
+        await refusal("2026-10-15", [
+          open("2026-01-01"),
+          journalClose("Expenses:Rent", "2027-03-31"),
+        ]),
+      ).toBeUndefined();
+    });
+
+    it("still judges its currency, by its opens", async () => {
+      const [issue] = await check(
+        { account: "Expenses:Rent", date: "2026-10-15", currency: "EUR" },
+        { accounts: RENT, journal: [...FIRST, open("2026-09-01")] },
+      ).issues;
+      expect(issue?.metadata?.reason).toContain(
+        "so a EUR budget on Expenses:Rent would match no spending",
+      );
+    });
+
+    it("suggests it beside another account that stays closed", async () => {
+      const [issue] = await check(
+        { account: "Expenses:Gym", date: "2026-10-15" },
+        {
+          accounts: ["Expenses:Gym", ...RENT],
+          journal: [
+            ...FIRST,
+            open("2026-09-01"),
+            journalClose("Expenses:Gym", "2026-03-31"),
+          ],
+        },
+      ).issues;
+      expect(issue?.metadata?.hint).toContain("(nearest open: Expenses:Rent)");
+    });
+
+    it("reads the opens only for a budget its closes would refuse", async () => {
+      const journal = [...FIRST, open("2026-09-01")];
+      const early = check(
+        { account: "Expenses:Rent", date: "2026-02-01" },
+        { accounts: RENT, journal },
+      );
+      await early.issues;
+      expect(early.getJournal).toHaveBeenCalledTimes(1);
+      const late = check(
+        { account: "Expenses:Rent", date: "2026-10-15" },
+        { accounts: RENT, journal },
+      );
+      await late.issues;
+      expect(late.getJournal).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("judges the ledger as the call leaves it: a close in the same call counts", async () => {
     const [issue] = await check(
       { account: "Expenses:Food", date: "2026-04-01" },
@@ -1192,15 +1360,18 @@ describe("checkBudgetAccountsExist on an account closed by the budget's date", (
 });
 
 describe("closedBudgetAccount", () => {
-  it("names three closes and counts the rest, and suggests nothing with no account open nearby", () => {
+  const noOpens = async () => [];
+
+  it("names three closes and counts the rest, and suggests nothing with no account open nearby", async () => {
     const leaves = ["A", "B", "C", "D", "E"].map(
       (leaf) => `Expenses:Food:${leaf}`,
     );
-    const refused = closedBudgetAccount(
+    const refused = await closedBudgetAccount(
       "Expenses:Food",
       "2026-04-01",
       leaves,
       leaves.map((account) => ({ account, date: "2026-01-31" })),
+      noOpens,
     );
     expect(refused?.reason).toContain(
       "(Expenses:Food:A on 2026-01-31; Expenses:Food:B on 2026-01-31; Expenses:Food:C on 2026-01-31; and 2 more)",
@@ -1210,26 +1381,20 @@ describe("closedBudgetAccount", () => {
     );
   });
 
-  it("names an account's first close on or before the date", () => {
-    expect(
-      closedBudgetAccount(
-        "Expenses:Rent",
-        "2026-04-01",
-        ["Expenses:Rent"],
-        [
-          {
-            account: "Expenses:Rent",
-            date: "2026-05-31",
-            where: "late.bean:1",
-          },
-          {
-            account: "Expenses:Rent",
-            date: "2026-03-31",
-            where: "main.bean:9",
-          },
-        ],
-      )?.reason,
-    ).toContain("is closed on 2026-03-31 at main.bean:9,");
+  it("names an account's first close on or before the date", async () => {
+    const refused = await closedBudgetAccount(
+      "Expenses:Rent",
+      "2026-04-01",
+      ["Expenses:Rent"],
+      [
+        { account: "Expenses:Rent", date: "2026-05-31", where: "late.bean:1" },
+        { account: "Expenses:Rent", date: "2026-03-31", where: "main.bean:9" },
+      ],
+      noOpens,
+    );
+    expect(refused?.reason).toContain(
+      "is closed on 2026-03-31 at main.bean:9,",
+    );
   });
 });
 
@@ -1294,9 +1459,10 @@ describe("ledgerOpensUnder", () => {
         "Expenses:Food",
       ),
     ).toEqual([
-      { account: "Expenses:Food", currencies: [] },
+      { account: "Expenses:Food", date: "2026-01-01", currencies: [] },
       {
         account: "Expenses:Food:Abroad",
+        date: "2026-01-01",
         currencies: ["EUR"],
         path: "trip.bean",
         where: "trip.bean:9",
@@ -1315,6 +1481,7 @@ describe("unmatchedBudgetCurrency", () => {
   it("names three limiting opens and counts the rest", () => {
     const opens = ["A", "B", "C", "D", "E"].map((leaf) => ({
       account: `Expenses:Food:${leaf}`,
+      date: "2026-01-01",
       currencies: ["USD"],
     }));
     expect(

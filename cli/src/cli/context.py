@@ -119,12 +119,18 @@ def _name_roots(found: FolderRoots) -> str:
                 f"pass the one you mean with --file, for example --file {root}."
             )
         where = "here" if found.where == "here" else "in a folder above"
+        if found.unread:
+            return (
+                f"Found several ledger files {where} ({listed}). An encrypted one may include the others, and bea "
+                f"has not looked inside: pass the root one with --file, for example --file {root}."
+            )
         return (
             f"Found several ledger files {where} that no other file includes ({listed}): "
             f"pass the root one with --file, for example --file {root}."
         )
     if found.where == "here":
-        return f"Found {root} here, the one ledger file nothing else includes: pass --file {root}, or set BEA_FILE."
+        what = "an encrypted ledger file" if found.unread else "the one ledger file nothing else includes"
+        return f"Found {root} here, {what}: pass --file {root}, or set BEA_FILE."
     # `main.bean` above is found from its own folder; a root with its own name is not.
     if roots[0].name in {name.name for name in DEFAULT_ENTRY_FILE_FALLBACKS}:
         way = f"run cd {shlex.quote(str(roots[0].parent))}, or pass --file {root}."
@@ -171,12 +177,17 @@ class RunContext:
         them; with stderr redirected too nobody would see the question, and
         the run behaves as under `--no-input` instead of waiting (w5/163).
         """
-        return not self.no_input and _stderr_is_a_terminal()
+        return not self.no_input and self.stderr_is_a_terminal
 
     @property
     def stdout_is_a_terminal(self) -> bool:
         """True when what is drawn on stdout reaches the person at the keyboard."""
         return _stdout_is_a_terminal()
+
+    @property
+    def stderr_is_a_terminal(self) -> bool:
+        """True when what is written to stderr reaches the person at the keyboard."""
+        return _stderr_is_a_terminal()
 
     def strict_reads(self) -> bool:
         """True when a read must refuse partial answers.

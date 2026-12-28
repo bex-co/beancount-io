@@ -8,9 +8,11 @@ import http from "http";
 
 import cookie from "koa-cookie";
 import { restMetricsMiddleware } from "@/metrics/koa-middleware";
+import { firstChars } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import { cookieDomainNeedsConfig } from "@/shared/cookie-utils";
 import { readSelfHost } from "@/config/self-host";
+import { checkPlaceholderSecrets } from "@/config/placeholder-secrets";
 import { asyncContextMiddleware } from "./middleware/async-context-middleware";
 import { bodyParserMiddleware } from "./middleware/body-parser-middleware";
 import { corsMiddleware } from "./middleware/cors-middleware";
@@ -27,11 +29,17 @@ import { SshProxyServer } from "@/features/gitea/ssh/ssh-proxy-server";
 import { SshAuthenticator } from "@/features/gitea/ssh/ssh-authenticator";
 import { trustProxyHops } from "@/server/client-address";
 import { v1FallbackMiddleware } from "@/server/rest/v1-envelope";
+import { routeOpId } from "@/server/api/rest-op-id";
 import { learnExternalGitHost } from "@/shared/gitea-utils";
 
 const serverLogger = logger.child({ module: "start-server" });
 
 export async function startServer(): Promise<void> {
+  // Before anything listens or connects: a production server whose secrets are
+  // still the public .env.example placeholders (w1/m1/003), or whose
+  // AUTH_SECRET is blank, exits here.
+  checkPlaceholderSecrets();
+
   const app = new Koa();
   const httpServer = http.createServer(app.callback());
   const router = new Router();
@@ -41,7 +49,9 @@ export async function startServer(): Promise<void> {
       error: err.message,
       stack: err.stack,
       method: ctx.method,
-      url: ctx.url,
+      // The route, never the URL: a path or query can carry a secret, such
+      // as the device code of the deprecated CLI-login spellings.
+      opId: routeOpId(router, ctx.method, ctx.path),
       status: ctx.status,
     });
   });
@@ -71,7 +81,7 @@ export async function startServer(): Promise<void> {
   // Add cookie middleware
   app.use(cookie());
 
-  app.use(corsMiddleware());
+  app.use(corsMiddleware(config));
 
   // Add metrics middleware for REST API
   app.use(restMetricsMiddleware());
@@ -98,7 +108,7 @@ export async function startServer(): Promise<void> {
     // will ever send.
     logger.warn(
       "SELF_HOST is set to a value that is neither on nor off, so it is OFF. Use true or false.",
-      { value: selfHostSetting.unrecognized.slice(0, 40) },
+      { value: firstChars(selfHostSetting.unrecognized, 40) },
     );
   }
 

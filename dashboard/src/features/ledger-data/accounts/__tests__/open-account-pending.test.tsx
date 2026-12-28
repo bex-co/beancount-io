@@ -8,6 +8,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { OpenAccountDialog } from "../open-account-dialog";
 
 /** Accounts' Open Account keeps a pending write's draft in front (w4/284). */
@@ -96,6 +97,21 @@ async function submitA() {
   fireEvent.submit(account().closest("form")!);
   await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
 }
+
+/** The server's answer while the first attempt is still writing. */
+const inProgress = () =>
+  new CombinedGraphQLErrors({
+    errors: [
+      {
+        message: "still in progress",
+        extensions: { code: "CONFLICT", requestInProgress: true },
+      },
+    ],
+  });
+const sentIds = () =>
+  (
+    mutate.mock.calls as unknown as [{ variables: { requestId: string } }][]
+  ).map(([{ variables }]) => variables.requestId);
 
 /** Enter on a focused Open Account, the way a keyboard reader submits. */
 async function submitByKeyboard(user: ReturnType<typeof userEvent.setup>) {
@@ -200,6 +216,32 @@ describe("Accounts Open Account while its write is pending", () => {
     });
     expect(account()).toHaveValue("Assets:Qa-20261020:Open-Pending-B");
     expect(mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries under one id though closed meanwhile, and gives a later opening its own (w23-routine/553)", async () => {
+    render(<Harness />);
+    await submitA();
+    await act(async () => deferred.shift()!.reject(inProgress()));
+    fireEvent.click(
+      screen.getByRole("button", { name: "navigate away", hidden: true }),
+    );
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2), {
+      timeout: 3000,
+    });
+    await settle("failure");
+
+    // The dialog stays mounted while closed: the same account typed again is
+    // a new save, or an id the server still holds would refuse it for a day.
+    fireEvent.click(screen.getByRole("button", { name: "reopen" }));
+    fireEvent.change(account(), {
+      target: { value: "Assets:Qa-20261020:Open-Pending-A" },
+    });
+    await waitFor(() => expect(openButton()).toBeEnabled());
+    fireEvent.click(openButton());
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(3));
+    const [first, retry, reopened] = sentIds();
+    expect(retry).toBe(first);
+    expect(reopened).not.toBe(first);
   });
 
   it("keeps the dialog and its draft through a composing Escape (w4/292)", () => {

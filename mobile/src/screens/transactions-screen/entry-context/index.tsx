@@ -98,6 +98,11 @@ const getStyles = (theme: ColorTheme) =>
       fontFamily: fonts.mono,
       color: theme.black80,
     },
+    // A sentence, unlike the file and line it shares its type with, which stay
+    // at the left as code does (w22/041).
+    staleNote: {
+      textAlign: LEADING_TEXT_ALIGN,
+    },
     contextContent: {
       padding: 12,
       backgroundColor: theme.white,
@@ -228,7 +233,10 @@ export const EntryContext: React.FC<EntryContextProps> = ({
     );
   }
   const staleNote = contextError ? (
-    <Text key={`stale-${fontScale}`} style={styles.contextLocation}>
+    <Text
+      key={`stale-${fontScale}`}
+      style={[styles.contextLocation, styles.staleNote]}
+    >
       {t("staleDataNotice")}
     </Text>
   ) : null;

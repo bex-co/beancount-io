@@ -1,5 +1,5 @@
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
-import { directiveAccounts } from "@/foundation/rustledger/auto-accounts";
+import { directiveAccounts } from "@/foundation/rustledger/directive-accounts";
 import { getDirectiveSourceLocation } from "@/foundation/rustledger/plugins/provenance";
 import { loadedFiles } from "@/foundation/rustledger/source-slice";
 import {

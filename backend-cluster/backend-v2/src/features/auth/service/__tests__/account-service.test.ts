@@ -24,8 +24,20 @@ jest.mock("@/features/stripe/operations/get-user-tier");
 jest.mock("@/features/plaid/utils/encryption", () => ({
   decryptToken: jest.fn().mockReturnValue("decrypted-access-token"),
 }));
+jest.mock("@/shared/logger", () => {
+  const logger = {
+    debug: jest.fn(),
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+    child: jest.fn(),
+  };
+  logger.child.mockReturnValue(logger);
+  return { logger };
+});
 
 import { lock } from "@/shared/lock";
+import { logger } from "@/shared/logger";
 
 describe("AccountService", () => {
   let accountService: AccountService;
@@ -74,6 +86,11 @@ describe("AccountService", () => {
         favaUser: { username: "testuser", password: "testpass" },
       }),
       getAdminClient: jest.fn().mockReturnValue({
+        ledgers: {
+          listUserLedgers: jest.fn().mockResolvedValue({
+            data: { success: true, data: [] },
+          }),
+        },
         admin: {
           deleteUser: jest.fn().mockResolvedValue(undefined),
           renameUser: jest.fn().mockResolvedValue(undefined),
@@ -100,6 +117,7 @@ describe("AccountService", () => {
       user: {
         getByMail: jest.fn(),
         getById: jest.fn(),
+        getByIdForUpdate: jest.fn(),
         updateUsername: jest.fn(),
         updateUser: jest.fn(),
         deleteByUserId: jest.fn(),
@@ -111,15 +129,20 @@ describe("AccountService", () => {
       },
       oauthGrant: {
         revokeAllForUser: jest.fn().mockResolvedValue(undefined),
+        revokePinnedToLedger: jest.fn().mockResolvedValue(undefined),
       },
       apiKey: {
         deleteByUserId: jest.fn().mockResolvedValue(undefined),
+        revokePinnedToLedger: jest.fn().mockResolvedValue(undefined),
       },
       oidcIdentity: {
         deleteByUserId: jest.fn().mockResolvedValue(undefined),
       },
       emailToken: {
         deleteByUserId: jest.fn(),
+      },
+      magicLinkToken: {
+        deleteByUserId: jest.fn().mockResolvedValue(undefined),
       },
       paidCustomer: {
         findByUserId: jest.fn().mockResolvedValue([]),
@@ -575,6 +598,36 @@ describe("AccountService", () => {
       expect(mockModels.user.deleteByUserId).toHaveBeenCalledWith(tx, userId);
     });
 
+    // A password reset and a session refresh lock the user row and then touch
+    // its sessions; deleting the sessions first could deadlock with either.
+    it("locks the user row before deleting its sessions", async () => {
+      const userId = "user-123";
+      mockModels.user.getById = jest
+        .fn()
+        .mockResolvedValue({ email: "test@example.com", ledger_username: "t" });
+
+      await accountService.deleteAccount(identity(userId));
+
+      const [tx] = mockModels.jwt.deleteByUserId.mock.calls[0];
+      expect(mockModels.user.getByIdForUpdate).toHaveBeenCalledWith(tx, userId);
+      expect(
+        mockModels.user.getByIdForUpdate.mock.invocationCallOrder[0],
+      ).toBeLessThan(mockModels.jwt.deleteByUserId.mock.invocationCallOrder[0]);
+    });
+
+    it("purges the user's pending one-time sign-in links", async () => {
+      const userId = "user-123";
+      mockModels.user.getById = jest
+        .fn()
+        .mockResolvedValue({ email: "test@example.com", ledger_username: "t" });
+
+      await accountService.deleteAccount(identity(userId));
+
+      expect(mockModels.magicLinkToken.deleteByUserId).toHaveBeenCalledWith(
+        userId,
+      );
+    });
+
     // w21/157: Stripe and Plaid ran before the purge, so a failed purge left
     // a live account with its subscription cancelled and its banks unlinked.
     it("touches neither billing nor banks when the ledger purge fails", async () => {
@@ -915,6 +968,141 @@ describe("AccountService", () => {
       expect(result).toBe(true);
       expect(mockStripe.deleteSubscription).not.toHaveBeenCalled();
       expect(mockPlaidClient.removeItem).toHaveBeenCalledTimes(1);
+    });
+
+    // w41 w1/m3/014: the account's ledgers go with it, but a collaborator's
+    // OAuth grant pinned to one of them stayed until it failed at use. Each
+    // owned ledger's pinned grants are now revoked once the deletion commits.
+    describe("credentials pinned to the account's ledgers", () => {
+      const userId = "user-123";
+      const owned = {
+        data: {
+          success: true,
+          data: [
+            { id: 11, full_name: "testuser/personal" },
+            { id: 12, full_name: "testuser/household" },
+          ],
+        },
+      };
+      let ledgerAdmin: {
+        ledgers: { listUserLedgers: jest.Mock };
+        admin: { deleteUser: jest.Mock };
+      };
+
+      beforeEach(() => {
+        mockModels.user.getById = jest.fn().mockResolvedValue({
+          email: "test@example.com",
+          ledger_username: "testuser",
+        });
+        ledgerAdmin = mockFavaClientFactory.getAdminClient() as never;
+        ledgerAdmin.ledgers.listUserLedgers.mockResolvedValue(owned);
+      });
+
+      it("reads the owned repositories before the purge and revokes the credentials pinned to them after the deletion commits", async () => {
+        const order: string[] = [];
+        ledgerAdmin.ledgers.listUserLedgers.mockImplementation(
+          async (owner: string) => {
+            order.push(`list ${owner}`);
+            return owned;
+          },
+        );
+        ledgerAdmin.admin.deleteUser.mockImplementation(async () => {
+          order.push("purge");
+        });
+        mockModels.user.deleteByUserId.mockImplementation(async () => {
+          order.push("user row");
+        });
+        mockModels.oauthGrant.revokePinnedToLedger.mockImplementation(
+          async (_db: unknown, ledgerRepoId: number, ledgerId: string) => {
+            order.push(`revoke ${ledgerRepoId} ${ledgerId}`);
+          },
+        );
+        mockModels.apiKey.revokePinnedToLedger.mockImplementation(
+          async (_db: unknown, ledgerRepoId: number, ledgerId: string) => {
+            order.push(`revoke keys ${ledgerRepoId} ${ledgerId}`);
+          },
+        );
+
+        await expect(
+          accountService.deleteAccount(identity(userId)),
+        ).resolves.toBe(true);
+
+        expect(order).toEqual([
+          "list testuser",
+          "purge",
+          "user row",
+          "revoke 11 testuser/personal",
+          "revoke keys 11 testuser/personal",
+          "revoke 12 testuser/household",
+          "revoke keys 12 testuser/household",
+        ]);
+        expect(mockModels.oauthGrant.revokePinnedToLedger).toHaveBeenCalledWith(
+          mockDb,
+          11,
+          "testuser/personal",
+        );
+        expect(mockModels.oauthGrant.revokePinnedToLedger).toHaveBeenCalledWith(
+          mockDb,
+          12,
+          "testuser/household",
+        );
+      });
+
+      it("still deletes the account when its ledgers cannot be listed, revoking nothing", async () => {
+        const failure = new Error("Ledger service unavailable");
+        ledgerAdmin.ledgers.listUserLedgers.mockRejectedValue(failure);
+
+        await expect(
+          accountService.deleteAccount(identity(userId)),
+        ).resolves.toBe(true);
+
+        expect(ledgerAdmin.admin.deleteUser).toHaveBeenCalledWith("testuser");
+        expect(mockModels.user.deleteByUserId).toHaveBeenCalled();
+        expect(
+          mockModels.oauthGrant.revokePinnedToLedger,
+        ).not.toHaveBeenCalled();
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({ userId }),
+        );
+      });
+
+      it("still deletes the account when one ledger's revocation fails, and revokes the others", async () => {
+        const failure = new Error("storage unavailable");
+        mockModels.oauthGrant.revokePinnedToLedger.mockRejectedValueOnce(
+          failure,
+        );
+
+        await expect(
+          accountService.deleteAccount(identity(userId)),
+        ).resolves.toBe(true);
+
+        expect(
+          mockModels.oauthGrant.revokePinnedToLedger,
+        ).toHaveBeenCalledTimes(2);
+        expect(
+          mockModels.oauthGrant.revokePinnedToLedger,
+        ).toHaveBeenLastCalledWith(mockDb, 12, "testuser/household");
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({ userId, ledgerRepoId: 11, error: failure }),
+        );
+        expect(mockModels.magicLinkToken.deleteByUserId).toHaveBeenCalledWith(
+          userId,
+        );
+      });
+
+      it("revokes nothing when the deletion does not commit", async () => {
+        mockDb.transaction.mockRejectedValueOnce(new Error("rolled back"));
+
+        await expect(
+          accountService.deleteAccount(identity(userId)),
+        ).rejects.toThrow("rolled back");
+
+        expect(
+          mockModels.oauthGrant.revokePinnedToLedger,
+        ).not.toHaveBeenCalled();
+      });
     });
   });
 

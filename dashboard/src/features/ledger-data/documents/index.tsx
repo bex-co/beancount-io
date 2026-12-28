@@ -27,8 +27,8 @@ import { Skeleton } from "@/common/components/ui/skeleton";
 import { formatDateISO } from "@/common/lib/format/format-date-iso";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { useLedger } from "@/common/hooks/use-ledger";
-import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { useLedger } from "@/common/providers/ledger-provider";
+import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 import { getClickableRowProps } from "@/common/components/clickable-row";
 
 type LedgerDocument = GetLedgerDocumentsQuery["getLedgerDocuments"][number];

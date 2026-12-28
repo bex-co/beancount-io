@@ -58,7 +58,10 @@ type CredentialRequirement = {
   readonly capability?: OperationClass;
   readonly denyMessageByMethod?: Partial<Record<AuthMethod, string>>;
   readonly enforceLedgerScope?: boolean;
+  /** A credential pinned to one ledger is refused, whatever the resource. */
   readonly requireAccountWideCredential?: boolean;
+  /** What a ledger-pinned credential is told when the action is account-wide. */
+  readonly accountWideMessage?: string;
   /** An OAuth credential must belong to the Beancount app. */
   readonly oauthFromAppOnly?: boolean;
 };
@@ -183,9 +186,37 @@ const BANK_ADMIN_CREDENTIAL: CredentialRequirement = {
   enforceLedgerScope: true,
 };
 
+/** Creating a ledger: `LedgerWorkflow.createLedger` refuses a pin itself. */
 const USER_CONTROL_PLANE_CREDENTIAL: CredentialRequirement = {
   methods: EVERY_CREDENTIAL,
   capability: "admin",
+};
+
+/**
+ * Managing the account's SSH keys or API keys. An SSH key or another API key
+ * reaches every ledger on the account, so a credential pinned to one ledger
+ * may not list, add or remove them: that would widen its own reach.
+ */
+const ACCOUNT_CREDENTIAL_ADMIN: CredentialRequirement = {
+  methods: EVERY_CREDENTIAL,
+  capability: "admin",
+  requireAccountWideCredential: true,
+  accountWideMessage:
+    "A credential pinned to one ledger cannot manage the account's SSH keys or API keys",
+};
+
+/**
+ * Deleting the account: a browser session, or an OAuth token holding
+ * `ledger.admin` on an account-wide grant — what the Beancount app's sign-in
+ * always holds (Apple 5.1.1(v) in-app deletion). A narrower scope or a ledger
+ * pin carries no authority over the whole account, and API keys never did.
+ */
+const ACCOUNT_DELETION_CREDENTIAL: CredentialRequirement = {
+  methods: INTERACTIVE_OR_OAUTH,
+  capability: "admin",
+  requireAccountWideCredential: true,
+  accountWideMessage:
+    "A credential pinned to one ledger cannot delete the account",
 };
 
 const requiresLedgerAdmin = (doing: string) => (ledgerId: string) =>
@@ -298,12 +329,12 @@ const ACTION_REQUIREMENTS: Readonly<
   },
   [AUTHORIZATION_ACTIONS.USER_DELETE]: {
     relationships: userRelationship(USER_RELATIONSHIPS.WRITE_LIFECYCLE),
-    credential: { methods: INTERACTIVE_OR_OAUTH },
+    credential: ACCOUNT_DELETION_CREDENTIAL,
     auditClass: "admin",
   },
   [AUTHORIZATION_ACTIONS.USER_CREDENTIALS_LIST]: {
     relationships: userRelationship(USER_RELATIONSHIPS.READ_CREDENTIALS),
-    credential: { methods: EVERY_CREDENTIAL, capability: "admin" },
+    credential: ACCOUNT_CREDENTIAL_ADMIN,
     auditClass: "admin",
   },
   // Introspection reads the status of a credential, which is the same kind of
@@ -333,7 +364,7 @@ const ACTION_REQUIREMENTS: Readonly<
     relationships: [
       relationship("api_key", USER_RELATIONSHIPS.WRITE_CREDENTIALS),
     ],
-    credential: { methods: EVERY_CREDENTIAL, capability: "admin" },
+    credential: ACCOUNT_CREDENTIAL_ADMIN,
     auditClass: "admin",
     concealDenialAs: {
       reasons: ["relationship_denied", "unknown_resource"],
@@ -410,6 +441,8 @@ const ACTION_REQUIREMENTS: Readonly<
       methods: INTERACTIVE_OR_OAUTH,
       capability: "read",
       requireAccountWideCredential: true,
+      accountWideMessage:
+        "Reading the account feed requires an account-wide credential",
     },
     auditClass: "read",
   },
@@ -537,22 +570,22 @@ const ACTION_REQUIREMENTS: Readonly<
   },
   [AUTHORIZATION_ACTIONS.USER_PUBLIC_KEYS_LIST]: {
     relationships: userRelationship(USER_RELATIONSHIPS.READ_PUBLIC_KEYS),
-    credential: USER_CONTROL_PLANE_CREDENTIAL,
+    credential: ACCOUNT_CREDENTIAL_ADMIN,
     auditClass: "admin",
   },
   [AUTHORIZATION_ACTIONS.USER_PUBLIC_KEYS_READ]: {
     relationships: userRelationship(USER_RELATIONSHIPS.READ_PUBLIC_KEYS),
-    credential: USER_CONTROL_PLANE_CREDENTIAL,
+    credential: ACCOUNT_CREDENTIAL_ADMIN,
     auditClass: "admin",
   },
   [AUTHORIZATION_ACTIONS.USER_PUBLIC_KEYS_CREATE]: {
     relationships: userRelationship(USER_RELATIONSHIPS.WRITE_PUBLIC_KEYS),
-    credential: USER_CONTROL_PLANE_CREDENTIAL,
+    credential: ACCOUNT_CREDENTIAL_ADMIN,
     auditClass: "admin",
   },
   [AUTHORIZATION_ACTIONS.USER_PUBLIC_KEYS_DELETE]: {
     relationships: userRelationship(USER_RELATIONSHIPS.WRITE_PUBLIC_KEYS),
-    credential: USER_CONTROL_PLANE_CREDENTIAL,
+    credential: ACCOUNT_CREDENTIAL_ADMIN,
     auditClass: "admin",
   },
   [AUTHORIZATION_ACTIONS.ASSISTED_FILE_PARSE]: {
@@ -981,7 +1014,9 @@ const credentialDenial = (
     identity.ledgerScope !== undefined
   ) {
     return {
-      message: "Reading the account feed requires an account-wide credential",
+      message:
+        requirement.accountWideMessage ??
+        "This operation requires an account-wide credential",
       hint: "Use a credential without a ledger pin.",
     };
   }
@@ -1058,22 +1093,27 @@ export class AuthorizationDeniedError extends DomainError {
       typeof decision.resource === "string"
         ? parseAuthorizationResource(decision.resource)
         : undefined;
+    const hint = hintFor(decision, concealed);
     super(
       concealed?.category ?? ErrorCategory.FORBIDDEN,
       concealed?.message ?? decision.message,
-      {
-        action: decision.action,
-        ...(parsedResource?.type !== "temp_asset" && parsedResource
-          ? { resource: decision.resource }
-          : {}),
-        reason: decision.reason,
-        ...(decision.failedResourceType && {
-          resourceType: decision.failedResourceType,
-        }),
-        ...(hintFor(decision, concealed) !== undefined && {
-          hint: hintFor(decision, concealed),
-        }),
-      },
+      // A concealed refusal reads exactly as the miss it stands in for, so it
+      // carries nothing but its hint.
+      concealed
+        ? hint !== undefined
+          ? { hint }
+          : undefined
+        : {
+            action: decision.action,
+            ...(parsedResource?.type !== "temp_asset" && parsedResource
+              ? { resource: decision.resource }
+              : {}),
+            reason: decision.reason,
+            ...(decision.failedResourceType && {
+              resourceType: decision.failedResourceType,
+            }),
+            ...(hint !== undefined && { hint }),
+          },
     );
   }
 }

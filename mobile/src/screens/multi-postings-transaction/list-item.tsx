@@ -34,6 +34,9 @@ type ListItemProps = {
   disabled?: boolean;
 };
 
+/** The caption's line at the default text size; it grows with the text. */
+const CAPTION_LINE = 16;
+
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
     container: {
@@ -54,7 +57,6 @@ const getStyles = (theme: ColorTheme) =>
     },
     title: {
       fontSize: fontSizes.xs,
-      lineHeight: 16,
       fontWeight: fontWeights.medium,
       letterSpacing: letterSpacing(0.8),
       color: theme.black80,
@@ -71,22 +73,6 @@ const getStyles = (theme: ColorTheme) =>
     placeholder: {
       color: theme.black60,
       fontWeight: fontWeights.regular,
-    },
-    // Tile margins fill the same 16px/20px line boxes as title/content, so
-    // skeleton and loaded rows are pixel-identical in height.
-    titleTile: {
-      height: 10,
-      width: 48,
-      borderRadius: 5,
-      marginTop: 3,
-      marginBottom: 3,
-    },
-    contentTile: {
-      height: 14,
-      width: 200,
-      borderRadius: 7,
-      marginTop: 5,
-      marginBottom: 3,
     },
   });
 
@@ -119,10 +105,11 @@ export const ListItem = ({
         {title && (
           // A caption is a label: one line that shrinks to fit before it breaks.
           // German "ZAHLUNGSEMPFÄNGER" is one 17-letter word, and at AX2 iOS
-          // broke it by character, leaving a lone "R" (w22/033).
+          // broke it by character, leaving a lone "R" (w22/033). Its line is a
+          // minHeight, never a lineHeight: see HERO_AMOUNT_FIT.
           <Text
             key={`title-${fontScale}`}
-            style={styles.title}
+            style={[styles.title, { minHeight: CAPTION_LINE * fontScale }]}
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.7}

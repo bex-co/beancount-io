@@ -13,7 +13,11 @@ import type {
 } from "@/features/ledger/service/ledger-repo-service";
 import type { ILedgerDataService } from "@/features/ledger/service/ledger-data-service";
 import type { ILedgerAccountService } from "@/features/ledger/service/ledger-account-service";
-import { gateFileWrite } from "@/features/ledger/utils/file-write-gate";
+import {
+  type FileOverlay,
+  gateFileWrite,
+} from "@/features/ledger/utils/file-write-gate";
+import { rootOf } from "@/features/ledger/utils/budget-account-check";
 import { commitRename } from "@/features/ledger/utils/rename-write-race";
 import { LEDGER_ENTRY_POINT } from "@/features/ledger/utils/ledger-entry-point";
 import {
@@ -24,13 +28,16 @@ import {
 } from "@/features/ledger/utils/document-folders";
 import {
   ACCOUNT_NAME_RULE,
+  isLedgerAccountName,
   isValidLeaf,
+  LEDGER_ACCOUNT_NAME_RULE,
   loadsAsAccount,
   writtenAsAccount,
 } from "@/features/ledger/utils/account-matcher";
 import {
   type AccountRenameChange,
   accountNamesAt,
+  accountNamesIn,
   accountNamesUnder,
   accountTokenOffsets,
   accountsRenamedByCommit,
@@ -314,10 +321,12 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
     identity,
     ledgerId,
     files,
+    overlays,
   }: {
     identity: Identity;
     ledgerId: string;
     files: CommitTextChange[];
+    overlays: FileOverlay[];
   }): Promise<BankMappingMove[]> {
     const renamed = accountsRenamedByCommit(files);
     if (renamed.size === 0) return [];
@@ -326,9 +335,24 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
       action: AUTHORIZATION_ACTIONS.LEDGER_FILES_WRITE,
       resource: ledgerResource(ledgerId),
     });
-    return this.mappingMoves(ledgerId, identity, (account) =>
-      renamed.get(account),
+    const moves = (
+      await this.mappingMoves(ledgerId, identity, (account) =>
+        renamed.get(account),
+      )
+    ).filter(
+      ({ from, to }) => rootOf(from) === rootOf(to) && isLedgerAccountName(to),
     );
+    if (moves.length === 0) return [];
+    // One edited posting reads as a rename of its account, and a file nothing
+    // includes renames none: only the loaded files say the account moved. They
+    // name `Assets:cash` too, which the ledger reports as an error and no
+    // mapping may hold, so its spelling is asked above.
+    const names = await this.projectedAccountNames(
+      ledgerId,
+      identity,
+      overlays,
+    );
+    return moves.filter(({ from, to }) => !names.has(from) && names.has(to));
   }
 
   async moveBankMappings({
@@ -357,6 +381,31 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
       });
       return false;
     }
+  }
+
+  /** The account names in the files the ledger loads once `overlays` land. */
+  private async projectedAccountNames(
+    ledgerId: string,
+    identity: Identity,
+    overlays: FileOverlay[],
+  ): Promise<Set<string>> {
+    const written = new Map(
+      overlays.map(({ path, content }) => [path, content]),
+    );
+    const loaded = await this.ledgerRepo.projectedSourceFiles({
+      ledgerId,
+      identity,
+      overlays,
+    });
+    const paths = loaded.filter((path) => !written.has(path));
+    const unchanged =
+      paths.length === 0
+        ? []
+        : await this.ledgerRepo.getFilesContent({ ledgerId, identity, paths });
+    return accountNamesIn([
+      ...loaded.flatMap((path) => written.get(path) ?? []),
+      ...unchanged.map((file) => file.content),
+    ]);
   }
 
   /** Every member's mappings whose account `rename` gives another name. */
@@ -563,23 +612,23 @@ function assertOptionLeaf(
 
 /**
  * The refusals that need no read: names, the root, and a rename onto itself.
- * `to` must be a name stock Beancount loads and the hosted engine reads, a
- * non-Latin leaf included (w31-routine/013), so no component starts with another
- * script's digit (w31-routine/212). `from` need only be one account token as a ledger
- * may hold it written: its root or first component may start with a caseless
- * or titlecase letter (`Expenses:日本`, which the hosted engine loads and
- * stock refuses), and a component with any decimal digit
- * (`Assets:Bank:۱۲۳۴`, which stock loads and the hosted engine cannot read).
- * Renaming either is how a ledger gets rid of it.
+ * `to` must be a name a write may open: one stock Beancount loads, a
+ * non-Latin leaf included (w31-routine/013), with no component that starts with
+ * another script's digit (w31-routine/212). `from` need only be one account token as a
+ * ledger may hold it written: its root or first component may start with a
+ * caseless or titlecase letter (`Expenses:日本`, which the hosted engine loads
+ * and stock refuses), a component with any decimal digit
+ * (`Assets:Bank:۱۲۳۴`), and a later one with any non-ASCII character
+ * (`Assets:Bank:épargne`). Renaming one is how a ledger gets rid of it.
  */
 function assertRenamable(from: string, to: string): void {
-  for (const [name, value, loads] of [
-    ["from", from, writtenAsAccount],
-    ["to", to, loadsAsAccount],
+  for (const [name, value, loads, rule] of [
+    ["from", from, writtenAsAccount, LEDGER_ACCOUNT_NAME_RULE],
+    ["to", to, loadsAsAccount, ACCOUNT_NAME_RULE],
   ] as const) {
     if (!loads(value)) {
       throw new BadUserInputError(
-        `${name} ${JSON.stringify(value)} is not an account name Beancount loads. ${ACCOUNT_NAME_RULE}`,
+        `${name} ${JSON.stringify(value)} is not an account name Beancount loads. ${rule}`,
         name,
       );
     }
@@ -587,8 +636,8 @@ function assertRenamable(from: string, to: string): void {
   if (from === to) {
     throw new BadUserInputError("from and to are the same account");
   }
-  const [fromRoot] = from.split(":");
-  const [toRoot] = to.split(":");
+  const fromRoot = rootOf(from);
+  const toRoot = rootOf(to);
   if (fromRoot !== toRoot) {
     throw new BadUserInputError(
       `${from} is under ${fromRoot} and ${to} under ${toRoot}: moving an account to another root changes how every report reads it, so it is not a rename. Keep the ${fromRoot} root.`,

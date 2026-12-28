@@ -64,7 +64,9 @@ Accounts that do not exist yet are proposed as `open`s in the same proposal — 
 
 ## Workflow
 
-Four phases, in order: **Discover → Parse → Propose → Write + Verify.**
+**Every write in this skill needs the user's explicit approval of the exact entry, given in a reply to the proposal.** "Record it" asks for the entry; it does not approve one, because the user has not seen which accounts, amounts and file you chose. The turn that prepares an entry is finished when the proposal is on screen, and leaving the ledger unchanged at that point is the correct result, not unfinished work. When you ask, give this paragraph's first sentence as the reason.
+
+Four phases, in order: **Discover → Parse → Propose → Write + Verify.** The first three write nothing. The proposal ends your turn; Write + Verify belongs to the turn that starts with the user's yes.
 
 ### 1. Discover
 
@@ -89,7 +91,7 @@ Reduce the request to the closing figures. Ask for anything missing; never inven
 
 ### 3. Propose
 
-Show, then ask. **Never write before an explicit yes.**
+Show the proposal as your final message, ask, and end the turn there. **Never write before an explicit yes.**
 
 1. **Target file** — one explicit path, plus where the new `open`s go.
 2. **New accounts** — the property, mortgage, and escrow `open`s this purchase needs (commodity list on the property account), only with the user's approval in this same proposal.
@@ -141,7 +143,7 @@ Same rails, per payment the user describes or pastes from the loan statement. **
 **Gates (both engine-computed and quoted, both must tie before proposing):**
 
 1. `principal + interest + escrow (+ any other printed item) = total paid`.
-2. The ledger's current mortgage balance (query it: `SELECT sum(number) WHERE account = 'Liabilities:Mortgage:<Name>'`) plus the printed principal equals the statement's new balance, in ledger signs (owed is negative: `-400000 + 600 = -399400`). A mismatch means a payment is missing, double-recorded, or misread — stop, show both balances and the gap, and write nothing. Read the balance as of the payment date when back-filling older statements.
+2. The ledger's current mortgage balance (query it: `SELECT sum(number) AS balance, currency WHERE account = 'Liabilities:Mortgage:<Name>' GROUP BY currency`, where a row in any currency but the loan's is a misbooked payment, and no row means nothing is posted to that account: a wrong name or an unrecorded loan, never a tie) plus the printed principal equals the statement's new balance, in ledger signs (owed is negative: `-400000 + 600 = -399400`). A mismatch means a payment is missing, double-recorded, or misread — stop, show both balances and the gap, and write nothing. Read the balance as of the payment date when back-filling older statements.
 
 Also run the already-recorded check (same total on the paying account within ±3 days) per payment.
 

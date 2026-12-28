@@ -194,6 +194,7 @@ def _register(data: Mapping[str, Any]) -> Table:
         "asserted",
         "asserted_currency",
         "difference",
+        "checked",
     ]
     rows: list[Row] = []
     for line, row in enumerate(data["rows"], start=1):
@@ -202,9 +203,15 @@ def _register(data: Mapping[str, Any]) -> Table:
         cost_cells = [*_one_amount(cost), *(_text(cost.get(key)) if cost else "" for key in ("date", "label"))]
         # A balance assertion moves nothing: `amount` stays empty so the
         # column sums to the balance, and the asserted figure (with the
-        # difference when it failed) has its own columns (w1/289).
+        # difference when it failed) has its own columns (w1/289). `checked`
+        # is false where raw plugin mode skipped the check (w1/641).
         difference = row["difference"]
-        assertion = [*_one_amount(row["asserted"]), _text(difference["number"]) if difference else ""]
+        checked = row["checked"]
+        assertion = [
+            *_one_amount(row["asserted"]),
+            _text(difference["number"]) if difference else "",
+            "" if checked is None else "true" if checked else "false",
+        ]
         head = [
             str(line),
             _text(row["date"]),

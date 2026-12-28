@@ -162,6 +162,12 @@ const zhImporter: Record<string, TranslationEntry> = {
     description:
       "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
   },
+  "importer.aiOffer.reason.unnamedDirectionColumn": {
+    message:
+      "第 {position} 列没有名称，它说明每一行是借方还是贷方，但免费读取根据金额的正负号来判断。",
+    description:
+      "Why the free reading refused a CSV: a column with a blank header holding debit/credit words (such as S/H) beside unsigned amounts; {position} is the column's place in the header, counting from 1",
+  },
   "importer.aiOffer.reason.amountColumn": {
     message:
       "{column} 列包含另一个金额，但免费读取只从金额列获取每一行的金额。",

@@ -10,6 +10,7 @@ import {
 import { resolveObjectKey } from "@/features/ledger/utils/object-key-alias";
 import { assertValidReceiptInsertInput } from "@/features/ledger/utils/receipt-insert-validation";
 import { assertTempAssetKey } from "@/features/s3/temp-asset-key";
+import { TEMP_ASSET_SIZE_DESCRIPTION } from "@/features/s3/temp-asset-size-description";
 import { BQL_SIZE_DESCRIPTION } from "@/features/ledger/utils/bql-size-description";
 import { BQL_TODAY_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import {
@@ -106,10 +107,10 @@ import {
   description as bqlDescription,
 } from "../tools/bql-query-tool";
 import {
-  listLedgerFilesInputSchema,
+  listLedgerFilesPageInputSchema,
   listLedgerFilesOutputSchema,
-  executeListLedgerFiles,
-  description as listDescription,
+  executeListLedgerFilesPage,
+  listLedgerFilesPageDescription,
 } from "../tools/list-ledger-files-tool";
 import {
   readLedgerFilesInputSchema,
@@ -134,6 +135,7 @@ import {
 import { summarizeWrite } from "@/features/ledger/utils/write-validation";
 import { toReportedProjection } from "@/features/ledger/utils/bean-check-errors";
 import { BANK_OPERATIONS } from "../tools/bank-import-tool";
+import { CUT_AT_CEILING } from "../utils/result-ceiling";
 import { normalizeAgentRepoPath } from "../tools/agent-repo-path";
 import { LEDGER_ENTRY_POINT } from "@/features/ledger/utils/ledger-entry-point";
 import {
@@ -383,7 +385,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     title: "Run BQL with Typed Results",
     annotations: READ_ONLY,
     description:
-      "Execute BQL and return the typed table (column names, types, and rows) or structured text result. At most 1000 rows; truncated flags a cut. Uses the same query contract as REST JSON and GraphQL queryShell. " +
+      "Execute BQL and return the typed table (column names, types, and rows) or structured text result. At most 1000 rows or 100 KB; truncated flags a cut. Uses the same query contract as REST JSON and GraphQL queryShell. " +
       BQL_SIZE_DESCRIPTION +
       " " +
       BQL_TODAY_DESCRIPTION,
@@ -452,11 +454,15 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     title: "List Ledger Files & Directories",
     annotations: READ_ONLY,
     description:
-      listDescription +
+      listLedgerFilesPageDescription +
       " Each row's sha is the one updateLedgerFiles and deleteLedgerFiles accept.",
-    inputSchema: listLedgerFilesInputSchema.extend({ ledger: ledgerSelection }),
-    outputSchema: mcpOutputSchema(listLedgerFilesOutputSchema),
-    execute: withLedger(executeListLedgerFiles),
+    inputSchema: listLedgerFilesPageInputSchema.extend({
+      ledger: ledgerSelection,
+    }),
+    outputSchema: mcpOutputSchema(listLedgerFilesOutputSchema).extend({
+      page: pageInfoSchema.optional(),
+    }),
+    execute: withLedger(executeListLedgerFilesPage),
   },
   {
     name: "readLedgerFiles",
@@ -483,7 +489,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
           files: z.array(z.string()).optional(),
           preview: z
             .array(z.object({ path: z.string(), text: z.string() }))
-            .describe("Per-file entry text; populated on dry runs only"),
+            .describe(`Per-file entry text on dry runs, ${CUT_AT_CEILING}`),
           commit: z.string().optional().describe(COMMIT_SHA_DESCRIPTION),
         }),
       ),
@@ -672,8 +678,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     name: "generateTempAssetUploadUrl",
     title: "Create Temporary Asset Upload URL",
     annotations: { ...APPEND, openWorldHint: false },
-    description:
-      "Create a presigned PUT URL bound to the current user. Optional filename and mimeType preserve the upload metadata; a given mimeType is signed, so PUT with the uploadHeaders returned (Content-Type: <mimeType>). Upload the bytes to uploadUrl before using objectKey in an ingestion workflow.",
+    description: `Create a presigned PUT URL bound to the current user. Optional filename and mimeType preserve the upload metadata; a given mimeType is signed, so PUT with the uploadHeaders returned (Content-Type: <mimeType>). Upload the bytes to uploadUrl before using objectKey in an ingestion workflow. ${TEMP_ASSET_SIZE_DESCRIPTION}`,
     inputSchema: tempAssetUploadInput,
     outputSchema: mcpOutputSchema(toolOutputSchema(tempAssetUploadResult)),
     execute: async (context, input) => {
@@ -713,7 +718,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     title: "Update Entry Source",
     annotations: DESTRUCTIVE,
     description:
-      "Replace one entry's source text with newContent, addressed by the entry_hash listLedgerEntries returns (as entryHash or entry_hash) and sha256sum from getEntryContext (or listLedgerEntries with include_source). The commit message is composed from the operation; there is no message argument. Returns the entry's new hash as newEntryHash; the request's hash is stale after the commit. A replacement that would take a free ledger past its directive limit, or grow a ledger past its owner's size limit, is RESOURCE_LIMIT_REACHED. A write that would add a bean-check error the ledger did not have is refused with VALIDATION_FAILED naming each new error — lone imbalance refuses as UNBALANCED with the residual; pass allowInvalid: true to commit it anyway. dry_run previews without committing.",
+      "Replace one entry's source text with newContent, addressed by the entry_hash listLedgerEntries returns (as entryHash or entry_hash) and sha256sum from getEntryContext (or listLedgerEntries with include_source). The commit message is composed; there is no message argument. Returns the entry's new hash as newEntryHash (null if newContent is not read as an entry: fix it with updateLedgerFiles); the request's goes stale. A replacement that would take a free ledger past its directive limit, or grow a ledger past its owner's size limit, is RESOURCE_LIMIT_REACHED. A write that would add a bean-check error the ledger did not have is refused with VALIDATION_FAILED naming each new error — lone imbalance refuses as UNBALANCED with the residual; pass allowInvalid: true to commit it anyway. dry_run previews without committing.",
     inputSchema: SOURCE_SLICE_OPERATION_SCHEMAS.update,
     outputSchema: SOURCE_SLICE_OPERATION_OUTPUTS.update,
     execute: SOURCE_SLICE_EXECUTORS.update,
@@ -723,7 +728,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     title: "Delete Entry Source",
     annotations: DESTRUCTIVE,
     description:
-      "Delete one entry's source text, addressed by the entry_hash listLedgerEntries returns (as entryHash or entry_hash) and sha256sum from getEntryContext (or listLedgerEntries with include_source). The commit message is composed from the operation; there is no message argument. A write that would add a bean-check error the ledger did not have — deleting an entry a balance assertion depends on — is refused with VALIDATION_FAILED naming each new error; pass allowInvalid: true to commit it anyway. dry_run previews without committing.",
+      "Delete one entry's source text, addressed by the entry_hash listLedgerEntries returns (as entryHash or entry_hash) and sha256sum from getEntryContext (or listLedgerEntries with include_source). The commit message is composed; there is no message argument. A write that would add a bean-check error the ledger did not have — deleting an entry a balance assertion depends on — is refused with VALIDATION_FAILED naming each new error; pass allowInvalid: true to commit it anyway. dry_run previews without committing.",
     inputSchema: SOURCE_SLICE_OPERATION_SCHEMAS.delete,
     outputSchema: SOURCE_SLICE_OPERATION_OUTPUTS.delete,
     execute: SOURCE_SLICE_EXECUTORS.delete,
@@ -733,7 +738,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     title: "Delete Several Entry Sources",
     annotations: DESTRUCTIVE,
     description:
-      "Delete several entries' source text in one commit; entries is a list of {entryHash or entry_hash, sha256sum} — the entry_hash listLedgerEntries returns under either spelling; with include_source it also returns each sha256sum. The commit message is composed from the operation; there is no message argument. Returns the deleted count. A write that would add a bean-check error the ledger did not have — deleting an entry a balance assertion depends on — is refused with VALIDATION_FAILED naming each new error; pass allowInvalid: true to commit it anyway. dry_run previews without committing.",
+      "Delete several entries' source text in one commit; entries is a list of {entryHash or entry_hash, sha256sum}: listLedgerEntries returns the entry_hash, and with include_source each sha256sum. The commit message is composed; there is no message argument. Returns the deleted count. A write that would add a bean-check error the ledger did not have — deleting an entry a balance assertion depends on — is refused with VALIDATION_FAILED naming each new error; pass allowInvalid: true to commit it anyway. dry_run previews without committing.",
     inputSchema: SOURCE_SLICE_OPERATION_SCHEMAS.delete_many,
     outputSchema: SOURCE_SLICE_OPERATION_OUTPUTS.delete_many,
     execute: SOURCE_SLICE_EXECUTORS.delete_many,
@@ -757,6 +762,10 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
       toolOutputSchema(
         withWriteOutcome({
           ...withoutFlatVerdict(withoutDryRun(renameAccountResult.shape)),
+          // MCP cuts the lines to its result ceiling (w31-routine/633).
+          files: renameAccountResult.shape.files.describe(
+            `Each loaded file the rename changes, with every line it rewrites, ${CUT_AT_CEILING}.`,
+          ),
           dry_run: z.boolean(),
         }),
       ),
@@ -930,7 +939,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     // because it reaches the feed's origin.
     annotations: EXTERNAL_IDEMPOTENT_WRITE,
     description:
-      "Re-fetch the ledger's managed price feeds now and return each source's status (the ledgerManagedPrices records). Never edits the ledger. ledger is required unless pinned.",
+      "Re-fetch the ledger's managed price feeds, except any checked in the last 30 seconds, and return each source's status (the ledgerManagedPrices records). Never edits the ledger. ledger is required unless pinned.",
     inputSchema: refreshManagedPricesInput,
     outputSchema: refreshManagedPricesOutput,
     execute: executeRefreshManagedPrices,

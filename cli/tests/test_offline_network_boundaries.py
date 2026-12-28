@@ -178,10 +178,10 @@ def _engine(directory: Path, *, managed: bool = False) -> Path:
     [
         ["newbook", "-d", "-h"],
         ["newbook", "-d", "--help"],
-        ["--", "-h"],
-        ["--", "--help"],
+        ["-d", "-h", "--", "newbook"],
+        ["-d", "--help", "--", "newbook"],
     ],
-    ids=["short-help-description", "long-help-description", "short-help-name", "long-help-name"],
+    ids=["short-help-last", "long-help-last", "short-help-before-terminator", "long-help-before-terminator"],
 )
 def test_help_tokens_used_as_cloud_values_never_disable_offline(
     tmp_path: Path, server: tuple[str, list[tuple[str, str, bytes]]], as_json: bool, tail: list[str]
@@ -195,7 +195,9 @@ def test_help_tokens_used_as_cloud_values_never_disable_offline(
     assert seen == []
 
 
-@pytest.mark.parametrize("tail", [["newbook", "-d", "-h"], ["--", "-h"]], ids=["description", "name"])
+@pytest.mark.parametrize(
+    "tail", [["newbook", "-d", "-h"], ["-d", "-h", "--", "newbook"]], ids=["help-last", "help-before-terminator"]
+)
 def test_help_token_values_without_offline_are_sent_to_the_cloud_stub(
     tmp_path: Path, server: tuple[str, list[tuple[str, str, bytes]]], tail: list[str]
 ) -> None:
@@ -207,7 +209,23 @@ def test_help_token_values_without_offline_are_sent_to_the_cloud_stub(
     assert done.returncode == 0, done.stdout + done.stderr
     assert len(seen) == 1 and seen[0][:2] == ("POST", "/api-gateway/v1/ledgers")
     request = json.loads(seen[0][2])
-    assert request["description"] == "-h" if tail[0] == "newbook" else request["name"] == "-h"
+    assert (request["name"], request["description"]) == ("newbook", "-h")
+
+
+@pytest.mark.parametrize("offline", [False, True], ids=["online", "offline"])
+@pytest.mark.parametrize("name", ["-h", "--help"])
+def test_help_token_as_a_ledger_name_is_refused_as_a_name_before_any_request(
+    tmp_path: Path, server: tuple[str, list[tuple[str, str, bytes]]], name: str, offline: bool
+) -> None:
+    # The service creates no ledger whose name starts with a hyphen (#408).
+    origin, seen = server
+    env = _environment(tmp_path, BEA_API_URL=origin)
+
+    done = _run(tmp_path, env, "cloud", "ledger", "create", "--", name, as_json=True, offline=offline)
+
+    assert done.returncode == 2 and done.stdout == "", done.stdout + done.stderr
+    assert f"'{name}' is not a valid ledger name" in json.loads(done.stderr)["error"]["message"]
+    assert seen == []
 
 
 @pytest.mark.parametrize("args", [["cloud"], ["cloud", "ledger"], ["cloud", "ledger", "create"], ["cloud", "login"]])

@@ -18,6 +18,8 @@ const ONE_TEXT_TWO_WAYS =
 const REPEATS_IN_A_ROW = /^too complex: more than 2 repeats in a row/;
 const MANY_WAYS =
   /^too complex: it can match the same text in more than 64 ways$/;
+const MANY_CHECKS = /^too complex: it makes too many checks/;
+const UNCHECKED = /^too complex to check$/;
 
 describe("patternRefusal", () => {
   it.each([
@@ -44,6 +46,16 @@ describe("patternRefusal", () => {
     ".{0,100}Z",
     "^([^:]+):([^:]+)$",
     "\\w+@\\w+\\.com",
+    "^(?=.*Food)(?=.*Rent)",
+    "^(?!.*Old).*:Cash$",
+    "(?<=Assets:)(\\w+:)+Cash",
+    "(?<=\\d{4}-)Q\\d",
+    ".*\\b(Food|Rent|Travel)\\b.*",
+    "^.*(Food|Drink|Coffee|Lunch|Rent|Gas|Travel|Hotel|Flight|Health).*$",
+    ".*Food.*|.*Rent.*|.*Travel.*|.*Gas.*",
+    ".*(VTI|VXUS|VOO|VTV|VB|VEA|VWO|BND|BNDX|SPY|QQQ|IVV|IEFA|AGG|GLD|TLT).*",
+    "^Активы:(Банк|Наличные)$",
+    "[^:]+:\\d{2,100}",
   ])("accepts %s", (source) => {
     expect(refusal(source)).toBeUndefined();
   });
@@ -105,10 +117,62 @@ describe("patternRefusal", () => {
     expect(refusal(source)).toMatch(MANY_WAYS);
   });
 
-  it("judges a lookaround's body as a pattern of its own", () => {
+  it("judges a lookaround's body", () => {
     expect(refusal("(?=(a+)+)b")).toMatch(ONE_TEXT_TWO_WAYS);
     expect(refusal("(?<=x(a+)+)b")).toMatch(ONE_TEXT_TWO_WAYS);
     expect(refusal("(?=Assets:)\\w+")).toBeUndefined();
+  });
+
+  it.each([
+    ["(?:.?){34}!", UNCHECKED],
+    ["(?:.?){34,}!", UNCHECKED],
+    ["(?:.?){34,60}!", UNCHECKED],
+    ["(?:a?)+(?:b?)+(?:c?)+(?:d?)+(?:e?)+(?:f?)+(?:g?)+!", MANY_WAYS],
+  ])("counts the passes of %s that read nothing", (source, reason) => {
+    expect(refusal(source)).toMatch(reason);
+  });
+
+  it.each([
+    "(?=.*".repeat(3) + "!" + ")".repeat(3),
+    "(?=.*".repeat(25) + "!" + ")".repeat(25),
+    "(?:(?=.*.*!)|.)*!",
+    "(?<=(?<=(?<=!.*).*).*)",
+    // Each lookbehind reads again what the lookahead before it read.
+    "a*b(?<=a*b(?=a*b(?<=a*b(?=a*b!))))",
+  ])("counts a lookaround's repeats where it stands: %s", (source) => {
+    expect(refusal(source)).toMatch(REPEATS_IN_A_ROW);
+  });
+
+  it("counts a lookaround's ways to match where it stands", () => {
+    const wide = `(?:${"|".repeat(63)})`;
+    expect(refusal(`.*.*(?=${wide}(?=${wide}(?!)))`)).toMatch(MANY_WAYS);
+  });
+
+  it.each([
+    "(?:.|.|.|.|.|.|.|.|.)".repeat(6) + "!",
+    "(?:.|.|.|.|.|.)".repeat(4) + ".*.*!",
+    "s" + "(?:|)".repeat(28) + "(?!)",
+  ])("counts every branch, and the ways to finish: %s", (source) => {
+    expect(refusal(source)).toMatch(MANY_WAYS);
+  });
+
+  it("limits the checks that read nothing by the ways to reach them", () => {
+    expect(refusal(".*.*(?:(?:(?!a)){32}){32}!")).toMatch(MANY_CHECKS);
+    expect(refusal(".*.*(?!a)!")).toBeUndefined();
+  });
+
+  it("reads the other cases in a wide range outside ASCII", () => {
+    for (const source of [
+      "(?:s|[\\u0100-\\u0200])+!",
+      "(?:k|[\\u2100-\\u2300])+!",
+      "(?:[\\u0250-\\u0410]|[\\u0430-\\u0600])+!",
+      "(?:ϴ|ϑ)+!",
+    ]) {
+      expect(refusal(source, "iu")).toMatch(ONE_TEXT_TWO_WAYS);
+      expect(refusal(source, "u")).toBeUndefined();
+    }
+    // Only the `u` flag matches an ASCII letter with one outside ASCII.
+    expect(refusal("(?:s|[\\u0100-\\u0200])+!", "i")).toBeUndefined();
   });
 
   it("reads a backreference as any text", () => {
@@ -119,6 +183,16 @@ describe("patternRefusal", () => {
   it("refuses a pattern longer than the limit, naming it", () => {
     expect(refusal("a".repeat(MAX_PATTERN_LENGTH))).toBeUndefined();
     expect(refusal("a".repeat(MAX_PATTERN_LENGTH + 1))).toBe(
+      `longer than ${MAX_PATTERN_LENGTH} characters`,
+    );
+  });
+
+  it("counts the length limit in characters, not UTF-16 units", () => {
+    // U+20000 is one character in two UTF-16 units: 256 of them are at the
+    // limit the refusal names, 257 past it.
+    const astral = "𠀀".repeat(MAX_PATTERN_LENGTH);
+    expect(refusal(astral)).toBeUndefined();
+    expect(refusal(`${astral}𠀀`)).toBe(
       `longer than ${MAX_PATTERN_LENGTH} characters`,
     );
   });

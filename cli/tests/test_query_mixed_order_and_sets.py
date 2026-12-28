@@ -1,11 +1,10 @@
 """Mixed-type ORDER BY answers, and set columns refuse with fitting advice (w5/760).
 
 `ORDER BY` over metadata mixing text and numbers died with a bare
-TypeError; DISTINCT over a subquery's set column got the tags recipes for
-an `other_accounts` column; `joinstr(accounts)` died with a bare
-AttributeError; and `DISTINCT meta` leaked an unhashable-dict TypeError.
-Mixed keys now sort by their text, aliases report their underlying column,
-functions over sets are refused as such, and DISTINCT names its column.
+TypeError; `joinstr(accounts)` died with a bare AttributeError; and
+`DISTINCT meta` leaked an unhashable-dict TypeError. Mixed keys now sort by
+their text, functions over sets are refused as such, and DISTINCT answers over
+a set, a list or metadata (w1/652).
 """
 
 from __future__ import annotations
@@ -77,13 +76,10 @@ def test_order_by_a_mapping_answers(tmp_path: Path) -> None:
     assert "TypeError" not in result.stdout + result.stderr
 
 
-def test_distinct_over_subquery_list_names_the_list(tmp_path: Path) -> None:
+def test_distinct_over_a_subquerys_list_answers(tmp_path: Path) -> None:
     result = _query(tmp_path, "SELECT DISTINCT o FROM (SELECT other_accounts AS o)")
-    assert result.returncode == 2, result.stdout
-    assert "cannot use DISTINCT or GROUP BY on other_accounts" in result.stderr
-    assert "joinstr(other_accounts)" in result.stderr
-    assert "starred expression" not in result.stderr
-    assert "joinstr(tags)" not in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert sorted(line.strip() for line in result.stdout.splitlines()[2:]) == ["Assets:Cash", "Expenses:Food"]
 
 
 def test_function_over_accounts_is_refused_as_such(tmp_path: Path) -> None:
@@ -103,7 +99,7 @@ def test_str_over_accounts_is_refused_as_such(tmp_path: Path) -> None:
 def test_group_by_accounts_gets_accounts_advice(tmp_path: Path) -> None:
     result = _query(tmp_path, "SELECT accounts, count(*) GROUP BY accounts")
     assert result.returncode == 2, result.stdout
-    assert "cannot use DISTINCT or GROUP BY on accounts" in result.stderr
+    assert "cannot use GROUP BY on accounts" in result.stderr
     assert "no BQL function reads a set" in result.stderr
     assert "joinstr(tags)" not in result.stderr
 
@@ -115,15 +111,12 @@ def test_distinct_meta_answers(tmp_path: Path) -> None:
     assert '{"ref": "A-12"}' in result.stdout
 
 
-def test_native_distinct_meta_names_the_column_and_recipe(tmp_path: Path) -> None:
-    # `--source` compares the raw dictionary, as `bean-query` does, and its
-    # `__tolerances__` dictionary cannot be hashed.
+def test_native_distinct_meta_answers(tmp_path: Path) -> None:
+    # `--source` compares the loader's keys too, as `bean-query` does, whose
+    # `__tolerances__` dictionary Python cannot hash (w1/652).
     result = _bea(tmp_path, "query", "--source", str(_ledger(tmp_path)), "SELECT DISTINCT meta FROM entries")
-    assert result.returncode == 2, result.stdout
-    assert "BQL cannot use DISTINCT on meta (dict)" in result.stderr
-    assert "SELECT DISTINCT str(meta)" in result.stderr
-    assert "unhashable" not in result.stderr
-    assert "ImmutableDict" not in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert len(result.stdout.splitlines()) == 2 + 4, "each directive's file and line differ"
 
 
 def test_distinct_meta_recipe_runs(tmp_path: Path) -> None:

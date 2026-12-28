@@ -15,8 +15,6 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import StubModel, model_answer, model_tool_call
-from tests.test_into_glob_create import _env
 from tests.test_query_any_over_text_sets import LEAKS, LEDGER, _bea, _rows
 
 #: One query using both comparisons, and the posting it keeps: the train fare.
@@ -113,31 +111,6 @@ def test_a_stored_query_answers_like_its_direct_form(tmp_path: Path) -> None:
     assert stored.returncode == typed.returncode == 0, stored.stderr
     assert stored.stdout == typed.stdout
     assert "Expenses:Travel" in stored.stdout
-
-
-def test_the_ask_bql_tool_gets_the_rows(tmp_path: Path, stub_model: StubModel) -> None:
-    ledger = str(_ledger(tmp_path))
-    stub_model.reply = lambda n: (
-        model_tool_call("run_bql_query", {"query": TRAIN}, "c1") if n == 1 else model_answer("ok")
-    )
-    env = _env(tmp_path)
-    env.update(BEA_TOKEN="stub-token", BEA_API_URL=stub_model.url, NO_PROXY="127.0.0.1,localhost")
-    result = subprocess.run(
-        [sys.executable, "-m", "cli.main", "--file", ledger, "ask", "--print", "q"],
-        env=env,
-        cwd=tmp_path,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-
-    assert result.returncode == 0, result.stderr
-    messages = stub_model.requests[1].get("messages") or []
-    (tool,) = [str(message.get("content")) for message in messages if message.get("role") == "tool"]  # type: ignore[union-attr]
-    assert "Expenses:Travel" in tool, tool
-    for leak in (*LEAKS, "no function matches"):
-        assert leak not in tool, leak
 
 
 #: Upstream's own parse of each comparison, in a fresh interpreter bea has not patched.

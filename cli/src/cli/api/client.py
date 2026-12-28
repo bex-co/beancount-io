@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import httpx
 
@@ -17,6 +17,9 @@ from cli import context
 from cli.api.rest_client.client import AuthenticatedClient, Client
 from cli.api.rest_client.models.v1_error import V1Error
 from cli.api.rest_client.types import Response
+
+if TYPE_CHECKING:
+    from cli.errors import BeaError
 
 # Bound every cloud HTTP call so unattended agents fail instead of hanging when
 # a server accepts the TCP connection and stops responding. Device-flow polling
@@ -195,19 +198,7 @@ def call[T](
             # A documented error status whose JSON body lacks the `{ok, error}`
             # envelope (a gateway's `{"message": ...}`, `[]`, a bare string)
             # makes `V1Error.from_dict` raise; keep the status mapping anyway.
-            from cli.errors import error_from_status, error_hint, limit_owner
-
-            body = _json_body(response.content)
-            error = error_from_status(
-                response.status_code,
-                _error_message(None, response.content),
-                request_id=request_id_from(response.headers),
-                code=_error_code(None, response.content),
-                owner=limit_owner(body),
-                hint=error_hint(body),
-            )
-            error.http_status = response.status_code
-            raise error from exc
+            raise _status_error(response, None) from exc
         raise UnreadableSuccess(
             f"Unexpected server response (HTTP {response.status_code}).",
             status=response.status_code,
@@ -292,9 +283,6 @@ def unwrap_or_none[T](response: Response[T | V1Error], *, model: type | None = N
     """
     from cli.errors import (
         UnreadableSuccess,
-        error_from_status,
-        error_hint,
-        limit_owner,
         redirect_error,
         request_id_from,
     )
@@ -310,8 +298,15 @@ def unwrap_or_none[T](response: Response[T | V1Error], *, model: type | None = N
                 request_id=request_id_from(response.headers),
             )
         return parsed
+    raise _status_error(response, parsed)
+
+
+def _status_error(response: httpx.Response | Response[Any], parsed: object) -> BeaError:
+    """The documented error category for an error status, with what its body and headers add."""
+    from cli.errors import error_from_status, error_hint, limit_owner, request_id_from
+
     body = _json_body(response.content)
-    raise error_from_status(
+    error = error_from_status(
         response.status_code,
         _error_message(parsed, response.content),
         request_id=request_id_from(response.headers),
@@ -319,6 +314,12 @@ def unwrap_or_none[T](response: Response[T | V1Error], *, model: type | None = N
         owner=limit_owner(body),
         hint=error_hint(body),
     )
+    error.http_status = response.status_code
+    seconds = response.headers.get("retry-after", "").strip()
+    # The header may also hold a date, which bea's servers never send.
+    if seconds.isascii() and seconds.isdigit():
+        error.retry_after = float(seconds)
+    return error
 
 
 def _error_code(parsed: object, content: bytes) -> str | None:

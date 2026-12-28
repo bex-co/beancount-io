@@ -14,6 +14,8 @@ import {
   validateServerUrl,
   type ServerUrlErrorCode,
 } from "./server-url-validation";
+import { fetchUntil } from "./fetch-until";
+import { askServerHealth } from "./server-health";
 import {
   CONNECTION_TIMEOUT_MS,
   discoverOAuthServer,
@@ -37,8 +39,6 @@ export type ServerConnectionResult =
   // Reachable and ours, but older than the app: the schema lacks fields the app
   // selects (w21/593).
   | { kind: "older" };
-
-const HEALTH_QUERY = "query ServerHealth { health }";
 
 /**
  * What the app needs the schema to have: the engine's fix `hint` on a ledger
@@ -77,19 +77,15 @@ export async function testServerConnection(
     return { kind: "invalid", code: validation.code };
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), timeoutMs);
+  const ask = fetchUntil(limit.signal);
   try {
     const [healthResult, oauthResult] = await Promise.allSettled([
-      fetch(endpointFor(validation.url, "api-gateway/"), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query: HEALTH_QUERY }),
-        signal: controller.signal,
-      }),
-      discoverOAuthServer(validation.url, fetch, controller.signal),
+      askServerHealth(validation.url, ask),
+      discoverOAuthServer(validation.url, ask),
     ]);
-    if (controller.signal.aborted) return { kind: "timeout" };
+    if (limit.signal.aborted) return { kind: "timeout" };
     if (healthResult.status === "rejected") return { kind: "unreachable" };
     if (oauthResult.status === "rejected") {
       const reason: unknown = oauthResult.reason;
@@ -119,11 +115,11 @@ export async function testServerConnection(
       // Reachable and ours; is it new enough? Advisory, like the rest: a probe
       // that fails or is refused counts as connected.
       try {
-        const probe = await fetch(endpointFor(validation.url, "api-gateway/"), {
+        const probe = await ask(endpointFor(validation.url, "api-gateway/"), {
           method: "POST",
           headers: { "content-type": "application/json" },
+          credentials: "omit",
           body: JSON.stringify({ query: SCHEMA_PROBE_QUERY }),
-          signal: controller.signal,
         });
         if (probe.ok && isOlderSchema(await probe.json())) {
           return { kind: "older" };
@@ -135,9 +131,7 @@ export async function testServerConnection(
     }
     return { kind: "incompatible" };
   } catch {
-    return controller.signal.aborted
-      ? { kind: "timeout" }
-      : { kind: "unreachable" };
+    return limit.signal.aborted ? { kind: "timeout" } : { kind: "unreachable" };
   } finally {
     clearTimeout(timer);
   }

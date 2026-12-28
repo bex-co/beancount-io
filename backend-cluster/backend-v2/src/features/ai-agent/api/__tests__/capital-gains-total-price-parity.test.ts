@@ -31,6 +31,22 @@ jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
  * `700.00`. Every surface now splits it by running quantity at the total's
  * written places, read from the entry's source, as `bea report
  * capital-gains` does (w1/613): `333.33`, `333.34`, `333.33`.
+ *
+ * w31-routine/624. Two `@@` lines of one account and commodity reach the
+ * journal as one run of legs at one per-unit price, so the total
+ * recovered over them was one no line writes: `-3 QAAAD {} @@ 1000.00
+ * USD` twice read `2000`, and all six lots took
+ * `333.3333333333333333333333333`. Every surface now splits the run into
+ * its lines, each shared at its own written places, as `bea` does: two
+ * equal totals, two totals at one per-unit price, and two spellings of
+ * one total.
+ *
+ * w31-routine/625. A total written as arithmetic was not read for its
+ * places: `-3 QAAAG {} @@ (500.00 + 500.00) USD` over lots at 100.00,
+ * 110.00 and 120.00 read `333.3333333333333333333333333` for each lot and
+ * gains of `669.9999999999999999999999999` against the booked `670.00`.
+ * Every surface now evaluates it as Beancount does and splits it at its
+ * places, as `bea` does: `333.33`, `333.34`, `333.33`.
  */
 const lot = (number: string, date: string) => ({
   number,
@@ -70,6 +86,72 @@ const thirds = ["2024-01-07", "2024-01-08", "2024-01-09"].map((date) =>
   lot("100.00", date),
 );
 
+/** w31-routine/625: lots sold for a total written as arithmetic. */
+const summed = ["100.00", "110.00", "120.00"].map((number) =>
+  lot(number, "2024-01-11"),
+);
+
+/** w31-routine/624: each sale writes two `@@` lines of one account and commodity. */
+const twoLines = [
+  {
+    hash: "5a1e0005",
+    date: "2024-06-05",
+    account: "Assets:Qa:Equal",
+    commodity: "QAAAD",
+    lines: ["-3 QAAAD {} @@ 1000.00 USD", "-3 QAAAD {} @@ 1000.00 USD"],
+    rows: [
+      ["333.33", "233.33"],
+      ["333.34", "223.34"],
+      ["333.33", "213.33"],
+      ["333.33", "203.33"],
+      ["333.34", "193.34"],
+      ["333.33", "183.33"],
+    ],
+    cash: "2000.00",
+    total: "1250",
+  },
+  {
+    hash: "5a1e0006",
+    date: "2024-06-06",
+    account: "Assets:Qa:Uneven",
+    commodity: "QAAAE",
+    lines: ["-3 QAAAE {} @@ 1000.00 USD", "-6 QAAAE {} @@ 2000.00 USD"],
+    rows: [
+      ["333.33", "233.33"],
+      ["333.34", "223.34"],
+      ["333.33", "213.33"],
+      ["333.33", "203.33"],
+      ["333.34", "193.34"],
+      ["333.33", "183.33"],
+      ["333.33", "173.33"],
+      ["333.34", "163.34"],
+      ["333.33", "153.33"],
+    ],
+    cash: "3000.00",
+    total: "1740",
+  },
+  {
+    hash: "5a1e0007",
+    date: "2024-06-07",
+    account: "Assets:Qa:Spelled",
+    commodity: "QAAAF",
+    lines: ["-3 QAAAF {} @@ 1000.00 USD", "-3 QAAAF {} @@ 1000.0 USD"],
+    rows: [
+      ["333.33", "233.33"],
+      ["333.34", "223.34"],
+      ["333.33", "213.33"],
+      ["333.3", "203.3"],
+      ["333.4", "193.4"],
+      ["333.3", "183.3"],
+    ],
+    cash: "2000.00",
+    total: "1250",
+  },
+].map((sale) => ({
+  ...sale,
+  lots: sale.rows.map((_, at) => lot(`${100 + 10 * at}.00`, "2024-01-10")),
+}));
+
 /** Each uneven sale's source, which its context answers. */
 const sources = {
   "5a1e0003": [
@@ -78,15 +160,61 @@ const sources = {
     "  Assets:Qa:Cash  70.00 USD",
     "  Income:Qa:Gains",
   ].join("\n"),
+  "5a1e0008": [
+    '2024-06-08 * "sell three lots for a total written as a sum"',
+    "  Assets:Qa:Summed  -3 QAAAG {} @@ (500.00 + 500.00) USD",
+    "  Assets:Qa:Cash  1000.00 USD",
+    "  Income:Qa:Gains",
+  ].join("\n"),
   "5a1e0004": [
     '2024-06-04 * "sell three lots for a 1000.00 total"',
     "  Assets:Qa:Thirds  -3 QAAAC {} @@ 1000.00 USD",
     "  Assets:Qa:Cash  1000.00 USD",
     "  Income:Qa:Gains",
   ].join("\n"),
+  ...Object.fromEntries(
+    twoLines.map(({ hash, date, account, lines, cash }) => [
+      hash,
+      [
+        `${date} * "sell at two totals"`,
+        ...lines.map((line) => `  ${account}  ${line}`),
+        `  Assets:Qa:Cash  ${cash} USD`,
+        "  Income:Qa:Gains",
+      ].join("\n"),
+    ]),
+  ),
 };
 
 const journal = () => [
+  transaction(
+    "5a1e0008",
+    "2024-06-08",
+    "sell three lots for a total written as a sum",
+    [
+      ...summed.map((cost) =>
+        sold(
+          "Assets:Qa:Summed",
+          "-1",
+          "QAAAG",
+          cost,
+          "333.3333333333333333333333333",
+        ),
+      ),
+      leg("Assets:Qa:Cash", "1000.00", "USD"),
+      leg("Income:Qa:Gains", "-670.00", "USD"),
+    ],
+  ),
+  ...twoLines
+    .map(({ hash, date, account, commodity, lots, cash, total }) =>
+      transaction(hash, date, "sell at two totals", [
+        ...lots.map((cost) =>
+          sold(account, "-1", commodity, cost, "333.3333333333333333333333333"),
+        ),
+        leg("Assets:Qa:Cash", cash, "USD"),
+        leg("Income:Qa:Gains", `-${total}.00`, "USD"),
+      ]),
+    )
+    .reverse(),
   transaction("5a1e0004", "2024-06-04", "sell three lots for a 1000.00 total", [
     ...thirds.map((cost) =>
       sold(
@@ -147,6 +275,18 @@ const journal = () => [
     leg("Assets:Qa:Cash", "5.00", "USD"),
     leg("Income:Qa:Gains", "28.300", "USD"),
   ]),
+  ...summed
+    .map((cost, at) =>
+      bought(`5a1e0008-${at}`, "Assets:Qa:Summed", "1", "QAAAG", cost),
+    )
+    .reverse(),
+  ...twoLines
+    .flatMap(({ hash, account, commodity, lots }) =>
+      lots.map((cost, at) =>
+        bought(`${hash}-${at}`, account, "1", commodity, cost),
+      ),
+    )
+    .reverse(),
   ...thirds
     .map((cost, at) =>
       bought(`0e57000${6 + at}`, "Assets:Qa:Thirds", "1", "QAAAC", cost),
@@ -201,7 +341,7 @@ describe("capital gains on a sale priced with a `@@` total", () => {
     await f.close();
   });
 
-  it.each([
+  it.each<[string, ReturnType<typeof row>[], string]>([
     [
       "Assets:Qa:One",
       [row("Assets:Qa:One", "QAAAA", one, "2024-06-01", ONE_LOT)],
@@ -257,6 +397,33 @@ describe("capital gains on a sale priced with a `@@` total", () => {
       ],
       "700",
     ],
+    [
+      "Assets:Qa:Summed",
+      summed.map((cost, at) =>
+        row("Assets:Qa:Summed", "QAAAG", cost, "2024-06-08", [
+          "1",
+          ["333.33", "333.34", "333.33"][at]!,
+          String(100 + 10 * at),
+          ["233.33", "223.34", "213.33"][at]!,
+        ]),
+      ),
+      "670",
+    ],
+    ...twoLines.map(
+      ({ account, commodity, date, lots, rows, total }) =>
+        [
+          account,
+          lots.map((cost, at) =>
+            row(account, commodity, cost, date, [
+              "1",
+              rows[at]![0]!,
+              String(100 + 10 * at),
+              rows[at]![1]!,
+            ]),
+          ),
+          total,
+        ] as [string, ReturnType<typeof row>[], string],
+    ),
   ])(
     "read %s's proceeds as its share of the written total on REST, MCP and GraphQL",
     async (account, rows, total) => {

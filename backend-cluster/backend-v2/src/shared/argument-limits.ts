@@ -16,7 +16,7 @@ export const ARGUMENT_LIMITS = {
   maxDepth: 32,
   /** Members in any one array. */
   maxArrayLength: 10_000,
-  /** UTF-16 code units in any one string that is not stored as file text. */
+  /** Characters (code points) in any one string that is not stored as file text. */
   maxStringLength: 1024 * 1024,
   /** The same ceiling for the exempt file-text paths (`content`, `text`, …). */
   maxFileTextLength: 8 * 1024 * 1024,

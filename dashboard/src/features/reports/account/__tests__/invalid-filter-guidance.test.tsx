@@ -33,13 +33,13 @@ vi.mock("@tanstack/react-router", () => ({
   useBlocker: () => ({ status: "idle", reset: vi.fn(), proceed: vi.fn() }),
 }));
 
-vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+vi.mock("@/common/providers/ledger-search-params-provider", () => ({
   useLedgerSearchParams: () => ({
     searchParams: { account: "", filter: "", time: "2026-02-30" },
   }),
 }));
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     primaryCurrency: "USD",
     ledgerName: "Books",

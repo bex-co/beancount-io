@@ -25,7 +25,11 @@ import { FadeInView } from "@/components/crossfade";
 import { AccountTable } from "@/components/account-table";
 import { selectTrialBalanceCategories } from "@/components/account-list";
 import { selectTrialBalanceDisplays } from "@/components/account-list/select-trial-balance";
-import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import {
+  LedgerGuard,
+  LedgerOpening,
+  useLedgerGuard,
+} from "@/components/ledger-guard";
 import { useLedgerReadContext } from "@/common/hooks/use-ledger-read-context";
 import { useTrialBalance } from "@/screens/accounts-screen/hooks/use-trial-balance";
 import { useLedgerPrices } from "@/common/hooks/use-ledger-prices";
@@ -67,6 +71,27 @@ const getStyles = (theme: ColorTheme) =>
       borderBottomColor: theme.black20,
     },
   });
+
+function AccountsSkeleton(): JSX.Element {
+  const styles = useThemeStyle(getStyles);
+  return (
+    <View>
+      {SKELETON_ROWS.map((row, index) => (
+        <View
+          key={index}
+          style={[
+            styles.skeletonRow,
+            // gutter + one INDENT_STEP (18) per depth, mirroring AccountTable.
+            { paddingStart: gutter + row.indent * 18 },
+          ]}
+        >
+          <LoadingTile width={row.labelWidth} height={14} />
+          <LoadingTile width={row.valueWidth} height={14} />
+        </View>
+      ))}
+    </View>
+  );
+}
 
 const AccountsScreenImpl = (): JSX.Element => {
   const guest = useGuest();
@@ -242,21 +267,7 @@ const AccountsScreenImpl = (): JSX.Element => {
       />
       {showStale ? <StaleDataBanner /> : null}
       {accountsPending ? (
-        <View>
-          {SKELETON_ROWS.map((row, index) => (
-            <View
-              key={index}
-              style={[
-                styles.skeletonRow,
-                // gutter + one INDENT_STEP (18) per depth, mirroring AccountTable.
-                { paddingStart: gutter + row.indent * 18 },
-              ]}
-            >
-              <LoadingTile width={row.labelWidth} height={14} />
-              <LoadingTile width={row.valueWidth} height={14} />
-            </View>
-          ))}
-        </View>
+        <AccountsSkeleton />
       ) : accountsFailed ? (
         <CardLoadFailure onRetry={() => onRefresh()} />
       ) : (
@@ -279,8 +290,15 @@ const AccountsScreenImpl = (): JSX.Element => {
 };
 
 export const AccountsScreen = (): JSX.Element => {
+  const { t } = useTranslations();
   return (
-    <LedgerGuard>
+    <LedgerGuard
+      opening={
+        <LedgerOpening tab title={t("accounts")}>
+          <AccountsSkeleton />
+        </LedgerOpening>
+      }
+    >
       <AccountsScreenImpl />
     </LedgerGuard>
   );

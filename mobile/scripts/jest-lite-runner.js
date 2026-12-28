@@ -9,6 +9,14 @@ const { fork } = require("child_process");
 const defaultRoots = ["src", "app"];
 const testFilePatterns = [".test.ts", ".test.tsx", ".spec.ts", ".spec.tsx"];
 
+// Kept from before any test file loads, so a test that replaces the global
+// timers cannot affect the runner.
+const { setTimeout, clearTimeout, setImmediate } = globalThis;
+
+// Only a test that leaves a timer or handle open ever waits this long; one that
+// leaves nothing to run is failed at once (see `failStepWhenIdle`).
+const defaultTestTimeoutMs = 5 * 60 * 1000;
+
 if (process.env.JEST_LITE_WORKER === "1") {
   runWorker().catch((error) => {
     console.error(
@@ -56,6 +64,21 @@ async function orchestrate() {
 
       const file = collectedFiles[nextIndex++];
       running += 1;
+      let reported = false;
+      let finished = false;
+
+      const finish = () => {
+        if (finished) {
+          return;
+        }
+        finished = true;
+        running -= 1;
+        if (nextIndex < collectedFiles.length) {
+          startNext();
+        } else if (running === 0) {
+          resolve();
+        }
+      };
 
       const child = fork(__filename, [], {
         env: {
@@ -70,6 +93,7 @@ async function orchestrate() {
         if (!message || message.type !== "summary") {
           return;
         }
+        reported = true;
         const summary = message.summary || {};
         aggregated.total += summary.total || 0;
         aggregated.passed += summary.passed || 0;
@@ -77,16 +101,18 @@ async function orchestrate() {
         aggregated.skipped += summary.skipped || 0;
       });
 
-      child.on("exit", (code) => {
+      // "close" rather than "exit": it waits for the summary message to arrive.
+      child.on("close", (code, signal) => {
         if (code !== 0) {
           hasFailure = true;
         }
-        running -= 1;
-        if (nextIndex < collectedFiles.length) {
-          startNext();
-        } else if (running === 0) {
-          resolve();
+        if (!reported && !finished) {
+          hasFailure = true;
+          console.error(
+            `✗ ${path.relative(projectRoot, file)} stopped before all its tests finished (${signal || `exit code ${code}`})`,
+          );
         }
+        finish();
       });
 
       child.on("error", (error) => {
@@ -95,12 +121,7 @@ async function orchestrate() {
         );
         console.error(error && (error.stack || error.message || error));
         hasFailure = true;
-        running -= 1;
-        if (nextIndex < collectedFiles.length) {
-          startNext();
-        } else if (running === 0) {
-          resolve();
-        }
+        finish();
       });
     };
 
@@ -172,8 +193,12 @@ async function runWorker() {
   require.extensions[".tsx"] = compiler;
 
   const context = createRunnerContext();
+  context.fileLabel = collectedFiles
+    .map((file) => path.relative(projectRoot, file))
+    .join(", ");
 
   setupGlobals(context);
+  failStepWhenIdle(context);
   loadTestFiles(context, collectedFiles, projectRoot);
 
   let unexpectedError = null;
@@ -244,7 +269,54 @@ function createRunnerContext() {
     totalTests: 0,
     passedTests: 0,
     failedTests: 0,
+    fileLabel: "",
+    failCurrentStep: null,
   };
+}
+
+function determineTestTimeoutMs() {
+  const parsed = Number(process.env.JEST_LITE_TEST_TIMEOUT_MS);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : defaultTestTimeoutMs;
+}
+
+/**
+ * Runs one test or hook, and rejects if it can no longer finish: either the
+ * process ran out of work while waiting for it, or it passed the time limit.
+ */
+function runStep(context, fn) {
+  let timer;
+  return new Promise((resolve, reject) => {
+    const fail = (reason) =>
+      reject(new Error(`Never finished: ${reason} (${context.fileLabel})`));
+    const timeoutMs = determineTestTimeoutMs();
+    timer = setTimeout(
+      () => fail(`still waiting after ${timeoutMs / 1000}s`),
+      timeoutMs,
+    );
+    // The limit must not itself count as work left to run.
+    timer.unref();
+    context.failCurrentStep = fail;
+    (async () => fn())().then(resolve, reject);
+  }).finally(() => {
+    clearTimeout(timer);
+    context.failCurrentStep = null;
+  });
+}
+
+/**
+ * Node emits "beforeExit" when nothing is left that could settle a promise.
+ * The immediate keeps the process alive, so later tests still run and a second
+ * one that never settles is reported too.
+ */
+function failStepWhenIdle(context) {
+  process.on("beforeExit", () => {
+    const fail = context.failCurrentStep;
+    if (fail) {
+      setImmediate(() =>
+        fail("its promise did not settle and nothing was left to run"),
+      );
+    }
+  });
 }
 
 function setupGlobals(context) {
@@ -446,7 +518,7 @@ function applyOnlyMode(node, onlySet, forceRun = false) {
 async function runHooksSequentially(context, hooks, namePath, hookName) {
   for (const hook of hooks) {
     try {
-      await hook();
+      await runStep(context, hook);
     } catch (error) {
       context.failedTests += 1;
       console.error(`✗ ${formatTestName([...namePath, `${hookName} hook`])}`);
@@ -469,7 +541,7 @@ async function runTest(
 
   for (const hook of beforeEachHooks) {
     try {
-      await hook();
+      await runStep(context, hook);
     } catch (error) {
       context.failedTests += 1;
       console.error(`✗ ${formatTestName([...ancestors, testNode.name])}`);
@@ -480,7 +552,7 @@ async function runTest(
   }
 
   try {
-    await testNode.fn();
+    await runStep(context, testNode.fn);
     context.passedTests += 1;
     console.log(`✓ ${formatTestName([...ancestors, testNode.name])}`);
   } catch (error) {
@@ -491,7 +563,7 @@ async function runTest(
 
   for (const hook of afterEachHooks) {
     try {
-      await hook();
+      await runStep(context, hook);
     } catch (error) {
       context.failedTests += 1;
       console.error(`✗ ${formatTestName([...ancestors, testNode.name])}`);

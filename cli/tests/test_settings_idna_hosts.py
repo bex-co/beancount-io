@@ -157,14 +157,6 @@ def test_other_cloud_commands_use_the_same_host_validation(tmp_path: Path, value
     _assert_usage_and_unchanged(tmp_path, done, as_json=command == "ledger")
 
 
-def test_ask_refuses_the_same_host_before_constructing_its_model_client(tmp_path: Path) -> None:
-    env = _env(tmp_path, "https://api.example.invalid\u200b")
-
-    done = _bea(tmp_path, env, ["--file", "main.bean", "ask", "--print", "Hello."], as_json=False)
-
-    _assert_usage_and_unchanged(tmp_path, done, as_json=False)
-
-
 @pytest.mark.parametrize("as_json", [False, True], ids=["human", "json"])
 def test_logout_keeps_the_credential_if_request_building_raises_before_transport(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, as_json: bool

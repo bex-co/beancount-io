@@ -4,6 +4,7 @@ import { CachePersistor, AsyncStorageWrapper } from "apollo3-cache-persist";
 import { cache } from "@/common/apollo/cache";
 import { fitCacheSnapshot } from "./cache-snapshot";
 import { getServerUrl } from "@/common/vars/server-url";
+import { sessionVar } from "@/common/vars/session";
 import {
   createInvalidationGuard,
   setInvalidationPersistence,
@@ -27,6 +28,10 @@ type ScopedCacheEnvelope = {
  * Apollo uses one fixed persistence key. Wrap its payload with the server that
  * created it so a stale cache is never restored after the user selects another
  * deployment. Older unscoped payloads are intentionally ignored once.
+ *
+ * What is saved is the signed-in account's, so nothing is saved while nobody is
+ * signed in. Checked per save rather than by pausing the persistor, which would
+ * need something to resume it (w21/227).
  */
 class ServerScopedAsyncStorage extends AsyncStorageWrapper {
   async getItem(key: string): Promise<string | null> {
@@ -50,6 +55,7 @@ class ServerScopedAsyncStorage extends AsyncStorageWrapper {
       await super.setItem(key, null);
       return;
     }
+    if (!sessionVar()) return;
     await super.setItem(
       key,
       JSON.stringify({ serverUrl: getServerUrl(), cache: value }),

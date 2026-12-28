@@ -46,6 +46,9 @@ jest.mock(
  * holds real file content, versions it by content, and lands a rival write
  * between a commit's read and its commit, as a concurrent caller would. Every
  * case runs the real service, workflow and writer behind each adapter.
+ *
+ * w23-routine/548 — a commit whose answer is lost. The fake keeps every
+ * commit, so a repeat can look for the one it made before.
  */
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
@@ -65,8 +68,11 @@ const openLine = (account: string) => `2026-02-01 open ${account}`;
 const LOST_RACE =
   "Ledger file conflict: the ledger changed under a concurrent write; re-read it and retry";
 
+/** The blob id git gives a file, as Gitea names its version. */
 const versionOf = (content: string) =>
-  createHash("sha1").update(content).digest("hex");
+  createHash("sha1")
+    .update(`blob ${Buffer.byteLength(content)}\0${content}`)
+    .digest("hex");
 const decode = (base64: string) => Buffer.from(base64, "base64").toString();
 const opened = (content: string) =>
   [...content.matchAll(/^\d{4}-\d{2}-\d{2} open (\S+)/gm)].map(
@@ -127,10 +133,17 @@ const conflictFields = (source: Record<string, unknown> | undefined) => ({
   ...(source?.reasonCode !== undefined && { reasonCode: source.reasonCode }),
 });
 
+/** How one commit request goes; `commit` runs it in the repository. */
+type Fate = (commit: () => unknown) => unknown;
+
 async function fixture() {
   const envelope = (data: unknown) => ({ data: { success: true, data } });
   const state = {
     files: new Map([["main.bean", MAIN]]),
+    /** The files each commit left, by its sha, oldest first. */
+    history: [] as { sha: string; files: Map<string, string> }[],
+    /** What becomes of the next commit requests; past them, each is answered. */
+    fates: [] as Fate[],
     /** Accounts concurrent writers open, one landing ahead of each commit. */
     rivals: [] as string[],
     /** Commits that reached the repository, landed or refused. */
@@ -139,11 +152,26 @@ async function fixture() {
     hold: undefined as Promise<void> | undefined,
   };
   const main = () => state.files.get("main.bean")!;
+  const record = () => {
+    const sha = createHash("sha1")
+      .update(`commit ${state.history.length}`)
+      .digest("hex");
+    state.history.push({ sha, files: new Map(state.files) });
+    return sha;
+  };
+  record();
+  const write = (account: string) => {
+    state.files.set("main.bean", `${main()}${openLine(account)}\n`);
+    record();
+  };
+  const meet = (commit: () => unknown) => {
+    const fate = state.fates.shift();
+    return fate ? fate(commit) : commit();
+  };
   // Another caller's append lands between this commit's read and the commit.
   const landRival = () => {
     const account = state.rivals.shift();
-    if (account)
-      state.files.set("main.bean", `${main()}${openLine(account)}\n`);
+    if (account) write(account);
   };
 
   // The ledger service's file commit: Gitea's compare-and-swap on each sha.
@@ -161,24 +189,28 @@ async function fixture() {
       },
     ) => {
       await state.hold;
-      state.attempts += 1;
-      landRival();
-      for (const file of body.files) {
-        const current = state.files.get(file.path);
-        if (
-          file.operation === "update" &&
-          (current === undefined || versionOf(current) !== file.sha)
-        )
-          throw new FavaApiError(LOST_RACE, 409, { error: LOST_RACE });
-      }
-      for (const file of body.files)
-        state.files.set(file.path, decode(file.content ?? ""));
-      return envelope({ commit: `commit-${state.attempts}` });
+      return meet(() => {
+        state.attempts += 1;
+        landRival();
+        for (const file of body.files) {
+          const current = state.files.get(file.path);
+          if (
+            file.operation === "update" &&
+            (current === undefined || versionOf(current) !== file.sha)
+          )
+            throw new FavaApiError(LOST_RACE, 409, { error: LOST_RACE });
+        }
+        for (const file of body.files)
+          state.files.set(file.path, decode(file.content ?? ""));
+        return envelope({ commit: record() });
+      });
     },
   );
 
   // The ledger service's bulk route: read, check the projection, commit
   // once against the sha it read (backend-cluster/ledger `addBulkEntries`).
+  // With a `base` it reads that commit's files, and a dry run answers the
+  // commit since that made the same write.
   const addBulkEntries = jest.fn(
     async (
       _o: string,
@@ -187,9 +219,11 @@ async function fixture() {
         entries: { type: string; item: { date: string; account: string } }[];
         allowInvalid?: boolean;
         dryRun?: boolean;
+        base?: string;
       },
     ) => {
-      const read = main();
+      const at = state.history.findIndex(({ sha }) => sha === body.base);
+      const read = state.history[at]?.files.get("main.bean") ?? main();
       const text = body.entries
         .map(({ item }) => `${item.date} open ${item.account}\n`)
         .join("");
@@ -209,6 +243,17 @@ async function fixture() {
         errors_after: after.length,
         new_errors: after.slice(before.length),
       };
+      const hashes = body.entries.map((_entry, i) => `hash-${i}`);
+      const landed = state.history
+        .slice(at + 1)
+        .find(({ files }) => files.get("main.bean") === `${read}${text}`);
+      if (body.dryRun === true && body.base && landed)
+        return envelope({
+          entry_hashes: hashes,
+          included_files: [],
+          commit: landed.sha,
+          ...projection,
+        });
       if (body.dryRun === true)
         return envelope({
           entry_hashes: [],
@@ -217,16 +262,18 @@ async function fixture() {
           ...projection,
         });
       await state.hold;
-      state.attempts += 1;
-      landRival();
-      if (versionOf(main()) !== versionOf(read))
-        throw new FavaApiError(LOST_RACE, 409, { error: LOST_RACE });
-      state.files.set("main.bean", `${read}${text}`);
-      return envelope({
-        entry_hashes: body.entries.map((_entry, i) => `hash-${i}`),
-        included_files: [],
-        commit: `commit-${state.attempts}`,
-        ...projection,
+      return meet(() => {
+        state.attempts += 1;
+        landRival();
+        if (versionOf(main()) !== versionOf(read))
+          throw new FavaApiError(LOST_RACE, 409, { error: LOST_RACE });
+        state.files.set("main.bean", `${read}${text}`);
+        return envelope({
+          entry_hashes: hashes,
+          included_files: [],
+          commit: record(),
+          ...projection,
+        });
       });
     },
   );
@@ -251,6 +298,10 @@ async function fixture() {
     }),
     getPublicApiClient: async () => ({
       entries: { addBulkEntries },
+      repo: {
+        repoGetAllCommits: async () =>
+          envelope([{ sha: state.history.at(-1)!.sha }]),
+      },
       reports: {
         getLedgerBcioOptions: async () =>
           envelope({ default_file: "main.bean" }),
@@ -300,6 +351,42 @@ async function fixture() {
       },
     }),
   };
+  // The Git host itself, for a commit nobody answered.
+  const gitea = {
+    repos: {
+      repoGetAllCommits: async (
+        _o: string,
+        _n: string,
+        q: { path: string; not?: string },
+      ) => {
+        const since = state.history.findIndex(({ sha }) => sha === q.not);
+        const changed = state.history.filter(
+          ({ files }, index) =>
+            index > since &&
+            files.get(q.path) !== state.history[index - 1]?.files.get(q.path),
+        );
+        if (changed.length === 0) throw { status: 404 };
+        return { data: changed.reverse().map(({ sha }) => ({ sha })) };
+      },
+      repoGetContents: async (
+        _o: string,
+        _n: string,
+        path: string,
+        { ref }: { ref: string },
+      ) => {
+        const text = state.history
+          .find(({ sha }) => sha === ref)
+          ?.files.get(path);
+        if (text === undefined) throw { status: 404 };
+        return {
+          data: {
+            sha: versionOf(text),
+            content: Buffer.from(text).toString("base64"),
+          },
+        };
+      },
+    },
+  };
   const models = {
     user: {
       getUserByUsername: async () => ({ id: "usr_owner" }),
@@ -320,6 +407,7 @@ async function fixture() {
     new DirectiveAppendWorkflow(
       new LedgerRepoService(fava as never, authorization),
       fava as never,
+      { getUserApiClient: async () => gitea as never },
     ),
   );
   resolver = new LedgerEntryMutationResolver(service);
@@ -430,7 +518,9 @@ async function fixture() {
   return {
     state,
     main,
+    write,
     call,
+    service,
     close: async () => {
       await client.close();
       await server.close();
@@ -559,6 +649,204 @@ describe("two writes at once with the same requestId (w31-routine/391)", () => {
         expect(f.state.attempts).toBe(1);
       } finally {
         release();
+        await f.close();
+      }
+    },
+  );
+});
+
+describe("a repeat of a write whose answer was lost (w23-routine/548)", () => {
+  const lost = {
+    "a dropped connection": () => new FavaApiError("Unknown API error"),
+    "a 502": () => new FavaApiError("Unknown API error", 502),
+    "a 504": () => new FavaApiError("Unknown API error", 504),
+    "no answer in 90 seconds": () =>
+      new FavaApiError("Fava API request timed out", 504, undefined, true),
+  };
+  /** The commit lands and its answer is lost. */
+  const landsThen =
+    (failure: () => Error): Fate =>
+    (commit) => {
+      commit();
+      throw failure();
+    };
+  const never =
+    (failure: () => Error): Fate =>
+    () => {
+      throw failure();
+    };
+  const ours = (content: string) =>
+    opened(content).filter((account) => account === OURS).length;
+
+  const everyLoss = cases.flatMap(([tool, surface]) =>
+    Object.entries(lost).map(
+      ([name, failure]) => [tool, surface, name, failure] as const,
+    ),
+  );
+
+  it.each(everyLoss)(
+    "%s via %s answers the commit that landed before %s",
+    async (tool, surface, _name, failure) => {
+      const f = await fixture();
+      f.state.fates = [landsThen(failure)];
+      try {
+        expect(await f.call(tool, surface, OURS, "lost")).toMatchObject({
+          ok: false,
+          code: "SERVICE_UNAVAILABLE",
+        });
+        expect(ours(f.main())).toBe(1);
+        // Another client's write goes on top before the repeat.
+        f.write(RIVAL);
+        for (let repeat = 0; repeat < 2; repeat += 1) {
+          expect(await f.call(tool, surface, OURS, "lost")).toEqual({
+            ok: true,
+          });
+        }
+        expect(opened(f.main())).toEqual(["Assets:Cash", OURS, RIVAL]);
+        expect(f.state.attempts).toBe(1);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it("answers what the lost answer said: where, which hashes, which commit", async () => {
+    const f = await fixture();
+    const text = `${openLine(OURS)}\n`;
+    const entry = { date: "2026-02-01", account: RIVAL };
+    const append = () =>
+      f.service.appendDirectiveText(identity, "alice", "main", { text }, "t");
+    const add = () =>
+      f.service.addBulkEntries(
+        identity,
+        "alice",
+        "main",
+        [{ type: "open", entry }],
+        "web",
+        false,
+        false,
+        "e",
+      );
+    try {
+      for (const [write, file, hash] of [
+        [append, { path: "main.bean", line: 5 }, "hash-main.bean:5"],
+        [add, "main.bean", "hash-0"],
+      ] as const) {
+        f.state.fates = [landsThen(lost["a 502"])];
+        await expect(write()).rejects.toThrow();
+        const commit = f.state.history.at(-1)!.sha;
+        f.write(`Assets:Later:${commit.slice(0, 4).toUpperCase()}`);
+        const answer = await write();
+        expect(answer).toMatchObject({
+          success: true,
+          dryRun: false,
+          entryHashes: [hash],
+          commit,
+        });
+        expect("wrote" in answer ? answer.wrote : answer.files).toEqual([file]);
+        // And the next repeat replays that, as it would any first result.
+        expect(await write()).toEqual(answer);
+      }
+    } finally {
+      await f.close();
+    }
+  });
+
+  it.each(everyLoss)(
+    "%s via %s writes once when nothing landed before %s",
+    async (tool, surface, _name, failure) => {
+      const f = await fixture();
+      f.state.fates = [never(failure), never(failure)];
+      try {
+        for (const ok of [false, false, true, true]) {
+          expect(await f.call(tool, surface, OURS, "lost")).toMatchObject({
+            ok,
+          });
+        }
+        expect(opened(f.main())).toEqual(["Assets:Cash", OURS]);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  // The gateway gave up on the first attempt; the ledger is still at it.
+  it.each(cases)(
+    "%s writes once when the first attempt lands late, via %s",
+    async (tool, surface) => {
+      const f = await fixture();
+      let late!: () => unknown;
+      f.state.fates = [
+        (commit) => {
+          late = commit;
+          throw lost["no answer in 90 seconds"]();
+        },
+        // It lands just ahead of the repeat's own commit.
+        (commit) => {
+          late();
+          return commit();
+        },
+      ];
+      try {
+        expect((await f.call(tool, surface, OURS, "late")).ok).toBe(false);
+        expect(ours(f.main())).toBe(0);
+        expect(await f.call(tool, surface, OURS, "late")).toEqual({ ok: true });
+        expect(ours(f.main())).toBe(1);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it.each(cases)(
+    "%s refuses the first attempt when it lands after the repeat, via %s",
+    async (tool, surface) => {
+      const f = await fixture();
+      let late!: () => unknown;
+      f.state.fates = [
+        (commit) => {
+          late = commit;
+          throw lost["no answer in 90 seconds"]();
+        },
+      ];
+      try {
+        expect((await f.call(tool, surface, OURS, "late")).ok).toBe(false);
+        expect(await f.call(tool, surface, OURS, "late")).toEqual({ ok: true });
+        expect(late).toThrow(LOST_RACE);
+        expect(ours(f.main())).toBe(1);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it.each(cases)(
+    "%s frees its id when the ledger refuses it or was never reached, via %s",
+    async (tool, surface) => {
+      const f = await fixture();
+      const unreached = () =>
+        new FavaApiError(
+          "Unknown API error",
+          undefined,
+          undefined,
+          false,
+          undefined,
+          true,
+        );
+      try {
+        // Opened already: refused by the check.
+        expect(await f.call(tool, surface, "Assets:Cash", "id")).toMatchObject({
+          code: "VALIDATION_FAILED",
+        });
+        f.state.fates = [never(unreached)];
+        expect(await f.call(tool, surface, RIVAL, "id")).toMatchObject({
+          code: "SERVICE_UNAVAILABLE",
+        });
+        expect(fakeRedisIdempotencyState.records.size).toBe(0);
+        // Nothing holds the id, so it serves another write.
+        expect(await f.call(tool, surface, OURS, "id")).toEqual({ ok: true });
+        expect(opened(f.main())).toEqual(["Assets:Cash", OURS]);
+      } finally {
         await f.close();
       }
     },

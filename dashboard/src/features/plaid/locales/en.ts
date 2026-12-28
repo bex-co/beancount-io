@@ -230,6 +230,11 @@ const enPlaid: Record<string, TranslationEntry> = {
     message: "Failed to sync transactions. Please try again.",
     description: "Toast description when Sync All fails",
   },
+  "plaid.management.toast.syncLoginRequiredDescription": {
+    message: "A bank needs you to sign in again. Reconnect it in Manage Banks.",
+    description:
+      "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

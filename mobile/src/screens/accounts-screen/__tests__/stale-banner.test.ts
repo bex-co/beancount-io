@@ -127,7 +127,9 @@ function count(node: unknown, type: string): number {
   if (!node || typeof node !== "object") return 0;
   const el = node as Node;
   return (
-    (el.type === type ? 1 : 0) +
+    (el.type === type || (el.type as { name?: unknown }).name === type
+      ? 1
+      : 0) +
     (el.children ?? []).reduce<number>(
       (sum, child) => sum + count(child, type),
       0,
@@ -158,7 +160,7 @@ describe("the Accounts tab's stale banner", () => {
   it("stays off the skeleton while the tree's first load is in flight", () => {
     const tree = renderAccounts({ trialBalance: inFlight });
     expect(shown(tree)).toEqual({ banner: 0, failure: 0, table: 0 });
-    expect(count(tree, "LoadingTile") > 0).toBe(true);
+    expect(count(tree, "AccountsSkeleton")).toBe(1);
   });
 
   it("sits over the cached tree when its refresh failed", () => {

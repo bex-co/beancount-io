@@ -5,6 +5,7 @@ import {
 import { hashEntry, parseLedgerFiles } from "@/foundation/rustledger";
 import { discoverDocuments } from "@/foundation/rustledger/document-discovery";
 import { reconcileDocumentErrors } from "@/foundation/rustledger/document-validation";
+import { reportUrlIncludes } from "@/foundation/rustledger/url-include-errors";
 import { LedgerDataService } from "@/features/ledger/service/ledger-data-service";
 
 jest.mock("@/foundation/clients/load-cached-ledger-file-map", () => ({
@@ -72,7 +73,10 @@ beforeEach(() => {
   });
   parseMock.mockResolvedValue({ errors: [] });
   overlayMock.mockReset();
-  overlayMock.mockImplementation(async (files) => files);
+  overlayMock.mockImplementation(async (files) => ({
+    files,
+    managedPrices: [],
+  }));
 });
 
 const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64");
@@ -402,7 +406,10 @@ describe("checkProjectedErrors", () => {
     });
     const added = `${MAIN}include "https://beancount.io/prices/ETH-USD"\n`;
     const feeds = { [VIRTUAL.replace("BTC", "ETH")]: "eth feed\n" };
-    overlayMock.mockImplementation(async (files) => ({ ...files, ...feeds }));
+    overlayMock.mockImplementation(async (files) => ({
+      files: { ...files, ...feeds },
+      managedPrices: [],
+    }));
     await service().checkProjectedErrors({
       ledgerId: "alice/main",
       userId: "user-1",
@@ -418,6 +425,58 @@ describe("checkProjectedErrors", () => {
       "main.bean": added,
       ...feeds,
     });
+  });
+
+  // w31-routine/670: the overlay's records were dropped, so a wrong pair read
+  // as an outage and pointed at a status that does not list a refused write.
+  it("names why a managed include has no prices, before the commit and after it", async () => {
+    const url = (alias: string) => `https://beancount.io/prices/${alias}`;
+    const written = ["VTI", "BTC-USD"]
+      .map((alias) => `include "${url(alias)}"\n`)
+      .join("");
+    const source = (alias: string, noSuchPair: boolean, error: string) => ({
+      includedFrom: [{ file: "main.bean", line: 3, target: url(alias) }],
+      noSuchPair,
+      error,
+    });
+    const managedPrices = [
+      source("VTI", true, "no such price pair; choose one"),
+      source("BTC-USD", false, "fetch failed (http): HTTP 503"),
+    ];
+    overlayMock.mockImplementation(async (files) => ({ files, managedPrices }));
+    parseMock.mockImplementation(async (files: Record<string, string>) => ({
+      directives: [],
+      options: {},
+      errors: reportUrlIncludes(
+        ["VTI", "BTC-USD"].map((alias, index) => ({
+          message: `failed to read included file https:/beancount.io/prices/${alias}: not found`,
+          file: "main.bean",
+          line: 3 + index,
+        })) as never,
+        files,
+      ),
+    }));
+    const expected = [
+      `include "${url("VTI")}": no such price pair; choose one`,
+      `include "${url("BTC-USD")}": managed price source is unavailable; no validated price feed could be fetched yet: fetch failed (http): HTTP 503`,
+    ];
+    const ledger = { ledgerId: "alice/main", userId: "user-1" };
+
+    const previewed = await service().checkProjectedErrors({
+      ...ledger,
+      overlays: [{ path: "main.bean", content: b64(`${MAIN}${written}`) }],
+    });
+    expect(previewed.map(({ message }) => message)).toEqual(expected);
+
+    loadMock.mockResolvedValue({
+      files: { "main.bean": `${MAIN}${written}` },
+      entryPoint: "main.bean",
+      repoPaths: ["main.bean"],
+      managedPrices,
+      managedPricePaths: [],
+    });
+    const committedErrors = await service().getErrors(ledger);
+    expect(committedErrors.map(({ message }) => message)).toEqual(expected);
   });
 
   it("resolves no feeds for a projection without the entry point", async () => {
@@ -748,4 +807,22 @@ describe("projectedSourceFiles", () => {
       "txns/2027.bean",
     ]);
   });
+});
+
+// w23-routine/548: a write sent on a `base` is worked out on that commit alone,
+// or a repeat would not come to the same bytes.
+it("reads the ledger at the commit a caller names, in every read a write makes", async () => {
+  const data = service();
+  parseMock.mockResolvedValue({ errors: [], directives: [], options: {} });
+  const at = { ledgerId: "alice/books", userId: undefined, ref: "c0" };
+  await Promise.allSettled([
+    data.getErrors(at),
+    data.getFavaOptions(at),
+    data.checkProjectedErrors({ ...at, overlays: [] }),
+    data.projectedEntryIds({ ...at, overlays: [], ranges: [] }),
+    data.projectedSourceFiles({ ...at, overlays: [] }),
+  ]);
+  expect(loadMock.mock.calls.map(([, , , , options]) => options)).toEqual(
+    Array(5).fill({ ref: "c0" }),
+  );
 });

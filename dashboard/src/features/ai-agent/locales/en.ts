@@ -184,6 +184,35 @@ const enAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "This file type can't be read. Attach a PDF, CSV, OFX, JPEG, PNG, GIF, or WebP file. Save a spreadsheet as CSV, or any other image as JPEG or PNG, first.",
+    description:
+      "Reason a file is refused, before upload or once sent, because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentTooLarge": {
+    message:
+      "Attachments can be up to {limit}. Export a shorter date range, or save the scan or photo at a lower resolution.",
+    description:
+      "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentGone": {
+    message: "The upload is no longer available. Attach the file again.",
+    description:
+      "Reason a sent file is refused because its upload was deleted or belongs to another account, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentsTooLarge": {
+    message:
+      "CSV, OFX, and other text files in one message can be up to {limit} together. Attach fewer files, or export a shorter date range.",
+    description:
+      "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentUndecodable": {
+    message:
+      "The file's text encoding can't be read. Save the file as UTF-8, then attach it again.",
+    description:
+      "Reason a sent text file, such as a CSV saved as Shift_JIS, is refused because its encoding cannot be decoded, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.scrollToBottom": {
     message: "Scroll to bottom",
     description: "Aria label for the scroll to bottom button in the chat",
@@ -319,6 +348,22 @@ const enAiAgent: Record<string, TranslationEntry> = {
     message: "Generating…",
     description:
       "Short status label beside the stop button while a response is generating",
+  },
+  "aiAgent.replyCutOff": {
+    message:
+      "This reply stopped before it was finished. Ask to continue, or try a narrower question.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
+  "aiAgent.tokensUsedUp": {
+    message: "You've used this month's AI tokens. They renew on {date}.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply between two steps, or refused the next message - interpolation: {date} is when they renew, a date and time formatted in the app language",
+  },
+  "aiAgent.tokensUsedUpNoDate": {
+    message: "You've used this month's AI tokens.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply or refused the next message, and when they renew is unknown",
   },
   "aiAgent.restorePrompt": {
     message: "Restore prompt",

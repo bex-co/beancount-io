@@ -96,6 +96,20 @@ describe("buildBudgetEntry", () => {
       ).toBe("-1234.50");
     });
 
+    it("stores a zero income target unsigned, whatever sign was typed", () => {
+      for (const [typed, stored] of [
+        ["-0", "0"],
+        ["-0.", "0"],
+        ["-0.00", "0.00"],
+        ["+0", "0"],
+        ["0", "0"],
+      ] as const) {
+        expect(
+          buildBudgetEntry({ ...income, number: typed }).budget?.amount.number,
+        ).toBe(stored);
+      }
+    });
+
     it("follows a localized root and nested accounts, not a name prefix", () => {
       expect(
         buildBudgetEntry({
@@ -160,7 +174,7 @@ describe("isBudgetAmount", () => {
       "abc",
       "1,23,4",
       "$500",
-      "1e3",
+      "1,5e2",
       "1.2.3,4",
       "-",
       "",
@@ -185,7 +199,12 @@ describe("isBudgetAmount", () => {
     expect(written("1.234,56")).toBe("1234.56");
     expect(written("1 234,56")).toBe("1234.56");
     expect(written(".5")).toBe("0.5");
-    for (const text of ["49,99", "1,234.56", "1.234,56", ".5"]) {
+    // The ledger's exponent form, expanded to the plain decimal the
+    // `custom "budget"` line takes, as the dashboard's budget books it.
+    // (w0/038 refused it when the typed text was written verbatim.)
+    expect(written("1e3")).toBe("1000");
+    expect(written("1\t234.56")).toBe("1234.56");
+    for (const text of ["49,99", "1,234.56", "1.234,56", ".5", "1e3"]) {
       expect(isBudgetAmount(text)).toBe(true);
     }
   });

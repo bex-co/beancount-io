@@ -1,6 +1,8 @@
 import * as http from "node:http";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
+import * as vm from "node:vm";
+import * as zlib from "node:zlib";
 import type { AddressInfo } from "node:net";
 import Koa from "koa";
 import Router from "@koa/router";
@@ -9,7 +11,17 @@ import type { AppConfig } from "@/config/config";
 import { SignJWT, decodeJwt, exportJWK, generateKeyPair } from "jose";
 import { getJwks } from "@/config/jwks";
 import { resolveOidcIdentity } from "@/features/oauth/utils/oidc-verify";
-import { resolveIdentity, type Identity } from "@/server/api/identity";
+import {
+  configureLedgerPinResolver,
+  resolveIdentity,
+  type Identity,
+} from "@/server/api/identity";
+import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check";
+import { AccountService } from "@/features/auth/service/account-service";
+import {
+  CLI_SESSION_TTL_MINS,
+  JwtPostgresModel,
+} from "@/features/auth/data/jwt-model";
 import { gqlOpId, requireScopeClass } from "@/server/api/op-class";
 import {
   DISCOURSE_CLIENT_ID,
@@ -23,25 +35,34 @@ import {
 } from "../../data/config";
 import {
   CIMD_DRAFT,
+  CLIENT_FETCH_BODY_LIMITS,
+  MAX_LOGGED_REFUSED_DOCUMENTS,
   oauthWellKnownPath,
   selectOAuthResource,
   setOidcRoutes,
 } from "../oidc-route";
 import { MemoryAdapter } from "../../data/memory-adapter";
+import { logger } from "@/shared/logger";
+import { AUTHORIZATION_ACTIONS } from "@/server/api/authorization";
+import { OPENCLAW_CLIENT_METADATA } from "../../utils/openclaw-client-metadata";
+import { ledgerIdOf } from "../../utils/ledger-pin-claims";
+
+/** A PDP under which every holder can still read their pinned ledger. */
+const EVERY_HOLDER_READS = {
+  authorize: async () => ({ allowed: true }),
+} as unknown as Parameters<typeof configureLedgerPinResolver>[1];
 
 // Mock logger to avoid winston-loki dependency issues (same pattern as
 // git-proxy-handler.test.ts).
-jest.mock("@/shared/logger", () => ({
-  logger: {
-    child: () => ({
-      debug: jest.fn(),
-      info: jest.fn(),
-      warn: jest.fn(),
-      error: jest.fn(),
-    }),
+jest.mock("@/shared/logger", () => {
+  const child = {
+    debug: jest.fn(),
+    info: jest.fn(),
     warn: jest.fn(),
-  },
-}));
+    error: jest.fn(),
+  };
+  return { logger: { child: () => child, warn: jest.fn() } };
+});
 
 // Isolate this from real ledger-access logic — this suite tests OIDC routing/claims,
 // not ledger permission checks (covered elsewhere). Any ledgerId succeeds.
@@ -52,6 +73,21 @@ jest.mock("@/features/ledger/utils/ledger-access-check", () => ({
     ledgerRepoId: 1,
   }),
 }));
+
+// oidc-provider refuses to fetch from special-use addresses (private,
+// loopback, link-local, cloud metadata) through an agent of the same class as
+// Node's default fetch dispatcher, which Node keeps on the real global object.
+// Jest's sandbox global does not carry it, so the provider would fail to build
+// that guard, only warn, and fetch unguarded as production never does. Give
+// the sandbox the real global's dispatcher before the provider first fetches.
+void fetch; // Node creates that dispatcher when fetch is first touched.
+const realGlobal = vm.runInThisContext("globalThis") as Record<symbol, unknown>;
+for (const version of [1, 2]) {
+  const key = Symbol.for(`undici.globalDispatcher.${version}`);
+  if (realGlobal[key] !== undefined) {
+    Object.defineProperty(globalThis, key, { value: realGlobal[key] });
+  }
+}
 
 const DAY_SECONDS = 24 * 60 * 60;
 const DISCOURSE_CLIENT_SECRET = "test-client-secret-value";
@@ -81,6 +117,37 @@ const TEST_USER = {
   ledger_username: "ada",
   avatarUrl: "https://example.com/avatar.png",
   isBlocked: false,
+};
+
+// The session row TEST_TOKEN names; consent saves a grant only while it stands.
+const TEST_SESSION_ID = "jwt_test";
+// A session a password reset or logout has ended since the request resolved it.
+const ENDED_TOKEN = "ended-session-token";
+const ENDED_SESSION_ID = "jwt_ended";
+/** A database whose transactions run on itself, for models that ignore it. */
+const inlineTransactions = {
+  transaction: async (run: (tx: unknown) => unknown) => run(inlineTransactions),
+} as never;
+
+const OTHER_TOKEN = "other-bearer-token";
+const OTHER_USER = { ...TEST_USER, id: "user_other456", ledger_username: "bo" };
+// The same user signed in with `bea`: a session that lives a month, not a year.
+const CLI_TOKEN = "cli-bearer-token";
+const CLI_SESSION_ID = "jwt_cli";
+
+const YEAR_MINS = 525600;
+/** Tells a CLI sign-in from a browser one, as production does. */
+const sessionModel = (expMins = YEAR_MINS) =>
+  new JwtPostgresModel({ secret: "test-jwt-secret", expMins });
+const SESSIONS = sessionModel();
+/**
+ * The claims a session minted now resolves with, on a deployment whose
+ * sessions last `expMins`: a CLI sign-in lives a month at most.
+ */
+const sessionClaims = (cli: boolean, expMins = YEAR_MINS) => {
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const mins = cli ? Math.min(CLI_SESSION_TTL_MINS, expMins) : expMins;
+  return { issuedAt, expiresAt: issuedAt + mins * 60, cli };
 };
 
 describe("OAuth well-known URL derivation", () => {
@@ -329,7 +396,11 @@ class CookieJar {
       const [pair] = raw.split(";");
       const idx = pair.indexOf("=");
       if (idx === -1) continue;
-      this.jar.set(pair.slice(0, idx).trim(), pair.slice(idx + 1).trim());
+      const name = pair.slice(0, idx).trim();
+      const value = pair.slice(idx + 1).trim();
+      // An emptied cookie is one being cleared.
+      if (value) this.jar.set(name, value);
+      else this.jar.delete(name);
     }
   }
 
@@ -345,6 +416,74 @@ function pkce() {
     .update(codeVerifier)
     .digest("base64url");
   return { codeVerifier, codeChallenge };
+}
+
+type BodyEncoding = "plain" | "gzip";
+
+/** How much of a served body its reader took, and whether it cancelled the rest. */
+interface BodyMeter {
+  delivered: number;
+  cancelled: boolean;
+}
+
+/** `document` as JSON, with whitespace before its closing bracket up to `size` bytes. */
+function padded(document: unknown, size: number): Buffer {
+  const json = JSON.stringify(document);
+  return Buffer.from(
+    json.slice(0, -1) + " ".repeat(size - json.length) + json.slice(-1),
+  );
+}
+
+/**
+ * A 200 response with `body`, read the way fetch hands a network body over:
+ * plain in 16 KiB chunks with no declared length, or gzip-compressed and
+ * decoded as it is read, its `content-length` the compressed size. Only what
+ * the reader pulls is handed over, and `meter` counts it.
+ */
+function meteredResponse(
+  body: Buffer,
+  encoding: BodyEncoding,
+  meter: BodyMeter,
+): Response {
+  const compressed = encoding === "gzip" ? zlib.gzipSync(body) : undefined;
+  let offset = 0;
+  const source = compressed
+    ? new Blob([compressed])
+        .stream()
+        .pipeThrough(new DecompressionStream("gzip"))
+        .getReader()
+    : new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (offset >= body.length) return controller.close();
+          controller.enqueue(body.subarray(offset, (offset += 16 * 1024)));
+        },
+      }).getReader();
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        const { done, value } = await source.read();
+        if (done) return controller.close();
+        meter.delivered += value.byteLength;
+        controller.enqueue(value);
+      },
+      cancel(reason) {
+        meter.cancelled = true;
+        return source.cancel(reason);
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return new Response(stream, {
+    headers: {
+      "content-type": "application/json",
+      ...(compressed
+        ? {
+            "content-encoding": "gzip",
+            "content-length": String(compressed.length),
+          }
+        : {}),
+    },
+  });
 }
 
 // The issuer must be known before setOidcRoutes constructs the Provider, so
@@ -373,6 +512,16 @@ describe("oidc-route: unified MCP + identity provider", () => {
   beforeAll(async () => {
     server = http.createServer();
     ISSUER = await listenOnFreePort(server);
+    startProvider();
+  });
+
+  /**
+   * Serves from a new provider instance, as a deploy does: the stored clients,
+   * grants and tokens carry over, and nothing is cached in memory. `sessionMins`
+   * is the deployment's `AUTH_JWT_EXP_MINUTES`.
+   */
+  function startProvider(sessionMins = YEAR_MINS) {
+    server.removeAllListeners("request");
     const app = new Koa();
     // Mirrors server/start-server.ts's guard: oidc-provider's core routes parse
     // their own body from the raw stream; only /interaction/* needs koa-bodyparser
@@ -396,6 +545,30 @@ describe("oidc-route: unified MCP + identity provider", () => {
           userId: TEST_USER.id,
           method: "session",
           scopes: new Set(),
+          tokenId: TEST_SESSION_ID,
+          ...sessionClaims(false, sessionMins),
+        };
+      } else if (ctx.headers.authorization === `Bearer ${CLI_TOKEN}`) {
+        ctx.state.identity = {
+          userId: TEST_USER.id,
+          method: "session",
+          scopes: new Set(),
+          tokenId: CLI_SESSION_ID,
+          ...sessionClaims(true, sessionMins),
+        };
+      } else if (ctx.headers.authorization === `Bearer ${OTHER_TOKEN}`) {
+        ctx.state.identity = {
+          userId: OTHER_USER.id,
+          method: "session",
+          scopes: new Set(),
+          tokenId: "jwt_other",
+        };
+      } else if (ctx.headers.authorization === `Bearer ${ENDED_TOKEN}`) {
+        ctx.state.identity = {
+          userId: TEST_USER.id,
+          method: "session",
+          scopes: new Set(),
+          tokenId: ENDED_SESSION_ID,
         };
       } else if (ctx.headers.authorization === `Bearer ${TEST_SCOPED_TOKEN}`) {
         ctx.state.identity = {
@@ -410,22 +583,29 @@ describe("oidc-route: unified MCP + identity provider", () => {
     });
     const router = new Router();
 
+    const findUser = async (_db: unknown, id: string) =>
+      [TEST_USER, OTHER_USER].find((user) => user.id === id) ?? null;
     const models = {
       user: {
-        getById: jest.fn(async (_db: unknown, id: string) =>
-          id === TEST_USER.id ? TEST_USER : null,
-        ),
+        getById: jest.fn(findUser),
+        getByIdForUpdate: jest.fn(findUser),
       },
       jwt: {
         verify: jest.fn(async (_db: unknown, token: string) =>
           token === TEST_TOKEN ? TEST_USER.id : null,
+        ),
+        exists: jest.fn(
+          async (_db: unknown, tokenId: string) => tokenId !== ENDED_SESSION_ID,
+        ),
+        isCliSession: jest.fn((session: Identity) =>
+          sessionModel(sessionMins).isCliSession(session),
         ),
       },
     };
 
     const config = {
       env: "test",
-      jwt: { secret: "test-jwt-secret", expMins: 525600 },
+      jwt: { secret: "test-jwt-secret", expMins: sessionMins },
       oauth: {
         issuer: ISSUER,
         interactionUrl: ISSUER,
@@ -437,7 +617,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
     setOidcRoutes(
       router,
       {
-        database: { db: {} as never, models: models as never },
+        database: { db: inlineTransactions, models: models as never },
         clients: {} as never,
       },
       config,
@@ -483,7 +663,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
     app.use(router.allowedMethods());
 
     server.on("request", app.callback());
-  });
+  }
 
   afterAll(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -494,7 +674,8 @@ describe("oidc-route: unified MCP + identity provider", () => {
     clientAuth: string; // "Basic ..." header value, or "" for none required
     scope: string;
     redirectUri: string;
-    loginBody?: Record<string, string>;
+    /** Overrides the posted form; an `undefined` field is left out. */
+    loginBody?: Record<string, string | undefined>;
     prompt?: string;
     resource?: string;
     /** Reuse the browser's SSO cookies across authorizations for one client. */
@@ -519,8 +700,17 @@ describe("oidc-route: unified MCP + identity provider", () => {
     if (opts.prompt) authUrl.searchParams.set("prompt", opts.prompt);
     if (opts.resource) authUrl.searchParams.set("resource", opts.resource);
 
+    // A reused browser is still signed in to the product (the bearer stands in
+    // for its session cookie), so its SSO session applies.
     const authRes = await fetch(authUrl, {
-      ...(opts.cookieJar ? { headers: { cookie: jar.header() } } : {}),
+      ...(opts.cookieJar
+        ? {
+            headers: {
+              cookie: jar.header(),
+              authorization: `Bearer ${TEST_TOKEN}`,
+            },
+          }
+        : {}),
       redirect: "manual",
     });
     expect(authRes.status).toBe(303);
@@ -550,10 +740,15 @@ describe("oidc-route: unified MCP + identity provider", () => {
           cookie: jar.header(),
           "content-type": "application/x-www-form-urlencoded",
         },
-        body: new URLSearchParams({
-          ...(opts.clientId === MOBILE_CLIENT_ID ? { scope: opts.scope } : {}),
-          ...opts.loginBody,
-        }),
+        // What the consent page posts: the scope it was told to show.
+        body: new URLSearchParams(
+          Object.entries({
+            scope: consentUrl.searchParams.get("scope") ?? undefined,
+            ...opts.loginBody,
+          }).filter(
+            (entry): entry is [string, string] => entry[1] !== undefined,
+          ),
+        ),
         redirect: "manual",
       },
     );
@@ -767,6 +962,128 @@ describe("oidc-route: unified MCP + identity provider", () => {
     expect(await res.text()).toContain("redirect_uri");
   });
 
+  // w31-routine/669: the app hears nothing of these errors, so the page has to
+  // say what to do next; oidc-provider's own page only named the error.
+  describe("an authorization error the app cannot be told about", () => {
+    const API_KEYS_LINK = 'href="ISSUER/settings/api-keys"';
+    const LOOPBACK = "http://localhost:51999/callback";
+
+    async function errorPage(url: URL, headers: Record<string, string> = {}) {
+      const res = await fetch(url, { headers, redirect: "manual" });
+      expect({
+        status: res.status,
+        type: res.headers.get("content-type"),
+        cache: res.headers.get("cache-control"),
+        location: res.headers.get("location"),
+      }).toEqual({
+        status: 400,
+        type: "text/html; charset=utf-8",
+        cache: "no-store",
+        location: null,
+      });
+      return (await res.text()).replaceAll(ISSUER, "ISSUER");
+    }
+
+    /** The page contacts no one: its only address is the link it may offer. */
+    function expectLoadsNothing(page: string) {
+      expect(page).not.toMatch(/<(script|link|img|iframe|base)|@import|url\(/i);
+      expect(page.match(/(href|src|action)="[^"]*"/g) ?? []).toEqual(
+        page.includes(API_KEYS_LINK) ? [API_KEYS_LINK] : [],
+      );
+    }
+
+    it.each([
+      [
+        "a metadata document that is not listed",
+        "https://example.com/client.json",
+        "client_id metadata document fetch not allowed",
+      ],
+      ["an unknown client", "nope", "client is invalid"],
+    ])("offers an API key to %s", async (_case, clientId, errorDescription) => {
+      const page = await errorPage(authUrlFor(clientId, LOOPBACK));
+      expect(page).toContain("can't sign in to Beancount.io this way");
+      expect(page).toContain(API_KEYS_LINK);
+      expect(page).toContain("error: invalid_client");
+      expect(page).toContain(`error_description: ${errorDescription}`);
+      expect(page).toContain(`client_id: ${clientId}`);
+      expectLoadsNothing(page);
+    });
+
+    it("sends the person back to the app for a redirect it did not register", async () => {
+      const page = await errorPage(
+        authUrlFor("cursor", "https://attacker.example.test/callback"),
+      );
+      expect(page).toContain("Beancount.io");
+      expect(page).toContain("Go back to the app");
+      expect(page).toContain("error: invalid_redirect_uri");
+      // Nothing on it leads to the address that was refused.
+      expect(page).not.toContain("attacker.example.test");
+      expect(page).not.toContain(API_KEYS_LINK);
+      expectLoadsNothing(page);
+    });
+
+    it("says an authorization request has expired", async () => {
+      const started = await fetch(authUrlFor("cursor", LOOPBACK), {
+        redirect: "manual",
+      });
+      const consent = new URL(started.headers.get("location")!);
+      const uid = consent.searchParams.get("uid")!;
+      const jar = new CookieJar();
+      jar.absorb(started);
+      await new MemoryAdapter("Interaction").destroy(uid);
+
+      const resume = `${ISSUER}/api-gateway/oauth/auth`;
+      for (const [request, cookie, reason] of [
+        ["no-such-request", "", "authorization request has expired"],
+        [uid, jar.header(), "interaction session not found"],
+      ]) {
+        const page = await errorPage(new URL(`${resume}/${request}`), {
+          cookie,
+        });
+        expect(page).toContain("Beancount.io");
+        expect(page).toContain("This authorization request has expired");
+        expect(page).toContain("connect again");
+        expect(page).toContain(`error_description: ${reason}`);
+        expect(page).toContain("error: invalid_request");
+        expect(page).not.toContain(API_KEYS_LINK);
+        expectLoadsNothing(page);
+      }
+    });
+
+    it("does not tell a listed app whose document could not be read that it is refused", async () => {
+      const realFetch = globalThis.fetch;
+      const listed = `https://${OAUTH_CONFIG.clientMetadataDocuments.hosts[0]}/missing.json`;
+      const fetchMock = jest
+        .spyOn(globalThis, "fetch")
+        .mockImplementation((input, init) =>
+          (input instanceof Request ? input.url : String(input)) === listed
+            ? Promise.resolve(new Response(null, { status: 404 }))
+            : realFetch(input, init),
+        );
+      try {
+        const page = await errorPage(authUrlFor(listed, LOOPBACK));
+        expect(page).toContain("error: invalid_client");
+        expect(page).toContain("start again");
+        expect(page).not.toContain(API_KEYS_LINK);
+      } finally {
+        fetchMock.mockRestore();
+      }
+    });
+
+    it("shows markup in the request as text", async () => {
+      const url = authUrlFor(`"><script>alert('id')</script>`, LOOPBACK);
+      url.searchParams.set("state", "</footer><script>alert(1)</script>");
+      const page = await errorPage(url);
+      expect(page).toContain(
+        "client_id: &quot;&gt;&lt;script&gt;alert(&#039;id&#039;)&lt;/script&gt;",
+      );
+      expect(page).toContain(
+        "state: &lt;/footer&gt;&lt;script&gt;alert(1)&lt;/script&gt;",
+      );
+      expectLoadsNothing(page);
+    });
+  });
+
   it("identity flow: rejects an interaction-login POST for an unknown uid", async () => {
     const res = await fetch(
       `${ISSUER}/api-gateway/oauth/interaction/does-not-exist/login`,
@@ -795,6 +1112,235 @@ describe("oidc-route: unified MCP + identity provider", () => {
     const location = new URL(res.headers.get("location")!);
     expect(location.pathname).toBe("/oauth/identity-consent");
   });
+
+  describe("identity flow: a returning browser", () => {
+    /** One browser: the provider's cookies, and who it is signed in as. */
+    class Browser {
+      private jar = new CookieJar();
+      /** Stands in for the product's session cookie; undefined after logout. */
+      session: string | undefined = TEST_TOKEN;
+
+      private async request(url: URL, init: RequestInit = {}) {
+        const res = await fetch(url, {
+          ...init,
+          redirect: "manual",
+          headers: {
+            cookie: this.jar.header(),
+            ...(this.session && { authorization: `Bearer ${this.session}` }),
+          },
+        });
+        this.jar.absorb(res);
+        return res;
+      }
+
+      /**
+       * Send the browser to the forum's sign-in and follow it back. `prompted`
+       * says whether it stopped at the sign-in page, which approves as
+       * whoever `signInAs` names.
+       */
+      async authorize(
+        options: { prompt?: string; signInAs?: string } = {},
+      ): Promise<{ prompted: boolean; callback?: URL; verifier: string }> {
+        const { codeVerifier, codeChallenge } = pkce();
+        let url = new URL(`${ISSUER}/api-gateway/oauth/auth`);
+        url.search = new URLSearchParams({
+          client_id: DISCOURSE_CLIENT_ID,
+          response_type: "code",
+          scope: "openid",
+          redirect_uri: DISCOURSE_REDIRECT_URI,
+          code_challenge: codeChallenge,
+          code_challenge_method: "S256",
+          state: "abc",
+          ...(options.prompt && { prompt: options.prompt }),
+        }).toString();
+        let prompted = false;
+        let res = await this.request(url);
+        for (let hop = 0; hop < 10; hop += 1) {
+          const location = res.headers.get("location");
+          if (!location) {
+            // Another account's provider session is ended by a form the page
+            // submits on load.
+            const page = await res.text();
+            const action = /action="([^"]+)"/u.exec(page)?.[1];
+            if (res.status !== 200 || !action) {
+              throw new Error(`unexpected ${res.status} at ${url.pathname}`);
+            }
+            const fields = [
+              ...page.matchAll(/name="([^"]+)" value="([^"]*)"/gu),
+            ].map(([, name, value]): [string, string] => [name, value]);
+            url = new URL(action, ISSUER);
+            res = await this.request(url, {
+              method: "POST",
+              body: new URLSearchParams(fields),
+            });
+            continue;
+          }
+          url = new URL(location, ISSUER);
+          if (url.href.startsWith(DISCOURSE_REDIRECT_URI)) {
+            return { prompted, callback: url, verifier: codeVerifier };
+          }
+          if (url.pathname === "/oauth/identity-consent") {
+            prompted = true;
+            if (!options.signInAs) return { prompted, verifier: codeVerifier };
+            this.session = options.signInAs;
+            const uid = url.searchParams.get("uid")!;
+            url = new URL(
+              `${ISSUER}/api-gateway/oauth/interaction/${uid}/login`,
+            );
+            res = await this.request(url, { method: "POST" });
+          } else {
+            res = await this.request(url);
+          }
+        }
+        throw new Error("the sign-in never finished");
+      }
+
+      /** The tokens behind a finished sign-in. */
+      async tokens(signIn: { callback?: URL; verifier: string }) {
+        return exchangeToken({
+          code: signIn.callback?.searchParams.get("code") ?? "",
+          verifier: signIn.verifier,
+          clientId: DISCOURSE_CLIENT_ID,
+          clientSecret: DISCOURSE_CLIENT_SECRET,
+          redirectUri: DISCOURSE_REDIRECT_URI,
+        });
+      }
+    }
+
+    const subjectOf = (tokens: Record<string, unknown>) =>
+      decodeJwt(tokens.id_token as string).sub;
+
+    async function signedInBrowser(): Promise<Browser> {
+      const browser = new Browser();
+      const first = await browser.authorize({ signInAs: TEST_TOKEN });
+      expect(first.prompted).toBe(true);
+      expect(subjectOf(await browser.tokens(first))).toBe(TEST_USER.id);
+      return browser;
+    }
+
+    afterEach(() => {
+      TEST_USER.isBlocked = false;
+    });
+
+    it("signs on silently while the product session lasts", async () => {
+      const browser = await signedInBrowser();
+
+      const again = await browser.authorize();
+      expect(again.prompted).toBe(false);
+      expect(subjectOf(await browser.tokens(again))).toBe(TEST_USER.id);
+
+      const silent = await browser.authorize({ prompt: "none" });
+      expect(silent.callback?.searchParams.get("code")).toBeTruthy();
+    });
+
+    it("asks for sign-in once the product session has ended", async () => {
+      const browser = await signedInBrowser();
+      browser.session = undefined;
+
+      expect((await browser.authorize()).prompted).toBe(true);
+      const silent = await browser.authorize({ prompt: "none" });
+      expect(silent.callback?.searchParams.get("error")).toBe("login_required");
+      expect(silent.callback?.searchParams.get("code")).toBeNull();
+
+      // Signing in again finishes the request rather than asking twice.
+      const back = await browser.authorize({ signInAs: TEST_TOKEN });
+      expect(subjectOf(await browser.tokens(back))).toBe(TEST_USER.id);
+    });
+
+    it("does not take an API key for the product session", async () => {
+      const browser = await signedInBrowser();
+      browser.session = TEST_SCOPED_TOKEN;
+
+      expect((await browser.authorize()).prompted).toBe(true);
+    });
+
+    it("does not take a CLI sign-in for the product session", async () => {
+      const browser = await signedInBrowser();
+      browser.session = CLI_TOKEN;
+
+      expect((await browser.authorize()).prompted).toBe(true);
+      const silent = await browser.authorize({ prompt: "none" });
+      expect(silent.callback?.searchParams.get("error")).toBe("login_required");
+    });
+
+    it("gives another signed-in user their own account", async () => {
+      const browser = await signedInBrowser();
+      browser.session = OTHER_TOKEN;
+
+      const silent = await browser.authorize({ prompt: "none" });
+      expect(silent.callback?.searchParams.get("error")).toBe("login_required");
+
+      const other = await browser.authorize({ signInAs: OTHER_TOKEN });
+      expect(other.prompted).toBe(true);
+      expect(subjectOf(await browser.tokens(other))).toBe(OTHER_USER.id);
+      expect((await browser.authorize()).prompted).toBe(false);
+    });
+
+    it("asks a blocked account for sign-in, and serves it again once unblocked", async () => {
+      const browser = await signedInBrowser();
+      const { access_token: accessToken } = await browser.tokens(
+        await browser.authorize(),
+      );
+      const userinfo = async () =>
+        (
+          await fetch(`${ISSUER}/api-gateway/oauth/me`, {
+            headers: { authorization: `Bearer ${accessToken}` },
+          })
+        ).status;
+      expect(await userinfo()).toBe(200);
+
+      TEST_USER.isBlocked = true;
+      expect((await browser.authorize()).prompted).toBe(true);
+      const silent = await browser.authorize({ prompt: "none" });
+      expect(silent.callback?.searchParams.get("error")).toBe("login_required");
+      expect(await userinfo()).toBe(401);
+
+      TEST_USER.isBlocked = false;
+      expect((await browser.authorize()).prompted).toBe(false);
+    });
+  });
+
+  // Product logout is the browser's: an app or MCP host keeps its own grant.
+  // Blocking the account ends them all, until it is unblocked.
+  it.each(["mobile", "mcp"])(
+    "%s refresh: needs no product session, and stops while the account is blocked",
+    async (kind) => {
+      const mobile = kind === "mobile";
+      const client = mobile
+        ? { clientId: MOBILE_CLIENT_ID, redirectUri: MOBILE_REDIRECT_URIS[0] }
+        : await registerMcpClient();
+      const resource = `${ISSUER}${mobile ? "/v1" : "/api-gateway/mcp"}`;
+      const signIn = await driveAuthorizationCode({
+        ...client,
+        clientAuth: "",
+        scope: "openid offline_access ledger.read",
+        prompt: "consent",
+        resource,
+        ...(!mobile && { loginBody: { ledgerId: "ada/personal" } }),
+      });
+      let { refresh_token: refreshToken } = await exchangeToken({
+        ...signIn,
+        ...client,
+        resource,
+      });
+      const refreshTokens = async () =>
+        (await (
+          await refresh(client.clientId, refreshToken as string)
+        ).json()) as Record<string, unknown>;
+
+      const refreshed = await refreshTokens();
+      expect(refreshed.access_token).toEqual(expect.any(String));
+      refreshToken = refreshed.refresh_token;
+
+      TEST_USER.isBlocked = true;
+      try {
+        expect(await refreshTokens()).toMatchObject({ error: "invalid_grant" });
+      } finally {
+        TEST_USER.isBlocked = false;
+      }
+      expect((await refreshTokens()).access_token).toEqual(expect.any(String));
+    },
+  );
 
   // ── Native mobile flow (static public client) ─────────────────────────────
 
@@ -1115,7 +1661,9 @@ describe("oidc-route: unified MCP + identity provider", () => {
   // w31-routine/445: a JWT access token is never stored, so revoking its grant
   // left it working on REST, GraphQL and MCP until it expired, and introspection
   // said so. Each token names its grant, and the resource side reads the grant
-  // the provider keeps on every request.
+  // the provider keeps on every request. w41 w1/m2/010: it also holds the token
+  // to the account and client the stored grant was issued to, which every token
+  // the provider mints from it, issued or refreshed, carries.
   it.each([
     ["the native app's API token", "api"],
     ["an MCP host's token", "mcp"],
@@ -1126,9 +1674,11 @@ describe("oidc-route: unified MCP + identity provider", () => {
       models: {
         user: { getById: async () => TEST_USER },
         jwt: { verify: async () => null },
+        // The Grant row the provider stored, which names the account and
+        // client it was issued to.
         oauthGrant: {
-          isLive: async (_db: unknown, grantId: string) =>
-            Boolean(await grants.find(grantId)),
+          findLive: async (_db: unknown, grantId: string) =>
+            grants.find(grantId),
         },
       } as never,
     };
@@ -1186,11 +1736,40 @@ describe("oidc-route: unified MCP + identity provider", () => {
       method: "oauth",
     });
 
+    const refreshRes = await fetch(`${ISSUER}/api-gateway/oauth/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: tokens.refresh_token as string,
+        client_id: client.clientId,
+        resource: client.resource,
+      }),
+    });
+    expect(refreshRes.status).toBe(200);
+    const refreshed = (await refreshRes.json()) as {
+      access_token: string;
+      refresh_token?: string;
+    };
+    expect(decodeJwt(refreshed.access_token).grant_id).toBe(grantId);
+    const resolveRefreshed = () =>
+      resolveIdentity(
+        { headers: { authorization: `Bearer ${refreshed.access_token}` } },
+        database,
+        verificationConfig,
+        { oauthResource: surface },
+      );
+    await expect(resolveRefreshed()).resolves.toMatchObject({
+      userId: TEST_USER.id,
+      method: "oauth",
+      oauthClientId: client.clientId,
+    });
+
     const revokeRes = await fetch(`${ISSUER}/api-gateway/oauth/revoke`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
-        token: tokens.refresh_token as string,
+        token: refreshed.refresh_token ?? (tokens.refresh_token as string),
         token_type_hint: "refresh_token",
         client_id: client.clientId,
       }),
@@ -1198,6 +1777,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
     expect(revokeRes.status).toBe(200);
 
     await expect(resolve()).resolves.toBeUndefined();
+    await expect(resolveRefreshed()).resolves.toBeUndefined();
   });
 
   // ADR 019 D5: the app's refresh response can be lost after the server
@@ -1888,6 +2468,60 @@ describe("oidc-route: unified MCP + identity provider", () => {
     };
   }
 
+  /**
+   * A `private_key_jwt` client registered with `jwks_uri`, and a token
+   * request it signed. oidc-provider fetches the key set only when it
+   * authenticates the client; the code is not one it issued, so a client
+   * that authenticates gets `invalid_grant`.
+   */
+  async function keyHolder(jwksUri: string, redirectUri: string) {
+    const { privateKey, publicKey } = await generateKeyPair("ES256");
+    const key = {
+      ...(await exportJWK(publicKey)),
+      kid: "client-key",
+      alg: "ES256",
+      use: "sig",
+    };
+    const reg = await registerHost([redirectUri], {
+      token_endpoint_auth_method: "private_key_jwt",
+      token_endpoint_auth_signing_alg: "ES256",
+      jwks_uri: jwksUri,
+    });
+    expect(reg.status).toBe(201);
+    const clientId = reg.clientId!;
+    return {
+      // Padding a set with copies of the key still verifies it.
+      keys: { keys: [key, key, key, key, key, key, key, key] },
+      async requestToken() {
+        const assertion = await new SignJWT({})
+          .setProtectedHeader({ alg: "ES256", kid: key.kid })
+          .setIssuer(clientId)
+          .setSubject(clientId)
+          .setAudience(ISSUER)
+          .setJti(crypto.randomUUID())
+          .setIssuedAt()
+          .setExpirationTime("1m")
+          .sign(privateKey);
+        const res = await fetch(`${ISSUER}/api-gateway/oauth/token`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            grant_type: "authorization_code",
+            code: "not-a-code-this-server-issued",
+            code_verifier: pkce().codeVerifier,
+            redirect_uri: redirectUri,
+            client_id: clientId,
+            client_assertion_type:
+              "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+            client_assertion: assertion,
+          }),
+        });
+        const body = (await res.json()) as { error?: string };
+        return { status: res.status, error: body.error };
+      },
+    };
+  }
+
   /** A PKCE authorization request for a public client. */
   function authUrlFor(
     clientId: string,
@@ -2328,6 +2962,8 @@ describe("oidc-route: unified MCP + identity provider", () => {
   async function startAuthorization(): Promise<{
     jar: CookieJar;
     uid: string;
+    /** The scope the consent page is told to show, which it posts back. */
+    scope: string;
     clientId: string;
     redirectUri: string;
   }> {
@@ -2348,11 +2984,11 @@ describe("oidc-route: unified MCP + identity provider", () => {
     authUrl.searchParams.set("prompt", "consent");
     const authRes = await fetch(authUrl, { redirect: "manual" });
     jar.absorb(authRes);
-    const uid = new URL(authRes.headers.get("location")!).searchParams.get(
-      "uid",
-    )!;
+    const consentUrl = new URL(authRes.headers.get("location")!);
+    const uid = consentUrl.searchParams.get("uid")!;
     expect(uid).toBeTruthy();
-    return { jar, uid, clientId, redirectUri };
+    const scope = consentUrl.searchParams.get("scope")!;
+    return { jar, uid, scope, clientId, redirectUri };
   }
 
   async function postInteractionLogin(opts: {
@@ -2391,7 +3027,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
   });
 
   it("consent: a scoped credential cannot approve even for its own pinned ledger", async () => {
-    const { jar, uid } = await startAuthorization();
+    const { jar, uid, scope } = await startAuthorization();
 
     // Naming the ledger the key is already confined to does not make the key a
     // valid approver — the escalation is over the *scopes*, which this handler
@@ -2400,11 +3036,57 @@ describe("oidc-route: unified MCP + identity provider", () => {
       uid,
       jar,
       bearer: TEST_SCOPED_TOKEN,
-      body: { ledgerId: "ada/personal" },
+      body: { ledgerId: "ada/personal", scope },
     });
 
     expect(res.status).toBe(403);
   });
+
+  // A `bea` sign-in is a session, but one that ends within a month and at
+  // logout. A grant it approved would outlive both by a year, sliding forward
+  // on every refresh. That holds where sessions last a week too, when a CLI
+  // sign-in lives as long as a browser one.
+  it.each([YEAR_MINS, 7 * 24 * 60])(
+    "consent: a CLI sign-in cannot approve a grant that a browser session can, where sessions last %d minutes",
+    async (sessionMins) => {
+      startProvider(sessionMins);
+      try {
+        await cliCannotApproveConsent();
+      } finally {
+        startProvider();
+      }
+    },
+  );
+
+  async function cliCannotApproveConsent() {
+    const { jar, uid, scope } = await startAuthorization();
+    const upsert = jest.spyOn(MemoryAdapter.prototype, "upsert");
+
+    const refused = await postInteractionLogin({
+      uid,
+      jar,
+      bearer: CLI_TOKEN,
+      body: { ledgerId: "ada/personal", scope },
+    });
+    const saved = upsert.mock.contexts.map(
+      (adapter) => (adapter as MemoryAdapter).model,
+    );
+    upsert.mockRestore();
+
+    expect(refused.status).toBe(403);
+    expect(saved).not.toContain("Grant");
+    expect(refused.headers.get("location")).toBeNull();
+
+    // The same interaction, approved from a year-long browser session.
+    const approved = await postInteractionLogin({
+      uid,
+      jar,
+      bearer: TEST_TOKEN,
+      body: { ledgerId: "ada/personal", scope },
+    });
+    expect(approved.status).toBe(303);
+    expect(approved.headers.get("location")).toBeTruthy();
+  }
 
   it("consent: an unauthenticated approval is refused, not treated as a bad form", async () => {
     const { jar, uid } = await startAuthorization();
@@ -2441,6 +3123,41 @@ describe("oidc-route: unified MCP + identity provider", () => {
       expect(res.headers.get("location")).toBeNull();
     }
   });
+
+  // A password reset ends every session and revokes every grant. A session
+  // it ended after the request resolved it approves nothing; the
+  // interleavings run against PostgreSQL in consent-reset-race.integration.
+  // An account blocked in that window approves nothing either.
+  it.each([
+    ["a session that has ended", ENDED_TOKEN, false],
+    ["an account blocked", TEST_TOKEN, true],
+  ])(
+    "consent: %s since the request resolved it saves no grant",
+    async (_case, bearer, isBlocked) => {
+      const { jar, uid, scope } = await startAuthorization();
+      const upsert = jest.spyOn(MemoryAdapter.prototype, "upsert");
+      TEST_USER.isBlocked = isBlocked;
+
+      try {
+        const res = await postInteractionLogin({
+          uid,
+          jar,
+          bearer,
+          body: { ledgerId: "ada/personal", scope },
+        });
+        const saved = upsert.mock.contexts.map(
+          (adapter) => (adapter as MemoryAdapter).model,
+        );
+
+        expect(res.status).toBe(401);
+        expect(saved).not.toContain("Grant");
+        expect(res.headers.get("location")).toBeNull();
+      } finally {
+        TEST_USER.isBlocked = false;
+        upsert.mockRestore();
+      }
+    },
+  );
 
   it("MCP flow: dynamic client registration still works, and a ledger-pinned grant gets ledger-scoped claims", async () => {
     const { clientId, redirectUri } = await registerMcpClient();
@@ -2659,11 +3376,14 @@ describe("oidc-route: unified MCP + identity provider", () => {
     expect(decodeJwt(refreshed.access_token).ledger_id).toBeUndefined();
   });
 
-  it.each<Record<string, string>>([
+  it.each<Record<string, string | undefined>>([
     {},
     { accountWide: "false" },
-    { accountWide: "true" },
+    { accountWide: "true", scope: undefined },
     { accountWide: "true", scope: "openid ledger.write" },
+    { ledgerId: "ada/personal", scope: undefined },
+    { ledgerId: "ada/personal", scope: "openid ledger.write" },
+    { ledgerId: "ada/personal", scope: "openid ledger.read ledger.write" },
     {
       accountWide: "true",
       scope: "openid ledger.read",
@@ -2816,6 +3536,501 @@ describe("oidc-route: unified MCP + identity provider", () => {
       "ledger.write",
       "ledger.admin",
     ]);
+  });
+
+  // w41 [14]: the grant kept only the ledger's name, so each refresh pinned
+  // whatever repository held that name then. A renamed ledger lost its
+  // connector, and a ledger recreated under a deleted one's name was handed
+  // to it. Consent now records the repository and every refresh replays it.
+  describe("a single-ledger grant stays bound to the repository approved at consent", () => {
+    const PINNED = "ada/personal";
+    const APPROVED_REPO = 7;
+    // What the ledger service reports for each name and repository right now.
+    let repoOfName: Map<string, number>;
+    let nameOfRepo: Map<number, string>;
+    const pins = new MemoryAdapter("LedgerPin");
+    const grants = new MemoryAdapter("Grant");
+    const database = {
+      db: {} as never,
+      models: {
+        user: { getById: async () => TEST_USER },
+        jwt: { verify: async () => null },
+        // The Grant row the provider stored, which names the account and
+        // client it was issued to.
+        oauthGrant: {
+          findLive: async (_db: unknown, grantId: string) =>
+            grants.find(grantId),
+        },
+      } as never,
+    };
+
+    beforeEach(() => {
+      repoOfName = new Map([[PINNED, APPROVED_REPO]]);
+      nameOfRepo = new Map([[APPROVED_REPO, PINNED]]);
+      configureLedgerPinResolver(
+        {
+          repoIdOf: async (name) => repoOfName.get(name),
+          nameOf: async (repoId) => nameOfRepo.get(repoId),
+        },
+        EVERY_HOLDER_READS,
+      );
+    });
+    afterEach(() => configureLedgerPinResolver(undefined));
+
+    function rename(repoId: number, to: string): void {
+      repoOfName.delete(nameOfRepo.get(repoId)!);
+      repoOfName.set(to, repoId);
+      nameOfRepo.set(repoId, to);
+    }
+
+    function deleteAndRecreate(repoId: number, newRepoId: number): void {
+      const name = nameOfRepo.get(repoId)!;
+      nameOfRepo.delete(repoId);
+      nameOfRepo.set(newRepoId, name);
+      repoOfName.set(name, newRepoId);
+    }
+
+    /**
+     * A host connected as consent leaves it: pinned to `ledger` (repository
+     * `repoId`), by default the pinned ledger, or to the whole account.
+     */
+    async function connect(
+      approval: { ledger: string; repoId: number } | { accountWide: true } = {
+        ledger: PINNED,
+        repoId: APPROVED_REPO,
+      },
+    ) {
+      const scope = "openid offline_access ledger.read";
+      if ("ledger" in approval) {
+        jest.mocked(assertLedgerAccess).mockResolvedValueOnce({
+          permission: "admin",
+          ledgerRepoId: approval.repoId,
+        });
+      }
+      const resource = `${ISSUER}/api-gateway/mcp`;
+      const { clientId, redirectUri } = await registerMcpClient();
+      const authorization = await driveAuthorizationCode({
+        clientId,
+        clientAuth: "",
+        scope,
+        redirectUri,
+        loginBody:
+          "ledger" in approval
+            ? { ledgerId: approval.ledger }
+            : { accountWide: "true", scope },
+        prompt: "consent",
+        resource,
+      });
+      const tokens = await exchangeToken({
+        ...authorization,
+        clientId,
+        redirectUri,
+        resource,
+      });
+      const accessToken = tokens.access_token as string;
+      const grantId = decodeJwt(accessToken).grant_id as string;
+      expect(grantId).toEqual(expect.any(String));
+      let refreshToken = tokens.refresh_token as string;
+      return {
+        accessToken,
+        grantId,
+        async revoke(): Promise<void> {
+          const response = await fetch(`${ISSUER}/api-gateway/oauth/revoke`, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              token: refreshToken,
+              token_type_hint: "refresh_token",
+              client_id: clientId,
+            }),
+          });
+          expect(response.status).toBe(200);
+        },
+        /** The token endpoint's answer to this host's refresh. */
+        exchangeRefresh(): Promise<Response> {
+          return fetch(`${ISSUER}/api-gateway/oauth/token`, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              grant_type: "refresh_token",
+              refresh_token: refreshToken,
+              client_id: clientId,
+              resource,
+            }),
+          });
+        },
+        async refresh(): Promise<string> {
+          const response = await this.exchangeRefresh();
+          expect(response.status).toBe(200);
+          const refreshed = (await response.json()) as {
+            access_token: string;
+            refresh_token: string;
+          };
+          refreshToken = refreshed.refresh_token;
+          return refreshed.access_token;
+        },
+      };
+    }
+
+    const identityOf = (accessToken: string) =>
+      resolveIdentity(
+        { headers: { authorization: `Bearer ${accessToken}` } },
+        database,
+        {
+          env: "test",
+          oauth: { issuer: ISSUER, jwks: getJwks("test" as AppConfig["env"]) },
+        } as AppConfig,
+        { oauthResource: "mcp" },
+      );
+
+    it("records the approved repository beside the grant at consent", async () => {
+      const connection = await connect();
+      await expect(pins.find(connection.grantId)).resolves.toMatchObject({
+        grantId: connection.grantId,
+        accountId: `${TEST_USER.id}:${PINNED}`,
+        ledgerRepoId: APPROVED_REPO,
+      });
+      expect(decodeJwt(connection.accessToken)).toMatchObject({
+        ledger_id: PINNED,
+        ledger_repo_id: APPROVED_REPO,
+      });
+      await expect(identityOf(connection.accessToken)).resolves.toMatchObject({
+        ledgerScope: PINNED,
+        ledgerScopeRepoId: APPROVED_REPO,
+      });
+    });
+
+    it("keeps working on the renamed ledger after a rename", async () => {
+      const connection = await connect();
+      rename(APPROVED_REPO, "ada/books");
+
+      const refreshed = await connection.refresh();
+      expect(decodeJwt(refreshed).ledger_repo_id).toBe(APPROVED_REPO);
+      await expect(identityOf(refreshed)).resolves.toMatchObject({
+        ledgerScope: "ada/books",
+        ledgerScopeRepoId: APPROVED_REPO,
+      });
+    });
+
+    it("does not reach a ledger recreated under the deleted one's name", async () => {
+      const connection = await connect();
+      deleteAndRecreate(APPROVED_REPO, 99);
+
+      const refreshed = await connection.refresh();
+      expect(decodeJwt(refreshed).ledger_repo_id).toBe(APPROVED_REPO);
+      await expect(identityOf(refreshed)).resolves.toBeUndefined();
+      await expect(identityOf(connection.accessToken)).resolves.toBeUndefined();
+    });
+
+    it("binds a grant approved before consent recorded a repository once, on its next refresh", async () => {
+      const connection = await connect();
+      // A grant from before this change has no stored repository.
+      await pins.destroy(connection.grantId);
+
+      const first = await connection.refresh();
+      expect(decodeJwt(first).ledger_repo_id).toBe(APPROVED_REPO);
+      await expect(identityOf(first)).resolves.toMatchObject({
+        ledgerScope: PINNED,
+      });
+      await expect(pins.find(connection.grantId)).resolves.toMatchObject({
+        ledgerRepoId: APPROVED_REPO,
+      });
+
+      // From then on it is bound like any other: a rename is followed and a
+      // recreated name is not.
+      rename(APPROVED_REPO, "ada/books");
+      await expect(
+        identityOf(await connection.refresh()),
+      ).resolves.toMatchObject({ ledgerScope: "ada/books" });
+      deleteAndRecreate(APPROVED_REPO, 99);
+      const afterRecreate = await connection.refresh();
+      expect(decodeJwt(afterRecreate).ledger_repo_id).toBe(APPROVED_REPO);
+      await expect(identityOf(afterRecreate)).resolves.toBeUndefined();
+    });
+
+    it("removes the stored repository when the grant is revoked", async () => {
+      const connection = await connect();
+      await connection.revoke();
+      await expect(grants.find(connection.grantId)).resolves.toBeUndefined();
+      await expect(pins.find(connection.grantId)).resolves.toBeUndefined();
+    });
+
+    // A grant follows a rename only while its holder can still read the
+    // ledger; otherwise a removed collaborator's connector learned each new
+    // name. Its token is refused and its refresh told invalid_grant.
+    describe("after a rename", () => {
+      let readable: boolean;
+      const authorize = jest.fn(async () => ({ allowed: readable }));
+
+      beforeEach(() => {
+        readable = true;
+        authorize.mockClear();
+        configureLedgerPinResolver(
+          {
+            repoIdOf: async (name) => repoOfName.get(name),
+            nameOf: async (repoId) => nameOfRepo.get(repoId),
+          },
+          { authorize } as never,
+        );
+      });
+
+      it("follows it for a holder who can still read the ledger, asking only once the name differs", async () => {
+        const connection = await connect();
+        await expect(
+          identityOf(await connection.refresh()),
+        ).resolves.toMatchObject({ ledgerScope: PINNED });
+        expect(authorize).not.toHaveBeenCalled();
+
+        rename(APPROVED_REPO, "ada/books");
+        const refreshed = await connection.refresh();
+        await expect(identityOf(refreshed)).resolves.toMatchObject({
+          ledgerScope: "ada/books",
+          ledgerScopeRepoId: APPROVED_REPO,
+        });
+        expect(authorize).toHaveBeenCalledWith({
+          principal: expect.objectContaining({
+            userId: TEST_USER.id,
+            method: "oauth",
+            ledgerScope: "ada/books",
+          }),
+          action: AUTHORIZATION_ACTIONS.LEDGER_METADATA_READ,
+          resource: "ledger:ada/books",
+        });
+      });
+
+      it("refuses its token and its refresh once the holder cannot read the ledger", async () => {
+        const connection = await connect();
+        readable = false;
+        // Under the approved name, each request's own check decides.
+        await expect(identityOf(connection.accessToken)).resolves.toMatchObject(
+          { ledgerScope: PINNED },
+        );
+
+        rename(APPROVED_REPO, "ada/books");
+
+        await expect(
+          identityOf(connection.accessToken),
+        ).resolves.toBeUndefined();
+        const response = await connection.exchangeRefresh();
+        expect(response.status).toBe(400);
+        const body = await response.text();
+        expect(JSON.parse(body)).toMatchObject({ error: "invalid_grant" });
+        expect(body).not.toContain("ada/books");
+        // Refused, not revoked: the refusal lasts while the holder cannot
+        // read the ledger. Removal through the API revokes the grant itself.
+        await expect(grants.find(connection.grantId)).resolves.toBeDefined();
+      });
+    });
+
+    // w41 w1/m3/010: once the approved ledger is deleted, a refresh used to
+    // succeed with a token every call then refused. Deleting a ledger now
+    // revokes the grants pinned to it, so the host is told invalid_grant and
+    // asks the user to connect again; no other grant is touched.
+    describe("when the pinned ledger is deleted", () => {
+      const OTHER = "ada/books";
+      const OTHER_REPO = 8;
+
+      beforeEach(() => {
+        repoOfName.set(OTHER, OTHER_REPO);
+        nameOfRepo.set(OTHER_REPO, OTHER);
+      });
+
+      /**
+       * What deleting a ledger does to the provider's rows: each grant whose
+       * stored pin names the repository, or with no stored pin whose account
+       * names the ledger, goes, with every row issued under it
+       * (`OauthGrantPostgresModel.revokePinnedToLedger`, whose statement its
+       * integration test runs against Postgres). The in-memory store cannot
+       * be searched, so the grants to check are passed in.
+       */
+      async function revokeGrantsPinnedTo(
+        repoId: number,
+        ledgerId: string,
+        grantIds: string[],
+      ) {
+        for (const grantId of grantIds) {
+          const pin = await pins.find(grantId);
+          const accountId = (await grants.find(grantId))?.accountId as string;
+          const pinned = pin
+            ? pin.ledgerRepoId === repoId
+            : ledgerIdOf(accountId).toLowerCase() === ledgerId.toLowerCase();
+          if (!pinned) continue;
+          await grants.destroy(grantId);
+          for (const model of [
+            "AccessToken",
+            "AuthorizationCode",
+            "RefreshToken",
+            "LedgerPin",
+          ]) {
+            await new MemoryAdapter(model).revokeByGrantId(grantId);
+          }
+        }
+      }
+
+      function deleteLedger(repoId: number): void {
+        repoOfName.delete(nameOfRepo.get(repoId)!);
+        nameOfRepo.delete(repoId);
+      }
+
+      it("refuses the next refresh with invalid_grant, and leaves other grants working", async () => {
+        const pinned = await connect();
+        const pinnedAgain = await connect();
+        // Approved before consent recorded a repository and unused since: its
+        // next refresh would bind to whatever then holds the name.
+        const unbound = await connect();
+        await pins.destroy(unbound.grantId);
+        const otherLedger = await connect({
+          ledger: OTHER,
+          repoId: OTHER_REPO,
+        });
+        const accountWide = await connect({ accountWide: true });
+        await expect(pins.find(accountWide.grantId)).resolves.toBeUndefined();
+
+        deleteLedger(APPROVED_REPO);
+        await revokeGrantsPinnedTo(
+          APPROVED_REPO,
+          PINNED,
+          [pinned, pinnedAgain, unbound, otherLedger, accountWide].map(
+            ({ grantId }) => grantId,
+          ),
+        );
+        // The owner creates a ledger under the deleted one's name.
+        repoOfName.set(PINNED, 99);
+        nameOfRepo.set(99, PINNED);
+
+        for (const connection of [pinned, pinnedAgain, unbound]) {
+          const refused = await connection.exchangeRefresh();
+          expect(refused.status).toBe(400);
+          expect((await refused.json()) as object).toMatchObject({
+            error: "invalid_grant",
+          });
+          await expect(
+            identityOf(connection.accessToken),
+          ).resolves.toBeUndefined();
+          await expect(pins.find(connection.grantId)).resolves.toBeUndefined();
+        }
+
+        await expect(
+          identityOf(await otherLedger.refresh()),
+        ).resolves.toMatchObject({
+          ledgerScope: OTHER,
+          ledgerScopeRepoId: OTHER_REPO,
+        });
+        await expect(pins.find(otherLedger.grantId)).resolves.toMatchObject({
+          ledgerRepoId: OTHER_REPO,
+        });
+        const accountWideToken = await accountWide.refresh();
+        expect(decodeJwt(accountWideToken).ledger_id).toBeUndefined();
+        await expect(identityOf(accountWideToken)).resolves.toMatchObject({
+          userId: TEST_USER.id,
+        });
+      });
+
+      // w41 w1/m3/014: deleting an account removes every ledger it owns, but
+      // only the account's own grants were revoked; a collaborator's grant
+      // pinned to one of those ledgers kept refreshing. It now goes too.
+      it("refuses a collaborator's refresh once the ledger's owner deletes the account", async () => {
+        const SHARED = "grace/household";
+        const SHARED_REPO = 21;
+        repoOfName.set(SHARED, SHARED_REPO);
+        nameOfRepo.set(SHARED_REPO, SHARED);
+        // The test user collaborates on Grace's ledger and owns PINNED.
+        const collaborator = await connect({
+          ledger: SHARED,
+          repoId: SHARED_REPO,
+        });
+        const ownLedger = await connect();
+        const grantIds = [collaborator.grantId, ownLedger.grantId];
+
+        const ledgersOf = (owner: string) =>
+          [...repoOfName].filter(([name]) => name.startsWith(`${owner}/`));
+        const nothing = {
+          findByUserId: async () => [],
+          getByUserId: async () => [],
+          deleteByUserId: async () => undefined,
+          releaseByUserId: async () => undefined,
+        };
+        const accounts = new AccountService(
+          {
+            user: {
+              getById: async () => ({
+                id: "user_grace",
+                ledger_username: "grace",
+              }),
+              getByIdForUpdate: async () => null,
+              deleteByUserId: nothing.deleteByUserId,
+            },
+            oauthGrant: {
+              revokeAllForUser: async () => undefined,
+              revokePinnedToLedger: (
+                _db: unknown,
+                repoId: number,
+                ledgerId: string,
+              ) => revokeGrantsPinnedTo(repoId, ledgerId, grantIds),
+            },
+            paidCustomer: nothing,
+            plaidItem: nothing,
+            jwt: nothing,
+            apiKey: nothing,
+            oidcIdentity: nothing,
+            storeSubscription: nothing,
+            billingIdentity: nothing,
+            emailToken: nothing,
+            magicLinkToken: nothing,
+          } as never,
+          {
+            transaction: async (run: (tx: unknown) => Promise<void>) => run({}),
+          } as never,
+          {} as never,
+          {
+            getAdminClient: () => ({
+              ledgers: {
+                listUserLedgers: async (owner: string) => ({
+                  data: {
+                    success: true,
+                    data: ledgersOf(owner).map(([full_name, id]) => ({
+                      id,
+                      full_name,
+                    })),
+                  },
+                }),
+              },
+              // The purge takes every ledger the user owns.
+              admin: {
+                deleteUser: async (owner: string) => {
+                  for (const [, repoId] of ledgersOf(owner))
+                    deleteLedger(repoId);
+                },
+              },
+            }),
+          } as never,
+          {} as never,
+          { authorizeOrThrow: async () => ({ allowed: true }) } as never,
+          { cancelGooglePlayRenewals: async () => undefined } as never,
+        );
+
+        await expect(
+          accounts.deleteAccount({
+            userId: "user_grace",
+            method: "session",
+            scopes: new Set(),
+          }),
+        ).resolves.toBe(true);
+
+        const refused = await collaborator.exchangeRefresh();
+        expect(refused.status).toBe(400);
+        expect((await refused.json()) as object).toMatchObject({
+          error: "invalid_grant",
+        });
+        await expect(pins.find(collaborator.grantId)).resolves.toBeUndefined();
+        await expect(
+          identityOf(await ownLedger.refresh()),
+        ).resolves.toMatchObject({
+          ledgerScope: PINNED,
+          ledgerScopeRepoId: APPROVED_REPO,
+        });
+      });
+    });
   });
 
   // w31-routine/443: oidc-provider turns DPoP on by default, but no resource
@@ -3046,6 +4261,109 @@ describe("oidc-route: unified MCP + identity provider", () => {
     expect(location.searchParams.get("error")).toBe("login_required");
   });
 
+  // ── Fixed agent client ids (ADR 019 D6) ──────────────────────────────────
+
+  /** Consent, code exchange and one refresh, all bound to the MCP resource. */
+  async function expectSignInAndRefresh(clientId: string, redirectUri: string) {
+    const resource = `${ISSUER}/api-gateway/mcp`;
+    const { code, verifier } = await driveAuthorizationCode({
+      clientId,
+      clientAuth: "",
+      scope: "openid offline_access ledger.read",
+      redirectUri,
+      resource,
+      loginBody: { ledgerId: "ada/personal" },
+    });
+    const tokens = await exchangeToken({
+      code,
+      verifier,
+      clientId,
+      redirectUri,
+      resource,
+    });
+    expect(decodeJwt(tokens.access_token as string)).toMatchObject({
+      aud: resource,
+      ledger_id: "ada/personal",
+    });
+    const refreshed = await refresh(clientId, tokens.refresh_token as string);
+    expect(refreshed.status).toBe(200);
+  }
+
+  describe("fixed agent client ids", () => {
+    it.each([
+      ["claude", "Claude", "http://localhost:51999/callback"],
+      ["claude", "Claude", "http://127.0.0.1:3118/callback"],
+      ["claude", "Claude", "https://claude.ai/api/mcp/auth_callback"],
+      ["codex", "Codex", "http://127.0.0.1:53211/callback"],
+      ["codex", "Codex", "http://localhost:53211/callback"],
+      ["cursor", "Cursor", "http://localhost:8787/callback"],
+      ["cursor", "Cursor", "http://localhost:51999/callback"],
+      ["cursor", "Cursor", "https://www.cursor.com/agents/mcp/oauth/callback"],
+      ["cursor", "Cursor", "cursor://anysphere.cursor-mcp/oauth/callback"],
+      ["pi", "Pi", "http://localhost:19876/callback"],
+      ["pi", "Pi", "http://127.0.0.1:19876/callback"],
+      ["cline", "Cline", "http://127.0.0.1:1456/mcp/oauth/callback"],
+      ["cline", "Cline", "http://localhost:1458/mcp/oauth/callback"],
+    ])(
+      "%s reaches consent as %s from %s",
+      async (clientId, name, redirectUri) => {
+        expect(await authorizeHost(clientId, redirectUri)).toEqual({
+          status: 303,
+          path: "/oauth/consent",
+        });
+        expect(await interactionFor(clientId, redirectUri)).toMatchObject({
+          client: clientId,
+          client_name: name,
+          client_id_host: null,
+          redirect_uri: redirectUri,
+        });
+      },
+    );
+
+    it.each(OAUTH_CONFIG.agentClients.map((agent) => agent.clientId))(
+      "%s is refused a redirect it does not list",
+      async (clientId) => {
+        const res = await fetch(
+          authUrlFor(clientId, "https://attacker.example.test/callback"),
+          { redirect: "manual" },
+        );
+        expect(res.status).toBe(400);
+        expect(res.headers.get("location")).toBeNull();
+        expect(await res.text()).toContain("invalid_redirect_uri");
+      },
+    );
+
+    it("signs in with no secret, on the MCP resource, and refreshes", async () => {
+      await expectSignInAndRefresh("cursor", "http://localhost:8787/callback");
+    });
+
+    it("asks for consent again in a browser that already approved", async () => {
+      const cookieJar = new CookieJar();
+      const signIn = {
+        clientId: "claude",
+        clientAuth: "",
+        scope: "openid ledger.read",
+        redirectUri: "http://localhost:51999/callback",
+        loginBody: { ledgerId: "ada/personal" },
+        cookieJar,
+      };
+      await driveAuthorizationCode(signIn);
+      expect(cookieJar.header()).toContain("_session=");
+      // Expects the consent page before it returns a second code.
+      await driveAuthorizationCode(signIn);
+    });
+
+    it("lasts as long as any third-party connection", () => {
+      const lifetimes = oauthLifetimes();
+      for (const { clientId } of OAUTH_CONFIG.agentClients) {
+        expect(lifetimes.refreshToken(clientId)).toBe(45 * DAY_SECONDS);
+        expect(lifetimes.grant(clientId, 0, 360 * DAY_SECONDS)).toBe(
+          5 * DAY_SECONDS,
+        );
+      }
+    });
+  });
+
   // ── CIMD (ADR 019 D6) ─────────────────────────────────────────────────────
 
   it("advertises client ID metadata documents alongside dynamic registration", async () => {
@@ -3058,8 +4376,8 @@ describe("oidc-route: unified MCP + identity provider", () => {
     expect(body.registration_endpoint).toBeTruthy();
   });
 
-  // Hosts' metadata documents as published (re-verified 2026-10-06, ADR 019
-  // Amendments). oidc-provider fetches them through its configurable `fetch`,
+  // Hosts' metadata documents as published (fetched 2026-12-23), without the
+  // fields oidc-provider ignores. oidc-provider fetches them through its configurable `fetch`,
   // which defaults to the global one; tests answer these URLs locally and pass
   // every other request through, so nothing reaches the network.
   const CIMD_DOCUMENTS: Record<string, Record<string, unknown>> = {
@@ -3070,6 +4388,56 @@ describe("oidc-route: unified MCP + identity provider", () => {
       redirect_uris: ["http://localhost/callback", "http://127.0.0.1/callback"],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
+      application_type: "native",
+      token_endpoint_auth_method: "none",
+    },
+    // claude.ai, Desktop and mobile.
+    "https://claude.ai/oauth/mcp-oauth-client-metadata": {
+      client_id: "https://claude.ai/oauth/mcp-oauth-client-metadata",
+      client_name: "Claude",
+      client_uri: "https://claude.ai",
+      redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
+      grant_types: [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      ],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    // The one Claude may choose because discovery lists `private_key_jwt`.
+    "https://claude.ai/oauth/mcp-oauth-client-metadata/confidential_client": {
+      client_id:
+        "https://claude.ai/oauth/mcp-oauth-client-metadata/confidential_client",
+      client_name: "Claude",
+      client_uri: "https://claude.ai",
+      redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
+      grant_types: [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      ],
+      response_types: ["code"],
+      token_endpoint_auth_method: "private_key_jwt",
+      token_endpoint_auth_signing_alg: "ES256",
+      jwks_uri: "https://claude.ai/v1/mcp/jwks",
+    },
+    // VS Code added the device grant, which this server does not offer (fetched
+    // 2026-12-27). It must not stop the sign-in.
+    "https://insiders.vscode.dev/oauth/client-metadata.json": {
+      client_id: "https://insiders.vscode.dev/oauth/client-metadata.json",
+      client_name: "Visual Studio Code",
+      application_type: "native",
+      redirect_uris: [
+        "http://127.0.0.1:33418/",
+        "https://insiders.vscode.dev/redirect",
+      ],
+      grant_types: [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:device_code",
+      ],
+      response_types: ["code"],
       token_endpoint_auth_method: "none",
     },
     "https://vscode.dev/oauth/client-metadata.json": {
@@ -3077,7 +4445,11 @@ describe("oidc-route: unified MCP + identity provider", () => {
       client_name: "Visual Studio Code",
       application_type: "native",
       redirect_uris: ["http://127.0.0.1:33418/", "https://vscode.dev/redirect"],
-      grant_types: ["authorization_code", "refresh_token"],
+      grant_types: [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:device_code",
+      ],
       response_types: ["code"],
       token_endpoint_auth_method: "none",
     },
@@ -3099,14 +4471,151 @@ describe("oidc-route: unified MCP + identity provider", () => {
           `http://localhost:${port}/callback`,
         ]),
       },
-    // ChatGPT's document URL is not published; the shape follows its auth docs.
-    "https://chatgpt.example.test/oauth/client-metadata.json": {
-      client_id: "https://chatgpt.example.test/oauth/client-metadata.json",
+    "https://chatgpt.com/oauth/client.json": {
+      client_id: "https://chatgpt.com/oauth/client.json",
       client_name: "ChatGPT",
+      client_uri: "https://chatgpt.com/",
       redirect_uris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+      grant_types: [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      ],
+      response_types: ["code"],
+      token_endpoint_auth_method: "private_key_jwt",
+      token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
+      token_endpoint_auth_signing_alg: "RS256",
+      jwks_uri: "https://chatgpt.com/oauth/jwks.json",
+    },
+    "https://chatgpt.com/oauth/codex/client.json": {
+      client_id: "https://chatgpt.com/oauth/codex/client.json",
+      client_name: "Codex",
+      client_uri: "https://chatgpt.com/codex",
+      application_type: "native",
+      redirect_uris: ["http://127.0.0.1/callback", "http://localhost/callback"],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
       token_endpoint_auth_method: "none",
+      token_endpoint_auth_methods_supported: ["none"],
+    },
+    "https://cursor.com/oauth/mcp-client.json": {
+      client_id: "https://cursor.com/oauth/mcp-client.json",
+      client_name: "Cursor",
+      client_uri: "https://cursor.com",
+      redirect_uris: [
+        "https://www.cursor.com/agents/mcp/oauth/callback",
+        "https://www.cursor.com/bot/mcp/oauth/callback",
+        "https://grok.com/connectors-oauth-exchange-code/",
+        "http://localhost:8787/callback",
+        "http://127.0.0.1:8787/callback",
+      ],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    "https://app.lobehub.com/oauth/connector/client-metadata.json": {
+      client_id: "https://app.lobehub.com/oauth/connector/client-metadata.json",
+      client_name: "LobeHub",
+      client_uri: "https://app.lobehub.com/",
+      redirect_uris: ["https://app.lobehub.com/oauth/connector/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    "https://glama.ai/mcp/inspector/oauth/client-metadata.json": {
+      client_id: "https://glama.ai/mcp/inspector/oauth/client-metadata.json",
+      client_name: "Glama MCP Inspector",
+      client_uri: "https://glama.ai/mcp/inspector",
+      redirect_uris: ["https://glama.ai/mcp/inspector/oauth/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    "https://glama.ai/api/app/mcp/oauth/client-metadata.json": {
+      client_id: "https://glama.ai/api/app/mcp/oauth/client-metadata.json",
+      client_name: "Glama",
+      client_uri: "https://glama.ai/",
+      redirect_uris: ["https://glama.ai/api/app/mcp/oauth/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    [OPENCLAW_CLIENT_METADATA.client_id]: OPENCLAW_CLIENT_METADATA,
+    "https://muse.ai/oauth/client.json": {
+      client_id: "https://muse.ai/oauth/client.json",
+      client_name: "Muse",
+      client_uri: "https://muse.ai/",
+      redirect_uris: ["https://muse.ai/api/hatch/oauth/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    "https://grok.com/oauth/mcp-client.json": {
+      client_id: "https://grok.com/oauth/mcp-client.json",
+      client_name: "Grok",
+      client_uri: "https://grok.com",
+      redirect_uris: [
+        "https://grok.com/connectors-oauth-exchange-code/",
+        "https://console.x.ai/connectors-oauth-exchange-code/",
+        "http://localhost:8787/callback",
+        "http://127.0.0.1:8787/callback",
+      ],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    "https://www.perplexity.ai/.well-known/mcp-client.json": {
+      client_id: "https://www.perplexity.ai/.well-known/mcp-client.json",
+      client_name: "Perplexity",
+      client_uri: "https://www.perplexity.ai",
+      redirect_uris: ["www.", "enterprise.", "staging.", "testing."].flatMap(
+        (sub) =>
+          ["ai", "com"].map(
+            (tld) =>
+              `https://${sub}perplexity.${tld}/rest/connections/oauth_callback`,
+          ),
+      ),
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    "https://zed.dev/oauth/client-metadata.json": {
+      client_id: "https://zed.dev/oauth/client-metadata.json",
+      client_name: "Zed",
+      client_uri: "https://zed.dev",
+      redirect_uris: ["http://127.0.0.1/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    "https://opencode.ai/oauth/opencode/client.json": {
+      client_id: "https://opencode.ai/oauth/opencode/client.json",
+      client_name: "opencode",
+      client_uri: "https://opencode.ai",
+      logo_uri: "https://opencode.ai/web-app-manifest-512x512.png",
+      application_type: "native",
+      redirect_uris: [
+        "http://127.0.0.1/callback",
+        "http://localhost/callback",
+        "http://127.0.0.1/mcp/oauth/callback",
+      ],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+      token_endpoint_auth_methods_supported: ["none"],
+    },
+    "https://goose-docs.ai/oauth/client-metadata.json": {
+      client_id: "https://goose-docs.ai/oauth/client-metadata.json",
+      client_name: "goose",
+      logo_uri: "https://goose-docs.ai/img/logo_light.png",
+      redirect_uris: [
+        "http://127.0.0.1/oauth_callback",
+        "http://[::1]/oauth_callback",
+      ],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+      code_challenge_methods_supported: ["S256"],
     },
   };
 
@@ -3158,14 +4667,14 @@ describe("oidc-route: unified MCP + identity provider", () => {
     >([
       [
         "a client whose metadata document cannot be fetched",
-        "https://gone.example.test/oauth/client-metadata.json",
-        "https://gone.example.test/callback",
+        "https://claude.ai/oauth/gone-client-metadata",
+        "https://claude.ai/api/mcp/auth_callback",
         "invalid_client",
         () => new Response("not found", { status: 404 }),
       ],
       [
         "a document that names a different client_id",
-        "https://impostor.example.test/oauth/client-metadata.json",
+        "https://vscode.dev/oauth/another-client-metadata.json",
         "http://localhost:51999/callback",
         "invalid_client",
         () =>
@@ -3177,24 +4686,63 @@ describe("oidc-route: unified MCP + identity provider", () => {
       ],
       [
         "a redirect the document does not list",
-        "https://chatgpt.example.test/oauth/client-metadata.json",
+        "https://chatgpt.com/oauth/client.json",
         "https://attacker.example.test/callback",
         "invalid_redirect_uri",
-        undefined,
-      ],
-      // Not served: the request reaches oidc-provider's SSRF-protected
-      // dispatcher, which refuses loopback before connecting.
-      [
-        "a client_id on a special-use address without fetching it",
-        "https://127.0.0.1/oauth/client-metadata.json",
-        "http://localhost:51999/callback",
-        "invalid_client",
         undefined,
       ],
     ])("refuses %s", async (_case, clientId, redirectUri, error, serve) => {
       if (serve) served[clientId] = serve;
       await expectRefused(clientId, redirectUri, error);
     });
+
+    // Each would be served if it were fetched, so a refusal is the allowlist's.
+    it.each([
+      ["another publisher", "https://agent.example.test/oauth/client.json"],
+      ["a special-use address", "https://127.0.0.1/oauth/client-metadata.json"],
+      [
+        "another page on Hermes Agent's host",
+        "https://someone.github.io/hermes-agent/docs/oauth/client-metadata.json",
+      ],
+      [
+        "another path on a host listed by exact URL",
+        "https://nousresearch.github.io/other/client-metadata.json",
+      ],
+      [
+        "a listed URL with a query",
+        "https://muse.ai/oauth/client.json?redirect=1",
+      ],
+      [
+        "a subdomain of a listed host",
+        "https://pages.claude.ai/oauth/client.json",
+      ],
+      [
+        "a listed host as a prefix",
+        "https://claude.ai.example.test/oauth/client.json",
+      ],
+      [
+        "a listed host on another port",
+        "https://claude.ai:8443/oauth/claude-code-client-metadata",
+      ],
+    ])(
+      "refuses a document from %s without requesting it",
+      async (_case, clientId) => {
+        const redirectUri = "http://localhost:51999/callback";
+        const serve = jest.fn(() =>
+          Response.json({
+            client_id: clientId,
+            client_name: "Unreviewed",
+            redirect_uris: [redirectUri],
+            grant_types: ["authorization_code"],
+            response_types: ["code"],
+            token_endpoint_auth_method: "none",
+          }),
+        );
+        served[clientId] = serve;
+        await expectRefused(clientId, redirectUri, "invalid_client");
+        expect(serve).not.toHaveBeenCalled();
+      },
+    );
 
     it.each([
       [
@@ -3219,11 +4767,137 @@ describe("oidc-route: unified MCP + identity provider", () => {
         false,
       ],
       [
-        "ChatGPT-shaped",
-        "https://chatgpt.example.test/oauth/client-metadata.json",
-        "https://chatgpt.com/connector_platform_oauth_redirect",
-        "chatgpt.example.test",
+        "VS Code Insiders (fallback port)",
+        "https://insiders.vscode.dev/oauth/client-metadata.json",
+        "http://127.0.0.1:50123/",
+        "insiders.vscode.dev",
         false,
+      ],
+      [
+        "Claude (claude.ai, Desktop, mobile)",
+        "https://claude.ai/oauth/mcp-oauth-client-metadata",
+        "https://claude.ai/api/mcp/auth_callback",
+        "claude.ai",
+        false,
+      ],
+      [
+        "Claude (confidential client)",
+        "https://claude.ai/oauth/mcp-oauth-client-metadata/confidential_client",
+        "https://claude.ai/api/mcp/auth_callback",
+        "claude.ai",
+        false,
+      ],
+      [
+        "ChatGPT",
+        "https://chatgpt.com/oauth/client.json",
+        "https://chatgpt.com/connector_platform_oauth_redirect",
+        "chatgpt.com",
+        false,
+      ],
+      [
+        "Codex",
+        "https://chatgpt.com/oauth/codex/client.json",
+        "http://127.0.0.1:53211/callback",
+        "chatgpt.com",
+        true,
+      ],
+      [
+        "Cursor (desktop) and Grok Build (terminal, 2.x)",
+        "https://cursor.com/oauth/mcp-client.json",
+        "http://localhost:8787/callback",
+        "cursor.com",
+        false,
+      ],
+      [
+        "LobeHub",
+        "https://app.lobehub.com/oauth/connector/client-metadata.json",
+        "https://app.lobehub.com/oauth/connector/callback",
+        "app.lobehub.com",
+        false,
+      ],
+      [
+        "Glama (Inspector)",
+        "https://glama.ai/mcp/inspector/oauth/client-metadata.json",
+        "https://glama.ai/mcp/inspector/oauth/callback",
+        "glama.ai",
+        false,
+      ],
+      [
+        "Glama (chat)",
+        "https://glama.ai/api/app/mcp/oauth/client-metadata.json",
+        "https://glama.ai/api/app/mcp/oauth/callback",
+        "glama.ai",
+        false,
+      ],
+      [
+        "OpenClaw (CLI login)",
+        "https://beancount.io/.well-known/openclaw-client-metadata.json",
+        "http://127.0.0.1:8989/oauth/callback",
+        "beancount.io",
+        true,
+      ],
+      [
+        "OpenClaw (CLI login, another port)",
+        "https://beancount.io/.well-known/openclaw-client-metadata.json",
+        "http://localhost:9191/oauth/callback",
+        "beancount.io",
+        true,
+      ],
+      [
+        "Muse",
+        "https://muse.ai/oauth/client.json",
+        "https://muse.ai/api/hatch/oauth/callback",
+        "muse.ai",
+        false,
+      ],
+      [
+        "Grok",
+        "https://grok.com/oauth/mcp-client.json",
+        "https://grok.com/connectors-oauth-exchange-code/",
+        "grok.com",
+        false,
+      ],
+      [
+        "Grok Build (terminal, 1.x)",
+        "https://grok.com/oauth/mcp-client.json",
+        "http://127.0.0.1:8787/callback",
+        "grok.com",
+        false,
+      ],
+      [
+        "Perplexity",
+        "https://www.perplexity.ai/.well-known/mcp-client.json",
+        "https://www.perplexity.ai/rest/connections/oauth_callback",
+        "www.perplexity.ai",
+        false,
+      ],
+      [
+        "Zed (any loopback port)",
+        "https://zed.dev/oauth/client-metadata.json",
+        "http://127.0.0.1:50123/callback",
+        "zed.dev",
+        true,
+      ],
+      [
+        "opencode (any loopback port)",
+        "https://opencode.ai/oauth/opencode/client.json",
+        "http://127.0.0.1:50124/callback",
+        "opencode.ai",
+        true,
+      ],
+      [
+        "opencode (the callback of older versions)",
+        "https://opencode.ai/oauth/opencode/client.json",
+        "http://127.0.0.1:19876/mcp/oauth/callback",
+        "opencode.ai",
+        true,
+      ],
+      [
+        "goose (any loopback port)",
+        "https://goose-docs.ai/oauth/client-metadata.json",
+        "http://127.0.0.1:50125/oauth_callback",
+        "goose-docs.ai",
+        true,
       ],
       [
         "Hermes Agent (a pinned port past the first)",
@@ -3253,6 +4927,24 @@ describe("oidc-route: unified MCP + identity provider", () => {
       },
     );
 
+    it.each([
+      [
+        "Claude Code",
+        "https://claude.ai/oauth/claude-code-client-metadata",
+        "http://localhost:51999/callback",
+      ],
+      [
+        "claude.ai",
+        "https://claude.ai/oauth/mcp-oauth-client-metadata",
+        "https://claude.ai/api/mcp/auth_callback",
+      ],
+    ])(
+      "%s signs in through its document and refreshes",
+      async (_host, clientId, redirectUri) => {
+        await expectSignInAndRefresh(clientId, redirectUri);
+      },
+    );
+
     // w31-routine/446: the ledger-scope rule covers a client identified by
     // its metadata document as much as a registered one.
     it("refuses a CIMD host that asks for no ledger scope before consent", async () => {
@@ -3264,6 +4956,538 @@ describe("oidc-route: unified MCP + identity provider", () => {
         ),
         redirectUri,
       );
+    });
+  });
+
+  describe("a CIMD client that is not listed keeps the connection it has", () => {
+    const realFetch = globalThis.fetch;
+    const redirectUri = "http://localhost:51999/callback";
+    const reviewed = OAUTH_CONFIG.clientMetadataDocuments.hosts;
+    let clientId: string;
+    let refreshToken: string;
+    let grantId: string;
+    let documentRequests: string[];
+
+    /** Signs an unlisted client in while its publisher is still accepted. */
+    async function connectUnlisted() {
+      const host = `${crypto.randomBytes(6).toString("hex")}.example.test`;
+      const id = `https://${host}/oauth/client.json`;
+      const listing = jest.replaceProperty(
+        OAUTH_CONFIG.clientMetadataDocuments,
+        "hosts",
+        [...reviewed, host] as never,
+      );
+      const resource = `${ISSUER}/api-gateway/mcp`;
+      const signIn = await driveAuthorizationCode({
+        clientId: id,
+        clientAuth: "",
+        scope: "openid offline_access ledger.read",
+        redirectUri,
+        resource,
+        loginBody: { ledgerId: "ada/personal" },
+      });
+      const tokens = await exchangeToken({
+        ...signIn,
+        clientId: id,
+        redirectUri,
+        resource,
+      });
+      // A second approval whose code is still waiting to be exchanged.
+      const pending = await driveAuthorizationCode({
+        clientId: id,
+        clientAuth: "",
+        scope: "openid offline_access ledger.read",
+        redirectUri,
+        resource,
+        loginBody: { ledgerId: "ada/personal" },
+      });
+      listing.restore();
+      const token = tokens.refresh_token as string;
+      const stored = await new MemoryAdapter("RefreshToken").find(token);
+      return { id, token, grantId: stored?.grantId as string, pending };
+    }
+
+    let pending: { code: string; verifier: string };
+
+    beforeEach(async () => {
+      documentRequests = [];
+      jest
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(
+          (input: string | URL | Request, init?: RequestInit) => {
+            const url = input instanceof Request ? input.url : String(input);
+            if (!new URL(url).hostname.endsWith(".example.test")) {
+              return realFetch(input, init);
+            }
+            documentRequests.push(url);
+            return Promise.resolve(
+              Response.json({
+                client_id: url,
+                client_name: "Unlisted",
+                redirect_uris: [redirectUri],
+                grant_types: ["authorization_code", "refresh_token"],
+                response_types: ["code"],
+                token_endpoint_auth_method: "none",
+              }),
+            );
+          },
+        );
+      ({
+        id: clientId,
+        token: refreshToken,
+        grantId,
+        pending,
+      } = await connectUnlisted());
+      startProvider();
+      documentRequests = [];
+      jest.mocked(logger.child({ module: "oidc-provider" }).warn).mockClear();
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    function post(path: string, body: Record<string, string>) {
+      return fetch(`${ISSUER}/api-gateway/oauth/${path}`, {
+        method: "POST",
+        body: new URLSearchParams(body),
+      });
+    }
+
+    async function expectInvalidClient(res: Response) {
+      expect(res.status).toBe(400);
+      expect(res.headers.get("location")).toBeNull();
+      expect(await res.text()).toContain("invalid_client");
+    }
+
+    /** Everything that would start a new connection, carrying a live token. */
+    async function expectNoNewConnection(liveToken: string) {
+      const authorization = authUrlFor(clientId, redirectUri);
+      authorization.searchParams.set("grant_type", "refresh_token");
+      authorization.searchParams.set("refresh_token", liveToken);
+      authorization.searchParams.set("token", liveToken);
+      await expectInvalidClient(
+        await fetch(authorization, { redirect: "manual" }),
+      );
+      await expectInvalidClient(
+        await post("request", Object.fromEntries(authorization.searchParams)),
+      );
+      await expectInvalidClient(
+        await post("token", {
+          grant_type: "authorization_code",
+          code: pending.code,
+          code_verifier: pending.verifier,
+          redirect_uri: redirectUri,
+          client_id: clientId,
+          refresh_token: liveToken,
+          token: liveToken,
+        }),
+      );
+    }
+
+    it("refreshes and rotates, and still cannot start a new connection", async () => {
+      await expectNoNewConnection(refreshToken);
+      expect(documentRequests).toEqual([]);
+
+      const first = await refresh(clientId, refreshToken);
+      expect(first.status).toBe(200);
+      const rotated = ((await first.json()) as { refresh_token: string })
+        .refresh_token;
+      expect(rotated).toEqual(expect.any(String));
+      expect(rotated).not.toBe(refreshToken);
+      expect(documentRequests).toEqual([clientId]);
+
+      // The document is cached now, which skips the check made before a fetch.
+      await expectNoNewConnection(rotated);
+      await expectInvalidClient(await refresh(clientId, "not-a-token"));
+      expect((await refresh(clientId, rotated)).status).toBe(200);
+      expect(documentRequests).toEqual([clientId]);
+    });
+
+    it("logs a refused refresh, and not one that keeps its connection", async () => {
+      const held = await refresh(clientId, refreshToken);
+      expect(held.status).toBe(200);
+      const { refresh_token: rotated } = (await held.json()) as {
+        refresh_token: string;
+      };
+      const revoked = await post("revoke", {
+        client_id: clientId,
+        token: rotated,
+      });
+      expect(revoked.status).toBe(200);
+      expect(refusalLog()).toEqual([]);
+
+      const other = await connectThirdParty();
+      await expectInvalidClient(await refresh(clientId, other.refreshToken));
+      await expectInvalidClient(await refresh(clientId, "not-a-token"));
+      expect(refusalLog()).toEqual([
+        {
+          event: "grant.error",
+          document: clientId.slice("https://".length),
+        },
+      ]);
+    });
+
+    it("revokes its connection", async () => {
+      const res = await post("revoke", {
+        client_id: clientId,
+        token: refreshToken,
+      });
+      expect(res.status).toBe(200);
+      expect(
+        await new MemoryAdapter("RefreshToken").find(refreshToken),
+      ).toBeUndefined();
+      expect(await new MemoryAdapter("Grant").find(grantId)).toBeUndefined();
+      await expectInvalidClient(await refresh(clientId, refreshToken));
+    });
+
+    it("ends the connection when a rotated token is used again", async () => {
+      const first = await refresh(clientId, refreshToken);
+      const { refresh_token: rotated } = (await first.json()) as {
+        refresh_token: string;
+      };
+      startProvider();
+      const reuse = await refresh(clientId, refreshToken);
+      expect(reuse.status).toBe(400);
+      expect(await reuse.json()).toMatchObject({ error: "invalid_grant" });
+      await expectInvalidClient(await refresh(clientId, rotated));
+    });
+
+    it("requests no document for a token it does not hold", async () => {
+      const other = await connectThirdParty();
+      const expired = "expired-refresh-token";
+      const rows = new MemoryAdapter("RefreshToken");
+      await rows.upsert(
+        expired,
+        {
+          ...(await rows.find(refreshToken))!,
+          jti: expired,
+          exp: epoch() - 60,
+        },
+        DAY_SECONDS,
+      );
+      for (const token of ["not-a-token", other.refreshToken, expired]) {
+        await expectInvalidClient(await refresh(clientId, token));
+        await expectInvalidClient(
+          await post("revoke", { client_id: clientId, token }),
+        );
+      }
+      expect(documentRequests).toEqual([]);
+      // The other client's connection is untouched.
+      expect((await refresh(other.clientId, other.refreshToken)).status).toBe(
+        200,
+      );
+    });
+  });
+
+  /** What the log says about refused client documents, in order. */
+  function refusalLog(): unknown[] {
+    return jest
+      .mocked(logger.child({ module: "oidc-provider" }).warn)
+      .mock.calls.filter(([message]) => message.startsWith("refused"))
+      .map(([, meta]) => meta);
+  }
+
+  describe("refused client documents are logged for the operator", () => {
+    const redirectUri = "http://localhost:51999/callback";
+
+    beforeEach(() => {
+      jest.mocked(logger.child({ module: "oidc-provider" }).warn).mockClear();
+      startProvider();
+    });
+
+    async function authorize(clientId: string) {
+      const res = await fetch(authUrlFor(clientId, redirectUri), {
+        redirect: "manual",
+      });
+      return { status: res.status, body: await res.text() };
+    }
+
+    function post(path: string, body: Record<string, string>) {
+      return fetch(`${ISSUER}/api-gateway/oauth/${path}`, {
+        method: "POST",
+        body: new URLSearchParams(body),
+      });
+    }
+
+    it("logs each document once, with the event that refused it", async () => {
+      const id = (name: string) => `https://${name}.example.test/client.json`;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        expect((await authorize(id("auth"))).body).toContain("invalid_client");
+        const pushed = authUrlFor(id("pushed"), redirectUri).searchParams;
+        await post("request", Object.fromEntries(pushed));
+        await refresh(id("refresh"), "not-a-token");
+        await post("revoke", { client_id: id("revoke"), token: "not-a-token" });
+        // The same document on another endpoint is not news either.
+        await refresh(id("auth"), "not-a-token");
+      }
+      expect(refusalLog()).toEqual([
+        {
+          event: "authorization.error",
+          document: "auth.example.test/client.json",
+        },
+        {
+          event: "pushed_authorization_request.error",
+          document: "pushed.example.test/client.json",
+        },
+        { event: "grant.error", document: "refresh.example.test/client.json" },
+        {
+          event: "revocation.error",
+          document: "revoke.example.test/client.json",
+        },
+      ]);
+    });
+
+    it("logs only a printable host and path, capped in length", async () => {
+      await authorize(
+        "https://user:hunter2@evil.example.test/a\r\nb\u001b[31m\u0085\u2028c?token=hunter2#hunter2",
+      );
+      await authorize(
+        `https://long.example.test/${"x".repeat(1000)}?token=hunter2`,
+      );
+      const logged = refusalLog() as { document: string }[];
+      expect(logged).toHaveLength(2);
+      expect(logged[0].document).toMatch(/^evil\.example\.test\/ab%1B/);
+      expect(logged[1].document).toHaveLength(200);
+      for (const { document } of logged) {
+        expect(document).toMatch(/^[\x21-\x7e]+$/);
+      }
+      expect(JSON.stringify(logged)).not.toContain("hunter2");
+    });
+
+    it("stops after the cap, however many documents are tried", async () => {
+      for (let batch = 0; batch < 20; batch++) {
+        await Promise.all(
+          Array.from({ length: 50 }, (_, i) =>
+            refresh(
+              `https://h${batch}-${i}.example.test/c.json`,
+              "not-a-token",
+            ),
+          ),
+        );
+      }
+      const logged = refusalLog();
+      expect(logged).toHaveLength(MAX_LOGGED_REFUSED_DOCUMENTS + 1);
+      expect(logged.at(-1)).toEqual({ limit: MAX_LOGGED_REFUSED_DOCUMENTS });
+    });
+
+    it("logs nothing for a listed document, an id that is no document or a known client's error", async () => {
+      // A listed publisher whose document cannot be fetched is still listed.
+      const realFetch = globalThis.fetch;
+      const listed = `https://${OAUTH_CONFIG.clientMetadataDocuments.hosts[0]}/missing.json`;
+      const fetchMock = jest
+        .spyOn(globalThis, "fetch")
+        .mockImplementation((input, init) =>
+          (input instanceof Request ? input.url : String(input)) === listed
+            ? Promise.resolve(new Response(null, { status: 404 }))
+            : realFetch(input, init),
+        );
+      try {
+        expect((await authorize(listed)).body).toContain("invalid_client");
+      } finally {
+        fetchMock.mockRestore();
+      }
+      for (const id of ["unknown-client", "http://plain.example.test/c.json"]) {
+        expect((await authorize(id)).body).toContain("invalid_client");
+      }
+      const badToken = await refresh("codex", "not-a-token");
+      expect(await badToken.json()).toMatchObject({ error: "invalid_grant" });
+      expect(refusalLog()).toEqual([]);
+    });
+  });
+
+  // ── Documents fetched about a client ──────────────────────────────────────
+  //
+  // Each padded body below is 2 MiB of valid JSON, so reading it whole would
+  // succeed: only the cap can refuse it. Compressed, it is under 5 KiB, so its
+  // declared length passes every cap and only the read itself can stop.
+
+  describe("documents fetched about a client are read only up to a cap", () => {
+    const realFetch = globalThis.fetch;
+    const served = new Map<string, () => Response>();
+    const redirectUri = "https://mcp-client.example.test/callback";
+
+    beforeEach(() => {
+      served.clear();
+      jest
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(
+          (input: string | URL | Request, init?: RequestInit) => {
+            const url = input instanceof Request ? input.url : String(input);
+            const respond = served.get(url);
+            return respond
+              ? Promise.resolve(respond())
+              : realFetch(input, init);
+          },
+        );
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    /** Serves `document` at `url`, padded to 2 MiB when `encoding` is given. */
+    function serve(
+      url: string,
+      document: unknown,
+      encoding?: BodyEncoding,
+    ): BodyMeter {
+      const meter: BodyMeter = { delivered: 0, cancelled: false };
+      served.set(url, () =>
+        encoding
+          ? meteredResponse(padded(document, 2 * 1024 * 1024), encoding, meter)
+          : Response.json(document),
+      );
+      return meter;
+    }
+
+    /** Stopped within one read of the cap, and told the body to stop sending. */
+    function expectStoppedAt(meter: BodyMeter, limit: number) {
+      expect(meter.delivered).toBeGreaterThan(limit);
+      expect(meter.delivered).toBeLessThanOrEqual(limit + 64 * 1024);
+      expect(meter.cancelled).toBe(true);
+    }
+
+    const ENCODINGS: BodyEncoding[] = ["plain", "gzip"];
+
+    describe("sector_identifier_uri", () => {
+      const limit = CLIENT_FETCH_BODY_LIMITS.sector_identifier_uri;
+
+      it.each(ENCODINGS)(
+        "refuses a registration whose document is past the cap (%s)",
+        async (encoding) => {
+          const sector = `https://sector.example.test/${encoding}.json`;
+          const meter = serve(sector, [redirectUri], encoding);
+          const reg = await registerHost([redirectUri], {
+            sector_identifier_uri: sector,
+          });
+          expect(reg).toMatchObject({ status: 400, clientId: undefined });
+          expectStoppedAt(meter, limit);
+        },
+      );
+
+      it("registers a client whose document is small", async () => {
+        const sector = "https://sector.example.test/small.json";
+        serve(sector, [redirectUri]);
+        const reg = await registerHost([redirectUri], {
+          sector_identifier_uri: sector,
+        });
+        expect(reg.status).toBe(201);
+      });
+
+      // oidc-provider checks the document again whenever it loads the stored
+      // client, so a client can register with a small one and grow it later.
+      it("refuses a registered client whose document has since grown past the cap", async () => {
+        const sector = "https://sector.example.test/grows.json";
+        serve(sector, [redirectUri]);
+        const reg = await registerHost([redirectUri], {
+          sector_identifier_uri: sector,
+        });
+        expect(reg.status).toBe(201);
+
+        const meter = serve(sector, [redirectUri], "gzip");
+        const res = await fetch(authUrlFor(reg.clientId!, redirectUri), {
+          redirect: "manual",
+        });
+        expect(res.status).toBe(400);
+        expect(res.headers.get("location")).toBeNull();
+        expectStoppedAt(meter, limit);
+      });
+    });
+
+    describe("jwks_uri", () => {
+      const limit = CLIENT_FETCH_BODY_LIMITS.jwks_uri;
+
+      it.each(ENCODINGS)(
+        "refuses client authentication when the key set is past the cap (%s)",
+        async (encoding) => {
+          const jwksUri = `https://keys.example.test/${encoding}.json`;
+          const holder = await keyHolder(jwksUri, redirectUri);
+          const meter = serve(jwksUri, holder.keys, encoding);
+          expect(await holder.requestToken()).toEqual({
+            status: 401,
+            error: "invalid_client",
+          });
+          expectStoppedAt(meter, limit);
+        },
+      );
+
+      it("authenticates a client whose key set is a few KB", async () => {
+        const jwksUri = "https://keys.example.test/small.json";
+        const holder = await keyHolder(jwksUri, redirectUri);
+        serve(jwksUri, holder.keys);
+        const size = JSON.stringify(holder.keys).length;
+        expect(size).toBeGreaterThan(1024);
+        expect(size).toBeLessThan(limit);
+        expect(await holder.requestToken()).toEqual({
+          status: 400,
+          error: "invalid_grant",
+        });
+      });
+    });
+
+    describe("client_id metadata document", () => {
+      const limit = CLIENT_FETCH_BODY_LIMITS["client_id metadata document"];
+
+      it.each(ENCODINGS)(
+        "refuses an authorization whose document is past the cap (%s)",
+        async (encoding) => {
+          // A reviewed publisher, at a URL no other test has cached.
+          const clientId = `https://claude.ai/oauth/${encoding}-padded-client-metadata`;
+          const callback = "https://claude.ai/api/mcp/auth_callback";
+          const meter = serve(
+            clientId,
+            {
+              client_id: clientId,
+              client_name: "Padded",
+              redirect_uris: [callback],
+              grant_types: ["authorization_code", "refresh_token"],
+              response_types: ["code"],
+              token_endpoint_auth_method: "none",
+            },
+            encoding,
+          );
+          const res = await fetch(authUrlFor(clientId, callback), {
+            redirect: "manual",
+          });
+          expect(res.status).toBe(400);
+          expect(res.headers.get("location")).toBeNull();
+          expect(await res.text()).toContain("invalid_client");
+          expectStoppedAt(meter, limit);
+        },
+      );
+    });
+  });
+
+  // ── Documents fetched about a client, over the network ────────────────────
+  //
+  // Nothing here mocks fetch. oidc-provider's own dispatcher refuses every
+  // connection to a special-use address, redirect hops included, and only
+  // warns when it cannot build that guard. A loopback server stands in for an
+  // internal one.
+
+  describe("documents about a client are never fetched from a special-use address", () => {
+    it("does not fetch a jwks_uri on loopback that an ordinary fetch reaches", async () => {
+      const redirectUri = "https://mcp-client.example.test/callback";
+      const requested: string[] = [];
+      let keys: unknown;
+      const keyServer = http.createServer((req, res) => {
+        requested.push(req.url ?? "");
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify(keys));
+      });
+      const jwksUri = `${await listenOnFreePort(keyServer)}/jwks.json`;
+      try {
+        const holder = await keyHolder(jwksUri, redirectUri);
+        // The server hands any ordinary fetch the client's real key set, so
+        // only the guard keeps the provider from authenticating the client.
+        keys = holder.keys;
+        expect(await (await fetch(jwksUri)).json()).toEqual(holder.keys);
+        requested.length = 0;
+
+        expect(await holder.requestToken()).toEqual({
+          status: 401,
+          error: "invalid_client",
+        });
+        expect(requested).toEqual([]);
+      } finally {
+        keyServer.closeAllConnections();
+        await new Promise<void>((resolve) => keyServer.close(() => resolve()));
+      }
     });
   });
 
@@ -3493,6 +5717,8 @@ describe("oidc-route: path-prefixed public issuer", () => {
           userId: TEST_USER.id,
           method: "session",
           scopes: new Set(),
+          tokenId: TEST_SESSION_ID,
+          ...sessionClaims(false),
         };
       } else if (ctx.headers.authorization === `Bearer ${TEST_SCOPED_TOKEN}`) {
         ctx.state.identity = {
@@ -3520,12 +5746,18 @@ describe("oidc-route: path-prefixed public issuer", () => {
       router,
       {
         database: {
-          db: {} as never,
+          db: inlineTransactions,
           models: {
             user: {
               getById: jest.fn(async (_db: unknown, id: string) =>
                 id === TEST_USER.id ? TEST_USER : null,
               ),
+              getByIdForUpdate: async (_db: unknown, id: string) =>
+                id === TEST_USER.id ? TEST_USER : null,
+            },
+            jwt: {
+              exists: async () => true,
+              isCliSession: SESSIONS.isCliSession.bind(SESSIONS),
             },
           } as never,
         },

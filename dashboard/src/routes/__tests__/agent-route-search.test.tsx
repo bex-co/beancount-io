@@ -55,7 +55,7 @@ vi.mock("@apollo/client/react", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useApolloClient: () => ({}),
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerDisplayName: "books" }),
 }));
 vi.mock("@/common/hooks/use-ledger-permission", () => ({

@@ -258,7 +258,8 @@ describe("Home and Reports across a ledger switch", () => {
 });
 
 // The other lists are keyed by the ledger alone, as Transactions is above, so
-// only a switch remounts them. Source checks.
+// only a switch remounts them. Source checks. Files has a list for each folder:
+// see folder-scroll.test.ts.
 const parse = (relative: string): ts.SourceFile =>
   ts.createSourceFile(
     relative,
@@ -303,16 +304,6 @@ describe("the other screens a switch leaves mounted", () => {
         "ledgerId",
       ]);
     }
-  });
-
-  it("key the Ledger tab's files by the ledger", () => {
-    expect(
-      attributeOf(
-        "screens/ledger-file-browser-screen/index.tsx",
-        "FlatList",
-        "key",
-      ),
-    ).toEqual(["ledgerId"]);
   });
 
   // A link from another app selects its ledger and replaces only the top

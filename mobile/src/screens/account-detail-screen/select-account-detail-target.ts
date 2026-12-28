@@ -3,8 +3,8 @@ import { bindRouteLedger, firstRouteParam } from "../../common/route-ledger";
 /**
  * What an account-detail route entry resolves to.
  *
- * `router.replace` only rewrites the *current* history entry, so an app link
- * that switches ledgers leaves older stack entries — including account-detail
+ * An app link opens its page as the *current* history entry, so one that
+ * switches ledgers leaves older stack entries — including account-detail
  * entries for the previous ledger — alive behind it. Tapping Back revives one of
  * those, and a screen that reads the account from the route while taking the
  * ledger from the ambient selection would then query the old account under the

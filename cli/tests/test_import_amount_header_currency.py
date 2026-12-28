@@ -87,8 +87,10 @@ def test_the_n26_repro_is_refused_naming_the_column_the_code_and_the_remedies(tm
         assert result.returncode == 2, result.stdout
         message = " ".join(result.stderr.split())
         assert "Row 1 (line 2): column 'Amount (EUR)' names EUR in its header, but the row would post USD." in message
-        assert "--csv currency=EUR (after bea add commodity --date YYYY-MM-DD --currency EUR)" in message
-        assert "open the source account for EUR. Nothing was written." in message
+        assert (
+            f"--csv '{N26_MAPPING},currency=EUR' (after bea add commodity --date YYYY-MM-DD --currency EUR)" in message
+        )
+        assert "import the file into an account open for EUR with --account ACCOUNT. Nothing was written." in message
         assert (tmp_path / "main.bean").read_bytes() == before
     assert _bea(tmp_path, "check").returncode == 0
 
@@ -188,8 +190,8 @@ def test_the_cell_symbol_refusal_is_unchanged(tmp_path: Path) -> None:
 
     assert _refusal(result) == (
         "Row 1 (line 2): column 'Amount' carries '€' (EUR), but the row would post USD. Name the commodity "
-        "with --csv currency=EUR (after bea add commodity --date YYYY-MM-DD --currency EUR), or open the "
-        "source account for EUR. Nothing was written."
+        "with --csv date=Date,payee=Payee,amount=Amount,currency=EUR (after bea add commodity --date YYYY-MM-DD "
+        "--currency EUR), or import the file into an account open for EUR with --account ACCOUNT. Nothing was written."
     )
     assert (tmp_path / "main.bean").read_bytes() == before
 
@@ -256,8 +258,9 @@ DKB_IMPORT = ["import", "bank.csv", "--account", "Assets:DKB", "--date-format", 
 DKB_MAPPING = "skip=4,date=Buchungsdatum,amount=Betrag (€),payee=Zahlungsempfänger*in,narration=Verwendungszweck"
 EURO_REFUSAL = (
     "Row 1 (line 6): column 'Betrag (€)' names '€' (EUR) in its header, but the row would post USD. Name the "
-    "commodity with --csv currency=EUR (after bea add commodity --date YYYY-MM-DD --currency EUR), or open the "
-    "source account for EUR. Nothing was written."
+    "commodity with --csv 'date=Buchungsdatum,amount=Betrag (€),payee=Zahlungsempfänger*in,"
+    "narration=Verwendungszweck,currency=EUR,skip=4',delimiter=';' (after bea add commodity --date YYYY-MM-DD "
+    "--currency EUR), or import the file into an account open for EUR with --account ACCOUNT. Nothing was written."
 )
 POUND_LISTING = "GBP, GIP, FKP, SHP, or EGP"
 
@@ -306,8 +309,9 @@ def test_a_pound_header_is_refused_listing_every_commodity_it_names(tmp_path: Pa
 
     assert _refusal(result) == (
         f"Row 1 (line 2): column 'Amount (£)' names '£' ({POUND_LISTING}) in its header, but the row would post "
-        "USD. Name the commodity with --csv currency=GBP (after bea add commodity --date YYYY-MM-DD --currency "
-        f"GBP), or open the source account for one of {POUND_LISTING}. Nothing was written."
+        "USD. Name the commodity with --csv 'date=Date,amount=Amount (£),narration=Description,currency=GBP' (after "
+        "bea add commodity --date YYYY-MM-DD --currency GBP), or import the file into an account open for one of "
+        f"{POUND_LISTING} with --account ACCOUNT. Nothing was written."
     )
     assert (tmp_path / "main.bean").read_bytes() == before
 

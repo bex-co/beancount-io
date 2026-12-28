@@ -17,7 +17,7 @@ vi.mock("@apollo/client/react", () => ({ useQuery: vi.fn() }));
 vi.mock("@/common/components/react-echarts", () => ({
   ReactECharts: () => <div data-testid="chart" />,
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: { options: { renderCommas: true } } }),
 }));
 vi.mock("@/common/hooks/use-ledger-permission", () => ({

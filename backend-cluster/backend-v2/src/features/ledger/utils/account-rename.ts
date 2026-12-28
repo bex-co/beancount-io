@@ -3,7 +3,7 @@ import { splitByteOrderMark } from "./byte-order-mark";
 import { holdsAccount } from "./document-folders";
 import {
   formatOptionLine,
-  resolveIncludeTarget,
+  resolveDocumentTarget,
   scanIncludeLines,
 } from "./include-target";
 import { isSkippedLine } from "./skipped-line";
@@ -179,6 +179,11 @@ function accountTokenNames(text: string): string[] {
     return i + name.length;
   });
   return names;
+}
+
+/** Every distinct account name `texts` spell outside strings and comments. */
+export function accountNamesIn(texts: readonly string[]): Set<string> {
+  return new Set(texts.flatMap(accountTokenNames));
 }
 
 /** The full name of the account token starting at `offset`. */
@@ -553,8 +558,8 @@ function documentsRefiled(
       return false;
     }
     return refiled(
-      resolveIncludeTarget(path, document.target).split("/"),
-      resolveIncludeTarget(path, now.document.target).split("/"),
+      resolveDocumentTarget(path, document.target).split("/"),
+      resolveDocumentTarget(path, now.document.target).split("/"),
       from,
       to,
     );

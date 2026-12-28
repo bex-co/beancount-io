@@ -3,12 +3,14 @@ import { memo, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import * as LegacyFS from "expo-file-system/legacy";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { haptics } from "@/common/haptics";
 import { useLedgerReadContext } from "@/common/hooks/use-ledger-read-context";
 import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import { FormLedgerName } from "@/components/form-ledger-name";
 import { useReceiptWorkflow } from "./use-receipt-workflow";
 import {
   receiptAmountText,
@@ -21,12 +23,29 @@ import {
 import { CameraView, type CapturedShot } from "./camera-view";
 import { deleteReceiptShot } from "@/common/receipt-files";
 import { PreviewView } from "./preview-view";
-import { CHROME } from "./chrome";
+import { CHROME, CONTROL_SIZE } from "./chrome";
 import { useRouteParams } from "@/common/hooks/use-route-params";
 import { useRequesterLimitOffer } from "@/screens/plan-screen/use-plan-offer";
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: CHROME.background },
+  ledger: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    alignItems: "center",
+    // The least gap to a state that starts below the name.
+    paddingBottom: 12,
+  },
+  ledgerName: {
+    color: CHROME.pillText,
+    backgroundColor: CHROME.pillFill,
+    textAlign: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+    overflow: "hidden",
+  },
 });
 
 /**
@@ -50,6 +69,12 @@ const TEST_JPEG_B64 =
 const ReceiptCaptureScreenImpl = () => {
   const { t, locale } = useTranslations();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  // The ledger's name stands under the camera's row of controls, in the same
+  // place over every state; a state that is all text starts below it.
+  const nameTop = insets.top + 12 + CONTROL_SIZE + 12;
+  const [nameHeight, setNameHeight] = useState(0);
+  const contentTop = nameTop + nameHeight;
   const ledgerId = useLedgerGuard();
   const { primaryCurrency } = useLedgerReadContext(ledgerId);
   const workflow = useReceiptWorkflow();
@@ -207,6 +232,7 @@ const ReceiptCaptureScreenImpl = () => {
         router.replace({
           pathname: "/(app)/add-transaction",
           params: {
+            ledger: ledgerId,
             prefillDate: phase.date,
             prefillPayee: routeText(phase.payee),
             prefillNarration: routeText(phase.description),
@@ -245,6 +271,7 @@ const ReceiptCaptureScreenImpl = () => {
           onCapture={handleCapture}
           onPickFromLibrary={pickFromLibrary}
           onClose={() => router.back()}
+          contentTop={contentTop}
         />
       );
     }
@@ -267,6 +294,7 @@ const ReceiptCaptureScreenImpl = () => {
       <PreviewView
         shot={shot}
         status={status}
+        contentTop={contentTop}
         errorMessage={
           phase.kind === "error" ? t(receiptErrorKey(phase.message)) : undefined
         }
@@ -303,6 +331,14 @@ const ReceiptCaptureScreenImpl = () => {
     <View style={styles.container}>
       <StatusBar style="light" />
       {renderBody()}
+      {/* Taps go through to the camera's controls. */}
+      <View
+        style={[styles.ledger, { top: nameTop }]}
+        pointerEvents="none"
+        onLayout={({ nativeEvent }) => setNameHeight(nativeEvent.layout.height)}
+      >
+        <FormLedgerName style={styles.ledgerName} />
+      </View>
     </View>
   );
 };

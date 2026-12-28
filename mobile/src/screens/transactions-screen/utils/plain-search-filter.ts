@@ -10,7 +10,7 @@ import { foldWidth } from "../../../common/width-fold";
  * Free of `@/` imports so the jest-lite runner can require it.
  */
 
-/** The longest filter pattern the ledger service accepts. */
+/** The longest filter pattern, in characters, the ledger service accepts. */
 const MAX_PATTERN_LENGTH = 256;
 
 /** One tag or link token, in Beancount's tag/link character set. */
@@ -55,7 +55,7 @@ export function toExactPayeeFilter(raw: string): string | undefined {
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
   const pattern = `^\\s*${searchUnits(trimmed).map(encodeUnit).join("")}\\s*$`;
-  return pattern.length > MAX_PATTERN_LENGTH
+  return [...pattern].length > MAX_PATTERN_LENGTH
     ? toPlainSearchFilter(raw)
     : `payee:"${pattern}"`;
 }
@@ -111,9 +111,12 @@ function quoted(trimmed: string): string {
   // either, since iOS types the first and an import may hold the second
   // (w21/466).
   let body = "";
+  let characters = 0;
   for (const unit of searchUnits(trimmed)) {
     const encoded = encodeUnit(unit);
-    if (body.length + encoded.length > MAX_PATTERN_LENGTH) break;
+    const encodedCharacters = [...encoded].length;
+    if (characters + encodedCharacters > MAX_PATTERN_LENGTH) break;
+    characters += encodedCharacters;
     body += encoded;
   }
   return `"${body}"`;

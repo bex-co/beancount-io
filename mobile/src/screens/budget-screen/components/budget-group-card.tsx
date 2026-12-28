@@ -27,6 +27,7 @@ import {
   wholeProgressPercent,
 } from "@/common/number-utils";
 import { AmountText, DashboardCard, StaleDataBanner } from "@/components";
+import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
 import { LoadingTile } from "@/components/loading-tile";
 import {
   BudgetBarChartD3,
@@ -159,24 +160,32 @@ const getStyles = (theme: ColorTheme) =>
       fontWeight: fontWeights.medium,
       color: theme.text01,
     },
+    // An amount that does not fit beside the others takes a new line, at its full
+    // size. In fixed thirds a million dollars broke at the default size
+    // ("$1,250,000.0" / "0"), and shrunk to a third, a billion rupiah would be
+    // drawn smaller than its label (w23-routine/586).
     stats: {
       flexDirection: "row",
+      flexWrap: "wrap",
+      rowGap: space.sm,
       paddingHorizontal: gutter,
       marginBottom: space.md,
     },
+    // As wide as its amount and a gap need; small amounts share the card in
+    // equal thirds. Never `flex: 1` here: such a stat has no width of its own to
+    // wrap by, and Yoga caches its basis, so after a live AX2 → large change a
+    // Variance mounted later (LY → 1Y) was squeezed (w23-routine/419).
     stat: {
-      flex: 1,
+      flexGrow: 1,
+      minWidth: "25%",
+      paddingEnd: space.sm,
     },
-    // From the stacking threshold the three columns would each be a third of the
-    // card, and a long label ("Abweichung", "Отклонение") broke by character
-    // there (w22/034): the stats take a line each instead, label above amount.
+    // From the stacking threshold a long label ("Abweichung", "Отклонение")
+    // needs the card's whole width (w22/034): the stats take a line each, label
+    // above amount.
     statsStacked: {
       flexDirection: "column",
-      gap: space.sm,
-    },
-    // A flex: 1 stat would collapse to nothing in the column.
-    statStacked: {
-      flex: 0,
+      flexWrap: "nowrap",
     },
     statLabel: {
       fontSize: fontSizes.xs,
@@ -220,6 +229,7 @@ const getStyles = (theme: ColorTheme) =>
       paddingHorizontal: gutter,
       fontSize: fontSizes.md,
       color: theme.errorText,
+      textAlign: LEADING_TEXT_ALIGN,
     },
   });
 
@@ -330,6 +340,36 @@ export function BudgetGroupCard({
     tone === null ? theme.text01 : tone ? theme.successText : theme.errorText;
   const [notInTotalNote] = notInTotalNotes(stats.notInTotal, t);
 
+  // Each stat is one accessibility element read "Budget, $40.00", with the
+  // strings it draws. As separate Texts the row read its three labels and
+  // then three bare amounts, the red Variance fifth (w23-routine/441).
+  const budgetText = formatAmount(stats.budgetExact);
+  const actualText =
+    stats.actualExact === null
+      ? null
+      : formatSignedMoneyWithCurrency(
+          stats.actualExact,
+          currency,
+          false,
+          scale,
+        );
+  const varianceText =
+    stats.varianceExact === null
+      ? null
+      : formatSignedMoneyWithCurrency(
+          stats.varianceExact,
+          currency,
+          true,
+          scale,
+        );
+  const statLabel = (label: string, value: string) => `${label}, ${value}`;
+  // Never "100%" beside "Above target", nor "0%" beside a spend
+  // (w23-routine/370): what Home's row speaks.
+  const wholePercent =
+    stats.progressPercent !== null && stats.budget > 0
+      ? wholeProgressPercent(stats.progressPercent)
+      : null;
+
   return (
     // `bleed`: every section below applies its own gutter so the chart and the
     // history rows can run edge to edge.
@@ -408,66 +448,76 @@ export function BudgetGroupCard({
         </View>
       </View>
 
-      <View
-        // New stats when the size crosses the stacking threshold. Laid out in
-        // the column, a stat caches its height as its flex basis, and React
-        // Native restyles it to `flex: 1` without clearing that cache. After
-        // AX2 → large the kept Budget and Actual held 60 pt bases, so a
-        // Variance mounted later (LY → 1Y) got 68 pt and wrapped
-        // (w23-routine/419).
-        key={stacked ? "stats-stacked" : "stats-row"}
-        style={[styles.stats, stacked && styles.statsStacked]}
-      >
-        <View style={[styles.stat, stacked && styles.statStacked]}>
+      <View style={[styles.stats, stacked && styles.statsStacked]}>
+        <View
+          style={styles.stat}
+          accessible
+          accessibilityLabel={statLabel(t("budget"), budgetText)}
+        >
           <Text key={`budget-${fontScale}`} style={styles.statLabel}>
             {t("budget")}
           </Text>
-          <AmountText style={styles.statValue}>
-            {formatAmount(stats.budgetExact)}
+          <AmountText style={styles.statValue} {...HERO_AMOUNT_FIT}>
+            {budgetText}
           </AmountText>
         </View>
-        {stats.actualExact !== null && (
-          <View style={[styles.stat, stacked && styles.statStacked]}>
+        {actualText !== null && (
+          <View
+            style={styles.stat}
+            accessible
+            accessibilityLabel={statLabel(t("budgetActual"), actualText)}
+          >
             <Text key={`actual-${fontScale}`} style={styles.statLabel}>
               {t("budgetActual")}
             </Text>
-            <AmountText style={styles.statValue}>
-              {formatSignedMoneyWithCurrency(
-                stats.actualExact,
-                currency,
-                false,
-                scale,
-              )}
+            <AmountText style={styles.statValue} {...HERO_AMOUNT_FIT}>
+              {actualText}
             </AmountText>
           </View>
         )}
-        {stats.varianceExact !== null && (
-          <View style={[styles.stat, stacked && styles.statStacked]}>
+        {varianceText !== null && (
+          <View
+            style={styles.stat}
+            accessible
+            accessibilityLabel={statLabel(t("budgetVariance"), varianceText)}
+          >
             <Text key={`variance-${fontScale}`} style={styles.statLabel}>
               {t("budgetVariance")}
             </Text>
-            <AmountText style={[styles.statValue, { color: statusColor }]}>
-              {formatSignedMoneyWithCurrency(
-                stats.varianceExact,
-                currency,
-                true,
-                scale,
-              )}
+            <AmountText
+              style={[styles.statValue, { color: statusColor }]}
+              {...HERO_AMOUNT_FIT}
+            >
+              {varianceText}
             </AmountText>
           </View>
         )}
       </View>
 
       {stats.progressPercent !== null && (
-        <View style={styles.progressWrap}>
+        <View
+          style={styles.progressWrap}
+          // One stop, "25% used" as Home's row says it: the meter is no
+          // element, so "25%" alone said nothing of what (w23-routine/441).
+          // An income target is reached, not used up (w21/790).
+          accessible={wholePercent !== null}
+          accessibilityLabel={
+            wholePercent === null
+              ? undefined
+              : t(
+                  direction === -1
+                    ? "budgetPercentReached"
+                    : "budgetPercentUsed",
+                  { percent: wholePercent },
+                )
+          }
+        >
           <View style={styles.meter}>
             <BudgetMeter percent={stats.progressPercent} favorable={tone} />
           </View>
-          {stats.budget > 0 && (
-            // Never "100%" beside "Above target", nor "0%" beside a spend
-            // (w23-routine/370): what Home's row speaks.
+          {wholePercent !== null && (
             <Text key={`percent-${fontScale}`} style={styles.percent}>
-              {formatPercentWhole(wholeProgressPercent(stats.progressPercent))}
+              {formatPercentWhole(wholePercent)}
             </Text>
           )}
         </View>

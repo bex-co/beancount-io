@@ -60,6 +60,45 @@ describe("config", () => {
     );
   });
 
+  it.each([
+    [{}, "claude-sonnet-5", "gpt-4o"],
+    [{ LLM_MODEL: "", LLM_FALLBACK_MODEL: "" }, "claude-sonnet-5", "gpt-4o"],
+    [
+      { LLM_MODEL: "claude-custom-1", LLM_FALLBACK_MODEL: "gpt-custom-2" },
+      "claude-custom-1",
+      "gpt-custom-2",
+    ],
+  ])(
+    "takes the provider models from %j, defaulting to the undated alias",
+    async (env, model, fallbackModel) => {
+      delete process.env.LLM_MODEL;
+      delete process.env.LLM_FALLBACK_MODEL;
+      Object.assign(process.env, env);
+      const { config: loaded } = await import("./config");
+      expect(loaded.llm).toEqual({ model, fallbackModel });
+    },
+  );
+
+  it.each([
+    [{}, "", ""],
+    [{ ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "" }, "", ""],
+    [
+      { ANTHROPIC_API_KEY: "test-anthropic", OPENAI_API_KEY: "test-openai" },
+      "test-anthropic",
+      "test-openai",
+    ],
+  ])(
+    "takes the provider keys from %j, blank when unset",
+    async (env, anthropicKey, openaiKey) => {
+      delete process.env.ANTHROPIC_API_KEY;
+      delete process.env.OPENAI_API_KEY;
+      Object.assign(process.env, env);
+      const { config: loaded } = await import("./config");
+      expect(loaded.anthropic.apiKey).toBe(anthropicKey);
+      expect(loaded.openai.apiKey).toBe(openaiKey);
+    },
+  );
+
   it("limits local premium-user overrides to development", () => {
     expect(
       getDevelopmentPremiumUserIds(" user-a, user-b,user-a ", "development"),
@@ -221,7 +260,6 @@ describe("config", () => {
       const { config: loaded } = await import("./config");
       expect(loaded.gitea.externalBaseUrl).toBe("https://api.example.test/git");
       expect(loaded.gitea.hostname).toBe("api.example.test");
-      expect(loaded.gitea.cloneBaseIsGitProxy).toBe(true);
     });
 
     it("leaves the managed defaults alone when GIT_PUBLIC_URL is unset or blank", async () => {
@@ -233,7 +271,6 @@ describe("config", () => {
         const { config: loaded } = await import("./config");
         expect(loaded.gitea.externalBaseUrl).toBeUndefined();
         expect(loaded.gitea.hostname).toBe("git.beancount.io");
-        expect(loaded.gitea.cloneBaseIsGitProxy).toBe(false);
       }
     });
 

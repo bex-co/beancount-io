@@ -9,7 +9,7 @@ import {
   useParams,
   useNavigate,
 } from "@tanstack/react-router";
-import { useMutation } from "@apollo/client/react";
+import { useApolloClient, useMutation } from "@apollo/client/react";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import { useWriteOutcome } from "@/common/hooks/use-write-outcome";
 import { useRefreshDirectory } from "@/features/ledger-editor/shared/hooks/use-refresh-directory";
@@ -45,10 +45,13 @@ import {
   filePathIssueMessage,
   filePathRefusalMessage,
 } from "../shared/lib/file-path-issue";
+import { FileWriteUnconfirmedError } from "../shared/lib/file-write";
+import { FileNameTakenError } from "../shared/lib/find-created-file";
 import {
   existingNameFor,
   portableTwinOf,
 } from "../shared/lib/portable-path-key";
+import { recoverUploadedFile } from "./recover-uploaded-file";
 
 // Maximum file size allowed (1MB)
 const MAX_FILE_SIZE = 1024 * 1024; // 1MB in bytes
@@ -80,6 +83,7 @@ const UploadFilesPage = () => {
   const scope = `${ledgerId}\0${dirPath}`;
   const navigate = useNavigate();
   const { t, i18n } = useTranslations();
+  const client = useApolloClient();
   const phone = useMediaQuery("(max-width: 639px)");
   const formatError = useErrorMessage();
   // False for anonymous readers and while permissions are unresolved.
@@ -121,12 +125,20 @@ const UploadFilesPage = () => {
   const uploadPortableId = useId();
   const uploadUnsafePathId = useId();
   const folderCheckId = useId();
-  /** Where the last upload stopped, and what it had already written. */
+  /**
+   * Where the last upload stopped, and what it had already written. `reason`
+   * is null while the file may have been written all the same.
+   */
   const [uploadFailure, setUploadFailure] = useState<{
     fileName: string;
-    reason: string;
+    reason: string | null;
     uploaded: string[];
   } | null>(null);
+  // The files whose upload is still open: written with the answer lost, or
+  // yet to land (w23-routine/558).
+  const [unconfirmed, setUnconfirmed] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
   const [uploadWarning, setUploadWarning] = useState<{
     scope: string;
     paths: string[];
@@ -136,16 +148,19 @@ const UploadFilesPage = () => {
   // The folder's names: Gitea refuses to create a path that already exists.
   const folder = useFolderNames(ledgerId, dirPath);
   // Each staged file's clash: the same name, or a letter-case or Unicode
-  // twin the server would refuse (w2/113).
+  // twin the server would refuse (w2/113). The name of an open upload can be
+  // listed because that upload landed: the next one finds out.
   const clashes = useMemo(
     () =>
       new Map(
-        selectedFiles.map((file) => [
-          file,
-          existingNameFor(file.name, folder.names ?? []),
-        ]),
+        selectedFiles.map((file) => {
+          const existing = existingNameFor(file.name, folder.names ?? []);
+          const mayBeOurs =
+            existing === file.name && unconfirmed.has(`${scope}\0${file.name}`);
+          return [file, mayBeOurs ? null : existing];
+        }),
       ),
-    [selectedFiles, folder.names],
+    [selectedFiles, folder.names, unconfirmed, scope],
   );
 
   const refreshDirectory = useRefreshDirectory(ledgerId, dirPath);
@@ -209,6 +224,20 @@ const UploadFilesPage = () => {
     });
   };
 
+  /** Notes whether the upload of the file with this key is still open. */
+  const markUnconfirmed = (key: string, open: boolean) =>
+    setUnconfirmed((keys) => {
+      const next = new Set(keys);
+      if (open) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+
+  const failureText = (fileName: string, reason: string | null) =>
+    reason === null
+      ? t("ledgerEditor.fileSaveUnconfirmed", { filename: fileName })
+      : t("ledgerEditor.uploadStoppedAt", { fileName, reason });
+
   /**
    * Handle file upload - create files one by one
    */
@@ -230,32 +259,52 @@ const UploadFilesPage = () => {
     // at once, so a failure leaves exactly what a retry still has to send.
     for (const file of batch) {
       const fullPath = dirPath ? `${dirPath}/${file.name}` : file.name;
+      const key = `${scope}\0${file.name}`;
       let reading = true;
       try {
         const content = await fileToBase64(file);
         reading = false;
-        const result = await createFileMutation({
+        const sentAt = Date.now();
+        const paths = await createFileMutation({
           variables: {
             ledgerId: ledgerId,
             path: fullPath,
             content: content,
             message: `${message} - ${file.name}`,
           },
-        });
-        const paths = result?.data?.createLedgerFile?.notLoaded;
+        }).then(
+          (result) => result?.data?.createLedgerFile?.notLoaded,
+          (error: unknown) =>
+            recoverUploadedFile({
+              client,
+              ledgerId,
+              path: fullPath,
+              content,
+              sentAt,
+              earlierOpen: unconfirmed.has(key),
+              error,
+            }),
+        );
         if (paths?.length && journey === journeyRef.current) {
           paths.forEach((path) => warnings.add(path));
           setUploadWarning({ scope, paths: [...warnings] });
         }
       } catch (error) {
         const twin = portableTwinOf(error);
+        const open = error instanceof FileWriteUnconfirmedError;
+        const taken = error instanceof FileNameTakenError;
+        if (open || taken) markUnconfirmed(key, open);
         const failure = {
           fileName: file.name,
-          reason: reading
-            ? t("ledgerEditor.uploadFileUnreadable")
-            : twin
-              ? t("ledgerEditor.fileExistsAs", { name: twin })
-              : (filePathRefusalMessage(error, t) ?? formatError(error)),
+          reason: open
+            ? null
+            : reading
+              ? t("ledgerEditor.uploadFileUnreadable")
+              : taken
+                ? t("ledgerEditor.fileAlreadyExists")
+                : twin
+                  ? t("ledgerEditor.fileExistsAs", { name: twin })
+                  : (filePathRefusalMessage(error, t) ?? formatError(error)),
           uploaded,
         };
         // An ended session keeps the files still to send, and the notice
@@ -271,17 +320,13 @@ const UploadFilesPage = () => {
         }
         // The page says it under its files; a toast, only once it is closed.
         if (!signedOut && journey !== journeyRef.current) {
-          toast.error(
-            t("ledgerEditor.uploadStoppedAt", {
-              fileName: failure.fileName,
-              reason: failure.reason,
-            }),
-          );
+          toast.error(failureText(failure.fileName, failure.reason));
         }
         setIsUploading(false);
         return;
       }
       uploaded.push(file.name);
+      markUnconfirmed(key, false);
       setSelectedFiles((prev) => prev.filter((staged) => staged !== file));
     }
 
@@ -675,10 +720,7 @@ const UploadFilesPage = () => {
                   className="text-base text-destructive md:text-sm"
                 >
                   <p>
-                    {t("ledgerEditor.uploadStoppedAt", {
-                      fileName: uploadFailure.fileName,
-                      reason: uploadFailure.reason,
-                    })}
+                    {failureText(uploadFailure.fileName, uploadFailure.reason)}
                   </p>
                   {uploadFailure.uploaded.length > 0 && (
                     <p>

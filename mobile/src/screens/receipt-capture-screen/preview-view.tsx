@@ -17,6 +17,7 @@ import {
   relaxLineHeights,
 } from "@/common/theme";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { CenteredState, CenteredText } from "./centered-state";
 import { CHROME } from "./chrome";
 import { RevealView, type ReceiptReveal } from "./reveal-view";
 import type { CapturedShot } from "./camera-view";
@@ -61,10 +62,6 @@ const baseStyles = StyleSheet.create({
     right: 0,
     bottom: 0,
     backgroundColor: CHROME.scrim,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 32,
-    gap: 18,
   },
   scrimText: {
     color: CHROME.icon,
@@ -90,6 +87,7 @@ const baseStyles = StyleSheet.create({
 export const PreviewView = ({
   shot,
   status,
+  contentTop,
   errorMessage,
   reveal,
   onRetake,
@@ -102,6 +100,8 @@ export const PreviewView = ({
 }: {
   shot: CapturedShot;
   status: "preview" | "uploading" | "parsing" | "revealed" | "error";
+  /** Where the ledger's name ends. */
+  contentTop: number;
   errorMessage?: string;
   /** What the parse extracted; required by the `revealed` status. */
   reveal?: ReceiptReveal;
@@ -203,95 +203,113 @@ export const PreviewView = ({
 
       {busyLabel ? (
         <View style={styles.scrim}>
-          <ActivityIndicator size="large" color={CHROME.icon} />
-          <Text key={`scrim-${fontScale}`} style={styles.scrimText}>
-            {busyLabel}
-          </Text>
-          <Pressable
-            testID="receipt-busy-cancel"
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.pill,
-              pressed && styles.pillPressed,
-            ]}
-            onPress={onCancelBusy}
-          >
-            <Text key={`busy-cancel-${fontScale}`} style={styles.pillText}>
-              {t("receiptCancel")}
-            </Text>
-          </Pressable>
-        </View>
-      ) : null}
-
-      {status === "revealed" && reveal ? <RevealView {...reveal} /> : null}
-
-      {status === "error" ? (
-        <View style={styles.scrim}>
-          <Text
-            key={`error-message-${fontScale}`}
-            style={styles.errorText}
-            accessibilityRole="alert"
-          >
-            {errorMessage}
-          </Text>
-          <View style={styles.errorActions}>
+          <CenteredState top={contentTop} gap={18}>
+            {/* Not in the text: iOS draws it past its box, and a scroll view
+                would cut that off. */}
+            <ActivityIndicator size="large" color={CHROME.icon} />
+            <CenteredText>
+              <Text key={`scrim-${fontScale}`} style={styles.scrimText}>
+                {busyLabel}
+              </Text>
+            </CenteredText>
             <Pressable
-              testID="receipt-error-cancel"
+              testID="receipt-busy-cancel"
               accessibilityRole="button"
               style={({ pressed }) => [
                 styles.pill,
                 pressed && styles.pillPressed,
               ]}
-              onPress={onCancel}
+              onPress={onCancelBusy}
             >
-              <Text key={`error-cancel-${fontScale}`} style={styles.pillText}>
+              <Text key={`busy-cancel-${fontScale}`} style={styles.pillText}>
                 {t("receiptCancel")}
               </Text>
             </Pressable>
-            {onRetry ? (
-              <Pressable
-                testID="receipt-error-retry"
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.pill,
-                  pressed && styles.pillPressed,
-                ]}
-                onPress={onRetry}
+          </CenteredState>
+        </View>
+      ) : null}
+
+      {status === "revealed" && reveal ? (
+        <RevealView {...reveal} contentTop={contentTop} />
+      ) : null}
+
+      {status === "error" ? (
+        <View style={styles.scrim}>
+          <CenteredState top={contentTop} gap={18}>
+            <CenteredText>
+              <Text
+                key={`error-message-${fontScale}`}
+                style={styles.errorText}
+                accessibilityRole="alert"
               >
-                <Text key={`error-retry-${fontScale}`} style={styles.pillText}>
-                  {t("receiptTryAgain")}
-                </Text>
-              </Pressable>
-            ) : null}
-            {onSeePlans ? (
-              <Pressable
-                testID="receipt-error-plans"
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.pill,
-                  pressed && styles.pillPressed,
-                ]}
-                onPress={onSeePlans}
-              >
-                <Text key={`error-plans-${fontScale}`} style={styles.pillText}>
-                  {t("planSeePlans")}
-                </Text>
-              </Pressable>
-            ) : null}
-            <Pressable
-              testID="receipt-error-retake"
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.pill,
-                pressed && styles.pillPressed,
-              ]}
-              onPress={onRetake}
-            >
-              <Text key={`error-retake-${fontScale}`} style={styles.pillText}>
-                {t("receiptRetake")}
+                {errorMessage}
               </Text>
-            </Pressable>
-          </View>
+            </CenteredText>
+            <View style={styles.errorActions}>
+              <Pressable
+                testID="receipt-error-cancel"
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.pill,
+                  pressed && styles.pillPressed,
+                ]}
+                onPress={onCancel}
+              >
+                <Text key={`error-cancel-${fontScale}`} style={styles.pillText}>
+                  {t("receiptCancel")}
+                </Text>
+              </Pressable>
+              {onRetry ? (
+                <Pressable
+                  testID="receipt-error-retry"
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.pill,
+                    pressed && styles.pillPressed,
+                  ]}
+                  onPress={onRetry}
+                >
+                  <Text
+                    key={`error-retry-${fontScale}`}
+                    style={styles.pillText}
+                  >
+                    {t("receiptTryAgain")}
+                  </Text>
+                </Pressable>
+              ) : null}
+              {onSeePlans ? (
+                <Pressable
+                  testID="receipt-error-plans"
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.pill,
+                    pressed && styles.pillPressed,
+                  ]}
+                  onPress={onSeePlans}
+                >
+                  <Text
+                    key={`error-plans-${fontScale}`}
+                    style={styles.pillText}
+                  >
+                    {t("planSeePlans")}
+                  </Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                testID="receipt-error-retake"
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.pill,
+                  pressed && styles.pillPressed,
+                ]}
+                onPress={onRetake}
+              >
+                <Text key={`error-retake-${fontScale}`} style={styles.pillText}>
+                  {t("receiptRetake")}
+                </Text>
+              </Pressable>
+            </View>
+          </CenteredState>
         </View>
       ) : null}
     </View>

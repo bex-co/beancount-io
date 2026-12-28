@@ -47,7 +47,9 @@ describe("foldBqlWhitespace", () => {
   });
 
   it("keeps string data byte-identical", () => {
-    expect(foldBqlWhitespace(`SELECT 'a\xa0b' AS\xa0s`)).toBe(`SELECT 'a\xa0b' AS s`);
+    expect(foldBqlWhitespace(`SELECT 'a\xa0b' AS\xa0s`)).toBe(
+      `SELECT 'a\xa0b' AS s`,
+    );
     expect(foldBqlWhitespace('SELECT "a\u2003b" AS\xa0s')).toBe(
       'SELECT "a\u2003b" AS s',
     );

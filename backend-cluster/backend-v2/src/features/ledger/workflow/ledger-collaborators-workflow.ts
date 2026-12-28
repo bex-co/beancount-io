@@ -25,11 +25,13 @@ import type { IModels } from "@/foundation/models";
 import { readGiteaPages } from "@/shared/gitea-pages";
 import {
   FavaApiError,
+  rethrowFavaError,
   UserPublic,
   unwrapFavaResponse,
 } from "@/foundation/fava";
 import { logger } from "@/shared/logger";
 import type { Identity } from "@/server/api/identity";
+import { revokePinnedCredentials } from "@/features/ledger/operations/revoke-pinned-credentials";
 import {
   AUTHORIZATION_ACTIONS,
   ledgerResource,
@@ -154,31 +156,34 @@ function assertNotOwner(
   }
 }
 
-export type CollaboratorData = {
+/**
+ * Who a collaborator is, by login and name only: never their email or account
+ * activity (see `utils/collaborator-field-descriptions.ts`).
+ */
+type CollaboratorAccount = {
   id?: number;
   login?: string;
   fullName?: string;
-  email?: string;
-  active?: boolean;
-  isAdmin?: boolean;
   created?: string;
-  lastLogin?: string;
+};
+
+function toCollaboratorAccount(user: UserPublic): CollaboratorAccount {
+  return {
+    id: user.id ?? undefined,
+    login: user.login ?? undefined,
+    fullName: user.full_name ?? undefined,
+    created: user.created ?? undefined,
+  };
+}
+
+export type CollaboratorData = CollaboratorAccount & {
   permission?: CollaboratorPermission;
 };
 
 export type CollaboratorPermissionData = {
   permission?: string;
   roleName?: string;
-  user?: {
-    id?: number;
-    login?: string;
-    fullName?: string;
-    email?: string;
-    active?: boolean;
-    isAdmin?: boolean;
-    created?: string;
-    lastLogin?: string;
-  };
+  user?: CollaboratorAccount;
 };
 
 /**
@@ -245,9 +250,50 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     private readonly favaClientFactory: IFavaClientFactory,
     private readonly tiers: TierDeps,
     private readonly authorization: IAuthorizationService,
-    private readonly models: Pick<IModels, "user">,
+    private readonly models: Pick<IModels, "user" | "apiKey" | "oauthGrant">,
     private readonly db: DbExecutor,
   ) {}
+
+  /**
+   * End the API keys and OAuth grants a former member holds pinned to the
+   * ledger, now that they are off it: an owner who removes someone ends that
+   * person's agents and keys there with their access, and adding them back
+   * restores none of it. Their other credentials, and everyone else's, stay.
+   * Best-effort and after the change, which has already ended their access:
+   * a failure is logged, never thrown.
+   */
+  private async revokeFormerMemberCredentials(
+    member: { userId: string } | { username: string },
+    ledgerId: string,
+  ): Promise<void> {
+    try {
+      const userId =
+        "userId" in member
+          ? member.userId
+          : (await this.models.user.getUserByUsername(this.db, member.username))
+              ?.id;
+      // A login no account here holds has no credentials of ours.
+      if (userId === undefined) return;
+      const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
+      const ledger = await unwrapFavaResponse(
+        this.favaClientFactory
+          .getAdminClient()
+          .ledgers.getLedger(ledgerOwner, ledgerName),
+        "get ledger",
+      );
+      await revokePinnedCredentials(
+        this.models,
+        this.db,
+        { ledgerRepoId: ledger.id, ledgerId },
+        { holder: userId },
+      );
+    } catch (error) {
+      moduleLogger.warn(
+        "Could not revoke a former member's credentials pinned to the ledger",
+        { ledgerId, error },
+      );
+    }
+  }
 
   /**
    * Every collaborator on the ledger, for the limit check and for previews
@@ -529,6 +575,10 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     }
 
     if (response.data?.success) {
+      await this.revokeFormerMemberCredentials(
+        { username: collaborator },
+        ledgerId,
+      );
       return {
         success: true,
         message: "Collaborator deleted successfully",
@@ -559,11 +609,9 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     );
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
 
-    const response = await favaApiClient.collaborators.listLedgerCollaborators(
-      ledgerOwner,
-      ledgerName,
-      { page, limit },
-    );
+    const response = await favaApiClient.collaborators
+      .listLedgerCollaborators(ledgerOwner, ledgerName, { page, limit })
+      .catch(rethrowFavaError("list collaborators"));
 
     if (!response.data?.success || !response.data.data) {
       throw new InternalServerError("Failed to fetch collaborators");
@@ -597,14 +645,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
           : undefined;
 
         return {
-          id: user.id ?? undefined,
-          login: user.login ?? undefined,
-          fullName: user.full_name ?? undefined,
-          email: user.email ?? undefined,
-          active: user.active ?? undefined,
-          isAdmin: user.is_admin ?? undefined,
-          created: user.created ?? undefined,
-          lastLogin: user.last_login ?? undefined,
+          ...toCollaboratorAccount(user),
           permission: validatedPermission,
         };
       })
@@ -645,18 +686,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     return {
       permission: data.permission ?? undefined,
       roleName: data.role_name ?? undefined,
-      user: data.user
-        ? {
-            id: data.user.id ?? undefined,
-            login: data.user.login ?? undefined,
-            fullName: data.user.full_name ?? undefined,
-            email: data.user.email ?? undefined,
-            active: data.user.active ?? undefined,
-            isAdmin: data.user.is_admin ?? undefined,
-            created: data.user.created ?? undefined,
-            lastLogin: data.user.last_login ?? undefined,
-          }
-        : undefined,
+      user: data.user ? toCollaboratorAccount(data.user) : undefined,
     };
   }
 
@@ -713,6 +743,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
       );
 
     if (response.data?.success) {
+      await this.revokeFormerMemberCredentials({ userId }, ledgerId);
       return {
         success: true,
         message: "Removed self from repository successfully",

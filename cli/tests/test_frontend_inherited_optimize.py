@@ -1,11 +1,9 @@
 """bea's own text survives `-OO` and an inherited `PYTHONOPTIMIZE=2` (w1/507).
 
-Level 2 drops docstrings, and bea writes much of its help, its completion
-candidates and `bea ask`'s tool contract as docstrings that Typer and
-pydantic-ai read: `bea --help` printed bare command names, `bea add
-transaction --help` lost its description and examples, and the model was
-sent `run_bql_query`, `write_directive` and `get_skill_body` with empty
-descriptions. The engine's children already ignore the setting (w1/502); the
+Level 2 drops docstrings, and bea writes much of its help and its completion
+candidates as docstrings that Typer reads: `bea --help` printed bare command
+names and `bea add transaction --help` lost its description and examples. The
+engine's children already ignore the setting (w1/502); the
 console script now runs the command again without it.
 """
 
@@ -19,7 +17,6 @@ from pathlib import Path
 import pytest
 
 from cli import entry
-from tests.conftest import StubModel
 
 ROOT = Path(__file__).resolve().parents[1]
 BEA = ROOT / ".venv" / "bin" / "bea"
@@ -68,26 +65,6 @@ def test_help_reads_the_same_under_optimize_level_two(tmp_path: Path, prefix: li
     assert plain.returncode == 0, plain.stderr
     assert "Append a transaction directive." in plain.stdout
     assert (optimized.returncode, optimized.stdout, optimized.stderr) == (0, plain.stdout, plain.stderr)
-
-
-def test_ask_sends_its_tool_contract_under_inherited_optimize(tmp_path: Path, stub_model: StubModel) -> None:
-    ledger = tmp_path / "main.bean"
-    ledger.write_text('option "operating_currency" "USD"\n2026-01-01 open Assets:Cash USD\n')
-    ask = [str(BEA), "--file", str(ledger), "ask", "--print", "What is my balance?"]
-    proxy = {"BEA_API_URL": stub_model.url, "BEA_TOKEN": "stub-token", "NO_PROXY": "127.0.0.1,localhost"}
-
-    plain = _run(tmp_path, ask, **proxy)
-    optimized = _run(tmp_path, ask, PYTHONOPTIMIZE="2", **proxy)
-
-    assert plain.returncode == 0, plain.stderr
-    assert optimized.returncode == 0, optimized.stderr
-    assert stub_model.count == 2
-    tools = [request["tools"] for request in stub_model.requests]
-    functions = {tool["function"]["name"]: tool["function"] for tool in tools[0]}
-    assert sorted(functions) == ["get_skill_body", "run_bql_query", "write_directive"]
-    assert all(function["description"] for function in functions.values())
-    assert functions["run_bql_query"]["parameters"]["properties"]["query"]["description"]
-    assert tools[1] == tools[0]
 
 
 @pytest.mark.parametrize(

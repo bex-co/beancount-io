@@ -49,7 +49,7 @@ Write every approved directive through `bea add` (recipes in Write + Verify). Th
 
 Read beancount-init's `references/business-books.md` (`../beancount-init/references/business-books.md` from this folder, or `references/business-books.md` in a standalone install) for the shared account names, document identities, client/project keys and payment matching. An invoice or bill records what is owed; its payment reduces that open amount rather than recording the income or expense again. Collected tax remains a liability until remitted.
 
-Use the ledger's own accounts first. When it has no receivable or payable account, propose `open Assets:AccountsReceivable` or `open Liabilities:AccountsPayable` in the same proposal; when a fee needs an account, use the ledger's fees account, else propose `Expenses:Fees`. Never invent any other account.
+Use the ledger's own accounts first. When it has no receivable or payable account, propose `open Assets:AccountsReceivable` or `open Liabilities:AccountsPayable` in the same proposal, with the cash-flow role `operating` that reference gives them; when a fee needs an account, use the ledger's fees account, else propose `Expenses:Fees`. Never invent any other account.
 
 ## Scope
 
@@ -59,7 +59,9 @@ Use the ledger's own accounts first. When it has no receivable or payable accoun
 
 ## Workflow
 
-Four phases, in order: **Discover → Parse → Propose → Write + Verify.**
+**Every write in this skill needs the user's explicit approval of the exact entry, given in a reply to the proposal.** "Record it" asks for the entry; it does not approve one, because the user has not seen which accounts, document and file you chose. The turn that prepares an entry is finished when the proposal is on screen, and leaving the ledger unchanged at that point is the correct result, not unfinished work. When you ask, give this paragraph's first sentence as the reason.
+
+Four phases, in order: **Discover → Parse → Propose → Write + Verify.** The first three write nothing. The proposal ends your turn; Write + Verify belongs to the turn that starts with the user's yes.
 
 ### 1. Discover
 
@@ -78,9 +80,10 @@ Reduce the request to documents and amounts. Ask for anything missing; never inv
 bea --file "$ledger" --json --no-input query "SELECT date, payee, narration, number, currency, filename WHERE account = '$receivable' AND any_meta('invoice') = \"$invoice\" ORDER BY date"
 ```
 
-**Applying a payment.** Inputs: the date, the amount received and into which account, and which invoices it pays (named by the user, or the one open invoice whose balance equals the amount, shown as a suggestion). Read each invoice's postings with `invoice-postings`:
+**Applying a payment.** Inputs: the date, the amount received and into which account, and which invoices it pays (named by the user, or the one open invoice whose balance equals the amount in the same currency, shown as a suggestion). Read each invoice's postings with `invoice-postings`:
 
 - The receivable posting for each invoice is the amount applied to it, at most its open balance. Less than the balance leaves the rest open and says so.
+- A payment in another currency than the invoice never matches it by its figure. When the user names the invoice, ask how much of it the payment settles, and credit the receivable in the invoice's currency at the amount received as its total price: `-550.00 EUR @@ 600.00 USD` against `600.00 USD` of cash.
 - A payment larger than the invoices named, or one that matches no open invoice, is asked about: another invoice, an overpayment, or not a client payment at all. Never park the difference anywhere silently.
 - A processor payment: the receivable is credited at the gross the invoice was paid in full or in part, the processor's fee goes to the fees account as its own leg, and the cash account receives the net. All three figures come from the processor's statement or the user; the proposal shows gross − fee = net.
 
@@ -92,22 +95,22 @@ bea --file "$ledger" --json --no-input query "SELECT date, payee, narration, num
 
 <!-- recipe: tax-period -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT sum(number) AS collected WHERE account = '$tax_account' AND number < 0 AND date >= $start AND date < $end"
+bea --file "$ledger" --json --no-input query "SELECT sum(number) AS collected, currency WHERE account = '$tax_account' AND number < 0 AND date >= $start AND date < $end GROUP BY currency ORDER BY currency"
 ```
 
 <!-- recipe: tax-owed -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT sum(number) AS owed WHERE account = '$tax_account' AND date < $end"
+bea --file "$ledger" --json --no-input query "SELECT sum(number) AS owed, currency WHERE account = '$tax_account' AND date < $end GROUP BY currency ORDER BY currency"
 ```
 
-Both are negative while owed. A remittance takes its amount from the user's filed return or payment confirmation and debits the collected-tax account against the paying account; it is never computed from a rate. Show the remittance beside the period's `tax-period` figure: a difference (an adjustment the return made, a period boundary) is stated, not absorbed. After the write, `tax-owed` for that period reads zero when the remittance covered it.
+Both are negative while owed, with one row per currency; no row means nothing was posted. A remittance takes its amount from the user's filed return or payment confirmation and debits the collected-tax account against the paying account; it is never computed from a rate. Show the remittance beside the period's `tax-period` figure: a difference (an adjustment the return made, a period boundary) is stated, not absorbed. After the write, check that the remittance covered the period: run `tax-owed` with `$end` set to the day after the remittance, then `tax-period` with `$start` set to the period's `$end` and `$end` set to the day after the remittance (for a remittance dated inside the period, use the period's `$end` for both). Compare the two currency by currency, a missing row counting as zero: equal means covered, since all that is still owed was collected after the period. Otherwise `tax-owed` minus `tax-period` is what the period and those before it still owe (negative) or were overpaid (positive); report it with its currency. Stopping `tax-owed` at the period's `$end` misses a remittance made later and still shows the full amount.
 
 ### 3. Propose
 
-Show, then ask. **Never write before an explicit yes.** The user's original request is not that yes.
+Show the proposal as your final message, ask, and end the turn there. **Never write before an explicit yes.** The user's original request is not that yes.
 
 1. **Target file** — one explicit path.
-2. **New `open` directives** — only those the user approves in this proposal.
+2. **New `open` directives** — only those the user approves in this proposal, a receivable, payable or collected-tax account with `cash-flow-role: "operating"` under it. For one already open without that role, the line for the user to add (`business-books.md` in beancount-init, Accounts).
 3. **The entries** — formatted exactly as they will appear, with their `invoice:`, `client:`, `due:` metadata and links.
 4. **Open balances** — each affected invoice or bill before and after this entry, from `invoice-postings` or `bill-open`.
 5. A clear **yes/no**. On a partial correction, revise and show the whole proposal again.
@@ -131,7 +134,7 @@ Add this transaction to ./ledger.beancount? (yes/no)
 
 ### 4. Write + Verify
 
-After the yes: approved opens first (the `open` recipe), then the entry — the `transaction` recipe with `--meta 'invoice:<number>'` (plus `client:` and `due:` when issuing) and `--link`, or the `batch` recipe when receivable postings carry their own `meta` — then the root check:
+After the yes: approved opens first (the `open-with-role` recipe with `role` bound to `operating` for a receivable, payable or collected-tax account, the `open` recipe for any other), then the entry. An entry about one document is the `transaction` recipe with `--link` and `--meta 'invoice:"<number>"'` (a bill: `--meta 'bill:"<supplier>:<number>"'`), plus, when recording the document itself, `--meta 'client:"<client>"'` on an invoice and `--meta 'due:<date>'` when it states one. Keep the inner quotes: without them a number that is all digits is stored as a number, not text (beancount-init's `references/bea-cli.md`, One-off entries; its Statement text in commands covers a value that holds a quote or a backslash). When the receivable or payable postings carry their own `meta`, the entry goes through the `batch` recipe. Then the root check:
 
 ```sh
 bea --file "$ledger" --json --no-input check
@@ -145,21 +148,21 @@ A read-only answer; nothing is proposed or written. Bind `today` to today's date
 
 <!-- recipe: invoice-aging -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT any_meta('invoice') AS invoice, first(any_meta('client')) AS client, min(date) AS issued, first(any_meta('due')) AS due, $today - min(date) AS days_outstanding, $today - first(any_meta('due')) AS days_past_due, sum(number) AS open WHERE account = '$receivable' GROUP BY invoice HAVING sum(number) != 0 ORDER BY issued"
+bea --file "$ledger" --json --no-input query "SELECT str(any_meta('invoice')) AS invoice, first(any_meta('client')) AS client, min(date) AS issued, first(any_meta('due')) AS due, $today - min(date) AS days_outstanding, $today - first(any_meta('due')) AS days_past_due, sum(number) AS open, currency WHERE account = '$receivable' GROUP BY invoice, currency HAVING sum(number) != 0 ORDER BY issued, invoice, currency"
 ```
 
 Bills read the same way:
 
 <!-- recipe: bill-aging -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT any_meta('bill') AS bill, min(date) AS received, first(any_meta('due')) AS due, $today - min(date) AS days_outstanding, $today - first(any_meta('due')) AS days_past_due, sum(number) AS open WHERE account = '$payable' GROUP BY bill HAVING sum(number) != 0 ORDER BY received"
+bea --file "$ledger" --json --no-input query "SELECT str(any_meta('bill')) AS bill, min(date) AS received, first(any_meta('due')) AS due, $today - min(date) AS days_outstanding, $today - first(any_meta('due')) AS days_past_due, sum(number) AS open, currency WHERE account = '$payable' GROUP BY bill, currency HAVING sum(number) != 0 ORDER BY received, bill, currency"
 ```
 
-Present each row, oldest first: document, client or supplier, issued, due, days past due (negative is not yet due), and open amount. A document with no due date shows its days outstanding only; never assume terms. Then tie out: the open amounts must sum to the account's balance from this read, quoted beside them; a difference is receivable or payable money no document explains, reported as such.
+Present each row, oldest first: document, client or supplier, issued, due, days past due (negative is not yet due), and open amount with its currency. A document with no due date shows its days outstanding only; never assume terms. A document with rows in two currencies, unless it was issued in both, is a mismatch to show the user with its postings, not two debts; the row a payment made alone has no client or due date. Then tie out within each currency, never across: the open amounts in a currency must sum to the account's balance in it from this read, quoted beside them; a difference is receivable or payable money no document explains, reported as such.
 
 <!-- recipe: document-balance -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT sum(number) AS balance WHERE account = '$account'"
+bea --file "$ledger" --json --no-input query "SELECT sum(number) AS balance, currency WHERE account = '$account' GROUP BY currency ORDER BY currency"
 ```
 
 ## What NOT to do

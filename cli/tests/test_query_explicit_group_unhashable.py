@@ -17,9 +17,6 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import StubModel, model_answer, model_tool_call
-from tests.test_into_glob_create import _env
-
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = """2026-01-01 open Assets:Cash USD
 2026-01-01 open Expenses:Food USD
@@ -45,6 +42,8 @@ EXPLICIT = [
     ("SELECT balance, count(*) GROUP BY balance", "balance", "Inventory"),
     ("SELECT balance AS b, count(*) GROUP BY 1", "balance", "Inventory"),
     ("SELECT open.meta, count(*) FROM #accounts GROUP BY open.meta", "open.meta", "dict"),
+    # A list `joinstr` does not take, unlike `other_accounts` (w1/647).
+    ("SELECT open.currencies, count(*) FROM #accounts GROUP BY 1", "open.currencies", "list"),
 ]
 
 #: What the old refusal leaked: the syntax tree, and a remedy for a missing column.
@@ -105,8 +104,10 @@ def test_an_explicit_group_by_names_the_column_its_type_and_the_recipe(
     message, details = _refusal(tmp_path, mode, query)
 
     assert message == f"Cannot run this BQL query: BQL cannot group by {column} ({kind}), which it cannot hash."
+    # The recipe reads the query's table: postings need no FROM (w1/651).
+    table = " FROM #accounts" if "#accounts" in query else ""
     assert details == [
-        f"Group by its text instead: SELECT str({column}), ... GROUP BY str({column})",
+        f"Group by its text instead: SELECT str({column}), ...{table} GROUP BY str({column})",
         "Or select it without GROUP BY or an aggregate.",
     ]
     for leak in LEAKS:
@@ -188,28 +189,3 @@ def test_the_list_column_is_named_as_a_list_in_both_forms(tmp_path: Path) -> Non
         message, details = _refusal(tmp_path, "text", query)
         assert message == "Cannot run this BQL query: BQL cannot group by other_accounts (list), which it cannot hash."
         assert recipe in details
-
-
-def test_the_ask_bql_tool_gets_the_same_refusal(tmp_path: Path, stub_model: StubModel) -> None:
-    ledger = _ledger(tmp_path)
-    stub_model.reply = lambda n: (
-        model_tool_call("run_bql_query", {"query": EXPLICIT[1][0]}, "c1") if n == 1 else model_answer("ok")
-    )
-    env = _env(tmp_path)
-    env.update(BEA_TOKEN="stub-token", BEA_API_URL=stub_model.url, NO_PROXY="127.0.0.1,localhost")
-    result = subprocess.run(
-        [sys.executable, "-m", "cli.main", "--file", ledger, "ask", "--print", "q"],
-        env=env,
-        cwd=tmp_path,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-
-    assert result.returncode == 0, result.stderr
-    messages = stub_model.requests[1].get("messages") or []
-    (tool,) = [str(message.get("content")) for message in messages if message.get("role") == "tool"]  # type: ignore[union-attr]
-    assert "BQL cannot group by entry.meta (dict), which it cannot hash" in tool, tool
-    assert "GROUP BY str(entry.meta)" in tool, tool
-    assert '"1"' not in tool and "non-hashable" not in tool, tool

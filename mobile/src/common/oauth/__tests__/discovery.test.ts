@@ -56,6 +56,25 @@ async function expectFailure(promise: Promise<unknown>): Promise<void> {
 }
 
 describe("OAuth discovery", () => {
+  it("sends no cookies and follows redirects", async () => {
+    const options: Array<RequestInit | undefined> = [];
+    const answer = successfulFetch([]);
+    await discoverOAuthServer(serverUrl, (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      options.push(init);
+      return answer(input);
+    }) as typeof fetch);
+
+    expect(options.map((init) => init?.credentials)).toEqual(["omit", "omit"]);
+    // Unset means "follow".
+    expect(options.map((init) => init?.redirect ?? "follow")).toEqual([
+      "follow",
+      "follow",
+    ]);
+  });
+
   it("derives path-aware RFC 9728 and RFC 8414 URLs", async () => {
     const calls: string[] = [];
     const result = await discoverOAuthServer(serverUrl, successfulFetch(calls));

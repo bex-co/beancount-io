@@ -51,6 +51,7 @@ export const bg: Translations = {
     "Действието не е изпълнено. Проверете връзката и достъпа до книгата и опитайте отново.",
   ledgerReadOnly:
     "Тази книга е само за четене. Изберете книга, която можете да редактирате.",
+  formLedgerNotSelected: "Този формуляр е за книга, която не е избрана.",
   ledgerGoneTitle: "Тази книга вече не е достъпна",
   ledgerGoneMessage:
     "Тя е изтрита, преименувана или вече не е споделена. Изберете друга книга, за да продължите.",
@@ -325,6 +326,12 @@ export const bg: Translations = {
   accountPickerOpenLater:
     "За да използвате сметките си, които се откриват на {{date}}, променете датата.",
   accountPickerNoAccounts: "Тази книга все още няма сметки.",
+  accountPickerNoBudgetAccounts:
+    "Тази книга все още няма сметки за приходи или разходи.",
+  accountPickerNoBudgetAccountOpen:
+    "Към {{date}} няма открита сметка за приходи или разходи.",
+  accountPickerBudgetOpensLater:
+    "За да използвате следващата си сметка за приходи или разходи, която се открива на {{date}}, променете датата.",
   cancel: "Отказ",
   confirm: "Потвърждение",
   saving: "Запазване…",
@@ -371,7 +378,7 @@ export const bg: Translations = {
   noDataCharts: "Бързо добавяне за показване на графики",
   notEnoughChartData: "Все още няма достатъчно данни за графика",
   chartSummary:
-    "От {{start}}, {{startValue}}, до {{end}}, {{endValue}}. Минимум {{low}}, максимум {{high}}.",
+    "Начално салдо {{startValue}}. От {{start}} до {{end}}, крайно салдо {{endValue}}. Минимум {{low}}, максимум {{high}}.",
   chartPointValue: "{{period}}, {{value}}, {{change}} от началото",
   chartAdjustHint: "Плъзнете нагоре или надолу, за да преминете през месеците",
   chartAdjustHintAndroid:
@@ -423,6 +430,9 @@ export const bg: Translations = {
   transactionsNoSearchResults:
     "Няма транзакции, отговарящи на търсенето или филтрите.",
   transactionsLoadError: "Транзакциите не бяха заредени",
+  transactionsAccountFilterRefused:
+    "Филтърът за сметка не може да се използва.",
+  clearAccountFilter: "Изчисти филтъра за сметка",
   // transactions filter modal
   filters: "Филтри",
   filtersActive: "Активни: {{count}}",
@@ -461,6 +471,7 @@ export const bg: Translations = {
   ledgerWouldBreak: "Това ще добави грешка в книгата ви: {{detail}}",
   ledgerRefusalLine: "ред {{line}}",
   ledgerRefusalNearEntry: "близо до този запис",
+  ledgerRefusalUnbalanced: "редовете не са балансирани, остават {{residual}}",
   ledgerRefusalQuoteHint: 'За кавичка в текста я напишете като \\".',
   ledgerWriteOffline: "Няма връзка с мрежата. Нищо не е запазено.",
   ledgerWriteUnconfirmed:
@@ -470,6 +481,7 @@ export const bg: Translations = {
     "Сървърът не потвърди изтриването. Проверете, преди да опитате отново.",
   ledgerWriteRateLimited:
     "Твърде много промени наведнъж. Изчакайте малко и опитайте отново.",
+  savedListUpdating: "Промяната е запазена. Списъкът още се обновява.",
   ledgerInvalidAccount: "{{value}} не е валидно име на сметка.",
   ledgerInvalidCurrency: "{{value}} не е валидна валута.",
   ledgerInvalidTag:
@@ -514,6 +526,7 @@ export const bg: Translations = {
   a11yTapToCollapse: "Докоснете два пъти, за да свиете",
   noEntries: "Няма записи",
   accountDetailUnavailable: "Тази сметка не е налична в избраната книга.",
+  accountDetailUnknown: "В тази книга няма сметка с име {{account}}.",
   transactionDetailUnavailable:
     "Тази транзакция не е налична в избраната книга.",
   transactionDetailRemoved:
@@ -550,6 +563,9 @@ export const bg: Translations = {
   pad: "Изравняване",
   price: "Цена",
   custom: "Собствена",
+  event: "Събитие",
+  query: "Заявка",
+  commodity: "Валута или актив",
   cleared: "Потвърдени",
   pending: "Чакащи",
   entryUpcoming: "Предстоящо",
@@ -751,6 +767,7 @@ export const bg: Translations = {
   // ledger file editor
   ledgerEditorSave: "Запази",
   ledgerEditorSaving: "Запазва се…",
+  ledgerEditorLoading: "Зарежда се…",
   ledgerEditorSaveSuccess: "Файлът е запазен",
   ledgerEditorSaveFailed: "Запазването е неуспешно",
   ledgerEditorSaveLeftErrorsTitle: "Запазено, с нова грешка в книгата",
@@ -817,9 +834,9 @@ export const bg: Translations = {
   },
   budgetNoBudgetsFound: "Не са намерени бюджети",
   budgetNoBudgetsFoundDescription:
-    "Задайте цел за която и да е сметка, за да започнете проследяване.",
+    "Задайте цел за сметка за приходи или разходи, за да започнете проследяване.",
   budgetEmptyStateCta: "Добавете първия си бюджет",
-  budgetPanelEmpty: "Задайте цел за сметка",
+  budgetPanelEmpty: "Задайте цел за приходи или разходи",
   budgetPanelEmptyGuest: "Влезте, за да зададете цели за разходите",
   budgetPanelEmptyReader: "Този регистър няма бюджети",
   budgetNoBudgetsFoundReader: "В този регистър не са зададени цели за разходи.",
@@ -829,6 +846,8 @@ export const bg: Translations = {
   budgetPanelRowValueIncome:
     "{{actual}} от целта {{budget}}, постигнати {{percent}}%, {{status}}",
   budgetPanelRowValueNoBudget: "{{actual}} от {{budget}}, {{status}}",
+  budgetPercentUsed: "Използвани {{percent}}%",
+  budgetPercentReached: "Постигнати {{percent}}%",
   budgetStartsOn: "Започва на {{date}}",
   budgetLoadFailed: "Неуспешно зареждане на бюджетите",
   budgetIntervalDaily: "Дневно",
@@ -851,6 +870,7 @@ export const bg: Translations = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "Не е избрана сметка",
   budgetReplacesCurrent: "Заменя текущия бюджет на тази сметка.",
+  budgetAccountsOnly: "Бюджетите важат само за сметки за приходи и разходи.",
   budgetAccountHelp:
     "Бюджетът важи за една сметка. По-нов запис за същата сметка и валута влиза в сила на своята дата.",
   budgetInterval: "Интервал",
@@ -873,34 +893,9 @@ export const bg: Translations = {
   budgetDeleteChanged:
     "Този бюджетен запис е променен другаде. Историята е опреснена; опитайте отново.",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "Попитай Beancount.io",
-  agentWelcome:
-    "Питай ме каквото искаш за счетоводната си книга — салда, разходи или как се е получило дадено число.",
-  agentPlaceholder: "Питай за книгата си",
-  agentReadOnlyTitle: "Асистент само за четене",
-  agentReadOnlyBody:
-    "Можеш да задаваш въпроси и да анализираш файлове. Промените изискват права за запис, но мога да ги подготвя за теб.",
-  agentThinking: "Мисля…",
-  agentWorking: "Преглеждам книгата ти…",
-  agentSend: "Изпрати",
-  agentStop: "Спри",
-  agentNewChat: "Нов чат",
-  agentRetry: "Опитай отново",
-  agentErrorBody: "Този въпрос не беше изпратен.",
-  agentNoAnswerBody:
-    "Прегледах книгата ти, но изчерпах стъпките, преди да отговоря. По-конкретен въпрос обикновено помага.",
-  agentNotConfiguredTitle: "Тази функция не е настроена на този сървър.",
-  agentQuotaTitle: "Месечният лимит за ИИ е достигнат",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody:
     "Изчерпа ИИ лимита за този месец. Той се възстановява следващия месец.",
-  agentApprovalTitle: "Потвърди в уеб версията",
-  agentApprovalBody:
-    "Тази промяна трябва да бъде прегледана, преди да засегне книгата ти, а приложението още не може да покаже пълната разлика. Отвори книгата в beancount.io, за да я потвърдиш.",
-  agentAskCard: "Питай за книгата си",
-  agentPresetNetWorth: "Какво е нетното ми състояние?",
-  agentPresetTopSpending: "За какво похарчих най-много този месец?",
-  agentPresetThisMonth: "Как се сравнява този месец с предишния?",
 
   createLedgerTitle: "Нова книга",
   createLedgerSubmit: "Създай",
@@ -910,7 +905,8 @@ export const bg: Translations = {
   createLedgerNameMaxLength: "Името трябва да е до 100 знака.",
   createLedgerDescriptionMaxLength:
     "Описанието може да е най-много 2048 знака.",
-  createLedgerNameInvalid: "Името трябва да съдържа поне една буква или цифра.",
+  createLedgerNameInvalid:
+    "Използвайте поне една латинска буква (A–Z) или цифра (0–9): името става част от уеб адреса на книгата.",
   createLedgerNameConflict: "Вече съществува книга с това име.",
   createLedgerNameReserved:
     "Това име е принадлежало на преименувана книга и все още пренасочва към нея. Изберете друго име.",
@@ -945,6 +941,8 @@ export const bg: Translations = {
     "Достигнат е лимитът за книги. Не може да се създаде друга книга.",
   createLedgerGenericError:
     "Книгата не можа да бъде създадена. Опитайте отново.",
+  createLedgerUnconfirmed:
+    "Сървърът не потвърди новата книга. Докоснете отново „Създай“; тя няма да бъде създадена два пъти.",
   createLedgerDrawerRow: "Нова книга",
   createLedgerEmptyTitle: "Все още няма книги",
   createLedgerEmptyBody: "Създайте книга или открийте публични примери.",
@@ -996,6 +994,7 @@ export const bg: Translations = {
     "Показано до {{month}}, последния месец със записи.",
   merchantTotalAtRates: "{{amount}} по записаните курсове",
   merchantScheduledTotal: "{{amount}} планирано",
+  merchantTotalAsPaid: "{{amount}} както е платено",
   feedCommittedTo: "Промяна в {{ledger}}",
   feedCreatedLedger: "Създадена книга {{ledger}}",
   feedPushCommits: {

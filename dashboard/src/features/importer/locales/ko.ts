@@ -161,6 +161,12 @@ const koImporter: Record<string, TranslationEntry> = {
     description:
       "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
   },
+  "importer.aiOffer.reason.unnamedDirectionColumn": {
+    message:
+      "이름이 없는 {position}번째 열은 각 행이 차변인지 대변인지 나타내지만, 무료 읽기는 이를 금액의 부호로 판단합니다.",
+    description:
+      "Why the free reading refused a CSV: a column with a blank header holding debit/credit words (such as S/H) beside unsigned amounts; {position} is the column's place in the header, counting from 1",
+  },
   "importer.aiOffer.reason.amountColumn": {
     message:
       "{column} 열에 다른 금액이 있지만, 무료 읽기는 각 행의 금액을 금액 열에서만 가져옵니다.",

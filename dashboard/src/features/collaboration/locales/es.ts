@@ -140,10 +140,6 @@ const esCollaboration: Record<string, TranslationEntry> = {
     message: "Este libro mayor aún no tiene colaboradores.",
     description: "Empty state description for collaborators",
   },
-  "collaboration.noEmail": {
-    message: "Sin correo electrónico",
-    description: "Label when user has no email",
-  },
   "collaboration.noUsersFound": {
     message:
       "No hay coincidencias exactas. Revisa el nombre de usuario o la dirección de correo electrónico.",

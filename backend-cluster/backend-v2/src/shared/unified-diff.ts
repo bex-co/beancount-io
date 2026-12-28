@@ -30,7 +30,7 @@ type Op = { kind: "equal" | "delete" | "insert"; aPos: number; bPos: number };
  * instead of starting an empty one (w23-routine/005), and a last line that gains or
  * loses its newline compares as changed.
  */
-function splitLines(text: string): string[] {
+export function splitLines(text: string): string[] {
   return text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 }
 

@@ -56,14 +56,6 @@ const MAYBE_REFUSED_DATE =
   ].join("|") +
   String.raw`)|(?<!\d)(?:0{4,}|0*[1-9]\d{4,})[-/]\d+[-/]\d`;
 const MAYBE_REFUSED_DATE_RE = new RegExp(MAYBE_REFUSED_DATE, "u");
-/**
- * Each line that starts with a date some part of which may be refused (see
- * {@link MAYBE_REFUSED_DATE_RE}), to its end: the cheap test for a column-0
- * date stock's lexer refuses (w31-routine/270).
- */
-export const LINE_START_MAYBE_REFUSED_DATE_RE = withStockLines(
-  new RegExp(String.raw`^(?:${MAYBE_REFUSED_DATE})[^\n]*`, "gmu"),
-);
 
 /**
  * Why Python's `datetime.date` refuses the date `year`, `month`, `day`, in its

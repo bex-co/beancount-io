@@ -22,20 +22,42 @@ const HERO_SITES = [
     tag: "<RollingAmount",
     usage: "style={styles.headline}",
   },
+  {
+    file: "screens/receipt-capture-screen/reveal-view.tsx",
+    tag: "<Text",
+    usage: "style={styles.amount}",
+  },
+  // A budget of a million broke at the default size, "$1,250,000.0" / "0", and
+  // a rial Variance left its "-" beside the Actual (w23-routine/586).
+  {
+    file: "screens/budget-screen/components/budget-group-card.tsx",
+    tag: "<AmountText",
+    usage: "styles.statValue",
+    // Budget, Actual and Variance.
+    count: 3,
+  },
+  {
+    file: "screens/reports-screen/components/category-breakdown.tsx",
+    tag: "<AmountText",
+    usage: "style={styles.headline}",
+  },
 ];
 
 const read = (file: string) =>
   fs.readFileSync(path.join(SRC_ROOT, file), "utf8");
 
-/** The opening JSX tag of the element that renders the given style usage. */
-function heroOpeningTag(source: string, tag: string, usage: string): string {
-  const at = source.indexOf(usage);
-  const start = at === -1 ? -1 : source.lastIndexOf(tag, at);
-  const end = at === -1 ? -1 : source.indexOf(">", at);
-  if (start === -1 || end === -1) {
-    throw new Error(`hero element ${tag} using ${usage} not found`);
+/** The opening JSX tag of each element that renders the given style usage. */
+function heroOpeningTags(source: string, tag: string, usage: string): string[] {
+  const tags: string[] = [];
+  let at = source.indexOf(usage);
+  while (at !== -1) {
+    const start = source.lastIndexOf(tag, at);
+    const end = source.indexOf(">", at);
+    if (start === -1 || end === -1) break;
+    tags.push(source.slice(start, end));
+    at = source.indexOf(usage, end);
   }
-  return source.slice(start, end);
+  return tags;
 }
 
 describe("hero amount fit", () => {
@@ -48,9 +70,12 @@ describe("hero amount fit", () => {
 
   for (const site of HERO_SITES) {
     it(`${site.file} renders its hero amount with the fit props and no ellipsis`, () => {
-      const tagSource = heroOpeningTag(read(site.file), site.tag, site.usage);
-      expect(tagSource.includes("{...HERO_AMOUNT_FIT}")).toBe(true);
-      expect(tagSource.includes("ellipsizeMode")).toBe(false);
+      const tags = heroOpeningTags(read(site.file), site.tag, site.usage);
+      expect(tags.length).toBe(site.count ?? 1);
+      for (const tagSource of tags) {
+        expect(tagSource.includes("{...HERO_AMOUNT_FIT}")).toBe(true);
+        expect(tagSource.includes("ellipsizeMode")).toBe(false);
+      }
     });
   }
 

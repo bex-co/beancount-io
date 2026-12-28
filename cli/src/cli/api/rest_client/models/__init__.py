@@ -20,6 +20,8 @@ from .collaborator_preview_current_type_3_type_1 import CollaboratorPreviewCurre
 from .collaborator_preview_requested_type_1 import CollaboratorPreviewRequestedType1
 from .collaborator_preview_requested_type_2_type_1 import CollaboratorPreviewRequestedType2Type1
 from .collaborator_preview_requested_type_3_type_1 import CollaboratorPreviewRequestedType3Type1
+from .consume_cli_auth_session_body import ConsumeCliAuthSessionBody
+from .consume_cli_auth_session_by_path_response_200 import ConsumeCliAuthSessionByPathResponse200
 from .consume_cli_auth_session_response_200 import ConsumeCliAuthSessionResponse200
 from .create_api_key import CreateApiKey
 from .create_api_key_scopes_item import CreateApiKeyScopesItem
@@ -236,6 +238,9 @@ from .get_api_gateway_v1_social_starred_repositories_response_200_repositories_i
 )
 from .get_api_gateway_v1_temp_assets_download_url_response_200 import GetApiGatewayV1TempAssetsDownloadUrlResponse200
 from .get_api_gateway_v1_tier_quotas_response_200_item import GetApiGatewayV1TierQuotasResponse200Item
+from .get_cli_auth_session_body import GetCliAuthSessionBody
+from .get_cli_auth_session_by_path_response_200 import GetCliAuthSessionByPathResponse200
+from .get_cli_auth_session_by_path_response_200_status import GetCliAuthSessionByPathResponse200Status
 from .get_cli_auth_session_response_200 import GetCliAuthSessionResponse200
 from .get_cli_auth_session_response_200_status import GetCliAuthSessionResponse200Status
 from .get_ledger_response_200 import GetLedgerResponse200
@@ -565,6 +570,8 @@ __all__ = (
     "CollaboratorPreviewRequestedType1",
     "CollaboratorPreviewRequestedType2Type1",
     "CollaboratorPreviewRequestedType3Type1",
+    "ConsumeCliAuthSessionBody",
+    "ConsumeCliAuthSessionByPathResponse200",
     "ConsumeCliAuthSessionResponse200",
     "CreateApiKey",
     "CreateApiKeyScopesItem",
@@ -701,6 +708,9 @@ __all__ = (
     "GetApiGatewayV1SocialStarredRepositoriesResponse200RepositoriesItem",
     "GetApiGatewayV1TempAssetsDownloadUrlResponse200",
     "GetApiGatewayV1TierQuotasResponse200Item",
+    "GetCliAuthSessionBody",
+    "GetCliAuthSessionByPathResponse200",
+    "GetCliAuthSessionByPathResponse200Status",
     "GetCliAuthSessionResponse200",
     "GetCliAuthSessionResponse200Status",
     "GetLedgerResponse200",

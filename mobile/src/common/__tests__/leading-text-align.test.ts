@@ -120,6 +120,14 @@ const SURFACES: [string, string][] = [
   // Shared StaleDataBanner copy beside its leading border and cloud-offline
   // icon across all nine screens (w23-routine/304).
   ["components/stale-data-banner/index.tsx", "text"],
+  // What `stretched-text-align.test.ts` cannot see (w23-routine/527): a toast
+  // message that wraps, the Entry Context card's stale-data sentence, whose
+  // other style is the line number's, and the server check's answers, whose
+  // style is picked by a variable.
+  ["common/providers/toast-provider/index.tsx", "messageText"],
+  ["screens/transactions-screen/entry-context/index.tsx", "staleNote"],
+  ["screens/welcome/server-settings-screen.tsx", "success"],
+  ["screens/welcome/server-settings-screen.tsx", "warning"],
 ];
 
 function styleBlocks(source: string, name: string): string[] {

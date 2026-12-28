@@ -1,0 +1,94 @@
+name: CI (cli install)
+
+# The install matrix (Linux, macOS, Windows, Homebrew): nightly when cli/ has
+# changed since the last pass, and at once when packaging changes. It is kept
+# off ordinary pushes because hosted macOS runners are often unavailable;
+# ci-cli.yml installs the wheel on Linux there.
+
+on:
+  schedule:
+    - cron: "7 9 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "cli/pyproject.toml"
+      - "cli/uv.lock"
+      - "cli/scripts/test-install.py"
+      - "cli/scripts/test-homebrew.sh"
+      - ".github/workflows/ci-cli-install.yml"
+      - ".github/workflows/cli-install.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "cli/pyproject.toml"
+      - "cli/uv.lock"
+      - "cli/scripts/test-install.py"
+      - "cli/scripts/test-homebrew.sh"
+      - ".github/workflows/ci-cli-install.yml"
+      - ".github/workflows/cli-install.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: anything new to test
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.needed.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - id: needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/ci-full-needed.py ci-cli-install.yml
+          cli
+          .github/workflows/ci-cli-install.yml
+          .github/workflows/cli-install.yml
+          | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    name: build artifacts
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: cli/uv.lock
+      - run: uv sync --all-groups --locked
+      - run: make release-artifacts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-install
+          path: |
+            cli/dist/*.whl
+            cli/dist/*.tar.gz
+
+  installation:
+    needs: build
+    uses: ./.github/workflows/cli-install.yml
+    with:
+      artifact: cli-install
+    permissions:
+      contents: read

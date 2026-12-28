@@ -36,6 +36,30 @@ export default defineConfig([
     },
   },
   {
+    // A test server binds the address its requests use. With no host, Node
+    // binds the IPv6 wildcard, and on macOS that listen can be handed a port
+    // another test server already holds on 127.0.0.1, which then answers the
+    // requests with its own 404.
+    files: ["**/__tests__/**/*.ts", "**/__test__/**/*.ts", "**/*.test.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            'CallExpression[callee.property.name="listen"]:not([arguments.0.type="ObjectExpression"]):not([arguments.1.value=type(string)])',
+          message:
+            'Bind a test server to the host its requests use: listen(0, "127.0.0.1", callback). A listen without a host can share a port with another server on 127.0.0.1.',
+        },
+        {
+          selector:
+            'CallExpression[callee.property.name="listen"] > ObjectExpression.arguments:first-child:not(:has(> Property[key.name="host"]))',
+          message:
+            'Bind a test server to the host its requests use: listen({ port: 0, host: "127.0.0.1" }). A listen without a host can share a port with another server on 127.0.0.1.',
+        },
+      ],
+    },
+  },
+  {
     // Ignore auto-generated files
     ignores: ["src/foundation/fava/Api.ts"],
   },

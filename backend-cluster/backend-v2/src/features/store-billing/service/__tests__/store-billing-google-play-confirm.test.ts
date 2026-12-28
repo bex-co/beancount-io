@@ -205,8 +205,10 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
     expect(store.rows).toEqual([]);
   });
 
-  it("refuses a purchase whose account ID names another account, with nothing written", async () => {
-    const { store, google, confirm } = confirmed({ acknowledged: false });
+  it("refuses a purchase whose account ID names another account, and records it for that account", async () => {
+    const { store, google, service, confirm } = confirmed({
+      acknowledged: false,
+    });
 
     await expect(confirm(bob)).rejects.toMatchObject({
       category: ErrorCategory.CONFLICT,
@@ -216,8 +218,75 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
         ownerEmail: "a***@e***.com",
       },
     });
+    expect(store.rows).toHaveLength(1);
+    expect(store.rows[0]).toMatchObject({
+      userId: "usr_alice",
+      externalId: PLAY_TOKEN,
+      acknowledgedAt: NOW,
+    });
+    expect(google.calls).toEqual(["read", "acknowledge growth"]);
+    await expect(service.grantedStoreTiers("usr_alice")).resolves.toEqual([
+      SubscriptionTier.GROWTH,
+    ]);
+    await expect(service.grantedStoreTiers("usr_bob")).resolves.toEqual([]);
+
+    // Presented again, it is refused again and changes nothing.
+    const before = structuredClone(store.rows);
+    await expect(confirm(bob)).rejects.toMatchObject({
+      category: ErrorCategory.CONFLICT,
+    });
+    expect(store.rows).toEqual(before);
+  });
+
+  it("asks for a retry when the purchase cannot be recorded for its buyer", async () => {
+    const { store, google, confirm } = confirmed({ acknowledged: false });
+    jest
+      .spyOn(store.models.storeSubscription, "upsert")
+      .mockRejectedValueOnce(new Error("connection terminated"));
+
+    const refused = await confirm(bob).catch((error: unknown) => error);
+
+    expect(refused).toMatchObject({
+      category: ErrorCategory.SERVICE_UNAVAILABLE,
+      metadata: { retryAfter: 60 },
+    });
+    expect(refused).not.toHaveProperty("metadata.ownerEmail");
     expect(store.rows).toEqual([]);
+    // Google still refunds a purchase nobody recorded.
     expect(google.calls).toEqual(["read"]);
+  });
+
+  it("still refuses a purchase recorded for its buyer that Google will not acknowledge", async () => {
+    const { store, google, confirm } = confirmed({ acknowledged: false });
+    google.failures.acknowledge = new GooglePlayError(true, 400);
+
+    await expect(confirm(bob)).rejects.toMatchObject({
+      category: ErrorCategory.CONFLICT,
+      metadata: { ownerEmail: "a***@e***.com" },
+    });
+    // Left unacknowledged for the reconciliation.
+    expect(store.rows[0]).toMatchObject({
+      userId: "usr_alice",
+      acknowledgedAt: null,
+    });
+  });
+
+  it("keeps a revoked purchase revoked when another account presents it", async () => {
+    const { store, confirm } = confirmed({});
+    await confirm(alice);
+    const revokedAt = minutesAfterPurchase(1);
+    store.rows[0].revokedAt = revokedAt;
+
+    await expect(confirm(bob)).rejects.toMatchObject({
+      category: ErrorCategory.CONFLICT,
+    });
+
+    expect(store.rows).toHaveLength(1);
+    expect(store.rows[0]).toMatchObject({
+      userId: "usr_alice",
+      status: StoreSubscriptionStatus.REVOKED,
+      revokedAt,
+    });
   });
 
   it("gives a purchase with no known account ID to the account that presents it", async () => {
@@ -343,6 +412,61 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
     // A later read of the old purchase never undoes the replacement.
     await confirm(alice, REPLACED_PLAY_TOKEN);
     expect(store.rows[0].replacedById).toBe(current.id);
+  });
+
+  it.each([
+    ["carries no account ID", { accountId: null }],
+    ["carries an account ID nobody has", { accountId: "gone" }],
+    [
+      "was bought again in Play's subscriptions center",
+      {
+        accountId: null,
+        linkedPurchaseToken: null,
+        outOfAppPurchaseContext: { expiredPurchaseToken: REPLACED_PLAY_TOKEN },
+      },
+    ],
+  ])(
+    "keeps a replacement that %s with the replaced purchase's owner",
+    async (_case, options) => {
+      const { store, service, confirm } = setup({
+        [REPLACED_PLAY_TOKEN]: theReplacedPlaySubscription(),
+        [PLAY_TOKEN]: aPlaySubscription(options),
+      });
+      await confirm(alice, REPLACED_PLAY_TOKEN);
+
+      await expect(confirm(bob)).rejects.toMatchObject({
+        category: ErrorCategory.CONFLICT,
+        metadata: {
+          reason: "PURCHASE_OWNED_ELSEWHERE",
+          ownerEmail: "a***@e***.com",
+        },
+      });
+
+      expect(store.rows.map((row) => row.userId)).toEqual([
+        "usr_alice",
+        "usr_alice",
+      ]);
+      await expect(service.grantedStoreTiers("usr_alice")).resolves.toContain(
+        SubscriptionTier.GROWTH,
+      );
+      await expect(service.grantedStoreTiers("usr_bob")).resolves.toEqual([]);
+      await expect(confirm(alice)).resolves.toMatchObject({ grantsPlan: true });
+    },
+  );
+
+  it("keeps a replacement with its stored owner when the replaced purchase is claimed later", async () => {
+    const { store, confirm } = setup({
+      [REPLACED_PLAY_TOKEN]: theReplacedPlaySubscription({ accountId: null }),
+      [PLAY_TOKEN]: aPlaySubscription({ accountId: null }),
+    });
+    await confirm(bob);
+    await confirm(alice, REPLACED_PLAY_TOKEN);
+
+    await expect(confirm(bob)).resolves.toMatchObject({ grantsPlan: true });
+
+    expect(
+      store.rows.find((row) => row.externalId === PLAY_TOKEN)?.userId,
+    ).toBe("usr_bob");
   });
 
   it("applies a cycle change within one subscription at once, to the old expiry (D6)", async () => {

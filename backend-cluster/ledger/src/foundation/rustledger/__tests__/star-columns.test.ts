@@ -11,6 +11,13 @@ const engineQuery = jest.fn((_query: string): QueryResult => ({
   rows: [],
   errors: [],
 }));
+// The query path first asks whether the ledger answers any query
+// (`refusesQueries`, w6/m14); the stub says it does, and keeps that probe out
+// of the texts a test sees.
+const ledgerQuery = (text: string): QueryResult =>
+  text === "SELECT date LIMIT 0"
+    ? { columns: ["date"], rows: [], errors: [] }
+    : engineQuery(text);
 jest.mock("@/foundation/rustledger/loader", () => ({
   loadRustledger: async () => ({
     query: (_source: string, text: string) => engineQuery(text),
@@ -27,7 +34,7 @@ jest.mock("@/foundation/rustledger/loader", () => ({
           errors: [],
         }),
         directiveCount: () => 0,
-        query: (text: string) => engineQuery(text),
+        query: ledgerQuery,
         free: () => undefined,
       }),
     },

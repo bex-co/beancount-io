@@ -89,8 +89,8 @@ class TestNonAsciiToken:
     @pytest.mark.parametrize("source", ["environment", "file"])
     @pytest.mark.parametrize(
         "command",
-        [["--json", "cloud", "status"], ["cloud", "ledger", "list"], ["ask", "--print", "how much?"]],
-        ids=["status", "ledger-list", "ask"],
+        [["--json", "cloud", "status"], ["cloud", "ledger", "list"]],
+        ids=["status", "ledger-list"],
     )
     def test_commands_exit_with_the_auth_error(
         self,

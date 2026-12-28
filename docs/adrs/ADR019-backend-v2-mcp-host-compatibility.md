@@ -92,7 +92,7 @@ ChatGPT has only the first path, and Copilot's cloud agent only the second. Both
 - Minting a key requires a paid plan (w1/m22), so a free user cannot use a header-only host at all. That pricing decision is out of scope here; this records that it gates a host.
 - Claude's `static_headers` (beta) sends one Owner-entered key for everyone in an organization. A `bcio_` key is one person's credential and carries that person's ledger authority, so we do not recommend `static_headers` for Beancount.io; Claude users connect with OAuth.
 
-Tools are also to declare OpenAI's per-tool `securitySchemes`: OAuth 2 with the scope the tool's op class requires (`read` → `ledger.read`, `write` → `ledger.write`, `admin` → `ledger.admin`; a grouped tool declares its most privileged branch). *Amended 2026-11-15 (w31-routine/004):* the scope is the one the verb's credential check requires, and the op class decides only for a verb without one — see [Amendments](#2026-11-15--a-tool-declares-the-scope-its-credential-check-requires-not-its-rate-class-w31004). ChatGPT uses the declaration to decide when to link an account and when to ask for a broader scope; other hosts ignore it. The declaration is to be derived from `VERB_TABLE` and never hand-written — the rule ADR 0007 D8 applied to output schemas. Where the field sits on the wire follows OpenAI's current Apps SDK reference.
+Tools are also to declare OpenAI's per-tool `securitySchemes`: OAuth 2 with the scope the tool's op class requires (`read` → `ledger.read`, `write` → `ledger.write`, `admin` → `ledger.admin`; a grouped tool declares its most privileged branch). *Amended 2026-11-15 (w31-routine/004):* the scope is the one the verb's credential check requires, and the op class decides only for a verb without one — see [Amendments](#2026-11-15--a-tool-declares-the-scope-its-credential-check-requires-not-its-rate-class-w31-routine004). ChatGPT uses the declaration to decide when to link an account and when to ask for a broader scope; other hosts ignore it. The declaration is to be derived from `VERB_TABLE` and never hand-written — the rule ADR 0007 D8 applied to output schemas. Where the field sits on the wire follows OpenAI's current Apps SDK reference.
 
 ### D3 — A registration that does not state `application_type` is native
 
@@ -137,7 +137,7 @@ Why: the specification prefers CIMD and deprecates DCR; Claude and ChatGPT both 
 
 **The order is the decision.** With CIMD on and the current `web` default, Claude Code's own published document is refused at authorization (see the probe), and Claude Code chooses CIMD as soon as the metadata advertises it. Enabling CIMD first would break a host that registers successfully today. D4 comes first because the display requirement is written for CIMD.
 
-What needs no change: `resourceForClient` (`oidc-route.ts:100–106`) already binds every non-static client to the MCP audience, and oidc-provider fetches metadata documents through a dispatcher that refuses special-use addresses, with a 2.5-second timeout and a bounded cache (`lib/helpers/fetch_request.js:207–239`). `allowFetch` and `allowClient` stay permissive: hosts choose CIMD from the metadata flag, not from a refusal, so an allowlist would turn an unknown host into a failed one rather than a DCR one. DCR stays enabled for every host that does not do CIMD.
+What needs no change: `resourceForClient` (`oidc-route.ts:100–106`) already binds every non-static client to the MCP audience, and oidc-provider fetches metadata documents through a dispatcher that refuses special-use addresses, with a 2.5-second timeout and a bounded cache (`lib/helpers/fetch_request.js:207–239`). What it reads of a body is bounded too, counted after decoding: 5 KiB of a metadata document, 64 KiB of a `jwks_uri` key set and 16 KiB of a `sector_identifier_uri` document (`CLIENT_FETCH_BODY_LIMITS` in `oidc-route.ts`; oidc-provider's own defaults cap only the first). DCR stays enabled for every host that does not do CIMD. `allowFetch` was permissive until the [2026-12-23 amendment](#2026-12-23--agents-get-fixed-client-ids-and-only-reviewed-metadata-documents-are-fetched), which limits it to reviewed publishers and adds fixed client ids; the [2026-12-26 amendment](#2026-12-26--an-unlisted-client-keeps-the-connection-it-already-has) lets connections made before it run out.
 
 ### D7 — Tools are the surface every host can reach, and an identifier a tool needs must come from a tool
 
@@ -213,8 +213,8 @@ test access. Actual existing-account login reaches an authenticator challenge.
 The [prepared packet](../../backend-cluster/backend-v2/docs/marketplace-submissions/muse/submission-packet.md)
 documents all44tools and synthetic review preparation; no submission receipt,
 agreed terms or native acceptance is claimed. The existing endpoint and auth
-boundaries stand. [w6/m12](../../.pm/w6/blocked/m12/README.md) owns submission and
-actual host verification after login, including any required private answers.
+boundaries stand. The December 9 board decision retired the remaining Muse
+submission and host verification work. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m12/README.md)
 
 ## The official MCP Registry listing
 
@@ -238,9 +238,9 @@ The specification is on this side: a client MUST state it. But the cost of waiti
 
 This would treat a registration as native only when it names a private-use scheme or a loopback redirect, leaving `https`-only hosts on web rules. The difference from D3 that matters is that Claude's and ChatGPT's users would skip the consent screen on re-authorization. We want that screen — it is the point of D4 — and the inference needs code ahead of oidc-provider's own parsing of the registration body. `src/server/middleware/body-parser-middleware.ts:40–41` deliberately routes `/api-gateway/oauth/*` past the app's body parser, and that is a path where a parsing mistake is a security bug.
 
-### Allowlist the hosts whose CIMD documents we fetch (rejected)
+### Allowlist the hosts whose CIMD documents we fetch (rejected, then adopted 2026-12-23)
 
-Hosts choose CIMD from the metadata flag, not from a refusal, so an unlisted CIMD host would fail rather than fall back to DCR. oidc-provider's fetch already refuses special-use addresses, which covers the SSRF risk an allowlist would have addressed.
+Hosts choose CIMD from the metadata flag, not from a refusal, so an unlisted CIMD host would fail rather than fall back to DCR. oidc-provider's fetch already refuses special-use addresses, which covers the SSRF risk an allowlist would have addressed. The [2026-12-23 amendment](#2026-12-23--agents-get-fixed-client-ids-and-only-reviewed-metadata-documents-are-fetched) accepts that cost.
 
 ### A generic `readResource` tool for tools-only hosts (deferred, not rejected)
 
@@ -284,7 +284,7 @@ The table below names where each decision lives; the one after it gives its stat
 | D3 | `clientDefaults.application_type` in `src/features/oauth/api/oidc-route.ts`; Discourse states `"web"` in `buildStaticOAuthClients` (`src/features/oauth/data/config.ts`) |
 | D4 | `redirect_uri` and `client_name` on `GET /api-gateway/oauth/interaction/:uid`; `dashboard/src/features/oauth/pages/consent.tsx` renders them, with copy in every locale |
 | D5 | `oauthLifetimes`, `shouldRotateRefreshToken`, and the TTLs in `config.ts`; the grant re-save in `oidc-route.ts` extended from the mobile client to every non-static client and capped at one year; the README lifetime table |
-| D6 | `features.clientIdMetadataDocument: { enabled: true, ack: "draft-03" }` in `oidc-route.ts` (draft-02 until 2026-11-13; see the re-acknowledgement below) |
+| D6 | `features.clientIdMetadataDocument: { enabled: true, ack: "draft-03" }` in `oidc-route.ts` (draft-02 until 2026-11-13; see the re-acknowledgement below). `agentClients` and `clientMetadataDocuments` in `config.ts` (2026-12-23) |
 | D7 | The three list tools in `src/features/ai-agent/api/mcp-tools.ts` with their `VERB_TABLE` bindings; the `tools/list` size gate; the pointer in ADR 0008's Amendments |
 | D8 | Host fixtures in `oidc-route.test.ts`; metadata checks in `scripts/mcp-conformance.ts` |
 | D9 | Edge-rule review for `/.well-known/*`, `/api-gateway/oauth/*`, and `/api-gateway/mcp` |
@@ -313,6 +313,43 @@ Ledger scope is settled in ADR 0007: [every credential reaches all the ledgers i
 - **Which directory comes next?** [The official MCP Registry listing](#the-official-mcp-registry-listing) ships first, because it needs none of D3–D9. The order among Claude's, ChatGPT's, and Muse's directories remains open.
 
 ## Amendments
+
+### 2026-12-26 — An unlisted client keeps the connection it already has
+
+The 2026-12-23 amendment limits D6 to reviewed metadata documents. Applied to every request, it would also end the connections that unlisted clients made before it, at their next refresh.
+
+**Decision.** Those connections run until they expire. A client that is not listed is accepted only on a request that presents its own refresh token: the `refresh_token` grant, or a revocation. The token must be stored, unexpired and issued to that `client_id`. Everything that starts a connection (authorization, a pushed authorization request, a code exchange) still needs a listed document. The D5 lifetimes do not change, so an unlisted connection ends after 45 idle days, and at the latest one year after its approval.
+
+- **The token is the proof, not the client.** Client ids are public. A rule such as "this client has some live connection" would let anyone cause a fetch, so the check is one primary-key lookup of the token presented.
+- **The rule runs twice.** oidc-provider asks `allowFetch` only before it requests a document and `allowClient` on every use, cached or not. Both apply the same rule, so a refresh that caches a document does not let a new authorization through.
+- **A rotated token counts.** oidc-provider then sees the reuse and revokes the connection, as it does for every other client.
+
+**Where.** `mayUseClientMetadataDocument` in `src/features/oauth/api/oidc-route.ts`, with tests in `oidc-route.test.ts`.
+
+### 2026-12-23 — Agents get fixed client ids, and only reviewed metadata documents are fetched
+
+**Decision (owner, 2026-12-22).** D6 changes in two ways. DCR stays on, and D3, D4 and D5 apply to every client below exactly as they do to a registered one.
+
+1. **Fixed client ids.** `claude`, `codex`, `cursor`, `pi` and `cline` are public PKCE clients in `OAUTH_CONFIG.agentClients`. They are native, so a loopback redirect matches on any port. They are third parties: MCP audience, consent on every authorization, the 45-day idle window and the yearly ceiling. This is the pre-registration the MCP specification ranks first, and it needs no secret. A fixed id does not prove which program is asking, because any local program can use a loopback redirect. The consent page therefore keeps labelling the name as the app's own claim.
+2. **Reviewed metadata documents.** `allowFetch` accepts only the publishers in `OAUTH_CONFIG.clientMetadataDocuments`. Any other `client_id` URL is `invalid_client`, and no request leaves the server. The [2026-12-26 amendment](#2026-12-26--an-unlisted-client-keeps-the-connection-it-already-has) excepts connections made earlier.
+
+| Listed | How | Why |
+| --- | --- | --- |
+| `claude.ai` | Host | Claude has three documents: `/oauth/claude-code-client-metadata`, `/oauth/mcp-oauth-client-metadata`, and the latter's `/confidential_client`, which it may choose because discovery lists `private_key_jwt`. |
+| `chatgpt.com` | Host | ChatGPT (`/oauth/client.json`) and Codex (`/oauth/codex/client.json`). |
+| `vscode.dev`, `insiders.vscode.dev` | Host | VS Code and VS Code Insiders each publish their own. |
+| Hermes Agent, LobeHub, Glama (Inspector and chat), Cursor, Muse, Grok, Perplexity, Zed, opencode, goose | Exact URL | One document each per product. Hermes Agent's is on `github.io`, where anyone can publish. |
+| OpenClaw | Exact URL | OpenClaw publishes no document and has no client id setting, but it accepts a document URL. Beancount.io serves one at `/.well-known/openclaw-client-metadata.json` that lists its CLI's loopback callback. |
+
+Each document was fetched and read on 2026-12-23, and those of Grok, Perplexity and Zed, added by the owner, on 2026-12-24. The owner added opencode and goose on 2026-12-26, once their documents were read and compared with the callback each client's source sends. Two facts recorded earlier are out of date. Cursor publishes a document (`https://cursor.com/oauth/mcp-client.json`), and so does Muse (`https://muse.ai/oauth/client.json`), whose callback is `https://muse.ai/api/hatch/oauth/callback`.
+
+**Fact, 2026-12-26.** Cursor became the Grok Build desktop app on 2026-11-30 and still uses the id `cursor`. The separate terminal app, `grok`, needs no entry of its own: with registration off, 1.0.99 and 1.0.116 signed in with Grok's document (`http://127.0.0.1:8787/callback`) and 2.0.25 with Cursor's (`http://localhost:8787/callback`). The decision does not change.
+
+**What this does not cover.** OpenClaw's Control UI and per-person gateways return to the operator's own address, which no fixed list can hold. They need a personal API key.
+
+**The cost.** A host chooses CIMD because discovery advertises it, not because registration failed, so a host that is not listed fails instead of falling back to DCR. Its user can connect with a personal API key until its document is reviewed and listed.
+
+**Where.** `isReviewedClientMetadataDocument` and `buildStaticOAuthClients` in `src/features/oauth/data/config.ts`. `oidc-route.test.ts` takes every listed document and every fixed id to consent, and checks that an unlisted document is refused without being requested.
 
 ### 2026-11-15 — A tool declares the scope its credential check requires, not its rate class (w31-routine/004)
 

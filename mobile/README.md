@@ -48,7 +48,7 @@ Beancount Mobile Community Edition turns a Beancount.io ledger into a native wor
 
 - **Understand the whole picture** — follow net worth, assets, liabilities, spending, and account-level trends.
 - **Try before signing in** — when connected to `https://beancount.io/`, choose **Try an example** on Welcome to explore the same Home, Accounts, Transactions, Reports, and Files screens used after sign-in, including account and transaction details, filters, and read-only file viewing. Shared ledger permissions hide editing controls in the preview.
-- **Set and track budgets** — give any account a spending or income target, then watch actuals against it period by period, with overages called out.
+- **Set and track budgets** — give any income or expense account a target, then watch actuals against it period by period, with overages called out.
 - **Record clean transactions** — use **Add Transaction** on an empty ledger's Home or Transactions screen to open the form directly, enter balanced multi-posting transactions, reuse account suggestions, and scan receipts. Write actions appear only when you have permission to edit the ledger.
 - **Investigate every entry** — search and filter the journal, inspect postings and balance context, then correct the underlying directive in a syntax-highlighted source editor with quick-insert keys (dates, flags, quotes, accounts, operating currencies) and checksum-protected saves.
 - **Work with the ledger itself** — browse and edit `.bean` files with syntax highlighting and review Git commit diffs.
@@ -134,6 +134,8 @@ Expo will guide you to an iOS simulator, Android emulator, or connected device.
 The mobile client defaults to the hosted Beancount.io API. A signed-out user can tap the server icon on the welcome screen to connect the standard app to a compatible self-hosted Beancount.io deployment; enter its base URL (for example `https://ledger.example.com/`) and use **Test connection** for an advisory compatibility check. HTTPS is required in release builds. Development builds may use `http://localhost` for a local stack.
 
 `EXPO_PUBLIC_SERVER_URL` remains the build-time default for development and branded builds. It is not a credential; keep actual credentials and private configuration out of committed `.env` files.
+
+Merchant logos on transaction rows come from the hosted logo proxy when the build's server is Beancount.io. A build for any other server, including a local stack, shows category icons instead. To show logos there, set `EXPO_PUBLIC_LOGO_PROXY_URL` to your own proxy; the app requests `<proxy URL>?domain=netflix.com` and expects an image back. Set it to an empty value to turn logos off in any build.
 
 ### Store purchases
 

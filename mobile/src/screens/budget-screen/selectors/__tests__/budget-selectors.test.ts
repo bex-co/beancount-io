@@ -93,6 +93,124 @@ describe("groupBudgetEntries", () => {
     expect(groupBudgetEntries([malformed])).toEqual([]);
   });
 
+  // Fava ignores a budget line whose interval it does not know, or a fiscal
+  // interval the ledger's year end does not offer (`get_interval` -> None,
+  // "Invalid interval for budget entry"; the dashboard drops both through
+  // `budgetChartInterval`). Mobile budgeted them instead: an unknown cadence
+  // as monthly, a `fiscal_year` on a calendar ledger as yearly.
+  it("ignores a directive whose interval Fava does not know", () => {
+    const groups = groupBudgetEntries([
+      budgetEntry(
+        "2025-01-01",
+        "Expenses:Food",
+        "monthy",
+        "300",
+        "USD",
+        "typo",
+      ),
+    ]);
+    expect(groups).toEqual([]);
+  });
+
+  it("keeps the last readable directive when a later line is ignored", () => {
+    const groups = groupBudgetEntries([
+      budgetEntry(
+        "2025-01-01",
+        "Expenses:Food",
+        "monthly",
+        "300",
+        "USD",
+        "valid",
+      ),
+      budgetEntry(
+        "2025-03-01",
+        "Expenses:Food",
+        "monthy",
+        "500",
+        "USD",
+        "typo",
+      ),
+    ]);
+    expect(groups.length).toBe(1);
+    expect(groups[0].interval).toBe("monthly");
+    expect(groups[0].amount).toBe("300 USD");
+    expect(groups[0].budgetHistory.map((entry) => entry.entry_hash)).toEqual([
+      "valid",
+    ]);
+  });
+
+  it("ignores a fiscal directive the ledger's year end does not offer", () => {
+    const calendar = { month: 12, day: 31 };
+    expect(
+      groupBudgetEntries(
+        [
+          budgetEntry(
+            "2025-01-01",
+            "Expenses:Rent",
+            "fiscal_year",
+            "21600",
+            "USD",
+            "fy",
+          ),
+        ],
+        "2026-12-09",
+        "Income",
+        calendar,
+      ),
+    ).toEqual([]);
+    // `04-05` starts April 6, so it offers `fiscal_year` but no quarters.
+    const midMonth = { month: 4, day: 5 };
+    expect(
+      groupBudgetEntries(
+        [
+          budgetEntry(
+            "2025-01-01",
+            "Expenses:Rent",
+            "fiscal_quarter",
+            "5400",
+            "USD",
+            "fq",
+          ),
+        ],
+        "2026-12-09",
+        "Income",
+        midMonth,
+      ),
+    ).toEqual([]);
+    const year = groupBudgetEntries(
+      [
+        budgetEntry(
+          "2025-01-01",
+          "Expenses:Rent",
+          "fiscal_year",
+          "21600",
+          "USD",
+          "fy",
+        ),
+      ],
+      "2026-12-09",
+      "Income",
+      midMonth,
+    );
+    expect(year.map((group) => group.interval)).toEqual(["fiscal_year"]);
+  });
+
+  it("prorates past an unreadable line to the last readable target", () => {
+    const history = [
+      historyEntry("2025-01-01", "monthly", "310 USD"),
+      historyEntry("2025-03-01", "monthy", "999 USD"),
+    ];
+    expect(calculateBudgetForInterval("2025-03-31", "monthly", history)).toBe(
+      310,
+    );
+    // A fiscal target on a calendar ledger is not read at all.
+    expect(
+      calculateBudgetForInterval("2026-01-31", "monthly", [
+        historyEntry("2026-01-01", "fiscal_year", "21600 USD"),
+      ]),
+    ).toBe(0);
+  });
+
   it("does not label a future directive as the current budget", () => {
     const groups = groupBudgetEntries(
       [

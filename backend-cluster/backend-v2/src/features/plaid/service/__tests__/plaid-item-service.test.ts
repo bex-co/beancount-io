@@ -27,6 +27,7 @@ jest.mock("@/features/llm/utils/categorize-transactions", () => ({
 }));
 
 import { PlaidItemService } from "../plaid-item-service";
+import { config } from "@/config/config";
 import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check";
 import {
   BadUserInputError,
@@ -955,7 +956,11 @@ describe("PlaidItemService", () => {
         );
         expect(mockAiAllowance.settle).toHaveBeenCalledWith(
           "user_owner",
-          RESERVATION,
+          {
+            ...RESERVATION,
+            surface: "bankAccountMapping",
+            model: expect.any(String),
+          },
           300,
         );
         expect(mockPlaidAccountModel.update).toHaveBeenCalledWith(
@@ -1032,6 +1037,11 @@ describe("PlaidItemService", () => {
       "Assets:Bank:Café",
       "Assets:Bank:خانه‌ها",
       "Assets:2026:Checking",
+      // A ledger can have these open, though no form opens one (w23-routine/581).
+      "Assets:银行",
+      "Assets:Bank:۱۲۳۴",
+      "Assets:Bank:épargne",
+      "Assets:Cash:🍕",
     ])(
       "accepts valid Beancount account name %j",
       async (validLedgerAccount) => {
@@ -1063,13 +1073,12 @@ describe("PlaidItemService", () => {
       "assets:checking",
       "Assets:Bank\n",
       "Assets:Bank\x00",
-      "Assets:Bank:épargne",
-      "Assets:Bank:€",
-      "Assets:Bank:😀",
+      "Assets:épargne",
+      "Assets:€",
+      "Assets:😀",
       "Assets:Bank:Foo\u200bBar",
-      "Assets:Bank:۱۲۳۴",
-      // Stock and the hosted check report a caseless first part (w31-routine/252).
-      "Assets:银行",
+      // No option can name this root, so no ledger opens it (w31-routine/252).
+      "资产:银行",
     ])(
       "refuses invalid ledgerAccount %j before authorization or lookup",
       async (invalidLedgerAccount) => {
@@ -1178,6 +1187,7 @@ describe("PlaidItemService", () => {
       "QA20261205RLONGCURRENCYTOKEN",
       "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD",
       "/QAESZ26",
+      "/6E",
     ])("accepts valid Beancount currency %j", async (validCurrency) => {
       mockAccountAndItem({ userId: "user_owner", ledgerRepoId: 42 });
       mockPlaidAccountModel.update.mockResolvedValue(undefined);
@@ -1209,7 +1219,8 @@ describe("PlaidItemService", () => {
       "USD\n",
       "USD\x00",
       `${"A".repeat(39)}-`,
-      "/6E",
+      "/6",
+      "/6E-",
       "/",
     ])(
       "refuses invalid currency %j before authorization or lookup",
@@ -1538,7 +1549,11 @@ describe("PlaidItemService", () => {
         );
         expect(mockAiAllowance.settle).toHaveBeenCalledWith(
           "user_owner",
-          RESERVATION,
+          {
+            ...RESERVATION,
+            surface: "bankSuggestCategories",
+            model: expect.any(String),
+          },
           400,
         );
       });
@@ -1574,7 +1589,11 @@ describe("PlaidItemService", () => {
         await expect(suggest()).rejects.toThrow("model down");
         expect(mockAiAllowance.settle).toHaveBeenCalledWith(
           "user_owner",
-          RESERVATION,
+          {
+            ...RESERVATION,
+            surface: "bankSuggestCategories",
+            model: expect.any(String),
+          },
           0,
         );
       });
@@ -1813,7 +1832,11 @@ describe("PlaidItemService", () => {
         );
         expect(mockAiAllowance.settle).toHaveBeenCalledWith(
           "user_owner",
-          RESERVATION,
+          {
+            ...RESERVATION,
+            surface: "bankAccountMapping",
+            model: expect.any(String),
+          },
           150,
         );
       });
@@ -2162,6 +2185,222 @@ describe("PlaidItemService", () => {
         addedCount: 1,
         removedCount: 0,
       });
+    });
+  });
+
+  describe("a suggestion the fallback provider answers", () => {
+    /** The model the fallback provider reports it ran (config asks for `gpt-4o`). */
+    const FALLBACK_MODEL = "gpt-4o-2024-08-06";
+
+    /** One OpenAI Responses API reply whose text is `output` as JSON. */
+    const fallbackReply = (
+      output: unknown,
+      usage: { input_tokens: number; output_tokens: number },
+    ) =>
+      Response.json({
+        id: "resp_fixture",
+        object: "response",
+        created_at: 0,
+        status: "completed",
+        model: FALLBACK_MODEL,
+        output: [
+          {
+            type: "message",
+            id: "msg_fixture",
+            status: "completed",
+            role: "assistant",
+            content: [
+              {
+                type: "output_text",
+                text: JSON.stringify(output),
+                annotations: [],
+              },
+            ],
+          },
+        ],
+        usage: {
+          ...usage,
+          total_tokens: usage.input_tokens + usage.output_tokens,
+        },
+      });
+
+    let priorKeys: { anthropic: string; openai: string };
+    let modelRequests: string[];
+    let fetchSpy: jest.SpiedFunction<typeof fetch>;
+    beforeEach(() => {
+      // The fallback model takes its keys from config when the service is built.
+      priorKeys = {
+        anthropic: config.anthropic.apiKey,
+        openai: config.openai.apiKey,
+      };
+      config.anthropic.apiKey = "fixture";
+      config.openai.apiKey = "fixture";
+      service = new PlaidItemService(
+        mockPlaidClient,
+        mockFavaClientFactory,
+        mockModels,
+        mockDb,
+        mockAuthorization,
+        mockAiAllowance,
+      );
+      jest
+        .mocked(categorizeTransactions)
+        .mockImplementation(
+          jest.requireActual<
+            typeof import("@/features/llm/utils/categorize-transactions")
+          >("@/features/llm/utils/categorize-transactions")
+            .categorizeTransactions,
+        );
+      jest
+        .mocked(mockSuggestAccountMappingLLM)
+        .mockImplementation(
+          jest.requireActual<
+            typeof import("@/features/llm/utils/suggest-account-mapping")
+          >("@/features/llm/utils/suggest-account-mapping")
+            .suggestAccountMapping,
+        );
+      mockFavaClientFactory.getPublicApiClient = jest.fn().mockResolvedValue({
+        reports: {
+          getLedgerAccounts: jest.fn().mockResolvedValue({
+            data: {
+              success: true,
+              data: { "Expenses:Food:Coffee": { close_date: null } },
+            },
+          }),
+          getLedgerPlugins: jest
+            .fn()
+            .mockResolvedValue({ data: { success: true, data: [] } }),
+        },
+      });
+      modelRequests = [];
+      // The primary (Anthropic) is overloaded; the fallback (OpenAI) answers.
+      fetchSpy = jest
+        .spyOn(global, "fetch")
+        .mockImplementation(async (input, init) => {
+          const url = String(input);
+          if (url.endsWith("/messages")) {
+            modelRequests.push("primary");
+            return Response.json(
+              {
+                type: "error",
+                error: { type: "overloaded_error", message: "Overloaded" },
+              },
+              { status: 529 },
+            );
+          }
+          if (url.endsWith("/responses")) {
+            modelRequests.push("fallback");
+            // Only the categorization schema has a rowIndex.
+            return String(init?.body).includes("rowIndex")
+              ? fallbackReply(
+                  {
+                    suggestions: [
+                      {
+                        rowIndex: 0,
+                        targetAccount: "Expenses:Food:Coffee",
+                        confidence: 0.9,
+                        reasoning: "A coffee shop purchase.",
+                      },
+                    ],
+                  },
+                  { input_tokens: 500, output_tokens: 40 },
+                )
+              : fallbackReply(
+                  {
+                    suggestions: [
+                      {
+                        accountId: "pacc_1",
+                        suggestedAccount: "Assets:Wise:USD",
+                        confidence: 0.9,
+                        reasoning: "A Wise USD balance.",
+                      },
+                    ],
+                  },
+                  { input_tokens: 200, output_tokens: 30 },
+                );
+          }
+          throw new Error(`unexpected request to ${url}`);
+        });
+    });
+    afterEach(() => {
+      config.anthropic.apiKey = priorKeys.anthropic;
+      config.openai.apiKey = priorKeys.openai;
+      fetchSpy.mockRestore();
+      jest.mocked(categorizeTransactions).mockReset();
+      jest.mocked(mockSuggestAccountMappingLLM).mockReset();
+    });
+
+    it("records a category batch against the fallback's model, as it reports it", async () => {
+      mockPlaidAccountModel.getEnabledByLedgerRepoIdAndUserId.mockResolvedValue(
+        [{ id: "pacc_1", accountName: "Checking", institutionName: "Bank" }],
+      );
+      mockPlaidTransactionModel.getUnsyncedByAccountIds.mockResolvedValue([
+        {
+          id: "ptxn_0",
+          plaidAccountId: "pacc_1",
+          transactionId: "plaid_tx_0",
+          date: new Date("2026-12-04T00:00:00Z"),
+          amount: "4.50",
+          merchantName: "Corner Cafe",
+          name: "CORNER CAFE",
+          isPending: false,
+          syncedToLedger: false,
+          createdAt: new Date("2026-12-04T00:00:00Z"),
+        },
+      ]);
+      mockAiAllowance.reserve.mockResolvedValueOnce(RESERVATION);
+
+      await expect(
+        service.suggestCategories(
+          systemIdentity("user_owner"),
+          "owner/ledger",
+          undefined,
+        ),
+      ).resolves.toMatchObject([
+        { transactionId: "plaid_tx_0", targetAccount: "Expenses:Food:Coffee" },
+      ]);
+
+      expect(modelRequests).toEqual(["primary", "fallback"]);
+      expect(mockAiAllowance.settle).toHaveBeenCalledWith(
+        "user_owner",
+        {
+          ...RESERVATION,
+          surface: "bankSuggestCategories",
+          model: FALLBACK_MODEL,
+        },
+        540,
+      );
+    });
+
+    it("records an account mapping against the fallback's model, as it reports it", async () => {
+      mockPlaidItemModel.getById.mockResolvedValue(
+        makeItem({ institutionName: "Wise (US)" }),
+      );
+      mockPlaidAccountModel.getByItemId.mockResolvedValue([
+        { id: "pacc_1", accountName: "USD account", accountType: "depository" },
+      ]);
+      mockAiAllowance.reserve.mockResolvedValueOnce(RESERVATION);
+
+      await expect(
+        service.suggestAccountMapping(
+          systemIdentity("user_owner"),
+          "owner/ledger",
+          "pitm_1",
+        ),
+      ).resolves.toMatchObject([
+        { accountId: "pacc_1", suggestedAccount: "Assets:Wise:USD" },
+      ]);
+
+      expect(modelRequests).toEqual(["primary", "fallback"]);
+      expect(mockAiAllowance.settle).toHaveBeenCalledWith(
+        "user_owner",
+        {
+          ...RESERVATION,
+          surface: "bankAccountMapping",
+          model: FALLBACK_MODEL,
+        },
+        230,
+      );
     });
   });
 });

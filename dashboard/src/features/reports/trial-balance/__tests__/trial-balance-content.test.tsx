@@ -11,7 +11,7 @@ vi.mock("@tanstack/react-router", () => ({
   useHydrated: () => true,
 }));
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerOwner: "demo",
     ledgerName: "books",

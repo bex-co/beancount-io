@@ -1,6 +1,7 @@
 import { useState, useEffect, useId, useRef, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useMutation } from "@apollo/client/react";
+import { useEntrySourceWrite } from "@/common/lib/entry-write/entry-source-write";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import {
   AlertDialog,
@@ -17,6 +18,11 @@ import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { Amount } from "@/common/components/amount";
 import { AccountPath } from "@/common/components/account-name";
 import { LedgerAmount } from "@/common/components/ledger-amount";
+import {
+  hasLoneCarriageReturn,
+  isSameEntryText,
+  servedEntryText,
+} from "@/common/lib/beancount/served-entry-text";
 import { formatDerivedIsoDecimal } from "@/common/lib/format/format-derived-decimal";
 import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import {
@@ -54,6 +60,7 @@ import {
   useErrorMessage,
 } from "@/common/lib/errors/error-message";
 import { useIsMobile } from "@/common/hooks/use-mobile";
+import { usePostingWrap } from "@/common/hooks/use-posting-wrap";
 import { useFileNavigate } from "@/common/hooks/use-file-navigate";
 import { isPlainClick } from "@/common/lib/navigation/is-plain-click";
 import { useWriteOutcome } from "@/common/hooks/use-write-outcome";
@@ -377,11 +384,12 @@ function EntryContextMain({
   // The version a draft was written against: a refresh does not move it, so
   // a save still refuses if the entry changed meanwhile (w4/979).
   const [baseSha, setBaseSha] = useState<string | null>(null);
+  const edited = !isSameEntryText(sourceText, originalSource);
   const dirty = useRef(false);
   // Before the source effect below, so it reads this commit's state.
   useEffect(() => {
-    dirty.current = sourceText !== originalSource;
-  }, [sourceText, originalSource]);
+    dirty.current = edited;
+  }, [edited]);
   const [isContextOpen, setIsContextOpen] = useState(false);
   // One save at a time. While it is in flight the source is read-only: the
   // request already holds its text, and an edit made now would be marked
@@ -392,6 +400,7 @@ function EntryContextMain({
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const editorTheme = useBeancountEditorTheme();
   const isMobile = useIsMobile();
+  const { wrapOptions, watchWidth } = usePostingWrap("beancount");
   const [editorHeight, setEditorHeight] = useState(isMobile ? 200 : 100);
   const [sourceOpen, setSourceOpen] = useState(!collapseSource);
   const location = readEntrySourceLocation(data?.entry);
@@ -416,15 +425,16 @@ function EntryContextMain({
   // while it is open. A clean editor takes it; an edited draft is kept.
   useEffect(() => {
     if (!data?.slice || dirty.current) return;
-    setSourceText(data.slice);
-    setOriginalSource(data.slice);
+    const source = servedEntryText(data.slice);
+    setSourceText(source);
+    setOriginalSource(source);
     setBaseSha(data.sha256sum ?? null);
     setHasChanges(false);
   }, [data?.slice, data?.sha256sum]);
 
   useEffect(() => {
-    setHasChanges(sourceText !== originalSource);
-  }, [sourceText, originalSource]);
+    setHasChanges(edited);
+  }, [edited]);
 
   useEffect(() => {
     onDirtyChange?.(editable && hasChanges);
@@ -618,12 +628,35 @@ function EntryContextMain({
                 height={editorHeight}
                 // As tall as the entry, within bounds: a fixed box cut off a
                 // phone's last line and scrolled a short entry's empty space.
-                onMount={(editor) => {
-                  const fit = () =>
-                    setEditorHeight(
-                      Math.min(Math.max(editor.getContentHeight(), 96), 420),
+                onMount={(editor, monaco) => {
+                  watchWidth(editor, monaco);
+                  // Text made narrower never makes the box shorter. Whole
+                  // amounts can take more rows in a wider box; the scrollbar
+                  // those rows bring to the page narrowed it, the rows went,
+                  // the scrollbar went, and so on for ever.
+                  const unmeasured = { width: 0, height: 0 };
+                  let last = unmeasured;
+                  let previous = unmeasured;
+                  const fit = () => {
+                    const { width } = editor.getLayoutInfo();
+                    const height = Math.min(
+                      Math.max(editor.getContentHeight(), 96),
+                      420,
                     );
+                    if (width !== last.width) previous = last;
+                    last = { width, height };
+                    setEditorHeight(
+                      width < previous.width
+                        ? Math.max(height, previous.height)
+                        : height,
+                    );
+                  };
+                  editor.onDidLayoutChange(fit);
                   editor.onDidContentSizeChange(fit);
+                  editor.onDidChangeModelContent(() => {
+                    last = unmeasured;
+                    fit();
+                  });
                   fit();
                 }}
                 language="beancount"
@@ -640,10 +673,7 @@ function EntryContextMain({
                   tabFocusMode: true,
                   minimap: { enabled: false },
                   scrollBeyondLastLine: false,
-                  wordWrap: "on",
-                  // Lines wrap between words only: never inside an account
-                  // name (no colon) or an amount (no full stop).
-                  wordWrapBreakAfterCharacters: " \t})]?|/&,;",
+                  ...wrapOptions,
                   // A phone's width goes to the entry, not to the gutter.
                   lineNumbers: isMobile ? "off" : "on",
                   // No overview ruler: its cursor mark read as a stray dash at
@@ -660,6 +690,11 @@ function EntryContextMain({
                 }}
               />
             </div>
+            {editable && hasLoneCarriageReturn(originalSource) && (
+              <div className="p-2 text-sm text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20">
+                {t("journal.sourceCarriageReturn")}
+              </div>
+            )}
             {editable && hasChanges && (
               <div className="p-2 text-sm text-amber-600 bg-amber-50 dark:bg-amber-900/20">
                 {t("journal.sourceModified")}
@@ -804,6 +839,7 @@ export function EntryContextPanel({
     UpdateLedgerEntrySourceSliceMutation,
     UpdateLedgerEntrySourceSliceMutationVariables
   >(UpdateLedgerEntrySourceSliceDocument);
+  const writeSource = useEntrySourceWrite();
 
   const handleSave = async (
     hash: string,
@@ -813,8 +849,8 @@ export function EntryContextPanel({
     if (!canWrite) return;
     const before = writeOutcome.snapshot();
     try {
-      const { data: saved } = await updateEntrySourceSlice({
-        variables: {
+      const { data: saved } = await writeSource(
+        {
           ledgerId,
           input: {
             entryHash: hash,
@@ -822,7 +858,8 @@ export function EntryContextPanel({
             newContent: newSource,
           },
         },
-      });
+        (variables) => updateEntrySourceSlice({ variables }),
+      );
       // An edit can break the ledger where creating would be refused
       // (an unbalanced transaction); say so instead of "saved". Finding out
       // revalidates the whole ledger, so only the message waits for it: the
@@ -859,15 +896,10 @@ export function EntryContextPanel({
   const handleDelete = async (hash: string, sha256sum: string) => {
     if (!canWrite) return;
     try {
-      await deleteEntrySourceSlice({
-        variables: {
-          ledgerId,
-          input: {
-            entryHash: hash,
-            sha256sum,
-          },
-        },
-      });
+      await writeSource(
+        { ledgerId, input: { entryHash: hash, sha256sum } },
+        (variables) => deleteEntrySourceSlice({ variables }),
+      );
       toast.success(t("journal.entryDeletedSuccess"));
       clearCache();
       onDeleted?.();

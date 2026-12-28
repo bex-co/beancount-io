@@ -41,10 +41,39 @@ function escapeControls(text: string): string {
   );
 }
 
+/**
+ * The first `max` characters of `text`, by code point: an astral character
+ * at the cut stays whole instead of leaving its lone high surrogate behind
+ * (`text.slice(0, max)` counts UTF-16 units and splits it). The fast path
+ * is exact: a text of at most `max` UTF-16 units holds at most `max`
+ * characters.
+ */
+export function firstChars(text: string, max: number): string {
+  return text.length <= max ? text : [...text].slice(0, max).join("");
+}
+
+/**
+ * `text` whole when it holds at most `max` characters, else its first
+ * `kept` characters (by code point, as {@link firstChars}) and `ellipsis`:
+ * the character-counted cut `slice(0, max) + ellipsis` promised, without
+ * splitting a character at the boundary.
+ */
+export function cutChars(
+  text: string,
+  max: number,
+  ellipsis = "…",
+  kept = max,
+): string {
+  if (text.length <= max) return text;
+  const chars = [...text];
+  return chars.length > max
+    ? `${chars.slice(0, kept).join("")}${ellipsis}`
+    : text;
+}
+
 /** The first `max` characters of `text` and an ellipsis, by code point. */
 function cut(text: string, max = ECHO_MAX): string {
-  const chars = [...text];
-  return chars.length > max ? `${chars.slice(0, max).join("")}…` : text;
+  return cutChars(text, max);
 }
 
 /** A caller's value as a message may quote it: controls escaped, at most {@link ECHO_MAX} characters. */

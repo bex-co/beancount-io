@@ -66,8 +66,10 @@ What `bea init --existing` writes. Each `{{…}}` is read from the loaded
 ledger: `{{FILES}}` lists the included files, `{{DESTINATION}}` says new
 entries go into the root unless a write names an included file with `--into`,
 `{{PLUGINS}}` notes a plugin module kept in the folder, `{{CHECK}}` gains
-`PYTHONPATH=.` when one is, and `{{BASELINE}}` states whether the check passed
-when the file was written.
+`PYTHONPATH=.` when one is, `{{BASELINE}}` states whether the check passed
+when the file was written, and `{{CONFIG}}` is the root. Names that only an
+encrypted file declares are counted, never written; with an encrypted root,
+`{{DESTINATION}}` and `{{CONFIG}}` name a plaintext include instead.
 
 ```markdown
 # Ledger instructions
@@ -81,7 +83,7 @@ This folder holds an existing Beancount ledger. The root file is
   files.
 - After any change, run `{{CHECK}}` from this folder. {{BASELINE}}
 - Import rules and per-source mappings live in the
-  `;; beancount-import config` block at the top of `{{ROOT}}`, recorded
+  `;; beancount-import config` block at the top of {{CONFIG}}, recorded
   there when imports start.
 - Ledger workflow skills (init, add, trade, property, import,
   importer-author, reconcile, migrate, ask, close, options, roll-forward,

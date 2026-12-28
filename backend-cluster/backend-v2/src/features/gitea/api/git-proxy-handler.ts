@@ -1,6 +1,7 @@
 import Router from "@koa/router";
 import { once } from "node:events";
 import { PassThrough, Transform, type Readable } from "node:stream";
+import { finished } from "node:stream/promises";
 import { type AppLayers } from "@/foundation/composition";
 import { AppConfig } from "@/config/config";
 import { getBasicAuthHeader } from "@/features/auth/utils/auth";
@@ -9,14 +10,15 @@ import type { User } from "@/features/auth/data/user-model";
 import { createFavaApiWithAuthorization } from "@/foundation/fava";
 import { invalidateUserFeed } from "@/shared/cache";
 import {
-  evaluateDirectiveLimit,
   logPushObservation,
-  directiveLimitRefusal,
-  directiveLimitExplanation,
   GATE_TIMEOUT_MS,
   HookResponseScanner,
-  type DirectiveLimitVerdict,
 } from "@/features/gitea/policy/directive-limit-gate";
+import {
+  checkPushLimits,
+  type PushMeter,
+  type PushRefusal,
+} from "@/features/gitea/policy/push-allowance";
 import fetch, { type RequestInit } from "node-fetch";
 import { logger } from "@/shared/logger";
 import { createRateLimiter } from "@/shared/rate-limiter";
@@ -26,7 +28,7 @@ import {
   RateLimitedError,
   ServiceUnavailableError,
 } from "@/shared/errors";
-import { clientAddress } from "@/server/client-address";
+import { clientAddress, rateLimitAddress } from "@/server/client-address";
 import {
   accountMayAuthenticate,
   identityAllowsLedgerScope,
@@ -201,9 +203,15 @@ export function advanceCommandListScan(
       return;
     }
 
-    const payload = head
+    // Read the command exactly as git's receive-pack will: drop one trailing
+    // LF, end the line at a NUL, and take everything after `<old> <new> ` as
+    // the ref. Trimming instead would strip Unicode spaces (U+00A0, U+3000,
+    // U+FEFF) that git keeps in a ref name, so `main` plus one of them would
+    // pass the policy as `main` and reach Gitea as a different branch.
+    const raw = head
       .subarray(scan.offset + 4, scan.offset + length)
       .toString("utf8");
+    const payload = raw.endsWith("\n") ? raw.slice(0, -1) : raw;
     const nul = payload.indexOf("\0");
     if (scan.offset === 0 && nul >= 0) {
       // Capabilities ride on the first command only.
@@ -213,10 +221,10 @@ export function advanceCommandListScan(
         .split(/\s+/)
         .filter(Boolean);
     }
-    const line = (nul >= 0 ? payload.slice(0, nul) : payload).trim();
-    const parts = line.split(" ");
-    if (parts.length >= 3) {
-      scan.refs.push({ oldSha: parts[0], newSha: parts[1], ref: parts[2] });
+    const line = nul >= 0 ? payload.slice(0, nul) : payload;
+    const [oldSha, newSha, ...refParts] = line.split(" ");
+    if (refParts.length > 0) {
+      scan.refs.push({ oldSha, newSha, ref: refParts.join(" ") });
     }
     scan.offset += length;
   }
@@ -390,6 +398,99 @@ async function rejectNonMainPush(
 }
 
 /**
+ * Answers a push with a refusal in the protocol, so git prints `reason`
+ * beside each ref and `explanation` above them, as `remote:` lines.
+ *
+ * Git reads the answer only once it has sent the whole push, so what is left
+ * of the body is read and dropped rather than left unread, which would hold
+ * the client mid-upload until a timeout.
+ */
+function refusePush(
+  ctx: Router.RouterContext,
+  scan: CommandListScan,
+  refusal: PushRefusal,
+): void {
+  ctx.status = 200;
+  ctx.set("Content-Type", "application/x-git-receive-pack-result");
+  ctx.body = buildRejectionReport(
+    scan.refs.map((r) => r.ref),
+    scan.capabilities,
+    refusal.reason,
+    refusal.explanation,
+  );
+  // Unpiped first: a pipe the body still feeds would pause it again.
+  ctx.req.unpipe();
+  ctx.req.resume();
+}
+
+/**
+ * A push's body on its way to Gitea, counted by its {@link PushMeter} before
+ * each chunk is passed on. A chunk the meter refuses is not passed on:
+ * `onRefused` aborts the upstream request, which `pipe` would not.
+ */
+class MeteredBody extends Transform {
+  /** Settles once the whole push is counted, it is cut, or the body goes. */
+  readonly counted: Promise<void>;
+  private settle: () => void = () => undefined;
+
+  constructor(
+    private readonly meter: PushMeter,
+    private readonly onRefused: () => void,
+  ) {
+    super();
+    this.counted = new Promise((resolve) => (this.settle = resolve));
+    this.once("close", () => this.settle());
+  }
+
+  override _transform(
+    chunk: Buffer,
+    _encoding: BufferEncoding,
+    done: (error?: Error | null, data?: Buffer) => void,
+  ): void {
+    this.meter.count(chunk.length).then((refusal) => {
+      if (!refusal) return done(null, chunk);
+      this.onRefused();
+      this.settle();
+      done(new Error(refusal.reason));
+    }, done);
+  }
+
+  override _flush(done: (error?: Error | null) => void): void {
+    this.meter.close().then(() => {
+      this.settle();
+      done();
+    }, done);
+  }
+}
+
+/**
+ * How much of Gitea's answer to a push may wait while the push is still being
+ * counted. Before it has the whole push, Gitea sends at most progress lines.
+ */
+const HELD_ANSWER_BYTES = 1024 * 1024;
+
+/**
+ * Gitea's answer to a metered push, held back until the push is counted to
+ * its end or cut, or until Gitea has finished answering (an early refusal).
+ */
+async function holdUntilCounted(
+  answer: NodeJS.ReadableStream,
+  metered: MeteredBody,
+): Promise<Readable> {
+  const held = new PassThrough({ highWaterMark: HELD_ANSWER_BYTES });
+  // `pipe` does not forward source errors; see the observation path. A push
+  // cut while held aborts the answer nobody will read, as above.
+  answer.on("error", (err: Error) => held.destroy(err));
+  held.on("error", () => {});
+  answer.pipe(held);
+  await Promise.race([
+    metered.counted,
+    finished(answer).catch(() => undefined),
+  ]);
+  return held;
+}
+
+/**
  * @param method HTTP method of the incoming request
  * @param path   Path after the `/git` prefix, with a leading slash
  */
@@ -469,8 +570,8 @@ type GitAuthentication =
       ok: true;
       /** The Authorization header to forward to Gitea. */
       authorization: string;
-      /** The app user, when known without a lookup. */
-      appUserId?: string;
+      /** The app user the request signed in as. */
+      appUserId: string;
     }
   | { ok: false; status: 401 | 403; message: string };
 
@@ -627,7 +728,9 @@ export class SidebandMessageInjector extends Transform {
  *    with the key owner's Gitea credential. This is the credential to use.
  * 2. App email + password: verified like dashboard sign-in, against the same
  *    per-account budget, and forwarded with the user's Gitea credential.
- * 3. Gitea username + password: passed straight through to Gitea.
+ * 3. Gitea username + password: checked by Gitea, which gets the header
+ *    unchanged, but only for a username that belongs to an app account that
+ *    may sign in. Any other username is refused here and never reaches Gitea.
  *
  * The two password paths are governed by `gitHttp.passwordAuth` in
  * `config.ts`: `allow`, `warn` (accepted, logged, counted, and answered with a
@@ -648,42 +751,6 @@ export function setGitProxyHandler(
   layers: Pick<AppLayers, "database" | "services" | "clients">,
   config: AppConfig,
 ): void {
-  /**
-   * Is this ledger already over its owner's directive limit?
-   *
-   * The verdict is always computed, always logged beside what the pre-receive
-   * hook then did, and — when the ledger is already over — refuses the push
-   * before it reaches Gitea.
-   *
-   * `authorization` is the header the proxy just built for Gitea, so ledger-v2
-   * sees the same identity Gitea will (ADR 0004).
-   */
-  async function directiveLimitVerdict(
-    path: string,
-    authorization: string | undefined,
-  ): Promise<DirectiveLimitVerdict | null> {
-    if (!path.endsWith("/git-receive-pack")) return null;
-    const repo = parseGitRepoPath(path);
-    if (!repo || !authorization) return null;
-
-    return evaluateDirectiveLimit(
-      {
-        models: layers.database.models,
-        db: layers.database.db,
-        stripe: layers.services.stripe,
-        stores: layers.services.storeBilling,
-        cacheHelper: layers.clients.cacheHelper,
-        ledgerClient: createFavaApiWithAuthorization(
-          config.favaApi.baseUrl,
-          authorization,
-          GATE_TIMEOUT_MS,
-        ),
-      },
-      repo.owner,
-      repo.repo,
-    );
-  }
-
   const passwordAuth = config.gitHttp.passwordAuth;
   const settingsUrl = gitTokenSettingsUrl(config);
 
@@ -731,9 +798,10 @@ export function setGitProxyHandler(
 
   /**
    * A Gitea username and password. Gitea checks the credential itself, so the
-   * header goes through unchanged — but a blocked account is refused first,
-   * since Gitea knows nothing about blocking. That refusal is the same 401 a
-   * wrong password gets: the password is unverified here.
+   * header goes through unchanged — but only for an app account that may sign
+   * in. A username with no app account (Gitea's own admin, say) or a blocked
+   * one is refused first, as the SSH proxy refuses it. That refusal is the
+   * same 401 a wrong password gets: the password is unverified here.
    */
   async function authenticateGitea(
     username: string,
@@ -743,8 +811,8 @@ export function setGitProxyHandler(
       layers.database.db,
       username,
     );
-    if (user && !accountMayAuthenticate(user)) return invalidCredentials;
-    return { ok: true, authorization: authHeader, appUserId: user?.id };
+    if (!user || !accountMayAuthenticate(user)) return invalidCredentials;
+    return { ok: true, authorization: authHeader, appUserId: user.id };
   }
 
   /**
@@ -875,8 +943,7 @@ export function setGitProxyHandler(
         ctx.body = auth.message;
         return;
       }
-      // Who the push is by, for the feed cache: known at once for a token or
-      // an app sign-in, looked up from the Gitea username otherwise.
+      // Who the push is by, for the feed cache.
       const appUserId = auth.appUserId;
       forwardHeaders["Authorization"] = auth.authorization;
 
@@ -895,39 +962,45 @@ export function setGitProxyHandler(
       const refPolicy = await rejectNonMainPush(ctx, path);
       if (refPolicy.handled) return;
 
-      // Observation only until t008 — it must not be able to stop a push, so a
-      // failure here is swallowed rather than falling into the 502 below.
-      const verdict = await directiveLimitVerdict(
-        path,
-        forwardHeaders["Authorization"],
-      ).catch((err: Error) => {
-        // A gate that throws must not be able to stop a push: an over-limit
-        // user's only way back under is the app write path, and refusing here
-        // on our own bug would lock that argument out of reach.
-        proxyLogger.warn("directive limit: check threw", {
-          path,
-          err: err.message,
-        });
-        return null;
-      });
+      // A push to main is held to its limits before anything is forwarded.
+      // `forwardHeaders.Authorization` is the header just built for Gitea,
+      // so ledger-v2 sees the same identity Gitea will (ADR 0004).
+      const scan = refPolicy.scan;
+      const push = scan ? parseGitRepoPath(path) : null;
+      const limits =
+        scan && push
+          ? await checkPushLimits(
+              {
+                models: layers.database.models,
+                db: layers.database.db,
+                stripe: layers.services.stripe,
+                stores: layers.services.storeBilling,
+                cacheHelper: layers.clients.cacheHelper,
+              },
+              () =>
+                createFavaApiWithAuthorization(
+                  config.favaApi.baseUrl,
+                  forwardHeaders["Authorization"],
+                  GATE_TIMEOUT_MS,
+                ),
+              { ...push, transport: "https" },
+            )
+          : null;
+      const verdict = limits?.verdict ?? null;
+      const meter = limits?.meter ?? null;
 
       // Refusing here, before forwarding, is what makes the proxy the first
       // enforcement point: an already-over-limit push never reaches Gitea, so
       // the hook never sees it and the user reads our wording, not the hook's.
-      if (verdict?.decision === "over" && refPolicy.scan) {
-        proxyLogger.info("directive limit: refused a push", {
-          path,
-          count: verdict.count,
-          limit: verdict.limit,
-        });
-        ctx.status = 200;
-        ctx.set("Content-Type", "application/x-git-receive-pack-result");
-        ctx.body = buildRejectionReport(
-          refPolicy.scan.refs.map((r) => r.ref),
-          refPolicy.scan.capabilities,
-          directiveLimitRefusal(verdict.count, verdict.limit),
-          directiveLimitExplanation(verdict.count, verdict.limit),
-        );
+      // A push that declared its length is held to all of it at once: git
+      // declares one for a push it holds whole (smaller than
+      // `http.postBuffer`), and streams a larger one chunked.
+      const declared = Number.parseInt(ctx.get("Content-Length"), 10);
+      const refusal =
+        limits?.refusal ??
+        (Number.isSafeInteger(declared) ? meter?.declare(declared) : null);
+      if (scan && refusal) {
+        refusePush(ctx, scan, refusal);
         return;
       }
 
@@ -944,38 +1017,62 @@ export function setGitProxyHandler(
         if (!ctx.res.writableFinished) upstream.abort();
       });
 
-      // Make the request to Gitea
-      const response = await fetch(giteaUrl, {
-        method: ctx.method,
-        headers: forwardHeaders,
-        body:
-          ctx.method !== "GET" && ctx.method !== "HEAD" ? ctx.req : undefined,
-        // @types/node-fetch predates AbortSignal's `reason`; the runtime accepts Node's.
-        signal: upstream.signal as RequestInit["signal"],
-      });
+      // Make the request to Gitea. A push's body is counted on its way: the
+      // chunk that would take it past a limit is not passed on, and the
+      // request is aborted, so git discards what Gitea had of the pack.
+      const metered = meter && new MeteredBody(meter, () => upstream.abort());
+      const body =
+        ctx.method === "GET" || ctx.method === "HEAD"
+          ? undefined
+          : metered
+            ? ctx.req.pipe(metered)
+            : ctx.req;
+      let response;
+      try {
+        response = await fetch(giteaUrl, {
+          method: ctx.method,
+          headers: forwardHeaders,
+          body,
+          // @types/node-fetch predates AbortSignal's `reason`; the runtime accepts Node's.
+          signal: upstream.signal as RequestInit["signal"],
+        });
+      } catch (error) {
+        // A refused push takes back what it was charged; any other ending
+        // keeps what reached Gitea.
+        await meter?.close();
+        if (scan && meter?.refusal) {
+          refusePush(ctx, scan, meter.refusal);
+          return;
+        }
+        throw error;
+      }
       // node-fetch reports that abort as an `error` on a body the client is no
       // longer reading, which may have no listener left.
       response.body.on("error", () => {});
 
+      // Gitea may start answering a push, with progress lines, before it has
+      // all of it. That answer is held back until the push is counted to its
+      // end, so a push cut after Gitea began still gets the refusal git
+      // prints, not half an answer and a reset connection.
+      let answer: NodeJS.ReadableStream = response.body;
+      if (meter && metered && scan) {
+        answer = await holdUntilCounted(response.body, metered);
+        if (meter.refusal) {
+          (answer as Readable).destroy();
+          await meter.close();
+          refusePush(ctx, scan, meter.refusal);
+          return;
+        }
+      }
+
       // A push that Gitea accepted is a commit; Latest Updates must show it.
       if (path.endsWith("/git-receive-pack") && response.ok) {
         response.body.once("end", () => {
-          void (async () => {
-            const userId =
-              appUserId ??
-              (
-                await layers.database.models.user.getUserByUsername(
-                  layers.database.db,
-                  username,
-                )
-              )?.id;
-            if (userId) {
-              await invalidateUserFeed(layers.clients.cacheHelper, userId);
-            }
-          })().catch((err: Error) =>
-            proxyLogger.warn("feed cache invalidation failed", {
-              err: err.message,
-            }),
+          void invalidateUserFeed(layers.clients.cacheHelper, appUserId).catch(
+            (err: Error) =>
+              proxyLogger.warn("feed cache invalidation failed", {
+                err: err.message,
+              }),
           );
         });
       }
@@ -1005,8 +1102,7 @@ export function setGitProxyHandler(
       // read on their way past, so the hook's own answer — which exists only
       // inside Gitea, past this proxy — can be recorded beside it. Observing,
       // not buffering: the client still gets each chunk as it arrives.
-      const repo = parseGitRepoPath(path);
-      if (verdict && response.body && repo) {
+      if (verdict && answer && push) {
         const scanner = new HookResponseScanner();
         const observed = new PassThrough();
         // `pipe` does not forward source errors. Verified: destroying the source
@@ -1014,24 +1110,24 @@ export function setGitProxyHandler(
         // receive-pack response Gitea aborts mid-stream would hang this response
         // until the socket times out — and the observation would go missing with
         // no trace, leaving a silent gap in the window t013 reads.
-        response.body.on("error", (err: Error) => {
+        answer.on("error", (err: Error) => {
           proxyLogger.warn("directive limit: observation lost mid-response", {
             path,
             err: err.message,
           });
           observed.destroy(err);
         });
-        response.body.pipe(observed);
+        answer.pipe(observed);
         observed.on("data", (chunk: Buffer) => scanner.observe(chunk));
         observed.on("end", () =>
           logPushObservation(verdict, scanner.signal(), {
-            ...repo,
+            ...push,
             transport: "https",
           }),
         );
         ctx.body = addHint ? withHint(observed) : observed;
       } else {
-        ctx.body = addHint ? withHint(response.body) : response.body;
+        ctx.body = addHint ? withHint(answer) : answer;
       }
     } catch (error) {
       if (
@@ -1066,11 +1162,12 @@ export function setGitProxyHandler(
     return body.pipe(injector);
   }
 
-  // Rate limit: 60 requests/minute per IP for all git operations
+  // Rate limit: 60 requests/minute per source address for all git operations
   const gitRateLimiter = createRateLimiter({
     windowMs: 60_000,
     max: 60,
     message: "Too many git requests, please try again later.",
+    keyGenerator: (ctx) => rateLimitAddress(clientAddress(ctx)),
   });
 
   // Route pattern: /git{/*path} (wildcard catch-all).

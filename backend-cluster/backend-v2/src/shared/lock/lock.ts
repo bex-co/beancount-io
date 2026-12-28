@@ -11,3 +11,11 @@ export const lock = new AsyncLock({
   timeout: 30000, // 30 seconds
   maxPending: 1000,
 });
+
+/** Whether `error` is the lock's own: whoever holds it kept it past `timeout`. */
+export function isLockTimeout(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    error.message.startsWith("async-lock timed out in queue")
+  );
+}

@@ -1,4 +1,6 @@
 import "reflect-metadata";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { buildSchema } from "type-graphql";
@@ -55,7 +57,7 @@ const token = (
   tokenId: `tok_${username}_${scope}_${pin ?? "all"}`,
   ...(pin && { ledgerScope: pin }),
 });
-const userFields = "id login fullName email active isAdmin created lastLogin";
+const userFields = "id login fullName created";
 const user = (name: string) => ({
   id: name === "alice" ? 1 : 2,
   login: name,
@@ -66,15 +68,12 @@ const user = (name: string) => ({
   created: "2026-01-01",
   last_login: "2026-09-01",
 });
+/** What every surface returns for that account: no email or account activity. */
 const mappedUser = (name: string) => ({
   id: name === "alice" ? 1 : 2,
   login: name,
   fullName: `Name ${name}`,
-  email: `${name}@example.com`,
-  active: true,
-  isAdmin: false,
   created: "2026-01-01",
-  lastLogin: "2026-09-01",
 });
 const envelope = (data: unknown) => ({ data: { success: true, data } });
 /** Accounts the synthetic host knows, whether or not they are members. */
@@ -479,6 +478,95 @@ describe("collaborators through actual adapters, workflow, PDP, and relationship
       expect(pg.data?.getLedgerCollaboratorPermission).toEqual(p);
     } finally {
       await f.close();
+    }
+  });
+  // The ledger service answers each member's email, active and admin flags and
+  // last sign-in; whoever added them never consented to sharing those.
+  it("keeps members' email and account activity off every surface", async () => {
+    const f = await fixture();
+    try {
+      const one = "collaborators/permission?collaborator=bob";
+      const bodies = await Promise.all([
+        f.request("collaborators").then((r) => r.text()),
+        f.request(one).then((r) => r.text()),
+        f.read("collaborators").then((body) => JSON.stringify(body)),
+        f.read(one).then((body) => JSON.stringify(body)),
+      ]);
+      for (const body of bodies) {
+        expect(body).toContain('"login":"bob"');
+        expect(body).not.toContain("@example.com");
+        for (const key of ["email", "active", "isAdmin", "lastLogin"])
+          expect(body).not.toContain(`"${key}"`);
+      }
+      const withheld = "login email active isAdmin lastLogin";
+      const gql = await f.gql(
+        `{listLedgerCollaborators(ledgerId:"alice/main"){${withheld}} getLedgerCollaboratorPermission(ledgerId:"alice/main",collaborator:"bob"){user{${withheld}}}}`,
+      );
+      expect(gql.errors).toBeUndefined();
+      const nulls = {
+        email: null,
+        active: null,
+        isAdmin: null,
+        lastLogin: null,
+      };
+      expect(gql.data).toEqual({
+        listLedgerCollaborators: ["alice", "bob", "ops.team-1"].map(
+          (login) => ({ login, ...nulls }),
+        ),
+        getLedgerCollaboratorPermission: { user: { login: "bob", ...nulls } },
+      });
+    } finally {
+      await f.close();
+    }
+  });
+  // Generated clients keep compiling: the fields stay, each saying it is empty.
+  it("keeps the withheld fields in every schema, described as empty", async () => {
+    const withheld = ["email", "active", "isAdmin", "lastLogin"];
+    const f = await fixture();
+    try {
+      for (const type of ["User", "CollaboratorUser"]) {
+        const result = await f.gql(
+          `{__type(name:"${type}"){fields{name description}}}`,
+        );
+        const fields = (
+          result.data?.__type as {
+            fields: { name: string; description: string | null }[];
+          }
+        ).fields;
+        for (const { name, description } of fields)
+          if (withheld.includes(name))
+            expect(description).toMatch(/^Always null: /);
+          else expect(description ?? "").not.toMatch(/^Always/);
+        expect(fields.map((field) => field.name)).toEqual(
+          expect.arrayContaining(withheld),
+        );
+      }
+    } finally {
+      await f.close();
+    }
+    type Props = Record<string, { description?: string }>;
+    const paths = (
+      JSON.parse(
+        readFileSync(
+          join(__dirname, "../../../../../docs/openapi/v1.json"),
+          "utf8",
+        ),
+      ) as {
+        paths: Record<string, { get: { responses: Record<string, any> } }>;
+      }
+    ).paths;
+    const schemaOf = (path: string) =>
+      paths[`/api-gateway/v1/ledgers/{owner}/{name}/${path}`]!.get.responses[
+        "200"
+      ].content["application/json"].schema;
+    for (const props of [
+      schemaOf("collaborators").items.properties as Props,
+      schemaOf("collaborators/permission").properties.user.properties as Props,
+    ]) {
+      for (const name of withheld)
+        expect(props[name]?.description).toMatch(/^Always omitted: /);
+      expect(props.login).toBeDefined();
+      expect(props.login!.description ?? "").not.toMatch(/^Always/);
     }
   });
   it.each([

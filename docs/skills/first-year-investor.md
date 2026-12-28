@@ -92,7 +92,7 @@ Expect the closing arithmetic shown tied (500000 + 10000 + 2000 + 3000 =
 mortgage `-400000.00`, escrow `3000.00`:
 
 ```sh
-"$BEA" --file ./main.bean --json --no-input query "SELECT sum(number) WHERE account = 'Liabilities:Mortgage:OakSt'"
+"$BEA" --file ./main.bean --json --no-input query "SELECT sum(number) WHERE account = 'Liabilities:Mortgage:OakSt' AND currency = 'USD'"
 ```
 
 ## 4. Import April broker activity
@@ -132,8 +132,8 @@ Checkpoint `paid`: mortgage `-397540.00`, escrow `4200.00`, interest
 total `5940.00`, checking `25400.00`:
 
 ```sh
-"$BEA" --file ./main.bean --json --no-input query "SELECT sum(number) WHERE account = 'Liabilities:Mortgage:OakSt'"
-"$BEA" --file ./main.bean --json --no-input query "SELECT sum(number) WHERE account = 'Expenses:Interest'"
+"$BEA" --file ./main.bean --json --no-input query "SELECT sum(number) WHERE account = 'Liabilities:Mortgage:OakSt' AND currency = 'USD'"
+"$BEA" --file ./main.bean --json --no-input query "SELECT sum(number) WHERE account = 'Expenses:Interest' AND currency = 'USD'"
 ```
 
 As a negative control, try a fifth prompt with only the total ("July

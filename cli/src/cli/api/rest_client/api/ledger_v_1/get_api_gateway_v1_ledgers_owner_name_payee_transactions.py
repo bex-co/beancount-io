@@ -110,8 +110,10 @@ def sync_detailed(
     """Get a payee's most recent transaction
 
      The single most recent transaction recorded against this payee, or null if there is none. This is
-    Fava's autocomplete lookup — a template for the next entry, not a history. For every transaction by
-    a payee, query the journal or BQL instead.
+    Fava's autocomplete lookup — a template for the next entry, not a history. Each posting carries
+    `price` with its `priceCurrency` and the per-unit `cost` (`number`, `currency`, `date`, `label`),
+    each null when absent, so it writes back as `2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR`. For every
+    transaction by a payee, query the journal or BQL instead.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -149,8 +151,10 @@ def sync(
     """Get a payee's most recent transaction
 
      The single most recent transaction recorded against this payee, or null if there is none. This is
-    Fava's autocomplete lookup — a template for the next entry, not a history. For every transaction by
-    a payee, query the journal or BQL instead.
+    Fava's autocomplete lookup — a template for the next entry, not a history. Each posting carries
+    `price` with its `priceCurrency` and the per-unit `cost` (`number`, `currency`, `date`, `label`),
+    each null when absent, so it writes back as `2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR`. For every
+    transaction by a payee, query the journal or BQL instead.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -183,8 +187,10 @@ async def asyncio_detailed(
     """Get a payee's most recent transaction
 
      The single most recent transaction recorded against this payee, or null if there is none. This is
-    Fava's autocomplete lookup — a template for the next entry, not a history. For every transaction by
-    a payee, query the journal or BQL instead.
+    Fava's autocomplete lookup — a template for the next entry, not a history. Each posting carries
+    `price` with its `priceCurrency` and the per-unit `cost` (`number`, `currency`, `date`, `label`),
+    each null when absent, so it writes back as `2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR`. For every
+    transaction by a payee, query the journal or BQL instead.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -220,8 +226,10 @@ async def asyncio(
     """Get a payee's most recent transaction
 
      The single most recent transaction recorded against this payee, or null if there is none. This is
-    Fava's autocomplete lookup — a template for the next entry, not a history. For every transaction by
-    a payee, query the journal or BQL instead.
+    Fava's autocomplete lookup — a template for the next entry, not a history. Each posting carries
+    `price` with its `priceCurrency` and the per-unit `cost` (`number`, `currency`, `date`, `label`),
+    each null when absent, so it writes back as `2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR`. For every
+    transaction by a payee, query the journal or BQL instead.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

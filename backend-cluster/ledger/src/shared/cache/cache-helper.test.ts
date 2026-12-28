@@ -1,9 +1,11 @@
-import { type Cache } from "cache-manager";
-
 jest.mock("@/shared/lock");
 
 import { lock } from "@/shared/lock";
-import { createCacheHelper, type CacheHelper } from "./cache-helper";
+import {
+  createCacheHelper,
+  type CacheHelper,
+  type CacheStore,
+} from "./cache-helper";
 
 const mockLock = lock as jest.Mocked<typeof lock>;
 
@@ -29,7 +31,7 @@ describe("cache-helper", () => {
       .fn()
       .mockImplementation((_key: string, fn: () => Promise<unknown>) => fn());
 
-    helper = createCacheHelper(mockCache as unknown as Cache);
+    helper = createCacheHelper(mockCache as unknown as CacheStore);
   });
 
   describe("get", () => {

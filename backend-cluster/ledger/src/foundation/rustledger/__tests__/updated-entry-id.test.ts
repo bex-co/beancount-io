@@ -19,7 +19,10 @@ function txn(narration: string, amount: string): DirectiveJson {
     links: [],
     postings: [
       { account: "Expenses:Food", units: { number: amount, currency: "USD" } },
-      { account: "Assets:Cash", units: { number: `-${amount}`, currency: "USD" } },
+      {
+        account: "Assets:Cash",
+        units: { number: `-${amount}`, currency: "USD" },
+      },
     ],
   } as DirectiveJson;
 }

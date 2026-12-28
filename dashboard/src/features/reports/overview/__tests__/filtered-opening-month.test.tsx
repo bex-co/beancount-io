@@ -35,7 +35,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   useParams: () => ({ ledgerOwner: "open_ledger", ledgerName: "example" }),
   useLoaderData: () => ({ today: view.today }),
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     primaryCurrency: "USD",
     ledgerName: "Example",
@@ -52,13 +52,15 @@ vi.mock("@/common/hooks/use-ledger", () => ({
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: () => ({ isAdmin: true, canWrite: true }),
 }));
-vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+vi.mock("@/common/providers/ledger-search-params-provider", () => ({
   useLedgerSearchParams: () => ({ searchParams: view.searchParams }),
 }));
 vi.mock("@/common/hooks/use-ledger-readme", () => ({
   useLedgerReadme: () => ({ content: null, loading: false }),
 }));
-vi.mock("@/common/hooks/use-theme", () => ({ useIsDarkTheme: () => false }));
+vi.mock("@/common/providers/theme-provider", () => ({
+  useIsDarkTheme: () => false,
+}));
 vi.mock("@/common/components/readme-card", () => ({ ReadmeCard: () => null }));
 vi.mock("@/features/ai-agent/components/quick-ask-input", () => ({
   QuickAskInput: () => null,

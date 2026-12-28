@@ -262,6 +262,12 @@ const skPlaid: Record<string, TranslationEntry> = {
     message: "Transakcie sa nepodarilo synchronizovať. Skúste to znova.",
     description: "Toast description when Sync All fails",
   },
+  "plaid.management.toast.syncLoginRequiredDescription": {
+    message:
+      "Banka vyžaduje, aby ste sa znova prihlásili. Znova ju pripojte v časti Spravovať banky.",
+    description:
+      "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

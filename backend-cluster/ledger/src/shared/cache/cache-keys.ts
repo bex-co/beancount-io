@@ -1,3 +1,13 @@
+/** The prefixes `build-cache.ts` picks a price feed's memory pool by. */
+export const CACHE_KEY_PREFIXES = {
+  priceFeed: "ledger:price_feed_",
+  unvalidatedPriceFeed: "ledger:price_feed_unvalidated_",
+} as const;
+
+/** Gitea owner and repo names are case-insensitive: one key per ledger. */
+const repoKey = (owner: string, repo: string): string =>
+  `${owner}:${repo}`.toLowerCase();
+
 /**
  * Centralized cache key registry for consistent namespacing and collision
  * prevention.
@@ -11,9 +21,6 @@
  * - Prevents key collisions through consistent namespacing
  * - Type-safe key generation
  * - Single place to audit every cache key in use
- *
- * Note: keys here are namespaced again by Keyv at the
- * Redis layer, so these strings are the logical key within that namespace.
  *
  * @example
  * import { CACHE_KEYS } from "@/shared/cache";
@@ -36,28 +43,34 @@ export const CACHE_KEYS = {
      * `foundation/clients/load-cached-ledger-file-map.ts`.
      */
     fileMapBySha: (owner: string, repo: string, sha: string) =>
-      `ledger:file_map_v2:${owner}:${repo}:${sha}`,
+      `ledger:file_map_v2:${repoKey(owner, repo)}:${sha}`,
     /**
      * Pointer to the SHA whose FileMap is currently cached for a repo. When HEAD
      * moves, the loader deletes the superseded `fileMapBySha` entry so the cache
-     * holds ~one full copy per repo (not one per commit) — bounding memory
-     * without an eviction policy (this Redis is authoritative for auth tokens).
+     * holds ~one full copy per repo, not one per commit.
      */
     fileMapHeadSha: (owner: string, repo: string) =>
-      `ledger:file_map_head_v2:${owner}:${repo}`,
+      `ledger:file_map_head_v2:${repoKey(owner, repo)}`,
     /**
      * One validated revision of a managed price feed (ADR 015 section 5): the
      * exact bytes plus what validation learned about them. Immutable per
      * `(url, revision)`; the head pointer below decides which one is current.
      */
     priceFeedBlob: (urlHash: string, revision: string) =>
-      `ledger:price_feed_blob_v1:${urlHash}:${revision}`,
+      `${CACHE_KEY_PREFIXES.priceFeed}blob_v1:${urlHash}:${revision}`,
     /**
-     * The mutable pointer for a managed price feed: current revision, ETag,
-     * fetch time, the next refresh time, and the last failure. Refresh is
+     * The mutable pointer for a managed price feed: current revision, last
+     * check time, the next refresh time, and the last failure. Refresh is
      * decided by the `nextRefreshAt` INSIDE this value, never by the key's
      * TTL, so an outage cannot make the last good revision unreachable.
      */
-    priceFeedHead: (urlHash: string) => `ledger:price_feed_head_v1:${urlHash}`,
+    priceFeedHead: (urlHash: string) =>
+      `${CACHE_KEY_PREFIXES.priceFeed}head_v1:${urlHash}`,
+    /**
+     * The same pointer for a feed no revision of which has ever validated.
+     * Kept apart so that recording failures never evicts a good price.
+     */
+    unvalidatedPriceFeedHead: (urlHash: string) =>
+      `${CACHE_KEY_PREFIXES.unvalidatedPriceFeed}head_v1:${urlHash}`,
   },
 } as const;

@@ -50,6 +50,7 @@ export const fa: Translations = {
     "عملیات انجام نشد. اتصال و دسترسی به دفتر را بررسی کنید و دوباره تلاش کنید.",
   ledgerReadOnly:
     "این دفتر فقط خواندنی است. برای تغییرات دفتری را انتخاب کنید که اجازهٔ ویرایش آن را دارید.",
+  formLedgerNotSelected: "این فرم برای دفتری است که انتخاب نشده است.",
   ledgerGoneTitle: "این دفتر دیگر در دسترس نیست",
   ledgerGoneMessage:
     "حذف، تغییر نام یا لغو اشتراک شده است. برای ادامه دفتر دیگری را انتخاب کنید.",
@@ -319,6 +320,12 @@ export const fa: Translations = {
   accountPickerOpenLater:
     "حساب‌های شما در {{date}} باز می‌شوند. برای استفاده از آن‌ها تاریخ را تغییر دهید.",
   accountPickerNoAccounts: "این دفتر هنوز هیچ حسابی ندارد.",
+  accountPickerNoBudgetAccounts:
+    "این دفتر هنوز هیچ حساب درآمد یا هزینه‌ای ندارد.",
+  accountPickerNoBudgetAccountOpen:
+    "در {{date}} هیچ حساب درآمد یا هزینه‌ای باز نیست.",
+  accountPickerBudgetOpensLater:
+    "حساب درآمد یا هزینهٔ بعدی شما در {{date}} باز می‌شود. برای استفاده از آن تاریخ را تغییر دهید.",
   cancel: "لغو",
   confirm: "تأیید",
   saving: "در حال ذخیره…",
@@ -365,7 +372,7 @@ export const fa: Translations = {
   noDataCharts: "برای نمایش نمودارها سریع اضافه کنید",
   notEnoughChartData: "هنوز داده کافی برای نمودار نیست",
   chartSummary:
-    "از {{start}}، {{startValue}}، تا {{end}}، {{endValue}}. کمترین {{low}}، بیشترین {{high}}.",
+    "مانده ابتدای دوره {{startValue}}. از {{start}} تا {{end}}، مانده پایانی {{endValue}}. کمترین {{low}}، بیشترین {{high}}.",
   chartPointValue: "{{period}}، {{value}}، {{change}} از ابتدا",
   chartAdjustHint: "برای حرکت میان ماه‌ها به بالا یا پایین بکشید",
   chartAdjustHintAndroid: "برای حرکت میان ماه‌ها منوی عملیات را باز کنید",
@@ -416,6 +423,8 @@ export const fa: Translations = {
   transactionsNoSearchResults:
     "هیچ تراکنشی با جست‌وجو یا فیلترهای شما مطابقت ندارد.",
   transactionsLoadError: "بارگذاری تراکنش‌ها ناموفق بود",
+  transactionsAccountFilterRefused: "فیلتر حساب را نمی‌توان به کار برد.",
+  clearAccountFilter: "پاک کردن فیلتر حساب",
   // transactions filter modal
   filters: "فیلترها",
   filtersActive: "فعال: {{count}}",
@@ -453,6 +462,7 @@ export const fa: Translations = {
   ledgerWouldBreak: "این کار یک خطا به دفتر شما اضافه می‌کند: {{detail}}",
   ledgerRefusalLine: "خط {{line}}",
   ledgerRefusalNearEntry: "نزدیک این ورودی",
+  ledgerRefusalUnbalanced: "ثبت‌ها تراز نیستند، {{residual}} باقی مانده است",
   ledgerRefusalQuoteHint:
     'برای گذاشتن گیومه درون متن، آن را به شکل \\" بنویسید.',
   ledgerWriteOffline: "آفلاین هستید. چیزی ذخیره نشد.",
@@ -463,6 +473,7 @@ export const fa: Translations = {
     "سرور حذف را تأیید نکرد. پیش از تلاش دوباره بررسی کنید.",
   ledgerWriteRateLimited:
     "تغییرات زیادی هم‌زمان انجام شد. کمی صبر کنید و دوباره امتحان کنید.",
+  savedListUpdating: "تغییر ذخیره شد. فهرست هنوز در حال به‌روزرسانی است.",
   ledgerInvalidAccount: "\u200F{{value}} نام حساب معتبری نیست.",
   ledgerInvalidCurrency: "\u200F{{value}} واحد پول معتبری نیست.",
   ledgerInvalidTag:
@@ -506,6 +517,7 @@ export const fa: Translations = {
   a11yTapToCollapse: "برای بستن دو بار ضربه بزنید",
   noEntries: "بدون رکورد",
   accountDetailUnavailable: "این حساب در دفتر کل انتخاب‌شده موجود نیست.",
+  accountDetailUnknown: "در این دفتر حسابی با نام {{account}} وجود ندارد.",
   transactionDetailUnavailable: "این تراکنش در دفتر کل انتخاب‌شده موجود نیست.",
   transactionDetailRemoved:
     "این تراکنش تغییر کرده یا حذف شده است. برای دیدن فهرست فعلی برگردید.",
@@ -541,6 +553,9 @@ export const fa: Translations = {
   pad: "تعدیل",
   price: "قیمت",
   custom: "سفارشی",
+  event: "رویداد",
+  query: "پرس‌وجو",
+  commodity: "ارز یا دارایی",
   cleared: "تأییدشده",
   pending: "در انتظار",
   entryUpcoming: "آینده",
@@ -708,7 +723,7 @@ export const fa: Translations = {
   ledgerCreateFile: "ساخت فایل",
   ledgerCreateFileTitle: "فایل جدید دفتر کل",
   ledgerCreateFileMessage:
-    "یک نام یکتا برای فایل .bean یا .beancount وارد کنید. اگر پسوند را ننویسید، .bean افزوده می‌شود.",
+    "یک نام یکتا برای فایل \u200E.bean یا \u200E.beancount وارد کنید. اگر پسوند را ننویسید، \u200E.bean افزوده می‌شود.",
   ledgerCreateFilePlaceholder: "investments.bean",
   ledgerCreateFileSuccess: "\u200F{{name}} ساخته شد",
   ledgerCreateFileSuccessIn: "\u200F{{name}} در {{ledger}} ایجاد شد",
@@ -720,9 +735,9 @@ export const fa: Translations = {
   ledgerFileNameExists: "فایلی با نام {{name}} از قبل وجود دارد",
   ledgerFolderNameExists: "پوشه‌ای با نام {{name}} از قبل وجود دارد",
   ledgerFileNameExtension:
-    "از نامی با پسوند ‎.bean یا ‎.beancount استفاده کنید",
+    "از نامی با پسوند \u200E.bean یا \u200E.beancount استفاده کنید",
   ledgerFileNamePath: "از نامی بدون \\، .. یا نام پوشهٔ خالی استفاده کنید",
-  ledgerFileNameGit: "ساخت فایل در .git ممکن نیست",
+  ledgerFileNameGit: "ساخت فایل در \u200E.git ممکن نیست",
   ledgerFileNamePortable:
     'از < > : " | ? *، بخش‌هایی که به نقطه یا فاصله ختم می‌شوند و نام‌هایی مانند con یا nul خودداری کنید',
   ledgerDeleteFile: "حذف {{name}}",
@@ -743,6 +758,7 @@ export const fa: Translations = {
   // ledger file editor
   ledgerEditorSave: "ذخیره",
   ledgerEditorSaving: "در حال ذخیره…",
+  ledgerEditorLoading: "در حال بارگذاری…",
   ledgerEditorSaveSuccess: "فایل ذخیره شد",
   ledgerEditorSaveFailed: "ذخیره ناموفق بود",
   ledgerEditorSaveLeftErrorsTitle: "ذخیره شد، با یک خطای تازه در دفتر",
@@ -807,9 +823,9 @@ export const fa: Translations = {
   },
   budgetNoBudgetsFound: "هیچ بودجه‌ای یافت نشد",
   budgetNoBudgetsFoundDescription:
-    "برای هر حسابی یک هدف تعیین کنید تا پیگیری آغاز شود.",
+    "برای یک حساب درآمد یا هزینه هدفی تعیین کنید تا پیگیری آغاز شود.",
   budgetEmptyStateCta: "افزودن اولین بودجه",
-  budgetPanelEmpty: "برای یک حساب هدف تعیین کنید",
+  budgetPanelEmpty: "برای درآمد یا هزینه هدف تعیین کنید",
   budgetPanelEmptyGuest: "برای تعیین هدف هزینه وارد شوید",
   budgetPanelEmptyReader: "این دفتر بودجه‌ای ندارد",
   budgetNoBudgetsFoundReader: "در این دفتر هدف هزینه‌ای تعیین نشده است.",
@@ -819,6 +835,8 @@ export const fa: Translations = {
   budgetPanelRowValueIncome:
     "\u200F{{actual}} از هدف {{budget}}، {{percent}}٪ محقق‌شده، {{status}}",
   budgetPanelRowValueNoBudget: "\u200F{{actual}} از {{budget}}، {{status}}",
+  budgetPercentUsed: "{{percent}}٪ مصرف‌شده",
+  budgetPercentReached: "{{percent}}٪ محقق‌شده",
   budgetStartsOn: "شروع از {{date}}",
   budgetLoadFailed: "بارگذاری بودجه‌ها ناموفق بود",
   budgetIntervalDaily: "روزانه",
@@ -841,6 +859,7 @@ export const fa: Translations = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "حسابی انتخاب نشده است",
   budgetReplacesCurrent: "بودجه فعلی این حساب را جایگزین می‌کند.",
+  budgetAccountsOnly: "بودجه فقط برای حساب‌های درآمد و هزینه اعمال می‌شود.",
   budgetAccountHelp:
     "هر بودجه برای یک حساب اعمال می‌شود. مورد جدیدتر برای همان حساب و ارز از تاریخ خود اعمال می‌شود.",
   budgetInterval: "بازه زمانی",
@@ -863,34 +882,9 @@ export const fa: Translations = {
   budgetDeleteChanged:
     "این مورد بودجه جای دیگری تغییر کرده است. تاریخچه به‌روز شد؛ دوباره تلاش کنید.",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "از Beancount.io بپرس",
-  agentWelcome:
-    "هر چه می‌خواهی درباره دفترت بپرس — مانده‌ها، هزینه‌ها، یا اینکه یک عدد از کجا آمده است.",
-  agentPlaceholder: "درباره دفترت بپرس",
-  agentReadOnlyTitle: "دستیار فقط‌خواندنی",
-  agentReadOnlyBody:
-    "می‌توانید سؤال بپرسید و فایل‌ها را تحلیل کنید. تغییرات به دسترسی نوشتن نیاز دارند، اما می‌توانم آن‌ها را برایتان آماده کنم.",
-  agentThinking: "در حال فکر کردن…",
-  agentWorking: "در حال بررسی دفترت…",
-  agentSend: "ارسال",
-  agentStop: "توقف",
-  agentNewChat: "گفت‌وگوی جدید",
-  agentRetry: "تلاش دوباره",
-  agentErrorBody: "این پرسش ارسال نشد.",
-  agentNoAnswerBody:
-    "دفترت را بررسی کردم، اما پیش از رسیدن به پاسخ گام‌هایم تمام شد. پرسش مشخص‌تر معمولاً به نتیجه می‌رسد.",
-  agentNotConfiguredTitle: "این قابلیت روی این سرور راه‌اندازی نشده است.",
-  agentQuotaTitle: "سقف ماهانه هوش مصنوعی پر شد",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody:
     "سهم هوش مصنوعی این ماه را مصرف کرده‌ای. ماه آینده بازنشانی می‌شود.",
-  agentApprovalTitle: "در وب تأیید کن",
-  agentApprovalBody:
-    "این تغییر پیش از آنکه به دفترت اعمال شود نیاز به بازبینی تو دارد و برنامه هنوز نمی‌تواند تفاوت کامل را نشان دهد. این دفتر را در beancount.io باز کن تا تأییدش کنی.",
-  agentAskCard: "درباره دفترت بپرس",
-  agentPresetNetWorth: "ارزش خالص دارایی من چقدر است؟",
-  agentPresetTopSpending: "این ماه بیشترین هزینه‌ام صرف چه چیزی شد؟",
-  agentPresetThisMonth: "این ماه در مقایسه با ماه گذشته چطور بوده است؟",
 
   createLedgerTitle: "دفترکل جدید",
   createLedgerSubmit: "ایجاد",
@@ -899,7 +893,8 @@ export const fa: Translations = {
   createLedgerNameRequired: "یک نام برای دفترکل وارد کنید.",
   createLedgerNameMaxLength: "نام باید حداکثر ۱۰۰ نویسه باشد.",
   createLedgerDescriptionMaxLength: "توضیحات حداکثر می‌تواند ۲۰۴۸ نویسه باشد.",
-  createLedgerNameInvalid: "نام باید حداقل یک حرف یا عدد داشته باشد.",
+  createLedgerNameInvalid:
+    "دست‌کم یک حرف لاتین (A–Z) یا یک رقم لاتین (0 تا 9) به کار ببرید: این نام بخشی از نشانی وب دفترکل می‌شود.",
   createLedgerNameConflict: "دفترکلی با این نام از قبل وجود دارد.",
   createLedgerNameReserved:
     "این نام متعلق به دفتری بود که تغییر نام داده و هنوز به آن هدایت می‌شود. نام دیگری انتخاب کنید.",
@@ -931,6 +926,8 @@ export const fa: Translations = {
   createLedgerTierLimit:
     "به سقف تعداد دفترکل رسیده‌اید. ایجاد دفترکل دیگری امکان‌پذیر نیست.",
   createLedgerGenericError: "ایجاد دفترکل ممکن نشد. دوباره تلاش کنید.",
+  createLedgerUnconfirmed:
+    "سرور دفترکل جدید را تأیید نکرد. دوباره روی «ایجاد» بزنید؛ دو بار ایجاد نمی‌شود.",
   createLedgerDrawerRow: "دفترکل جدید",
   createLedgerEmptyTitle: "هنوز دفترکلی ندارید",
   createLedgerEmptyBody: "یک دفترکل بسازید یا نمونه‌های عمومی را کشف کنید.",
@@ -981,6 +978,7 @@ export const fa: Translations = {
   reportsThroughLatestMonth: "نمایش تا {{month}}، آخرین ماهی که ثبت دارد.",
   merchantTotalAtRates: "\u200F{{amount}} با نرخ‌های ثبت‌شده",
   merchantScheduledTotal: "\u200F{{amount}} زمان‌بندی‌شده",
+  merchantTotalAsPaid: "\u200F{{amount}} به ارز پرداخت",
   feedCommittedTo: "تغییر در {{ledger}}",
   feedCreatedLedger: "دفتر {{ledger}} ساخته شد",
   feedPushCommits: {

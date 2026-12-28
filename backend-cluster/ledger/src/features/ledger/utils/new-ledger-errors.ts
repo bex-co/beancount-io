@@ -58,6 +58,10 @@ const MIXED_ACCOUNT =
  * - A second open after a close of the account ("Account X is opened again
  *   after its close on …", `reopened-accounts.ts`), the same error as a
  *   second open of an open account in other words (w31-routine/454).
+ * - A file included again ("Duplicate filename parsed: …"), on the later
+ *   include, and a plugin that cannot run, on the first file to declare it
+ *   (`error-places.ts`): another order of the includes, or the first of two
+ *   `plugin` lines taken out, moves each to another file (w23-routine/539).
  */
 const PLACED_ACROSS_FILES = [
   MIXED_ACCOUNT,
@@ -71,6 +75,9 @@ const PLACED_ACROSS_FILES = [
   /^Account \S+ already closed$/,
   /^Duplicate transaction: /,
   /^Unused Pad entry$/,
+  /^Duplicate filename parsed: ".*"$/s,
+  /^Plugin not found: "/,
+  /^Plugin ".*" is not one Beancount\.io can run, /s,
 ];
 
 /** Whether an error with this matching message matches in any file. */
@@ -125,6 +132,21 @@ const placedAcrossFiles = (message: string) =>
  * account 'A': USD,EUR" lists the currencies in the order they were first
  * used, so an earlier entry in the other one reversed the list. Matching
  * sorts them.
+ *
+ * An error about a sale's cost quotes the sale's own figure beside one that
+ * earlier purchases set, so a right purchase dated before the sale read as a
+ * new error (w23-routine/546). `check_average_cost` ends "(20 vs. 11)", an
+ * `AVERAGE` pool or a `{*}` merge "costs 11 USD per unit, not the 20 USD the
+ * cost spec states", and `sellgains` "(75 USD) vs. (46 USD); difference: …".
+ * A cost or price that a sale of `{}` leaves to be worked out follows the lot
+ * it takes, and the option plugins count the contracts still open and work
+ * out what an assigned leg should cost. Matching keeps what the entry states
+ * and ignores the rest.
+ *
+ * A managed price include with no prices ends with why ("fetch failed (http):
+ * HTTP 503"), which is another reason once the feed is asked again. The
+ * include is the error's identity: matching ignores the reason
+ * (w31-routine/670).
  */
 function withoutEntryTag(message: string): string {
   return message
@@ -149,12 +171,101 @@ function withoutEntryTag(message: string): string {
     )
     .replace(/^(Ambiguous lot match for [^:]+: )\d+ (lots match in )/, "$1$2")
     .replace(/^(Ambiguous match: )\d+ (lots match for )/, "$1$2")
+    .replace(
+      /^(Cost basis on reducing posting is too far from the average cost \(\S+) vs\. .*$/s,
+      "$1",
+    )
+    .replace(
+      /^(\S+: (?:AVERAGE pool|\{\*\} merge) of .*? costs? )[^,]*(, not the )/s,
+      "$1$2",
+    )
+    .replace(/^(Invalid price vs\. proceeds\/gains: \([^)]*\)) vs\. .*$/s, "$1")
+    .replace(
+      /^(interpolation failed: (?:inferred cost for \S+ posting is negative|the price of the \S+ posting would have to be)) .*$/s,
+      "$1",
+    )
+    .replace(
+      /^(\S+ expired \S+ but )\S+ (contract\(s\) remain open in )/,
+      "$1$2",
+    )
+    .replace(/^(\S+ assignment: .*?[,;] (?:expected|not its cost)) .*$/s, "$1")
     .replace(/^(Missing Commodity directive for '[^']*') in '.*'$/s, "$1")
+    .replace(
+      /^(include "[^"]*": )(?:managed price source is unavailable|no such price pair); .*$/s,
+      "$1",
+    )
     .replace(
       MIXED_ACCOUNT,
       (_, head: string, currencies: string) =>
         `${head}${currencies.split(",").sort().join(",")}`,
     );
+}
+
+/** What ends the error of a transaction that could not be booked. */
+const ENTRY_TAG = / \(\d{4}-\d{2}-\d{2}, ".*"\)$/s;
+
+/** The kind of such an error: its words, without what the entry states. */
+const kindOf = (message: string) =>
+  message
+    .replace(ENTRY_TAG, "")
+    .split(/\s+/)
+    .filter((word) => /^[a-z]+$/.test(word))
+    .join(" ");
+
+/** An error's message, and the file it is in once the write is made. */
+interface PlacedError {
+  readonly message: string;
+  readonly file: string;
+}
+
+/**
+ * Both lists without the errors of each transaction that could not be booked
+ * before the write and cannot be after it, for a reason of another kind.
+ *
+ * The engine gives one reason, which follows the lots before the entry. A sale
+ * entered before its purchases reads "interpolation failed: …", then "Not
+ * enough units in …", then "Ambiguous lot match for …" as they are added, and
+ * at each change of kind a right purchase was refused (w23-routine/547).
+ *
+ * Such an error ends with the entry's date and narration, which tell the entry
+ * together with its file; an error without them takes no part. Each entry's
+ * errors pair one for one: first those that read alike, then those of one
+ * kind. Both are left to the match by message, so another account or requested
+ * amount still counts as new. The rest pair whatever their kind, and are known.
+ *
+ * It cannot tell two entries of one file with the same date and narration
+ * apart. If a write lets the engine book the one and stops it booking the
+ * other, for a reason of another kind, the second reads as known.
+ */
+function withoutKnownRefusals<T extends PlacedError>(
+  before: readonly T[],
+  after: readonly T[],
+): { before: T[]; after: T[] } {
+  const paired = new Set<T>();
+  let known = new Set<T>();
+  for (const partOf of [withoutEntryTag, kindOf, () => ""]) {
+    const keyOf = (error: T) => {
+      const tag = ENTRY_TAG.exec(error.message)?.[0];
+      if (tag === undefined || paired.has(error)) return undefined;
+      return [tag, error.file, partOf(error.message)].join("\u0000");
+    };
+    known = new Set();
+    const waiting = new Map<string, T[]>();
+    for (const error of before) {
+      const key = keyOf(error);
+      if (key === undefined) continue;
+      const alike = waiting.get(key);
+      if (alike) alike.push(error);
+      else waiting.set(key, [error]);
+    }
+    for (const error of after) {
+      const match = waiting.get(keyOf(error) ?? "")?.pop();
+      if (match) known.add(match).add(error);
+    }
+    for (const error of known) paired.add(error);
+  }
+  const isLeft = (error: T) => !known.has(error);
+  return { before: before.filter(isLeft), after: after.filter(isLeft) };
 }
 
 /**
@@ -186,6 +297,9 @@ export interface MovedLines {
  * ledger cannot place among same-day twins gains or loses its place when a
  * write adds or removes a twin, without being new (w31-routine/315).
  *
+ * The error of a transaction that was refused before the write too is known,
+ * though its reason is now of another kind ({@link withoutKnownRefusals}).
+ *
  * backend-v2 restates this rule as `diffBeanCheckErrors`, because packages
  * share no code (`backend-cluster/backend-v2/src/features/ledger/utils/
  * bean-check-errors.ts`). It checks appended ledger text, file writes,
@@ -194,14 +308,17 @@ export interface MovedLines {
  * both packages' `__tests__/matching-messages.ts`, which are kept identical:
  * the pad, lot and duplicate-balance rules landed here alone, and backend-v2
  * refused a valid write over an error the ledger already had (w31-routine/208).
+ * The dashboard's `matchingMessage` (`dashboard/src/common/hooks/
+ * use-write-outcome.ts`) and the mobile app's (`mobile/src/common/
+ * new-ledger-error.ts`) restate it too, for the errors a save left behind.
  */
 export function newLedgerErrors(
   before: readonly BeancountErrorPublic[],
   after: readonly BeancountErrorPublic[],
   moved: readonly MovedLines[] = [],
 ): BeancountErrorPublic[] {
-  const fileKey = (message: string, file: string | undefined) =>
-    placedAcrossFiles(message) ? "" : (file ?? "");
+  const fileKey = (message: string, file: string) =>
+    placedAcrossFiles(message) ? "" : file;
   const fileBefore = ({ source }: BeancountErrorPublic) => {
     if (!source) return undefined;
     const index = source.lineno - 1;
@@ -211,12 +328,22 @@ export function newLedgerErrors(
     );
     return block?.to ?? source.filename;
   };
+  const placed = (error: BeancountErrorPublic, file: string | undefined) => ({
+    error,
+    message: error.message,
+    file: file ?? "",
+  });
+  const compared = withoutKnownRefusals(
+    before.map((error) => placed(error, fileBefore(error))),
+    // A warning is not an error `bean-check` would refuse (w21/188).
+    after.filter(isError).map((error) => placed(error, error.source?.filename)),
+  );
   // Each message's `before` errors, counted per file ("" for none).
   const left = new Map<string, Map<string, number>>();
-  for (const error of before) {
+  for (const error of compared.before) {
     const message = withoutEntryTag(error.message);
     const files = left.get(message) ?? new Map<string, number>();
-    const file = fileKey(message, fileBefore(error));
+    const file = fileKey(message, error.file);
     files.set(file, (files.get(file) ?? 0) + 1);
     left.set(message, files);
   }
@@ -225,19 +352,18 @@ export function newLedgerErrors(
     if (count > 0) files!.set(file, count - 1);
     return count > 0;
   };
-  // A warning is not an error `bean-check` would refuse (w21/188).
-  const unmatched = after.filter((error) => {
-    if (error.severity === "warning") return false;
-    const message = withoutEntryTag(error.message);
-    return !take(left.get(message), fileKey(message, error.source?.filename));
+  const unmatched = compared.after.filter(({ message: full, file }) => {
+    const message = withoutEntryTag(full);
+    return !take(left.get(message), fileKey(message, file));
   });
-  return unmatched.filter((error) => {
-    const files = left.get(withoutEntryTag(error.message));
-    if (!error.source?.filename) {
-      return ![...(files?.keys() ?? [])].some((file) => take(files, file));
+  const added = unmatched.filter(({ message, file }) => {
+    const files = left.get(withoutEntryTag(message));
+    if (file === "") {
+      return ![...(files?.keys() ?? [])].some((at) => take(files, at));
     }
     return !take(files, "");
   });
+  return added.map(({ error }) => error);
 }
 
 /**
@@ -372,18 +498,6 @@ function citation(
   const at = beforeEdits(source.lineno - 1, edits.get(source.filename) ?? []);
   if (typeof at === "number") return `${source.filename}:${at + 1}`;
   return at.adds ?? `${source.filename}:${source.lineno}`;
-}
-
-/**
- * Refuse a write whose projection has errors the ledger did not have. Every
- * structured write — add, edit, delete — goes through here (w0/m2, w21/m1).
- */
-export async function refuseNewLedgerErrors(
-  after: readonly BeancountErrorPublic[],
-  before: () => Promise<readonly BeancountErrorPublic[]>,
-  action: LedgerWriteAction,
-): Promise<void> {
-  refuseProjectedErrors(await projectNewLedgerErrors(after, before), action);
 }
 
 /**

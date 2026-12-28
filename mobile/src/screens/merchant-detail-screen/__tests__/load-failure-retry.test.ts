@@ -67,7 +67,7 @@ function renderMerchantDetail({
 }: {
   stats: Read;
   journal: Read;
-  /** One header read (meta, totals or weights) apart from the others. */
+  /** One read (a header's, the series or the rollup) apart from the others. */
   reads?: Record<string, Read>;
   /** Reads whose refetch rejects, as Apollo's does when its request fails. */
   rejects?: string[];
@@ -81,6 +81,8 @@ function renderMerchantDetail({
     META: "meta",
     TOTALS: "totals",
     WEIGHTS: "weights",
+    MONEY: "money",
+    ROLLUP: "rollup",
   };
   const modules: Record<string, unknown> = {
     react,
@@ -141,8 +143,11 @@ function renderMerchantDetail({
     "@/generated-graphql/graphql": {
       useQueryShellQuery: ({ variables }: { variables: { query: string } }) => {
         const name = queryShellReads[variables.query];
-        // The weights read feeds only the priced line, never the failure.
-        const state = reads[name] ?? (name === "weights" ? statsLoaded : stats);
+        // Only the count and the totals make the header's failure: the other
+        // reads feed further lines, or the spellings.
+        const state =
+          reads[name] ??
+          (name === "meta" || name === "totals" ? stats : statsLoaded);
         return { ...state, loading: false, refetch: read(name) };
       },
       useGetLedgerJournalQuery: () => ({
@@ -181,8 +186,10 @@ function renderMerchantDetail({
     },
     "@/screens/merchants-screen/use-payee-recurrence": {
       usePayeeRecurrence: () => ({
+        ...(reads.series ?? statsLoaded),
         detections: new Map(),
         enoughHistory: new Set(),
+        refetch: read("series"),
       }),
     },
     "@/screens/transactions-screen/entry-row": { EntryRow: "EntryRow" },
@@ -214,6 +221,8 @@ function renderMerchantDetail({
       buildMerchantDailyMetaBql: () => "META",
       buildMerchantDailyTotalsBql: () => "TOTALS",
       buildMerchantDailyWeightsBql: () => "WEIGHTS",
+      buildMerchantDailyMoneyBql: () => "MONEY",
+      asPaidTotals: () => [],
       composeMerchantStats: (meta: unknown) =>
         meta
           ? {
@@ -229,10 +238,21 @@ function renderMerchantDetail({
       splitMerchantMeta: (meta: unknown) => ({ paid: meta, scheduled: [] }),
       splitMerchantTotals: () => ({ paid: [], scheduled: [] }),
     },
+    "@/screens/merchants-screen/selectors/aggregate-payees": {
+      PAYEE_ROLLUP_BQL: "ROLLUP",
+      aggregatePayees: () => [],
+    },
+    "@/screens/merchant-detail-screen/selectors/merchant-spellings": {
+      merchantSpellings: (opened: readonly string[]) => opened,
+    },
+    "./use-held-reads": { useHeldReads: (live: unknown) => live },
     "@/common/hooks/use-ledger-read-context": {
       useLedgerReadContext: () => ({ primaryCurrency: "USD" }),
     },
-    "./selectors/format-merchant-total": { formatMerchantTotals: () => [] },
+    "./selectors/format-merchant-total": {
+      formatMerchantRowsTotals: () => [],
+      formatMerchantTotals: () => [],
+    },
     "./merchant-detail-skeleton": {
       MerchantDetailSkeleton: "MerchantDetailSkeleton",
     },
@@ -265,7 +285,7 @@ function renderMerchantDetail({
   stateWrites = [];
   const tree = exports.MerchantDetailBody({
     payee: "CITY BUS",
-    spellings: ["CITY BUS"],
+    opened: ["CITY BUS"],
   });
   return { tree, refetched };
 }
@@ -367,7 +387,12 @@ describe("merchant detail when its header failed to load", () => {
     ).props.onRetry();
     expect(isThenable(retry)).toBe(true);
     await retry;
-    expect([...refetched].sort()).toEqual(["meta", "totals", "weights"]);
+    expect([...refetched].sort()).toEqual([
+      "meta",
+      "money",
+      "totals",
+      "weights",
+    ]);
     expect(stateWrites).toEqual([]);
   });
 
@@ -383,6 +408,7 @@ describe("merchant detail when its header failed to load", () => {
     expect([...refetched].sort()).toEqual([
       "journal",
       "meta",
+      "money",
       "totals",
       "weights",
     ]);
@@ -394,9 +420,17 @@ describe("merchant detail when a pull fails over what it shows", () => {
   const banners = (tree: Node): number =>
     findAll(tree, "StaleDataBanner").length;
 
-  // Count and date range (meta), the total (totals), the total at today's
-  // rates (weights): each is a figure the header keeps on screen.
-  for (const name of ["meta", "totals", "weights"]) {
+  // Count and date range (meta), the total (totals), the total at the
+  // recorded rates (weights) and as paid (money), "Monthly" (series) and the
+  // spellings they are all read by (rollup): each is on screen in the header.
+  for (const name of [
+    "meta",
+    "totals",
+    "weights",
+    "money",
+    "series",
+    "rollup",
+  ]) {
     it(`keeps the header under the stale banner when its ${name} read failed`, () => {
       const { tree } = renderMerchantDetail({
         stats: statsLoaded,
@@ -448,7 +482,15 @@ describe("merchant detail when a pull fails over what it shows", () => {
     const { tree, refetched } = renderMerchantDetail({
       stats: statsLoaded,
       journal: journalLoaded,
-      rejects: ["meta", "totals", "weights", "journal"],
+      rejects: [
+        "meta",
+        "totals",
+        "weights",
+        "money",
+        "journal",
+        "series",
+        "rollup",
+      ],
     });
     let rejection: unknown = null;
     await listOf(tree)
@@ -457,9 +499,14 @@ describe("merchant detail when a pull fails over what it shows", () => {
         rejection = error;
       });
     expect(rejection).toBe(null);
+    // All the page's figures come from, the spellings and the series behind
+    // "Monthly" included (w23-routine/518).
     expect([...refetched].sort()).toEqual([
       "journal",
       "meta",
+      "money",
+      "rollup",
+      "series",
       "totals",
       "weights",
     ]);

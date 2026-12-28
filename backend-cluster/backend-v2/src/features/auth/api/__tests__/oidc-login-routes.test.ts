@@ -3,7 +3,21 @@ import {
   OIDC_CALLBACK_PATH,
   OIDC_START_PATH,
 } from "@/features/auth/service/oidc-login-service";
+import { JwtPostgresModel } from "@/features/auth/data/jwt-model";
 import { setOidcLoginRoutes } from "../oidc-login-routes";
+
+const DAY_SECONDS = 24 * 60 * 60;
+/** A session identity of `days`, with the claims it resolves with. */
+const session = (days: number, cli = false) => {
+  const issuedAt = Math.floor(Date.now() / 1000);
+  return {
+    userId: "user-1",
+    method: "session",
+    issuedAt,
+    expiresAt: issuedAt + days * DAY_SECONDS,
+    cli,
+  };
+};
 
 function setup(providerName: string | null = "Home") {
   const oidc = {
@@ -16,7 +30,11 @@ function setup(providerName: string | null = "Home") {
   };
   const router = new Router();
   router.get = jest.fn() as never;
-  setOidcLoginRoutes(router, { services: { oidcLogin: oidc } } as never);
+  const jwt = new JwtPostgresModel({ secret: "s", expMins: 365 * 24 * 60 });
+  setOidcLoginRoutes(router, {
+    services: { oidcLogin: oidc },
+    database: { models: { jwt } },
+  } as never);
   const handler = (path: string) =>
     (router.get as unknown as jest.Mock).mock.calls.find(
       (call) => call[0] === path,
@@ -45,7 +63,7 @@ describe("setOidcLoginRoutes", () => {
     const { oidc, handler, ctx } = setup();
     const c = ctx(
       { link: "ticket", next: "/settings/general" },
-      { identity: { userId: "user-1", method: "session" } },
+      { identity: session(365) },
     );
     await handler(OIDC_START_PATH)(c);
     expect(oidc.start).toHaveBeenCalledWith({
@@ -79,6 +97,7 @@ describe("setOidcLoginRoutes", () => {
       code: "c",
       state: "s1",
       cookieState: "s1",
+      sessionUserId: undefined,
       ip: "1.2.3.4",
     });
     expect(c.cookies.set).toHaveBeenCalledWith(
@@ -88,6 +107,29 @@ describe("setOidcLoginRoutes", () => {
     );
     expect(c.redirect).toHaveBeenCalledWith(
       "https://money.example.com/auth/callback",
+    );
+  });
+
+  it.each([
+    ["the signed-in account", session(365), "user-1"],
+    [
+      "no account for an API key",
+      { userId: "user-1", method: "apikey" },
+      undefined,
+    ],
+    // A `bea` sign-in: the same account, but no browser to link from.
+    ["no account for a CLI sign-in", session(30, true), undefined],
+  ])("starts and finishes with %s", async (_case, identity, sessionUserId) => {
+    const { oidc, handler, ctx } = setup();
+    await handler(OIDC_START_PATH)(ctx({ link: "ticket" }, { identity }));
+    await handler(OIDC_CALLBACK_PATH)(
+      ctx({ code: "c", state: "s1" }, { identity }),
+    );
+    expect(oidc.start).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionUserId }),
+    );
+    expect(oidc.finish).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionUserId }),
     );
   });
 });

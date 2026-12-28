@@ -1,12 +1,11 @@
 import { Context, Next } from "koa";
+import { matchedRoutePath } from "@/server/api/rest-op-id";
 import {
   httpRequestDuration,
   httpRequestTotal,
   httpRequestInProgress,
 } from "./metrics-definitions";
 import {
-  boundedLabel,
-  normalizeRoutePath,
   getStatusCodeClass,
   validateHttpMethod,
   defaultCardinalityConfig,
@@ -20,20 +19,20 @@ const ignorePrefixes: string[] = ["/metrics", "/api-gateway/", "/favicon.ico"];
 const cardinalityConfig: CardinalityConfig = defaultCardinalityConfig;
 
 /**
+ * The `route` of a request no route answers. Its path is whatever the caller
+ * typed, which can name a user or a ledger, so it is never a label.
+ */
+const UNMATCHED_ROUTE = "unmatched";
+
+/**
  * Record HTTP request metrics with cardinality control
  */
 function recordRequestMetrics(
-  routeLabel: (route: string) => string,
   method: string,
   route: string,
   statusCode: number,
   duration: number,
 ): void {
-  // Apply cardinality controls
-  const normalizedRoute = routeLabel(
-    cardinalityConfig.normalizeRoutes ? normalizeRoutePath(route) : route,
-  );
-
   const validatedMethod = validateHttpMethod(method);
 
   const statusCodeLabel = cardinalityConfig.useStatusCodeClasses
@@ -44,7 +43,7 @@ function recordRequestMetrics(
   httpRequestDuration.observe(
     {
       method: validatedMethod,
-      route: normalizedRoute,
+      route,
       status_code: statusCodeLabel,
     },
     duration,
@@ -52,15 +51,13 @@ function recordRequestMetrics(
 
   httpRequestTotal.inc({
     method: validatedMethod,
-    route: normalizedRoute,
+    route,
     status_code: statusCodeLabel,
   });
 }
 
 // REST API metrics middleware
 export function restMetricsMiddleware() {
-  const routeLabel = boundedLabel(cardinalityConfig.maxUniqueRoutes);
-
   return async (ctx: Context, next: Next) => {
     // Skip metrics collection for configured paths
     if (ignorePrefixes.some((prefix) => ctx.path.startsWith(prefix))) {
@@ -82,12 +79,12 @@ export function restMetricsMiddleware() {
       throw error;
     } finally {
       const method = ctx.method;
-      const route = ctx.route?.path || ctx.path;
+      const route = matchedRoutePath(ctx) ?? UNMATCHED_ROUTE;
       // Always record metrics in finally block
       const duration = (Date.now() - start) / 1000;
       const statusCode = ctx.status || 500;
 
-      recordRequestMetrics(routeLabel, method, route, statusCode, duration);
+      recordRequestMetrics(method, route, statusCode, duration);
 
       // Decrement in-progress requests
       httpRequestInProgress.dec();

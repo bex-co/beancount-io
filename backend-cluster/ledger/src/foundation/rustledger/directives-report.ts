@@ -9,10 +9,7 @@ import {
   fiscalYearOf,
   type FiscalYearEndOption,
 } from "./fiscal-year";
-import {
-  isUncategorizedDirective,
-  isUnbookedDirective,
-} from "./plugins/provenance";
+import { isUnbookedDirective } from "./plugins/provenance";
 import type { IntervalWindow } from "./interval-series";
 import { settlePriceDays, type PriceQuote } from "./price-map";
 import { directiveStringList } from "./source-slice";
@@ -103,8 +100,7 @@ function activeYears(
  * `getLedgerAccounts`, `getLedgerTags`, `getLedgerLinks`, `getLedgerYears`,
  * `getLedgerCurrencies`, `getLedgerNarrations`).
  *
- * Fava reads the entries stock keeps (w31-routine/215). A transaction it refuses
- * before booking is not one of them, so it gives nothing; one whose booking
+ * Fava reads the entries Beancount keeps: a transaction whose booking
  * fails stays with no postings, so it gives its payee, narration, tags, links
  * and year, but no account or currency.
  */
@@ -112,9 +108,7 @@ export function collectAttributes(
   directives: DirectiveJson[],
   fiscalYearEnd: FiscalYearEndOption = "12-31",
 ): LedgerAttributes {
-  const entries = directives.filter(
-    (directive) => !isUncategorizedDirective(directive),
-  );
+  const entries = directives;
   const tags = new Set<string>();
   const links = new Set<string>();
   const accountRanker = new ExponentialDecayRanker(

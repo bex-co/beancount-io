@@ -17,8 +17,9 @@ Email keys use trimmed, lowercased addresses; Gmail dots and plus aliases are
 not rewritten. Source addresses come from Koa's trusted-proxy handling, not a
 client-selected forwarding-header entry. `TRUSTED_PROXY_HOPS` defaults to 1;
 use 0 for direct connections and configure the actual trusted proxy chain.
-Missing addresses share the `unknown` bucket. Having a valid session cookie
-does not waive these domain limits.
+Missing addresses share the `unknown` bucket. Every per-IP limit groups IPv6
+sources by /64 and counts an IPv4-mapped IPv6 address as its IPv4 address.
+Having a valid session cookie does not waive these domain limits.
 
 | Ordinary password request dimension                         | Allowance | Window                                                             |
 | ----------------------------------------------------------- | --------: | ------------------------------------------------------------------ |
@@ -236,14 +237,65 @@ Anonymous REST intake is keyed by source IP and family:
 | Webhooks                    |                  120 |
 | CLI device status polling   |                  120 |
 | Archive downloads           |                   30 |
+| GraphQL introspection       |                   30 |
 | Default/unmatched intake    |                  120 |
 
-Polling different device codes, accepted static-path case variants or a
-trailing slash does not create another polling allowance. Device polling,
-password requests and mail requests are separate families/operations. GraphQL
+CLI device status polling covers both spellings of the poll:
+`POST /api-gateway/v1/cli-sessions/poll`, which takes the device code in the
+body, and the deprecated `GET /api-gateway/v1/cli-sessions/{deviceCode}` that
+`bea` 0.5.0 and earlier send. Alternating the spellings, polling different
+device codes, accepted static-path case variants or a trailing slash does not
+create another polling allowance. Redeeming the token
+(`POST /api-gateway/v1/cli-sessions/consume`, or the deprecated
+`POST /api-gateway/v1/cli-sessions/{deviceCode}/consume`) is not polling: it
+is in the default family, so a login that polled up to its allowance can still
+collect its token. A caller that sends a credential to these routes spends
+the GraphQL twin's operation bucket instead, one per operation whichever
+spelling it uses. Device polling, password requests and mail requests are
+separate families/operations. GraphQL
 session refresh has its own canonical operation bucket (300/minute); OAuth
 refresh requests share the OAuth IP intake above, not a dedicated refresh
 allowance. Anonymous GraphQL root fields use their operation's IP bucket.
+
+graphql-js answers `__schema`, `__type` and `__typename` without a resolver,
+so no root-field charge covers them. A GraphQL operation that selects
+`__schema` or `__type` at its root, or nothing there but `__typename`, spends
+one unit of the introspection family once it validates, keyed by IP whether or
+not the caller is signed in; any other root fields it has are charged as usual.
+A codegen run, a GraphiQL load and the mobile server probe each send one such
+document. Over the budget, the whole request is refused with HTTP 429,
+`Retry-After` and the usual `RATE_LIMITED` error. Ordinary operations,
+pre-login ones included, are never charged to this family.
+
+Introspection is also bounded per document, at validation and before any
+charge (`src/server/graphql/introspection-limits.ts`). A type reached as a
+reference (a field's or argument's `type`, `ofType`, `interfaces`,
+`possibleTypes`) cannot list its members (`fields`, `inputFields`,
+`interfaces`, `possibleTypes`, `enumValues`) again; query that type by name
+instead. And a document may cost at most twice the full standard introspection
+query (`getIntrospectionQuery()` with every option on), counted in field
+resolutions against the served schema, so aliases cannot repeat the schema.
+Refusals are `GRAPHQL_VALIDATION_FAILED` with `validationErrorCode`
+`INTROSPECTION_REEXPANDED` or `INTROSPECTION_TOO_EXPENSIVE`.
+
+Every GraphQL document has two more bounds, both checked before any resolver
+runs or any budget is charged, signed in or not:
+
+- **10,000 tokens a document** (`GRAPHQL_MAX_TOKENS` in
+  `src/server/graphql/api-gateway.ts`). Parsing stops at the cap, and the
+  refusal is HTTP 400 `GRAPHQL_PARSE_FAILED`.
+- **10 aliases an operation** (`src/server/graphql/alias-limit.ts`). Every
+  aliased field counts, root fields included, and a fragment's aliases count
+  again each time it is spread. The refusal is HTTP 400
+  `GRAPHQL_VALIDATION_FAILED` with `validationErrorCode` `TOO_MANY_ALIASES`;
+  send the rest in another request.
+
+Each alias resolves on its own, once per element of every list above it, so
+without a bound a few aliases at a few levels multiply what one small
+document asks for; root aliases count because each is a whole root query.
+The largest first-party document has 317 tokens, and first-party clients
+alias at most five root fields; `first-party-documents.test.ts` fails on a
+dashboard or mobile document that would cross either limit.
 
 REST refusals return 429 with `Retry-After`; GraphQL returns
 `extensions.code = RATE_LIMITED` and `retryAfter` in seconds. MCP domain
@@ -259,8 +311,10 @@ conservatively. Healthy traffic does not extend a shadow's fixed expiry;
 delayed replies cannot mutate a replacement generation.
 
 Each process retains at most 10,000 shadow entries and never evicts a live
-entry to admit another subject. At capacity, new subjects/operations are
-refused until entries expire; fully tracked subjects can continue within quota.
+entry to admit another subject. At capacity, a new subject/operation gets no
+shadow: Redis alone counts it, and it is refused only when Redis cannot answer
+for it, until entries expire. Filling the map therefore cannot lock out callers
+while Redis is healthy; fully tracked subjects continue within quota either way.
 Rotating credentials after the user total is exhausted does not allocate more
 credential entries. This is a per-process availability fallback, not distributed
 coordination: during an outage, multiple instances can each admit local volume.
@@ -293,6 +347,13 @@ Apply [the tracked migrations](../src/drizzle/migrations/), including
 `0024_auth_mail.sql`, before serving requests. The normal server starts the
 authentication-mail scheduler automatically; an API process without that
 scheduler can accept jobs without delivering them.
+
+A completed password reset queues one more kind on the same outbox: the
+password-changed notice, listing the account's API keys and SSH keys. It is
+enqueued after the reset commits and not awaited, so it never delays or fails
+the reset. The worker sends it without charging delivery admission (the reset
+link may have just spent it) and retries it like any other job. A self-hosted
+stack that cannot deliver mail does not queue it.
 
 Reset/recovery jobs store an AES-256-GCM encrypted payload in PostgreSQL using
 a key derived from `AUTH_SECRET`, bound to the job ID/kind. All API/worker
@@ -383,3 +444,7 @@ IP threshold alone does not address account starvation.
   [actual HTTP recovery/reset-mail contracts](../src/features/auth/api/__tests__/sign-in-recovery-contract.test.ts),
   [dual-budget regressions](../src/server/api/__tests__/rate-limit-dual-budget.test.ts),
   [isolated Redis deadline/recovery integration](../src/foundation/redis/__tests__/redis-utils.integration.test.ts).
+- [GraphQL introspection limits](../src/server/graphql/introspection-limits.ts),
+  [alias limit](../src/server/graphql/alias-limit.ts),
+  [document limits through the transport](../src/server/graphql/__tests__/document-limits.test.ts),
+  [first-party documents within them](../src/server/graphql/__tests__/first-party-documents.test.ts).

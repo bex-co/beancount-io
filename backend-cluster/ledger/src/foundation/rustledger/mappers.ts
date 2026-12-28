@@ -60,6 +60,19 @@ function formatAmount(amount: AmountValue): string {
 }
 
 /**
+ * A lot's cost inside its braces, as Beancount writes a lot, and as
+ * beanquery prints one: the date and label are what tell two lots at the same
+ * cost apart, and what a lot-specific reduction has to name (w23-routine/015).
+ */
+export function formatLotCost(cost: CostValue): string {
+  const { number, currency, date, label } = cost;
+  const parts = [`${number} ${currency}`];
+  if (date) parts.push(date);
+  if (label) parts.push(JSON.stringify(label));
+  return parts.join(", ");
+}
+
+/**
  * Render a rustledger {@link CellValue} as a human-readable string, mirroring
  * how a text/table renderer would display a BQL cell (amounts as
  * `"<number> <currency>"`, positions joined, arrays comma-separated). Pure;
@@ -74,15 +87,7 @@ export function formatCellValue(cell: CellValue): string {
   if (isAmount(cell)) return formatAmount(cell);
   if (isUnitsCell(cell)) {
     const base = formatAmount(cell.units);
-    if (!cell.cost) return base;
-    // As Beancount writes a lot, and as beanquery prints one: the date and
-    // label are what tell two lots at the same cost apart, and what a
-    // lot-specific reduction has to name (w23-routine/015).
-    const { number, currency, date, label } = cell.cost;
-    const parts = [`${number} ${currency}`];
-    if (date) parts.push(date);
-    if (label) parts.push(JSON.stringify(label));
-    return `${base} {${parts.join(", ")}}`;
+    return cell.cost ? `${base} {${formatLotCost(cell.cost)}}` : base;
   }
   if (isPositionsCell(cell)) {
     return cell.positions

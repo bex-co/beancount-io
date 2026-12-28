@@ -4,7 +4,9 @@ import {
   GetLedgerAccountDirectivesDocument,
   GetLedgerDocument,
 } from "@/graphql/definitions";
+import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { opensOn } from "@/common/lib/beancount/account-availability";
 import {
   accountExistsMessage,
   accountProblemMessage,
@@ -43,12 +45,7 @@ export function useOpenAccountSchema(ledgerId: string) {
 
   const existing = useMemo(
     () =>
-      new Map(
-        (accountData?.getLedgerAccountDirectives ?? []).map((item) => [
-          item.account,
-          item,
-        ]),
-      ),
+      opensOn(accountData?.getLedgerAccountDirectives ?? [], todayIsoDate()),
     [accountData],
   );
 

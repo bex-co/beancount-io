@@ -39,7 +39,7 @@ const ORDER_KEY_END = /^(?:asc|desc|limit|pivot)$/;
  * stages and the engine see the user's own spelling; functions are skipped
  * by their following `(`.
  */
-const KEYWORDS = new Set(
+export const KEYWORDS: ReadonlySet<string> = new Set(
   (
     "select from where group order by having limit as and or not in is " +
     "null true false distinct all asc desc pivot open close clear on " +

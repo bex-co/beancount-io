@@ -51,6 +51,8 @@ export const es: Translations = {
     "No se pudo completar la acción. Revisa tu conexión y el acceso al libro e inténtalo de nuevo.",
   ledgerReadOnly:
     "Este libro es de solo lectura. Elige un libro que puedas editar para hacer cambios.",
+  formLedgerNotSelected:
+    "Este formulario es para un libro que no está seleccionado.",
   ledgerGoneTitle: "Este libro ya no está disponible",
   ledgerGoneMessage:
     "Se eliminó, se renombró o se dejó de compartir. Elige otro libro para continuar.",
@@ -328,6 +330,12 @@ export const es: Translations = {
   accountPickerOpenLater:
     "Tus cuentas se abren el {{date}}. Cambia la fecha para usarlas.",
   accountPickerNoAccounts: "Este libro aún no tiene cuentas.",
+  accountPickerNoBudgetAccounts:
+    "Este libro aún no tiene cuentas de ingresos ni de gastos.",
+  accountPickerNoBudgetAccountOpen:
+    "El {{date}} no hay ninguna cuenta de ingresos ni de gastos abierta.",
+  accountPickerBudgetOpensLater:
+    "Tu próxima cuenta de ingresos o gastos se abre el {{date}}. Cambia la fecha para usarla.",
   cancel: "Cancelar",
   confirm: "Confirmar",
   saving: "Guardando…",
@@ -378,7 +386,7 @@ export const es: Translations = {
   noDataCharts: "Agrega datos para ver gráficos",
   notEnoughChartData: "Aún no hay datos suficientes para el gráfico",
   chartSummary:
-    "De {{start}}, {{startValue}}, a {{end}}, {{endValue}}. Mínimo {{low}}, máximo {{high}}.",
+    "Saldo inicial {{startValue}}. De {{start}} a {{end}}, saldo final {{endValue}}. Mínimo {{low}}, máximo {{high}}.",
   chartPointValue: "{{period}}, {{value}}, {{change}} desde el inicio",
   chartAdjustHint: "Desliza hacia arriba o abajo para recorrer los meses",
   chartAdjustHintAndroid: "Abre el menú de acciones para recorrer los meses",
@@ -429,6 +437,8 @@ export const es: Translations = {
   transactionsNoSearchResults:
     "Ninguna transacción coincide con tu búsqueda o tus filtros.",
   transactionsLoadError: "Error al cargar las transacciones",
+  transactionsAccountFilterRefused: "No se puede usar el filtro de cuenta.",
+  clearAccountFilter: "Quitar el filtro de cuenta",
   // transactions filter modal
   filters: "Filtros",
   filtersActive: "Activos: {{count}}",
@@ -467,6 +477,7 @@ export const es: Translations = {
   ledgerWouldBreak: "Esto añadiría un error a tu libro: {{detail}}",
   ledgerRefusalLine: "línea {{line}}",
   ledgerRefusalNearEntry: "cerca de esta entrada",
+  ledgerRefusalUnbalanced: "los apuntes no cuadran, sobran {{residual}}",
   ledgerRefusalQuoteHint:
     'Para poner unas comillas dentro de un texto, escríbelas como \\".',
   ledgerWriteOffline: "Estás sin conexión. No se guardó nada.",
@@ -477,6 +488,7 @@ export const es: Translations = {
     "El servidor no confirmó la eliminación. Comprueba antes de volver a intentarlo.",
   ledgerWriteRateLimited:
     "Demasiados cambios a la vez. Espera un momento e inténtalo de nuevo.",
+  savedListUpdating: "Cambio guardado. La lista aún se está actualizando.",
   ledgerInvalidAccount: "{{value}} no es un nombre de cuenta válido.",
   ledgerInvalidCurrency: "{{value}} no es una moneda válida.",
   ledgerInvalidTag:
@@ -522,6 +534,8 @@ export const es: Translations = {
   noEntries: "Sin entradas",
   accountDetailUnavailable:
     "Esta cuenta no está disponible en el libro seleccionado.",
+  accountDetailUnknown:
+    "No hay ninguna cuenta llamada {{account}} en este libro.",
   transactionDetailUnavailable:
     "Esta transacción no está disponible en el libro seleccionado.",
   transactionDetailRemoved:
@@ -561,6 +575,9 @@ export const es: Translations = {
   pad: "Ajuste",
   price: "Precio",
   custom: "Personalizada",
+  event: "Evento",
+  query: "Consulta",
+  commodity: "Moneda o activo",
   cleared: "Conciliada",
   pending: "Pendiente",
   entryUpcoming: "Próximo",
@@ -765,6 +782,7 @@ export const es: Translations = {
   // ledger file editor
   ledgerEditorSave: "Guardar",
   ledgerEditorSaving: "Guardando…",
+  ledgerEditorLoading: "Cargando…",
   ledgerEditorSaveSuccess: "Archivo guardado",
   ledgerEditorSaveFailed: "Error al guardar",
   ledgerEditorSaveLeftErrorsTitle: "Guardado, con un error nuevo en el libro",
@@ -832,9 +850,9 @@ export const es: Translations = {
   },
   budgetNoBudgetsFound: "No se encontraron presupuestos",
   budgetNoBudgetsFoundDescription:
-    "Define un objetivo para cualquier cuenta y empieza a hacer seguimiento.",
+    "Define un objetivo para una cuenta de ingresos o de gastos y empieza a hacer seguimiento.",
   budgetEmptyStateCta: "Añadir tu primer presupuesto",
-  budgetPanelEmpty: "Define un objetivo para una cuenta",
+  budgetPanelEmpty: "Define un objetivo de ingresos o de gastos",
   budgetPanelEmptyGuest: "Inicia sesión para fijar objetivos de gasto",
   budgetPanelEmptyReader: "Este libro no tiene presupuestos",
   budgetNoBudgetsFoundReader:
@@ -845,6 +863,8 @@ export const es: Translations = {
   budgetPanelRowValueIncome:
     "{{actual}} de un objetivo de {{budget}}, {{percent}}% alcanzado, {{status}}",
   budgetPanelRowValueNoBudget: "{{actual}} de {{budget}}, {{status}}",
+  budgetPercentUsed: "{{percent}}% utilizado",
+  budgetPercentReached: "{{percent}}% alcanzado",
   budgetStartsOn: "Empieza el {{date}}",
   budgetLoadFailed: "Error al cargar los presupuestos",
   budgetIntervalDaily: "Diario",
@@ -867,6 +887,8 @@ export const es: Translations = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "Ninguna cuenta elegida",
   budgetReplacesCurrent: "Sustituye el presupuesto actual de esta cuenta.",
+  budgetAccountsOnly:
+    "Los presupuestos solo se aplican a cuentas de ingresos y de gastos.",
   budgetAccountHelp:
     "Los presupuestos se aplican a una cuenta. Una entrada más reciente para la misma cuenta y moneda entra en vigor en su fecha.",
   budgetInterval: "Intervalo",
@@ -890,34 +912,9 @@ export const es: Translations = {
   budgetDeleteChanged:
     "Esta entrada de presupuesto cambió en otro lugar. Se actualizó el historial; inténtalo de nuevo.",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "Pregunta a Beancount.io",
-  agentWelcome:
-    "Pregúntame lo que quieras sobre tu libro contable: saldos, gastos o cómo se obtuvo una cifra.",
-  agentPlaceholder: "Pregunta sobre tu libro",
-  agentReadOnlyTitle: "Agente de solo lectura",
-  agentReadOnlyBody:
-    "Puedes hacer preguntas y analizar archivos. Los cambios requieren acceso de escritura, pero puedo prepararlos para ti.",
-  agentThinking: "Pensando…",
-  agentWorking: "Revisando tu libro contable…",
-  agentSend: "Enviar",
-  agentStop: "Detener",
-  agentNewChat: "Nuevo chat",
-  agentRetry: "Reintentar",
-  agentErrorBody: "Esa pregunta no llegó a enviarse.",
-  agentNoAnswerBody:
-    "He revisado tu libro contable, pero me quedé sin pasos antes de responder. Una pregunta más concreta suele funcionar.",
-  agentNotConfiguredTitle: "Esta función no está configurada en este servidor.",
-  agentQuotaTitle: "Límite mensual de IA alcanzado",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody:
     "Has agotado el uso de IA de este mes. Se restablece el mes que viene.",
-  agentApprovalTitle: "Apruébalo en la web",
-  agentApprovalBody:
-    "Este cambio necesita tu revisión antes de tocar tu libro contable, y la aplicación aún no puede mostrarte el diff completo. Abre este libro en beancount.io para aprobarlo.",
-  agentAskCard: "Pregunta sobre tu libro",
-  agentPresetNetWorth: "¿Cuál es mi patrimonio neto?",
-  agentPresetTopSpending: "¿En qué gasté más este mes?",
-  agentPresetThisMonth: "¿Cómo va este mes comparado con el anterior?",
 
   createLedgerTitle: "Nuevo libro",
   createLedgerSubmit: "Crear",
@@ -928,7 +925,7 @@ export const es: Translations = {
   createLedgerDescriptionMaxLength:
     "La descripción puede tener como máximo 2048 caracteres.",
   createLedgerNameInvalid:
-    "El nombre debe incluir al menos una letra o un número.",
+    "Usa al menos una letra latina (A–Z) o un dígito (0–9): el nombre pasa a formar parte de la dirección web del libro.",
   createLedgerNameConflict: "Ya existe un libro con este nombre.",
   createLedgerNameReserved:
     "Ese nombre era de un libro renombrado y todavía redirige a él. Elige otro nombre.",
@@ -963,6 +960,8 @@ export const es: Translations = {
   createLedgerTierLimit:
     "Se ha alcanzado el límite de libros. No se puede crear otro.",
   createLedgerGenericError: "No se pudo crear el libro. Inténtalo de nuevo.",
+  createLedgerUnconfirmed:
+    "El servidor no confirmó el nuevo libro. Vuelve a tocar Crear; no se creará dos veces.",
   createLedgerDrawerRow: "Nuevo libro",
   createLedgerEmptyTitle: "Aún no hay libros",
   createLedgerEmptyBody: "Crea un libro o descubre ejemplos públicos.",
@@ -1016,6 +1015,7 @@ export const es: Translations = {
     "Se muestra hasta {{month}}, el último mes con asientos.",
   merchantTotalAtRates: "{{amount}} a los tipos de cambio registrados",
   merchantScheduledTotal: "{{amount}} programado",
+  merchantTotalAsPaid: "{{amount}} tal como se pagó",
   feedCommittedTo: "Cambio en {{ledger}}",
   feedCreatedLedger: "Libro creado: {{ledger}}",
   feedPushCommits: {

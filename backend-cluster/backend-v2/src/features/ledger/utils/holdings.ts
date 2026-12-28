@@ -389,6 +389,45 @@ function quoteCurrencies(prices: BqlCell[][], commodity: string): string[] {
   return [...found].sort();
 }
 
+/**
+ * What prices `commodity` when no directive ever quotes it in `quote`:
+ * " (KES is priced in EUR only; …)", or "". The CLI's `_other_quotes_hint`
+ * (w1/731): the currencies named are those directives give the commodity's
+ * price in, at any date, and the operating currencies its price can be read
+ * back from (`price USD 129 KES`). Any other pair written the other way round
+ * goes unnamed, and "only" with it: `price AAPL 220 USD` does not price USD in
+ * AAPL. A quote of zero has no inverse, so it is no price read back.
+ */
+function otherQuotesHint(
+  prices: BqlCell[][],
+  operating: readonly string[],
+  commodity: string,
+  quote: string,
+): string {
+  const named = new Set<string>();
+  const inverted = new Set<string>();
+  for (const row of prices) {
+    const base = row[1];
+    if (typeof base !== "string") continue;
+    for (const [currency, number] of quotesOf(row)) {
+      if (currency === base) continue;
+      if (base === commodity) named.add(currency);
+      else if (currency === commodity && !new BigNumber(number).isZero()) {
+        (operating.includes(base) ? named : inverted).add(base);
+      }
+    }
+  }
+  // Quoted after the as-of date, the pair needs an earlier price, not another.
+  if (named.size === 0 || named.has(quote) || inverted.has(quote)) return "";
+  const names = [...named].sort();
+  const listed =
+    names.length === 1
+      ? names[0]!
+      : `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`;
+  const only = [...inverted].every((name) => named.has(name)) ? " only" : "";
+  return ` (${commodity} is priced in ${listed}${only}; add a direct ${commodity} price in ${quote})`;
+}
+
 /** The quotes one lot group is valued at, as of the as-of date. */
 type GroupQuotes = {
   /** The commodity's quote in its cost currency. */
@@ -538,9 +577,10 @@ export function composeHoldings(params: {
   account: string | undefined;
   roots: readonly string[];
   /**
-   * The ledger's Assets and Liabilities root names. An uncosted balance under
-   * any other root (`Expenses:Travel 100 EUR @ 1.1 USD`) is a flow, not a
-   * holding (w1/256, the CLI's rule).
+   * The ledger's Assets and Liabilities root names. A balance under any other
+   * root is a flow, not a holding, whether it has no cost (`Expenses:Travel
+   * 100 EUR @ 1.1 USD`, w1/256) or is a lot that left with one, such as coin
+   * that paid a network fee (w1/734): the CLI's rule.
    */
   positionRoots: readonly string[];
   conversionTarget: string | null;
@@ -553,10 +593,16 @@ export function composeHoldings(params: {
 }): HoldingsResult {
   const { columns, rows, groupBy, account, roots, conversionTarget, asOf } =
     params;
-  const inScope = accountPredicate(account, roots);
   const prices = params.prices ?? [];
   const operating = params.operatingCurrencies ?? [];
   const at = (name: HoldingsColumn): number => columns.indexOf(name);
+  const inScope = accountPredicate(
+    account,
+    roots,
+    rows
+      .map((row) => row[at("account")])
+      .filter((name): name is string => typeof name === "string"),
+  );
   const lookup = priceLookup(prices, asOf);
   const money = moneyCurrencies(
     rows,
@@ -601,14 +647,13 @@ export function composeHoldings(params: {
     ) {
       continue;
     }
+    if (!params.positionRoots.includes(name.split(":", 1)[0]!)) continue;
     if (!inScope(name)) continue;
     const scope = groupBy === "account" ? [name] : [];
     if (typeof held !== "string" || held === "") {
-      // Cash is told apart by its commodity, not by a missing cost — the
-      // CLI's rule (w1/253) — and only a balance-sheet account holds a
-      // position (w1/256).
+      // Cash is told apart by its commodity, not by a missing cost: the
+      // CLI's rule (w1/253).
       if (money.has(commodity)) continue;
-      if (!params.positionRoots.includes(name.split(":", 1)[0]!)) continue;
       const amount = moneyIn(row[at("units")], commodity);
       if (amount === null || new BigNumber(amount).isZero()) continue;
       const pendingKey = JSON.stringify([...scope, commodity]);
@@ -654,19 +699,19 @@ export function composeHoldings(params: {
         JSON.stringify((JSON.parse(key) as string[]).slice(0, -1)) ===
         pendingKey,
     );
-    // Joins the one costed group of its commodity only when a quote, in that
-    // group's cost currency or the requested one, values these units. An
-    // unquoted group is valued at its basis, which they do not have, so they
-    // keep their own row in units, as in another account (w1/314, the CLI's
-    // rule).
+    // Joins the one costed group of its commodity only when a quote values
+    // these units: one in the requested currency, or in that group's cost
+    // currency when none is requested. A group without it is valued at its
+    // basis or through its cost currency, which they do not have, so they
+    // keep their own row in units, as in another account (w1/314, w1/731, the
+    // CLI's rule).
     const found = costed.length === 1 ? costed[0]! : undefined;
-    const held =
-      found === undefined ? null : (JSON.parse(found) as string[]).at(-1)!;
     if (
       found !== undefined &&
-      [held, conversionTarget].some(
-        (currency) => currency !== null && lookup(commodity, currency) !== null,
-      )
+      lookup(
+        commodity,
+        conversionTarget ?? (JSON.parse(found) as string[]).at(-1)!,
+      ) !== null
     ) {
       const group = lots.get(found)!;
       group.units = inPythonContext(group.units.plus(unitsBN));
@@ -700,21 +745,19 @@ export function composeHoldings(params: {
     let held = parts[parts.length - 1]!;
     let quotes = group.quotes;
     if (quotes === null) {
-      // No cost currency to value into: the first operating currency (or
-      // other currency the commodity is quoted in) with a quote, as Fava's
-      // `at_value`. A position in the requested currency is already in it,
-      // at 1: through USD and back, 212 EUR read 211.999999999999999999152
-      // EUR, and with no USD quote it named a leg this report never needed
-      // (w31-routine/141).
-      const candidates = [
-        ...new Set([
-          ...(conversionTarget === null ? [] : [conversionTarget]),
-          ...operating,
-          ...quoteCurrencies(prices, commodity),
-        ]),
-      ].filter(
-        (currency) => currency !== commodity || currency === conversionTarget,
-      );
+      // No cost currency to value into. Under a conversion the requested
+      // currency is the only one, as the statements convert units held
+      // without a cost: the step through a second currency belongs to a lot
+      // costed in it (w1/731). A position in the requested currency is
+      // already in it, at 1 (w31-routine/141). Without a conversion it is the
+      // first operating currency (or other currency the commodity is quoted
+      // in) with a quote, as Fava's `at_value`.
+      const candidates =
+        conversionTarget !== null
+          ? [conversionTarget]
+          : [
+              ...new Set([...operating, ...quoteCurrencies(prices, commodity)]),
+            ].filter((currency) => currency !== commodity);
       const into = candidates.find(
         (currency) => lookup(commodity, currency) !== null,
       );
@@ -736,12 +779,7 @@ export function composeHoldings(params: {
         continue;
       }
       held = into;
-      const converts = conversionTarget !== null && conversionTarget !== held;
-      quotes = {
-        price: lookup(commodity, held),
-        rate: converts ? (lookup(held, conversionTarget)?.rate ?? null) : null,
-        direct: converts ? lookup(commodity, conversionTarget) : null,
-      };
+      quotes = { price: lookup(commodity, held), rate: null, direct: null };
     }
     const valued = valueLot({
       ...group,
@@ -854,7 +892,8 @@ export function composeHoldings(params: {
     missing_prices: legs,
     missing_price_summary: legs.map(
       ({ from, to }) =>
-        `${from} has no ${to} quote at ${asOf}; ${shownAs(from, to)}`,
+        `${from} has no ${to} quote at ${asOf}; ${shownAs(from, to)}` +
+        otherQuotesHint(prices, operating, from, to),
     ),
     as_of: asOf,
   };

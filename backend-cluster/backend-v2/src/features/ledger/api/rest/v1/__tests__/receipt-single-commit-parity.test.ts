@@ -288,6 +288,11 @@ async function fixture() {
   const receiptWorkflow = new LedgerReceiptWorkflow(
     fava as never,
     {
+      // The size the store holds, checked against the cap before the download.
+      getObjectMetadata: async () => ({
+        contentType: "application/pdf",
+        contentLength: receiptBytes.length,
+      }),
       generateDownloadUrl: async (key: string) => ({
         downloadUrl: uploads.has(key)
           ? `data:application/pdf;base64,${receiptBytes.toString("base64")}`

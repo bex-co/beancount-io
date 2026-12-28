@@ -52,6 +52,13 @@ beforeAll(async () => {
       period_verification_version: null,
     },
   ]);
+  // The repair store and the paid-customer model read and clear period_tier.
+  await pool.query(
+    readFileSync(
+      join(process.cwd(), "src/drizzle/migrations/0022_verified_period_tier.sql"),
+      "utf8",
+    ),
+  );
 }, 120000);
 afterAll(async () => {
   await pool?.end();

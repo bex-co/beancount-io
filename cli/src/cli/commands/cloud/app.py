@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from cli.commands.cloud.git.helper import GitSignIn
 
 cloud_app = typer.Typer(
-    help="Hosted ledgers and AI proxy; see 'cloud login'.",
+    help="Hosted ledgers on beancount.io; see 'cloud login'.",
     no_args_is_help=True,
     rich_markup_mode=None,
 )

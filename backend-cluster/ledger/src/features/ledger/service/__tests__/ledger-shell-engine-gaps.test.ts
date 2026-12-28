@@ -6,7 +6,7 @@ import { LedgerShellService } from "../ledger-shell-service";
 /**
  * w23-routine/016. Documented beanquery forms the pinned engine refuses came back as
  * its bare type error, which names no way forward. The engine is stubbed with
- * the messages rustledger 0.24.0 actually returns; `verify:rustledger` checks
+ * the messages rustledger 0.25.0 actually returns; `verify:rustledger` checks
  * the real engine still does, and that the named alternatives run.
  */
 const queryLedgerFilesResultMock = jest.fn();
@@ -19,7 +19,7 @@ jest.mock("@/foundation/clients/load-cached-ledger-file-map", () => ({
   loadCachedFileMapForRepo: jest.fn(),
 }));
 
-const failure = (message: string): QueryResult =>
+const failure = (message: string, phase = "query"): QueryResult =>
   ({
     columns: [],
     rows: [],
@@ -27,7 +27,7 @@ const failure = (message: string): QueryResult =>
       {
         message,
         code: null,
-        phase: "query",
+        phase,
         hint: null,
         file: null,
         line: null,
@@ -39,8 +39,8 @@ const failure = (message: string): QueryResult =>
     ],
   }) as QueryResult;
 
-async function refusal(engineMessage: string): Promise<string> {
-  queryLedgerFilesResultMock.mockResolvedValue(failure(engineMessage));
+async function refusal(engineMessage: string, phase?: string) {
+  queryLedgerFilesResultMock.mockResolvedValue(failure(engineMessage, phase));
   const error = await new LedgerShellService(
     { getPublicApiClient: jest.fn().mockResolvedValue({}) } as never,
     {} as never,
@@ -69,48 +69,33 @@ beforeEach(() => {
 
 describe("refusals for BQL forms this engine does not accept", () => {
   it.each([
-    "Query execution error: type error: NEG expects a number or amount",
     "Query execution error: type error: negation requires numeric value",
-  ])("names a working negation after %p", async (engineMessage) => {
+    "Query execution error: type error: Cannot negate non-numeric value",
+  ])("names neg() for a minus it refuses: %s", async (engineMessage) => {
     const message = await refusal(engineMessage);
     expect(message).toContain(engineMessage);
-    expect(message).toContain("sum(neg(units(position)))");
+    expect(message).toContain("write neg(cost_number) for -cost_number");
   });
 
-  it("names a working currency filter", async () => {
-    const message = await refusal(
-      "Query execution error: type error: FILTER_CURRENCY expects (inventory, string)",
+  it("names the row per currency for a sum() of an inventory", async () => {
+    const engineMessage =
+      "Query execution error: type error: SUM requires numeric or position value";
+    const message = await refusal(engineMessage);
+    expect(message).toContain(engineMessage);
+    expect(message).toContain(
+      "select currency(weight) AS currency, sum(number(weight)) AS total and add currency to its GROUP BY",
     );
-    expect(message).toContain("filter_currency(sum(position), 'USD')");
+    expect(message).toContain("only('USD', sum(weight)) AS total");
   });
-
-  it("names the windowed sum after a FROM window's lot error (w23-routine/020)", async () => {
-    const message = await refusal(
-      "Query execution error: evaluation error: No matching lot for VHT in Assets:Broker",
-    );
-    expect(message).toContain("No matching lot for VHT in Assets:Broker");
-    expect(message).toContain("SELECT account, sum(position) FROM");
-  });
-
-  it.each([
-    "Query execution error: type error: DATE: argument must be a string or date",
-    "Query execution error: type error: WEEKDAY expects a date",
-    "Query execution error: type error: SUBSTR expects (string, int, [int])",
-    "Query execution error: type error: SUBST expects (pattern, replacement, string)",
-    "Query execution error: type error: STARTSWITH expects two strings",
-    "Query execution error: type error: MAXWIDTH: first argument must be a string",
-  ])(
-    "names the NULL-filter workaround after the strict-camp refusal %p (w23-routine/m14/t004)",
-    async (engineMessage) => {
-      const message = await refusal(engineMessage);
-      expect(message).toContain(engineMessage);
-      expect(message).toContain("WHERE payee IS NOT NULL");
-    },
-  );
 
   it("leaves any other refusal as the engine wrote it", async () => {
     expect(await refusal("syntax error at SELEKT")).toBe(
       "Invalid BQL query: syntax error at SELEKT",
     );
+  });
+
+  it("does not call a ledger no query can read an invalid query", async () => {
+    const message = "BQL cannot read this ledger: no matching lot";
+    expect(await refusal(message, "validate")).toBe(message);
   });
 });

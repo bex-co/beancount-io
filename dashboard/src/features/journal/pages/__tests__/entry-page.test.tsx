@@ -43,7 +43,7 @@ vi.mock("@/common/hooks/use-translations", () => ({
   }),
 }));
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerName: "Real Estate Example" }),
 }));
 

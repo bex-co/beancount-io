@@ -152,7 +152,7 @@ describe("BQL arithmetic under Python's Decimal context (w31-routine/117)", () =
       ],
     ]);
     expect(queryResultToText(result(columns, rows))).toContain(
-      "33.33333333333333333333333333 GBP  3 HOOL {33.33333333333333333333333333 USD, 2025-01-04}  46.66666666666666666666666667 USD",
+      " 33.33333333333333333333333333 GBP   3 HOOL {33.33333333333333333333333333 USD, 2025-01-04}   46.66666666666666666666666667 USD",
     );
   });
 

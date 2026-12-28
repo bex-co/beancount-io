@@ -28,7 +28,12 @@ describe("EntryRow at enlarged text sizes", () => {
     expect(
       ENTRY_ROW.includes("const largeText = prefersStackedLayout(fontScale)"),
     ).toBe(true);
-    expect(count(ENTRY_ROW, "stacked && styles.rowStacked")).toBe(2);
+    // A row that is not booked is a column at any size: the booked row, then
+    // its words (w23-routine/543).
+    expect(
+      count(ENTRY_ROW, "(stacked || notBooked) && styles.rowStacked"),
+    ).toBe(1);
+    expect(count(ENTRY_ROW, "style={rowStyle}")).toBe(2);
   });
 
   it("lets the payee wrap at accessibility sizes", () => {

@@ -1,6 +1,9 @@
 import "reflect-metadata";
+import { createCache } from "cache-manager";
 import { AuthService } from "../auth-service";
-import { BadUserInputError } from "@/shared/errors";
+import { MagicLinkTokenRedisModel } from "@/features/auth/data/magic-link-token-model";
+import type { Identity } from "@/server/api/identity";
+import { BadUserInputError, UnauthenticatedError } from "@/shared/errors";
 import { PasswordPolicyError } from "@/features/auth/utils/password-policy";
 import type { IsPwnedPassword } from "@/features/auth/operations/is-pwned-password";
 
@@ -48,28 +51,45 @@ function createStore() {
   const live = (tx: unknown) => tx as Tx;
 
   const jwt = {
-    create: jest.fn(async (_db: unknown, userId: string) => {
+    isCliSession: () => false,
+    create: jest.fn(async (db: unknown, userId: string) => {
       const session = { token: `jwt-${++next}`, userId };
-      committed = [...committed, session];
+      // Inside a transaction the session commits with it.
+      const tx = db as Partial<Tx> | null;
+      if (tx?.sessions) tx.sessions.push(session);
+      else committed = [...committed, session];
       return { token: session.token, expireAt: "later" };
     }),
+    // A session's row id is its token here.
+    exists: jest.fn(async (db: unknown, tokenId: string) =>
+      live(db).sessions.some((session) => session.token === tokenId),
+    ),
     deleteByUserId: jest.fn(async (db: unknown, userId: string) => {
       const tx = live(db);
       tx.sessions = tx.sessions.filter((s) => s.userId !== userId);
     }),
   };
+  /** A browser session that has just signed in. */
+  const browser = async (userId: string): Promise<Identity> => ({
+    userId,
+    method: "session",
+    scopes: new Set(),
+    tokenId: (await jwt.create(null, userId)).token,
+  });
   const oauthGrant = {
     revokeAllForUser: jest.fn(async (db: unknown, userId: string) => {
       const tx = live(db);
       tx.grants = tx.grants.filter((g) => g.userId !== userId);
     }),
   };
+  const account = async (_db: unknown, id: string) => ({
+    id,
+    email: `${id}@example.com`,
+    ledger_username: "kestrel",
+  });
   const user = {
-    getById: jest.fn(async (_db: unknown, id: string) => ({
-      id,
-      email: `${id}@example.com`,
-      ledger_username: "kestrel",
-    })),
+    getById: jest.fn(account),
+    getByIdForUpdate: jest.fn(account),
     updatePassword: jest.fn(
       async (db: unknown, userId: string, password: string) => {
         live(db).passwords.set(userId, password);
@@ -85,12 +105,14 @@ function createStore() {
       async () => ({ userId: "user-1" }) as { userId: string } | null,
     ),
   };
+  // The real model over an in-memory store, so a purged link truly cannot redeem.
+  const magicLinkToken = new MagicLinkTokenRedisModel({ cache: createCache() });
   const isPwnedPassword = jest.fn<ReturnType<IsPwnedPassword>, [string]>(
     async () => false,
   );
 
   const service = new AuthService(
-    { user, jwt, oauthGrant, emailToken } as any,
+    { user, jwt, oauthGrant, emailToken, magicLinkToken } as any,
     db as any,
     {} as any,
     {} as any,
@@ -105,10 +127,12 @@ function createStore() {
     grants.filter((g) => g.userId === userId).map((g) => g.id);
   return {
     service,
+    browser,
     jwt,
     oauthGrant,
     user,
     emailToken,
+    magicLinkToken,
     isPwnedPassword,
     verifies,
     passwordOf,
@@ -187,6 +211,60 @@ describe("resetPassword", () => {
     expect(verifies(browser)).toBe(true);
     expect(passwordOf("user-1")).toBe("old-password");
     expect(grantsOf("user-1")).toEqual(["mobile", "connector"]);
+  });
+
+  it("refuses a one-time sign-in link minted before the reset", async () => {
+    const { service, browser } = createStore();
+    const { id: pending } = await service.createOneTimeToken(
+      await browser("user-1"),
+    );
+
+    await service.resetPassword("reset-token", "new-password");
+
+    await expect(
+      service.signInWithMagicLinkToken({ token: pending }),
+    ).rejects.toBeInstanceOf(BadUserInputError);
+  });
+
+  it("lets a link minted after the reset, or another user's link, sign in", async () => {
+    const { service, browser, verifies } = createStore();
+    const { id: theirs } = await service.createOneTimeToken(
+      await browser("user-2"),
+    );
+
+    await service.resetPassword("reset-token", "new-password");
+    const { id: fresh } = await service.createOneTimeToken(
+      await browser("user-1"),
+    );
+
+    const mine = await service.signInWithMagicLinkToken({ token: fresh });
+    const other = await service.signInWithMagicLinkToken({ token: theirs });
+    expect(verifies(mine.token)).toBe(true);
+    expect(verifies(other.token)).toBe(true);
+  });
+
+  it("refuses a one-time sign-in link to a session the reset ended", async () => {
+    const { service, browser } = createStore();
+    const signedIn = await browser("user-1");
+
+    await service.resetPassword("reset-token", "new-password");
+
+    await expect(service.createOneTimeToken(signedIn)).rejects.toBeInstanceOf(
+      UnauthenticatedError,
+    );
+  });
+
+  it("keeps the password when pending sign-in links could not be purged", async () => {
+    const { service, magicLinkToken, passwordOf } = createStore();
+    jest
+      .spyOn(magicLinkToken, "deleteByUserId")
+      .mockRejectedValueOnce(new Error("synthetic unavailable storage"));
+
+    await expect(
+      service.resetPassword("reset-token", "new-password"),
+    ).rejects.toThrow();
+
+    expect(passwordOf("user-1")).toBe("old-password");
   });
 
   it("revokes nothing for an unknown reset token", async () => {

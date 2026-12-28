@@ -65,7 +65,7 @@ That is what makes the id stable across re-reads of one file: the date, amount, 
 
 Example: a statement line dated 2026-06-03 posting `-12.40 USD` to `Assets:Bank:Checking`, printed `Starbucks Store 12345` → input `2026-06-03|-12.4 USD|STARBUCKS STORE 12345|Assets:Bank:Checking` → `import-id: "pdf:sha256:273e1fe28b2668d9"`.
 
-Sharing the hash input is deliberate: when a later CSV export's raw description for the same purchase normalizes to the same string, the two digests are equal, and the row exact-matches across sources (`bea import` already indexes the bare digest of any `<prefix>:sha256:` id). When the bank words the two sources differently, Layer 2c below is the net. The prefix still records provenance — which source kind first recorded the row — and Layer 2c keys off it.
+Sharing the hash input is deliberate: when a later CSV export's raw description for the same purchase normalizes to the same string, the two digests are equal, and the row exact-matches across sources (`bea import` already indexes the bare digest of any `<prefix>:sha256:` id; beancount-init's `references/bea-cli.md`, Version notes). When the bank words the two sources differently, Layer 2c below is the net. The prefix still records provenance — which source kind first recorded the row — and Layer 2c keys off it.
 
 ## The dedup layers
 

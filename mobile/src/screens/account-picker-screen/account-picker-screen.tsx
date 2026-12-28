@@ -27,17 +27,19 @@ import { useLedgerReadContext } from "@/common/hooks/use-ledger-read-context";
 import { useAccountCloseDates } from "@/common/hooks/use-account-close-dates";
 import {
   closedAccountNamed,
-  firstOpeningAfter,
   notYetOpenAccountNamed,
 } from "@/common/account-close-dates";
+import { withoutInvisibleMarks } from "@/common/clean-free-text";
 import { formatLedgerDate } from "@/common/date-format";
 import { getFormatDate } from "@/common/format-util";
 import { groupAccountsByRoot } from "@/common/ledger-meta-utils";
 import { splitAccountLeaf } from "@/common/account-util";
 import {
   ALL_ROOTS,
+  blankPickerNote,
   findAccountLocation,
   isSearchQuery,
+  leftOutOfBudget,
   pickerAccounts,
   showCreateAccountRow,
   showCreateBelowResults,
@@ -81,6 +83,7 @@ import {
   createdAccountName,
 } from "./create-account-prefill";
 import { useLedgerRootNames } from "@/common/hooks/use-ledger-root-names";
+import { useTopOnNewSearch } from "@/common/hooks/use-top-on-new-search";
 import { useRouteParams } from "@/common/hooks/use-route-params";
 
 const SKELETON_ROW_WIDTHS = [200, 160, 220, 140, 180, 210, 150, 190];
@@ -319,7 +322,12 @@ function AccountPickerScreenComponent(): JSX.Element {
     refetch: contextRefetch,
   } = useLedgerReadContext(ledgerId);
 
-  const [query, setQuery] = useState("");
+  const [typed, setTyped] = useState("");
+  // What everything below compares; the field keeps its own text, since a
+  // changed value ends a word being typed. `rent` on the Pinyin keyboard is
+  // `ren` U+2006 `t` until Return, which read as two words and put a more used
+  // `Expenses:Rental-Car` above `Expenses:Rent` (w23-routine/507).
+  const query = withoutInvisibleMarks(typed);
   const [activeRoot, setActiveRoot] = useState<string | null>(ALL_ROOTS);
 
   // One snapshot for the screen's whole life: this ledger's habits (a chart of
@@ -346,10 +354,6 @@ function AccountPickerScreenComponent(): JSX.Element {
   const closeDates = useAccountCloseDates(ledgerId);
   const opened = accountOrderFor(type) === "from" ? assets : expenses;
   const roots = useLedgerRootNames();
-  const budgetRoots = useMemo(
-    () => [roots.income ?? "Income", roots.expenses ?? "Expenses"],
-    [roots.income, roots.expenses],
-  );
   const accounts = useMemo(
     () =>
       pickerAccounts(
@@ -357,9 +361,9 @@ function AccountPickerScreenComponent(): JSX.Element {
         opened,
         entryDate ?? getFormatDate(new Date()),
         closeDates,
-        budgetRoots,
+        roots,
       ),
-    [type, opened, entryDate, closeDates, budgetRoots],
+    [type, opened, entryDate, closeDates, roots],
   );
 
   // Grouped once: the chips are its titles, and the browse list is a slice of
@@ -480,12 +484,16 @@ function AccountPickerScreenComponent(): JSX.Element {
 
   scrollToSelectedRef.current = scrollToSelected;
 
-  // A new query or chip re-lays the list out, so a retry aimed at the old
-  // layout must not fire into the new one. Declared before the effect that
-  // starts the scroll, so mounting cancels nothing it just scheduled.
-  useEffect(() => {
-    stopScrollingToSelected(false);
-  }, [query, activeRoot, stopScrollingToSelected]);
+  const shownRows = useMemo(
+    () => visibleSections.flatMap(({ title, data }) => [title, ...data]),
+    [visibleSections],
+  );
+  // The user taking over, as in `onScrollBeginDrag`: a scroll still on its way to
+  // the current account must not fire into the new rows, or once they are gone.
+  useTopOnNewSearch(JSON.stringify([activeRoot, query]), shownRows, () => {
+    stopScrollingToSelected(true);
+    listRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: false });
+  });
 
   // Bring the caller's current account into view once, on the browse list.
   useEffect(() => {
@@ -552,18 +560,22 @@ function AccountPickerScreenComponent(): JSX.Element {
       return;
     }
     pushOpenAccount(router, {
+      ledgerId,
       prefill: capitalizeAccountPrefill(trimmedQuery),
       prefillRoot: createFallbackRoot,
       openDate: entryDate,
+      purpose: type === "budget" ? "budget" : undefined,
       onCreated: (account) => {
         confirmSelection(account, Date.now());
       },
     });
   }, [
     canWrite,
+    ledgerId,
     trimmedQuery,
     createFallbackRoot,
     entryDate,
+    type,
     router,
     confirmSelection,
   ]);
@@ -578,26 +590,32 @@ function AccountPickerScreenComponent(): JSX.Element {
     createFallbackRoot,
     roots,
   );
+  const searchResults = isSearching ? (visibleSections[0]?.data ?? []) : [];
+  // A name no budget may be on gets that reason, not a date to change.
+  const leftOut =
+    type === "budget"
+      ? leftOutOfBudget(query, createdName, opened, searchResults, roots)
+      : null;
   const closedMatch =
-    type === "filter"
+    type === "filter" || leftOut === "name"
       ? null
       : (closedAccountNamed(trimmedQuery, checkDate, closeDates) ??
         closedAccountNamed(createdName, checkDate, closeDates));
   // The same for an account the ledger opens later than the entry's date.
   const futureMatch =
-    type === "filter"
+    type === "filter" || leftOut === "name"
       ? null
       : (notYetOpenAccountNamed(trimmedQuery, checkDate, closeDates) ??
         notYetOpenAccountNamed(createdName, checkDate, closeDates));
-  // Nothing to browse because every account opens after the entry's date:
-  // say when, rather than "No matching accounts" (w21/643).
-  const opensLater =
-    type === "filter" || isSearching
+  // Nothing to offer, and nothing typed that failed to match: say why.
+  const blankNote =
+    isSearching || accounts.length > 0
       ? null
-      : firstOpeningAfter(opened, checkDate, closeDates);
+      : blankPickerNote(type, opened, checkDate, closeDates, roots);
   const showCreateRow =
     !closedMatch &&
     !futureMatch &&
+    leftOut !== "name" &&
     showCreateAccountRow(
       query,
       visibleSections.length,
@@ -607,7 +625,7 @@ function AccountPickerScreenComponent(): JSX.Element {
         error: accessError,
       },
       type,
-      opened.length > 0,
+      !blankNote?.opensAccount,
     );
   const createLabel = trimmedQuery
     ? t("accountPickerCreate", { name: trimmedQuery })
@@ -615,10 +633,10 @@ function AccountPickerScreenComponent(): JSX.Element {
 
   // Loose matches ("pets" in `Expenses:Transport:Tram`) must not hide Create
   // for a name the ledger does not have (w21/258).
-  const searchResults = isSearching ? (visibleSections[0]?.data ?? []) : [];
   const showCreateFooter =
     !closedMatch &&
     !futureMatch &&
+    leftOut !== "name" &&
     showCreateBelowResults(
       query,
       searchResults,
@@ -642,7 +660,9 @@ function AccountPickerScreenComponent(): JSX.Element {
       <Text
         key={fontScale}
         style={[styles.listItemText, styles.createText]}
-        numberOfLines={1}
+        // A typed name may be any length; "Open Account" wraps whole, which
+        // Ukrainian needs at AX2.
+        numberOfLines={trimmedQuery ? 1 : 2}
       >
         {createLabel}
       </Text>
@@ -686,6 +706,11 @@ function AccountPickerScreenComponent(): JSX.Element {
         ) : null}
       </>
     ) : null;
+
+  // Why a search does not offer an account the ledger has, or a name under its
+  // root: a budget cannot be on it. A closed or later account's own reason
+  // comes first.
+  const showLeftOut = leftOut !== null && !closedMatch && !futureMatch;
 
   if (loading && accounts.length === 0) {
     return (
@@ -732,8 +757,8 @@ function AccountPickerScreenComponent(): JSX.Element {
       <SearchBar
         testID="account-picker-search"
         style={styles.searchBar}
-        value={query}
-        onChangeText={setQuery}
+        value={typed}
+        onChangeText={setTyped}
         placeholder={t("accountPickerSearchPlaceholder")}
       />
 
@@ -803,24 +828,35 @@ function AccountPickerScreenComponent(): JSX.Element {
               testID="account-picker-empty-text"
               style={styles.emptyText}
             >
-              {opensLater
-                ? t("accountPickerOpenLater", {
-                    date: formatLedgerDate(opensLater, locale),
+              {blankNote
+                ? t(blankNote.key, {
+                    date:
+                      blankNote.date &&
+                      formatLedgerDate(blankNote.date, locale),
                   })
-                : opened.length === 0 && !isSearching
-                  ? t("accountPickerNoAccounts")
-                  : t("accountPickerNoResults")}
+                : t(
+                    showLeftOut
+                      ? "budgetAccountsOnly"
+                      : "accountPickerNoResults",
+                  )}
             </Text>
             {matchNotes}
             {showCreateRow && createRow}
           </View>
         }
         ListFooterComponent={
-          showCreateFooter
-            ? createRow
-            : searchResults.length > 0
-              ? matchNotes
-              : null
+          searchResults.length > 0 ? (
+            <>
+              {showLeftOut ? (
+                <Text key={fontScale} style={styles.emptyText}>
+                  {t("budgetAccountsOnly")}
+                </Text>
+              ) : (
+                matchNotes
+              )}
+              {showCreateFooter && createRow}
+            </>
+          ) : null
         }
         renderItem={({ item }) => (
           <AccountRow

@@ -10,7 +10,14 @@ import {
   InternalServerError,
   ValidationError,
 } from "@/shared/errors";
-import { countOwnedLedgers } from "@/features/ledger/operations/owned-ledgers";
+import {
+  countOwnedLedgers,
+  ownedLedgerRefs,
+  type LedgerRef,
+} from "@/features/ledger/operations/owned-ledgers";
+import { revokePinnedCredentials } from "@/features/ledger/operations/revoke-pinned-credentials";
+import type { LedgerPinCache } from "@/features/ledger/utils/ledger-pin-resolver";
+import type { FavaApiClient } from "@/foundation/fava";
 import type Stripe from "stripe";
 import { lock, LOCK_KEYS } from "@/shared/lock";
 import { ReportStatus } from "@/features/auth/utils/report-status";
@@ -21,6 +28,7 @@ import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factor
 import type { IPlaidClient } from "@/features/plaid/service/plaid-client";
 import { decryptToken } from "@/features/plaid/utils/encryption";
 import { logger } from "@/shared/logger";
+import { summarizeHttpError } from "@/shared/http-error-summary";
 import { isSupportedCurrency } from "@/features/ledger/setup";
 import type { Identity } from "@/server/api/identity";
 import {
@@ -120,6 +128,7 @@ export class AccountService implements IAccountService {
       | "jwt"
       | "oauthGrant"
       | "emailToken"
+      | "magicLinkToken"
       | "plaidItem"
       | "apiKey"
       | "oidcIdentity"
@@ -135,6 +144,9 @@ export class AccountService implements IAccountService {
       IStoreBillingService,
       "cancelGooglePlayRenewals" | "grantedStoreTiers"
     >,
+    /** Told when the account's ledgers are renamed or deleted with it; absent
+     * where no credential pin is resolved. */
+    private readonly pinCache?: LedgerPinCache,
   ) {}
 
   public getUserProfile = async (
@@ -250,6 +262,8 @@ export class AccountService implements IAccountService {
         await favaAdminApiClient.admin.renameUser(user.ledger_username, {
           new_username: username,
         });
+        // The username is the owner part of every ledger's name.
+        this.pinCache?.forget();
       });
     });
     return this.loadUserProfile(userId);
@@ -387,14 +401,23 @@ export class AccountService implements IAccountService {
     // rolled the deletion back with the subscription already cancelled and
     // the banks unlinked (w21/157). A user already purged (a retry after a
     // lost response) answers 404, which is done, not a failure.
+    let ownedLedgers: LedgerRef[] = [];
     if (user.ledger_username) {
+      const ledgerAdmin = this.favaClientFactory.getAdminClient();
+      // The purge removes the user's repositories, so they are read
+      // first: credentials pinned to them are revoked once the account is
+      // gone.
+      ownedLedgers = await this.readOwnedLedgers(
+        ledgerAdmin,
+        userId,
+        user.ledger_username,
+      );
       try {
-        await this.favaClientFactory
-          .getAdminClient()
-          .admin.deleteUser(user.ledger_username);
+        await ledgerAdmin.admin.deleteUser(user.ledger_username);
       } catch (error) {
         if (!isAlreadyPurged(error)) throw error;
       }
+      this.pinCache?.forget();
     }
 
     // Google Play renewals stop before anything else that cannot be undone,
@@ -466,7 +489,7 @@ export class AccountService implements IAccountService {
           } catch (error) {
             accountLogger.warn(
               "Failed to remove Plaid Item during account deletion (may already be removed)",
-              { userId, itemId: item.id, error },
+              { userId, itemId: item.id, error: summarizeHttpError(error) },
             );
           }
         }),
@@ -474,6 +497,9 @@ export class AccountService implements IAccountService {
     }
 
     await this.db.transaction(async (tx) => {
+      // The user row before its sessions, the order a password reset and a
+      // session refresh take them in, so neither can deadlock with this.
+      await this.models.user.getByIdForUpdate(tx, userId);
       await this.models.plaidItem.deleteByUserId(tx, userId);
       await this.models.paidCustomer.deleteByUserId(tx, userId);
       await this.models.jwt.deleteByUserId(tx, userId);
@@ -495,9 +521,39 @@ export class AccountService implements IAccountService {
       await this.models.user.deleteByUserId(tx, userId);
     });
 
+    // The account's own credentials went in the transaction; these are
+    // collaborators'.
+    for (const ledger of ownedLedgers) {
+      await revokePinnedCredentials(this.models, this.db, ledger, {
+        context: { userId },
+      });
+    }
+
     // Delete Redis data (separate storage, outside transaction)
     await this.models.emailToken.deleteByUserId(userId);
+    await this.models.magicLinkToken.deleteByUserId(userId);
     return true;
+  };
+
+  /**
+   * The ledgers the user owns, or none when they cannot be read. They serve
+   * only the credential revocation after the deletion, so a failed read never
+   * stops it; a retry whose purge already happened finds none.
+   */
+  private readOwnedLedgers = async (
+    ledgerAdmin: FavaApiClient,
+    userId: string,
+    ledgerUsername: string,
+  ): Promise<LedgerRef[]> => {
+    try {
+      return await ownedLedgerRefs(ledgerAdmin, ledgerUsername);
+    } catch (error) {
+      accountLogger.warn(
+        "Could not list a deleted account's ledgers; credentials pinned to them are not revoked",
+        { userId, error },
+      );
+      return [];
+    }
   };
 
   public findUsersByEmailOrUsername = async (

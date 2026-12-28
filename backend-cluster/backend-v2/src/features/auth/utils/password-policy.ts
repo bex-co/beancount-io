@@ -58,7 +58,9 @@ export function passwordPolicyViolation(
   password: string,
   identifiers: readonly (string | null | undefined)[],
 ): PasswordPolicyViolation | null {
-  if (password.length < PASSWORD_MIN_LENGTH) return "MIN_LENGTH";
+  // Characters (code points), as the refusal names them: an astral
+  // character is one character in two UTF-16 units.
+  if ([...password].length < PASSWORD_MIN_LENGTH) return "MIN_LENGTH";
   if (Buffer.byteLength(password, "utf8") > PASSWORD_MAX_BYTES) {
     return "MAX_LENGTH";
   }
@@ -68,7 +70,7 @@ export function passwordPolicyViolation(
     const id = identifier.toLowerCase();
     if (
       levenshtein(id, candidate) < MIN_IDENTIFIER_DISTANCE ||
-      longestCommonSubstring(id, candidate) / candidate.length >
+      longestCommonSubstring(id, candidate) / [...candidate].length >
         MAX_SHARED_SUBSTRING_RATIO
     ) {
       return "TOO_SIMILAR";
@@ -77,31 +79,35 @@ export function passwordPolicyViolation(
   return null;
 }
 
-/** Edits (insert, delete, substitute) that turn `a` into `b`. */
+/** Edits (insert, delete, substitute) that turn `a` into `b`, per character. */
 function levenshtein(a: string, b: string): number {
-  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
+  const left = [...a];
+  const right = [...b];
+  let previous = Array.from({ length: right.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= left.length; i++) {
     const current = [i];
-    for (let j = 1; j <= b.length; j++) {
+    for (let j = 1; j <= right.length; j++) {
       current[j] = Math.min(
         previous[j] + 1,
         current[j - 1] + 1,
-        previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+        previous[j - 1] + (left[i - 1] === right[j - 1] ? 0 : 1),
       );
     }
     previous = current;
   }
-  return previous[b.length];
+  return previous[right.length];
 }
 
 /** The length of the longest run of characters `a` and `b` share. */
 function longestCommonSubstring(a: string, b: string): number {
+  const left = [...a];
+  const right = [...b];
   let longest = 0;
-  let previous = new Array<number>(b.length + 1).fill(0);
-  for (let i = 1; i <= a.length; i++) {
-    const current = new Array<number>(b.length + 1).fill(0);
-    for (let j = 1; j <= b.length; j++) {
-      if (a[i - 1] === b[j - 1]) {
+  let previous = new Array<number>(right.length + 1).fill(0);
+  for (let i = 1; i <= left.length; i++) {
+    const current = new Array<number>(right.length + 1).fill(0);
+    for (let j = 1; j <= right.length; j++) {
+      if (left[i - 1] === right[j - 1]) {
         current[j] = previous[j - 1] + 1;
         longest = Math.max(longest, current[j]);
       }

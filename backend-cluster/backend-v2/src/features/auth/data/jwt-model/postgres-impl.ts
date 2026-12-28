@@ -1,13 +1,24 @@
 import { randomUUID } from "crypto";
 import { eq, and, lt } from "drizzle-orm";
 import { getExpireEpoch } from "@/shared/expire-epoch";
-import { IJwtModel, SessionJwtVerification } from "./types";
+import {
+  CLI_SESSION_TTL_MINS,
+  IJwtModel,
+  SessionJwtVerification,
+  SessionTokenOptions,
+} from "./types";
 import { jwts } from "./schema";
 import { logger } from "@/shared/logger";
 import { type DbExecutor } from "@/drizzle/drizzle";
 import { signJwt, verifyJwt } from "@/features/auth/utils/jwt-crypto-utils";
 
 const jwtLogger = logger.child({ module: "jwt-model" });
+
+/**
+ * `exp` and `iat` are read from the clock separately and rounded down to whole
+ * seconds, so a token's `exp - iat` can miss the life it was given slightly.
+ */
+const LIFETIME_TOLERANCE_SECONDS = 60;
 
 type Opts = {
   secret: string;
@@ -27,17 +38,16 @@ export class JwtPostgresModel implements IJwtModel {
   public async create(
     db: DbExecutor,
     userId: string,
-    expiresInMins?: number,
+    { cli = false, notAfter }: SessionTokenOptions = {},
   ): Promise<{ token: string; expireAt: Date }> {
-    // A caller may only shorten the configured life, never extend it: the
-    // narrowing exists for credentials that should live less than a browser
-    // session, and an argument that could widen it would be a way to mint a
-    // longer-lived token than the deployment configured.
-    const lifetimeMins =
-      expiresInMins === undefined
-        ? this.expMins
-        : Math.min(expiresInMins, this.expMins);
-    const expireAt = new Date(getExpireEpoch(lifetimeMins));
+    // A CLI sign-in only ever shortens the configured life, never extends it:
+    // a deployment that gives browsers less than a month gives the CLI no more.
+    const lifetimeMins = cli
+      ? Math.min(CLI_SESSION_TTL_MINS, this.expMins)
+      : this.expMins;
+    const expireAt = new Date(
+      Math.min(getExpireEpoch(lifetimeMins), notAfter?.getTime() ?? Infinity),
+    );
     const createAt = new Date();
 
     // Generate UUID for new PostgreSQL JWTs (not ObjectId)
@@ -63,6 +73,7 @@ export class JwtPostgresModel implements IJwtModel {
         sub: userId,
         exp: Math.floor(expireAt.getTime() / 1000),
         iat: Math.floor(createAt.getTime() / 1000),
+        cli,
       },
       this.secret,
     );
@@ -70,13 +81,43 @@ export class JwtPostgresModel implements IJwtModel {
     return { token, expireAt: record.expireAt };
   }
 
-  public async revoke(db: DbExecutor, token: string): Promise<void> {
+  public isCliSession({
+    cli,
+    issuedAt,
+    expiresAt,
+  }: {
+    cli?: boolean;
+    issuedAt?: number;
+    expiresAt?: number;
+  }): boolean {
+    if (cli !== undefined) return cli;
+    // A token minted before the `cli` claim existed (2026-12-27) is told by its
+    // life: at most CLI_SESSION_TTL_MINS, and less than this deployment gives a
+    // browser. That misreads a CLI sign-in where browsers live a month or less,
+    // and a browser one after the configured life is raised. Delete this
+    // fallback 30 days after the release that added the claim is deployed:
+    // every CLI token minted without it has expired by then, so a token
+    // without the claim is a browser session.
+    //
+    // Every resolved session carries both claims; only other identities do not.
+    if (issuedAt === undefined || expiresAt === undefined) return false;
+    const lifetime = expiresAt - issuedAt;
+    return (
+      lifetime <= CLI_SESSION_TTL_MINS * 60 + LIFETIME_TOLERANCE_SECONDS &&
+      lifetime < this.expMins * 60 - LIFETIME_TOLERANCE_SECONDS
+    );
+  }
+
+  public async revoke(db: DbExecutor, token: string): Promise<boolean> {
     const decoded = await verifyJwt(token, this.secret);
     if (!decoded) {
-      return undefined;
+      return false;
     }
-    await db.delete(jwts).where(eq(jwts.id, decoded.jti));
-    return undefined;
+    const deleted = await db
+      .delete(jwts)
+      .where(eq(jwts.id, decoded.jti))
+      .returning({ id: jwts.id });
+    return deleted.length > 0;
   }
 
   public async verify(
@@ -108,7 +149,17 @@ export class JwtPostgresModel implements IJwtModel {
       tokenId: decoded.jti,
       issuedAt: decoded.iat,
       expiresAt: decoded.exp,
+      cli: typeof decoded.cli === "boolean" ? decoded.cli : undefined,
     };
+  }
+
+  public async exists(db: DbExecutor, tokenId: string): Promise<boolean> {
+    const result = await db
+      .select({ id: jwts.id })
+      .from(jwts)
+      .where(eq(jwts.id, tokenId))
+      .limit(1);
+    return result.length > 0;
   }
 
   public async deleteByUserId(db: DbExecutor, userId: string): Promise<void> {

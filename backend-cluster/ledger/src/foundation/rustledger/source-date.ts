@@ -65,28 +65,3 @@ export function sourceDateOf(line: string): string | undefined {
   const [, year, month, day] = match;
   return `${padded(year!, 4)}-${padded(month!, 2)}-${padded(day!, 2)}`;
 }
-
-const SOURCE_DATE_PARTS = /^(\d{4,})([-/])(\d+)([-/])(\d+)$/u;
-
-/**
- * `written`, a {@link SOURCE_DATE}, spelled as the engine's lexer reads a
- * date: a four-digit year, a month and a day of one or two digits, its
- * separators kept (w31-routine/258). Each part loses its leading zeros down to that
- * width, so the spelling is never longer than `written`. `written` itself when
- * the engine reads it already, or when stock refuses its value (a year of 0 or
- * past 9999, a month or day past 99), which the engine is left to refuse.
- */
-export function engineSpelling(written: string): string {
-  const match = SOURCE_DATE_PARTS.exec(written);
-  if (match === null) return written;
-  const [, year, dash, month, slash, day] = match as unknown as string[];
-  if (year!.length === 4 && month!.length <= 2 && day!.length <= 2) {
-    return written;
-  }
-  const [y, m, d] = [year!, month!, day!].map((part) => padded(part, 1));
-  if (y!.length > 4 || y === "0" || m!.length > 2 || d!.length > 2) {
-    return written;
-  }
-  const width = (part: string) => Math.min(part.length, 2);
-  return `${padded(y!, 4)}${dash}${padded(m!, width(month!))}${slash}${padded(d!, width(day!))}`;
-}

@@ -31,6 +31,7 @@ describe("pushOpenAccount", () => {
     const onCreated = (account: string) => account;
 
     pushOpenAccount(router, {
+      ledgerId: "alice/books",
       prefill: "coffee shop",
       prefillRoot: "Expenses",
       onCreated,
@@ -40,6 +41,7 @@ describe("pushOpenAccount", () => {
     expect(router.pushes.length).toBe(1);
     expect(router.pushes[0].pathname).toBe("/(app)/open-account");
     expect(router.pushes[0].params).toEqual({
+      ledger: "alice/books",
       prefill: "coffee shop",
       prefillRoot: "Expenses",
     });
@@ -49,6 +51,7 @@ describe("pushOpenAccount", () => {
     const router = makeRouter();
 
     pushOpenAccount(router, {
+      ledgerId: "alice/books",
       prefill: "Snacks",
       prefillRoot: "Expenses",
       openDate: "2026-08-25",
@@ -56,6 +59,7 @@ describe("pushOpenAccount", () => {
     });
 
     expect(router.pushes[0].params).toEqual({
+      ledger: "alice/books",
       prefill: "Snacks",
       prefillRoot: "Expenses",
       openDate: "2026-08-25",
@@ -67,6 +71,7 @@ describe("pushOpenAccount", () => {
     const received: string[] = [];
 
     pushOpenAccount(router, {
+      ledgerId: "alice/books",
       prefill: "Coffee",
       prefillRoot: "Expenses",
       onCreated: (account) => received.push(account),
@@ -94,11 +99,13 @@ describe("pushOpenAccount", () => {
     const second = (account: string) => `second:${account}`;
 
     pushOpenAccount(router, {
+      ledgerId: "alice/books",
       prefill: "A",
       prefillRoot: "Assets",
       onCreated: first,
     });
     pushOpenAccount(router, {
+      ledgerId: "alice/books",
       prefill: "B",
       prefillRoot: "Expenses",
       onCreated: second,
@@ -119,6 +126,7 @@ describe("runAccountCreatedCallback after the screen was left", () => {
   it("still delivers the account to the callback taken when the create started", () => {
     const delivered: string[] = [];
     pushOpenAccount(makeRouter(), {
+      ledgerId: "alice/books",
       prefill: "Coffee",
       prefillRoot: "Expenses",
       onCreated: (account) => delivered.push(account),
@@ -133,6 +141,7 @@ describe("runAccountCreatedCallback after the screen was left", () => {
   it("delivers once, and leaves no registration behind", () => {
     const delivered: string[] = [];
     pushOpenAccount(makeRouter(), {
+      ledgerId: "alice/books",
       prefill: "Coffee",
       prefillRoot: "Expenses",
       onCreated: (account) => delivered.push(account),

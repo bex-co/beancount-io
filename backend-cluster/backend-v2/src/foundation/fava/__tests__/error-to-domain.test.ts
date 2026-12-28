@@ -41,10 +41,11 @@ describe("favaApiErrorToDomainError HTTP 429 handling (w31-routine/554)", () => 
 
   async function upstream429DomainError(
     headers: Record<string, string>,
+    error = "Too many requests",
   ): Promise<RateLimitedError> {
     const customFetch = jest.fn(async () => {
       return new Response(
-        JSON.stringify({ success: false, error: "Too many requests" }),
+        JSON.stringify({ success: false, error, code: null, details: null }),
         {
           status: 429,
           headers: { "Content-Type": "application/json", ...headers },
@@ -104,7 +105,7 @@ describe("favaApiErrorToDomainError HTTP 429 handling (w31-routine/554)", () => 
   it("preserves numeric Retry-After on RateLimitedError across MCP, REST, and GraphQL", async () => {
     const domain = await upstream429DomainError({ "Retry-After": "25" });
 
-    expect(domain.metadata).toEqual({ retryAfter: 25 });
+    expect(domain.metadata).toMatchObject({ retryAfter: 25 });
 
     // MCP
     const mcp = envelopeFromThrown(domain, { surface: "resource" });
@@ -142,7 +143,7 @@ describe("favaApiErrorToDomainError HTTP 429 handling (w31-routine/554)", () => 
       "Retry-After": "Mon, 14 Dec 2026 02:01:00 GMT",
     });
 
-    expect(domain.metadata).toEqual({ retryAfter: 60 });
+    expect(domain.metadata).toMatchObject({ retryAfter: 60 });
 
     const mcp = envelopeFromThrown(domain);
     expect(mcp.retryAfter).toBe(60);
@@ -168,7 +169,7 @@ describe("favaApiErrorToDomainError HTTP 429 handling (w31-routine/554)", () => 
   it("omits retryAfter and avoids naming it in MCP hints when upstream 429 sends no Retry-After", async () => {
     const domain = await upstream429DomainError({});
 
-    expect(domain.metadata).toEqual({});
+    expect(domain.metadata).not.toHaveProperty("retryAfter");
 
     const mcp = envelopeFromThrown(domain, { surface: "resource" });
     expect(mcp.code).toBe("RATE_LIMITED");
@@ -181,7 +182,7 @@ describe("favaApiErrorToDomainError HTTP 429 handling (w31-routine/554)", () => 
     const rest = await callRestWith(domain);
     expect(rest.status).toBe(429);
     expect(rest.retryAfter).toBeNull();
-    expect(rest.body.error.metadata).toEqual({});
+    expect(rest.body.error.metadata).not.toHaveProperty("retryAfter");
 
     const gql = formatError(
       { message: domain.message, extensions: {} },
@@ -190,7 +191,10 @@ describe("favaApiErrorToDomainError HTTP 429 handling (w31-routine/554)", () => 
         path: ["getLedgerJournal"],
       }),
     );
-    expect(gql.extensions).toEqual({ code: "RATE_LIMITED" });
+    expect(gql.extensions).toEqual({
+      code: "RATE_LIMITED",
+      hint: mcp.hint,
+    });
   });
 
   it("forwards FavaApiError.retryAfter directly on 429 and omits it when absent", () => {
@@ -199,13 +203,72 @@ describe("favaApiErrorToDomainError HTTP 429 handling (w31-routine/554)", () => 
       "read journal",
     );
     expect(withRetry).toBeInstanceOf(RateLimitedError);
-    expect(withRetry.metadata).toEqual({ retryAfter: 12 });
+    expect(withRetry.metadata).toMatchObject({ retryAfter: 12 });
 
     const withoutRetry = favaApiErrorToDomainError(
       new FavaApiError("Too many requests", 429),
       "read journal",
     );
     expect(withoutRetry).toBeInstanceOf(RateLimitedError);
-    expect(withoutRetry.metadata).toEqual({});
+    expect(withoutRetry.metadata).not.toHaveProperty("retryAfter");
+  });
+
+  // w31-routine/661: the ledger's full-queue refusal reached every surface as
+  // "Too many requests" with the hint for the caller's own write budget.
+  it("keeps the ledger's capacity message and says the server is busy, not the caller's budget", async () => {
+    const capacity =
+      "Ledger processing capacity is full. Please retry shortly.";
+    const domain = await upstream429DomainError(
+      { "Retry-After": "1" },
+      capacity,
+    );
+
+    expect(domain.message).toBe(capacity);
+    expect(domain.metadata).toMatchObject({ retryAfter: 1 });
+
+    const mcp = envelopeFromThrown(domain);
+    expect(mcp).toMatchObject({
+      code: "RATE_LIMITED",
+      message: capacity,
+      retryAfter: 1,
+    });
+    expect(mcp.hint).toContain("busy");
+    expect(mcp.hint).toContain("`retryAfter`");
+    expect(mcp.hint).not.toMatch(/budget than writes|batch writes/);
+    expect(renderErrorText(mcp)).toContain("\nRetry after: 1s");
+
+    const rest = await callRestWith(domain);
+    expect(rest.status).toBe(429);
+    expect(rest.retryAfter).toBe("1");
+    expect(rest.body.error).toMatchObject({
+      code: "RATE_LIMITED",
+      message: capacity,
+      metadata: { retryAfter: 1, hint: mcp.hint },
+    });
+
+    const gql = formatError(
+      { message: domain.message, extensions: {} },
+      new GraphQLError(domain.message, {
+        originalError: domain,
+        path: ["getLedgerJournal"],
+      }),
+    );
+    expect(gql.message).toBe(capacity);
+    expect(gql.extensions).toMatchObject({
+      code: "RATE_LIMITED",
+      retryAfter: 1,
+      hint: mcp.hint,
+    });
+  });
+
+  it("falls back to the default message when the ledger's 429 has no body text", () => {
+    const bare = favaApiErrorToDomainError(
+      new FavaApiError("Unknown API error", 429),
+      "read journal",
+    );
+    expect(bare.message).toBe("Too many requests. Please try again later.");
+    const hint = (bare.metadata as { hint?: string }).hint;
+    expect(hint).toContain("busy");
+    expect(hint).not.toContain("retryAfter");
   });
 });

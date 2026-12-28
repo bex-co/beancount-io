@@ -18,9 +18,23 @@ describe("parseTypedAmount", () => {
     ["1.234,56", true, "1234.56"],
     ["1,234.56", false, "1234.56"],
     ["10 500,00", true, "10500.00"],
+    // Swiss grouping by an apostrophe, straight or as smart punctuation
+    // types it (U+2019), as `bea` and Smart Import read the same spelling.
+    ["1'250.00", false, "1250.00"],
+    ["1’250,50", true, "1250.50"],
+    // The modifier-letter apostrophe (U+02BC) groups as mobile reads it.
+    ["1ʼ250.00", false, "1250.00"],
+    // Space grouping in threes, more than one group.
+    ["1 234 567,89", true, "1234567.89"],
     // Repeated separators group thousands.
     ["1.234.567", false, "1234567"],
     ["1,234,567", true, "1234567"],
+    // Indian (lakh) comma grouping, as mobile, Smart Import and bea read it:
+    // a group of three after at least one pair, in either language.
+    ["1,23,456.78", false, "123456.78"],
+    ["1,00,000", false, "100000"],
+    ["12,34,567", true, "1234567"],
+    ["-1,23,45,678.90", false, "-12345678.90"],
     // Before three digits, an English reader means what English writes.
     ["4,500", false, "4500"],
     ["4.500", false, "4.500"],
@@ -28,6 +42,24 @@ describe("parseTypedAmount", () => {
     ["۴٫۵۰", false, "4.50"],
     ["−5", false, "-5"],
     ["1e3", false, "1000"],
+    // Digits from other keyboards count, as mobile reads them: a Hindi,
+    // Bengali, Tamil or Thai layout types its own digits.
+    ["१२.५०", false, "12.50"],
+    ["১২.৫০", false, "12.50"],
+    ["௧௨.௫௦", false, "12.50"],
+    ["๑๒.๕๐", false, "12.50"],
+    ["१,२३४.५०", false, "1234.50"],
+    // Direction marks a right-to-left keyboard or paste leaves around a
+    // signed amount are not part of the number, as mobile strips them.
+    ["\u200e-12.50", false, "-12.50"],
+    ["12.50\u200e", false, "12.50"],
+    // Whitespace beside a direction mark is not part of the number either,
+    // as mobile strips the marks before it trims.
+    ["\u200e 12.50", false, "12.50"],
+    ["12.50 \u200e", false, "12.50"],
+    ["\u200f 12,50", true, "12.50"],
+    ["\u061c -12.50", false, "-12.50"],
+    ["\u200e\t1,250.00", false, "1250.00"],
     // Full-width keyboard spelling uses the same rules as ASCII.
     ["１２．５０", false, "12.50"],
     ["＋１２．５０", false, "12.50"],
@@ -71,8 +103,22 @@ describe("parseTypedAmount", () => {
     },
   );
 
-  it.each(["abc", "12,34,567", "1.2.3,4,5", "--5", "4,5,6.7"])(
-    "refuses %j",
+  it.each([
+    "abc",
+    "123,45,678",
+    "1.2.3,4,5",
+    "--5",
+    "4,5,6.7",
+    "-\u200e 12.50",
+  ])("refuses %j", (text) => {
+    expect(parseTypedAmount(text, false)).toEqual({ kind: "invalid" });
+  });
+
+  // A grouping mark that does not group three digits is refused, not
+  // stripped and guessed: `bea` and mobile refuse misgrouped separators
+  // (`1'23.45` booked 123.45 here).
+  it.each(["1'23.45", "12 34", "1 2345", "1٬23", "1 234 56"])(
+    "refuses misgrouped %j",
     (text) => {
       expect(parseTypedAmount(text, false)).toEqual({ kind: "invalid" });
     },

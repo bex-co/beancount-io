@@ -48,15 +48,15 @@ aggregation) — see `NOTICE` in the service root for the containment strategy.
 
 ## Public API
 
-| Export                                     | Purpose                                                                                                                                                         |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `loadRustledger()`                         | Memoized module load + `initSync` (rarely called directly)                                                                                                      |
-| `withLedger(files, entryPoint, fn)`        | Scoped access to a live `Ledger`; frees native memory in `finally`                                                                                              |
-| `parseLedgerFiles(files, entryPoint)`      | → `LedgerSnapshot` (valid, errors, options, directives, count) — the ONE validity source (sanitized: included option/plugin neutralization + fava-plugin strip) |
-| `queryLedgerFiles(files, entryPoint, bql)` | → BQL result reshaped into column-keyed row records                                                                                                             |
-| `countDirectives(content)`                 | Directive count for a single source (reporting/compatibility)                                                                                                   |
-| `formatSource(source)`                     | Canonical alignment via rustledger's formatter                                                                                                                  |
-| `queryResultToRecords` / `formatCellValue` | Pure mappers (unit-tested)                                                                                                                                      |
+| Export                                     | Purpose                                                                                                                 |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `loadRustledger()`                         | Memoized module load + `initSync` (rarely called directly)                                                              |
+| `withLedger(files, entryPoint, fn)`        | Scoped access to a live `Ledger`; frees native memory in `finally`                                                      |
+| `parseLedgerFiles(files, entryPoint)`      | → `LedgerSnapshot` (valid, errors, options, directives, count) — the ONE validity source, with the Fava plugins applied |
+| `queryLedgerFiles(files, entryPoint, bql)` | → BQL result reshaped into column-keyed row records                                                                     |
+| `countDirectives(content)`                 | Directive count for a single source (reporting/compatibility)                                                           |
+| `formatSource(source)`                     | Canonical alignment via rustledger's formatter                                                                          |
+| `queryResultToRecords` / `formatCellValue` | Pure mappers (unit-tested)                                                                                              |
 
 `files` is a `path -> contents` map; the caller fetches it from Gitea (the same
 files the Python service loaded). `include` is resolved from `entryPoint`.

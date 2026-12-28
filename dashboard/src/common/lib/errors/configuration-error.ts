@@ -1,4 +1,5 @@
 import { ServerError } from "@apollo/client/errors";
+import { isRecord, readErrorEnvelope } from "./error-envelope";
 
 /**
  * A feature the operator of this deployment has not set up (an LLM key,
@@ -18,26 +19,14 @@ const CODE = "CONFIGURATION_ERROR";
 const text = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() ? value.trim() : undefined;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
-
 /**
  * The REST envelope `{ ok: false, error: { code, message, metadata: { hint } } }`
  * (or the MCP-style `error.hint`), already parsed or as response text.
  */
 function fromEnvelope(body: unknown): ConfigurationError | null {
-  if (typeof body === "string") {
-    const trimmed = body.trim();
-    if (!trimmed.startsWith("{")) return null;
-    try {
-      return fromEnvelope(JSON.parse(trimmed));
-    } catch {
-      return null;
-    }
-  }
-  if (!isRecord(body) || !isRecord(body.error)) return null;
-  const { code, message, metadata, hint } = body.error;
-  if (code !== CODE) return null;
+  const envelope = readErrorEnvelope(body);
+  if (envelope?.code !== CODE) return null;
+  const { message, metadata, hint } = envelope;
   return {
     message: text(message) ?? "",
     hint: text(isRecord(metadata) ? metadata.hint : undefined) ?? text(hint),

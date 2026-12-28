@@ -17,16 +17,17 @@ import {
   type ManagedPriceSource,
 } from "@/foundation/managed-prices";
 import { CACHE_KEYS, TTL, type CacheHelper } from "@/shared/cache";
+import { NotFoundError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import { lock } from "@/shared/lock";
 
 const log = logger.child({ module: "cached-file-map" });
 const FILE_MAP_HEAD_LOCK_PREFIX = "cache:file-map-head:";
-/** Keep Redis serialization/deserialization off the event loop for large books. */
-const MAX_CACHED_FILE_MAP_BYTES = 4 * 1024 * 1024;
+/** A book above this is read live, so a few never crowd out everyone else's. */
+const MAX_CACHED_FILE_MAP_BYTES = 16 * 1024 * 1024;
 
 /**
- * Redis cache for a ledger's loaded `.bean` FileMap, keyed by the repo's HEAD
+ * Cache for a ledger's loaded `.bean` FileMap, keyed by the repo's HEAD
  * commit SHA. This is the in-process replacement for the deleted Python fava
  * service's `LRUCache[FavaLedger]`.
  *
@@ -57,9 +58,11 @@ const MAX_CACHED_FILE_MAP_BYTES = 4 * 1024 * 1024;
  *
  * Access safety: the SHA is resolved with the SAME user-scoped client used for
  * the load, so an unauthorized caller cannot resolve the SHA for a private repo
- * and therefore cannot construct the cache key; and if resolution is skipped
- * (see below), the fallback load uses that same client. The cache never widens
- * who can read a repo.
+ * and therefore cannot construct the cache key; and if HEAD resolution is
+ * skipped (see below), the fallback load uses that same client. A caller that
+ * pins a ref already holds a key, so the pinned commit is looked up with their
+ * client before the cache is read, and that lookup's refusal propagates. The
+ * cache never widens who can read a repo.
  */
 
 /** The extra Gitea method the cached loader needs beyond {@link GiteaClientLike}. */
@@ -115,6 +118,34 @@ async function resolveHeadSha(
     });
     return null;
   }
+}
+
+/**
+ * Resolve a pinned `ref` to the full SHA of the commit it names, with the
+ * caller's own client. Unlike {@link resolveHeadSha} this throws: the cache
+ * key names a commit, not a caller, so this lookup is the only access check a
+ * pinned load gets before a cache hit. Gitea's refusal propagates unchanged.
+ * A ref must name a commit, in full or abbreviated; one that Gitea resolves
+ * to a different commit (a branch or tag spelled like a SHA) is NotFound.
+ */
+async function resolvePinnedSha(
+  client: GiteaCommitClient,
+  owner: string,
+  repo: string,
+  ref: string,
+): Promise<string> {
+  const res = await client.repos.repoGetAllCommits(owner, repo, {
+    sha: ref,
+    limit: 1,
+    stat: false,
+    verification: false,
+    files: false,
+  });
+  const sha = res.data?.[0]?.sha;
+  if (!sha || !sha.toLowerCase().startsWith(ref.toLowerCase())) {
+    throw new NotFoundError("Commit", ref);
+  }
+  return sha;
 }
 
 /**
@@ -224,8 +255,9 @@ async function withManagedPrices<
 /**
  * Resolve the managed price includes of a projected map — a load's committed
  * files with a write's overlays applied — the way the load after the commit
- * will. A write that added or moved an include previewed it as unavailable,
- * because the load's overlay only knew the committed includes (w1/221).
+ * will, with the status of each. A write that added or moved an include
+ * previewed it as unavailable, because the load's overlay only knew the
+ * committed includes (w1/221).
  * `files` must hold no virtual feed file: drop the load's
  * `managedPricePaths` before applying the overlays.
  */
@@ -234,25 +266,25 @@ export async function overlayProjectedManagedPrices(
   entryPoint: string,
   cacheHelper: CacheHelper,
   options: CachedLoadOptions = {},
-): Promise<FileMap> {
-  const overlaid = await withManagedPrices(
+): Promise<Pick<LoadedLedgerWithManagedPrices, "files" | "managedPrices">> {
+  return withManagedPrices(
     { files, sourceFiles: collectSourceFiles(files, entryPoint) },
     cacheHelper,
     options,
   );
-  return overlaid.files;
 }
 
 /**
- * Load a ledger repo's FileMap through the SHA-keyed Redis cache. On a cache
+ * Load a ledger repo's FileMap through the SHA-keyed cache. On a cache
  * hit this serves the FileMap without any tree/contents round-trips (the single
- * commit lookup — shared across concurrent same-client loads — is the only
- * Gitea call); on a miss it fetches via {@link fetchBeanFileMap}, pinned to the
- * resolved SHA so the tree and file reads observe one consistent commit.
+ * commit lookup — for HEAD, shared across concurrent same-client loads — is
+ * the only Gitea call); on a miss it fetches via {@link fetchBeanFileMap},
+ * pinned to the resolved SHA so the tree and file reads observe one consistent
+ * commit. A pinned `ref` other than HEAD must name a commit (see
+ * {@link resolvePinnedSha}).
  *
- * The cached value (a plain `path → contents` record) round-trips through the
- * cache codec unchanged. `getOrSet` is read-through, stampede-guarded, and
- * fails open — a Redis outage runs the loader instead of breaking the request.
+ * `getOrSet` is read-through, stampede-guarded, and fails open: a cache error
+ * runs the loader instead of breaking the request.
  * The entry point is validated after retrieval; a missing one throws
  * NotFoundError (same semantics as {@link loadLedgerFileMap}) without
  * invalidating the cached FileMap.
@@ -266,20 +298,14 @@ export async function loadCachedFileMapForRepo(
 ): Promise<LoadedLedgerWithManagedPrices> {
   const entryPoint = options.entryPoint ?? DEFAULT_ENTRY_POINT;
 
-  // A caller that already pinned a concrete ref has a content address; otherwise
-  // resolve HEAD to one so the cache key is stable per commit.
-  //
-  // ⚠️ ACCESS-CHECK CAVEAT (internal-only branch): on the HEAD path the
-  // caller's OWN client resolves the SHA, so a cache hit still implies the
-  // caller could read the repo. On the pinned-ref path a cache HIT is served
-  // without ever touching the caller's client — no access check runs. Every
-  // current call site passes no ref; if you add one where `ref` derives from
-  // caller input, you MUST verify repo access first (e.g. resolve HEAD with
-  // the caller's client and discard the result).
-  const sha =
-    options.ref && options.ref !== "HEAD"
-      ? options.ref
-      : await resolveHeadShaCoalesced(client, owner, repo);
+  // Resolve the load to a commit with the caller's own client, so the cache key
+  // is stable per commit and a cache hit implies the caller could read it: the
+  // pinned commit when a ref is given (throwing), HEAD otherwise.
+  const pinnedRef =
+    options.ref && options.ref !== "HEAD" ? options.ref : undefined;
+  const sha = pinnedRef
+    ? await resolvePinnedSha(client, owner, repo, pinnedRef)
+    : await resolveHeadShaCoalesced(client, owner, repo);
 
   if (!sha) {
     return withManagedPrices(
@@ -293,14 +319,11 @@ export async function loadCachedFileMapForRepo(
   }
 
   // Evict this repo's SUPERSEDED FileMap before caching the current one, so the
-  // cache holds ~one full copy per repo instead of one per commit — a bound
-  // that does NOT rely on Redis eviction. This cache lives on the dedicated
-  // CACHE Redis (`config.redis.cacheUri`, evictable/capped in prod), but
-  // `cacheUri` defaults to the authoritative auth Redis (`noeviction`) in a
-  // single-Redis deployment — and even with `allkeys-lru`, bounding our own
-  // footprint is deliberate. Best-effort + fail-open: a stale pointer or
-  // failed delete only leaves an extra copy to age out by TTL.
-  if (!options.ref || options.ref === "HEAD") {
+  // cache holds ~one full copy per repo instead of one per commit. The store's
+  // own limit (`build-cache.ts`) is the hard bound; this keeps copies nobody
+  // reads again from using it up. Best-effort + fail-open: a stale pointer or
+  // failed delete only leaves an extra copy to age out.
+  if (!pinnedRef) {
     await evictSupersededFileMap(client, cacheHelper, owner, repo, sha);
   }
 
@@ -311,9 +334,10 @@ export async function loadCachedFileMapForRepo(
     CACHE_KEYS.ledger.fileMapBySha(owner, repo, sha),
     // Keyed by an immutable commit SHA, so correctness is push-driven, not
     // TTL-driven; the TTL only bounds how long a superseded commit's full copy
-    // lingers in Redis. Kept short (2h) — combined with superseded-SHA eviction
-    // above — so a commit-and-read loop can't pile up full ledger copies.
-    TTL.HOUR_2,
+    // lingers. Superseded-SHA eviction above and the store's own size limit keep
+    // a commit-and-read loop from piling up full ledger copies, so a reader who
+    // comes back the same day still finds theirs.
+    TTL.HOUR_24,
     () => fetchBeanFileMap(client, owner, repo, sha),
     (value) =>
       ledgerFileMapPayloadBytes(value.files, value.repoPaths) <=
@@ -341,27 +365,24 @@ async function evictSupersededFileMap(
   repo: string,
   sha: string,
 ): Promise<void> {
-  await lock.acquire(
-    `${FILE_MAP_HEAD_LOCK_PREFIX}${owner}/${repo}`,
-    async () => {
-      const headKey = CACHE_KEYS.ledger.fileMapHeadSha(owner, repo);
-      const previousSha = await cacheHelper.get<string>(headKey);
-      if (previousSha === sha) return;
+  const headKey = CACHE_KEYS.ledger.fileMapHeadSha(owner, repo);
+  await lock.acquire(`${FILE_MAP_HEAD_LOCK_PREFIX}${headKey}`, async () => {
+    const previousSha = await cacheHelper.get<string>(headKey);
+    if (previousSha === sha) return;
 
-      if (previousSha !== undefined) {
-        // A slow read of old SHA A can finish after a push and a fast read of
-        // new SHA B. Re-resolve HEAD inside the serialized pointer update; if A
-        // is stale, it may populate A's immutable cache key for its own caller
-        // but must not evict B or repoint the repo marker backward.
-        const currentHead = await resolveHeadSha(client, owner, repo);
-        if (currentHead !== sha) return;
-        await cacheHelper.del(
-          CACHE_KEYS.ledger.fileMapBySha(owner, repo, previousSha),
-        );
-      }
-      // The pointer outlives the FileMap TTL so a later HEAD move still finds
-      // the superseded SHA to delete.
-      await cacheHelper.set(headKey, sha, TTL.HOUR_24);
-    },
-  );
+    if (previousSha !== undefined) {
+      // A slow read of old SHA A can finish after a push and a fast read of
+      // new SHA B. Re-resolve HEAD inside the serialized pointer update; if A
+      // is stale, it may populate A's immutable cache key for its own caller
+      // but must not evict B or repoint the repo marker backward.
+      const currentHead = await resolveHeadSha(client, owner, repo);
+      if (currentHead !== sha) return;
+      await cacheHelper.del(
+        CACHE_KEYS.ledger.fileMapBySha(owner, repo, previousSha),
+      );
+    }
+    // The pointer outlives the FileMap TTL so a later HEAD move still finds
+    // the superseded SHA to delete.
+    await cacheHelper.set(headKey, sha, 2 * TTL.HOUR_24);
+  });
 }

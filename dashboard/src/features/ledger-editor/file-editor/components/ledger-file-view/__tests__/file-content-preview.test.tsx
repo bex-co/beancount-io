@@ -66,11 +66,13 @@ vi.mock("@/common/components/monaco-editor", async () => {
             registerCommand() {},
             defineTheme() {},
             setTheme() {},
+            EndOfLineSequence: { LF: 0, CRLF: 1 },
             setModelLanguage() {},
             setModelMarkers() {},
           },
         };
         const model = {
+          setEOL() {},
           getLineCount: () => (input.current?.value ?? "").split("\n").length,
           getLineMaxColumn: () => 1,
         };

@@ -566,6 +566,12 @@ const faJournal: Record<string, TranslationEntry> = {
     message: "منبع اصلاح شده است",
     description: "Notice that entry source has unsaved changes",
   },
+  "journal.sourceCarriageReturn": {
+    message:
+      "این ثبت درون یک خط نویسهٔ بازگشت به سر سطر دارد. ویرایشگر آن را به‌صورت شکست خط نشان می‌دهد و با ذخیره کردن، شکست خط جای آن را می‌گیرد.",
+    description:
+      "Warning under the entry source editor when a line of the entry holds a lone carriage return character, for example in an imported narration",
+  },
   "journal.entrySavedSuccess": {
     message: "ورودی با موفقیت ذخیره شد",
     description: "Toast shown after saving an entry",

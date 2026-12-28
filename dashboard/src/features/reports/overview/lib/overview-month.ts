@@ -138,6 +138,6 @@ export function financialPositionPeriod({
   }
   return {
     date: selectedDate,
-    time: resolveMovementTimeFilter(selectedDate, time, fiscalYearEnd),
+    time: resolveMovementTimeFilter(selectedDate, time, fiscalYearEnd, today),
   };
 }

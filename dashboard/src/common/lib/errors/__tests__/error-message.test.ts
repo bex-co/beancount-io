@@ -1,7 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
-import { CombinedGraphQLErrors, ServerError } from "@apollo/client/errors";
+import {
+  CombinedGraphQLErrors,
+  ServerError,
+  ServerParseError,
+} from "@apollo/client/errors";
 import {
   getErrorMessageKey,
   getNewLedgerErrorDetail,
@@ -10,6 +14,7 @@ import {
   isRetryableQueryError,
   isTooManyIntervalsError,
   isUnsupportedConversionError,
+  mayHaveBeenWritten,
   useErrorMessage,
   getInvalidTokenRefusal,
 } from "../error-message";
@@ -439,6 +444,60 @@ describe("would-break refusals", () => {
  * The ledger names a token it cannot write unquoted (w23-routine/033); the dialog
  * showed "information provided is invalid" instead (w2/114).
  */
+describe("mayHaveBeenWritten", () => {
+  const answered = (status: number, bodyText = "<html></html>") =>
+    new ServerError(`status ${status}`, {
+      response: new Response(null, { status }),
+      bodyText,
+    });
+
+  it.each<[string, unknown]>([
+    ["no connection", new TypeError("Failed to fetch")],
+    ["a 502 from a proxy", answered(502)],
+    ["a 504 from a proxy", answered(504)],
+    ["a 503 from a proxy", answered(503)],
+    [
+      "a page in place of the answer",
+      new ServerParseError(new SyntaxError("Unexpected token <"), {
+        response: new Response(null, { status: 200 }),
+        bodyText: "<html></html>",
+      }),
+    ],
+    ["SERVICE_UNAVAILABLE", graphQLError("SERVICE_UNAVAILABLE")],
+    ["INTERNAL_SERVER_ERROR", graphQLError("INTERNAL_SERVER_ERROR")],
+  ])("is open after %s", (_, error) => {
+    expect(mayHaveBeenWritten(error)).toBe(true);
+  });
+
+  it.each<[string, unknown]>([
+    ["CONFLICT", graphQLError("CONFLICT")],
+    ["BAD_USER_INPUT", graphQLError("BAD_USER_INPUT")],
+    ["RATE_LIMITED", graphQLError("RATE_LIMITED")],
+    ["RESOURCE_LIMIT_REACHED", graphQLError("RESOURCE_LIMIT_REACHED")],
+    ["UNAUTHENTICATED", graphQLError("UNAUTHENTICATED")],
+    ["an error without a code", graphQLError()],
+    ["a 413", answered(413)],
+    ["a 429", answered(429)],
+    [
+      "a feature the deployment lacks, a 503 as well",
+      answered(
+        503,
+        JSON.stringify({
+          ok: false,
+          error: {
+            code: "CONFIGURATION_ERROR",
+            message: "Storage is not configured",
+            metadata: { hint: "Set STORAGE_URL" },
+          },
+        }),
+      ),
+    ],
+    ["a fault of the page itself", new TypeError("x is not a function")],
+  ])("is settled after %s", (_, error) => {
+    expect(mayHaveBeenWritten(error)).toBe(false);
+  });
+});
+
 describe("getInvalidTokenRefusal", () => {
   const badInput = (message: string, code = "BAD_USER_INPUT") =>
     new CombinedGraphQLErrors({ errors: [{ message, extensions: { code } }] });

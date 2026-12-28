@@ -1,14 +1,18 @@
+# w23-routine/568: a creation sent again with its `requestId` is answered with the
+# ledger the first one made. Servers have taken it for longer than `currency`.
 mutation CreateLedger(
   $name: String!
   $private: Boolean
   $description: String
   $template: LedgerTemplate
+  $requestId: String!
 ) {
   createLedger(
     name: $name
     private: $private
     description: $description
     template: $template
+    requestId: $requestId
   ) {
     updatedAt
     sshUrl
@@ -32,18 +36,20 @@ mutation CreateLedger(
 # w3-routine/m62: a Starter in a currency other than USD. Kept apart from CreateLedger,
 # because a server validates the whole document: one that declares `currency`
 # is refused by a server older than the argument even when no currency is
-# sent, so every other creation keeps sending CreateLedger unchanged.
+# sent, so every other creation keeps sending CreateLedger.
 mutation CreateLedgerInCurrency(
   $name: String!
   $private: Boolean
   $description: String
   $currency: String!
+  $requestId: String!
 ) {
   createLedger(
     name: $name
     private: $private
     description: $description
     currency: $currency
+    requestId: $requestId
   ) {
     updatedAt
     sshUrl

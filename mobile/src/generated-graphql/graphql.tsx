@@ -60,6 +60,18 @@ export type BalanceSheetBasisQueryVariables = Exact<{
 
 export type BalanceSheetBasisQuery = { cost: { netWorthData: Array<{ date: string, balance: Record<string, number | string> }>, assetsData: Array<{ date: string, balance: Record<string, number | string> }>, liabilitiesData: Array<{ date: string, balance: Record<string, number | string> }> }, units: { netWorthData: Array<{ date: string, balance: Record<string, number | string> }>, assetsData: Array<{ date: string, balance: Record<string, number | string> }>, liabilitiesData: Array<{ date: string, balance: Record<string, number | string> }> }, byCost: { netWorthData: Array<{ date: string, balance: Record<string, number | string> }>, assetsData: Array<{ date: string, balance: Record<string, number | string> }>, liabilitiesData: Array<{ date: string, balance: Record<string, number | string> }> } };
 
+export type BalanceSheetOnDayQueryVariables = Exact<{
+  ledgerId: string;
+  day: string;
+  conversion: string;
+  costConversion: string;
+  unitsConversion: string;
+  byCostConversion: string;
+}>;
+
+
+export type BalanceSheetOnDayQuery = { market: { netWorthData: Array<{ date: string, balance: Record<string, number | string> }>, assetsData: Array<{ date: string, balance: Record<string, number | string> }>, liabilitiesData: Array<{ date: string, balance: Record<string, number | string> }> }, cost: { netWorthData: Array<{ date: string, balance: Record<string, number | string> }>, assetsData: Array<{ date: string, balance: Record<string, number | string> }>, liabilitiesData: Array<{ date: string, balance: Record<string, number | string> }> }, units: { netWorthData: Array<{ date: string, balance: Record<string, number | string> }>, assetsData: Array<{ date: string, balance: Record<string, number | string> }>, liabilitiesData: Array<{ date: string, balance: Record<string, number | string> }> }, byCost: { netWorthData: Array<{ date: string, balance: Record<string, number | string> }>, assetsData: Array<{ date: string, balance: Record<string, number | string> }>, liabilitiesData: Array<{ date: string, balance: Record<string, number | string> }> } };
+
 export type BulkEntriesMutationVariables = Exact<{
   entries: Array<Types.AddEntryInput> | Types.AddEntryInput;
   ledgerId: string;
@@ -105,6 +117,18 @@ export type CreateLedgerInCurrencyMutationVariables = Exact<{
 
 
 export type CreateLedgerInCurrencyMutation = { createLedger: { id: string, name: string, fullName: string, description: string | null, private: boolean, empty: boolean, size: number, createdAt: string, permissions: { admin: boolean, pull: boolean, push: boolean } | null } };
+
+export type CreateLedgerOnceMutationVariables = Exact<{
+  name: string;
+  private?: boolean | null | undefined;
+  description?: string | null | undefined;
+  template?: Types.LedgerTemplate | null | undefined;
+  currency?: string | null | undefined;
+  requestId: string;
+}>;
+
+
+export type CreateLedgerOnceMutation = { createLedger: { id: string, name: string, fullName: string, description: string | null, private: boolean, empty: boolean, size: number, createdAt: string, permissions: { admin: boolean, pull: boolean, push: boolean } | null } };
 
 export type CurrentUserFieldsFragment = { id: string, email: string, firstName: string | null, lastName: string | null, username: string | null };
 
@@ -389,6 +413,13 @@ export type LedgerReadContextQueryVariables = Exact<{
 
 
 export type LedgerReadContextQuery = { getLedger: { id: string, private: boolean, attributes: { accounts: Array<string>, currencies: Array<string> }, options: { nameAssets: string, nameExpenses: string, nameIncome: string, nameLiabilities: string, nameEquity: string, operatingCurrency: Array<string> } } };
+
+export type LedgerSourceFilesQueryVariables = Exact<{
+  ledgerId: string;
+}>;
+
+
+export type LedgerSourceFilesQuery = { getLedgerSourceFiles: Array<string> };
 
 export type ListCommitsQueryVariables = Exact<{
   ledgerId: string;
@@ -890,6 +921,123 @@ export type BalanceSheetBasisQueryHookResult = ReturnType<typeof useBalanceSheet
 export type BalanceSheetBasisLazyQueryHookResult = ReturnType<typeof useBalanceSheetBasisLazyQuery>;
 export type BalanceSheetBasisSuspenseQueryHookResult = ReturnType<typeof useBalanceSheetBasisSuspenseQuery>;
 export type BalanceSheetBasisQueryResult = Apollo.QueryResult<BalanceSheetBasisQuery, BalanceSheetBasisQueryVariables>;
+export const BalanceSheetOnDayDocument = gql`
+    query BalanceSheetOnDay($ledgerId: String!, $day: String!, $conversion: String!, $costConversion: String!, $unitsConversion: String!, $byCostConversion: String!) {
+  market: getLedgerBalanceSheet(
+    ledgerId: $ledgerId
+    time: $day
+    conversion: $conversion
+  ) {
+    netWorthData {
+      date
+      balance
+    }
+    assetsData {
+      date
+      balance
+    }
+    liabilitiesData {
+      date
+      balance
+    }
+  }
+  cost: getLedgerBalanceSheet(
+    ledgerId: $ledgerId
+    time: $day
+    conversion: $costConversion
+  ) {
+    netWorthData {
+      date
+      balance
+    }
+    assetsData {
+      date
+      balance
+    }
+    liabilitiesData {
+      date
+      balance
+    }
+  }
+  units: getLedgerBalanceSheet(
+    ledgerId: $ledgerId
+    time: $day
+    conversion: $unitsConversion
+  ) {
+    netWorthData {
+      date
+      balance
+    }
+    assetsData {
+      date
+      balance
+    }
+    liabilitiesData {
+      date
+      balance
+    }
+  }
+  byCost: getLedgerBalanceSheet(
+    ledgerId: $ledgerId
+    time: $day
+    conversion: $byCostConversion
+  ) {
+    netWorthData {
+      date
+      balance
+    }
+    assetsData {
+      date
+      balance
+    }
+    liabilitiesData {
+      date
+      balance
+    }
+  }
+}
+    `;
+
+/**
+ * __useBalanceSheetOnDayQuery__
+ *
+ * To run a query within a React component, call `useBalanceSheetOnDayQuery` and pass it any options that fit your needs.
+ * When your component renders, `useBalanceSheetOnDayQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useBalanceSheetOnDayQuery({
+ *   variables: {
+ *      ledgerId: // value for 'ledgerId'
+ *      day: // value for 'day'
+ *      conversion: // value for 'conversion'
+ *      costConversion: // value for 'costConversion'
+ *      unitsConversion: // value for 'unitsConversion'
+ *      byCostConversion: // value for 'byCostConversion'
+ *   },
+ * });
+ */
+export function useBalanceSheetOnDayQuery(baseOptions: Apollo.QueryHookOptions<BalanceSheetOnDayQuery, BalanceSheetOnDayQueryVariables> & ({ variables: BalanceSheetOnDayQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<BalanceSheetOnDayQuery, BalanceSheetOnDayQueryVariables>(BalanceSheetOnDayDocument, options);
+      }
+export function useBalanceSheetOnDayLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<BalanceSheetOnDayQuery, BalanceSheetOnDayQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<BalanceSheetOnDayQuery, BalanceSheetOnDayQueryVariables>(BalanceSheetOnDayDocument, options);
+        }
+// @ts-ignore
+export function useBalanceSheetOnDaySuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<BalanceSheetOnDayQuery, BalanceSheetOnDayQueryVariables>): Apollo.UseSuspenseQueryResult<BalanceSheetOnDayQuery, BalanceSheetOnDayQueryVariables>;
+export function useBalanceSheetOnDaySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<BalanceSheetOnDayQuery, BalanceSheetOnDayQueryVariables>): Apollo.UseSuspenseQueryResult<BalanceSheetOnDayQuery | undefined, BalanceSheetOnDayQueryVariables>;
+export function useBalanceSheetOnDaySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<BalanceSheetOnDayQuery, BalanceSheetOnDayQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<BalanceSheetOnDayQuery, BalanceSheetOnDayQueryVariables>(BalanceSheetOnDayDocument, options);
+        }
+export type BalanceSheetOnDayQueryHookResult = ReturnType<typeof useBalanceSheetOnDayQuery>;
+export type BalanceSheetOnDayLazyQueryHookResult = ReturnType<typeof useBalanceSheetOnDayLazyQuery>;
+export type BalanceSheetOnDaySuspenseQueryHookResult = ReturnType<typeof useBalanceSheetOnDaySuspenseQuery>;
+export type BalanceSheetOnDayQueryResult = Apollo.QueryResult<BalanceSheetOnDayQuery, BalanceSheetOnDayQueryVariables>;
 export const BulkEntriesDocument = gql`
     mutation BulkEntries($entries: [AddEntryInput!]!, $ledgerId: String!, $requestId: String) {
   bulkEntries(entries: $entries, ledgerId: $ledgerId, requestId: $requestId) {
@@ -1113,6 +1261,63 @@ export function useCreateLedgerInCurrencyMutation(baseOptions?: Apollo.MutationH
 export type CreateLedgerInCurrencyMutationHookResult = ReturnType<typeof useCreateLedgerInCurrencyMutation>;
 export type CreateLedgerInCurrencyMutationResult = Apollo.MutationResult<CreateLedgerInCurrencyMutation>;
 export type CreateLedgerInCurrencyMutationOptions = Apollo.BaseMutationOptions<CreateLedgerInCurrencyMutation, CreateLedgerInCurrencyMutationVariables>;
+export const CreateLedgerOnceDocument = gql`
+    mutation CreateLedgerOnce($name: String!, $private: Boolean, $description: String, $template: LedgerTemplate, $currency: String, $requestId: String!) {
+  createLedger(
+    name: $name
+    private: $private
+    description: $description
+    template: $template
+    currency: $currency
+    requestId: $requestId
+  ) {
+    id
+    name
+    fullName
+    description
+    private
+    empty
+    size
+    createdAt
+    permissions {
+      admin
+      pull
+      push
+    }
+  }
+}
+    `;
+export type CreateLedgerOnceMutationFn = Apollo.MutationFunction<CreateLedgerOnceMutation, CreateLedgerOnceMutationVariables>;
+
+/**
+ * __useCreateLedgerOnceMutation__
+ *
+ * To run a mutation, you first call `useCreateLedgerOnceMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useCreateLedgerOnceMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [createLedgerOnceMutation, { data, loading, error }] = useCreateLedgerOnceMutation({
+ *   variables: {
+ *      name: // value for 'name'
+ *      private: // value for 'private'
+ *      description: // value for 'description'
+ *      template: // value for 'template'
+ *      currency: // value for 'currency'
+ *      requestId: // value for 'requestId'
+ *   },
+ * });
+ */
+export function useCreateLedgerOnceMutation(baseOptions?: Apollo.MutationHookOptions<CreateLedgerOnceMutation, CreateLedgerOnceMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<CreateLedgerOnceMutation, CreateLedgerOnceMutationVariables>(CreateLedgerOnceDocument, options);
+      }
+export type CreateLedgerOnceMutationHookResult = ReturnType<typeof useCreateLedgerOnceMutation>;
+export type CreateLedgerOnceMutationResult = Apollo.MutationResult<CreateLedgerOnceMutation>;
+export type CreateLedgerOnceMutationOptions = Apollo.BaseMutationOptions<CreateLedgerOnceMutation, CreateLedgerOnceMutationVariables>;
 export const CurrentUserDocument = gql`
     query CurrentUser {
   userProfile {
@@ -2803,6 +3008,47 @@ export type LedgerReadContextQueryHookResult = ReturnType<typeof useLedgerReadCo
 export type LedgerReadContextLazyQueryHookResult = ReturnType<typeof useLedgerReadContextLazyQuery>;
 export type LedgerReadContextSuspenseQueryHookResult = ReturnType<typeof useLedgerReadContextSuspenseQuery>;
 export type LedgerReadContextQueryResult = Apollo.QueryResult<LedgerReadContextQuery, LedgerReadContextQueryVariables>;
+export const LedgerSourceFilesDocument = gql`
+    query LedgerSourceFiles($ledgerId: String!) {
+  getLedgerSourceFiles(ledgerId: $ledgerId)
+}
+    `;
+
+/**
+ * __useLedgerSourceFilesQuery__
+ *
+ * To run a query within a React component, call `useLedgerSourceFilesQuery` and pass it any options that fit your needs.
+ * When your component renders, `useLedgerSourceFilesQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useLedgerSourceFilesQuery({
+ *   variables: {
+ *      ledgerId: // value for 'ledgerId'
+ *   },
+ * });
+ */
+export function useLedgerSourceFilesQuery(baseOptions: Apollo.QueryHookOptions<LedgerSourceFilesQuery, LedgerSourceFilesQueryVariables> & ({ variables: LedgerSourceFilesQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<LedgerSourceFilesQuery, LedgerSourceFilesQueryVariables>(LedgerSourceFilesDocument, options);
+      }
+export function useLedgerSourceFilesLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<LedgerSourceFilesQuery, LedgerSourceFilesQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<LedgerSourceFilesQuery, LedgerSourceFilesQueryVariables>(LedgerSourceFilesDocument, options);
+        }
+// @ts-ignore
+export function useLedgerSourceFilesSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<LedgerSourceFilesQuery, LedgerSourceFilesQueryVariables>): Apollo.UseSuspenseQueryResult<LedgerSourceFilesQuery, LedgerSourceFilesQueryVariables>;
+export function useLedgerSourceFilesSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LedgerSourceFilesQuery, LedgerSourceFilesQueryVariables>): Apollo.UseSuspenseQueryResult<LedgerSourceFilesQuery | undefined, LedgerSourceFilesQueryVariables>;
+export function useLedgerSourceFilesSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LedgerSourceFilesQuery, LedgerSourceFilesQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<LedgerSourceFilesQuery, LedgerSourceFilesQueryVariables>(LedgerSourceFilesDocument, options);
+        }
+export type LedgerSourceFilesQueryHookResult = ReturnType<typeof useLedgerSourceFilesQuery>;
+export type LedgerSourceFilesLazyQueryHookResult = ReturnType<typeof useLedgerSourceFilesLazyQuery>;
+export type LedgerSourceFilesSuspenseQueryHookResult = ReturnType<typeof useLedgerSourceFilesSuspenseQuery>;
+export type LedgerSourceFilesQueryResult = Apollo.QueryResult<LedgerSourceFilesQuery, LedgerSourceFilesQueryVariables>;
 export const ListCommitsDocument = gql`
     query listCommits($ledgerId: String!, $branch: String!, $page: Int!, $limit: Int!) {
   listCommits(ledgerId: $ledgerId, branch: $branch, page: $page, limit: $limit) {

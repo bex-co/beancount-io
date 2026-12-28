@@ -15,9 +15,12 @@ upstream itself chose, so the tree is numbered like the postings it is a tree of
 
 from __future__ import annotations
 
+import contextlib
 import sys
+import traceback
+from collections.abc import Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
 if TYPE_CHECKING:
     from bea_engine import protocol
@@ -25,13 +28,17 @@ if TYPE_CHECKING:
 
 def run(op: str, argv: list[str]) -> int:
     """Run `bean-doctor <op>` in this process, formatting balances in scope."""
+    from beancount import loader
     from beancount.scripts import doctor
 
     from bea_engine.ledger.write import keep_load_cache_private
-    from bea_engine.managed_load import _load_encrypted_root_in_its_folder
+    from bea_engine.managed_load import _complete_errors, _load_encrypted_root_by_name
 
     keep_load_cache_private()
-    _load_encrypted_root_in_its_folder()
+    _load_encrypted_root_by_name()
+    # `roundtrip` prints the load's errors, and ended in a traceback on one a
+    # plugin returned without the fields Beancount asks for (w1/715).
+    _complete_errors(loader)
     upstream: Any = doctor
     plain_loader = upstream.loader
     upstream.loader = _ManagedLoader(plain_loader, argv)
@@ -54,6 +61,34 @@ def run(op: str, argv: list[str]) -> int:
                 setattr(upstream, attribute, original_fn)
     finally:
         upstream.loader = plain_loader
+
+
+def check(argv: list[str]) -> int:
+    """Run upstream's `bean-check` in this process, over bea's load (w1/693).
+
+    Its own executable loads an encrypted root's plaintext as a string, so each
+    error in the root was reported at `<string>:9:`, and it ends in a traceback
+    on an error a plugin returned without the fields Beancount asks for
+    (w1/715). The checks, the wording, the options and the exit status are
+    upstream's; the loader's name for the root and those fields are bea's.
+    """
+    from beancount import loader
+    from beancount.scripts import check as upstream
+
+    from bea_engine import stopping
+    from bea_engine.managed_load import _complete_errors, _load_encrypted_root_by_name
+
+    _load_encrypted_root_by_name()
+    _complete_errors(loader)
+    try:
+        # Its usage errors name the command the user typed (w5/846). It does
+        # nothing but load, and answers a Ctrl-C with `Aborted!`, so a stop
+        # ends the process at once instead, without a message (w5/273).
+        with stopping.loading():
+            upstream.main.main(args=argv, prog_name="bea check")
+    except SystemExit as exit_status:
+        return _status(exit_status.code)
+    return 0
 
 
 def _named_search(upstream: Any, argv: list[str]) -> list[tuple[str, Any]]:
@@ -152,12 +187,14 @@ def _invoke(upstream: Any, op: str, argv: list[str]) -> int:
     from bea_engine import protocol
 
     try:
-        # Its usage errors name the command the user typed (w5/846).
-        upstream.doctor.main(args=[op, *argv], prog_name="bea doctor")
+        with _only_scratch_files() if op == "roundtrip" else contextlib.nullcontext():
+            # Its usage errors name the command the user typed (w5/846).
+            upstream.doctor.main(args=[op, *argv], prog_name="bea doctor")
     except SystemExit as exit_status:
         return _status(exit_status.code)
     except protocol.EngineError as exc:
-        # Only the managed load raises one: strict prices, or a directory it cannot stage in.
+        # The managed load raises one for strict prices or a directory it cannot stage in,
+        # and roundtrip for an encrypted file.
         protocol.note(f"error: {exc}")
         return exc.exit_code
     except Exception as exc:
@@ -166,10 +203,81 @@ def _invoke(upstream: Any, op: str, argv: list[str]) -> int:
         # error arrived as a 200-line TypeError traceback (w5/643).
         behind = _engine_error_behind(exc)
         if behind is None:
-            raise
+            # As the stock executable dies of it: raised on, it was boxed and
+            # wrapped, and the frontend could not read `Duplicate entry` in it.
+            traceback.print_exception(exc)
+            return 1
         protocol.note(f"error: {behind}")
         return behind.exit_code
     return 0
+
+
+def plaintext_files(ledger: Path) -> list[Path]:
+    """Every file of a ledger that holds no encrypted one; an encrypted one is refused by name (w1/694).
+
+    Upstream's `roundtrip` prints every entry it loaded to two files beside
+    the ledger, so an encrypted file's entries were written out in plain text.
+    Asked before anything loads the ledger. The closure is the one the loader
+    would read, taken from the lexer, and a file of it that cannot be read is
+    refused too: what it includes is unknown. A link to an encrypted root
+    counts, since upstream names its scratch files after the target and would
+    try to decrypt them.
+    """
+    import os
+
+    from bea_engine.ledger.text import is_encrypted_member
+    from bea_engine.ledger.write import LedgerSnapshot
+
+    with _nothing_decrypted():
+        members = list(LedgerSnapshot.capture(ledger).contents)
+    target = os.path.realpath(ledger)
+    if is_encrypted_member(target):
+        _refuse_encrypted(target)
+    return members
+
+
+def _refuse_encrypted(filename: str | Path) -> NoReturn:
+    from bea_engine import protocol
+
+    raise protocol.UsageError(
+        f"doctor roundtrip cannot compare a ledger that holds encrypted file '{filename}': it prints every entry "
+        "to scratch files beside the ledger, in plain text. Nothing was written."
+    )
+
+
+@contextlib.contextmanager
+def _nothing_decrypted() -> Iterator[None]:
+    """Refuse an encrypted file wherever this process would run gpg on it.
+
+    The loader and bea's own reads both decrypt through the one function
+    replaced here.
+    """
+    from beancount.utils import encryption
+
+    original = encryption.read_encrypted_file
+    encryption.read_encrypted_file = _refuse_encrypted
+    try:
+        yield
+    finally:
+        encryption.read_encrypted_file = original
+
+
+@contextlib.contextmanager
+def _only_scratch_files() -> Iterator[None]:
+    """Upstream's `roundtrip` writing its two scratch files alone, and nothing decrypted in them (w1/694).
+
+    `plaintext_files` found no encrypted file, but one can have been included
+    since. Upstream also reads its first scratch file back through the load
+    cache, which left a pickle of the whole ledger behind (w5/118), so no load
+    is cached. A signal ends the process at once, since the parser would
+    swallow an exception raised for it (w1/074); the frontend, which created
+    the scratch files, removes them.
+    """
+    from bea_engine import stopping
+    from bea_engine.managed_load import no_load_cache
+
+    with _nothing_decrypted(), no_load_cache(), stopping.loading():
+        yield
 
 
 def _engine_error_behind(exc: BaseException) -> protocol.EngineError | None:
@@ -307,10 +415,18 @@ def _is_division_artifact(number: Any) -> bool:
 
 
 def _at_ledger_precision(number: Any, currency: str, ledger_context: Any) -> Any | None:
-    """This number rounded to the ledger's usual precision for its currency, if known."""
-    from decimal import Decimal
+    """This number rounded to the ledger's usual precision for its currency, if known.
+
+    That precision is itself a division's where most amounts are copied from
+    computed ones. It then has more places than 28 digits leave the number, so
+    `quantize` raises, and there is nothing to round (w1/765).
+    """
+    from decimal import Decimal, InvalidOperation
 
     known = (getattr(ledger_context, "ccontexts", None) or {}).get(currency)
     if known is None:
         return None
-    return number.quantize(Decimal(1).scaleb(-known.get_fractional_digits_common()))
+    try:
+        return number.quantize(Decimal(1).scaleb(-known.get_fractional_digits_common()))
+    except InvalidOperation:
+        return None

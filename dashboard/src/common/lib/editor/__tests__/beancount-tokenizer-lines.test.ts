@@ -141,20 +141,44 @@ describe("beancount tokenizer across lines", () => {
     ]);
   });
 
-  it.each(["Assets:Café:Bank-2", "Assets:Épargne:2Café", "Assets:Υπόλοιπο:١2"])(
-    "colours %s as a whole account token",
-    (account) => {
-      const [line] = tokenizeLines(`2026-01-01 open ${account} EUR`);
-      expect(line).toContainEqual([account, "variable"]);
-    },
-  );
+  it.each([
+    "Assets:Café:Bank-2",
+    "Assets:Épargne:2Café",
+    "Assets:Υπόλοιπο:١2",
+    // The ledger reads each of these too (w23-routine/578).
+    "Expenses:Travel:हिंदी-यात्रा",
+    "Expenses:Travel:เที่ยวไทย",
+    "Expenses:Travel:خانه\u200cها",
+    "Expenses:Food:Ca\u0300-phe\u0302",
+    "Expenses:Food:Col·legi",
+    "Expenses:Food:커피전문점",
+    "Expenses:Travel:נסיעות",
+    "Assets:Cash:银行-2016-01-02",
+    "Assets:银行",
+  ])("colours %s as a whole account token", (account) => {
+    const [line] = tokenizeLines(`2026-01-01 open ${account} EUR`);
+    expect(line).toEqual([
+      ["2026-01-01", "constant"],
+      ["open", "keyword"],
+      [account, "variable"],
+      ["EUR", "symbol"],
+    ]);
+  });
+
+  it.each(["{", "@", ";", '"'])("ends an account token before %s", (after) => {
+    const [line] = tokenizeLines(`  Assets:Café${after}`);
+    expect(line[0]).toEqual(["Assets:Café", "variable"]);
+  });
 
   it("does not end an account token inside an invalid component", () => {
     const lines = tokenizeLines(
       [
-        "2026-01-01 open Assets:银行 EUR",
-        "2026-01-01 open Assets:Cash:银行 EUR",
+        "2026-01-01 open Assets:épargne EUR",
+        "2026-01-01 open Assets:🍕 EUR",
+        "2026-01-01 open Assets:Cash:cash EUR",
+        "2026-01-01 open Assets:Cash:हिंदी_2 EUR",
         "2026-01-01 open Assets:Épargne_2 EUR",
+        "2026-01-01 open Assets:R&D EUR",
       ].join("\n"),
     );
     expect(lines.flat().some(([, kind]) => kind === "variable")).toBe(false);

@@ -36,6 +36,16 @@ vi.mock("@apollo/client/react", () => ({
                 openedAt: "2025-01-01",
                 closedAt: "2026-12-31",
               },
+              {
+                account: "Assets:Again",
+                openedAt: "2026-09-01",
+                closedAt: null,
+              },
+              {
+                account: "Assets:Again",
+                openedAt: "2025-01-01",
+                closedAt: "2026-06-30",
+              },
             ],
           },
           loading: false,
@@ -105,6 +115,8 @@ describe.each(surfaces)("Open Account in $name (w3-routine/557)", (surface) => {
       "Assets:ClosingLater",
       "Assets:ClosingLater is already open in this ledger and closes on 2026-12-31.",
     ],
+    // Opened again after its close (w23-routine/542).
+    ["Assets:Again", "Assets:Again is already open (since 2026-09-01)."],
   ])("refuses %s with its dates", async (account, message) => {
     vi.setSystemTime(new Date("2026-12-07T12:00:00"));
     try {
@@ -230,9 +242,9 @@ describe.each(surfaces)(
   },
 );
 
-// w31-routine/252: the ledger's check reports a part right after the root that starts
-// with a caseless or titlecase letter, as stock Beancount does (w31-routine/251), so
-// the form refuses it before a preview can, and takes it one part down.
+// w31-routine/252: stock Beancount refuses a part right after the root that starts
+// with a caseless or titlecase letter, and the ledger opens none, so the form
+// refuses it before a preview can, and takes it one part down.
 describe.each(surfaces)("A non-Latin first part in $name", (surface) => {
   it.each([
     ["Chinese", "食物"],

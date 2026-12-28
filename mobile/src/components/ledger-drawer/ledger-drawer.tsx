@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BackHandler,
   Image,
+  Keyboard,
   Linking,
   Platform,
   Pressable,
@@ -39,6 +40,7 @@ import {
   useTheme,
 } from "@/common/theme";
 import { useThemeStyle, useToast } from "@/common/hooks";
+import { useTopOnNewSearch } from "@/common/hooks/use-top-on-new-search";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { getServerUrl } from "@/common/vars/server-url";
 import { buildLedgerUrl } from "@/common/app-links/build-ledger-url";
@@ -62,6 +64,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { useCurrentUser } from "@/common/hooks/use-current-user";
 import {
   type DrawerLedger,
+  type LedgerOwnerSection,
   drawerListFooter,
   getDrawerSections,
 } from "./drawer-ledgers";
@@ -540,6 +543,19 @@ export function LedgerDrawer({
       getDrawerSections(drawerLedgers, currentLedger, showFilter ? query : ""),
     [drawerLedgers, currentLedger, showFilter, query],
   );
+  const listRef =
+    useRef<SectionList<DrawerLedger, LedgerOwnerSection<DrawerLedger>>>(null);
+  useTopOnNewSearch(
+    query,
+    drawerSections.flatMap(({ owner, data: rows }) => [
+      owner,
+      ...rows.map(({ fullName }) => fullName),
+    ]),
+    () =>
+      listRef.current
+        ?.getScrollResponder()
+        ?.scrollTo({ y: 0, animated: false }),
+  );
   const filteredEmpty = drawerSections.length === 0 && query.trim() !== "";
   const listFooter = drawerListFooter({
     error,
@@ -548,12 +564,19 @@ export function LedgerDrawer({
     shown: drawerSections.length,
   });
 
-  // A query belongs to the visit that typed it: reopening the drawer starts
-  // from the whole collection rather than yesterday's search.
+  // The drawer is not a screen, so no field loses the focus when it opens or
+  // closes: the keyboard stayed over the drawer's rows, or over Home's tab bar
+  // and typing into the hidden filter (w23-routine/506). Following `open`
+  // leaves it alone for a swipe that is let go short of the other end.
   useEffect(() => {
-    if (!open) {
+    if (!open) return undefined;
+    Keyboard.dismiss();
+    return () => {
+      Keyboard.dismiss();
+      // A query belongs to the visit that typed it: reopening the drawer starts
+      // from the whole collection rather than yesterday's search.
       setQuery("");
-    }
+    };
   }, [open]);
 
   const [refreshing, setRefreshing] = useState(false);
@@ -896,12 +919,17 @@ export function LedgerDrawer({
               testID="drawer-ledger-filter"
               style={styles.filterField}
               value={query}
-              onChangeText={setQuery}
+              // Losing the focus makes iOS confirm the word being typed, one
+              // more change that arrives after closing has cleared the query.
+              onChangeText={(text) => {
+                if (open) setQuery(text);
+              }}
               placeholder={t("discoverySearch")}
             />
           ) : null}
 
           <SectionList
+            ref={listRef}
             style={styles.ledgerList}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"

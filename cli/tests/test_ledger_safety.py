@@ -14,6 +14,7 @@ from beancount import loader
 from beancount.core.data import Custom, Document, Event, Note, Transaction
 from typer.testing import CliRunner
 
+from bea_engine.ledger import checks, commit
 from bea_engine.ledger import write as ledger_write
 from bea_engine.protocol import ConflictError
 from cli.main import app
@@ -293,16 +294,16 @@ def test_partial_batch_reports_semantic_rejections_and_validates_written_subset(
 
 
 def test_external_edit_is_preserved(book: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    validate = ledger_write.validate_candidate
+    validate = checks.validate_candidate
 
     def edit(candidate: Path, file: Path, **kwargs):
         warnings = validate(candidate, file, **kwargs)
         file.write_text(file.read_text() + "; external edit\n")
         return warnings
 
-    monkeypatch.setattr(ledger_write, "validate_candidate", edit)
+    monkeypatch.setattr(checks, "validate_candidate", edit)
     with pytest.raises(ConflictError):
-        ledger_write.append(book, ['2026-08-01 event "test" "value"'])
+        commit.append(book, ['2026-08-01 event "test" "value"'])
     assert book.read_text().endswith("; external edit\n")
     assert "event" not in book.read_text()
 
@@ -547,18 +548,19 @@ def test_one_missing_account_reads_as_one_problem_not_one_per_row(book: Path) ->
     """Forty identical paragraphs would bury the hint that says how to fix them."""
     entries = [f'2020-02-0{day} * "n"\n  Expenses:Nope 1 USD\n  Assets:Cash -1 USD\n' for day in (1, 2, 3)]
     with pytest.raises(Exception) as caught:
-        ledger_write.validate_append(book, entries)
+        commit.validate_append(book, entries)
     details = getattr(caught.value, "details", [])
     assert len(details) == 1
     assert "unknown account 'Expenses:Nope'" in details[0]
-    assert "Same problem on 2 more lines:" in details[0]
+    # No line of the text that was not written is given (w1/767).
+    assert "Same problem in 2 more places of the proposed append." in details[0]
     assert "add open --account Expenses:Nope" in details[0]
 
 
 def test_distinct_problems_are_still_reported_separately(book: Path) -> None:
     entries = ['2020-02-01 * "n"\n  Expenses:Nope 1 USD\n  Assets:Cash -1 USD\n', "2020-02-02 open Assets:Cash USD\n"]
     with pytest.raises(Exception) as caught:
-        ledger_write.validate_append(book, entries)
+        commit.validate_append(book, entries)
     details = getattr(caught.value, "details", [])
     # The duplicate open also carries its remedy as a hint line (w5/488).
     problems = [detail for detail in details if detail.startswith("Proposed append (not written): ")]

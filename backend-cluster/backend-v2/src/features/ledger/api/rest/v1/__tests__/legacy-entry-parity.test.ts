@@ -109,6 +109,11 @@ async function fixture(caller = identity, ledgerId?: string | null) {
     }),
     getPublicApiClient: async () => ({
       entries: { addBulkEntries: write },
+      repo: {
+        repoGetAllCommits: async () => ({
+          data: { success: true, data: [{ sha: "0".repeat(40) }] },
+        }),
+      },
       reports: {
         getLedgerBcioOptions: async () =>
           envelope({ default_file: "main.bean" }),

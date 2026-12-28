@@ -4,7 +4,7 @@ import http from "node:http";
 import { randomBytes } from "node:crypto";
 import { parseArgs, parseEnv } from "node:util";
 import { existsSync, readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { typeVariable } from "./qa-simulator-typing.mjs";
 
 function fail(message, code = 1) {
   console.error(message);
@@ -17,8 +17,17 @@ try {
       "env-file": { type: "string" },
       "server-url": { type: "string", default: "https://beancount.io/" },
       "type-field": { type: "string" },
+      "type-text": { type: "string" },
     },
   });
+  if (values["type-text"] !== undefined) {
+    // Ordinary text for a focused field of the app; needs no credentials.
+    process.env.QA_TEXT = values["type-text"];
+    const refusal = typeVariable("QA_TEXT", "native");
+    if (refusal) fail(refusal);
+    console.log("Typed the text.");
+    process.exit(0);
+  }
   if (values["env-file"]) {
     try {
       const credentials = parseEnv(readFileSync(values["env-file"], "utf8"));
@@ -61,18 +70,8 @@ try {
     if (field !== "email" && field !== "password")
       fail("--type-field must be email or password.", 2);
     // Caller first focuses and verifies the native browser's intended field.
-    // Values travel through the child environment, never argv or script text.
-    const variable = field === "email" ? "QA_EMAIL" : "QA_PASSWORD";
-    const result = spawnSync("osascript", ["-"], {
-      input: `tell application "Simulator" to activate\ntell application "System Events" to keystroke (system attribute "${variable}")\n`,
-      encoding: "utf8",
-      stdio: ["pipe", "pipe", "pipe"],
-      timeout: 15000,
-    });
-    if (result.status !== 0)
-      fail(
-        "Native typing failed; check Simulator focus and Accessibility access.",
-      );
+    const refusal = typeVariable(field === "email" ? "QA_EMAIL" : "QA_PASSWORD", "web");
+    if (refusal) fail(refusal);
     console.log(`Typed QA ${field}.`);
     process.exit(0);
   }

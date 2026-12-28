@@ -15,7 +15,12 @@ export function createPersistentVar<T>(
   serialize?: (value: T) => string, // serializer (defaults to JSON.stringify)
   deserialize?: (value: string) => T, // deserializer (defaults to JSON.parse)
   storage: PersistentStorage = AsyncStorage, // storage backend
-): [ReactiveVar<T>, () => Promise<T | null>, () => Promise<void>] {
+): [
+  ReactiveVar<T>,
+  () => Promise<T | null>,
+  () => Promise<void>,
+  () => Promise<boolean>,
+] {
   // Initialize the in-memory reactive variable
   const varInstance = makeVar<T>(defaultValue);
 
@@ -39,13 +44,16 @@ export function createPersistentVar<T>(
     }
   };
 
-  // Watch for changes and write them to storage (async)
-  const saveToStorage = async (newValue: T): Promise<void> => {
+  // Watch for changes and write them to storage (async). Never rejects, as most
+  // writes have no one waiting for them; resolves to whether it was stored.
+  const saveToStorage = async (newValue: T): Promise<boolean> => {
     try {
       const serializedValue = serializeValue(newValue);
       await storage.setItem(key, serializedValue);
+      return true;
     } catch (error) {
       console.error(`Failed to save ${key} to AsyncStorage:`, error);
+      return false;
     }
   };
 
@@ -55,7 +63,7 @@ export function createPersistentVar<T>(
   // process, and a restart that outruns the write comes back holding the old
   // value. Keeping only the latest promise is enough: AsyncStorage serializes
   // writes to a key, so awaiting the last one awaits the lot.
-  let pendingWrite: Promise<void> = Promise.resolve();
+  let pendingWrite: Promise<boolean> = Promise.resolve(true);
 
   varInstance.onNextChange(function onNextChange(value) {
     pendingWrite = saveToStorage(value);
@@ -63,7 +71,15 @@ export function createPersistentVar<T>(
     varInstance.onNextChange(onNextChange);
   });
 
-  // Return the variable instance, an optional manual-load method, and a way to
-  // await whatever write is currently in flight
-  return [varInstance, loadFromStorage, () => pendingWrite];
+  // Return the variable instance, an optional manual-load method, a way to
+  // await whatever write is currently in flight, and the same wait answering
+  // whether that write was stored
+  return [
+    varInstance,
+    loadFromStorage,
+    async () => {
+      await pendingWrite;
+    },
+    () => pendingWrite,
+  ];
 }

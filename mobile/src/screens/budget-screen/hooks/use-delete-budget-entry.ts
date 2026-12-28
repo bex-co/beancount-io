@@ -1,6 +1,6 @@
 import { i18n } from "@/translations";
 import { ledgerWriteFailureMessage } from "@/common/ledger-refusal";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useApolloClient } from "@apollo/client";
 import {
   GetLedgerEntryContextDocument,
@@ -9,7 +9,13 @@ import {
   type GetLedgerEntryContextQueryVariables,
 } from "@/generated-graphql/graphql";
 import { invalidateLedgerData } from "@/common/apollo/invalidate-ledger";
+import {
+  isEntrySourceUnsettled,
+  useEntrySourceWrite,
+} from "@/common/entry-source-write";
 import { useLedgerAccess } from "@/common/hooks/use-ledger-access";
+import { useReadBack } from "@/common/hooks/use-read-back";
+import { waitForReadBack } from "@/common/settle-within";
 import { classifyStaleDelete } from "@/screens/transaction-detail-screen/delete-transaction";
 import { type BudgetMutationResult } from "@/screens/budget-screen/hooks/use-budget-groups";
 
@@ -23,6 +29,11 @@ export function useDeleteBudgetEntry(ledgerId: string) {
   const client = useApolloClient();
   const { canWrite } = useLedgerAccess();
   const [deleteSlice] = useDeleteLedgerEntrySourceSliceMutation();
+  const writeSource = useEntrySourceWrite();
+  const readBack = useReadBack(ledgerId);
+  // The checksum of each delete that may have landed. Read again, the hash
+  // finds nothing, or a second budget with the same text (w23-routine/549).
+  const unsettled = useRef(new Map<string, string>()).current;
   const [deleting, setDeleting] = useState(false);
 
   const deleteBudgetEntry = useCallback(
@@ -39,17 +50,19 @@ export function useDeleteBudgetEntry(ledgerId: string) {
       // nothing was deleted (w21/935).
       let sent = false;
       try {
-        const { data: context } = await client.query<
-          GetLedgerEntryContextQuery,
-          GetLedgerEntryContextQueryVariables
-        >({
-          query: GetLedgerEntryContextDocument,
-          variables: { entryHash, ledgerId },
-          // network-only: delete needs a fresh sha256sum lock, not a cached one.
-          fetchPolicy: "network-only",
-        });
-
-        const sha256sum = context?.getLedgerEntryContext?.sha256sum;
+        let sha256sum = unsettled.get(entryHash);
+        if (sha256sum === undefined) {
+          const { data: context } = await client.query<
+            GetLedgerEntryContextQuery,
+            GetLedgerEntryContextQueryVariables
+          >({
+            query: GetLedgerEntryContextDocument,
+            variables: { entryHash, ledgerId },
+            // network-only: delete needs a fresh sha256sum lock, not a cached one.
+            fetchPolicy: "network-only",
+          });
+          sha256sum = context?.getLedgerEntryContext?.sha256sum;
+        }
         if (!sha256sum) {
           // The dashboard returns silently here, which reads as "nothing
           // happened" to the user. Surface it instead.
@@ -57,19 +70,23 @@ export function useDeleteBudgetEntry(ledgerId: string) {
         }
 
         sent = true;
-        await deleteSlice({
-          variables: { ledgerId, input: { entryHash, sha256sum } },
-        });
+        unsettled.set(entryHash, sha256sum);
+        await writeSource(
+          { ledgerId, input: { entryHash, sha256sum } },
+          (variables) => deleteSlice({ variables }),
+        );
+        unsettled.delete(entryHash);
 
-        await invalidateLedgerData(client, "entries");
+        await readBack();
         return { ok: true };
       } catch (caught) {
+        if (!isEntrySourceUnsettled(caught)) unsettled.delete(entryHash);
         // The entry changed or was removed elsewhere, so its hash no longer
         // resolves (or the slice moved): every retry would fail the same way.
         // Refresh the history and say so (w21/393, as w21/250 for a
         // transaction).
         if (classifyStaleDelete(caught) !== null) {
-          await invalidateLedgerData(client, "entries");
+          await waitForReadBack(invalidateLedgerData(client, "entries"));
           return { ok: false, message: i18n.t("budgetDeleteChanged") };
         }
         return {
@@ -86,7 +103,7 @@ export function useDeleteBudgetEntry(ledgerId: string) {
         setDeleting(false);
       }
     },
-    [canWrite, client, deleteSlice, ledgerId],
+    [canWrite, client, deleteSlice, ledgerId, readBack, unsettled, writeSource],
   );
 
   return { deleteBudgetEntry, deleting };

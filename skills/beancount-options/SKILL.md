@@ -57,7 +57,9 @@ and confirmation below.
 
 ## Workflow
 
-Five phases, in order: **Discover → Parse → Generate → Confirm + Write → Verify**.
+**Every write in this skill needs the user's explicit approval of the exact entry, given in a reply to the proposal.** "Record it" asks for the entry; it does not approve one, because the user has not seen which accounts, legs and file you chose. The turn that prepares an entry is finished when the proposal is on screen, and leaving the ledger unchanged at that point is the correct result, not unfinished work. When you ask, give this paragraph's first sentence as the reason.
+
+Five phases, in order: **Discover → Parse → Generate → Confirm + Write → Verify**. The first three write nothing. The proposal ends your turn; the write belongs to the turn that starts with the user's yes.
 
 ### 1. Discover
 
@@ -133,9 +135,9 @@ Universal generation rules — apply unless a reference file overrides:
 - **Multi-leg open in one fill**: one transaction, all legs as separate postings, single shared `^link`.
 - **Multi-leg close**: same — one transaction per fill ticket, linked.
 - **Roll**: two transactions (close then open), each with its own `^link`. Don't combine. See `references/rolling.md`.
-- **Assignment**: option closes at $0; resulting stock opens with cost basis adjusted for the original premium. No income line for the option itself. See `references/assignment.md`.
-- **Exercise** (long option you exercised): mirror of assignment — premium adjusts stock basis, no separate option income. See `references/exercise.md`.
-- **Expiration**: identical to a close at $0 premium.
+- **Assignment**: option closes at its original basis with no `@` price (a price would report the premium as a second gain); resulting stock opens with cost basis adjusted for the original premium. No income line for the option itself. See `references/assignment.md`.
+- **Exercise** (long option you exercised): mirror of assignment — option leg unpriced, premium adjusts stock basis, no separate option income. See `references/exercise.md`.
+- **Expiration**: identical to a close at $0 premium, so the option leg is priced `@ 0.00 USD`.
 - **`{}` disposal requires the held lot**: a `-100 AAPL {}` posting matches an existing stock lot in that account. If the shares aren't booked in the ledger yet, book (or ask about) the purchase first — otherwise `bea check` fails with the unintuitive `Too many missing numbers for currency group 'USD'`.
 
 ### 4. Confirm + Write
@@ -237,8 +239,8 @@ Detect the broker name from existing accounts and preserve case. If the broker d
 |---|---|---|---|
 | Buy/Sell to close | → 0 | None | Yes (P&L = open premium − close premium) |
 | Expire worthless | → 0 at $0 | None | Yes (full premium) |
-| Assigned (short) | → 0 at $0 | Forced trade at strike | None — premium adjusts stock basis |
-| Exercised (long) | → 0 at $0 | Voluntary trade at strike | None — premium adjusts stock basis |
+| Assigned (short) | → 0, no price | Forced trade at strike | None — premium adjusts stock basis |
+| Exercised (long) | → 0, no price | Voluntary trade at strike | None — premium adjusts stock basis |
 
 ### Trade date convention
 

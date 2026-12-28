@@ -39,6 +39,26 @@ describe("expression string dtypes on full input", () => {
     ).toEqual(["str", "str", "str", "str"]);
   });
 
+  it("reports a double-quoted column name as the column, bare or aliased (w6/m14)", () => {
+    expect(
+      dtypes(
+        'SELECT "number", "date" AS d, "number" * 2 AS n2, "NUMBER", "hello" AS h LIMIT 1',
+        ['"number"', "d", "n2", '"NUMBER"', "h"],
+        [["12000.00", "2026-01-02", "24000.00", "NUMBER", "hello"]],
+      ),
+    ).toEqual(["Decimal", "date", "Decimal", "str", "str"]);
+  });
+
+  it("types an expression that starts with a quoted column by its values (w6/025)", () => {
+    expect(
+      dtypes(
+        'SELECT "date" + 7, "number" * 2, "meta" LIMIT 1',
+        ['"date" + 7', '"number" * 2', '"meta"'],
+        [["2026-01-09", "24000.00", 'lineno: "7"']],
+      ),
+    ).toEqual(["date", "Decimal", "object"]);
+  });
+
   it("reports str for string literals behind an alias (w23-routine/177)", () => {
     expect(
       dtypes(
@@ -180,6 +200,43 @@ describe("expression dtypes on empty input", () => {
         ["count(*)", "sum(number)", "min(date)", "max(payee)"],
       ),
     ).toEqual(["int", "Decimal", "date", "str"]);
+  });
+
+  it("types lineno as the int its rows hold (w6/026)", () => {
+    expect(
+      emptyDtypes("SELECT filename, lineno, max(lineno) WHERE FALSE", [
+        "filename",
+        "lineno",
+        "max(lineno)",
+      ]),
+    ).toEqual(["str", "int", "int"]);
+  });
+
+  it("types filter_currency() as the value it filters, and a sum of positions as an Inventory (w6/035)", () => {
+    const columns = [
+      "filter_currency(position, 'EUR')",
+      "FILTER_CURRENCY(balance, 'EUR')",
+      "filter_currency(sum(position), 'EUR')",
+      "sum(filter_currency(position, 'EUR'))",
+      "sum(position)",
+      "last(filter_currency(position, 'EUR'))",
+      "filter_currency(number, 'EUR')",
+    ];
+    const expected = [
+      "Position",
+      "Inventory",
+      "Inventory",
+      "Inventory",
+      "Inventory",
+      "Position",
+      "unknown",
+    ];
+    const query = `SELECT ${columns.join(", ")}`;
+    expect(emptyDtypes(query, columns)).toEqual(expected);
+    // A posting in another currency reads NULL, so a column can be all NULL.
+    expect(emptyDtypes(query, columns, [columns.map(() => null)])).toEqual(
+      expected,
+    );
   });
 
   it("types literals as their unfiltered selves", () => {

@@ -3,17 +3,21 @@ import path from "path";
 import vm from "vm";
 import ts from "typescript";
 import * as dynamicType from "../common/theme/dynamic-type";
+import { headerActionMaxFontSizeMultiplier } from "../common/theme/typography";
 import { withAlpha } from "../common/theme/color-utils";
 import * as bidi from "../common/bidi";
 import * as numberLocale from "../common/number-locale";
 import * as wheelPosition from "../components/picker/wheel-position";
+import * as accessoryBarUtils from "../components/keyboard-accessory-bar/utils";
 import * as menuWidthModule from "../components/menu-button/menu-width";
 import * as pendingAction from "../components/menu-button/pending-action";
 import * as profileChangesModule from "../screens/profile/profile-changes";
 import * as selectBreakdownRows from "../screens/reports-screen/selectors/select-breakdown-rows";
 import * as entryRowFlag from "../screens/transactions-screen/entry-row/entry-row-flag";
+import * as accountFilterRefused from "../screens/transactions-screen/filters/account-filter-refused";
 import * as drawerLedgersModule from "../components/ledger-drawer/drawer-ledgers";
 import * as flattenRowsModule from "../components/account-table/flatten-rows";
+import * as rowCue from "../components/time-range-pills/row-cue";
 import * as accountUtil from "../common/account-util";
 import * as ledgerFileBrowserUtils from "../screens/ledger-file-browser-screen/utils";
 import * as budgetFocus from "../screens/budget-screen/budget-focus";
@@ -347,10 +351,18 @@ describe("TimeRangePills live font-scale remeasurement", () => {
     },
     "@/common/hooks/use-theme-style": themeHooks,
     "@/common/haptics": { haptics: { selection() {} } },
+    "@/common/theme": {
+      durations: { fast: 150 },
+      fontSizes: { sm: 13 },
+      fontWeights: { medium: "500" },
+      gutter: 16,
+      space: { sm: 8 },
+    },
     "@/common/theme/spacing": { iconActionSize: 44 },
     "./reveal-offset": {
       selectedPillRevealOffset: (layout: { x: number }) => layout.x,
     },
+    "./row-cue": rowCue,
     "@/components/segmented-pages/tab-strip-overflow": {
       tabRevealScrollX: () => null,
     },
@@ -1657,6 +1669,88 @@ describe("ValuationSheet live font-scale remeasurement", () => {
   });
 });
 
+// The insert bar over the keyboard is as tall at every text size, because the
+// line being typed sits right above it. Its uncapped labels were cut at the
+// accessibility sizes: "!" lost its dot and read as "|" (w23-routine/497).
+describe("KeyboardAccessoryBar live font-scale remeasurement", () => {
+  const { KeyboardAccessoryBar } = load(
+    "components/keyboard-accessory-bar/index.tsx",
+    {
+      "react-native": reactNative,
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "@/common/hooks/use-theme-style": themeHooks,
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({ t: (key: string) => key }),
+      },
+      "@/common/theme": {
+        fonts: { mono: "mono" },
+        headerActionMaxFontSizeMultiplier,
+        useTheme: () => ({ colorTheme: {} }),
+      },
+      "@/common/format-util": { getFormatDate: () => "2026-12-24" },
+      "./utils": accessoryBarUtils,
+    },
+  );
+  const beancountKeys = '2026-12-24 * ! "" : USD A_Q ⇥ - # ^'.split(" ");
+  const bar = (scale: number, shortcuts = true): Node => {
+    fontScale = scale;
+    return render(KeyboardAccessoryBar, {
+      onInsert: () => {},
+      onDismiss: () => {},
+      operatingCurrencies: ["USD", "A_Q"],
+      shortcuts,
+    });
+  };
+  const labels = (tree: Node) => findAll(tree, ofType("Text"));
+  const keysOf = (tree: Node) => labels(tree).map((label) => label.props.key);
+
+  it("remounts every label, and nothing around it, when the size changes", () => {
+    for (const shortcuts of [true, false]) {
+      const before = bar(1, shortcuts);
+      const enlarged = bar(2.143, shortcuts);
+      expect(labels(enlarged).map(textOf)).toEqual(
+        shortcuts ? beancountKeys : ["⇥"],
+      );
+      keysOf(enlarged).forEach((key, i) =>
+        expect(key).not.toEqual(keysOf(before)[i]),
+      );
+      expect(keysOf(bar(1, shortcuts))).toEqual(keysOf(before));
+      // A remounted scroller would jump back to the date key.
+      const around = (tree: Node) =>
+        findAll(tree, (node) => node.type !== "Text").map(
+          (node) => node.props.key,
+        );
+      expect(around(enlarged)).toEqual(around(before));
+    }
+  });
+
+  // JetBrains Mono: the baseline is 1.02 em under the top of the line, and the
+  // lowest ink a label can hold (the tail of a commodity's "Q") 0.18 em lower.
+  const INK_DEPTH = 1.02 + 0.18;
+
+  it("shows every label whole in a bar that keeps its height", () => {
+    const height = bar(1).props.style.height;
+    expect(height).toBe(44);
+    for (const scale of [1, 1.353, 1.786, 2.143, 3.571]) {
+      const tree = bar(scale);
+      expect(tree.props.style.height).toBe(height);
+      for (const button of findAll(tree, ofType("TouchableOpacity"))) {
+        const [label] = labels(button);
+        if (!label) continue; // the chevron that hides the keyboard
+        const { style, maxFontSizeMultiplier: cap } = label.props;
+        const drawn = style.fontSize * Math.min(scale, cap) * INK_DEPTH;
+        const room = height - 2 * button.props.style.paddingVertical;
+        expect(drawn <= room).toBe(true);
+      }
+    }
+  });
+
+  it("lets the labels grow through every ordinary text size", () => {
+    for (const label of labels(bar(1.353)))
+      expect(label.props.maxFontSizeMultiplier >= 1.353).toBe(true);
+  });
+});
+
 describe("TextInputScreen live font-scale remeasurement", () => {
   const HEADER_CAP = 1.4;
   const backCalls: number[] = [];
@@ -1670,7 +1764,6 @@ describe("TextInputScreen live font-scale remeasurement", () => {
       },
       TextInput: "TextInput",
       Pressable: "Pressable",
-      KeyboardAvoidingView: "KeyboardAvoidingView",
       Platform: { OS: "ios" },
     },
     "@/common/theme": partial({
@@ -1705,8 +1798,8 @@ describe("TextInputScreen live font-scale remeasurement", () => {
       leadingInputTextAlign: () => "left",
       letterSpacing: (n: number) => n,
     },
-    "@/common/hooks/use-stack-keyboard-offset": {
-      useStackKeyboardOffset: () => 0,
+    "@/components/above-keyboard-view": {
+      AboveKeyboardView: "AboveKeyboardView",
     },
     "./match-suggestions": require("../components/text-input-screen/match-suggestions"),
     "@/common/clean-free-text": require("../common/clean-free-text"),
@@ -1807,7 +1900,7 @@ describe("TextInputScreen live font-scale remeasurement", () => {
     expect(backCalls.length).toBe(1);
   });
 
-  it("remounts labels in multiline Narration mode without unmounting KeyboardAvoidingView or TextInput", () => {
+  it("remounts labels in multiline Narration mode without unmounting AboveKeyboardView or TextInput", () => {
     const baseProps = {
       initialValue: "Groceries",
       headerTitle: "Narration",
@@ -1827,7 +1920,7 @@ describe("TextInputScreen live font-scale remeasurement", () => {
     expect(saveNodeOf(enlarged).text.props.key).not.toEqual(
       saveNodeOf(before).text.props.key,
     );
-    for (const type of ["KeyboardAvoidingView", "TextInput"]) {
+    for (const type of ["AboveKeyboardView", "TextInput"]) {
       for (const node of findAll(enlarged, ofType(type))) {
         expect(node.props.key).toBe(undefined);
       }
@@ -1947,6 +2040,10 @@ describe("CreateLedgerScreen live font-scale remeasurement", () => {
           { loading: false },
         ],
         useCreateLedgerInCurrencyMutation: () => [
+          () => Promise.resolve({}),
+          { loading: false },
+        ],
+        useCreateLedgerOnceMutation: () => [
           () => Promise.resolve({}),
           { loading: false },
         ],
@@ -2142,7 +2239,6 @@ describe("ProfileScreen live font-scale remeasurement", () => {
   const { ProfileScreen } = load("screens/profile/profile-screen.tsx", {
     "react-native": {
       ...reactNative,
-      KeyboardAvoidingView: "KeyboardAvoidingView",
       Platform: { OS: "ios" },
       Pressable: "Pressable",
       TextInput: "TextInput",
@@ -2225,8 +2321,8 @@ describe("ProfileScreen live font-scale remeasurement", () => {
     },
     "@/common/hooks/use-theme-style": themeHooks,
     "@/common/hooks": { useToast: () => ({ showToast() {} }) },
-    "@/common/hooks/use-stack-keyboard-offset": {
-      useStackKeyboardOffset: () => 0,
+    "@/components/above-keyboard-view": {
+      AboveKeyboardView: "AboveKeyboardView",
     },
     "@/common/hooks/use-translations": {
       useTranslations: () => ({ t: (key: string) => labels[key] ?? key }),
@@ -2313,11 +2409,11 @@ describe("ProfileScreen live font-scale remeasurement", () => {
       expect(textsRestored[index].props.key).toEqual(node.props.key);
     });
 
-    // SafeAreaView, KeyboardAvoidingView, ScrollView, and TextInput must stay
+    // SafeAreaView, AboveKeyboardView, ScrollView, and TextInput must stay
     // mounted across live scale changes so unsaved edits and focus survive.
     for (const type of [
       "SafeAreaView",
-      "KeyboardAvoidingView",
+      "AboveKeyboardView",
       "ScrollView",
       "TextInput",
     ]) {
@@ -2807,7 +2903,7 @@ describe("BudgetScreen live font-scale remeasurement", () => {
     budgetLoadFailed: "Couldn't load budgets.",
     budgetNoBudgetsFound: "No budgets found",
     budgetNoBudgetsFoundDescription:
-      "Set a spending target for any account to start tracking against it.",
+      "Set a target for an income or expense account to start tracking against it.",
     budgetNoBudgetsFoundReader: "This ledger has no budgets yet.",
     budgetEmptyStateCta: "Add your first budget",
   };
@@ -2917,7 +3013,7 @@ describe("BudgetScreen live font-scale remeasurement", () => {
 
     expect(textsBefore.map(textOf)).toEqual([
       "No budgets found",
-      "Set a spending target for any account to start tracking against it.",
+      "Set a target for an income or expense account to start tracking against it.",
     ]);
     expect(textsEnlarged.map(textOf)).toEqual(textsBefore.map(textOf));
     expect(textsRestored.map(textOf)).toEqual(textsBefore.map(textOf));
@@ -4244,6 +4340,106 @@ describe("LoadMoreFailed live font-scale remeasurement", () => {
   });
 });
 
+// The page that stands in for a form (w23-routine/529).
+describe("LedgerWriteGuard live font-scale remeasurement", () => {
+  let access: { canWrite: boolean; loading: boolean; error?: string };
+  let status: string;
+  const { useRetryBusy } = load(
+    "common/hooks/use-retry-busy.ts",
+    { "react-native": reactNative },
+    "var setTimeout = () => 0;",
+  );
+  const { LedgerWriteGuard } = load("components/ledger-write-guard.tsx", {
+    "react-native": {
+      ...reactNative,
+      ActivityIndicator: "ActivityIndicator",
+      Pressable: "Pressable",
+    },
+    "expo-router": {
+      Stack: { Screen: "Stack.Screen" },
+      useRouter: () => ({ canGoBack: () => true }),
+    },
+    "react-native-safe-area-context": { SafeAreaView: "SafeAreaView" },
+    "@/common/graphql-error-codes": {
+      isLedgerGone: (error?: string) => error === "gone",
+    },
+    "@/common/hooks/use-ledger-access": {
+      useLedgerAccess: () => ({
+        ...access,
+        refetch: () => new Promise(() => undefined),
+      }),
+    },
+    "@/common/hooks/use-retry-busy": { useRetryBusy },
+    "@/common/hooks/use-route-params": { useRouteParams: () => ({}) },
+    "@/common/hooks/use-translations": {
+      useTranslations: () => ({ t: (key: string) => key }),
+    },
+    "@/common/opening-ledger": { useAwaitsLedger: () => false },
+    "@/common/route-ledger": { bindRouteLedger: () => ({ status }) },
+    "@/common/theme": { useTheme: () => ({ colorTheme: {} }) },
+  });
+  const form: Node = { type: "Form", props: {}, children: [] };
+  const guard = (scale: number): Node => {
+    fontScale = scale;
+    return render(LedgerWriteGuard, { children: form });
+  };
+  beforeEach(() => {
+    access = { canWrite: false, loading: false };
+    status = "match";
+  });
+
+  for (const [state, error, lines] of [
+    ["another ledger", undefined, ["formLedgerNotSelected"]],
+    ["gone", "gone", ["ledgerGoneTitle", "ledgerGoneMessage"]],
+    ["failed", "offline", ["discoveryLoadError", "discoveryRetry"]],
+    ["read-only", undefined, ["ledgerReadOnly"]],
+  ] as const) {
+    it(`remounts every line and both links, and nothing else (${state})`, () => {
+      access.error = error;
+      if (state === "another ledger") status = "mismatch";
+      const [before, enlarged, restored] = [1, 2.143, 1].map(guard);
+      const keys = (tree: Node) =>
+        findAll(tree, ofType("Text")).map((text) => text.props.key);
+
+      expect(findAll(before, ofType("Text")).map(textOf)).toEqual([
+        ...lines,
+        "discoveryTitle",
+        "back",
+      ]);
+      expect(new Set(keys(before)).size).toBe(lines.length + 2);
+      keys(enlarged).forEach((key, i) =>
+        expect(key).not.toEqual(keys(before)[i]),
+      );
+      expect(keys(restored)).toEqual(keys(before));
+      expect(
+        findAll(
+          enlarged,
+          (node) => node.type !== "Text" && node.props.key !== undefined,
+        ),
+      ).toEqual([]);
+    });
+  }
+
+  it("keeps Try again busy while its check is running", () => {
+    access.error = "offline";
+    const spinners = (tree: Node) =>
+      findAll(tree, ofType("ActivityIndicator")).length;
+    const before = guard(1);
+    expect(spinners(before)).toBe(0);
+    findAll(
+      before,
+      (node) => node.props.testID === "ledger-write-guard-retry",
+    )[0].props.onPress();
+    expect(spinners(guard(1))).toBe(1);
+    expect(spinners(guard(2.143))).toBe(1);
+  });
+
+  it("hands on the form it lets through as it is, so its fields stay mounted", () => {
+    access.canWrite = true;
+    for (const scale of [1, 2.143, 1]) expect(guard(scale) === form).toBe(true);
+  });
+});
+
 describe("TransactionsScreen footer and load-error live font-scale remeasurement", () => {
   type JournalState = {
     data?: { getLedgerJournal: { data: any[]; total: number } };
@@ -4367,6 +4563,7 @@ describe("TransactionsScreen footer and load-error live font-scale remeasurement
         journalRowKeys: () => new Map(),
         mergeJournalPage: (prev: any[]) => ({ data: prev, overlapped: false }),
       },
+      "./filters/account-filter-refused": accountFilterRefused,
       "./filters/select-filter-query": {
         countActiveFilters: () => 0,
         selectFiltersForLedger: () => ({
@@ -4798,7 +4995,7 @@ describe("MerchantsScreen live font-scale remeasurement", () => {
       },
       "./selectors/aggregate-payees": {
         PAYEE_ROLLUP_BQL: "PAYEE_ROLLUP",
-        payeeCountsThroughBql: () => "COUNTS",
+        payeeLaterCountsBql: () => "LATER",
         aggregatePayees: () => merchantsFixture,
         withCountsThrough: (m: any[]) => m,
       },
@@ -5311,10 +5508,20 @@ describe("MerchantDetailScreen empty, error, and loading-footer live font-scale 
         parseSpellings: () => [],
         exactPayeeFilter: () => "WHOLE FOODS",
       },
+      "@/screens/merchants-screen/selectors/aggregate-payees": {
+        PAYEE_ROLLUP_BQL: "ROLLUP",
+        aggregatePayees: () => [],
+      },
+      "@/screens/merchant-detail-screen/selectors/merchant-spellings": {
+        merchantSpellings: (opened: readonly string[]) => opened,
+      },
+      "./use-held-reads": { useHeldReads: (live: unknown) => live },
       "./selectors/merchant-stats": {
         buildMerchantDailyMetaBql: () => "META",
         buildMerchantDailyTotalsBql: () => "TOTALS",
         buildMerchantDailyWeightsBql: () => "WEIGHTS",
+        buildMerchantDailyMoneyBql: () => "MONEY",
+        asPaidTotals: () => [],
         composeMerchantStats: (m: any) =>
           m
             ? {
@@ -5333,7 +5540,10 @@ describe("MerchantDetailScreen empty, error, and loading-footer live font-scale 
       "@/common/hooks/use-ledger-read-context": {
         useLedgerReadContext: () => ({ primaryCurrency: "USD" }),
       },
-      "./selectors/format-merchant-total": { formatMerchantTotals: () => [] },
+      "./selectors/format-merchant-total": {
+        formatMerchantRowsTotals: () => [],
+        formatMerchantTotals: () => [],
+      },
       "./merchant-detail-skeleton": {
         MerchantDetailSkeleton: "MerchantDetailSkeleton",
       },
@@ -5350,7 +5560,7 @@ describe("MerchantDetailScreen empty, error, and loading-footer live font-scale 
         ? (style as Record<string, unknown>)
         : {};
   const listOf = (tree: Node) => findAll(tree, ofType("SectionList"))[0];
-  const props = { payee: "WHOLE FOODS", spellings: ["WHOLE FOODS"] };
+  const props = { payee: "WHOLE FOODS", opened: ["WHOLE FOODS"] };
 
   it("remounts the empty state and loadingFooterText and relaxes lineHeight at AX2, and leaves each load failure's message to CardLoadFailure", () => {
     // 1. Fatal stats error in ListHeaderComponent, and 2. a journal list error
@@ -5501,6 +5711,7 @@ describe("LedgerDrawer live font-scale remeasurement", () => {
         ...reactNative,
         BackHandler: { addEventListener: () => ({ remove() {} }) },
         Image: "Image",
+        Keyboard: { dismiss() {} },
         Linking: { openURL: async () => undefined },
         Platform: { OS: "ios" },
         Pressable: "Pressable",
@@ -6624,7 +6835,6 @@ describe("LedgerFileBrowserScreen live font-scale remeasurement", () => {
           { loading: false },
         ],
         useDeleteLedgerFileMutation: () => [async () => undefined],
-        useUpdateLedgerFileMutation: () => [async () => undefined],
       }),
       "@/components/loading-tile": { LoadingTile: "LoadingTile" },
       "@/components/crossfade": { FadeInView: "FadeInView" },
@@ -6639,6 +6849,7 @@ describe("LedgerFileBrowserScreen live font-scale remeasurement", () => {
       },
       "@/components/text-input-modal": { TextInputModal: "TextInputModal" },
       "./utils": ledgerFileBrowserUtils,
+      "./folder-list": { FolderList: "FlatList" },
     },
   );
 
@@ -6743,8 +6954,8 @@ describe("LedgerFileBrowserScreen live font-scale remeasurement", () => {
     expect(crumbAx2Again.props.key).toEqual(crumbAx2.props.key);
     expect(crumbRestored.props.key).toEqual(crumbLarge.props.key);
 
-    // FlatList keeps its key (its ledger's, w23-routine/434) so it stays
-    // mounted, and createModalVisible stays open across scale changes.
+    // FlatList keeps its key (its ledger's and folder's, w23-routine/523) so
+    // it stays mounted, and the create dialog stays open across scale changes.
     const listKey = findAll(atLarge, ofType("FlatList"))[0].props.key;
     for (const tree of [atLarge, atAx2, atXxxl, atAx1, restoredLarge]) {
       const list = findAll(tree, ofType("FlatList"))[0];
@@ -7094,13 +7305,15 @@ describe("BudgetGroupCard live font-scale remeasurement", () => {
     expect(restored.props.key).toEqual(atLarge.props.key);
   });
 
-  // w23-routine/419: Yoga caches a stat's flex basis, and React Native
-  // restyles a kept node without clearing it. Laid out in the AX2 column, a
-  // stat came back to the row with its height (about 60 pt) as its basis
-  // instead of 0. After a live AX2 → large change the kept Budget and Actual
-  // took 128 pt each, and a Variance mounted later (LY → 1Y) got 68 pt and
-  // read "-" over "$100.00" until the app was relaunched.
-  it("gives the stats new nodes when the size crosses the stacking threshold, and only then", () => {
+  // w23-routine/419: Yoga caches the basis of a stat whose style fixes it
+  // (`flex: 1` means 0), and React Native restyles a kept node without clearing
+  // it. Laid out in the AX2 column, a stat came back to the row with its height
+  // (about 60 pt) as its basis. After a live AX2 → large change the kept Budget
+  // and Actual took 128 pt each, and a Variance mounted later (LY → 1Y) got 68
+  // pt and read "-" over "$100.00" until the app was relaunched. A stat sized
+  // by its content is measured again at every layout (w23-routine/586), so the
+  // kept nodes are safe as long as no size gives them a basis.
+  it("sizes the stats by their content at every size, and keeps their nodes", () => {
     const props = { group: sampleGroup, ledgerId: "qa/mcp-agent-eval" };
     // The row whose stats hold the Variance label.
     const statsRow = (tree: Node) =>
@@ -7114,19 +7327,26 @@ describe("BudgetGroupCard live font-scale remeasurement", () => {
             ),
         ),
       )!;
-    const [large, xxxl, ax1, ax2, restored] = [1, 1.353, 1.786, 2.143, 1].map(
-      (scale) => {
-        fontScale = scale;
-        return statsRow(render(BudgetGroupCard, props)).props.key;
-      },
-    );
-
-    expect(typeof large).toBe("string");
-    expect(ax1).not.toEqual(xxxl);
-    expect(restored).toBe(large);
-    // Inside a band the stats stay; only their labels remount.
-    expect(xxxl).toBe(large);
-    expect(ax2).toBe(ax1);
+    const styleOf = (node: Node) =>
+      Object.assign({}, ...[node.props.style].flat().filter(Boolean));
+    for (const [scale, direction] of [
+      [1, "row"],
+      [1.353, "row"],
+      [1.786, "column"],
+      [2.143, "column"],
+      [1, "row"],
+    ] as const) {
+      fontScale = scale;
+      const row = statsRow(render(BudgetGroupCard, props));
+      expect(styleOf(row).flexDirection).toBe(direction);
+      expect(row.props.key).toBe(undefined);
+      expect(row.children.length).toBe(3);
+      for (const stat of row.children as Node[]) {
+        expect(styleOf(stat).flex).toBe(undefined);
+        expect(styleOf(stat).flexBasis).toBe(undefined);
+        expect(stat.props.key).toBe(undefined);
+      }
+    }
   });
 
   // w23-routine/382: one middle-ellipsized line at the default size, and two
@@ -7473,7 +7693,12 @@ const KEYED_TEXTS: [string, string[]][] = [
   [
     "screens/home-screen/components/feed-card.tsx",
     // The commit message under a ledger row is a second metaText (w21/599).
-    ["{styles.title}", "{styles.metaText}", "{styles.metaText}"],
+    // Its last line is hidden under a spinner while the row opens.
+    [
+      "{styles.title}",
+      "{styles.metaText}",
+      "{[styles.metaText, showsSpinner && styles.hidden]}",
+    ],
   ],
   [
     // A file row's name and dimmed note (w22/008), plus the subfolder
@@ -7526,16 +7751,18 @@ const KEYED_TEXTS: [string, string[]][] = [
     ["{styles.toggleText}", "{styles.date}", "{styles.interval}"],
   ],
   // The merchant detail header (w22/019), empty state, and loading-more footer
-  // (w23-routine/268). Its totals are AmountText; the "… scheduled" and "… at
-  // the recorded rates" sentences under them are Text in the date line's style
-  // (w23-routine/406). Its load failures are CardLoadFailure's message now
-  // (w23-routine/356), keyed there with its Try again.
+  // (w23-routine/268). Its totals are AmountText; the "… scheduled", "… at
+  // the recorded rates" and "… as paid" sentences under them are Text in the
+  // date line's style (w23-routine/406, /450). Its load failures are
+  // CardLoadFailure's message now (w23-routine/356), keyed there with its Try
+  // again.
   [
     "screens/merchant-detail-screen/merchant-detail-screen.tsx",
     [
       "{styles.payeeName}",
       "{styles.count}",
       "{styles.chipText}",
+      "{styles.dateRange}",
       "{styles.dateRange}",
       "{styles.dateRange}",
       "{styles.dateRange}",
@@ -7562,6 +7789,8 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.changeMessage}",
       "{styles.changeMeta}",
       "{styles.olderText}",
+      // Its first load (w23-routine/529).
+      "{styles.sectionHeader}",
     ],
   ],
   // Commit detail: the summary, the three section labels, the stats, the file
@@ -7635,7 +7864,7 @@ const KEYED_TEXTS: [string, string[]][] = [
   [
     "screens/transactions-screen/entry-context/index.tsx",
     [
-      "{styles.contextLocation}",
+      "{[styles.contextLocation,styles.staleNote]}",
       "{styles.contextLocation}",
       "{styles.emptyStateText}",
       "{styles.contextHeaderText}",
@@ -7659,6 +7888,9 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.sectionTitle}",
       "{styles.footerText}",
       "{styles.footerText}",
+      // Its first load (w23-routine/529).
+      "{styles.accountPath}",
+      "{styles.sectionTitle}",
     ],
   ],
   // The Balance card's caption, shared by the account detail only (w22/023).
@@ -7742,7 +7974,7 @@ const KEYED_TEXTS: [string, string[]][] = [
   [
     "screens/multi-postings-transaction/list-item.tsx",
     [
-      "{styles.title}",
+      "{[styles.title, { minHeight: CAPTION_LINE * fontScale }]}",
       // An account (`AccountText`), or the content.
       "{styles.content}",
       "{[styles.content, !value && styles.placeholder]}",
@@ -7765,10 +7997,10 @@ const KEYED_TEXTS: [string, string[]][] = [
   ],
   // Browse ledgers: the three tab labels, a row's owner, name, description and
   // visibility lines, and the empty, error and link Texts (w22/026).
+  ["screens/ledger-selection/discovery-tabs.tsx", ["{styles.text}"]],
   [
     "screens/ledger-selection/index.tsx",
     [
-      "{styles.text}",
       "{styles.titleOwner}",
       "{styles.title}",
       "{styles.title}",
@@ -7899,11 +8131,12 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{[styles.input, styles.readOnlyValue]}",
     ],
   ],
-  // The shared DatePickerModal: Cancel and Confirm action button labels
-  // (w23-routine/258).
+  // The shared DatePickerModal: the date above the wheel (w23-routine/493),
+  // Cancel and Confirm action button labels (w23-routine/258).
   [
     "components/date-picker-modal/date-picker-modal.tsx",
     [
+      "{[styles.pickedDate, { color: colorTheme.text01 }]}",
       "{[actionButtonStyles.label, { color: colorTheme.primary }]}",
       "{[actionButtonStyles.label, { color: colorTheme.primary }]}",
     ],
@@ -8033,19 +8266,16 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.emptyMessage}",
     ],
   ],
-  // MerchantRow: stacked/row name, recurring badge, subtitle, recurring
-  // amount/meta, and last date (w23-routine/268).
+  // MerchantRow: name, recurring badge, recurring amount, date, and subtitle
+  // (w23-routine/268).
   [
     "screens/merchants-screen/merchant-row.tsx",
     [
-      "{styles.name}",
+      "{[styles.name, inRecurringSection && !stacked && styles.nameBesideAmount]}",
       "{styles.badgeText}",
-      "{styles.name}",
-      "{styles.badgeText}",
+      "{styles.amount}",
+      "{[styles.date, trailingOverdue && styles.overdue, dateBesideName && styles.dateBesideName]}",
       "{styles.subtitle}",
-      "{[styles.amount, stacked && styles.amountStacked]}",
-      "{[styles.meta, trailingOverdue && styles.overdueMeta, stacked && styles.metaStacked]}",
-      "{[styles.date, stacked && styles.dateStacked]}",
     ],
   ],
   // LedgerDrawer, DrawerIdentityRow, and DrawerMenuRow (w23-routine/269).
@@ -8086,6 +8316,12 @@ const KEYED_TEXTS: [string, string[]][] = [
   // Shared StaleDataBanner notice text across all nine screens
   // (w23-routine/304).
   ["components/stale-data-banner/index.tsx", ["{styles.text}"]],
+  // The sentence of a detail page with nothing to show, or of the account it
+  // names (`AccountText`), and its Back (w23-routine/472).
+  [
+    "components/route-ledger-unavailable.tsx",
+    ["{styles.stateText}", "{styles.stateText}", "{styles.backLinkText}"],
+  ],
 ];
 for (const [file, styles] of KEYED_TEXTS)
   describe(`${file} live font-scale remeasurement`, () => {

@@ -20,6 +20,7 @@ import pytest
 from typer.testing import CliRunner
 
 from bea_engine import managed_load
+from bea_engine.ledger import commit, refusals
 from bea_engine.ledger import write as ledger_write
 from bea_engine.ledger.text import bea_command
 from cli.main import app
@@ -107,8 +108,8 @@ def _refusal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str) -> t
         patch.setattr(managed_load, "load_file", counted_load)
         patch.setattr(ledger_write.LedgerSnapshot, "capture", counted_capture)
         patch.setattr(difflib, "get_close_matches", counted_matches)
-        with pytest.raises(ledger_write.CandidateRejected) as refused:
-            ledger_write.append(ledger, [NOTE])
+        with pytest.raises(refusals.CandidateRejected) as refused:
+            commit.append(ledger, [NOTE])
         work.update(walks=_CountedEntries.walks, splits=_CountedSource.splits)
     assert ledger.read_text() == content
     assert len(refused.value.locations) >= content.count("2001-01-01")
@@ -135,7 +136,7 @@ def test_validation_work_does_not_grow_with_the_error_count(
 
 def test_a_valid_ledger_pays_for_no_hint_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Control: the same books with the open dated correctly accept the note,
-    # and the only passes list open accounts and validate plugin data types.
+    # and the only pass validates plugin data types.
     ledger = tmp_path / "main.bean"
     ledger.write_text(_inactive(60).replace("2030-01-01 open", "2000-01-01 open"))
     load_file = managed_load.load_file
@@ -146,9 +147,9 @@ def test_a_valid_ledger_pays_for_no_hint_index(tmp_path: Path, monkeypatch: pyte
 
     monkeypatch.setattr(_CountedEntries, "walks", 0)
     monkeypatch.setattr(managed_load, "load_file", counted_load)
-    assert ledger_write.append(ledger, [NOTE]) == []
+    assert commit.append(ledger, [NOTE]) == []
     assert ledger.read_text().endswith(NOTE + "\n")
-    assert _CountedEntries.walks == 2
+    assert _CountedEntries.walks == 1
 
 
 def test_inactive_account_refusal_still_names_the_open_and_the_close(

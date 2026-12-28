@@ -56,9 +56,7 @@ describe("shell query POST twins (w23-routine/m5/t002)", () => {
     url = await listen(server);
   });
 
-  afterAll(
-    () => new Promise<void>((resolve) => server.close(() => resolve())),
-  );
+  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
   beforeEach(() => {
     received.length = 0;
@@ -120,9 +118,7 @@ describe("shell query POST twins (w23-routine/m5/t002)", () => {
   // arrives intact in a POST body.
   it("runs a unicode-heavy long query from a POST body", async () => {
     const query = `SELECT '${"é".repeat(6000)}'`;
-    expect(Buffer.byteLength(encodeURIComponent(query))).toBeGreaterThan(
-      16384,
-    );
+    expect(Buffer.byteLength(encodeURIComponent(query))).toBeGreaterThan(16384);
     const res = await fetch(`${url}/shell/o/r/query`, {
       method: "POST",
       headers: { "content-type": "application/json" },

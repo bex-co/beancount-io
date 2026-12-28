@@ -8,6 +8,7 @@ import {
 import { useOpenAccountSchema } from "@/common/hooks/use-open-account-schema";
 import {
   accountAvailabilityOnDate,
+  opensOn,
   type AccountDateAvailability,
 } from "@/common/lib/beancount/account-availability";
 
@@ -38,21 +39,21 @@ export function useAccountAvailability(ledgerId: string) {
   const { schema } = useOpenAccountSchema(ledgerId);
   const [alsoOpen, setAlsoOpen] = useState<ReadonlySet<string>>(new Set());
 
+  const opens = data?.getLedgerAccountDirectives;
+  // Newest open first, so an account opened again keeps its first: the one
+  // whose currencies the ledger enforces.
   const directory = useMemo(
-    () =>
-      data &&
-      new Map(
-        data.getLedgerAccountDirectives.map((item) => [item.account, item]),
-      ),
-    [data],
+    () => opens && new Map(opens.map((item) => [item.account, item])),
+    [opens],
   );
 
   const availability = useCallback(
     (account: string, day: string | null): Availability => {
       const name = account.trim();
       // Until the directory loads, leave the decision to the ledger.
-      if (!directory || !name || !day) return { kind: "open" };
-      const known = directory.get(name);
+      if (!opens || !name || !day) return { kind: "open" };
+      const own = opens.filter((item) => item.account === name);
+      const known = opensOn(own, day).get(name);
       if (!known) {
         return {
           kind: "unknown",
@@ -61,7 +62,7 @@ export function useAccountAvailability(ledgerId: string) {
       }
       return accountAvailabilityOnDate(known, day);
     },
-    [directory, schema],
+    [opens, schema],
   );
 
   const willOpen = (account: string, day: string | null) => {

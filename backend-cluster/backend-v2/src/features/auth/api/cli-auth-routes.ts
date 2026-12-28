@@ -12,6 +12,7 @@ import { clearAuthCookie } from "@/shared/cookie-utils";
 import {
   CLI_AUTH_WIRE_STATUSES,
   toCliAuthWireStatus,
+  type CliAuthWireStatus,
 } from "@/features/auth/api/cli-auth-wire";
 
 /**
@@ -19,8 +20,10 @@ import {
  * logout. The browser's side (describe, confirm, deny — keyed by the short
  * user code) stays GraphQL-only with the dashboard; these routes carry only
  * what the CLI itself drives, keyed by the device code that never leaves its
- * process. The wire vocabulary is shared with the GraphQL resolver via
- * `cli-auth-wire.ts`, so both transports tell one story structurally.
+ * process except in a request body. The path spellings that took it in the
+ * URL stay, deprecated, for released CLIs. The wire vocabulary is shared with
+ * the GraphQL resolver via `cli-auth-wire.ts`, so both transports tell one
+ * story structurally.
  */
 
 const clientInfoInput = z
@@ -62,11 +65,54 @@ const createSessionResponse = z.object({
   }),
 });
 
-const deviceCodeParams = z.object({
-  deviceCode: z.string().min(1).openapi({
-    description: "The private verifier returned when the session was created.",
-  }),
+const deviceCode = z.string().min(1).openapi({
+  description: "The private verifier returned when the session was created.",
 });
+
+/** How the CLI presents its device code: in the body, out of every URL. */
+const deviceCodeBody = z.object({ deviceCode }).strict();
+
+/** The deprecated spelling, kept for `bea` 0.5.0 and earlier. */
+const deviceCodeParams = z.object({ deviceCode });
+
+const pollResponses = {
+  200: json(
+    "The session status",
+    z.object({ status: z.enum(CLI_AUTH_WIRE_STATUSES) }),
+  ),
+};
+
+const consumeResponses = {
+  200: json(
+    "The minted CLI credential",
+    z.object({ token: z.string(), expireAt: z.string() }),
+  ),
+};
+
+const POLL_DESCRIPTION =
+  "Only the initiating CLI can call this: it takes the device code, which never leaves that process. A missing session and an unrecognized device code are the same answer: EXPIRED.";
+
+const CONSUME_DESCRIPTION =
+  "Single-use, and only redeemable by the device code the session was created with. The returned token is a 30-day CLI session credential; store it with owner-only file permissions.";
+
+const POLL_PATH = "/api-gateway/v1/cli-sessions/poll";
+const CONSUME_PATH = "/api-gateway/v1/cli-sessions/consume";
+
+/**
+ * Appended to the path spellings' descriptions: the device code is a secret,
+ * and a secret belongs in a request body rather than a URL.
+ */
+const pathSpellingNotice = (replacement: string) =>
+  `\n\n**Deprecated.** Use \`POST ${replacement}\`, which takes the device code in the request body instead of the URL. This spelling stays so \`bea\` 0.5.0 and earlier can still log in.`;
+
+/** One poll, whichever spelling carried the device code. */
+async function pollSession(
+  { layers }: V1Deps,
+  code: string,
+): Promise<{ status: CliAuthWireStatus }> {
+  const status = await layers.services.cliAuth.getSessionStatus(code);
+  return { status: toCliAuthWireStatus(status) };
+}
 
 export const CLI_AUTH_V1_ROUTES = [
   anonymousV1Route({
@@ -92,40 +138,47 @@ export const CLI_AUTH_V1_ROUTES = [
       ),
   }),
   anonymousV1Route({
-    method: "get",
-    path: "/api-gateway/v1/cli-sessions/{deviceCode}",
+    method: "post",
+    path: POLL_PATH,
     operationId: "getCliAuthSession",
     summary: "Poll a CLI authentication session's status",
-    description:
-      "Only the initiating CLI can call this: it takes the device code, which never leaves that process. A missing session and an unrecognized device code are the same answer: EXPIRED.",
+    description: POLL_DESCRIPTION,
+    body: deviceCodeBody,
+    responses: pollResponses,
+    handler: (deps, { body }) => pollSession(deps, body.deviceCode),
+  }),
+  anonymousV1Route({
+    method: "post",
+    path: CONSUME_PATH,
+    operationId: "consumeCliAuthSession",
+    summary: "Retrieve and consume the token from an authorized CLI session",
+    description: CONSUME_DESCRIPTION,
+    body: deviceCodeBody,
+    responses: consumeResponses,
+    handler: async ({ layers }, { body }) =>
+      layers.services.cliAuth.consumeSession(body.deviceCode),
+  }),
+  anonymousV1Route({
+    method: "get",
+    path: "/api-gateway/v1/cli-sessions/{deviceCode}",
+    operationId: "getCliAuthSessionByPath",
+    deprecated: true,
+    summary: "Poll a CLI authentication session's status (deprecated)",
+    description: POLL_DESCRIPTION + pathSpellingNotice(POLL_PATH),
     params: deviceCodeParams,
-    responses: {
-      200: json(
-        "The session status",
-        z.object({ status: z.enum(CLI_AUTH_WIRE_STATUSES) }),
-      ),
-    },
-    handler: async ({ layers }, { params }) => {
-      const status = await layers.services.cliAuth.getSessionStatus(
-        params.deviceCode,
-      );
-      return { status: toCliAuthWireStatus(status) };
-    },
+    responses: pollResponses,
+    handler: (deps, { params }) => pollSession(deps, params.deviceCode),
   }),
   anonymousV1Route({
     method: "post",
     path: "/api-gateway/v1/cli-sessions/{deviceCode}/consume",
-    operationId: "consumeCliAuthSession",
-    summary: "Retrieve and consume the token from an authorized CLI session",
-    description:
-      "Single-use, and only redeemable by the device code the session was created with. The returned token is a 30-day CLI session credential; store it with owner-only file permissions.",
+    operationId: "consumeCliAuthSessionByPath",
+    deprecated: true,
+    summary:
+      "Retrieve and consume the token from an authorized CLI session (deprecated)",
+    description: CONSUME_DESCRIPTION + pathSpellingNotice(CONSUME_PATH),
     params: deviceCodeParams,
-    responses: {
-      200: json(
-        "The minted CLI credential",
-        z.object({ token: z.string(), expireAt: z.string() }),
-      ),
-    },
+    responses: consumeResponses,
     handler: async ({ layers }, { params }) =>
       layers.services.cliAuth.consumeSession(params.deviceCode),
   }),

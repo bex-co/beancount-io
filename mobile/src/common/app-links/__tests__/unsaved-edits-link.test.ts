@@ -11,6 +11,9 @@ import * as guard from "../../unsaved-edits-guard";
  */
 let ledger: string | null = "alice/books";
 const replaced: string[] = [];
+const dismissed: string[] = [];
+// Whether the screens' own guards stood aside for each navigation.
+const discarding: boolean[] = [];
 const pushed: unknown[] = [];
 const opened: string[] = [];
 function load() {
@@ -23,7 +26,14 @@ function load() {
     "@apollo/client": {},
     "expo-router": {
       router: {
-        replace: (href: string) => replaced.push(href),
+        replace: (href: string) => {
+          replaced.push(href);
+          discarding.push(guard.discardingUnsavedEdits());
+        },
+        dismissTo: (href: string) => {
+          dismissed.push(href);
+          discarding.push(guard.discardingUnsavedEdits());
+        },
         push: (href: unknown) => pushed.push(href),
       },
     },
@@ -43,6 +53,9 @@ function load() {
       },
     },
     "@/common/unsaved-edits-guard": guard,
+    "@/common/hooks/use-close-on-link": {
+      closeOpenOverlays: () => undefined,
+    },
     "@/common/site-url": { withAppMarker: (url: string) => url },
     "./oauth-callback-url": { isOAuthCallbackUrl: () => false },
     "@/screens/transactions-screen/filters/var": {
@@ -60,7 +73,7 @@ function load() {
   return exports;
 }
 
-const { openAppLinkTarget } = load();
+const { openAppLinkTarget, openScreenLink } = load();
 const client = { query: async () => ({ data: {} }) };
 // Results come from the vm's realm, so compare them as JSON.
 const open = async (ledgerFullName: string) =>
@@ -81,6 +94,8 @@ describe("an app link to another ledger with a dirty editor", () => {
   beforeEach(() => {
     ledger = "alice/books";
     replaced.length = 0;
+    dismissed.length = 0;
+    discarding.length = 0;
     asked = 0;
     unregister = guard.registerUnsavedEditsGuard(async () => {
       asked += 1;
@@ -103,18 +118,71 @@ describe("an app link to another ledger with a dirty editor", () => {
     answer = true;
     expect(await open("bob/other")).toBe(JSON.stringify({ ok: true }));
     expect(ledger).toBe("bob/other");
+    expect(dismissed).toEqual(["/transactions"]);
     expect(replaced).toEqual(["/transactions"]);
   });
 
-  it("leaves a same-ledger link to the editor's own guard", async () => {
+  // w23-routine/446: Expo Router's own navigation to a same-ledger link
+  // skipped the editor's `beforeRemove`, so the draft went unasked. The link
+  // is left to the handler (`rewriteSystemPath`), which asks first.
+  it("asks for a link to the same ledger too, and Cancel keeps the screen", async () => {
+    answer = false;
+    expect(await open("alice/books")).toBe(
+      JSON.stringify({ ok: false, reason: "aborted" }),
+    );
+    expect(asked).toBe(1);
+    expect(dismissed).toEqual([]);
+    expect(replaced).toEqual([]);
+  });
+
+  it("navigates on Discard, with the screens' own guards standing aside", async () => {
+    answer = true;
     expect(await open("alice/books")).toBe(JSON.stringify({ ok: true }));
+    expect(asked).toBe(1);
+    // Back to the tab already in the stack, as Expo Router's navigation went.
+    expect(dismissed).toEqual(["/transactions"]);
+    expect(replaced).toEqual(["/transactions"]);
+    expect(discarding).toEqual([true, true]);
+    expect(guard.discardingUnsavedEdits()).toBe(false);
+  });
+
+  it("asks for a link straight to a screen, and opens it only on Discard", async () => {
+    answer = false;
+    await openScreenLink("/plan", () => true);
+    expect(asked).toBe(1);
+    expect([...dismissed, ...replaced]).toEqual([]);
+
+    answer = true;
+    await openScreenLink("/plan", () => true);
+    expect(asked).toBe(2);
+    expect(dismissed).toEqual(["/plan"]);
+    expect(replaced).toEqual(["/plan"]);
+    expect(discarding).toEqual([true, true]);
+    expect(ledger).toBe("alice/books");
+  });
+
+  it("does not ask for a same-ledger link tapped inside the app", async () => {
+    pushed.length = 0;
+    const result = await openAppLinkTarget({
+      client,
+      target: { ledgerFullName: "alice/books", href: "/account-detail" },
+      sourceUrl: "https://beancount.io/ledger/alice/books/account/Assets:Cash",
+      isCurrentSession: () => true,
+      navigation: "push",
+    });
+    expect(JSON.stringify(result)).toBe(JSON.stringify({ ok: true }));
     expect(asked).toBe(0);
+    expect(pushed).toEqual(["/account-detail"]);
   });
 
   it("follows the link directly once the editor is clean", async () => {
     unregister();
     expect(await open("bob/other")).toBe(JSON.stringify({ ok: true }));
     expect(asked).toBe(0);
+    // As at a cold start: nothing says the link's page is open.
+    expect(dismissed).toEqual([]);
+    expect(replaced).toEqual(["/transactions"]);
+    expect(discarding).toEqual([false]);
   });
 
   // w21/974: the editor registered twice, once by the hook and once itself, and

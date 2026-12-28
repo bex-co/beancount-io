@@ -3,7 +3,6 @@ import {
   atLinesBeforeEdits,
   newLedgerErrors,
   projectNewLedgerErrors,
-  refuseNewLedgerErrors,
   refuseProjectedErrors,
   type LineEdit,
 } from "../new-ledger-errors";
@@ -17,6 +16,15 @@ const at = (message: string, filename: string, lineno: number) => ({
   message,
   source: { filename, lineno },
 });
+
+// Production composes the projection and the refusal (ledger-journal-service,
+// api/entries); these tests pin that composition's wording and refusal kinds.
+const refuseViaProjection = async (
+  after: readonly BeancountErrorPublic[],
+  before: () => Promise<readonly BeancountErrorPublic[]>,
+  action: Parameters<typeof refuseProjectedErrors>[1],
+): Promise<void> =>
+  refuseProjectedErrors(await projectNewLedgerErrors(after, before), action);
 
 describe("newLedgerErrors", () => {
   it("returns only the errors the projection adds", () => {
@@ -513,6 +521,117 @@ describe("newLedgerErrors on the matching table shared with backend-v2", () => {
   });
 });
 
+// w23-routine/546: the message quotes the average, which every earlier
+// purchase moves, so a right purchase was refused for a sale already reported.
+describe("newLedgerErrors over a sale check_average_cost reports", () => {
+  const sale = (cost: string, average: string, line: number) =>
+    at(
+      `Cost basis on reducing posting is too far from the average cost (${cost} vs. ${average})`,
+      "main.bean",
+      line,
+    );
+  const known = [sale("20", "10", 11)];
+  const moved = sale("20", "11", 15);
+
+  it("knows the sale when a purchase moves the average", () => {
+    expect(newLedgerErrors(known, [moved])).toEqual([]);
+  });
+
+  it.each(["20", "25"])("counts a second sale at a wrong cost, %s", (cost) => {
+    const second = sale(cost, "11", 20);
+    expect(newLedgerErrors(known, [moved, second])).toEqual([second]);
+  });
+});
+
+// w23-routine/547: the engine gives one reason a transaction is refused for, and
+// it follows the lots before the entry, so each purchase a sale lacked was
+// refused for the error the sale already had.
+describe("newLedgerErrors over a transaction refused for another reason", () => {
+  const NO_LOTS =
+    "interpolation failed: multiple postings missing amounts or with unresolved cost specs for currency USD (2 unknowns)";
+  const short = (requested: number) =>
+    `Not enough units in Assets:Broker: requested ${requested}, available 3; not enough to reduce`;
+  const NO_LOT = "No matching lot for ACME in Assets:Broker";
+  const AMBIGUOUS =
+    "Ambiguous lot match for ACME: 2 lots match in Assets:Broker";
+  const refused = (
+    reason: string,
+    line: number,
+    narration = "sell",
+    file = "main.bean",
+  ) => at(`${reason} (2024-05-01, "${narration}")`, file, line);
+
+  it("knows the sale at each reason, whichever way it changes", () => {
+    const reasons = [NO_LOTS, short(5), AMBIGUOUS, NO_LOT];
+    for (const before of reasons) {
+      for (const after of reasons) {
+        expect(
+          newLedgerErrors([refused(before, 7)], [refused(after, 12)]),
+        ).toEqual([]);
+      }
+    }
+  });
+
+  it("excuses one error of the entry for each it had", () => {
+    const before = [refused(short(5), 7)];
+    const second = refused(AMBIGUOUS, 20);
+    expect(newLedgerErrors(before, [refused(short(5), 7), second])).toEqual([
+      second,
+    ]);
+    expect(newLedgerErrors(before, [second, refused(short(5), 7)])).toEqual([
+      second,
+    ]);
+    const third = refused(NO_LOT, 28);
+    expect(
+      newLedgerErrors(before, [refused(NO_LOTS, 7), second, third]),
+    ).toEqual([second, third]);
+  });
+
+  it("tells two entries of a day apart by what each requests", () => {
+    expect(
+      newLedgerErrors(
+        [refused(short(7), 7), refused(NO_LOTS, 12)],
+        [refused(short(5), 16), refused(short(7), 11)],
+      ),
+    ).toEqual([]);
+  });
+
+  it("names the sale a purchase breaks, not the one refused before", () => {
+    const broken = refused(NO_LOT, 20, "sell later");
+    expect(
+      newLedgerErrors([refused(NO_LOT, 7)], [refused(short(5), 12), broken]),
+    ).toEqual([broken]);
+  });
+
+  it("counts another amount or account of the same reason as new", () => {
+    const larger = refused(short(6), 7);
+    expect(newLedgerErrors([refused(short(5), 7)], [larger])).toEqual([larger]);
+    const other = refused(NO_LOT.replace("Broker", "Other"), 7);
+    expect(newLedgerErrors([refused(NO_LOT, 7)], [other])).toEqual([other]);
+  });
+
+  it("knows the sale in the file the write moves it to", () => {
+    const moved = [{ file: "main.bean", start: 6, end: 10, to: "2024.bean" }];
+    const before = [refused(NO_LOTS, 7)];
+    const after = [refused(short(5), 2, "sell", "2024.bean")];
+    expect(newLedgerErrors(before, after, moved)).toEqual([]);
+    expect(newLedgerErrors(before, after)).toEqual(after);
+  });
+
+  it("does not let a warning take the place of an error", () => {
+    const warning = {
+      ...refused(AMBIGUOUS, 12),
+      severity: "warning" as const,
+    };
+    expect(
+      newLedgerErrors(
+        [refused(short(5), 7)],
+        [warning, refused(AMBIGUOUS, 16)],
+      ),
+    ).toEqual([]);
+  });
+});
+
 // w31-routine/315: an engine error the ledger cannot place among same-day twins
 // gains or loses its place when a write adds or removes a twin.
 describe("newLedgerErrors over an error with no file", () => {
@@ -628,7 +747,7 @@ describe("projectNewLedgerErrors", () => {
   });
 });
 
-describe("refuseNewLedgerErrors", () => {
+describe("the write gate over a fresh projection", () => {
   const balance = at(
     "Balance failed for Assets:Cash: expected 49.75 USD, got 73.25 USD",
     "main.bean",
@@ -639,13 +758,13 @@ describe("refuseNewLedgerErrors", () => {
     // The counts are reported on the response whether the write is refused,
     // committed, or previewed, so the laziness had to go (w23-routine/161).
     const before = jest.fn(async () => []);
-    await refuseNewLedgerErrors([], before, "delete");
+    await refuseViaProjection([], before, "delete");
     expect(before).toHaveBeenCalled();
   });
 
   it("refuses an introduced error, naming the write", async () => {
     await expect(
-      refuseNewLedgerErrors([balance], async () => [], "delete"),
+      refuseViaProjection([balance], async () => [], "delete"),
     ).rejects.toMatchObject({
       constructor: NewLedgerErrorsError,
       message:
@@ -662,7 +781,7 @@ describe("refuseNewLedgerErrors", () => {
     const parse = (lineno: number) =>
       at("parse error: unexpected input", "2024.bean", lineno);
     await expect(
-      refuseNewLedgerErrors(
+      refuseViaProjection(
         [parse(7), parse(7), parse(7), parse(9)],
         async () => [],
         "update",
@@ -678,7 +797,7 @@ describe("refuseNewLedgerErrors", () => {
   // only new error is imbalance must read the same, not VALIDATION_FAILED.
   it("refuses a lone introduced imbalance as UNBALANCED with the residual", async () => {
     await expect(
-      refuseNewLedgerErrors(
+      refuseViaProjection(
         [
           at(
             "Transaction does not balance: residual -0.50 USD",
@@ -699,7 +818,7 @@ describe("refuseNewLedgerErrors", () => {
 
   it("keeps VALIDATION_FAILED when imbalance arrives with another error", async () => {
     await expect(
-      refuseNewLedgerErrors(
+      refuseViaProjection(
         [
           at(
             "Transaction does not balance: residual -0.50 USD",
@@ -716,13 +835,13 @@ describe("refuseNewLedgerErrors", () => {
 
   it("lets a write through that leaves only errors the ledger had", async () => {
     await expect(
-      refuseNewLedgerErrors([balance], async () => [balance], "update"),
+      refuseViaProjection([balance], async () => [balance], "update"),
     ).resolves.toBeUndefined();
   });
 
   it("words a structured add as before", async () => {
     await expect(
-      refuseNewLedgerErrors([balance], async () => [], "add"),
+      refuseViaProjection([balance], async () => [], "add"),
     ).rejects.toThrow(/^adding these entries would introduce 1 new/);
   });
 });
@@ -742,7 +861,7 @@ describe("warnings and the write gate", () => {
   it("does not refuse a write that only adds a warning", async () => {
     const before = jest.fn(async () => []);
     await expect(
-      refuseNewLedgerErrors([warning], before, "add" as never),
+      refuseViaProjection([warning], before, "add" as never),
     ).resolves.toBeUndefined();
     // Read for the reported counts, not for a refusal (w23-routine/161).
     expect(before).toHaveBeenCalled();
@@ -750,7 +869,7 @@ describe("warnings and the write gate", () => {
 
   it("still refuses a real new error beside a warning", async () => {
     await expect(
-      refuseNewLedgerErrors(
+      refuseViaProjection(
         [warning, { message: "does not balance", severity: "error" as const }],
         async () => [],
         "add" as never,

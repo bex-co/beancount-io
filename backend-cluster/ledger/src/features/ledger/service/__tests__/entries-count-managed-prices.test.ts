@@ -58,8 +58,18 @@ beforeEach(() => {
     options: { operating_currencies: ["USD"] },
     directiveCount: 7,
     directives: [
-      { type: "open", date: "2020-01-01", account: "Assets:Cash", currencies: [] },
-      { type: "open", date: "2020-01-01", account: "Assets:BTC", currencies: [] },
+      {
+        type: "open",
+        date: "2020-01-01",
+        account: "Assets:Cash",
+        currencies: [],
+      },
+      {
+        type: "open",
+        date: "2020-01-01",
+        account: "Assets:BTC",
+        currencies: [],
+      },
       price("2026-09-13", "BTC", "USD"), // managed
       price("2026-09-15", "BTC", "USD"), // managed
       price("2026-09-14", "BTC", "USD"), // the customer's, shadowed the feed

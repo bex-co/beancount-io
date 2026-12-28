@@ -25,11 +25,9 @@ describe("a create over a file that already exists", () => {
   it("names the file in the browser and refreshes its list", () => {
     const browser = read("ledger-file-browser-screen", "index.tsx");
     const handler = browser.slice(
-      browser.indexOf("if(isConflictFailure(createError)){"),
+      browser.indexOf('if(conflict||found==="taken"){'),
     );
-    expect(handler.startsWith("if(isConflictFailure(createError)){")).toBe(
-      true,
-    );
+    expect(handler.startsWith('if(conflict||found==="taken"){')).toBe(true);
     // The file the server says is there (w21/787), the name sent otherwise.
     expect(
       handler.includes(

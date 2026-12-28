@@ -85,9 +85,10 @@ describe("a budget card's printed percent", () => {
       .replace(/\s+/g, "");
     expect(
       source.includes(
-        "formatPercentWhole(wholeProgressPercent(stats.progressPercent))",
+        "wholePercent=stats.progressPercent!==null&&stats.budget>0?wholeProgressPercent(stats.progressPercent)",
       ),
     ).toBe(true);
+    expect(source.includes("{formatPercentWhole(wholePercent)}")).toBe(true);
   });
 
   it("is what Home's row speaks for the same budget", () => {

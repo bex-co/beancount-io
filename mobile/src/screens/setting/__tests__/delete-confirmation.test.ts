@@ -30,6 +30,17 @@ describe("deleteConfirmationCheck", () => {
     expect(check("sx")).toBe("Type it exactly.");
   });
 
+  // w23-routine/507: the Pinyin keyboard shows `su do` with U+2006 in the gap.
+  it("does not count the marks nobody sees", () => {
+    for (const typing of ["su\u2006do", "sudo de\u2006le\u2006t"]) {
+      expect(check(typing)).toBe(false);
+    }
+    expect(check("sudo de\u2006le\u2006te")).toBe(true);
+    expect(check("\u200bsudo delete")).toBe(true);
+    expect(check("sudo\u2006delete")).toBe("Type it exactly.");
+    expect(check("su do")).toBe("Type it exactly.");
+  });
+
   it("disables an empty field without a message", () => {
     expect(check("")).toBe(false);
     expect(check("   ")).toBe(false);

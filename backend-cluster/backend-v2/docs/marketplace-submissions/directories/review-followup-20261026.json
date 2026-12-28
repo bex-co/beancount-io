@@ -112,18 +112,6 @@
   },
   "latestReviewReadbacks": [
     {
-      "target": "docker",
-      "checkedAtUTC": "2026-10-26T08:09:42.431955Z",
-      "state": "OPEN",
-      "updatedAt": "2026-10-24T19:52:18Z",
-      "mergedAt": null,
-      "closedAt": null,
-      "reviews": 0,
-      "comments": 0,
-      "reviewDecision": "REVIEW_REQUIRED",
-      "checks": []
-    },
-    {
       "target": "cline",
       "checkedAtUTC": "2026-10-26T08:09:42.367230Z",
       "state": "OPEN",
@@ -181,26 +169,6 @@
       ]
     }
   ],
-  "dockerWorkflowReadbacks": {
-    "checkedAtUTC": "2026-10-26T08:11:06.203073Z",
-    "runs": [
-      {
-        "id": 40049180641,
-        "status": "completed",
-        "conclusion": "action_required",
-        "updated_at": "2026-10-24T01:18:23Z",
-        "html_url": "https://github.com/docker/mcp-registry/actions/runs/40049180641"
-      },
-      {
-        "id": 40049180736,
-        "status": "completed",
-        "conclusion": "action_required",
-        "updated_at": "2026-10-24T01:18:23Z",
-        "html_url": "https://github.com/docker/mcp-registry/actions/runs/40049180736"
-      }
-    ],
-    "limit": "Empty PR check rollup is not approval. Existing workflow runs remain an independent maintainer action."
-  },
   "remainingRequestFollowups": [
     {
       "target": "Smithery / Arcade",

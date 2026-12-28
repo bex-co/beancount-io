@@ -99,7 +99,7 @@ def sync_detailed(
     """Revoke an API key
 
      Stops the key working from the next request onward. Revoking twice is not an error, and a key id you
-    do not own reads as not found.
+    do not own reads as not found. A credential pinned to one ledger gets 403.
 
     Args:
         id (str): The key's id (`akey_…`), not the key itself Example: akey_7wXzK9mNpQrSt2VxYaBc.
@@ -131,7 +131,7 @@ def sync(
     """Revoke an API key
 
      Stops the key working from the next request onward. Revoking twice is not an error, and a key id you
-    do not own reads as not found.
+    do not own reads as not found. A credential pinned to one ledger gets 403.
 
     Args:
         id (str): The key's id (`akey_…`), not the key itself Example: akey_7wXzK9mNpQrSt2VxYaBc.
@@ -158,7 +158,7 @@ async def asyncio_detailed(
     """Revoke an API key
 
      Stops the key working from the next request onward. Revoking twice is not an error, and a key id you
-    do not own reads as not found.
+    do not own reads as not found. A credential pinned to one ledger gets 403.
 
     Args:
         id (str): The key's id (`akey_…`), not the key itself Example: akey_7wXzK9mNpQrSt2VxYaBc.
@@ -188,7 +188,7 @@ async def asyncio(
     """Revoke an API key
 
      Stops the key working from the next request onward. Revoking twice is not an error, and a key id you
-    do not own reads as not found.
+    do not own reads as not found. A credential pinned to one ledger gets 403.
 
     Args:
         id (str): The key's id (`akey_…`), not the key itself Example: akey_7wXzK9mNpQrSt2VxYaBc.

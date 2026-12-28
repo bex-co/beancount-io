@@ -50,6 +50,48 @@ describe("a change or balance that rounds to nothing", () => {
   });
 });
 
+// w23-routine/451: a money row printed a double's digits once an amount passed
+// 15 significant digits: "Balance: $246,914,702.5765432" for a ledger balance
+// of 246914702.57654322 USD, beside a change of "-$0.12345678".
+describe("a money amount a double cannot hold", () => {
+  const balance = (exact: string, scale: number) =>
+    formatAccountJournalBalance(Number(exact), "USD", scale, exact);
+  const change = (exact: string, scale: number) =>
+    formatAccountJournalChange(Number(exact), "USD", scale, exact);
+
+  it("prints the ledger's digits", () => {
+    expect(balance("246914702.57654322", 8)).toBe("$246,914,702.57654322");
+    expect(balance("12345925815937.13654322", 8)).toBe(
+      "$12,345,925,815,937.13654322",
+    );
+    expect(balance("-12345925815937.13654322", 8)).toBe(
+      "-$12,345,925,815,937.13654322",
+    );
+    expect(change("-987654321.123456789", 9)).toBe("-$987,654,321.123456789");
+    expect(change("12345678901234.56", 8)).toBe("+$12,345,678,901,234.56");
+  });
+
+  it("rounds them to the row's scale, as the ledger's computed 10/3 USD reads", () => {
+    expect(balance("34.41666666666666666666666667", 2)).toBe("$34.42");
+    expect(balance("34.41666666666666666666666667", 4)).toBe("$34.4167");
+    expect(change("-3.333333333333333333333333333", 2)).toBe("-$3.33");
+  });
+
+  it("sheds the zeros rounding leaves, as the double's figure does", () => {
+    expect(balance("1234567890123.4560000001", 4)).toBe(
+      "$1,234,567,890,123.456",
+    );
+    expect(balance("246914705.1000000000000001", 8)).toBe("$246,914,705.10");
+  });
+
+  it("signs the figure the scale shows", () => {
+    // The double is -0.005, which would read "-$0.01".
+    expect(change("-0.0049999999999999999", 2)).toBe("$0.00");
+    expect(balance("-0.0049999999999999999", 2)).toBe("$0.00");
+    expect(change("0.0050000000000000001", 2)).toBe("+$0.01");
+  });
+});
+
 // w23-routine/329: an Open or Balance row of a commodity account read
 // "+0 QACUTOFF" beside a "0 QACUTOFF" day.
 describe("formatUnitsChange", () => {

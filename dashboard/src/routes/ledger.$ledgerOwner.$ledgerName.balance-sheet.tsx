@@ -10,14 +10,19 @@ import { viewSearchSchema } from "@/features/reports/balance-sheet/search";
 export const Route = createFileRoute(
   "/ledger/$ledgerOwner/$ledgerName/balance-sheet",
 )({
-  component: () => (
-    <StatementBranchChoices>
-      <LedgerBalanceSheetPage />
-    </StatementBranchChoices>
-  ),
+  component: BalanceSheetRoute,
   validateSearch: (search) => viewSearchSchema.parse(search),
   search: { middlewares: [retainReportConversion] },
   loaderDeps: ({ search }) => reportIntervalLoaderDeps(search),
   loader: balanceSheetLoader,
   head: (args) => createLedgerHead(args, "ledgerBalanceSheet"),
 });
+
+function BalanceSheetRoute() {
+  const { today } = Route.useLoaderData();
+  return (
+    <StatementBranchChoices>
+      <LedgerBalanceSheetPage loadedToday={today} />
+    </StatementBranchChoices>
+  );
+}

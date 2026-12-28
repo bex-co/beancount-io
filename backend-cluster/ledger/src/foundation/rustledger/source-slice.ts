@@ -10,14 +10,15 @@ import {
 } from "./entry-hash";
 import {
   extractIncludeTargets,
-  GlobWorkBudget,
-  includeGlobMatches,
+  IncludeWalk,
   isGlob,
   isUrlIncludeTarget,
-  resolveIncludeTarget,
 } from "./file-map-loader";
 import { DATED_HEADER_TOKEN, SOURCE_DATE } from "./source-date";
-import { decimalTextWithPythonContext } from "./decimal-context";
+import {
+  decimalTextWithPythonContext,
+  withDecimalContext,
+} from "./decimal-context";
 import { POSTING_HEAD, stockTokenAt } from "./posting-syntax-errors";
 import { stockRefusesStatement } from "./stock-statements";
 import {
@@ -127,9 +128,17 @@ function scaledFromSource(source: string): ScaledDecimal {
   return { value: new Amount(source), scale: scaleOf(source) };
 }
 
-/** Python `Decimal.__add__`: value sum, scale = max(operand scales). */
+/**
+ * Python `Decimal.__add__`: value sum under the 28-digit context, scale =
+ * max of operand scales less a place per digit the rounding drops, as
+ * {@link withDecimalContext} spells it (`journal-running-balance.ts`'s copy
+ * goes through the same helper).
+ */
 function addScaled(a: ScaledDecimal, b: ScaledDecimal): ScaledDecimal {
-  return { value: a.value.plus(b.value), scale: Math.max(a.scale, b.scale) };
+  return withDecimalContext(
+    a.value.plus(b.value),
+    Math.max(a.scale, b.scale),
+  );
 }
 
 /** Format like `str(Decimal)` — preserve scale as trailing zeros. */
@@ -468,6 +477,10 @@ function startsDeclaration(line: string): boolean | undefined {
 function isContinuation(line: string): boolean {
   return line.trim().length > 0 && (line[0] === " " || line[0] === "\t");
 }
+
+/** The text the engine reads: a byte-order mark is not part of line 1. */
+export const withoutByteOrderMark = (source: string): string =>
+  source.startsWith("\uFEFF") ? source.slice(1) : source;
 
 /**
  * Split a file's text into top-level blocks, mirroring fava's
@@ -993,23 +1006,6 @@ export function entrySliceFromSourceLocation(
 }
 
 /**
- * Re-locate the Nth byte-identical source block in a fresh file revision.
- * This is inventory-independent and therefore safe for lot reductions whose
- * booked representation cannot be recreated from the target file alone.
- */
-export function findEntrySliceBySourceSha(
-  file: string,
-  fileText: string,
-  sha256: string,
-  localOccurrence: number,
-): EntrySlice | null {
-  const slice = indexDatedBlocks(file, fileText).bySha.get(sha256)?.[
-    localOccurrence
-  ];
-  return slice ? { ...slice } : null;
-}
-
-/**
  * The order beancount parses files: a DFS from the entry point following
  * `include` directives in DECLARATION order (a glob include expands to its
  * matches in sorted order, matching Python `glob.glob`). This is the SAME order
@@ -1042,7 +1038,7 @@ export function includeTraversalOrder(
 export function loadedFiles(files: FileMap, entryPoint: string): string[] {
   const order: string[] = [];
   const visited = new Set<string>();
-  const walk = new IncludeWalk();
+  const walk = new LoadWalk(files, entryPoint);
   const visit = (file: string): void => {
     if (visited.has(file) || files[file] === undefined) return;
     visited.add(file);
@@ -1063,7 +1059,7 @@ export function stockLoadOrder(files: FileMap, entryPoint: string): string[] {
   if (files[entryPoint] === undefined) return [];
   const order = [entryPoint];
   const seen = new Set(order);
-  const walk = new IncludeWalk();
+  const walk = new LoadWalk(files, entryPoint);
   for (let next = 0; next < order.length; next += 1) {
     for (const file of includedBy(order[next], files, walk)) {
       if (seen.has(file) || files[file] === undefined) continue;
@@ -1074,10 +1070,14 @@ export function stockLoadOrder(files: FileMap, entryPoint: string): string[] {
   return order;
 }
 
-/** One include walk's glob work budget, and the managed feeds it reached. */
-class IncludeWalk {
-  readonly globBudget = new GlobWorkBudget();
+/** One include walk, and the managed feeds it reached. */
+class LoadWalk {
+  readonly includes: IncludeWalk;
   readonly feeds = new Set<string>();
+
+  constructor(files: FileMap, entryPoint: string) {
+    this.includes = new IncludeWalk(files, entryPoint);
+  }
 }
 
 /**
@@ -1088,18 +1088,16 @@ class IncludeWalk {
  * `reportUrlIncludes` reports it. A feed holds prices only (the overlay
  * validates it), so its text is not read for includes.
  */
-function includedBy(file: string, files: FileMap, walk: IncludeWalk): string[] {
+function includedBy(file: string, files: FileMap, walk: LoadWalk): string[] {
   if (walk.feeds.has(file)) return [];
   const included: string[] = [];
   for (const target of extractIncludeTargets(files[file] ?? "")) {
-    const resolved = resolveIncludeTarget(file, target);
+    const resolved = walk.includes.resolve(file, target);
     if (isUrlIncludeTarget(target)) {
       walk.feeds.add(resolved);
       included.push(resolved);
     } else if (isGlob(resolved)) {
-      included.push(
-        ...includeGlobMatches(resolved, Object.keys(files), walk.globBudget),
-      );
+      included.push(...walk.includes.matches(file, target));
     } else {
       included.push(resolved);
     }

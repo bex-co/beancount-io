@@ -15,8 +15,9 @@ The [Installation Method tab](https://lobehub.com/mcp/beancount-io?activeTab=dep
 still shows the erroneous recommended Manual stdio option (`bea init`) alongside
 the working HTTP endpoint, and the
 [correction request](https://github.com/lobehub/lobehub/issues/18706#issuecomment-6392098911)
-has no maintainer reply yet. Only that deployment correction remains under
-[w6/m10/t012](../../../../../.pm/w6/blocked/m10/t012.md).
+has no maintainer reply yet. Only that deployment correction remains; the
+December 9 board decision retired its follow-up,
+[w6/m10/t012](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m10/t012.md).
 
 ## Historical definition update; effectiveness then pending — 2026-10-29 UTC
 
@@ -247,7 +248,8 @@ current signed-in web client's actual supported path is
 [Settings → Connectors](https://app.lobehub.com/settings/connector) →
 **Add Custom Connector** (the dialog says Add Custom MCP Skill).
 Streamable HTTP, beancount-io and the canonical endpoint are selected, with
-OAuth and automatic dynamic client registration (client ID/secret left blank).
+OAuth and the client ID and secret left blank: LobeHub then identifies itself by
+its own metadata document, `https://app.lobehub.com/oauth/connector/client-metadata.json`.
 
 Authorize & Connect reaches the real Beancount.io consent page returning to
 app.lobehub.com. It requests openid/offline_access/profile/email and
@@ -285,8 +287,7 @@ question merely because an OAuth callback expires.
 
 ## Docker retry ownership correction — 2026-10-25 UTC
 
-The historical Unauthorized metadata retry above is now reproduced, repaired
-and documented in the [owning Docker packet](../docker/native-repair-20261025.json).
+The historical Unauthorized metadata retry above is now reproduced and repaired.
 Current native service discovery/query/preview and unchanged-state checks pass;
 automatic renewal remains an independent w6/046 follow-up. This correction
 does not change the provenance/freshness of the earlier LobeHub manifest.

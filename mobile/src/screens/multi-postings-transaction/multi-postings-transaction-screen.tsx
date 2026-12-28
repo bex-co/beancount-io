@@ -15,6 +15,8 @@ import {
 import { routeText } from "@/common/route-text";
 import { InlineError } from "@/components/inline-error";
 import { memo, useEffect, useRef, useState } from "react";
+import { useReactiveVar } from "@apollo/client";
+import { ledgerVar } from "@/common/vars";
 import { createSingleFlight, type SingleFlight } from "@/common/single-flight";
 import { useAccountCloseDatesState } from "@/common/hooks/use-account-close-dates";
 import { isOpenOn, isSeedableOn } from "@/common/account-close-dates";
@@ -30,7 +32,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useIsFocused, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Swipeable } from "react-native-gesture-handler";
 import { Ionicons } from "@expo/vector-icons";
@@ -49,6 +51,7 @@ import { iconActionSize } from "@/common/theme/spacing";
 import { contentColumn } from "@/common/content-column";
 import { AmountText } from "@/components/amount-text";
 import { useThemeStyle, useToast } from "@/common/hooks";
+import { useFocusedFieldInView } from "@/common/hooks/use-focused-field-in-view";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
 import { getFormatDate, parseFormatDate } from "@/common/format-util";
@@ -56,6 +59,7 @@ import { formatMoneyWithCurrency } from "@/common/number-utils";
 import { prefilledCurrency } from "@/screens/receipt-capture-screen/receipt-utils";
 import { ColorTheme } from "@/types/theme-props";
 import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import { FormLedgerName } from "@/components/form-ledger-name";
 import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView } from "@/components/crossfade";
 import { SelectedNarration, SelectedPayee } from "@/common/globalFnFactory";
@@ -63,7 +67,9 @@ import { pushAccountPicker } from "@/screens/account-picker-screen/push-account-
 import { useLedgerWrite } from "@/common/hooks/use-ledger-write";
 import { useSession } from "@/common/hooks/use-session";
 import { useLedgerMeta } from "@/common/hooks/use-ledger-meta";
+import { useOperatingCurrency } from "@/common/hooks/use-operating-currency";
 import { useAddEntriesToRemote } from "@/screens/multi-postings-transaction/hooks/use-add-entries-to-remote";
+import { useOpeningAccounts } from "@/screens/multi-postings-transaction/hooks/use-opening-accounts";
 import { ListItem } from "@/screens/multi-postings-transaction/list-item";
 import {
   type Posting,
@@ -74,7 +80,7 @@ import {
   emptyRowStartsNegative,
   createRootForPosting,
   createPrefilledPostings,
-  defaultPostingAccounts,
+  fillOpeningPostings,
   formatRemainderAmount,
   hasNonZeroAmount,
   hasUnparsedAmount,
@@ -105,6 +111,7 @@ import { useTwoPostingSuggestions } from "@/screens/add-transaction-screen/hooks
 import { useIsHere } from "@/common/hooks/use-is-here";
 import { useRouteParams } from "@/common/hooks/use-route-params";
 
+const AMOUNT_PLACEHOLDER = "0.00";
 const SIGN_TOGGLE_SIZE = 28;
 const POSTING_ROW_PADDING_V = 14;
 /**
@@ -140,6 +147,10 @@ const getStyles = (theme: ColorTheme) =>
       // Capped centered column on iPad; a no-op on phones (w21/1005).
       ...contentColumn,
       paddingTop: 12,
+    },
+    ledgerName: {
+      marginHorizontal: 16,
+      marginBottom: 12,
     },
     card: {
       marginHorizontal: 16,
@@ -237,6 +248,21 @@ const getStyles = (theme: ColorTheme) =>
       fontWeight: fontWeights.medium,
       includeFontPadding: false,
     },
+    // As tall as its row, with the text centred in it: hugging the text, it was
+    // rounded to pixels on its own and put the digits a pixel lower at XXL.
+    postingAmountField: {
+      minWidth: 88,
+      alignSelf: "stretch",
+      justifyContent: "center",
+    },
+    postingAmountRoom: {
+      opacity: 0,
+    },
+    postingAmountInputAuto: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+    },
     // TextInput can't be an AmountText; compose the tokens directly.
     postingAmountInput: {
       ...amountStyle,
@@ -244,7 +270,6 @@ const getStyles = (theme: ColorTheme) =>
       fontWeight: fontWeights.medium,
       textAlign: trailingInputTextAlign(),
       padding: 0,
-      minWidth: 88,
     },
     // The final row's automatic-balance switch is always mounted, so the two
     // states have to be told apart by more than colour: the enabled tag is
@@ -558,26 +583,49 @@ const PostingRow = ({
             ) : !isRtlLayout() ? (
               <View style={styles.signTogglePlaceholder} />
             ) : null}
-            <TextInput
-              style={[styles.postingAmountInput, { color: amountColor }]}
-              maxFontSizeMultiplier={amountMaxFontSizeMultiplier}
-              value={absValue}
-              onChangeText={handleAbsValueChange}
-              editable={!locked}
-              keyboardType="decimal-pad"
-              placeholder="0.00"
-              placeholderTextColor={theme.controlPlaceholder}
-              selectTextOnFocus
-              accessibilityLabel={amountA11y.label}
-              accessibilityValue={{ text: amountA11y.value }}
-              accessibilityHint={
-                unparsed
-                  ? t("multiPostingsAmountFormat")
-                  : posting.readings
-                    ? t("amountAmbiguous", { text: absValue })
-                    : t("postingAmountHint")
-              }
-            />
+            <View style={styles.postingAmountField}>
+              {/* React Native sizes a field one change late when code sets its
+                  text: the automatic 25000000 had room for 2500000 and lost its
+                  last digit (w23-routine/587). The same text, unseen, makes the
+                  room. A typed field sizes itself: it holds its new digit
+                  before React does. */}
+              {posting.isAuto ? (
+                <AmountText
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  numberOfLines={1}
+                  ellipsizeMode="clip"
+                  style={[styles.postingAmountInput, styles.postingAmountRoom]}
+                >
+                  {absValue || AMOUNT_PLACEHOLDER}
+                </AmountText>
+              ) : null}
+              <TextInput
+                style={[
+                  styles.postingAmountInput,
+                  posting.isAuto && styles.postingAmountInputAuto,
+                  { color: amountColor },
+                ]}
+                maxFontSizeMultiplier={amountMaxFontSizeMultiplier}
+                value={absValue}
+                onChangeText={handleAbsValueChange}
+                editable={!locked}
+                keyboardType="decimal-pad"
+                autoCorrect={false}
+                placeholder={AMOUNT_PLACEHOLDER}
+                placeholderTextColor={theme.controlPlaceholder}
+                selectTextOnFocus
+                accessibilityLabel={amountA11y.label}
+                accessibilityValue={{ text: amountA11y.value }}
+                accessibilityHint={
+                  unparsed
+                    ? t("multiPostingsAmountFormat")
+                    : posting.readings
+                      ? t("amountAmbiguous", { text: absValue })
+                      : t("postingAmountHint")
+                }
+              />
+            </View>
           </View>
           {/* Mounted for the whole life of the final row, not only while it is
               automatic: gating the mount on `isAuto` made the switch vanish the
@@ -642,6 +690,7 @@ const MultiPostingsTransactionScreenComponent = () => {
   // Keys re-measure the Texts, the header's Done included, after a live
   // text-size change (w22/024).
   const { fontScale } = useWindowDimensions();
+  const fieldInView = useFocusedFieldInView();
   const router = useRouter();
   const toast = useToast();
   const isHere = useIsHere();
@@ -651,8 +700,7 @@ const MultiPostingsTransactionScreenComponent = () => {
   const {
     data: ledgerMeta,
     assets,
-    expenses,
-    currencies,
+    currencies: operating,
     loading: metaLoading,
     error: metaError,
     refetch: metaRefetch,
@@ -682,6 +730,11 @@ const MultiPostingsTransactionScreenComponent = () => {
     prefillCurrency?: string;
   }>();
 
+  // Right after a save the accounts are still being read back, and until they
+  // landed a euro ledger's remainder read "$0.00": the ledger's own read, which
+  // a save keeps, says it meanwhile (w23-routine/532).
+  const keptCurrency = useOperatingCurrency();
+  const currencies = !ledgerMeta && keptCurrency ? [keptCurrency] : operating;
   // A ledger without an operating currency is in the currency it holds, not
   // in USD (w21/415, w21/520).
   const ledgerCurrency = ledgerPrimaryCurrency(
@@ -772,57 +825,76 @@ const MultiPostingsTransactionScreenComponent = () => {
     closeDates,
   ]);
 
+  // Waits for the close dates too, so a cold start cannot seed a closed
+  // account (w21/103).
+  const openingAccounts = useOpeningAccounts({
+    ledgerId,
+    accounts: assets,
+    loaded: !metaLoading && closeDatesSettled,
+    closeDates,
+    date,
+    currency,
+  });
+  // Only while the form is the page shown: a pick or a new account on its way
+  // back from the picker lands first, and the rows are filled around it. Filled
+  // behind the picker, the other row could already hold the account being
+  // picked (w23-routine/519).
+  const isFocused = useIsFocused();
+  const pickedRef = useRef(false);
   useEffect(() => {
-    // Waits for the close dates too, so a cold start cannot seed a closed
-    // account (w21/103).
-    if (!metaLoading && closeDatesSettled && assets.length > 0) {
-      const isOpen = (account: string) => isOpenOn(account, date, closeDates);
-      const isSeedable = (account: string) =>
-        isSeedableOn(account, date, closeDates);
-      const { source, target } = defaultPostingAccounts(
-        assets,
-        expenses,
-        isOpen,
+    if (!isFocused || openingAccounts === null) return;
+    // The parser may return no account at all, a closed one or one the
+    // ledger never opened: that side then opens as a blank entry's would.
+    const usable = (account?: string) =>
+      account && isSeedableOn(account, date, closeDates) ? account : "";
+    const receipt = {
+      source: usable(prefillSourceAccount),
+      target: usable(prefillTargetAccount),
+    };
+    const { source, target } = openingAccounts(receipt);
+    const opened = prefillAmount
+      ? createPrefilledPostings(
+          source,
+          target,
+          prefillAmount,
+          minorUnits,
+          commaDecimal,
+        )
+      : createInitialPostings(source, target, minorUnits);
+    if (!seeded) {
+      setPostings((current) =>
+        fillOpeningPostings(
+          current,
+          opened,
+          openingAccounts({
+            source: current[0]!.account || receipt.source,
+            target: current[1]!.account || receipt.target,
+          }),
+          minorUnits,
+          commaDecimal,
+        ),
       );
-      // The parser may return no account at all, a closed one or one the
-      // ledger never opened; fall back
-      // to the same defaults a blank transaction would get.
-      const seededPostings = prefillAmount
-        ? createPrefilledPostings(
-            prefillSourceAccount && isSeedable(prefillSourceAccount)
-              ? prefillSourceAccount
-              : source,
-            prefillTargetAccount && isSeedable(prefillTargetAccount)
-              ? prefillTargetAccount
-              : target,
-            prefillAmount,
-            minorUnits,
-            commaDecimal,
-          )
-        : createInitialPostings(source, target, minorUnits);
+    } else if (
       // Seeded once, then again only while untouched: the first seed can come
       // from last session's persisted ranking (w21/110).
-      if (
-        seeded &&
-        !shouldReseed(postings, initialDraft.postings, seededPostings)
-      ) {
-        return;
-      }
-      setPostings(seededPostings);
-      setInitialDraft((draft) => ({ ...draft, postings: seededPostings }));
-      setSeeded(true);
+      !pickedRef.current &&
+      shouldReseed(postings, initialDraft.postings, opened)
+    ) {
+      setPostings(opened);
+    } else {
+      return;
     }
+    setInitialDraft((draft) => ({ ...draft, postings: opened }));
+    setSeeded(true);
     // `postings` and the seed are read only to compare; a reseed is driven by
     // the ledger's ranking, the close dates and the date.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     seeded,
-    metaLoading,
-    closeDatesSettled,
+    isFocused,
+    openingAccounts,
     closeDates,
     date,
-    assets,
-    expenses,
     prefillAmount,
     prefillSourceAccount,
     prefillTargetAccount,
@@ -957,8 +1029,10 @@ const MultiPostingsTransactionScreenComponent = () => {
       entryDate: date,
       // A new account starts under the root this row calls for (w21/259).
       createRoot: createRootForPosting(postings, index),
-      onSelect: (account) =>
-        setPostings((prev) => updatePostingAccount(prev, index, account)),
+      onSelect: (account) => {
+        pickedRef.current = true;
+        setPostings((prev) => updatePostingAccount(prev, index, account));
+      },
     });
   };
 
@@ -1001,6 +1075,7 @@ const MultiPostingsTransactionScreenComponent = () => {
         }}
       />
       <ScrollView
+        {...fieldInView}
         keyboardShouldPersistTaps="handled"
         // With four or more postings the number pad covered Add posting, the
         // Remainder line and the save errors, and the form was too short to
@@ -1010,6 +1085,7 @@ const MultiPostingsTransactionScreenComponent = () => {
         keyboardDismissMode="interactive"
         contentContainerStyle={styles.scrollContent}
       >
+        <FormLedgerName style={styles.ledgerName} />
         <View style={styles.card}>
           <ListItem
             title={t("date").toUpperCase()}
@@ -1055,7 +1131,7 @@ const MultiPostingsTransactionScreenComponent = () => {
             <CardLoadFailure
               onRetry={() => void metaRefetch().catch(() => undefined)}
             />
-          ) : metaLoading && !seeded ? (
+          ) : (metaLoading || !closeDatesSettled) && !seeded ? (
             <>
               {[160, 120].map((w, i) => (
                 <View
@@ -1211,9 +1287,11 @@ const MultiPostingsTransactionScreenComponent = () => {
 };
 
 export const MultiPostingsTransactionScreen = memo(function () {
+  // Starts over on another ledger, as `OpenAccountScreen` does.
+  const ledgerId = useReactiveVar(ledgerVar);
   return (
     <LedgerGuard>
-      <MultiPostingsTransactionScreenComponent />
+      <MultiPostingsTransactionScreenComponent key={ledgerId} />
     </LedgerGuard>
   );
 });

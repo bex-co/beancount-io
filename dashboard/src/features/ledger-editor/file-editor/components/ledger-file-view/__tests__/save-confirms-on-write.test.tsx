@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
-import { CombinedGraphQLErrors } from "@apollo/client/errors";
+import { CombinedGraphQLErrors, ServerError } from "@apollo/client/errors";
 import LedgerFileView from "../index";
 
 /**
@@ -16,7 +16,16 @@ const state = vi.hoisted(() => ({
   onSave: undefined as
     | undefined
     | ((content: string, base: unknown) => Promise<void>),
+  onLoadLatest: undefined as
+    | undefined
+    | ((check: {
+        content: string;
+        base?: string;
+        error: unknown;
+      }) => Promise<unknown>),
   file: undefined as unknown,
+  /** What the ledger holds when the file is read again. */
+  latest: undefined as unknown,
 }));
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
@@ -26,7 +35,9 @@ vi.mock("@/common/hooks/use-write-outcome", () => ({
   useWriteOutcome: () => ({ snapshot: () => [], report: state.report }),
 }));
 vi.mock("@apollo/client/react", () => ({
-  useApolloClient: () => ({ query: async () => ({ data: {} }) }),
+  useApolloClient: () => ({
+    query: async () => ({ data: { getLedgerFile: state.latest } }),
+  }),
   useQuery: () => ({
     data: {
       getLedgerFile: {
@@ -55,8 +66,10 @@ vi.mock("../file-content-view", () => ({
   FileContentView: (props: {
     fileContent: unknown;
     onSave: (content: string, base: unknown) => Promise<unknown>;
+    onLoadLatest: typeof state.onLoadLatest;
   }) => {
     state.onSave = props.onSave;
+    state.onLoadLatest = props.onLoadLatest;
     state.file = props.fileContent;
     return null;
   },
@@ -99,6 +112,7 @@ beforeEach(() => {
   state.mutate.mockReset();
   state.report.mockReset();
   state.refresh.mockReset();
+  state.latest = undefined;
 });
 
 describe("saving a file", () => {
@@ -199,6 +213,44 @@ describe("saving a file", () => {
     expect(toast.error).toHaveBeenCalledWith(
       expect.stringContaining("main.bean"),
     );
+  });
+
+  // The look after a lost answer says how it went, once, for a file that is
+  // no longer open (w23-routine/554).
+  it.each([
+    ["may not have been saved", "the file is unchanged", "seed-sha"],
+    ["wasn't saved", "another write changed it", "other-sha"],
+  ])("says a closed file %s when %s", async (words, _, sha) => {
+    const lost = new ServerError("status 504", {
+      response: new Response(null, { status: 504 }),
+      bodyText: "<html></html>",
+    });
+    state.mutate.mockImplementation(async (options: MutateOptions) => {
+      options.onError?.(lost);
+      throw lost;
+    });
+    state.latest = { path: "main.bean", sha, size: 12, content: btoa("other") };
+    const view = render(
+      <LedgerFileView ledgerId="qa/books" filePath="main.bean" />,
+    );
+    const { onSave, onLoadLatest, file } = state;
+    view.rerender(
+      <LedgerFileView ledgerId="qa/books" filePath="prices.bean" />,
+    );
+    await act(async () => {
+      await onSave!("; edited\n", file).catch(() => undefined);
+    });
+    expect(toast.error).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await onLoadLatest!({
+        content: btoa("; edited\n"),
+        base: "seed-sha",
+        error: lost,
+      });
+    });
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining(words));
   });
 
   // The editor explains a conflict in place, with the draft (w2/110); a

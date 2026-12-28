@@ -37,7 +37,7 @@ describe("a transaction detail opened without a stashed entry", () => {
     // re-reads the context whose checksum brings the pencil back.
     expect(
       source.includes(
-        "<EntryContextcontextData={data?.getLedgerEntryContext}contextLoading={loading}contextError={error}onRetryContext={retryContext}/>",
+        "<EntryContextcontextData={data?.getLedgerEntryContext}contextLoading={loading&&!data}contextError={error}onRetryContext={retryContext}/>",
       ),
     ).toBe(true);
     expect(

@@ -148,4 +148,14 @@ export const CACHE_KEYS = {
     ownerLimits: (owner: string) =>
       `ledger:owner_limits:${owner.toLowerCase()}`,
   },
+
+  /**
+   * Git push accounting: an atomic Redis rolling window (`addToRollingWindow`),
+   * not a cache.
+   */
+  git: {
+    /** Bytes pushed to a ledger owner's ledgers over the last day, by owner id. */
+    pushedBytesByOwner: (ownerId: string) =>
+      `git:pushed_bytes:owner:${ownerId}`,
+  },
 } as const;

@@ -1,0 +1,45 @@
+; w6/055: payees seen on several dates, two on one date, two without a payee,
+; one number written with and without places, and two lots of one commodity.
+option "operating_currency" "USD"
+
+2025-01-01 open Assets:Cash
+2025-01-01 open Assets:Broker
+2025-01-01 open Expenses:Food
+2025-01-01 open Expenses:Travel
+
+2025-01-02 * "Ann" "Lunch"
+  Expenses:Food  4.5 USD
+  Assets:Cash
+
+2025-01-03 * "Bob" "Lunch"
+  Expenses:Food  2 USD
+  Assets:Cash
+
+2025-01-04 * "Ann" "Dinner"
+  Expenses:Food  9 USD
+  Assets:Cash
+
+2025-01-04 * "Cash back"
+  Expenses:Food  -2 USD
+  Assets:Cash
+
+2025-01-05 * "Cy" "Train"
+  Expenses:Travel  30 EUR
+  Assets:Cash
+
+2025-01-05 * "Bob" "Snack"
+  Expenses:Food  4.50 USD
+  Assets:Cash
+
+2025-01-06 * "Broker" "Buy"
+  Assets:Broker  5 ACME {10 USD}
+  Assets:Broker  5 ACME {12 USD}
+  Assets:Cash
+
+2025-01-07 * "Found cash"
+  Expenses:Food  -1 USD
+  Assets:Cash
+
+2025-01-08 * "Broker" "Buy"
+  Assets:Broker  5 ACME {10 USD, 2025-01-06}
+  Assets:Cash

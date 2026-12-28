@@ -9,7 +9,7 @@ import {
  * Restore default follow a future branded/environment default instead of
  * freezing today's value in storage.
  */
-export const [serverUrlOverrideVar, loadServerUrlOverride, flushServerUrl] =
+const [serverUrlOverrideVar, loadServerUrlOverride, , serverUrlStored] =
   createPersistentVar<string | null>(
     "serverUrlOverride",
     null,
@@ -29,6 +29,14 @@ export const [serverUrlOverrideVar, loadServerUrlOverride, flushServerUrl] =
       return validation.url;
     },
   );
+export { serverUrlOverrideVar, loadServerUrlOverride };
+
+/** Wait for the latest address to be stored; rejects when it could not be. */
+export async function flushServerUrl(): Promise<void> {
+  if (!(await serverUrlStored())) {
+    throw new Error("The server address could not be stored");
+  }
+}
 
 export function getServerUrl(): string {
   return serverUrlOverrideVar() ?? defaultRuntimeServerUrl();

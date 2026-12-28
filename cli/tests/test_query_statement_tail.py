@@ -170,7 +170,7 @@ def test_wildcard_still_runs_separate_stored_queries(tmp_path: Path) -> None:
 
 
 def test_engine_rows_answer_refuses_a_tail(tmp_path: Path) -> None:
-    """`ask`'s query tool calls the helper directly with `--format json`."""
+    """The helper called directly with `--format json`."""
     ledger = _ledger(tmp_path)
     result = _run(tmp_path, "bea_engine", "query", "--file", str(ledger), "SELECT 1; SELECT 2", "--format", "json")
 

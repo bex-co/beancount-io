@@ -46,7 +46,7 @@ describe("the chart's accessibility text", () => {
     };
     expect(
       chartSummaryLabel(undefined, flat)?.startsWith(
-        "From Jan 2026, $10000.00",
+        "Opening balance $10000.00.",
       ),
     ).toBe(true);
     expect(chartPointText(flat, 2)).toBe(
@@ -56,11 +56,56 @@ describe("the chart's accessibility text", () => {
 
   it("summarises the range with its low and high", () => {
     expect(chartSummaryLabel("Net Worth", series)).toBe(
-      "Net Worth, From Jan 2026, $900.00, to Mar 2026, $1100.00. Low $1000.00, high $1300.00.",
+      "Net Worth, Opening balance $900.00. Jan 2026 to Mar 2026, ending $1100.00. Low $1000.00, high $1300.00.",
     );
     expect(
-      chartSummaryLabel(undefined, series)?.startsWith("From Jan 2026"),
+      chartSummaryLabel(undefined, series)?.startsWith("Opening balance"),
     ).toBe(true);
+  });
+
+  // w23-routine/443: Assets:Bank (6M) read "From JUL 2026, $12,984.51 … Low
+  // $15,064.11", the close before the window given to July, while stepping to
+  // July read "$15,064.11", and the low sat above the start.
+  it("keeps the opening balance apart from the first month", () => {
+    const bank: ChartAccessibilitySeries = {
+      ...series,
+      labels: ["07", "08", "09", "10", "11", "12"],
+      periods: [
+        "2026-07",
+        "2026-08",
+        "2026-09",
+        "2026-10",
+        "2026-11",
+        "2026-12",
+      ],
+      numbers: [15064.11, 17202.01, 17202.01, 17202.01, 17202.01, 17202.01],
+      baseline: 12984.51,
+    };
+    const summary = chartSummaryLabel("Balance", bank);
+    expect(summary).toBe(
+      "Balance, Opening balance $12984.51. JUL 2026 to DEC 2026, ending $17202.01. Low $15064.11, high $17202.01.",
+    );
+    expect(summary?.includes("JUL 2026, $12984.51")).toBe(false);
+    // Stepping to July reads its own close, which the summary gives no other.
+    expect(chartPointText(bank, 0)).toBe(
+      "JUL 2026, $15064.11, +$2079.60 (+16.02%) since start",
+    );
+  });
+
+  it("puts the opening balance and the first month in different sentences in every language", () => {
+    for (const locale of ["en", ...translationLocales()]) {
+      const catalog =
+        locale === "en"
+          ? en
+          : // eslint-disable-next-line @typescript-eslint/no-require-imports
+            require(`../../../translations/${locale}`)[locale];
+      const sentences: string[] = catalog.chartSummary.split(/[.。]/u);
+      const together = sentences.filter(
+        (sentence) =>
+          sentence.includes("{{start}}") && sentence.includes("{{startValue}}"),
+      );
+      expect([locale, together]).toEqual([locale, []]);
+    }
   });
 
   // w21/543: VoiceOver said "+$0.00 since start" where the header shows a

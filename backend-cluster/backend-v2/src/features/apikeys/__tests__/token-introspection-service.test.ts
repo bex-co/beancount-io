@@ -29,6 +29,13 @@ const AUDIENCE = `${ISSUER}/v1`;
 /** The audience every DCR and CIMD host's token carries. */
 const MCP_AUDIENCE = `${ISSUER}/api-gateway/mcp`;
 const LIVE_GRANT = "grant_live";
+/** The client every minted OAuth token names unless a test says otherwise. */
+const OAUTH_CLIENT = "cli_1";
+/** An MCP host's grant; every other live grant is `usr_1`'s through `cli_1`. */
+const MCP_GRANT = "grant_mcp";
+const GRANT_HOLDERS: Readonly<
+  Record<string, { accountId: string; clientId: string }>
+> = { [MCP_GRANT]: { accountId: "usr_1", clientId: "mcp_host" } };
 const KEY_PLAINTEXT = "bcio_7wXzK9mNpQrSt2VxYaBcDeF3gH4jK5mN";
 const SESSION_TOKEN = "session-token-for-usr_1";
 
@@ -135,9 +142,13 @@ function fixture(
         ),
       },
       oauthGrant: {
-        isLive: jest.fn(
-          async (_db: unknown, grantId: string) =>
-            !options.revokedGrants?.includes(grantId),
+        findLive: jest.fn(async (_db: unknown, grantId: string) =>
+          options.revokedGrants?.includes(grantId)
+            ? undefined
+            : (GRANT_HOLDERS[grantId] ?? {
+                accountId: "usr_1",
+                clientId: OAUTH_CLIENT,
+              }),
         ),
       },
     } as unknown as DatabaseLayer["models"],
@@ -168,6 +179,7 @@ async function mintOAuthToken(
   return new SignJWT({
     scope: "ledger.read ledger.write",
     grant_id: LIVE_GRANT,
+    client_id: OAUTH_CLIENT,
     ...claims,
   })
     .setProtectedHeader({ alg: "ES256", kid: "test-key" })
@@ -201,7 +213,7 @@ describe("introspecting a live credential", () => {
 
   it("describes an OAuth access token with its client and jti", async () => {
     const { service } = fixture();
-    const token = await mintOAuthToken({ client_id: "cli_1" });
+    const token = await mintOAuthToken({ client_id: OAUTH_CLIENT });
 
     await expect(service.introspect(CALLER, { token })).resolves.toMatchObject({
       active: true,
@@ -221,7 +233,7 @@ describe("introspecting a live credential", () => {
   it("describes an MCP host's access token, naming the MCP audience", async () => {
     const { service } = fixture();
     const token = await mintOAuthToken(
-      { client_id: "mcp_host", ledger_id: "alice/main" },
+      { grant_id: MCP_GRANT, client_id: "mcp_host", ledger_id: "alice/main" },
       { audience: MCP_AUDIENCE },
     );
 

@@ -26,9 +26,15 @@ import {
   LedgerTemplate,
   useCreateLedgerInCurrencyMutation,
   useCreateLedgerMutation,
+  useCreateLedgerOnceMutation,
 } from "@/generated-graphql/graphql";
 import { useSavedDefaultCurrency } from "@/common/hooks/use-current-user";
+import { waitForReadBack } from "@/common/settle-within";
+import { cleanFreeText } from "@/common/clean-free-text";
+import { graphQLErrorCodes } from "@/common/graphql-error-codes";
 import { isUnsupportedDocumentError } from "@/common/graphql-unsupported";
+import { isLedgerWriteUnconfirmed } from "@/common/ledger-refusal";
+import { useFocusedFieldInView } from "@/common/hooks/use-focused-field-in-view";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
@@ -51,6 +57,7 @@ import { InlineError } from "@/components/inline-error";
 import { planKey } from "../plan-screen/plan-card";
 import { usePlanOffer } from "../plan-screen/use-plan-offer";
 import type { ColorTheme } from "@/types/theme-props";
+import { useCreateLedgerWrite } from "./create-ledger-write";
 import {
   LEDGER_DESCRIPTION_MAX,
   classifyCreateLedgerError,
@@ -207,10 +214,12 @@ export function CreateLedgerScreen(): JSX.Element {
   // Keys re-measure the Texts, the header's Create included, after a live
   // text-size change (w23-routine/256).
   const { fontScale } = useWindowDimensions();
+  const fieldInView = useFocusedFieldInView();
   const theme = useTheme().colorTheme;
   const styles = useThemeStyle(getStyles);
   const { ledgers, loading: directoryLoading, refresh } = useLedgerDirectory();
-  const [createLedger, { loading }] = useCreateLedgerMutation();
+  const [createLedgerOnce, { loading }] = useCreateLedgerOnceMutation();
+  const [createLedger] = useCreateLedgerMutation();
   const [createLedgerInCurrency] = useCreateLedgerInCurrencyMutation();
   // w3-routine/m62: null on a server that predates the saved preference, and the
   // currency then comes from the device alone.
@@ -225,6 +234,7 @@ export function CreateLedgerScreen(): JSX.Element {
   }, [savedCurrency]);
   const toast = useToast();
   const isHere = useIsHere();
+  const writeLedger = useCreateLedgerWrite(isHere);
   // The ledger limit is the requester's own plan's, so a purchase in this app
   // can lift it, and the refusal then opens the plan sheet (ADR 001 D14).
   const { offers, openPlans } = usePlanOffer();
@@ -277,11 +287,21 @@ export function CreateLedgerScreen(): JSX.Element {
     trigger,
     watch,
     getFieldState,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, submitCount },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: DEFAULT_VALUES,
   });
+
+  // Once per refused Create, show what it refused: Name's and Description's
+  // errors are at the form's top, the others at its end. iOS's scroll-to-top
+  // used to answer the tap, whichever it was (w23-routine/503).
+  useEffect(() => {
+    const form = fieldInView.ref.current;
+    if (errors.name || errors.description) form?.scrollTo({ y: 0 });
+    else if (errors.currency || errors.root) form?.scrollToEnd();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submitCount]);
 
   // What the form opened with, the seeded name and the prefilled currency
   // included: Back asks only about what the user changed (w23-routine/332).
@@ -318,11 +338,13 @@ export function CreateLedgerScreen(): JSX.Element {
     });
 
   useEffect(() => {
-    if (watch("name")) return;
+    // Once: a list read again while the user has cleared the name to type
+    // another one put a name back into the field.
+    if (watch("name") || start.current.name) return;
     if (directoryLoading) return;
     start.current.name = generateDefaultLedgerName(existingNames);
     setValue("name", start.current.name);
-    // Only seed once list data arrives and name is still empty.
+    // Only seed once list data arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [directoryLoading, existingNames.join("|")]);
 
@@ -334,34 +356,40 @@ export function CreateLedgerScreen(): JSX.Element {
     setPlansOffered(false);
     const name = slugifyLedgerName(values.name);
     const currency = currencyToSend(values);
-    const common = {
+    const ledger = {
       name,
       private: values.private,
-      description: values.description.trim() || undefined,
+      description: cleanFreeText(values.description) || undefined,
+      ...(values.template === "SAMPLE"
+        ? { template: LedgerTemplate.Sample }
+        : {}),
     };
     try {
-      // Without a currency, CreateLedger goes out exactly as before the field
-      // existed, so older servers keep accepting it (w3-routine/m62).
-      const result = currency
-        ? await createLedgerInCurrency({
-            variables: { ...common, currency },
-          })
-        : await createLedger({
-            variables: {
-              ...common,
-              ...(values.template === "SAMPLE"
-                ? { template: LedgerTemplate.Sample }
-                : {}),
-            },
-          });
+      const result = await writeLedger(
+        { ...ledger, currency },
+        async (requestId) => {
+          if (requestId !== undefined) {
+            return createLedgerOnce({
+              variables: { ...ledger, currency, requestId },
+            });
+          }
+          // A server older than that document gets the ones it knows. Without
+          // a currency, CreateLedger goes out exactly as before the field
+          // existed (w3-routine/m62).
+          return currency
+            ? createLedgerInCurrency({ variables: { ...ledger, currency } })
+            : createLedger({ variables: ledger });
+        },
+      );
       const id = result.data?.createLedger?.id;
       if (!id) {
         setError("root", { message: t("createLedgerGenericError") });
         return;
       }
-      // The creation already succeeded. A failed list refresh must not invite
-      // another submission; the directory retains the confirmed new ledger.
-      await refresh(result.data!.createLedger).catch(() => {});
+      // The creation already succeeded. A list refresh that fails, or gets no
+      // answer, must not invite another submission or hold the form; the
+      // directory retains the confirmed new ledger.
+      await waitForReadBack(refresh(result.data!.createLedger));
       // Left meanwhile (Back waits for the create, but a sign-out still takes
       // the screen away): the ledger exists, and that is all the toast says. Switching it or popping to the tabs now
       // would change the ledger under, and close, whatever screen the user is
@@ -379,7 +407,7 @@ export function CreateLedgerScreen(): JSX.Element {
       // another copy of it (w21/242).
       router.dismissTo("/(app)/(tabs)");
     } catch (error) {
-      // A server older than the field refused the document before creating
+      // A server older than the field refused both documents before creating
       // anything: say so on the field rather than creating a USD ledger.
       if (currency && isUnsupportedDocumentError(error)) {
         setError("currency", { message: t("createLedgerCurrencyUnsupported") });
@@ -416,7 +444,17 @@ export function CreateLedgerScreen(): JSX.Element {
         setPlansOffered(offered);
         return;
       }
-      setError("root", { message: t("createLedgerGenericError") });
+      setError("root", {
+        message: t(
+          // The ledger may be there. The app's list is read again meanwhile
+          // (`UnconfirmedWriteRefresh`).
+          kind === "creating" || isLedgerWriteUnconfirmed(error)
+            ? "createLedgerUnconfirmed"
+            : graphQLErrorCodes(error).includes("RATE_LIMITED")
+              ? "ledgerWriteRateLimited"
+              : "createLedgerGenericError",
+        ),
+      });
     }
   });
 
@@ -452,6 +490,7 @@ export function CreateLedgerScreen(): JSX.Element {
         }}
       />
       <ScrollView
+        {...fieldInView}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}

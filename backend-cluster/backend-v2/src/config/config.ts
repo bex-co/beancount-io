@@ -103,13 +103,6 @@ export interface GiteaConfig {
    */
   externalBaseUrl?: string;
   /**
-   * True when `externalBaseUrl` is this stack's own Git proxy (`GIT_PUBLIC_URL`,
-   * ending in `/git`) and not a page of Gitea. Gitea has no public address
-   * there, so its pages (a pull request's, say) are not reachable from outside
-   * and no link to one is built.
-   */
-  cloneBaseIsGitProxy?: boolean;
-  /**
    * True when nothing on this deployment serves Git over SSH: a self-hosted
    * stack whose SSH proxy is off. Ledgers then carry no `sshUrl`, rather than
    * an address no listener answers. The managed service is never marked.
@@ -137,13 +130,44 @@ export function parseOpenAIBaseUrl(value: string | undefined): string {
 
 /**
  * The OpenAI-compatible endpoint behind the `bea ask` model proxy
- * (`POST /api-gateway/ai/openai/chat/completions`). The same two variables the
- * AI SDK reads for the fallback model, so one pair configures both paths.
+ * (`POST /api-gateway/ai/openai/chat/completions`). The same two variables
+ * configure the fallback model's OpenAI leg: it takes `apiKey` from here, and
+ * the AI SDK reads `OPENAI_BASE_URL` itself.
  */
 interface OpenAIConfig {
+  /**
+   * `OPENAI_API_KEY`, blank when unset. Blank skips the fallback model's
+   * OpenAI leg and leaves the model proxy unconfigured.
+   */
   apiKey: string;
   /** No trailing slash; `/chat/completions` is appended to it. */
   baseUrl: string;
+}
+
+/** The fallback model's primary, Anthropic leg (ADR 0011 Path B). */
+interface AnthropicConfig {
+  /** `ANTHROPIC_API_KEY`, blank when unset. Blank skips the Anthropic leg. */
+  apiKey: string;
+}
+
+// The primary default is an undated id. It still names one model, which the
+// provider retires on its own schedule, so bump it here when that happens.
+const DEFAULT_LLM_MODEL = "claude-sonnet-5";
+const DEFAULT_LLM_FALLBACK_MODEL = "gpt-4o";
+
+/**
+ * The provider models behind the Anthropic → OpenAI fallback model (ADR 0011
+ * Path B), so an upgrade is config, not a code change. A blank value means
+ * the default.
+ */
+interface LlmConfig {
+  /** `LLM_MODEL`: the Anthropic model id, else `claude-sonnet-5`. */
+  model: string;
+  /**
+   * `LLM_FALLBACK_MODEL`: the OpenAI model id, else `gpt-4o`. The `bea ask`
+   * model proxy also forwards requests naming it (ADR 0011 Path C).
+   */
+  fallbackModel: string;
 }
 
 interface StripeConfig {
@@ -337,8 +361,17 @@ export interface AppConfig {
   mcpRegistry: McpRegistryConfig;
   gitea: GiteaConfig;
   openai: OpenAIConfig;
+  anthropic: AnthropicConfig;
+  llm: LlmConfig;
   stripe: StripeConfig;
   tempAssetS3: AssetS3Config;
+  /**
+   * The largest temporary upload, in bytes, the API reads into memory: a
+   * statement to parse, a receipt to store in git. Checked against the stored
+   * size before the download and again while it streams. The upload URL signs
+   * no length, so this is the only cap.
+   */
+  tempAssetMaxBytes: number;
   loki: LokiConfig;
   plaid: PlaidConfig;
   metricsApiToken: string;
@@ -612,7 +645,6 @@ export const config: AppConfig = {
       (gitPublicUrl ? new URL(gitPublicUrl).hostname : undefined) ||
       DEFAULT_EXTERNAL_GITEA_HOST,
     externalBaseUrl: gitPublicUrl,
-    cloneBaseIsGitProxy: gitPublicUrl !== undefined,
     internalHostname: giteaInternalHostname,
     httpPort: giteaHttpPort,
     internalBaseUrl: giteaInternalBaseUrl(giteaInternalHostname, giteaHttpPort),
@@ -643,6 +675,14 @@ export const config: AppConfig = {
   openai: {
     apiKey: process.env.OPENAI_API_KEY || "",
     baseUrl: parseOpenAIBaseUrl(process.env.OPENAI_BASE_URL),
+  },
+  anthropic: {
+    apiKey: process.env.ANTHROPIC_API_KEY || "",
+  },
+  llm: {
+    // `||`, not `??`: the Compose targets pass an unset variable as "".
+    model: process.env.LLM_MODEL || DEFAULT_LLM_MODEL,
+    fallbackModel: process.env.LLM_FALLBACK_MODEL || DEFAULT_LLM_FALLBACK_MODEL,
   },
   server: {
     trustedProxyHops: parseTrustedProxyHops(process.env.TRUSTED_PROXY_HOPS),
@@ -676,6 +716,7 @@ export const config: AppConfig = {
     uploadUrlExpiration: 300, // 5 minutes
     downloadUrlExpiration: 600, // 10 minutes
   },
+  tempAssetMaxBytes: 20 * 1024 * 1024, // 20 MiB
   loki: {
     host: process.env.LOKI_HOST || "",
   },

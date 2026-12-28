@@ -35,6 +35,11 @@ def _xdg_home(variable: str, default: Path) -> Path:
     return value if value.is_absolute() else default
 
 
+def user_config_home() -> Path:
+    """Where each program keeps a user's configuration: `$XDG_CONFIG_HOME`, else `~/.config`."""
+    return _xdg_home("XDG_CONFIG_HOME", Path.home() / ".config")
+
+
 def config_dir() -> Path:
     """Per-user state directory: `$BEA_CONFIG_DIR`, else `$XDG_CONFIG_HOME/bea`, else `~/.config/bea`.
 
@@ -56,7 +61,7 @@ def config_dir() -> Path:
                 "A relative one would keep separate state in every working directory."
             )
         return directory
-    return _xdg_home("XDG_CONFIG_HOME", Path.home() / ".config") / "bea"
+    return user_config_home() / "bea"
 
 
 def credentials_path() -> Path:
@@ -78,22 +83,14 @@ def data_dir() -> Path:
     return _xdg_home("XDG_DATA_HOME", Path.home() / ".local" / "share") / "bea"
 
 
-def history_path() -> Path:
-    return config_dir() / "ask_history"
-
-
-def user_skills_dir() -> Path:
-    return config_dir() / "skills"
-
-
 def settings() -> Settings:
     """Server endpoints, read from `BEA_*` at the moment a server is needed.
 
     Imported inside the function on purpose: declaring a `BaseSettings`
     subclass runs pydantic's plugin loader, which drags in logfire,
     OpenTelemetry, protobuf and requests — roughly 150 ms and 650 modules that
-    `bea --help` and `bea --version` must never pay for, and that arrive on
-    every machine where the optional `ask` extra is installed.
+    `bea --help` and `bea --version` must never pay for, wherever another
+    package has installed them.
     """
     from cli.settings import Settings
 

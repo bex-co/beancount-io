@@ -21,20 +21,33 @@ def kill_session(process: subprocess.Popen[bytes]) -> None:
     output ends at exit, so teardown follows it closely. Unreaped, the leader
     keeps its group in existence, and Darwin answers a group holding only
     zombies with EPERM where Linux succeeds, so under load teardown failed with
-    `PermissionError` (w1/461). Reaping the leader is what tells that apart
-    from a group that really refused the signal.
+    `PermissionError` (w1/461). Darwin gives the same answer while the leader
+    is still exiting: it can no longer be signalled but cannot be reaped yet,
+    so a second `poll()` straight after the refusal still saw it running, and
+    teardown failed the same way (w4/m3/002). Waiting for the leader is what
+    tells an exit in progress apart from a group that really refused the
+    signal, whose leader is still running when the wait runs out.
     """
     if process.poll() is not None:
         return
     try:
         os.killpg(process.pid, signal.SIGKILL)
-    except PermissionError:
-        if process.poll() is None:
-            raise
+    except PermissionError as refused:
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            raise refused from None
 
 
 class QueryTerminal:
-    def __init__(self, directory: Path, args: list[str], *, env: dict[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        directory: Path,
+        args: list[str],
+        *,
+        env: dict[str, str] | None = None,
+        program: Path = ROOT / ".venv/bin/bea",
+    ) -> None:
         startup = directory / "startup"
         startup.mkdir(exist_ok=True)
         # Only storage constants change; the executable and every query handler
@@ -66,7 +79,7 @@ class QueryTerminal:
         # ECHO is already off, and Ctrl-D then fails to end the session.
         try:
             self.process = subprocess.Popen(
-                [str(ROOT / ".venv/bin/bea"), *args],
+                [str(program), *args],
                 cwd=directory,
                 env=child_env,
                 stdin=slave,

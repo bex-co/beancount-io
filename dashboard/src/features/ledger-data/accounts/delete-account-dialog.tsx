@@ -1,5 +1,6 @@
 import { useRef, useState, type RefObject } from "react";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useEntrySourceWrite } from "@/common/lib/entry-write/entry-source-write";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
@@ -24,6 +25,7 @@ import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { Card, CardContent } from "@/common/components/ui/card";
 import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { servedEntryText } from "@/common/lib/beancount/served-entry-text";
 import type { AccountDirective } from "./types";
 
 const PREVIEW_LINE_HEIGHT = 20;
@@ -34,6 +36,8 @@ const previewOptions = {
   minimap: { enabled: false },
   scrollBeyondLastLine: false,
   wordWrap: "on",
+  // Never inside a Chinese account name.
+  wordBreak: "keepAll",
   lineNumbers: "on",
   lineHeight: PREVIEW_LINE_HEIGHT,
   readOnly: true,
@@ -130,6 +134,7 @@ export function DeleteAccountDialog({
   const [deleteEntries] = useMutation(
     DeleteMultipleLedgerEntrySourceSlicesDocument,
   );
+  const writeSource = useEntrySourceWrite();
 
   const contextLoading = openCtxLoading || closeCtxLoading;
   const contextError = openCtxError ?? closeCtxError;
@@ -175,9 +180,9 @@ export function DeleteAccountDialog({
           sha256sum: closeCtx.sha256sum,
         });
       }
-      await deleteEntries({
-        variables: { ledgerId, input: { entries } },
-      });
+      await writeSource({ ledgerId, input: { entries } }, (variables) =>
+        deleteEntries({ variables }),
+      );
       toast.success(
         t("page.accounts.accountDeletedToast", { account: account.account }),
       );
@@ -278,7 +283,7 @@ export function DeleteAccountDialog({
               )}
               <DirectivePreview
                 ariaLabel={t("page.accounts.openDirectiveSource")}
-                source={openCtx.slice ?? ""}
+                source={servedEntryText(openCtx.slice ?? "")}
                 theme={editorTheme}
               />
             </>
@@ -298,7 +303,7 @@ export function DeleteAccountDialog({
               )}
               <DirectivePreview
                 ariaLabel={t("page.accounts.closeDirectiveSource")}
-                source={closeCtx.slice ?? ""}
+                source={servedEntryText(closeCtx.slice ?? "")}
                 theme={editorTheme}
               />
             </>

@@ -14,7 +14,7 @@
  *
  * 2. **Session shape.** SSH is one continuous stream; HTTP is a series of
  *    request/response pairs. Splitting the stream back into requests is what
- *    `findRequestEnd` does, and it is the reason protocol v2 matters: in v2
+ *    `RequestSplitter` does, and it is the reason protocol v2 matters: in v2
  *    every command is self-contained, so each one becomes exactly one POST.
  */
 
@@ -92,22 +92,39 @@ export function parseGitProtocol(value: string | undefined): GitProtocol {
   return value.split(":").includes("version=2") ? "v2" : "v0";
 }
 
-export interface RequestBoundary {
-  /** Bytes forming one complete request, ready to POST. */
-  end: number;
-  /**
-   * True when this request cannot be expressed as a single stateless POST — a
-   * v0 fetch that closed a round of `have` lines and is waiting for an ACK
-   * before saying more. Over SSH the server would answer and the conversation
-   * would continue on the same connection; over HTTP there is nothing to
-   * continue. Never set for a push, which has no negotiation.
-   */
-  needsNegotiation: boolean;
-}
+/** What feeding the splitter one more chunk produced. */
+export type Split =
+  | {
+      kind: "request";
+      /** One complete request, ready to POST. */
+      body: Buffer;
+      /**
+       * True when this request cannot be expressed as a single stateless POST
+       * — a v0 fetch that closed a round of `have` lines and is waiting for an
+       * ACK before saying more. Over SSH the server would answer and the
+       * conversation would continue on the same connection; over HTTP there is
+       * nothing to continue. Never set for a push, which has no negotiation.
+       */
+      needsNegotiation: boolean;
+      /** What the chunk carried past the request: the next one, or a push's pack. */
+      rest: Buffer;
+    }
+  /** More bytes are needed. */
+  | { kind: "partial" }
+  /** The bytes are not pkt-lines. */
+  | { kind: "unreadable" }
+  /** The request has grown past the limit without ending. */
+  | { kind: "too-large" };
 
 /**
- * Find the end of one complete client request in `buf`, or null if more bytes
- * are needed.
+ * Splits the client's side of an SSH git session back into requests, one
+ * chunk at a time.
+ *
+ * Bytes are appended to one buffer that grows by doubling, and the scan picks
+ * up at the first pkt-line it has not finished reading, so the work done for
+ * a chunk does not grow with the bytes already received. Re-joining and
+ * re-reading the whole request per chunk made a request sent a few bytes at a
+ * time cost quadratic CPU on the event loop every API surface shares.
  *
  * v2 is simple: a command ends at its flush packet, and nothing about it
  * depends on what the server said before.
@@ -120,36 +137,59 @@ export interface RequestBoundary {
  * out to be rare: real git completes a clone, an incremental fetch, and a fetch
  * 60 commits behind in a single round even under `protocol.version=0`.
  */
-export function findRequestEnd(
-  buf: Buffer,
-  protocol: GitProtocol,
-  write: boolean,
-): RequestBoundary | null | undefined {
-  let offset = 0;
-  let flushes = 0;
+export class RequestSplitter {
+  private bytes = Buffer.alloc(0);
+  private received = 0;
+  /** Where the first pkt-line not yet read in full starts. */
+  private offset = 0;
+  private flushes = 0;
 
-  for (;;) {
-    const pkt = readPktLine(buf, offset);
-    if (pkt === undefined) return undefined;
-    if (pkt === null) return null;
+  constructor(
+    private readonly protocol: GitProtocol,
+    private readonly write: boolean,
+    /** Bytes one request may reach without ending. */
+    private readonly limit: number,
+  ) {}
 
-    offset += pkt.length;
+  push(chunk: Buffer): Split {
+    const chunkStart = this.received;
+    // git sends a request in one burst, so it is usually read where it lies
+    // and copied only when it spans chunks.
+    const bytes = chunkStart === 0 ? chunk : this.append(chunk);
 
-    // A push is one request: the command list ends at its flush and the pack
-    // follows in the same body, with nothing to negotiate.
-    if (write) {
-      if (pkt.special === "flush") {
-        return { end: offset, needsNegotiation: false };
-      }
-      continue;
+    for (;;) {
+      const pkt = readPktLine(bytes, this.offset);
+      if (pkt === undefined) return { kind: "unreadable" };
+      if (pkt === null) break;
+      this.offset += pkt.length;
+
+      const needsNegotiation = this.endsRequest(pkt);
+      if (needsNegotiation === null) continue;
+      const end = this.offset;
+      this.bytes = Buffer.alloc(0);
+      this.received = 0;
+      this.offset = 0;
+      this.flushes = 0;
+      return {
+        kind: "request",
+        body: bytes.subarray(0, end),
+        needsNegotiation,
+        rest: chunk.subarray(end - chunkStart),
+      };
     }
+    if (chunkStart === 0) this.append(chunk);
+    return this.received > this.limit
+      ? { kind: "too-large" }
+      : { kind: "partial" };
+  }
 
-    // Every v2 command is self-contained and ends at its flush.
-    if (protocol === "v2") {
-      if (pkt.special === "flush") {
-        return { end: offset, needsNegotiation: false };
-      }
-      continue;
+  /** Null while the request goes on; otherwise whether it needs negotiation. */
+  private endsRequest(pkt: PktLine): boolean | null {
+    // A push is one request: the command list ends at its flush and the pack
+    // follows in the same body, with nothing to negotiate. Every v2 command is
+    // self-contained and ends at its flush too.
+    if (this.write || this.protocol === "v2") {
+      return pkt.special === "flush" ? false : null;
     }
 
     // v0 upload-pack sends `want` lines, a flush, then either `done` (a fresh
@@ -163,14 +203,30 @@ export function findRequestEnd(
     // accepts and then quietly ignores: the fetch exits 0 having updated
     // nothing, so the user believes they are current when they are not. Silent
     // staleness is worse than the error it replaced, so this refuses instead.
-    if (line?.startsWith("have ")) {
-      return { end: offset, needsNegotiation: true };
-    }
-    if (line === "done") return { end: offset, needsNegotiation: false };
+    if (line?.startsWith("have ")) return true;
+    if (line === "done") return false;
 
     if (pkt.special === "flush") {
-      flushes += 1;
-      if (flushes >= 2) return { end: offset, needsNegotiation: true };
+      this.flushes += 1;
+      if (this.flushes >= 2) return true;
     }
+    return null;
+  }
+
+  /** Adds `chunk` to the request so far, and returns all of it. */
+  private append(chunk: Buffer): Buffer {
+    const needed = this.received + chunk.length;
+    if (needed > this.bytes.length) {
+      // Doubling keeps the copying linear overall; the limit keeps a request
+      // that is about to be refused from reserving twice what it may hold.
+      const grown = Buffer.allocUnsafe(
+        Math.max(needed, Math.min(2 * this.bytes.length || 4096, this.limit)),
+      );
+      this.bytes.copy(grown, 0, 0, this.received);
+      this.bytes = grown;
+    }
+    chunk.copy(this.bytes, this.received);
+    this.received = needed;
+    return this.bytes.subarray(0, needed);
   }
 }

@@ -10,7 +10,7 @@ import type {
   PostingColumn,
 } from "../types";
 import { parseDecimalNumber } from "@/common/lib/beancount/decimal-number";
-import { foldAccountSearch } from "@/common/lib/beancount/account-search";
+import { foldAccents } from "@/common/lib/beancount/account-search";
 import currencyList from "@/common/lib/beancount/ledger-currencies.json";
 
 /**
@@ -69,18 +69,76 @@ const YEAR_FIRST_COMPACT = /^(?<year>\d{4})(?<month>\d{2})(?<day>\d{2})$/;
 const DAY_MONTH_YEAR = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})$/;
 const DAY_MONTH_SHORT_YEAR = /^(\d{1,2})([/.])(\d{1,2})\2(\d{2})$/;
 const DAY_NAMED_MONTH =
-  /^(?<day>\d{1,2})\s+(?<month>[a-z]{3})\s+(?<year>\d{4})$/i;
+  /^(?<day>\d{1,2})\s+(?<month>[a-z]{3})\s+(?<year>\d{4}|\d{2})$/i;
 const NAMED_MONTH_DAY =
   /^(?<month>[a-z]{3})\s+(?<day>\d{1,2}),\s*(?<year>\d{4})$/i;
+
+/**
+ * A time of day after a cell's date, the pattern `bea` reads timed cells
+ * with (`_TIME_OF_DAY` in both `cli` and `bea_engine` csv_mapper, pinned
+ * alike): `T` or a space, `HH:MM`, optional seconds and fraction, an
+ * optional AM/PM and a `Z`, `±HH`, `±HHMM` or `±HH:MM` offset, or a zone
+ * name after a space.
+ */
+const TIME_OF_DAY =
+  /(?<sep>T|\s+)(?<hour>\d{1,2}):(?<minute>\d{2})(?::(?<second>\d{2})(?:\.(?<fraction>\d{1,6}))?)?(?<meridiem>\s*[AaPp][Mm])?(?<zone>\s*(?:Z|[+-]\d{2}(?::?\d{2})?)|\s+[A-Z]{2,5})?$/;
+
+/** The zone names `bea` reads after a time of day, as its fixed offsets'
+ * table (`ZONE_NAMES` in both csv_mapper copies, pinned alike). */
+const ZONE_NAMES = new Set([
+  "UTC",
+  "GMT",
+  "EST",
+  "EDT",
+  "CST",
+  "CDT",
+  "MST",
+  "MDT",
+  "PST",
+  "PDT",
+  "AKST",
+  "AKDT",
+  "HST",
+]);
+
+/**
+ * Whether a `_TIME_OF_DAY` match states a time `bea` can read, judged as
+ * its `_clock` judges: a meridiem hour is 1–12, the clock fields are in
+ * range, a zone name is one `ZONE_NAMES` knows, and an offset's minutes
+ * and total are in range (`25:00`, `13:00 PM`, `XYZ` and `+24:00` state
+ * none). The time itself is never converted and never booked.
+ */
+function readsTimeOfDay(match: RegExpExecArray): boolean {
+  const groups = match.groups ?? {};
+  let hour = Number(groups.hour);
+  const minute = Number(groups.minute);
+  const second = Number(groups.second ?? 0);
+  const meridiem = (groups.meridiem ?? "").trim().toUpperCase();
+  if (meridiem) {
+    if (hour < 1 || hour > 12) return false;
+    hour = (hour % 12) + (meridiem === "PM" ? 12 : 0);
+  }
+  if (hour > 23 || minute > 59 || second > 59) return false;
+  const zone = (groups.zone ?? "").trim();
+  if (zone === "" || zone === "Z") return true;
+  if (/^[A-Za-z]/.test(zone)) return ZONE_NAMES.has(zone);
+  const minutes = zone.length > 3 ? Number(zone.slice(-2)) : 0;
+  if (minutes > 59) return false;
+  return Number(zone.slice(1, 3)) * 60 + minutes < 24 * 60;
+}
 
 /**
  * Read one date cell in the spellings `bea import --csv auto` reads
  * (`cli/src/cli/csv_mapper.py` `_DATE_FORMATS`), plus one-digit month and
  * day in year-first dates as `strptime` allows (`2026-8-3`, `2026/08/02`).
- * Null when no accepted spelling reads it.
+ * A time of day after the date is read apart and left behind, as `bea`
+ * reads it (w1/415): the row books on the date written. Null when no
+ * accepted spelling reads it.
  */
 function readDateCell(value: string): DateCell | null {
-  const cell = value.trim();
+  let cell = value.trim();
+  const clock = TIME_OF_DAY.exec(cell);
+  if (clock && readsTimeOfDay(clock)) cell = cell.slice(0, clock.index);
   const yearFirst = (YEAR_FIRST.exec(cell) ?? YEAR_FIRST_COMPACT.exec(cell))
     ?.groups;
   if (yearFirst) {
@@ -108,24 +166,41 @@ function readDateCell(value: string): DateCell | null {
       orders: match[2] === "." ? DAY_FIRST_ONLY : EITHER_ORDER,
     };
   }
-  // `25 Aug 2026` and `Aug 25, 2026`.
+  // `25 Aug 2026`, NAB's `25 Aug 26` (w1/617), and `Aug 25, 2026`.
   const named = (DAY_NAMED_MONTH.exec(cell) ?? NAMED_MONTH_DAY.exec(cell))
     ?.groups;
   const month = named
     ? MONTH_ABBREVIATIONS.indexOf(named.month.toLowerCase()) + 1
     : 0;
-  return named && month > 0
-    ? { kind: "fixed", iso: isoDateOf(+named.year, month, +named.day) }
-    : null;
+  if (!named || month === 0) return null;
+  // A two-digit year pivots as `%y` does, like DKB's.
+  const year = named.year.length === 2 ? fullYear(+named.year) : +named.year;
+  return { kind: "fixed", iso: isoDateOf(year, month, +named.day) };
 }
 
-/** The orders a numeric date can be read in with a month from 1 to 12. */
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+/**
+ * The orders a numeric date can be read in: the month from 1 to 12 and the
+ * day on the calendar in it, as `bea import --csv auto`'s strptime reads a
+ * cell under an order or not at all. An off-calendar day (`31/04/2026`,
+ * `29/02/2026`) proves no order, though its row is still named a calendar
+ * mistake; counting it would let one mistyped date decide the whole column.
+ */
 function possibleOrders(
   cell: Extract<DateCell, { kind: "numeric" }>,
 ): DateOrder[] {
   return cell.orders.filter((order) => {
     const month = order === "mdy" ? cell.first : cell.second;
-    return month >= 1 && month <= 12;
+    const day = order === "mdy" ? cell.second : cell.first;
+    if (month < 1 || month > 12) return false;
+    const maxDay =
+      month === 2 && isLeapYear(cell.year) ? 29 : DAYS_IN_MONTH[month - 1];
+    return day >= 1 && day <= maxDay;
   });
 }
 
@@ -235,12 +310,6 @@ export function dateOrderOfPattern(pattern: string): DateOrder {
   const day = fields.indexOf("d");
   const month = fields.indexOf("M");
   return day !== -1 && month !== -1 && day < month ? "dmy" : "mdy";
-}
-
-const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-
-function isLeapYear(year: number): boolean {
-  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
 /**
@@ -526,8 +595,7 @@ function isCompleteMonetarySpelling(value: string): boolean {
   return [false, true].some((decimalComma) => {
     const normalized = normalizeBankAmount(value, decimalComma);
     return (
-      normalized !== null &&
-      /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalized)
+      normalized !== null && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)
     );
   });
 }
@@ -611,15 +679,18 @@ function normalizeBankAmount(
 /**
  * Validate and parse amount.
  *
- * Accepts a complete signed decimal token (optional fraction/exponent), plus
- * the spellings bank exports use: currency symbols, well-formed thousands
- * groups (`-1,234.56`), accounting parentheses and a trailing minus. With
- * `decimalComma` the column's comma is the decimal mark (`1.000,00`). Trailing
- * junk that `parseFloat` would silently strip (`"12oops"` → 12) is rejected.
+ * Accepts a complete signed decimal token, plus the spellings bank exports
+ * use: currency symbols, well-formed thousands groups (`-1,234.56`),
+ * accounting parentheses and a trailing minus. With `decimalComma` the
+ * column's comma is the decimal mark (`1.000,00`). Trailing junk that
+ * `parseFloat` would silently strip (`"12oops"` → 12) is rejected. Exponent
+ * spellings (`1e3`) are rejected too: Beancount's grammar never spells
+ * exponents, and `bea import --csv` refuses them, so one export must not
+ * book through Smart Import what the CLI refuses (w0/007).
  *
  * Also rejects tokens whose `Number` conversion changes the exact decimal
  * value (unsafe integers, excess fraction digits, nonzero underflow to 0).
- * Equivalent spellings (`1.2500`, `+2.5e1`, signed zero) remain valid.
+ * Equivalent spellings (`1.2500`, signed zero) remain valid.
  */
 export function parseAmount(
   amountStr: string,
@@ -650,9 +721,9 @@ export function parseAmount(
   }
 
   // Whole-token grammar: optional sign, digits with optional fraction, or
-  // leading-dot fraction; optional scientific exponent, after bank spellings
-  // have been normalized above.
-  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) {
+  // leading-dot fraction — no scientific exponent, as above — after bank
+  // spellings have been normalized.
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)) {
     return {
       valid: false,
       error: "Amount must be a valid number",
@@ -681,7 +752,7 @@ export function parseAmount(
     };
   }
 
-  // Null only past the decimal helper's exponent bound, which no bank writes.
+  // Unreachable for a token the grammar above passed; the helper's refusal.
   const decimal = parseDecimalNumber(trimmed);
   if (decimal === null) {
     return {
@@ -858,9 +929,9 @@ type HeaderAlias = { field: ImportColumnField; rank: number };
 const GENDER_STAR = /(\p{L})\*(?:(?:innen|in)(?!\p{L})|(?=\p{L}))/gu;
 
 /**
- * A header cell as the alias tables compare it: folded as the account search
- * folds names (case, Latin accents, full-width letters, Persian's
- * zero-width non-joiner and Arabic letter forms), trimmed, with runs of
+ * A header cell as the alias tables compare it: case, Latin accents,
+ * full-width letters, Persian's zero-width non-joiner and Arabic letter
+ * forms folded, as the account search folds them, trimmed, with runs of
  * whitespace as one space, so `Descripcion`, `ＤＡＴＥ` and `تاريخ` read as
  * the names banks mean. A German gender star reads as the plain name banks
  * headed the column with before it: DKB's `Zahlungsempfänger*in` as
@@ -868,10 +939,7 @@ const GENDER_STAR = /(\p{L})\*(?:(?:innen|in)(?!\p{L})|(?=\p{L}))/gu;
  * (w1/568).
  */
 const headerName = (column: string) =>
-  foldAccountSearch(column)
-    .trim()
-    .replace(/\s+/g, " ")
-    .replace(GENDER_STAR, "$1");
+  foldAccents(column).trim().replace(/\s+/g, " ").replace(GENDER_STAR, "$1");
 
 const aliases = (field: ImportColumnField, rank: number, names: string[]) =>
   names.map((name): [string, HeaderAlias] => [
@@ -891,8 +959,8 @@ const aliases = (field: ImportColumnField, rank: number, names: string[]) =>
  * w1/605). When two columns could
  * fill one field the lower rank wins, so a card export's `Transaction Date`
  * or `Trans. Date` beats its `Post Date`, `Description` beats `Memo`,
- * `Verwendungszweck` beats `Buchungstext` and `Amount` beats `Value`; two of
- * the same rank stay ambiguous. Balance columns (`Saldo`, `残高`) are named
+ * `Verwendungszweck` beats `Buchungstext`, `Amount` beats `Value` or `Total`
+ * and `Date` beats `Time`; two of the same rank stay ambiguous. Balance columns (`Saldo`, `残高`) are named
  * nowhere here, so they are ignored like `Balance`.
  */
 const HEADER_ALIASES = new Map<string, HeaderAlias>([
@@ -925,6 +993,8 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "거래일자",
     "дата операции",
     "дата операції",
+    // Revolut's transaction date, beside its `Completed Date` (w1/617).
+    "started date",
   ]),
   ...aliases("date", 1, [
     "posting date",
@@ -936,7 +1006,12 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "buchungsdatum",
     "boekdatum",
     "记账日期",
+    "completed date",
   ]),
+  // Up's only date column. It fills the date only when no other column
+  // does, so Monzo's `Date` beside its `Time` is still the date, as
+  // `bea import` reads it (`_FALLBACK_SYNONYMS`, w1/617).
+  ...aliases("date", 2, ["time"]),
   ...aliases("payee", 0, [
     "payee",
     "merchant",
@@ -978,6 +1053,8 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "narration",
     "beschreibung",
     "verwendungszweck",
+    // The cooperative banks' free text (w1/624).
+    "vorgang/verwendungszweck",
     "descripción",
     "concepto",
     "libellé",
@@ -998,6 +1075,11 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "призначення платежу",
     "شرح",
     "توضیحات",
+    // NAB's description, beside a `Merchant Name` it fills for card
+    // purchases only, as `bea import` reads it (w1/616).
+    "transaction details",
+    // Westpac's description (w1/617).
+    "narrative",
   ]),
   ...aliases("description", 1, [
     "memo",
@@ -1016,6 +1098,9 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
   ...aliases("amount", 0, [
     "amount",
     "betrag",
+    // The cooperative banks' (Volksbank, Raiffeisenbank) unsigned money,
+    // beside its `Soll/Haben` direction (w1/624).
+    "umsatz",
     "importe",
     "monto",
     "montant",
@@ -1035,11 +1120,11 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "сума операції",
     "مبلغ",
   ]),
-  // NatWest, RBS and Ulster Bank head their money `Value`. It fills the
-  // amount only when no other column does, so `Amount` beside `Value` is
-  // still the amount, as `bea import` reads it (`_FALLBACK_SYNONYMS`,
-  // w1/577, w1/579).
-  ...aliases("amount", 1, ["value"]),
+  // NatWest, RBS and Ulster Bank head their money `Value`, and Up its
+  // `Total (AUD)`. Each fills the amount only when no other column does, so
+  // `Amount` beside `Value` is still the amount, as `bea import` reads it
+  // (`_FALLBACK_SYNONYMS`, w1/577, w1/579, w1/617).
+  ...aliases("amount", 1, ["value", "total"]),
 ]);
 
 /**
@@ -1231,6 +1316,8 @@ const AMOUNT_HEADERS = new Set(
     "واریز",
   ].map(headerName),
 );
+// The CLI's direction sets (`cli/src/bea_engine/csv_mapper.py`); a CLI test
+// pins that the two agree.
 const DIRECTION_HEADERS = new Set([
   "type",
   "transactiontype",
@@ -1239,18 +1326,45 @@ const DIRECTION_HEADERS = new Set([
   "drcr",
   "dc",
   "afbij",
+  "收支",
+  "sollhaben",
+  "sh",
+  "sollhabenkennzeichen",
+  "balanceimpact",
 ]);
+// DEBIT/CREDIT and abbreviations, ING's Af/Bij, Wise's OUT/IN, Alipay's and
+// WeChat Pay's 支出/收入 (w1/623), and the Soll/Haben the cooperative banks'
+// (Volksbank, Raiffeisenbank) export marks S/H (w1/624).
 const DIRECTION_WORDS = new Set([
   "debit",
   "d",
   "dr",
   "af",
+  "out",
+  "支出",
+  "soll",
+  "s",
   "credit",
   "c",
   "cr",
   "bij",
+  "in",
+  "收入",
+  "haben",
+  "h",
 ]);
-const FULL_DIRECTION_WORDS = new Set(["debit", "credit"]);
+const FULL_DIRECTION_WORDS = new Set([
+  "debit",
+  "credit",
+  "支出",
+  "收入",
+  "soll",
+  "haben",
+]);
+// A row with no direction (Wise's NEUTRAL, Alipay's 不计收支, WeChat Pay's
+// `/`, PayPal's Memo): beside direction words it still leaves the column a
+// direction column.
+const NEUTRAL_DIRECTION_WORDS = new Set(["neutral", "不计收支", "/", "memo"]);
 
 function postingRoleByName(column: string): "currency" | "amount" | null {
   // `Debit (EUR)` is a second amount as surely as `Debit` (w1/561).
@@ -1265,20 +1379,22 @@ const cellAt = (record: readonly string[], index: number) =>
   (record[index] ?? "").trim().toLowerCase();
 
 /**
- * Whether a column has a value and every value is a DEBIT/CREDIT word: a
+ * Whether a column has a value and every value is a direction word: a
  * direction, never a row's text, whatever its header says (Chase's
- * `Details`).
+ * `Details`). With `neutral`, rows with no direction
+ * (`NEUTRAL_DIRECTION_WORDS`) may sit among them.
  */
 function holdsOnlyDirectionWords(
   records: readonly string[][],
   index: number,
+  neutral = false,
 ): boolean {
   let found = false;
   for (const record of records) {
     const cell = cellAt(record, index);
     if (cell === "") continue;
-    if (!DIRECTION_WORDS.has(cell)) return false;
-    found = true;
+    if (DIRECTION_WORDS.has(cell)) found = true;
+    else if (!neutral || !NEUTRAL_DIRECTION_WORDS.has(cell)) return false;
   }
   return found;
 }
@@ -1296,9 +1412,10 @@ function holdsOnlyAmounts(records: readonly string[][], index: number) {
 
 /**
  * The first extra column the free reading must not ignore: a currency, a
- * second amount (Debit, Credit, Withdrawals…), or a column of DEBIT/CREDIT
- * words beside amounts that carry no sign, which the CLI refuses too. An
- * extra column with no value in any record changes nothing and is skipped.
+ * second amount (Debit, Credit, Withdrawals…), or a column of direction
+ * words (DEBIT/CREDIT, OUT/IN, 支出/收入…) beside amounts that carry no sign,
+ * which the CLI refuses too. An extra column with no value in any record
+ * changes nothing and is skipped. A blank-headed one is named by position.
  */
 export function findPostingColumn(
   header: string[],
@@ -1320,14 +1437,22 @@ export function findPostingColumn(
     const column = header[index].trim();
     const role = postingRoleByName(column);
     if (role) return { column, role };
-    if (!holdsOnlyDirectionWords(records, index) || amountsSigned()) continue;
-    const named = DIRECTION_HEADERS.has(
-      column.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""),
-    );
+    if (!holdsOnlyDirectionWords(records, index, true) || amountsSigned())
+      continue;
+    // A blank header names a direction too: nothing says the column is
+    // anything else, as in the CLI (w1/625).
+    const named =
+      column === "" ||
+      DIRECTION_HEADERS.has(
+        column.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""),
+      );
     const fullWord = records.some((record) =>
       FULL_DIRECTION_WORDS.has(cellAt(record, index)),
     );
-    if (named || fullWord) return { column, role: "direction" };
+    if (named || fullWord)
+      return column
+        ? { column, role: "direction" }
+        : { column, role: "direction", position: index + 1 };
   }
   return null;
 }
@@ -1341,7 +1466,7 @@ export function findPostingColumn(
  * calendar date is data. Detection stays position-blind on purpose —
  * reordered exports are common — but the recognized order is reported so
  * values are mapped by name. `records`, the data rows when known, rule out
- * a text column whose values are only DEBIT/CREDIT words.
+ * a text column whose values are only direction words.
  */
 export function detectHeaderRow(
   columns: string[],

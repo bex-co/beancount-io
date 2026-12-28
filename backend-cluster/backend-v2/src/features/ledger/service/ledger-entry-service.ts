@@ -1,7 +1,13 @@
 import {
+  type EntryWriteRun,
   replayedPreviewMessage,
   runIdempotentEntryWrite,
+  sendCommit,
 } from "@/features/ledger/utils/entry-write-idempotency";
+import {
+  ledgerHeadCommit,
+  type UnansweredAppend,
+} from "@/features/ledger/utils/unanswered-commit";
 import { retryLostEntryWriteRace } from "@/features/ledger/utils/entry-write-race";
 import {
   type BulkEntriesAttachment,
@@ -17,6 +23,7 @@ import {
   Pad,
   type BcioOptionsPublic,
   TOKEN_RULE_HINT,
+  rethrowFavaError,
   unwrapFavaResponse,
 } from "@/foundation/fava";
 import { logger } from "@/shared/logger";
@@ -400,7 +407,7 @@ type BulkEntry = BulkEntries[number];
 /** The narrow slice of the Fava client this service drives. */
 type LedgerEntryFavaClient = Pick<
   FavaApiClient,
-  "entries" | "ledgers" | "reports"
+  "entries" | "ledgers" | "reports" | "repo"
 >;
 
 /** Entry type → file-routing type passed to `routeEntry`. */
@@ -486,10 +493,15 @@ export interface ILedgerEntryWriter {
      * one revert of the commit removes it with the entries, and a refused
      * write stores none (w31-routine/430). A commit reports their paths after
      * the entry files.
+     *
+     * `run` is the write's `requestId` at work: its attempts that were never
+     * answered, each as the commit it was worked out on. One that landed is
+     * the result, and nothing is written again (w23-routine/548).
      */
     options?: {
       refuseOnError?: boolean;
       attachments?: BulkEntriesAttachment[];
+      run?: EntryWriteRun<string>;
     },
   ): Promise<AddBulkEntriesResult>;
 }
@@ -532,7 +544,7 @@ export class LedgerEntryService implements ILedgerEntryService {
     // and conflicting or missing twins refuse before claiming a slot
     // (w31-routine/489).
     const normalizedInputs = normalizeEntryKeyTwins(inputs);
-    const write = () =>
+    const write = (run?: EntryWriteRun<string>) =>
       this.writer.writeBulkEntries(
         identity.userId,
         ledgerOwner,
@@ -541,6 +553,7 @@ export class LedgerEntryService implements ILedgerEntryService {
         platform,
         allowInvalid,
         dryRun,
+        { run },
       );
     // A dry run writes nothing, so there is nothing to make idempotent; its
     // id is still checked as the commit's would be. Nor can it lose a race:
@@ -567,7 +580,9 @@ export class LedgerEntryService implements ILedgerEntryService {
           }
         : undefined,
       request: { inputs: normalizedInputs, allowInvalid },
-      write: dryRun ? write : () => retryLostEntryWriteRace(write),
+      write: dryRun
+        ? write
+        : (run) => retryLostEntryWriteRace(() => write(run)),
     });
   }
 
@@ -592,8 +607,13 @@ export class LedgerEntryService implements ILedgerEntryService {
     // these files rather than by a second implementation of the same rules
     // (w2/012). This service keeps the authorization decision.
     const ledgerId = `${ledgerOwner}/${ledgerName}`;
-    const write = () =>
-      this.directiveAppend.appendDirectiveText({ identity, ledgerId, input });
+    const write = (run?: EntryWriteRun<UnansweredAppend>) =>
+      this.directiveAppend.appendDirectiveText({
+        identity,
+        ledgerId,
+        input,
+        run,
+      });
     return runIdempotentEntryWrite({
       userId: identity.userId,
       ledgerId,
@@ -624,9 +644,20 @@ export class LedgerEntryService implements ILedgerEntryService {
         allowInvalid: input.allowInvalid === true,
       },
       // Inside the id's claim: a retry is the same write, not a second one.
-      write: input.dryRun ? write : () => retryLostEntryWriteRace(write),
+      write: input.dryRun
+        ? write
+        : (run) => retryLostEntryWriteRace(() => write(run)),
     });
   }
+}
+
+/** What the ledger answers for a batch it committed or checked. */
+interface WrittenEntries {
+  entryHashes: string[];
+  includedFiles: string[];
+  preview: Array<{ path: string; text: string }>;
+  validation: ReportedProjection;
+  commit?: string;
 }
 
 class FavaLedgerEntryWriter implements ILedgerEntryWriter {
@@ -650,10 +681,12 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
     options?: {
       refuseOnError?: boolean;
       attachments?: BulkEntriesAttachment[];
+      run?: EntryWriteRun<string>;
     },
   ): Promise<AddBulkEntriesResult> {
     const refuseOnError = options?.refuseOnError === true;
     const attachments = options?.attachments ?? [];
+    const run = dryRun ? undefined : options?.run;
     // Nested twins fold here, before any validation or build reads them.
     const inputs = normalizeEntryKeyTwins(rawInputs);
     const ledgerId = `${ledgerOwner}/${ledgerName}`;
@@ -831,6 +864,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
           ? [
               {
                 account: input.entry.account,
+                date: input.entry.date,
                 currencies: input.entry.currencies ?? [],
                 where: `entry ${index} of this call`,
               },
@@ -861,6 +895,11 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       ledgerOwner,
       ledgerName,
     );
+    const budgetRoots = inputs.some(
+      (input) => input.type === "budget" && !input.entry.account.includes(":"),
+    )
+      ? await this.fetchBudgetRoots(favaApiClient, ledgerOwner, ledgerName)
+      : [];
 
     const routes = inputs.map((input, index) =>
       bcioData
@@ -868,7 +907,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
         : undefined,
     );
     const entries: BulkEntries = inputs.map((input, index) =>
-      this.buildEntry(input, routes[index]?.path),
+      this.buildEntry(input, routes[index]?.path, budgetRoots),
     );
 
     // Each distinct target file must exist before committing; a dry run
@@ -926,16 +965,20 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       }
     }
 
-    const written = await this.addEntries(
-      favaApiClient,
-      ledgerOwner,
-      ledgerName,
-      entries,
-      platform,
-      allowInvalid,
-      dryRun,
-      { refuseOnError, attachments },
-    );
+    const add = (asDryRun: boolean, base?: string) =>
+      this.addEntries(
+        favaApiClient,
+        ledgerOwner,
+        ledgerName,
+        entries,
+        platform,
+        allowInvalid,
+        asDryRun,
+        { refuseOnError, attachments, base },
+      );
+    const written = run
+      ? await this.addOnce(run, favaApiClient, ledgerOwner, ledgerName, add)
+      : await add(dryRun);
     const { entryHashes, includedFiles, preview, commit } = written;
     const validation = withBudgetIssues(written.validation, budgetIssues);
 
@@ -967,6 +1010,8 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
   private buildEntry(
     input: CanonicalLedgerEntryInput,
     filename: string | undefined,
+    /** The roots a budget is written on as text; see `fetchBudgetRoots`. */
+    budgetRoots: readonly string[],
   ): BulkEntry {
     switch (input.type) {
       case "transaction": {
@@ -1095,7 +1140,10 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
             date: entry.date,
             type: "budget",
             values: [
-              { kind: "account", value: entry.account },
+              {
+                kind: budgetRoots.includes(entry.account) ? "text" : "account",
+                value: entry.account,
+              },
               { kind: "text", value: entry.interval },
               {
                 kind: "amount",
@@ -1134,15 +1182,36 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
     }
   }
 
+  /**
+   * The ledger's own income and expense roots, on which a budget is written
+   * as text: `custom "budget" "Expenses" "monthly" 3200 USD`. An account token
+   * has two parts at least, so stock Beancount cannot read a bare `Expenses`
+   * and the ledger refuses to write one, while Fava 1.31, `bea` and the Budget
+   * pages key a budget by its first value's text, quoted or not
+   * (w31-routine/450). Any other single word stays a token and is refused:
+   * budgets cover income and expenses (w21/304), and a renamed root
+   * (`option "name_expenses" "Gastos"`) replaces the English one.
+   */
+  private async fetchBudgetRoots(
+    favaApiClient: LedgerEntryFavaClient,
+    ledgerOwner: string,
+    ledgerName: string,
+  ): Promise<string[]> {
+    const { name_income, name_expenses } = await unwrapFavaResponse(
+      favaApiClient.reports.getLedgerOptions(ledgerOwner, ledgerName),
+      "get ledger options",
+    );
+    return [name_income, name_expenses];
+  }
+
   private async fetchBcioOptions(
     favaApiClient: LedgerEntryFavaClient,
     ledgerOwner: string,
     ledgerName: string,
   ): Promise<BcioOptionsPublic | undefined> {
-    const bcioResponse = await favaApiClient.reports.getLedgerBcioOptions(
-      ledgerOwner,
-      ledgerName,
-    );
+    const bcioResponse = await favaApiClient.reports
+      .getLedgerBcioOptions(ledgerOwner, ledgerName)
+      .catch(rethrowFavaError("get the ledger's Beancount.io options"));
     return bcioResponse.data.success ? bcioResponse.data.data : undefined;
   }
 
@@ -1152,11 +1221,9 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
     ledgerName: string,
     filename: string,
   ): Promise<boolean> {
-    const existsResponse = await favaApiClient.ledgers.getLedgerFile(
-      ledgerOwner,
-      ledgerName,
-      { path: filename },
-    );
+    const existsResponse = await favaApiClient.ledgers
+      .getLedgerFile(ledgerOwner, ledgerName, { path: filename })
+      .catch(rethrowFavaError("check for the ledger file"));
     return Boolean(existsResponse.data.success && existsResponse.data.data);
   }
 
@@ -1187,6 +1254,28 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
   }
 
   /**
+   * The commit of a write with a `requestId`: the one an unanswered attempt
+   * already made, or a new one. Each attempt is worked out on the commit the
+   * ledger was at, so asking for it again there finds exactly that write. The
+   * new one's `base` is read first: an attempt that lands after it was asked
+   * about has then changed a file since, and the ledger refuses this one.
+   */
+  private async addOnce(
+    run: EntryWriteRun<string>,
+    favaApiClient: LedgerEntryFavaClient,
+    ledgerOwner: string,
+    ledgerName: string,
+    add: (dryRun: boolean, base?: string) => Promise<WrittenEntries>,
+  ): Promise<WrittenEntries> {
+    const base = await ledgerHeadCommit(favaApiClient, ledgerOwner, ledgerName);
+    for (const earlier of run.unanswered) {
+      const landed = await add(true, earlier);
+      if (landed.commit) return landed;
+    }
+    return base ? sendCommit(run, base, () => add(false, base)) : add(false);
+  }
+
+  /**
    * Commit a batch of already-built entries via the canonical bulk endpoint.
    * All-or-nothing: throws on any failure.
    */
@@ -1201,14 +1290,9 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
     options?: {
       refuseOnError?: boolean;
       attachments?: BulkEntriesAttachment[];
+      base?: string;
     },
-  ): Promise<{
-    entryHashes: string[];
-    includedFiles: string[];
-    preview: Array<{ path: string; text: string }>;
-    validation: ReportedProjection;
-    commit?: string;
-  }> {
+  ): Promise<WrittenEntries> {
     const previewing = dryRun && options?.refuseOnError !== true;
     const written = await unwrapFavaResponse(
       favaApiClient.entries.addBulkEntries(
@@ -1223,6 +1307,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
           // refused before any file or receipt is written.
           allowInvalid: allowInvalid || previewing,
           ...(dryRun && { dryRun }),
+          ...(options?.base && { base: options.base }),
           ...(options?.attachments &&
             options.attachments.length > 0 && {
               attachments: options.attachments,

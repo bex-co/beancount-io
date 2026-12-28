@@ -1,0 +1,33 @@
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Checking USD
+2026-01-01 open Assets:AccountsReceivable USD
+2026-01-01 open Liabilities:AccountsPayable USD
+2026-01-01 open Income:Services USD
+2026-01-01 open Expenses:Fees USD
+2026-01-01 open Equity:OpeningBalances USD
+
+2026-01-01 * "Opening balance"
+  Assets:Checking  8000.00 USD
+  Equity:OpeningBalances
+
+2026-08-10 * "Acme Corp" "Invoice 1042" ^inv-1042
+  invoice: 1042
+  client: "acme"
+  due: 2026-09-09
+  Assets:AccountsReceivable   1000.00 USD
+  Income:Services            -1000.00 USD
+
+2026-08-12 * "Globex" "Invoice 1043" ^inv-1043
+  invoice: 1043
+  client: "globex"
+  due: 2026-09-11
+  Assets:AccountsReceivable    500.00 USD
+  Income:Services             -500.00 USD
+
+2026-09-05 * "Stripe" "Payment 1042, part of 1043" ^inv-1042 ^inv-1043
+  Assets:AccountsReceivable  -1000.00 USD
+    invoice: "1042"
+  Assets:AccountsReceivable   -200.00 USD
+    invoice: "1043"
+  Assets:Checking             1200.00 USD

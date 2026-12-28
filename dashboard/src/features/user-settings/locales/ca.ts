@@ -39,7 +39,7 @@ const caUserSettings: Record<string, TranslationEntry> = {
     "userSettings.apiKeyLedgerScope": "Restricció de llibre (opcional)",
     "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
     "userSettings.apiKeyLedgerScopeDescription":
-      "Limiteu el token a un llibre amb owner/ledger.",
+      "Limiteu el token a un llibre amb owner/ledger. Un token limitat no pot gestionar claus SSH ni tokens d'accés personal.",
     "userSettings.apiKeyExpiration": "Data de caducitat (opcional)",
     "userSettings.apiKeyExpirationDescription":
       "El token és vàlid fins al final d'aquesta data UTC.",

@@ -1,5 +1,6 @@
-import { EntryWriteMaybeSavedError } from "@/common/lib/entry-write/entry-write";
+import { EntryWriteMaybeSavedError } from "@/common/lib/entry-write/entry-write-maybe-saved-error";
 import { useCallback, useContext, useEffect, useRef } from "react";
+import { LedgerCreateUnconfirmedError } from "./ledger-create-unconfirmed-error";
 import { storeCopy } from "@/common/lib/subscription/store-copy";
 import { formatLedgerSize, KB } from "@/common/lib/format/format-ledger-size";
 import {
@@ -173,6 +174,10 @@ export function getErrorMessageKey(
     return "common.errors.entryMaybeSaved";
   }
 
+  if (error instanceof LedgerCreateUnconfirmedError) {
+    return "common.errors.ledgerCreateUnconfirmed";
+  }
+
   // A feature this deployment's operator has not set up. Its REST form
   // is a 503, which must not read as a passing outage worth retrying.
   if (getConfigurationError(error)) return "common.errors.notConfigured";
@@ -307,6 +312,32 @@ export function isRetryableQueryError(error: unknown): boolean {
     CombinedGraphQLErrors.is(error) &&
     error.errors.some((item) => item.extensions?.code === "BAD_USER_INPUT")
   );
+}
+
+/**
+ * Whether a write that failed may have been made, or may still be: the
+ * connection dropped, a proxy answered for the API (a 502 or 504, or a page
+ * that is not JSON), or the API itself had no answer from the ledger service,
+ * which it waits 90 seconds for and which may go on writing. Any other answer
+ * is a refusal, given before anything was written, and so is a feature the
+ * deployment lacks, though its status is a 503 too.
+ *
+ * This is about one request. A repeat under the same `requestId` also has to
+ * settle the earlier one: `isEntrySourceUnsettled`.
+ */
+export function mayHaveBeenWritten(error: unknown): boolean {
+  if (getConfigurationError(error)) return false;
+  if (CombinedGraphQLErrors.is(error)) {
+    return error.errors.some(
+      ({ extensions }) =>
+        extensions?.code === "SERVICE_UNAVAILABLE" ||
+        extensions?.code === "INTERNAL_SERVER_ERROR",
+    );
+  }
+  if (ServerError.is(error) || ServerParseError.is(error)) {
+    return error.statusCode < 400 || error.statusCode >= 500;
+  }
+  return getErrorMessageKey(error) === "common.errors.network";
 }
 
 /** Whether a refusal is a limit the ledger owner's plan sets. */

@@ -44,7 +44,7 @@ import {
   AccountCombobox,
   CurrencyCombobox,
 } from "@/common/components/ledger-comboboxes";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { track } from "@/common/analytics";
 import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
 import { AccountCurrencyNotice } from "@/common/components/account-currency-notice";
@@ -161,7 +161,10 @@ export function BalanceForm({
       const variables: BulkEntriesMutationVariables = {
         ledgerId,
         entries: [
-          ...accounts.openEntries([data.account], data.date),
+          ...entryWrite.keepOpens(
+            { ledgerId, balance: balanceInput },
+            accounts.openEntries([data.account], data.date),
+          ),
           { type: LedgerEntryType.Balance, balance: balanceInput },
         ],
       };

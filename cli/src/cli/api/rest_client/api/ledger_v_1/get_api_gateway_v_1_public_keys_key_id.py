@@ -102,7 +102,8 @@ def sync_detailed(
 ) -> Response[GetApiGatewayV1PublicKeysKeyIdResponse200 | V1Error]:
     """Read the caller's SSH public key
 
-     Administrative account operation. The key is fetched using the authenticated user's key API.
+     Administrative account operation; a credential pinned to one ledger gets 403. The key is fetched
+    using the authenticated user's key API.
 
     Args:
         key_id (int):
@@ -133,7 +134,8 @@ def sync(
 ) -> GetApiGatewayV1PublicKeysKeyIdResponse200 | V1Error | None:
     """Read the caller's SSH public key
 
-     Administrative account operation. The key is fetched using the authenticated user's key API.
+     Administrative account operation; a credential pinned to one ledger gets 403. The key is fetched
+    using the authenticated user's key API.
 
     Args:
         key_id (int):
@@ -159,7 +161,8 @@ async def asyncio_detailed(
 ) -> Response[GetApiGatewayV1PublicKeysKeyIdResponse200 | V1Error]:
     """Read the caller's SSH public key
 
-     Administrative account operation. The key is fetched using the authenticated user's key API.
+     Administrative account operation; a credential pinned to one ledger gets 403. The key is fetched
+    using the authenticated user's key API.
 
     Args:
         key_id (int):
@@ -188,7 +191,8 @@ async def asyncio(
 ) -> GetApiGatewayV1PublicKeysKeyIdResponse200 | V1Error | None:
     """Read the caller's SSH public key
 
-     Administrative account operation. The key is fetched using the authenticated user's key API.
+     Administrative account operation; a credential pinned to one ledger gets 403. The key is fetched
+    using the authenticated user's key API.
 
     Args:
         key_id (int):

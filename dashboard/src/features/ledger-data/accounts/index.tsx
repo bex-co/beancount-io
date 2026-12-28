@@ -9,6 +9,7 @@ import {
 import { useTranslations } from "@/common/hooks/use-translations";
 import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 import { compareCurrencyCodes } from "@/common/lib/beancount/currency-amount";
+import { opensOn } from "@/common/lib/beancount/account-availability";
 import {
   Link,
   useHydrated,
@@ -20,7 +21,7 @@ import { useApolloClient, useQuery } from "@apollo/client/react";
 import { GetLedgerAccountDirectivesDocument } from "@/graphql/definitions";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { LedgerSearchParamsContext } from "@/common/providers/ledger-search-params-provider";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { OpenAccountDialog } from "@/features/ledger-data/accounts/open-account-dialog";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import {
@@ -777,8 +778,8 @@ export default function LedgerAccountsPage({
   );
 
   const accounts = useMemo(
-    () => data?.getLedgerAccountDirectives ?? [],
-    [data],
+    () => [...opensOn(data?.getLedgerAccountDirectives ?? [], today).values()],
+    [data, today],
   );
   const accountGroups = useMemo(
     () => groupByType(accounts, accountTypes),

@@ -9,7 +9,6 @@ import {
   useWindowDimensions,
   Platform,
 } from "react-native";
-import { tabRole } from "@/common/accessibility";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useApolloClient, useReactiveVar } from "@apollo/client";
@@ -26,33 +25,30 @@ import {
 } from "@/common/theme";
 import { contentColumn } from "@/common/content-column";
 import { useThemeStyle } from "@/common/hooks";
+import { useIsHere } from "@/common/hooks/use-is-here";
+import { usePendingTap } from "@/common/hooks/use-pending-tap";
+import { useTopOnNewSearch } from "@/common/hooks/use-top-on-new-search";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useToast } from "@/common/hooks/use-toast";
 import { ColorTheme } from "@/types/theme-props";
-import { ledgerVar, sessionVar } from "@/common/vars";
+import { ledgerVar } from "@/common/vars";
 import { LEADING_TEXT_ALIGN, leadingInputTextAlign } from "@/common/rtl";
 import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
 import { LoadingTile } from "@/components/loading-tile";
 import { useDiscovery } from "./use-discovery";
-import { filterLedgers, type DiscoveryTab } from "./discovery-store";
+import {
+  filterLedgers,
+  type DiscoveryItem,
+  type DiscoveryTab,
+} from "./discovery-store";
+import { DiscoveryTabs } from "./discovery-tabs";
 import { ledgerRowDescription } from "./ledger-row-description";
 import { ledgerRowAccessibilityLabel } from "./ledger-row-label";
 
-const tabs = ["yours", "starred", "explore"] as const;
 const widths = [180, 140, 220, 160, 200];
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: theme.white },
-    tabs: { flexDirection: "row", paddingHorizontal: 16, gap: 8 },
-    tab: {
-      flex: 1,
-      minHeight: 48,
-      alignItems: "center",
-      justifyContent: "center",
-      borderBottomWidth: 2,
-      borderBottomColor: theme.white,
-    },
-    selected: { borderBottomColor: theme.primary },
     text: {
       color: theme.text01,
       fontSize: 15,
@@ -155,15 +151,8 @@ export function LedgerSelectionScreen() {
   const [tab, setTab] = useState<DiscoveryTab>("yours");
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
-  const mounted = useRef(true);
-  const openingRef = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  const [opening, setOpening] = useState<string | null>(null);
+  const isHere = useIsHere();
+  const { pendingKey: opening, getPendingKey, begin } = usePendingTap();
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query.trim()), 300);
     return () => clearTimeout(timer);
@@ -183,17 +172,25 @@ export function LedgerSelectionScreen() {
       : tab === "explore"
         ? state.items
         : filterLedgers(state.items, query);
-  // A star that fails after the user left (a slow connection, then Back) must
-  // not toast over whatever screen is showing now (w21/300).
+  const listRef = useRef<FlatList<DiscoveryItem>>(null);
+  const answered = !tabStale && !waitingForSearch && !state.loading;
+  useTopOnNewSearch(
+    JSON.stringify([tab, query.trim()]),
+    answered ? items.map(({ id }) => id) : null,
+    () => listRef.current?.scrollToOffset({ offset: 0, animated: false }),
+  );
+  // A star that fails after the user left (a slow connection, then Back or a
+  // link) must not toast over whatever screen is showing now (w21/300).
   const showError = () => {
-    if (!mounted.current) return;
+    if (!isHere()) return;
     toast.showToast({ message: t("discoveryActionError"), type: "error" });
   };
+  // A user who only waits is taken to the ledger, also from the background:
+  // picking one is all this page is for, and nothing here would say that the
+  // pick was dropped.
   const open = async (id: string) => {
-    if (openingRef.current) return;
-    openingRef.current = true;
-    const account = sessionVar();
-    setOpening(id);
+    if (getPendingKey()) return;
+    const tap = begin(id);
     try {
       // Confirm readability before changing the current workspace. A revoked
       // result leaves the current ledger selected and the picker usable.
@@ -202,25 +199,16 @@ export function LedgerSelectionScreen() {
         variables: { ledgerId: id },
         fetchPolicy: "network-only",
       });
-      const current = sessionVar();
-      if (
-        !mounted.current ||
-        !account ||
-        current?.userId !== account.userId ||
-        current.serverUrl !== account.serverUrl
-      )
-        return;
-      ledgerVar(id);
-      // Back to the tab bar that is already mounted below this screen; a
-      // replace made a second copy of the whole tab bar on every switch
-      // (w21/242).
-      router.dismissTo("/(app)/(tabs)");
     } catch {
-      if (mounted.current) showError();
-    } finally {
-      openingRef.current = false;
-      if (mounted.current) setOpening(null);
+      if (tap.finish()) showError();
+      return;
     }
+    if (!tap.finish()) return;
+    ledgerVar(id);
+    // Back to the tab bar that is already mounted below this screen; a
+    // replace made a second copy of the whole tab bar on every switch
+    // (w21/242).
+    router.dismissTo("/(app)/(tabs)");
   };
   const skeleton = (
     <View accessible accessibilityLabel={t("discoveryLoading")}>
@@ -250,24 +238,9 @@ export function LedgerSelectionScreen() {
   );
   return (
     <SafeAreaView edges={["bottom", "left", "right"]} style={styles.container}>
-      <View style={styles.tabs}>
-        {tabs.map((value) => (
-          <Pressable
-            key={value}
-            testID={`discovery-tab-${value}`}
-            accessibilityRole={tabRole}
-            accessibilityState={{ selected: tab === value }}
-            style={[styles.tab, tab === value && styles.selected]}
-            // The query carries across tabs: moving to Explore is how a search
-            // that found nothing in your own ledgers is widened.
-            onPress={() => setTab(value)}
-          >
-            <Text key={`tab-${fontScale}`} style={styles.text}>
-              {t(`discoveryTab_${value}`)}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      {/* The query carries across tabs: moving to Explore is how a search
+          that found nothing in your own ledgers is widened. */}
+      <DiscoveryTabs value={tab} onChange={setTab} />
       <View style={styles.search}>
         <Ionicons
           accessibilityElementsHidden
@@ -306,6 +279,7 @@ export function LedgerSelectionScreen() {
         ) : null}
       </View>
       <FlatList
+        ref={listRef}
         data={items}
         keyExtractor={(item) => item.id}
         // Capped centered column on iPad; a no-op on phones (w21/m2).

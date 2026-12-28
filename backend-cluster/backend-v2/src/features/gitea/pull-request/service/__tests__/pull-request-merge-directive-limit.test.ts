@@ -64,6 +64,7 @@ function setup() {
       cacheHelper: {},
       favaClientFactory: { getPublicApiClient },
     } as never,
+    { dashboard: { url: "https://app.example.test" } },
   );
   return { service, repos, getPublicApiClient };
 }

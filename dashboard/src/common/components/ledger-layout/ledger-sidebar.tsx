@@ -39,7 +39,7 @@ import { SidebarNavigation } from "@/common/components/sidebar-navigation";
 import { decodeLedgerId } from "@/common/lib/utils/encode.ts";
 import { getUpcomingEventsDays } from "@/common/lib/fava-options";
 import { countUpcomingEvents } from "@/common/lib/events/upcoming-events";
-import { useLedger } from "@/common/hooks/use-ledger.ts";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
 import { useFormatCount } from "@/common/hooks/use-format-count";
 import { LedgerSwitcher } from "./ledger-switcher";

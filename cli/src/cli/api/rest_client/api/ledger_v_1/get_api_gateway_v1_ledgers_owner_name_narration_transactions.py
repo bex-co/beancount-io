@@ -110,10 +110,10 @@ def sync_detailed(
     """Get a narration's most recent transaction
 
      The single most recent transaction recorded against this narration string, or null if there is none.
-    Fava's autocomplete lookup, like payee-transactions. An explicit empty narration is valid. In MCP,
-    read `beancount://{owner}/{name}/narration-transactions?narration=` for empty text. Nonempty values
-    also support the existing path alias `beancount://{owner}/{name}/narration-
-    transactions/{narration}`; percent-encode the value once.
+    Fava's autocomplete lookup, with the same posting fields as payee-transactions. An explicit empty
+    narration is valid. In MCP, read `beancount://{owner}/{name}/narration-transactions?narration=` for
+    empty text. Nonempty values also support the existing path alias
+    `beancount://{owner}/{name}/narration-transactions/{narration}`; percent-encode the value once.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -152,10 +152,10 @@ def sync(
     """Get a narration's most recent transaction
 
      The single most recent transaction recorded against this narration string, or null if there is none.
-    Fava's autocomplete lookup, like payee-transactions. An explicit empty narration is valid. In MCP,
-    read `beancount://{owner}/{name}/narration-transactions?narration=` for empty text. Nonempty values
-    also support the existing path alias `beancount://{owner}/{name}/narration-
-    transactions/{narration}`; percent-encode the value once.
+    Fava's autocomplete lookup, with the same posting fields as payee-transactions. An explicit empty
+    narration is valid. In MCP, read `beancount://{owner}/{name}/narration-transactions?narration=` for
+    empty text. Nonempty values also support the existing path alias
+    `beancount://{owner}/{name}/narration-transactions/{narration}`; percent-encode the value once.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -189,10 +189,10 @@ async def asyncio_detailed(
     """Get a narration's most recent transaction
 
      The single most recent transaction recorded against this narration string, or null if there is none.
-    Fava's autocomplete lookup, like payee-transactions. An explicit empty narration is valid. In MCP,
-    read `beancount://{owner}/{name}/narration-transactions?narration=` for empty text. Nonempty values
-    also support the existing path alias `beancount://{owner}/{name}/narration-
-    transactions/{narration}`; percent-encode the value once.
+    Fava's autocomplete lookup, with the same posting fields as payee-transactions. An explicit empty
+    narration is valid. In MCP, read `beancount://{owner}/{name}/narration-transactions?narration=` for
+    empty text. Nonempty values also support the existing path alias
+    `beancount://{owner}/{name}/narration-transactions/{narration}`; percent-encode the value once.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -229,10 +229,10 @@ async def asyncio(
     """Get a narration's most recent transaction
 
      The single most recent transaction recorded against this narration string, or null if there is none.
-    Fava's autocomplete lookup, like payee-transactions. An explicit empty narration is valid. In MCP,
-    read `beancount://{owner}/{name}/narration-transactions?narration=` for empty text. Nonempty values
-    also support the existing path alias `beancount://{owner}/{name}/narration-
-    transactions/{narration}`; percent-encode the value once.
+    Fava's autocomplete lookup, with the same posting fields as payee-transactions. An explicit empty
+    narration is valid. In MCP, read `beancount://{owner}/{name}/narration-transactions?narration=` for
+    empty text. Nonempty values also support the existing path alias
+    `beancount://{owner}/{name}/narration-transactions/{narration}`; percent-encode the value once.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

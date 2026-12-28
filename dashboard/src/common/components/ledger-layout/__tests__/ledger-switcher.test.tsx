@@ -32,7 +32,9 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   useNavigate: () => mockNavigate,
 }));
 
-vi.mock("@apollo/client/react", () => ({
+vi.mock("@apollo/client/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@apollo/client/react")>()),
+  useApolloClient: vi.fn(),
   useMutation: vi.fn(),
   useQuery: vi.fn(),
 }));

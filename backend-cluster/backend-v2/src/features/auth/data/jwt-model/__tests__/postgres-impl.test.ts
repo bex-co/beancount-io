@@ -87,26 +87,54 @@ describe("JwtPostgresModel", () => {
   });
 
   describe("revoke", () => {
-    it("should do nothing if token is invalid (verifyJwt returns null)", async () => {
+    const claims = {
+      jti: "jwt-id-123",
+      sub: "user1",
+      exp: 9999999999,
+      iat: 1000000000,
+    };
+
+    it("deletes nothing and reports false for an invalid token", async () => {
       mockVerifyJwt.mockResolvedValue(null);
 
-      await model.revoke(mockDb, "invalid-token");
+      await expect(model.revoke(mockDb, "invalid-token")).resolves.toBe(false);
 
       expect(mockDb.delete).not.toHaveBeenCalled();
     });
 
-    it("should delete the JWT record if token is valid", async () => {
-      mockVerifyJwt.mockResolvedValue({
-        jti: "jwt-id-123",
-        sub: "user1",
-        exp: 9999999999,
-        iat: 1000000000,
-      });
+    it("reports true when it deleted the token's session row", async () => {
+      mockVerifyJwt.mockResolvedValue(claims);
+      mockDb.returning.mockResolvedValueOnce([{ id: claims.jti }]);
 
-      await model.revoke(mockDb, "valid-token");
+      await expect(model.revoke(mockDb, "valid-token")).resolves.toBe(true);
 
       expect(mockDb.delete).toHaveBeenCalled();
       expect(mockDb.where).toHaveBeenCalled();
+    });
+
+    // A refresh relies on this to refuse a token already logged out, rotated
+    // or ended by a password reset.
+    it("reports false when the session row was already gone", async () => {
+      mockVerifyJwt.mockResolvedValue(claims);
+      mockDb.returning.mockResolvedValueOnce([]);
+
+      await expect(model.revoke(mockDb, "valid-token")).resolves.toBe(false);
+    });
+  });
+
+  // Minting from a presented session relies on this to refuse one a password
+  // reset ended after the request was authenticated.
+  describe("exists", () => {
+    it("reports true while the session row is there", async () => {
+      mockDb.limit.mockResolvedValueOnce([{ id: "jwt-id-123" }]);
+
+      await expect(model.exists(mockDb, "jwt-id-123")).resolves.toBe(true);
+    });
+
+    it("reports false once the session row is gone", async () => {
+      mockDb.limit.mockResolvedValueOnce([]);
+
+      await expect(model.exists(mockDb, "jwt-id-123")).resolves.toBe(false);
     });
   });
 

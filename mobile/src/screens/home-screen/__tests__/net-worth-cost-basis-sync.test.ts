@@ -178,9 +178,6 @@ function load(target: string): any {
       if (id === "@/components/valuation-sheet") {
         return { ValuationSheet: "ValuationSheet" };
       }
-      if (id === "@/config") {
-        return { config: { features: { agentChat: false } } };
-      }
       if (id === "currency-icons") return require("currency-icons");
       if (id === "@/screens/home-screen/hooks/use-balance-sheet") {
         return {
@@ -198,13 +195,13 @@ function load(target: string): any {
           }),
         };
       }
+      if (id.endsWith("/home-skeletons")) return {};
       const cards: Record<string, string> = {
         "account-charts-card": "AccountChartsCard",
         "recent-transactions-card": "RecentTransactionsCard",
         "spending-card": "SpendingCard",
         "budget-card": "BudgetCard",
         "feed-card": "FeedCard",
-        "ask-ai-card": "AskAiCard",
       };
       const card = cards[path.basename(id)];
       if (card) return { [card]: card };

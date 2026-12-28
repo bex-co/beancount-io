@@ -40,6 +40,23 @@ export async function lookupLedgerLimits(
   deps: LedgerLimitsLookupDeps,
   ledgerUsername: string,
 ): Promise<LedgerLimits> {
+  return (await lookupLedgerOwner(deps, ledgerUsername)).limits;
+}
+
+/** A ledger's owner, by account id, and the limits their plan sets. */
+export interface LedgerOwner {
+  ownerId: string;
+  limits: LedgerLimits;
+}
+
+/**
+ * {@link lookupLedgerLimits}, with the owner's account id beside them, for a
+ * limit that is counted per owner (the git proxies' daily push budget).
+ */
+export async function lookupLedgerOwner(
+  deps: LedgerLimitsLookupDeps,
+  ledgerUsername: string,
+): Promise<LedgerOwner> {
   const user = await deps.models.user.getUserByUsername(
     deps.db,
     ledgerUsername,
@@ -59,7 +76,10 @@ export async function lookupLedgerLimits(
   });
 
   return {
-    maxDirectives: tierLimits.maxDirectives,
-    maxRepoSizeKb: tierLimits.maxRepoSizeKb,
+    ownerId: user.id,
+    limits: {
+      maxDirectives: tierLimits.maxDirectives,
+      maxRepoSizeKb: tierLimits.maxRepoSizeKb,
+    },
   };
 }

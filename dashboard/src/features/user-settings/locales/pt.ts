@@ -39,7 +39,7 @@ const ptUserSettings: Record<string, TranslationEntry> = {
     "userSettings.apiKeyLedgerScope": "Restrição de livro-razão (opcional)",
     "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
     "userSettings.apiKeyLedgerScopeDescription":
-      "Restrinja o token a um livro-razão usando owner/ledger.",
+      "Restrinja o token a um livro-razão usando owner/ledger. Um token restrito não pode gerenciar chaves SSH nem tokens de acesso pessoal.",
     "userSettings.apiKeyExpiration": "Data de expiração (opcional)",
     "userSettings.apiKeyExpirationDescription":
       "O token é válido até o fim desta data UTC.",

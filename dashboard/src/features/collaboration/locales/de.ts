@@ -132,10 +132,6 @@ const deCollaboration: Record<string, TranslationEntry> = {
     message: "Dieses Hauptbuch hat noch keine Mitarbeiter.",
     description: "Empty state description for collaborators",
   },
-  "collaboration.noEmail": {
-    message: "Keine E-Mail",
-    description: "Label when user has no email",
-  },
   "collaboration.noUsersFound": {
     message:
       "Keine exakte Übereinstimmung. Prüfen Sie den Benutzernamen oder die E-Mail-Adresse.",

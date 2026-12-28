@@ -583,6 +583,12 @@ const ptJournal: Record<string, TranslationEntry> = {
     message: "A fonte foi modificada",
     description: "Notice that entry source has unsaved changes",
   },
+  "journal.sourceCarriageReturn": {
+    message:
+      "Este lançamento tem um retorno de carro dentro de uma linha. O editor o mostra como uma quebra de linha e, ao salvar, o substitui por uma quebra de linha.",
+    description:
+      "Warning under the entry source editor when a line of the entry holds a lone carriage return character, for example in an imported narration",
+  },
   "journal.entrySavedSuccess": {
     message: "Entrada salva com sucesso",
     description: "Toast shown after saving an entry",

@@ -182,6 +182,36 @@ const koAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "이 파일 형식은 읽을 수 없습니다. PDF, CSV, OFX, JPEG, PNG, GIF 또는 WebP 파일을 첨부하세요. 스프레드시트는 CSV로, 다른 형식의 이미지는 JPEG 또는 PNG로 먼저 저장하세요.",
+    description:
+      "Reason a file is refused, before upload or once sent, because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentTooLarge": {
+    message:
+      "첨부 파일은 최대 {limit}까지 가능합니다. 더 짧은 기간으로 내보내거나 스캔본 또는 사진을 더 낮은 해상도로 저장하세요.",
+    description:
+      "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentGone": {
+    message:
+      "업로드한 파일을 더 이상 사용할 수 없습니다. 파일을 다시 첨부하세요.",
+    description:
+      "Reason a sent file is refused because its upload was deleted or belongs to another account, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentsTooLarge": {
+    message:
+      "메시지 하나에 첨부하는 CSV, OFX 및 기타 텍스트 파일은 합쳐서 최대 {limit}까지 가능합니다. 파일 수를 줄이거나 더 짧은 기간으로 내보내세요.",
+    description:
+      "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentUndecodable": {
+    message:
+      "파일의 텍스트 인코딩을 읽을 수 없습니다. 파일을 UTF-8로 저장한 후 다시 첨부하세요.",
+    description:
+      "Reason a sent text file, such as a CSV saved as Shift_JIS, is refused because its encoding cannot be decoded, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.scrollToBottom": {
     message: "맨 아래로 스크롤",
     description: "Aria label for the scroll to bottom button in the chat",
@@ -297,6 +327,22 @@ const koAiAgent: Record<string, TranslationEntry> = {
     message: "생성 중…",
     description:
       "Short status label beside the stop button while a response is generating",
+  },
+  "aiAgent.replyCutOff": {
+    message:
+      "답변이 완료되기 전에 중단되었습니다. 계속해 달라고 요청하거나 더 구체적으로 질문해 주세요.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
+  "aiAgent.tokensUsedUp": {
+    message: "이번 달 AI 토큰을 모두 사용했습니다. {date}에 다시 채워집니다.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply between two steps, or refused the next message - interpolation: {date} is when they renew, a date and time formatted in the app language",
+  },
+  "aiAgent.tokensUsedUpNoDate": {
+    message: "이번 달 AI 토큰을 모두 사용했습니다.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply or refused the next message, and when they renew is unknown",
   },
   "aiAgent.restorePrompt": {
     message: "프롬프트 복원",

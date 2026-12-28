@@ -247,19 +247,19 @@ def test_an_export_made_elsewhere_checks_from_any_folder(tmp_path: Path) -> None
         assert _answer(check) == (0, "", ""), where
 
 
-def test_the_load_returns_to_the_working_directory_even_a_deleted_one(
+def test_the_load_leaves_the_working_directory_alone_even_a_deleted_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The engine loads the root from its folder and goes back where it was, by descriptor."""
+    """The engine loads the root under its own path, so it reads nothing from the working directory."""
     from beancount import loader
 
-    from bea_engine.managed_load import _load_encrypted_root_in_its_folder
+    from bea_engine.managed_load import _load_encrypted_root_by_name
 
     root = _books(tmp_path)
     monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
     # Installed for this test only.
     monkeypatch.setattr(loader, "load_encrypted_file", loader.load_encrypted_file)
-    _load_encrypted_root_in_its_folder()
+    _load_encrypted_root_by_name()
     gone = tmp_path / "gone"
     gone.mkdir()
     monkeypatch.chdir(gone)

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import * as z from "zod/mini";
 import LedgerUploadFilesPage from "@/features/ledger-editor/upload-files";
 import { createLedgerHead } from "@/common/lib/seo/ledger-head";
+import { denyFramingHeaders } from "@/common/lib/http/frame-headers";
 import { requireSupportedBranch } from "@/features/ledger-editor/shared/lib/supported-branch";
 import { BranchNotFound } from "@/features/ledger-editor/shared/components/branch-not-found";
 
@@ -20,4 +21,5 @@ export const Route = createFileRoute(
     args.match.status === "notFound"
       ? { meta: [], links: [] }
       : createLedgerHead(args, "ledgerFilesUpload", { noIndex: true }),
+  headers: denyFramingHeaders,
 });

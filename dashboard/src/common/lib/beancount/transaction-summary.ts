@@ -10,6 +10,7 @@ import {
 } from "@/common/lib/beancount/decimal-number";
 import { foldLedgerAccountFilter } from "./account-search";
 import { type CurrencyAmount, prioritizeCurrency } from "./currency-amount";
+import { patternRefusal } from "./pattern-complexity";
 
 export type TransactionSummaryKind =
   | "income"
@@ -30,6 +31,28 @@ function isAccountWithin(account: string, root: string): boolean {
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * ß and the capital sharp S as "ss", as Python's `casefold` spells them —
+ * the fold `bea`'s plain account filter compares with, so `strasse` names
+ * `Assets:Straße` and `Assets:STRAẞE` there. JavaScript's `i` flag folds
+ * neither spelling to the other, let alone to "ss". Plain names only: a
+ * regex value keeps Python `re`'s reading, under which `ß` matches `ẞ` but
+ * never "ss". The ledger's copy is `foldSharpS` in `directive-filter.ts`.
+ */
+function foldSharpS(text: string): string {
+  return text.replace(/[ßẞ]/gu, "ss");
+}
+
+/**
+ * ẞ as ß, for a pattern value only: Python `re` (and the ledger's `iu`
+ * flags) fold the pair to one letter, so a pattern naming one spelling
+ * selects the other, but never "ss" as a plain name does. JavaScript's `i`
+ * flag folds neither spelling to the other, so both sides fold ẞ to ß.
+ */
+function foldCapitalSharpS(text: string): string {
+  return text.replace(/ẞ/gu, "ß");
 }
 
 /** Characters that make a filter value a pattern rather than an account name. */
@@ -139,11 +162,11 @@ function translatePythonOnly(source: string): string {
 /**
  * Compile a pattern the way the ledger does after folding: Fava accepts a few
  * Python-only constructs its `re` compiles, so translate the common ones
- * instead of degrading to literal equality. Returns null when the pattern
- * will not compile even translated. Ported from the ledger's
+ * instead of degrading to literal equality. Throws when the pattern will not
+ * compile even translated. Ported from the ledger's
  * `directive-filter.ts`; keep the two in step.
  */
-function compilePattern(pattern: string): RegExp | null {
+function compilePattern(pattern: string): RegExp {
   try {
     return new RegExp(translatePythonOnly(pattern), "i");
   } catch (originalError) {
@@ -164,6 +187,34 @@ function compilePattern(pattern: string): RegExp | null {
 }
 
 /**
+ * The regex `filter` runs as, or null when it is invalid or refused. The limits
+ * (`pattern-complexity.ts`, the ledger's own) read the regex that compiled, not
+ * the filter as written: Python and JavaScript can read one spelling
+ * differently, so the server accepting a filter does not bound its cost here.
+ */
+function runnablePattern(filter: string): RegExp | null {
+  try {
+    const pattern = compilePattern(
+      foldCapitalSharpS(foldLedgerAccountFilter(filter)),
+    );
+    const refusal = patternRefusal(pattern.source, pattern.flags, filter);
+    return refusal === undefined ? pattern : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The last filter's pattern: every row of a journal asks for the same one. */
+let lastPattern: { filter: string; pattern: RegExp | null } | null = null;
+
+function patternFor(filter: string): RegExp | null {
+  if (lastPattern?.filter !== filter) {
+    lastPattern = { filter, pattern: runnablePattern(filter) };
+  }
+  return lastPattern.pattern;
+}
+
+/**
  * Does this account satisfy the account filter the reader typed?
  *
  * The search box accepts anything, and the ledger's own filter
@@ -180,9 +231,8 @@ function compilePattern(pattern: string): RegExp | null {
  * Both rules also port the ledger's search folds (full-width, Arabic-script
  * and Turkish i spellings), and the pattern branch its Python-only construct
  * translations, so a value the ledger honors selects the same postings
- * here. It deliberately does not port the ledger's ReDoS refusal: this helper
- * has no error channel, and a refused pattern fails the journal load itself,
- * leaving no rows to summarize.
+ * here. A pattern past the limits in `pattern-complexity.ts` is compared as
+ * plain text, like one that will not compile: this helper has no error channel.
  */
 export function makeAccountMatcher(
   filter: string,
@@ -195,27 +245,23 @@ export function makeAccountMatcher(
   // copies cannot import each other, so keep the alternatives in step.
   if (REGEX_SYNTAX.test(filter)) {
     const search = foldLedgerAccountFilter(filter);
-    let pattern: RegExp | null = null;
-    try {
-      pattern = compilePattern(search);
-    } catch {
-      pattern = null;
-    }
+    const pattern = patternFor(filter);
     return (account: string): boolean =>
       pattern
-        ? pattern.test(foldLedgerAccountFilter(account))
+        ? pattern.test(foldCapitalSharpS(foldLedgerAccountFilter(account)))
         : foldLedgerAccountFilter(account) === search;
   }
   // Compared as a search is, so "Akaryakit" selects `Expenses:Akaryakıt`.
   // A colon at either end is the component boundary on that side, as the
   // ledger's `makeComponentRunMatcher` reads it (w31-routine/481): wrapping
   // the run anyway asked for an empty component next to the colon.
-  const folded = foldLedgerAccountFilter(filter);
+  const folded = foldSharpS(foldLedgerAccountFilter(filter));
   const before = folded.startsWith(":") ? "" : "(^|:)";
   const after = folded.endsWith(":") ? "" : "(:|$)";
+  // Every character is escaped, so this has no repeats to limit.
   const component = new RegExp(`${before}${escapeRegExp(folded)}${after}`, "i");
   return (account: string): boolean =>
-    component.test(foldLedgerAccountFilter(account));
+    component.test(foldSharpS(foldLedgerAccountFilter(account)));
 }
 
 /** A posting's units as the ledger's decimal, or null when it is not one. */

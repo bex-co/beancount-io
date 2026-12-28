@@ -34,7 +34,7 @@ const jaUserSettings: Record<string, TranslationEntry> = {
     "userSettings.apiKeyLedgerScope": "台帳の制限（任意）",
     "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
     "userSettings.apiKeyLedgerScopeDescription":
-      "owner/ledger で 1 つの台帳に制限します。",
+      "owner/ledger で 1 つの台帳に制限します。制限したトークンでは SSH キーや個人アクセストークンを管理できません。",
     "userSettings.apiKeyExpiration": "有効期限（任意）",
     "userSettings.apiKeyExpirationDescription":
       "この UTC 日付の終了まで有効です。",

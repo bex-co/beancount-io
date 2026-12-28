@@ -1,7 +1,8 @@
 {
   "mcpServers": {
     "beancount": {
-      "url": "https://beancount.io/api-gateway/mcp"
+      "url": "https://beancount.io/api-gateway/mcp",
+      "auth": { "CLIENT_ID": "cursor" }
     }
   }
 }

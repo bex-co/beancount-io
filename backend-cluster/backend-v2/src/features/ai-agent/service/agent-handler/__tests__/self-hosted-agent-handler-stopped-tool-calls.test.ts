@@ -250,7 +250,15 @@ async function ask(
   };
   const handler = new SelfHostedAgentHandler(
     model,
-    { assertQuotaAvailable: jest.fn(), addTokenUsage: jest.fn() } as never,
+    {
+      reserveOrRefuse: jest.fn(async (_userId: string, tokens: number) => ({
+        allowed: true,
+        billingMonth: "2026-01",
+        reservedTokens: tokens,
+      })),
+      settle: jest.fn(),
+      addTokenUsage: jest.fn(),
+    } as never,
     {} as never,
     {} as never,
     {
@@ -258,6 +266,7 @@ async function ask(
       // The write upgrade: refused, the turn gets the read-only agent.
       authorize: jest.fn().mockResolvedValue({ allowed: access === "write" }),
     },
+    {} as never,
   );
   const { res, chunks } = fakeResponse();
   await handler.handle(

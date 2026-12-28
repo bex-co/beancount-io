@@ -11,6 +11,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from tests.report_helpers import engine, engine_json, write_ledger
 
 BASE = """\
@@ -299,6 +301,28 @@ def test_malformed_bounds_are_refused(tmp_path: Path) -> None:
     )
     assert proc.returncode == 2
     assert "is after --to-date" in json.loads(proc.stdout)["error"]["message"]
+
+
+@pytest.mark.parametrize(
+    ("bounds", "message"),
+    [
+        (
+            ["--from-date", "2026-06-01", "--to-date", "2026-06-31"],
+            "Invalid --to-date '2026-06-31': not a calendar date (day",
+        ),
+        (["--from-date", "2026-02-29"], "Invalid --from-date '2026-02-29': not a calendar date (day"),
+        (["--to-date", "2026-6-30"], "Invalid --to-date '2026-6-30'. Use YYYY-MM-DD."),
+    ],
+    ids=["to-date", "from-date", "unpadded"],
+)
+def test_a_nonexistent_day_is_told_apart_from_a_wrong_format(tmp_path: Path, bounds: list[str], message: str) -> None:
+    """June 31 is already YYYY-MM-DD: "Use YYYY-MM-DD" named no fix for it (w1/692)."""
+    import json
+
+    ledger = write_ledger(tmp_path, BASE)
+    proc = engine(["report", "--file", str(ledger), "--kind", "cash-flow", *bounds], tmp_path)
+    assert proc.returncode == 2
+    assert json.loads(proc.stdout)["error"]["message"].startswith(message)
 
 
 def test_conversion_is_refused(tmp_path: Path) -> None:

@@ -1,5 +1,5 @@
 import { Button } from "@/common/components/ui/button";
-import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { clearLedgerFilters } from "@/common/lib/ledger-search-params/clear";
 import {

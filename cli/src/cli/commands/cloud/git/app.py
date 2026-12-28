@@ -32,7 +32,8 @@ def git_setup(
 
     Registers bea as Git's credential helper for the server's Git address alone
     (in the global Git config), so git clone, pull and push over HTTPS ask for
-    no password. The managed service uses SSH keys instead.
+    no password. A Git address on a host unrelated to the server's asks first
+    (--yes agrees). The managed service uses SSH keys instead.
     """
     ctx = context.current()
     ctx.require_network("cloud git setup")
@@ -58,6 +59,16 @@ def git_setup(
     git_url = helper.first_ledger_address(client)
     # Settings already refused a value that names no server.
     api_url = server_identity(settings().api_url) or settings().api_url
+    # The address comes from the server, and the helper takes Git's sign-in
+    # for it from the user's own helpers: a host that is not plainly the
+    # server's own (`https://github.com`) is the user's call. Asked before the
+    # lock, which Git commands wait on.
+    if not helper.related_hosts(git_url, api_url) and not ctx.confirm(
+        f"{single_line(api_url)} serves Git at {single_line(git_url)}, which is not its own host or one beside "
+        f"it. Have Git sign in to {single_line(git_url)} through bea, in place of the helpers it uses there now?"
+    ):
+        output.success("Cancelled. Nothing was changed.")
+        return
 
     with helper.state_lock():
         state = helper.load_state()

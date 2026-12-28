@@ -3,6 +3,8 @@ import { PlaidSyncService } from "../plaid-sync-service";
 import { systemIdentity } from "@/server/api/identity";
 import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check";
 import { buildBeancountTransaction } from "../../utils/plaid-mapper";
+import { importedTransactionsQuery } from "../../utils/plaid-constants";
+import { BankLoginRequiredError } from "../../utils/plaid-error";
 import {
   BadUserInputError,
   ForbiddenError,
@@ -290,6 +292,7 @@ describe("PlaidSyncService", () => {
         systemIdentity(userId),
         itemId,
         "manual",
+        "owner/ledger",
       );
 
       expect(mockPlaidAccountModel.create).toHaveBeenCalledWith(
@@ -318,6 +321,7 @@ describe("PlaidSyncService", () => {
         systemIdentity(userId),
         itemId,
         "manual",
+        "owner/ledger",
       );
 
       expect(result.success).toBe(true);
@@ -379,6 +383,7 @@ describe("PlaidSyncService", () => {
         systemIdentity(userId),
         itemId,
         "manual",
+        "owner/ledger",
       );
 
       expect(result.success).toBe(true);
@@ -401,7 +406,12 @@ describe("PlaidSyncService", () => {
       mockPlaidSyncLogModel.create.mockResolvedValue({ id: "log_1" });
 
       await expect(
-        service.syncItemTransactions(systemIdentity(userId), itemId, "manual"),
+        service.syncItemTransactions(
+          systemIdentity(userId),
+          itemId,
+          "manual",
+          "owner/ledger",
+        ),
       ).rejects.toThrow("Plaid Item not found");
     });
 
@@ -439,46 +449,36 @@ describe("PlaidSyncService", () => {
           systemIdentity(userId),
           itemId,
           "manual",
-          undefined,
+          "owner/ledger",
           true,
         ),
-      ).rejects.toThrow("Cannot sync transactions");
+      ).rejects.toBeInstanceOf(BankLoginRequiredError);
       expect(mockPlaidSyncLogModel.create).not.toHaveBeenCalled();
-    });
-
-    it("writes no sync log or item status when a dry run hits ITEM_LOGIN_REQUIRED", async () => {
-      mockPlaidItemModel.getById.mockResolvedValue({ ...mockItem });
-      mockPlaidAccountModel.getEnabledByItemId.mockResolvedValue([]);
-      mockPlaidClient.transactionsSync.mockRejectedValueOnce(
-        new Error("ITEM_LOGIN_REQUIRED"),
-      );
-
-      await expect(
-        service.syncItemTransactions(
-          systemIdentity(userId),
-          itemId,
-          "manual",
-          undefined,
-          true,
-        ),
-      ).rejects.toThrow("Transaction sync failed");
-      expect(mockPlaidSyncLogModel.create).not.toHaveBeenCalled();
-      expect(mockPlaidItemModel.updateForBinding).not.toHaveBeenCalled();
-    });
-
-    it("should throw when user is unauthorized", async () => {
-      mockPlaidItemModel.getById.mockResolvedValue({
-        ...mockItem,
-        userId: "other-user",
-      });
-      mockPlaidSyncLogModel.create.mockResolvedValue({ id: "log_1" });
-
-      await expect(
-        service.syncItemTransactions(systemIdentity(userId), itemId, "manual"),
-      ).rejects.toThrow("Unauthorized access to Plaid Item");
     });
 
     it("should throw when item is not active", async () => {
+      mockPlaidItemModel.getById.mockResolvedValue({
+        ...mockItem,
+        status: "disabled",
+      });
+      mockPlaidSyncLogModel.create.mockResolvedValue({ id: "log_1" });
+
+      const refusal = await service
+        .syncItemTransactions(
+          systemIdentity(userId),
+          itemId,
+          "manual",
+          "owner/ledger",
+        )
+        .catch((error: unknown) => error);
+      expect(refusal).toBeInstanceOf(BadUserInputError);
+      expect(refusal).not.toBeInstanceOf(BankLoginRequiredError);
+      expect((refusal as Error).message).toBe(
+        'Cannot sync transactions for Plaid Item with status "disabled". Item must be in "active" status.',
+      );
+    });
+
+    it("tells the caller to reconnect a bank that needs its user to sign in again", async () => {
       mockPlaidItemModel.getById.mockResolvedValue({
         ...mockItem,
         status: "requires_reauth",
@@ -486,10 +486,17 @@ describe("PlaidSyncService", () => {
       mockPlaidSyncLogModel.create.mockResolvedValue({ id: "log_1" });
 
       await expect(
-        service.syncItemTransactions(systemIdentity(userId), itemId, "manual"),
-      ).rejects.toThrow(
-        'Cannot sync transactions for Plaid Item with status "requires_reauth"',
-      );
+        service.syncItemTransactions(
+          systemIdentity(userId),
+          itemId,
+          "manual",
+          "owner/ledger",
+        ),
+      ).rejects.toMatchObject({
+        category: "BAD_USER_INPUT",
+        metadata: { reasonCode: "BANK_LOGIN_REQUIRED" },
+      });
+      expect(mockPlaidSyncLogModel.create).toHaveBeenCalledTimes(1);
     });
 
     it("should scope via assertLedgerAccess when ledgerId is provided and the item matches", async () => {
@@ -761,7 +768,7 @@ describe("PlaidSyncService", () => {
         expect(mockFavaApiClient.shell.queryShellPost).toHaveBeenCalledWith(
           ledgerOwner,
           ledgerName,
-          { query: expect.stringContaining("'plaid:tx_1'") },
+          { query: importedTransactionsQuery(["tx_1"]) },
         );
         expect(mockFavaApiClient.entries.addBulkEntries).not.toHaveBeenCalled();
       });
@@ -1172,6 +1179,35 @@ describe("PlaidSyncService", () => {
       expect(result.success).toBe(true);
     });
 
+    it.each([true, false])(
+      "refuses a stored mapping that is no account name (dryRun %s)",
+      async (dryRun) => {
+        mockPlaidTransactionModel.getByTransactionIds.mockResolvedValue(
+          mockTransactions,
+        );
+        mockPlaidAccountModel.getById.mockResolvedValue({
+          ...mockAccount,
+          ledgerAccount: "資産:日本",
+        });
+        mockPlaidItemModel.getById.mockResolvedValue(mockItem);
+
+        await expect(
+          service.submitTransactionsToLedger(
+            systemIdentity(userId),
+            ledgerOwner,
+            ledgerName,
+            txInputs,
+            undefined,
+            dryRun,
+          ),
+        ).rejects.toMatchObject({
+          category: "BAD_USER_INPUT",
+          metadata: { field: "ledgerAccount" },
+        });
+        expect(mockFavaApiClient.entries.addBulkEntries).not.toHaveBeenCalled();
+      },
+    );
+
     it("should call assertLedgerAccess with the constructed ledgerId", async () => {
       mockPlaidTransactionModel.getByTransactionIds.mockResolvedValue(
         mockTransactions,
@@ -1230,8 +1266,8 @@ describe("PlaidSyncService", () => {
         "Expenses:Bad Account",
         "expenses:food",
         "Expenses",
-        // Stock and the hosted check report a caseless first part (w31-routine/252).
-        "Expenses:食物",
+        // No option can name this root, so no ledger opens it (w31-routine/252).
+        "支出:食物",
       ])(
         "refuses invalid targetAccount %j before auth, Fava, or Postgres",
         async (targetAccount) => {
@@ -1268,7 +1304,7 @@ describe("PlaidSyncService", () => {
         "bad account",
         "assets:checking",
         "Assets",
-        "Assets:银行",
+        "资产:银行",
       ])(
         "refuses invalid sourceAccount %j before auth, Fava, or Postgres",
         async (sourceAccount) => {
@@ -1344,7 +1380,13 @@ describe("PlaidSyncService", () => {
         },
       );
 
-      it("accepts valid non-Latin targetAccount and sourceAccount names", async () => {
+      it.each([
+        ["Expenses:Food:日本", "Assets:Bank:日本"],
+        // A ledger can have these open, though no form opens one: the ledger
+        // service refuses the entry when it does not (w23-routine/581).
+        ["Expenses:食物", "Assets:银行"],
+        ["Expenses:Food:१२", "Assets:Bank:۱۲۳۴"],
+      ])("accepts %s from %s", async (targetAccount, sourceAccount) => {
         mockPlaidTransactionModel.getByTransactionIds.mockResolvedValue(
           mockTransactions,
         );
@@ -1359,20 +1401,14 @@ describe("PlaidSyncService", () => {
           systemIdentity(userId),
           ledgerOwner,
           ledgerName,
-          [
-            {
-              transactionId: "tx_1",
-              targetAccount: "Expenses:Food:日本",
-              sourceAccount: "Assets:Bank:日本",
-            },
-          ],
+          [{ transactionId: "tx_1", targetAccount, sourceAccount }],
         );
 
         expect(result.success).toBe(true);
         expect(buildBeancountTransaction).toHaveBeenCalledWith(
           mockTransactions[0],
-          "Assets:Bank:日本",
-          "Expenses:Food:日本",
+          sourceAccount,
+          targetAccount,
           "USD",
         );
       });

@@ -186,6 +186,12 @@ const faFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
   },
+  "ledgerEditor.fileCarriageReturn": {
+    message:
+      "این فایل درون یک خط نویسهٔ بازگشت به سر سطر دارد. ویرایشگر آن را به‌صورت شکست خط نشان می‌دهد و با ذخیره کردن، شکست خط جای آن را می‌گیرد.",
+    description:
+      "Warning above the file editor when a line of the file holds a lone carriage return character, for example in an imported narration. The entry editor says the same of an entry.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "ممکن است فایل {filename} ذخیره نشده باشد. پیش از ذخیرهٔ دوباره، فایل را بررسی کنید.",

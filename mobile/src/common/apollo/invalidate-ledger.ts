@@ -36,6 +36,7 @@ import {
 } from "@apollo/client";
 import type { ApolloClient, ObservableQuery } from "@apollo/client";
 import { canonicalStringify, print } from "@apollo/client/utilities";
+import { readLimitError } from "./read-limit";
 
 /**
  * How much of the ledger a write touched.
@@ -68,7 +69,8 @@ const ENTRIES_FIELDS = [
   "ledgerMeta",
   // The account list (`attributes.accounts`) and close dates: opening or
   // closing an account changes them, and a new account has no posting for any
-  // other read to carry — Accounts kept the pre-write tree (w21/056).
+  // other read to carry — Accounts kept the pre-write tree (w21/056). The
+  // first is read back without being dropped (`KEPT_FIELD`).
   "getLedger",
   "getLedgerAccountDirectives",
   // Every write is a git commit, so the notifications history moves too.
@@ -116,6 +118,17 @@ export const LEDGER_SCOPE_FIELDS: Record<
   entries: ENTRIES_FIELDS,
   file: FILE_FIELDS,
 };
+
+/**
+ * Read back like the rest, but not dropped first: this field also says whether
+ * the user may write, and what the ledger calls its roots and its currency. A
+ * form opened while a save was still being read back found none of it, so +
+ * right after a save opened a page titled "Ledger" (w23-routine/532). A screen
+ * opened then now shows what the ones already open show, the last answer, until
+ * the new one lands. Each reads the field again as it mounts, so an old answer
+ * never stays, and a refusal takes the permissions away (`refused-access.ts`).
+ */
+const KEPT_FIELD = "getLedger";
 
 /**
  * Bumped on every invalidation. Watched-query consumers need nothing from this
@@ -190,13 +203,17 @@ export function createInvalidationGuard(persistor: {
  * row stayed listed (w21/904). Only these reads skip deduplication; the
  * screens' own co-mounted queries still share one request (w21/975).
  */
-function readBack(observableQuery: ObservableQuery): Promise<unknown> {
+function readBack(
+  observableQuery: ObservableQuery,
+  failedAs?: Error,
+): Promise<unknown> {
   return observableQuery.reobserve(
     {
       fetchPolicy: "network-only",
       pollInterval: 0,
       context: {
         ...observableQuery.options.context,
+        failedAs,
         queryDeduplication: false,
       },
     },
@@ -254,13 +271,23 @@ export async function invalidateLedgerData(
     // lands in the cache instead of each going back to the network for it.
     // Two kinds still read for themselves: a watcher with a pre-write request
     // in flight, and, if the shared read-back fails, each of the rest, so
-    // every screen reports the failure as it did when each read alone.
+    // every screen reports the failure as it did when each read alone. One
+    // that got no answer in time fails them all with it: a request per row
+    // would go out over the same dead connection, and saving would stay on
+    // hold for as long again (w23-routine/559).
     const readBacks = new Map<string, Promise<unknown>>();
     const pending: Promise<unknown>[] = [];
     await client.refetchQueries({
       updateCache(cache) {
         for (const fieldName of fields) {
-          cache.evict({ id: "ROOT_QUERY", fieldName });
+          if (fieldName === KEPT_FIELD) {
+            // Marks its watchers for the read-back below, as an eviction does.
+            cache.modify({
+              fields: { [fieldName]: (_kept, { INVALIDATE }) => INVALIDATE },
+            });
+          } else {
+            cache.evict({ id: "ROOT_QUERY", fieldName });
+          }
         }
         cache.gc();
       },
@@ -276,7 +303,11 @@ export async function invalidateLedgerData(
         } else if (hasRequestInFlight(observableQuery)) {
           pending.push(readBack(observableQuery));
         } else {
-          pending.push(shared.catch(() => readBack(observableQuery)));
+          pending.push(
+            shared.catch((error: unknown) =>
+              readBack(observableQuery, readLimitError(error)),
+            ),
+          );
         }
         return false;
       },

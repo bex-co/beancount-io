@@ -1,7 +1,7 @@
 # ADR015: Managed price includes in the ledger service
 
 - Status: Done
-- Status notes: Implementation reviewed 2026-09-27. Accepted 2026-09-15; section 3 amended 2026-09-16 (relayed caller credential, ADR 016 section 7); section 8 amended 2026-11-15 (freshness by price date). Implements the ledger-layer scope of `docs/prfaqs/PRFAQ002-include-live-price.md` (FAQ 16, "Ledger service" row).
+- Status notes: Implementation reviewed 2026-09-27. Accepted 2026-09-15; section 3 amended 2026-09-16 (relayed caller credential, ADR 016 section 7); section 8 amended 2026-11-15 (freshness by price date); section 3 amended again 2026-12-21 (a load with no credential is served the cached gated feed and never fetches it, ADR 016 section 7); section 10 amended 2026-12-27 (the ledger error names the cause, and a wrong pair is not an outage). Implements the ledger-layer scope of `docs/prfaqs/PRFAQ002-include-live-price.md` (FAQ 16, "Ledger service" row).
 - Decision owner: Ledger service (`backend-cluster/ledger`)
 
 ## Context
@@ -31,6 +31,8 @@ A URL is a managed price include only when its origin is in `MANAGED_PRICE_ORIGI
 Fetches use Node's global `fetch` with a 5-second timeout, `Accept: text/plain`, `redirect: "error"`, and a 1 MiB body cap read incrementally. A ledger may resolve at most 16 distinct managed URLs per load. Materialized bytes count against the existing file-map byte and file limits. No ledger credential, ledger name, or private content is sent with a price request.
 
 **Amended 2026-09-16 (ADR 016 section 7).** One exception to the last sentence: a request to `beancount.io/prices/<ALIAS>` carries the *caller's own* credential as a `Cookie: authSess:beancount.io=<token>` header, relayed from backend-v2 through the forwarded-context envelope. That route sits behind beancount.io's own login gate — a plain GET answers 302 to `/auth/login`, which this section's redirect rule correctly refuses — so without it every managed price include reports as unavailable. The sentence above still holds as written: no *ledger* credential, ledger name, or private content is sent. This service holds no credential of its own here, mints nothing, and does not verify what it relays; beancount.io verifies it, exactly as it would had the caller fetched the URL directly. The cookie is scoped to that host's `/prices/` paths, redirects remain unfollowed, and a request with no caller fetches anonymously. Mounting `/prices/<ALIAS>` as a public route retires the exception.
+
+**Amended 2026-12-21 (ADR 016 section 7).** This replaces "a request with no caller fetches anonymously" in the amendment above. Section 5's feed cache is shared by every caller on a node, so a gated fetch made without a credential took the login redirect and recorded the feed as failed for signed-in callers too until the one-minute retry window passed. A load that arrives with no relayed credential now never fetches a gated feed: a visitor reading a public ledger, a load outside a request, and, since backend-v2 relays a credential only once it resolves to a caller, a load whose credential is expired, unknown or belongs to a blocked account. "Gated" is `isGatedManagedPriceUrl`, the same host-and-path test that decides whether the cookie is attached. Such a load is served whatever the feed cache holds, due or not, and writes nothing to the head; a feed with no cached revision reports as unavailable to it, and the next load that carries a credential refreshes the feed. Where the gated host is empty, as on every self-hosted target, nothing is gated and a load with no credential fetches anonymously as before.
 
 ### 4. Price-only validation
 
@@ -67,6 +69,12 @@ Virtual keys are never in `sourceFiles`, never counted toward the directive limi
 
 When a managed URL has no validated revision, the engine's missing-file report is rewritten to name the include as written, its file and line, and to say the managed source is unavailable; the cause (a timeout, a 429, "body contained a transaction directive", and so on) travels in that source's status record, because the parse runs in a worker that has no access to the feed cache. A URL that fails the policy in section 2 gets a distinct message saying it is not an allowed managed price source and why. The feed cache also refuses a body whose header alias disagrees with the requested alias (compared ignoring case and separators, so `BTC-USD` and `BTCUSD` agree), or whose commodity pair differs from the revision it would replace, so a wrong instrument can never silently replace a right one. The books remain loadable in both cases: accounts, balances, and queries work, and the valuation simply lacks that pair.
 
+**Amended 2026-12-27.** This replaces "the cause travels in that source's status record" above, which left a refused write with nowhere to look: its include is not in the ledger, so no status lists it.
+
+- **The ledger error names the cause.** The parse still words the error without one. The service, which holds the source records beside the errors, ends the message with the source's `error`, on a load and on a write's projected check alike. A visitor's load of a feed nobody has fetched has no cause, and keeps the parse's words.
+- **A wrong pair is not an outage.** The price server answers a name it has no feed for with a 404 that opens `unknown price pair "…"` or `unknown price alias "…"`, and one side of a pair (`/prices/VTI`) with a 200 that lists the pairs' URLs. Both read `no such price pair`, with where to choose one and up to three of the listed pairs, a USD pair first. The URLs are rebuilt from aliases that pass section 2, never copied from the body. Only those two answers count: any other 404 can be a route that is down, so it stays "unavailable" with `HTTP 404`.
+- **Another cause is not another error.** The cause can change between two reads, so the write gates and the apps match these errors on the include alone.
+
 ## Consequences
 
 - A refresh costs one conditional GET and one re-parse of the ledger, at most once per five minutes per URL per node. Coalescing keeps parallel dashboard panels on one fetch.
@@ -84,6 +92,11 @@ When a managed URL has no validated revision, the engine's missing-file report i
 Snapshots and export, and the instrument catalog, remain open.
 
 **Amended 2026-11-15.** Section 8 judged freshness by the latest `observed-at` within ten minutes. Equity and FX feeds publish one price per business day, and only a provisional point carries `observed-at`, so every equity and FX source read `stale` permanently, `--strict-prices` failed any `bea` load that included one, and the dashboard's valuations ignored the field and counted days instead. Freshness is now the age of the feed's newest price date: seven days, one rule for every feed. A daily crypto feed is never close to it, and an equity or FX feed's longest regular silence (Good Friday to Easter Monday, five days, plus next-morning publication) still fits. A feed that keeps answering without new dates turns stale after a week; a failing fetch shows its `error` immediately. The status record gains `latestPriceDate`, `MANAGED_PRICE_STALE_SECONDS` is gone, and the `bea` CLI mirrors the rule (ADR 018 section 7). A per-asset trading calendar was rejected: neither the ledger service nor the CLI knows a feed's asset class or exchange holidays, and the one-week bound needs neither.
+
+**Amended 2026-12-22.** Two changes to section 5.
+
+- **Refresh cooldown.** A manual refresh skips a feed that was checked, successfully or not, in the last 30 seconds and answers with its current status, still a 200. The feed is shared by every ledger on the node, so repeated refreshes of one feed cost one fetch. The head gains `checkedAt` for this.
+- **Bounded cache.** The in-process store has byte and entry limits and drops the least recently used entries. File maps and price feeds have separate limits, so loading ledgers never evicts a price. A feed that has never validated keeps its head under `ledger:price_feed_unvalidated_head_v1:<sha256(url)>`, in a small pool of its own, so failures never evict a good price either. Moving the cache helper to Redis would have to keep that separation.
 
 ## Alternatives considered
 

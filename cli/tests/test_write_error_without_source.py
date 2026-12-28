@@ -81,7 +81,8 @@ def test_new_error_without_source_refuses_the_write(books: Path, json_mode: bool
     )
     assert code == 1, output
     assert "flagged entry" in output
-    assert "<ledger>:0" in output
+    # Its entry is the one the write appends (w1/715).
+    assert "Proposed append (not written): flagged entry" in output
     assert "nothing was written" in output.lower()
     assert books.read_bytes() == before
 

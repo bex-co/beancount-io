@@ -1,9 +1,12 @@
 /**
- * A screen holding unsaved edits that something other than navigation could
+ * A screen holding unsaved edits that something other than its own Back could
  * throw away. An app link to another ledger switches `ledgerVar` before it
  * navigates, which remounts the file editor clean, so its `beforeRemove`
- * guard never saw the draft it discarded (w21/090). The editor registers a
- * check here while it is dirty; the link asks it first.
+ * guard never saw the draft it discarded (w21/090). And Expo Router's own
+ * navigation to an incoming link reaches the screen's navigator as new nested
+ * params, which skip `beforeRemove` altogether, so any ledger link dropped a
+ * dirty form unasked (w23-routine/446). A dirty screen registers a check here;
+ * the link asks it first.
  *
  * Free of `@/` value imports so the jest-lite runner can require it.
  */
@@ -39,4 +42,32 @@ export async function confirmDiscardUnsavedEdits(): Promise<boolean> {
     if (!(await check())) return false;
   }
   return true;
+}
+
+/** Whether any screen has registered unsaved edits. */
+export function hasUnsavedEdits(): boolean {
+  return active.length > 0;
+}
+
+let discarding = 0;
+
+/**
+ * Run a navigation the user has already agreed to through
+ * `confirmDiscardUnsavedEdits`. While it runs, the screens' own Back guards
+ * let it remove them instead of asking a second time.
+ */
+export async function navigateDiscardingUnsavedEdits(
+  navigate: () => Promise<void>,
+): Promise<void> {
+  discarding += 1;
+  try {
+    await navigate();
+  } finally {
+    discarding -= 1;
+  }
+}
+
+/** Whether a navigation from `navigateDiscardingUnsavedEdits` is running. */
+export function discardingUnsavedEdits(): boolean {
+  return discarding > 0;
 }

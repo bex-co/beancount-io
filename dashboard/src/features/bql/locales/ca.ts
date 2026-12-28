@@ -193,11 +193,11 @@ const caBql: Record<string, TranslationEntry> = {
     description:
       "Query error when the pattern after ~ is not a valid regular expression",
   },
-  "bql.errors.dateArithmetic": {
+  "bql.errors.unsupportedRegex": {
     message:
-      "Aquest motor de consultes no pot sumar ni restar dies amb + o -. Feu servir {dateAdd} per desplaçar una data i {dateDiff} per comptar els dies entre dues dates.",
+      "Aquest motor de consultes no admet una part d’aquesta expressió regular, com ara una cerca anticipada o una referència enrere. Escriviu un patró més senzill.",
     description:
-      "Query error for date arithmetic with + or -; {dateAdd} and {dateDiff} are BQL functions left untranslated",
+      "Query error when a valid regular expression uses syntax this query engine does not support",
   },
   "bql.errors.stringConcat": {
     message:
@@ -250,47 +250,11 @@ const caBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
-  "bql.errors.nullFunctionArgument": {
+  "bql.errors.atValuePrice": {
     message:
-      "Aquesta funció falla amb valors {nullValue}. Excloeu-los abans, per exemple amb {where}, o apliqueu la funció després d'agregar les dades.",
+      "{atValue} necessita un preu per a {commodities}. Afegiu una directiva de preu o feu servir {units} o {cost}.",
     description:
-      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
-  },
-  "bql.errors.negateInventory": {
-    message:
-      "Per canviar el signe de les posicions, sumeu les unitats amb el signe invertit mitjançant {units}. Per canviar el signe dels nombres, feu servir {numbers} i agrupeu-los per moneda.",
-    description:
-      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
-  },
-  "bql.errors.filterPositionCurrency": {
-    message:
-      "Aquesta funció filtra un inventari. Sumeu primer les posicions amb {inventory}.",
-    description:
-      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
-  },
-  "bql.errors.balancesWindowLots": {
-    message:
-      "Una venda dins d'aquest període fa servir un lot comprat abans. Per sumar els apunts del període, substituïu {balances} per {postings} i mantingueu el mateix filtre.",
-    description:
-      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
-  },
-  "bql.errors.printFrom": {
-    message:
-      "Aquest motor de consultes no pot filtrar amb {printFrom}. Feu servir {select} per obtenir files filtrades, o {print} sol per al llibre complet en sintaxi de Beancount.",
-    description:
-      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
-  },
-  "bql.errors.clearScope": {
-    message:
-      "Aquest motor de consultes ignora {clear}: els saldos d’ingressos i despeses quedarien igual, sense cap fila de guanys. Traieu {clear} i consulteu els guanys del període amb {earnings}.",
-    description:
-      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
-  },
-  "bql.errors.atValue": {
-    message:
-      "Aquest motor de consultes no pot aplicar {atValue}: {statement} retornaria unitats, no valors de mercat. Feu servir {replacement} en lloc seu.",
-    description:
-      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+      "Query error for BALANCES or JOURNAL … AT value over a commodity with no price directive; {commodities} lists its currency codes, and {atValue}, {units} and {cost} are BQL left untranslated",
   },
   "bql.errors.mixedComparison": {
     message:
@@ -298,11 +262,23 @@ const caBql: Record<string, TranslationEntry> = {
     description:
       "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
   },
-  "bql.errors.quotedColumn": {
+  "bql.errors.fromColumn": {
     message:
-      "Les cometes dobles fan que {quoted} sigui text aquí, no la columna {column}. Escriviu el nom de la columna sense cometes: {column}.",
+      "{from} no pot filtrar aquesta consulta. Feu servir una condició en lloc seu, com ara {example}.",
     description:
-      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+      "Query error for a FROM units or FROM balance filter; {from} is the clause from the query and {example} a BQL condition to use instead, both left untranslated",
+  },
+  "bql.errors.quotedFromColumn": {
+    message:
+      "Després de {from}, {quoted} es llegeix com una taula, no com la columna {column}. Escriviu el nom de la columna sense cometes: {column}.",
+    description:
+      "Query error for a column name in double quotes after FROM; {from} is the BQL keyword, {quoted} the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.locationColumns": {
+    message:
+      "{filename} i {lineno} no estan disponibles en aquest llibre, perquè un pad, un connector o una línia il·legible canvia els assentaments que llegeix la consulta. Traieu aquestes columnes de la consulta.",
+    description:
+      "Query error for the filename and lineno columns on a ledger queried over a copy of its entries; {filename} and {lineno} are BQL column names, and pad is a Beancount directive",
   },
   "bql.errors.starAlias": {
     message:

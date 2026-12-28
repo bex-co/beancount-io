@@ -1,13 +1,9 @@
 query ListLedgerCollaborators($ledgerId: String!, $limit: Float, $page: Float) {
   listLedgerCollaborators(ledgerId: $ledgerId, limit: $limit, page: $page) {
     login
-    lastLogin
-    isAdmin
     id
     fullName
-    email
     created
-    active
     permission
   }
 }

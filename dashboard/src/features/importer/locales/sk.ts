@@ -180,6 +180,12 @@ const skImporter: Record<string, TranslationEntry> = {
     description:
       "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
   },
+  "importer.aiOffer.reason.unnamedDirectionColumn": {
+    message:
+      "Stĺpec {position}, ktorý nemá názov, udáva, či je každý riadok debet alebo kredit, ale bezplatný import to berie zo znamienka každej sumy.",
+    description:
+      "Why the free reading refused a CSV: a column with a blank header holding debit/credit words (such as S/H) beside unsigned amounts; {position} is the column's place in the header, counting from 1",
+  },
   "importer.aiOffer.reason.amountColumn": {
     message:
       "Stĺpec {column} obsahuje ďalšiu sumu, ale bezplatný import berie sumu každého riadka len zo stĺpca Suma.",

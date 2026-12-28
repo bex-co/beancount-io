@@ -23,7 +23,6 @@ import { bqlComplexityRefusal } from "@/features/ledger/service/bql-complexity";
 import { normalizeBqlQueryForEngine } from "@/features/ledger/service/ledger-shell-service";
 import { grown, SCALE } from "@/foundation/rustledger/__tests__/growth";
 import { queryLedgerFilesResultInProcess } from "@/foundation/rustledger/engine";
-import { MAX_CALL_BYTES } from "@/foundation/rustledger/string-output";
 
 /** `postings` postings, two to a transaction, each narration `narration`. */
 const ledgerOf = (postings: number, narration = (day: number) => `Pay ${day}`) => ({
@@ -146,15 +145,18 @@ export async function verifyStringOutput(): Promise<void> {
   }
 
   // Answered as before: a call at the limit over two postings, the same
-  // replacement over a short narration, and the calls people write.
+  // replacement over a short narration, and the calls people write. Since
+  // 0.25 the engine refuses a pattern that can match the empty string, which
+  // stock answers (w6/m14), so these replace each character; the bound is
+  // the same.
   for (const [files, query, rows, cell] of [
     [
       two,
-      `SELECT length(subst('', '${"x".repeat(4095)}', '${"y".repeat(4095)}'))`,
+      `SELECT length(subst('.', '${"x".repeat(4095)}', '${"y".repeat(4095)}'))`,
       2,
-      MAX_CALL_BYTES - 1,
+      4095 * 4095,
     ],
-    [two, `SELECT length(subst('', '${"x".repeat(1000)}', narration))`, 2, 6005],
+    [two, `SELECT length(subst('.', '${"x".repeat(1000)}', narration))`, 2, 5000],
     [
       many,
       "SELECT subst('\\s+', '-', narration), upper(payee), lower(account), joinstr(tags), subst('^(\\w+):.*', '$1', account) WHERE account = 'Assets:Cash'",
@@ -176,6 +178,17 @@ export async function verifyStringOutput(): Promise<void> {
       `${query.slice(0, 60)}… answers ${rows} rows starting ${cell}, not: ${message?.slice(0, 200)} (${result?.rows.length} rows, ${String(result?.rows[0]?.[0]).slice(0, 40)})`,
     );
   }
+  // 0.25 refuses a subst() pattern that can match the empty string (`^`, `$`,
+  // `\s*`, ''), where stock beanquery and 0.24 answered (w6/m14). The
+  // refusal is the engine's, served as it writes it. Red once the engine
+  // answers one again.
+  const empty = await served(two, "SELECT subst('^', '> ', narration) LIMIT 1");
+  ok(
+    /invalid regex '\^': it uses a pattern that can match an empty string/.test(
+      empty.message ?? "",
+    ),
+    `the engine still refuses subst('^', …), which stock answers (w6/m14), not: ${empty.message?.slice(0, 200)}`,
+  );
   console.log(
     "✓ a call that can build a string past the limit is refused before the engine builds it (long subst() literals, nested subst() and upper(), a chain of subqueries, a long replacement over a long ledger value, calls over many rows), and a call at the limit and ordinary string calls answer (w31-routine/386)",
   );

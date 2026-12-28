@@ -1,4 +1,5 @@
 import { logger } from "@/shared/logger";
+import { summarizeHttpError } from "@/shared/http-error-summary";
 import { plaidBackgroundPrincipal } from "@/server/api/authorization";
 import type { JobFactory } from "../types";
 import { PlaidItemPostgresModel } from "@/features/plaid/data/plaid-item-model";
@@ -68,7 +69,7 @@ export const createPlaidSyncJob: JobFactory = (layers) => {
             jobLogger.error("Failed to sync Item in scheduled job", {
               itemId: item.id,
               userId: item.userId,
-              error,
+              error: summarizeHttpError(error),
             });
             // Continue with next Item
           }

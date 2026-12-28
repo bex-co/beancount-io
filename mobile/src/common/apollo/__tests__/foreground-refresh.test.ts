@@ -209,9 +209,9 @@ describe("refreshOnForeground", () => {
     const order: string[] = [];
     await refreshOnForeground(
       {
-        refetchQueries: async (options) => {
+        refetchQueries: (options) => {
           order.push(`refetch:${options.include}`);
-          return [];
+          return { results: [] };
         },
       },
       () => order.push("revision"),
@@ -221,29 +221,33 @@ describe("refreshOnForeground", () => {
 
   it("still wakes them when the network is down, and never rejects", async () => {
     let revision = 0;
-    await refreshOnForeground(
+    const answered = await refreshOnForeground(
       {
-        refetchQueries: async () => {
-          throw new Error("offline");
-        },
+        refetchQueries: () => ({
+          results: [Promise.reject(new Error("offline")), Promise.resolve({})],
+        }),
       },
       () => {
         revision += 1;
       },
     );
     expect(revision).toBe(1);
+    expect(answered).toEqual([false, true]);
   });
 
   it("bumps the signal once per throttled return to the app", async () => {
     let revision = 0;
     let clock = 0;
-    const pending: Promise<void>[] = [];
+    const pending: Promise<unknown>[] = [];
     const onChange = createForegroundRefresher({
       refresh: () => {
         pending.push(
-          refreshOnForeground({ refetchQueries: async () => [] }, () => {
-            revision += 1;
-          }),
+          refreshOnForeground(
+            { refetchQueries: () => ({ results: [] }) },
+            () => {
+              revision += 1;
+            },
+          ),
         );
       },
       now: () => clock,

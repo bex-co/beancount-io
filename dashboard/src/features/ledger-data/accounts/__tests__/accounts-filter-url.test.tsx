@@ -118,7 +118,8 @@ vi.mock("@/common/components/ui/sidebar", () => ({
   SidebarProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
+  LedgerProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   useLedger: () => ({
     ledgerName: "My books",
     ledgerData: {
@@ -286,21 +287,25 @@ describe("accounts list filters in the URL", () => {
     expect(accountNames()).toHaveLength(accounts.length);
   });
 
-  it.each(["cafe", "cafe\u0301"])(
-    "matches Café on the Accounts page for %j",
-    async (query) => {
-      accountDirectives = [
-        ...accounts,
-        { ...accounts[0], account: "Assets:Café" },
-      ];
-      const router = await mountAt(
-        `/ledger/alice/books/accounts?search=${encodeURIComponent(query)}`,
-      );
-      expect(searchBox()).toHaveValue(query);
-      expect(router.state.location.search).toMatchObject({ search: query });
-      expect(accountNames()).toEqual(["Assets:Café"]);
-    },
-  );
+  it.each([
+    ["cafe", "Assets:Café"],
+    ["cafe\u0301", "Assets:Café"],
+    ["dien-nuoc", "Expenses:Điện-nước"],
+    ["oplaty", "Expenses:Opłaty"],
+  ])("matches %j to %s on the Accounts page", async (query, account) => {
+    accountDirectives = [
+      ...accounts,
+      { ...accounts[0], account: "Assets:Café" },
+      { ...accounts[0], account: "Expenses:Điện-nước" },
+      { ...accounts[0], account: "Expenses:Opłaty" },
+    ];
+    const router = await mountAt(
+      `/ledger/alice/books/accounts?search=${encodeURIComponent(query)}`,
+    );
+    expect(searchBox()).toHaveValue(query);
+    expect(router.state.location.search).toMatchObject({ search: query });
+    expect(accountNames()).toEqual([account]);
+  });
 
   // A name pasted from a statement or spreadsheet often carries a space at
   // either end; it found nothing (w2/108).

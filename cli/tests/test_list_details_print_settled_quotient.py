@@ -116,3 +116,109 @@ def test_an_exact_inferred_leg_and_an_undated_lot_quantity_print_as_before(tmp_p
         assert re.search(r"\n  Assets:Checking\s+-80\.00 USD\n", text), text
         # An undated lot's quantity stays open, so the reload keeps one undated lot (w5/1066, w5/1088).
         assert re.search(r"\n  Assets:Broker\s+HOOL \{3\.00 USD\}\n", text), text
+
+
+# A ledger that writes USD and JPY only in whole numbers, as a plain `bea init`
+# one does, and sets no tolerance option (w1/615).
+WHOLE = """option "operating_currency" "USD"
+2026-01-01 open Assets:Wise EUR
+2026-01-01 open Assets:Broker
+2026-01-01 open Assets:Yen JPY
+2026-01-01 open Liabilities:CreditCard USD
+"""
+WHOLE_CASES = pytest.mark.parametrize(
+    ("entry", "account", "balance"),
+    [
+        (
+            '2026-01-03 * "Dinner in Paris"\n  Assets:Wise  90 EUR @@ 100 USD\n  Liabilities:CreditCard\n',
+            "Liabilities:CreditCard",
+            "-100 USD",
+        ),
+        (
+            '2026-01-03 * "Buy VTI"\n  Assets:Broker  3 VTI {{100 USD}}\n  Liabilities:CreditCard\n',
+            "Liabilities:CreditCard",
+            "-100 USD",
+        ),
+        (
+            '2026-01-03 * "Buy FUND"\n  Assets:Broker  3 FUND {{10000 JPY}}\n  Assets:Yen\n',
+            "Assets:Yen",
+            "-10,000 JPY",
+        ),
+    ],
+    ids=["total-price", "total-cost", "total-cost-yen"],
+)
+
+
+def _balance(tmp_path: Path, book: Path, account: str) -> str:
+    """The account's `balance -x units` row, after `check` passes with nothing on stderr."""
+    checked = _bea(tmp_path, book, "check", json_output=False)
+    assert checked.returncode == 0, checked.stderr or checked.stdout
+    report = _bea(tmp_path, book, "balance", account, "-x", "units", json_output=False)
+    assert report.returncode == 0, report.stderr
+    assert report.stderr == ""
+    leaf = account.rpartition(":")[2]
+    (line,) = [line for line in report.stdout.splitlines() if line.strip().startswith(f"{leaf} ")]
+    return " ".join(line.split()[1:])
+
+
+def _left_open(text: str, account: str) -> bool:
+    """Whether `text` writes the account's leg with a currency and no number."""
+    return re.search(rf"\n  {re.escape(account)}\s+[A-Z]+\n", text) is not None
+
+
+@WHOLE_CASES
+def test_details_of_a_whole_number_total_pasted_back_checks_and_reads_like_the_source(
+    tmp_path: Path, entry: str, account: str, balance: str
+) -> None:
+    book = tmp_path / "main.bean"
+    book.write_text(WHOLE + entry)
+    assert _balance(tmp_path, book, account) == balance
+
+    listed = _bea(tmp_path, book, "list", "transaction", "--details", json_output=False)
+
+    assert listed.returncode == 0, listed.stderr
+    # `-100 USD` brings no tolerance for the quotient's residue, so the leg is
+    # left for booking to infer again.
+    assert _left_open(listed.stdout, account), listed.stdout
+    copy = tmp_path / "copy.bean"
+    copy.write_text(WHOLE + "\n" + listed.stdout)
+    assert _balance(tmp_path, copy, account) == balance
+    # The copy's own text lists the same way, so a second copy does too.
+    again = _bea(tmp_path, copy, "list", "transaction", "--details", json_output=False)
+    assert again.returncode == 0, again.stderr
+    assert _left_open(again.stdout, account), again.stdout
+
+
+@WHOLE_CASES
+def test_print_export_of_a_whole_number_total_checks_and_reads_like_the_source(
+    tmp_path: Path, entry: str, account: str, balance: str
+) -> None:
+    book = tmp_path / "main.bean"
+    book.write_text(WHOLE + entry)
+    export = tmp_path / "export.bean"
+
+    printed = _bea(tmp_path, book, "query", "PRINT", "-f", "beancount", "-o", str(export), json_output=False)
+
+    assert printed.returncode == 0, printed.stderr
+    assert _left_open(export.read_text(), account), export.read_text()
+    assert _balance(tmp_path, export, account) == balance
+
+
+def test_a_whole_number_leg_shows_its_number_where_nothing_reloads_or_a_tolerance_absorbs_it(tmp_path: Path) -> None:
+    entry = '2026-01-03 * "Dinner in Paris"\n  Assets:Wise  90 EUR @@ 100 USD\n  Liabilities:CreditCard\n'
+    book = tmp_path / "main.bean"
+    book.write_text(WHOLE + entry)
+    preset = tmp_path / "preset.bean"
+    preset.write_text(WHOLE + 'option "inferred_tolerance_default" "*:0.001"\n' + entry)
+
+    table = _bea(tmp_path, book, "list", "transaction", json_output=False)
+    listed = _bea(tmp_path, preset, "list", "transaction", "--details", json_output=False)
+
+    assert table.returncode == 0, table.stderr
+    assert "Liabilities:CreditCard: -100 USD" in table.stdout
+    assert listed.returncode == 0, listed.stderr
+    # `personal@1`'s `*:0.001` absorbs the residue, so the number stays.
+    assert re.search(r"\n  Liabilities:CreditCard\s+-100 USD\n", listed.stdout), listed.stdout
+    copy = tmp_path / "copy.bean"
+    copy.write_text(WHOLE + 'option "inferred_tolerance_default" "*:0.001"\n\n' + listed.stdout)
+    assert _balance(tmp_path, copy, "Liabilities:CreditCard") == "-100 USD"

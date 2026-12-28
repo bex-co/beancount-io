@@ -561,6 +561,12 @@ const enJournal: Record<string, TranslationEntry> = {
     message: "Source has been modified",
     description: "Notice that entry source has unsaved changes",
   },
+  "journal.sourceCarriageReturn": {
+    message:
+      "This entry has a carriage return inside a line. The editor shows it as a line break, and saving stores a line break in its place.",
+    description:
+      "Warning under the entry source editor when a line of the entry holds a lone carriage return character, for example in an imported narration",
+  },
   "journal.entrySavedSuccess": {
     message: "Entry saved successfully",
     description: "Toast shown after saving an entry",

@@ -1,9 +1,8 @@
-import fs from "fs";
-import path from "path";
 import { selectEntryErrors } from "../select-entry-errors";
 
 // A transaction the ledger reports as broken opened with no sign of it
-// (w21/030). The errors that point into its own lines show on its detail.
+// (w21/030). The errors that point into its own lines show on its detail:
+// `../../__tests__/entry-errors-banner.test.ts`.
 const SOURCE = {
   filename: "main.bean",
   lineno: 89,
@@ -67,20 +66,5 @@ describe("selectEntryErrors", () => {
 
   it("shows nothing without the entry's source location", () => {
     expect(selectEntryErrors([at(89)], null)).toEqual([]);
-  });
-
-  it("is rendered above Money flow with a way into the file editor", () => {
-    const screen = fs.readFileSync(
-      path.join(__dirname, "..", "..", "transaction-detail-screen.tsx"),
-      "utf8",
-    );
-    expect(screen.includes('testID="transaction-errors"')).toBe(true);
-    expect(
-      screen.includes("onPress={() => openErrorInEditor(entryErrors[0]!)}"),
-    ).toBe(true);
-    expect(
-      screen.indexOf('testID="transaction-errors"') <
-        screen.indexOf('{t("moneyFlow")}'),
-    ).toBe(true);
   });
 });

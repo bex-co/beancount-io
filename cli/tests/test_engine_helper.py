@@ -253,7 +253,7 @@ class TestAdd:
 
 
 class TestAppend:
-    """Raw directive text for `bea ask` (ADR014 t022)."""
+    """Raw directive text (ADR014 t022)."""
 
     DIRECTIVE = '2024-03-01 * "Coffee"\n  Expenses:Food 4.00 USD\n  Assets:Cash -4.00 USD\n'
 
@@ -384,11 +384,10 @@ class TestVersion:
 
 
 class TestDistribution:
-    def test_runtime_requirements_exclude_ai_sdks(self) -> None:
+    def test_runtime_requirements_hold_the_beancount_stack(self) -> None:
         manifest = json.loads((SOURCE_ROOT / "cli/engine/manifest.json").read_text())
         required = " ".join(manifest["requirements"])
         assert "beancount" in required and "beanquery" in required
-        assert "openai" not in required and "pydantic-ai" not in required
         assert "helper" not in manifest
 
     def test_single_wheel_bundles_helper_resources_without_frontend_imports(self, tmp_path: Path) -> None:

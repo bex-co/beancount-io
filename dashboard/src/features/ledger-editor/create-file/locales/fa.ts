@@ -12,7 +12,7 @@ const faCreateFile: Record<string, { message: string; description: string }> = {
     description: "Validation error for empty folder names in create-file paths",
   },
   "ledgerEditor.gitFilePathNotAllowed": {
-    message: "فایل‌های داخل .git قابل ویرایش نیستند",
+    message: "فایل‌های داخل \u200E.git قابل ویرایش نیستند",
     description: "Validation error for reserved .git path segments",
   },
   "ledgerEditor.fileAlreadyExists": {

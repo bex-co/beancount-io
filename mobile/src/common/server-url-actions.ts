@@ -2,6 +2,7 @@ import { apolloClient } from "@/common/apollo/client";
 import { sweepReceiptCaches } from "@/common/receipt-files";
 import { purgeApolloCache } from "@/common/apollo/cache-persist";
 import { teardownSessionCaches } from "@/common/apollo/session-teardown";
+import { unconfirmedWritesVar } from "@/common/apollo/unconfirmed-writes";
 import { defaultRuntimeServerUrl } from "@/common/server-url";
 import { oauthTokenManager } from "@/common/oauth/oauth-token-manager";
 import { clearPendingAuthorization } from "@/common/oauth/pending-authorization-storage";
@@ -47,6 +48,7 @@ export async function clearServerScopedState(
   accountUsageVar({});
   merchantRecurringOverridesVar({});
   resetTransactionFilters();
+  unconfirmedWritesVar([]);
   await teardownSessionCaches({
     clearSession: () => sessionVar(null),
     flushSession,
@@ -63,6 +65,27 @@ export async function clearServerScopedState(
 }
 
 /**
+ * Publish a new override and wait for it to be stored. When it cannot be, the
+ * previous one returns: the app stays on the server the next launch will use,
+ * and saving the same address again is a real retry.
+ */
+async function storeServerUrl(publish: () => void): Promise<void> {
+  const previous = serverUrlOverrideVar();
+  publish();
+  const published = serverUrlOverrideVar();
+  try {
+    await flushServerUrl();
+  } catch (error) {
+    // A later change has its own write and its own outcome.
+    if (serverUrlOverrideVar() === published) {
+      serverUrlOverrideVar(previous);
+      await flushServerUrl().catch(() => undefined);
+    }
+    throw error;
+  }
+}
+
+/**
  * Only called from the signed-out server form. Clear credentials and cache
  * first, then publish the new origin; this ordering prevents token reuse on a
  * different host even if a component renders during the transition.
@@ -72,8 +95,7 @@ export async function selectServerUrl(url: string): Promise<void> {
     return;
   }
   await clearServerScopedState();
-  setServerUrl(url);
-  await flushServerUrl();
+  await storeServerUrl(() => setServerUrl(url));
 }
 
 export async function restoreDefaultServerUrl(): Promise<void> {
@@ -83,6 +105,5 @@ export async function restoreDefaultServerUrl(): Promise<void> {
   if (getServerUrl() !== defaultRuntimeServerUrl()) {
     await clearServerScopedState();
   }
-  resetServerUrl();
-  await flushServerUrl();
+  await storeServerUrl(resetServerUrl);
 }

@@ -1,4 +1,4 @@
-"""Global `--offline` refuses `bea cloud` and `bea ask` before any request (w5/515).
+"""Global `--offline` refuses `bea cloud` before any request (w5/515).
 
 The cloud commands never read the flag, so `bea --offline -y cloud ledger
 delete` sent the DELETE with exit 0, though `--offline` means no network and
@@ -84,9 +84,8 @@ def _bea(tmp_path: Path, stub: str, *args: str) -> subprocess.CompletedProcess[s
         (("cloud", "ledger", "create", "newbook"), "bea cloud requires network access"),
         (("cloud", "ledger", "list"), "bea cloud requires network access"),
         (("cloud", "logout"), "bea cloud logout requires network access"),
-        (("-f", "main.bean", "ask", "--print", "q"), "bea ask requires network access"),
     ],
-    ids=["delete", "create", "list", "logout", "ask"],
+    ids=["delete", "create", "list", "logout"],
 )
 def test_offline_refuses_before_any_request(tmp_path: Path, stub: str, args: tuple[str, ...], named: str) -> None:
     result = _bea(tmp_path, stub, "--offline", *args)

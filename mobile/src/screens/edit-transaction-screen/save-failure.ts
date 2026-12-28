@@ -4,6 +4,7 @@ import {
 } from "../../common/ledger-conflict";
 import { isEntryGone } from "../transaction-detail-screen/selectors/select-entry-gone";
 import {
+  isLedgerWriteUnconfirmed,
   ledgerWriteFailureMessage,
   type RefusalContext,
 } from "../../common/ledger-refusal";
@@ -61,12 +62,16 @@ export function selectOutcomeFailure(
  * The toast over a failed save. A refusal is explained by the banner in the
  * editor's own terms (and read out once from there), so the toast says only
  * that the save failed instead of repeating it with the file's line citation
- * (w21/507). Any other failure keeps its toast copy.
+ * (w21/507). Any other failure keeps its toast copy, and so does a save that
+ * was not confirmed: it may be in the ledger, so "failed" is not true of it.
  */
 export function saveToastMessage(
   error: unknown,
   i18n: Parameters<typeof ledgerWriteFailureMessage>[1],
   generic: string,
 ): string | undefined {
-  return ledgerWriteFailureMessage(error, i18n) !== null ? generic : undefined;
+  return ledgerWriteFailureMessage(error, i18n) !== null &&
+    !isLedgerWriteUnconfirmed(error)
+    ? generic
+    : undefined;
 }

@@ -4,10 +4,18 @@ import { FavaApiContext } from "@/foundation/types";
 import type { DatabaseLayer } from "@/foundation/composition";
 import { AppConfig } from "@/config/config";
 import { UnauthenticatedError } from "@/shared/errors";
+import { apiKeyDigest } from "@/features/apikeys/service/api-key-service";
 
 // Mock auth utils
 jest.mock("@/features/auth/utils/auth", () => ({
   getTokenFromCtx: jest.fn(),
+}));
+
+// No token verifies as OAuth unless a test says so; with no issuer configured
+// the real verifier refuses every token the same way.
+const resolveOidcIdentityMock = jest.fn().mockResolvedValue(null);
+jest.mock("@/features/oauth/utils/oidc-verify", () => ({
+  resolveOidcIdentity: (...args: unknown[]) => resolveOidcIdentityMock(...args),
 }));
 
 // Mock fava client creation
@@ -281,96 +289,170 @@ describe("Context Types", () => {
     });
 
     describe("platform", () => {
-      it("defaults to web when x-app-id is absent", async () => {
-        getTokenFromCtx.mockReturnValue(undefined);
+      const appIds = ["beancount-mobile", "mobile-beancount"];
+      const userId = "usr_platform";
 
-        const mockService = {
+      /**
+       * The token resolves as one credential kind on the real gate: an OAuth
+       * token through the verifier and its grant, an API key through the key
+       * store, anything else as a session JWT.
+       */
+      function signedIn(kind: "session" | "appOAuth" | "apikey"): {
+        token: string;
+        database: DatabaseLayer;
+      } {
+        const token =
+          kind === "apikey"
+            ? "bcio_platform_fixture_key"
+            : kind === "appOAuth"
+              ? "app-access-token"
+              : "legacy-session-jwt";
+        if (kind === "appOAuth") {
+          resolveOidcIdentityMock.mockResolvedValue({
+            userId,
+            accountId: userId,
+            clientId: "beancount-mobile",
+            scopes: ["ledger.read", "ledger.write", "ledger.admin"],
+            grantId: "grant_app",
+          });
+        }
+        const database = {
           db: {} as any,
-          models: { jwt: { verify: jest.fn() } },
+          models: {
+            jwt: {
+              verify: jest.fn().mockResolvedValue({
+                userId,
+                issuedAt: 1_700_000_000,
+                expiresAt: 1_800_000_000,
+              }),
+            },
+            oauthGrant: {
+              findLive: jest.fn().mockResolvedValue({
+                accountId: userId,
+                clientId: "beancount-mobile",
+              }),
+            },
+            apiKey: {
+              findByDigest: jest.fn().mockResolvedValue({
+                id: "key_platform",
+                userId,
+                keyDigest: apiKeyDigest(token),
+                scopes: ["ledger.read", "ledger.write", "ledger.admin"],
+                createdAt: new Date(),
+              }),
+              touchLastUsedAt: jest.fn().mockResolvedValue(undefined),
+            },
+            user: {
+              getById: jest
+                .fn()
+                .mockResolvedValue({ id: userId, isBlocked: false }),
+              updateLastSeenAt: jest.fn().mockResolvedValue(undefined),
+            },
+          },
         } as unknown as DatabaseLayer;
+        getTokenFromCtx.mockReturnValue(token);
+        return { token, database };
+      }
 
-        const mockCtx = { headers: {} };
+      afterEach(() => {
+        resolveOidcIdentityMock.mockResolvedValue(null);
+      });
+
+      it("defaults to web when x-app-id is absent", async () => {
+        const { database } = signedIn("session");
 
         const context = await createContext(
-          mockCtx,
-          mockService,
+          { headers: {} },
+          database,
           {} as AppConfig,
         );
 
+        expect(context.identity?.method).toBe("session");
         expect(context.platform).toBe("web");
       });
 
       it("defaults to web for an unrecognized x-app-id value", async () => {
-        getTokenFromCtx.mockReturnValue(undefined);
-
-        const mockService = {
-          db: {} as any,
-          models: { jwt: { verify: jest.fn() } },
-        } as unknown as DatabaseLayer;
-
-        const mockCtx = { headers: { "x-app-id": "some-other-app" } };
+        const { database } = signedIn("session");
 
         const context = await createContext(
-          mockCtx,
-          mockService,
+          { headers: { "x-app-id": "some-other-app" } },
+          database,
           {} as AppConfig,
         );
 
         expect(context.platform).toBe("web");
       });
 
-      it("is mobile when x-app-id is mobile-beancount", async () => {
-        getTokenFromCtx.mockReturnValue(undefined);
+      // ADR 001 D2: released app versions sign in with a session JWT (before
+      // the OAuth sign-in, and installs that still hold it) or the app's own
+      // OAuth client; both keep the waiver while the switch is off.
+      it.each(
+        (["session", "appOAuth"] as const).flatMap((kind) =>
+          appIds.map((appId) => ({ kind, appId })),
+        ),
+      )(
+        "is mobile for the app's $kind sign-in sending $appId",
+        async ({ kind, appId }) => {
+          const { database } = signedIn(kind);
 
-        const mockService = {
-          db: {} as any,
-          models: { jwt: { verify: jest.fn() } },
-        } as unknown as DatabaseLayer;
+          const context = await createContext(
+            { headers: { "x-app-id": appId } },
+            database,
+            {} as AppConfig,
+          );
 
-        const mockCtx = { headers: { "x-app-id": "mobile-beancount" } };
+          expect(context.identity).toMatchObject(
+            kind === "session"
+              ? { method: "session" }
+              : { method: "oauth", oauthClientId: "beancount-mobile" },
+          );
+          expect(context.platform).toBe("mobile");
+        },
+      );
+
+      it.each(appIds)("is web for an API key sending %s", async (appId) => {
+        const { database } = signedIn("apikey");
 
         const context = await createContext(
-          mockCtx,
-          mockService,
+          { headers: { "x-app-id": appId } },
+          database,
           {} as AppConfig,
         );
 
-        expect(context.platform).toBe("mobile");
+        expect(context.identity?.method).toBe("apikey");
+        expect(context.platform).toBe("web");
       });
 
-      it("is mobile when x-app-id is beancount-mobile", async () => {
-        getTokenFromCtx.mockReturnValue(undefined);
+      it.each(appIds)(
+        "is web for an unauthenticated request sending %s",
+        async (appId) => {
+          getTokenFromCtx.mockReturnValue(undefined);
+          const database = {
+            db: {} as any,
+            models: { jwt: { verify: jest.fn() } },
+          } as unknown as DatabaseLayer;
 
-        const mockService = {
-          db: {} as any,
-          models: { jwt: { verify: jest.fn() } },
-        } as unknown as DatabaseLayer;
+          const context = await createContext(
+            { headers: { "x-app-id": appId } },
+            database,
+            {} as AppConfig,
+          );
 
-        const mockCtx = { headers: { "x-app-id": "beancount-mobile" } };
-
-        const context = await createContext(
-          mockCtx,
-          mockService,
-          {} as AppConfig,
-        );
-
-        expect(context.platform).toBe("mobile");
-      });
+          expect(context.identity).toBeUndefined();
+          expect(context.platform).toBe("web");
+        },
+      );
 
       it("is web for the app once MOBILE_PLAN_LIMITS is on (ADR 001 D2)", async () => {
-        getTokenFromCtx.mockReturnValue(undefined);
+        const { database } = signedIn("appOAuth");
 
-        const mockService = {
-          db: {} as any,
-          models: { jwt: { verify: jest.fn() } },
-        } as unknown as DatabaseLayer;
+        const context = await createContext(
+          { headers: { "x-app-id": "beancount-mobile" } },
+          database,
+          { mobilePlanLimits: true } as AppConfig,
+        );
 
-        const mockCtx = { headers: { "x-app-id": "beancount-mobile" } };
-
-        const context = await createContext(mockCtx, mockService, {
-          mobilePlanLimits: true,
-        } as AppConfig);
-
+        expect(context.identity?.oauthClientId).toBe("beancount-mobile");
         expect(context.platform).toBe("web");
       });
     });

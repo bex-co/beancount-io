@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { completeOAuthAuthorization } from "@/common/oauth/authorization-completion";
@@ -49,6 +49,8 @@ export function OAuthCallbackScreen(): JSX.Element {
   const styles = useThemeStyle(getStyles);
   const { t } = useTranslations();
   const signedIn = useSignedInOnArrival();
+  // Keys the texts, so a text-size change while this is open remeasures them.
+  const { fontScale } = useWindowDimensions();
 
   useEffect(() => {
     if (!callbackUrl || startedFor.current === callbackUrl) return;
@@ -69,22 +71,24 @@ export function OAuthCallbackScreen(): JSX.Element {
     });
   }, [callbackUrl]);
 
-  // Opened without an authorization response (a bare URL) there is nothing to
-  // complete. Never show a sign-in that is not happening: a signed-in arrival
-  // goes back into the app, anyone else gets the failure card and its way out.
-  if (!callbackUrl && signedIn) {
+  // Opened without an authorization response (a bare URL), or with one that
+  // cannot be completed, there is no sign-in to show. A signed-in arrival goes
+  // back into the app, anyone else gets the failure card and its way out.
+  const showFailure = failed || !callbackUrl;
+  if (signedIn && showFailure) {
     return <Redirect href="/(app)/(tabs)" />;
   }
-  const showFailure = failed || !callbackUrl;
 
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.card}>
-        <Text style={styles.title}>
+        <Text key={`title-${fontScale}`} style={styles.title}>
           {showFailure ? t("journalError") : t("signIn")}
         </Text>
         {!showFailure ? (
-          <Text style={styles.message}>{t("loading")}</Text>
+          <Text key={`message-${fontScale}`} style={styles.message}>
+            {t("loading")}
+          </Text>
         ) : null}
         {showFailure ? (
           <Button

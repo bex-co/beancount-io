@@ -1,3 +1,4 @@
+import { config } from "@/config/config";
 import {
   AUTHORIZATION_ACTIONS,
   AuthorizationUnavailableError,
@@ -9,17 +10,16 @@ import { SelfHostedAgentHandler } from "../self-hosted-agent-handler";
 /** The model a deployment with no provider key builds. */
 function createUnconfiguredModel() {
   const prior = {
-    anthropic: process.env.ANTHROPIC_API_KEY,
-    openai: process.env.OPENAI_API_KEY,
+    anthropic: config.anthropic.apiKey,
+    openai: config.openai.apiKey,
   };
-  delete process.env.ANTHROPIC_API_KEY;
-  delete process.env.OPENAI_API_KEY;
+  config.anthropic.apiKey = "";
+  config.openai.apiKey = "";
   try {
     return createFallbackLanguageModel();
   } finally {
-    if (prior.anthropic !== undefined)
-      process.env.ANTHROPIC_API_KEY = prior.anthropic;
-    if (prior.openai !== undefined) process.env.OPENAI_API_KEY = prior.openai;
+    config.anthropic.apiKey = prior.anthropic;
+    config.openai.apiKey = prior.openai;
   }
 }
 
@@ -32,14 +32,15 @@ describe("SelfHostedAgentHandler authorization boundary", () => {
       authorize: jest.fn(),
       authorizeOrThrow: jest.fn().mockRejectedValue(unavailable),
     };
-    const assertQuotaAvailable = jest.fn();
+    const reserveOrRefuse = jest.fn();
     const model = { doStream: jest.fn() };
     const handler = new SelfHostedAgentHandler(
       model as never,
-      { assertQuotaAvailable } as never,
+      { reserveOrRefuse } as never,
       {} as never,
       {} as never,
       authorization,
+      {} as never,
     );
     const principal = {
       userId: "usr_1",
@@ -68,7 +69,7 @@ describe("SelfHostedAgentHandler authorization boundary", () => {
       resource: "ledger:alice/main",
     });
     expect(authorization.authorize).not.toHaveBeenCalled();
-    expect(assertQuotaAvailable).not.toHaveBeenCalled();
+    expect(reserveOrRefuse).not.toHaveBeenCalled();
     expect(model.doStream).not.toHaveBeenCalled();
   });
 
@@ -80,14 +81,15 @@ describe("SelfHostedAgentHandler authorization boundary", () => {
       authorize: jest.fn().mockResolvedValue({ allowed: true }),
       authorizeOrThrow: jest.fn().mockResolvedValue(undefined),
     };
-    const assertQuotaAvailable = jest.fn();
+    const reserveOrRefuse = jest.fn();
     const res = { setHeader: jest.fn(), write: jest.fn() };
     const handler = new SelfHostedAgentHandler(
       createUnconfiguredModel(),
-      { assertQuotaAvailable } as never,
+      { reserveOrRefuse } as never,
       {} as never,
       {} as never,
       authorization,
+      {} as never,
     );
 
     await expect(
@@ -112,7 +114,7 @@ describe("SelfHostedAgentHandler authorization boundary", () => {
         hint: "Set ANTHROPIC_API_KEY or OPENAI_API_KEY (see .env.example)",
       },
     });
-    expect(assertQuotaAvailable).not.toHaveBeenCalled();
+    expect(reserveOrRefuse).not.toHaveBeenCalled();
     expect(res.write).not.toHaveBeenCalled();
   });
 });

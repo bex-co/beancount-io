@@ -1,0 +1,32 @@
+option "title" "Household"
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Bank:Checking USD
+2026-01-01 open Expenses:Food:Groceries USD
+2026-01-01 open Expenses:Household USD
+2026-01-01 open Expenses:Housing:Rent USD
+2026-01-01 open Expenses:Utilities USD
+2026-01-01 open Income:Salary USD
+2026-01-01 open Equity:OpeningBalances USD
+
+2026-05-01 * "Opening balance"
+  Assets:Bank:Checking     1000.00 USD
+  Equity:OpeningBalances
+
+2026-05-08 * "TRADER JOE'S" "Groceries"
+  Assets:Bank:Checking      -62.40 USD
+  Expenses:Food:Groceries    62.40 USD
+
+2026-05-15 * "ACME CORP" "Payroll"
+  Assets:Bank:Checking     1500.00 USD
+  Income:Salary           -1500.00 USD
+
+2026-05-20 * "CITY POWER & LIGHT" "Electricity"
+  Assets:Bank:Checking      -97.60 USD
+  Expenses:Utilities         97.60 USD
+
+2026-05-28 * "OAK STREET APARTMENTS" "June rent"
+  Assets:Bank:Checking    -1100.00 USD
+  Expenses:Housing:Rent    1100.00 USD
+
+2026-06-01 balance Assets:Bank:Checking  1240.00 USD

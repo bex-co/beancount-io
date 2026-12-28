@@ -8,12 +8,11 @@ handler, which printed a coloured `KeyboardInterrupt` traceback and died of
 SIGINT (w5/342). This wrapper owns that window; it imports nothing heavy
 itself, so startup time is unchanged.
 
-It also owns the interpreter's optimisation level. bea's help, its completion
-candidates and `bea ask`'s tool contract are written as docstrings, which
-Typer and pydantic-ai read, and `-OO` (`PYTHONOPTIMIZE=2`) drops them: bea
-printed bare command names and sent the model tools with empty descriptions
-(w1/507). Under that level only, `main` runs the same command again without
-it, before anything else is imported.
+It also owns the interpreter's optimisation level. bea's help and its
+completion candidates are written as docstrings, which Typer reads, and `-OO`
+(`PYTHONOPTIMIZE=2`) drops them: bea printed bare command names (w1/507).
+Under that level only, `main` runs the same command again without it, before
+anything else is imported.
 """
 
 from __future__ import annotations

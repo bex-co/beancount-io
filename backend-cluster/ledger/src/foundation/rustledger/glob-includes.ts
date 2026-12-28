@@ -1,17 +1,17 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
+import { placedAt } from "./error-places";
 import {
-  collectSourceFiles,
-  GlobWorkBudget,
-  includeGlobMatches,
+  includeClosure,
+  IncludeWalk,
   isGlob,
   isUrlIncludeTarget,
-  resolveIncludeTarget,
   scanIncludeMatches,
 } from "./file-map-loader";
 
 /**
  * The key a glob include's list file has: at the repository root, so its
- * includes are repository paths, and holding a NUL, which no path does.
+ * includes are repository paths, and holding a NUL, which no path does. The
+ * include's line and its file's place in the file map follow it.
  */
 const GLOB_LIST_KEY = "\0include-glob-";
 /** Written before a glob that reaches no file, so the engine's finds none. */
@@ -46,7 +46,7 @@ const listings = new WeakMap<FileMap, Map<string, FileMap>>();
  * none of the files.
  *
  * So the engine is handed each such include as an include of a list file that
- * names each file the service's glob ({@link globToRegExp}) reaches, sorted,
+ * names each file the service's glob ({@link IncludeWalk}) reaches, sorted,
  * as the engine ordered a glob's: it loads what `collectSourceFiles` lists. A
  * glob that reaches nothing is handed over written literal behind a NUL,
  * which no path holds, so the engine still reports that it matches nothing,
@@ -54,10 +54,7 @@ const listings = new WeakMap<FileMap, Map<string, FileMap>>();
  * back. Only the target changes, so no line moves.
  *
  * Uses {@link scanIncludeMatches} so multiline strings, skipped lines,
- * comments, and refused statements are never rewritten (w31-routine/560);
- * `parseableFiles` runs this after declaration recovery and refused-statement
- * blanking so recovered glob includes are normalized to column-0 includes
- * before expansion.
+ * comments, and refused statements are never rewritten (w31-routine/560).
  */
 export function withGlobIncludesListed(
   files: FileMap,
@@ -70,14 +67,14 @@ export function withGlobIncludesListed(
   ) {
     return files;
   }
-  // `parseableFiles` hands one ledger's files over several times a parse.
+  // `openLedger` hands one ledger's files over again for each read of it.
   const known = listings.get(files)?.get(entryPoint);
   if (known !== undefined) return known;
+  const { sources, engineGlobbed } = includeClosure(files, entryPoint);
+  const walk = new IncludeWalk(files, entryPoint, engineGlobbed);
   const paths = Object.keys(files);
-  const budget = new GlobWorkBudget();
   let listed: FileMap | undefined;
-  let lists = 0;
-  for (const file of collectSourceFiles(files, entryPoint)) {
+  for (const file of sources) {
     const text = files[file]!;
     if (!text.includes("include") || !GLOB_CHAR_RE.test(text)) continue;
     let rewritten = "";
@@ -85,17 +82,15 @@ export function withGlobIncludesListed(
     for (const match of scanIncludeMatches(text)) {
       if (match.rawSpan === undefined) continue;
       if (isUrlIncludeTarget(match.target)) continue;
-      const resolved = resolveIncludeTarget(file, match.target);
-      if (!isGlob(resolved)) continue;
+      if (!isGlob(walk.resolve(file, match.target))) continue;
       const [rawStart, rawEnd] = match.rawSpan;
       listed ??= Object.assign(Object.create(null), files) as FileMap;
-      const matched = includeGlobMatches(resolved, paths, budget);
+      const matched = walk.matches(file, match.target);
       let replacement: string;
       if (matched.length === 0) {
         replacement = `${NO_MATCH}${literalTarget(match.target)}`;
       } else {
-        const key = `${GLOB_LIST_KEY}${lists}`;
-        lists += 1;
+        const key = `${GLOB_LIST_KEY}${match.line}-${paths.indexOf(file)}`;
         listed[key] = matched
           .map((path) => `include "${literalTarget(path)}"\n`)
           .join("");
@@ -116,26 +111,50 @@ export function withGlobIncludesListed(
 }
 
 const UNMATCHED_RE = /^include pattern "\0(.*)" does not match any files$/su;
-const LIST_HOP_RE = / -> \0include-glob-\d+/gu;
+/**
+ * The engine's words for a target with no glob character of its own, a pattern
+ * only for the name of its folder (`include "x.bean"` in `books [1]/a.bean`).
+ */
+const UNREAD_RE =
+  /^failed to read included file [^\0]*\0(.*): file not found in virtual filesystem: [^\0]*\0\1$/su;
+const LIST_HOP_RE = / -> \0include-glob-\d+-\d+/gu;
+
+/** Where the glob include is whose list file has the `key`. */
+function globIncludeOf(key: string, files: FileMap) {
+  const [line, at] = key.slice(GLOB_LIST_KEY.length).split("-").map(Number);
+  return { file: Object.keys(files)[at!]!, line: line! };
+}
 
 /**
  * The engine's `errors` for {@link withGlobIncludesListed}'s files as it
- * reports the files written: a glob that reaches nothing names its pattern as
- * written, and an include cycle leaves out the list files it went through.
+ * reports the `files` written: a glob that reaches nothing names its pattern
+ * as written, and an include cycle leaves out the list files it went through.
+ * One that a glob closes, which the engine places in the list file, is on the
+ * glob's include (w23-routine/539).
  */
 export function withGlobIncludesRead(
   errors: BeancountError[],
+  files: FileMap,
 ): BeancountError[] {
-  if (!errors.some((error) => error.message.includes("\0"))) return errors;
+  const namesList = ({ file, message }: BeancountError) =>
+    message.includes("\0") || file?.startsWith(GLOB_LIST_KEY) === true;
+  if (!errors.some(namesList)) return errors;
   return errors.map((error) =>
-    error.message.includes("\0")
+    namesList(error)
       ? {
           ...error,
+          ...(error.file?.startsWith(GLOB_LIST_KEY) &&
+            placedAt(globIncludeOf(error.file, files))),
           message: error.message
             .replace(
               UNMATCHED_RE,
               (_, pattern: string) =>
                 `include pattern "${pattern.replace(/\[(.)\]/gsu, "$1")}" does not match any files`,
+            )
+            .replace(
+              UNREAD_RE,
+              (_, target: string) =>
+                `include pattern "${target}" does not match any files`,
             )
             .replace(LIST_HOP_RE, ""),
         }

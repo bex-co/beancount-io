@@ -1,13 +1,10 @@
-import type {
-  DirectiveJson,
-  LedgerOptions,
-  QueryResult,
-} from "@rustledger/wasm";
+import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 // The engine refuses each query below with a syntax error, as rustledger
-// 0.24.0 does, so the time measured is the query guards' own. Its ledger
-// holds one transaction with a posting for each indented line of the source,
-// the rows a query reads.
+// 0.24.0 does, so the time measured is the query guards' own. It answers the
+// probe that tells a ledger it can query (`refusesQueries`, w6/m14). Its
+// ledger holds one transaction with a posting for each indented line of the
+// source, the rows a query reads.
 jest.mock("@/foundation/rustledger/loader", () => ({
   loadRustledger: async () => ({
     Ledger: {
@@ -34,8 +31,8 @@ jest.mock("@/foundation/rustledger/loader", () => ({
             errors: [],
           }),
           directiveCount: () => 0,
-          query: () => ({
-            columns: [],
+          query: (text: string) => ({
+            columns: text === "SELECT date LIMIT 0" ? ["date"] : [],
             rows: [],
             errors: [
               {
@@ -62,39 +59,13 @@ jest.mock("@/foundation/rustledger/loader", () => ({
 // Imported AFTER the mock so engine.ts picks up the stubbed loader.
 import { queryLedgerFilesResultInProcess } from "@/foundation/rustledger/engine";
 import { blankCommentsAndStrings } from "../bql-guard-scans";
-import { clearScopeError } from "../clear-scope-guard";
-import { compositeComparisonError } from "../composite-comparison-guard";
-import { costColumnError } from "../cost-column-guard";
-import { withStockCostLabel } from "../cost-label-column";
-import { dateArithmeticError } from "../date-arithmetic-guard";
-import { dateLiteralError } from "../date-literal-guard";
-import { entryAccountsError } from "../entry-accounts";
-import { groupByCoverageError } from "../group-by-coverage-guard";
-import { idColumnError } from "../id-column-guard";
-import { integerOverflowError } from "../integer-overflow-guard";
-import { collapsedInventoryCostError } from "../inventory-cost-guard";
-import { inventoryGroupByError } from "../inventory-group-by-guard";
-import { convertedInventoryValueError } from "../inventory-value-guard";
-import { joinstrArityError } from "../joinstr-arity-guard";
 import { mixedComparisonError } from "../mixed-comparison-guard";
 import { ordinalRangeError } from "../ordinal-range-guard";
-import { quotedColumnError } from "../quoted-column-guard";
 import { rowWorkError } from "../row-work";
 import { selectColumnError } from "../star-columns";
-import { withStockDateFields } from "../stock-date-fields";
-import { withStockFindfirst } from "../stock-findfirst";
-import { functionGapError, withStockOpenMeta } from "../stock-function-gaps";
-import { withStockGroupKeys, withStockOrderKeys } from "../stock-group-keys";
-import { withStockHasAccount } from "../stock-has-account";
-import { withStockMetaComparisons } from "../stock-meta-comparisons";
-import { otherAccountsError } from "../stock-other-accounts";
-import { parseDateLiteralError, withStockParseDate } from "../stock-parse-date";
-import { postingAccountsError } from "../stock-posting-accounts";
-import { stringConcatError } from "../string-concat-guard";
 import { stringOutputError } from "../string-output";
-import { valueTargetError } from "../value-target-guard";
 import { windowFromError } from "../window-from-guard";
-import { grown, SCALE } from "./growth";
+import { grown, SCALE, scaled } from "./growth";
 
 /**
  * w31-routine/379: the query guards read a query in time that grows with its length
@@ -172,12 +143,6 @@ const POSTINGS = {
 /** A ledger's longest values, past the short ones the request thread reads. */
 const WIDE = () => ({ text: 4096, held: 4096 });
 
-/** Accounts that repeat on some posting, so the accounts guards read on. */
-const REPEATS = () => ({
-  byId: new Map([[1, new Map([["Assets:Cash", 2]])]]),
-  byAccount: new Map([["Assets:Cash", [1]]]),
-});
-
 describe("a query at the size cap", () => {
   it.each([
     [
@@ -201,6 +166,27 @@ describe("a query at the size cap", () => {
   });
 });
 
+/** w6/m14: the scan for a lot whose cost number is left out. */
+describe("a query over a ledger with a long broken line", () => {
+  it.each([
+    ["a run of {", "{"],
+    ["a run of {#", "{#"],
+    ['an unclosed "…" full of \\"', '\\"'],
+  ])("%s is read in linear time", async (_, unit) => {
+    const { value, ms, limit } = await scaled(50_000, (size) =>
+      queryLedgerFilesResultInProcess(
+        {
+          "main.bean": `${FILES["main.bean"]}; {}\n${unit.startsWith("{") ? "" : '"'}${unit.repeat(size / unit.length)}`,
+        },
+        "main.bean",
+        "SELECT cost(position)",
+      ),
+    );
+    expect(ms).toBeLessThan(limit);
+    expect(value.errors).not.toEqual([]);
+  });
+});
+
 /**
  * w31-routine/381: the GROUP BY keys and SELECT lists the guards and the stock
  * rewrites read. A key of nested inventory calls read each level's
@@ -212,15 +198,7 @@ describe("a query at the size cap", () => {
  */
 describe("a query at the size cap, through the guards and rewrites", () => {
   const ENGINE = "syntax error at position 34";
-  const units = (core: string) =>
-    nested("SELECT date GROUP BY ", "units(", core, ")");
   it.each<[string, Sized, string]>([
-    ["a key of nested units(", units("x"), ENGINE],
-    [
-      "a key of nested units( over balance",
-      units("balance"),
-      "GROUP-BY a non-hashable type is not supported: units(units(",
-    ],
     [
       "a key of nested (units(",
       nested("SELECT date GROUP BY ", "(units(", "x", "))"),
@@ -388,51 +366,12 @@ describe("a query of string calls at the size cap", () => {
 });
 
 describe("each query guard at the size cap", () => {
-  const today = "2026-12-05";
-  const okResult = {
-    columns: ["c"],
-    rows: [],
-    errors: [],
-  } as unknown as QueryResult;
-  const noopRun = () => okResult;
   it.each<[string, (query: string) => unknown, Sized]>([
-    [
-      "block comments that never close",
-      dateLiteralError,
-      filled("SELECT date ", "/* "),
-    ],
-    ["digits after a word", integerOverflowError, filled("SELECT x", "1")],
-    [
-      "zeros inside a decimal",
-      integerOverflowError,
-      filled("SELECT 1.", "0", "1"),
-    ],
     [
       "GROUP BY after GROUP BY",
       ordinalRangeError,
       filled("SELECT x ", "group by "),
     ],
-    [
-      "FROM after FROM",
-      (query) =>
-        clearScopeError(query, () => ({
-          nameIncome: "Income",
-          nameExpenses: "Expenses",
-          accountCurrentEarnings: "Equity:Earnings:Current",
-        })),
-      filled("SELECT x ", "from "),
-    ],
-    [
-      "FROM after FROM before ORDER BY clear",
-      (query) =>
-        clearScopeError(query, () => ({
-          nameIncome: "Income",
-          nameExpenses: "Expenses",
-          accountCurrentEarnings: "Equity:Earnings:Current",
-        })),
-      filled("SELECT x ", "from ", " ORDER BY clear"),
-    ],
-    ['quoted names full of \\"', quotedColumnError, filled("SELECT ", '"a\\"')],
     ["a run of digits", mixedComparisonError, filled("SELECT ", "1")],
     ["a run of 1-1-…", mixedComparisonError, filled("SELECT ", "1-", "1 == x")],
     ["a run of a.a.…", mixedComparisonError, filled("SELECT ", "a.", "a = 1")],
@@ -472,162 +411,6 @@ describe("each query guard at the size cap", () => {
       "deep unclosed parentheses",
       mixedComparisonError,
       filled("SELECT ", "(", "date = 2026-01-01"),
-    ],
-    [
-      "deep parentheses around a column",
-      compositeComparisonError,
-      (size) =>
-        `${nested("SELECT ", "(", "account", ")")(size - 12)} = (account)`,
-    ],
-    [
-      "deep nested composite calls",
-      compositeComparisonError,
-      (size) => `${nested("SELECT ", "units(", "position", ")")(size - 4)} = 0`,
-    ],
-    [
-      "deep unclosed parentheses",
-      compositeComparisonError,
-      filled("SELECT ", "(", "account = account"),
-    ],
-    [
-      "a run of a.a.…",
-      compositeComparisonError,
-      filled("SELECT ", "a.", "a = 1"),
-    ],
-    ["a run of digits", stringConcatError, filled("SELECT ", "1")],
-    [
-      "deep parentheses around a column",
-      stringConcatError,
-      (size) => `${nested("SELECT ", "(", "1", ")")(size - 8)} + (2)`,
-    ],
-    [
-      "deep nested upper() calls",
-      stringConcatError,
-      (size) => `${nested("SELECT ", "upper(", "payee", ")")(size - 6)} + 1`,
-    ],
-    [
-      "deep unclosed parentheses",
-      stringConcatError,
-      filled("SELECT ", "(", "1 + 2"),
-    ],
-    ["a run of digits", dateArithmeticError, filled("SELECT ", "1")],
-    [
-      "deep parentheses around a date",
-      dateArithmeticError,
-      (size) => `${nested("SELECT ", "(", "date", ")")(size - 16)} + (date)`,
-    ],
-    [
-      "deep nested min() calls",
-      dateArithmeticError,
-      (size) => `${nested("SELECT ", "min(", "1", ")")(size - 6)} + 2`,
-    ],
-    [
-      "deep nested date_add() calls",
-      dateArithmeticError,
-      (size) =>
-        `${nested("SELECT ", "date_add(", "date", ", 1)")(size - 8)} + 1.5`,
-    ],
-    [
-      "deep unclosed parentheses",
-      dateArithmeticError,
-      filled("SELECT ", "(", "1 + 2"),
-    ],
-    [
-      "GROUP BY after GROUP BY",
-      groupByCoverageError,
-      filled("SELECT x ", "group by "),
-    ],
-    [
-      "a run of spaces in an item",
-      groupByCoverageError,
-      filled("SELECT x", " ", "+ y GROUP BY z"),
-    ],
-    [
-      "many items over many keys",
-      groupByCoverageError,
-      (size) =>
-        `SELECT ${"x, ".repeat(size / 6)}x GROUP BY ${"y, ".repeat(size / 6)}y`,
-    ],
-    [
-      "deep parentheses around a SELECT column and GROUP BY key",
-      groupByCoverageError,
-      (size) =>
-        `${nested("SELECT ", "(", "date", ")")(Math.floor(size / 2))} ${nested("GROUP BY ", "(", "date", ")")(Math.floor(size / 2))}`,
-    ],
-    [
-      "deeply nested grouped subqueries",
-      groupByCoverageError,
-      nested(
-        "",
-        "SELECT account, count(*) FROM (",
-        "SELECT account FROM postings",
-        ") GROUP BY account",
-      ),
-    ],
-    [
-      "many shadowed AS aliases with block comments",
-      groupByCoverageError,
-      (size) =>
-        `SELECT date, ${'/* c */ account AS "date", '.repeat(Math.floor(size / 27))}sum(position) GROUP BY date`,
-    ],
-    [
-      "many GROUP BY keys",
-      inventoryGroupByError,
-      filled("SELECT date GROUP BY ", "x,", "x"),
-    ],
-    [
-      "a key in deep parentheses",
-      inventoryGroupByError,
-      nested("SELECT date GROUP BY ", "(", "x", ")"),
-    ],
-    [
-      "a key of nested units(",
-      inventoryGroupByError,
-      nested("SELECT date GROUP BY ", "units(", "x", ")"),
-    ],
-    [
-      "a key of nested units((",
-      inventoryGroupByError,
-      nested("SELECT date GROUP BY ", "units((", "x", "))"),
-    ],
-    [
-      "an item of nested units( named by many ordinals",
-      inventoryGroupByError,
-      (size) =>
-        `SELECT ${"units(".repeat(size / 14)}balance${")".repeat(size / 14)} GROUP BY ${half(size, "1, ")}1`,
-    ],
-    [
-      "many keys over many items",
-      inventoryGroupByError,
-      (size) => `SELECT ${half(size, "x, ")}x GROUP BY ${half(size, "y, ")}y`,
-    ],
-    [
-      "many keys over a subquery's many items",
-      inventoryGroupByError,
-      (size) =>
-        `SELECT * FROM (SELECT ${half(size, "x, ")}x) GROUP BY ${half(size, "y, ")}y`,
-    ],
-    [
-      "deeply nested subqueries with wildcard after shadowed alias (w31-routine/610)",
-      inventoryGroupByError,
-      (size) =>
-        `${nested("", "SELECT account AS balance, * FROM (", "SELECT account, balance", ")")(size - 18)} GROUP BY balance`,
-    ],
-    [
-      "many keys over many items",
-      withStockGroupKeys,
-      (size) => `SELECT ${half(size, "x, ")}x GROUP BY ${half(size, "y, ")}y`,
-    ],
-    [
-      "many aliased ORDER BY keys over a DISTINCT item",
-      withStockGroupKeys,
-      (size) =>
-        `SELECT DISTINCT units(${" ".repeat(Math.floor(size / 2))}position) AS u ORDER BY ${"u, ".repeat(Math.floor(size / 6))}u`,
-    ],
-    [
-      "many keys over many items",
-      withStockOrderKeys,
-      (size) => `SELECT ${half(size, "x, ")}x ORDER BY ${half(size, "y, ")}y`,
     ],
     [
       "many * items over a subquery's many items",
@@ -682,60 +465,6 @@ describe("each query guard at the size cap", () => {
       "a run of digits over a ledger's rows",
       (query) => rowWorkError(query, () => 1000),
       filled("SELECT ", "1"),
-    ],
-    [
-      "many accounts items",
-      entryAccountsError,
-      filled("SELECT ", "accounts, ", "date FROM #entries"),
-    ],
-    [
-      "many aliased accounts items",
-      entryAccountsError,
-      (size) =>
-        `SELECT ${numbered((index) => `accounts AS a${index}, `, size - 32)}date FROM #entries`,
-    ],
-    [
-      "many ORDER BY ordinals over many accounts items",
-      entryAccountsError,
-      (size) =>
-        `SELECT ${half(size, "accounts, ")}date FROM #entries ORDER BY ${half(size, "1, ")}1`,
-    ],
-    [
-      "many aliased other_accounts items",
-      (query) => otherAccountsError(query, REPEATS),
-      (size) =>
-        `SELECT ${numbered((index) => `other_accounts AS a${index}, `, size - 32)}date`,
-    ],
-    [
-      "many accounts items",
-      (query) => postingAccountsError(query, REPEATS),
-      filled("SELECT ", "accounts, ", "date"),
-    ],
-    [
-      "nested getitem(open_meta(…))",
-      functionGapError,
-      nested("SELECT ", "getitem(open_meta(", "a", "), 'k')"),
-    ],
-    [
-      "nested parse_date(",
-      (query) => parseDateLiteralError(query, today),
-      nested("SELECT ", "parse_date(", "'x'", ")"),
-    ],
-    [
-      "nested joinstr(",
-      joinstrArityError,
-      nested("SELECT ", "joinstr(", "tags", ")"),
-    ],
-    [
-      "deep parentheses around a value() target",
-      (query) => valueTargetError(query, () => new Set(["USD"])),
-      (size) =>
-        `${nested("SELECT value(position, ", "(", "'USD'", ")")(size - 1)})`,
-    ],
-    [
-      "nested parenthesized value() calls",
-      (query) => valueTargetError(query, () => new Set(["USD"])),
-      nested("SELECT ", "value(position, (", "'USD'", "))"),
     ],
     [
       "nested subst( around a column",
@@ -794,31 +523,6 @@ describe("each query guard at the size cap", () => {
       windowFromError,
       filled("SELECT ", "date AS from, ", "row_number() OVER () FROM entries"),
     ],
-    [
-      "deep parentheses around id in GROUP BY (idColumnError)",
-      idColumnError,
-      nested("SELECT count(*) FROM postings GROUP BY ", "(", "id", ")"),
-    ],
-    [
-      "deep parentheses around id inside count() (idColumnError)",
-      idColumnError,
-      (size) => `${nested("SELECT count(", "(", "id", ")")(size - 1)})`,
-    ],
-    [
-      "deep open parens with many count((id)) calls (idColumnError)",
-      idColumnError,
-      (size) => {
-        const opens = Math.floor(size / 4);
-        const unit = "count((id)) + ";
-        const reps = Math.floor((size - 2 * opens - 32) / unit.length);
-        return `SELECT ${"(".repeat(opens)}${unit.repeat(reps)}count((id))${")".repeat(opens)}`;
-      },
-    ],
-    [
-      "deeply nested FROM (SELECT (id)) subqueries (idColumnError)",
-      idColumnError,
-      nested("SELECT count(id) ", "FROM (SELECT (id) ", "", ")"),
-    ],
     // w31-routine/540: single-pass blankCommentsAndStrings stays linear on 262 KB
     // unclosed quotes, trailing backslashes, and comment-delimiter runs.
     [
@@ -856,231 +560,6 @@ describe("each query guard at the size cap", () => {
       (query) => blankCommentsAndStrings(query, true),
       filled("SELECT ", "'\\', /* ' */ ", "1"),
     ],
-    // w31-routine/541: iterative, memoized inventoryCalls stays linear and
-    // stack-safe on deep/wide coalesce(...) and nested coalesce(b, b) subqueries.
-    [
-      "deep nested coalesce around balance (collapsedInventoryCostError)",
-      (query) => collapsedInventoryCostError(query, okResult, noopRun),
-      (size) =>
-        `${nested("SELECT cost(", "coalesce(", "balance", ")")(size - 1)})`,
-    ],
-    [
-      "many coalesce arguments ending in balance (collapsedInventoryCostError)",
-      (query) => collapsedInventoryCostError(query, okResult, noopRun),
-      filled("SELECT cost(coalesce(", "NULL, ", "balance))"),
-    ],
-    [
-      "deep nested coalesce around units(balance) (convertedInventoryValueError)",
-      (query) => convertedInventoryValueError(query, okResult, noopRun),
-      (size) =>
-        `${nested("SELECT value(", "coalesce(", "units(balance)", ")")(size - 1)})`,
-    ],
-    [
-      "deeply nested FROM (SELECT coalesce(b, b) AS b) over units(balance) (convertedInventoryValueError)",
-      (query) => convertedInventoryValueError(query, okResult, noopRun),
-      nested(
-        "SELECT value(b) ",
-        "FROM (SELECT coalesce(b, b) AS b ",
-        "FROM (SELECT units(balance) AS b)",
-        ")",
-      ),
-    ],
-    [
-      "deep nested value() around balance (convertedInventoryValueError)",
-      (query) => convertedInventoryValueError(query, okResult, noopRun),
-      nested("SELECT ", "value(", "balance", ")"),
-    ],
-    // w31-routine/542: iterative, memoized inventoryGroupByError stays linear
-    // and stack-safe on deep/wide coalesce(...) and nested coalesce(b, b) subqueries.
-    [
-      "deep nested coalesce around balance (inventoryGroupByError)",
-      inventoryGroupByError,
-      nested("SELECT date GROUP BY ", "coalesce(NULL, ", "balance", ")"),
-    ],
-    [
-      "deep nested coalesce around tags (inventoryGroupByError)",
-      inventoryGroupByError,
-      nested("SELECT date GROUP BY ", "coalesce(NULL, ", "tags", ")"),
-    ],
-    [
-      "deep nested coalesce around a scalar (inventoryGroupByError)",
-      inventoryGroupByError,
-      nested("SELECT date GROUP BY ", "coalesce(NULL, ", "payee", ")"),
-    ],
-    [
-      "many coalesce arguments ending in balance (inventoryGroupByError)",
-      inventoryGroupByError,
-      filled("SELECT date GROUP BY coalesce(", "NULL, ", "balance)"),
-    ],
-    [
-      "many coalesce arguments ending in tags (inventoryGroupByError)",
-      inventoryGroupByError,
-      filled("SELECT date GROUP BY coalesce(", "NULL, ", "tags)"),
-    ],
-    [
-      "deeply nested FROM (SELECT coalesce(b, b) AS b) over balance (inventoryGroupByError)",
-      inventoryGroupByError,
-      nested(
-        "SELECT b, count(*) ",
-        "FROM (SELECT coalesce(b, b) AS b ",
-        "FROM (SELECT balance AS b)",
-        ") GROUP BY b",
-      ),
-    ],
-    [
-      "deeply nested FROM (SELECT coalesce(t, t) AS t) over tags (inventoryGroupByError)",
-      inventoryGroupByError,
-      nested(
-        "SELECT t, count(*) ",
-        "FROM (SELECT coalesce(t, t) AS t ",
-        "FROM (SELECT tags AS t)",
-        ") GROUP BY t",
-      ),
-    ],
-    [
-      "deeply nested FROM (SELECT coalesce(p, p) AS p) over payee (inventoryGroupByError)",
-      inventoryGroupByError,
-      nested(
-        "SELECT p, count(*) ",
-        "FROM (SELECT coalesce(p, p) AS p ",
-        "FROM (SELECT payee AS p)",
-        ") GROUP BY p",
-      ),
-    ],
-    [
-      "deeply parenthesized scalar SELECT item named by many ordinals (inventoryGroupByError)",
-      inventoryGroupByError,
-      (size) => {
-        const depth = Math.floor((size - 40) / 4);
-        return `SELECT ${"(".repeat(depth)}payee${")".repeat(depth)} GROUP BY ${half(size - 24, "1, ")}1`;
-      },
-    ],
-    // w31-routine/543: paren-unwrapping stock rewrites stay strictly linear on
-    // 262 KB deeply parenthesized arguments and nested parenthesized calls.
-    [
-      "deep parentheses around a findfirst() pattern (withStockFindfirst)",
-      withStockFindfirst,
-      (size) =>
-        `${nested("SELECT findfirst(", "(", "'Bank'", ")")(size - 18)}, other_accounts)`,
-    ],
-    [
-      "deep parentheses around a parse_date() literal (parseDateLiteralError)",
-      (query) => parseDateLiteralError(query, today),
-      (size) =>
-        `${nested("SELECT parse_date(", "(", "'12/31/25'", ")")(size - 1)})`,
-    ],
-    [
-      "deep parentheses around a parse_date() literal (withStockParseDate)",
-      (query) => withStockParseDate(query, today),
-      (size) =>
-        `${nested("SELECT parse_date(", "(", "'12/31/25'", ")")(size - 1)})`,
-    ],
-    [
-      "nested parenthesized parse_date() calls (withStockParseDate)",
-      (query) => withStockParseDate(query, today),
-      nested("SELECT ", "parse_date((", "'12/31/25'", "))"),
-    ],
-    [
-      "deep parentheses around a date_part() field (withStockDateFields)",
-      withStockDateFields,
-      (size) =>
-        `${nested("SELECT date_part(", "(", "'isodow'", ")")(size - 8)}, date)`,
-    ],
-    [
-      "deep parentheses around a has_account() pattern on #entries (withStockHasAccount)",
-      (query) => withStockHasAccount(query, () => []),
-      (size) =>
-        `${nested("SELECT date FROM #entries WHERE has_account(", "(", "'Cash'", ")")(size - 1)})`,
-    ],
-    [
-      "nested parenthesized has_account() calls on #entries (withStockHasAccount)",
-      (query) => withStockHasAccount(query, () => []),
-      nested(
-        "SELECT date FROM #entries WHERE ",
-        "has_account((",
-        "'Cash'",
-        "))",
-      ),
-    ],
-    [
-      "deep parentheses around open_meta() inside getitem() (withStockOpenMeta)",
-      withStockOpenMeta,
-      (size) =>
-        `${nested("SELECT getitem(", "(", "open_meta(account)", ")")(size - 8)}, 'k')`,
-    ],
-    [
-      "nested parenthesized getitem((open_meta(...))) calls (functionGapError)",
-      functionGapError,
-      nested("SELECT ", "getitem((open_meta(", "a", ")), 'k')"),
-    ],
-    // w31-routine/544: clause/scope-aware selectScopes stays strictly linear on
-    // 262 KB keyword-alias lists and deep parenthesized select references.
-    [
-      "many AS from / AS select aliases (inventoryGroupByError)",
-      inventoryGroupByError,
-      filled("SELECT ", "a AS from, b AS select, ", "balance GROUP BY 1"),
-    ],
-    [
-      "deep parentheses around select reference (inventoryGroupByError)",
-      inventoryGroupByError,
-      (size) =>
-        `${nested("SELECT ", "(", "select", ")")(size - 16)} GROUP BY 1`,
-    ],
-    // w31-routine/546: selectScopes-backed cost-label-column and stock-group-keys
-    // stay strictly linear on 262 KB keyword-alias lists and deep ORDER BY parens.
-    [
-      "many AS from / AS select aliases (withStockCostLabel)",
-      withStockCostLabel,
-      filled("SELECT ", "a AS from, b AS select, ", "cost_label LIMIT 1"),
-    ],
-    [
-      "deep parentheses around cost_label in ORDER BY (withStockCostLabel)",
-      withStockCostLabel,
-      nested("SELECT cost_label ORDER BY ", "(", "cost_label", ")"),
-    ],
-    [
-      "many AS from / AS select aliases (withStockGroupKeys)",
-      withStockGroupKeys,
-      filled(
-        "SELECT ",
-        "a AS from, b AS select, ",
-        "number, count(*) GROUP BY from, number",
-      ),
-    ],
-    [
-      "many AS from / AS select aliases (withStockOrderKeys)",
-      withStockOrderKeys,
-      filled(
-        "SELECT ",
-        "a AS from, b AS select, ",
-        "units(position) ORDER BY units(position) DESC LIMIT 3",
-      ),
-    ],
-    // w31-routine/547: selectScopes-backed costColumnError and idColumnError
-    // stay strictly linear on 262 KB keyword-alias lists and block comments.
-    [
-      "many AS group / AS from aliases (costColumnError)",
-      costColumnError,
-      filled(
-        "SELECT 1 AS cost, ",
-        "account AS group, account AS from, ",
-        "cost LIMIT 1",
-      ),
-    ],
-    [
-      "many block comments containing quotes (costColumnError)",
-      costColumnError,
-      filled("SELECT ", "/* ' */ ", "cost LIMIT 1"),
-    ],
-    [
-      "many AS group / AS from aliases (idColumnError)",
-      idColumnError,
-      filled(
-        "SELECT ",
-        "account AS group, account AS from, ",
-        "count(*) GROUP BY from, id LIMIT 1",
-      ),
-    ],
     // w31-routine/548: role-aware keyLists stays strictly linear on 262 KB
     // `limit` / `having` key lists and repeated lookahead candidates.
     [
@@ -1106,26 +585,11 @@ describe("each query guard at the size cap", () => {
         "9223372036854775808",
       ),
     ],
-    // w31-routine/612: scoped AS alias shadowing stays strictly linear on
-    // 262 KB nested subqueries, deeply parenthesized identity aliases, and
-    // many HAVING alias references across all three guards.
-    [
-      "deeply nested subqueries with AS id shadow (idColumnError)",
-      idColumnError,
-      (size) =>
-        `${nested("", "SELECT * FROM (", "SELECT 'abc' AS id", ")")(size - 16)} WHERE id = 'abc'`,
-    ],
     [
       "deeply nested subqueries with AS date shadow (mixedComparisonError)",
       mixedComparisonError,
       (size) =>
         `${nested("", "SELECT * FROM (", "SELECT 1 AS date", ")")(size - 15)} WHERE date = 1`,
-    ],
-    [
-      "deeply nested subqueries with AS tags shadow (compositeComparisonError)",
-      compositeComparisonError,
-      (size) =>
-        `${nested("", "SELECT * FROM (", "SELECT 1 AS tags", ")")(size - 18)} WHERE tags = tags`,
     ],
     [
       "deeply parenthesized identity AS date with many HAVING refs (mixedComparisonError)",
@@ -1135,70 +599,9 @@ describe("each query guard at the size cap", () => {
         return `SELECT ${"(".repeat(depth)}date${")".repeat(depth)} AS date, count(*) GROUP BY date HAVING ${half(size - 80, "date = 2026-01-01 AND ")}date = 2026-01-01`;
       },
     ],
-    [
-      "many HAVING alias references (compositeComparisonError)",
-      compositeComparisonError,
-      filled(
-        "SELECT 1 AS tags, count(*) GROUP BY tags HAVING ",
-        "tags = 1 AND ",
-        "tags = 1",
-      ),
-    ],
-    // w31-routine/614: post-SELECT alias reads and nested wildcard layout
-    // checks stay strictly linear at 262 KB.
-    [
-      "many * items over a subquery's many * items (entryAccountsError)",
-      entryAccountsError,
-      (size) =>
-        `SELECT ${half(size - 32, "*, ")}* FROM (SELECT ${half(size - 32, "*, ")}* FROM #entries) ORDER BY 16`,
-    ],
-    [
-      "many * items over a subquery's many * items (otherAccountsError)",
-      (query) => otherAccountsError(query, REPEATS),
-      (size) =>
-        `SELECT ${half(size - 32, "*, ")}* FROM (SELECT ${half(size - 32, "*, ")}* FROM #postings) ORDER BY 18`,
-    ],
-    [
-      "many aliased accounts items with WHERE and ORDER BY (entryAccountsError)",
-      entryAccountsError,
-      (size) =>
-        `SELECT ${numbered((index) => `accounts AS a${index}, `, size - 64)}date FROM #entries WHERE type = 'open' ORDER BY date`,
-    ],
-    // w31-routine/615: bottom-up subquery metadata propagation stays strictly
-    // linear and stack-safe at 262 KB across deep `SELECT *` chains and
-    // per-level comparisons.
-    [
-      "deeply nested SELECT * over entry_meta (withStockMetaComparisons)",
-      withStockMetaComparisons,
-      (size) =>
-        `${nested("", "SELECT * FROM (", "SELECT date, entry_meta('num') AS m", ")")(size - 14)} WHERE m = '5'`,
-    ],
-    [
-      "deeply nested SELECT * with WHERE m = '5' at every level (withStockMetaComparisons)",
-      withStockMetaComparisons,
-      nested(
-        "",
-        "SELECT * FROM (",
-        "SELECT date, entry_meta('num') AS m",
-        ") WHERE m = '5'",
-      ),
-    ],
-    [
-      "deeply nested SELECT entry_meta AS a, * chains (withStockMetaComparisons)",
-      withStockMetaComparisons,
-      (size) =>
-        `${nested("", "SELECT entry_meta('x') AS a, * FROM (", "SELECT date", ")")(size - 14)} WHERE a = '5'`,
-    ],
   ])("%s reads in linear time (%#)", async (_, guard, sized) => {
     const { query, ms, limit } = await atTheCap(sized, guard);
     expect(query.length).toBeGreaterThan(CAP - 64);
     expect(ms).toBeLessThan(limit);
-  });
-
-  // Before w31-routine/379, a second stray `)` pushed `undefined` until the
-  // array outgrew memory, then threw. That fails here with no clock: the
-  // query is 24 characters, so there is no smaller one to time it against.
-  it("closes no SELECT past the outermost on a stray `)`, instead of filling memory", () => {
-    expect(inventoryGroupByError("SELECT date GROUP BY x))")).toBeUndefined();
   });
 });

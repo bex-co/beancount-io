@@ -57,7 +57,7 @@ describe("withParentAccounts", () => {
     // `pickerAccounts`.
     expect(
       screen.includes(
-        "pickerAccounts(type,opened,entryDate??getFormatDate(newDate()),closeDates,budgetRoots,)",
+        "pickerAccounts(type,opened,entryDate??getFormatDate(newDate()),closeDates,roots,)",
       ),
     ).toBe(true);
   });

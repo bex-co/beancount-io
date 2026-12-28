@@ -81,22 +81,30 @@ describe("Budget card stats at large text sizes", () => {
     expect(block("statsStacked").includes('flexDirection: "column"')).toBe(
       true,
     );
+    // A wrapping column is only as wide as its widest stat.
+    expect(block("statsStacked").includes('flexWrap: "nowrap"')).toBe(true);
     expect(
       source.includes("style={[styles.stats, stacked && styles.statsStacked]}"),
     ).toBe(true);
-    // Budget, Actual and Variance each get the stacked variant.
-    expect(
-      source.split(
-        "<View style={[styles.stat, stacked && styles.statStacked]}>",
-      ).length,
-    ).toBe(4);
-    // A flex: 1 stat would collapse to nothing in the column.
-    expect(block("statStacked").includes("flex: 0")).toBe(true);
+    // Budget, Actual and Variance.
+    expect(source.split("style={styles.stat}").length).toBe(4);
   });
 
-  it("keeps three columns at ordinary sizes", () => {
+  // w23-routine/586: in fixed thirds `$1,250,000.00` broke into "$1,250,000.0"
+  // over "0" at the default size, and at xxLarge `€18,500.00` touched the
+  // amount after it.
+  it("keeps three columns at ordinary sizes, as wide as their amounts need", () => {
     for (const scale of [1, 1.235, 1.353]) {
       expect(prefersStackedLayout(scale)).toBe(false);
     }
+    // An amount that does not fit beside the others takes a new line.
+    expect(block("stats").includes('flexWrap: "wrap"')).toBe(true);
+    expect(block("stats").includes("rowGap: space.sm")).toBe(true);
+    expect(block("stat").includes("paddingEnd: space.sm")).toBe(true);
+    // Amounts under a quarter of the card share it in equal thirds. A flex: 1
+    // stat has no width of its own, so it would never wrap.
+    expect(block("stat").includes("flexGrow: 1")).toBe(true);
+    expect(block("stat").includes('minWidth: "25%"')).toBe(true);
+    expect(/flex: |flexBasis|flexShrink/.test(block("stat"))).toBe(false);
   });
 });

@@ -2,6 +2,7 @@ import { type ImagePart, type FilePart, type ModelMessage } from "ai";
 import { classifyFile, resolveMediaType } from "./media-type-utils";
 import { decodeTextUpload } from "./decode-text-upload";
 import { ServiceUnavailableError } from "@/shared/errors";
+import { readCappedBody } from "@/shared/read-capped-body";
 
 type PromptBuilders = {
   system: (format: string) => string;
@@ -14,19 +15,23 @@ type PromptBuilders = {
  * The model request for an upload. Text is downloaded and decoded here, by
  * `charset` (the stored type's parameter) and what its bytes say
  * (`decodeTextUpload`), and returned as `sourceText` too, so grounding reads
- * exactly what the model read.
+ * exactly what the model read. Text is read up to `maxBytes`: past it the
+ * download is cancelled with a `BodyTooLargeError`, since the upload URL can
+ * replace a checked object with a larger one.
  */
 export async function prepareLlmMessage({
   fileUrl,
   format,
   mediaType,
   charset,
+  maxBytes,
   prompts,
 }: {
   fileUrl: string;
   format: string;
   mediaType?: string;
   charset?: string;
+  maxBytes: number;
   prompts: PromptBuilders;
 }): Promise<{
   system: string;
@@ -44,7 +49,7 @@ export async function prepareLlmMessage({
       );
     }
     const textContent = decodeTextUpload(
-      new Uint8Array(await response.arrayBuffer()),
+      await readCappedBody(response, maxBytes),
       charset,
     );
     return {

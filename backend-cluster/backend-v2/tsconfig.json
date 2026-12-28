@@ -39,7 +39,7 @@
       "@/*": ["src/*"]
     }
   },
-  "include": ["src/**/*.ts", "server.ts", "scripts/**/*.*"],
+  "include": ["src/**/*.ts", "server.ts", "scripts/**/*.*", "evals/**/*.ts"],
   "exclude": ["node_modules/**"],
   "compileOnSave": false,
   "awesomeTypescriptLoaderOptions": {

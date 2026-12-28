@@ -51,6 +51,7 @@ export const sk: Translations = {
     "Akciu sa nepodarilo dokončiť. Skontrolujte pripojenie a prístup ku knihe a skúste to znova.",
   ledgerReadOnly:
     "Táto kniha je iba na čítanie. Na vykonanie zmien vyberte knihu, ktorú môžete upravovať.",
+  formLedgerNotSelected: "Tento formulár je pre knihu, ktorá nie je vybratá.",
   ledgerGoneTitle: "Táto kniha už nie je dostupná",
   ledgerGoneMessage:
     "Bola odstránená, premenovaná alebo už nie je zdieľaná. Pokračujte výberom inej knihy.",
@@ -327,6 +328,12 @@ export const sk: Translations = {
   accountPickerOpenLater:
     "Vaše účty sa otvárajú {{date}}. Zmeňte dátum, aby ste ich mohli použiť.",
   accountPickerNoAccounts: "Táto kniha zatiaľ nemá žiadne účty.",
+  accountPickerNoBudgetAccounts:
+    "Táto kniha zatiaľ nemá žiadne účty príjmov ani výdavkov.",
+  accountPickerNoBudgetAccountOpen:
+    "Dňa {{date}} nie je otvorený žiadny účet príjmov ani výdavkov.",
+  accountPickerBudgetOpensLater:
+    "Váš ďalší účet príjmov alebo výdavkov sa otvára {{date}}. Zmeňte dátum, aby ste ho mohli použiť.",
   cancel: "Zrušiť",
   confirm: "Potvrdiť",
   saving: "Ukladanie…",
@@ -380,7 +387,7 @@ export const sk: Translations = {
   noDataCharts: "Rýchlo pridajte pre zobrazenie grafov",
   notEnoughChartData: "Zatiaľ nie je dosť údajov na graf",
   chartSummary:
-    "Od {{start}}, {{startValue}}, do {{end}}, {{endValue}}. Minimum {{low}}, maximum {{high}}.",
+    "Počiatočný zostatok {{startValue}}. Od {{start}} do {{end}}, konečný zostatok {{endValue}}. Minimum {{low}}, maximum {{high}}.",
   chartPointValue: "{{period}}, {{value}}, {{change}} od začiatku",
   chartAdjustHint: "Potiahnutím nahor alebo nadol prechádzate mesiace",
   chartAdjustHintAndroid: "Otvorením ponuky akcií prechádzate mesiace",
@@ -431,6 +438,8 @@ export const sk: Translations = {
   transactionsNoSearchResults:
     "Vášmu hľadaniu ani filtrom nezodpovedá žiadna transakcia.",
   transactionsLoadError: "Načítanie transakcií zlyhalo",
+  transactionsAccountFilterRefused: "Filter účtu sa nedá použiť.",
+  clearAccountFilter: "Zrušiť filter účtu",
   // transactions filter modal
   filters: "Filtre",
   filtersActive: "Aktívne: {{count}}",
@@ -469,6 +478,7 @@ export const sk: Translations = {
   ledgerWouldBreak: "Toto by pridalo chybu do vašej knihy: {{detail}}",
   ledgerRefusalLine: "riadok {{line}}",
   ledgerRefusalNearEntry: "blízko tohto záznamu",
+  ledgerRefusalUnbalanced: "zápisy nie sú vyrovnané, zostáva {{residual}}",
   ledgerRefusalQuoteHint: 'Úvodzovku v texte zapíšte ako \\".',
   ledgerWriteOffline: "Ste offline. Nič sa neuložilo.",
   ledgerWriteUnconfirmed:
@@ -478,6 +488,7 @@ export const sk: Translations = {
     "Server nepotvrdil odstránenie. Skontrolujte to skôr, než to skúsite znova.",
   ledgerWriteRateLimited:
     "Príliš veľa zmien naraz. Chvíľu počkajte a skúste to znova.",
+  savedListUpdating: "Zmena je uložená. Zoznam sa ešte aktualizuje.",
   ledgerInvalidAccount: "{{value}} nie je platný názov účtu.",
   ledgerInvalidCurrency: "{{value}} nie je platná mena.",
   ledgerInvalidTag:
@@ -521,6 +532,7 @@ export const sk: Translations = {
   a11yTapToCollapse: "Dvojitým ťuknutím zbalíte",
   noEntries: "Žiadne záznamy",
   accountDetailUnavailable: "Tento účet nie je vo zvolenej knihe dostupný.",
+  accountDetailUnknown: "V tejto knihe nie je účet s názvom {{account}}.",
   transactionDetailUnavailable:
     "Táto transakcia nie je vo zvolenej knihe dostupná.",
   transactionDetailRemoved:
@@ -558,6 +570,9 @@ export const sk: Translations = {
   pad: "Vyrovnanie",
   price: "Cena",
   custom: "Vlastné",
+  event: "Udalosť",
+  query: "Dopyt",
+  commodity: "Mena alebo aktívum",
   cleared: "Potvrdené",
   pending: "Čakajúce",
   entryUpcoming: "Nadchádzajúce",
@@ -768,6 +783,7 @@ export const sk: Translations = {
   // ledger file editor
   ledgerEditorSave: "Uložiť",
   ledgerEditorSaving: "Ukladá sa…",
+  ledgerEditorLoading: "Načítava sa…",
   ledgerEditorSaveSuccess: "Súbor uložený",
   ledgerEditorSaveFailed: "Uloženie zlyhalo",
   ledgerEditorSaveLeftErrorsTitle: "Uložené, s novou chybou v knihe",
@@ -837,9 +853,9 @@ export const sk: Translations = {
   },
   budgetNoBudgetsFound: "Žiadne rozpočty nenájdené",
   budgetNoBudgetsFoundDescription:
-    "Nastavte cieľ pre ľubovoľný účet a začnite sledovať.",
+    "Nastavte cieľ pre účet príjmov alebo výdavkov a začnite sledovať.",
   budgetEmptyStateCta: "Pridať prvý rozpočet",
-  budgetPanelEmpty: "Nastavte cieľ pre účet",
+  budgetPanelEmpty: "Nastavte cieľ pre príjmy alebo výdavky",
   budgetPanelEmptyGuest: "Prihláste sa a nastavte ciele výdavkov",
   budgetPanelEmptyReader: "Táto kniha nemá žiadne rozpočty",
   budgetNoBudgetsFoundReader:
@@ -850,6 +866,8 @@ export const sk: Translations = {
   budgetPanelRowValueIncome:
     "{{actual}} z cieľa {{budget}}, dosiahnuté {{percent}} %, {{status}}",
   budgetPanelRowValueNoBudget: "{{actual}} z {{budget}}, {{status}}",
+  budgetPercentUsed: "Využité {{percent}} %",
+  budgetPercentReached: "Dosiahnuté {{percent}} %",
   budgetStartsOn: "Začína {{date}}",
   budgetLoadFailed: "Načítanie rozpočtov zlyhalo",
   budgetIntervalDaily: "Denne",
@@ -872,6 +890,7 @@ export const sk: Translations = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "Nie je vybraný účet",
   budgetReplacesCurrent: "Nahradí aktuálny rozpočet tohto účtu.",
+  budgetAccountsOnly: "Rozpočet sa vzťahuje len na účty príjmov a výdavkov.",
   budgetAccountHelp:
     "Rozpočet sa vzťahuje na jeden účet. Novší záznam pre rovnaký účet a menu platí od svojho dátumu.",
   budgetInterval: "Interval",
@@ -894,34 +913,9 @@ export const sk: Translations = {
   budgetDeleteChanged:
     "Tento záznam rozpočtu bol inde zmenený. História sa obnovila; skúste to znova.",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "Opýtaj sa Beancount.io",
-  agentWelcome:
-    "Opýtaj sa ma na čokoľvek o svojej účtovnej knihe — zostatky, výdavky alebo ako vzniklo dané číslo.",
-  agentPlaceholder: "Opýtaj sa na svoju knihu",
-  agentReadOnlyTitle: "Agent iba na čítanie",
-  agentReadOnlyBody:
-    "Môžete klásť otázky a analyzovať súbory. Zmeny vyžadujú právo na zápis, ale môžem ich pre vás pripraviť.",
-  agentThinking: "Premýšľam…",
-  agentWorking: "Prezerám tvoju knihu…",
-  agentSend: "Odoslať",
-  agentStop: "Zastaviť",
-  agentNewChat: "Nový chat",
-  agentRetry: "Skúsiť znova",
-  agentErrorBody: "Táto otázka neprešla.",
-  agentNoAnswerBody:
-    "Prezrel som tvoju knihu, ale minuli sa mi kroky skôr, než som odpovedal. Konkrétnejšia otázka zvyčajne pomôže.",
-  agentNotConfiguredTitle: "Táto funkcia nie je na tomto serveri nastavená.",
-  agentQuotaTitle: "Mesačný limit AI je vyčerpaný",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody:
     "Vyčerpal si limit AI na tento mesiac. Obnoví sa budúci mesiac.",
-  agentApprovalTitle: "Schváľ to na webe",
-  agentApprovalBody:
-    "Túto zmenu treba skontrolovať skôr, než sa dotkne tvojej knihy, a aplikácia zatiaľ nevie zobraziť celý rozdiel. Otvor túto knihu na beancount.io a schváľ ju.",
-  agentAskCard: "Opýtaj sa na svoju knihu",
-  agentPresetNetWorth: "Aké je moje čisté imanie?",
-  agentPresetTopSpending: "Za čo som tento mesiac minul najviac?",
-  agentPresetThisMonth: "Ako je na tom tento mesiac oproti minulému?",
 
   createLedgerTitle: "Nová kniha",
   createLedgerSubmit: "Vytvoriť",
@@ -931,7 +925,7 @@ export const sk: Translations = {
   createLedgerNameMaxLength: "Názov môže mať najviac 100 znakov.",
   createLedgerDescriptionMaxLength: "Popis môže mať najviac 2048 znakov.",
   createLedgerNameInvalid:
-    "Názov musí obsahovať aspoň jedno písmeno alebo číslicu.",
+    "Použite aspoň jedno latinské písmeno (A–Z) alebo číslicu (0–9): názov sa stane súčasťou webovej adresy knihy.",
   createLedgerNameConflict: "Kniha s týmto názvom už existuje.",
   createLedgerNameReserved:
     "Tento názov patril premenovanej knihe a stále na ňu presmerúva. Vyberte iný názov.",
@@ -966,6 +960,8 @@ export const sk: Translations = {
   createLedgerTierLimit:
     "Bol dosiahnutý limit kníh. Ďalšiu knihu nie je možné vytvoriť.",
   createLedgerGenericError: "Knihu sa nepodarilo vytvoriť. Skúste to znova.",
+  createLedgerUnconfirmed:
+    "Server nepotvrdil novú knihu. Ťuknite znova na Vytvoriť; nevytvorí sa dvakrát.",
   createLedgerDrawerRow: "Nová kniha",
   createLedgerEmptyTitle: "Zatiaľ žiadne knihy",
   createLedgerEmptyBody: "Vytvorte knihu alebo objavte verejné príklady.",
@@ -1022,6 +1018,7 @@ export const sk: Translations = {
     "Zobrazuje sa posledný mesiac so záznamami: {{month}}.",
   merchantTotalAtRates: "{{amount}} pri zapísaných kurzoch",
   merchantScheduledTotal: "{{amount}} naplánované",
+  merchantTotalAsPaid: "{{amount}} tak, ako bolo zaplatené",
   feedCommittedTo: "Commit do {{ledger}}",
   feedCreatedLedger: "Vytvorená kniha {{ledger}}",
   feedPushCommits: {

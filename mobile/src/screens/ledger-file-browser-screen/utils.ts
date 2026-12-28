@@ -1,6 +1,7 @@
 import { isolateLtr, isolatePath } from "../../common/bidi";
 import { isBeancountFile } from "../../common/ledger-file-types";
 import { isLedgerGone } from "../../common/graphql-error-codes";
+import { withoutComposingGaps } from "../../common/clean-free-text";
 
 /**
  * Isolate a file or folder path interpolated into a translated sentence
@@ -105,7 +106,9 @@ function breaksPortablePath(path: string): boolean {
  * Check a typed new-file name. A relative path into folders (`sub/notes`)
  * is allowed, as the server and the dashboard allow it (w3-routine/196): each segment
  * must be non-empty and not `.` or `..`, and backslashes and control
- * characters are refused. A last segment with no extension gets `.bean`.
+ * characters are refused. A last segment with no extension gets `.bean`. The
+ * gaps of a Pinyin word still being typed are not part of the name: Create made
+ * a file with U+2006 inside it (w23-routine/502).
  * Each refusal says which rule it broke so the dialog can name it (w21/014).
  */
 export function checkLedgerFileName(
@@ -113,7 +116,7 @@ export function checkLedgerFileName(
   existingNames: readonly string[] = [],
   kinds: { files?: readonly string[]; folders?: readonly string[] } = {},
 ): LedgerFileNameCheck {
-  const trimmed = input.trim();
+  const trimmed = withoutComposingGaps(input).trim();
   if (!trimmed) return { ok: false, issue: "empty" };
   const segments = trimmed.split("/");
   if (
@@ -139,22 +142,31 @@ export function checkLedgerFileName(
   }
   const filename = [...segments.slice(0, -1), named].join("/");
   if (breaksPortablePath(filename)) return { ok: false, issue: "portable" };
+  // Every folder level the path goes through is judged as the server judges
+  // it, walking each depth (`assertNoPortableTwin`): a bare name in a list
+  // matches only the first level's prefix, a full relative path (a clash a
+  // listing or the server named since, w21/222) matches its own depth.
+  const folderPrefixes = segments
+    .slice(0, -1)
+    .map((_, depth) => segments.slice(0, depth + 1).join("/"));
   // A path that goes through a file as if it were a folder, whatever its letter
   // case or Unicode form, is refused as the file clash it is (w21/988, w21/1003).
-  if (segments.length > 1) {
+  for (const prefix of folderPrefixes) {
     const file = kinds.files?.find(
-      (name) => portableNameKey(name) === portableNameKey(segments[0]!),
+      (name) => portableNameKey(name) === portableNameKey(prefix),
     );
     if (file !== undefined) {
       return { ok: false, issue: "exists", filename, existing: file };
     }
-    // A folder the path goes into, spelled as one already here but for its
-    // letter case or Unicode form: a clone on macOS or Windows keeps one of the
-    // two (w21/825), as it does for file names (w21/770).
-    const folder = segments[0]!;
+  }
+  // A folder the path goes into, spelled as one already here but for its
+  // letter case or Unicode form: a clone on macOS or Windows keeps one of the
+  // two (w21/825), as it does for file names (w21/770). Spelled as it is
+  // there is no clash, at any level.
+  for (const prefix of folderPrefixes) {
     const twin = existingNames.find(
       (name) =>
-        name !== folder && portableNameKey(name) === portableNameKey(folder),
+        name !== prefix && portableNameKey(name) === portableNameKey(prefix),
     );
     if (twin !== undefined) {
       return { ok: false, issue: "folderExists", filename, existing: twin };
@@ -262,6 +274,46 @@ export function listingHasFile(
   return entries.some(
     (entry) => portableNameKey(entry.path.replace(/^\/+/, "")) === wanted,
   );
+}
+
+/**
+ * What a folder listing says about one prefix of a path being created, as
+ * the server's per-depth walk reads it (`assertNoPortableTwin`): the folder
+ * spelled as it is there, to descend into; nothing there, so nothing below
+ * it can clash; or the entry it clashes with — a file used as a folder
+ * (`file`), or a twin spelled another way (case, Unicode form, an invisible
+ * character), which the create dialog names as the file clash when the twin
+ * is a file and as the folder clash otherwise, as it does at the first level.
+ */
+export type ListingSegmentVerdict =
+  | { kind: "absent" }
+  | { kind: "folder"; path: string }
+  | { kind: "clash"; path: string; file: boolean };
+
+export function listingSegmentVerdict(
+  entries: readonly { path: string; type: string }[],
+  wantedPath: string,
+): ListingSegmentVerdict {
+  const wanted = wantedPath.replace(/^\/+/, "");
+  const key = portableNameKey(wanted);
+  const paths = entries.map((entry) => ({
+    path: entry.path.replace(/^\/+/, ""),
+    type: entry.type,
+  }));
+  // A twin is named before the exact entry, as the server names it
+  // (`assertNoPortableTwin` searches for a twin first).
+  const twin = paths.find(
+    (entry) => entry.path !== wanted && portableNameKey(entry.path) === key,
+  );
+  if (twin !== undefined)
+    return { kind: "clash", path: twin.path, file: twin.type !== "dir" };
+  const exact = paths.find((entry) => entry.path === wanted);
+  if (exact !== undefined) {
+    return exact.type === "dir"
+      ? { kind: "folder", path: exact.path }
+      : { kind: "clash", path: exact.path, file: true };
+  }
+  return { kind: "absent" };
 }
 
 /** The folder part of a relative path, or "" at the root. */

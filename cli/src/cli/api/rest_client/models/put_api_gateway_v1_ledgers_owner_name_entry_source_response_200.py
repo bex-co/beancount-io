@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
@@ -26,7 +26,7 @@ class PutApiGatewayV1LedgersOwnerNameEntrySourceResponse200:
     Attributes:
         message (str):
         dry_run (bool):
-        entry_hash (str):
+        entry_hash (None | str):
         preview (list[PutApiGatewayV1LedgersOwnerNameEntrySourceResponse200PreviewItem]): Per-file affected text;
             populated on dry runs only.
         errors_before (int):
@@ -37,14 +37,14 @@ class PutApiGatewayV1LedgersOwnerNameEntrySourceResponse200:
         new_sha_256_sum (str):
         unchanged (bool): True when the edit leaves the entry's text as it was: nothing was written and no commit was
             made.
-        new_entry_hash (str): The entry's public ID after the commit, re-read post-commit — use it for the next edit,
-            not the request's entryHash.
+        new_entry_hash (None | str): The entry's hash after the edit, for its next edit; null when newContent is not
+            read as an entry.
         commit (str | Unset): The sha of the commit this write made; absent on a preview or a read.
     """
 
     message: str
     dry_run: bool
-    entry_hash: str
+    entry_hash: None | str
     preview: list[PutApiGatewayV1LedgersOwnerNameEntrySourceResponse200PreviewItem]
     errors_before: int
     errors_after: int
@@ -52,7 +52,7 @@ class PutApiGatewayV1LedgersOwnerNameEntrySourceResponse200:
     valid: bool
     new_sha_256_sum: str
     unchanged: bool
-    new_entry_hash: str
+    new_entry_hash: None | str
     commit: str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -61,6 +61,7 @@ class PutApiGatewayV1LedgersOwnerNameEntrySourceResponse200:
 
         dry_run = self.dry_run
 
+        entry_hash: None | str
         entry_hash = self.entry_hash
 
         preview = []
@@ -83,6 +84,7 @@ class PutApiGatewayV1LedgersOwnerNameEntrySourceResponse200:
 
         unchanged = self.unchanged
 
+        new_entry_hash: None | str
         new_entry_hash = self.new_entry_hash
 
         commit = self.commit
@@ -123,7 +125,12 @@ class PutApiGatewayV1LedgersOwnerNameEntrySourceResponse200:
 
         dry_run = d.pop("dryRun")
 
-        entry_hash = d.pop("entryHash")
+        def _parse_entry_hash(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        entry_hash = _parse_entry_hash(d.pop("entryHash"))
 
         preview = []
         _preview = d.pop("preview")
@@ -151,7 +158,12 @@ class PutApiGatewayV1LedgersOwnerNameEntrySourceResponse200:
 
         unchanged = d.pop("unchanged")
 
-        new_entry_hash = d.pop("newEntryHash")
+        def _parse_new_entry_hash(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        new_entry_hash = _parse_new_entry_hash(d.pop("newEntryHash"))
 
         commit = d.pop("commit", UNSET)
 

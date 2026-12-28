@@ -14,12 +14,10 @@ jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
 }));
 
 const mockGetLedgerByRepoId = jest.fn();
-const mockGetLedger = jest.fn();
 
 const mockFavaClientFactory = {
   getAdminClient: () => ({
     admin: { getLedgerByRepoId: mockGetLedgerByRepoId },
-    ledgers: { getLedger: mockGetLedger },
   }),
 };
 
@@ -143,7 +141,7 @@ describe("LedgerAssetService", () => {
       "receipt#1.pdf",
       "レシート.pdf",
     ])(
-      "preserves valid asset filename %s and presigns its S3 key",
+      "preserves valid asset filename %s and presigns its S3 key for viewing",
       async (validFilename) => {
         mockGetLedgerByRepoId.mockResolvedValue({
           data: {
@@ -159,8 +157,11 @@ describe("LedgerAssetService", () => {
         );
 
         expect(url).toBe("https://s3.example/signed");
+        // A person or client opens this URL, so the type it is served with
+        // comes from the extension, not from what the uploader stored.
         expect(mockAssetStorage.generateDownloadUrl).toHaveBeenCalledWith(
           `assets/repo_42/${validFilename}`,
+          { view: true },
         );
       },
     );
@@ -168,10 +169,6 @@ describe("LedgerAssetService", () => {
 
   describe("getLedgerArchiveDownloadUrl", () => {
     it("returns the stable v1 URL for an authenticated caller without embedding a credential", async () => {
-      mockGetLedger.mockResolvedValue({
-        data: { success: true, data: { private: true } },
-      });
-
       const url = await service.getLedgerArchiveDownloadUrl(
         "alice/personal",
         IDENTITY,
@@ -191,10 +188,6 @@ describe("LedgerAssetService", () => {
     });
 
     it("returns a credential-free legacy URL, ledgerId encoded, for an anonymous public read", async () => {
-      mockGetLedger.mockResolvedValue({
-        data: { success: true, data: { private: false } },
-      });
-
       const url = await service.getLedgerArchiveDownloadUrl(
         "alice/personal",
         undefined,
@@ -206,9 +199,6 @@ describe("LedgerAssetService", () => {
     });
 
     it("denies before returning a URL when authorizeLedger rejects", async () => {
-      mockGetLedger.mockResolvedValue({
-        data: { success: true, data: { private: true } },
-      });
       (authorizeLedger as jest.Mock).mockRejectedValue(
         new ForbiddenError("no"),
       );

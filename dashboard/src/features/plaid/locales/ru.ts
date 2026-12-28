@@ -262,6 +262,12 @@ const ruPlaid: Record<string, TranslationEntry> = {
     message: "Не удалось синхронизировать транзакции. Попробуйте ещё раз.",
     description: "Toast description when Sync All fails",
   },
+  "plaid.management.toast.syncLoginRequiredDescription": {
+    message:
+      "Один из банков требует повторного входа. Переподключите его в разделе «Управление банками».",
+    description:
+      "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

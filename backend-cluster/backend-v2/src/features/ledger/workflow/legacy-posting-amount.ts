@@ -5,9 +5,10 @@ import { BadUserInputError, echoValue } from "@/shared/errors";
  * currency: one uppercase letter, or an uppercase letter then letters, digits
  * and `'._-`, ending in a letter or digit (USD, USDC, MUSD, VBTLX, A1B,
  * TSLA23), of any length, as Beancount 3 reads one (w31-routine/378); or a futures
- * contract, a slash then such a code (`/ESZ26`, w21/651).
+ * contract, a slash then such a code, with digits and `'._-` allowed before
+ * its first capital (`/ESZ26`, `/6E`, w21/651, w6/m14).
  */
-const COMMODITY = String.raw`\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?`;
+const COMMODITY = String.raw`(?:\/[0-9'._-]*)?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?`;
 const LEGACY_AMOUNT = new RegExp(`^(-?[\\d,.]+)\\s+(${COMMODITY})$`);
 
 /**

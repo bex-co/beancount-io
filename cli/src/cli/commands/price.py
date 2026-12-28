@@ -21,6 +21,7 @@ from cli.errors import LedgerError, UsageError, refuse_json, refuse_misplaced_gl
 from cli.native_command import ForwardingCommand
 from cli.native_help import Declared, bea_declared, native_declared, native_options, native_value_options
 from cli.paths import refuse_too_long_name
+from cli.utils import single_line
 
 #: `price`'s own verbs; anything else is forwarded to bean-price.
 _VERBS = {
@@ -181,10 +182,12 @@ def _status(extra: list[str]) -> None:
         return
     # A refused URL include is still an include: "no managed price includes"
     # right below its refusal denied what the line above reported (w5/861).
+    # The URL is the ledger's raw include text, so it is escaped as the table
+    # below escapes its cells; JSON keeps it raw.
     if refused:
         typer.echo(f"Refused URL includes ({len(refused)}), never fetched:")
         for include in refused:
-            typer.echo(f"  {include['url']}: {include['reason']}")
+            typer.echo(f"  {single_line(include['url'])}: {single_line(include['reason'])}")
     if not sources:
         typer.echo("No usable managed price sources." if refused else "No managed price includes in this ledger.")
         return
@@ -238,14 +241,15 @@ def _refresh(extra: list[str]) -> None:
         return
     changed = {item["url"]: item for item in data["changed"]}
     for source in sources:
+        alias = single_line(str(source["alias"]))
         if source["freshness"] == "unavailable":
-            typer.echo(f"{source['alias']}: still unavailable ({source['error'] or 'no cached revision'})")
+            typer.echo(f"{alias}: still unavailable ({single_line(str(source['error'] or 'no cached revision'))})")
         elif source["url"] in changed:
             item = changed[source["url"]]
-            before = item["previous_revision"] or "none"
-            typer.echo(f"{source['alias']}: {before} → {item['revision']}")
+            before = single_line(str(item["previous_revision"] or "none"))
+            typer.echo(f"{alias}: {before} → {single_line(str(item['revision']))}")
         else:
-            typer.echo(f"{source['alias']}: unchanged at {source['revision']}")
+            typer.echo(f"{alias}: unchanged at {single_line(str(source['revision']))}")
 
 
 def _export(args: list[str]) -> None:

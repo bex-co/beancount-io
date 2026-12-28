@@ -11,8 +11,7 @@ import {
  */
 describe("set-typed cells in shell results", () => {
   const SET = ["Assets:Bank:Savings", "Assets:Cash", "Equity:Opening-Balances"];
-  const RENDERED =
-    "Assets:Bank:Savings  Assets:Cash  Equity:Opening-Balances";
+  const RENDERED = "Assets:Bank:Savings  Assets:Cash  Equity:Opening-Balances";
 
   function setResult(rows: unknown[][]): QueryResult {
     return {

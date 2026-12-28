@@ -4,6 +4,7 @@ import {
   LEDGER_DESCRIPTION_MAX,
   ledgerNameWithinLimit,
   generateDefaultLedgerName,
+  isCreateLedgerUnsettled,
   isNewLedgerName,
   ledgerSlugPreview,
   slugifyLedgerName,
@@ -109,6 +110,53 @@ describe("a CONFLICT from createLedger", () => {
   });
 });
 
+// w23-routine/566
+describe("whether a failed create may have made its ledger", () => {
+  const coded = (code: string, more: object = {}) => ({
+    graphQLErrors: [{ message: code, extensions: { code, ...more } }],
+  });
+
+  it("is open after anything but a refusal of what was asked", () => {
+    for (const error of [
+      new Error("Network request failed"),
+      new Error("A creation with this requestId is still in progress"),
+      coded("INTERNAL_SERVER_ERROR"),
+      coded("SERVICE_UNAVAILABLE"),
+      coded("RATE_LIMITED"),
+      coded("UNAUTHENTICATED"),
+    ]) {
+      expect(isCreateLedgerUnsettled(error)).toBe(true);
+    }
+  });
+
+  it("is settled by such a refusal", () => {
+    for (const error of [
+      coded("CONFLICT", { reasonCode: "LEDGER_NAME_ALREADY_EXISTS" }),
+      coded("CONFLICT", { reasonCode: "LEDGER_NAME_RESERVED" }),
+      coded("RESOURCE_LIMIT_REACHED"),
+      coded("VALIDATION_FAILED"),
+      new Error("A ledger description can be at most 2048 characters"),
+    ]) {
+      expect(isCreateLedgerUnsettled(error)).toBe(false);
+    }
+  });
+
+  it("does not take too many requests for the plan's limit on ledgers", () => {
+    expect(classifyCreateLedgerError(coded("RATE_LIMITED"))).toBe("other");
+  });
+
+  it("is worded in every language, with the name of its button", () => {
+    for (const locale of translationLocales()) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const catalog = require(`../../../translations/${locale}`)[locale];
+      expect([
+        locale,
+        catalog.createLedgerUnconfirmed.includes(catalog.createLedgerSubmit),
+      ]).toEqual([locale, true]);
+    }
+  });
+});
+
 describe("Sample-only template payload", () => {
   it("omits template for Starter and sends SAMPLE for Sample", () => {
     const buildVariables = (template: "STARTER" | "SAMPLE") => ({
@@ -148,6 +196,23 @@ describe("isNewLedgerName", () => {
     const server = /^(?=[a-z0-9_-]*[a-z0-9])[a-z0-9_]+(?:-[a-z0-9_]+)*$/;
     for (const name of ["x-", "a--b", "a-b", "__", "_x_", "---", "9"]) {
       expect(isNewLedgerName(name)).toBe(server.test(slugifyLedgerName(name)));
+    }
+  });
+
+  // w23-routine/576: these have letters, and the last one digits as well, and
+  // were told "Name must include at least one letter or number."
+  it("refuses a name in another script, digits included", () => {
+    for (const name of ["가계부", "我的账本", "Счета", "دفتر ۱۴۰۵"]) {
+      expect(isNewLedgerName(name)).toBe(false);
+    }
+  });
+
+  it("says in every language which letters and digits count", () => {
+    for (const locale of ["en", ...translationLocales()]) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const catalog = require(`../../../translations/${locale}`)[locale];
+      const text: string = catalog.createLedgerNameInvalid;
+      expect([locale, /A–Z.*0(?:–| تا )9/.test(text)]).toEqual([locale, true]);
     }
   });
 });

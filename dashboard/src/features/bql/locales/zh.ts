@@ -177,11 +177,11 @@ const zhBql: Record<string, TranslationEntry> = {
     description:
       "Query error when the pattern after ~ is not a valid regular expression",
   },
-  "bql.errors.dateArithmetic": {
+  "bql.errors.unsupportedRegex": {
     message:
-      "此查询引擎无法用 + 或 - 加减天数。请用 {dateAdd} 调整日期，用 {dateDiff} 计算两个日期之间的天数。",
+      "此查询引擎不支持该正则表达式中的部分写法，例如前瞻或反向引用。请改用更简单的模式。",
     description:
-      "Query error for date arithmetic with + or -; {dateAdd} and {dateDiff} are BQL functions left untranslated",
+      "Query error when a valid regular expression uses syntax this query engine does not support",
   },
   "bql.errors.stringConcat": {
     message: "此查询引擎无法用 + 连接文本。请在查询之外组合这些值。",
@@ -221,46 +221,11 @@ const zhBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
-  "bql.errors.nullFunctionArgument": {
+  "bql.errors.atValuePrice": {
     message:
-      "此函数遇到 {nullValue} 值时会报错。你可以先用 {where} 等条件排除这些值，或在聚合后再应用函数。",
+      "{atValue} 需要 {commodities} 的价格。请添加价格指令，或改用 {units} 或 {cost}。",
     description:
-      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
-  },
-  "bql.errors.negateInventory": {
-    message:
-      "要反转头寸的符号，请用 {units} 将数量取反后求和。要反转数值的符号，请用 {numbers} 并按币种分组。",
-    description:
-      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
-  },
-  "bql.errors.filterPositionCurrency": {
-    message: "此函数筛选的是持仓集合。请先用 {inventory} 汇总头寸。",
-    description:
-      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
-  },
-  "bql.errors.balancesWindowLots": {
-    message:
-      "此期间的一笔卖出使用了期初前购入的批次。要汇总此期间的分录，请将 {balances} 替换为 {postings}，并保留相同的筛选条件。",
-    description:
-      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
-  },
-  "bql.errors.printFrom": {
-    message:
-      "此查询引擎无法用 {printFrom} 筛选。要筛选行，请用 {select}；要以 Beancount 语法输出整个账本，请用不带条件的 {print}。",
-    description:
-      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
-  },
-  "bql.errors.clearScope": {
-    message:
-      "此查询引擎会忽略 {clear}：收入和支出的余额会保持不变，也不会出现收益行。请删除 {clear}，并用 {earnings} 查看该期间的收益。",
-    description:
-      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
-  },
-  "bql.errors.atValue": {
-    message:
-      "此查询引擎无法应用 {atValue}：{statement} 会返回数量而不是市值。请改用 {replacement}。",
-    description:
-      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+      "Query error for BALANCES or JOURNAL … AT value over a commodity with no price directive; {commodities} lists its currency codes, and {atValue}, {units} and {cost} are BQL left untranslated",
   },
   "bql.errors.mixedComparison": {
     message:
@@ -268,11 +233,22 @@ const zhBql: Record<string, TranslationEntry> = {
     description:
       "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
   },
-  "bql.errors.quotedColumn": {
-    message:
-      "双引号会让 {quoted} 在这里成为文本，而不是 {column} 列。请写不带引号的列名：{column}。",
+  "bql.errors.fromColumn": {
+    message: "{from} 不能筛选此查询。请改用条件，例如 {example}。",
     description:
-      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+      "Query error for a FROM units or FROM balance filter; {from} is the clause from the query and {example} a BQL condition to use instead, both left untranslated",
+  },
+  "bql.errors.quotedFromColumn": {
+    message:
+      "{from} 后面的 {quoted} 会被读作表，而不是 {column} 列。请写不带引号的列名：{column}。",
+    description:
+      "Query error for a column name in double quotes after FROM; {from} is the BQL keyword, {quoted} the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.locationColumns": {
+    message:
+      "此账本不能使用 {filename} 和 {lineno}，因为 pad、插件或无法读取的行改变了查询所读取的条目。请从查询中去掉这些列。",
+    description:
+      "Query error for the filename and lineno columns on a ledger queried over a copy of its entries; {filename} and {lineno} are BQL column names, and pad is a Beancount directive",
   },
   "bql.errors.starAlias": {
     message:

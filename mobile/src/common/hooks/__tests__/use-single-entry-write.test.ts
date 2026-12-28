@@ -35,7 +35,6 @@ function load(file: string): Record<string, any> {
         (next: boolean) => busyStates.push(next),
       ],
     },
-    "@apollo/client": { useApolloClient: () => ({}) },
     "@/generated-graphql/graphql": {
       useBulkEntriesMutation: () => [
         async () => {
@@ -54,8 +53,9 @@ function load(file: string): Record<string, any> {
         { loading: false },
       ],
     },
-    "@/common/apollo/invalidate-ledger": {
-      invalidateLedgerData: () => {
+    // Its limit has its own suite (use-read-back.test.ts).
+    "@/common/hooks/use-read-back": {
+      useReadBack: () => () => {
         refreshes += 1;
         return new Promise<void>((resolve) => (releaseRefresh = resolve));
       },

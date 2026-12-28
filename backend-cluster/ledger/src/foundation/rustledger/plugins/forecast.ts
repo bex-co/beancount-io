@@ -4,6 +4,7 @@ import {
   inheritDirectiveSourceId,
   markGeneratedDirective,
 } from "./provenance";
+import { newCopyBudget, overBudgetErrors, takeCopies } from "./copy-budget";
 import { PYTHON_WHITESPACE, pythonStrip } from "./python-whitespace";
 import { pluginError, type PluginContext, type PluginResult } from "./types";
 
@@ -62,6 +63,8 @@ const MARKER_RE = new RegExp(
   "su",
 );
 
+const REFUSED_CODE = "TS_FORECAST_TEMPLATE_FAILED";
+
 /** Absolute expansion ceiling, sized for roughly a century of daily entries. */
 export const MAX_FORECAST_OCCURRENCES = 40_000;
 
@@ -86,6 +89,8 @@ export function forecast(
   const regular: DirectiveJson[] = [];
   const generated: GeneratedDirective[] = [];
   const errors: PluginResult["errors"] = [];
+  const budget = ctx.copyBudget ?? newCopyBudget();
+  const overBudget: DirectiveJson[] = [];
 
   directives.forEach((directive, sourceOrder) => {
     if (directive.type !== "transaction" || directive.flag !== FORECAST_FLAG) {
@@ -102,7 +107,17 @@ export function forecast(
         return;
       }
 
-      for (const date of occurrenceDates(directive.date, recurrence)) {
+      const dates = occurrenceDates(
+        directive.date,
+        recurrence,
+        budget.left + 1,
+      );
+      if (!takeCopies(budget, dates.length)) {
+        overBudget.push(directive);
+        generated.push({ directive, sourceOrder });
+        return;
+      }
+      for (const date of dates) {
         const occurrence: Transaction = {
           ...directive,
           date,
@@ -126,7 +141,7 @@ export function forecast(
             error instanceof Error ? error.message : String(error)
           }`,
           {
-            code: "TS_FORECAST_TEMPLATE_FAILED",
+            code: REFUSED_CODE,
             file: source?.filename,
             line: source?.lineno,
           },
@@ -134,6 +149,14 @@ export function forecast(
       );
     }
   });
+
+  errors.push(
+    ...overBudgetErrors(
+      "Forecast templates not expanded",
+      REFUSED_CODE,
+      overBudget,
+    ),
+  );
 
   // Fava sorts the generated section with `data.entry_sortkey`. Every item in
   // this section is a Transaction, so the observable key reduces to date then
@@ -194,7 +217,12 @@ function parseMarker(narration: string, today: string): Recurrence | undefined {
   };
 }
 
-function occurrenceDates(start: string, recurrence: Recurrence): string[] {
+/** The template's dates, at most `maxDates` of them. */
+function occurrenceDates(
+  start: string,
+  recurrence: Recurrence,
+  maxDates: number,
+): string[] {
   const parsedStart = parseCalendarDate(start);
   if (parsedStart === undefined) {
     throw new Error(`Invalid forecast template date: ${start}`);
@@ -231,6 +259,7 @@ function occurrenceDates(start: string, recurrence: Recurrence): string[] {
         );
       }
       dates.push(candidate.date);
+      if (dates.length === maxDates) return dates;
       if (recurrence.count !== undefined && dates.length === recurrence.count) {
         return dates;
       }

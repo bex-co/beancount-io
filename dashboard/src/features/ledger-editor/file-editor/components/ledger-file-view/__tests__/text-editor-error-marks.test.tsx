@@ -15,7 +15,9 @@ const marks = vi.hoisted(() => ({
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({ t: (key: string) => key }),
 }));
-vi.mock("@/common/hooks/use-theme", () => ({ useIsDarkTheme: () => false }));
+vi.mock("@/common/providers/theme-provider", () => ({
+  useIsDarkTheme: () => false,
+}));
 vi.mock("@/common/lib/editor/monaco-beancount-language-vscode", () => ({
   registerBeancountLanguage: vi.fn(),
 }));
@@ -41,6 +43,7 @@ vi.mock("@/common/components/monaco-editor", async () => {
         const model = {
           getLineCount: () => lines.current,
           getLineMaxColumn: () => 1,
+          setEOL: () => {},
         };
         const noop = () => ({ dispose: () => {} });
         onMount(
@@ -66,6 +69,7 @@ vi.mock("@/common/components/monaco-editor", async () => {
               constructor(public startLineNumber: number) {}
             },
             editor: {
+              EndOfLineSequence: { LF: 0, CRLF: 1 },
               setModelLanguage: () => {},
               setModelMarkers: (
                 _model: unknown,

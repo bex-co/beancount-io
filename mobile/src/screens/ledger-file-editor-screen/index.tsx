@@ -48,7 +48,7 @@ import { useRetryBusy } from "@/common/hooks/use-retry-busy";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
 import { useLedgerErrors } from "@/common/hooks/use-ledger-errors";
-import { useLedgerGuard } from "@/components/ledger-guard";
+import { LedgerOpening, useLedgerGuard } from "@/components/ledger-guard";
 import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView, FadeOutView } from "@/components/crossfade";
 import {
@@ -78,6 +78,7 @@ import CodeEditor, {
   type CodeEditorRef,
   type EditorDocumentSpec,
   type InsertSpec,
+  type SavedSpec,
 } from "@/components/code-editor/code-editor";
 import {
   applyEditorEdit,
@@ -85,8 +86,13 @@ import {
   markRevisionsSaved,
   resetRevisionTracker,
 } from "@/components/code-editor/revision-tracker";
+import {
+  RELOAD_TIMEOUT_MS,
+  useEditorLock,
+} from "@/components/code-editor/use-editor-lock";
 import { isConflictFailure } from "@/common/ledger-conflict";
 import { queryLedgerErrors } from "@/common/ledger-errors-read";
+import { settleWithin } from "@/common/settle-within";
 import {
   errorHint,
   errorMessageWithHint,
@@ -438,6 +444,28 @@ function ErrorBanner({
 
 // ─── Main screen ─────────────────────────────────────────────────────────────
 
+const skeletonTiles = () =>
+  SKELETON_WIDTHS.map((w, i) => <LoadingTile key={i} height={16} width={w} />);
+
+const headerTitleStyle = (theme: ColorTheme) => ({
+  fontFamily: fonts.mono,
+  fontSize: 14,
+  color: theme.black,
+});
+
+/** The first load, for the route's `LedgerGuard`. */
+export function LedgerFileEditorOpening(): JSX.Element {
+  const { path = "" } = useRouteParams<{ path?: string }>();
+  const theme = useTheme().colorTheme;
+  const styles = useThemeStyle(getStyles);
+  return (
+    <LedgerOpening title={path.split("/").pop()}>
+      <Stack.Screen options={{ headerTitleStyle: headerTitleStyle(theme) }} />
+      <View style={styles.skeletonWrap}>{skeletonTiles()}</View>
+    </LedgerOpening>
+  );
+}
+
 /**
  * Binds one editor session to one (ledger, path) pair.
  *
@@ -469,9 +497,9 @@ export function LedgerFileEditorScreen(): JSX.Element {
     );
   }
 
-  // A link to another ledger's file, before the switch lands or for a ledger
-  // that cannot be read: the file in the selected ledger is a different file
-  // (w21/199). Send no request.
+  // A file of a ledger no longer selected, or a link to one that cannot be
+  // read: the file in the selected ledger is a different file (w21/199). Send
+  // no request.
   if (binding.status === "mismatch") {
     return (
       <RouteLedgerUnavailable
@@ -706,12 +734,17 @@ function LedgerFileEditorSession({
     try {
       // A reload that fails (a flaky network) says so and changes nothing: the
       // buffer and the sha stay, and the text is not lost (w21/446).
-      const result = await refetch().catch(() => null);
-      if (!result?.data?.getLedgerFile) {
+      const read = await settleWithin(refetch(), RELOAD_TIMEOUT_MS).catch(
+        () => null,
+      );
+      // Left while it was read: no alert over another screen.
+      if (unmountedRef.current) return false;
+      const file = read?.status === "done" && read.value.data?.getLedgerFile;
+      if (!file) {
         Alert.alert(t("ledgerEditorLoadFailed"));
         return false;
       }
-      applyRemoteFile(result.data.getLedgerFile);
+      applyRemoteFile(file);
       return true;
     } finally {
       reloadingRef.current = false;
@@ -761,23 +794,30 @@ function LedgerFileEditorSession({
   }, []);
 
   // The conflict alert's way out for the user's text (w21/273): copy it and
-  // load the remote version, or save it over that version.
+  // load the remote version, or save it over that version. The editor takes no
+  // edits from the copy until the reload ends: the new version would replace
+  // them, and they are not in the copy (w23-routine/490).
+  const { locked, onLocked, whileLocked } = useEditorLock(
+    recoveryRef,
+    documentEpochRef,
+  );
   const copyThenReload = useCallback(
-    async (content: string) => {
-      // The text now in the editor, which may be newer than the save's (w21/689).
-      const current = recoveryRef.current.latest() || content;
-      try {
-        await Clipboard.setStringAsync(
-          withLineEnding(current, lineEndingRef.current),
-        );
-      } catch {
-        // Reloading now would drop text that was not kept.
-        Alert.alert(t("ledgerEditorCopyFailed"));
-        return;
-      }
-      if (await handleReload()) haptics.success();
-    },
-    [handleReload, t],
+    (content: string) =>
+      whileLocked(async () => {
+        // The text now in the editor, which may be newer than the save's (w21/689).
+        const current = recoveryRef.current.latest() || content;
+        try {
+          await Clipboard.setStringAsync(
+            withLineEnding(current, lineEndingRef.current),
+          );
+        } catch {
+          // Reloading now would drop text that was not kept.
+          Alert.alert(t("ledgerEditorCopyFailed"));
+          return;
+        }
+        if (await handleReload()) haptics.success();
+      }),
+    [handleReload, t, whileLocked],
   );
 
   const handleSaveRef = useRef<
@@ -859,14 +899,13 @@ function LedgerFileEditorSession({
   // A save that bypassed the editor's own (Overwrite, Recreate) leaves its
   // saved-text baseline at the text first loaded, so reverting the edit read
   // as no change: Save stayed grey and Back left without asking (w21/522). The
-  // editor is handed the text it had, against the text just saved.
-  const rebaseOnSaved = useCallback((latest: string, saved: string) => {
-    const epoch = documentEpochRef.current + 1;
-    documentEpochRef.current = epoch;
-    resetRevisionTracker(revisionTrackerRef.current);
-    setDocumentSpec({ value: latest, epoch, savedValue: saved });
-    setHasUnsavedChanges(latest !== saved);
-    setInsertSpec(null);
+  // editor is told the text just saved and reports whether its own differs. It
+  // is not handed a text to show: the draft here lacks what was typed in the
+  // last moments, and putting it back dropped those keys (w23-routine/489).
+  const [savedSpec, setSavedSpec] = useState<SavedSpec | null>(null);
+  const rebaseOnSaved = useCallback((text: string) => {
+    const epoch = documentEpochRef.current;
+    setSavedSpec((last) => ({ text, epoch, seq: (last?.seq ?? 0) + 1 }));
   }, []);
 
   // Take the sha of the version on the server, not its text, and save over it.
@@ -884,8 +923,7 @@ function LedgerFileEditorSession({
           return;
         }
         if (await handleSaveRef.current?.(content, epoch, revision, true)) {
-          // What is in the editor now, which includes anything typed while it saved.
-          rebaseOnSaved(recoveryRef.current.latest(), content);
+          rebaseOnSaved(content);
         }
       } finally {
         endRestore();
@@ -978,8 +1016,7 @@ function LedgerFileEditorSession({
         }
         haptics.success();
         savedThisSessionRef.current = true;
-        if (epoch === documentEpochRef.current)
-          rebaseOnSaved(recoveryRef.current.latest(), content);
+        rebaseOnSaved(content);
         void invalidateLedgerData(client, "file");
       } catch (err: unknown) {
         if (isAuthTeardownError(err)) return;
@@ -1184,6 +1221,7 @@ function LedgerFileEditorSession({
   const editorRef = useRef<CodeEditorRef>(null);
 
   const handleInsert = (text: string, cursorOffset?: number) => {
+    if (locked) return;
     setInsertSpec({ text, cursorOffset, seq: ++insertSeq.current });
   };
 
@@ -1231,14 +1269,14 @@ function LedgerFileEditorSession({
   // ── Header right ────────────────────────────────────────────────────────
 
   const headerRight =
-    saving || restoring
+    saving || restoring || locked
       ? () => (
           <Text
             key={`saving-${fontScale}`}
             style={styles.savingText}
             maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}
           >
-            {t("ledgerEditorSaving")}
+            {t(locked ? "ledgerEditorLoading" : "ledgerEditorSaving")}
           </Text>
         )
       : () => (
@@ -1270,9 +1308,6 @@ function LedgerFileEditorSession({
     hasFile: Boolean(fileData?.getLedgerFile),
     initialized,
   });
-  const skeletonTiles = SKELETON_WIDTHS.map((w, i) => (
-    <LoadingTile key={i} height={16} width={w} />
-  ));
   // Why the file cannot be edited, when that is known. A permission read
   // still on its way says nothing yet. One that got no answer says so, with a
   // Try again, instead of calling the owner's ledger read-only: once the file
@@ -1304,11 +1339,7 @@ function LedgerFileEditorSession({
         options={{
           title: fileName,
           headerRight: canWrite ? headerRight : undefined,
-          headerTitleStyle: {
-            fontFamily: fonts.mono,
-            fontSize: 14,
-            color: theme.black,
-          },
+          headerTitleStyle: headerTitleStyle(theme),
         }}
       />
 
@@ -1384,7 +1415,7 @@ function LedgerFileEditorSession({
 
       <View style={styles.editorWrapper}>
         {editorState === "loading" ? (
-          <View style={styles.skeletonWrap}>{skeletonTiles}</View>
+          <View style={styles.skeletonWrap}>{skeletonTiles()}</View>
         ) : editorState === "error" ? (
           <FadeInView>
             <Text key={`load-error-${fontScale}`} style={styles.loadErrorText}>
@@ -1441,7 +1472,10 @@ function LedgerFileEditorSession({
             <CodeEditor
               ref={editorRef}
               readOnly={!canWrite}
+              locked={locked}
+              onLocked={onLocked}
               documentSpec={documentSpec}
+              savedSpec={savedSpec}
               onEdit={handleEdit}
               onSave={handleSave}
               onReady={handleEditorReady}
@@ -1455,7 +1489,13 @@ function LedgerFileEditorSession({
               jumpSeq={jumpSeq}
               // WKWebView adds its own form-navigation bar (∧ ∨ ✓) under the
               // app's insert bar; this editor is a single field, so it is noise.
-              dom={{ style: { flex: 1 }, hideKeyboardAccessoryView: true }}
+              // The editor scrolls its own text: with the page around it free to
+              // move, a drag past the last line shook it (w23-routine/495).
+              dom={{
+                style: { flex: 1 },
+                hideKeyboardAccessoryView: true,
+                scrollEnabled: false,
+              }}
             />
           </FadeInView>
         ) : null}
@@ -1464,7 +1504,7 @@ function LedgerFileEditorSession({
             the skeleton stays over it until it says so, then fades out. */}
         {coversEditorWithSkeleton(editorState, editorReady) ? (
           <FadeOutView fill style={[styles.skeletonWrap, styles.skeletonCover]}>
-            {skeletonTiles}
+            {skeletonTiles()}
           </FadeOutView>
         ) : null}
 

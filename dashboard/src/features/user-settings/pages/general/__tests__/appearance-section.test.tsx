@@ -246,11 +246,6 @@ describe("AppearanceSection", () => {
   });
 
   describe("Component Independence", () => {
-    it("should not rely on external state", () => {
-      // Appearance section should render without props
-      expect(() => render(<AppearanceSection />)).not.toThrow();
-    });
-
     it("should be self-contained", () => {
       render(<AppearanceSection />);
 

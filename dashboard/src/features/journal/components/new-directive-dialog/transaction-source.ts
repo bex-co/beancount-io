@@ -1,4 +1,7 @@
-import { isCompleteAccountToken } from "@/common/lib/beancount/account-token";
+import {
+  isCompleteAccountToken,
+  isLedgerAccountName,
+} from "@/common/lib/beancount/account-token";
 import { beancountString } from "@/common/lib/beancount/quoted-string";
 import type { LedgerTransactionInput } from "@/graphql/definitions";
 import { formatPostingAmount, type PostingAmount } from "./posting-amount";
@@ -23,9 +26,8 @@ export function transactionSource(
 ): string | undefined {
   const { date, flag, payee, narration, tags = [], links = [] } = entry;
   if (
-    [...accountsToOpen, ...postings.map(({ account }) => account)].some(
-      (account) => !isCompleteAccountToken(account),
-    ) ||
+    accountsToOpen.some((account) => !isCompleteAccountToken(account)) ||
+    postings.some(({ account }) => !isLedgerAccountName(account)) ||
     [...(tags ?? []), ...(links ?? [])].some((marker) => !MARKER.test(marker))
   )
     return undefined;

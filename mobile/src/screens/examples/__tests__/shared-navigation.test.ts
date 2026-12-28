@@ -104,6 +104,8 @@ function load(relative: string): any {
           return { i18n: { t: (key: string) => key } };
         if (id === "@/common/hooks/use-translations")
           return { useTranslations: () => ({ t: (key: string) => key }) };
+        if (id === "@/common/hooks/use-close-on-link")
+          return { useCloseOnLink: () => undefined };
         if (id === "@apollo/client")
           return { useReactiveVar: (read: () => unknown) => read() };
         if (id === "@/common/vars")

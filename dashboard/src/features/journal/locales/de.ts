@@ -564,6 +564,12 @@ const deJournal: Record<string, TranslationEntry> = {
     message: "Quelle wurde geändert",
     description: "Notice that entry source has unsaved changes",
   },
+  "journal.sourceCarriageReturn": {
+    message:
+      "Dieser Eintrag enthält innerhalb einer Zeile einen Wagenrücklauf. Der Editor zeigt ihn als Zeilenumbruch an, und beim Speichern tritt ein Zeilenumbruch an seine Stelle.",
+    description:
+      "Warning under the entry source editor when a line of the entry holds a lone carriage return character, for example in an imported narration",
+  },
   "journal.entrySavedSuccess": {
     message: "Eintrag erfolgreich gespeichert",
     description: "Toast shown after saving an entry",

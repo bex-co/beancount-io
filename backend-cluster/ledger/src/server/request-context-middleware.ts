@@ -1,6 +1,7 @@
 import type { Context, Next } from "koa";
 import { randomUUID } from "node:crypto";
 import { asyncContext } from "@/shared/async-context";
+import { parseAuthorizationHeader } from "./auth";
 import {
   FORWARDED_CONTEXT_HEADER,
   parseForwardedContext,
@@ -42,7 +43,14 @@ export function requestContextMiddleware() {
     ctx.set("X-Request-Id", requestId);
 
     await asyncContext.run(
-      { requestId, sessionToken: forwarded["session-token"] || undefined },
+      {
+        requestId,
+        sessionToken: forwarded["session-token"] || undefined,
+        // From the header `auth.ts` trusts, not the envelope.
+        anonymous:
+          parseAuthorizationHeader(ctx.get("Authorization"))?.authType ===
+          "anonymous",
+      },
       () => next(),
     );
   };

@@ -1,0 +1,2306 @@
+{
+ "amount too wide": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Beancount cannot book this transaction: it has to calculate an amount wider than the 28 significant digits its arithmetic keeps, which happens when a posting's amount is left for it to infer beside a number that wide. Give every posting an explicit amount, or use a number of at most 28 significant digits."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Beancount cannot book this transaction: it has to calculate an amount wider than the 28 significant digits its arithmetic keeps, which happens when a posting's amount is left for it to infer beside a number that wide. Give every posting an explicit amount, or use a number of at most 28 significant digits.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "plugin exits": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  <ledger>/main.bean:2: Plugin \"local\" failed while running: SystemExit: stopped."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:2: Plugin \\\"local\\\" failed while running: SystemExit: stopped.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "self cost": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: 1 of 1 row(s) failed validation; nothing was written. Fix them and retry.",
+    "  Row 1, postings.0: the posting is held at a cost in its own commodity USD, which is never what was meant: Beancount balances the posting by that rate's weight, not its units, so at any rate but 1 the books stop summing to zero. Drop the cost, or name the commodity that was really bought: 'Assets:Other NUMBER COMMODITY {…}'."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"1 of 1 row(s) failed validation; nothing was written. Fix them and retry.\", \"exit_code\": 1, \"details\": [\"Row 1, postings.0: the posting is held at a cost in its own commodity USD, which is never what was meant: Beancount balances the posting by that rate's weight, not its units, so at any rate but 1 the books stop summing to zero. Drop the cost, or name the commodity that was really bought: 'Assets:Other NUMBER COMMODITY {\\u2026}'.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"rejected_rows\": [0]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "self cost alone": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1 is held at a cost in its own commodity USD, which is never what was meant: Beancount balances the posting by that rate's weight, not its units, so at any rate but 1 the books stop summing to zero. Drop the cost, or name the commodity that was really bought: 'Assets:Other NUMBER COMMODITY {…}'. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1 is held at a cost in its own commodity USD, which is never what was meant: Beancount balances the posting by that rate's weight, not its units, so at any rate but 1 the books stop summing to zero. Drop the cost, or name the commodity that was really bought: 'Assets:Other NUMBER COMMODITY {\\u2026}'. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "undated move": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: 1 of 1 row(s) failed validation; nothing was written. Fix them and retry.",
+    "  Row 1, postings.1.cost: the posting adds VTI at a cost with no date while the same transaction moves VTI out of its lots without a price, so booking would date the new lot 2024-06-01, the transaction's own day, and a sale would count its holding period from that day. The moved units were acquired on 2024-01-10: 10 VTI {100.00 USD, 2024-01-10} from Assets:Broker. Write the posting with the lot's date to keep it: 'Assets:Other 10 VTI {100.00 USD, 2024-01-10}'. To date the lot 2024-06-01 on purpose, write that date in its cost."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"1 of 1 row(s) failed validation; nothing was written. Fix them and retry.\", \"exit_code\": 1, \"details\": [\"Row 1, postings.1.cost: the posting adds VTI at a cost with no date while the same transaction moves VTI out of its lots without a price, so booking would date the new lot 2024-06-01, the transaction's own day, and a sale would count its holding period from that day. The moved units were acquired on 2024-01-10: 10 VTI {100.00 USD, 2024-01-10} from Assets:Broker. Write the posting with the lot's date to keep it: 'Assets:Other 10 VTI {100.00 USD, 2024-01-10}'. To date the lot 2024-06-01 on purpose, write that date in its cost.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"rejected_rows\": [0]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "undated move alone": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 2 'Assets:Other 10 VTI {100.00 USD}' adds VTI at a cost with no date while the same transaction moves VTI out of its lots without a price, so booking would date the new lot 2024-06-01, the transaction's own day, and a sale would count its holding period from that day. The moved units were acquired on 2024-01-10: 10 VTI {100.00 USD, 2024-01-10} from Assets:Broker. Write the posting with the lot's date to keep it: 'Assets:Other 10 VTI {100.00 USD, 2024-01-10}'. To date the lot 2024-06-01 on purpose, write that date in its cost. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 2 'Assets:Other 10 VTI {100.00 USD}' adds VTI at a cost with no date while the same transaction moves VTI out of its lots without a price, so booking would date the new lot 2024-06-01, the transaction's own day, and a sale would count its holding period from that day. The moved units were acquired on 2024-01-10: 10 VTI {100.00 USD, 2024-01-10} from Assets:Broker. Write the posting with the lot's date to keep it: 'Assets:Other 10 VTI {100.00 USD, 2024-01-10}'. To date the lot 2024-06-01 on purpose, write that date in its cost. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "late lot": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: 1 of 1 row(s) failed validation; nothing was written. Fix them and retry.",
+    "  Row 1, postings.0.cost.date: the posting opens a lot dated 2031-01-01, after its transaction's date 2024-06-01. A lot's date is the day its units were acquired, so a sale before 2031-01-01 would report a negative holding period. Drop the lot's date so booking dates it 2024-06-01, or date the transaction 2031-01-01."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"1 of 1 row(s) failed validation; nothing was written. Fix them and retry.\", \"exit_code\": 1, \"details\": [\"Row 1, postings.0.cost.date: the posting opens a lot dated 2031-01-01, after its transaction's date 2024-06-01. A lot's date is the day its units were acquired, so a sale before 2031-01-01 would report a negative holding period. Drop the lot's date so booking dates it 2024-06-01, or date the transaction 2031-01-01.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"rejected_rows\": [0]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "late lot alone": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1 'Assets:Broker 1 VTI {100.00 USD, 2031-01-01}' opens a lot dated 2031-01-01, after its transaction's date 2024-06-01. A lot's date is the day its units were acquired, so a sale before 2031-01-01 would report a negative holding period. Drop the lot's date so booking dates it 2024-06-01, or date the transaction 2031-01-01. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1 'Assets:Broker 1 VTI {100.00 USD, 2031-01-01}' opens a lot dated 2031-01-01, after its transaction's date 2024-06-01. A lot's date is the day its units were acquired, so a sale before 2031-01-01 would report a negative holding period. Drop the lot's date so booking dates it 2024-06-01, or date the transaction 2031-01-01. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "early sale": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: A sale would book before a purchase made the same day in another file; nothing was written.",
+    "  Row 1: Proposed append (not written): The sale of HOOL from Assets:Broker on 2024-06-01 would book ahead of that day's purchase at <ledger>/broker.bean:61. Beancount books one day's transactions by line number, whichever file holds them, so the sale finds too little of the lot to sell there.; Append it after that purchase: rerun with --into broker.bean."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"A sale would book before a purchase made the same day in another file; nothing was written.\", \"exit_code\": 1, \"details\": [\"Row 1: Proposed append (not written): The sale of HOOL from Assets:Broker on 2024-06-01 would book ahead of that day's purchase at <ledger>/broker.bean:61. Beancount books one day's transactions by line number, whichever file holds them, so the sale finds too little of the lot to sell there.; Append it after that purchase: rerun with --into broker.bean.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"unwritten_rows\": [0], \"rejected_rows\": [0]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "early sale alone": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: A sale would book before a purchase made the same day in another file; nothing was written.",
+    "  Proposed append (not written): The sale of HOOL from Assets:Broker on 2024-06-01 would book ahead of that day's purchase at <ledger>/broker.bean:61. Beancount books one day's transactions by line number, whichever file holds them, so the sale finds too little of the lot to sell there.",
+    "  Append it after that purchase: rerun with --into broker.bean."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"A sale would book before a purchase made the same day in another file; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): The sale of HOOL from Assets:Broker on 2024-06-01 would book ahead of that day's purchase at <ledger>/broker.bean:61. Beancount books one day's transactions by line number, whichever file holds them, so the sale finds too little of the lot to sell there.\", \"Append it after that purchase: rerun with --into broker.bean.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "cost with no currency": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: 1 of 1 row(s) failed validation; nothing was written. Fix them and retry.",
+    "  Row 1, postings.0.cost: the cost {250.00} has no currency, and no other posting states one (Equity:Opening has no amount): write '{250.00 USD}', or give Equity:Opening its amount."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"1 of 1 row(s) failed validation; nothing was written. Fix them and retry.\", \"exit_code\": 1, \"details\": [\"Row 1, postings.0.cost: the cost {250.00} has no currency, and no other posting states one (Equity:Opening has no amount): write '{250.00 USD}', or give Equity:Opening its amount.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"rejected_rows\": [0]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "cost with no currency alone": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1: the cost {250.00} has no currency, and no other posting states one (Equity:Opening has no amount): write '{250.00 USD}', or give Equity:Opening its amount. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1: the cost {250.00} has no currency, and no other posting states one (Equity:Opening has no amount): write '{250.00 USD}', or give Equity:Opening its amount. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "priced sale": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: 1 of 1 row(s) failed validation; nothing was written. Fix them and retry.",
+    "  Row 1, postings.0: 'Assets:Broker -5 VTI @ 120 USD' sells VTI that Assets:Broker holds at cost for a price alone, which Beancount books as a new VTI short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"1 of 1 row(s) failed validation; nothing was written. Fix them and retry.\", \"exit_code\": 1, \"details\": [\"Row 1, postings.0: 'Assets:Broker -5 VTI @ 120 USD' sells VTI that Assets:Broker holds at cost for a price alone, which Beancount books as a new VTI short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"rejected_rows\": [0]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "priced sale alone": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1 'Assets:Broker -5 VTI @ 120 USD' sells VTI that Assets:Broker holds at cost for a price alone, which Beancount books as a new VTI short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1 'Assets:Broker -5 VTI @ 120 USD' sells VTI that Assets:Broker holds at cost for a price alone, which Beancount books as a new VTI short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "priced purchase": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1 'Assets:Broker 5 VTI @ 120 USD' buys VTI that Assets:Broker holds at cost for a price alone, which Beancount books as VTI with no cost basis beside the lot: a sale at cost cannot reduce those units and no gain is booked on them. For a purchase, record the cost per unit: 'Assets:Broker 5 VTI {120 USD}'. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1 'Assets:Broker 5 VTI @ 120 USD' buys VTI that Assets:Broker holds at cost for a price alone, which Beancount books as VTI with no cost basis beside the lot: a sale at cost cannot reduce those units and no gain is booked on them. For a purchase, record the cost per unit: 'Assets:Broker 5 VTI {120 USD}'. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "filled sale": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1 'Assets:Broker -5 VTI' sells VTI that Assets:Broker holds at cost with neither a lot nor a price, and Beancount balanced it by filling Income:Gains, which was given no amount, with 5 VTI: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ PRICE USD' and 'Income:Gains' with no amount. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1 'Assets:Broker -5 VTI' sells VTI that Assets:Broker holds at cost with neither a lot nor a price, and Beancount balanced it by filling Income:Gains, which was given no amount, with 5 VTI: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ PRICE USD' and 'Income:Gains' with no amount. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "filled purchase": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1 'Assets:Broker 5 VTI' buys VTI that Assets:Broker holds at cost with neither a cost nor a price, and Beancount balanced it by filling Assets:Cash, which was given no amount, with -5 VTI: the units have no cost basis beside the lot and a sale at cost cannot reduce them. For a purchase, record the cost per unit: 'Assets:Broker 5 VTI {COST USD}'. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1 'Assets:Broker 5 VTI' buys VTI that Assets:Broker holds at cost with neither a cost nor a price, and Beancount balanced it by filling Assets:Cash, which was given no amount, with -5 VTI: the units have no cost basis beside the lot and a sale at cost cannot reduce them. For a purchase, record the cost per unit: 'Assets:Broker 5 VTI {COST USD}'. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "filled expense": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1 'Assets:Broker -5 VTI' gives up VTI that Assets:Broker holds at cost with neither a lot nor a price, and Beancount balanced it by filling Expenses:Fees, which was given no amount, with 5 VTI: the lot stays whole and the expense has no value in money. For goods sold, written off or given away, the expense is what they cost: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10}' and 'Expenses:Fees' with no amount. For a fee or a purchase paid in VTI, at its value, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ PRICE USD', 'Expenses:Fees PROCEEDS USD' and an income account such as 'Income:Gains' with no amount. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1 'Assets:Broker -5 VTI' gives up VTI that Assets:Broker holds at cost with neither a lot nor a price, and Beancount balanced it by filling Expenses:Fees, which was given no amount, with 5 VTI: the lot stays whole and the expense has no value in money. For goods sold, written off or given away, the expense is what they cost: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10}' and 'Expenses:Fees' with no amount. For a fee or a purchase paid in VTI, at its value, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ PRICE USD', 'Expenses:Fees PROCEEDS USD' and an income account such as 'Income:Gains' with no amount. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "move": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1 'Assets:Broker -5 VTI' moves VTI that Assets:Broker holds at cost to Assets:Other with neither a cost nor a price, which Beancount books as a new VTI short beside the lot: the lot stays whole, and the units arrive with no cost basis and no purchase date. For a transfer, name the lot in both postings: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10}' and 'Assets:Other 5 VTI {100.00 USD, 2024-01-10}'. Assets:Broker holds 2 VTI lots, taken here oldest first; name the lots that moved if they are others. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1 'Assets:Broker -5 VTI' moves VTI that Assets:Broker holds at cost to Assets:Other with neither a cost nor a price, which Beancount books as a new VTI short beside the lot: the lot stays whole, and the units arrive with no cost basis and no purchase date. For a transfer, name the lot in both postings: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10}' and 'Assets:Other 5 VTI {100.00 USD, 2024-01-10}'. Assets:Broker holds 2 VTI lots, taken here oldest first; name the lots that moved if they are others. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "payment": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1 'Assets:Broker -1 BTC' gives up BTC that Assets:Broker holds at cost for ETH quoted in BTC, with neither a lot nor a price of its own, which Beancount books as a new BTC short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -1 BTC {30000.00 USD, 2024-04-10} @ PRICE USD', 'Assets:Other 20 ETH {COST USD}' and an income account such as 'Income:Gains' with no amount. Give what is paid and what it buys the same total value in USD: Beancount reduces a lot only at a price in its cost currency. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1 'Assets:Broker -1 BTC' gives up BTC that Assets:Broker holds at cost for ETH quoted in BTC, with neither a lot nor a price of its own, which Beancount books as a new BTC short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -1 BTC {30000.00 USD, 2024-04-10} @ PRICE USD', 'Assets:Other 20 ETH {COST USD}' and an income account such as 'Income:Gains' with no amount. Give what is paid and what it buys the same total value in USD: Beancount reduces a lot only at a price in its cost currency. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "receipt": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1 'Assets:Broker 1 BTC' buys BTC that Assets:Broker holds at cost for ETH quoted in BTC, with neither a cost nor a price of its own, which Beancount books as BTC with no cost basis beside the lot: a sale at cost cannot reduce those units and no gain is booked on them. For a purchase, record the cost per unit: 'Assets:Broker 1 BTC {COST USD}'. Write what is quoted in BTC in USD instead: 'Assets:Other -20 ETH @ PRICE USD'. Give what is paid and what it buys the same total value in USD, which the lots held are costed in. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1 'Assets:Broker 1 BTC' buys BTC that Assets:Broker holds at cost for ETH quoted in BTC, with neither a cost nor a price of its own, which Beancount books as BTC with no cost basis beside the lot: a sale at cost cannot reduce those units and no gain is booked on them. For a purchase, record the cost per unit: 'Assets:Broker 1 BTC {COST USD}'. Write what is quoted in BTC in USD instead: 'Assets:Other -20 ETH @ PRICE USD'. Give what is paid and what it buys the same total value in USD, which the lots held are costed in. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "purchase stated twice": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 2 'Assets:Cash -30000 USD @ 0.0000333 BTC' is quoted in BTC that Assets:Broker already takes in at a cost in USD. That states the purchase twice, and Beancount balanced it by filling Equity:Opening, which was given no amount, with both: 0.999 BTC and -30000 USD. Drop the BTC price from 'Assets:Cash -30000 USD', which is already in USD (the price makes it weigh BTC). Nothing is then left for Equity:Opening: leave it out. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 2 'Assets:Cash -30000 USD @ 0.0000333 BTC' is quoted in BTC that Assets:Broker already takes in at a cost in USD. That states the purchase twice, and Beancount balanced it by filling Equity:Opening, which was given no amount, with both: 0.999 BTC and -30000 USD. Drop the BTC price from 'Assets:Cash -30000 USD', which is already in USD (the price makes it weigh BTC). Nothing is then left for Equity:Opening: leave it out. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "return of capital": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1 'Assets:Broker -20 VTI' gives up VTI that Assets:Broker takes back at another cost with no gain booked, as a return of capital does, with no cost, so Beancount reduces no lot for it. For a return of capital or a spin-off, name each lot on its old units and its date on the new ones: 'Assets:Broker -10 VTI {100.00 USD, 2024-01-10}', 'Assets:Broker -10 VTI {110.00 USD, 2024-02-10}', 'Assets:Broker 10 VTI {95.00 USD, 2024-01-10}' and 'Assets:Broker 10 VTI {95.00 USD, 2024-02-10}'. Keep the other postings. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1 'Assets:Broker -20 VTI' gives up VTI that Assets:Broker takes back at another cost with no gain booked, as a return of capital does, with no cost, so Beancount reduces no lot for it. For a return of capital or a spin-off, name each lot on its old units and its date on the new ones: 'Assets:Broker -10 VTI {100.00 USD, 2024-01-10}', 'Assets:Broker -10 VTI {110.00 USD, 2024-02-10}', 'Assets:Broker 10 VTI {95.00 USD, 2024-01-10}' and 'Assets:Broker 10 VTI {95.00 USD, 2024-02-10}'. Keep the other postings. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "split with no lot": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1 'Assets:Broker -20 VTI' gives up VTI that Assets:Broker takes back at cost, as a split does, with no cost, so Beancount reduces no lot for it. For a split, name each lot on its old units and its date on the new ones: 'Assets:Broker -10 VTI {100.00 USD, 2024-01-10}', 'Assets:Broker -10 VTI {110.00 USD, 2024-02-10}', 'Assets:Broker 20 VTI {50.00 USD, 2024-01-10}' and 'Assets:Broker 20 VTI {55.00 USD, 2024-02-10}'. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1 'Assets:Broker -20 VTI' gives up VTI that Assets:Broker takes back at cost, as a split does, with no cost, so Beancount reduces no lot for it. For a split, name each lot on its old units and its date on the new ones: 'Assets:Broker -10 VTI {100.00 USD, 2024-01-10}', 'Assets:Broker -10 VTI {110.00 USD, 2024-02-10}', 'Assets:Broker 20 VTI {50.00 USD, 2024-01-10}' and 'Assets:Broker 20 VTI {55.00 USD, 2024-02-10}'. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "empty cost under NONE": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1 'Assets:Loose -5 VEA {} @ 60 USD' sells VEA that Assets:Loose holds at cost with a {} the other legs fill, which Beancount books as a new VEA short dated 2024-06-01 instead of reducing a held lot. NONE booking never fills {} from a held lot, so a sale names the lot it reduces, and Assets:Loose holds 1 VEA lot. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Loose -5 VEA {50.00 USD, 2024-03-10} @ 60 USD' and 'Income:Gains' with no amount. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1 'Assets:Loose -5 VEA {} @ 60 USD' sells VEA that Assets:Loose holds at cost with a {} the other legs fill, which Beancount books as a new VEA short dated 2024-06-01 instead of reducing a held lot. NONE booking never fills {} from a held lot, so a sale names the lot it reduces, and Assets:Loose holds 1 VEA lot. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Loose -5 VEA {50.00 USD, 2024-03-10} @ 60 USD' and 'Income:Gains' with no amount. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "own units at an open cost": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 3 'Assets:Other -4 NEW {} @ 6 USD' names no cost, so Beancount takes one from the other postings and books a new NEW short at {6 USD, 2024-06-01} beside the lot that this transaction brings into Assets:Other: the lot stays whole and no gain or loss is booked on it. Nothing was written. The 4 NEW are from the 10 NEW this transaction brings in, and Beancount takes what a transaction gives up only from lots held before it. So record two, in this order:",
+    "  bea --file <ledger>/main.bean add transaction One --date 2024-06-01 -p 'Assets:Other 10 NEW {5.00 USD}' -p 'Assets:Cash -50.00 USD'",
+    "  bea --file <ledger>/main.bean add transaction One --date 2024-06-01 -p 'Assets:Other -4 NEW {5.00 USD, 2024-06-01} @ 6 USD' -p 'Assets:Cash 24 USD' -p Income:Gains"
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 3 'Assets:Other -4 NEW {} @ 6 USD' names no cost, so Beancount takes one from the other postings and books a new NEW short at {6 USD, 2024-06-01} beside the lot that this transaction brings into Assets:Other: the lot stays whole and no gain or loss is booked on it. Nothing was written. The 4 NEW are from the 10 NEW this transaction brings in, and Beancount takes what a transaction gives up only from lots held before it. So record two, in this order:\", \"exit_code\": 2, \"details\": [\"bea --file <ledger>/main.bean add transaction One --date 2024-06-01 -p 'Assets:Other 10 NEW {5.00 USD}' -p 'Assets:Cash -50.00 USD'\", \"bea --file <ledger>/main.bean add transaction One --date 2024-06-01 -p 'Assets:Other -4 NEW {5.00 USD, 2024-06-01} @ 6 USD' -p 'Assets:Cash 24 USD' -p Income:Gains\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "own units at a price": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 2 'Assets:Other -4 NEW @ 5 USD' sells NEW that this transaction brings into Assets:Other at cost for a price alone, which Beancount books as a new NEW short beside the lot: the lot stays whole and no gain is booked. Nothing was written. The 4 NEW are from the 10 NEW this transaction brings in, and Beancount takes what a transaction gives up only from lots held before it. So record two, in this order:",
+    "  bea --file <ledger>/main.bean add transaction One --date 2024-06-01 -p 'Assets:Other 10 NEW {5.00 USD}' -p 'Income:Salary -50.00 USD'",
+    "  bea --file <ledger>/main.bean add transaction One --date 2024-06-01 -p 'Assets:Other -4 NEW {5.00 USD, 2024-06-01} @ 5 USD' -p 'Income:Salary 20.00 USD'"
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 2 'Assets:Other -4 NEW @ 5 USD' sells NEW that this transaction brings into Assets:Other at cost for a price alone, which Beancount books as a new NEW short beside the lot: the lot stays whole and no gain is booked. Nothing was written. The 4 NEW are from the 10 NEW this transaction brings in, and Beancount takes what a transaction gives up only from lots held before it. So record two, in this order:\", \"exit_code\": 2, \"details\": [\"bea --file <ledger>/main.bean add transaction One --date 2024-06-01 -p 'Assets:Other 10 NEW {5.00 USD}' -p 'Income:Salary -50.00 USD'\", \"bea --file <ledger>/main.bean add transaction One --date 2024-06-01 -p 'Assets:Other -4 NEW {5.00 USD, 2024-06-01} @ 5 USD' -p 'Income:Salary 20.00 USD'\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "lot currency": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1: the cost {2024-01-10} names no currency, and Assets:Broker holds lots in USD and EUR: write '{EUR, 2024-01-10}'. In posting 2, write '{90.00 EUR, 2024-01-10}'. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1: the cost {2024-01-10} names no currency, and Assets:Broker holds lots in USD and EUR: write '{EUR, 2024-01-10}'. In posting 2, write '{90.00 EUR, 2024-01-10}'. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "unknown account": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Row 1: Proposed append (not written): Invalid reference to unknown account 'Assets:Nope' Did you mean Assets:Loose, Assets:Broker, Assets:Other? To create it, use bea --file <ledger>/main.bean add open --account Assets:Nope --date YYYY-MM-DD."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Row 1: Proposed append (not written): Invalid reference to unknown account 'Assets:Nope' Did you mean Assets:Loose, Assets:Broker, Assets:Other? To create it, use bea --file <ledger>/main.bean add open --account Assets:Nope --date YYYY-MM-DD.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"unwritten_rows\": [0], \"rejected_rows\": [0]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "unknown account alone": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Invalid reference to unknown account 'Assets:Nope' Did you mean Assets:Loose, Assets:Broker, Assets:Other? To create it, use bea --file <ledger>/main.bean add open --account Assets:Nope --date YYYY-MM-DD."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Invalid reference to unknown account 'Assets:Nope' Did you mean Assets:Loose, Assets:Broker, Assets:Other? To create it, use bea --file <ledger>/main.bean add open --account Assets:Nope --date YYYY-MM-DD.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "nothing held": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: A posting gives up a lot its account does not hold; nothing was written.",
+    "  Row 1: Proposed append (not written): Assets:Other holds no VTI on 2024-06-01, so \"-5 VTI {100.00 USD, 2024-01-10}\" has no lot to sell; VTI is held at a cost in USD in Assets:Broker: 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}. To sell from Assets:Broker, name it in the leg: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10}'. If Assets:Other had it by then, record first how it got there. To open a short in Assets:Other on purpose, state its cost: 'Assets:Other -5 VTI {100.00 USD}'."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"A posting gives up a lot its account does not hold; nothing was written.\", \"exit_code\": 1, \"details\": [\"Row 1: Proposed append (not written): Assets:Other holds no VTI on 2024-06-01, so \\\"-5 VTI {100.00 USD, 2024-01-10}\\\" has no lot to sell; VTI is held at a cost in USD in Assets:Broker: 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}. To sell from Assets:Broker, name it in the leg: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10}'. If Assets:Other had it by then, record first how it got there. To open a short in Assets:Other on purpose, state its cost: 'Assets:Other -5 VTI {100.00 USD}'.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"unwritten_rows\": [0], \"rejected_rows\": [0]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "nothing held alone": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: A posting gives up a lot its account does not hold; nothing was written.",
+    "  Proposed append (not written): Assets:Other holds no VTI on 2024-06-01, so \"-5 VTI {100.00 USD, 2024-01-10}\" has no lot to sell",
+    "  VTI is held at a cost in USD in Assets:Broker: 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}. To sell from Assets:Broker, name it in the leg: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10}'. If Assets:Other had it by then, record first how it got there. To open a short in Assets:Other on purpose, state its cost: 'Assets:Other -5 VTI {100.00 USD}'."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"A posting gives up a lot its account does not hold; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Assets:Other holds no VTI on 2024-06-01, so \\\"-5 VTI {100.00 USD, 2024-01-10}\\\" has no lot to sell\", \"VTI is held at a cost in USD in Assets:Broker: 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}. To sell from Assets:Broker, name it in the leg: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10}'. If Assets:Other had it by then, record first how it got there. To open a short in Assets:Other on purpose, state its cost: 'Assets:Other -5 VTI {100.00 USD}'.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "does not balance": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Transaction does not balance: (-1 USD)"
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Transaction does not balance: (-1 USD)\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "exchange with no price": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Transaction does not balance: (-108 USD, 100 EUR)",
+    "  For a purchase, record the cost per unit: 'Assets:Other 100 EUR {1.08 USD}'.",
+    "  For a currency exchange, use a price annotation with the actual exchange rate: for example, '100 EUR @ 1.08 USD' balances against '-108 USD'."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Transaction does not balance: (-108 USD, 100 EUR)\", \"For a purchase, record the cost per unit: 'Assets:Other 100 EUR {1.08 USD}'.\", \"For a currency exchange, use a price annotation with the actual exchange rate: for example, '100 EUR @ 1.08 USD' balances against '-108 USD'.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "sale with no lot or price": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Transaction does not balance: (600 USD, -5 VTI)",
+    "  For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Transaction does not balance: (600 USD, -5 VTI)\", \"For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "purchase with no cost": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Transaction does not balance: (-600 USD, 5 VTI)",
+    "  For a purchase, record the cost per unit: 'Assets:Broker 5 VTI {120 USD}'."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Transaction does not balance: (-600 USD, 5 VTI)\", \"For a purchase, record the cost per unit: 'Assets:Broker 5 VTI {120 USD}'.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "purchase as a statement rounds it": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Transaction does not balance: (-0.0118270 USD)",
+    "  2.190 VTI at 45.6567 USD come to 99.988173 USD, and the other postings to 100.00 USD. That fits the rounding of the units: 100.00 USD buys 2.19026 VTI at that price, which a statement prints as 2.190. If the statement shows 2.190 VTI for 100.00 USD, and any fee has its own posting, write the lot at its total cost: 'Assets:Broker 2.190 VTI {{100.00 USD}}'. A later sale takes that lot by its date, {2024-06-01}, not by 45.6567 USD."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Transaction does not balance: (-0.0118270 USD)\", \"2.190 VTI at 45.6567 USD come to 99.988173 USD, and the other postings to 100.00 USD. That fits the rounding of the units: 100.00 USD buys 2.19026 VTI at that price, which a statement prints as 2.190. If the statement shows 2.190 VTI for 100.00 USD, and any fee has its own posting, write the lot at its total cost: 'Assets:Broker 2.190 VTI {{100.00 USD}}'. A later sale takes that lot by its date, {2024-06-01}, not by 45.6567 USD.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "ambiguous lots": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Ambiguous matches for \"-5 VTI {}\": 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}",
+    "  STRICT booking matches {} only to an account's one lot or its whole holding, and Assets:Broker holds 2 VTI lots. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Ambiguous matches for \\\"-5 VTI {}\\\": 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}\", \"STRICT booking matches {} only to an account's one lot or its whole holding, and Assets:Broker holds 2 VTI lots. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "not enough held": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Ambiguous matches for \"-50 VTI {}\": 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}"
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Ambiguous matches for \\\"-50 VTI {}\\\": 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "lot not found": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): No position matches -5 VTI {99.00 USD} in Assets:Broker; it holds (10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}, 2 BTC {30000.00 USD, 2024-04-10})"
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): No position matches -5 VTI {99.00 USD} in Assets:Broker; it holds (10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}, 2 BTC {30000.00 USD, 2024-04-10})\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "price in another currency": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: Invalid transaction options; use postings such as 'Assets:Checking -30 USD'. Nothing was written.",
+    "  --posting 1: Cost and price currencies must match: USD != EUR. For a sale of shares held at cost, price it in its lot's currency: Assets:Broker holds VTI only at a cost in USD, and Beancount reduces a lot only at a price in its cost currency, not at one in EUR. Price the sale in USD, and the EUR proceeds at their USD rate, with a gains leg to balance."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"Invalid transaction options; use postings such as 'Assets:Checking -30 USD'. Nothing was written.\", \"exit_code\": 2, \"details\": [\"--posting 1: Cost and price currencies must match: USD != EUR. For a sale of shares held at cost, price it in its lot's currency: Assets:Broker holds VTI only at a cost in USD, and Beancount reduces a lot only at a price in its cost currency, not at one in EUR. Price the sale in USD, and the EUR proceeds at their USD rate, with a gains leg to balance.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "empty cost priced in another currency": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): 'Assets:Broker -2 BTC {} @ 110 EUR' is not priced in the currency of the lot it sells; Assets:Broker holds (10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}, 2 BTC {30000.00 USD, 2024-04-10})",
+    "  For a sale of shares held at cost, price it in its lot's currency: Assets:Broker holds BTC only at a cost in USD, and Beancount reduces a lot only at a price in its cost currency, not at one in EUR. Price the sale in USD, and the EUR proceeds at their USD rate, with a gains leg to balance."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): 'Assets:Broker -2 BTC {} @ 110 EUR' is not priced in the currency of the lot it sells; Assets:Broker holds (10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}, 2 BTC {30000.00 USD, 2024-04-10})\", \"For a sale of shares held at cost, price it in its lot's currency: Assets:Broker holds BTC only at a cost in USD, and Beancount reduces a lot only at a price in its cost currency, not at one in EUR. Price the sale in USD, and the EUR proceeds at their USD rate, with a gains leg to balance.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "none held to sell": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Too many missing numbers for currency group 'USD'",
+    "  Assets:Other holds no VTI on 2024-06-01, so \"-5 VTI {}\" has no lot to sell. VTI is held at a cost in USD in Assets:Broker: 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}. To sell from Assets:Broker, name it in the leg. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and 'Income:Gains' with no amount. To open a short in Assets:Other on purpose, state its cost and leave out Income:Gains, since opening a short books no gain: 'Assets:Other -5 VTI {120 USD} @ 120 USD'."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Too many missing numbers for currency group 'USD'\", \"Assets:Other holds no VTI on 2024-06-01, so \\\"-5 VTI {}\\\" has no lot to sell. VTI is held at a cost in USD in Assets:Broker: 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}. To sell from Assets:Broker, name it in the leg. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and 'Income:Gains' with no amount. To open a short in Assets:Other on purpose, state its cost and leave out Income:Gains, since opening a short books no gain: 'Assets:Other -5 VTI {120 USD} @ 120 USD'.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "average booking": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): AVERAGE method is not supported. Beancount cannot reduce a position in an account opened with \"AVERAGE\" booking; edit that account's open directive to use FIFO, LIFO, HIFO, STRICT or NONE."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): AVERAGE method is not supported. Beancount cannot reduce a position in an account opened with \\\"AVERAGE\\\" booking; edit that account's open directive to use FIFO, LIFO, HIFO, STRICT or NONE.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "earlier priced sale": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): No position matches 5 VTI {120.00 USD} in Assets:Broker; it holds (-5 VTI, 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}, 2 BTC {30000.00 USD, 2024-04-10})",
+    "  The VTI short with no cost comes from <ledger>/main.bean:25, 'Assets:Broker -5 VTI @ 120 USD': a price alone booked a new short beside the lot instead of reducing it. Rewrite that leg there, then retry. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): No position matches 5 VTI {120.00 USD} in Assets:Broker; it holds (-5 VTI, 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}, 2 BTC {30000.00 USD, 2024-04-10})\", \"The VTI short with no cost comes from <ledger>/main.bean:25, 'Assets:Broker -5 VTI @ 120 USD': a price alone booked a new short beside the lot instead of reducing it. Rewrite that leg there, then retry. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "earlier priced purchase": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Not enough lots to reduce \"-5 VTI {}\": 2 VTI {120.00 USD, 2024-05-02}",
+    "  The VTI with no cost basis in Assets:Other comes from <ledger>/main.bean:25, 'Assets:Other 5 VTI @ 120 USD': a price alone recorded those units beside the lot, where a sale at cost cannot reduce them. Rewrite that leg there, then retry. For a purchase, record the cost per unit: 'Assets:Other 5 VTI {120 USD}'."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Not enough lots to reduce \\\"-5 VTI {}\\\": 2 VTI {120.00 USD, 2024-05-02}\", \"The VTI with no cost basis in Assets:Other comes from <ledger>/main.bean:25, 'Assets:Other 5 VTI @ 120 USD': a price alone recorded those units beside the lot, where a sale at cost cannot reduce them. Rewrite that leg there, then retry. For a purchase, record the cost per unit: 'Assets:Other 5 VTI {120 USD}'.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "before the open": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Invalid reference to inactive account 'Assets:Cash' Account opened 2020-01-01 at <ledger>/main.bean:3. Correct the transaction date or edit that directive; for new books use bea init --date YYYY-MM-DD.",
+    "  Proposed append (not written): Invalid reference to inactive account 'Expenses:Fees' Account opened 2020-01-01 at <ledger>/main.bean:9. Correct the transaction date or edit that directive; for new books use bea init --date YYYY-MM-DD."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Invalid reference to inactive account 'Assets:Cash' Account opened 2020-01-01 at <ledger>/main.bean:3. Correct the transaction date or edit that directive; for new books use bea init --date YYYY-MM-DD.\", \"Proposed append (not written): Invalid reference to inactive account 'Expenses:Fees' Account opened 2020-01-01 at <ledger>/main.bean:9. Correct the transaction date or edit that directive; for new books use bea init --date YYYY-MM-DD.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "after the close": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Invalid reference to inactive account 'Assets:Other' Account opened 2020-01-01 at <ledger>/main.bean:5. Account closed 2024-05-01 at <ledger>/main.bean:24. Correct the transaction date, or move the close at <ledger>/main.bean:24 to on or after 2024-06-01."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Invalid reference to inactive account 'Assets:Other' Account opened 2020-01-01 at <ledger>/main.bean:5. Account closed 2024-05-01 at <ledger>/main.bean:24. Correct the transaction date, or move the close at <ledger>/main.bean:24 to on or after 2024-06-01.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "currency not allowed": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Invalid currency USD for account 'Assets:Euro'",
+    "  Assets:Euro is opened at <ledger>/main.bean:24 for EUR only. To post USD there, edit that open to '2020-01-01 open Assets:Euro EUR,USD' (bea add open cannot change an existing open); otherwise record this posting in EUR, converted at the rate paid."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Invalid currency USD for account 'Assets:Euro'\", \"Assets:Euro is opened at <ledger>/main.bean:24 for EUR only. To post USD there, edit that open to '2020-01-01 open Assets:Euro EUR,USD' (bea add open cannot change an existing open); otherwise record this posting in EUR, converted at the rate paid.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "duplicate open": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Duplicate open directive for Assets:Cash",
+    "  Assets:Cash is already opened at <ledger>/main.bean:3 for any currency; an account opens once."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Duplicate open directive for Assets:Cash\", \"Assets:Cash is already opened at <ledger>/main.bean:3 for any currency; an account opens once.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "duplicate close": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Duplicate close directive for Assets:Other",
+    "  The proposed close would close Assets:Other on 2024-06-01, but it is already closed 2024-05-01 at <ledger>/main.bean:24; an account closes once, so keep one of the two dates: leave that close to keep 2024-05-01, or change its date to 2024-06-01 (bea add close cannot change an existing close)."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Duplicate close directive for Assets:Other\", \"The proposed close would close Assets:Other on 2024-06-01, but it is already closed 2024-05-01 at <ledger>/main.bean:24; an account closes once, so keep one of the two dates: leave that close to keep 2024-05-01, or change its date to 2024-06-01 (bea add close cannot change an existing close).\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "close of an unopened account": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Unopened account Assets:Othr is being closed. Did you mean Assets:Other, Assets:Cash, Assets:Broker?"
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Unopened account Assets:Othr is being closed. Did you mean Assets:Other, Assets:Cash, Assets:Broker?\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "duplicate commodity": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Duplicate commodity directives for 'VTI'",
+    "  VTI is already declared at <ledger>/main.bean:24; a commodity is declared once."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Duplicate commodity directives for 'VTI'\", \"VTI is already declared at <ledger>/main.bean:24; a commodity is declared once.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "conflicting price": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  <ledger>/main.bean:26: Disagreeing price entries",
+    "  The proposed append (not written) triggers this error from plugin beancount.plugins.unique_prices.",
+    "  The unique_prices plugin permits one rate per date and currency pair. Conflicting quotes: 120 USD per NEW on 2024-06-01, written price at <ledger>/main.bean:26; 121 USD per NEW on 2024-06-01, implied by the proposed transaction (not written). Review these rates and the plugin's one-price-per-day policy; --force cannot bypass this validation."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:26: Disagreeing price entries\", \"The proposed append (not written) triggers this error from plugin beancount.plugins.unique_prices.\", \"The unique_prices plugin permits one rate per date and currency pair. Conflicting quotes: 120 USD per NEW on 2024-06-01, written price at <ledger>/main.bean:26; 121 USD per NEW on 2024-06-01, implied by the proposed transaction (not written). Review these rates and the plugin's one-price-per-day policy; --force cannot bypass this validation.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "missing commodity": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Missing Commodity directive for 'NEW' in 'Assets:Other'",
+    "  Plugin check_commodity requires a commodity directive for every currency the ledger uses. Declare it first: bea --file <ledger>/main.bean add commodity --date YYYY-MM-DD --currency NEW, then retry."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Missing Commodity directive for 'NEW' in 'Assets:Other'\", \"Plugin check_commodity requires a commodity directive for every currency the ledger uses. Declare it first: bea --file <ledger>/main.bean add commodity --date YYYY-MM-DD --currency NEW, then retry.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "duplicate of an entry": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Duplicate transaction on 2024-06-01 \"One\" (Expenses:Fees 7 USD; Assets:Cash -7 USD); first entered at <ledger>/main.bean:25. Delete or change one of them. The ledger's plugin beancount.plugins.noduplicates refuses a second identical transaction; to keep both, give the new one another narration."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Duplicate transaction on 2024-06-01 \\\"One\\\" (Expenses:Fees 7 USD; Assets:Cash -7 USD); first entered at <ledger>/main.bean:25. Delete or change one of them. The ledger's plugin beancount.plugins.noduplicates refuses a second identical transaction; to keep both, give the new one another narration.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "two rows alike": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written. Pass --partial to append the 1 valid row.",
+    "  Row 2: Proposed append (not written): Duplicate transaction on 2024-06-01 \"Row\" (Expenses:Fees 7 USD; Assets:Cash -7 USD); the same as row 1 of this batch. Delete or change one of them. The ledger's plugin beancount.plugins.noduplicates refuses a second identical transaction; to keep both, give one of them another narration."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written. Pass --partial to append the 1 valid row.\", \"exit_code\": 1, \"details\": [\"Row 2: Proposed append (not written): Duplicate transaction on 2024-06-01 \\\"Row\\\" (Expenses:Fees 7 USD; Assets:Cash -7 USD); the same as row 1 of this batch. Delete or change one of them. The ledger's plugin beancount.plugins.noduplicates refuses a second identical transaction; to keep both, give one of them another narration.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"unwritten_rows\": [0, 1], \"rejected_rows\": [1]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "another plugin's error": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Too cheap",
+    "  The ledger's plugin local reports this error."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Too cheap\", \"The ledger's plugin local reports this error.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "unused account": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Unused account 'Assets:New'",
+    "  This ledger's nounused plugin reports an account until something uses it. Stage the open with --allow-errors, then add the account's first transaction."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Unused account 'Assets:New'\", \"This ledger's nounused plugin reports an account until something uses it. Stage the open with --allow-errors, then add the account's first transaction.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "failing assertion": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Balance failed for 'Assets:Other': expected 5 USD != accumulated 0 USD (5 too little)",
+    "  Balance assertions run at the start of the day, before that day's transactions. For a statement closing balance, use the following day's date. Review missing or duplicate transactions and record known fees as transactions before adjusting.",
+    "  Review missing transactions first. The following command creates an intentional opening adjustment.",
+    "  Opening adjustment command: bea --file <ledger>/main.bean add balance --date 2024-06-01 --account Assets:Other --amount '5 USD' --pad-from SOURCE_ACCOUNT",
+    "  Replace SOURCE_ACCOUNT with the intended adjustment source, active on 2024-05-31 and allowing USD."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Balance failed for 'Assets:Other': expected 5 USD != accumulated 0 USD (5 too little)\", \"Balance assertions run at the start of the day, before that day's transactions. For a statement closing balance, use the following day's date. Review missing or duplicate transactions and record known fees as transactions before adjusting.\", \"Review missing transactions first. The following command creates an intentional opening adjustment.\", \"Opening adjustment command: bea --file <ledger>/main.bean add balance --date 2024-06-01 --account Assets:Other --amount '5 USD' --pad-from SOURCE_ACCOUNT\", \"Replace SOURCE_ACCOUNT with the intended adjustment source, active on 2024-05-31 and allowing USD.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "assertion that held": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  <ledger>/main.bean:24: Balance failed for 'Assets:Cash': expected -62600.00 USD != accumulated -62607.00 USD (7.00 too little)",
+    "  The existing assertion at <ledger>/main.bean:24 held at -62600.00 USD before this write; the proposed transaction \"One\" dated 2024-06-01 moves Assets:Cash by -7 USD before it. If it is already recorded, leave it out; if it happened after that statement, date it 2024-06-02 or later."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:24: Balance failed for 'Assets:Cash': expected -62600.00 USD != accumulated -62607.00 USD (7.00 too little)\", \"The existing assertion at <ledger>/main.bean:24 held at -62600.00 USD before this write; the proposed transaction \\\"One\\\" dated 2024-06-01 moves Assets:Cash by -7 USD before it. If it is already recorded, leave it out; if it happened after that statement, date it 2024-06-02 or later.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "assertion that already failed": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The ledger already has 1 error(s); nothing was written. Pass --allow-errors to write anyway.",
+    "  <ledger>/main.bean:24: Balance failed for 'Assets:Cash': expected -63600.00 USD != accumulated -62600.00 USD (1000.00 too much)",
+    "  With the proposed write (not written), it would read: expected -63600.00 USD != accumulated -62607.00 USD (993.00 too much).",
+    "  Review transactions against the existing assertion at <ledger>/main.bean:24. Correct missing transactions or edit that assertion; adding another balance would duplicate it."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The ledger already has 1 error(s); nothing was written. Pass --allow-errors to write anyway.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:24: Balance failed for 'Assets:Cash': expected -63600.00 USD != accumulated -62600.00 USD (1000.00 too much)\", \"With the proposed write (not written), it would read: expected -63600.00 USD != accumulated -62607.00 USD (993.00 too much).\", \"Review transactions against the existing assertion at <ledger>/main.bean:24. Correct missing transactions or edit that assertion; adding another balance would duplicate it.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "unused pad": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Unused Pad entry. Add both directives atomically, with a balance --date after 2024-06-01: bea --file <ledger>/main.bean add balance --account Assets:Other --pad-from Equity:Opening --pad-date 2024-06-01 --date YYYY-MM-DD --amount 'NUMBER CURRENCY'."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Unused Pad entry. Add both directives atomically, with a balance --date after 2024-06-01: bea --file <ledger>/main.bean add balance --account Assets:Other --pad-from Equity:Opening --pad-date 2024-06-01 --date YYYY-MM-DD --amount 'NUMBER CURRENCY'.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "inactive pad account": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Invalid reference to unknown account 'Assets:Nope' Did you mean Assets:Loose, Assets:Broker, Assets:Other? To create it, use bea --file <ledger>/main.bean add open --account Assets:Nope --date YYYY-MM-DD.",
+    "  Pad accounts must be open on the pad date, 2024-06-01.",
+    "  Proposed append (not written): Unused Pad entry. Add both directives atomically, with a balance --date after 2024-06-01: bea --file <ledger>/main.bean add balance --account Assets:Nope --pad-from Equity:Opening --pad-date 2024-06-01 --date YYYY-MM-DD --amount 'NUMBER CURRENCY'."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Invalid reference to unknown account 'Assets:Nope' Did you mean Assets:Loose, Assets:Broker, Assets:Other? To create it, use bea --file <ledger>/main.bean add open --account Assets:Nope --date YYYY-MM-DD.\", \"Pad accounts must be open on the pad date, 2024-06-01.\", \"Proposed append (not written): Unused Pad entry. Add both directives atomically, with a balance --date after 2024-06-01: bea --file <ledger>/main.bean add balance --account Assets:Nope --pad-from Equity:Opening --pad-date 2024-06-01 --date YYYY-MM-DD --amount 'NUMBER CURRENCY'.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "inactive --pad-from account": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Invalid reference to inactive account 'Assets:Other' Account opened 2020-01-01 at <ledger>/main.bean:5. Correct the pad date or edit that directive; for new books use bea init --date YYYY-MM-DD.",
+    "  Assets:Other opens 2020-01-01, after the pad date 2019-12-31: --pad-from pads the day before the balance. Date the balance after the open, for example --date 2020-01-02.",
+    "  Proposed append (not written): Invalid reference to inactive account 'Equity:Opening' Account opened 2020-01-01 at <ledger>/main.bean:10. Correct the pad date or edit that directive; for new books use bea init --date YYYY-MM-DD.",
+    "  The --pad-from account must be open on the pad date, 2019-12-31."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Invalid reference to inactive account 'Assets:Other' Account opened 2020-01-01 at <ledger>/main.bean:5. Correct the pad date or edit that directive; for new books use bea init --date YYYY-MM-DD.\", \"Assets:Other opens 2020-01-01, after the pad date 2019-12-31: --pad-from pads the day before the balance. Date the balance after the open, for example --date 2020-01-02.\", \"Proposed append (not written): Invalid reference to inactive account 'Equity:Opening' Account opened 2020-01-01 at <ledger>/main.bean:10. Correct the pad date or edit that directive; for new books use bea init --date YYYY-MM-DD.\", \"The --pad-from account must be open on the pad date, 2019-12-31.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "close with a balance": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Balance failed for 'Assets:Loose': expected 0 VEA != accumulated 10 VEA (10 too much)",
+    "  This zero assertion is added by check_drained for the close of Assets:Loose on 2024-06-01: the account still holds 10 VEA then. Move that balance out of Assets:Loose with a transaction dated on or before 2024-06-01, then close it."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Balance failed for 'Assets:Loose': expected 0 VEA != accumulated 10 VEA (10 too much)\", \"This zero assertion is added by check_drained for the close of Assets:Loose on 2024-06-01: the account still holds 10 VEA then. Move that balance out of Assets:Loose with a transaction dated on or before 2024-06-01, then close it.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "old sale broken by a backdated one": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Not enough lots to reduce \"-15 VTI {100.00 USD}\": 10 VTI {100.00 USD, 2024-01-10}"
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Not enough lots to reduce \\\"-15 VTI {100.00 USD}\\\": 10 VTI {100.00 USD, 2024-01-10}\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "old sale left with no lot": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  <ledger>/main.bean:24: No position matches -10 VTI {100.00 USD} in Assets:Broker; it holds (10 VTI {110.00 USD, 2024-02-10}, 2 BTC {30000.00 USD, 2024-04-10})",
+    "  This write takes the lot out from under the sale at <ledger>/main.bean:24 \"Sold\" dated 2024-05-01, which sells \"-10 VTI {100.00 USD}\" from Assets:Broker: with the proposed transaction \"One\" dated 2024-01-20, Assets:Broker no longer holds 10 VTI {100.00 USD, 2024-01-10} on 2024-05-01, so that sale has no such lot to sell. Leave this change out, or change that sale to match."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:24: No position matches -10 VTI {100.00 USD} in Assets:Broker; it holds (10 VTI {110.00 USD, 2024-02-10}, 2 BTC {30000.00 USD, 2024-04-10})\", \"This write takes the lot out from under the sale at <ledger>/main.bean:24 \\\"Sold\\\" dated 2024-05-01, which sells \\\"-10 VTI {100.00 USD}\\\" from Assets:Broker: with the proposed transaction \\\"One\\\" dated 2024-01-20, Assets:Broker no longer holds 10 VTI {100.00 USD, 2024-01-10} on 2024-05-01, so that sale has no such lot to sell. Leave this change out, or change that sale to match.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "errors it had": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The ledger already has 1 error(s); nothing was written. Pass --allow-errors to write anyway.",
+    "  <ledger>/main.bean:24: Balance failed for 'Assets:Cash': expected 1.00 USD != accumulated -62600.00 USD (62601.00 too little)",
+    "  Review transactions against the existing assertion at <ledger>/main.bean:24. Correct missing transactions or edit that assertion; adding another balance would duplicate it."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The ledger already has 1 error(s); nothing was written. Pass --allow-errors to write anyway.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:24: Balance failed for 'Assets:Cash': expected 1.00 USD != accumulated -62600.00 USD (62601.00 too little)\", \"Review transactions against the existing assertion at <ledger>/main.bean:24. Correct missing transactions or edit that assertion; adding another balance would duplicate it.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "unreadable text it had": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The ledger already has 1 error(s), including a syntax error; nothing was written. Fix the syntax error first: --allow-errors never writes past one.",
+    "  <ledger>/main.bean:24: Invalid token: '\"Unfinished'"
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The ledger already has 1 error(s), including a syntax error; nothing was written. Fix the syntax error first: --allow-errors never writes past one.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:24: Invalid token: '\\\"Unfinished'\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "wrong type it had": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The ledger already has 1 error(s); nothing was written. Pass --allow-errors to tolerate existing errors; new errors are still refused.",
+    "  <ledger>/main.bean:14: Invalid data types: Invalid tags type: <class 'NoneType'>"
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The ledger already has 1 error(s); nothing was written. Pass --allow-errors to tolerate existing errors; new errors are still refused.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:14: Invalid data types: Invalid tags type: <class 'NoneType'>\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "wrong type it adds": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Proposed append (not written): Invalid data types: Invalid tags type: <class 'NoneType'>"
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Invalid data types: Invalid tags type: <class 'NoneType'>\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "new error allowed for old ones": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would introduce 1 new ledger error(s); nothing was written.",
+    "  Proposed append (not written): Invalid reference to unknown account 'Assets:Nope' Did you mean Assets:Loose, Assets:Broker, Assets:Other? To create it, use bea --file <ledger>/main.bean add open --account Assets:Nope --date YYYY-MM-DD."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would introduce 1 new ledger error(s); nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Invalid reference to unknown account 'Assets:Nope' Did you mean Assets:Loose, Assets:Broker, Assets:Other? To create it, use bea --file <ledger>/main.bean add open --account Assets:Nope --date YYYY-MM-DD.\"], \"ledger_warnings\": [\"<ledger>/main.bean:24: Balance failed for 'Assets:Cash': expected 1.00 USD != accumulated -62600.00 USD (62601.00 too little)\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "nothing held allowed for old ones": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: A posting gives up a lot its account does not hold; nothing was written.",
+    "  Proposed append (not written): Assets:Other holds no VTI on 2024-06-01, so \"-5 VTI {100.00 USD, 2024-01-10}\" has no lot to sell",
+    "  VTI is held at a cost in USD in Assets:Broker: 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}. To sell from Assets:Broker, name it in the leg: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10}'. If Assets:Other had it by then, record first how it got there. To open a short in Assets:Other on purpose, state its cost: 'Assets:Other -5 VTI {100.00 USD}'."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"A posting gives up a lot its account does not hold; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Assets:Other holds no VTI on 2024-06-01, so \\\"-5 VTI {100.00 USD, 2024-01-10}\\\" has no lot to sell\", \"VTI is held at a cost in USD in Assets:Broker: 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}. To sell from Assets:Broker, name it in the leg: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10}'. If Assets:Other had it by then, record first how it got there. To open a short in Assets:Other on purpose, state its cost: 'Assets:Other -5 VTI {100.00 USD}'.\"], \"ledger_warnings\": [\"<ledger>/main.bean:24: Balance failed for 'Assets:Cash': expected 1.00 USD != accumulated -62600.00 USD (62601.00 too little)\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "unreadable text allowed": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The ledger already has 1 error(s), including a syntax error; nothing was written. Fix the syntax error first: --allow-errors never writes past one.",
+    "  <ledger>/main.bean:24: Invalid token: '\"Unfinished'"
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The ledger already has 1 error(s), including a syntax error; nothing was written. Fix the syntax error first: --allow-errors never writes past one.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:24: Invalid token: '\\\"Unfinished'\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "error allowed where the ledger did not load": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: <ledger>/main.bean: 1 plugin(s) terminated while loading.",
+    "  <ledger>/main.bean:2: Plugin \"local\" failed while running: SystemExit: stopped."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"<ledger>/main.bean: 1 plugin(s) terminated while loading.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:2: Plugin \\\"local\\\" failed while running: SystemExit: stopped.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "update to an unknown account": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  <ledger>/main.bean:28: Balance failed for 'Assets:Cash': expected -600.00 USD != accumulated -62600.00 USD (62000.00 too little)",
+    "  The existing assertion at <ledger>/main.bean:28 held at -600.00 USD before this write; the transaction rewritten at <ledger>/main.bean:24 \"Sold\" dated 2024-05-01 moves Assets:Cash by -62000 USD before it. Leave the change out.",
+    "  <ledger>/main.bean:24: Invalid reference to unknown account 'Assets:Csh' Did you mean Assets:Cash, Assets:Other, Assets:Loose? To create it, use bea --file <ledger>/main.bean add open --account Assets:Csh --date YYYY-MM-DD."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:28: Balance failed for 'Assets:Cash': expected -600.00 USD != accumulated -62600.00 USD (62000.00 too little)\", \"The existing assertion at <ledger>/main.bean:28 held at -600.00 USD before this write; the transaction rewritten at <ledger>/main.bean:24 \\\"Sold\\\" dated 2024-05-01 moves Assets:Cash by -62000 USD before it. Leave the change out.\", \"<ledger>/main.bean:24: Invalid reference to unknown account 'Assets:Csh' Did you mean Assets:Cash, Assets:Other, Assets:Loose? To create it, use bea --file <ledger>/main.bean add open --account Assets:Csh --date YYYY-MM-DD.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "update that breaks an assertion": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  <ledger>/main.bean:28: Balance failed for 'Assets:Cash': expected -600.00 USD != accumulated -62600.00 USD (62000.00 too little)",
+    "  The existing assertion at <ledger>/main.bean:28 held at -600.00 USD before this write; the transaction rewritten at <ledger>/main.bean:24 \"Sold\" dated 2024-05-01 moves Assets:Cash by -62000 USD before it. Leave the change out."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:28: Balance failed for 'Assets:Cash': expected -600.00 USD != accumulated -62600.00 USD (62000.00 too little)\", \"The existing assertion at <ledger>/main.bean:28 held at -600.00 USD before this write; the transaction rewritten at <ledger>/main.bean:24 \\\"Sold\\\" dated 2024-05-01 moves Assets:Cash by -62000 USD before it. Leave the change out.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "update that takes a lot": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave a posting with no lot to give up; nothing was written.",
+    "  <ledger>/main.bean:25: This write takes the lot out from under the sale at <ledger>/main.bean:24 \"Sold\" dated 2024-05-01, which sells \"-2 BTC {30000.00 USD, 2024-04-10}\" from Assets:Broker: with the transaction rewritten at <ledger>/main.bean:21 \"Coins\" dated 2024-04-10, Assets:Broker holds no BTC on 2024-05-01, so that sale has no lot to sell. Retarget that sale to Assets:Other in the same bea update transactions batch, one row each, or leave the rewritten transaction's leg in Assets:Broker."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave a posting with no lot to give up; nothing was written.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:25: This write takes the lot out from under the sale at <ledger>/main.bean:24 \\\"Sold\\\" dated 2024-05-01, which sells \\\"-2 BTC {30000.00 USD, 2024-04-10}\\\" from Assets:Broker: with the transaction rewritten at <ledger>/main.bean:21 \\\"Coins\\\" dated 2024-04-10, Assets:Broker holds no BTC on 2024-05-01, so that sale has no lot to sell. Retarget that sale to Assets:Other in the same bea update transactions batch, one row each, or leave the rewritten transaction's leg in Assets:Broker.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "update of a ledger with errors": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The ledger already has 1 error(s); nothing was written. Pass --allow-errors to write anyway.",
+    "  <ledger>/main.bean:28: Balance failed for 'Assets:Cash': expected 1.00 USD != accumulated -600.00 USD (601.00 too little)"
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The ledger already has 1 error(s); nothing was written. Pass --allow-errors to write anyway.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:28: Balance failed for 'Assets:Cash': expected 1.00 USD != accumulated -600.00 USD (601.00 too little)\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "self cost, undated move (both)": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: 1 of 2 row(s) failed validation; nothing was written. Fix them, or pass --partial to try appending schema-valid rows (ledger validation may still reject some of the 1).",
+    "  Row 2, postings.0: the posting is held at a cost in its own commodity USD, which is never what was meant: Beancount balances the posting by that rate's weight, not its units, so at any rate but 1 the books stop summing to zero. Drop the cost, or name the commodity that was really bought: 'Assets:Other NUMBER COMMODITY {…}'."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"1 of 2 row(s) failed validation; nothing was written. Fix them, or pass --partial to try appending schema-valid rows (ledger validation may still reject some of the 1).\", \"exit_code\": 1, \"details\": [\"Row 2, postings.0: the posting is held at a cost in its own commodity USD, which is never what was meant: Beancount balances the posting by that rate's weight, not its units, so at any rate but 1 the books stop summing to zero. Drop the cost, or name the commodity that was really bought: 'Assets:Other NUMBER COMMODITY {\\u2026}'.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"rejected_rows\": [1]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "undated move, late lot (both)": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: 2 of 2 row(s) failed validation; nothing was written. Fix them and retry.",
+    "  Row 1, postings.0.cost.date: the posting opens a lot dated 2031-01-01, after its transaction's date 2024-06-01. A lot's date is the day its units were acquired, so a sale before 2031-01-01 would report a negative holding period. Drop the lot's date so booking dates it 2024-06-01, or date the transaction 2031-01-01.",
+    "  Row 2, postings.1.cost: the posting adds VTI at a cost with no date while the same transaction moves VTI out of its lots without a price, so booking would date the new lot 2024-06-01, the transaction's own day, and a sale would count its holding period from that day. The moved units were acquired on 2024-01-10: 10 VTI {100.00 USD, 2024-01-10} from Assets:Broker. Write the posting with the lot's date to keep it: 'Assets:Other 10 VTI {100.00 USD, 2024-01-10}'. To date the lot 2024-06-01 on purpose, write that date in its cost."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"2 of 2 row(s) failed validation; nothing was written. Fix them and retry.\", \"exit_code\": 1, \"details\": [\"Row 1, postings.0.cost.date: the posting opens a lot dated 2031-01-01, after its transaction's date 2024-06-01. A lot's date is the day its units were acquired, so a sale before 2031-01-01 would report a negative holding period. Drop the lot's date so booking dates it 2024-06-01, or date the transaction 2031-01-01.\", \"Row 2, postings.1.cost: the posting adds VTI at a cost with no date while the same transaction moves VTI out of its lots without a price, so booking would date the new lot 2024-06-01, the transaction's own day, and a sale would count its holding period from that day. The moved units were acquired on 2024-01-10: 10 VTI {100.00 USD, 2024-01-10} from Assets:Broker. Write the posting with the lot's date to keep it: 'Assets:Other 10 VTI {100.00 USD, 2024-01-10}'. To date the lot 2024-06-01 on purpose, write that date in its cost.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"rejected_rows\": [0, 1]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "late lot, early sale (both)": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 4 'Assets:Other 1 VTI {100.00 USD, 2031-01-01}' opens a lot dated 2031-01-01, after its transaction's date 2024-06-01. A lot's date is the day its units were acquired, so a sale before 2031-01-01 would report a negative holding period. Drop the lot's date so booking dates it 2024-06-01, or date the transaction 2031-01-01. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 4 'Assets:Other 1 VTI {100.00 USD, 2031-01-01}' opens a lot dated 2031-01-01, after its transaction's date 2024-06-01. A lot's date is the day its units were acquired, so a sale before 2031-01-01 would report a negative holding period. Drop the lot's date so booking dates it 2024-06-01, or date the transaction 2031-01-01. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "early sale, cost with no currency (both)": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: A sale would book before a purchase made the same day in another file; nothing was written.",
+    "  Row 1: Proposed append (not written): Assets:Other: the cost {250.00} has no currency, and no other posting states one (Equity:Opening has no amount): write '{250.00 USD}', or give Equity:Opening its amount.",
+    "  Row 2: Proposed append (not written): The sale of HOOL from Assets:Broker on 2024-06-01 would book ahead of that day's purchase at <ledger>/broker.bean:61. Beancount books one day's transactions by line number, whichever file holds them, so the sale finds too little of the lot to sell there.; Append it after that purchase: rerun with --into broker.bean."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"A sale would book before a purchase made the same day in another file; nothing was written.\", \"exit_code\": 1, \"details\": [\"Row 1: Proposed append (not written): Assets:Other: the cost {250.00} has no currency, and no other posting states one (Equity:Opening has no amount): write '{250.00 USD}', or give Equity:Opening its amount.\", \"Row 2: Proposed append (not written): The sale of HOOL from Assets:Broker on 2024-06-01 would book ahead of that day's purchase at <ledger>/broker.bean:61. Beancount books one day's transactions by line number, whichever file holds them, so the sale finds too little of the lot to sell there.; Append it after that purchase: rerun with --into broker.bean.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"unwritten_rows\": [0, 1], \"rejected_rows\": [0, 1]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "cost with no currency, priced sale (both)": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: 1 of 2 row(s) failed validation; nothing was written. Fix them, or pass --partial to try appending schema-valid rows (ledger validation may still reject some of the 1).",
+    "  Row 2, postings.0.cost: the cost {250.00} has no currency, and no other posting states one (Equity:Opening has no amount): write '{250.00 USD}', or give Equity:Opening its amount."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"1 of 2 row(s) failed validation; nothing was written. Fix them, or pass --partial to try appending schema-valid rows (ledger validation may still reject some of the 1).\", \"exit_code\": 1, \"details\": [\"Row 2, postings.0.cost: the cost {250.00} has no currency, and no other posting states one (Equity:Opening has no amount): write '{250.00 USD}', or give Equity:Opening its amount.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"rejected_rows\": [1]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "priced sale, filled sale (both)": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: 1 of 2 row(s) failed validation; nothing was written. Fix them, or pass --partial to try appending schema-valid rows (ledger validation may still reject some of the 1).",
+    "  Row 2, postings.0: 'Assets:Broker -5 VTI @ 120 USD' sells VTI that Assets:Broker holds at cost for a price alone, which Beancount books as a new VTI short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"1 of 2 row(s) failed validation; nothing was written. Fix them, or pass --partial to try appending schema-valid rows (ledger validation may still reject some of the 1).\", \"exit_code\": 1, \"details\": [\"Row 2, postings.0: 'Assets:Broker -5 VTI @ 120 USD' sells VTI that Assets:Broker holds at cost for a price alone, which Beancount books as a new VTI short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"rejected_rows\": [1]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "priced sale, empty cost under NONE (both)": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: 2 of 2 row(s) failed validation; nothing was written. Fix them and retry.",
+    "  Row 1, postings.0: 'Assets:Broker -5 VTI @ 120 USD' sells VTI that Assets:Broker holds at cost for a price alone, which Beancount books as a new VTI short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount.",
+    "  Row 2, postings.0: 'Assets:Loose -5 VEA {} @ 60 USD' sells VEA that Assets:Loose holds at cost with a {} the other legs fill, which Beancount books as a new VEA short dated 2024-06-01 instead of reducing a held lot. NONE booking never fills {} from a held lot, so a sale names the lot it reduces, and Assets:Loose holds 1 VEA lot. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Loose -5 VEA {50.00 USD, 2024-03-10} @ 60 USD' and 'Income:Gains' with no amount."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"2 of 2 row(s) failed validation; nothing was written. Fix them and retry.\", \"exit_code\": 1, \"details\": [\"Row 1, postings.0: 'Assets:Broker -5 VTI @ 120 USD' sells VTI that Assets:Broker holds at cost for a price alone, which Beancount books as a new VTI short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount.\", \"Row 2, postings.0: 'Assets:Loose -5 VEA {} @ 60 USD' sells VEA that Assets:Loose holds at cost with a {} the other legs fill, which Beancount books as a new VEA short dated 2024-06-01 instead of reducing a held lot. NONE booking never fills {} from a held lot, so a sale names the lot it reduces, and Assets:Loose holds 1 VEA lot. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Loose -5 VEA {50.00 USD, 2024-03-10} @ 60 USD' and 'Income:Gains' with no amount.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"rejected_rows\": [0, 1]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "priced sale, unknown account (both)": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: 1 of 2 row(s) failed validation; nothing was written. Fix them, or pass --partial to try appending schema-valid rows (ledger validation may still reject some of the 1).",
+    "  Row 2, postings.0: 'Assets:Broker -5 VTI @ 120 USD' sells VTI that Assets:Broker holds at cost for a price alone, which Beancount books as a new VTI short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"1 of 2 row(s) failed validation; nothing was written. Fix them, or pass --partial to try appending schema-valid rows (ledger validation may still reject some of the 1).\", \"exit_code\": 1, \"details\": [\"Row 2, postings.0: 'Assets:Broker -5 VTI @ 120 USD' sells VTI that Assets:Broker holds at cost for a price alone, which Beancount books as a new VTI short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"rejected_rows\": [1]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "priced sale, wrong type it had (both)": {
+  "text": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "Error: --posting 1 'Assets:Broker -5 VTI @ 120 USD' sells VTI that Assets:Broker holds at cost for a price alone, which Beancount books as a new VTI short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount. Nothing was written."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 2,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"usage\", \"message\": \"--posting 1 'Assets:Broker -5 VTI @ 120 USD' sells VTI that Assets:Broker holds at cost for a price alone, which Beancount books as a new VTI short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount. Nothing was written.\", \"exit_code\": 2}}"
+   ],
+   "wrote": []
+  }
+ },
+ "priced sale, errors it had (both)": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: 1 of 1 row(s) failed validation; nothing was written. Fix them and retry.",
+    "  Row 1, postings.0: 'Assets:Broker -5 VTI @ 120 USD' sells VTI that Assets:Broker holds at cost for a price alone, which Beancount books as a new VTI short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"1 of 1 row(s) failed validation; nothing was written. Fix them and retry.\", \"exit_code\": 1, \"details\": [\"Row 1, postings.0: 'Assets:Broker -5 VTI @ 120 USD' sells VTI that Assets:Broker holds at cost for a price alone, which Beancount books as a new VTI short beside the lot: the lot stays whole and no gain is booked. For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10} @ 120 USD' and an income account such as 'Income:Gains' with no amount.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"rejected_rows\": [0]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "unknown account, nothing held (both)": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Row 1: Proposed append (not written): Assets:Other holds no VTI on 2024-06-01, so \"-5 VTI {100.00 USD, 2024-01-10}\" has no lot to sell; VTI is held at a cost in USD in Assets:Broker: 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}. To sell from Assets:Broker, name it in the leg: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10}'. If Assets:Other had it by then, record first how it got there. To open a short in Assets:Other on purpose, state its cost: 'Assets:Other -5 VTI {100.00 USD}'.",
+    "  Row 2: Proposed append (not written): Invalid reference to unknown account 'Assets:Nope' Did you mean Assets:Loose, Assets:Broker, Assets:Other? To create it, use bea --file <ledger>/main.bean add open --account Assets:Nope --date YYYY-MM-DD."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Row 1: Proposed append (not written): Assets:Other holds no VTI on 2024-06-01, so \\\"-5 VTI {100.00 USD, 2024-01-10}\\\" has no lot to sell; VTI is held at a cost in USD in Assets:Broker: 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}. To sell from Assets:Broker, name it in the leg: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10}'. If Assets:Other had it by then, record first how it got there. To open a short in Assets:Other on purpose, state its cost: 'Assets:Other -5 VTI {100.00 USD}'.\", \"Row 2: Proposed append (not written): Invalid reference to unknown account 'Assets:Nope' Did you mean Assets:Loose, Assets:Broker, Assets:Other? To create it, use bea --file <ledger>/main.bean add open --account Assets:Nope --date YYYY-MM-DD.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"unwritten_rows\": [0, 1], \"rejected_rows\": [0, 1]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "nothing held, errors it had (both)": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The change would leave the ledger invalid; nothing was written.",
+    "  Row 1: Proposed append (not written): Assets:Other holds no VTI on 2024-06-01, so \"-5 VTI {100.00 USD, 2024-01-10}\" has no lot to sell; VTI is held at a cost in USD in Assets:Broker: 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}. To sell from Assets:Broker, name it in the leg: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10}'. If Assets:Other had it by then, record first how it got there. To open a short in Assets:Other on purpose, state its cost: 'Assets:Other -5 VTI {100.00 USD}'.",
+    "  <ledger>/main.bean:24: Balance failed for 'Assets:Cash': expected 1.00 USD != accumulated -62600.00 USD (62601.00 too little)",
+    "  Balance assertions run at the start of the day, before that day's transactions. For a statement closing balance, use the following day's date. Review missing or duplicate transactions and record known fees as transactions before adjusting.",
+    "  Review transactions against the existing assertion at <ledger>/main.bean:24. Correct missing transactions or edit that assertion; adding another balance would duplicate it."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The change would leave the ledger invalid; nothing was written.\", \"exit_code\": 1, \"details\": [\"Row 1: Proposed append (not written): Assets:Other holds no VTI on 2024-06-01, so \\\"-5 VTI {100.00 USD, 2024-01-10}\\\" has no lot to sell; VTI is held at a cost in USD in Assets:Broker: 10 VTI {100.00 USD, 2024-01-10}, 10 VTI {110.00 USD, 2024-02-10}. To sell from Assets:Broker, name it in the leg: 'Assets:Broker -5 VTI {100.00 USD, 2024-01-10}'. If Assets:Other had it by then, record first how it got there. To open a short in Assets:Other on purpose, state its cost: 'Assets:Other -5 VTI {100.00 USD}'.\", \"<ledger>/main.bean:24: Balance failed for 'Assets:Cash': expected 1.00 USD != accumulated -62600.00 USD (62601.00 too little)\", \"Balance assertions run at the start of the day, before that day's transactions. For a statement closing balance, use the following day's date. Review missing or duplicate transactions and record known fees as transactions before adjusting.\", \"Review transactions against the existing assertion at <ledger>/main.bean:24. Correct missing transactions or edit that assertion; adding another balance would duplicate it.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"unwritten_rows\": [0], \"rejected_rows\": [0]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "wrong type it had, other errors it had (both)": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The ledger already has 2 error(s); nothing was written. Pass --allow-errors to tolerate existing errors; new errors are still refused.",
+    "  <ledger>/main.bean:26: Balance failed for 'Assets:Cash': expected 1.00 USD != accumulated -62600.00 USD (62601.00 too little)",
+    "  Balance assertions run at the start of the day, before that day's transactions. For a statement closing balance, use the following day's date. Review missing or duplicate transactions and record known fees as transactions before adjusting.",
+    "  Review transactions against the existing assertion at <ledger>/main.bean:26. Correct missing transactions or edit that assertion; adding another balance would duplicate it.",
+    "  <ledger>/main.bean:14: Invalid data types: Invalid tags type: <class 'NoneType'>"
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The ledger already has 2 error(s); nothing was written. Pass --allow-errors to tolerate existing errors; new errors are still refused.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:26: Balance failed for 'Assets:Cash': expected 1.00 USD != accumulated -62600.00 USD (62601.00 too little)\", \"Balance assertions run at the start of the day, before that day's transactions. For a statement closing balance, use the following day's date. Review missing or duplicate transactions and record known fees as transactions before adjusting.\", \"Review transactions against the existing assertion at <ledger>/main.bean:26. Correct missing transactions or edit that assertion; adding another balance would duplicate it.\", \"<ledger>/main.bean:14: Invalid data types: Invalid tags type: <class 'NoneType'>\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "wrong type it had, new error (both)": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The ledger already has 1 error(s); nothing was written. Pass --allow-errors to tolerate existing errors; new errors are still refused.",
+    "  Proposed append (not written): Invalid reference to unknown account 'Assets:Nope' Did you mean Assets:Loose, Assets:Broker, Assets:Other? To create it, use bea --file <ledger>/main.bean add open --account Assets:Nope --date YYYY-MM-DD.",
+    "  <ledger>/main.bean:14: Invalid data types: Invalid tags type: <class 'NoneType'>"
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The ledger already has 1 error(s); nothing was written. Pass --allow-errors to tolerate existing errors; new errors are still refused.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): Invalid reference to unknown account 'Assets:Nope' Did you mean Assets:Loose, Assets:Broker, Assets:Other? To create it, use bea --file <ledger>/main.bean add open --account Assets:Nope --date YYYY-MM-DD.\", \"<ledger>/main.bean:14: Invalid data types: Invalid tags type: <class 'NoneType'>\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "unreadable text it had, new error (both)": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: The ledger already has 1 error(s), including a syntax error; nothing was written. Fix the syntax error first: --allow-errors never writes past one.",
+    "  <ledger>/main.bean:24: Invalid token: '\"Unfinished'"
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"The ledger already has 1 error(s), including a syntax error; nothing was written. Fix the syntax error first: --allow-errors never writes past one.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:24: Invalid token: '\\\"Unfinished'\"]}}"
+   ],
+   "wrote": []
+  }
+ },
+ "update": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "--- <ledger>/main.bean",
+    "+++ <ledger>/main.bean",
+    "@@ -18,7 +18,7 @@",
+    " 2024-03-10 * \"Unmatched booking\"",
+    "   Assets:Loose  10 VEA {50.00 USD}",
+    "   Assets:Cash",
+    "-2024-04-10 * \"Coins\"",
+    "+2024-04-10 * \"Tokens\"",
+    "   Assets:Broker  2 BTC {30000.00 USD}",
+    "   Assets:Cash",
+    " 2024-05-01 * \"Sold\"",
+    "",
+    "Updated 1 transaction in <ledger>/main.bean."
+   ],
+   "stderr": [],
+   "wrote": [
+    "- 2024-04-10 * \"Coins\"",
+    "+ 2024-04-10 * \"Tokens\""
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"id\": \"main.bean:21\", \"lineno\": 21, \"diff\": \"--- <ledger>/main.bean\\n+++ <ledger>/main.bean\\n@@ -18,7 +18,7 @@\\n 2024-03-10 * \\\"Unmatched booking\\\"\\n   Assets:Loose  10 VEA {50.00 USD}\\n   Assets:Cash\\n-2024-04-10 * \\\"Coins\\\"\\n+2024-04-10 * \\\"Tokens\\\"\\n   Assets:Broker  2 BTC {30000.00 USD}\\n   Assets:Cash\\n 2024-05-01 * \\\"Sold\\\"\\n\", \"written\": 1}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "- 2024-04-10 * \"Coins\"",
+    "+ 2024-04-10 * \"Tokens\""
+   ]
+  }
+ },
+ "clean": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 transaction to <ledger>/main.bean."
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"One\"",
+    "+   Expenses:Fees   7 USD",
+    "+   Assets:Cash    -7 USD"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"meta\": {}, \"date\": \"2024-06-01\", \"flag\": \"*\", \"payee\": null, \"narration\": \"One\", \"tags\": [], \"links\": [], \"postings\": [{\"account\": \"Expenses:Fees\", \"units\": {\"number\": \"7\", \"currency\": \"USD\"}, \"cost\": null, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}, {\"account\": \"Assets:Cash\", \"units\": {\"number\": \"-7\", \"currency\": \"USD\"}, \"cost\": null, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}]}, \"entry\": \"2024-06-01 * \\\"One\\\"\\n  Expenses:Fees   7 USD\\n  Assets:Cash    -7 USD\\n\", \"warnings\": []}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"One\"",
+    "+   Expenses:Fees   7 USD",
+    "+   Assets:Cash    -7 USD"
+   ]
+  }
+ },
+ "clean where the ledger did not load": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 open to <ledger>/main.bean."
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 open Assets:New"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"date\": \"2024-06-01\", \"account\": \"Assets:New\", \"currencies\": [], \"booking\": null, \"meta\": {}}, \"duplicate\": false, \"source\": null, \"warnings\": []}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 open Assets:New"
+   ]
+  }
+ },
+ "old errors of no load allowed": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 open to <ledger>/main.bean."
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 open Assets:New"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"date\": \"2024-06-01\", \"account\": \"Assets:New\", \"currencies\": [], \"booking\": null, \"meta\": {}}, \"duplicate\": false, \"source\": null, \"warnings\": []}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 open Assets:New"
+   ]
+  }
+ },
+ "errors tolerated": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 transaction to <ledger>/main.bean."
+   ],
+   "stderr": [
+    "<ledger>/main.bean:24: Balance failed for 'Assets:Cash': expected 1.00 USD != accumulated -62600.00 USD (62601.00 too little)",
+    "Review this assertion and missing transactions before further writes; it still fails validation."
+   ],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"One\"",
+    "+   Expenses:Fees                    7 USD",
+    "+   Assets:Cash                     -7 USD"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"meta\": {}, \"date\": \"2024-06-01\", \"flag\": \"*\", \"payee\": null, \"narration\": \"One\", \"tags\": [], \"links\": [], \"postings\": [{\"account\": \"Expenses:Fees\", \"units\": {\"number\": \"7\", \"currency\": \"USD\"}, \"cost\": null, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}, {\"account\": \"Assets:Cash\", \"units\": {\"number\": \"-7\", \"currency\": \"USD\"}, \"cost\": null, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}]}, \"entry\": \"2024-06-01 * \\\"One\\\"\\n  Expenses:Fees   7 USD\\n  Assets:Cash    -7 USD\\n\", \"warnings\": [\"<ledger>/main.bean:24: Balance failed for 'Assets:Cash': expected 1.00 USD != accumulated -62600.00 USD (62601.00 too little)\", \"Review this assertion and missing transactions before further writes; it still fails validation.\"]}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"One\"",
+    "+   Expenses:Fees                    7 USD",
+    "+   Assets:Cash                     -7 USD"
+   ]
+  }
+ },
+ "gain of an old sale changed": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 transaction to <ledger>/main.bean."
+   ],
+   "stderr": [
+    "This write adds 5 VTI {90.00 USD, 2024-01-05} to Assets:Broker before the sale at <ledger>/main.bean:24 \"Sold\" dated 2024-05-01, which now takes other lots under FIFO booking: its gain goes from 150 USD to 200 USD. The write is made.",
+    "To keep the gain as it was, edit the file by hand to name the lot it took until now.",
+    "In place of <ledger>/main.bean:25, write:",
+    "  Assets:Broker  -5 VTI {100.00 USD, 2024-01-10} @ 130 USD"
+   ],
+   "wrote": [
+    "+ ",
+    "+ 2024-01-05 * \"One\"",
+    "+   Assets:Broker        5 VTI {90.00 USD}",
+    "+   Assets:Cash    -450.00 USD"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"meta\": {}, \"date\": \"2024-01-05\", \"flag\": \"*\", \"payee\": null, \"narration\": \"One\", \"tags\": [], \"links\": [], \"postings\": [{\"account\": \"Assets:Broker\", \"units\": {\"number\": \"5\", \"currency\": \"VTI\"}, \"cost\": {\"number\": \"90.00\", \"number_total\": null, \"currency\": \"USD\", \"date\": null, \"label\": null}, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}, {\"account\": \"Assets:Cash\", \"units\": {\"number\": \"-450.00\", \"currency\": \"USD\"}, \"cost\": null, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}]}, \"entry\": \"2024-01-05 * \\\"One\\\"\\n  Assets:Broker        5 VTI {90.00 USD}\\n  Assets:Cash    -450.00 USD\\n\", \"warnings\": [\"This write adds 5 VTI {90.00 USD, 2024-01-05} to Assets:Broker before the sale at <ledger>/main.bean:24 \\\"Sold\\\" dated 2024-05-01, which now takes other lots under FIFO booking: its gain goes from 150 USD to 200 USD. The write is made.\", \"To keep the gain as it was, edit the file by hand to name the lot it took until now.\", \"In place of <ledger>/main.bean:25, write:\", \"  Assets:Broker  -5 VTI {100.00 USD, 2024-01-10} @ 130 USD\"]}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-01-05 * \"One\"",
+    "+   Assets:Broker        5 VTI {90.00 USD}",
+    "+   Assets:Cash    -450.00 USD"
+   ]
+  }
+ },
+ "ticker change": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 transaction to <ledger>/main.bean."
+   ],
+   "stderr": [
+    "The cost of the 10 VTX added has no date, so the lot is dated 2024-06-01, the transaction's own day, and a sale counts the holding period from then. If this is a ticker change, a merger or a spin-off that carries the holding period over, the new units keep the date of the VTI given up: replace the posting with 'Assets:Broker 10 VTX {100.00 USD, 2024-01-10}'."
+   ],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"One\"",
+    "+   Assets:Broker  -10 VTI {100.00 USD, 2024-01-10}",
+    "+   Assets:Broker   10 VTX {100.00 USD}"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"meta\": {}, \"date\": \"2024-06-01\", \"flag\": \"*\", \"payee\": null, \"narration\": \"One\", \"tags\": [], \"links\": [], \"postings\": [{\"account\": \"Assets:Broker\", \"units\": {\"number\": \"-10\", \"currency\": \"VTI\"}, \"cost\": {\"number\": \"100.00\", \"number_total\": null, \"currency\": \"USD\", \"date\": \"2024-01-10\", \"label\": null}, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}, {\"account\": \"Assets:Broker\", \"units\": {\"number\": \"10\", \"currency\": \"VTX\"}, \"cost\": {\"number\": \"100.00\", \"number_total\": null, \"currency\": \"USD\", \"date\": null, \"label\": null}, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}]}, \"entry\": \"2024-06-01 * \\\"One\\\"\\n  Assets:Broker  -10 VTI {100.00 USD, 2024-01-10}\\n  Assets:Broker   10 VTX {100.00 USD}\\n\", \"warnings\": [\"The cost of the 10 VTX added has no date, so the lot is dated 2024-06-01, the transaction's own day, and a sale counts the holding period from then. If this is a ticker change, a merger or a spin-off that carries the holding period over, the new units keep the date of the VTI given up: replace the posting with 'Assets:Broker 10 VTX {100.00 USD, 2024-01-10}'.\"]}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"One\"",
+    "+   Assets:Broker  -10 VTI {100.00 USD, 2024-01-10}",
+    "+   Assets:Broker   10 VTX {100.00 USD}"
+   ]
+  }
+ },
+ "older lot taken by a vest": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 transaction to <ledger>/main.bean."
+   ],
+   "stderr": [
+    "'Assets:Broker -37 VEST {} @ 160.00 USD' gave up 37 VEST {150.00 USD, 2024-02-15}, held before. If the 37 VEST are from the 100 VEST this transaction brings in, replace it with two of that day, in this order, since Beancount takes what a transaction gives up only from lots held before it: 'Assets:Broker 100 VEST {160.00 USD}' and 'Income:Salary -16000.00 USD'; then 'Assets:Broker -37 VEST {160.00 USD, 2024-06-01} @ 160.00 USD' and 'Expenses:Fees 5920.00 USD'."
+   ],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"One\"",
+    "+   Assets:Broker        100 VEST {160.00 USD}",
+    "+   Income:Salary  -16000.00 USD",
+    "+   Assets:Broker        -37 VEST {} @ 160.00 USD",
+    "+   Expenses:Fees    5920.00 USD",
+    "+   Income:Gains"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"meta\": {}, \"date\": \"2024-06-01\", \"flag\": \"*\", \"payee\": null, \"narration\": \"One\", \"tags\": [], \"links\": [], \"postings\": [{\"account\": \"Assets:Broker\", \"units\": {\"number\": \"100\", \"currency\": \"VEST\"}, \"cost\": {\"number\": \"160.00\", \"number_total\": null, \"currency\": \"USD\", \"date\": null, \"label\": null}, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}, {\"account\": \"Income:Salary\", \"units\": {\"number\": \"-16000.00\", \"currency\": \"USD\"}, \"cost\": null, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}, {\"account\": \"Assets:Broker\", \"units\": {\"number\": \"-37\", \"currency\": \"VEST\"}, \"cost\": {\"number\": null, \"number_total\": null, \"currency\": null, \"date\": null, \"label\": null}, \"price\": {\"number\": \"160.00\", \"currency\": \"USD\"}, \"flag\": null, \"meta\": {}, \"price_total\": null}, {\"account\": \"Expenses:Fees\", \"units\": {\"number\": \"5920.00\", \"currency\": \"USD\"}, \"cost\": null, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}, {\"account\": \"Income:Gains\", \"units\": null, \"cost\": null, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}]}, \"entry\": \"2024-06-01 * \\\"One\\\"\\n  Assets:Broker        100 VEST {160.00 USD}\\n  Income:Salary  -16000.00 USD\\n  Assets:Broker        -37 VEST {} @ 160.00 USD\\n  Expenses:Fees    5920.00 USD\\n  Income:Gains\\n\", \"warnings\": [\"'Assets:Broker -37 VEST {} @ 160.00 USD' gave up 37 VEST {150.00 USD, 2024-02-15}, held before. If the 37 VEST are from the 100 VEST this transaction brings in, replace it with two of that day, in this order, since Beancount takes what a transaction gives up only from lots held before it: 'Assets:Broker 100 VEST {160.00 USD}' and 'Income:Salary -16000.00 USD'; then 'Assets:Broker -37 VEST {160.00 USD, 2024-06-01} @ 160.00 USD' and 'Expenses:Fees 5920.00 USD'.\"]}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"One\"",
+    "+   Assets:Broker        100 VEST {160.00 USD}",
+    "+   Income:Salary  -16000.00 USD",
+    "+   Assets:Broker        -37 VEST {} @ 160.00 USD",
+    "+   Expenses:Fees    5920.00 USD",
+    "+   Income:Gains"
+   ]
+  }
+ },
+ "average inherited": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 open to <ledger>/main.bean."
+   ],
+   "stderr": [
+    "Assets:New inherits booking method AVERAGE from option \"booking_method\"; Beancount cannot reduce a position booked that way, so add an explicit booking (FIFO, LIFO, HIFO, STRICT or NONE) to its open if it will ever hold lots."
+   ],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 open Assets:New"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"date\": \"2024-06-01\", \"account\": \"Assets:New\", \"currencies\": [], \"booking\": null, \"meta\": {}}, \"duplicate\": false, \"source\": null, \"warnings\": [\"Assets:New inherits booking method AVERAGE from option \\\"booking_method\\\"; Beancount cannot reduce a position booked that way, so add an explicit booking (FIFO, LIFO, HIFO, STRICT or NONE) to its open if it will ever hold lots.\"]}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 open Assets:New"
+   ]
+  }
+ },
+ "held back by a plugin": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 transaction to <ledger>/main.bean."
+   ],
+   "stderr": [
+    "The transaction written at <ledger>/main.bean:27 is held back: local keeps no copy of it in the loaded ledger, so `bea list`, `bea query` and reports do not show it; `bea list transaction --on-disk` does. It is written: do not add it again."
+   ],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"One\"",
+    "+   Expenses:Fees   7 USD",
+    "+   Assets:Cash    -7 USD"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"meta\": {}, \"date\": \"2024-06-01\", \"flag\": \"*\", \"payee\": null, \"narration\": \"One\", \"tags\": [], \"links\": [], \"postings\": [{\"account\": \"Expenses:Fees\", \"units\": {\"number\": \"7\", \"currency\": \"USD\"}, \"cost\": null, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}, {\"account\": \"Assets:Cash\", \"units\": {\"number\": \"-7\", \"currency\": \"USD\"}, \"cost\": null, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}]}, \"entry\": \"2024-06-01 * \\\"One\\\"\\n  Expenses:Fees   7 USD\\n  Assets:Cash    -7 USD\\n\", \"warnings\": [\"The transaction written at <ledger>/main.bean:27 is held back: local keeps no copy of it in the loaded ledger, so `bea list`, `bea query` and reports do not show it; `bea list transaction --on-disk` does. It is written: do not add it again.\"]}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"One\"",
+    "+   Expenses:Fees   7 USD",
+    "+   Assets:Cash    -7 USD"
+   ]
+  }
+ },
+ "old sale left as a short": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 transaction to <ledger>/main.bean."
+   ],
+   "stderr": [
+    "This write takes the lot out from under the sale at <ledger>/main.bean:14 \"Sold\" dated 2024-05-01, which sells \"-2 BTC {30000.00 USD, 2024-04-10}\" from Assets:Broker: with the new transaction \"One\" dated 2024-04-20, Assets:Broker holds no BTC on 2024-05-01, so that sale has no lot to sell. Retarget it to Assets:Other: bea --file <ledger>/main.bean update transaction --id <ledger>/main.bean:14 --account Assets:Broker=Assets:Other --apply."
+   ],
+   "wrote": [
+    "+ ",
+    "+ 2024-04-20 * \"One\"",
+    "+   Assets:Broker     -2 BTC {30000.00 USD, 2024-04-10}",
+    "+   Assets:Other       2 BTC {30000.00 USD, 2024-04-10}"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"meta\": {}, \"date\": \"2024-04-20\", \"flag\": \"*\", \"payee\": null, \"narration\": \"One\", \"tags\": [], \"links\": [], \"postings\": [{\"account\": \"Assets:Broker\", \"units\": {\"number\": \"-2\", \"currency\": \"BTC\"}, \"cost\": {\"number\": \"30000.00\", \"number_total\": null, \"currency\": \"USD\", \"date\": \"2024-04-10\", \"label\": null}, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}, {\"account\": \"Assets:Other\", \"units\": {\"number\": \"2\", \"currency\": \"BTC\"}, \"cost\": {\"number\": \"30000.00\", \"number_total\": null, \"currency\": \"USD\", \"date\": \"2024-04-10\", \"label\": null}, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}]}, \"entry\": \"2024-04-20 * \\\"One\\\"\\n  Assets:Broker  -2 BTC {30000.00 USD, 2024-04-10}\\n  Assets:Other    2 BTC {30000.00 USD, 2024-04-10}\\n\", \"warnings\": [\"This write takes the lot out from under the sale at <ledger>/main.bean:14 \\\"Sold\\\" dated 2024-05-01, which sells \\\"-2 BTC {30000.00 USD, 2024-04-10}\\\" from Assets:Broker: with the new transaction \\\"One\\\" dated 2024-04-20, Assets:Broker holds no BTC on 2024-05-01, so that sale has no lot to sell. Retarget it to Assets:Other: bea --file <ledger>/main.bean update transaction --id <ledger>/main.bean:14 --account Assets:Broker=Assets:Other --apply.\"]}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-04-20 * \"One\"",
+    "+   Assets:Broker     -2 BTC {30000.00 USD, 2024-04-10}",
+    "+   Assets:Other       2 BTC {30000.00 USD, 2024-04-10}"
+   ]
+  }
+ },
+ "amount rounded": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 transaction to <ledger>/main.bean."
+   ],
+   "stderr": [
+    "Beancount rounded the omitted Assets:Cash amount to -14.8 USD because 2.5 USD is written to one decimal place; the exact amount is -14.84 USD. Write 2.50 USD, or give Assets:Cash its amount."
+   ],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"One\"",
+    "+   Expenses:Fees  12.34 USD",
+    "+   Expenses:Fees    2.5 USD",
+    "+   Assets:Cash"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"meta\": {}, \"date\": \"2024-06-01\", \"flag\": \"*\", \"payee\": null, \"narration\": \"One\", \"tags\": [], \"links\": [], \"postings\": [{\"account\": \"Expenses:Fees\", \"units\": {\"number\": \"12.34\", \"currency\": \"USD\"}, \"cost\": null, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}, {\"account\": \"Expenses:Fees\", \"units\": {\"number\": \"2.5\", \"currency\": \"USD\"}, \"cost\": null, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}, {\"account\": \"Assets:Cash\", \"units\": null, \"cost\": null, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}]}, \"entry\": \"2024-06-01 * \\\"One\\\"\\n  Expenses:Fees  12.34 USD\\n  Expenses:Fees    2.5 USD\\n  Assets:Cash\\n\", \"warnings\": [\"Beancount rounded the omitted Assets:Cash amount to -14.8 USD because 2.5 USD is written to one decimal place; the exact amount is -14.84 USD. Write 2.50 USD, or give Assets:Cash its amount.\"]}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"One\"",
+    "+   Expenses:Fees  12.34 USD",
+    "+   Expenses:Fees    2.5 USD",
+    "+   Assets:Cash"
+   ]
+  }
+ },
+ "account staged before its use": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 open to <ledger>/main.bean."
+   ],
+   "stderr": [
+    "<ledger>/main.bean:5: Unused account 'Assets:New'",
+    "Staged: add the account's first transaction to clear this."
+   ],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 open Assets:New"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"date\": \"2024-06-01\", \"account\": \"Assets:New\", \"currencies\": [], \"booking\": null, \"meta\": {}}, \"duplicate\": false, \"source\": null, \"warnings\": [\"<ledger>/main.bean:5: Unused account 'Assets:New'\", \"Staged: add the account's first transaction to clear this.\"]}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 open Assets:New"
+   ]
+  }
+ },
+ "pad staged before its assertion": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 pad to <ledger>/main.bean."
+   ],
+   "stderr": [
+    "<ledger>/main.bean:25: Unused Pad entry. Staged: add its balance with bea add balance (without --pad-from), or remove the pad."
+   ],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 pad Assets:Other Equity:Opening"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"date\": \"2024-06-01\", \"account\": \"Assets:Other\", \"source_account\": \"Equity:Opening\", \"meta\": {}}, \"duplicate\": false, \"source\": null, \"warnings\": [\"<ledger>/main.bean:25: Unused Pad entry. Staged: add its balance with bea add balance (without --pad-from), or remove the pad.\"]}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 pad Assets:Other Equity:Opening"
+   ]
+  }
+ },
+ "several at once": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 3 transactions to <ledger>/main.bean."
+   ],
+   "stderr": [
+    "<ledger>/main.bean:24: Balance failed for 'Assets:Cash': expected 1.00 USD != accumulated -62600.00 USD (62601.00 too little)",
+    "Review this assertion and missing transactions before further writes; it still fails validation.",
+    "Row 1: The cost of the 10 VTX added has no date, so the lot is dated 2024-06-01, the transaction's own day, and a sale counts the holding period from then. If this is a ticker change, a merger or a spin-off that carries the holding period over, the new units keep the date of the VTI given up: replace the posting with 'Assets:Broker 10 VTX {100.00 USD, 2024-01-10}'.",
+    "Row 2: Beancount rounded the omitted Assets:Cash amount to -14.8 USD because 2.5 USD is written to one decimal place; the exact amount is -14.84 USD. Write 2.50 USD, or give Assets:Cash its amount."
+   ],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"Row\"",
+    "+   Assets:Broker                   -10 VTI {100.00 USD, 2024-01-10}",
+    "+   Assets:Broker                    10 VTX {100.00 USD}",
+    "+ ",
+    "+ 2024-06-01 * \"Row\"",
+    "+   Expenses:Fees                 12.34 USD",
+    "+   Expenses:Fees                   2.5 USD",
+    "+   Assets:Cash",
+    "+ ",
+    "+ 2024-06-01 * \"Row\"",
+    "+   Expenses:Fees                     7 USD",
+    "+   Assets:Cash                      -7 USD"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 3, \"rejected\": [], \"warnings\": [\"<ledger>/main.bean:24: Balance failed for 'Assets:Cash': expected 1.00 USD != accumulated -62600.00 USD (62601.00 too little)\", \"Review this assertion and missing transactions before further writes; it still fails validation.\", \"Row 1: The cost of the 10 VTX added has no date, so the lot is dated 2024-06-01, the transaction's own day, and a sale counts the holding period from then. If this is a ticker change, a merger or a spin-off that carries the holding period over, the new units keep the date of the VTI given up: replace the posting with 'Assets:Broker 10 VTX {100.00 USD, 2024-01-10}'.\", \"Row 2: Beancount rounded the omitted Assets:Cash amount to -14.8 USD because 2.5 USD is written to one decimal place; the exact amount is -14.84 USD. Write 2.50 USD, or give Assets:Cash its amount.\"]}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"Row\"",
+    "+   Assets:Broker                   -10 VTI {100.00 USD, 2024-01-10}",
+    "+   Assets:Broker                    10 VTX {100.00 USD}",
+    "+ ",
+    "+ 2024-06-01 * \"Row\"",
+    "+   Expenses:Fees                 12.34 USD",
+    "+   Expenses:Fees                   2.5 USD",
+    "+   Assets:Cash",
+    "+ ",
+    "+ 2024-06-01 * \"Row\"",
+    "+   Expenses:Fees                     7 USD",
+    "+   Assets:Cash                      -7 USD"
+   ]
+  }
+ }
+}

@@ -3,6 +3,7 @@ import path from "path";
 import vm from "vm";
 import ts from "typescript";
 import * as dynamicType from "../../../../common/theme/dynamic-type";
+import { space } from "../../../../common/theme/spacing";
 import { fontSizes } from "../../../../common/theme/typography";
 import { HERO_AMOUNT_FIT } from "../../../../components/amount-text/hero-amount-fit";
 import {
@@ -78,13 +79,17 @@ function load(
       fontSizes,
       fontWeights: {},
       gutter: 16,
+      space,
       useTheme: () => ({
         colorTheme: { success: "success", error: "error", black80: "neutral" },
       }),
     },
     "@/components/amount-text": { AmountText: "AmountText" },
     "@/components/amount-text/hero-amount-fit": { HERO_AMOUNT_FIT },
-    "@/components/account-type-icon": { AccountTypeIcon: "AccountTypeIcon" },
+    "@/components/account-type-icon": {
+      AccountTypeIcon: "AccountTypeIcon",
+      ROW_ICON_SPACE: 52,
+    },
     "@/common/hooks/use-theme-style": { useThemeStyle: (fn: any) => fn({}) },
     "@/common/hooks/use-translations": {
       useTranslations: () => ({
@@ -409,6 +414,73 @@ describe("AccountEntryRow for a planned entry", () => {
   });
 });
 
+// "Not booked, not counted" beside the name cut "Broker" to "Br…"
+// (w23-routine/543).
+describe("AccountEntryRow for a transaction that is not booked", () => {
+  const sale = {
+    ...transfer,
+    title: "Broker",
+    flag: "*",
+    change: 0,
+    balance: -80,
+    detail: { kind: "narration", text: "sell more than held" },
+  };
+  const draw = (row: object) => {
+    slots = [];
+    return AccountEntryRow({ row, currency: "USD", onPress() {}, today: "" });
+  };
+  /** What the row draws, inside its touchable. */
+  const drawn = (row: Node) =>
+    row.children.flatMap((child) =>
+      // `react` here has no Fragment, so a fragment has no type.
+      (child as Node).type === undefined ? (child as Node).children : [child],
+    ) as Node[];
+
+  afterEach(() => {
+    fontScale = 1;
+    slots = [];
+  });
+
+  it("is the booked row with the words on a line of their own below it", () => {
+    for (const scale of [1, 1.353, 1.786]) {
+      fontScale = scale;
+      const booked = draw(sale);
+      const row = draw({ ...sale, notBooked: true });
+      const [line, words, ...rest] = drawn(row);
+
+      expect(rest.length).toBe(0);
+      expect(flat(row.props.style).flexDirection).toBe("column");
+      expect(textOf(words)).toBe("entryNotBooked");
+      expect(flat(words.props.style).marginStart).toBe(scale < 1.5 ? 52 : 0);
+      expect(JSON.stringify(drawn(line))).toBe(JSON.stringify(drawn(booked)));
+      expect(flat(line.props.style).flexDirection).toBe(
+        scale < 1.5 ? "row" : undefined,
+      );
+      expect(row.props.accessibilityLabel).toBe(
+        `${booked.props.accessibilityLabel}, entryNotBooked`,
+      );
+    }
+  });
+
+  it("leaves the short marks beside the name", () => {
+    for (const [flag, label] of [
+      ["!", "!"],
+      ["#", "entryForecast"],
+      ["P", "pad"],
+      ["R", "R"],
+    ]) {
+      const row = draw({ ...sale, flag });
+      expect(flat(row.props.style).flexDirection).toBe("row");
+      expect(
+        findAll(
+          row,
+          (node) => node.type === "View" && textOf(node) === `Broker${label}`,
+        ).length,
+      ).toBe(1);
+    }
+  });
+});
+
 // w21/782: the row's change and balance went through a float.
 describe("AccountEntryRow for an 18-decimal holding", () => {
   it("prints the ledger's digits for the change and the balance", () => {
@@ -722,6 +794,67 @@ describe("AccountEntryRow for an account read in units, from the journal to the 
   });
 });
 
+// w23-routine/451: a money row printed a double's digits once an amount passed
+// 15 significant digits: "Balance: $246,914,702.5765432" for a journal balance
+// of 246914702.57654322 USD, beside the header's "$246,914,702.58".
+describe("AccountEntryRow for money of more digits than a double holds", () => {
+  const journal = require("../../selectors/select-account-journal");
+  const RealRow = load({
+    "@/common/number-utils": require("../../../../common/number-utils"),
+    "@/screens/account-detail-screen/utils/format-account-journal-balance": require("../../utils/format-account-journal-balance"),
+    "@/screens/account-detail-screen/selectors/select-account-journal": journal,
+  });
+  const vault = (date: string, change: string, balance: string) => ({
+    entry: {
+      entry_hash: date,
+      date,
+      directive_type: "Transaction",
+      payee: "Vault",
+      postings: [
+        { account: "Assets:Vault", units: { number: change, currency: "USD" } },
+      ],
+    },
+    change: { USD: change },
+    balance: { USD: balance },
+  });
+  const drawn = (items: unknown[]) =>
+    journal
+      .selectAccountJournalRows("USD", items)
+      .map((row: Record<string, unknown>) => {
+        slots = [];
+        cursor = 0;
+        const node = RealRow({ row, currency: "USD" });
+        return String(node.props.accessibilityLabel).split(", ").slice(1);
+      });
+
+  it("prints the ledger's digits for the change and the balance", () => {
+    expect(
+      drawn([
+        vault("2026-12-19", "12345678901234.56", "12345925815937.13654322"),
+        vault("2026-12-18", "-0.12345678", "246914702.57654322"),
+        vault("2026-12-16", "-987654321.123456789", "246914702.70"),
+      ]),
+    ).toEqual([
+      ["+$12,345,678,901,234.56", "balance: $12,345,925,815,937.13654322"],
+      ["-$0.12345678", "balance: $246,914,702.57654322"],
+      ["-$987,654,321.123456789", "balance: $246,914,702.70"],
+    ]);
+  });
+
+  it("still rounds the ledger's computed 10/3 USD to the cents written", () => {
+    const third = "3.333333333333333333333333333";
+    expect(
+      drawn([
+        vault("2026-09-06", `-${third}`, "35.41666666666666666666666667"),
+        vault("2026-09-05", "-1.00", "38.75"),
+      ]),
+    ).toEqual([
+      ["-$3.33", "balance: $35.42"],
+      ["-$1.00", "balance: $38.75"],
+    ]);
+  });
+});
+
 // w23-routine/336: at the default text size an 18-decimal ETH change kept its
 // full width beside a one-line title, so the payee read "qa-2026…" on the
 // account's own page and "qa-202612…" on the Income page. A row whose change
@@ -945,6 +1078,43 @@ describe("AccountEntryRow with a trailing line wider than half the row", () => {
     cursor = 0;
     const row = RealRow({ row: onEthAccount, currency: "USD" });
     expect(flat(row.props.style).flexDirection).toBe("row");
+  });
+
+  // w23-routine/460: the figures began where the name column ends, so a cut
+  // name, a chip or the "!" badge touched "Balance: $83,250.03".
+  it("leaves Transactions' gap between the name and the figures beside it", () => {
+    const long = { ...acme, title: "Investing 60% of cash in RGAGX" };
+    for (const row of [long, { ...long, flag: "!" }, open]) {
+      const beside = layOut(row, 1);
+      expect(beside.stacked).toBe(false);
+      expect(flat(beside.trailing.props.style).marginStart).toBe(8);
+      // Under the name there is nothing to clear: the figures line up with
+      // the icon.
+      const under = layOut(row, 1.786);
+      expect(under.stacked).toBe(true);
+      expect(flat(under.trailing.props.style).marginStart).toBe(0);
+    }
+  });
+
+  it("counts that gap in the figures' half of the row", () => {
+    const coins = (change: number) =>
+      layOut(
+        {
+          ...reward,
+          change,
+          balance: 0,
+          units: { currency: "FIXC", scale: 0, cost: null },
+        },
+        1,
+      );
+    // Half of the row is 179 pt: 168 pt of figures leave room for the gap,
+    // 176.4 pt do not.
+    const fits = coins(-34567890123);
+    expect(fits.lines[0]).toBe("-34,567,890,123 FIXC");
+    expect(fits.stacked).toBe(false);
+    const over = coins(-234567890123);
+    expect(over.lines[0]).toBe("-234,567,890,123 FIXC");
+    expect(over.stacked).toBe(true);
   });
 });
 

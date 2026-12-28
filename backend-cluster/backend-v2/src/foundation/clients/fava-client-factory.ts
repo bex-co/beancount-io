@@ -5,6 +5,7 @@ import {
   createAnonymousFavaApi,
   createFavaApi,
   FavaApiClient,
+  rethrowFavaError,
 } from "@/foundation/fava";
 import { FavaApiContext } from "@/foundation/types";
 import { parseLedgerId } from "@/shared/str";
@@ -87,10 +88,9 @@ export class FavaClientFactory implements IFavaClientFactory {
       this.config.favaApi.adminUser,
       this.config.favaApi.adminPassword,
     );
-    const response = await adminApiClient.ledgers.getLedger(
-      ledgerOwner,
-      ledgerName,
-    );
+    const response = await adminApiClient.ledgers
+      .getLedger(ledgerOwner, ledgerName)
+      .catch(rethrowFavaError("fetch ledger detail"));
     if (response.data?.success !== true) {
       throw new NotFoundError("Invalid ledger ID");
     }

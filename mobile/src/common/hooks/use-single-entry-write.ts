@@ -1,10 +1,9 @@
 import { useCallback, useRef, useState } from "react";
-import { useApolloClient } from "@apollo/client";
 import { useBulkEntriesMutation } from "@/generated-graphql/graphql";
 import { useEntryWrite } from "@/common/entry-write";
 import { createSingleFlight } from "@/common/single-flight";
-import { invalidateLedgerData } from "@/common/apollo/invalidate-ledger";
 import { haptics } from "@/common/haptics";
+import { useReadBack } from "@/common/hooks/use-read-back";
 import { ledgerWriteFailureMessage } from "@/common/ledger-refusal";
 import { usePlanOffer } from "@/screens/plan-screen/use-plan-offer";
 import { i18n } from "@/translations";
@@ -35,7 +34,7 @@ export function useSingleEntryWrite<TInput>(
   writeEntry: (input: TInput) => Promise<SingleEntryWriteResult | null>;
   loading: boolean;
 } {
-  const client = useApolloClient();
+  const readBack = useReadBack(ledgerId);
   const [bulkEntries] = useBulkEntriesMutation();
   const entryWrite = useEntryWrite();
   const { offerLedgerLimit } = usePlanOffer();
@@ -66,7 +65,7 @@ export function useSingleEntryWrite<TInput>(
             // write without it, the same reason `runLedgerWrite` owns the
             // haptic for the transaction flows.
             if (withHaptics) haptics.success();
-            await invalidateLedgerData(client, "entries");
+            await readBack();
             return { ok: true };
           }
 
@@ -90,7 +89,7 @@ export function useSingleEntryWrite<TInput>(
     [
       bulkEntries,
       entryWrite,
-      client,
+      readBack,
       ledgerId,
       buildEntry,
       withHaptics,

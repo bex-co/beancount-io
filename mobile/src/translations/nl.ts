@@ -51,6 +51,8 @@ export const nl: Translations = {
     "De actie kon niet worden voltooid. Controleer je verbinding en toegang tot het boek en probeer het opnieuw.",
   ledgerReadOnly:
     "Dit boek is alleen-lezen. Kies een boek dat je kunt bewerken om wijzigingen aan te brengen.",
+  formLedgerNotSelected:
+    "Dit formulier is voor een boek dat niet is geselecteerd.",
   ledgerGoneTitle: "Dit boek is niet meer beschikbaar",
   ledgerGoneMessage:
     "Het is verwijderd, hernoemd of niet meer gedeeld. Kies een ander boek om verder te gaan.",
@@ -326,6 +328,12 @@ export const nl: Translations = {
   accountPickerOpenLater:
     "Je rekeningen worden geopend op {{date}}. Wijzig de datum om ze te gebruiken.",
   accountPickerNoAccounts: "Dit grootboek heeft nog geen rekeningen.",
+  accountPickerNoBudgetAccounts:
+    "Dit grootboek heeft nog geen inkomsten- of uitgavenrekeningen.",
+  accountPickerNoBudgetAccountOpen:
+    "Op {{date}} is er geen inkomsten- of uitgavenrekening open.",
+  accountPickerBudgetOpensLater:
+    "Je volgende inkomsten- of uitgavenrekening wordt geopend op {{date}}. Wijzig de datum om deze te gebruiken.",
   cancel: "Annuleren",
   confirm: "Bevestigen",
   saving: "Opslaan…",
@@ -372,7 +380,7 @@ export const nl: Translations = {
   noDataCharts: "Snel toevoegen om grafieken te tonen",
   notEnoughChartData: "Nog niet genoeg gegevens voor een grafiek",
   chartSummary:
-    "Van {{start}}, {{startValue}}, tot {{end}}, {{endValue}}. Laagste {{low}}, hoogste {{high}}.",
+    "Beginsaldo {{startValue}}. Van {{start}} tot {{end}}, eindsaldo {{endValue}}. Laagste {{low}}, hoogste {{high}}.",
   chartPointValue: "{{period}}, {{value}}, {{change}} sinds het begin",
   chartAdjustHint: "Veeg omhoog of omlaag om door de maanden te gaan",
   chartAdjustHintAndroid: "Open het actiemenu om door de maanden te gaan",
@@ -423,6 +431,9 @@ export const nl: Translations = {
   transactionsNoSearchResults:
     "Geen transacties komen overeen met je zoekopdracht of filters.",
   transactionsLoadError: "Laden van transacties mislukt",
+  transactionsAccountFilterRefused:
+    "Het rekeningfilter kan niet worden gebruikt.",
+  clearAccountFilter: "Rekeningfilter wissen",
   // transactions filter modal
   filters: "Filters",
   filtersActive: "Actief: {{count}}",
@@ -460,6 +471,8 @@ export const nl: Translations = {
   ledgerWouldBreak: "Dit zou een fout aan je grootboek toevoegen: {{detail}}",
   ledgerRefusalLine: "regel {{line}}",
   ledgerRefusalNearEntry: "in de buurt van deze boeking",
+  ledgerRefusalUnbalanced:
+    "de boekingen zijn niet in balans, er blijft {{residual}} over",
   ledgerRefusalQuoteHint: 'Een aanhalingsteken in tekst schrijf je als \\".',
   ledgerWriteOffline: "Je bent offline. Er is niets opgeslagen.",
   ledgerWriteUnconfirmed:
@@ -469,6 +482,7 @@ export const nl: Translations = {
     "De server heeft het verwijderen niet bevestigd. Controleer het voordat je het opnieuw probeert.",
   ledgerWriteRateLimited:
     "Te veel wijzigingen tegelijk. Wacht even en probeer het opnieuw.",
+  savedListUpdating: "Wijziging opgeslagen. De lijst wordt nog bijgewerkt.",
   ledgerInvalidAccount: "{{value}} is geen geldige accountnaam.",
   ledgerInvalidCurrency: "{{value}} is geen geldige valuta.",
   ledgerInvalidTag:
@@ -513,6 +527,8 @@ export const nl: Translations = {
   noEntries: "Geen boekingen",
   accountDetailUnavailable:
     "Dit account is niet beschikbaar in het geselecteerde grootboek.",
+  accountDetailUnknown:
+    "Dit grootboek bevat geen account met de naam {{account}}.",
   transactionDetailUnavailable:
     "Deze transactie is niet beschikbaar in het geselecteerde grootboek.",
   transactionDetailRemoved:
@@ -552,6 +568,9 @@ export const nl: Translations = {
   pad: "Aanvulling",
   price: "Koers",
   custom: "Eigen",
+  event: "Gebeurtenis",
+  query: "Query",
+  commodity: "Valuta of effect",
   cleared: "Bevestigd",
   pending: "In afwachting",
   entryUpcoming: "Aankomend",
@@ -754,6 +773,7 @@ export const nl: Translations = {
   // ledger file editor
   ledgerEditorSave: "Opslaan",
   ledgerEditorSaving: "Opslaan…",
+  ledgerEditorLoading: "Laden…",
   ledgerEditorSaveSuccess: "Bestand opgeslagen",
   ledgerEditorSaveFailed: "Opslaan mislukt",
   ledgerEditorSaveLeftErrorsTitle:
@@ -821,9 +841,9 @@ export const nl: Translations = {
   },
   budgetNoBudgetsFound: "Geen budgetten gevonden",
   budgetNoBudgetsFoundDescription:
-    "Stel voor een willekeurige rekening een doel in om te gaan volgen.",
+    "Stel voor een inkomsten- of uitgavenrekening een doel in om te gaan volgen.",
   budgetEmptyStateCta: "Je eerste budget toevoegen",
-  budgetPanelEmpty: "Stel een doel in voor een rekening",
+  budgetPanelEmpty: "Stel een doel in voor inkomsten of uitgaven",
   budgetPanelEmptyGuest: "Meld je aan om uitgavendoelen in te stellen",
   budgetPanelEmptyReader: "Dit grootboek heeft geen budgetten",
   budgetNoBudgetsFoundReader:
@@ -834,6 +854,8 @@ export const nl: Translations = {
   budgetPanelRowValueIncome:
     "{{actual}} van {{budget}} doel, {{percent}}% bereikt, {{status}}",
   budgetPanelRowValueNoBudget: "{{actual}} van {{budget}}, {{status}}",
+  budgetPercentUsed: "{{percent}}% gebruikt",
+  budgetPercentReached: "{{percent}}% bereikt",
   budgetStartsOn: "Begint op {{date}}",
   budgetLoadFailed: "Budgetten konden niet worden geladen",
   budgetIntervalDaily: "Dagelijks",
@@ -856,6 +878,8 @@ export const nl: Translations = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "Geen rekening gekozen",
   budgetReplacesCurrent: "Vervangt het huidige budget van deze rekening.",
+  budgetAccountsOnly:
+    "Budgetten gelden alleen voor inkomsten- en uitgavenrekeningen.",
   budgetAccountHelp:
     "Budgetten gelden voor één rekening. Een nieuwere regel voor dezelfde rekening en valuta geldt vanaf de datum.",
   budgetInterval: "Interval",
@@ -878,34 +902,9 @@ export const nl: Translations = {
   budgetDeleteChanged:
     "Deze budgetregel is elders gewijzigd. De geschiedenis is vernieuwd; probeer het opnieuw.",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "Vraag het Beancount.io",
-  agentWelcome:
-    "Vraag me alles over je grootboek — saldi, uitgaven, of hoe een bedrag tot stand kwam.",
-  agentPlaceholder: "Vraag over je grootboek",
-  agentReadOnlyTitle: "Alleen-lezen-agent",
-  agentReadOnlyBody:
-    "Je kunt vragen stellen en bestanden analyseren. Voor wijzigingen is schrijftoegang nodig, maar ik kan ze voor je opstellen.",
-  agentThinking: "Aan het denken…",
-  agentWorking: "Je grootboek doorzoeken…",
-  agentSend: "Verstuur",
-  agentStop: "Stoppen",
-  agentNewChat: "Nieuwe chat",
-  agentRetry: "Opnieuw proberen",
-  agentErrorBody: "Die vraag is niet doorgekomen.",
-  agentNoAnswerBody:
-    "Ik heb je grootboek doorzocht, maar mijn stappen waren op voordat ik kon antwoorden. Een specifiekere vraag lukt meestal wel.",
-  agentNotConfiguredTitle: "Deze functie is niet ingesteld op deze server.",
-  agentQuotaTitle: "Maandelijkse AI-limiet bereikt",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody:
     "Je AI-tegoed van deze maand is op. Het wordt volgende maand hersteld.",
-  agentApprovalTitle: "Keur dit goed op het web",
-  agentApprovalBody:
-    "Deze wijziging moet je eerst nakijken voordat ze je grootboek raakt, en de app kan de volledige diff nog niet tonen. Open dit grootboek op beancount.io om goed te keuren.",
-  agentAskCard: "Vraag over je grootboek",
-  agentPresetNetWorth: "Wat is mijn nettovermogen?",
-  agentPresetTopSpending: "Waaraan gaf ik deze maand het meeste uit?",
-  agentPresetThisMonth: "Hoe verhoudt deze maand zich tot vorige maand?",
 
   createLedgerTitle: "Nieuw grootboek",
   createLedgerSubmit: "Maken",
@@ -916,7 +915,7 @@ export const nl: Translations = {
   createLedgerDescriptionMaxLength:
     "De beschrijving mag maximaal 2048 tekens bevatten.",
   createLedgerNameInvalid:
-    "De naam moet minstens één letter of cijfer bevatten.",
+    "Gebruik minstens één Latijnse letter (A–Z) of één cijfer (0–9): de naam wordt onderdeel van het webadres van het grootboek.",
   createLedgerNameConflict: "Er bestaat al een grootboek met deze naam.",
   createLedgerNameReserved:
     "Die naam hoorde bij een hernoemd grootboek en verwijst er nog naar door. Kies een andere naam.",
@@ -952,6 +951,8 @@ export const nl: Translations = {
     "De grootboeklimiet is bereikt. Er kan geen nieuw grootboek worden aangemaakt.",
   createLedgerGenericError:
     "Kon het grootboek niet maken. Probeer het opnieuw.",
+  createLedgerUnconfirmed:
+    "De server heeft het nieuwe grootboek niet bevestigd. Tik opnieuw op Maken; het wordt niet twee keer gemaakt.",
   createLedgerDrawerRow: "Nieuw grootboek",
   createLedgerEmptyTitle: "Nog geen grootboeken",
   createLedgerEmptyBody: "Maak een grootboek of ontdek openbare voorbeelden.",
@@ -1003,6 +1004,7 @@ export const nl: Translations = {
     "Weergegeven tot en met {{month}}, de laatste maand met boekingen.",
   merchantTotalAtRates: "{{amount}} tegen de geboekte koersen",
   merchantScheduledTotal: "{{amount}} gepland",
+  merchantTotalAsPaid: "{{amount}} zoals betaald",
   feedCommittedTo: "Commit in {{ledger}}",
   feedCreatedLedger: "Grootboek {{ledger}} aangemaakt",
   feedPushCommits: {

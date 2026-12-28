@@ -20,8 +20,11 @@ import { config } from "@/config/config";
  * reads the raw URL on every history change. Enhanced Measurement "Site
  * search" must stay OFF too: it reads `?query=` itself and would send the
  * full BQL text as `search_term`, which no option here can stop (w4/265).
+ *
+ * Both scripts carry the request's `nonce` (see ShellComponent); the scripts
+ * gtag.js adds itself run under the policy's 'strict-dynamic'.
  */
-export function GoogleAnalytics() {
+export function GoogleAnalytics({ nonce }: { nonce: string | undefined }) {
   const { gaMeasurementId, gaDebugMode } = config;
 
   if (!gaMeasurementId) return null;
@@ -47,9 +50,15 @@ export function GoogleAnalytics() {
     <>
       <script
         async
+        nonce={nonce}
+        suppressHydrationWarning
         src={`https://www.googletagmanager.com/gtag/js?id=${gaMeasurementId}`}
       />
-      <script dangerouslySetInnerHTML={{ __html: initScript }} />
+      <script
+        nonce={nonce}
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{ __html: initScript }}
+      />
     </>
   );
 }

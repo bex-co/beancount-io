@@ -1,0 +1,34 @@
+# The chart's balances on one day, for a reader whose date is not the server's
+# (see lib/reader-day.ts).
+query GetLedgerBalanceSheetOnDay(
+  $ledgerId: String!
+  $conversion: String
+  $account: String
+  $filter: String
+  $day: String!
+) {
+  getLedgerBalanceSheet(
+    ledgerId: $ledgerId
+    conversion: $conversion
+    account: $account
+    filter: $filter
+    time: $day
+  ) {
+    netWorthData {
+      date
+      balance
+    }
+    assetsData {
+      date
+      balance
+    }
+    liabilitiesData {
+      date
+      balance
+    }
+    equityData {
+      date
+      balance
+    }
+  }
+}

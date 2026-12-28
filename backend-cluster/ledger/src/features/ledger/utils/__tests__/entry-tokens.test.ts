@@ -9,6 +9,7 @@ import {
   assertSingleEntryText,
   isSingleDirective,
 } from "@/features/ledger/utils/entry-tokens";
+import { scaled } from "@/foundation/rustledger/__tests__/growth";
 
 const txn = (item: Record<string, unknown>) => ({ type: "transaction", item });
 
@@ -56,7 +57,7 @@ describe("assertEntryTokens", () => {
     "Assets:Bank:خانه\u200bها",
     "Assets:Bank:خانه\u200eها",
     "Assets:Bank:خانه\u2060ها",
-    // w31-routine/082: non-ASCII component starts rustledger cannot lex intact
+    // w31-routine/082: non-ASCII characters no new name starts a part with
     // (Ll, Sc, So, Pd, Ps, Cf ZWNJ/ZWJ at start, Lm, Nl, No, Mn, non-ASCII Nd).
     "Assets:Bank:épargne",
     "Assets:épargne",
@@ -77,7 +78,7 @@ describe("assertEntryTokens", () => {
     "١:Bank",
     "€:Bank",
     "😀:Bank",
-  ])("refuses account %p", (account) => {
+  ])("refuses to open %p", (account) => {
     const call = () =>
       assertEntryTokens([
         { type: "open", item: { date: "2026-11-24", account } },
@@ -88,32 +89,20 @@ describe("assertEntryTokens", () => {
     );
   });
 
-  // w31-routine/252: the engine reads these, and stock Beancount, and so the hosted
-  // check since w31-routine/251, reports each line that writes one. The structured
-  // write refuses them up front, on every field an account stands in, saying
-  // why, instead of previewing an invalid line.
-  it.each([
-    ["Expenses:食物", "first part"],
-    ["Expenses:식비", "first part"],
-    ["Expenses:אוכל", "first part"],
-    ["Expenses:ǅx", "first part"],
-    ["Assets:日本:Bank", "first part"],
-    ["资产:现金", "root"],
-    ["ǅ:Bank", "root"],
-    ["Assets\u200cX:Bank", "root"],
-  ])("refuses %p, which stock Beancount reports (%s)", (account, part) => {
-    const why =
-      part === "root"
-        ? "since a root is an uppercase letter followed by letters, digits or hyphens"
-        : "since the part after the root must start with an uppercase letter or a digit 0–9; a later part may also start with a caseless letter, as in Expenses:Food:食物";
-    for (const [row, field] of [
-      [{ type: "open", item: { date: "2026-11-24", account } }, "account"],
+  const opening = (account: string) => ({
+    type: "open",
+    item: { date: "2026-11-24", account },
+  });
+  /** A row for each other field an account stands in, with that field's name. */
+  const naming = (account: string) =>
+    [
       [
-        txn({
-          postings: [{ account: "Assets:Cash" }, { account }],
-        }),
+        txn({ postings: [{ account: "Assets:Cash" }, { account }] }),
         "postings[1].account",
       ],
+      ...["close", "balance", "note", "document", "pad"].map(
+        (type) => [{ type, item: { account } }, "account"] as const,
+      ),
       [
         {
           type: "pad",
@@ -121,24 +110,133 @@ describe("assertEntryTokens", () => {
         },
         "sourceAccount",
       ],
-      [
-        {
-          type: "custom",
-          item: {
-            type: "budget",
-            values: [{ kind: "account", value: account }],
-          },
-        },
+      ...(["budget", "target"] as const).map(
+        (type) =>
+          [
+            {
+              type: "custom",
+              item: { type, values: [{ kind: "account", value: account }] },
+            },
+            type === "budget" ? "account" : "values[0].value",
+          ] as const,
+      ),
+    ] as const;
+  const refusal = (field: string, account: string, why: string) =>
+    new BadUserInputError(
+      `entry 0: ${field} ${JSON.stringify(account)} is not a valid account: stock Beancount reports it as an invalid account name, ${why}`,
+      field,
+    );
+
+  // w31-routine/252: no option can name these roots, so the ledger can open no
+  // account under one. The write refuses it up front, on every field an
+  // account stands in, saying why.
+  it.each(["资产:现金", "ǅ:Bank", "Assets\u200cX:Bank"])(
+    "refuses %p for its root in every field",
+    (account) => {
+      for (const [row, field] of [
+        [opening(account), "account"] as const,
+        ...naming(account),
+      ])
+        expect(() => assertEntryTokens([row])).toThrow(
+          refusal(
+            field,
+            account,
+            "since a root is an uppercase letter followed by letters, digits or hyphens",
+          ),
+        );
+    },
+  );
+
+  // w23-routine/581: the ledger loads these with no error once a file opens
+  // them, so an entry may name one. Stock Beancount refuses the name, and a
+  // user may move there, so no `open` is written for it. The app and the
+  // dashboard match the refusal's text.
+  it.each([
+    "Expenses:食物",
+    "Expenses:식비",
+    "Expenses:אוכל",
+    "Expenses:ǅx",
+    "Assets:日本:Bank",
+  ])("refuses to open %p and takes it in every other field", (account) => {
+    expect(() => assertEntryTokens([opening(account)])).toThrow(
+      refusal(
         "account",
-      ],
-    ] as const) {
+        account,
+        "since the part after the root must start with an uppercase letter or a digit 0–9; a later part may also start with a caseless letter, as in Expenses:Food:食物",
+      ),
+    );
+    for (const [row] of naming(account))
+      expect(() => assertEntryTokens([row])).not.toThrow();
+    // One batch that opens the account and posts to it is refused for its open.
+    const posted = naming(account)[0][0];
+    expect(() => assertEntryTokens([opening(account), posted])).toThrow(
+      /^entry 0: account /,
+    );
+    expect(() => assertEntryTokens([posted, opening(account)])).toThrow(
+      /^entry 1: account /,
+    );
+  });
+
+  // The engine reads each of these as written since 0.25 (w6/m14), and so does
+  // stock Beancount: a part that starts with another script's digit, and a
+  // later part that starts with any non-ASCII character (w23-routine/583).
+  // `kept-behaviour.ts` holds the engine to it.
+  it.each([
+    "Assets:Bank:۱۲۳۴",
+    "Assets:Bank:１２",
+    "Assets:١٢",
+    "Assets:Bank:épargne",
+    "Expenses:Food:água:ñoquis",
+    "Assets:Qa:Wallet:€x",
+    "Assets:Cash:🍕",
+    "Assets:Cash:²x",
+    "Assets:Bank:Ⅱ",
+    "Assets:Bank:ʰ",
+    "Assets:Bank:ａ",
+    "Assets:Bank:—",
+    "Assets:Bank:「Foo」",
+    "Assets:Bank:\u0301Foo",
+    "Assets:Bank:\u200cFoo",
+    "Assets:Bank:\u200dFoo",
+    "Expenses:食物:épicerie",
+  ])("refuses to open %p and takes it in every other field", (account) => {
+    expect(() => assertEntryTokens([opening(account)])).toThrow(
+      `entry 0: account ${JSON.stringify(account)} is not a valid account`,
+    );
+    for (const [row] of naming(account))
+      expect(() => assertEntryTokens([row])).not.toThrow();
+  });
+
+  // The engine loads no account so spelled, open or not, or it holds a
+  // character no write takes.
+  it.each([
+    "Assets:épargne",
+    "Assets:épargne:Bank",
+    "Assets:€",
+    "Assets:😀",
+    "Assets:²x",
+    "Assets:\u0301Foo",
+    "Assets:\u200cFoo",
+    "Expenses:Food:cafe",
+    "Expenses:Food:-x",
+    "Expenses:Food:_x",
+    "Expenses:Food:",
+    "Expenses:Food::épicerie",
+    "Expenses:Food:épi cerie",
+    "Expenses:Food:\u00a0x",
+    "Expenses:Food:\u200bx",
+    "Expenses:Food:é.x",
+  ])("refuses %p in every field", (account) => {
+    for (const [row, field] of [
+      [opening(account), "account"] as const,
+      ...naming(account),
+    ])
       expect(() => assertEntryTokens([row])).toThrow(
         new BadUserInputError(
-          `entry 0: ${field} ${JSON.stringify(account)} is not a valid account: stock Beancount reports it as an invalid account name, ${why}`,
+          `entry 0: ${field} ${JSON.stringify(account)} is not a valid account`,
           field,
         ),
       );
-    }
   });
 
   // w21/652: any capital letter, not only P, S, T, C, U, R and M.
@@ -179,8 +277,14 @@ describe("assertEntryTokens", () => {
     ["/NQH21_QNEG21C13100", true],
     ["/6.3", false],
     ["/E_", false],
-    // Valid Beancount, but rustledger reads `1 /6E` as 1/6 of `E`.
-    ["/6E", false],
+    // A digit before the first capital, as stock and, since 0.25, the
+    // engine read it (w6/m14).
+    ["/6E", true],
+    ["/6JZ26", true],
+    ["/6.-E", true],
+    ["/6E.B", true],
+    ["/6E-", false],
+    ["/66", false],
     ["/", false],
     // w31-routine/378: Beancount 3's lexer has no length cap, and neither does the
     // engine; 24 characters was Beancount 2's.
@@ -191,7 +295,7 @@ describe("assertEntryTokens", () => {
     ["/QAESZ26", true],
     [`/${"A".repeat(39)}`, true],
     [`${"A".repeat(39)}-`, false],
-    [`/6${"A".repeat(30)}`, false],
+    [`/6${"A".repeat(30)}`, true],
   ])("currency %p is accepted: %p", (currency, ok) => {
     const call = () =>
       assertEntryTokens([
@@ -199,6 +303,24 @@ describe("assertEntryTokens", () => {
       ]);
     if (ok) expect(call).not.toThrow();
     else expect(call).toThrow(/is not a valid currency/);
+  });
+
+  // A futures token's run before its first capital overlapped the run after
+  // it, so a long one that fails took quadratic time (w6/m14).
+  it("refuses a long futures-like currency in linear time", async () => {
+    const { ms, limit } = await scaled(40_000, (size) => {
+      for (const currency of [
+        `/${"A".repeat(size)}a`,
+        `/${"A".repeat(size)}-`,
+      ]) {
+        expect(() =>
+          assertEntryTokens([
+            { type: "commodity", item: { date: "2026-01-01", currency } },
+          ]),
+        ).toThrow(/is not a valid currency/);
+      }
+    });
+    expect(ms).toBeLessThan(limit);
   });
 
   // w31-routine/378: a price, a commodity and a sale in a currency longer than 24
@@ -400,7 +522,7 @@ describe("assertEntryTokens", () => {
   // no schema carries one, so each states its rule after a colon too, and a
   // currency that only lacks capitals is named with them.
   const CURRENCY_RULE =
-    "starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract puts `/` before one, as in /ESZ24";
+    "starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract starts with `/` and may hold those before its first capital, as in /ESZ24 or /6E";
   const DATE_RULE =
     "YYYY-MM-DD, a four-digit year, a two-digit month and a two-digit day joined by `-`, as in 2026-02-03";
   it.each([
@@ -425,7 +547,7 @@ describe("assertEntryTokens", () => {
     );
   });
 
-  it.each(["US$", "$", "€", "1USD", "USD-", "US D", "/6E", "/", "us d", "ß"])(
+  it.each(["US$", "$", "€", "1USD", "USD-", "US D", "/66", "/", "us d", "ß"])(
     "states the rule a refused currency %p breaks",
     (currency) => {
       expect(() =>
@@ -469,16 +591,24 @@ describe("assertEntryTokens", () => {
   });
 
   // Every currency the rule describes is one the writer takes.
-  it.each(["V", "USD", "BRK.B", "A'B", "A_1", "A-2", "X9", "/ESZ24", "/E"])(
-    "accepts currency %p, as the rule names it",
-    (currency) => {
-      expect(() =>
-        assertEntryTokens([
-          { type: "commodity", item: { date: "2026-02-03", currency } },
-        ]),
-      ).not.toThrow();
-    },
-  );
+  it.each([
+    "V",
+    "USD",
+    "BRK.B",
+    "A'B",
+    "A_1",
+    "A-2",
+    "X9",
+    "/ESZ24",
+    "/E",
+    "/6E",
+  ])("accepts currency %p, as the rule names it", (currency) => {
+    expect(() =>
+      assertEntryTokens([
+        { type: "commodity", item: { date: "2026-02-03", currency } },
+      ]),
+    ).not.toThrow();
+  });
 
   // w21/650 refused `%`, which rustledger read as a comment; the parse now
   // hands the engine a stand-in and reads `%` back (w31-routine/192).

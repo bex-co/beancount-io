@@ -16,8 +16,8 @@ vi.unmock("react-i18next");
 vi.mock("@/common/components/react-echarts", () => ({
   ReactECharts: () => <div data-testid="chart" />,
 }));
-vi.mock("@/common/hooks/use-ledger", async (original) => ({
-  ...(await original<typeof import("@/common/hooks/use-ledger")>()),
+vi.mock("@/common/providers/ledger-provider", async (original) => ({
+  ...(await original<typeof import("@/common/providers/ledger-provider")>()),
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({

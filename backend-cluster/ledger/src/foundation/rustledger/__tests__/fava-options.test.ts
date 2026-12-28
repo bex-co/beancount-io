@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { DirectiveJson } from "@rustledger/wasm";
 import {
   formatFiscalYearEnd,
-  locateCustomEntries,
   parseFavaOptions,
 } from "@/foundation/rustledger/fava-options";
 import golden from "./fava-options.golden.json";
@@ -275,6 +276,55 @@ describe("parseFavaOptions", () => {
     });
   });
 
+  describe("collapse-pattern limits", () => {
+    const published = (...patterns: string[]) =>
+      parseFavaOptions(
+        patterns.map((value) =>
+          option("collapse-pattern", { type: "string", value }),
+        ),
+      ).collapse_pattern;
+
+    it.each(["(.|.)*Z", String.raw`^(\w+:?)+$X`, "(a+)+$", ".*Trade.*:V.*"])(
+      "drops %s, too complex to match, and keeps the others",
+      (pattern) => {
+        expect(published("Income:.*", pattern, "Expenses:.*")).toEqual([
+          "Income:.*",
+          "Expenses:.*",
+        ]);
+      },
+    );
+
+    it("publishes Fava's depth idiom as written, at any depth", () => {
+      const patterns = [
+        ".*:.*:.*",
+        ".*:.*:.*:.*",
+        "^.*:.*:.*:.*:.*$",
+        "Assets:.*:.*:.*",
+        "[^:]+:[^:]+:[^:]+",
+      ];
+      expect(published(...patterns)).toEqual(patterns);
+    });
+
+    it("reads the first 32 entries", () => {
+      const patterns = Array.from({ length: 33 }, (_, i) => `Assets:Bank${i}`);
+      expect(published(...patterns)).toEqual(patterns.slice(0, 32));
+    });
+
+    it("matches the depth idiom as the dashboard does", () => {
+      const rewrite = (path: string) =>
+        /pattern\.replace\((.+)\);/u.exec(
+          readFileSync(join(__dirname, path), "utf8"),
+        )?.[1];
+      const own = rewrite("../fava-options.ts");
+      expect(own).toBeDefined();
+      expect(
+        rewrite(
+          "../../../../../../dashboard/src/features/reports/balance-sheet/collapsed-accounts.ts",
+        ),
+      ).toBe(own);
+    });
+  });
+
   it("rejects 02-29 as a fiscal year end (2001 is non-leap) -> default", () => {
     const directives: DirectiveJson[] = [
       customStrings("fava-option", "2016-01-01", "fiscal-year-end", "02-29"),
@@ -357,55 +407,3 @@ describe("formatFiscalYearEnd (#3 — feeds the MM-DD back to the time filter)",
 
 // w31-routine/568: locateCustomEntries must normalize BOM, recovered, indented,
 // and date-glued custom blocks so custom diagnostics keep their file:line.
-describe("locateCustomEntries (w31-routine/568)", () => {
-  const custom = (date: string, type: string) =>
-    ({
-      type: "custom",
-      date,
-      custom_type: type,
-      values: [],
-    }) as Extract<DirectiveJson, { type: "custom" }>;
-
-  const key = {
-    written: (text: string) => {
-      const m = /^(\d{4}-\d{2}-\d{2})[ \t]*custom[ \t]*"([^"]+)"/u.exec(text);
-      return m ? `${m[1]}:${m[2]}` : undefined;
-    },
-    entry: (entry: Extract<DirectiveJson, { type: "custom" }>) =>
-      `${entry.date}:${entry.custom_type}`,
-  };
-
-  it("locates BOM-prefixed, date-glued, indented, and recovered custom entries", () => {
-    const files = {
-      "main.bean": [
-        '\uFEFF2026-01-01custom "bom-glued"',
-        "",
-        '  2026-01-02 custom "indented"',
-        '  2026-01-03custom "indented-glued"',
-        "",
-        'junk 2026-01-04 custom "recovered-junk"',
-        "",
-        '#TODO 2026-01-05custom "recovered-tag"',
-        "",
-        'option "title" "x" 2026-01-06 custom "recovered-option"',
-        "",
-      ].join("\n"),
-    };
-    const entries = [
-      custom("2026-01-01", "bom-glued"),
-      custom("2026-01-02", "indented"),
-      custom("2026-01-03", "indented-glued"),
-      custom("2026-01-04", "recovered-junk"),
-      custom("2026-01-05", "recovered-tag"),
-      custom("2026-01-06", "recovered-option"),
-    ];
-    expect(locateCustomEntries(entries, files, "main.bean", [key])).toEqual([
-      { file: "main.bean", line: 1 },
-      { file: "main.bean", line: 3 },
-      { file: "main.bean", line: 4 },
-      { file: "main.bean", line: 6 },
-      { file: "main.bean", line: 8 },
-      { file: "main.bean", line: 10 },
-    ]);
-  });
-});

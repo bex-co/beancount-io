@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import type { JournalMoney } from "@/features/journal/components/journal-days";
 
 /**

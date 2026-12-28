@@ -568,6 +568,159 @@ describe("a request with a malformed params._meta", () => {
   });
 });
 
+// w31-routine/664: the same schema types `params` itself as an object, though
+// JSON-RPC 2.0 §4.2 also allows a by-position array. A request whose `params`
+// was an array, `null`, a string, a number or a boolean was refused as a body
+// that is not JSON-RPC (400, `-32600`, `id: null`), and in a batch it took
+// every other member's answer with it. Its id is readable, so it is answered
+// like a bad `_meta`: `-32602` on its own id, `BAD_USER_INPUT`, `params` named.
+describe("a request whose params is not an object", () => {
+  const withParams = (method: string, id: number, params: unknown) => ({
+    jsonrpc: "2.0",
+    id,
+    method,
+    params,
+  });
+  const named = (field: string) => field.replace(/[.[\]]/g, "\\$&");
+  const refusal = (field: string) => ({
+    code: -32602,
+    message: expect.stringMatching(
+      new RegExp(`^BAD_USER_INPUT: ${named(field)}: [^\\n]+\\nHint: `),
+    ),
+    data: {
+      code: "BAD_USER_INPUT",
+      message: expect.stringMatching(new RegExp(`^${named(field)}: `)),
+      hint: expect.stringContaining("by-position"),
+    },
+  });
+
+  it.each([
+    ["tools/call", []],
+    ["tools/call", ["recordEntry", {}]],
+    ["tools/call", null],
+    ["tools/list", null],
+    ["tools/list", "x"],
+    ["ping", 5],
+    ["ping", true],
+    ["initialize", []],
+  ])(
+    "%s with params %j answers its own id with -32602 naming params",
+    async (method, params) => {
+      const res = await post(JSON.stringify(withParams(method, 7, params)));
+
+      expect(res.status).toBe(200);
+      expect(res.contentType).toContain("text/event-stream");
+      expect(messages(res.text)).toEqual([
+        { jsonrpc: "2.0", id: 7, error: refusal("params") },
+      ]);
+      expect(ping).not.toHaveBeenCalled();
+      expect(committed).toEqual([]);
+      await within(closed[0], 2000, "the request's McpServer was not closed");
+    },
+  );
+
+  it("reaches an SDK client as an error for its call, not a failed POST", async () => {
+    const client = new Client({ name: "params-test", version: "1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(url)));
+    try {
+      const error = await client
+        .request(
+          { method: "ping", params: [] } as unknown as Parameters<
+            typeof client.request
+          >[0],
+          EmptyResultSchema,
+        )
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(McpError);
+      expect(error).toMatchObject({
+        code: -32602,
+        data: {
+          code: "BAD_USER_INPUT",
+          message: expect.stringMatching(/^params: /),
+        },
+      });
+      expect(ping).not.toHaveBeenCalled();
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("in a batch, refuses only the member whose params is not an object", async () => {
+    const res = await post(
+      JSON.stringify([
+        { jsonrpc: "2.0", id: 11, method: "ping" },
+        withParams("tools/list", 12, []),
+      ]),
+    );
+
+    expect(res.status).toBe(200);
+    expect(
+      (messages(res.text) as { id: number }[]).sort((a, b) => a.id - b.id),
+    ).toEqual([
+      { jsonrpc: "2.0", id: 11, result: {} },
+      { jsonrpc: "2.0", id: 12, error: refusal("params") },
+    ]);
+    expect(ping).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      "a notification",
+      { jsonrpc: "2.0", method: "notifications/initialized", params: [] },
+      "params",
+    ],
+    [
+      "a batch carrying one",
+      [
+        { jsonrpc: "2.0", id: 1, method: "ping" },
+        { jsonrpc: "2.0", method: "notifications/initialized", params: null },
+      ],
+      "[1].params",
+    ],
+  ])(
+    "%s, which has no id to answer, is refused with 400 naming the field",
+    async (_case, body, field) => {
+      const res = await post(JSON.stringify(body));
+
+      expect(res.status).toBe(400);
+      expect(res.contentType).toContain("application/json");
+      expect(JSON.parse(res.text)).toEqual({
+        jsonrpc: "2.0",
+        id: null,
+        error: refusal(field),
+      });
+      expect(factory).not.toHaveBeenCalled();
+      expect(initialized).not.toHaveBeenCalled();
+      expect(ping).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { jsonrpc: "2.0", id: null, method: "ping", params: [] },
+    { jsonrpc: "2.0", id: 1.5, method: "ping", params: [] },
+    { jsonrpc: "2.0", id: 1, params: [] },
+    { jsonrpc: "1.0", id: 1, method: "ping", params: [] },
+    { jsonrpc: "2.0", id: 1, method: "ping", params: [], x: 1 },
+  ])(
+    "a non-object params on a body that is not a request %j stays -32600 with id null",
+    async (body) => {
+      const res = await post(JSON.stringify(body));
+
+      expect(res.status).toBe(400);
+      expect(JSON.parse(res.text)).toEqual({
+        jsonrpc: "2.0",
+        error: {
+          code: -32600,
+          message: expect.stringMatching(/^Invalid Request:/),
+        },
+        id: null,
+      });
+      expect(factory).not.toHaveBeenCalled();
+    },
+  );
+});
+
 it("empty body is still ParseError", async () => {
   const res = await post("");
   expect(res.status).toBe(400);

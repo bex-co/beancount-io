@@ -22,8 +22,11 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from beancount.core.data import Close, Open
+from beancount.loader import load_string
 
 from bea_engine.ledger.text import bea_command as engine_bea_command
+from bea_engine.report import budget_closes, budget_live_opens
 from cli.utils import bea_command as frontend_bea_command
 from tests.report_helpers import CLI_ROOT, bea, run_env, write_ledger
 
@@ -155,6 +158,22 @@ def test_a_budget_the_report_reads_is_written_and_read(tmp_path: Path, account: 
     assert report.returncode == 0, report.stderr
     assert report.stderr == ""
     assert row in _cells(report.stdout)
+
+
+def test_a_budget_on_a_whole_root_is_written_quoted_and_read(tmp_path: Path) -> None:
+    """`Expenses` alone is no account token, so it is given as text, as the app writes it (w23-routine/535)."""
+    ledger = write_ledger(tmp_path, LEDGER)
+
+    written = _add(ledger, ["text:Expenses", "text:monthly", "amount:300.00 USD"])
+
+    assert written.returncode == 0, written.stderr
+    assert ledger.read_text() == LEDGER + '\n2026-01-01 custom "budget" "Expenses" "monthly" 300.00 USD\n'
+    report = _report(ledger)
+    assert report.returncode == 0, report.stderr
+    assert report.stderr == ""
+    assert "Expenses  300.00 USD  120.00 USD  -180.00 USD" in [
+        "  ".join(re.split(r"\s{2,}", line.strip())) for line in report.stdout.splitlines()
+    ]
 
 
 def test_only_the_exact_type_budget_is_judged(tmp_path: Path) -> None:
@@ -521,6 +540,73 @@ def test_a_parent_is_budgetable_while_any_account_under_it_is_open(tmp_path: Pat
         "Every account opened at or under Expenses:Home is closed on or before the budget's date 2026-05-01 "
         f"(Expenses:Home:Power on 2026-03-31 at {ledger}:{lines + 1}; "
         f"Expenses:Home:Rent on 2026-03-31 at {ledger}:{lines}), so bea report budget would match no spending"
+    )
+    assert ledger.read_bytes() == before
+
+
+# Closed once, closed later, opened twice, reopened, reopened and closed again, and reopened on the day of its close.
+REOPENED = (
+    LEDGER
+    + "".join(
+        f"2026-01-01 open Expenses:{name}\n" for name in ("Again", "Closing", "Coffee", "Once", "SameDay", "Twice")
+    )
+    + "".join(f"2026-06-30 close Expenses:{name}\n" for name in ("Again", "Coffee", "Once", "SameDay"))
+    + "2026-06-30 open Expenses:SameDay\n"
+    + "".join(f"2026-09-01 open Expenses:{name}\n" for name in ("Again", "Coffee", "Twice"))
+    + "2026-10-31 close Expenses:Again\n2027-03-31 close Expenses:Closing\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("day", "refused"),
+    [
+        ("2026-06-29", {}),
+        # Coffee and Again open again in September, where the budget matches.
+        ("2026-07-15", {"Once": "2026-06-30", "SameDay": "2026-06-30"}),
+        ("2026-10-15", {"Once": "2026-06-30", "SameDay": "2026-06-30"}),
+        ("2026-12-01", {"Again": "2026-10-31", "Once": "2026-06-30", "SameDay": "2026-06-30"}),
+        (
+            "2027-04-01",
+            {"Again": "2026-10-31", "Closing": "2027-03-31", "Once": "2026-06-30", "SameDay": "2026-06-30"},
+        ),
+    ],
+)
+def test_a_budget_on_an_account_opened_again_goes_by_its_last_open(day: str, refused: dict[str, str]) -> None:
+    """The close before the later `open` refused every budget after it (w23-routine/542)."""
+    entries, _, _ = load_string(REOPENED)
+    opens = [entry for entry in entries if isinstance(entry, Open)]
+    closes = [entry for entry in entries if isinstance(entry, Close)]
+
+    live = {entry.account for entry in budget_live_opens(opens, closes, date.fromisoformat(day))}
+    ended = {name: str(entry.date) for name, entry in budget_closes(opens, closes).items() if str(entry.date) <= day}
+
+    assert {entry.account for entry in opens} - live == ended.keys()
+    assert ended == {f"Expenses:{name}": closed for name, closed in refused.items()}
+
+
+def test_a_budget_on_an_account_opened_again_is_written_and_reported(tmp_path: Path) -> None:
+    ledger = write_ledger(tmp_path, REOPENED)
+    coffee = ["account:Expenses:Coffee", "text:monthly", "amount:40.00 USD"]
+
+    # Beancount reports the second open, and nothing is written to a ledger with an error unless asked.
+    gated = _add(ledger, coffee, day="2026-10-01")
+    assert gated.returncode == 1, gated.stdout + gated.stderr
+    assert "The ledger already has" in json.loads(gated.stderr)["error"]["message"]
+    written = _add(ledger, coffee, "--allow-errors", day="2026-10-01")
+
+    assert written.returncode == 0, written.stderr
+    assert not [line for line in json.loads(written.stdout)["data"]["warnings"] if "Budget account" in line]
+    report = bea(["--json", "-f", str(ledger), "report", "budget", "-t", "2026-11", "--allow-errors"], tmp_path)
+    (period,) = json.loads(report.stdout)["data"]["periods"]
+    assert [(row["account"], row["budget"]) for row in period["rows"]] == [("Expenses:Coffee", "40.00")]
+
+    before = ledger.read_bytes()
+    closed_again = _add(ledger, ["account:Expenses:Again", "text:monthly", "amount:40.00 USD"], day="2026-12-01")
+
+    assert closed_again.returncode == 2, closed_again.stdout + closed_again.stderr
+    line = REOPENED.splitlines().index("2026-10-31 close Expenses:Again") + 1
+    assert json.loads(closed_again.stderr)["error"]["message"].startswith(
+        f"Budget account Expenses:Again is closed on 2026-10-31 at {ledger}:{line}, on or before the "
     )
     assert ledger.read_bytes() == before
 

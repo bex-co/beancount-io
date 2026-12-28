@@ -1,5 +1,7 @@
 import { z } from "@/shared/zod-openapi-setup";
 import { API_SCOPES } from "@/server/api/identity";
+import { maxChars } from "@/server/rest/v1-schemas";
+import { API_KEY_NAME_MAX } from "../service/api-key-service";
 
 /**
  * One description of an API key, feeding the REST spec, the REST validator, and
@@ -16,7 +18,7 @@ const scopeSchema = z.enum(API_SCOPES).openapi({
 
 export const createApiKeySchema = z
   .object({
-    name: z.string().min(1).max(200).openapi({
+    name: maxChars(API_KEY_NAME_MAX).min(1).openapi({
       description: "What this key is for — shown in the key list",
       example: "CI: nightly ledger export",
     }),

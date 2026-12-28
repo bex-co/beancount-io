@@ -1,4 +1,3 @@
-import { type Cache } from "cache-manager";
 import { lock } from "@/shared/lock";
 import { logger } from "@/shared/logger";
 
@@ -10,24 +9,29 @@ const cacheLogger = logger.child({ module: "cache-helper" });
  */
 const CACHE_LOCK_PREFIX = "cache:get-or-set:";
 
+/** The storage a {@link CacheHelper} wraps; a miss is `undefined`. */
+export interface CacheStore {
+  get<T>(key: string): Promise<T | undefined>;
+  set(key: string, value: unknown, ttlMs: number): Promise<void>;
+  del(key: string): Promise<void>;
+}
+
 /**
- * Thin, application-level wrapper around the shared `cache-manager` Cache.
+ * Thin, application-level wrapper around a {@link CacheStore}.
  *
  * Responsibilities:
  * - A single typed surface (`get` / `set` / `del` / `getOrSet`) for all
  *   service-layer caching, so call sites stop touching `service.cache` directly.
  * - Read-through caching via `getOrSet`, guarded against cache stampede.
- * - Fail-open semantics (default): a Redis error never breaks a request. Reads
+ * - Fail-open semantics (default): a store error never breaks a request. Reads
  *   fall back to a miss; `getOrSet` falls back to running the loader; writes are
  *   logged and swallowed. Use these for genuine caches.
  * - Strict variants (`getStrict` / `setStrict` / `delStrict`): log the error and
  *   **rethrow** instead of failing open. Use for ephemeral persistence stores
  *   (e.g. auth tokens) where a dropped write must surface to the caller.
  *
- * Serialization is handled by the underlying Keyv store, which is configured with
- * a superjson codec (see `service/redis/cache-codec.ts`). Values therefore round-trip
- * with their types intact — `Date`, `Map`, `Set`, and `BigInt` survive a cache
- * read/write, so callers need not rehydrate them by hand.
+ * The in-memory store hands back the value it was given, by reference: treat a
+ * cached value as read-only.
  */
 export interface CacheHelper {
   /** Get a cached value, or `undefined` on miss or cache error. */
@@ -52,7 +56,7 @@ export interface CacheHelper {
   /**
    * Strict variant of {@link get}: logs the error and **rethrows** instead of
    * failing open. Use for ephemeral persistence stores (e.g. auth tokens) where
-   * a Redis error must propagate to the caller rather than degrade silently.
+   * a store error must propagate to the caller rather than degrade silently.
    */
   getStrict<T>(key: string): Promise<T | undefined>;
   /** Strict variant of {@link set}: logs the error and rethrows. */
@@ -62,11 +66,9 @@ export interface CacheHelper {
 }
 
 /**
- * Creates a {@link CacheHelper} backed by the given `cache-manager` Cache.
- *
- * @param cache - The shared Redis-backed cache (see `createRedisCache`).
+ * Creates a {@link CacheHelper} backed by the given {@link CacheStore}.
  */
-export function createCacheHelper(cache: Cache): CacheHelper {
+export function createCacheHelper(cache: CacheStore): CacheHelper {
   async function get<T>(key: string): Promise<T | undefined> {
     try {
       const value = await cache.get<T>(key);

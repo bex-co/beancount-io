@@ -22,6 +22,8 @@ type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 
 const react = {
   useMemo: (fn: () => unknown) => fn(),
+  useRef: (current: unknown) => ({ current }),
+  useState: (initial: unknown) => [initial, () => undefined],
   createElement: (type: unknown, props: any, ...children: unknown[]): Node => ({
     type,
     props: props ?? {},
@@ -132,12 +134,12 @@ function render(language: string, isApproximate: boolean) {
       onPress: () => undefined,
       primaryCurrency: "USD",
     });
-    // Payee, cadence, amount, next date.
+    // Payee, amount, cadence, next date.
     const shown = shownTexts(row);
     expect(shown.length).toBe(4);
     return {
       label: row.props.accessibilityLabel as string,
-      amount: shown[2],
+      amount: shown[1],
     };
   } finally {
     locale = "en";

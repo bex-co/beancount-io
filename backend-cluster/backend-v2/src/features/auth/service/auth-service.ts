@@ -1,11 +1,13 @@
 import type { IModels } from "@/foundation/models";
 import type { DbExecutor } from "@/drizzle/drizzle";
+import type { Identity } from "@/server/api/identity";
 import type { ISendGrid } from "@/foundation/sendgrid";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import { type AppConfig } from "@/config/config";
 import { isSelfHost } from "@/config/self-host";
 import {
   bannedUserMessage,
+  sendsPasswordChangedMail,
   welcomeMailLinks,
 } from "@/features/auth/utils/deployment-copy";
 import { z } from "zod";
@@ -16,6 +18,7 @@ import {
   BadUserInputError,
   RateLimitedError,
   ServiceUnavailableError,
+  UnauthenticatedError,
 } from "@/shared/errors";
 import { getBasicAuthHeader } from "@/features/auth/utils/auth";
 import { delayRun } from "@/shared/execute";
@@ -55,6 +58,7 @@ import {
 } from "@/features/auth/operations/auth-mail-limits";
 import { consumeSignInRecoveryProof } from "@/features/auth/operations/sign-in-recovery-proof";
 import type { IAuthMailService } from "./auth-mail-service";
+import { whileSessionStands } from "./session-standing";
 import { verifyPasswordWithCapacity } from "@/features/auth/utils/password-verifier";
 import type { User } from "@/features/auth/data/user-model/types";
 import { UNKNOWN_CLIENT_ADDRESS } from "@/server/client-address";
@@ -69,6 +73,8 @@ import {
 } from "@/shared/email-templates";
 import type { MagicLinkToken } from "@/features/auth/data/magic-link-token-model";
 import type { SignupOtpSession } from "@/features/auth/data/signup-otp-session-model";
+
+const authLogger = logger.child({ module: "auth-service" });
 
 type RegisterUserParams = {
   email: string;
@@ -134,8 +140,17 @@ export type AuthResponse = {
   expireAt: Date;
 };
 
-/** Sign-in's input cap; new passwords are held to `password-policy.ts`. */
+/**
+ * Sign-in's input cap, in characters as the GraphQL inputs state it; new
+ * passwords are held to `password-policy.ts`. Counted in code points, not
+ * UTF-16 units, so a pre-policy password of astral characters within the
+ * cap is checked rather than refused untried.
+ */
 const MAX_LOGIN_PASSWORD_LENGTH = 128;
+
+const exceedsPasswordCap = (value: string): boolean =>
+  value.length > MAX_LOGIN_PASSWORD_LENGTH &&
+  [...value].length > MAX_LOGIN_PASSWORD_LENGTH;
 
 const DISPOSABLE_EMAIL_DOMAINS = new Set([
   "mailinator.com",
@@ -202,9 +217,9 @@ export interface IAuthService {
   signInWithMagicLinkToken(
     params: SignInWithOneTimeTokenParams,
   ): Promise<AuthResponse>;
-  refreshToken(userId: string, currentToken: string): Promise<AuthResponse>;
+  refreshToken(identity: Identity, currentToken: string): Promise<AuthResponse>;
   logout(token: string): Promise<void>;
-  createOneTimeToken(userId: string): Promise<MagicLinkToken>;
+  createOneTimeToken(identity: Identity): Promise<MagicLinkToken>;
   sendForgotPasswordLink(email: string, ip?: string): Promise<void>;
   validateEmailToken(token: string): Promise<boolean>;
   resetPassword(token: string, newPassword: string): Promise<void>;
@@ -241,6 +256,7 @@ export class AuthService implements IAuthService {
       Partial<Pick<AppConfig, "jwt" | "env" | "sendGrid">>,
     private readonly isPwnedPassword: IsPwnedPassword,
     private readonly enqueueAuthMail?: IAuthMailService["enqueue"],
+    private readonly enqueuePasswordChanged?: IAuthMailService["enqueuePasswordChanged"],
   ) {}
 
   /** The breach lookup goes last, so a locally refused password never leaves. */
@@ -312,8 +328,12 @@ export class AuthService implements IAuthService {
     const result = await lock.acquire(lockKey, () => {
       return this.db.transaction(async (tx) => {
         // The operator's own provider vouches for an OIDC account, so the
-        // closed self-host sign-up does not apply to it.
-        if (!oidcIdentity) await this.assertSignUpOpen(tx);
+        // closed self-host sign-up does not apply to it. The lock above holds
+        // in this process; the database's holds across instances.
+        if (!oidcIdentity) {
+          if (isSelfHost()) await this.models.user.lockFirstAccount(tx);
+          await this.assertSignUpOpen(tx);
+        }
         const user = await this.models.user.create(tx, {
           email,
           password,
@@ -386,7 +406,7 @@ export class AuthService implements IAuthService {
     await enforcePasswordRequestLimits(email, ip);
     // Reject overlong passwords before touching the database or bcrypt.
     // Use the same generic error as wrong password to avoid leaking signal.
-    if (password.length > MAX_LOGIN_PASSWORD_LENGTH) {
+    if (exceedsPasswordCap(password)) {
       throw new BadUserInputError("Invalid email or password");
     }
     let user: User | null = null;
@@ -441,44 +461,55 @@ export class AuthService implements IAuthService {
     params: SignInWithOneTimeTokenParams,
   ): Promise<AuthResponse> => {
     const { token } = params;
+    const invalid = () => new BadUserInputError("Invalid or expired token");
 
-    const oneTimeToken =
-      await this.models.magicLinkToken.findOneAndDelete(token);
-    if (!oneTimeToken) {
-      throw new BadUserInputError("Invalid or expired token");
-    }
+    // Read first only to learn whose link it is. It is spent under that user's
+    // row lock, which a password reset holds while it deletes pending links:
+    // a link spent first has its session ended by the reset, and one the
+    // reset reached first is gone.
+    const pending = await this.models.magicLinkToken.findOne(token);
+    if (!pending) throw invalid();
 
-    const user = await this.models.user.getById(this.db, oneTimeToken.userId);
-    if (!user) {
-      throw new NotFoundError("User", oneTimeToken.userId);
-    }
-    if (user.isBlocked) {
-      throw new ForbiddenError(bannedUserMessage());
-    }
-
-    const { token: jwtToken, expireAt } = await this.models.jwt.create(
-      this.db,
-      user.id,
-    );
-    return { token: jwtToken, expireAt };
+    return this.db.transaction(async (tx) => {
+      const user = await this.models.user.getByIdForUpdate(tx, pending.userId);
+      const spent = await this.models.magicLinkToken.findOneAndDelete(token);
+      if (spent?.userId !== pending.userId) throw invalid();
+      if (!user) {
+        throw new NotFoundError("User", pending.userId);
+      }
+      if (user.isBlocked) {
+        throw new ForbiddenError(bannedUserMessage());
+      }
+      return this.models.jwt.create(tx, user.id);
+    });
   };
 
   public refreshToken = async (
-    userId: string,
+    identity: Identity,
     currentToken: string,
   ): Promise<AuthResponse> => {
-    const user = await this.models.user.getById(this.db, userId);
-    if (!user) {
-      throw new NotFoundError("User", userId);
-    }
-    if (user.isBlocked) {
-      throw new ForbiddenError(bannedUserMessage());
-    }
+    const { userId, expiresAt } = identity;
+    // A browser session renews for its full life; a CLI sign-in is replaced by
+    // another CLI sign-in that ends when it would have.
+    const cli =
+      expiresAt !== undefined && this.models.jwt.isCliSession(identity);
+    const notAfter = cli ? new Date(expiresAt * 1000) : undefined;
 
+    // A password reset locks this row while it ends every session. Under the
+    // same lock, a token that a reset, a logout or another refresh has already
+    // ended deletes nothing here, and is refused instead of replaced.
     return this.db.transaction(async (tx) => {
-      const { token, expireAt } = await this.models.jwt.create(tx, userId);
-      await this.models.jwt.revoke(tx, currentToken);
-      return { token, expireAt };
+      const user = await this.models.user.getByIdForUpdate(tx, userId);
+      if (!user) {
+        throw new NotFoundError("User", userId);
+      }
+      if (user.isBlocked) {
+        throw new ForbiddenError(bannedUserMessage());
+      }
+      if (!(await this.models.jwt.revoke(tx, currentToken))) {
+        throw new UnauthenticatedError("This session has ended");
+      }
+      return this.models.jwt.create(tx, userId, { cli, notAfter });
     });
   };
 
@@ -487,9 +518,18 @@ export class AuthService implements IAuthService {
   };
 
   public createOneTimeToken = async (
-    userId: string,
+    identity: Identity,
   ): Promise<MagicLinkToken> => {
-    return this.models.magicLinkToken.regenerateToken(userId);
+    if (this.models.jwt.isCliSession(identity)) {
+      throw new ForbiddenError(
+        "A CLI sign-in cannot create a one-time sign-in token. Sign in from a browser instead.",
+      );
+    }
+    // A password reset purges pending links, so one made here ends with the
+    // session that asked for it.
+    return whileSessionStands(this.db, this.models, identity, () =>
+      this.models.magicLinkToken.regenerateToken(identity.userId),
+    );
   };
 
   public sendForgotPasswordLink = async (
@@ -537,7 +577,7 @@ export class AuthService implements IAuthService {
     const invalid = () =>
       new BadUserInputError("Invalid email, verification code or password");
     if (
-      params.password.length > MAX_LOGIN_PASSWORD_LENGTH ||
+      exceedsPasswordCap(params.password) ||
       params.challengeId.length > 128 ||
       !/^\d{6}$/.test(params.code)
     )
@@ -613,9 +653,34 @@ export class AuthService implements IAuthService {
       // Other delivered links must not survive a completed password change.
       // Failure aborts the password/session transaction; a fresh link can retry.
       await this.models.emailToken.deleteByUserId(emailToken.userId);
+      // Nor may a pending one-time sign-in link mint a session after it.
+      await this.models.magicLinkToken.deleteByUserId(emailToken.userId);
     });
+    this.notifyPasswordChanged(user, new Date());
     // Whoever reset the password holds the account's email; let them sign in.
     await clearPasswordFailures(user.email);
+  };
+
+  /**
+   * Queue the password-changed notice once the reset has committed. The
+   * auth-mail worker lists the keys, sends it and retries a failed send. The
+   * enqueue is not awaited, so neither it nor the mail delays or fails the
+   * reset; an enqueue that fails is logged and the notice is lost.
+   */
+  private notifyPasswordChanged = (user: User, changedAt: Date): void => {
+    const enqueue = this.enqueuePasswordChanged;
+    if (!enqueue || !sendsPasswordChangedMail(this.config)) return;
+    void delayRun(
+      () => enqueue({ id: user.id, email: user.email }, changedAt),
+      {
+        // A database error can carry the recipient; never log it.
+        logError: false,
+        onError: () =>
+          authLogger.warn("Password-changed notice not queued", {
+            userId: user.id,
+          }),
+      },
+    );
   };
 
   /**

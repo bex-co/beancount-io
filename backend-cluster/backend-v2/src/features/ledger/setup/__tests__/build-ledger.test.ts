@@ -841,15 +841,15 @@ describe("names and titles written into main.bean", () => {
     "Assets:Bank:\u200cFoo",
     "Assets:Bank:Foo\u200bBar",
     "Assets:Bank:Foo\u00adBar",
-    // Another script's digit starts no part the hosted engine reads (w31-routine/212).
+    // Another script's digit starts no part a write opens (w31-routine/212).
     "Assets:Bank:١",
     "Assets:Bank:۱۲۳۴",
     "Assets:Bank:１２",
     "Assets:Bank:२०२६",
     "Assets:١٢",
     "Assets:۱Bank",
-    // Stock reports a first part that starts with a caseless or titlecase
-    // letter, and so does the hosted check (w31-routine/251, w31-routine/252).
+    // Stock refuses a first part that starts with a caseless or titlecase
+    // letter, though the engine loads it (w31-routine/252).
     "Assets:现金",
     "Expenses:食物",
     "Assets:ǅ",

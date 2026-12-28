@@ -3,6 +3,7 @@ import AuthPage from "@/features/auth/pages/auth-callback-page";
 import * as z from "zod/mini";
 import { getSEOMetadata, createHeadMeta } from "@/common/lib/seo/seo-helpers";
 import { searchString } from "@/common/lib/search-params/tolerant";
+import { noReferrerHeaders } from "@/common/lib/http/referrer-headers";
 
 const authSearchSchema = z.object({
   oneTimeToken: searchString(),
@@ -11,6 +12,7 @@ const authSearchSchema = z.object({
 
 export const Route = createFileRoute("/auth/callback")({
   component: AuthPage,
+  headers: noReferrerHeaders,
   validateSearch: authSearchSchema,
   head: ({ match }) =>
     createHeadMeta(

@@ -154,15 +154,33 @@ def _died(number: int) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess(["bea-engine"], -number, "", "")
 
 
-def test_a_crash_with_no_divisor_keeps_the_search_hint(tmp_path: Path) -> None:
+def test_a_crash_on_a_ledger_with_no_divisor_says_it_holds_none(tmp_path: Path) -> None:
+    """The search hint named a cause the scan had just ruled out (w1/626)."""
     ledger = tmp_path / "main.bean"
     ledger.write_text("2026-01-01 open Assets:Bank USD\n")
 
+    for args, writes, error in (
+        (["check", "--file", str(ledger)], False, SignalError),
+        (["add", "--file", str(ledger), "--request", "-"], True, ConflictError),
+    ):
+        with pytest.raises(error) as raised:
+            launch._parse(_died(signal.SIGSEGV), args, writes=writes)
+
+        details = " ".join(raised.value.details)
+        assert "No amount in the ledger's files divides by zero" in details, details
+        assert SEARCH_HINT not in details
+        assert "/0" not in details
+        assert "Division by zero" not in details
+    with pytest.raises(BeaError) as raised:
+        launch._died_on_signal(signal.SIGSEGV, ["bean-check", str(ledger)], ledger)
+    assert raised.value.details[0].startswith("No amount in the ledger's files divides by zero")
+
+
+def test_a_crash_with_no_ledger_to_read_keeps_the_search_hint() -> None:
     with pytest.raises(SignalError) as raised:
-        launch._parse(_died(signal.SIGSEGV), ["check", "--file", str(ledger)])
+        launch._parse(_died(signal.SIGSEGV), ["syntax", "a.bean"])
 
     assert SEARCH_HINT in raised.value.hint
-    assert "Division by zero" not in " ".join(raised.value.details)
 
 
 def test_a_write_keeps_its_unknown_outcome_and_gains_the_location(repro: tuple[Path, Path]) -> None:
@@ -195,11 +213,12 @@ def test_a_native_crash_names_the_line_of_the_ledger_it_read(repro: tuple[Path, 
 
 def test_an_encrypted_member_is_not_read(tmp_path: Path) -> None:
     # Beancount decrypts it only to load it; its bytes are ciphertext here.
+    # Unread, it may hold the divisor, so the generic search hint stays.
     main = tmp_path / "main.bean"
     main.write_text('include "secret.gpg"\n2026-01-01 open Assets:Bank USD\n')
     (tmp_path / "secret.gpg").write_text('2026-02-01 * "x"\n  Assets:Bank  100/0 USD\n')
 
-    assert launch._crash_location(signal.SIGSEGV, main) is None
+    assert launch._crash_cause(signal.SIGSEGV, main) is None
 
 
 def test_the_ledger_argument_is_the_file_flag_before_any_separator() -> None:

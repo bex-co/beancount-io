@@ -23,7 +23,11 @@ import { selectReadContextState } from "@/common/apollo/card-load-state";
 import { BalanceChartCard, StaleDataBanner } from "@/components";
 import { isShowingStaleDataFromQueries } from "@/common/apollo/stale-data";
 import { selectChartFailed } from "./selectors/select-chart-failed";
-import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import {
+  LedgerGuard,
+  LedgerOpening,
+  useLedgerGuard,
+} from "@/components/ledger-guard";
 import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
 import { LoadMoreFailed } from "@/components/load-more-failed";
 import { useLedgerReadContext } from "@/common/hooks/use-ledger-read-context";
@@ -376,6 +380,18 @@ const AccountDetailScreenImpl = ({
   );
   const total = journalData?.getLedgerAccountJournal.total ?? 0;
 
+  // An old or mistyped link's account read as a real one at "$0.00"
+  // (w23-routine/459). The ledger has it when either read names it: the tree
+  // lists the five roots and every posted account, opened or not, and the
+  // journal counts any entry on it or beneath it, its `open` and `close`
+  // included. Unknown takes both answers: until then, or when one fails, the
+  // page stays.
+  const notInTree = accountsData !== undefined && currentBalance === undefined;
+  const accountUnknown =
+    notInTree && journalData?.getLedgerAccountJournal.total === 0;
+  // The chart holds its tile until the journal says which, not "$0.00" first.
+  const accountUndecided = notInTree && journalLoading && !journalData;
+
   const hasMore = hasMoreAccountJournal(
     items.length,
     total,
@@ -667,6 +683,7 @@ const AccountDetailScreenImpl = ({
               reportPending ||
               unitsReportPending ||
               valuationPending ||
+              accountUndecided ||
               contextState === "loading"
             }
             // Only a first load with nothing to draw is an error card; a failed
@@ -700,6 +717,7 @@ const AccountDetailScreenImpl = ({
       reportPending,
       unitsReportPending,
       valuationPending,
+      accountUndecided,
       contextState,
       chartFailed,
       retryChart,
@@ -713,6 +731,19 @@ const AccountDetailScreenImpl = ({
       fontScale,
     ],
   );
+
+  if (accountUnknown) {
+    return (
+      <RouteLedgerUnavailable
+        title={accountLeafName(account)}
+        message={{
+          account,
+          format: (path) =>
+            t("accountDetailUnknown", { account: isolateAccountPath(path) }),
+        }}
+      />
+    );
+  }
 
   return (
     <SafeAreaView edges={["bottom"]} style={styles.container}>
@@ -786,6 +817,34 @@ const AccountDetailScreenImpl = ({
   );
 };
 
+/** The first load, for `LedgerGuard`: the path over skeletons. */
+const AccountDetailOpening = ({
+  account,
+}: {
+  account: string;
+}): JSX.Element => {
+  const styles = useThemeStyle(getStyles);
+  const { t } = useTranslations();
+  const { fontScale } = useWindowDimensions();
+  return (
+    <LedgerOpening title={accountLeafName(account)}>
+      <AccountText
+        key={`path-${fontScale}`}
+        style={styles.accountPath}
+        account={account}
+        format={isolateAccountPath}
+      />
+      <View style={styles.chartContainer}>
+        <BalanceChartCard label="" currency="" series={[]} loading />
+      </View>
+      <Text key={`transactions-${fontScale}`} style={styles.sectionTitle}>
+        {t("transactions")}
+      </Text>
+      <AccountJournalListEmpty loading message="" />
+    </LedgerOpening>
+  );
+};
+
 const AccountDetailRoute = ({
   account,
   ledger,
@@ -820,7 +879,9 @@ export const AccountDetailScreen = (): JSX.Element => {
   const params = useRouteParams<{ account?: string; ledger?: string }>();
 
   return (
-    <LedgerGuard>
+    <LedgerGuard
+      opening={<AccountDetailOpening account={params.account ?? ""} />}
+    >
       <AccountDetailRoute account={params.account} ledger={params.ledger} />
     </LedgerGuard>
   );

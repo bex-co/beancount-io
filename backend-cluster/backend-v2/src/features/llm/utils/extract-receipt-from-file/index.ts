@@ -13,16 +13,25 @@ export async function extractReceiptFromFile({
   fileUrl,
   format,
   mediaType,
+  maxBytes,
 }: {
   llmClient: LLMClient;
   fileUrl: string;
   format: string;
   mediaType?: string;
-}): Promise<{ transaction: ParsedTransaction; tokenUsage: TokenUsage }> {
+  /** The most bytes of a text upload read; see `prepareLlmMessage`. */
+  maxBytes: number;
+}): Promise<{
+  transaction: ParsedTransaction;
+  tokenUsage: TokenUsage;
+  /** The model that answered, as its provider reports it. */
+  modelId?: string;
+}> {
   const { system, messages } = await prepareLlmMessage({
     fileUrl,
     format,
     mediaType,
+    maxBytes,
     prompts: {
       system: () => buildReceiptSystemPrompt(),
       text: () => {
@@ -47,5 +56,9 @@ export async function extractReceiptFromFile({
       "Receipt parsing (no transaction extracted)",
     );
   }
-  return { transaction: txn, tokenUsage: result.tokenUsage };
+  return {
+    transaction: txn,
+    tokenUsage: result.tokenUsage,
+    modelId: result.modelId,
+  };
 }

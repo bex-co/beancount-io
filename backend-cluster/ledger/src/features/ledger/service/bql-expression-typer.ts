@@ -64,8 +64,64 @@ export const STRING_FUNCTIONS = new Set([
 
 const INT_RE = /^[+-]?\d+$/;
 const DECIMAL_RE = /^[+-]?(?:\d+\.\d*|\.\d+)$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** A date literal at `lastIndex`, whose hyphens subtract nothing (w6/017). */
+const DATE_AT_RE = /(?<![\w$.])\d{4}-\d{2}-\d{2}(?![\w$.])/y;
 /** One (optionally dotted) identifier: a bare column reference. */
 export const IDENT_RE = /^[A-Za-z_][\w$]*(\.[A-Za-z_][\w$]*)*$/;
+
+/**
+ * The columns of another type than `str` that a double-quoted name reads as.
+ * Stock reads `"number"` as the column when it names one of the table's, as
+ * written, and as a string otherwise (`"NUMBER"`, `"hello"`); since 0.25 the
+ * engine does too, where 0.24 read every one as a string (w6/025, w6/m14).
+ * Across the tables, as the engine reads them: `"number"` on `#entries`,
+ * which has no such column, is a string there and typed as the column here.
+ */
+const QUOTED_COLUMNS = new Set([
+  "date",
+  "year",
+  "month",
+  "day",
+  "id",
+  "lineno",
+  "number",
+  "cost_number",
+  "cost_date",
+  "tags",
+  "links",
+  "other_accounts",
+  "accounts",
+  "price",
+  "weight",
+  "cost",
+  "amount",
+  "discrepancy",
+  "tolerance",
+  "balance",
+  "account_balance",
+  "meta",
+  "entry",
+  "position",
+  "open",
+  "close",
+]);
+
+/** The column `text`, exactly one double-quoted name, reads as, if any. */
+export function quotedColumn(text: string): string | undefined {
+  const match = /^"([a-z_]+)"$/u.exec(text.trim());
+  return match !== null && QUOTED_COLUMNS.has(match[1]!) ? match[1] : undefined;
+}
+
+/**
+ * `text` in lower case but for its quoted literals, whose case decides
+ * whether a double-quoted name is a column ({@link quotedColumn}).
+ */
+function lowerOutsideQuotes(text: string): string {
+  return text.replace(/('[^']*'?|"[^"]*"?)|[^'"]+/gu, (part, quoted) =>
+    quoted === undefined ? part.toLowerCase() : part,
+  );
+}
 const CALL_HEAD_RE = /^([A-Za-z_][\w$]*)\s*\(/;
 const MAX_DEPTH = 50;
 
@@ -105,7 +161,7 @@ export function typeOfSelectExpression(
   columnText: string,
   leafType: (leaf: string) => string,
 ): string | undefined {
-  return typeOf(columnText.trim().toLowerCase(), leafType, 0);
+  return typeOf(lowerOutsideQuotes(columnText.trim()), leafType, 0);
 }
 
 function typeOf(
@@ -115,6 +171,8 @@ function typeOf(
 ): string | undefined {
   const expr = text.trim();
   if (expr === "" || depth > MAX_DEPTH) return undefined;
+  const column = quotedColumn(expr);
+  if (column !== undefined) return leafType(column);
   const literal = typeOfLiteral(expr);
   if (literal !== undefined) return literal;
   const inner = unwrapParens(expr);
@@ -182,7 +240,7 @@ export function amountKindOfSelectExpression(
   columnText: string,
   leafType: (leaf: string) => string,
 ): AmountKind | undefined {
-  return amountKindOf(columnText.trim().toLowerCase(), leafType, 0);
+  return amountKindOf(lowerOutsideQuotes(columnText.trim()), leafType, 0);
 }
 
 function amountKindOf(
@@ -194,8 +252,10 @@ function amountKindOf(
   if (expr === "" || depth > MAX_DEPTH) return undefined;
   const inner = unwrapParens(expr);
   if (inner !== undefined) return amountKindOf(inner, leafType, depth + 1);
-  if (IDENT_RE.test(expr)) {
-    const leaf = leafType(expr);
+  const leafName =
+    quotedColumn(expr) ?? (IDENT_RE.test(expr) ? expr : undefined);
+  if (leafName !== undefined) {
+    const leaf = leafType(leafName);
     return AMOUNT_KINDS.has(leaf) ? (leaf as AmountKind) : undefined;
   }
   const call = parseCall(expr);
@@ -214,6 +274,7 @@ function typeOfLiteral(expr: string): string | undefined {
   if (isQuoted(expr)) return "str";
   if (INT_RE.test(expr)) return "int";
   if (DECIMAL_RE.test(expr)) return "Decimal";
+  if (DATE_RE.test(expr)) return "date";
   if (expr === "true" || expr === "false") return "bool";
   if (expr === "null") return "str";
   return undefined;
@@ -292,7 +353,17 @@ function typeOfCall(
     // The engine sums integers in exact decimals and answers a Decimal string,
     // so an integer `sum` is Decimal with rows and must be Decimal without
     // them (w23-routine/215); min/max/first/last keep the integer and its number.
-    return head === SUM_HEAD && arg === "int" ? "Decimal" : arg;
+    if (head !== SUM_HEAD) return arg;
+    if (arg === "int") return "Decimal";
+    // Amounts and positions sum to an Inventory.
+    return arg !== undefined && AMOUNT_KINDS.has(arg) ? "Inventory" : arg;
+  }
+  // The position or inventory it is given, or NULL (w6/035).
+  if (head === "filter_currency") {
+    const [first] = splitTopLevel(argsText, ",");
+    const arg =
+      first === undefined ? undefined : typeOf(first, leafType, depth + 1);
+    return arg === "Position" || arg === "Inventory" ? arg : undefined;
   }
   return undefined;
 }
@@ -359,7 +430,8 @@ function splitArithmetic(
   let quote: string | undefined;
   let current = "";
   let prevSigil = "";
-  for (const ch of expr) {
+  for (let i = 0; i < expr.length; i += 1) {
+    const ch = expr[i] as string;
     if (quote !== undefined) {
       current += ch;
       if (ch === quote) quote = undefined;
@@ -369,6 +441,14 @@ function splitArithmetic(
       current += ch;
       quote = ch;
       prevSigil = "q";
+      continue;
+    }
+    DATE_AT_RE.lastIndex = i;
+    const date = DATE_AT_RE.exec(expr)?.[0];
+    if (date !== undefined) {
+      current += date;
+      prevSigil = "d";
+      i += date.length - 1;
       continue;
     }
     if (ch === "(") depth += 1;

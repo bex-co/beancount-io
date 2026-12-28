@@ -1,6 +1,5 @@
 import type { DirectiveJson } from "@rustledger/wasm";
-import { directiveAccounts } from "./auto-accounts";
-import { drawingTransaction } from "./stock-implicit-prices";
+import { directiveAccounts } from "./directive-accounts";
 import { shiftIsoDate } from "./utc-date";
 
 type Close = Extract<DirectiveJson, { type: "close" }>;
@@ -28,7 +27,16 @@ function pluginEntrySource(
 ): DirectiveJson | undefined {
   switch (entry.type) {
     case "price":
-      return drawingTransaction(directives, entry);
+      return directives.find(
+        (other) =>
+          other.type === "transaction" &&
+          other.date === entry.date &&
+          other.postings.some(
+            ({ units, price, cost }) =>
+              units?.currency === entry.currency &&
+              (price ?? cost)?.currency === entry.amount.currency,
+          ),
+      );
     case "open":
       return directives.find(
         (other) =>

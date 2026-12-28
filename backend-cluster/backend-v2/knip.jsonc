@@ -1,12 +1,16 @@
 {
   "$schema": "./node_modules/knip/schema-jsonc.json",
   "entry": [
-    "server.ts",
+    // What the image runs: the server, and what Compose and bex start with bare node.
+    "server.ts!",
+    "scripts/{migrate-deploy,resolve-public-url}.js!",
     // These are standalone operational/codegen programs or Promptfoo adapters.
     "scripts/**/*.ts",
     "evals/**/*.ts",
     // Spawned as a child process by the upstream-survival test, not imported.
     "src/features/llm/utils/__tests__/helpers/upstream-survival-harness.ts",
+    // Likewise, by the account-match-budget test.
+    "src/features/ledger/service/__tests__/helpers/account-match-budget-harness.ts",
   ],
   "ignoreIssues": {
     // Generated clients intentionally expose the upstream service schemas.

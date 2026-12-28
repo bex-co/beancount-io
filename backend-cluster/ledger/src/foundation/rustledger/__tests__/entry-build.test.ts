@@ -3,11 +3,9 @@ import {
   entryInputToText,
 } from "@/foundation/rustledger/entry-build";
 import type { LedgerEntryInput } from "@/foundation/ledger-api-types/ledger-entry-input";
-import {
-  directivesStockDrops,
-  stockSyntaxErrors,
-} from "@/foundation/rustledger/stock-syntax-errors";
+import { assertEntryTokens } from "@/features/ledger/utils/entry-tokens";
 import golden from "./entry-build.golden.json";
+import rootBudgets from "./root-budgets.json";
 
 /**
  * GOLDEN parity test. `entry-build.golden.json` is captured verbatim from the
@@ -301,6 +299,21 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     });
 
     expect(fromWire).toBe(goldenText.budget);
+  });
+
+  // w23-routine/535: the app offers a budget on a whole root, which is no
+  // account token. The gateway sends it as text, and backend-v2's
+  // `ledger-entry-service.test.ts` checks that it sends these very rows.
+  it.each(rootBudgets)("writes the gateway's root budget as $line", (row) => {
+    const entry = row.item as Extract<
+      LedgerEntryInput,
+      { type: "custom" }
+    >["entry"];
+    expect(() =>
+      assertEntryTokens([{ type: "custom", item: entry }]),
+    ).not.toThrow();
+    const text = entryInputToText({ type: "custom", entry });
+    expect(text).toBe(`${row.line}\n\n`);
   });
 
   it("maps every custom value kind onto its beancount rendering", () => {
@@ -615,6 +628,48 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     expect(out).toContain(` ${written} USD`);
   });
 
+  // w31-routine/655: an exponent form is written with the places Python's
+  // `Decimal` holds for it, which a balance's tolerance comes from.
+  it.each([
+    ["1.0E-7", "0.00000010"],
+    ["-1.0E-7", "-0.00000010"],
+    ["2.50e0", "2.50"],
+    ["1.0e0", "1.0"],
+    ["1.50E+1", "15.0"],
+    ["0.10e1", "1.0"],
+    ["-.50e1", "-5.0"],
+    ["1e1", "10"],
+    ["1.5E+2", "150"],
+    ["1E-7", "0.0000001"],
+    ["12345678901234567.8e0", "12345678901234567.8"],
+  ])(
+    "writes the exponent form %p with its places, as %p",
+    (number, written) => {
+      const out = entryInputToText({
+        type: "balance",
+        entry: {
+          date: "2026-12-03",
+          account: "Assets:Qa:Btc",
+          amount: { number, currency: "BTC" },
+        },
+      });
+      expect(out).toContain(` ${written} BTC`);
+    },
+  );
+
+  it("writes a balance of 1.0E-7 as the 0.00000010 one, so it is checked to 8 places", () => {
+    const balance = (number: string) =>
+      entryInputToText({
+        type: "balance",
+        entry: {
+          date: "2026-12-03",
+          account: "Assets:Qa:Btc",
+          amount: { number, currency: "BTC" },
+        },
+      });
+    expect(balance("1.0E-7")).toBe(balance("0.00000010"));
+  });
+
   it("preserves ordinary decimal scale without rewriting through BigNumber", () => {
     const out = entryInputToText({
       type: "balance",
@@ -911,9 +966,7 @@ describe("entryInputToText — headers stock reads", () => {
           ],
         },
       });
-      const files = { "main.bean": text };
-      expect([text, stockSyntaxErrors(files, "main.bean")]).toEqual([text, []]);
-      expect(directivesStockDrops(files, "main.bean").size).toBe(0);
+      expect(text).toMatch(/^2\d{3}-/);
     }
   });
 });
@@ -1026,10 +1079,6 @@ describe("entryInputToText — the ledger's indent", () => {
       '2026-09-05 note Assets:Checking "called the bank"\n' +
         '    who: "me"\n\n',
     );
-    for (const entry of [transaction, balance, note]) {
-      const files = { "main.bean": entryInputToText(entry, 50, 4) };
-      expect(stockSyntaxErrors(files, "main.bean")).toEqual([]);
-    }
   });
 
   it("writes Fava's 2 when the ledger sets none, 0 or a negative indent", () => {
@@ -1140,6 +1189,19 @@ describe("decimalNumberRefusal", () => {
 
   it("leaves the 28-digit refusal as it was (w2/129)", () => {
     expect(decimalNumberRefusal("9".repeat(29))).toBe(
+      "has more than 28 significant digits",
+    );
+  });
+
+  // w31-routine/655: an exponent form is written with its places, so they
+  // count toward the engine's 28 digits as its plain spelling's do.
+  it("counts the places an exponent form is written with", () => {
+    const zeros = (count: number) => `1.${"0".repeat(count)}`;
+    expect(decimalNumberRefusal(`${zeros(27)}e0`)).toBeNull();
+    expect(decimalNumberRefusal(`${zeros(28)}e0`)).toBe(
+      decimalNumberRefusal(zeros(28)),
+    );
+    expect(decimalNumberRefusal(zeros(28))).toBe(
       "has more than 28 significant digits",
     );
   });

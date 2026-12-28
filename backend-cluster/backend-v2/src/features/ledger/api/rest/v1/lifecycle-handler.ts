@@ -16,7 +16,7 @@ import {
   SETUP_TITLE_MAX,
 } from "@/features/ledger/setup/build-ledger";
 import { v1Route } from "@/server/rest/v1-route";
-import { json } from "@/server/rest/v1-schemas";
+import { json, maxChars } from "@/server/rest/v1-schemas";
 import { ledgerPathSchema, ledgerIdOf, dryRunBody } from "./schemas";
 import { withResolvedPreview } from "@/features/ledger/utils/flag-alias";
 import {
@@ -36,12 +36,10 @@ const name = z
   .describe(
     "Lowercase letters, numbers, and underscores, joined by single hyphens.",
   );
-const description = z
-  .string()
-  .max(
-    LEDGER_DESCRIPTION_MAX,
-    `A ledger description can be at most ${LEDGER_DESCRIPTION_MAX} characters`,
-  )
+const description = maxChars(
+  LEDGER_DESCRIPTION_MAX,
+  `A ledger description can be at most ${LEDGER_DESCRIPTION_MAX} characters`,
+)
   .nullish()
   .describe(
     `A short description shown with the ledger, up to ${LEDGER_DESCRIPTION_MAX} characters.`,
@@ -75,7 +73,7 @@ const ledgerSetupInput = z
       )
       .optional()
       .describe("personal@1 only; each module at most once."),
-    title: z.string().max(SETUP_TITLE_MAX).optional(),
+    title: maxChars(SETUP_TITLE_MAX).optional(),
     operatingCurrency: z
       .string()
       .regex(/^[A-Z]{3}$/)
@@ -132,7 +130,7 @@ export const ledgerCreateInput = z
         "STARTER (the default) has options and accounts without transactions; SAMPLE has demonstration transactions.",
       ),
     setup: ledgerSetupInput.nullish(),
-    requestId: z.string().min(1).max(CREATE_REQUEST_ID_MAX).nullish(),
+    requestId: maxChars(CREATE_REQUEST_ID_MAX).min(1).nullish(),
     currency: z
       .string()
       .nullish()
@@ -284,7 +282,7 @@ export const LEDGER_LIFECYCLE_ROUTES = [
       layers.workflows.ledger.createLedger({
         identity,
         input: body,
-        platform: requestPlatform(ctx.headers, config),
+        platform: requestPlatform(ctx.headers, identity, config),
       }),
   }),
   v1Route({

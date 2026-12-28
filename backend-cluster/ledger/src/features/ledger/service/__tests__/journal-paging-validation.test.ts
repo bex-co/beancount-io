@@ -70,7 +70,11 @@ describe("getJournal paging validation", () => {
     [{ offset: 1.5 }, "offset must be a non-negative integer"],
   ])("refuses %p", async (query, message) => {
     await expect(
-      service().getJournal({ ledgerId: "alice/main", userId: undefined, query }),
+      service().getJournal({
+        ledgerId: "alice/main",
+        userId: undefined,
+        query,
+      }),
     ).rejects.toMatchObject({ category: "BAD_USER_INPUT", message });
   });
 

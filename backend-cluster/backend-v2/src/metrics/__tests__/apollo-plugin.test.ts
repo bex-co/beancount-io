@@ -224,7 +224,8 @@ describe("apolloMetricsPlugin", () => {
 
       expect(graphqlQueryDuration.observe).not.toHaveBeenCalled();
       expect(graphqlQueryTotal.inc).not.toHaveBeenCalled();
-      expect(graphqlQueryInProgress.dec).toHaveBeenCalled();
+      // Never counted as in progress: a parse or validation error came first.
+      expect(graphqlQueryInProgress.dec).not.toHaveBeenCalled();
     });
   });
 

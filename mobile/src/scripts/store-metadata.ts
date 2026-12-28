@@ -6,6 +6,7 @@ import { createHash } from "crypto";
 export const STORE_LOCALE_MANIFEST = "metadata/store-locales.json";
 export const SCREENSHOT_MANIFEST = "metadata/screenshots.json";
 export const VERSION_TEMPLATE_DIR = "metadata/version-template";
+const SCREENSHOT_SOURCE_DIR = "docs/marketing-showcase";
 
 const EXPECTED_RUNTIME_LOCALES = [
   "en",
@@ -529,8 +530,19 @@ export function validateScreenshotManifest(
       "screenshot stories must be exactly three entries ordered 1, 2, 3",
     );
   }
+  const sourceDirectory = path.resolve(root, SCREENSHOT_SOURCE_DIR);
   for (const story of screenshotManifest.stories) {
-    if (!fs.existsSync(path.join(root, story.source))) {
+    if (!/^[a-z0-9-]+$/.test(story.id)) {
+      errors.push(
+        `screenshot story id must use only a-z, 0-9 and hyphens: ${story.id}`,
+      );
+    }
+    const sourcePath = path.join(root, story.source);
+    if (!sourcePath.startsWith(`${sourceDirectory}${path.sep}`)) {
+      errors.push(
+        `screenshot source must be inside ${SCREENSHOT_SOURCE_DIR}: ${story.source}`,
+      );
+    } else if (!fs.existsSync(sourcePath)) {
       errors.push(`screenshot source is missing: ${story.source}`);
     }
   }
@@ -542,6 +554,12 @@ export function validateScreenshotManifest(
     }
     if (captions.some((caption) => !caption.trim())) {
       errors.push(`${locale} has an empty screenshot caption`);
+    }
+    // ImageMagick reads a leading @ as a file name, and % and \ as escapes.
+    if (captions.some((caption) => /^@|[%\\]/.test(caption))) {
+      errors.push(
+        `${locale} has a screenshot caption that starts with @ or contains % or a backslash`,
+      );
     }
   }
   return errors;

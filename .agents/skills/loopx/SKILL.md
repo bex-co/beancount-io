@@ -6,21 +6,36 @@ metadata: {"internal": true}
 
 # Task: Drain a `.pm` workstream, then listen for more
 
-Usage: `/loopx <wN> [--no-listen]`
+Usage: `/loopx <wN> [--no-listen]`, or `/loopx .internal/.pm/<wN>` for the [private board](#the-private-board)
 
 `/loopx <wN>` repeats one cycle until an exit: pick the next **actionable pending item** in workstream `<wN>`, hand it to a **worker** with a fresh context, verify the outcome it claims against `origin/main`, and continue. An item is a pending **milestone** (with all of its tasks) or an open **inbox note**. When nothing is actionable, the loop does not end. Next it runs any due [routine](#routines) from the workstream's schedule, returning to the board after each one. When no routine is due, it **listens**: a background process polls `origin/main` with exponential backoff, costs no model tokens, and wakes the loop when new items land or when the next routine is due. After 24 idle hours with no routine scheduled it stops. With `--no-listen`, drained means done. Before every pick it also checks whether one of its own pushes turned CI red, and fixes that first.
 
 This session is the **orchestrator**. It owns the queue, the guard, the listener, and the verification. It does not read code or implement anything. Every item's triage, implementation, `/pm` moves, and `/land` belong to the worker, whose full contract is [`worker.md`](worker.md). The split exists because each item needs its own context: a milestone's history is noise to the next one, and a session cannot clear itself. Fresh workers keep the orchestrator small, so it stays cheap even after a long idle wait has expired the prompt cache.
 
-Parse the workstream and the optional `--no-listen` from `$ARGUMENTS` (e.g. `w1`, `w1 --no-listen`). If no workstream is given, **STOP** and ask which one to drain. Never guess.
+Parse the workstream and the optional `--no-listen` from `$ARGUMENTS` (e.g. `w1`, `w1 --no-listen`, `.internal/.pm/w1`; `.internal/.pm w1` means `.internal/.pm/w1`). If no workstream is given, **STOP** and ask which one to drain. Never guess.
 
 ## Preconditions (verify once, up front)
 
 1. `git branch --show-current` is `main`. If not, STOP and ask (same rule as `/land`).
 2. `git status`: note pre-existing uncommitted changes. Workers land from this checkout, so if the tree is dirty with work you didn't do, surface it and ask before starting.
-3. The workstream `.pm/<wN>/README.md` exists. If not, STOP and report.
-4. Read `.pm/DO_NOT_DO.md` once, so you recognize an item that conflicts with it when you pick it.
+3. The workstream's `README.md` exists: `.pm/<wN>/README.md`, or `.internal/.pm/<wN>/README.md` on the private board. If not, STOP and report.
+4. Read `.pm/DO_NOT_DO.md` once, so you recognize an item that conflicts with it when you pick it. On the private board, also read its own `DO_NOT_DO.md` if it has one.
 5. Arm the loop guard: `python3 scripts/loopx-guard.py start <wN>` (append `--no-listen` when given). In Claude Code it is a `Stop` hook bound to this session. It refuses to let the turn end while `<wN>` has a ready item, unless a dispatched worker is still running; and when nothing is ready, unless a listener is running or `--no-listen` was given. Other sessions in the checkout are never held to your loop, `start` warns if another session already loops on `<wN>`, and the mark is dropped when your session ends. Codex has no `Stop` hook: there `start` says nothing was armed, and the exit rules below are the only enforcement.
+
+## The private board
+
+`.internal/.pm/` is a private board: `.pm/`'s conventions, gitignored, never pushed. To drain one of its workstreams, give the guard its path wherever this file says `<wN>` (`board .internal/.pm/w1`, `dispatch .internal/.pm/w1/m3`), and read `.pm/<wN>/` as `.internal/.pm/<wN>/`. The guard reads that board, its blocked items, and its routine list from the working tree, since origin/main never has them, and refuses the board while git would track it.
+
+Its work still ships in public commits, so nothing of the board may leave this machine:
+
+- No commit message, code, comment, test, or public `.pm/` entry names a path under `.internal/` or a private item's id. A change is described on its own terms.
+- Security work gets a deliberately vague commit message: the package and the area it hardens (`fix(backend-v2): tighten request validation`), never the weakness, how to reach it, or a repro.
+- Board moves stay local. A close, block, or drop commits nothing, and your fallback block in step 3 has nothing to `/land`.
+- Every dispatch prompt, whether for an item, a routine, or a CI fix, adds: "This is private-board work: follow the Private board section of worker.md."
+
+In Claude Code, `scripts/git-guard.py` refuses a push from this session while an unpushed commit names `.internal/` or the in-flight item (`loopx-guard.py leaks` decides). `outcome` also reports `leaks`, but a leak found there is already public: tell the user at once, in one line, and never rewrite pushed history yourself.
+
+Finished work still leaves the open tree, but here no index check catches a move that `/pm` left half-made. So on this board, `board` and `outcome` first move finished work into its `done/` folders, the moves `/pm done` makes. A task with `status: done` goes to `mN/done/`, a milestone with no open task left goes to `done/mN/`, and a note with its **Resolved** paragraph goes to `done/`. Both list what moved under `tidied`. `tidied.skipped` names a move whose destination already exists: tell the user in one line, and never overwrite either copy. At [Exit](#exit), `python3 scripts/loopx-guard.py tidy <wN>` sweeps it once more, because the board can change while the loop listens.
 
 ## The loop
 
@@ -121,11 +136,11 @@ When an item is blocked, keep going. Milestones that depend on it show up under 
 
 ## Own CI failures
 
-`/land` ends at the push, so nothing else reads CI. The guard records the commits of every verified worker and asks `gh` about them, on each `board` call and on each poll while listening. It reports a workflow only when the first failing run of its current red streak is on one of this loop's commits. Red that began on someone else's commit is not this loop's to chase (`worker.md`, failing checks).
+`/land` ends at the push, so nothing else reads CI. The guard records the commits of every verified worker and asks `gh` about them, on each `board` call and on each poll while listening. It reports a workflow only when the first failing run of its current red streak is on one of this loop's commits. Red that began on someone else's commit is not this loop's to chase (`worker.md`, failing checks). A scheduled `CI full (...)` or `CI (cli install)` run tests a batch: its red is reported when one of this loop's commits touched that package since the run before it.
 
-A run whose every failed job was cancelled before GitHub gave it a runner is an outage, not a failure: `board` lists it under `ci.starved` with its run URL, never under `own_failures`, and it does not raise `attempt`. Dispatch nothing for it (`CI (cli) runner retry` re-runs `CI (cli)` once by itself), and name any run still listed there in the drained report.
+A run whose every failed job was cancelled before GitHub gave it a runner is an outage, not a failure: `board` lists it under `ci.starved` with its run URL, never under `own_failures`, and it does not raise `attempt`. Dispatch nothing for it (`CI runner retry` re-runs `CI (cli install)` and mobile `CI` once by itself), and name any run still listed there in the drained report.
 
-CI takes ten minutes to an hour, and the loop never waits for it. A failure therefore surfaces one or two items after the push that caused it. When `board` lists one, it comes before any board item:
+CI takes minutes for the tests a push affects and up to six hours for a full run, and the loop never waits for it. A failure therefore surfaces one or more items after the push that caused it. When `board` lists one, it comes before any board item:
 
 1. `dispatch <label>` with the entry's `label` (for example `ci:ci-cli`), then launch a worker and its `watch` the same way as for an item (step 2), with this prompt:
 
@@ -198,7 +213,7 @@ Stop the loop and give a final summary **only** when one of these holds:
 
 **Not an exit:** "checkpoint", "budget", "long enough", "several items landed already", "the queue is empty for now" (that is **Listen**), or "resume with `/loopx <wN>` to pick up at NNN" while actionable items remain. If you can name the next pick, dispatch it and continue.
 
-When one of the three exits genuinely holds, clear the guard with `python3 scripts/loopx-guard.py end`, then give the final report. Until you run that, the `Stop` hook keeps handing the turn back with the next pick, or with the instruction to start the listener. That is the intended behaviour, not a fault to work around. Never clear it to end a run that has an actionable item left. (The guard clears itself when the listener gives up after 24 hours.)
+When one of the three exits genuinely holds, clear the guard with `python3 scripts/loopx-guard.py end`, then give the final report. On the private board, run `tidy <wN>` first and name what it moved in that report. Until you run that, the `Stop` hook keeps handing the turn back with the next pick, or with the instruction to start the listener. That is the intended behaviour, not a fault to work around. Never clear it to end a run that has an actionable item left. (The guard clears itself when the listener gives up after 24 hours.)
 
 ## Guardrails
 
@@ -214,9 +229,10 @@ When one of the three exits genuinely holds, clear the guard with `python3 scrip
 - **Every item ends somewhere.** Landed, `done/`, `blocked/`, or deleted. An item left open and untouched because it looked hard is not an outcome: it is a block, and it needs a written unblock condition.
 - **One worker, one item, one board outcome per landing.** Never run two workers at once, and never let one worker take two items.
 - **`/pm` owns the board.** All `.pm/` writes go through `/pm`, whether a worker or the orchestrator's fallback block makes them.
-- **The board is public.** Nothing written into `.pm/`, a commit, or a dispatch prompt may contain secrets, user data, or references to private repositories.
+- **The board is public.** Nothing written into `.pm/`, a commit, or a dispatch prompt may contain secrets, user data, or references to private repositories. Private-board work also follows [The private board](#the-private-board).
 - **Stay in `<wN>`.** Only pick items from the requested workstream.
 - **Report honestly.** Relay what workers flagged (skipped steps, mocks, flakes) in the drained and final reports. Do not present a close-by-triage as implemented work, or a fallback block as the worker's.
+- **Ask the owner in plain words.** Whatever a report leaves to the owner says what it is, why only they can do it, and what happens until they do, for a reader who has not followed the run. "The Cline comment waits on you" is not a request.
 
 ## Arguments
 

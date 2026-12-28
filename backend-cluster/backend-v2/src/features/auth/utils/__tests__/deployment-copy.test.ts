@@ -1,4 +1,8 @@
-import { bannedUserMessage, welcomeMailLinks } from "../deployment-copy";
+import {
+  bannedUserMessage,
+  sendsPasswordChangedMail,
+  welcomeMailLinks,
+} from "../deployment-copy";
 
 const dashboard = { url: "https://books.example.com/" };
 const withMail = {
@@ -47,5 +51,25 @@ describe("welcomeMailLinks", () => {
     expect(welcomeMailLinks(withMail, true)?.dashboardUrl).toBe(
       "https://books.example.com/ledger",
     );
+  });
+});
+
+describe("sendsPasswordChangedMail", () => {
+  it("sends it from the managed service whatever its mail setup", () => {
+    expect(sendsPasswordChangedMail({ dashboard }, false)).toBe(true);
+  });
+
+  it("sends none from a self-hosted stack that cannot deliver mail", () => {
+    expect(sendsPasswordChangedMail({ dashboard }, true)).toBe(false);
+    expect(
+      sendsPasswordChangedMail(
+        { ...withMail, sendGrid: { apiKey: "" } as never },
+        true,
+      ),
+    ).toBe(false);
+  });
+
+  it("sends it from a self-hosted stack that delivers mail", () => {
+    expect(sendsPasswordChangedMail(withMail, true)).toBe(true);
   });
 });

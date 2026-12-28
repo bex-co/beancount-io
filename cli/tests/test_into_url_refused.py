@@ -68,9 +68,8 @@ def test_a_managed_feed_is_read_only_even_once_its_path_exists(tmp_path: Path, u
     [
         ["add", "transactions", "--from", "rows.json", "--into"],
         [*IMPORT, "--into"],
-        ["ask", "What is my cash?", "--print", "--into"],
     ],
-    ids=["bulk-add", "import", "ask"],
+    ids=["bulk-add", "import"],
 )
 def test_every_writer_refuses_a_file_url(tmp_path: Path, args: list[str]) -> None:
     (tmp_path / "mp.bean").write_text(LEDGER)

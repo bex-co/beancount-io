@@ -44,6 +44,10 @@ jest.mock("@/features/gitea/policy/directive-limit-gate", () => ({
 const NO_DIRECTIVE_LIMIT = {
   favaClientFactory: { getPublicApiClient: async () => ({}) },
 } as never;
+// A Docker target: the dashboard on one host, Gitea's ROOT_URL on GIT_DOMAIN,
+// where Caddy serves only `/avatars/*`.
+const DASHBOARD_URL = "https://app.example.test";
+const GIT_DOMAIN_ORIGIN = "https://git.example.test";
 
 describe("PullRequestService", () => {
   let service: PullRequestService;
@@ -90,6 +94,7 @@ describe("PullRequestService", () => {
       mockGiteaClientFactory as never,
       authorization as never,
       NO_DIRECTIVE_LIMIT,
+      { dashboard: { url: DASHBOARD_URL } },
     );
   });
 
@@ -124,7 +129,7 @@ describe("PullRequestService", () => {
       mockClient.repos.repoCreatePullRequest.mockResolvedValue({
         data: {
           number: 42,
-          html_url: "https://gitea.test/owner/repo/pulls/42",
+          html_url: `${GIT_DOMAIN_ORIGIN}/testowner/testrepo/pulls/42`,
           base: { ref: "main" },
           head: { ref: "pr-patch-123-xyz" },
         },
@@ -142,7 +147,9 @@ describe("PullRequestService", () => {
       );
 
       expect(result.prNumber).toBe(42);
-      expect(result.prUrl).toBe("https://gitea.test/owner/repo/pulls/42");
+      expect(result.prUrl).toBe(
+        `${DASHBOARD_URL}/ledger/testowner/testrepo/pull/42`,
+      );
       expect(result.baseBranch).toBe("main");
       expect(result.headBranch).toBe("pr-patch-123-xyz");
       // One request makes the branch and the commit; the standalone
@@ -643,6 +650,64 @@ describe("PullRequestService", () => {
 
       expect(result.baseBranch).toBe("feature/base");
       expect(result.headBranch).toBe("pr-patch-999");
+    });
+
+    it("links the pull request to the dashboard, never to Gitea's own page on GIT_DOMAIN", async () => {
+      mockSuccessfulCreate();
+
+      const result = await service.createPRFromPatch(
+        identity,
+        owner,
+        repo,
+        input,
+      );
+
+      expect(result.prUrl).toBe(
+        `${DASHBOARD_URL}/ledger/testowner/testrepo/pull/42`,
+      );
+      expect(result.prUrl.startsWith(`${GIT_DOMAIN_ORIGIN}/`)).toBe(false);
+    });
+
+    it("builds the dashboard link without a doubled slash when DASHBOARD_URL ends in one", async () => {
+      mockSuccessfulCreate();
+      const slashed = new PullRequestService(
+        mockGiteaClientFactory as never,
+        authorization as never,
+        NO_DIRECTIVE_LIMIT,
+        { dashboard: { url: `${DASHBOARD_URL}/` } },
+      );
+
+      const result = await slashed.createPRFromPatch(
+        identity,
+        owner,
+        repo,
+        input,
+      );
+
+      expect(result.prUrl).toBe(
+        `${DASHBOARD_URL}/ledger/testowner/testrepo/pull/42`,
+      );
+    });
+
+    it("returns an empty prUrl when the created pull request carries no number", async () => {
+      mockSuccessfulCreate();
+      mockClient.repos.repoCreatePullRequest.mockResolvedValue({
+        data: {
+          html_url: `${GIT_DOMAIN_ORIGIN}/testowner/testrepo/pulls/0`,
+          base: { ref: "main" },
+          head: { ref: "pr-patch-123-xyz" },
+        },
+      });
+
+      const result = await service.createPRFromPatch(
+        identity,
+        owner,
+        repo,
+        input,
+      );
+
+      expect(result.prNumber).toBe(0);
+      expect(result.prUrl).toBe("");
     });
 
     it("should throw error when base branch not found", async () => {

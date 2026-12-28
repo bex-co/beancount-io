@@ -218,6 +218,156 @@ describe("a payee that is only ever a transfer", () => {
   });
 });
 
+// w23-routine/510: every paycheck debits a bank account and every mortgage
+// payment debits the loan. Counted as transfers, those legs tied with the
+// Income/Expenses legs, and one real transfer turned the payee into a transfer:
+// a $1,836 payment read "~$293.04" and the salary left Recurring.
+describe("a payee with Income/Expenses legs and a few transfers", () => {
+  const WITH_ACCOUNT = [...TYPES, { name: "account", dtype: "str" }];
+  type Leg = [date: string, amount: string, currency: string, account: string];
+  const seriesOf = (legs: Leg[]) =>
+    mapPayeeSeries(
+      table(
+        legs.map(([date, ...leg]) => [date, "Payee", ...leg]),
+        WITH_ACCOUNT,
+      ),
+    ).get("Payee")!;
+  const usd = (date: string, amount: string, account: string): Leg => [
+    date,
+    amount,
+    "USD",
+    account,
+  ];
+
+  const mortgage = [
+    ["2026-09-01", "1839.41", "289.65"],
+    ["2026-10-01", "1837.72", "291.34"],
+    ["2026-11-01", "1836.02", "293.04"],
+    ["2026-12-01", "1834.31", "294.75"],
+  ].flatMap(([date, interest, principal]) => [
+    usd(date!, interest!, "Expenses:Interest"),
+    usd(date!, principal!, "Liabilities:Mortgage"),
+  ]);
+  const extraPrincipal = usd("2026-12-15", "500.00", "Liabilities:Mortgage");
+  const salary = ["2026-09-24", "2026-10-24", "2026-11-24", "2026-12-24"];
+
+  it("reads a lender as before after one extra principal payment", () => {
+    const series = seriesOf([...mortgage, extraPrincipal]);
+    expect(series).toEqual(seriesOf(mortgage));
+    const verdict = detectRecurrence(series, "2026-12-24")!;
+    expect(verdict.cadence).toBe("monthly");
+    expect(verdict.typicalAmountByCurrency).toEqual({ USD: 1836.02 });
+    expect(verdict.nextExpected).toBe("2027-01-01");
+    expect(verdict.isTransfer).toBe(undefined);
+  });
+
+  it("reads a lender's interest when it is the smaller part", () => {
+    const late = [
+      ["2026-09-01", "43.99", "2085.07"],
+      ["2026-10-01", "35.30", "2093.76"],
+      ["2026-11-01", "26.57", "2102.49"],
+      ["2026-12-01", "17.81", "2111.25"],
+    ].flatMap(([date, interest, principal]) => [
+      usd(date!, interest!, "Expenses:Interest"),
+      usd(date!, principal!, "Liabilities:Mortgage"),
+    ]);
+    expect(
+      seriesOf([...late, extraPrincipal]).map((point) => point.amount),
+    ).toEqual([43.99, 35.3, 26.57, 17.81]);
+  });
+
+  it("reads an employer as before after one returned advance", () => {
+    const paychecks = salary.flatMap((date) => [
+      usd(date, "4000.00", "Assets:Bank:Checking"),
+      usd(date, "-4000.00", "Income:Salary"),
+    ]);
+    const series = seriesOf([
+      ...paychecks,
+      usd("2026-12-15", "120.00", "Assets:Bank:Checking"),
+    ]);
+    expect(series).toEqual(seriesOf(paychecks));
+    const verdict = detectRecurrence(series, "2026-12-24")!;
+    expect(verdict.cadence).toBe("monthly");
+    expect(verdict.typicalAmountByCurrency).toEqual({ USD: -4000 });
+    expect(verdict.nextExpected).toBe("2027-01-24");
+    expect(verdict.isTransfer).toBe(undefined);
+  });
+
+  it("reads a tenant's rent when the deposit is one month of it", () => {
+    const series = seriesOf([
+      usd("2026-08-20", "2300.00", "Assets:Bank:Checking"),
+      ...salary.flatMap((date) => [
+        usd(date, "2300.00", "Assets:Bank:Checking"),
+        usd(date, "-2300.00", "Income:Rent"),
+      ]),
+      usd("2026-12-28", "2300.00", "Liabilities:Deposit"),
+    ]);
+    expect(series.map((point) => point.amount)).toEqual([
+      -2300, -2300, -2300, -2300,
+    ]);
+  });
+
+  it("reads a client's invoices, not the invoices and their payments", () => {
+    const series = seriesOf(
+      ["09", "10", "11"].flatMap((month) => [
+        usd(`2026-${month}-01`, "6000.00", "Assets:Receivable"),
+        usd(`2026-${month}-01`, "-6000.00", "Income:Consulting"),
+        usd(`2026-${month}-20`, "6000.00", "Assets:Bank:Checking"),
+      ]),
+    );
+    expect(series.map((point) => [point.date, point.amount])).toEqual([
+      ["2026-09-01", -6000],
+      ["2026-10-01", -6000],
+      ["2026-11-01", -6000],
+    ]);
+  });
+
+  it("reads a grocer's food, not the cash back it also gave alone", () => {
+    const series = seriesOf([
+      ...salary.flatMap((date) => [
+        usd(date, "80.00", "Expenses:Food"),
+        usd(date, "20.00", "Assets:Cash"),
+      ]),
+      usd("2026-12-15", "20.00", "Assets:Cash"),
+    ]);
+    expect(series.map((point) => point.amount)).toEqual([80, 80, 80, 80]);
+  });
+
+  const fridays = Array.from({ length: 12 }, (_, week) =>
+    new Date(Date.UTC(2026, 9, 2 + 7 * week)).toISOString().slice(0, 10),
+  );
+  const withdrawals = (fees: number, cash: string) =>
+    fridays.flatMap((date, i): Leg[] => [
+      [date, "100.00", cash, "Assets:Cash"],
+      ...(i < fees ? [usd(date, "2.50", "Expenses:Bank:Fees")] : []),
+    ]);
+
+  it("reads the cash withdrawn however many withdrawals carry a fee", () => {
+    for (const cash of ["USD", "EUR"]) {
+      for (let fees = 0; fees < 12; fees += 1) {
+        const verdict = detectRecurrence(
+          seriesOf(withdrawals(fees, cash)),
+          "2026-12-24",
+        )!;
+        expect(verdict.cadence).toBe("weekly");
+        expect(verdict.typicalAmountByCurrency).toEqual({ [cash]: 100 });
+        expect(verdict.isTransfer).toBe(true);
+      }
+    }
+  });
+
+  // Nothing then tells the fee from a loan's interest, and the merchant's own
+  // rows and total read the fee too.
+  it("reads the fee when no withdrawal goes without one", () => {
+    const verdict = detectRecurrence(
+      seriesOf(withdrawals(12, "USD")),
+      "2026-12-24",
+    )!;
+    expect(verdict.typicalAmountByCurrency).toEqual({ USD: 2.5 });
+    expect(verdict.isTransfer).toBe(undefined);
+  });
+});
+
 // w21/711: a fixed $500 a month into VTI read "Monthly · ~1.5625 VTI": the
 // transfer series kept the shares bought, not the money paid. The rows are the
 // engine's for the note's six buys.
@@ -247,6 +397,24 @@ describe("a payee that buys a holding at cost each month", () => {
     expect(verdict?.cadence).toBe("monthly");
     expect(verdict?.typicalAmountByCurrency).toEqual({ USD: 500 });
     expect(verdict?.isApproximate).toBe(false);
+  });
+
+  it("reads the money paid when most of the buys carry a fee", () => {
+    const fees = buys
+      .slice(0, 5)
+      .map(([date, payee]) => [
+        date,
+        payee,
+        "1.00",
+        "USD",
+        "Expenses:Fees",
+        null,
+        null,
+      ]);
+    const series = mapPayeeSeries(table([...buys, ...fees], WITH_COST));
+    expect(series.get("Vanguard")!.map((point) => point.amount)).toEqual(
+      buys.map(() => 500),
+    );
   });
 
   it("leaves a cash transfer and an Expenses leg as they were", () => {

@@ -24,6 +24,24 @@ FAVA_API_ADMIN_USER=${FAVA_API_ADMIN_USER:-beancount_admin}
 FAVA_API_ADMIN_PASSWORD=${FAVA_API_ADMIN_PASSWORD:-change-me-local-only}
 GITEA_ADMIN_EMAIL=${GITEA_ADMIN_EMAIL:-admin@example.com}
 
+# A development stack starts on change-me placeholders (the production targets'
+# preflight refuses them); this only names the ones left. Every .env variable
+# counts, plus FAVA_API_ADMIN_PASSWORD, whose Compose default is one.
+PLACEHOLDERS=""
+for name in $( { sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' .env 2>/dev/null || true; echo FAVA_API_ADMIN_PASSWORD; } | sort -u); do
+    case "${!name-}" in
+        *[Cc][Hh][Aa][Nn][Gg][Ee]-[Mm][Ee]*) PLACEHOLDERS="$PLACEHOLDERS $name" ;;
+    esac
+done
+if [ -n "$PLACEHOLDERS" ]; then
+    echo "⚠️  These values still hold a change-me placeholder from .env.example:"
+    for name in $PLACEHOLDERS; do
+        echo "   $name"
+    done
+    echo "   This development stack starts anyway. Replace them if other devices can reach it (README.md, \"Quick start\")."
+    echo ""
+fi
+
 echo "🔍 Checking PostgreSQL..."
 if docker compose exec -T postgres pg_isready -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-gitea}" > /dev/null 2>&1; then
     echo "✅ PostgreSQL (gitea) is ready"

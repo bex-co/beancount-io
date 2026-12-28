@@ -7,7 +7,8 @@
  * so under `*:0.01` a one-cent typo (`25.30 USD` against `-25.31 USD`) and
  * under the `*:0.001` every hosted ledger is created with a dinner split
  * `3 × 33.333 USD` against `-100 USD` read clean, where stock refuses both.
- * `total-rounding.ts` weighs such a transaction again as stock does.
+ * Since 0.25 the engine refuses them itself, as stock does, and the service
+ * no longer weighs them again (w6/m14).
  *
  * The answers below are stock `bean-check` 3.2.3's on the same text, in the
  * engine's words (`residual …` where stock prints `(… USD)`).
@@ -79,7 +80,8 @@ const CASES: Array<[string, string, Array<[number, string]>]> = [
       ["USD:0.001", "*:0.01"],
       ["Assets:Euro  10 EUR @ 1.0005 USD", "Assets:Cash  -10 USD"],
     ),
-    [[8, off("0.005")]],
+    // Stock's `(0.0050 USD)`, as the engine writes it since 0.25 (w6/m14).
+    [[8, off("0.0050")]],
   ],
   ["the typo under `USD:0.01`", ledger(["USD:0.01"], TYPO), []],
   ["the split under `USD:0.001`", ledger(["USD:0.001"], SPLIT), []],
@@ -104,9 +106,8 @@ const CASES: Array<[string, string, Array<[number, string]>]> = [
 ];
 
 export async function verifyWildcardTolerance(): Promise<void> {
-  // The raw engine still lets `*` widen the typo's implied ±0.005. Once it
-  // refuses the typo itself, check it matches stock, then drop the `*`
-  // recheck from total-rounding.ts.
+  // Since 0.25 the raw engine refuses the typo itself, as stock does, so
+  // the service hands it over unchanged (w6/m14).
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(
     { "main.bean": ledger(["*:0.01"], TYPO) },
@@ -116,8 +117,8 @@ export async function verifyWildcardTolerance(): Promise<void> {
   raw.free();
   deepStrictEqual(
     rawErrors,
-    [],
-    `the raw engine no longer lets \`*\` widen an implied tolerance; check it matches stock, then drop the \`*\` recheck of total-rounding.ts (w31-routine/229; got ${JSON.stringify(rawErrors)})`,
+    [off("-0.01")],
+    `the raw engine refuses the typo under \`*:0.01\` as stock does (w31-routine/229; got ${JSON.stringify(rawErrors)})`,
   );
 
   for (const [what, text, stock] of CASES) {

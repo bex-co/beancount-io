@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fontSizes, fontWeights, relaxLineHeights } from "@/common/theme";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { haptics } from "@/common/haptics";
+import { CenteredState, CenteredText } from "./centered-state";
 import { CHROME, CONTROL_SIZE, SHUTTER_SIZE } from "./chrome";
 import { cameraPromptPending } from "./receipt-utils";
 
@@ -74,13 +75,6 @@ const baseStyles = StyleSheet.create({
     borderRadius: 12,
     overflow: "hidden",
   },
-  denied: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 32,
-    gap: 20,
-  },
   deniedText: {
     color: CHROME.icon,
     fontSize: fontSizes.md,
@@ -123,10 +117,13 @@ export const CameraView = ({
   onCapture,
   onPickFromLibrary,
   onClose,
+  contentTop,
 }: {
   onCapture: (shot: CapturedShot) => void;
   onPickFromLibrary: () => void;
   onClose: () => void;
+  /** Where the ledger's name ends. */
+  contentTop: number;
 }) => {
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
@@ -214,18 +211,20 @@ export const CameraView = ({
   if (!permission.granted) {
     return (
       <View style={styles.container}>
-        <View style={styles.denied}>
-          {/* Decorative: VoiceOver goes straight to the explanation (w21/639). */}
-          <Ionicons
-            name="camera-outline"
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-            size={48}
-            color={CHROME.icon}
-          />
-          <Text key={`denied-text-${fontScale}`} style={styles.deniedText}>
-            {t("receiptCameraPermission")}
-          </Text>
+        <CenteredState top={contentTop} gap={20}>
+          <CenteredText gap={20}>
+            {/* Decorative: VoiceOver goes straight to the explanation (w21/639). */}
+            <Ionicons
+              name="camera-outline"
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+              size={48}
+              color={CHROME.icon}
+            />
+            <Text key={`denied-text-${fontScale}`} style={styles.deniedText}>
+              {t("receiptCameraPermission")}
+            </Text>
+          </CenteredText>
           {/* A receipt already in the library — a screenshot, an emailed
               image — needs no camera (w21/017). */}
           <Pressable
@@ -277,7 +276,7 @@ export const CameraView = ({
               </Text>
             </Pressable>
           </View>
-        </View>
+        </CenteredState>
       </View>
     );
   }

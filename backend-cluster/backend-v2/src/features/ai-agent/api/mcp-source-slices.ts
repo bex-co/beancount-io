@@ -22,6 +22,7 @@ import {
   toolOutputSchema,
   withWriteOutcome,
 } from "../tools/types";
+import { CUT_AT_CEILING } from "../utils/result-ceiling";
 import { summarizeWrite } from "@/features/ledger/utils/write-validation";
 import type { ReportedProjection } from "@/features/ledger/utils/bean-check-errors";
 import {
@@ -29,6 +30,7 @@ import {
   ledgerSelection,
   type McpRequestContext,
 } from "./mcp-context";
+import { mcpRequestId } from "./mcp-ledger-selection";
 import { normalizeAgentRepoPath } from "../tools/agent-repo-path";
 
 /**
@@ -45,21 +47,38 @@ export const dryRunInput = {
 
 /** One MCP tool per entry-source operation (ADR 019, 2026-10-18; w1/m38). */
 export const SOURCE_SLICE_OPERATION_SCHEMAS = {
-  update: updateSliceInput
-    .omit({ dryRun: true })
-    .extend({ ledger: ledgerSelection, ...dryRunInput }),
-  delete: deleteSliceInput
-    .omit({ dryRun: true })
-    .extend({ ledger: ledgerSelection, ...dryRunInput }),
+  update: updateSliceInput.omit({ dryRun: true, requestId: true }).extend({
+    ledger: ledgerSelection,
+    ...dryRunInput,
+    requestId: mcpRequestId,
+  }),
+  delete: deleteSliceInput.omit({ dryRun: true, requestId: true }).extend({
+    ledger: ledgerSelection,
+    ...dryRunInput,
+    requestId: mcpRequestId,
+  }),
   delete_many: deleteSlicesInput
-    .omit({ dryRun: true })
-    .extend({ ledger: ledgerSelection, ...dryRunInput }),
+    .omit({ dryRun: true, requestId: true })
+    .extend({
+      ledger: ledgerSelection,
+      ...dryRunInput,
+      requestId: mcpRequestId,
+    }),
   move: moveSlicesInput
     .omit({ dryRun: true })
     .extend({ ledger: ledgerSelection, ...dryRunInput }),
 } as const;
 
 const dryRunOutput = { dry_run: z.boolean() } as const;
+/**
+ * The preview MCP cuts to its result ceiling (w31-routine/633); REST and
+ * GraphQL return it whole, so the shared description stays theirs.
+ */
+const slicePreview = {
+  preview: deleteSliceResult.shape.preview.describe(
+    `Per-file affected text on dry runs, ${CUT_AT_CEILING}.`,
+  ),
+} as const;
 export const withoutDryRun = <T extends { dryRun: unknown }>(shape: T) => {
   const { dryRun: _camel, ...rest } = shape;
   return rest;
@@ -94,6 +113,7 @@ export const SOURCE_SLICE_OPERATION_OUTPUTS = {
     toolOutputSchema(
       withWriteOutcome({
         ...withoutFlatProjection(withoutDryRun(updateSliceResult.shape)),
+        ...slicePreview,
         ...dryRunOutput,
       }),
     ),
@@ -102,6 +122,7 @@ export const SOURCE_SLICE_OPERATION_OUTPUTS = {
     toolOutputSchema(
       withWriteOutcome({
         ...withoutFlatProjection(withoutDryRun(deleteSliceResult.shape)),
+        ...slicePreview,
         ...dryRunOutput,
       }),
     ),
@@ -110,6 +131,7 @@ export const SOURCE_SLICE_OPERATION_OUTPUTS = {
     toolOutputSchema(
       withWriteOutcome({
         ...withoutFlatProjection(withoutDryRun(deleteSlicesResult.shape)),
+        ...slicePreview,
         ...dryRunOutput,
       }),
     ),
@@ -118,6 +140,9 @@ export const SOURCE_SLICE_OPERATION_OUTPUTS = {
     toolOutputSchema(
       withWriteOutcome({
         ...withoutFlatProjection(withoutDryRun(moveSlicesResult.shape)),
+        preview: moveSlicesResult.shape.preview.describe(
+          `Each moved entry's text as toPath receives it, with the file it leaves, ${CUT_AT_CEILING}.`,
+        ),
         ...dryRunOutput,
       }),
     ),
@@ -138,7 +163,9 @@ function validated<
   T extends {
     files: string[];
     dryRun: boolean;
+    message: string;
     validation: ReportedProjection;
+    replayed?: true;
   },
 >(
   write: () => Promise<T>,
@@ -147,11 +174,14 @@ function validated<
 ) {
   return write().then((written) => {
     // The service spells the echo dryRun; MCP publishes dry_run (w23-routine/m7/t003).
-    const { files, dryRun: echoed, validation, ...result } = written;
+    const { files, dryRun: echoed, validation, replayed, ...result } = written;
     return {
       ok: true as const,
       result: {
-        summary: summarizeWrite(summarize(written), validation),
+        summary: summarizeWrite(
+          replayed ? written.message : summarize(written),
+          validation,
+        ),
         ...result,
         dry_run: echoed,
         // The files the ledger rewrote; this was always empty (w23-routine/042).
@@ -188,16 +218,24 @@ export const SOURCE_SLICE_EXECUTORS = {
             ALLOW_INVALID_NAMES,
           ),
           dryRun,
+          requestId: args.requestId,
         }),
       // The service returns the new hash in `entryHash` too, so the old one
-      // comes from the request (w23-routine/007).
+      // comes from the request (w23-routine/007). Text the engine does not
+      // read as an entry has no hash, and only a file edit reaches its line
+      // (w31-routine/636).
       (written) =>
         written.unchanged
           ? `${written.dryRun ? "Would change nothing" : "No change"}: entry ${entryHash} already holds this text`
-          : written.dryRun
-            ? `Would update entry ${entryHash} (new hash ${written.newEntryHash})`
-            : `Updated entry ${entryHash} (new hash ${written.newEntryHash})`,
-      (written) => [written.newEntryHash],
+          : written.newEntryHash === null
+            ? written.dryRun
+              ? `Would update entry ${entryHash}, but the new text is not read as an entry, so it would have no hash`
+              : `Updated entry ${entryHash}, but the new text is not read as an entry, so it has no hash: fix it with updateLedgerFiles (old_string)`
+            : written.dryRun
+              ? `Would update entry ${entryHash} (new hash ${written.newEntryHash})`
+              : `Updated entry ${entryHash} (new hash ${written.newEntryHash})`,
+      (written) =>
+        written.newEntryHash === null ? [] : [written.newEntryHash],
     );
   },
   delete: (context: McpRequestContext, input: unknown) => {
@@ -222,6 +260,7 @@ export const SOURCE_SLICE_EXECUTORS = {
             ALLOW_INVALID_NAMES,
           ),
           dryRun,
+          requestId: args.requestId,
         }),
       (written) =>
         written.dryRun
@@ -231,8 +270,15 @@ export const SOURCE_SLICE_EXECUTORS = {
     );
   },
   delete_many: (context: McpRequestContext, input: unknown) => {
-    const { ledger, entries, allowInvalid, allow_invalid, dry_run, dryRun } =
-      SOURCE_SLICE_OPERATION_SCHEMAS.delete_many.parse(input);
+    const {
+      ledger,
+      entries,
+      allowInvalid,
+      allow_invalid,
+      dry_run,
+      dryRun,
+      requestId,
+    } = SOURCE_SLICE_OPERATION_SCHEMAS.delete_many.parse(input);
     const ledgerId = resolveMcpLedger(context, ledger);
     const resolved = entries.map((entry) => ({
       entryHash: resolveEntryHash(entry),
@@ -252,6 +298,7 @@ export const SOURCE_SLICE_EXECUTORS = {
             ALLOW_INVALID_NAMES,
           ),
           dryRun: dryPreview,
+          requestId,
         }),
       (written) => {
         const noun = written.deletedCount === 1 ? "entry" : "entries";

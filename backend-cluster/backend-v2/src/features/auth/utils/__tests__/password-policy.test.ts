@@ -14,6 +14,13 @@ describe("passwordPolicyViolation", () => {
     expect(passwordPolicyViolation("8chars!!", [])).toBeNull();
   });
 
+  it("counts the 8-character floor in characters, not UTF-16 units", () => {
+    // Each key is one character in four UTF-8 bytes and two UTF-16 units:
+    // seven are fourteen units, past a `.length` floor of 8, refused here.
+    expect(passwordPolicyViolation("🔑".repeat(7), [])).toBe("MIN_LENGTH");
+    expect(passwordPolicyViolation("🔑".repeat(8), [])).toBeNull();
+  });
+
   it("caps bytes, not characters, at bcrypt's 72", () => {
     expect(passwordPolicyViolation("x".repeat(72), [])).toBeNull();
     expect(passwordPolicyViolation("x".repeat(73), [])).toBe("MAX_LENGTH");

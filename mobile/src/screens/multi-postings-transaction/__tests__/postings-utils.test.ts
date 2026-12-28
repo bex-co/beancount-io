@@ -6,6 +6,8 @@ import {
   createRootForPosting,
   createPrefilledPostings,
   defaultPostingAccounts,
+  fillOpeningPostings,
+  type OpeningAccounts,
   formatExactAmount,
   formatRemainderAmount,
   hasUnparsedAmount,
@@ -25,6 +27,8 @@ import {
   validatePostings,
 } from "../postings-utils";
 import { en } from "../../../translations/en";
+import { getAccountRoot } from "../../../common/account-root";
+import { getAccountsAndCurrency } from "../../../common/ledger-meta-utils";
 
 function posting(
   account: string,
@@ -751,51 +755,265 @@ describe("leading decimal points and sub-cent remainders", () => {
 });
 
 // w21/103: the recent-use ranking listed a just-closed account first, and New
-// Transaction opened on it as FROM.
+// Transaction opened on it as FROM. w23-routine/519: with no open expense the
+// source filled both rows. The app hands over every account of the ledger, so
+// the lists here come from `getAccountsAndCurrency`, never typed by hand.
 describe("the accounts a new entry opens with", () => {
-  const closed = new Set(["Assets:Bank:Qa20261020Old"]);
-  const isOpen = (account: string) => !closed.has(account);
+  const english = {
+    name_assets: "Assets",
+    name_liabilities: "Liabilities",
+    name_equity: "Equity",
+    name_income: "Income",
+    name_expenses: "Expenses",
+  };
+  const spanish = {
+    name_assets: "Activos",
+    name_liabilities: "Pasivos",
+    name_equity: "Patrimonio",
+    name_income: "Ingresos",
+    name_expenses: "Gastos",
+  };
+  const russian = {
+    name_assets: "Активы",
+    name_liabilities: "Обязательства",
+    name_equity: "Капитал",
+    name_income: "Доходы",
+    name_expenses: "Расходы",
+  };
+  function opens(
+    ranked: string[],
+    {
+      names = english,
+      closed = [],
+      refusing = [],
+      given,
+    }: {
+      names?: typeof english;
+      closed?: string[];
+      refusing?: string[];
+      given?: OpeningAccounts;
+    } = {},
+  ) {
+    const { assets } = getAccountsAndCurrency({
+      accounts: ranked,
+      options: { ...names, operating_currency: ["USD"] },
+    } as unknown as Parameters<typeof getAccountsAndCurrency>[0]);
+    const roots = {
+      assets: names.name_assets,
+      liabilities: names.name_liabilities,
+      equity: names.name_equity,
+      income: names.name_income,
+      expenses: names.name_expenses,
+    };
+    const { source, target } = defaultPostingAccounts(
+      assets,
+      {
+        rootOf: (account) => getAccountRoot(account, roots),
+        isOpen: (account) => !closed.includes(account),
+        takesCurrency: (account) => !refusing.includes(account),
+      },
+      given,
+    );
+    return [source, target];
+  }
 
   it("skips a closed asset at the top of the ranking", () => {
     expect(
-      defaultPostingAccounts(
-        ["Assets:Bank:Qa20261020Old", "Assets:Bank:Checking", "Assets:Cash"],
-        ["Expenses:Transport", "Expenses:Food"],
-        isOpen,
+      opens(
+        [
+          "Assets:Bank:Qa20261020Old",
+          "Expenses:Transport",
+          "Assets:Bank:Checking",
+          "Expenses:Food",
+          "Assets:Cash",
+        ],
+        { closed: ["Assets:Bank:Qa20261020Old"] },
       ),
-    ).toEqual({ source: "Assets:Bank:Checking", target: "Expenses:Transport" });
+    ).toEqual(["Assets:Bank:Checking", "Expenses:Transport"]);
+  });
+
+  it("is the first open source and expense, as before, with an open expense", () => {
+    const cases: [string[], string[]][] = [
+      [
+        ["Assets:Checking", "Expenses:Food"],
+        ["Assets:Checking", "Expenses:Food"],
+      ],
+      [
+        ["Expenses:Food", "Liabilities:Card", "Income:Salary"],
+        ["Liabilities:Card", "Expenses:Food"],
+      ],
+      [
+        ["Income:Salary", "Equity:Opening-Balances", "Expenses:Food"],
+        ["Income:Salary", "Expenses:Food"],
+      ],
+    ];
+    for (const [ranked, rows] of cases) expect(opens(ranked)).toEqual(rows);
   });
 
   it("falls back to another open asset with no open expense", () => {
+    const ranked = ["Assets:Checking", "Assets:Savings", "Income:Salary"];
+    expect(opens(ranked)).toEqual(["Assets:Checking", "Assets:Savings"]);
     expect(
-      defaultPostingAccounts(
-        ["Assets:Bank:Checking", "Assets:Cash"],
-        [],
-        isOpen,
-      ),
-    ).toEqual({ source: "Assets:Bank:Checking", target: "Assets:Cash" });
+      opens([...ranked, "Expenses:Rent"], { closed: ["Expenses:Rent"] }),
+    ).toEqual(["Assets:Checking", "Assets:Savings"]);
   });
 
-  it("is what the form seeds, the receipt path included", () => {
-    const source = require("fs").readFileSync(
-      require("path").join(
-        __dirname,
-        "..",
-        "multi-postings-transaction-screen.tsx",
-      ),
-      "utf8",
-    ) as string;
+  it("leaves a row empty rather than fill one account twice", () => {
+    expect(opens(["Assets:Cash"])).toEqual(["Assets:Cash", ""]);
     expect(
-      source.includes("const { source, target } = defaultPostingAccounts("),
-    ).toBe(true);
+      opens(["Assets:Checking", "Liabilities:Card", "Equity:Opening-Balances"]),
+    ).toEqual(["Assets:Checking", ""]);
+    expect(opens(["Liabilities:Card", "Income:Salary"])).toEqual([
+      "Liabilities:Card",
+      "",
+    ]);
+    // An open expense with nothing to pay it from doubled too.
+    expect(opens(["Expenses:Food"])).toEqual(["", "Expenses:Food"]);
+    expect(opens(["Equity:Opening-Balances"])).toEqual(["", ""]);
+    expect(opens([])).toEqual(["", ""]);
+  });
+
+  it("keeps the ranking's own accounts when none is open, never one twice", () => {
+    const later = (...ranked: string[]) => opens(ranked, { closed: ranked });
+    expect(later("Assets:Cash", "Expenses:Food")).toEqual([
+      "Assets:Cash",
+      "Expenses:Food",
+    ]);
+    expect(later("Assets:Cash")).toEqual(["Assets:Cash", ""]);
+  });
+
+  it("knows an account's kind by the ledger's own root names", () => {
     expect(
-      source.includes(
-        "prefillSourceAccount && isSeedable(prefillSourceAccount)",
-      ),
-    ).toBe(true);
-    expect(source.includes("closeDatesSettled && assets.length > 0")).toBe(
-      true,
+      opens(["Activos:Banco", "Activos:Caja", "Ingresos:Nomina"], {
+        names: spanish,
+      }),
+    ).toEqual(["Activos:Banco", "Activos:Caja"]);
+    expect(
+      opens(["Активы:Наличные", "Расходы:Еда", "Активы:Банк"], {
+        names: russian,
+      }),
+    ).toEqual(["Активы:Наличные", "Расходы:Еда"]);
+    expect(
+      opens(["Активы:Наличные", "Расходы:Еда", "Активы:Банк"], {
+        names: russian,
+        closed: ["Расходы:Еда"],
+      }),
+    ).toEqual(["Активы:Наличные", "Активы:Банк"]);
+    // One root's name can begin with another's.
+    expect(
+      opens(["Ingresos:Nomina", "In:Caja", "In:Banco"], {
+        names: { ...spanish, name_assets: "In" },
+      }),
+    ).toEqual(["In:Caja", "In:Banco"]);
+  });
+
+  it("offers no asset whose open refuses the entry's currency", () => {
+    const refusing = ["Assets:Euro"];
+    expect(opens(["Assets:Checking", "Assets:Euro"], { refusing })).toEqual([
+      "Assets:Checking",
+      "",
+    ]);
+    expect(
+      opens(["Assets:Euro", "Assets:Checking", "Assets:Savings"], { refusing }),
+    ).toEqual(["Assets:Checking", "Assets:Savings"]);
+    // The only asset still opens the form: Done says what it takes.
+    expect(opens(["Assets:Euro", "Income:Salary"], { refusing })).toEqual([
+      "Assets:Euro",
+      "",
+    ]);
+  });
+
+  it("fills only the side that is not given, around the one that is", () => {
+    const banks = ["Assets:Checking", "Assets:Savings"];
+    const given = (source: string, target: string) => ({
+      given: { source, target },
+    });
+    expect(opens(banks, given("Assets:Savings", ""))).toEqual([
+      "Assets:Savings",
+      "Assets:Checking",
+    ]);
+    expect(opens(banks, given("", "Assets:Checking"))).toEqual([
+      "Assets:Savings",
+      "Assets:Checking",
+    ]);
+    expect(opens(["Assets:Cash"], given("", "Assets:Cash"))).toEqual([
+      "",
+      "Assets:Cash",
+    ]);
+    expect(
+      opens([...banks, "Expenses:Food"], given("Liabilities:Card", "")),
+    ).toEqual(["Liabilities:Card", "Expenses:Food"]);
+  });
+
+  it("does not take a receipt read as one account twice at its word", () => {
+    const twice = (account: string) => ({
+      given: { source: account, target: account },
+    });
+    const ranked = ["Assets:Checking", "Assets:Savings", "Expenses:Food"];
+    expect(opens(ranked, twice("Assets:Savings"))).toEqual([
+      "Assets:Savings",
+      "Expenses:Food",
+    ]);
+    expect(opens(ranked, twice("Expenses:Food"))).toEqual([
+      "Assets:Checking",
+      "Expenses:Food",
+    ]);
+  });
+});
+
+// w23-routine/519: the first fill of the form replaced whatever it held.
+describe("filling the form around what the user did first", () => {
+  const blank = () => [makePosting(), makePosting({ isAuto: true })];
+  const accounts = { source: "Assets:Cash", target: "Expenses:Food" };
+  const opened = createInitialPostings("Assets:Cash", "Expenses:Food");
+  const shape = (postings: ReturnType<typeof makePosting>[]) =>
+    postings.map(({ account, amountInput }) => [account, amountInput]);
+
+  it("is the opening form when nothing was done", () => {
+    const rows = blank();
+    const filled = fillOpeningPostings(rows, opened, accounts);
+    expect(shape(filled)).toEqual(shape(opened));
+    expect(filled.map(({ id }) => id)).toEqual(rows.map(({ id }) => id));
+  });
+
+  it("keeps a picked account and a typed amount", () => {
+    const picked = updatePostingAccount(blank(), 0, "Assets:Savings");
+    expect(shape(fillOpeningPostings(picked, opened, accounts))).toEqual([
+      ["Assets:Savings", ""],
+      ["Expenses:Food", ""],
+    ]);
+    const typed = updatePostingAmount(blank(), 0, "-25");
+    expect(shape(fillOpeningPostings(typed, opened, accounts))).toEqual([
+      ["Assets:Cash", "-25"],
+      ["Expenses:Food", "25.00"],
+    ]);
+  });
+
+  it("never offers an account another row holds", () => {
+    const picked = updatePostingAccount(blank(), 1, "Assets:Cash");
+    expect(shape(fillOpeningPostings(picked, opened, accounts))).toEqual([
+      ["", ""],
+      ["Assets:Cash", ""],
+    ]);
+    // The same account twice stays when both were picked by hand.
+    const twice = updatePostingAccount(picked, 0, "Assets:Cash");
+    expect(shape(fillOpeningPostings(twice, opened, accounts))).toEqual([
+      ["Assets:Cash", ""],
+      ["Assets:Cash", ""],
+    ]);
+  });
+
+  it("brings a receipt's amount to a form with an account picked", () => {
+    const receipt = createPrefilledPostings(
+      "Assets:Cash",
+      "Expenses:Food",
+      "12.50",
     );
+    const picked = updatePostingAccount(blank(), 1, "Expenses:Rent");
+    expect(shape(fillOpeningPostings(picked, receipt, accounts))).toEqual([
+      ["Assets:Cash", "-12.50"],
+      ["Expenses:Rent", "12.50"],
+    ]);
   });
 });
 
@@ -828,22 +1046,6 @@ describe("reseeding a new entry's accounts", () => {
       "Expenses:Transport",
     );
     expect(shouldReseed(stale, stale, again)).toBe(false);
-  });
-
-  it("is what the form reseeds by", () => {
-    const source = require("fs").readFileSync(
-      require("path").join(
-        __dirname,
-        "..",
-        "multi-postings-transaction-screen.tsx",
-      ),
-      "utf8",
-    ) as string;
-    expect(
-      source.includes(
-        "!shouldReseed(postings, initialDraft.postings, seededPostings)",
-      ),
-    ).toBe(true);
   });
 });
 

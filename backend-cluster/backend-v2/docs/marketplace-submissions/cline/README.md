@@ -21,7 +21,9 @@ then verify the advertised install path. Search/feed absence is not a rejection.
    Server**, or use **Edit Configuration** and merge the `mcpServers` entry from
    [`cline_mcp_settings.json`](./cline_mcp_settings.json) into your existing
    configuration. The URL uses Streamable HTTP; no local command or API key is
-   needed. Keep `autoApprove` empty.
+   needed. With **Add Remote Server**, open **Edit Configuration** afterwards and
+   add `"oauthClient": { "clientId": "cline" }` to the entry: that is the client
+   ID Cline signs in with. Keep `autoApprove` empty.
 2. Use Cline's OAuth authentication action. Sign in to Beancount.io, check the
    requester/redirect identity on the consent page, and approve the intended
    ledger access. This client currently requests `openid offline_access
@@ -33,10 +35,13 @@ then verify the advertised install path. Search/feed absence is not a rejection.
    reviewer rehearsal](../../mcp-marketplaces.md#reviewer-rehearsal) to verify a
    known answer and one tool-supported `dry_run` preview without changing data.
 
-For the official Cline CLI 3.0.73, run
+For the official Cline CLI, run
 `cline mcp add --transport streamableHttp beancount-io https://beancount.io/api-gateway/mcp`
-without `--yes`. In its wizard, choose Remote HTTP and OAuth, leaving the client
-ID empty for dynamic registration. Complete the browser consent above. A name
+without `--yes`. In its wizard, choose Remote HTTP and OAuth, enter `cline` as the
+client ID and leave the client secret empty. If the server answers
+`invalid_client`, its deployment predates the fixed ID: leave the ID empty there.
+Checked with CLI 3.0.77 on 2026-12-23
+([versions](../../mcp.md#client-versions-checked)). Complete the browser consent above. A name
 already installed must be managed through the existing entry; adding it again
 does not renew its authorization. When running a model session, explicitly use
 `--auto-approve false`; Cline CLI otherwise defaults to automatic approval.

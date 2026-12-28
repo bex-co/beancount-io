@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { isOneOfViews } from "@/common/lib/navigation/view-search";
+import { keepStatementBranchKey } from "@/common/lib/statement-branch-key";
 
 /**
  * Reads and writes a page's selected view from `?view=` (or another `param`,
@@ -48,6 +49,8 @@ export function useUrlView<T extends string>(
           [param]: next === fallback && !writeFallback ? undefined : next,
         }),
         replace: true,
+        // A statement's branch choices stay with the entry it replaces.
+        state: keepStatementBranchKey,
         // A view switch on the same page: the reader stays where they are.
         // The router's default would scroll the page back to its top, which
         // threw a tab halfway down the overview out of sight.

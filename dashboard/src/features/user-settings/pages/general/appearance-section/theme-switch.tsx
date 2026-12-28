@@ -7,7 +7,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/common/components/ui/dropdown-menu.tsx";
-import { useTheme } from "@/common/hooks/use-theme";
+import { useTheme } from "@/common/providers/theme-provider";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
 import type { Theme } from "@/common/providers/theme-provider/type";
 

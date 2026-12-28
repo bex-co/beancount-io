@@ -40,8 +40,8 @@ A layer is a finding only when **all** hold:
 
 1. Grep confirms exactly one implementation and one usage pattern.
 2. **No stated reason for it exists.** Check the scoped `AGENTS.md`,
-   `docs/adrs/`, and `.pm` boards. In particular: **backend-v2 mandates an
-   `I<Name>` interface beside every service/workflow class**
+   `docs/adrs/`, and `.pm` boards. In particular: **backend-v2 code depends on
+   the narrowest contract, such as a service's `I<Name>` interface**
    (`backend-cluster/backend-v2/AGENTS.md`, Dependency and layer rules) — those
    interfaces are a stated convention, never a finding. Same for seams that
    exist so tests can double them, when the tests actually do.

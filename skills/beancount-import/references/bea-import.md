@@ -36,6 +36,19 @@ A rule may also set `client` and `project`, which every row it matches
 carries as metadata (`bea` 0.3.1 differs:
 beancount-init's `references/bea-cli.md`, Version notes).
 
+## A file with no header row
+
+`bea import` refuses a file that starts with its first transaction and prints
+a line that maps it by position, such as
+`header=none,date=1,debit=3,credit=4,narration=2`. Take the line as a
+proposal. Replace each `N` in it by looking at the rows, and settle what the
+sentence after it leaves open: which of two columns is money out (swap
+`debit=` and `credit=` when the preview shows the signs reversed), whether the
+amounts need `sign=ledger`, or whether a column of words needs `direction=`.
+Then check the preview against a known purchase and, when the file has a
+running balance, against how far that balance moves. `bea` 0.5.0 and earlier
+read no such file (beancount-init's `references/bea-cli.md`, Version notes).
+
 ## The date format
 
 Set `date_format` to the confirmed `strptime` format of the date cells.
@@ -82,8 +95,8 @@ approved entries or destination and obtain a corrected review before applying.
 
 Read `references/dedup.md` for what CLI duplicate review reports. It does not
 implement the skill's **±3-day similar-description** check for legacy manual
-entries, and it does not guarantee the Layer 2b transfer-side check.
-Always run that additional check before approving a CSV batch, even when
+entries, and it does not guarantee the Layer 2b transfer-side check or the
+Layer 2c cross-source check. Always run those additional checks before approving a CSV batch, even when
 `possible_duplicates` is zero. Read the root ledger's postings in the export
 date range extended by three days on both ends, including metadata:
 
@@ -92,13 +105,9 @@ date range extended by three days on both ends, including metadata:
 bea --file "$ledger" --json --no-input query "SELECT date, payee, narration, position, entry_meta('import-id') AS import_id, entry_meta('import-id-2') AS import_id_2 WHERE account = '$account' AND date >= $window_start AND date <= $window_end ORDER BY date"
 ```
 
-Compare each surviving candidate with entries without imported IDs using
-the date, exact signed amount/currency, and description rules. Also apply
-Layer 2b: a transfer imported from another account posts here only as its
-counter posting, so match it on amount and date window, whatever its
-description or import ID. Show potential
-matches and ask keep/skip. Neither a match nor a zero CLI duplicate count is
-permission to decide silently.
+Compare each surviving candidate with these postings under `references/dedup.md`
+Layers 2, 2b and 2c. Show potential matches and ask keep/skip. Neither a match
+nor a zero CLI duplicate count is permission to decide silently.
 
 ## Apply exactly the approved rows
 

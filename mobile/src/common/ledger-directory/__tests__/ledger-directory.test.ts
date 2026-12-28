@@ -200,7 +200,7 @@ describe("revalidating the directory on start", () => {
     restarted.subscribe(() =>
       seen.push(restarted.getSnapshot().ledgers.map((row) => row.id)),
     );
-    await restarted.revalidate();
+    expect(await restarted.revalidate()).toBe(true);
     // The cached rows first, then the server's.
     expect(seen.some((ids) => ids.includes("2"))).toBe(true);
     expect(restarted.getSnapshot().ledgers.map((row) => row.id)).toEqual([
@@ -216,7 +216,7 @@ describe("revalidating the directory on start", () => {
     await directory.load();
     state.failPage = 1;
     const restarted = new LedgerDirectory(client);
-    await restarted.revalidate();
+    expect(await restarted.revalidate()).toBe(false);
     expect(restarted.getSnapshot().ledgers.length).toBe(3);
     expect(restarted.getSnapshot().error).toBe(false);
     expect(restarted.getSnapshot().loading).toBe(false);

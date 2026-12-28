@@ -1,7 +1,5 @@
 import { useCallback, useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,6 +14,7 @@ import { prefersStackedLayout, useTheme } from "@/common/theme";
 import { contentColumn } from "@/common/content-column";
 import { ColorTheme } from "@/types/theme-props";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import {
   type ServerConnectionResult,
   type ServerUrlErrorCode,
@@ -28,11 +27,12 @@ import {
   selectServerUrl,
 } from "@/common/server-url-actions";
 import { serverUrlOverrideVar } from "@/common/vars/server-url";
+import { AboveKeyboardView } from "@/components/above-keyboard-view";
 import { Button } from "@/components/button";
 import { PressableScale } from "@/components/pressable-scale";
 import { createConnectionTestGate } from "./connection-test-gate";
 import { connectionTone } from "./connection-tone";
-import { useStackKeyboardOffset } from "@/common/hooks/use-stack-keyboard-offset";
+import { useFocusedFieldInView } from "@/common/hooks/use-focused-field-in-view";
 import { InlineError } from "@/components/inline-error";
 
 /** How far the title may shrink to stay on one line, as the tab header's. */
@@ -55,17 +55,20 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.text01,
       fontSize: 24,
       fontWeight: "700",
+      textAlign: LEADING_TEXT_ALIGN,
     },
     copy: {
       color: theme.black80,
       fontSize: 16,
       lineHeight: 23,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     label: {
       color: theme.text01,
       fontSize: 14,
       fontWeight: "600",
       marginBottom: 8,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     input: {
       borderColor: theme.controlBorder,
@@ -84,21 +87,25 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.black80,
       fontSize: 13,
       lineHeight: 19,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     error: {
       color: theme.error,
       fontSize: 13,
       lineHeight: 19,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     success: {
       color: theme.success,
       fontSize: 13,
       lineHeight: 19,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     warning: {
       color: theme.warningText,
       fontSize: 13,
       lineHeight: 19,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     actionRow: {
       flexDirection: "row",
@@ -188,7 +195,6 @@ export function ServerSettingsScreen(): JSX.Element {
   const theme = useTheme().colorTheme;
   const styles = getStyles(theme);
   const { t } = useTranslations();
-  const keyboardVerticalOffset = useStackKeyboardOffset();
   const override = useReactiveVar(serverUrlOverrideVar);
   const activeUrl = override ?? defaultRuntimeServerUrl();
   const [url, setUrl] = useState(activeUrl);
@@ -197,10 +203,12 @@ export function ServerSettingsScreen(): JSX.Element {
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testGate] = useState(createConnectionTestGate);
+  const [saveFailed, setSaveFailed] = useState(false);
   // The screen's own texts are keyed on the text size: iOS reuses a kept
   // Text's measurement, so after a live change they clipped at the right edge
   // (a rise to AX2) or left tall gaps (a drop to large) (w23-routine/424).
   const { fontScale } = useWindowDimensions();
+  const fieldInView = useFocusedFieldInView();
   const stacked = prefersStackedLayout(fontScale);
   // Stacked buttons stretch to the column width; `flex: 1` would instead
   // divide the column's height between them.
@@ -223,6 +231,7 @@ export function ServerSettingsScreen(): JSX.Element {
     }
     const token = testGate.start();
     setTesting(true);
+    setSaveFailed(false);
     setConnection(undefined);
     const result = await testServerConnection(validation.url);
     // The draft changed (or a newer test began) while this one ran: its
@@ -240,6 +249,7 @@ export function ServerSettingsScreen(): JSX.Element {
       setValidationError(undefined);
       const token = testGate.start();
       setTesting(true);
+      setSaveFailed(false);
       setConnection(undefined);
       const result = await testServerConnection(canonical);
       if (!testGate.isCurrent(token)) return;
@@ -258,8 +268,15 @@ export function ServerSettingsScreen(): JSX.Element {
       return;
     }
     setSaving(true);
-    await selectServerUrl(validation.url);
-    setSaving(false);
+    setSaveFailed(false);
+    try {
+      await selectServerUrl(validation.url);
+    } catch {
+      setSaveFailed(true);
+      return;
+    } finally {
+      setSaving(false);
+    }
     router.back();
   }, [saving, validate]);
 
@@ -268,13 +285,19 @@ export function ServerSettingsScreen(): JSX.Element {
       return;
     }
     setSaving(true);
-    await restoreDefaultServerUrl();
-    setUrl(defaultRuntimeServerUrl());
-    setValidationError(undefined);
-    testGate.invalidate();
-    setTesting(false);
-    setConnection(undefined);
-    setSaving(false);
+    setSaveFailed(false);
+    try {
+      await restoreDefaultServerUrl();
+      setUrl(defaultRuntimeServerUrl());
+      setValidationError(undefined);
+      testGate.invalidate();
+      setTesting(false);
+      setConnection(undefined);
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      setSaving(false);
+    }
   }, [saving, testGate]);
 
   const canonical = canonicalAddress(connection);
@@ -285,12 +308,9 @@ export function ServerSettingsScreen(): JSX.Element {
       <Stack.Screen
         options={{ headerShown: true, title: t("serverSettings") }}
       />
-      <KeyboardAvoidingView
-        style={styles.screen}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={keyboardVerticalOffset}
-      >
+      <AboveKeyboardView style={styles.screen}>
         <ScrollView
+          {...fieldInView}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
@@ -319,6 +339,7 @@ export function ServerSettingsScreen(): JSX.Element {
               onChangeText={(value) => {
                 setUrl(value);
                 setValidationError(undefined);
+                setSaveFailed(false);
                 testGate.invalidate();
                 setTesting(false);
                 setConnection(undefined);
@@ -341,6 +362,9 @@ export function ServerSettingsScreen(): JSX.Element {
                 style={styles.error}
                 message={validationMessage(validationError, t)}
               />
+            )}
+            {saveFailed && (
+              <InlineError style={styles.error} message={t("saveFailed")} />
             )}
             {connection && (
               <InlineError
@@ -410,7 +434,7 @@ export function ServerSettingsScreen(): JSX.Element {
             </Text>
           </PressableScale>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </AboveKeyboardView>
     </SafeAreaView>
   );
 }

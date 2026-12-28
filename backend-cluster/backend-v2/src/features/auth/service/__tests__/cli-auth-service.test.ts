@@ -6,6 +6,7 @@ import type {
   CliAuthSessionStatus,
   CreateCliAuthSessionInput,
 } from "@/features/auth/data/cli-auth-session-model/types";
+import type { User } from "@/features/auth/data/user-model/types";
 import { deviceCodeDigest } from "@/features/auth/utils/cli-auth-codes";
 import { incrementInWindow } from "@/foundation/redis/redis-counter";
 import type { Identity } from "@/server/api/identity";
@@ -14,6 +15,7 @@ import {
   ForbiddenError,
   RateLimitedError,
   ServiceUnavailableError,
+  UnauthenticatedError,
 } from "@/shared/errors";
 
 jest.mock("@/foundation/redis/redis-counter", () => ({
@@ -41,6 +43,7 @@ const browserIdentity: Identity = {
   userId: "user-1",
   method: "session",
   scopes: new Set(),
+  tokenId: "session-1",
 };
 
 const scopedIdentity = (
@@ -57,7 +60,11 @@ describe("CliAuthService", () => {
   let service: CliAuthService;
   let mockCliAuthSession: jest.Mocked<IModels["cliAuthSession"]>;
   let mockJwt: jest.Mocked<IModels["jwt"]>;
-  const mockPostgresDb = {} as NodePgDatabase;
+  let mockUser: jest.Mocked<Pick<IModels["user"], "getByIdForUpdate">>;
+  const mockTx = { transaction: "tx-1" };
+  const mockPostgresDb = {
+    transaction: jest.fn(async (run: (tx: unknown) => unknown) => run(mockTx)),
+  } as unknown as NodePgDatabase;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -77,14 +84,24 @@ describe("CliAuthService", () => {
 
     mockJwt = {
       create: jest.fn(),
+      isCliSession: jest.fn().mockReturnValue(false),
       verify: jest.fn(),
+      exists: jest.fn().mockResolvedValue(true),
       revoke: jest.fn(),
       deleteByUserId: jest.fn(),
       deleteExpired: jest.fn(),
     } as unknown as jest.Mocked<IModels["jwt"]>;
 
+    mockUser = {
+      getByIdForUpdate: jest.fn().mockResolvedValue({ id: "user-1" }),
+    };
+
     service = new CliAuthService(
-      { cliAuthSession: mockCliAuthSession, jwt: mockJwt },
+      {
+        cliAuthSession: mockCliAuthSession,
+        jwt: mockJwt,
+        user: mockUser as unknown as IModels["user"],
+      },
       mockPostgresDb,
     );
   });
@@ -160,6 +177,20 @@ describe("CliAuthService", () => {
       expect(client.deviceLabel).toBeUndefined();
     });
 
+    it("cuts self-reported text at whole characters, never splitting one", async () => {
+      // The emoji sits on each bound (40 and 60 characters): counted in
+      // UTF-16 units it was halved, leaving a lone surrogate in the stored
+      // client text.
+      await service.createSession({
+        name: `${"a".repeat(39)}😀${"b".repeat(10)}`,
+        deviceLabel: `${"d".repeat(59)}😀${"e".repeat(10)}`,
+      });
+
+      const { client } = createdInput();
+      expect(client.name).toBe(`${"a".repeat(39)}😀`);
+      expect(client.deviceLabel).toBe(`${"d".repeat(59)}😀`);
+    });
+
     it("names an unidentified client rather than showing an empty consent screen", async () => {
       await service.createSession({});
 
@@ -198,24 +229,76 @@ describe("CliAuthService", () => {
   });
 
   describe("authorizeSession", () => {
-    it("issues a short-lived JWT and stores it against the session", async () => {
+    // The model gives a CLI sign-in its month and signs its claim into the
+    // token (session-lifetime.test.ts).
+    it("issues a CLI sign-in's JWT and stores it against the session", async () => {
       const expireAt = new Date("2026-01-31T00:00:00.000Z");
       mockCliAuthSession.findByUserCode.mockResolvedValue(session());
       mockJwt.create.mockResolvedValue({ token: "jwt-token", expireAt });
 
       await service.authorizeSession(USER_CODE, browserIdentity);
 
-      expect(mockJwt.create).toHaveBeenCalledWith(
-        mockPostgresDb,
-        "user-1",
-        30 * 24 * 60,
-      );
+      expect(mockJwt.create).toHaveBeenCalledWith(mockTx, "user-1", {
+        cli: true,
+      });
       expect(mockCliAuthSession.authorize).toHaveBeenCalledWith(
         "clis_1",
         "jwt-token",
         expireAt.toISOString(),
         "user-1",
       );
+    });
+
+    it("mints under the user row lock, once the approving session is found", async () => {
+      mockCliAuthSession.findByUserCode.mockResolvedValue(session());
+      mockJwt.create.mockResolvedValue({
+        token: "jwt-token",
+        expireAt: new Date("2026-01-31T00:00:00.000Z"),
+      });
+
+      await service.authorizeSession(USER_CODE, browserIdentity);
+
+      expect(mockUser.getByIdForUpdate).toHaveBeenCalledWith(mockTx, "user-1");
+      expect(mockJwt.exists).toHaveBeenCalledWith(mockTx, "session-1");
+      const [locked] = mockUser.getByIdForUpdate.mock.invocationCallOrder;
+      const [checked] = mockJwt.exists.mock.invocationCallOrder;
+      const [minted] = mockJwt.create.mock.invocationCallOrder;
+      expect(locked).toBeLessThan(checked);
+      expect(checked).toBeLessThan(minted);
+    });
+
+    it.each([
+      ["has ended", browserIdentity, false],
+      ["is not named", { ...browserIdentity, tokenId: undefined }, true],
+    ])(
+      "refuses, and leaves the request open, when the approving session %s",
+      async (_case, identity, exists) => {
+        mockCliAuthSession.findByUserCode.mockResolvedValue(session());
+        mockJwt.exists.mockResolvedValue(exists);
+
+        await expect(
+          service.authorizeSession(USER_CODE, identity),
+        ).rejects.toThrow(UnauthenticatedError);
+
+        expect(mockJwt.create).not.toHaveBeenCalled();
+        expect(mockCliAuthSession.authorize).not.toHaveBeenCalled();
+        // Only the user-code attempt was counted: the approval claim is unspent.
+        expect(mockIncrementInWindow).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each([
+      ["gone", null],
+      ["blocked", { id: "user-1", isBlocked: true } as User],
+    ])("refuses when the account is %s", async (_state, user) => {
+      mockCliAuthSession.findByUserCode.mockResolvedValue(session());
+      mockUser.getByIdForUpdate.mockResolvedValue(user);
+
+      await expect(
+        service.authorizeSession(USER_CODE, browserIdentity),
+      ).rejects.toThrow(UnauthenticatedError);
+      expect(mockJwt.create).not.toHaveBeenCalled();
+      expect(mockCliAuthSession.authorize).not.toHaveBeenCalled();
     });
 
     it("throws when no session answers to the code", async () => {

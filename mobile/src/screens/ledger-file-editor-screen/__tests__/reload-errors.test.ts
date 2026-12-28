@@ -19,11 +19,11 @@ describe("the file editor's Reload", () => {
   it("refreshes the errors with the text after a conflict", () => {
     const reload = body(
       "const handleReload = useCallback(",
-      "}, [client, refetch, t]);",
+      "}, [applyRemoteFile, client, refetch, t]);",
     );
     const invalidate = reload.indexOf('invalidateLedgerData(client, "errors")');
     expect(invalidate === -1).toBe(false);
-    expect(invalidate < reload.indexOf("await refetch()")).toBe(true);
+    expect(invalidate < reload.indexOf("refetch()")).toBe(true);
   });
 
   it("refreshes the errors from the file-unavailable Reload too", () => {
@@ -57,9 +57,9 @@ describe("the file editor's Reload", () => {
     );
     const failure = reload.indexOf('Alert.alert(t("ledgerEditorLoadFailed"))');
     expect(failure === -1).toBe(false);
-    expect(reload.indexOf("await refetch().catch(() => null)") < failure).toBe(
-      true,
-    );
+    const read = reload.indexOf("settleWithin(refetch(), RELOAD_TIMEOUT_MS)");
+    expect(read === -1).toBe(false);
+    expect(read < failure).toBe(true);
     // Nothing is swapped in before the guard returns.
     // The swap lives in `applyRemoteFile` (shared with the return-to-editor
     // refresh, w21/544) and is only called past the guard.
@@ -75,7 +75,7 @@ describe("the file editor's Reload", () => {
   it("plays Copy & Reload's success only when the reload worked", () => {
     const copy = body(
       "const copyThenReload = useCallback(",
-      "[handleReload, t]",
+      "[handleReload, t, whileLocked]",
     );
     expect(copy.includes("if (await handleReload()) haptics.success();")).toBe(
       true,

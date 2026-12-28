@@ -8,12 +8,13 @@ import {
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { BudgetInterval, LedgerEntryType } from "@/graphql/definitions";
 import { accountBudgetCurrencies } from "../account-budget-currencies";
 import { AddBudgetDialog } from "../add-budget-dialog";
 
 // The dialog reads the ledger's income root; these budgets use Expenses.
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: { options: { nameIncome: "Income" } } }),
 }));
 
@@ -106,6 +107,21 @@ const settle = async (outcome: "success" | "failure") => {
   });
 };
 
+/** The server's answer while the first attempt is still writing. */
+const inProgress = () =>
+  new CombinedGraphQLErrors({
+    errors: [
+      {
+        message: "still in progress",
+        extensions: { code: "CONFLICT", requestInProgress: true },
+      },
+    ],
+  });
+const sentIds = () =>
+  (
+    mutate.mock.calls as unknown as [{ variables: { requestId: string } }][]
+  ).map(([{ variables }]) => variables.requestId);
+
 async function submit500(locked: boolean) {
   if (!locked) {
     fireEvent.change(screen.getByLabelText("Account"), {
@@ -184,6 +200,27 @@ describe.each([
     fireEvent.change(amount(), { target: { value: "900" } });
     expect(amount()).toHaveValue("900");
     expect(mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries under one id though closed meanwhile, and gives a later opening its own (w23-routine/553)", async () => {
+    render(<Harness locked={locked} />);
+    await submit500(locked);
+    await act(async () => deferred.shift()!.reject(inProgress()));
+    fireEvent.click(
+      screen.getByRole("button", { name: "navigate away", hidden: true }),
+    );
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2), {
+      timeout: 3000,
+    });
+    await settle("failure");
+
+    const [first, retry] = sentIds();
+    mutate.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "reopen" }));
+    await submit500(locked);
+    const [reopened] = sentIds();
+    expect(retry).toBe(first);
+    expect(reopened).not.toBe(first);
   });
 });
 

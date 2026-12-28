@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildStatementFilename, statementToCSV } from "../csv";
+import {
+  buildStatementFilename,
+  sanitizeFilenamePart,
+  statementToCSV,
+} from "../csv";
 import type { StatementExportDocument } from "../model";
 
 function documentFixture(): StatementExportDocument {
@@ -94,6 +98,17 @@ describe("statement CSV", () => {
     expect(buildStatementFilename(reserved)).toBe(
       "CON-file-balance_sheet-period-unresolved-units-2026-08-15.csv",
     );
+  });
+
+  it("cuts a filename part at 64 characters, never splitting an astral one", () => {
+    // 64 characters (65 UTF-16 units): fits whole.
+    expect(sanitizeFilenamePart(`${"a".repeat(63)}😀`)).toBe(
+      `${"a".repeat(63)}😀`,
+    );
+    // The emoji sits on the cut: kept whole, not halved into a lone surrogate.
+    const cut = sanitizeFilenamePart(`${"a".repeat(63)}😀${"b".repeat(10)}`);
+    expect(cut).toBe(`${"a".repeat(63)}😀`);
+    expect(cut.isWellFormed()).toBe(true);
   });
 
   it("uses the viewer's local date for the filename", () => {

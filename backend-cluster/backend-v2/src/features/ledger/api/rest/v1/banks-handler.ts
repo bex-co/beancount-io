@@ -272,7 +272,7 @@ export const BANK_ROUTES = [
     path: `${V1}/banks/{itemId}/sync`,
     summary: "Pull new transactions from the bank",
     description:
-      "Fetches transactions from the bank into the staging area. `dry_run=true` reports what would arrive without storing it or advancing the sync cursor, so the real sync that follows returns the same thing.",
+      "Fetches transactions from the bank into the staging area. `dry_run=true` reports what would arrive without storing it or advancing the sync cursor, so the real sync that follows returns the same thing. A bank that needs its user to sign in again is refused, preview included, with 400 BAD_USER_INPUT and `error.metadata.reasonCode: BANK_LOGIN_REQUIRED`: reconnect the bank in the web app, the only place that can sign in to it, then sync again.",
     params: itemPath,
     query: dryRunQuery,
     responses: { 200: json("Sync result, or a preview of one") },

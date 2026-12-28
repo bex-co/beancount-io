@@ -3,10 +3,16 @@ import {
   stepCountIs,
   type AgentCallParameters,
   type AgentStreamParameters,
+  type Experimental_DownloadFunction,
   type LanguageModel,
   type ModelMessage,
 } from "ai";
 import { logger } from "@/shared/logger";
+import {
+  estimateModelCallTokens,
+  measurePrompt,
+} from "@/features/llm/utils/estimate-model-call-tokens";
+import { summarizeAiError } from "@/features/llm/utils/ai-error-summary";
 import { createAgentTools, type AgentTools } from "../../tools";
 import type { ToolContext } from "../../tools/types";
 import type { AgentAccessMode } from "../../agent-access";
@@ -38,7 +44,7 @@ e.g. account ~ "Expenses" AND currency = "USD"  /  year = 2024 AND flag = "*"
 If a query fails, simplify and retry.
 
 ## Editing workflow
-- Discover, then read, before you edit; reuse the exact text you read (drop the line-number prefixes).
+- Discover, then read, before you edit; reuse the exact text you read.
 - Put all related changes in one edit so they commit together, and write the change description for a human approver.
 - Append new transactions to the appropriate existing file in date order; match the ledger's date format, account names, and currency.
 - If the user rejects an edit, ask what to change before retrying.
@@ -48,7 +54,7 @@ When the user uploads files, the message includes an [Uploaded file references] 
 
 For each file, first analyse its content, then act by file type:
 - Receipt / invoice: parse it, present the extracted details (date, payee, amount, accounts), ask for confirmation or corrections, and insert the transaction only once the user approves.
-- Statement (table, CSV, OFX, Excel): extract every row; report count and date range; propose the batch.
+- Statement (table, CSV, OFX): extract every row; report count and date range; propose the batch.
 - Other / unclear: describe what you see and ask what the user wants.
 
 Work in at most 10 steps. Answer concisely, with concrete numbers.`;
@@ -72,6 +78,49 @@ For uploaded receipts, invoices, or statements, analyze the file and report or d
 
 Work in at most 10 steps. Answer concisely, with concrete numbers.`;
 
+/**
+ * The most one step may write. Without a cap the provider defaults to the
+ * model's max (tens of thousands of tokens), which reserves a huge
+ * output-token budget on every request and trips rate limits immediately,
+ * especially on subscription/OAuth tokens. 8k is ample for chat + tool steps.
+ */
+const AGENT_STEP_MAX_OUTPUT_TOKENS = 8192;
+
+/** The pages a PDF the model reads is taken to have, as a statement's. */
+export const AGENT_PDF_PAGES = 4;
+
+/**
+ * What a turn holds against the AI allowance for its first model call (ADR
+ * 0011 D4): the instructions and `messages` as its prompt, the files in them
+ * as the models read them (an image as one photo, a PDF as four pages), plus
+ * the step's output cap. Text files must already be inlined, so their text is
+ * counted as prompt.
+ */
+export function estimateAgentStepTokens(
+  messages: readonly ModelMessage[],
+): number {
+  const { text, fileTokens } = measurePrompt(messages, AGENT_PDF_PAGES);
+  return (
+    fileTokens +
+    estimateModelCallTokens(AGENT_SYSTEM_PROMPT, text, 0) +
+    AGENT_STEP_MAX_OUTPUT_TOKENS
+  );
+}
+
+/**
+ * What a turn holds for a model call after its first: the call before it,
+ * whose prompt and reply begin this call's prompt, plus the step's output cap.
+ * What the tool results add is charged when the call settles.
+ */
+export function estimateNextAgentStepTokens(
+  previousCallTokens: number,
+): number {
+  return previousCallTokens + AGENT_STEP_MAX_OUTPUT_TOKENS;
+}
+
+/** The most model calls one turn makes. */
+const MAX_STEPS = 10;
+
 export class BeancountAgent {
   private readonly agent: ToolLoopAgent<never, AgentTools>;
 
@@ -89,13 +138,14 @@ export class BeancountAgent {
           : READ_ONLY_AGENT_SYSTEM_PROMPT
       }\n\n${clockInstructions(clock)}`,
       tools: createAgentTools(toolContext, accessMode),
-      stopWhen: stepCountIs(10),
+      stopWhen: stepCountIs(MAX_STEPS),
       maxRetries: 3,
-      // Cap output per step. Without this the provider defaults to the model's
-      // max (tens of thousands of tokens), which reserves a huge output-token budget on
-      // every request and trips rate limits immediately — especially on
-      // subscription/OAuth tokens. 8k is ample for chat + tool steps.
-      maxOutputTokens: 8192,
+      maxOutputTokens: AGENT_STEP_MAX_OUTPUT_TOKENS,
+      // Each step resends the tools, instructions and history. Anthropic
+      // caches them up to the newest message; OpenAI ignores the option.
+      providerOptions: {
+        anthropic: { cacheControl: { type: "ephemeral" } },
+      },
     });
   }
 
@@ -106,13 +156,47 @@ export class BeancountAgent {
 
   stream(
     messages: ModelMessage[],
-    options?: Omit<
-      AgentStreamParameters<never, AgentTools>,
-      "messages" | "prompt"
-    >,
+    {
+      mayContinue,
+      beforeModelCall,
+      ...options
+    }: Omit<AgentStreamParameters<never, AgentTools>, "messages" | "prompt"> & {
+      /** Answers for files the model cannot read by URL (`refuseDownloads`). */
+      experimental_download: Experimental_DownloadFunction;
+      /**
+       * Asked before each model call after the first: false ends the turn
+       * with the step that just ran.
+       */
+      mayContinue?: () => Promise<boolean>;
+      /** The messages each model call is sent; later calls build on them. */
+      beforeModelCall?: (messages: ModelMessage[]) => ModelMessage[];
+    },
   ) {
     agentLogger.debug("Starting agent stream");
-    return this.agent.stream({ messages, ...options });
+    return this.agent.stream({
+      messages,
+      ...options,
+      ...(mayContinue && {
+        stopWhen: async ({ steps }: { steps: readonly unknown[] }) =>
+          steps.length >= MAX_STEPS || !(await mayContinue()),
+      }),
+      ...(beforeModelCall && {
+        prepareStep: ({ messages }: { messages: ModelMessage[] }) => ({
+          messages: beforeModelCall(messages),
+        }),
+      }),
+      // A failed turn's error reaches the client as "An error occurred." and
+      // the log as its summary. Without this, streamText's default prints the
+      // whole error to the console: the request it sent, so the conversation
+      // and the signed URLs of its uploads (w2/m2/007). The agent's stream
+      // settings do not declare `onError`, `prepareStep` or
+      // `experimental_download`; all pass through to streamText.
+      onError: ({ error }: { error: unknown }) => {
+        agentLogger.error("Agent stream failed", {
+          error: summarizeAiError(error),
+        });
+      },
+    } as AgentStreamParameters<never, AgentTools>);
   }
 
   generate(

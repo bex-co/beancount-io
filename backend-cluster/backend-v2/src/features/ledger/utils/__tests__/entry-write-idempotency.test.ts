@@ -2,10 +2,18 @@ import type {
   IdempotencyRecord,
   IdempotencyStore,
 } from "@/foundation/redis/redis-idempotency";
-import { ConflictError, ValidationError } from "@/shared/errors";
 import {
+  ConflictError,
+  InternalServerError,
+  ServiceUnavailableError,
+  ValidationError,
+} from "@/shared/errors";
+import {
+  assertRequestId,
+  type EntryWriteRun,
   replayedPreviewMessage,
   runIdempotentEntryWrite,
+  sendCommit,
 } from "../entry-write-idempotency";
 
 jest.mock("@/foundation/redis/redis-idempotency", () => ({
@@ -25,9 +33,11 @@ function memoryStore() {
       state.calls++;
       if (state.down) return undefined;
       const record = records.get(key);
-      if (record) return { claimed: false, record };
+      const resumed =
+        record?.status === "unanswered" && record.requestHash === requestHash;
+      if (record && !resumed) return { claimed: false, record };
       records.set(key, { requestHash, status: "in-progress" });
-      return { claimed: true };
+      return { claimed: true, unanswered: record?.unanswered ?? [] };
     },
     async complete(key, requestHash, result) {
       state.calls++;
@@ -38,6 +48,11 @@ function memoryStore() {
       state.calls++;
       if (state.down) return;
       records.delete(key);
+    },
+    async park(key, requestHash, unanswered) {
+      state.calls++;
+      if (state.down) return;
+      records.set(key, { requestHash, status: "unanswered", unanswered });
     },
     async peek(key) {
       state.calls++;
@@ -56,6 +71,15 @@ const base = {
   committed: (result: unknown) =>
     (result as { success?: boolean } | undefined)?.success !== false,
 };
+
+describe("assertRequestId counts characters, not UTF-16 units", () => {
+  it("accepts 200 astral characters and refuses 201", () => {
+    expect(() => assertRequestId("💰".repeat(200))).not.toThrow();
+    expect(() => assertRequestId("💰".repeat(201))).toThrow(
+      "requestId must be 1-200 characters",
+    );
+  });
+});
 
 describe("runIdempotentEntryWrite", () => {
   it("runs the write exactly as before and touches no store without a requestId", async () => {
@@ -331,6 +355,118 @@ describe("runIdempotentEntryWrite", () => {
       runIdempotentEntryWrite({ ...base, requestId: "crash", write, store }),
     ).rejects.toBeInstanceOf(ConflictError);
     expect(write).not.toHaveBeenCalled();
+  });
+
+  // w23-routine/548: a commit nobody answered may have landed, so its id is
+  // not free, and a retry is given what it takes to find out.
+  describe("when a commit was sent and never answered", () => {
+    const lost = () => new ServiceUnavailableError("Ledger API");
+    const setup = () => {
+      const { store, records } = memoryStore();
+      const seen: string[][] = [];
+      const attempt = (
+        evidence: string,
+        send: () => Promise<unknown>,
+        request: unknown = base.request,
+      ) =>
+        runIdempotentEntryWrite<unknown, string>({
+          ...base,
+          request,
+          requestId: "lost",
+          store,
+          write: (run) => {
+            seen.push([...run!.unanswered]);
+            return sendCommit(run, evidence, send);
+          },
+        });
+      return { attempt, seen, record: () => [...records.values()][0] };
+    };
+    const fails = (error: unknown) => () => Promise.reject(error);
+
+    it.each([
+      ["an outage", lost()],
+      ["an internal error", new InternalServerError()],
+      ["an unreadable answer", new TypeError("null is not an object")],
+    ])("hands the retry its evidence after %s", async (_name, error) => {
+      const { attempt, seen, record } = setup();
+      await expect(attempt("a", fails(error))).rejects.toBe(error);
+      expect(record()).toMatchObject({
+        status: "unanswered",
+        unanswered: ["a"],
+      });
+      await expect(attempt("b", async () => "first")).resolves.toBe("first");
+      expect(seen).toEqual([[], ["a"]]);
+      expect(record()).toMatchObject({ status: "done", result: "first" });
+    });
+
+    it("keeps every such attempt once, whatever ends the later ones", async () => {
+      const { attempt, seen, record } = setup();
+      const refused = new ValidationError("entries", "refused");
+      const unsent = new ServiceUnavailableError(
+        "Ledger API",
+        undefined,
+        undefined,
+        true,
+      );
+      for (const [evidence, error] of [
+        ["a", lost()],
+        ["a", lost()],
+        ["b", refused],
+        ["b", unsent],
+        ["c", lost()],
+        ["a", refused],
+      ] as const) {
+        await expect(attempt(evidence, fails(error))).rejects.toBe(error);
+      }
+      expect(seen.at(-1)).toEqual(["a", "c"]);
+      expect(record()).toMatchObject({ unanswered: ["a", "c"] });
+    });
+
+    it("frees the id when nothing was sent, or the commit was refused", async () => {
+      const { attempt, record } = setup();
+      for (const error of [
+        new ConflictError("Ledger", "raced"),
+        new ServiceUnavailableError("Ledger API", undefined, undefined, true),
+      ]) {
+        await expect(attempt("a", fails(error))).rejects.toBe(error);
+        expect(record()).toBeUndefined();
+      }
+    });
+
+    it("refuses another request, and another attempt while one looks", async () => {
+      const { attempt } = setup();
+      await expect(attempt("a", fails(lost()))).rejects.toThrow();
+      await expect(
+        attempt("b", async () => "other", { inputs: [] }),
+      ).rejects.toBeInstanceOf(ValidationError);
+      let finish!: (result: unknown) => void;
+      const looking = attempt(
+        "b",
+        () => new Promise((resolve) => (finish = resolve)),
+      );
+      await expect(attempt("c", async () => "twice")).rejects.toMatchObject({
+        metadata: { requestInProgress: true },
+      });
+      finish("once");
+      await expect(looking).resolves.toBe("once");
+    });
+
+    it("previews as usual", async () => {
+      const { store } = memoryStore();
+      const write = (run?: EntryWriteRun<string>) =>
+        sendCommit(run, "a", fails(lost()));
+      const params = { ...base, requestId: "lost", store };
+      await expect(
+        runIdempotentEntryWrite({ ...params, write }),
+      ).rejects.toThrow();
+      await expect(
+        runIdempotentEntryWrite<unknown>({
+          ...params,
+          preview: { replay: () => "replayed" },
+          write: async (run) => ({ run }),
+        }),
+      ).resolves.toEqual({ run: undefined });
+    });
   });
 
   // w31-routine/136: a preview answers as its commit would, without claiming the id.

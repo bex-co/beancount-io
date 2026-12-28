@@ -1,6 +1,18 @@
 # Cursor marketplace preparation
 
 This package contains one hosted MCP connection with URL-based OAuth discovery.
+
+**Client ID.** Cursor signs in with the fixed client ID `cursor`, set as
+`"auth": { "CLIENT_ID": "cursor" }` beside `url`
+([setup](../../mcp.md#cursor)). Both configurations here, `official/mcp.json`
+and `directory/.mcp.json`, carry it. The official submission names only this
+repository, so it reads its configuration from `main`.
+
+**New name.** Cursor became the Grok Build desktop app on 2026-11-30, and
+cursor.directory now redirects to grok-build.directory. The configuration file,
+the `auth` setting and the callback addresses are
+[unchanged](https://docs.grok.com/build/agents-window/mcp), and so is the ID.
+
 `official/` follows Cursor's `.cursor-plugin/plugin.json` and `mcp.json` format;
 `directory/` supplies the separate `.mcp.json` detected by cursor.directory.
 Neither package contains skills, a local server, API keys or automatic approvals.

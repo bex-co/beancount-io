@@ -13,6 +13,18 @@ export function editorText(value: string): string {
 }
 
 /**
+ * An entry's source as the server hands it over, ready for the editor. The
+ * server cuts a file at `\n`, so in a CRLF file the entry's last line comes with
+ * the `\r` of its line break and no `\n` after it. Left in, it stood unseen
+ * between the last character and the cursor: "Food" and an added "s" were saved
+ * as "Food\rs" (w23-routine/511). A save needs no `\r` back: the server ends the
+ * entry the way the file does. Any other lone `\r` is the file's own text.
+ */
+export function servedEntryText(slice: string): string {
+  return slice.replace(/\r$/, "");
+}
+
+/**
  * Text pasted into the editor with its CRLF breaks as the editor writes them.
  * The save writes every `\n` as the file's ending and keeps a `\r` before it as
  * a character, so a pasted "x\r\ny" would otherwise save with a doubled `\r`

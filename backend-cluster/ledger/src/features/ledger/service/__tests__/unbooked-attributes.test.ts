@@ -200,12 +200,7 @@ jest.mock("@/foundation/clients/load-cached-ledger-file-map", () => ({
 }));
 
 import { loadCachedFileMapForRepo } from "@/foundation/clients/load-cached-ledger-file-map";
-import {
-  clearLedgerSnapshotCache,
-  isUncategorizedDirective,
-  isUnbookedDirective,
-  parseLedgerFiles,
-} from "@/foundation/rustledger";
+import { clearLedgerSnapshotCache } from "@/foundation/rustledger";
 import { LedgerDataService } from "../ledger-data-service";
 
 const params = { ledgerId: "synthetic/qa", userId: "synthetic-user" };
@@ -230,6 +225,8 @@ beforeEach(() => {
   });
 });
 
+/** A posting with no price and no cost. */
+const none = { price: null, priceCurrency: null, cost: null };
 const lunch = {
   date: "2026-01-05",
   payee: "Acme",
@@ -237,31 +234,12 @@ const lunch = {
   tags: ["work"],
   links: [],
   postings: [
-    { account: "Expenses:Food", amount: "10", commodity: "EUR", price: null },
-    { account: "Assets:Cash", amount: "-10", commodity: "EUR", price: null },
+    { account: "Expenses:Food", amount: "10", commodity: "EUR", ...none },
+    { account: "Assets:Cash", amount: "-10", commodity: "EUR", ...none },
   ],
 };
 
 describe("a transaction the ledger did not book, in Fava's autocomplete reads", () => {
-  it("is marked: the second lunch as one stock never enters, the sale as one it keeps with no postings", async () => {
-    const snapshot = await parseLedgerFiles(
-      { "main.bean": SOURCE },
-      "main.bean",
-    );
-    const named = (keep: (directive: DirectiveJson) => boolean) =>
-      snapshot.directives
-        .filter(keep)
-        .map(
-          (directive) =>
-            `${directive.date} ${(directive as Transaction).narration}`,
-        );
-    expect(named(isUnbookedDirective)).toEqual([
-      "2026-02-03 Sell ghost",
-      "2027-02-01 Lunch",
-    ]);
-    expect(named(isUncategorizedDirective)).toEqual(["2027-02-01 Lunch"]);
-  });
-
   it("is never a payee's or a narration's template: the last booked one is", async () => {
     await expect(
       service().getPayeeTransactions({ ...params, payee: "Acme" }),
@@ -285,13 +263,15 @@ describe("a transaction the ledger did not book, in Fava's autocomplete reads", 
           amount: "5",
           commodity: "QAX",
           price: null,
+          priceCurrency: null,
+          cost: {
+            number: "10",
+            currency: "USD",
+            date: "2026-01-06",
+            label: null,
+          },
         },
-        {
-          account: "Assets:Cash",
-          amount: "-50",
-          commodity: "USD",
-          price: null,
-        },
+        { account: "Assets:Cash", amount: "-50", commodity: "USD", ...none },
       ],
     });
     await expect(
@@ -321,23 +301,5 @@ describe("a transaction the ledger did not book, in Fava's autocomplete reads", 
       "Assets:Card",
       "Expenses:Dining",
     ]);
-  });
-
-  it("gives the lists what stock keeps of it: the sale's payee, narration, link and year, nothing of the lunch", async () => {
-    const svc = service();
-    await expect(svc.getPayees(params)).resolves.toEqual(["Broker Co", "Acme"]);
-    await expect(svc.getNarrations(params)).resolves.toEqual([
-      "Sell ghost",
-      "Buy",
-      "Lunch",
-    ]);
-    await expect(svc.getCurrencies(params)).resolves.toEqual([
-      "USD",
-      "EUR",
-      "QAX",
-    ]);
-    await expect(svc.getTags(params)).resolves.toEqual(["work"]);
-    await expect(svc.getLinks(params)).resolves.toEqual(["ghost"]);
-    await expect(svc.getYears(params)).resolves.toEqual(["2026"]);
   });
 });

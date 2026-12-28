@@ -1,9 +1,12 @@
 import { LedgerGuard } from "@/components/ledger-guard";
-import { LedgerFileEditorScreen } from "@/screens/ledger-file-editor-screen";
+import {
+  LedgerFileEditorOpening,
+  LedgerFileEditorScreen,
+} from "@/screens/ledger-file-editor-screen";
 
 export default function LedgerFileEditorRoute() {
   return (
-    <LedgerGuard>
+    <LedgerGuard opening={<LedgerFileEditorOpening />}>
       <LedgerFileEditorScreen />
     </LedgerGuard>
   );

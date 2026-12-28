@@ -1,47 +1,95 @@
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 
 /**
- * Guard that `directiveLimitExempt`'s unauthenticated header is not exposed
- * to the public internet. In the private deployment this is enforced by
- * running the ledger service without a published host port. When the compose
- * file is not present (open-source checkout), the check is skipped — the
- * invariant must then be enforced by the deployment's own network policy
- * (see src/server/auth.ts).
+ * `x-directive-limit-exempt` is trusted without authentication
+ * (src/server/auth.ts) only because nothing but backend-v2 reaches this
+ * service: every target this repository ships runs it with no host port, on
+ * a private network. Each target is read as shipped, and a missing file or a
+ * missing ledger service fails rather than skips, so moving or renaming one
+ * cannot switch this guard off. `scripts/check-docker-targets.py` holds the
+ * same line for every Compose service on the deploy side.
  */
-const COMPOSE = resolve(__dirname, "../../../../_infra/docker-compose.yml");
 
-/** The `ledger:` service block, up to the next top-level service. */
-function ledgerServiceBlock(): string | null {
-  if (!existsSync(COMPOSE)) return null;
-  let source: string;
-  try {
-    source = readFileSync(COMPOSE, "utf8");
-  } catch {
-    return null;
+const PACKAGE = resolve(__dirname, "../../..");
+const REPO = resolve(PACKAGE, "../..");
+
+const COMPOSE_FILES = [
+  "deploy/docker/docker-compose.yml",
+  "deploy/docker-single-psql/docker-compose.yml",
+  "deploy/docker-mac/docker-compose.yml",
+];
+const BLUEPRINT = "bex.yaml";
+
+/** The line that opens the ledger service in a Compose file and in bex.yaml. */
+const COMPOSE_LEDGER = /^ {2}ledger:$/u;
+const BLUEPRINT_LEDGER = /^ {2}- name:\s*beancount-ledger$/u;
+
+const TARGETS: Array<[string, RegExp]> = [
+  ...COMPOSE_FILES.map((file): [string, RegExp] => [file, COMPOSE_LEDGER]),
+  [BLUEPRINT, BLUEPRINT_LEDGER],
+];
+
+/** A line without its YAML comment. */
+const code = (line: string) => line.replace(/(^|\s)#.*$/u, "").trimEnd();
+
+/** A scalar as YAML reads it: one pair of surrounding quotes removed. */
+const unquote = (raw: string) =>
+  /^(["']).*\1$/u.test(raw) ? raw.slice(1, -1) : raw;
+
+/** The comment-free lines of the `services:` entry HEADER opens in FILE. */
+function serviceBody(file: string, header: RegExp): string[] {
+  const text = readFileSync(resolve(REPO, file), "utf8");
+  let section: string | null = null;
+  let body: string[] | null = null;
+  for (const line of text.split("\n").map(code)) {
+    if (line.trim() === "") continue;
+    const top = /^([\w.-]+):/u.exec(line);
+    if (body && (top || /^ {2}\S/u.test(line))) break;
+    if (top) section = top[1];
+    else if (section === "services" && header.test(line)) body = [];
+    else body?.push(line);
   }
-  const lines = source.split("\n");
-  const start = lines.findIndex((l) => /^ {2}ledger:\s*$/.test(l));
-  if (start < 0) return null;
-  const rest = lines.slice(start + 1);
-  const end = rest.findIndex((l) => /^ {2}\S/.test(l));
-  return (end === -1 ? rest : rest.slice(0, end)).join("\n");
+  if (!body) throw new Error(`${file} defines no ledger service`);
+  return body;
 }
 
-it("ledger-v2 publishes no port in production (skipped when compose file absent)", () => {
-  const block = ledgerServiceBlock();
-  if (block === null) return;
-  // `expose:` is fine — it is container-to-container. `ports:` is not: it binds
-  // on the host, which is what puts these routes in reach of the internet.
-  const published = block
-    .split("\n")
-    .filter((l) => /^\s{4}ports:\s*$/.test(l));
+/** The service's own keys, four spaces in, each with its inline value. */
+function ownKeys(body: string[]): Map<string, string> {
+  const keys = new Map<string, string>();
+  for (const line of body) {
+    const match = /^ {4}([\w.-]+):\s*(.*)$/u.exec(line);
+    if (match) keys.set(match[1], unquote(match[2]));
+  }
+  return keys;
+}
 
-  expect(published).toEqual([]);
-});
+it.each(TARGETS)(
+  "%s publishes no port for the ledger service",
+  (file, header) => {
+    const keys = ownKeys(serviceBody(file, header));
+    // `expose:` is container-to-container. `ports:` binds on the host, and so
+    // does host networking: either puts these routes in reach of the internet.
+    expect([...keys.keys()]).not.toContain("ports");
+    expect(keys.get("network_mode")).not.toBe("host");
+  },
+);
 
-it("the guard is actually reading the right block (skipped when compose file absent)", () => {
-  const block = ledgerServiceBlock();
-  if (block === null) return;
-  expect(block).toContain("beancount-ledger");
+it.each(COMPOSE_FILES)(
+  "%s builds the ledger service from this package",
+  (file) => {
+    const context = serviceBody(file, COMPOSE_LEDGER)
+      .map((line) => /^ {6}context:\s*(.+)$/u.exec(line)?.[1])
+      .find((value) => value !== undefined);
+    expect(context).toBeDefined();
+    expect(resolve(REPO, dirname(file), unquote(context ?? ""))).toBe(PACKAGE);
+  },
+);
+
+it("bex.yaml runs the ledger service from this package as a private service", () => {
+  const keys = ownKeys(serviceBody(BLUEPRINT, BLUEPRINT_LEDGER));
+  expect(resolve(REPO, keys.get("rootDir") ?? "")).toBe(PACKAGE);
+  // A `pserv` answers only on the workspace's private network; a `web`
+  // service gets a public address.
+  expect(keys.get("type")).toBe("pserv");
 });

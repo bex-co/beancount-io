@@ -7,8 +7,8 @@ const mockError = vi.fn();
 
 vi.mock("sonner", () => ({
   toast: {
-    success: (msg: string) => mockSuccess(msg),
-    error: (msg: string) => mockError(msg),
+    success: (...args: unknown[]) => mockSuccess(...args),
+    error: (...args: unknown[]) => mockError(...args),
   },
 }));
 
@@ -76,5 +76,19 @@ describe("useToast", () => {
     result.current.toast({ title: "Info", description: "" });
     // Empty string is falsy, so no colon+description is appended
     expect(mockSuccess).toHaveBeenCalledWith("Info");
+  });
+
+  it("passes an action button through to sonner", () => {
+    const { result } = renderHook(() => useToast());
+    const action = { label: "Manage Banks", onClick: vi.fn() };
+    result.current.toast({
+      title: "Error",
+      description: "Reconnect the bank",
+      variant: "destructive",
+      action,
+    });
+    expect(mockError).toHaveBeenCalledWith("Error: Reconnect the bank", {
+      action,
+    });
   });
 });

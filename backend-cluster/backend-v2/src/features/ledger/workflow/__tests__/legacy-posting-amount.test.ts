@@ -31,6 +31,7 @@ describe("parsePostingAmount", () => {
       "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD",
     ],
     ["-1 /QAESZ26", "-1", "/QAESZ26"],
+    ["2 /6E", "2", "/6E"],
   ])("reads %s", (amount, number, currency) => {
     expect(parsePostingAmount(amount)).toEqual({ number, currency });
   });
@@ -43,7 +44,8 @@ describe("parsePostingAmount", () => {
       "5 usd",
       "5 1ABC",
       "5 EUR-",
-      "5 /6E",
+      "5 /6",
+      "5 /6E-",
       "5 /",
     ]) {
       expect(() => parsePostingAmount(amount)).toThrow(BadUserInputError);

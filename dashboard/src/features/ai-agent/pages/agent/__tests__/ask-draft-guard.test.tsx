@@ -44,7 +44,7 @@ vi.mock("@apollo/client/react", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useApolloClient: () => ({}),
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerDisplayName: "books" }),
 }));
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
@@ -248,6 +248,35 @@ describe("Ask composer when an attachment fails", () => {
         { type: "file", mediaType: file.type, filename, url },
         { type: "data-file-upload", data: { objectKey, filename } },
       ],
+    });
+  });
+
+  // The picker's "All files" lets any file through its type filter.
+  it("refuses a file it cannot read without uploading it, until it is removed", async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const composer = await renderAsk();
+    const ask = screen.getByRole("button", { name: "Ask" });
+
+    await user.upload(
+      document.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File(["x"], "photo.heic", { type: "image/heic" }),
+    );
+    await user.type(composer, QUESTION);
+
+    expect(
+      screen.getByText(/photo\.heic.*This file type can't be read\./, {
+        selector: "p",
+      }),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
+    expect(uploadFile).not.toHaveBeenCalled();
+    expect(ask).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Remove photo.heic" }));
+    await user.click(ask);
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
+      role: "user",
+      parts: [{ type: "text", text: QUESTION }],
     });
   });
 });

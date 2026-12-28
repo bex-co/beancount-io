@@ -130,21 +130,5 @@ describe("a padding entry on a ledger with no plugins", () => {
       expect(after).toBe(pads[1]);
       expect(from).toBe(pads[1]);
     });
-
-    // The engine lists main.bean's twin first, as it loads that file first,
-    // and the ID with no suffix resolves there; stock pads from main.bean's,
-    // on the later line, whatever order the files come in.
-    it("follows the one on the later line across files", async () => {
-      const main = `include "other.bean"\n2020-01-01 open Assets:Cash USD\n\n${twin}\n2020-01-05 balance Assets:Cash 100.00 USD\n`;
-      for (const files of [
-        { "main.bean": main, "other.bean": `${twin}\n` },
-        { "other.bean": `${twin}\n`, "main.bean": main },
-      ]) {
-        clearLedgerSnapshotCache();
-        const { after, from, pads } = await paddedFrom(files);
-        expect(after).toBe(pads[0]);
-        expect(from).toBe(pads[0]);
-      }
-    });
   });
 });

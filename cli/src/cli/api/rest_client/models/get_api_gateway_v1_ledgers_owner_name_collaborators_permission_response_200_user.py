@@ -18,11 +18,15 @@ class GetApiGatewayV1LedgersOwnerNameCollaboratorsPermissionResponse200User:
         id (float | Unset):
         login (str | Unset):
         full_name (str | Unset):
-        email (str | Unset):
-        active (bool | Unset):
-        is_admin (bool | Unset):
+        email (str | Unset): Always omitted: collaborator results keep each member's email and account activity private
+            to them.
+        active (bool | Unset): Always omitted: collaborator results keep each member's email and account activity
+            private to them.
+        is_admin (bool | Unset): Always omitted: collaborator results keep each member's email and account activity
+            private to them.
         created (str | Unset):
-        last_login (str | Unset):
+        last_login (str | Unset): Always omitted: collaborator results keep each member's email and account activity
+            private to them.
     """
 
     id: float | Unset = UNSET

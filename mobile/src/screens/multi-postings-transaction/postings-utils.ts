@@ -4,7 +4,13 @@ import {
 } from "../../common/number-utils";
 import { currencyMinorUnits } from "../../common/currency-util";
 import { toAsciiNumerals } from "../../common/ascii-numerals";
-import { isOpenOn, type CloseDates } from "../../common/account-close-dates";
+import { parseDecimal } from "../../common/decimal-number";
+import {
+  datesOn,
+  isOpenOn,
+  type CloseDates,
+} from "../../common/account-close-dates";
+import type { AccountRoot } from "../../common/account-root";
 
 let _postingIdCounter = 0;
 const nextId = () => `posting-${++_postingIdCounter}`;
@@ -139,9 +145,11 @@ const MAX_AMOUNT_DIGITS = 28;
  * no minor unit (`minorUnits` 0: JPY, KRW, VND) has no decimals for the group
  * to be: `1,500` and `1.500` are 1500 in every language (w21/697).
  *
- * A leading `.` reads as `0.` (`.5` → `0.5`). Rejects partial forms (`-`,
- * `.`) and any other junk — never silently takes a numeric prefix the way
- * parseFloat does.
+ * A leading `.` reads as `0.` (`.5` → `0.5`). The ledger's exponent form
+ * works, as the dashboard reads it (`1e3` → `1000`, expanded by
+ * `parseDecimal`); a grouping comma beside an exponent stays refused, as
+ * there. Rejects partial forms (`-`, `.`) and any other junk — never
+ * silently takes a numeric prefix the way parseFloat does.
  */
 export function readTypedAmount(
   input: string,
@@ -150,9 +158,11 @@ export function readTypedAmount(
 ): AmountReading {
   const invalid: AmountReading = { kind: "invalid" };
   let trimmed = asciiAmountSigns(toAsciiNumerals(input))
-    // Grouping by a space, no-break or narrow no-break space, between digits
-    // and a group of three: "1 234,56" (French, Russian, …).
-    .replace(/(\d)[ \u00a0\u2009\u202f](?=\d{3}(?!\d))/g, "$1")
+    // Grouping by whitespace — a space, no-break or narrow no-break space,
+    // or the tab a copied spreadsheet range puts between cells — between
+    // digits and a group of three: "1 234,56" (French, Russian, …), as the
+    // dashboard's `\s` grouping reads it.
+    .replace(/(\d)\s(?=\d{3}(?!\d))/g, "$1")
     // And by an apostrophe (Swiss, Liechtenstein): "1'234.50" (w21/920).
     .replace(/(\d)['\u2019\u02bc](?=\d{3}(?!\d))/g, "$1")
     .trim();
@@ -160,16 +170,63 @@ export function readTypedAmount(
   // The Arabic thousands separator groups three digits and is never a decimal
   // mark: `۱٬۲۳۴` is 1,234, where the ASCII comma it was mapped to read as a
   // decimal comma and saved 1.234 (w21/386). A grouping that is not threes is
-  // refused, not guessed.
+  // refused, not guessed — and a comma after it is refused with it: the
+  // dashboard reads the comma as its decimal, but w21/386 pinned the refusal
+  // for this mixed spelling, so it stays.
   if (trimmed.includes("\u066c")) {
-    if (!/^-?\d{1,3}(\u066c\d{3})+(\.\d+)?$/.test(trimmed)) return invalid;
+    if (!/^-?\d{1,3}(\u066c\d{3})+(\.\d*)?$/.test(trimmed)) return invalid;
     trimmed = trimmed.replace(/\u066c/g, "");
+  }
+
+  // The plain decimal `normalized` denotes, held to the ledger's 28 digits:
+  // at 29 the engine errors on the posting, and a longer fraction is cut
+  // off, so neither is an amount to accept (w21/997). The exponent form
+  // below expands into it first, so it is held to the same limit.
+  const finishAmount = (normalized: string): AmountReading => {
+    if (!/^-?\d+(\.\d+)?$/.test(normalized)) return invalid;
+    const neg = normalized.startsWith("-");
+    const body = neg ? normalized.slice(1) : normalized;
+    const [wholeRaw, frac = ""] = body.split(".");
+    const whole = wholeRaw.replace(/^0+(?=\d)/, "") || "0";
+    const digits = whole.replace(/^0+/, "").length + frac.length;
+    if (digits > MAX_AMOUNT_DIGITS || frac.length > MAX_AMOUNT_DIGITS) {
+      return invalid;
+    }
+    const value = `${neg ? "-" : ""}${whole}${frac.length ? `.${frac}` : ""}`;
+    if (value === "-0" || /^-0\.0+$/.test(value)) {
+      return { kind: "decimal", decimal: frac.length ? `0.${frac}` : "0" };
+    }
+    return { kind: "decimal", decimal: value };
+  };
+
+  // The ledger's exponent form (`1e3`, `1.5e-2`): expanded to plain digits
+  // by `parseDecimal`, as the dashboard expands it. A comma or grouping
+  // mark left beside the exponent is not a plain decimal and stays refused.
+  if (/[eE]/.test(trimmed)) {
+    const expanded = parseDecimal(trimmed);
+    return expanded === null ? invalid : finishAmount(expanded);
   }
 
   // A decimal mark with no digits after it is the amount so far, mid-typing, and
   // Beancount reads "123." as 123: not an error to show under every keystroke
-  // (w21/996). Only plain digits before it; "1,234," stays a guess we don't make.
+  // (w21/996). "1,234," stays a guess we don't make: its comma may still grow
+  // the next group.
   let normalized = trimmed.replace(/^(-?\d+)[.,]$/, "$1");
+  // The same mark after a grouped whole — "1,234." while "1,234.56" is typed,
+  // "1.234," (German) while "1.234,56" is — is that whole so far, as the
+  // dashboard reads both and bea's grammar reads "1,234." as 1234. Only the
+  // decimal mark of that spelling settles it: a trailing point after point
+  // groups ("1.234.") is no spelling and stays refused below. Ungrouping
+  // here, before the lone group of three is read, keeps "1.234," settled as
+  // the whole in every language, as the dashboard's reading settles it.
+  if (
+    /^-?\d{1,3}(,\d{3})+\.$/.test(normalized) ||
+    /^-?\d{1,2}(,\d{2})+,\d{3}\.$/.test(normalized)
+  ) {
+    normalized = normalized.slice(0, -1).replace(/,/g, "");
+  } else if (/^-?\d{1,3}(\.\d{3})+,$/.test(normalized)) {
+    normalized = normalized.slice(0, -1).replace(/\./g, "");
+  }
   // One group of thousands in a currency with no decimals: "1.500" yen is
   // 1500. Never after a lone zero, which no thousands group follows: "0.500"
   // read as 500, a thousand times what was typed (w21/794). A stray zero
@@ -218,23 +275,7 @@ export function readTypedAmount(
   // The decimal pad lets "." come first: ".5" is 0.5 (w21/075), and so ",5",
   // where the pad's separator is a comma (w21/792).
   normalized = normalized.replace(/^(-?)\./, "$10.");
-  if (!/^-?\d+(\.\d+)?$/.test(normalized)) return invalid;
-
-  const neg = normalized.startsWith("-");
-  const body = neg ? normalized.slice(1) : normalized;
-  const [wholeRaw, frac = ""] = body.split(".");
-  const whole = wholeRaw.replace(/^0+(?=\d)/, "") || "0";
-  // The engine reads 28 digits: at 29 it errors on the posting, and a longer
-  // fraction is cut off, so neither is an amount to accept (w21/997).
-  const digits = whole.replace(/^0+/, "").length + frac.length;
-  if (digits > MAX_AMOUNT_DIGITS || frac.length > MAX_AMOUNT_DIGITS) {
-    return invalid;
-  }
-  const value = `${neg ? "-" : ""}${whole}${frac.length ? `.${frac}` : ""}`;
-  if (value === "-0" || /^-0\.0+$/.test(value)) {
-    return { kind: "decimal", decimal: frac.length ? `0.${frac}` : "0" };
-  }
-  return { kind: "decimal", decimal: value };
+  return finishAmount(normalized);
 }
 
 /**
@@ -730,11 +771,10 @@ export function postingDateProblems(
 ): (PostingDateProblem | null)[] {
   return postings.map(({ account }) => {
     if (!account || isOpenOn(account, date, closeDates)) return null;
-    const openedAt = closeDates.openedOn?.get(account);
+    const { openedAt, closedAt } = datesOn(account, date, closeDates);
     if (openedAt !== undefined && date < openedAt) {
       return { kind: "opensLater", on: openedAt };
     }
-    const closedAt = closeDates.get(account);
     return closedAt === undefined ? null : { kind: "closed", on: closedAt };
   });
 }
@@ -806,25 +846,94 @@ export function formatRemainderAmount(rem: string, currency: string): string {
   );
 }
 
+/** The first two rows of a new entry; an empty string is a row left to pick. */
+export type OpeningAccounts = { source: string; target: string };
+
+/** What an entry is paid from by default, in that order. */
+const SOURCE_ROOTS: readonly AccountRoot[] = [
+  "assets",
+  "liabilities",
+  "income",
+];
+
 /**
- * The accounts a new entry opens with: the first open asset as the source,
- * and the first open expense (else another open asset) as the target, by the
- * ledger's recent-use ranking. That ranking still lists a heavily used account
- * just closed first, and the form opened on it only for Done to be refused
- * (w21/103). With nothing open the ranking's own first entries stand.
+ * The accounts a new entry opens with, by the ledger's recent-use ranking: the
+ * first open asset (else a card, else income) as the source, and the first open
+ * expense, else another open asset, as the target. The ranking still lists a
+ * heavily used account just closed first, and the form opened on it only for
+ * Done to be refused (w21/103). With nothing open the whole ranking stands.
+ *
+ * A side with no account of its kind stays empty and reads "Select account".
+ * Never the other side's account: with no open expense the source filled both
+ * rows, and an amount and Done saved an entry that moved nothing
+ * (w23-routine/519).
+ *
+ * `given` are accounts already settled, a receipt's or a picked one: they stay,
+ * and only the empty side is filled. A receipt read as one account twice keeps
+ * it on the side its root calls for.
  */
 export function defaultPostingAccounts(
-  assets: readonly string[],
-  expenses: readonly string[],
-  isOpen: (account: string) => boolean,
-): { source: string; target: string } {
-  const source = assets.find(isOpen) ?? assets[0] ?? "";
-  const target =
-    expenses.find(isOpen) ??
-    assets.find((account) => account !== source && isOpen(account)) ??
-    expenses[0] ??
-    (assets.length > 1 ? assets[1] : source);
-  return { source, target };
+  accounts: readonly string[],
+  {
+    rootOf,
+    isOpen,
+    takesCurrency,
+  }: {
+    rootOf: (account: string) => AccountRoot | null;
+    isOpen: (account: string) => boolean;
+    /** Whether the account's `open` allows the entry's currency. */
+    takesCurrency: (account: string) => boolean;
+  },
+  given: OpeningAccounts = { source: "", target: "" },
+): OpeningAccounts {
+  const open = accounts.filter(isOpen);
+  const usable = open.length > 0 ? open : accounts;
+  const under = (root: AccountRoot, except: string) =>
+    usable.filter((account) => account !== except && rootOf(account) === root);
+
+  const twice = given.source !== "" && given.source === given.target;
+  const spent = twice && rootOf(given.source) === "expenses";
+  const target = twice && !spent ? "" : given.target;
+  const sources = SOURCE_ROOTS.map((root) => under(root, target));
+  const paying = sources.find((found) => found.length > 0) ?? [];
+  const source =
+    (spent ? "" : given.source) ||
+    (paying.find(takesCurrency) ?? paying[0] ?? "");
+  return {
+    source,
+    target:
+      target ||
+      (under("expenses", source)[0] ??
+        under("assets", source).find(takesCurrency) ??
+        ""),
+  };
+}
+
+/**
+ * The form once its opening accounts are known. What the user did before that
+ * stays, on a slow read or after opening the ledger's first account from the
+ * picker: a picked account is never replaced and a typed amount is kept
+ * (w23-routine/519). Only empty rows are filled, and never with an account
+ * another row holds. `opened` is the untouched form, whose amount a receipt
+ * supplies.
+ */
+export function fillOpeningPostings(
+  current: readonly Posting[],
+  opened: readonly Posting[],
+  { source, target }: OpeningAccounts,
+  minorUnits = 2,
+  commaDecimal = false,
+): Posting[] {
+  const typed = current.some((posting) => posting.amountInput.trim() !== "");
+  const filled = current.map((posting, i) => {
+    const offered = [source, target][i] ?? "";
+    const taken = current.some((other) => other.account === offered);
+    const account = posting.account || (taken ? "" : offered);
+    return i === 0 && !typed
+      ? { ...opened[0]!, id: posting.id, account }
+      : { ...posting, account };
+  });
+  return applyAutoFill(filled, minorUnits, commaDecimal);
 }
 
 /** What a posting says, as the draft keeps it. */

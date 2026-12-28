@@ -188,6 +188,12 @@ const skFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
   },
+  "ledgerEditor.fileCarriageReturn": {
+    message:
+      "Tento súbor obsahuje vnútri riadka znak návratu vozíka. Editor ho zobrazuje ako zalomenie riadka a pri uložení ho ním nahradí.",
+    description:
+      "Warning above the file editor when a line of the file holds a lone carriage return character, for example in an imported narration. The entry editor says the same of an entry.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "Súbor {filename} sa možno neuložil. Pred ďalším uložením ho skontrolujte.",

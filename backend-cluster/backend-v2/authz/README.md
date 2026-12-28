@@ -180,10 +180,10 @@ beside `AuthorizationService`:
 | `user.profile.read`                    | `GQL Query.userProfile`                        | session, or OAuth/API key with `ledger.read`         | `user#can_read_profile`                          |
 | `user.profile.search`                  | `GQL Query.getUserByExactMatch`                | browser session only                                 | exact-self `user#can_read_profile`               |
 | `user.profile.update`                  | `GQL Mutation.updateUsername`, `updateProfile` | browser session only                                 | exact-self `user#can_write_profile`              |
-| `user.delete`                          | `GQL Mutation.deleteAccount`                   | browser session or OAuth                             | exact-self `user#can_write_lifecycle`            |
-| `user.credentials.list`                | GraphQL/REST/MCP API-key list                  | session, or OAuth/API key with `ledger.admin`        | exact-self `user#can_read_credentials`           |
+| `user.delete`                          | `GQL Mutation.deleteAccount`                   | session; account-wide OAuth, `ledger.admin`          | exact-self `user#can_write_lifecycle`            |
+| `user.credentials.list`                | GraphQL/REST/MCP API-key list                  | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_read_credentials`           |
 | `user.credentials.create`              | GraphQL/REST/MCP API-key create                | session, or OAuth with `ledger.admin`; never API key | exact-self `user#can_write_credentials`          |
-| `user.credentials.revoke`              | GraphQL/REST/MCP API-key revoke                | session, or OAuth/API key with `ledger.admin`        | key owner has `user#can_write_credentials`       |
+| `user.credentials.revoke`              | GraphQL/REST/MCP API-key revoke                | session; account-wide OAuth/API key, `ledger.admin`  | key owner has `user#can_write_credentials`       |
 | `user.billing.status.read`             | `GQL Query.subscriptionStatus`                 | session, or the Beancount app's OAuth client         | exact-self `user#can_read_billing`               |
 | `user.billing.checkout.create`         | `GQL Mutation.createSubscriptionSession`       | browser session only                                 | exact-self `user#can_write_billing`              |
 | `user.billing.portal.create`           | `GQL Mutation.createStripePortalSession`       | browser session only                                 | exact-self `user#can_write_billing`              |
@@ -225,10 +225,10 @@ beside `AuthorizationService`:
 | `ledger.collaborators.update`          | `GQL Mutation.addOrUpdateLedgerCollaborator`   | session, or OAuth/API key with `ledger.admin`        | current `ledger#can_write_collaborators`         |
 | `ledger.collaborators.delete`          | `GQL Mutation.deleteLedgerCollaborator`        | session, or OAuth/API key with `ledger.admin`        | current `ledger#can_write_collaborators`         |
 | `ledger.collaborators.leave`           | `GQL Mutation.leaveLedger`                     | session, or OAuth/API key with `ledger.admin`        | current explicit collaborator `ledger#can_leave` |
-| `user.public_keys.list`                | `GQL Query.listPublicKeys`                     | session, or OAuth/API key with `ledger.admin`        | exact-self `user#can_read_public_keys`           |
-| `user.public_keys.read`                | `GQL Query.getPublicKey`                       | session, or OAuth/API key with `ledger.admin`        | exact-self `user#can_read_public_keys`           |
-| `user.public_keys.create`              | `GQL Mutation.createPublicKey`                 | session, or OAuth/API key with `ledger.admin`        | exact-self `user#can_write_public_keys`          |
-| `user.public_keys.delete`              | `GQL Mutation.deletePublicKey`                 | session, or OAuth/API key with `ledger.admin`        | exact-self `user#can_write_public_keys`          |
+| `user.public_keys.list`                | `GQL Query.listPublicKeys`                     | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_read_public_keys`           |
+| `user.public_keys.read`                | `GQL Query.getPublicKey`                       | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_read_public_keys`           |
+| `user.public_keys.create`              | `GQL Mutation.createPublicKey`                 | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_write_public_keys`          |
+| `user.public_keys.delete`              | `GQL Mutation.deletePublicKey`                 | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_write_public_keys`          |
 
 These actions are permissions; the `read`/`write` operational class in
 `op-class.ts` is only the stable rate-budget and legacy audit category. Every
@@ -447,6 +447,14 @@ list/get/create/delete use `user#can_read_public_keys` and
 `user#can_write_public_keys` and preserve the current key format and Fava
 ownership/not-found behavior.
 
+Managing SSH keys and listing or revoking API keys require an account-wide
+credential (`requireAccountWideCredential`): an SSH key or another API key
+reaches every ledger on the account, so a credential pinned to one ledger is
+refused with `credential_not_permitted` rather than allowed to widen its own
+reach. Minting stays open to a pinned OAuth grant, because the minted key
+inherits the pin, and introspection reports only on a token the caller already
+holds. Ledger creation refuses a pin in `LedgerWorkflow.createLedger`.
+
 ### Ledgers
 
 A ledger has durable owner, collaborator, and public-access relationships:
@@ -502,16 +510,20 @@ The complete executed decision is intentionally small:
 
 ```text
 allow user.delete when
-  credential is a browser session or OAuth user token
+  credential is a browser session,
+    or an OAuth user token that holds ledger.admin and has no ledger pin
   AND resource == user:<subject>
   AND RelationshipCheck(user:<subject>, can_write_lifecycle, user:<subject>) is true
 ```
 
 The server derives the resource from the authenticated identity, so clients
 cannot select another user. The existing argument-free GraphQL mutation works
-unchanged for both dashboard sessions and the mobile OAuth session. This slice
-does not add step-up login, a deletion grant, Redis state, a new OAuth scope, or
-a mobile/dashboard contract change.
+unchanged for both dashboard sessions and the mobile OAuth session: the
+Beancount app's sign-in always holds every scope on an account-wide grant. An
+OAuth token without `ledger.admin`, or one pinned to a ledger, is refused with
+`credential_not_permitted`, as is every API key. This slice does not add step-up
+login, a deletion grant, Redis state, a new OAuth scope, or a mobile/dashboard
+contract change.
 
 ## Self-service billing
 
@@ -548,8 +560,10 @@ Only durable or source-derived domain facts enter the relationship evaluator:
   lookup, without persisting the result.
 - runtime administration rank and explicit self-collaborator membership from a
   fresh Gitea lookup for every control-plane decision.
-- temporary-asset owner from the current `tmp/{userId}/...` key binding. This
-  is a trusted ephemeral invariant, not a durable OpenFGA tuple.
+- temporary-asset owner from the current `tmp/{userId}/{name}` key binding,
+  for a key in exactly the shape the upload URL mints (`temp-asset-key.ts`);
+  any other key has no owner. This is a trusted ephemeral invariant, not a
+  durable OpenFGA tuple.
 
 Ledger relationships are resolved afresh from current Gitea/Fava facts for each
 authorization call. The `authorizeLedger` adapter supplies their decision to

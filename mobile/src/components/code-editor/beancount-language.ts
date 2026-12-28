@@ -31,25 +31,30 @@ export function copyBeancountState(state: BeancountState): BeancountState {
 }
 
 /**
- * Account segment (beancount v3 / rustledger): starts with an uppercase
- * letter, a caseless letter (CJK account names), or a digit; continues with
- * letters, digits, and dashes.
- */
-const ACCOUNT_SEGMENT_START = "[\\p{Lu}\\p{Lo}\\p{Nd}]";
-const ACCOUNT_SEGMENT_REST = "[\\p{L}\\p{Nd}-]*";
-
-/**
- * An account path needs at least two segments (`Assets:Cash`). The colon
+ * An account path needs at least two components (`Assets:Cash`). The colon
  * requirement is what keeps a bare `USD` out of this rule so it can fall
  * through to the currency rule below.
+ *
+ * After its first character a component holds ASCII letters, digits and dashes
+ * and, as the ledger reads it, anything outside ASCII: the vowel signs of
+ * `हिंदी`, the accent of a decomposed `Cà-phê`, the zero-width joiners of
+ * Persian names, `Col·legi`, `Qa²` (w23-routine/573). The ledger is stricter
+ * about the root and about how the component after it starts.
  */
+const BEYOND_ASCII = "\\u0080-\\u{10ffff}";
+const COMPONENT_REST = `[A-Za-z0-9${BEYOND_ASCII}-]*`;
 const ACCOUNT_PATTERN = new RegExp(
-  `^${ACCOUNT_SEGMENT_START}${ACCOUNT_SEGMENT_REST}(?::${ACCOUNT_SEGMENT_START}${ACCOUNT_SEGMENT_REST})+`,
+  "^[\\p{Lu}\\p{Lo}][\\p{L}\\p{Nd}-]*" +
+    `:[\\p{Lu}\\p{Lt}\\p{Lo}\\p{Nd}]${COMPONENT_REST}` +
+    `(?::[A-Z0-9${BEYOND_ASCII}]${COMPONENT_REST})*`,
   "u",
 );
 
+// The lookaheads below keep a colored piece from ending before a mark: left to
+// begin the next piece, it has no letter to sit on and gets a dotted circle.
+
 /** Currency code: 2+ chars, uppercase-led (`USD`, `AAPL`, `BTC`, `V.TI`-ish). */
-const CURRENCY_PATTERN = /^[\p{Lu}][\p{Lu}\p{Nd}.'_-]{1,23}(?![\p{Ll}])/u;
+const CURRENCY_PATTERN = /^\p{Lu}[\p{Lu}\p{Nd}.'_-]+(?![\p{L}\p{M}\p{N}])/u;
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}(?!\d)/;
 // A metadata key spelled like a directive (`note: "x"`) also matches, because
@@ -57,11 +62,17 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}(?!\d)/;
 // word starts a line or sits in an indented body, which these per-token rules
 // do not track; the miscolouring is cosmetic and deliberately left.
 const DIRECTIVE_PATTERN =
-  /^(txn|balance|open|close|pad|note|price|document|custom|option|include|plugin|pushtag|poptag|pushmeta|popmeta|event|query|commodity)\b/;
+  /^(txn|balance|open|close|pad|note|price|document|custom|option|include|plugin|pushtag|poptag|pushmeta|popmeta|event|query|commodity)\b(?!\p{M})/u;
 const FLAG_PATTERN = /^[*!]/;
-const TAG_PATTERN = /^#[\p{L}\p{N}_/-]+/u;
-const LINK_PATTERN = /^\^[\p{L}\p{N}_/-]+/u;
-const NUMBER_PATTERN = /^-?[\d,]+(?:\.\d+)?/;
+// The ledger takes only ASCII here and refuses `#เที่ยว` and `^café`.
+const TAG_PATTERN = /^#[A-Za-z0-9_/.-]+(?![\p{L}\p{M}\p{N}_/.-])/u;
+const LINK_PATTERN = /^\^[A-Za-z0-9_/.-]+(?![\p{L}\p{M}\p{N}_/.-])/u;
+const NUMBER_PATTERN = /^-?[\d,]+(?:\.\d+)?(?!\p{M})/u;
+/**
+ * A word no other rule takes, read whole. The account rule looks for its colon
+ * up to the end of a word, and would again from each letter after the first.
+ */
+const WORD_PATTERN = /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}-]*/u;
 
 /**
  * Consume one token from the stream and return its CodeMirror token name
@@ -116,7 +127,7 @@ export function tokenizeBeancount(
   // Numbers / amounts
   if (stream.match(NUMBER_PATTERN)) return "number";
 
-  stream.next();
+  if (!stream.match(WORD_PATTERN)) stream.next();
   return null;
 }
 

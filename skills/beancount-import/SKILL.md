@@ -215,7 +215,9 @@ For a PDF statement the proposal also shows the tie-out line (`opening 1,240.00 
 After the user's yes:
 
 1. Create the approved durable rules file and open any approved missing
-   accounts using the shared root-scoped `add open` recipe.
+   accounts using the shared root-scoped `add open` recipe (`open-with-role`
+   for a business account that beancount-init's `references/business-books.md`
+   opens as `operating`).
 2. Re-preview CSV with the complete confirmed options and final rules path.
    Apply using `references/bea-import.md`, or write the approved normalized
    batch with the shared `add transactions` recipe and explicit `--into`.

@@ -1,0 +1,148 @@
+option "title" "Studio fixture"
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Bank USD
+2026-01-01 open Assets:AccountsReceivable USD
+2026-01-01 open Assets:Equipment USD
+2026-01-01 open Liabilities:AccountsPayable USD
+2026-01-01 open Liabilities:Loan USD
+2026-01-01 open Equity:OwnerContributions USD
+2026-01-01 open Income:Consulting USD
+2026-01-01 open Expenses:Contractors USD
+2026-01-01 open Expenses:Fees USD
+
+2026-01-02 * "Owner funding"
+  Assets:Bank                  20000.00 USD
+  Equity:OwnerContributions   -20000.00 USD
+
+2026-01-03 * "Acme" "Invoice INV-001" ^inv-001
+  invoice: "INV-001"
+  Assets:AccountsReceivable     1000.00 USD
+  Income:Consulting            -1000.00 USD
+2026-01-05 * "Studio North" "Bill 1" ^bill-studio-north-1
+  bill: "studio-north:1"
+  Expenses:Contractors          3000.00 USD
+  Liabilities:AccountsPayable  -3000.00 USD
+2026-01-20 * "Acme" "Payment INV-001" ^inv-001
+  invoice: "INV-001"
+  Assets:Bank                   1000.00 USD
+  Assets:AccountsReceivable    -1000.00 USD
+2026-01-25 * "Studio North" "Payment of bill 1" ^bill-studio-north-1
+  bill: "studio-north:1"
+  Liabilities:AccountsPayable   3000.00 USD
+  Assets:Bank                  -3000.00 USD
+2026-01-28 * "Bank" "Monthly fee"
+  Expenses:Fees                   10.00 USD
+  Assets:Bank                    -10.00 USD
+
+2026-02-03 * "Acme" "Invoice INV-002" ^inv-002
+  invoice: "INV-002"
+  Assets:AccountsReceivable     1000.00 USD
+  Income:Consulting            -1000.00 USD
+2026-02-05 * "Studio North" "Bill 2" ^bill-studio-north-2
+  bill: "studio-north:2"
+  Expenses:Contractors          3000.00 USD
+  Liabilities:AccountsPayable  -3000.00 USD
+2026-02-20 * "Acme" "Payment INV-002" ^inv-002
+  invoice: "INV-002"
+  Assets:Bank                   1000.00 USD
+  Assets:AccountsReceivable    -1000.00 USD
+2026-02-25 * "Studio North" "Payment of bill 2" ^bill-studio-north-2
+  bill: "studio-north:2"
+  Liabilities:AccountsPayable   3000.00 USD
+  Assets:Bank                  -3000.00 USD
+2026-02-28 * "Bank" "Monthly fee"
+  Expenses:Fees                   10.00 USD
+  Assets:Bank                    -10.00 USD
+
+2026-03-03 * "Acme" "Invoice INV-003" ^inv-003
+  invoice: "INV-003"
+  Assets:AccountsReceivable     1000.00 USD
+  Income:Consulting            -1000.00 USD
+2026-03-05 * "Studio North" "Bill 3" ^bill-studio-north-3
+  bill: "studio-north:3"
+  Expenses:Contractors          3000.00 USD
+  Liabilities:AccountsPayable  -3000.00 USD
+2026-03-20 * "Acme" "Payment INV-003" ^inv-003
+  invoice: "INV-003"
+  Assets:Bank                   1000.00 USD
+  Assets:AccountsReceivable    -1000.00 USD
+2026-03-25 * "Studio North" "Payment of bill 3" ^bill-studio-north-3
+  bill: "studio-north:3"
+  Liabilities:AccountsPayable   3000.00 USD
+  Assets:Bank                  -3000.00 USD
+2026-03-28 * "Bank" "Monthly fee"
+  Expenses:Fees                   10.00 USD
+  Assets:Bank                    -10.00 USD
+
+2026-04-03 * "Acme" "Invoice INV-004" ^inv-004
+  invoice: "INV-004"
+  Assets:AccountsReceivable     1000.00 USD
+  Income:Consulting            -1000.00 USD
+2026-04-05 * "Studio North" "Bill 4" ^bill-studio-north-4
+  bill: "studio-north:4"
+  Expenses:Contractors          3000.00 USD
+  Liabilities:AccountsPayable  -3000.00 USD
+2026-04-20 * "Acme" "Payment INV-004" ^inv-004
+  invoice: "INV-004"
+  Assets:Bank                   1000.00 USD
+  Assets:AccountsReceivable    -1000.00 USD
+2026-04-25 * "Studio North" "Payment of bill 4" ^bill-studio-north-4
+  bill: "studio-north:4"
+  Liabilities:AccountsPayable   3000.00 USD
+  Assets:Bank                  -3000.00 USD
+2026-04-28 * "Bank" "Monthly fee"
+  Expenses:Fees                   10.00 USD
+  Assets:Bank                    -10.00 USD
+2026-04-29 * "Bank" "Loan drawn"
+  Assets:Bank                   5000.00 USD
+  Liabilities:Loan             -5000.00 USD
+
+2026-05-03 * "Acme" "Invoice INV-005" ^inv-005
+  invoice: "INV-005"
+  Assets:AccountsReceivable     1000.00 USD
+  Income:Consulting            -1000.00 USD
+2026-05-05 * "Studio North" "Bill 5" ^bill-studio-north-5
+  bill: "studio-north:5"
+  Expenses:Contractors          3000.00 USD
+  Liabilities:AccountsPayable  -3000.00 USD
+2026-05-20 * "Acme" "Payment INV-005" ^inv-005
+  invoice: "INV-005"
+  Assets:Bank                   1000.00 USD
+  Assets:AccountsReceivable    -1000.00 USD
+2026-05-25 * "Studio North" "Payment of bill 5" ^bill-studio-north-5
+  bill: "studio-north:5"
+  Liabilities:AccountsPayable   3000.00 USD
+  Assets:Bank                  -3000.00 USD
+2026-05-28 * "Bank" "Monthly fee"
+  Expenses:Fees                   10.00 USD
+  Assets:Bank                    -10.00 USD
+2026-05-29 * "Print shop supply" "Press"
+  Assets:Equipment              2000.00 USD
+  Assets:Bank                  -2000.00 USD
+2026-05-30 * "Bank" "Loan principal"
+  Liabilities:Loan               500.00 USD
+  Assets:Bank                   -500.00 USD
+
+2026-06-03 * "Acme" "Invoice INV-006" ^inv-006
+  invoice: "INV-006"
+  Assets:AccountsReceivable     1000.00 USD
+  Income:Consulting            -1000.00 USD
+2026-06-05 * "Studio North" "Bill 6" ^bill-studio-north-6
+  bill: "studio-north:6"
+  Expenses:Contractors          3000.00 USD
+  Liabilities:AccountsPayable  -3000.00 USD
+2026-06-20 * "Acme" "Payment INV-006" ^inv-006
+  invoice: "INV-006"
+  Assets:Bank                   1000.00 USD
+  Assets:AccountsReceivable    -1000.00 USD
+2026-06-25 * "Studio North" "Payment of bill 6" ^bill-studio-north-6
+  bill: "studio-north:6"
+  Liabilities:AccountsPayable   3000.00 USD
+  Assets:Bank                  -3000.00 USD
+2026-06-28 * "Bank" "Monthly fee"
+  Expenses:Fees                   10.00 USD
+  Assets:Bank                    -10.00 USD
+2026-06-30 * "Bank" "Loan principal"
+  Liabilities:Loan               500.00 USD
+  Assets:Bank                   -500.00 USD

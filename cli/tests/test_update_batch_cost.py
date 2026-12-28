@@ -19,8 +19,7 @@ from unittest import mock
 import pytest
 
 from bea_engine import protocol
-from bea_engine.ledger import reader, updating
-from bea_engine.ledger import write as ledger_write
+from bea_engine.ledger import checks, reader, updating
 from bea_engine.ledger.text import FileDiffer, unified_file_diff
 
 OPENS = (
@@ -72,7 +71,7 @@ class TestLoads:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         ledger = _ledger(tmp_path, ROWS)
-        validations = _count(monkeypatch, ledger_write, "validate_candidate")
+        validations = _count(monkeypatch, checks, "validate_candidate")
         data = updating.answer(ledger, "transactions", {"rows": _rows({0: "Expenses:Typo"})})
         assert [row["status"] for row in data["rows"]] == ["rejected"] + ["ok"] * (ROWS - 1)
         rejected = data["rows"][0]
@@ -88,21 +87,22 @@ class TestLoads:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         ledger = _ledger(tmp_path, ROWS)
-        validations = _count(monkeypatch, ledger_write, "validate_candidate")
+        validations = _count(monkeypatch, checks, "validate_candidate")
         with pytest.raises(protocol.LedgerError) as caught:
             updating.answer(ledger, "transactions", {"rows": _rows({5: "Expenses:Typo"})}, apply=True)
         assert str(caught.value) == f"Updated {ROWS - 1} of {ROWS} transactions; 1 row was rejected."
         assert caught.value.result is not None
         assert caught.value.result["rejected_rows"] == [5]
         assert ledger.read_text().count("Expenses:Groceries       5.00 USD") == ROWS - 1
-        assert validations.call_count == 4
+        # As the preview's: the write loads nothing the last of them accepted (w1/661).
+        assert validations.call_count == 3
 
     def test_a_row_breaking_an_assertion_elsewhere_is_found_by_halving(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # The refusal names the assertion's line, which no row's lines hold.
         ledger = _ledger(tmp_path, ROWS, tail="\n2022-01-01 balance Expenses:Dining 0.00 USD\n")
-        validations = _count(monkeypatch, ledger_write, "validate_candidate")
+        validations = _count(monkeypatch, checks, "validate_candidate")
         data = updating.answer(ledger, "transactions", {"rows": _rows({40: "Expenses:Dining"})})
         assert [row["status"] for row in data["rows"]] == (["ok"] * 40 + ["rejected"] + ["ok"] * (ROWS - 41))
         assert data["rows"][40]["reason"] == "Row 41: The change would leave the ledger invalid."

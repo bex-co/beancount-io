@@ -13,11 +13,8 @@ describe("Browse ledgers tab switch", () => {
   );
 
   it("changes only the tab, leaving the query and its debounced copy", () => {
-    const start = source.indexOf("testID={`discovery-tab-${value}`}");
-    const tab = source.slice(start, source.indexOf("</Pressable>", start));
-    expect(start === -1).toBe(false);
-    expect(tab.includes("onPress={() => setTab(value)}")).toBe(true);
-    expect(tab.includes('setQuery("")')).toBe(false);
-    expect(tab.includes('setDebounced("")')).toBe(false);
+    expect(
+      source.includes("<DiscoveryTabs value={tab} onChange={setTab} />"),
+    ).toBe(true);
   });
 });

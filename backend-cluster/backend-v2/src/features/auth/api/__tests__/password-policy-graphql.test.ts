@@ -43,6 +43,7 @@ const service = new AuthService(
       findOneAndDelete,
       deleteByUserId: async () => undefined,
     },
+    magicLinkToken: { deleteByUserId: async () => undefined },
   } as never,
   { transaction: async (run: (tx: unknown) => unknown) => run({}) } as never,
   { sendMail: async () => undefined } as never,

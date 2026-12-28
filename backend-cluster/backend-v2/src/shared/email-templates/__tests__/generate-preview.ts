@@ -7,6 +7,10 @@ import {
   renderCheckoutRecoveryHtml,
   type CheckoutRecoveryEmailParams,
 } from "../templates/checkout-recovery.template";
+import {
+  renderPasswordChangedHtml,
+  type PasswordChangedParams,
+} from "../templates/password-changed.template";
 import { renderPasswordResetHtml } from "../templates/password-reset.template";
 import {
   renderPlanChangeHtml,
@@ -41,6 +45,33 @@ export function buildTemplatePreviews(): TemplatePreview[] {
       link: "https://dashboard.beancount.io/auth/login/?recovery=public-preview-challenge",
       code: "123456",
     },
+  };
+  const passwordChangedParams: PasswordChangedParams = {
+    changedAt: "December 21, 2026 at 14:03 UTC",
+    apiKeys: {
+      keys: [
+        {
+          name: "Nightly bank import",
+          createdAt: "October 17, 2026",
+          lastUsedAt: "December 20, 2026",
+        },
+        { name: "Spreadsheet sync", createdAt: "November 2, 2026" },
+      ],
+      truncated: false,
+    },
+    sshKeys: {
+      keys: [
+        {
+          title: "Work laptop",
+          fingerprint: "SHA256:public-preview-fingerprint-value",
+          createdAt: "September 1, 2026",
+        },
+      ],
+      truncated: false,
+    },
+    apiKeysUrl: "https://beancount.io/settings/api-keys",
+    sshKeysUrl: "https://beancount.io/settings/ssh-keys",
+    forgotPasswordUrl: "https://beancount.io/auth/forgot-password",
   };
   const planChangeParams: PlanChangeEmailParams = {
     kind: "scheduled",
@@ -100,6 +131,11 @@ export function buildTemplatePreviews(): TemplatePreview[] {
       title: "Password Reset Email",
       params: passwordResetParams,
       html: renderPasswordResetHtml(passwordResetParams),
+    },
+    {
+      title: "Password Changed Email",
+      params: passwordChangedParams,
+      html: renderPasswordChangedHtml(passwordChangedParams),
     },
     {
       title: "Plan Change Scheduled Email",

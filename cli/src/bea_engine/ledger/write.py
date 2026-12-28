@@ -1,14 +1,11 @@
-"""Validate a candidate ledger before atomically replacing its entry file."""
+"""The files of a write: the include closure it reads, stages and replaces, their locks, and the text it appends."""
 
 from __future__ import annotations
 
-import datetime
-import difflib
 import errno
 import fnmatch
 import glob
 import hashlib
-import itertools
 import logging
 import operator
 import os
@@ -20,12 +17,11 @@ import sys
 import time
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from contextvars import ContextVar
-from dataclasses import dataclass, field, replace
-from decimal import ROUND_DOWN, Decimal, Inexact, InvalidOperation, localcontext
-from functools import partial
+from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -38,11 +34,9 @@ from bea_engine.include_glob import (
     unmatchable_folder_cause,
 )
 from bea_engine.ledger.text import (
-    bea_command,
-    escape_format_characters,
+    is_encrypted_ledger,
     is_encrypted_member,
     lexer_lines,
-    new_account_format_problem,
     root_name_options,
     single_line,
     undecodable_message,
@@ -53,13 +47,12 @@ from bea_engine.protocol import (
     ConflictError,
     EngineError,
     LedgerError,
-    PluginExited,
     StagingFailed,
     UndecodableLedger,
     UsageError,
     notice,
 )
-from bea_engine.query import format_error, is_unlocated_include, same_file, unlocated_occurrences
+from bea_engine.query import same_file
 
 if TYPE_CHECKING:
     from beancount.parser.lexer import LexBuilder
@@ -68,7 +61,7 @@ if TYPE_CHECKING:
 def cache_dir() -> Path:
     """Where the write locks live — the same directory `cli.config.cache_dir` names.
 
-    Every writer — `bea add`, `bea import`, `bea ask` via `bea-engine append` —
+    Every writer — `bea add`, `bea import`, `bea-engine append` —
     runs in the engine process and must contend for the same lock file.
     A relative `XDG_CACHE_HOME` is ignored, as the XDG Base Directory spec
     requires: it would resolve against whatever directory a command ran from,
@@ -191,6 +184,13 @@ def _not_a_regular_file(path: Path, status: os.stat_result) -> str | None:
     return "it is not a regular file"
 
 
+#: What a refusal over an encrypted file asks for.
+_KEY_ADVICE = (
+    "Make gpg and the key that encrypted it available "
+    "(gpg on PATH, the key in gpg-agent or in the keyring GNUPGHOME names)"
+)
+
+
 @dataclass
 class LedgerSnapshot:
     """Freeze the root and its include graph for validation and conflict checks.
@@ -261,7 +261,8 @@ class LedgerSnapshot:
             # An encrypted member keeps its ciphertext for conflict checks and
             # staged loads, and is never read as source text (w5/671); its
             # includes are read from its plaintext, held in memory (w1/512).
-            for _, _, name in _includes(snapshot.source(path)):
+            source = discovery.source(snapshot, path) if discovery else snapshot.source(path)
+            for _, _, name in _includes(source):
                 if is_url_include_target(name):
                     # A URL is a managed price request or a refusal the load
                     # reports, never a local file glob: `https://example.com/x`
@@ -304,7 +305,7 @@ class LedgerSnapshot:
         text = loaded_text(path)
         return b"" if text is None else text.encode("utf-8")
 
-    def refuse_undecryptable(self) -> None:
+    def refuse_undecryptable(self, unnamed: Container[Path] = ()) -> None:
         """Refuse a load gpg cannot finish, naming the encrypted member and its includer (w1/504).
 
         Beancount raises `Could not decrypt file (2): <gpg's stderr>`, naming
@@ -312,6 +313,7 @@ class LedgerSnapshot:
         every read and write failed with a Python class name and a `--debug`
         hint, and native `check` printed a traceback. Called once a load has
         raised, so a ledger the load cache answers still loads without the key.
+        A member of `unnamed` is refused without its path (w1/695).
         """
         from bea_engine.ledger.reader import decryption_failure
 
@@ -319,12 +321,14 @@ class LedgerSnapshot:
             reason = decryption_failure(str(path)) if is_encrypted_member(path) else None
             if reason is None:
                 continue
-            advice = (
-                "Make gpg and the key that encrypted it available "
-                "(gpg on PATH, the key in gpg-agent or in the keyring GNUPGHOME names)"
-            )
+            advice = _KEY_ADVICE
             if path not in self.includers:
                 raise UsageError(f"Ledger file '{path}' cannot be decrypted: {reason}. {advice}.")
+            if path in unnamed:
+                raise UsageError(
+                    f"A file that only an encrypted file of {self.root} names cannot be decrypted: {reason}. {advice}, "
+                    "or remove the include."
+                )
             raise UsageError(
                 f"Included file '{path}' (included from '{self.includers[path]}') cannot be decrypted: {reason}. "
                 f"{advice}, or remove the include."
@@ -683,7 +687,7 @@ class LedgerSnapshot:
 
     @contextmanager
     def staged(
-        self, candidate: Path, target: Path, also: Mapping[Path, Path] | None = None
+        self, candidate: Path | bytes, target: Path, also: Mapping[Path, Path | bytes] | None = None
     ) -> Iterator[tuple[Path, dict[Path, Path]]]:
         """Stage the changed file and its includers, each beside its source.
 
@@ -703,7 +707,8 @@ class LedgerSnapshot:
 
         `also` maps other files to the candidates standing in for them, so a
         later file of a multi-file write is judged beside the earlier files'
-        edits, as the sequential apply sees it (w5/1081).
+        edits, as the sequential apply sees it (w5/1081). Each candidate is a
+        file, or the content itself, which an encrypted file's must be (w1/761).
 
         An encrypted includer gets no copy, which would hold its plaintext on
         disk: the load reads it where it is, its include lines rewritten in
@@ -716,7 +721,7 @@ class LedgerSnapshot:
         from bea_engine.managed_load import _duplicate_members
 
         duplicates = _duplicate_members(self)
-        replaced = {target: candidate, **(also or {})}
+        replaced: dict[Path, Path | bytes] = {target: candidate, **(also or {})}
         with ExitStack() as stack:
             members = set().union(*(self._includers(path) for path in replaced))
             encrypted = {path for path in members if is_encrypted_member(path)}
@@ -728,7 +733,8 @@ class LedgerSnapshot:
                 stand_in = next(
                     (stood for original, stood in replaced.items() if self._stands_for(path, original)), None
                 )
-                content = stand_in.read_bytes() if stand_in is not None else self.source(path)
+                content = stand_in.read_bytes() if isinstance(stand_in, Path) else stand_in
+                content = self.source(path) if content is None else content
                 for start, end, name in reversed(list(_includes(content))):
                     pattern = str(path.parent / name)
                     matches = self.patterns.get(pattern, ())
@@ -1216,7 +1222,7 @@ def refuse_cache_over_ledger(loaded: Path, members: Iterable[Path], patterns: It
         )
 
 
-def _member_lines(path: Path, content: bytes) -> list[bytes]:
+def member_lines(path: Path, content: bytes) -> list[bytes]:
     """A member's lines as its entries number them: an encrypted member's decrypted lines (w1/503).
 
     The loader numbers an encrypted member's entries by its decrypted text,
@@ -2075,1849 +2081,8 @@ def _discard_candidate(candidate: Path) -> None:
         candidate.unlink(missing_ok=True)
 
 
-# How to date and reconcile an assertion being written, so not advice for one
-# a write merely finds failing in books that were already broken (w5/396).
-_BALANCE_DATE_HINT = (
-    "Balance assertions run at the start of the day, before that day's transactions. "
-    "For a statement closing balance, use the following day's date. "
-    "Review missing or duplicate transactions and record known fees as transactions before adjusting."
-)
-
-
-def book_units(entries: list[Any], account: str, currency: str, date: datetime.date) -> Decimal:
-    """Units of `currency` in `account` and its children when a `date` assertion runs.
-
-    Assertions run at the start of the day, so only earlier postings count —
-    including the padding Beancount already inserted for earlier pads.
-    """
-    from beancount.core.data import Transaction
-
-    prefix = f"{account}:"
-    total: Decimal | None = None
-    for entry in entries:
-        if not isinstance(entry, Transaction) or entry.date >= date:
-            continue
-        for posting in entry.postings:
-            if (
-                (posting.account == account or posting.account.startswith(prefix))
-                and posting.units is not None
-                and posting.units.currency == currency
-                and posting.units.number is not None
-            ):
-                number = posting.units.number
-                # The first amount as booked: `0 + x` rounded a 29-digit token
-                # receipt before the return that leaves its residue (w5/1075).
-                if total is None or not total:
-                    total = number
-                elif number:
-                    total += number
-    return total if total is not None else Decimal(0)
-
-
-def credit_root(account: str, options: dict[str, Any]) -> str | None:
-    """The root of a credit-normal account (liabilities, equity, income), whose balances are negative, or None."""
-    from bea_engine.ledger.text import ledger_roots
-
-    root = account.split(":", 1)[0]
-    return root if root in ledger_roots(options)[1:4] else None
-
-
-def negated_credit_hint(
-    account: str, number: Decimal, held: Decimal, currency: str, options: dict[str, Any]
-) -> str | None:
-    """The sign hint for a credit-normal account asserted at exactly its balance negated, or None.
-
-    A card statement prints the balance owed as positive, and Beancount holds
-    it negative: `77.04 USD` against a book of `-77.04 USD` failed with advice
-    about missing transactions, and with `--pad-from` was padded by 154.08 USD
-    with exit 0 (w5/611).
-    """
-    root = credit_root(account, options)
-    if root is None or held == 0 or number != -held:
-        return None
-    return (
-        f"{account} holds {held:f} {currency}: {root} balances are negative in Beancount, so a statement's "
-        f"{abs(held):f} owed is {held:f} {currency}. Did you mean {held:f} {currency}?"
-    )
-
-
-def _balance_recovery_hints(
-    balance: Any,
-    source: Path,
-    root: Path,
-    entries: list[Any],
-    options: dict[str, Any],
-    snapshot: LedgerSnapshot | None,
-    line_counts: dict[Path, int],
-    filenames: dict[Path, Path] | None = None,
-) -> list[str]:
-    held = book_units(entries, balance.account, balance.amount.currency, balance.date)
-    sign = negated_credit_hint(balance.account, balance.amount.number, held, balance.amount.currency, options)
-    steps = _balance_recovery_steps(balance, source, root, entries, options, snapshot, line_counts, filenames)
-    return [sign, *steps] if sign else steps
-
-
-def _assertion_key(balance: Any) -> tuple[Any, ...]:
-    """A balance assertion's identity across the loads before and after a write, which can move its line."""
-    return (balance.date, balance.account, balance.amount.number, balance.amount.currency)
-
-
-def _rewritten_in_place(original_lines: dict[Path, list[bytes]], written: dict[Path, list[bytes]]) -> set[Path]:
-    """The files a write rewrites in place (an update): their original lines no longer stand at their start."""
-    rewritten = set()
-    for path, lines in written.items():
-        kept = original_lines.get(path, [])
-        if lines[: len(kept)] != kept:
-            rewritten.add(path)
-    return rewritten
-
-
-def _write_transactions(
-    entries: list[Any],
-    before_entries: list[Any],
-    filenames: dict[Path, Path],
-    original_lines: dict[Path, list[bytes]],
-    written: dict[Path, list[bytes]],
-) -> list[tuple[Any, bool, Any]]:
-    """The transactions a write adds or rewrites, each with whether it is appended and what it replaces.
-
-    In a file the write only appends to, a transaction past the original lines
-    is the write's own, a pad's padding included: it carries the pad's line.
-    A file whose original lines do not stand unchanged at its start was
-    rewritten in place (an update), which can move the lines after the edit,
-    so there a transaction is the write's when no transaction the file held
-    before reads the same. An update edits entries in place and never adds,
-    drops or reorders one, so in line order each rewritten transaction
-    replaces the next one of its file that no longer reads the same: what a
-    hint subtracts to report the change rather than the whole entry (w1/464).
-    Appended transactions, and any file where the two counts differ, replace
-    nothing (None).
-    """
-    from beancount.core.data import Transaction
-    from beancount.core.flags import FLAG_PADDING
-
-    def content(entry: Any) -> tuple[Any, ...]:
-        legs = sorted((posting.account, str(posting.units)) for posting in entry.postings)
-        return (entry.date, entry.flag, entry.payee, entry.narration, tuple(legs))
-
-    def original(entry: Any) -> Path:
-        path = Path(entry.meta.get("filename", ""))
-        return filenames.get(path, path).resolve()
-
-    rewritten = _rewritten_in_place(original_lines, written)
-
-    def in_place(load: list[Any]) -> list[Any]:
-        return [
-            entry
-            for entry in load
-            if isinstance(entry, Transaction) and entry.flag != FLAG_PADDING and original(entry) in rewritten
-        ]
-
-    def unmatched(load: list[Any], other: list[Any]) -> list[Any]:
-        # The transactions of `load` no transaction of `other` reads the same as, in load order.
-        left = Counter(content(entry) for entry in other)
-        missing = []
-        for entry in load:
-            if left[key := content(entry)]:
-                left[key] -= 1
-            else:
-                missing.append(entry)
-        return missing
-
-    after, before = in_place(entries), in_place(before_entries)
-    news, olds = unmatched(after, before), unmatched(before, after)
-    replaced: dict[int, Any] = {}
-    for path in rewritten:
-        new, old = (
-            sorted((entry for entry in load if original(entry) == path), key=lambda entry: entry.meta.get("lineno", 0))
-            for load in (news, olds)
-        )
-        if len(new) == len(old):
-            replaced.update(zip(map(id, new), old, strict=True))
-    changed = {id(entry) for entry in news}
-    found: list[tuple[Any, bool, Any]] = []
-    for entry in entries:
-        if not isinstance(entry, Transaction):
-            continue
-        if original(entry) not in rewritten:
-            if _proposed_entry(entry, filenames, original_lines):
-                found.append((entry, True, None))
-        elif id(entry) in changed:
-            found.append((entry, False, replaced.get(id(entry))))
-    return found
-
-
-def _posts_to(entry: Any | None, *, account: str, commodity: str) -> bool:
-    """Whether `entry` has a leg on `account` in `commodity`."""
-    return entry is not None and any(
-        leg.account == account and getattr(leg.units, "currency", None) == commodity for leg in entry.postings
-    )
-
-
-def _described_change(entry: Any, appended: bool, filenames: dict[Path, Path]) -> str:
-    """A transaction a write adds or rewrites, as a hint names it: a pad's padding, or its location and title."""
-    from beancount.core.flags import FLAG_PADDING
-
-    if entry.flag == FLAG_PADDING:
-        pad = entry.postings
-        return f"the proposed pad of {pad[0].account} from {pad[1].account} dated {entry.date}"
-    title = "".join(f' "{text}"' for text in (entry.payee, entry.narration) if text)
-    kind = "the proposed transaction" if appended else f"the transaction rewritten at {_location(entry, filenames)}"
-    return f"{kind}{title} dated {entry.date}"
-
-
-def _broken_assertion_hint(
-    balance: Any, location: str, changes: list[tuple[Any, bool, Any]], filenames: dict[Path, Path]
-) -> str | None:
-    """What moves an assertion that held before the write, from the write's own `changes`, or None.
-
-    Advice for writing an assertion ("use the following day's date", "edit
-    that assertion; adding another balance would duplicate it") sent an agent
-    to edit a reconciled statement balance to make room for an entry more
-    likely duplicated or misdated (w1/456). None where a pad of the asserted
-    account itself moves it: an `add balance --pad-from` that disagrees with
-    the assertion is answered by the advice it was written for.
-
-    A rewritten entry moves the account by what the edit changes there: the
-    legs it posted before were already counted by the assertion. Its whole
-    posting read "+3000.00 USD" under a "500.00 too much" error, and its
-    remedy said to re-date an entry `bea update` cannot re-date, which would
-    have moved those counted legs too (w1/464).
-    """
-    from beancount.core.flags import FLAG_PADDING
-
-    subaccount = f"{balance.account}:"
-    currency = balance.amount.currency
-
-    def legs(entry: Any) -> list[Decimal]:
-        # The entry's postings to the asserted subtree and currency before the assertion's day.
-        if entry.date >= balance.date:
-            return []
-        return [
-            posting.units.number
-            for posting in entry.postings
-            if (posting.account == balance.account or posting.account.startswith(subaccount))
-            and posting.units is not None
-            and posting.units.currency == currency
-            and posting.units.number is not None
-        ]
-
-    def total(numbers: list[Decimal]) -> Decimal | None:
-        # The first amount as written: `0 + x` rounds a 29-digit one (w5/1075).
-        net: Decimal | None = None
-        for number in numbers:
-            net = number if net is None else net + number
-        return net
-
-    moves: list[tuple[Any, bool, Decimal]] = []
-    # Whether a rewrite brings a leg into the subtree, which it can then retarget elsewhere.
-    onto = False
-    for entry, appended, replaced in changes:
-        posted = legs(entry)
-        net = total(posted)
-        counted = legs(replaced) if replaced is not None else []
-        if (was := total(counted)) is not None:
-            net = was.copy_negate() if net is None else net - was
-        if not net:
-            continue
-        if entry.flag == FLAG_PADDING and entry.postings[0].account == balance.account:
-            return None
-        onto = onto or (not appended and len(posted) > len(counted))
-        moves.append((entry, appended, net))
-    held = f"The existing assertion at {location} held at {balance.amount.number:f} {currency} before this write"
-    if not moves:
-        return (
-            f"{held}; the write changes what {balance.account} holds before {balance.date}. "
-            "Review what it changes there rather than editing that assertion."
-        )
-
-    def described(entry: Any, appended: bool) -> str:
-        return _described_change(entry, appended, filenames)
-
-    many = len(moves) > 1
-    if not many:
-        entry, appended, net = moves[0]
-        cause = f"{described(entry, appended)} moves {balance.account} by {net:+f} {currency} before it"
-    else:
-        shown = "; ".join(f"{described(entry, appended)} ({net:+f} {currency})" for entry, appended, net in moves[:5])
-        more = f"; and {len(moves) - 5} more" if len(moves) > 5 else ""
-        moved = sum((net for _, _, net in moves), Decimal(0))
-        cause = (
-            f"{len(moves)} entries this write adds or changes move {balance.account} by {moved:+f} {currency} "
-            f"before it: {shown}{more}"
-        )
-    if not all(appended for _, appended, _ in moves):
-        remedy = "Leave the changes out" if many else "Leave the change out"
-        if onto:
-            legs_to = "the legs to accounts" if many else "the leg to an account"
-            remedy += f", or retarget {legs_to} outside {balance.account}"
-        return f"{held}; {cause}. {remedy}."
-    pronoun, verb, target = ("they", "are", "them") if many else ("it", "is", "it")
-    return (
-        f"{held}; {cause}. If {pronoun} {verb} already recorded, leave {target} out; "
-        f"if {pronoun} happened after that statement, date {target} {balance.date} or later."
-    )
-
-
-def _balance_recovery_steps(
-    balance: Any,
-    source: Path,
-    root: Path,
-    entries: list[Any],
-    options: dict[str, Any],
-    snapshot: LedgerSnapshot | None,
-    line_counts: dict[Path, int],
-    filenames: dict[Path, Path] | None = None,
-) -> list[str]:
-    import datetime
-
-    from beancount.core.data import Close, Open, Transaction
-
-    # A currency the account's open excludes: no missing transaction or pad
-    # can put it there, so that advice would only mislead (w5/350).
-    opened = next((e for e in entries if isinstance(e, Open) and e.account == balance.account), None)
-    if opened is not None and opened.currencies and balance.amount.currency not in opened.currencies:
-        allowed = ", ".join(opened.currencies)
-        return [
-            f"{balance.account}'s open allows {allowed} only, so a {balance.amount.currency} balance cannot hold "
-            f"there; assert it in {allowed}, or add {balance.amount.currency} to that open."
-        ]
-    date_hint = _BALANCE_DATE_HINT
-    # Counted once per file (w5/124): a ledger failing thousands of existing
-    # assertions otherwise re-splits the whole source for each of them.
-    if source not in line_counts:
-        line_counts[source] = len(_member_lines(source, snapshot.contents.get(source, b""))) if snapshot else 0
-    if balance.meta.get("lineno", 0) <= line_counts[source]:
-        return [
-            date_hint,
-            f"Review transactions against the existing assertion at {source}:{balance.meta['lineno']}. "
-            "Correct missing transactions or edit that assertion; adding another balance would duplicate it.",
-        ]
-    # A balance assertion covers the account's subaccounts too, so activity
-    # there is activity here: an opening adjustment on the parent would paper
-    # over a discrepancy in the child.
-    subaccount = f"{balance.account}:"
-    if any(
-        isinstance(entry, Transaction)
-        and entry.date <= balance.date
-        and any(
-            posting.account == balance.account or posting.account.startswith(subaccount) for posting in entry.postings
-        )
-        for entry in entries
-    ):
-        return [date_hint]
-    if balance.date == datetime.date.min:
-        return ["Review the assertion date: an opening adjustment needs an earlier pad date."]
-    pad_date = balance.date - datetime.timedelta(days=1)
-    active: dict[str, list[str] | None] = {}
-    for entry in entries:
-        if entry.date > pad_date:
-            break
-        if isinstance(entry, Open):
-            active[entry.account] = entry.currencies
-        elif isinstance(entry, Close):
-            active.pop(entry.account, None)
-    if balance.account not in active:
-        # Already opened, only too late: `bea add open` could only be refused
-        # as a duplicate, so name the open to move instead (w5/345).
-        opened = next((e for e in entries if isinstance(e, Open) and e.account == balance.account), None)
-        if opened is not None and opened.date > pad_date:
-            return [
-                f"Review the assertion date: {balance.account} opens {opened.date} at "
-                f"{_location(opened, filenames or {})}, not before this {balance.date} assertion. "
-                "Move that open earlier, or use a later --date. Balance assertions run at the start of the day."
-            ]
-        return [
-            f"Review the assertion date: {balance.account} must be open on an earlier day "
-            "before this balance assertion (bea add open, or a later --date). "
-            "Balance assertions run at the start of the day."
-        ]
-    source_account = f"{options['name_equity']}:OpeningBalances"
-    allowed_currencies = active.get(source_account)
-    if (
-        source_account not in active
-        or source_account == balance.account
-        or (allowed_currencies and balance.amount.currency not in allowed_currencies)
-    ):
-        source_account = "SOURCE_ACCOUNT"
-    tolerance = f" ~ {balance.tolerance:f}" if balance.tolerance is not None else ""
-    amount = f"{balance.amount.number:f}{tolerance} {balance.amount.currency}"
-    command = [
-        "bea",
-        "--file",
-        str(root),
-        "add",
-        "balance",
-        "--date",
-        balance.date.isoformat(),
-        "--account",
-        balance.account,
-        "--amount",
-        amount,
-        "--pad-from",
-        source_account,
-    ]
-    if source.resolve() != root.resolve():
-        command.extend(["--into", os.path.relpath(source, root.parent)])
-    hints = [
-        date_hint,
-        "Review missing transactions first. The following command creates an intentional opening adjustment.",
-    ]
-    owed = credit_root(balance.account, options)
-    if owed is not None and balance.amount.number > 0:
-        # Run verbatim, the positive command added a loan to net worth (w5/611).
-        negated = [*command]
-        negated[negated.index("--amount") + 1] = f"{-balance.amount.number:f}{tolerance} {balance.amount.currency}"
-        hints.append(
-            f"{owed} balances are negative in Beancount, so an amount owed of {amount} is asserted as "
-            f"{-balance.amount.number:f}{tolerance} {balance.amount.currency}. Opening adjustment command for that: "
-            + shlex.join(negated)
-        )
-        hints.append("Opening adjustment command as asserted: " + shlex.join(command))
-    else:
-        hints.append("Opening adjustment command: " + shlex.join(command))
-    if source_account == "SOURCE_ACCOUNT":
-        hints.append(
-            f"Replace SOURCE_ACCOUNT with the intended adjustment source, active on {pad_date} "
-            f"and allowing {balance.amount.currency}."
-        )
-    return hints
-
-
-class CandidateRejected(LedgerError):
-    """A refused candidate, with the file and line of each error behind the refusal.
-
-    The locations let a batch writer tell which of its appended rows failed
-    from the one load it already paid for, instead of reloading per row.
-    """
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        details: list[str],
-        locations: list[tuple[Path, int | None]],
-        records: list[_ErrorRecord],
-        ledger_errors: list[str] | None = None,
-        preexisting_only: bool = False,
-    ) -> None:
-        super().__init__(message, details=details, ledger_errors=ledger_errors)
-        self.locations = locations
-        self._records = records
-        # True when the write adds nothing wrong and the books were already
-        # broken: no row is the cause, so `--partial` cannot help (w5/725).
-        self.preexisting_only = preexisting_only
-
-    def details_at(self, positions: Iterable[int]) -> list[str]:
-        """The detail lines for the errors at these positions in `locations` alone."""
-        return _collapse_repeats([self._records[position] for position in positions])
-
-
-def _exit_refusal(exc: PluginExited, filenames: Mapping[Path, Path]) -> CandidateRejected:
-    """A candidate whose plugin ended the load, refused as the plugin's raised exception is (w1/526).
-
-    The plugin may exit only on what the write adds, so its lines name the
-    files the staged copies stand for, under the headline any other new
-    error gets. The ledger as it stands is not loaded again to tell an exit
-    the write caused from one it already had: that runs the plugin a second
-    time, and neither one is a write `--allow-errors` can pass (w5/674).
-    """
-    records = []
-    for error, line in zip(exc.errors, exc.details, strict=True):
-        for staged, original in filenames.items():
-            line = line.replace(str(staged), str(original))
-        source = getattr(error, "source", None) or {}
-        lineno = source.get("lineno")
-        records.append(
-            _ErrorRecord(
-                getattr(error, "message", str(error)),
-                line,
-                lineno if isinstance(lineno, int) else None,
-                [],
-                Path(str(source.get("filename", "<load>"))),
-            )
-        )
-    return CandidateRejected(
-        "The change would leave the ledger invalid; nothing was written.",
-        details=_collapse_repeats(records),
-        locations=[(record.source, record.lineno) for record in records],
-        records=records,
-    )
-
-
-@dataclass(frozen=True)
-class _ErrorRecord:
-    """One loader error, kept separable so identical problems can be merged."""
-
-    kind: str
-    message: str
-    lineno: int | None
-    hints: list[str]
-    source: Path
-
-
-@dataclass(frozen=True)
-class SelfCost:
-    """A new posting booked at a cost in its own commodity: `self_rate_tail`'s words for it, and where it is."""
-
-    account: str
-    tail: str
-    number: int  # 1-based, in the transaction's posting order
-    source: Path
-    lineno: int
-
-
-class SelfCostRejected(CandidateRejected):
-    """New postings that booked at a cost in their own commodity, which a write refuses (w1/355).
-
-    `self_rate_tail` judges a parsed posting, where `{}`, `{2026-01-10}` and
-    `{"lbl"}` name no currency yet. Booking then takes it from the other legs,
-    and on a deposit or a card charge that is the units' own: the account
-    held a USD lot at 1 USD beside its cash, which `report holdings` listed as
-    an investment and no later plain posting reduced. The locations place each
-    posting for a batch writer; `refused` lets a single write word it as it
-    words the typed `{USD}`.
-    """
-
-    def __init__(self, refused: list[SelfCost]) -> None:
-        records = [
-            _ErrorRecord(
-                item.tail, f"Proposed append (not written): {item.account} {item.tail}", item.lineno, [], item.source
-            )
-            for item in refused
-        ]
-        super().__init__(
-            "A new posting would be held at a cost in its own commodity; nothing was written.",
-            details=_collapse_repeats(records),
-            locations=[(item.source, item.lineno) for item in refused],
-            records=records,
-        )
-        self.refused = refused
-
-
-def _booked_self_costs(entries: list[Any], filenames: dict[Path, Path], target: Path, lines: int) -> list[SelfCost]:
-    """The postings appended past `target`'s first `lines` lines that booked at a cost in their own commodity."""
-    from beancount.core.data import Transaction
-    from beancount.core.position import Cost
-
-    from bea_engine import managed_load
-
-    refused: list[SelfCost] = []
-    for entry in entries:
-        path = Path(entry.meta.get("filename", ""))
-        source = filenames.get(path, path)
-        line = entry.meta.get("lineno")
-        if not isinstance(entry, Transaction) or not isinstance(line, int) or line <= lines:
-            continue
-        if source.resolve() != target:
-            continue
-        # Booking may regroup the postings by currency; their lines keep the order they were written in.
-        order = sorted({at for posting in entry.postings if isinstance(at := (posting.meta or {}).get("lineno"), int)})
-        for posting in entry.postings:
-            at = (posting.meta or {}).get("lineno")
-            if isinstance(posting.cost, Cost) and isinstance(at, int):
-                tail = managed_load.self_rate_tail(posting)
-                if tail is not None:
-                    refused.append(SelfCost(posting.account, tail, order.index(at) + 1, source, at))
-    return refused
-
-
-@dataclass(frozen=True)
-class LateLot:
-    """A new posting that opens or adds to a lot dated after its own transaction (w1/549)."""
-
-    account: str
-    number: int  # 1-based, in the transaction's posting order
-    lot: datetime.date
-    date: datetime.date
-    adds: bool
-    source: Path
-    lineno: int
-
-    @property
-    def tail(self) -> str:
-        """What the posting does wrong, worded to follow the posting's name."""
-        return (
-            f"{'adds to' if self.adds else 'opens'} a lot dated {self.lot}, after its transaction's date "
-            f"{self.date}. A lot's date is the day its units were acquired, so a sale before {self.lot} "
-            "would report a negative holding period."
-        )
-
-    @property
-    def hint(self) -> str:
-        """Both ways to write it: the lot without its date, or the transaction on the lot's day."""
-        return f"Drop the lot's date so booking dates it {self.date}, or date the transaction {self.lot}."
-
-
-class LateLotRejected(CandidateRejected):
-    """New postings that open or add to a lot dated after their own transaction, which a write refuses (w1/549).
-
-    A lot dated before its entry is a transfer-in that keeps the original
-    purchase date; one dated after the entry that buys it cannot happen, so
-    it is almost always a mistyped year. Beancount accepts it, and a sale
-    before that date then reported a negative holding period, filed under
-    "One year or less". The locations place each posting for a batch writer.
-    """
-
-    def __init__(self, late: list[LateLot]) -> None:
-        records = [
-            _ErrorRecord(
-                "lot dated after its transaction",
-                f"Proposed append (not written): {item.account} {item.tail}",
-                item.lineno,
-                [item.hint],
-                item.source,
-            )
-            for item in late
-        ]
-        super().__init__(
-            "A new lot would be dated after the transaction that acquires it; nothing was written.",
-            details=_collapse_repeats(records),
-            locations=[(item.source, item.lineno) for item in late],
-            records=records,
-        )
-        self.late = late
-
-
-def late_lots(entries: list[Any], filenames: Mapping[Path, Path], target: Path, lines: int) -> list[LateLot]:
-    """The postings appended past `target`'s first `lines` lines that open or add to a lot dated after their entry.
-
-    Booking keeps an augmenting posting's own lot date, so one later than
-    the entry's is the date as typed. A reduction takes the date of the lot
-    it selects, whatever that is, and stays: as Beancount's booking does, a
-    posting reduces when its account holds that commodity with the opposite
-    sign before it, the transaction's earlier postings included.
-    """
-    from beancount.core.data import Transaction
-    from beancount.core.inventory import Inventory
-    from beancount.core.position import Cost
-
-    def own(entry: Any) -> bool:
-        line = entry.meta.get("lineno")
-        if not isinstance(entry, Transaction) or not isinstance(line, int) or line <= lines:
-            return False
-        path = Path(entry.meta.get("filename", ""))
-        return filenames.get(path, path).resolve() == target
-
-    def lot_date(entry: Any, posting: Any) -> datetime.date | None:
-        # The lot date booking kept, when it is later than the entry's own.
-        cost = posting.cost
-        if isinstance(cost, Cost) and isinstance(cost.date, datetime.date) and cost.date > entry.date:
-            return cost.date
-        return None
-
-    watched = {
-        (posting.account, posting.units.currency)
-        for entry in entries
-        if own(entry)
-        for posting in entry.postings
-        if lot_date(entry, posting) is not None
-    }
-    if not watched:
-        return []
-    held: dict[tuple[str, str], Inventory] = {}
-    late: list[LateLot] = []
-    for entry in entries:
-        if not isinstance(entry, Transaction):
-            continue
-        mine = own(entry)
-        postings: list[Any] = entry.postings
-        # Booking may regroup the postings by currency; their lines keep the order they were written in.
-        order = sorted({at for posting in postings if isinstance(at := (posting.meta or {}).get("lineno"), int)})
-        for posting in postings:
-            units = posting.units
-            key = (posting.account, getattr(units, "currency", None))
-            if key not in watched or not isinstance(units.number, Decimal):
-                continue
-            lots = held.setdefault(key, Inventory())
-            at = (posting.meta or {}).get("lineno")
-            lot = lot_date(entry, posting) if mine else None
-            if lot is not None and isinstance(at, int) and not lots.is_reduced_by(units):  # type: ignore[no-untyped-call]
-                path = Path(entry.meta.get("filename", ""))
-                adds = lots.get((units.currency, posting.cost)) is not None
-                late.append(
-                    LateLot(posting.account, order.index(at) + 1, lot, entry.date, adds, filenames.get(path, path), at)
-                )
-            lots.add_position(posting)
-    return late
-
-
-@dataclass(frozen=True)
-class MovedLot:
-    """Units a move takes out of one lot: how many, from which account, and the lot's cost."""
-
-    account: str
-    units: Decimal  # given up, always positive
-    currency: str
-    cost: Any  # the lot's booked `Cost`
-
-    @property
-    def spec(self) -> str:
-        """The lot's cost as a posting writes it: number, currency, date and label."""
-        return _lot_spec(self.cost)
-
-
-def _lot_spec(cost: Any, total: Decimal | None = None) -> str:
-    """`cost` written per unit, or as `total` in the total-cost form, with its date and label."""
-    from beancount.utils.misc_utils import escape_string
-
-    parts = [f"{format(cost.number if total is None else total, 'f')} {cost.currency}"]
-    if cost.date:
-        parts.append(cost.date.isoformat())
-    if cost.label:
-        parts.append(f'"{escape_string(cost.label)}"')  # type: ignore[no-untyped-call]
-    inner = ", ".join(parts)
-    return f"{{{inner}}}" if total is None else f"{{{{{inner}}}}}"
-
-
-def _total_cost_legs(account: str, units: Decimal, commodity: str, cost: Any, total: Decimal) -> list[str]:
-    """Postings adding `units` of `commodity` for `total`, with `cost`'s currency, date and label (w1/556).
-
-    The total-cost form when the total divided by the units ends. When it
-    does not, booking carries the cost per unit to 28 digits, and the units
-    times that miss the total by a fraction no posting's tolerance covers on
-    a split, which has no posting in the cost currency. So the units become
-    two lots whose costs sum to the total exactly: all but one unit at the
-    cost per unit rounded down to the total's decimal places, and one unit
-    carrying the rest (the last digit's worth, for a holding of one unit or
-    less).
-    """
-    count = abs(units)
-    sign = "-" if units < 0 else ""
-    if _exact_quotient(total, count) is not None:
-        return [f"{account} {sign}{format(count, 'f')} {commodity} {_lot_spec(cost, total)}"]
-    rest = Decimal(1) if count > 1 else Decimal(1).scaleb(_exponent(count))
-    per = (total / count).quantize(Decimal(1).scaleb(_exponent(total)), rounding=ROUND_DOWN)
-    with localcontext() as wide:
-        wide.prec = 100
-        last = (total - (count - rest) * per) / rest
-    return [
-        f"{account} {sign}{format(number, 'f')} {commodity} {_lot_spec(cost._replace(number=price))}"
-        for number, price in ((count - rest, per), (rest, last))
-    ]
-
-
-# Below any amount a ledger writes: what a total cost's 28-digit rounding leaves (w1/556).
-_DUST = Decimal("1e-20")
-
-
-def _total_cost_dust(entry: Any, residual: Any, written: Callable[[Any], str | None]) -> list[str]:
-    """Why a transaction off only by a total cost's rounding does not balance, and the lots that do (w1/556).
-
-    Beancount turns `30 VTI {{1000.00 USD}}` into a cost per unit at 28
-    significant digits and weighs the posting by the units times that, which
-    misses a total that does not divide evenly by 1e-25. Only a posting whose
-    units are in the cost currency sets a tolerance, and a split has none,
-    so stock bean-check refuses the entry for that dust. The explanation is
-    given only for an imbalance in one currency below 1e-20 that the
-    postings' written totals cancel exactly; any other keeps upstream's words
-    alone. `written` reads a posting's line as written, where its total stands.
-    """
-    from beancount.core import convert
-    from beancount.core.position import Cost
-
-    from bea_engine.amounts import parse_exact
-
-    if len(residual.currencies()) != 1:
-        return []
-    currency = next(iter(residual.currencies()))
-    off = residual.get_currency_units(currency).number
-    if not off or abs(off) >= _DUST:
-        return []
-    dusty: dict[int, tuple[Any, Any, Decimal]] = {}
-    for posting in entry.postings:
-        units = getattr(posting.units, "number", None)
-        if not (isinstance(posting.cost, Cost) and posting.cost.currency == currency and isinstance(units, Decimal)):
-            continue
-        line = written(posting)
-        # bea writes a typed `{{1000.00 USD}}` as `{0 # 1000.00 USD}`.
-        if not units or line is None or not ("{{" in line or "#" in line):
-            continue
-        parsed, errors, _ = parse_exact(f'2000-01-01 * "probe"\n  {line.strip()}\n')
-        spec = parsed[0].postings[0].cost if len(parsed) == 1 and not errors and parsed[0].postings else None
-        total, per = getattr(spec, "number_total", None), getattr(spec, "number_per", None)
-        # Either form parses with a per-unit 0 beside its total.
-        if isinstance(total, Decimal) and not (isinstance(per, Decimal) and per):
-            if _exact_quotient(total, abs(units)) is None:
-                dusty[id(posting)] = (posting, spec, total if units > 0 else -total)
-    if not dusty:
-        return []
-    weights = {id(posting): convert.get_weight(posting) for posting in entry.postings}  # type: ignore[no-untyped-call]
-    with localcontext() as wide:
-        wide.prec = 100
-        exact = sum(
-            (
-                dusty[key][2] if key in dusty else weight.number
-                for key, weight in weights.items()
-                if weight.currency == currency and isinstance(weight.number, Decimal)
-            ),
-            Decimal(0),
-        )
-        missed = {key: abs(weights[key].number - signed) for key, (_, _, signed) in dusty.items()}
-    if exact:
-        return []
-    hints = []
-    for key, (posting, spec, signed) in dusty.items():
-        units, commodity, total = posting.units.number, posting.units.currency, abs(signed)
-        cost = Cost(posting.cost.number, currency, spec.date, spec.label)
-        typed = f"{posting.account} {format(units, 'f')} {commodity} {_lot_spec(cost, total)}"
-        legs = ", ".join(shlex.quote(leg) for leg in _total_cost_legs(posting.account, units, commodity, cost, total))
-        hints.append(
-            f"The posting {shlex.quote(typed)} costs {format(total, 'f')} {currency} for {format(abs(units), 'f')} "
-            f"{commodity}, and {format(total, 'f')} / {format(abs(units), 'f')} does not end, so Beancount's cost "
-            f"per unit, kept to 28 digits ({format(posting.cost.number, 'f')} {currency}), misses the total by "
-            f"{format(missed[key], 'f')} {currency}. Write it as two lots whose costs sum to the total: {legs}."
-        )
-    return hints
-
-
-@dataclass(frozen=True)
-class UndatedMove:
-    """A new posting that adds a commodity at a cost with no date beside a priceless reduction of it (w1/555)."""
-
-    account: str
-    currency: str
-    number: int  # 1-based, in the transaction's posting order
-    date: datetime.date
-    lots: tuple[MovedLot, ...]
-    legs: tuple[str, ...]  # the postings that keep the moved lots' dates
-    source: Path
-    lineno: int
-    uneven: tuple[str, ...] = ()  # totals the legs split in two, as `1000.00 USD over 30 VTI` (w1/556)
-    restated: tuple[str, ...] = ()  # stated costs per unit the legs replace, and what they missed by (w1/558)
-    # Under NONE booking, the moving postings to write with their lot's date too,
-    # or the lots none of them names alone, each a sentence (w1/565).
-    sources: tuple[str, ...] = ()
-    unmatched: tuple[str, ...] = ()
-
-    @property
-    def tail(self) -> str:
-        """What the posting does wrong, worded to follow the posting's name."""
-        said = (
-            f"adds {self.currency} at a cost with no date while the same transaction moves {self.currency} out of "
-            f"its lots without a price, so booking would date the new lot {self.date}, the transaction's own day, "
-            "and a sale would count its holding period from that day."
-        )
-        dates = sorted({lot.cost.date.isoformat() for lot in self.lots if lot.cost.date})
-        if not dates:
-            return said
-        when = dates[0] if len(dates) == 1 else f"{', '.join(dates[:-1])} and {dates[-1]}"
-        moved = ", ".join(f"{format(lot.units, 'f')} {lot.currency} {lot.spec} from {lot.account}" for lot in self.lots)
-        return f"{said} The moved units were acquired on {when}: {moved}."
-
-    @property
-    def hint(self) -> str:
-        """The postings that keep the lots' dates, and how to start a new holding period on purpose."""
-        again = f"To date the lot {self.date} on purpose, write that date in its cost."
-        if self.unmatched:
-            return " ".join([*self.unmatched, again])
-        legs = ", ".join(shlex.quote(leg) for leg in self.legs)
-        if self.uneven:
-            whose = "the lot's date" if len(self.lots) == 1 else "the lots' dates"
-            keep = f"Write it as {len(self.legs)} postings to keep {whose}: {legs}."
-        elif len(self.legs) == 1:
-            keep = f"Write the posting with the lot's date to keep it: {legs}."
-        else:
-            keep = f"Write it as {len(self.legs)} postings, one per lot, to keep their dates: {legs}."
-        why = []
-        if self.restated:
-            why.append(
-                f"{' and '.join(self.restated)}, so the cost per unit as stated would leave the transaction unbalanced."
-            )
-        if self.uneven:
-            why.append(
-                f"{' and '.join(self.uneven)} does not divide evenly, so those are lots whose costs sum to the "
-                "total exactly; in the total-cost form, Beancount's 28-digit cost per unit would miss it and the "
-                "transaction would not balance."
-            )
-        return " ".join([keep, *why, *self.sources, again])
-
-
-class UndatedMoveRejected(CandidateRejected):
-    """Postings that move lots and re-date them to the move, which a write refuses (w1/555).
-
-    A lot's date is the day its units were acquired, and an in-kind transfer
-    or a split keeps it. Booking dates an augmentation whose cost names no
-    date on its transaction's day, so `-10 VTI {}` beside `10 VTI {}` wrote
-    at exit 0 and every later sale counted its holding period from the move.
-    Into an account holding none of the commodity, the same move failed
-    with upstream's bare "Failed to categorize posting 2" instead. Out of an
-    account under NONE booking, which matches no lot, the moving posting
-    needs the lot's date too, or it opens a short beside the lot (w1/565).
-    The locations place each posting for a batch writer.
-    """
-
-    def __init__(self, moves: list[UndatedMove]) -> None:
-        records = [
-            _ErrorRecord(
-                "lot re-dated by a move",
-                f"Proposed append (not written): {item.account} {item.tail}",
-                item.lineno,
-                [item.hint],
-                item.source,
-            )
-            for item in moves
-        ]
-        super().__init__(
-            "A move would date its lot on the transaction's day instead of the day the units were acquired; "
-            "nothing was written.",
-            details=_collapse_repeats(records),
-            locations=[(item.source, item.lineno) for item in moves],
-            records=records,
-        )
-        self.moves = moves
-
-
-def undated_moves(
-    entries: list[Any],
-    filenames: Mapping[Path, Path],
-    candidate: Path,
-    target: Path,
-    lines: int,
-    booking_method: Any,
-) -> list[UndatedMove]:
-    """The postings appended past `target`'s first `lines` lines that re-date the lots their transaction moves.
-
-    A transaction moves a commodity when a posting with no price reduces
-    lots of it, and one that also adds it at a cost whose date it leaves
-    out would have booking date the new lot on the transaction's day. A
-    reduction with a price is a sale, so buying the commodity back beside it
-    is a purchase; a reduction of another commodity is a swap; a date in the
-    cost, even the transaction's own, is the date meant. Each appended
-    transaction is read as written, from `candidate`'s new lines, and its
-    reductions are booked as Beancount books them, against what each account
-    holds where it sorts among the loaded entries. That also judges one
-    booking dropped: with nothing in the destination, `{}` there names no
-    cost currency and upstream said only "Failed to categorize posting 2".
-
-    Booking matches no lot in an account under NONE, so there a posting
-    with no price reduces the account's net holding of the commodity
-    (`_NoneMove`), the lot it moves being the one held at its cost number,
-    and label or date when written, as `report capital-gains` reads such a
-    reduction (w1/565). A `{}` takes the cost the other legs fill, when its
-    entry booked. Such a posting cancels the lot only with the lot's date,
-    so the refusal gives it dated too, or says that no one lot matches.
-    """
-    from beancount.core import data
-    from beancount.core.data import Booking, Open, Transaction
-    from beancount.core.inventory import Inventory
-    from beancount.core.position import Cost
-    from beancount.parser import booking_full, parser
-
-    def suspects(entry: Any) -> bool:
-        # A posting at a cost with no date, beside another of that commodity
-        # at a cost with no price.
-        return any(
-            posting.cost is not None
-            and posting.cost.date is None
-            and any(
-                other is not posting
-                and other.cost is not None
-                and other.price is None
-                and getattr(other.units, "currency", None) == getattr(posting.units, "currency", None)
-                for other in entry.postings
-            )
-            for posting in entry.postings
-        )
-
-    tail = b"\n".join(lexer_lines(candidate.read_bytes())[lines:]).decode("utf-8", errors="replace")
-    written: list[Any] = []
-    for entry in parser.parse_string(tail)[0]:
-        if isinstance(entry, Transaction) and suspects(entry):
-            written.append(entry._replace(meta={**entry.meta, "lineno": lines + int(entry.meta["lineno"])}))
-    if not written:
-        return []
-    source = next((real for staged, real in filenames.items() if real.resolve() == target), target)
-    watched = {posting.account for entry in written for posting in entry.postings if posting.cost is not None}
-    methods: dict[str, Any] = {}
-    for entry in entries:
-        if isinstance(entry, Open) and entry.booking:
-            methods[entry.account] = entry.booking
-    default = booking_method or Booking.STRICT
-    balances: dict[str, Any] = {}
-    moves: list[UndatedMove] = []
-    typed = tail.split("\n")
-    filled: dict[int, Any] | None = None
-
-    def filled_cost(at: int) -> Any:
-        # The cost booking gave the appended posting on line `at`, which for a
-        # `{}` the other legs fill; None when its entry did not book.
-        nonlocal filled
-        if filled is None:
-            costs: dict[int, Any] = {}
-            ours: dict[str, bool] = {}
-            for entry in entries:
-                name = str(entry.meta.get("filename", ""))
-                if not isinstance(entry, Transaction) or entry.meta.get("lineno", 0) <= lines:
-                    continue
-                if name not in ours:
-                    ours[name] = filenames.get(Path(name), Path(name)).resolve() == target
-                if ours[name]:
-                    for posting in entry.postings:
-                        where = (posting.meta or {}).get("lineno")
-                        if isinstance(posting.cost, Cost) and isinstance(where, int):
-                            costs[where] = posting.cost
-            filled = costs
-        return filled.get(at)
-
-    def none_moves(entry: Any, group: list[Any]) -> dict[str, _NoneMove]:
-        # The postings with no price in accounts under NONE booking that reduce
-        # the account's net holding of their commodity, which booking leaves
-        # unmatched, each with the one held lot it names (w1/565). One larger
-        # than the holding still opens a short, and is written as before.
-        found: dict[str, _NoneMove] = {}
-        held: dict[str, Any] = {}
-        for posting in group:
-            if posting.price is not None or methods.get(posting.account, default) is not Booking.NONE:
-                continue
-            spec, units, account = posting.cost, posting.units, posting.account
-            inventory = held.setdefault(account, Inventory(balances[account] if account in balances else None))
-            named = spec.currency if isinstance(spec.currency, str) and spec.currency else None
-            positions = [
-                position
-                for position in inventory
-                if position.units.currency == units.currency
-                and position.cost is not None
-                and named in (None, position.cost.currency)
-            ]
-            net = sum((position.units.number for position in positions), Decimal(0))
-            if not net or (net > 0) == (units.number > 0) or abs(units.number) > abs(net):
-                continue
-            lots = sorted(
-                (position for position in positions if (position.units.number > 0) == (net > 0)),
-                key=lambda position: (position.cost.date or datetime.date.min, position.cost.number),
-            )
-            if all(position.cost.date == entry.date for position in lots):
-                continue  # Acquired that day, the date booking gives the new lot.
-            line = posting.meta["lineno"]
-            number = booking_full.compute_cost_number(spec, units)  # type: ignore[no-untyped-call]
-            empty = number is None
-            if empty and (cost := filled_cost(lines + line)) is not None:
-                number = cost.number
-            matches = [
-                position
-                for position in lots
-                if (number is None or position.cost.number == number)
-                and (not spec.date or position.cost.date == spec.date)
-                and (not spec.label or position.cost.label == spec.label)
-            ]
-            move = found.setdefault(units.currency, _NoneMove(units.number > 0))
-            move.lines.add(line)
-            commodity = units.currency
-            quoted = shlex.quote(" ".join(typed[line - 1].split()))
-            count = f"{len(lots)} {commodity} lot{'' if len(lots) == 1 else 's'}"
-            lead = (
-                f"NONE booking never fills {{}} from a held lot, so a move names the lot it reduces, and {account} "
-                f"holds {count}"
-                if empty
-                else f"{account} is booked NONE, which matches no lot, so a move names the lot it reduces by its "
-                "cost and date"
-            )
-            if len(matches) == 1 and abs(matches[0].units.number) >= abs(units.number):
-                lot = matches[0].cost
-                inventory.add_amount(units, lot)
-                move.lots.append(MovedLot(account, abs(units.number), commodity, lot))
-                if not spec.date:
-                    dated = shlex.quote(f"{account} {format(units.number, 'f')} {commodity} {_lot_spec(lot)}")
-                    if empty:
-                        move.sources.append(f"{lead}: {dated}.")
-                    else:
-                        short = "short" if units.number < 0 else "position"
-                        move.sources.append(
-                            f"{lead}, and {quoted} opens a {commodity} {short} dated {entry.date} beside the lot "
-                            f"instead: {dated}."
-                        )
-                continue
-            if number is None:
-                move.unknown = True
-            else:
-                # Only its number and currency count there, and every lot held is in that currency.
-                move.costs.append(MovedLot(account, abs(units.number), commodity, lots[0].cost._replace(number=number)))
-            listing = ", ".join(
-                f"{format(position.units.number, 'f')} {commodity} {_lot_spec(position.cost)}" for position in lots
-            )
-            write = "Write the cost and date of the lot it moves in {}, one posting per lot."
-            if empty:
-                move.unmatched.append(f"{lead}: {listing}. {write.format(f'{quoted} and in this posting')}")
-                continue
-            how = "none of" if not matches else f"{len(matches)} of" if len(matches) > 1 else "only a smaller one of"
-            move.unmatched.append(
-                f"{lead}, and {quoted} matches {how} the {commodity} lots {account} holds: {listing}. "
-                f"{write.format('that posting and in this one')}"
-            )
-        return found
-
-    def judge(entry: Any) -> None:
-        # Booking skips a posting with no number, so only the costed ones with one go in.
-        group = [
-            posting
-            for posting in entry.postings
-            if posting.cost is not None and isinstance(getattr(posting.units, "number", None), Decimal)
-        ]
-        accounts = {posting.account for posting in group}
-        try:
-            booked, errors = booking_full.book_reductions(  # type: ignore[no-untyped-call]
-                entry,
-                group,
-                {account: balances[account] for account in accounts if account in balances},
-                {account: methods.get(account, default) for account in accounts},
-            )
-        except Exception:  # noqa: BLE001 - a reduction upstream cannot book is the load's to report
-            return
-        if errors:
-            return
-        # A reduction books as one posting per lot it takes, each keeping its line.
-        reducing = {posting.meta["lineno"] for posting in booked if isinstance(posting.cost, Cost)}
-        order = [posting.meta["lineno"] for posting in entry.postings]
-        reduced: dict[str, list[Any]] = {}
-        for posting in booked:
-            if isinstance(posting.cost, Cost) and posting.price is None:
-                reduced.setdefault(posting.units.currency, []).append(posting)
-        unbooked = none_moves(entry, group)
-        for currency in dict.fromkeys([*reduced, *unbooked]):
-            reductions = reduced.get(currency, [])
-            none = unbooked.get(currency, _NoneMove(False))
-            lots = [*(_merged_lots(reductions) if reductions else []), *none.lots]
-            if not none.unmatched and all(lot.cost.date == entry.date for lot in lots):
-                continue  # The units were acquired that day, the date booking gives the new lot.
-            out = reductions[0].units.number > 0 if reductions else none.out
-            moving = reducing | none.lines
-            # What the move adds back: the other postings of the commodity, the other way.
-            added = [
-                posting
-                for posting in group
-                if posting.units.currency == currency
-                and posting.meta["lineno"] not in moving
-                and (posting.units.number > 0) != out
-            ]
-            costed = [*lots, *none.costs]
-            if none.unknown and any(
-                booking_full.compute_cost_number(posting.cost, posting.units) is not None  # type: ignore[no-untyped-call]
-                for posting in added
-            ):
-                continue  # A `{}` that names no lot alone, beside a stated cost: no telling what it moved.
-            if costed and _recosted(added, costed):
-                continue  # Bought back at another cost: a gain realized, as a sale with a price would.
-            # With a lot no posting names alone, the refusal lists the lots held instead of legs.
-            dated = [([], [], [])] * len(added) if none.unmatched else _dated_legs(added, lots)
-            for posting, (keeping, uneven, restated) in zip(added, dated, strict=True):
-                if posting.cost.date is None:
-                    moves.append(
-                        UndatedMove(
-                            posting.account,
-                            currency,
-                            order.index(posting.meta["lineno"]) + 1,
-                            entry.date,
-                            tuple(lots),
-                            tuple(keeping),
-                            source,
-                            lines + int(posting.meta["lineno"]),
-                            tuple(uneven),
-                            tuple(restated),
-                            tuple(none.sources),
-                            tuple(none.unmatched),
-                        )
-                    )
-
-    pending = sorted(written, key=data.entry_sortkey)
-    for entry in entries:
-        if not isinstance(entry, Transaction):
-            continue
-        while pending and data.entry_sortkey(pending[0]) <= data.entry_sortkey(entry):
-            judge(pending.pop(0))
-        for posting in entry.postings:
-            if posting.account in watched:
-                balances.setdefault(posting.account, Inventory()).add_position(posting)
-    for entry in pending:
-        judge(entry)
-    return moves
-
-
-@dataclass
-class _NoneMove:
-    """What a transaction's postings with no price take out of accounts under NONE booking, in one commodity (w1/565).
-
-    Booking matches no lot there, so these are judged by the lot each names.
-    """
-
-    out: bool  # the postings add units, reducing a short
-    lines: set[int] = field(default_factory=set)  # each one's line, in the transaction as written
-    lots: list[MovedLot] = field(default_factory=list)  # the one held lot each names
-    sources: list[str] = field(default_factory=list)  # each written with no date: the posting with the lot's
-    unmatched: list[str] = field(default_factory=list)  # each naming no one lot that holds its units: the lots held
-    costs: list[MovedLot] = field(default_factory=list)  # those, at their own cost number, for `_recosted`
-    unknown: bool = False  # one of those is a `{}` booking never filled
-
-
-def _merged_lots(reductions: list[Any]) -> list[MovedLot]:
-    """Each lot the reductions take units from, once per account and cost, in the order booking took them."""
-    merged: dict[tuple[str, Any], Decimal] = {}
-    for posting in reductions:
-        place = (posting.account, posting.cost)
-        merged[place] = merged.get(place, Decimal(0)) + abs(posting.units.number)
-    currency = reductions[0].units.currency
-    return [MovedLot(account, units, currency, cost) for (account, cost), units in merged.items()]
-
-
-def _recosted(added: list[Any], lots: list[MovedLot]) -> bool:
-    """Whether the postings adding the moved commodity back state another total cost than the lots carried.
-
-    A transfer or a split keeps the total; one bought back at another cost
-    realizes the difference, as a sale with a price and a repurchase does.
-    A cost left for booking to fill takes it from the other legs, so only
-    stated numbers count, each within half its last digit.
-    """
-    moved: dict[str, Decimal] = {}
-    for lot in lots:
-        moved[lot.cost.currency] = moved.get(lot.cost.currency, Decimal(0)) + lot.units * lot.cost.number
-    stated: dict[str, Decimal] = {}
-    slack: dict[str, Decimal] = {}
-    for posting in added:
-        spec, units = posting.cost, abs(posting.units.number)
-        per = spec.number_per if isinstance(spec.number_per, Decimal) else None
-        total = spec.number_total if isinstance(spec.number_total, Decimal) else None
-        currency = spec.currency if isinstance(spec.currency, str) and spec.currency else next(iter(moved))
-        if per is None and total is None:
-            return False
-        # `{{1000.00 USD}}` parses with a per-unit 0 beside its total.
-        for number, count in ((per if per or total is None else None, units), (total, Decimal(1))):
-            if number is not None:
-                stated[currency] = stated.get(currency, Decimal(0)) + number * count
-                slack[currency] = slack.get(currency, Decimal(0)) + count * Decimal(1).scaleb(_exponent(number)) / 2
-    return any(
-        abs(stated.get(currency, Decimal(0)) - moved.get(currency, Decimal(0))) > slack.get(currency, Decimal(0))
-        for currency in {*moved, *stated}
-    )
-
-
-def _exponent(number: Decimal) -> int:
-    """The power of ten of `number`'s last digit."""
-    exponent = number.as_tuple().exponent
-    return exponent if isinstance(exponent, int) else 0
-
-
-def _dated_legs(added: list[Any], lots: list[MovedLot]) -> list[tuple[list[str], list[str], list[str]]]:
-    """For each posting that adds the moved commodity, the postings that keep the moved lots' costs and dates.
-
-    The lots are shared out oldest-first in proportion to what each posting
-    adds. A transfer adds what it moved, so each leg names its lot's cost
-    per unit; a split adds another number of units for the same total, so
-    each leg names that total in the total-cost form, or two lots whose
-    costs sum to it where it does not divide evenly into the units (w1/556);
-    those totals come back beside the legs. A posting that takes one lot and
-    states its own cost keeps that cost, with the lot's date, unless it is a
-    cost per unit that misses what the moved units cost, as `30 VTI {33.3333
-    USD}` misses 1000.00 USD by 0.0010: then the legs carry the lot's own
-    cost, and what the stated one came to comes back beside them (w1/558).
-    """
-    moved = sum((lot.units for lot in lots), Decimal(0))
-    adding = sum((abs(posting.units.number) for posting in added), Decimal(0))
-    if not moved or not adding:
-        return [([], [], []) for _ in added]
-    ordered = sorted(lots, key=lambda lot: lot.cost.date or datetime.date.min)
-    left = [lot.units for lot in ordered]
-    first = 0  # the oldest lot with units left to share out
-    legs: list[tuple[list[str], list[str], list[str]]] = []
-    for posting in added:
-        units = abs(posting.units.number)
-        commodity = posting.units.currency
-        need = units if moved == adding else units * moved / adding
-        pieces: list[tuple[Decimal, MovedLot]] = []
-        while need > 0 and first < len(ordered):
-            taken = min(left[first], need)
-            pieces.append((taken, ordered[first]))
-            need -= taken
-            left[first] -= taken
-            if not left[first]:
-                first += 1
-        written: list[str] = []
-        uneven: list[str] = []
-        restated: list[str] = []
-        given = Decimal(0)
-        for at, (taken, lot) in enumerate(pieces):
-            share = units - given if at == len(pieces) - 1 else taken * adding / moved
-            given += share
-            typed = _typed_cost(posting.cost, lot.cost) if len(pieces) == 1 else None
-            own = lot.cost
-            if typed is not None and typed[1] is None and typed[0].currency == lot.cost.currency:
-                stated, owed = typed[0].number * share, taken * lot.cost.number
-                if stated != owed:
-                    currency = lot.cost.currency
-                    restated.append(
-                        f"{format(share, 'f')} {commodity} at {format(typed[0].number, 'f')} {currency} come to "
-                        f"{format(stated, 'f')} {currency}, not the {format(owed, 'f')} {currency} the moved units cost"
-                    )
-                    own, typed = typed[0]._replace(number=lot.cost.number), None
-            cost, total = typed or (own, None if moved == adding else taken * lot.cost.number)
-            signed = -share if posting.units.number < 0 else share
-            if total is None:
-                written.append(f"{posting.account} {format(signed, 'f')} {commodity} {_lot_spec(cost)}")
-                continue
-            split = _total_cost_legs(posting.account, signed, commodity, cost, total)
-            if len(split) > 1:
-                uneven.append(f"{format(total, 'f')} {cost.currency} over {format(share, 'f')} {commodity}")
-            written.extend(split)
-        legs.append((written, uneven, restated))
-    return legs
-
-
-def _typed_cost(typed: Any, lot: Any) -> tuple[Any, Decimal | None] | None:
-    """A cost spec as typed, with the moved `lot`'s date, and its total if typed so; None when it states no number."""
-    per = typed.number_per if isinstance(typed.number_per, Decimal) else None
-    total = typed.number_total if isinstance(typed.number_total, Decimal) else None
-    if total is not None and not per:
-        per = None  # `{{1000.00 USD}}` parses with a per-unit 0 beside its total.
-    if (per is None) == (total is None):
-        return None
-    cost = lot._replace(
-        number=per if per is not None else lot.number,
-        currency=typed.currency if isinstance(typed.currency, str) and typed.currency else lot.currency,
-        label=typed.label or lot.label,
-    )
-    return cost, total
-
-
-@dataclass(frozen=True)
-class EarlySale:
-    """A new sale that books ahead of a same-day purchase of its lot, where it finds too little to sell (w1/402)."""
-
-    account: str
-    currency: str
-    date: datetime.date
-    source: Path
-    lineno: int
-    purchase: Path
-    purchase_line: int
-
-
-class EarlySaleRejected(CandidateRejected):
-    """New sales that would book before a same-day purchase in another file, which a write refuses (w1/402).
-
-    Beancount orders one day's transactions by line number alone, whatever
-    file holds them, so a sale appended at line 5 of a short root books before
-    a purchase at line 5 or later of an include. A full sale then opened a
-    short that the purchase covered: exit 0, a passing check, and a
-    capital-gains report that listed no sale and asked for a price on the
-    purchase. A partial sale broke the purchase instead, and `{}` failed with
-    a bare "Too many missing numbers". `--into` the purchase's file appends
-    after it, which is the remedy; the destination is never picked silently.
-    """
-
-    def __init__(self, early: list[EarlySale], root: Path) -> None:
-        records = []
-        for item in early:
-            into = os.path.relpath(item.purchase, root.parent)
-            records.append(
-                _ErrorRecord(
-                    "early sale",
-                    f"Proposed append (not written): {item.source}:{item.lineno} sells {item.currency} from "
-                    f"{item.account} on {item.date} ahead of that day's purchase at "
-                    f"{item.purchase}:{item.purchase_line}. Beancount books one day's transactions by line "
-                    "number, whichever file holds them, so the sale finds too little of the lot to sell there.",
-                    item.lineno,
-                    [f"Append it after that purchase: rerun with --into {shlex.quote(into)}."],
-                    item.source,
-                )
-            )
-        super().__init__(
-            "A sale would book before a purchase made the same day in another file; nothing was written.",
-            details=_collapse_repeats(records),
-            locations=[(item.source, item.lineno) for item in early],
-            records=records,
-        )
-
-
-def _early_sales(
-    entries: list[Any],
-    errors: list[Any],
-    filenames: Mapping[Path, Path],
-    candidate: Path,
-    target: Path,
-    lines: int,
-) -> list[EarlySale]:
-    """The sales appended past `target`'s first `lines` lines that book ahead of a same-day purchase of their lot.
-
-    One is refused when a transaction of the same date in another file sorts
-    after it, buying into the account and commodity it sells at a cost its own
-    can match, and the matching lots held before it come to less than it
-    sells: a sale the earlier holdings cover books the same wherever it lands
-    (w5/730), and a purchase of another lot could not fill it. Booking drops a
-    posting group it could not book, so each side is read as written: the
-    appended transactions from `candidate`'s new lines, an existing one from
-    the entry a load error names, when there is one.
-    """
-    from beancount.core.data import Transaction
-    from beancount.parser import parser
-
-    appended: dict[int, Any] = {}
-    tail = b"\n".join(lexer_lines(candidate.read_bytes())[lines:]).decode("utf-8", errors="replace")
-    for entry in parser.parse_string(tail)[0]:
-        if isinstance(entry, Transaction):
-            appended[lines + int(entry.meta["lineno"])] = entry
-    if not appended:
-        return []
-    resolved: dict[str, Path] = {}
-
-    def source(entry: Any) -> Path:
-        name = str(entry.meta.get("filename", ""))
-        if name not in resolved:
-            path = Path(name)
-            resolved[name] = filenames.get(path, path).resolve()
-        return resolved[name]
-
-    def key(entry: Any) -> tuple[str, Any]:
-        return str(entry.meta.get("filename", "")), entry.meta.get("lineno")
-
-    written: dict[tuple[str, Any], Any] = {}
-    for error in errors:
-        named = getattr(error, "entry", None)
-        if isinstance(named, Transaction):
-            written.setdefault(key(named), named)
-
-    def own(entry: Any) -> bool:
-        return entry.meta.get("lineno") in appended and source(entry) == target
-
-    def at_cost(entry: Any, negative: bool) -> list[Any]:
-        # The entry's postings at cost that sell (negative) or buy, as written.
-        as_written = appended[entry.meta["lineno"]] if own(entry) else written.get(key(entry), entry)
-        return [
-            posting
-            for posting in as_written.postings
-            if posting.cost is not None
-            and isinstance(number := getattr(posting.units, "number", None), Decimal)
-            and number
-            and (number < 0) == negative
-        ]
-
-    transactions = [entry for entry in entries if isinstance(entry, Transaction)]
-    sales = [
-        (at, entry, sold) for at, entry in enumerate(transactions) if own(entry) and (sold := at_cost(entry, True))
-    ]
-    if not sales:
-        return []
-    dates = {entry.date for _, entry, _ in sales}
-    # Same-day transactions in load order, then any an error alone still holds.
-    position: dict[tuple[str, Any], int] = {}
-    same_day: dict[tuple[str, Any], Any] = {}
-    for at, entry in enumerate(transactions):
-        if entry.date in dates:
-            position[key(entry)] = at
-            same_day[key(entry)] = entry
-    for found, entry in written.items():
-        if entry.date in dates:
-            same_day.setdefault(found, entry)
-
-    def sorts_after(other: Any, at: int, sale: Any) -> bool:
-        placed = position.get(key(other))
-        if placed is not None:
-            return placed > at
-        return int(other.meta.get("lineno") or 0) > int(sale.meta["lineno"])
-
-    def buys(other: Any, sold: Any, wanted: tuple[Any, ...]) -> bool:
-        return any(
-            bought.account == sold.account
-            and bought.units.currency == sold.units.currency
-            and _lot_matches(wanted, _cost_terms(bought.cost, bought.units, other.date))
-            for bought in at_cost(other, False)
-        )
-
-    # Each sold posting a same-day purchase of its lot sorts after, with the
-    # last such purchase: appending after it books the sale after them all.
-    pending: list[tuple[int, Any, Any, tuple[Any, ...], Any]] = []
-    for at, sale, sold in sales:
-        later = [
-            other
-            for other in same_day.values()
-            if other.date == sale.date and not own(other) and sorts_after(other, at, sale)
-        ]
-        for posting in sold:
-            wanted = _cost_terms(posting.cost, posting.units)
-            buyers = [other for other in later if buys(other, posting, wanted)]
-            if buyers:
-                last = max(buyers, key=lambda other: (position.get(key(other), -1), int(other.meta.get("lineno") or 0)))
-                pending.append((at, sale, posting, wanted, last))
-    if not pending:
-        return []
-    # The booked lots ahead of the last such sale, in the accounts and commodities sold.
-    watched = {(posting.account, posting.units.currency) for _, _, posting, _, _ in pending}
-    history: dict[tuple[str, str], list[tuple[int, Any, datetime.date]]] = {}
-    for at, entry in enumerate(transactions[: max(at for at, *_ in pending)]):
-        for posting in entry.postings:
-            lot = (posting.account, getattr(posting.units, "currency", ""))
-            if (
-                posting.cost is not None
-                and lot in watched
-                and isinstance(getattr(posting.units, "number", None), Decimal)
-            ):
-                history.setdefault(lot, []).append((at, posting, entry.date))
-    early: list[EarlySale] = []
-    for at, sale, posting, wanted, purchase in pending:
-        held = sum(
-            (
-                lot.units.number
-                for placed, lot, day in history.get((posting.account, posting.units.currency), [])
-                if placed < at and _lot_matches(wanted, _cost_terms(lot.cost, lot.units, day))
-            ),
-            Decimal(0),
-        )
-        if held < -posting.units.number:
-            early.append(
-                EarlySale(
-                    posting.account,
-                    posting.units.currency,
-                    sale.date,
-                    source(sale),
-                    int(sale.meta["lineno"]),
-                    source(purchase),
-                    int(purchase.meta["lineno"]),
-                )
-            )
-    return early
-
-
-# A position no lot matches, as `query._booking_message` words it, with the inventory held.
-_NO_POSITION = re.compile(
-    r"No position matches \S+ (?P<currency>\S+)(?: \{.*?\})? in (?P<account>[^\s;]+); it holds \((?P<held>[^)]*)\)"
-)
-# Why a priced leg with no cost is refused where its account holds lots:
-# a sale that names no lot (w1/437), a purchase that names no cost (w1/440).
-_UNCOSTED_SALE = (
-    "sells {currency} that {account} holds at cost for a price alone, which Beancount books as a new "
-    "{currency} short beside the lot: the lot stays whole and no gain is booked."
-)
-_UNCOSTED_PURCHASE = (
-    "buys {currency} that {account} holds at cost for a price alone, which Beancount books as {currency} "
-    "with no cost basis beside the lot: a sale at cost cannot reduce those units and no gain is booked on them."
-)
-# A leg with neither a cost nor a price that Beancount balanced by filling a
-# leg written without an amount with its units (w1/457).
-_FILLED_SALE = (
-    "sells {currency} that {account} holds at cost with neither a lot nor a price, and Beancount balanced it by "
-    "filling {filled}, which was given no amount, with {units}: the lot stays whole and no gain is booked."
-)
-_FILLED_PURCHASE = (
-    "buys {currency} that {account} holds at cost with neither a cost nor a price, and Beancount balanced it by "
-    "filling {filled}, which was given no amount, with {units}: the units have no cost basis beside the lot and "
-    "a sale at cost cannot reduce them."
-)
-# A `{}` sale under NONE booking whose cost the other legs filled, which
-# booking dates the sale's day and books beside the lots (w1/473).
-_EMPTY_COST_SHORT = (
-    "sells {currency} that {account} holds at cost with a {{}} the other legs fill, which Beancount books as a "
-    "new {currency} short dated {date} instead of reducing a held lot."
-)
-# A reduction the lots it matches cannot cover, as Beancount words it.
-_NOT_ENOUGH_LOTS = re.compile(r'Not enough lots to reduce "-?[\d.,]+ (?P<currency>[^\s{"]+)')
-# A `{}` reduction strict booking cannot place among several lots, as Beancount words it.
-_AMBIGUOUS_EMPTY_COST = re.compile(r'Ambiguous matches for "(?P<number>-[\d.,]+) (?P<currency>[^\s{"]+) \{\}"')
-
-
-@dataclass(frozen=True)
-class UncostedLeg:
-    """A new leg with no cost in an account holding its commodity at cost (w1/437, w1/440, w1/457).
-
-    Or a new `{}` sale under NONE booking that the other legs filled the cost of (w1/473).
-    """
-
-    leg: str  # as written, `Assets:Broker -5 HOOL @ 120 USD`
-    tail: str  # what it does, after the leg
-    hint: str  # the sale form that reduces the lot, or the purchase form that records the cost
-    number: int  # 1-based, in the transaction's posting order
-    source: Path
-    lineno: int
-    sale: bool  # takes units away; a purchase adds them
-    priced: bool = True  # a price alone; else neither a cost nor a price, balanced by a filled leg, or `{}`
-
-
-class UncostedLegRejected(CandidateRejected):
-    """New legs priced with no cost where their account holds that commodity at cost, which a write refuses.
-
-    Beancount books a leg with a price and no cost as a position of its
-    own, beside the lots. `-5 HOOL @ 120 USD` beside a `10 HOOL {100 USD}`
-    lot opened a 5 HOOL short with no cost: exit 0, a passing check, `report
-    capital-gains` with no sale, and the next purchase at cost refused for a
-    position nothing named (w1/437). `5 HOOL @ 120 USD` added 5 HOOL with no
-    cost basis, which `report holdings` left out of the basis and a `{}` sale
-    of the whole position was refused "Not enough lots" for (w1/440). Each
-    carries the form that books against the lot, its price kept. A leg with
-    neither a cost nor a price that a leg written without an amount balanced
-    does the same, and leaves that leg holding the commodity (w1/457). So
-    does a `{}` sale under NONE booking whose other legs state every amount:
-    booking fills its cost from them and dates it the sale's day (w1/473).
-    """
-
-    def __init__(self, legs: list[UncostedLeg]) -> None:
-        records = [
-            _ErrorRecord(
-                "uncosted sale" if item.sale else "uncosted purchase",
-                f"Proposed append (not written): {shlex.quote(item.leg)} {item.tail}",
-                item.lineno,
-                [item.hint],
-                item.source,
-            )
-            for item in legs
-        ]
-        sales = sum(item.sale for item in legs)
-        priced = all(item.priced for item in legs)
-        if sales == len(legs):
-            summary = "A sale names a price but not the lot it sells" if priced else "A sale does not name its lot"
-        elif not sales:
-            summary = "A purchase names a price but not its cost" if priced else "A purchase does not name its cost"
-        elif priced:
-            summary = "A sale names a price but not its lot, and a purchase not its cost"
-        else:
-            summary = "A sale does not name its lot, nor a purchase its cost"
-        super().__init__(
-            f"{summary}; nothing was written.",
-            details=_collapse_repeats(records),
-            locations=[(item.source, item.lineno) for item in legs],
-            records=records,
-        )
-        self.legs = legs
-
-
-def _filled_with(entry: Any, posting: Any) -> Any:
-    """The leg Beancount filled with `posting`'s commodity, one written without an amount; None if none (w1/457)."""
-    currency = posting.units.currency
-    return next(
-        (
-            other
-            for other in entry.postings
-            if (other.meta or {}).get("__automatic__")
-            and other.cost is None
-            and other.price is None
-            and getattr(other.units, "currency", None) == currency
-        ),
-        None,
-    )
-
-
-def _uncosted_legs(
-    entries: list[Any],
-    own: Callable[[Any], bool],
-    booking_method: Any,
-    assets: str | None = None,
-    *,
-    filled: bool = False,
-) -> list[tuple[Any, Any]]:
-    """The legs of `own` transactions priced with no cost where their account holds that commodity at cost.
-
-    A sale takes units away (negative, priced, with no cost) in an account
-    whose booking matches lots (anything but NONE) and that holds positive
-    lots of that commodity at cost before the leg's transaction, more than
-    the units it holds with no cost can cover (w1/437). With `assets`, the
-    assets root, a purchase counts too: units added the same way to an
-    account under that root, which books them beside the lots with no cost
-    basis (w1/440). A price-only leg in a commodity the account holds no lots
-    of stays: a currency exchange, an uncosted holding, a deliberate short,
-    a foreign-currency expense.
-
-    With `filled`, the legs are those written with neither a cost nor a
-    price that Beancount balanced by filling a leg written without an amount
-    with their commodity (`_filled_with`): a gains leg took the shares sold
-    beside the cash, or a cash leg took the shares bought (w1/457). A leg so
-    filled whose account takes that commodity stays: one holding some before
-    the transaction is the other side of an in-kind transfer, and one whose
-    open names currencies either takes it or is refused by the load itself.
-    """
-    from beancount.core.data import Booking, Open, Transaction
-    from beancount.core.inventory import Inventory
-    from beancount.core.position import Cost
-
-    def leg(entry: Any, posting: Any) -> Any:
-        # `posting` when it is one of the legs, or with `filled` the leg
-        # Beancount filled with its commodity; None when it is not one.
-        number = getattr(posting.units, "number", None)
-        if (
-            posting.cost is not None
-            or (posting.price is not None if filled else posting.price is None)
-            or not isinstance(number, Decimal)
-            or (posting.meta or {}).get("__automatic__")
-            or not (number < 0 or (assets is not None and number > 0 and posting.account.split(":", 1)[0] == assets))
-        ):
-            return None
-        return _filled_with(entry, posting) if filled else posting
-
-    transactions: list[Any] = [entry for entry in entries if isinstance(entry, Transaction)]
-    watched: set[tuple[str, str]] = set()
-    for entry in transactions:
-        if own(entry):
-            for posting in entry.postings:
-                if (other := leg(entry, posting)) is not None:
-                    watched |= {(posting.account, posting.units.currency), (other.account, posting.units.currency)}
-    if not watched:
-        return []
-    bookings: dict[str, Any] = {}
-    currencies: dict[str, Any] = {}
-    lots: dict[tuple[str, str], Inventory] = {}
-    uncosted: dict[tuple[str, str], Decimal] = {}
-    found: list[tuple[Any, Any]] = []
-    for entry in entries:
-        if isinstance(entry, Open):
-            bookings[entry.account] = entry.booking
-            currencies[entry.account] = entry.currencies
-        if not isinstance(entry, Transaction):
-            continue
-        postings: list[Any] = entry.postings
-        if own(entry):
-            for posting in postings:
-                other = leg(entry, posting)
-                if other is None or (bookings.get(posting.account) or booking_method) is Booking.NONE:
-                    continue
-                key = (posting.account, posting.units.currency)
-                if filled and (
-                    currencies.get(other.account)
-                    or any(lot.units.number for lot in lots.get((other.account, key[1]), ()))
-                    or uncosted.get((other.account, key[1]))
-                ):
-                    continue
-                held = any(lot.units.number > 0 for lot in lots.get(key, ()))
-                bought = posting.units.number > 0
-                if held and (bought or uncosted.get(key, Decimal(0)) + posting.units.number < 0):
-                    found.append((entry, posting))
-        for posting in postings:
-            key = (posting.account, getattr(posting.units, "currency", ""))
-            if key not in watched or not isinstance(getattr(posting.units, "number", None), Decimal):
-                continue
-            if isinstance(posting.cost, Cost):
-                lots.setdefault(key, Inventory()).add_amount(posting.units, posting.cost)
-            elif posting.cost is None:
-                uncosted[key] = uncosted.get(key, Decimal(0)) + posting.units.number
-    return found
-
-
-def _exact_quotient(dividend: Decimal, divisor: Decimal) -> Decimal | None:
-    """`dividend / divisor` when it terminates, else None.
-
-    Multiplying back cannot tell: `1561 / 12` rounds to 28 digits, and that
-    times 12 rounds back to 1561 (w1/441).
-    """
-    with localcontext() as context:
-        context.clear_flags()
-        quotient = dividend / divisor
-        return None if context.flags[Inexact] else quotient
-
-
-def _priced_purchase_hint(bought: str, units: Decimal, total: bool, number: Decimal, currency: str) -> str:
-    """The purchase form for units bought at a price: that price as their cost (w1/440).
-
-    `bought` is the leg without its price (`Assets:Broker 5 HOOL`). A `@@`
-    total is the cost per unit when it divides exactly, and a `{{...}}` total
-    cost otherwise, which a rounded per-unit cost would not balance.
-    """
-    if total:
-        per_unit = _exact_quotient(number, units)
-        if per_unit is None:
-            cost = "{{" + f"{format(number, 'f')} {currency}" + "}}"
-            return f"For a purchase, record the total cost: {shlex.quote(f'{bought} {cost}')}."
-        number = per_unit
-    cost = "{" + f"{format(number, 'f')} {currency}" + "}"
-    return f"For a purchase, record the cost per unit: {shlex.quote(f'{bought} {cost}')}."
-
-
-def _cost_terms(cost: Any, units: Any, date: datetime.date | None = None) -> tuple[Any, ...]:
-    """A cost's per-unit number, currency, date and label, each None where it leaves that part open.
-
-    A total is spread over the units as booking does, and a lot without a
-    date takes `date`, its transaction's, as booking dates a new lot.
-    """
-    number = getattr(cost, "number", getattr(cost, "number_per", None))
-    total = getattr(cost, "number_total", None)
-    count = getattr(units, "number", None)
-    if isinstance(total, Decimal) and isinstance(count, Decimal) and count:
-        number = ((number if isinstance(number, Decimal) else Decimal(0)) * abs(count) + total) / abs(count)
-    terms = (number, getattr(cost, "currency", None), getattr(cost, "date", None) or date, getattr(cost, "label", None))
-    return tuple(term if isinstance(term, Decimal | str | datetime.date) and term != "" else None for term in terms)
-
-
-def _lot_matches(wanted: tuple[Any, ...], held: tuple[Any, ...]) -> bool:
-    """Whether a lot can be the one a sale's cost names: every part both name agrees."""
-    return all(part is None or other is None or part == other for part, other in zip(wanted, held, strict=True))
-
-
-def _collapse_repeats(records: list[_ErrorRecord]) -> list[str]:
-    """One line per distinct problem, naming the other lines it occurs on.
-
-    A single unopened account referenced by forty imported rows is one thing to
-    fix, and forty identical paragraphs bury the hint that says how.
-
-    Upstream can also report one problem twice for the same line (an unknown
-    account on a balance, an inactive pad source), sometimes with different
-    hints attached. Those are one record, line or no line, carrying every hint
-    either had — otherwise the output names the line as "1 more line" of
-    itself, or prints the same paragraph twice.
-
-    The repeats can sit in other included files. A bare number reads as a line
-    of the file the message names, so an occurrence elsewhere carries its own
-    file (w5/146).
-
-    Only records that say the same thing past their location are one problem:
-    a note and a transaction naming one inactive account are told to correct
-    different directives, and folding one into the other's paragraph printed
-    the first one's remedy for both (w1/281).
-    """
-    distinct: dict[tuple[str, str, int | None, Path], _ErrorRecord] = {}
-    for record in records:
-        same = distinct.get((record.kind, record.message, record.lineno, record.source))
-        if same is None:
-            distinct[(record.kind, record.message, record.lineno, record.source)] = _ErrorRecord(
-                record.kind, record.message, record.lineno, list(record.hints), record.source
-            )
-        else:
-            same.hints.extend(hint for hint in record.hints if hint not in same.hints)
-    order: list[tuple[str, str, tuple[str, ...]]] = []
-    grouped: dict[tuple[str, str, tuple[str, ...]], list[_ErrorRecord]] = {}
-    for record in distinct.values():
-        key = (record.kind, _unlocated(record), tuple(record.hints))
-        if key not in grouped:
-            grouped[key] = []
-            order.append(key)
-        grouped[key].append(record)
-    messages = []
-    for key in order:
-        occurrences = grouped[key]
-        message = occurrences[0].message
-        first = occurrences[0].source
-        others = [
-            str(record.lineno) if record.source == first else f"{record.source}:{record.lineno}"
-            for record in occurrences[1:]
-            if record.lineno is not None
-        ]
-        if len(others) == len(occurrences) - 1 and others:
-            plural = "" if len(others) == 1 else "s"
-            message += f" Same problem on {len(others)} more line{plural}: {', '.join(others)}."
-        messages.append(message)
-        messages.extend(occurrences[0].hints)
-    return [escape_format_characters(message) for message in messages]
-
-
-def _unlocated(record: _ErrorRecord) -> str:
-    """The record's text after the location it starts with: what it says, wherever it is."""
-    for prefix in (f"{record.source}:{record.lineno}: ", "Proposed append (not written): "):
-        if record.message.startswith(prefix):
-            return record.message[len(prefix) :]
-    return record.message
-
-
-def _in_line_order(errors: list[Any]) -> list[Any]:
-    """The errors, each run reported at one line sorted by its message.
-
-    Upstream reports one entry's inactive accounts by iterating a set, so
-    those errors arrive in an order the hash seed picks, and with them which
-    pad error carries the pad hint. Identical runs printed different refusals
-    (w1/281). Errors on different lines keep their order.
-    """
-
-    def line(error: Any) -> tuple[Any, Any]:
-        source = getattr(error, "source", None) or {}
-        return source.get("filename"), source.get("lineno")
-
-    ordered: list[Any] = []
-    for _, run in itertools.groupby(errors, key=line):
-        ordered.extend(sorted(run, key=lambda error: str(getattr(error, "message", error))))
-    return ordered
-
-
+#: The root every command reads by itself in the working directory.
+_DEFAULT_ROOTS = ("main.bean", "main.beancount")
 #: How far `including_roots` looks: the leaf's directory and this many above it.
 _INCLUDER_LEVELS = 4
 #: Distinct qualifying closures inspected during one root-resolution request.
@@ -3944,6 +2109,17 @@ class _IncluderBudget:
     candidates: set[Path] = field(default_factory=set)
     probes: set[Path] = field(default_factory=set)
     own: set[tuple[int, int]] | None = None
+    #: `init --existing` alone looks inside encrypted ledger files too (`roots_to_describe`).
+    decrypts: bool = False
+    #: The ledgers such a search could not see all of, and why.
+    unread: dict[Path, str] = field(default_factory=dict)
+    #: A search that only words a message never starts gpg, which can ask for a passphrase (w1/702).
+    sealed: bool = False
+    #: The encrypted files a sealed search met and left closed, and the ledgers near the target that include one.
+    unopened: set[Path] = field(default_factory=set)
+    holders: dict[Path, None] = field(default_factory=dict)
+    #: What `defining_roots` found: the hint that names a root and the one for no root climb once.
+    roots: dict[Path, list[Path]] = field(default_factory=dict)
 
     def incomplete(self, reason: str) -> IncompleteRootSearch:
         return IncompleteRootSearch(
@@ -4043,6 +2219,67 @@ class _IncluderBudget:
                 self.contents.setdefault(path, content)
         return self.own
 
+    def source(self, snapshot: LedgerSnapshot, path: Path) -> bytes:
+        """A closure file as the loader reads it; empty for an encrypted one a sealed search would need gpg for."""
+        from bea_engine.ledger.reader import is_decrypted
+
+        if self.sealed and is_encrypted_member(path) and not is_decrypted(str(path)):
+            self.unopened.add(path)
+            return b""
+        return snapshot.source(path)
+
+    def texts(self, path: Path) -> dict[Path, bytes]:
+        """The files of `path`'s closure as the loader reads them.
+
+        `capture` decrypted an encrypted one for its includes. Judged by its
+        ciphertext, a root whose accounts are opened there defined nothing, so
+        a write on a file it includes was checked against that file alone (w1/702).
+        """
+        snapshot = self.capture(path)
+        return {member: self.source(snapshot, member) for member in snapshot.contents}
+
+    def folders(self, folder: Path) -> list[Path]:
+        """The folder and the ones above it a root is looked for in, stopping at one that holds `.git`."""
+        found: list[Path] = []
+        for directory in [folder, *folder.parents][:_INCLUDER_LEVELS]:
+            found.append(directory)
+            self.spend()
+            if (directory / ".git").exists():
+                break
+        return found
+
+    def encrypted_ledgers(self, directory: Path) -> list[Path]:
+        """The encrypted ledger files in a directory, one named `main` first; none is decrypted here."""
+        found = []
+        for path in self.entries(directory):
+            if path.name.startswith("."):
+                continue
+            try:
+                # A FIFO is never opened, not even for an armored head.
+                if stat.S_ISREG(self.stat(path).st_mode) and is_encrypted_ledger(path):
+                    found.append(path)
+            except OSError:
+                continue
+        return sorted(found, key=lambda path: Path(path.stem).stem.lower() != "main")
+
+    def decrypted(self, path: Path) -> bytes:
+        """An encrypted ledger's text, held in memory; empty, and noted in `unread`, when gpg cannot decrypt it."""
+        from bea_engine.ledger.reader import decrypted_text, decryption_failure
+
+        reason = decryption_failure(str(path))
+        if reason is not None:
+            self.unread[path] = f"cannot be decrypted: {reason}"
+        return (decrypted_text(str(path)) or "").encode()
+
+    def note_unread_members(self, path: Path, members: Iterable[Path]) -> None:
+        """Note in `unread` a ledger that includes a file gpg cannot decrypt, without naming that file (w1/695)."""
+        from bea_engine.ledger.reader import decryption_failure
+
+        for member in members:
+            reason = decryption_failure(str(member)) if is_encrypted_member(member) else None
+            if reason is not None:
+                self.unread.setdefault(path, f"includes a file that cannot be decrypted: {reason}")
+
     def candidate(self, path: Path) -> None:
         if path not in self.candidates:
             if len(self.candidates) >= _INCLUDER_CANDIDATES:
@@ -4061,12 +2298,13 @@ _INCLUDER_SEARCH: ContextVar[_IncluderBudget | None] = ContextVar("includer_sear
 
 
 @contextmanager
-def _includer_search(file: Path) -> Iterator[_IncluderBudget]:
+def _includer_search(file: Path, *, sealed: bool = False) -> Iterator[_IncluderBudget]:
+    """The search under way, or a new one; `sealed` for one that only words a message."""
     current = _INCLUDER_SEARCH.get()
     if current is not None:
         yield current
         return
-    budget = _IncluderBudget(file.resolve())
+    budget = _IncluderBudget(file.resolve(), sealed=sealed)
     token = _INCLUDER_SEARCH.set(budget)
     try:
         yield budget
@@ -4089,14 +2327,7 @@ def _scan_includers(file: Path) -> Iterator[Path]:
     """Yield each nearby includer, refusing when the search is incomplete."""
     with _includer_search(file) as budget:
         target = file.resolve()
-        directories: list[Path] = []
-        for level, directory in enumerate([target.parent, *target.parent.parents]):
-            if level >= _INCLUDER_LEVELS:
-                break
-            directories.append(directory)
-            budget.spend()
-            if (directory / ".git").exists():
-                break
+        directories = budget.folders(target.parent)
         near: list[Path] = []
         for directory in directories:
             near.append(directory)
@@ -4117,7 +2348,10 @@ def _scan_includers(file: Path) -> Iterator[Path]:
                 continue
             # Retain native suffix ordering and case-insensitive recognition.
             files = [path for suffix in (".bean", ".beancount") for path in entries if path.suffix.lower() == suffix]
-            for candidate in files:
+            # Never one in a folder beside: it may be someone else's ledger.
+            decrypts = budget.decrypts and directory in directories
+            encrypted = budget.encrypted_ledgers(directory) if decrypts else []
+            for candidate in [*encrypted, *files]:
                 try:
                     info = budget.stat(candidate)
                     # Never open a FIFO or device during discovery.
@@ -4130,6 +2364,8 @@ def _scan_includers(file: Path) -> Iterator[Path]:
                     text = budget.read(candidate, probe=True)
                 except OSError:
                     continue
+                if candidate in encrypted:
+                    text = budget.decrypted(candidate)
                 # A glob, or an encrypted member whose own includes only its
                 # plaintext names (w1/512), may reach the file under no name.
                 if b"include" not in text or (
@@ -4138,7 +2374,8 @@ def _scan_includers(file: Path) -> Iterator[Path]:
                     and not any(suffix in text.lower() for suffix in (b".gpg", b".asc"))
                 ):
                     continue
-                resolved = candidate.resolve()
+                # A link's own name says that its target is decrypted.
+                resolved = candidate if candidate in encrypted else candidate.resolve()
                 budget.candidate(resolved)
                 try:
                     included = budget.capture(resolved).contents
@@ -4146,8 +2383,44 @@ def _scan_includers(file: Path) -> Iterator[Path]:
                     raise
                 except (OSError, UsageError, ValueError):
                     continue
+                if decrypts:
+                    budget.note_unread_members(candidate, included)
+                if directory in directories and not budget.unopened.isdisjoint(included):
+                    budget.holders[resolved] = None
                 if any(budget.same_file(path, target) for path in included if not budget.same_file(path, candidate)):
                     yield resolved
+
+
+def includer_patterns(file: Path) -> dict[str, tuple[str, Path]]:
+    """Each include pattern of the nearby ledgers that include `file`: the include as written, and the file holding it.
+
+    `file`'s own snapshot goes down only, so a copy written beside an included
+    file joined the root through a glob nobody had read (w1/688). The search
+    climbs again from each includer. One that cannot finish keeps what it
+    found: this guards a destination, and proves nothing about the ledger.
+    """
+    from bea_engine.ledger.text import iter_includes
+    from bea_engine.managed_prices import is_url_include_target
+
+    patterns: dict[str, tuple[str, Path]] = {}
+    pending = [file]
+    seen = {file.resolve()}
+    with _includer_search(file) as budget:
+        try:
+            while pending:
+                for includer in including_roots(pending.pop()):
+                    if includer in seen:
+                        continue
+                    seen.add(includer)
+                    pending.append(includer)
+                    snapshot = budget.capture(includer)
+                    for path in snapshot.contents:
+                        for span in iter_includes(snapshot.source(path)):
+                            if not is_url_include_target(span.target):
+                                patterns.setdefault(str(path.parent / span.target), (span.written, path))
+        except IncompleteRootSearch:
+            pass
+    return patterns
 
 
 def _same_file(left: Path, right: Path) -> bool:
@@ -4193,8 +2466,8 @@ def defining_roots(file: Path) -> list[Path]:
                 if step in seen:
                     continue
                 try:
-                    around = budget.capture(includer).contents
-                    own = budget.capture(current).contents
+                    around = budget.texts(includer)
+                    own = budget.texts(current)
                 except IncompleteRootSearch:
                     raise
                 except Exception:  # noqa: BLE001 - unreadable here is reported by the load itself
@@ -4210,7 +2483,40 @@ def defining_roots(file: Path) -> list[Path]:
                         tops.append(top)
             return tops
 
-        return above(file, frozenset({file.resolve()}))
+        target = file.resolve()
+        if target not in budget.roots:
+            budget.roots[target] = above(file, frozenset({target}))
+        return list(budget.roots[target])
+
+
+def roots_to_describe(snapshot: LedgerSnapshot) -> list[Path]:
+    """The roots `init --existing` names instead of a file one of them includes: `defining_roots`, encrypted ones too.
+
+    A plaintext include of `main.bean.gpg` was described as the whole ledger
+    (w1/700). The encrypted ledger files in the file's folder and the ones
+    above it are decrypted in memory. When gpg cannot decrypt one and no other
+    root includes the file, nothing says it is a root, so it is refused. A
+    `main.bean` that opens every account it uses is taken as the root every
+    command reads it as, with no encrypted file opened: a `main.bean.gpg`
+    beside it may be a backup under a key kept elsewhere. A search that cannot
+    finish proves nothing.
+    """
+    file = snapshot.root
+    name = file.stem if is_encrypted_member(file) else file.name
+    texts = {path: snapshot.source(path) for path in snapshot.contents}
+    with _includer_search(file) as budget:
+        budget.decrypts = name not in _DEFAULT_ROOTS or _lacks_opens(texts)
+        try:
+            roots = defining_roots(file)
+        except IncompleteRootSearch:
+            roots = []
+        if budget.unread and not roots:
+            path, problem = next(iter(budget.unread.items()))
+            raise UsageError(
+                f"Ledger file '{path}' {problem}, so bea cannot tell whether it includes {file.name}. {_KEY_ADVICE}, "
+                f"or move it out of {path.parent} if it is not part of this ledger. Nothing was written."
+            )
+        return roots
 
 
 #: What the loader reads at the start of a line: a file's UTF-8 BOM, and a date
@@ -4259,6 +2565,16 @@ def _posts_unopened(own: dict[Path, bytes]) -> bool:
     return any(account not in opened for content in own.values() for account in _named_accounts(content))
 
 
+def _lacks_opens(own: dict[Path, bytes]) -> bool:
+    """Whether the closure posts to an account it never opens, with no plugin that could open it."""
+    return _posts_unopened(own) and not any(_PLUGIN_NAME.search(content) for content in own.values())
+
+
+def _opens_nothing(own: dict[Path, bytes]) -> bool:
+    """Whether the closure opens no account, with no plugin that could: a new year's file, before its first entry."""
+    return not _opened_accounts(own) and not any(_PLUGIN_NAME.search(content) for content in own.values())
+
+
 def _defines_in(around: dict[Path, bytes], own: dict[Path, bytes]) -> bool:
     """Whether the files around a closure define what it reads, which makes the closure their leaf.
 
@@ -4303,7 +2619,7 @@ def _overlays(around: dict[Path, bytes], own: dict[Path, bytes]) -> bool:
     took its index for an overlay: a conflicting price landed, and the
     unknown-account remedy wrote a duplicate open (w1/377).
     """
-    if _posts_unopened(around) and not any(_PLUGIN_NAME.search(content) for content in around.values()):
+    if _lacks_opens(around):
         return False
     opened = _opened_accounts(own)
     any_account = any(_PLUGIN_NAME.search(content) for content in own.values())
@@ -4327,14 +2643,21 @@ def root_read_hint(file: Path) -> str | None:
     includer is no leaf (w5/578). Under more than one root it names them
     all, never one picked by file-name order (w1/384). A search that cannot
     finish only says so: raised, its refusal replaced the read's own errors
-    and exit code, and told a read that nothing was written (w1/424).
+    and exit code, and told a read that nothing was written (w1/424). An
+    encrypted ledger near the file is named, never decrypted (w1/700).
     """
-    try:
-        roots = defining_roots(file)
-    except IncompleteRootSearch:
+    with _includer_search(file, sealed=True):
+        try:
+            roots = defining_roots(file)
+            unread = [] if roots else _unread_roots(LedgerSnapshot.capture(file))
+        except IncompleteRootSearch:
+            return (
+                f"The search for a root ledger that includes {file.name} did not finish; if one does, run with "
+                "--file and that root to read the whole ledger."
+            )
+    if unread:
         return (
-            f"The search for a root ledger that includes {file.name} did not finish; if one does, run with "
-            "--file and that root to read the whole ledger."
+            f"{_unread_clause(file, unread)}, run with --file {shlex.quote(str(unread[0]))} to read the whole ledger."
         )
     if not roots:
         return None
@@ -4348,6 +2671,82 @@ def root_read_hint(file: Path) -> str | None:
     return (
         f"{file.name} is included by {roots[0]}; on its own it lacks the accounts and options that root provides. "
         f"Run with --file {shlex.quote(str(roots[0]))} to read the whole ledger."
+    )
+
+
+def _unread_roots(own: LedgerSnapshot, *, writing: bool = False) -> list[Path]:
+    """The ledgers near one that lacks opens that may be its root, for all bea knows without running gpg.
+
+    The encrypted ones in its folder and the ones above it, and a plaintext one
+    there that includes an encrypted file; one that another includes is not
+    listed. A write counts one that opens nothing yet too, such as a new
+    year's. None when a root is known, and none for a `main.bean`, which is a
+    root by its name: the encrypted file is more likely its backup.
+    """
+    from bea_engine.ledger.reader import is_decrypted
+
+    if own.root.name in _DEFAULT_ROOTS:
+        return []
+    texts = {path: own.source(path) for path in own.contents}
+    if not _lacks_opens(texts) and not (writing and _opens_nothing(texts)):
+        return []
+    with _includer_search(own.root, sealed=True) as budget:
+        if defining_roots(own.root):
+            return []
+        found: list[Path] = []
+        for folder in budget.folders(own.root.parent):
+            with suppress(OSError):
+                found.extend(
+                    path
+                    for path in budget.encrypted_ledgers(folder)
+                    if path not in own.contents and not is_decrypted(str(path))
+                )
+        included = {
+            member.resolve()
+            for path in budget.holders
+            for member in budget.capture(path).contents
+            if not budget.same_file(member, path)
+        }
+        return [path for path in [*found, *budget.holders] if path.resolve() not in included]
+
+
+def _unread_clause(file: Path, unread: Sequence[Path]) -> str:
+    """What is known of the ledgers that may include `file`, up to what to do if one does."""
+    beside = all(_same_file(path.parent, file.parent) for path in unread)
+    here = file.parent.resolve()
+    names = [path.name if beside else os.path.relpath(path.parent.resolve() / path.name, here) for path in unread]
+    one = len(unread) == 1
+    encrypted = [is_encrypted_member(path) for path in unread]
+    states = []
+    if any(encrypted):
+        states.append("is encrypted" if one else "are encrypted")
+    if not all(encrypted):
+        states.append("includes an encrypted file" if one else "include an encrypted file")
+    return (
+        f"{', '.join(names)}{f' beside {file.name}' if beside else ''} {' or '.join(states)}, and bea has not looked "
+        f"inside; if {'it' if one else 'one of them'} includes {file.name}"
+    )
+
+
+def unread_root_hint(ledger: LedgerSnapshot, target: Path) -> str | None:
+    """For a write into `target` that needs an account `ledger` does not open: the root that may open it, or None.
+
+    A write on a plaintext include of `main.bean.gpg` is checked against that
+    include alone. Its unknown-account advice was an `add open`, which opened
+    the account a second time and left the root failing `check` (w1/702).
+    """
+    try:
+        unread = _unread_roots(ledger, writing=True)
+    except IncompleteRootSearch:
+        return None
+    if not unread:
+        return None
+    file, root = ledger.root, unread[0]
+    into = os.path.relpath(target.resolve(), root.parent.resolve())
+    return (
+        f"{_unread_clause(file, unread)}, run against that root{', for example' if unread[1:] else ''}: bea --file "
+        f"{shlex.quote(str(root))} <command> --into {shlex.quote(into)}. Otherwise {file.name} must open the accounts "
+        "it uses."
     )
 
 
@@ -4430,6 +2829,22 @@ def write_through_root(file: Path, into: Path | None) -> tuple[Path, Path | None
         return root, Path(os.path.relpath(file.resolve(), root.parent)), redirect
 
 
+def lookup_through_root(file: Path, into: Path | None) -> tuple[Path, str | None]:
+    """The root an `update` started on an included leaf looks its entries up in, and the note saying so.
+
+    The root is `write_through_root`'s, but its note is not: that one names the
+    leaf as the destination, while an update changes each entry in the file
+    that holds it, which may be another include (w1/690).
+    """
+    root, _, redirect = write_through_root(file, into)
+    if redirect is None:
+        return root, None
+    return root, (
+        f"{file.name} is included by {root}; entries are looked up in that whole ledger, "
+        "and each is changed in the file that holds it."
+    )
+
+
 def root_ledger_hints(file: Path) -> list[str]:
     """The `--into` recipe when the invoked entry file is an included leaf.
 
@@ -4438,9 +2853,9 @@ def root_ledger_hints(file: Path) -> list[str]:
     at all (w1/375). Under more than one root it gives the recipe for each,
     never one root picked by file-name order (w1/384). They annotate a write
     already refused, so a search that cannot finish adds none instead of
-    replacing that refusal (w1/424).
+    replacing that refusal (w1/424), and none runs gpg (w1/702).
     """
-    with _includer_search(file):
+    with _includer_search(file, sealed=True):
         try:
             roots = defining_roots(file)
         except IncompleteRootSearch:
@@ -4471,34 +2886,6 @@ def _normal_form(text: str) -> str:
         if unicodedata.is_normalized(form, text):
             return form
     return "a mixed form"
-
-
-def unknown_account_is_normalization(account: str, accounts: Iterable[str]) -> str | None:
-    """Explain an open account that differs from `account` only in normalization.
-
-    `difflib` compares code points, so the NFC and NFD spellings of one name
-    score far above its cutoff and come back as a close match — a suggestion
-    that renders exactly like the name it is suggested for, which tells the
-    reader nothing and sends them looking for a typo that is not there.
-
-    This is not a near miss at all: the account is already open, spelled with
-    different code points. Both the suggestion and the `bea add open` advice
-    are wrong for it — following the latter opens a second account that looks
-    identical to the first — so this replaces them rather than joining them.
-    The two forms are quoted as escapes because that is the only way to show a
-    difference the terminal renders away.
-    """
-    for candidate in accounts:
-        if candidate == account or unicodedata.normalize("NFC", candidate) != unicodedata.normalize("NFC", account):
-            continue
-        return (
-            f" The ledger already opens this account, spelled in a different Unicode normalization: it has "
-            f"{ascii(candidate)} ({_normal_form(candidate)}) where you wrote {ascii(account)} "
-            f"({_normal_form(account)}). Both render identically, so this is not a typo: copy the name from the "
-            f"ledger, or re-open the account in the form you type. Creating it with bea add open would add a "
-            f"second account indistinguishable from the first."
-        )
-    return None
 
 
 _PROSE_RE = re.compile(r'"(?:[^"\\]|\\.)*"|;[^\n]*|^\*[^\n]*', re.MULTILINE)
@@ -4545,3022 +2932,6 @@ def respelled_account_notes(texts: Iterable[str], snapshot: LedgerSnapshot) -> l
                 f"Re-save the ledger in Unicode NFC to keep it valid for them."
             )
     return notes
-
-
-def validate_candidate(
-    candidate: Path,
-    file: Path,
-    *,
-    allow_errors: bool = False,
-    snapshot: LedgerSnapshot | None = None,
-    stages_pad: bool = False,
-    stages_open: bool = False,
-    pad_from: bool = False,
-    pad_date_explicit: bool = False,
-    operating_defaults: dict[int, list[str] | None] | None = None,
-    inspect: Callable[[list[Any], dict[Path, Path]], None] | None = None,
-    also: Mapping[Path, Path] | None = None,
-    appended_costs: bool = False,
-    appended_prices: bool = False,
-    appended_fills: bool = False,
-) -> list[str]:
-    """Refuse a candidate that fails validation, naming what it would break.
-
-    `also` stages other files' candidates beside this one (see `staged`).
-
-    `appended_costs` says the candidate is `file` with text added at its end
-    that holds a cost, so every transaction past its original lines is the
-    write's own, and one of those whose posting booked at a cost in its own
-    commodity is refused (`SelfCostRejected`, w1/355), as is one opening or
-    adding to a lot dated after itself (`LateLotRejected`, w1/549), one
-    moving lots without a price that adds them back with no date, so booking
-    re-dates them to the move (`UndatedMoveRejected`, w1/555), and one
-    with a `{}` sale on an account under NONE booking that booked as a new
-    short beside the account's lots (`UncostedLegRejected`, w1/473). A rewrite moves
-    existing entries past those lines and keeps it off; an append with no
-    `{` cannot book a cost and pays for no walk of the entries.
-    `appended_prices` says the same of an append holding an `@`: one of its
-    transactions that sells units its account holds at cost for a price
-    alone, naming no lot, is refused with the sale form that reduces the lot
-    (w1/437), and one that buys more of them that way, naming no cost, with
-    the purchase form that records the price as the cost (w1/440); both are
-    `UncostedLegRejected`. `appended_fills` says the same of an append that
-    leaves a posting's amount for Beancount to fill: a leg it adds with
-    neither a cost nor a price, selling or buying units its account holds at
-    cost, that the filled leg balanced is refused the same way (w1/457).
-
-    `inspect` is handed the candidate's loaded entries, in the order every
-    read sees them, so a caller can judge the write against the ledger as it
-    would stand (which price wins a day) without loading it a second time,
-    with each staged copy's path mapped to the file it stands for.
-
-    `--allow-errors` tolerates errors the ledger already had — a failing
-    balance assertion stays failing — but nothing the write itself introduces:
-    a new unknown account, currency violation, or balance failure refuses the
-    write even with the flag, so an exit-0 write never leaves a ledger `check`
-    rejects for reasons absent before it. Three categories always refuse, flag
-    or no flag: syntax errors, pad references to unknown or inactive accounts,
-    and newly introduced errors. A syntax error is text the lexer or grammar
-    could not read; upstream's `ParserError` is not one — it is what a grammar
-    action says about text that did parse (an invalid option, a duplicate
-    metadata key, an unbalanced pushtag), so an existing one is tolerated like
-    any other and only a new one refuses (w5/200). The one carve-out is a
-    newly staged pad, whose `Unused Pad` the documented two-step
-    pad-then-balance flow needs:
-    `stages_pad` says the request appends nothing but pads, and only an unused
-    pad inside that appended text is exempt. Any other write that leaves a pad
-    unused — its own alongside a balance, or one that was valid before —
-    introduced an error like any other (w5/081). A newly staged `open` on a
-    ledger loading `nounused` is the same first half of a two-step: the plugin
-    reports the account until something uses it, and nothing can use it before
-    it is open. `stages_open` says the request appends nothing but opens, and
-    only an `Unused account` on one of those is exempt (w5/221). `pad_from`
-    says the pad is `add balance --pad-from`'s, not a directive the user wrote.
-    `operating_defaults` names the proposed postings whose currency is a guess
-    from the operating currency, so hints blame the guess instead of advising
-    an exchange never made (w5/804).
-    """
-    from beancount.core import interpolate
-    from beancount.core.data import Balance, Close, Commodity, Document, Open, Pad, Transaction
-    from beancount.core.flags import FLAG_PADDING
-    from beancount.plugins.unique_prices import UniquePricesError
-
-    from bea_engine import managed_load
-    from bea_engine.ledger.text import (
-        default_roots_cause,
-        default_roots_hint,
-        ledger_roots,
-        reports_unused_accounts,
-        unknown_root_message,
-    )
-
-    # The staged copy has a private name, so the guard inside the load would
-    # name that; a `{filename}` cache pattern is about the ledger file itself.
-    refuse_cache_over_ledger(file, snapshot.contents if snapshot else [file], snapshot.patterns if snapshot else ())
-    # `file` is the write's destination; error locations come from the include
-    # closure and plugin lines of the ledger being loaded, which an `--into`
-    # file below the root cannot see (w1/275).
-    ledger = snapshot.root if snapshot else file
-    filenames = {candidate: file}
-    try:
-        if snapshot is None:
-            entries, errors, options = managed_load.load_file(candidate)
-            # `bea init` validates a candidate before the destination exists; treat
-            # a missing original as zero lines so creation still works.
-            original_lines = {file.resolve(): lexer_lines(file.read_bytes())} if file.exists() else {}
-        else:
-            with snapshot.staged(candidate, file, also) as (root, filenames):
-                try:
-                    entries, errors, options = managed_load.load_file(root)
-                except UsageError:
-                    # An encrypted member gpg cannot decrypt, named with the
-                    # file that includes it rather than its staged copy (w1/504).
-                    snapshot.refuse_undecryptable()
-                    raise
-            errors = [*errors, *snapshot.staged_include_errors(file)]
-            original_lines = {
-                path.resolve(): _member_lines(path, content) for path, content in snapshot.contents.items()
-            }
-    except InvalidOperation as exc:
-        # Booking quantizes an interpolated amount under the 28-digit decimal
-        # context and raises, instead of reporting, when it does not fit (w5/263).
-        raise UsageError(
-            "Beancount cannot load the ledger with this write: it has to calculate an amount wider than the "
-            "28 significant digits its arithmetic keeps, which happens when a posting's amount is left for it "
-            "to infer beside a number that wide. Give every posting an explicit amount, or use a number of at "
-            "most 28 significant digits. Nothing was written."
-        ) from exc
-    except PluginExited as exc:
-        raise _exit_refusal(exc, filenames) from None
-    if inspect is not None:
-        inspect(entries, filenames)
-    target = file.resolve()
-    existing_lines = len(original_lines.get(target, []))
-    if appended_costs:
-        if refused := _booked_self_costs(entries, filenames, target, existing_lines):
-            raise SelfCostRejected(refused)
-        # Ahead of the late lots, which a batch writer reads from the load
-        # itself, so a batch holding both names each row (w1/555).
-        moved = undated_moves(entries, filenames, candidate, target, existing_lines, options.get("booking_method"))
-        if moved:
-            raise UndatedMoveRejected(moved)
-        if late := late_lots(entries, filenames, target, existing_lines):
-            raise LateLotRejected(late)
-        # Judged before the load's errors are read: a sale booked ahead of its
-        # purchase broke the purchase, or failed to infer its own cost, and
-        # upstream's words for that blamed the wrong line (w1/402).
-        if early := _early_sales(entries, errors, filenames, candidate, target, existing_lines):
-            raise EarlySaleRejected(early, ledger)
-    type_errors = managed_load.data_type_errors(entries, options)
-    errors = _in_line_order([*errors, *type_errors])
-    original_line_counts = {path: len(lines) for path, lines in original_lines.items()}
-    # The error set before the write, matched so the same failure after the
-    # append reads as the same error. Appends land at end of file over
-    # verbatim existing bytes, so a pre-existing error keeps its file and
-    # line; anything unmatched in the after set is newly introduced. An
-    # update rewrites lines in place, so the directive it edits is judged as
-    # it would read (`_written_lines`), not as it did (w1/446).
-    tolerated: dict[int, int] = {}
-    before_entries: list[Any] = []
-    before_errors: list[Any] | None = None
-    existing_plugin_errors: dict[int, int] | None = None
-    written_lines: dict[Path, list[bytes]] | None = None
-
-    def _written_lines() -> dict[Path, list[bytes]]:
-        # Every file the write changes, as it would stand, read only when an
-        # error's anchor is about to excuse it.
-        nonlocal written_lines
-        if written_lines is None:
-            written_lines = {
-                path.resolve(): lexer_lines(stand_in.read_bytes())
-                for path, stand_in in {file: candidate, **(also or {})}.items()
-            }
-        return written_lines
-
-    located_lines: dict[Path, list[bytes]] | None = None
-
-    def _located_lines() -> dict[Path, list[bytes]]:
-        # Each file as an entry's line number reads it. An update that
-        # collapses a two-line narration moves every later line up, so a file
-        # it rewrites in place reads as written: read as it stood, the
-        # assertion below the edit sat on another line and was blamed on a
-        # plugin (w1/465). Every other file reads as it stood: an append keeps
-        # those lines where they were, and its own stay past the original end.
-        nonlocal located_lines
-        if located_lines is None:
-            written = _written_lines()
-            located_lines = {
-                **original_lines,
-                **{path: written[path] for path in _rewritten_in_place(original_lines, written)},
-            }
-        return located_lines
-
-    def _own_lifecycle_accounts() -> set[str]:
-        # Accounts this write itself opens or closes, walked only when an
-        # inactive-account error needs classifying: a valid ledger pays for
-        # no extra entries walk (w5/772).
-        return {
-            entry.account
-            for entry in entries
-            if isinstance(entry, Open | Close) and _proposed_entry(entry, filenames, original_lines)
-        }
-
-    if allow_errors:
-        before_entries, before_errors, _ = managed_load.load_file(ledger, snapshot=snapshot, check_types=True)
-        tolerated = _preexisting_errors(
-            errors, before_errors, filenames, original_lines, _own_lifecycle_accounts, _written_lines
-        )
-        existing_plugin_errors = tolerated
-    accounts = [entry.account for entry in entries if isinstance(entry, Open)]
-    on_disk_accounts: list[str] | None = None
-
-    def _accounts_for(on_disk: bool) -> list[str]:
-        # An error on a line already in the ledger is described by the ledger
-        # as it is: "Did you mean" named the refused write's own account, and
-        # "opened at" a line never written (w5/840).
-        nonlocal on_disk_accounts
-        if not on_disk:
-            return accounts
-        if on_disk_accounts is None:
-            on_disk_accounts = [
-                entry.account
-                for entry in entries
-                if isinstance(entry, Open) and not _proposed_entry(entry, filenames, original_lines)
-            ]
-        return on_disk_accounts
-
-    def _before_errors() -> list[Any]:
-        # The ledger as it stands, loaded once and shared by every
-        # new-vs-pre-existing judgment below: two baselines that disagreed
-        # would misclassify an error either way.
-        nonlocal before_entries, before_errors
-        if before_errors is None:
-            root = snapshot.root if snapshot else file
-            before_errors = []
-            if root.exists():
-                before_entries, before_errors, _ = managed_load.load_file(root, snapshot=snapshot, check_types=True)
-        return before_errors
-
-    # The assertions that held before the write, and the transactions the
-    # write adds or rewrites: what an assertion the write itself breaks is
-    # told instead of advice for writing a new one (w1/456).
-    held_assertions: set[tuple[Any, ...]] | None = None
-    changed_transactions: list[tuple[Any, bool, Any]] | None = None
-
-    def _breaks_held(balance: Any, location: str) -> str | None:
-        nonlocal held_assertions, changed_transactions
-        if held_assertions is None:
-            failing = {
-                _assertion_key(error.entry)
-                for error in _before_errors()
-                if isinstance(error.entry, Balance) and "Balance failed" in getattr(error, "message", "")
-            }
-            held_assertions = {_assertion_key(entry) for entry in before_entries if isinstance(entry, Balance)}
-            held_assertions -= failing
-        if _assertion_key(balance) not in held_assertions:
-            return None
-        if changed_transactions is None:
-            changed_transactions = _write_transactions(
-                entries, before_entries, filenames, original_lines, _written_lines()
-            )
-        return _broken_assertion_hint(balance, location, changed_transactions, filenames)
-
-    # What the per-error hints below look up, each built on first use and then
-    # shared (w5/124). One mis-dated `open` makes thousands of errors, and a
-    # pass over the whole ledger for each took a refusal from seconds to
-    # minutes.
-    account_suggestions: dict[str, str] = {}
-    lifecycles: dict[str, list[Any]] | None = None
-    declarations: dict[str, list[Any]] | None = None
-    closes_by_location: dict[tuple[Any, Any, Any], Any] | None = None
-    cost_holders: dict[str, set[int]] | None = None
-    first_inactive_dates: dict[str, Any] | None = None
-    last_inactive_dates: dict[str, Any] | None = None
-    pad_locations: set[tuple[Any, Any]] | None = None
-    source_line_counts: dict[Path, int] = {}
-
-    # Each account's postings at a cost, in load order, and its booking
-    # method: what a sale hint needs to name a lot `{}` cannot (w1/398).
-    lot_postings: dict[tuple[str, str], list[tuple[Any, Any]]] = {}
-    bookings: dict[str, Any] = {}
-
-    def _held_at_cost(entry: Any) -> set[str]:
-        # Commodities an entry other than `entry` holds at cost, so "held
-        # elsewhere" is a lookup over an index built once per load.
-        nonlocal cost_holders
-        if cost_holders is None:
-            cost_holders = {}
-            for prior in entries:
-                if isinstance(prior, Open):
-                    bookings[prior.account] = prior.booking
-                for posting in getattr(prior, "postings", []) or []:
-                    if posting.cost is not None and posting.units is not None:
-                        cost_holders.setdefault(posting.units.currency, set()).add(id(prior))
-                        lot_postings.setdefault((posting.account, posting.units.currency), []).append((prior, posting))
-        return {currency for currency, holders in cost_holders.items() if holders != {id(entry)}}
-
-    def _holding(entry: Any, account: str, commodity: str) -> Any:
-        # What `account` holds of `commodity` at cost before `entry`, as an
-        # inventory. `entry` may be a transaction as written, which stands
-        # where its booked copy loaded.
-        from beancount.core.inventory import Inventory
-        from beancount.core.position import Cost
-
-        _held_at_cost(entry)  # builds lot_postings and bookings
-        inventory = Inventory()
-        place = (entry.meta.get("filename"), entry.meta.get("lineno"))
-        for prior, held in lot_postings.get((account, commodity), ()):
-            if (
-                prior is entry
-                or prior.date > entry.date
-                or (prior.date == entry.date and (prior.meta.get("filename"), prior.meta.get("lineno")) == place)
-            ):
-                break
-            if isinstance(held.cost, Cost):
-                inventory.add_amount(held.units, held.cost)
-        return inventory
-
-    def _held_lots(entry: Any, posting: Any, currency: str | None) -> tuple[Any, list[Any], list[str]]:
-        # The sale's account's booking method, the lots of its commodity it
-        # holds at cost before `entry`, oldest first, and the cost currencies
-        # of the lots it holds besides. A sale priced in `currency` reduces
-        # only a lot costed in it: Beancount refuses a cost and a price in
-        # different currencies, and books `{}` at a price as a cost in the
-        # price's currency (w1/458). `entry` may be the write's own
-        # transaction as written, which stands where its booked copy loaded.
-        inventory = _holding(entry, posting.account, posting.units.currency)
-        booking = bookings.get(posting.account) or options.get("booking_method")
-        lots = [lot for lot in inventory if lot.cost is not None and lot.units.number > 0]
-        others = sorted({lot.cost.currency for lot in lots if currency and lot.cost.currency != currency})
-        lots = [lot for lot in lots if lot.cost.currency not in others]
-        return booking, sorted(lots, key=lambda lot: lot.cost.date or datetime.date.min), others
-
-    def _sale_lots(entry: Any, posting: Any, currency: str | None) -> SaleLots:
-        # The lots a sale example reduces, each with the units it gives up.
-        # `{}` books against the only lot, the whole holding, or the lot
-        # FIFO-like booking picks. STRICT booking finds it ambiguous among
-        # several lots and NONE never accepts it, so those name a held lot, the
-        # oldest that covers the sale (w1/398). Where none covers it, STRICT
-        # refuses one lot asked for more than it holds ("Not enough lots"), so
-        # the sale takes one leg per lot, oldest first, until it is covered
-        # (w1/441). NONE accepts that one lot and opens a short at its cost and
-        # date for the excess, so it takes the same legs (w1/472). A sale
-        # larger than the holding keeps the oldest lot one leg can name: no
-        # split can cover it. Only lots costed in the sale's `currency` count;
-        # where the account holds none, no lot is named, only the currencies
-        # its lots are costed in (w1/458). A spec with no label matches every
-        # lot at its cost and date, labeled or not, so under STRICT an
-        # unlabeled lot that shares them with a labeled lot is named only with
-        # that group, whole, or after its labeled lots are sold (w1/463). NONE
-        # matches nothing by spec: a leg's cost, date and label reduce the one
-        # lot they key, so every lot is named alone.
-        from beancount.core.data import Booking
-        from beancount.utils.misc_utils import escape_string
-
-        def spec(lot: Any) -> str:
-            details = [f"{format(lot.cost.number, 'f')} {lot.cost.currency}"]
-            if lot.cost.date:
-                details.append(lot.cost.date.isoformat())
-            if lot.cost.label:
-                details.append(f'"{escape_string(lot.cost.label)}"')  # type: ignore[no-untyped-call]
-            return "{" + ", ".join(details) + "}"
-
-        sold = -posting.units.number
-        booking, lots, others = _held_lots(entry, posting, currency)
-        if not lots and others:
-            return [], others, False
-        if booking not in (Booking.STRICT, Booking.STRICT_WITH_SIZE, Booking.NONE):
-            return [(sold, "{}")], [], False
-        held = sum(lot.units.number for lot in lots)
-        if not lots or ((len(lots) == 1 or held == sold) and booking is not Booking.NONE):
-            return [(sold, "{}")], [], False
-        # The lots at each cost and date, oldest first, and the unlabeled one
-        # among them when they are several: under STRICT its spec matches them
-        # all. Inventory merges unlabeled lots of one cost, so there is at most one.
-        groups: dict[Any, list[Any]] = {}
-        for lot in lots:
-            groups.setdefault(lot.cost._replace(label=None), []).append(lot)
-        parts = [
-            (
-                group,
-                next((lot for lot in group if not lot.cost.label), None)
-                if len(group) > 1 and booking is not Booking.NONE
-                else None,
-            )
-            for group in groups.values()
-        ]
-        # What one leg can name, and whether it covers the sale: a lot its spec
-        # matches alone, or a group whole, which STRICT reduces only entirely.
-        named = []
-        for group, bare in parts:
-            named += [(lot.units.number >= sold, spec(lot)) for lot in group if lot is not bare]
-            if bare is not None:
-                named.append((sum(lot.units.number for lot in group) == sold, spec(bare)))
-        covering = next((name for covers, name in named if covers), None)
-        if covering is not None or held < sold:
-            return [(sold, covering or named[0][1])], [], False
-        # Whether one lot holds the sale, unlabeled beside a labeled lot.
-        hidden = any(lot.units.number >= sold for lot in lots)
-        legs = []
-        for group, bare in parts:
-            total = sum(lot.units.number for lot in group)
-            if bare is not None and sold >= total:
-                legs.append((total, spec(bare)))
-                sold -= total
-            else:
-                # Labeled lots first: sold whole, they leave the unlabeled lot
-                # the only one its spec matches.
-                for lot in sorted(group, key=lambda lot: lot is bare):
-                    taken = min(lot.units.number, sold)
-                    legs.append((taken, spec(lot)))
-                    sold -= taken
-                    if not sold:
-                        break
-            if not sold:
-                break
-        return legs, [], hidden
-
-    candidate_lines: list[bytes] | None = None
-
-    def _written_line(posting: Any) -> str | None:
-        # A posting's line as written, the write's own read from the candidate.
-        nonlocal candidate_lines
-        path = Path(str((posting.meta or {}).get("filename", "")))
-        path = filenames.get(path, path).resolve()
-        lineno = (posting.meta or {}).get("lineno")
-        lines = original_lines.get(path, [])
-        if isinstance(lineno, int) and lineno > len(lines) and path == file.resolve():
-            if candidate_lines is None:
-                candidate_lines = lexer_lines(candidate.read_bytes())
-            lines = candidate_lines
-        if isinstance(lineno, int) and 0 < lineno <= len(lines):
-            return lines[lineno - 1].decode("utf-8", errors="replace")
-        return None
-
-    def _written_price(posting: Any) -> tuple[str, Decimal, str]:
-        # A leg's price as written, `@` or `@@`: a total stays a total, which
-        # its divided unit price, repeating or rounded, would not balance.
-        from bea_engine.amounts import split_total_price
-
-        line = _written_line(posting)
-        if line is not None and (total := split_total_price(line)) is not None:
-            return "@@", total[0], total[1]
-        return "@", posting.price.number, posting.price.currency
-
-    def _uncosted_sale(entry: Any, posting: Any) -> tuple[str, str]:
-        # A leg selling units held at cost for a price alone, as written, and
-        # the sale form that reduces the lot at that price instead (w1/437).
-        sign, number, currency = _written_price(posting)
-        price = f"{sign} {format(number, 'f')} {currency}"
-        leg = f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency} {price}"
-        income = options.get("name_income", "Income")
-        return leg, _sale_hint(entry, [posting], partial(_sale_lots, entry), income=income, prices=[price])
-
-    def _uncosted_purchase(posting: Any) -> tuple[str, str]:
-        # A leg buying units held at cost for a price alone, as written, and
-        # the purchase form with that price as the cost instead (w1/440).
-        sign, number, currency = _written_price(posting)
-        bought = f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency}"
-        leg = f"{bought} {sign} {format(number, 'f')} {currency}"
-        return leg, _priced_purchase_hint(bought, posting.units.number, sign == "@@", number, currency)
-
-    def _filled_leg(entry: Any, posting: Any) -> tuple[str, str, str]:
-        # A leg with neither a cost nor a price whose units Beancount filled
-        # into a leg written without an amount, as written, what that did, and
-        # the sale form worked from the cash or the purchase form (w1/457).
-        from beancount.core.interpolate import compute_residual
-
-        filled = _filled_with(entry, posting)
-        units = posting.units
-        leg = f"{posting.account} {format(units.number, 'f')} {units.currency}"
-        # Booking quantizes what it fills (`3.000 VTI`); the leg's own number says it as written.
-        took = -units.number if filled.units.number == -units.number else filled.units.number
-        tail = (_FILLED_SALE if units.number < 0 else _FILLED_PURCHASE).format(
-            currency=units.currency,
-            account=posting.account,
-            filled=filled.account,
-            units=f"{format(took, 'f')} {units.currency}",
-        )
-        income = options.get("name_income", "Income")
-        currency = next(iter(options.get("operating_currency") or ()), None)
-        if units.number > 0:
-            stated = [other for other in entry.postings if not (other.meta or {}).get("__automatic__")]
-            return leg, tail, _purchase_hint([posting], compute_residual(stated), currency=currency)  # type: ignore[no-untyped-call]
-        # The leg Beancount filled is the gains leg when it is income, and
-        # otherwise the cash, which needs the proceeds written.
-        gains = filled.account.split(":", 1)[0] == income
-        hint = _sale_hint(
-            entry,
-            [posting],
-            partial(_sale_lots, entry),
-            income=income,
-            currency=currency,
-            gains=filled.account if gains else None,
-            cash=None if gains else filled.account,
-        )
-        return leg, tail, hint
-
-    targets: dict[str, bool] = {}
-
-    def _own(entry: Any) -> bool:
-        # Whether a loaded entry is one the write appends to `file`.
-        line = entry.meta.get("lineno")
-        if not isinstance(line, int) or line <= existing_lines:
-            return False
-        name = str(entry.meta.get("filename", ""))
-        if name not in targets:
-            targets[name] = filenames.get(Path(name), Path(name)).resolve() == target
-        return targets[name]
-
-    # The legs the write adds that book beside their account's lots, refused
-    # once every check below has named its own (w1/437, w1/457, w1/473).
-    uncosted: list[UncostedLeg] = []
-    if appended_prices or appended_fills:
-        assets = options.get("name_assets", "Assets")
-        booking_method = options.get("booking_method")
-        unbooked = _uncosted_legs(entries, _own, booking_method, assets) if appended_prices else []
-        priced = bool(unbooked)
-        if not unbooked and appended_fills:
-            unbooked = _uncosted_legs(entries, _own, booking_method, assets, filled=True)
-        if unbooked:
-            for entry, posting in unbooked:
-                # Booking may regroup the postings by currency; their lines keep the order they were written in.
-                order = sorted(
-                    {at for other in entry.postings if isinstance(at := (other.meta or {}).get("lineno"), int)}
-                )
-                sale = posting.units.number < 0
-                if priced:
-                    leg, hint = _uncosted_sale(entry, posting) if sale else _uncosted_purchase(posting)
-                    tail = (_UNCOSTED_SALE if sale else _UNCOSTED_PURCHASE).format(
-                        currency=posting.units.currency, account=posting.account
-                    )
-                else:
-                    leg, tail, hint = _filled_leg(entry, posting)
-                path = Path(str(entry.meta.get("filename", "")))
-                written = posting.meta["lineno"]
-                number = order.index(written) + 1
-                uncosted.append(UncostedLeg(leg, tail, hint, number, filenames.get(path, path), written, sale, priced))
-
-    def _short_origins(entry: Any, message: str) -> list[str]:
-        # A position no lot matches, where the account holds a short with no
-        # cost: name each priced sale that opened it beside a lot, and the
-        # form that would have reduced the lot instead (w1/437).
-        found = _NO_POSITION.search(message)
-        if found is None or not isinstance(entry, Transaction):
-            return []
-        account, currency = found["account"], found["currency"]
-        if not re.search(rf"(?:^|, )-[\d.,]+ {re.escape(currency)}(?=, |$)", found["held"]):
-            return []
-        origins = _uncosted_legs(
-            entries,
-            lambda prior: (
-                prior is not entry
-                and prior.date <= entry.date
-                and any(leg.account == account for leg in prior.postings)
-            ),
-            options.get("booking_method"),
-        )
-        hints = []
-        for prior, posting in origins:
-            if (
-                posting.account == account
-                and posting.units.currency == currency
-                and not _proposed_entry(prior, filenames, original_lines)
-            ):
-                leg, sale = _uncosted_sale(prior, posting)
-                hints.append(
-                    f"The {currency} short with no cost comes from {_location(posting, filenames)}, "
-                    f"{shlex.quote(leg)}: a price alone booked a new short beside the lot instead of reducing it. "
-                    f"Rewrite that leg there, then retry. {sale}"
-                )
-        return hints
-
-    def _empty_cost(posting: Any) -> bool:
-        # Whether a posting as written sells at `{}`: typed Decimal and str,
-        # that spec's number and currency are MISSING.
-        from beancount.core.number import MISSING
-        from beancount.core.position import CostSpec
-
-        cost = posting.cost
-        return (
-            isinstance(cost, CostSpec)
-            and getattr(cost, "number_per", None) is MISSING
-            and getattr(cost, "number_total", None) in (None, MISSING)
-            and getattr(cost, "currency", None) is MISSING
-            and cost.date is None
-            and cost.label is None
-            and isinstance(number := getattr(posting.units, "number", None), Decimal)
-            and number < 0
-        )
-
-    def _sale_terms(entry: Any, posting: Any, gains: str | None = None) -> _SaleTerms:
-        # A `{}` sale's price as written, the currency its proceeds are told
-        # in, the one its lot must be costed in, and the legs it leaves
-        # without an amount. Upstream matches `{}` only to lots costed in the
-        # price's currency, or with no price the proceeds' (w1/458). `gains`
-        # is a gains leg the sale states an amount for, which the form leaves
-        # without one.
-        income = options.get("name_income", "Income")
-        unfilled = [
-            other.account for other in entry.postings if not isinstance(getattr(other.units, "number", None), Decimal)
-        ]
-        prices = []
-        currency = next(iter(options.get("operating_currency") or ()), None)
-        if posting.price is not None:
-            sign, total, currency = _written_price(posting)
-            prices = [f"{sign} {format(total, 'f')} {currency}"]
-        return _SaleTerms(
-            income=income,
-            prices=prices,
-            currency=currency,
-            costed_in=currency if prices else _sale_proceeds(entry, [posting], income, currency)[0],
-            gains=next((account for account in unfilled if account.split(":", 1)[0] == income), gains),
-            cash=next((account for account in unfilled if account.split(":", 1)[0] != income), None),
-        )
-
-    def _sale_form(entry: Any, posting: Any, terms: _SaleTerms) -> str:
-        # The sale form that reduces what `posting`'s account holds (w1/398).
-        return _sale_hint(
-            entry,
-            [posting],
-            partial(_sale_lots, entry),
-            income=terms.income,
-            currency=terms.currency,
-            gains=terms.gains,
-            cash=terms.cash,
-            prices=terms.prices,
-        )
-
-    def _empty_cost_sale(entry: Any, posting: Any, gains: str | None = None) -> list[str]:
-        # A `{}` sale booking cannot place: the lot that covers it, or one leg
-        # per lot until it is covered, at the sale's own price (w1/441). STRICT
-        # finds it ambiguous among several lots; NONE never fills it from a
-        # lot at all (w1/472). A sale larger than the holding gets nothing,
-        # since no lot it could name would book.
-        from beancount.core.data import Booking
-
-        terms = _sale_terms(entry, posting, gains)
-        costed_in = terms.costed_in
-        booking, lots, others = _held_lots(entry, posting, costed_in)
-        if sum(lot.units.number for lot in lots) < -posting.units.number:
-            return []
-        legs = _sale_lots(entry, posting, costed_in)[0]
-        if all(lot == "{}" for _, lot in legs):
-            return []
-        sale = _sale_form(entry, posting, terms)
-        held = f"{len(lots)} {posting.units.currency} lot{'' if len(lots) == 1 else 's'}"
-        if others:
-            held += f" at a cost in {costed_in}"
-        if booking is Booking.NONE:
-            return [
-                f"NONE booking never fills {{}} from a held lot, so a sale names the lot it reduces, and "
-                f"{posting.account} holds {held}. {sale}"
-            ]
-        matched = "an account's one lot or its whole holding"
-        if booking is Booking.STRICT_WITH_SIZE:
-            matched = "an account's one lot, its whole holding, or a lot of exactly the units sold"
-        return [f"{booking.name} booking matches {{}} only to {matched}, and {posting.account} holds {held}. {sale}"]
-
-    def _ambiguous_sale(entry: Any, message: str) -> list[str]:
-        # The `{}` sale strict booking found ambiguous, which upstream names
-        # by its units (w1/441).
-        found = _AMBIGUOUS_EMPTY_COST.search(message)
-        if found is None or not isinstance(entry, Transaction):
-            return []
-        number = Decimal(found["number"].replace(",", ""))
-        for posting in entry.postings:
-            if (
-                _empty_cost(posting)
-                and getattr(posting.units, "currency", None) == found["currency"]
-                and getattr(posting.units, "number", None) == number
-            ):
-                return _empty_cost_sale(entry, posting)
-        return []
-
-    # The write's own transactions as written, by their line in `file`,
-    # parsed on first use.
-    appended_transactions: dict[int, Any] | None = None
-
-    def _as_written(name: str) -> dict[int, Any]:
-        # Booking drops a currency group it cannot fill and fills the cost of
-        # one it can, so only the text says a cost was written `{}`. `name` is
-        # the path `file`'s loaded entries carry.
-        nonlocal appended_transactions
-        from beancount.parser import parser
-
-        if appended_transactions is None:
-            appended_transactions = {}
-            tail = b"\n".join(lexer_lines(candidate.read_bytes())[existing_lines:]).decode("utf-8", errors="replace")
-
-            def located(meta: Any) -> dict[str, Any]:
-                return {**(meta or {}), "filename": name, "lineno": existing_lines + int(meta["lineno"])}
-
-            for parsed in parser.parse_string(tail)[0]:
-                if isinstance(parsed, Transaction):
-                    appended_transactions[existing_lines + int(parsed.meta["lineno"])] = parsed._replace(
-                        meta=located(parsed.meta),
-                        postings=[posting._replace(meta=located(posting.meta)) for posting in parsed.postings],
-                    )
-        return appended_transactions
-
-    def _unfilled_sale(metadata: Mapping[str, Any]) -> list[str]:
-        # An appended transaction whose currency group had too many numbers
-        # to fill, where a `{}` sale left its cost one of them: on an account
-        # under NONE booking, which books every posting at cost as a new lot,
-        # so `{}` never takes the cost of one held (w1/472), or on one holding
-        # none of the commodity (w1/550). Booking drops the group, and
-        # upstream names the posting, not the entry, so the transaction is
-        # read as written.
-        from beancount.core.data import Booking
-
-        name = str(metadata.get("filename", ""))
-        lineno = metadata.get("lineno")
-        if not isinstance(lineno, int) or filenames.get(Path(name), Path(name)).resolve() != target:
-            return []
-        written = _as_written(name)
-        start = max((at for at in written if at <= lineno), default=None)
-        if start is None:
-            return []
-        entry = written[start]
-        _held_at_cost(entry)  # builds bookings
-        for posting in entry.postings:
-            if (
-                _empty_cost(posting)
-                and (bookings.get(posting.account) or options.get("booking_method")) is Booking.NONE
-                and (advice := _empty_cost_sale(entry, posting))
-            ):
-                return advice
-        for posting in entry.postings:
-            if _empty_cost(posting) and (advice := _no_lot_sale(entry, posting)):
-                return advice
-        return []
-
-    def _no_lot_sale(entry: Any, posting: Any) -> list[str]:
-        # A `{}` sale from an account that holds none of its commodity, under
-        # any booking: with nothing to reduce, booking reads it as opening a
-        # short, whose cost and gains leg are both left to fill, and upstream
-        # says only "Too many missing numbers" (w1/550). Names the accounts
-        # that hold the commodity in a lot the sale's price could reduce, and
-        # both ways on: sell from one of them, or state the short's cost.
-        commodity = posting.units.currency
-        if not _holding(entry, posting.account, commodity).is_empty():
-            return []
-        terms = _sale_terms(entry, posting)
-        sold = -posting.units.number
-        quoted = f"{format(posting.units.number, 'f')} {commodity} {{}}"
-        hints = [f'{posting.account} holds no {commodity} on {entry.date}, so "{quoted}" has no lot to sell.']
-        holders: dict[str, list[Any]] = {}
-        for account, held in sorted(lot_postings):
-            if held == commodity and account != posting.account:
-                if lots := _held_lots(entry, posting._replace(account=account), terms.costed_in)[1]:
-                    holders[account] = lots
-        costed = f"at a cost in {terms.costed_in}" if terms.costed_in else "at cost"
-        if holders:
-            where = "; ".join(f"{account}: {', '.join(map(str, lots))}" for account, lots in holders.items())
-            hints.append(f"{commodity} is held {costed} in {where}.")
-            # One account whose lots cover the sale gets its sale form; any
-            # other form would oversell or pick an account for the user.
-            holder, lots = next(iter(holders.items()))
-            if len(holders) == 1 and sum(lot.units.number for lot in lots) >= sold:
-                moved = posting._replace(account=holder)
-                hints.append(f"To sell from {holder}, name it in the leg. {_sale_form(entry, moved, terms)}")
-            else:
-                hints.append("To sell from one of them, name that account in the leg.")
-        else:
-            hints.append(f"No account holds {commodity} {costed} on {entry.date}.")
-        # A short is opened at the price it sells for: its cost is that
-        # price, or the proceeds per unit, and it books no gain.
-        cost = f"COST {terms.costed_in or 'CURRENCY'}"
-        if terms.prices:
-            sign, number, currency = terms.prices[0].split()
-            cost = f"{{{number} {currency}}}" if sign == "@@" else f"{number} {currency}"
-        elif terms.costed_in:
-            stated = _sale_proceeds(entry, [posting], terms.income, terms.costed_in)[1]
-            per_unit = None if stated is None else _exact_quotient(stated, sold)
-            if per_unit is not None:
-                cost = f"{format(per_unit, 'f')} {terms.costed_in}"
-        leg = " ".join([posting.account, format(posting.units.number, "f"), commodity, f"{{{cost}}}", *terms.prices])
-        dropped = f" and leave out {terms.gains}, since opening a short books no gain" if terms.gains else ""
-        hints.append(f"To open a short in {posting.account} on purpose, state its cost{dropped}: {shlex.quote(leg)}.")
-        return [" ".join(hints)]
-
-    # Each file's transactions as the write leaves it, by their first line,
-    # parsed on first use.
-    parsed_files: dict[Path, dict[int, Any]] = {}
-
-    def _written_at(metadata: Mapping[str, Any]) -> Any:
-        # The transaction holding an error's line as the write leaves its
-        # file, or None. Booking drops the postings of a group it cannot
-        # fill, so only the text still has them.
-        from beancount.parser import parser
-
-        name = str(metadata.get("filename", ""))
-        lineno = metadata.get("lineno")
-        if not isinstance(lineno, int):
-            return None
-        path = filenames.get(Path(name), Path(name)).resolve()
-        if path not in parsed_files:
-            parsed_files[path] = {}
-            lines = _located_lines().get(path)
-            if lines is not None:
-                for parsed in parser.parse_string(b"\n".join(lines).decode("utf-8", errors="replace"))[0]:
-                    if isinstance(parsed, Transaction):
-                        meta = {**parsed.meta, "filename": name}
-                        parsed_files[path][parsed.meta["lineno"]] = parsed._replace(
-                            meta=meta,
-                            postings=[p._replace(meta={**(p.meta or {}), "filename": name}) for p in parsed.postings],
-                        )
-        written = parsed_files[path]
-        start = max((at for at in written if at <= lineno), default=None)
-        if start is None or all((leg.meta or {}).get("lineno") != lineno for leg in written[start].postings):
-            return None
-        return written[start]
-
-    def _lost_lot(metadata: Mapping[str, Any]) -> list[str]:
-        # A `{}` sale already in the ledger whose account this write leaves
-        # holding none of its commodity: an update that retargets the
-        # purchase, or a sale added ahead of it, takes its lot. Upstream
-        # blames the sale's line, which the write never touched, so the hint
-        # names the change that did it (w1/550). A sale that held nothing
-        # before the write keeps upstream's words.
-        nonlocal changed_transactions
-        sale = _written_at(metadata)
-        if sale is None:
-            return []
-        for posting in sale.postings:
-            if not _empty_cost(posting):
-                continue
-            account, commodity = posting.account, posting.units.currency
-            if not _holding(sale, account, commodity).is_empty():
-                continue
-            if changed_transactions is None:
-                _before_errors()  # loads before_entries
-                changed_transactions = _write_transactions(
-                    entries, before_entries, filenames, original_lines, _written_lines()
-                )
-            place = (sale.meta.get("filename"), sale.meta.get("lineno"))
-            touches = partial(_posts_to, account=account, commodity=commodity)
-            causes = [
-                (entry, appended, replaced)
-                for entry, appended, replaced in changed_transactions
-                if (entry.meta.get("filename"), entry.meta.get("lineno")) != place
-                and entry.date <= sale.date
-                and (touches(entry) or touches(replaced))
-            ]
-            if not causes:
-                continue
-            # Where a rewrite took the lot: the accounts its new legs hold the commodity at cost in.
-            moved_to = sorted(
-                {
-                    leg.account
-                    for entry, appended, replaced in causes
-                    if not appended and touches(replaced)
-                    for leg in entry.postings
-                    if leg.cost is not None and leg.units.currency == commodity and leg.account != account
-                }
-            )
-
-            shown = "; ".join(_described_change(entry, appended, filenames) for entry, appended, _ in causes[:3])
-            title = "".join(f' "{text}"' for text in (sale.payee, sale.narration) if text)
-            quoted = f"{format(posting.units.number, 'f')} {commodity} {{}}"
-            cause = (
-                f"This write takes the lot out from under the sale at {_location(sale, filenames)}{title} dated "
-                f'{sale.date}, which sells "{quoted}" from {account}: with {shown}, {account} holds no '
-                f"{commodity} on {sale.date}, so that sale has no lot to sell."
-            )
-            if len(moved_to) == 1 and all(not appended and touches(replaced) for _, appended, replaced in causes):
-                remedy = (
-                    f"Retarget that sale to {moved_to[0]} in the same bea update transactions batch, one row "
-                    f"each, or leave the rewritten transaction's leg in {account}."
-                )
-            else:
-                remedy = "Leave this change out, or change that sale to match."
-            return [f"{cause} {remedy}"]
-        return []
-
-    if appended_costs:
-        # A `{}` sale the write adds on an account under NONE booking, every
-        # other amount stated: booking fills the cost from the other legs and
-        # dates it the sale's day, so the sale opens a short beside the lots
-        # instead of reducing one. It gets the advice the same sale with its
-        # gains leg left open gets (w1/472), naming that gains leg (w1/473).
-        # One whose filled cost and date key a held lot that covers it did
-        # reduce that lot.
-        from beancount.core.data import Booking
-        from beancount.core.position import Cost
-
-        income = options.get("name_income", "Income")
-        for entry in entries:
-            if not isinstance(entry, Transaction) or not _own(entry):
-                continue
-            name = str(entry.meta["filename"])
-            written = _as_written(name).get(entry.meta["lineno"])
-            if written is None:
-                continue
-            for number, posting in enumerate(written.postings, 1):
-                at = posting.meta["lineno"]
-                booked: Any = next(
-                    (
-                        other
-                        for other in entry.postings
-                        if isinstance(other.cost, Cost) and (other.meta or {}).get("lineno") == at
-                    ),
-                    None,
-                )
-                if booked is None or not _empty_cost(posting):
-                    continue
-                _held_at_cost(entry)  # builds bookings
-                if (bookings.get(posting.account) or options.get("booking_method")) is not Booking.NONE:
-                    continue
-                lots = _held_lots(entry, booked, booked.cost.currency)[1]
-                if any(lot.cost == booked.cost and lot.units.number >= -booked.units.number for lot in lots):
-                    continue
-                gains = next(
-                    (other.account for other in written.postings if other.account.split(":", 1)[0] == income), None
-                )
-                advice = _empty_cost_sale(written, posting, gains)
-                if not advice:
-                    continue
-                leg = f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency} {{}}"
-                if posting.price is not None:
-                    sign, price, currency = _written_price(posting)
-                    leg += f" {sign} {format(price, 'f')} {currency}"
-                tail = _EMPTY_COST_SHORT.format(
-                    currency=posting.units.currency, account=posting.account, date=entry.date
-                )
-                path = Path(name)
-                uncosted.append(UncostedLeg(leg, tail, advice[0], number, filenames.get(path, path), at, True, False))
-    if uncosted:
-        raise UncostedLegRejected(uncosted)
-
-    # Each account's postings with no cost, in load order: where the units a
-    # sale at cost cannot reduce came from, built on first use (w1/440).
-    uncosted_postings: dict[tuple[str, str], list[tuple[Any, Any]]] | None = None
-
-    def _uncosted_origins(entry: Any, message: str) -> list[str]:
-        # A sale at cost more than its lots hold, where the account also holds
-        # units with no cost basis: name each purchase priced with no cost
-        # that added them, and the cost it should have recorded (w1/440).
-        nonlocal uncosted_postings
-        found = _NOT_ENOUGH_LOTS.search(message)
-        if found is None or not isinstance(entry, Transaction):
-            return []
-        currency = found["currency"]
-        if uncosted_postings is None:
-            uncosted_postings = {}
-            for prior in entries:
-                for posting in getattr(prior, "postings", None) or []:
-                    if posting.cost is None and isinstance(getattr(posting.units, "number", None), Decimal):
-                        key = (posting.account, posting.units.currency)
-                        uncosted_postings.setdefault(key, []).append((prior, posting))
-        postings: list[Any] = entry.postings
-        sellers = [
-            posting.account
-            for posting in postings
-            if posting.cost is not None
-            and getattr(posting.units, "currency", None) == currency
-            and isinstance(getattr(posting.units, "number", None), Decimal)
-            and posting.units.number < 0
-        ]
-        hints = []
-        for account in dict.fromkeys(sellers):
-            held = Decimal(0)
-            bought = []
-            for prior, posting in uncosted_postings.get((account, currency), ()):
-                if prior.date > entry.date:
-                    break
-                if prior is entry:
-                    continue
-                held += posting.units.number
-                if (
-                    posting.units.number > 0
-                    and posting.price is not None
-                    and not (posting.meta or {}).get("__automatic__")
-                    and not _proposed_entry(prior, filenames, original_lines)
-                ):
-                    bought.append(posting)
-            if held <= 0:
-                continue
-            for posting in bought:
-                leg, purchase = _uncosted_purchase(posting)
-                hints.append(
-                    f"The {currency} with no cost basis in {account} comes from {_location(posting, filenames)}, "
-                    f"{shlex.quote(leg)}: a price alone recorded those units beside the lot, where a sale at cost "
-                    f"cannot reduce them. Rewrite that leg there, then retry. {purchase}"
-                )
-        return hints
-
-    roots = ledger_roots(options)
-    records: list[_ErrorRecord] = []
-    # Each record's text as the loader worded it, before any hint joined it,
-    # and where its balance recovery hints sit: what a refusal swaps for the
-    # ledger's own wording (w1/376).
-    worded: list[str] = []
-    recovery_spans: dict[int, tuple[int, int]] = {}
-    locations: list[tuple[Path, int | None]] = []
-    introduced: list[bool] = []
-    invalid_pad_accounts = False
-    # Each pad hint once: two inactive accounts on one pad are two errors (w5/395).
-    pad_hints: set[str] = set()
-    any_appended = False
-    # Currencies check_commodity reported before the write (w5/398).
-    missing_before: set[str] | None = None
-    # Finding an including root lexes every sibling ledger's include closure,
-    # so it is looked up once, on the first unknown account, not per error.
-    root_hints: list[str] | None = None
-    per_file_hinted: set[Path] = set()
-    pad_invalid = any(is_invalid_pad_account(error) for error in errors)
-    duplicate_opens = {
-        error.entry.account
-        for error in errors
-        if isinstance(error.entry, Open) and str(getattr(error, "message", "")).startswith("Duplicate open directive")
-    }
-    conflicting_balances = {
-        (error.entry.date, error.entry.account, error.entry.amount.currency)
-        for error in errors
-        if isinstance(error.entry, Balance)
-        and str(getattr(error, "message", "")).startswith("Duplicate balance assertion")
-    }
-
-    def _unstaged(error: Any) -> Any:
-        # The include walk reads the real files: a file loaded twice is
-        # quoted at its staged path, which the walk never reaches (w1/273).
-        if not is_unlocated_include(error):
-            return error
-        unstaged = error.message
-        for staged, original in filenames.items():
-            unstaged = unstaged.replace(str(staged), str(original))
-        return error._replace(message=unstaged)
-
-    shown = [_unstaged(error) for error in errors]
-    # Identical include errors are told apart once their paths are the real ones (w1/395).
-    occurrences = unlocated_occurrences(shown)
-    for index, error in enumerate(shown):
-        hints = []
-        message = format_error(error, ledger_file=ledger, occurrence=occurrences[index])
-        for staged, original in filenames.items():
-            message = message.replace(str(staged), str(original))
-        worded.append(message)
-        metadata = error.source or {}
-        source = Path(metadata.get("filename", str(candidate)))
-        source = filenames.get(source, source)
-        lineno = metadata.get("lineno")
-        # A staged pad's `Unused Pad` is the documented carve-out — the
-        # two-step pad-then-balance flow cannot start without it. A staged
-        # open's `Unused account` is the other, for the same reason.
-        appended = isinstance(lineno, int) and lineno > original_line_counts.get(source.resolve(), lineno)
-        any_appended = any_appended or appended
-        unused_open = is_unused_open(error)
-        is_new = False
-        if allow_errors and index not in tolerated:
-            exempt = (stages_pad and "Unused Pad" in getattr(error, "message", "")) or (stages_open and unused_open)
-            is_new = not (appended and exempt)
-        introduced.append(is_new)
-        # Candidate validation invents line numbers past EOF when the append
-        # is rejected. Do not send agents to a line that will not exist.
-        if (
-            (not allow_errors or is_new)
-            and isinstance(lineno, int)
-            and lineno > original_line_counts.get(source.resolve(), lineno)
-        ):
-            prefix = f"{source}:{lineno}: "
-            if message.startswith(prefix):
-                message = "Proposed append (not written): " + message[len(prefix) :]
-            else:
-                message = f"Proposed append (not written): {message}"
-        plugin = type(error).__module__
-        if plugin.startswith("beancount.plugins.") and not appended and not _unanchored(error):
-            # A backdated entry can make a plugin fail at an existing line.
-            # Keep that real location, but identify this write as the trigger
-            # only when the error was absent before it (w5/666).
-            if existing_plugin_errors is None:
-                existing_plugin_errors = _preexisting_errors(
-                    errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
-                )
-            if index not in existing_plugin_errors:
-                hints.append(f"The proposed append (not written) triggers this error from plugin {plugin}.")
-        if _unanchored(error) and (missing := _MISSING_COMMODITY.search(message)):
-            # check_commodity reports against no line, so the location test
-            # above cannot tell the write's own currency from one the books
-            # already lacked; the ledger before the write can (w5/398).
-            message = message.removeprefix(f"{metadata.get('filename')}:{lineno}: ")
-            if missing_before is None:
-                missing_before = {
-                    found.group(1)
-                    for before in _before_errors()
-                    if _unanchored(before) and (found := _MISSING_COMMODITY.search(getattr(before, "message", "")))
-                }
-            if missing.group(1) not in missing_before:
-                message = f"Proposed append (not written): {message}"
-            hints.append(
-                "Plugin check_commodity requires a commodity directive for every currency the ledger uses. "
-                f"Declare it first: {bea_command(snapshot.root if snapshot else file)} add commodity "
-                f"--date YYYY-MM-DD --currency {missing.group(1)}, then retry."
-            )
-        if "unknown account '" in message:
-            account = message.split("unknown account '", 1)[1].split("'", 1)[0]
-            pool = _accounts_for(not appended)
-            suggestion = account_suggestions.get(f"{appended}:{account}")
-            if suggestion is None:
-                suggestion = unknown_account_is_normalization(account, pool)
-                if suggestion is None:
-                    matches = difflib.get_close_matches(account, pool, n=3, cutoff=0.6)
-                    suggestion = f" Did you mean {', '.join(matches)}?" if matches else ""
-                    # An `open` under a root the ledger does not use can never
-                    # load, so the remedy is the root, not the directive (w5/154).
-                    if (problem := new_account_format_problem(account)) is not None:
-                        suggestion += f" {problem}"
-                    elif account.split(":", 1)[0] in roots:
-                        # Pasted, a bare `bea add open` opened the account in
-                        # whatever ledger cwd discovery found (w5/619).
-                        suggestion += (
-                            f" To create it, use {bea_command(snapshot.root if snapshot else file)} add open "
-                            f"--account {shlex.quote(account)} --date YYYY-MM-DD"
-                        )
-                        # Under `nounused` the plain command is refused: the
-                        # open is an error until this very write uses it.
-                        if reports_unused_accounts(options):
-                            suggestion += (
-                                " --allow-errors, then retry; this ledger's nounused plugin reports the open"
-                                " until the account is used"
-                            )
-                        suggestion += "."
-                    else:
-                        suggestion += f" {unknown_root_message(account, roots)}"
-                account_suggestions[f"{appended}:{account}"] = suggestion
-            message += suggestion
-            if root_hints is None:
-                root_hints = root_ledger_hints(snapshot.root if snapshot else file)
-            hints.extend(root_hints)
-        if (
-            "Invalid account name: " in message
-            and source != (snapshot.root if snapshot else file)
-            and source not in per_file_hinted
-        ):
-            account = message.split("Invalid account name: ", 1)[1].split()[0].rstrip(".")
-            renamed = default_roots_cause(account, roots)
-            if renamed:
-                per_file_hinted.add(source)
-                # Upstream checks names against the options of the file being
-                # parsed, so an include reads the default roots (w5/462).
-                hints.append(default_roots_hint(source, renamed))
-        if "AVERAGE method is not supported" in message:
-            if lifecycles is None:
-                lifecycles = _lifecycles(entries, original_lines)
-            message += _average_booking_suffix(error, options, lifecycles)
-        if "No position matches " in message:
-            hints.extend(_short_origins(getattr(error, "entry", None), message))
-        if "Not enough lots to reduce " in message:
-            hints.extend(_uncosted_origins(getattr(error, "entry", None), message))
-        if appended and "Ambiguous matches for " in message:
-            hints.extend(_ambiguous_sale(getattr(error, "entry", None), message))
-        if "Too many missing numbers for currency group " in message:
-            hints.extend(_unfilled_sale(metadata) if appended else _lost_lot(metadata))
-        if "inactive account '" in message:
-            account = message.split("inactive account '", 1)[1].split("'", 1)[0]
-            if lifecycles is None:
-                lifecycles = _lifecycles(entries, original_lines)
-            # A plugin's open or close is not a line anyone can edit (w5/222).
-            # Left as is, the remedy is for a written open dated after the entry.
-            default_remedy = remedy = "edit that directive"
-            moved_close = None
-            for entry in lifecycles.get(account, []):
-                word, state = ("open", "opened") if isinstance(entry, Open) else ("close", "closed")
-                if isinstance(entry, Open) and _proposed_entry(entry, filenames, original_lines):
-                    if first_inactive_dates is None:
-                        first_inactive_dates, last_inactive_dates = _inactive_bounds(errors)
-                    message += (
-                        f" The proposed open would open {account} on {entry.date}; date it on or before "
-                        f"{first_inactive_dates[account]}."
-                    )
-                    remedy = "correct the proposed open date"
-                    continue
-                if isinstance(entry, Close) and _proposed_entry(entry, filenames, original_lines):
-                    if last_inactive_dates is None:
-                        first_inactive_dates, last_inactive_dates = _inactive_bounds(errors)
-                    message += (
-                        f" The proposed close would close {account} on {entry.date}; date it on or after "
-                        f"{last_inactive_dates[account]}."
-                    )
-                    remedy = "correct the proposed close date"
-                    continue
-                if isinstance(entry, Close) and (
-                    with_ancestor := _proposed_ancestor_close(entry, lifecycles, filenames, _located_lines())
-                ):
-                    # close_tree closes a descendant with the proposed close of
-                    # its ancestor, so that close's date is the one to move (w1/338).
-                    if last_inactive_dates is None:
-                        first_inactive_dates, last_inactive_dates = _inactive_bounds(errors)
-                    ancestor, closer = with_ancestor
-                    message += (
-                        f" The proposed close would close {ancestor.account} on {entry.date}, and {closer} "
-                        f"closes {account} with it; date that close on or after {last_inactive_dates[account]}."
-                    )
-                    remedy = "correct the proposed close date"
-                    continue
-                if isinstance(entry, Close) and (
-                    closing_hint := _plugin_close_hint(entry, lifecycles, filenames, _located_lines())
-                ):
-                    description, remedy = closing_hint
-                    message += f" Account {description}."
-                    continue
-                origin = _plugin_origin(entry, word, filenames, _located_lines())
-                if origin is None:
-                    message += f" Account {state} {entry.date} at {_location(entry, filenames)}."
-                    if isinstance(entry, Close) and error.entry is not None and error.entry.date > entry.date:
-                        # The written close is what makes the entry late, so it
-                        # is the line to move; `bea init --date` only sets an
-                        # opening date and cannot move a close (w1/359).
-                        if last_inactive_dates is None:
-                            first_inactive_dates, last_inactive_dates = _inactive_bounds(errors)
-                        moved_close = (
-                            f"move the close at {_location(entry, filenames)} to on or after "
-                            f"{last_inactive_dates[account]}"
-                        )
-                    continue
-                message += f" Account {state} {entry.date} by {origin}, not by a line in the ledger"
-                remedy = "change the ledger lines that plugin reads"
-                message += "."
-            # Named for the directive that failed: a note or a pad is no transaction (w5/393).
-            # A pad's own padding transaction is the pad the user wrote, and
-            # naming both alike keeps them one paragraph (w1/118).
-            # A `P` flag alone does not make one: any transaction may carry
-            # it, so only the one at a pad's own line is that pad's (w1/283).
-            noun = type(error.entry).__name__.lower() if error.entry is not None else "directive"
-            if isinstance(error.entry, Transaction) and error.entry.flag == FLAG_PADDING:
-                if pad_locations is None:
-                    pad_locations = {_meta_location(entry) for entry in entries if isinstance(entry, Pad)}
-                if _meta_location(error.entry) in pad_locations:
-                    noun = "pad"
-            discovered = _discovered_document(error.entry)
-            if discovered is not None:
-                # No directive to edit: the file was auto-discovered, so name
-                # it and the option, and offer moving it instead of dating it (w5/765).
-                dirs = " ".join(f'"{name}"' for name in options.get("documents") or [])
-                through = f'option "documents" {dirs}'.rstrip()
-                message += (
-                    f" {discovered} is auto-discovered through {through}, so the account must "
-                    "be open on the file's date."
-                )
-                fix = "Move the file out of the documents folder"
-            else:
-                fix = f"Correct the {noun} date"
-            if moved_close is not None:
-                message += f" {fix}, or {moved_close}."
-            elif remedy == default_remedy:
-                message += f" {fix} or {remedy}; for new books use bea init --date YYYY-MM-DD."
-            else:
-                # `bea init --date` sets only a new ledger's opening date: it
-                # cannot move a proposed or plugin-made open or close (w1/405).
-                message += f" {fix} or {remedy}."
-        if isinstance(error.entry, Close) and error.message.endswith(" is being closed"):
-            # Upstream calls the account unopened whether it never was or
-            # opens after the close; say which, as every other directive's
-            # refusal does (w5/394).
-            if lifecycles is None:
-                lifecycles = _lifecycles(entries, original_lines)
-            opened = next(
-                (
-                    e
-                    for e in lifecycles.get(error.entry.account, [])
-                    if isinstance(e, Open) and (appended or not _proposed_entry(e, filenames, original_lines))
-                ),
-                None,
-            )
-            if closing_hint := _plugin_close_hint(error.entry, lifecycles, filenames, _located_lines()):
-                description, _ = closing_hint
-                message = message.removeprefix(f"{metadata.get('filename')}:{lineno}: ")
-                message += (
-                    f". Account {description}. Open {error.entry.account} on or before {error.entry.date}, "
-                    "or open it under another parent."
-                )
-            elif opened is not None:
-                message += (
-                    f". Account opened {opened.date} at {_location(opened, filenames)}; "
-                    f"date the close on or after {opened.date}."
-                )
-            elif matches := difflib.get_close_matches(
-                error.entry.account, _accounts_for(not appended), n=3, cutoff=0.6
-            ):
-                message += f". Did you mean {', '.join(matches)}?"
-            else:
-                message += f". The ledger never opens {error.entry.account}; check the account name."
-        if isinstance(error.entry, Transaction) and (invalid := _POSTING_CURRENCY.fullmatch(error.message)):
-            if lifecycles is None:
-                lifecycles = _lifecycles(entries, original_lines)
-            opened = next((e for e in lifecycles.get(invalid["account"], []) if isinstance(e, Open)), None)
-            if invalid["account"] in duplicate_opens:
-                # Beancount checks postings against the account's last open:
-                # the proposed one, so the existing postings fail (w5/488).
-                hints.append(f"This follows from the duplicate open of {invalid['account']} above.")
-            elif opened is not None and opened.currencies:
-                pad_leg = _pad_leg_currency_hint(
-                    error.entry,
-                    invalid["account"],
-                    invalid["currency"],
-                    opened,
-                    entries,
-                    filenames,
-                    _located_lines(),
-                    pad_from=pad_from,
-                )
-                if pad_leg is not None:
-                    hints.append(pad_leg)
-                else:
-                    purchases = _purchase_legs(error.entry.postings, options)
-                    interpolated = _interpolated_leg_hint(
-                        error.entry,
-                        invalid["account"],
-                        invalid["currency"],
-                        opened,
-                        operating_defaults=operating_defaults if appended else None,
-                        purchases=purchases,
-                        held_at_cost=_held_at_cost(error.entry),
-                        sale_lots=_sale_lots,
-                        income=options.get("name_income", "Income"),
-                    )
-                    hints.append(
-                        interpolated or _currency_widen_hint(invalid["currency"], opened, filenames, _located_lines())
-                    )
-        if isinstance(error.entry, Open) and error.message.startswith("Duplicate open directive for "):
-            if lifecycles is None:
-                lifecycles = _lifecycles(entries, original_lines)
-            opens = [e for e in lifecycles.get(error.entry.account, []) if isinstance(e, Open)]
-            existing = None
-            duplicate = None
-            for opened in opens:
-                path = Path(opened.meta.get("filename", ""))
-                original = filenames.get(path, path).resolve()
-                line = opened.meta.get("lineno")
-                # Beancount blames the later-dated open, which can be the
-                # existing one. Only an entry within the original bytes is
-                # an open the user can edit (w5/658).
-                if isinstance(line, int) and 1 <= line <= original_line_counts.get(original, 0):
-                    if existing is None:
-                        existing = opened
-                elif duplicate is None or opened is error.entry:
-                    duplicate = opened
-            # With pre-existing duplicates, merge the newly proposed open's
-            # currencies, rather than those of another persisted open.
-            if duplicate is None:
-                duplicate = next((e for e in opens if e is not existing), None)
-            if existing is not None and duplicate is not None:
-                closed = next(
-                    (
-                        entry
-                        for entry in lifecycles.get(error.entry.account, [])
-                        if isinstance(entry, Close) and _within_original(entry, filenames, original_line_counts)
-                    ),
-                    None,
-                )
-                hints.append(_duplicate_open_hint(existing, duplicate, filenames, closed))
-        if isinstance(error.entry, Close) and error.message.startswith("Duplicate close directive for "):
-            if lifecycles is None:
-                lifecycles = _lifecycles(entries, original_lines)
-            closes = [e for e in lifecycles.get(error.entry.account, []) if isinstance(e, Close)]
-            existing_close = None
-            duplicate_close = None
-            for closed in closes:
-                # As with opens, Beancount blames the later-dated close, which
-                # can be the existing one (w5/658).
-                if _within_original(closed, filenames, original_line_counts):
-                    if existing_close is None:
-                        existing_close = closed
-                elif duplicate_close is None or closed is error.entry:
-                    duplicate_close = closed
-            if (
-                existing_close is not None
-                and duplicate_close is not None
-                and _proposed_entry(duplicate_close, filenames, original_lines)
-            ):
-                hints.append(_duplicate_close_hint(existing_close, duplicate_close, filenames))
-        if isinstance(error.entry, Commodity) and error.message.startswith("Duplicate commodity directives for "):
-            if declarations is None:
-                declarations = {}
-                for entry in entries:
-                    if isinstance(entry, Commodity):
-                        declarations.setdefault(entry.currency, []).append(entry)
-            declared = declarations.get(error.entry.currency, [])
-            # As with opens, Beancount blames the later-dated declaration,
-            # which can be the existing one (w5/658).
-            existing = next((e for e in declared if _within_original(e, filenames, original_line_counts)), None)
-            proposed = next((e for e in declared if _proposed_entry(e, filenames, original_lines)), None)
-            if existing is not None and proposed is not None:
-                hints.append(_duplicate_commodity_hint(existing, proposed, filenames))
-        if isinstance(error, UniquePricesError):
-            hints.append(_unique_prices_hint(error.entry, filenames, _located_lines()))
-        if is_invalid_pad_account(error):
-            invalid_pad_accounts = True
-            # Worded by how the pad arrived: `add balance --pad-from` wrote no
-            # pad directive, and the flag is news only to who passed it (w5/395).
-            if pad_from and f"'{error.entry.source_account}'" in error.message:
-                pad_hint = f"The --pad-from account must be open on the pad date, {error.entry.date}" + (
-                    ", even with --allow-errors." if allow_errors else "."
-                )
-            elif pad_from and (opened_on := _opened_after(error.entry.account, error.entry.date, entries)):
-                if pad_date_explicit:
-                    # Moving the balance cannot move a pad date the caller
-                    # supplied. Change that date too, keeping it before the
-                    # assertion (w5/688).
-                    pad_hint = (
-                        f"The pad date {error.entry.date} is before {error.entry.account} opens ({opened_on}); "
-                        f"pass --pad-date {opened_on} or later, with a balance --date later than the pad date."
-                    )
-                else:
-                    # The pad date was derived, the day before the balance;
-                    # moving the balance moves both dates (w5/513).
-                    pad_hint = (
-                        f"{error.entry.account} opens {opened_on}, after the pad date {error.entry.date}: --pad-from "
-                        "pads the day before the balance. Date the balance after the open, for example --date "
-                        f"{opened_on + datetime.timedelta(days=1)}."
-                    )
-            elif allow_errors:
-                pad_hint = "Pad accounts must be active, even with --allow-errors."
-            else:
-                pad_hint = f"Pad accounts must be open on the pad date, {error.entry.date}."
-            if pad_hint not in pad_hints:
-                pad_hints.add(pad_hint)
-                hints.append(pad_hint)
-        if isinstance(error.entry, Transaction) and "does not balance" in error.message:
-            residual = interpolate.compute_residual(error.entry.postings)  # type: ignore[no-untyped-call]
-            if len(residual.currencies()) > 1:
-                redirect = (
-                    _operating_default_balance_hint(error.entry, residual, operating_defaults)
-                    if appended and operating_defaults
-                    else None
-                )
-                if redirect is not None:
-                    hints.append(redirect)
-                else:
-                    held_with_cost = _held_at_cost(error.entry)
-                    # Only a leg taking units away reduces a lot: a bare leg
-                    # adding them is a purchase, whose cost the hint names
-                    # instead of a sale example (w1/396). A price alone books
-                    # a sale as a new uncosted short beside the lot, so the
-                    # sale form names the lot and a gains leg (w1/398).
-                    sales = [
-                        posting
-                        for posting in _bare_reductions(error.entry.postings)
-                        if posting.units.currency in held_with_cost
-                    ]
-                    purchases = _purchase_legs(error.entry.postings, options)
-                    exchange = (
-                        "For a currency exchange, use a price annotation with the actual exchange rate: "
-                        "for example, '100 EUR @ 1.08 USD' balances against '-108 USD'."
-                    )
-                    if sales:
-                        hints.append(
-                            _sale_hint(
-                                error.entry,
-                                sales,
-                                partial(_sale_lots, error.entry),
-                                income=options.get("name_income", "Income"),
-                                currency=next(iter(options.get("operating_currency") or ()), None),
-                            )
-                        )
-                    elif purchases:
-                        hints.append(_purchase_hint(purchases, residual))
-                        # A first purchase reads exactly like an exchange; more
-                        # of a commodity already held at cost does not.
-                        if not all(posting.units.currency in held_with_cost for posting in purchases):
-                            hints.append(exchange)
-                    else:
-                        hints.append(exchange)
-            else:
-                # A split's `{{1000.00 USD}}` over 30 units: dust no tolerance covers (w1/556).
-                hints.extend(_total_cost_dust(error.entry, residual, _written_line))
-        if isinstance(error.entry, Document) and "File does not exist" in error.message:
-            hints.append(
-                f"Relative document paths resolve from {source.parent}, the directory containing {source.name}."
-            )
-        if unused_open:
-            if not appended:
-                hints.append(
-                    "The account is open but nothing uses it yet, which this ledger's nounused plugin reports."
-                    " Add its first transaction."
-                )
-            elif not allow_errors:
-                hints.append(
-                    "This ledger's nounused plugin reports an account until something uses it."
-                    " Stage the open with --allow-errors, then add the account's first transaction."
-                )
-            elif not is_new:
-                hints.append("Staged: add the account's first transaction to clear this.")
-        if "Unused Pad" in message and not (pad_from and appended and pad_invalid):
-            # A `--pad-from` pad on a date its account is not open is unused
-            # because of that: the hint's "the assertion at line N already
-            # holds" cited the proposed append, past the end of the file (w5/513).
-            pad_entry = error.entry if isinstance(error.entry, Pad) else None
-            # Beancount's "Unused Pad entry" has no full stop; every hint starts with a space.
-            message = (
-                message.rstrip(".")
-                + "."
-                + _unused_pad_hint(
-                    pad_entry,
-                    entries,
-                    errors,
-                    filenames,
-                    appended=appended,
-                    staged=not appended or (allow_errors and not is_new),
-                    command=bea_command(ledger),
-                    into=None if same_file(file, ledger) else os.path.relpath(file, ledger.parent),
-                    proposed=lambda entry: _proposed_entry(entry, filenames, original_lines),
-                )
-            )
-        elif isinstance(error.entry, Balance) and "Balance failed" in error.message:
-            if not allow_errors and closes_by_location is None:
-                closes_by_location = {
-                    (entry.account, entry.meta.get("filename"), entry.meta.get("lineno")): entry
-                    for entry in entries
-                    if isinstance(entry, Close)
-                }
-            closing = (closes_by_location or {}).get(
-                (error.entry.account, error.entry.meta.get("filename"), error.entry.meta.get("lineno"))
-            )
-            if allow_errors:
-                hints.append(
-                    "Review this assertion and missing transactions before further writes; it still fails validation."
-                )
-            elif closing is not None:
-                # check_drained can inherit a close_tree close's pseudo-file;
-                # the assertion still comes from check_drained (w5/666).
-                hints.append(_drained_close_hint(error.entry, closing, error.message, options, entries))
-            elif origin := _plugin_origin(error.entry, "balance", filenames, _located_lines()):
-                # Nothing at that location is an assertion to edit (w5/222).
-                hints.append(
-                    f"This assertion is generated by {origin}; it is not a balance written in the ledger. "
-                    f"Review the transactions on {error.entry.account} before {error.entry.date}, "
-                    "or the ledger line the plugin reads."
-                )
-            elif (error.entry.date, error.entry.account, error.entry.amount.currency) in conflicting_balances:
-                hints.append(
-                    f"The {error.entry.date} assertions for {error.entry.account} in "
-                    f"{error.entry.amount.currency} disagree. Remove or correct the conflicting assertion; "
-                    "an opening adjustment cannot resolve conflicting same-day assertions."
-                )
-            elif broken := _breaks_held(error.entry, f"{source}:{error.entry.meta.get('lineno')}"):
-                hints.append(broken)
-            else:
-                start = len(hints)
-                hints.extend(
-                    _balance_recovery_hints(
-                        error.entry,
-                        source,
-                        snapshot.root if snapshot else file,
-                        entries,
-                        options,
-                        snapshot,
-                        source_line_counts,
-                        filenames,
-                    )
-                )
-                recovery_spans[index] = (start, len(hints))
-        records.append(_ErrorRecord(getattr(error, "message", str(error)), message, lineno, hints, source))
-        locations.append((source, lineno if isinstance(lineno, int) else None))
-    messages = _collapse_repeats(records)
-    syntax_errors = [err for err in errors if is_syntax_error(err)]
-
-    def _on_disk(pairs: dict[int, int]) -> list[_ErrorRecord]:
-        # A refusal of errors the ledger already had quotes them as it holds
-        # them: read from the proposal, a failing assertion the refused row
-        # moved said 95.00 USD where the books hold 100.00 (w1/376). Where
-        # the write moves an assertion, a hint labelled as the proposal's
-        # says by how much. The other hints stay, except an assertion's
-        # recovery advice, which weighed the proposal's balance and is taken
-        # again from the books.
-        before = _before_errors()
-        described = list(records)
-        for index, position in pairs.items():
-            current, record = before[position], records[index]
-            # An include error is already worded from the files on disk, and
-            # identical ones pair last to first, so its own wording stands (w1/395).
-            if is_unlocated_include(current):
-                continue
-            text = format_error(current, ledger_file=ledger)
-            if text == worded[index] or worded[index] not in record.message:
-                continue
-            failing = isinstance(current.entry, Balance) and "Balance failed" in current.message
-            hints = record.hints
-            if index in recovery_spans:
-                start, end = recovery_spans[index]
-                recovery = []
-                if failing:
-                    recovery = _balance_recovery_hints(
-                        current.entry,
-                        record.source,
-                        ledger,
-                        before_entries,
-                        options,
-                        snapshot,
-                        source_line_counts,
-                        filenames,
-                    )
-                hints = [*hints[:start], *recovery, *hints[end:]]
-            if failing and "Balance failed" in record.kind:
-                moved = record.kind.split("': ", 1)[-1]
-                hints = [f"With the proposed write (not written), it would read: {moved}.", *hints]
-            source = (current.source or {}).get("filename")
-            described[index] = replace(
-                record,
-                kind=getattr(current, "message", str(current)),
-                message=record.message.replace(worded[index], text, 1),
-                lineno=(current.source or {}).get("lineno"),
-                hints=hints,
-                source=Path(source) if source else record.source,
-            )
-        return described
-
-    new_records = [record for record, is_new in zip(records, introduced, strict=True) if is_new]
-    if errors and (not allow_errors or syntax_errors or invalid_pad_accounts or new_records):
-        if not allow_errors and type_errors and not (syntax_errors or invalid_pad_accounts):
-            if _preexisting_errors(
-                type_errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
-            ):
-                described = _on_disk(
-                    _preexisting_errors(
-                        errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
-                    )
-                )
-                raise CandidateRejected(
-                    f"The ledger already has {len(_before_errors())} error(s); nothing was written. "
-                    "Pass --allow-errors to tolerate existing errors; new errors are still refused.",
-                    details=_collapse_repeats(described),
-                    locations=locations,
-                    records=described,
-                    preexisting_only=True,
-                )
-        # An error on an appended line is the write's own; only books whose
-        # every error sits elsewhere are worth a load of the version before.
-        if not allow_errors and not any_appended:
-            pairs = _preexisting_errors(
-                errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
-            )
-            if len(pairs) == len(errors):
-                # The write adds nothing wrong; the books were already broken,
-                # which is the case --allow-errors exists for, unless a syntax
-                # error or an inactive pad is among them (w1/282). The repair
-                # hints for those errors stand; advice on dating a new
-                # assertion does not (w5/396).
-                plain = [
-                    replace(record, hints=[hint for hint in record.hints if hint != _BALANCE_DATE_HINT])
-                    for record in _on_disk(pairs)
-                ]
-                raise CandidateRejected(
-                    _preexisting_headline(errors, len(errors)),
-                    details=_collapse_repeats(plain),
-                    locations=locations,
-                    records=plain,
-                    preexisting_only=True,
-                )
-        if not allow_errors:
-            raise CandidateRejected(
-                "The change would leave the ledger invalid; nothing was written.",
-                details=messages,
-                locations=locations,
-                records=records,
-            )
-        # A refused `--allow-errors` write names what forced the refusal —
-        # the introduced errors, any syntax failure, any invalid pad — and
-        # not the pre-existing errors the flag tolerates.
-        blocking = [
-            index
-            for index, (error, is_new) in enumerate(zip(errors, introduced, strict=True))
-            if is_new or is_syntax_error(error) or is_invalid_pad_account(error)
-        ]
-        if new_records:
-            message = f"The change would introduce {len(new_records)} new ledger error(s); nothing was written."
-        else:
-            # Nothing the write adds is wrong: every blocking error is a syntax
-            # error or an inactive pad the flag tolerated as already there, and
-            # no flag writes past either (w1/282).
-            message = _preexisting_headline([errors[index] for index in blocking], len(tolerated))
-        # The errors the flag tolerated travel with the refusal, so a `--json`
-        # caller still learns the ledger was already broken (w5/461). Nothing
-        # was written, so they are the ledger's as it stands: read from the
-        # proposal, an assertion the rejected row would have moved said 92
-        # where the books hold 100, or vanished (w5/1058).
-        standing = _in_line_order(before_errors or [])
-        current = [
-            _ErrorRecord(
-                getattr(error, "message", str(error)),
-                format_error(error, ledger_file=ledger, occurrence=occurrence),
-                (error.source or {}).get("lineno"),
-                [],
-                Path((error.source or {}).get("filename", str(file))),
-            )
-            for error, occurrence in zip(standing, unlocated_occurrences(standing), strict=True)
-        ]
-        raise CandidateRejected(
-            message,
-            details=_collapse_repeats([records[index] for index in blocking]),
-            locations=[locations[index] for index in blocking],
-            records=[records[index] for index in blocking],
-            ledger_errors=_collapse_repeats(current),
-            preexisting_only=not new_records,
-        )
-    messages = [
-        *messages,
-        *_average_inheritance_warnings(entries, options, filenames, original_lines),
-        *_held_back_warnings(options, filenames, original_lines),
-    ]
-    return messages
-
-
-def is_syntax_error(error: Any) -> bool:
-    """Whether Beancount could not read ledger text, rather than reporting a semantic parser error."""
-    from beancount.parser.grammar import ParserSyntaxError
-    from beancount.parser.lexer import LexerError
-
-    return isinstance(error, ParserSyntaxError | LexerError)
-
-
-def _preexisting_headline(errors: list[Any], count: int) -> str:
-    """The refusal of a write that adds nothing wrong to a ledger with `count` errors.
-
-    Syntax errors and pads with inactive accounts cannot be tolerated by the
-    shared validation, so advising `--allow-errors` for either sends the user
-    round in a loop (w5/508, w5/682).
-    """
-    if any(is_syntax_error(error) for error in errors):
-        return (
-            f"The ledger already has {count} error(s), including a syntax error; nothing was written. "
-            "Fix the syntax error first: --allow-errors never writes past one."
-        )
-    if any(is_invalid_pad_account(error) for error in errors):
-        return (
-            f"The ledger already has {count} error(s), including an invalid pad account; "
-            "nothing was written. Open missing accounts or correct the pad account/date first: "
-            "--allow-errors cannot bypass an inactive pad account."
-        )
-    return f"The ledger already has {count} error(s); nothing was written. Pass --allow-errors to write anyway."
-
-
-def preexisting_refusal(errors: list[Any], ledger_errors: list[str]) -> LedgerError:
-    """The strict pre-check's refusal of a ledger that already has errors."""
-    details = ledger_errors
-    if not any(is_syntax_error(error) for error in errors):
-        pads = sorted(
-            {
-                (error.entry.date, error.entry.account, error.entry.source_account)
-                for error in errors
-                if is_invalid_pad_account(error)
-            }
-        )
-        details = [
-            *ledger_errors,
-            *(
-                f"Pad dated {date}: {account} and {source} must both be active on that date."
-                for date, account, source in pads
-            ),
-        ]
-    return LedgerError(_preexisting_headline(errors, len(ledger_errors)), details=details)
-
-
-def is_invalid_pad_account(error: Any) -> bool:
-    """Whether a pad names an unopened or inactive account, which no write may tolerate."""
-    from beancount.core.data import Pad
-
-    return isinstance(getattr(error, "entry", None), Pad) and str(getattr(error, "message", "")).startswith(
-        "Invalid reference to "
-    )
-
-
-def is_unused_open(error: Any) -> bool:
-    """Whether a loader error is `nounused` reporting an `open` nothing uses yet."""
-    from beancount.core.data import Open
-
-    return isinstance(error.entry, Open) and str(getattr(error, "message", "")).startswith("Unused account '")
-
-
-def _opened_after(account: str, date: Any, entries: list[Any]) -> Any:
-    """The date `account` opens, when that is after `date`; otherwise None."""
-    from beancount.core.data import Open
-
-    opened = next((entry.date for entry in entries if isinstance(entry, Open) and entry.account == account), None)
-    return opened if opened is not None and opened > date else None
-
-
-def _unused_pad_hint(
-    pad: Any,
-    entries: list[Any],
-    errors: list[Any],
-    filenames: dict[Path, Path],
-    *,
-    appended: bool = True,
-    staged: bool = False,
-    command: str = "bea",
-    into: str | None = None,
-    proposed: Callable[[Any], bool],
-) -> str:
-    """Why Beancount found nothing for this pad to fill, as a next step.
-
-    Beancount applies a pad to the first assertion in each currency that
-    follows it on the account (or a subaccount), until the next pad there. So
-    a pad is unused because nothing follows it, because a later pad took its
-    assertions over, or because every assertion it reached already held — and
-    only that last case means the book balance already matches. An earlier
-    assertion that holds still consumes the pad, leaving a later failing one
-    unpadded; claiming "already matches" there contradicted the failure
-    printed beside it. `staged` says the pad is already in the books with its
-    balance still missing — the warning on a staged pad, or a refusal detail
-    while one waits — where the atomic hint would send the user to a
-    `--pad-from` the staged pad itself blocks (w5/799).
-
-    `command` is the `bea` prefix that reaches the ledger from the working
-    directory and `into` the refused pad's file when it is not the root: the
-    atomic remedy is printed to be pasted, so it names that ledger and the
-    pad's own account, source and date. With placeholders and no `--file`,
-    the paste wrote the pair into whatever ledger cwd discovery found, and the
-    default `--pad-date` moved the pad (w1/371). `proposed` tells an entry of
-    this write's unwritten append.
-    """
-    from beancount.core.data import Balance, Open, Pad
-
-    if pad is None:
-        atomic = (
-            f" Add both directives atomically with {command} add balance --pad-from ACCOUNT"
-            " --date YYYY-MM-DD --amount 'NUMBER CURRENCY' --account ACCOUNT."
-        )
-    else:
-        allowed = next(
-            (entry.currencies for entry in entries if isinstance(entry, Open) and entry.account == pad.account), None
-        )
-        currency = allowed[0] if allowed and len(allowed) == 1 else "CURRENCY"
-        remedy = [
-            *("add", "balance", "--account", pad.account, "--pad-from", pad.source_account),
-            *("--pad-date", pad.date.isoformat(), "--date", "YYYY-MM-DD", "--amount", f"NUMBER {currency}"),
-            *(("--into", into) if into else ()),
-        ]
-        atomic = (
-            f" Add both directives atomically, with a balance --date after {pad.date}: {command} {shlex.join(remedy)}."
-        )
-    position = next((index for index, entry in enumerate(entries) if entry is pad), None)
-    if pad is None or position is None:
-        return atomic
-    prefix = f"{pad.account}:"
-    reached: list[Any] = []
-    superseded_by = None
-    for entry in entries[position + 1 :]:
-        if isinstance(entry, Pad) and entry.account == pad.account:
-            superseded_by = entry
-            break
-        if isinstance(entry, Balance) and (entry.account == pad.account or entry.account.startswith(prefix)):
-            reached.append(entry)
-    if not reached:
-        if superseded_by is not None:
-            # The proposed pad is not in the file: its line number lies past
-            # the end, so it is named as the refusals name a proposed append
-            # (w1/430).
-            later = (
-                "The proposed pad (not written) would take over"
-                if proposed(superseded_by)
-                else f"The later pad at {_location(superseded_by, filenames)} takes over"
-            )
-            return f" {later} the assertions after it, leaving this pad nothing to fill; keep one of the two pads."
-        if staged:
-            return " Staged: add its balance with bea add balance (without --pad-from), or remove the pad."
-        return atomic
-    # Keyed by source line: the balance check replaces a failing entry with a
-    # copy carrying its difference, so identity does not survive.
-    failed = {
-        (error.entry.meta.get("filename"), error.entry.meta.get("lineno"))
-        for error in errors
-        if isinstance(error.entry, Balance) and "Balance failed" in getattr(error, "message", "")
-    }
-    first_by_currency: dict[str, Any] = {}
-    for balance in reached:
-        first = first_by_currency.setdefault(balance.amount.currency, balance)
-        if first is not balance and (balance.meta.get("filename"), balance.meta.get("lineno")) in failed:
-            if first.date == balance.date:
-                # "Date the pad after" that same day cannot be done: the day
-                # already holds an assertion, which is the conflict (w5/487).
-                return (
-                    f" The {first.date} assertion at {_location(first, filenames)} already asserts this "
-                    "account on that day and consumes the pad; two different assertions for one account and "
-                    "currency on one day cannot both hold, so remove one of the two."
-                )
-            return (
-                f" A pad fills only the first later assertion in each currency; the {first.date} assertion at "
-                f"{_location(first, filenames)} already holds and consumes it, so the {balance.date} assertion "
-                f"stays unpadded. Date the pad after {first.date}."
-            )
-    if not appended:
-        # A pad already in the books, orphaned by this write: no option of the
-        # command at hand put it there, so `--pad-from` advice does not apply.
-        first = reached[0]
-        return (
-            f" With this change the book balance already matches the {first.date} assertion at "
-            f"{_location(first, filenames)}, so this existing pad would have nothing to fill. "
-            "Remove that pad first, or leave the balance to it."
-        )
-    # `add balance --pad-from` drops a pad the matching balance does not need
-    # before validating, so only `add pad` gets here; it has no `--pad-from`
-    # to omit (w5/299).
-    first = reached[0]
-    return (
-        f" The {first.date} assertion at {_location(first, filenames)} already holds, "
-        "so this pad would have nothing to fill; it need not be added."
-    )
-
-
-_MISSING_COMMODITY = re.compile(r"Missing Commodity directive for '([^']+)'")
-_ACCUMULATED = re.compile(r"accumulated (?P<amount>-?[\d.,]+ \S+)")
-
-
-def _subtree_holders(entries: list[Any], account: str, currency: str, date: datetime.date) -> list[tuple[str, Decimal]]:
-    """Nonzero per-account holdings in `account`'s subtree when a `date` assertion runs.
-
-    The sibling `book_units` sums the subtree; this names who holds it, so a
-    `check_drained` refusal can say the money sits in a subaccount. Same-day
-    postings count: a drain dated on the close date clears the assertion.
-    """
-    from beancount.core.data import Transaction
-
-    prefix = f"{account}:"
-    totals: dict[str, Decimal] = {}
-    for entry in entries:
-        if not (isinstance(entry, Transaction) and entry.date <= date):
-            continue
-        for posting in entry.postings:
-            units = posting.units
-            if units is None or units.number is None or units.currency != currency:
-                continue
-            if posting.account == account or posting.account.startswith(prefix):
-                totals[posting.account] = totals.get(posting.account, Decimal(0)) + units.number
-    return [(name, total) for name, total in sorted(totals.items()) if total != 0]
-
-
-def _drained_close_hint(balance: Any, closing: Any, message: str, options: dict[str, Any], entries: list[Any]) -> str:
-    """What the account still holds at its close, and how to get it to zero."""
-    plugins = [str(name) for name, _ in options.get("plugin") or ()]
-    plugin = "check_drained" if any(name.endswith("check_drained") for name in plugins) else "a plugin"
-    held = _ACCUMULATED.search(message)
-    holding = f"still holds {held.group('amount')}" if held else "is not empty"
-    holders = _subtree_holders(entries, balance.account, balance.amount.currency, closing.date)
-    subs = [name for name, _ in holders if name != balance.account]
-    if subs:
-        # Upstream's accumulated amount includes the subtree: telling the
-        # user to move it "out of" the parent posts a negative balance to a
-        # closed parent while the child keeps the money (w5/771).
-        breakdown = ", ".join(f"{name} {total} {balance.amount.currency}" for name, total in holders)
-        scope = "its subaccounts" if len(holders) == len(subs) else "the account and its subaccounts"
-        drain = f"Drain or close {' and '.join(subs)} first"
-        if len(holders) != len(subs):
-            drain = f"Drain {balance.account} and drain or close {' and '.join(subs)} first"
-        return (
-            f"This zero assertion is added by {plugin} for the close of {balance.account} on {closing.date}: "
-            f"the balance sits in {scope} ({breakdown}), which balance assertions include. {drain} "
-            f"(a drain posts on or before {closing.date}), then close {balance.account}."
-        )
-    return (
-        f"This zero assertion is added by {plugin} for the close of {balance.account} on {closing.date}: the "
-        f"account {holding} then. Move that balance out of {balance.account} with a transaction dated on or "
-        f"before {closing.date}, then close it."
-    )
-
-
-def _average_booking_suffix(error: Any, options: Any, lifecycles: dict[str, list[Any]]) -> str:
-    """The remedy for a reduction Beancount's unimplemented AVERAGE booking refused.
-
-    An account opened with an explicit `AVERAGE` booking is told to change
-    it; one inheriting it from `option "booking_method"` is told where it
-    comes from, since its open has no booking keyword to edit (w5/764). The
-    failing account is the reduction's: the first posting that names a cost
-    lot, else the first bare reduction.
-    """
-    from beancount.core.data import Booking, Open, Transaction
-
-    explicit = (
-        '. Beancount cannot reduce a position in an account opened with "AVERAGE" booking;'
-        " edit that account's open directive to use FIFO, LIFO, HIFO, STRICT or NONE."
-    )
-    entry = getattr(error, "entry", None)
-    postings = list(entry.postings) if isinstance(entry, Transaction) else []
-
-    def reduces(posting: Any) -> bool:
-        # An interpolated leg holds MISSING, not an amount.
-        number = getattr(posting.units, "number", None)
-        return number is not None and number < 0
-
-    candidates = [posting for posting in postings if reduces(posting) and posting.cost is not None]
-    candidates = candidates or [posting for posting in postings if reduces(posting)]
-    for posting in candidates:
-        opened = next((e for e in lifecycles.get(posting.account, []) if isinstance(e, Open)), None)
-        if opened is not None and opened.booking is None and options.get("booking_method") == Booking.AVERAGE:
-            return (
-                f'. Beancount cannot reduce a position in {posting.account}, which inherits "AVERAGE" '
-                'booking from option "booking_method"; add an explicit booking '
-                "(FIFO, LIFO, HIFO, STRICT or NONE) to that account's open directive, or change the option."
-            )
-    return explicit
-
-
-def _average_inheritance_warnings(
-    entries: list[Any], options: Any, filenames: dict[Path, Path], original_lines: dict[Path, list[bytes]]
-) -> list[str]:
-    """Warn for each staged open that inherits an unusable AVERAGE booking (w5/764).
-
-    An explicit `--booking AVERAGE` is refused up front; an open that merely
-    inherits the option's AVERAGE may never hold lots, so it warns instead.
-    """
-    from beancount.core.data import Booking, Open
-
-    if options.get("booking_method") != Booking.AVERAGE:
-        return []
-    inherited: list[str] = []
-    for entry in entries:
-        if (
-            isinstance(entry, Open)
-            and entry.booking is None
-            and _proposed_entry(entry, filenames, original_lines)
-            and entry.account not in inherited
-        ):
-            inherited.append(entry.account)
-    return [
-        f'{account} inherits booking method AVERAGE from option "booking_method"; Beancount cannot '
-        "reduce a position booked that way, so add an explicit booking (FIFO, LIFO, HIFO, STRICT or "
-        "NONE) to its open if it will ever hold lots."
-        for account in inherited
-    ]
-
-
-def _held_back_warnings(
-    options: Any, filenames: dict[Path, Path], original_lines: dict[Path, list[bytes]]
-) -> list[str]:
-    """Warn for each directive the write adds that a plugin consumed (w1/479).
-
-    The write is valid and lands, but no read of the loaded ledger shows it: a
-    `fava.plugins.amortize_over` entry dated after today, the close of a
-    parent `close_tree` never saw opened. Without a word, the read that checks
-    the write finds nothing, and the obvious next step is to add it again.
-    """
-    from bea_engine.managed_load import HELD_BACK_KEY
-
-    if not options.get(HELD_BACK_KEY):
-        # Nothing held back: no import of the reader's models, which `init`
-        # never loaded (pydantic's plugin loader resolves the working directory).
-        return []
-    from bea_engine.ledger.reader import held_back, held_back_reason
-
-    notes: list[str] = []
-    for plugin, entry in held_back(options):
-        if not _proposed_entry(entry, filenames, original_lines):
-            continue
-        staged = Path(entry.meta["filename"])
-        where = f"{filenames.get(staged, staged)}:{entry.meta['lineno']}"
-        kind = type(entry).__name__.lower()
-        notes.append(
-            f"The {kind} written at {where} is held back: {held_back_reason(plugin, entry)}, so `bea list`, "
-            f"`bea query` and reports do not show it; `bea list {kind} --on-disk` does. It is written: do not add "
-            "it again."
-        )
-    return notes
-
-
-def _inactive_bounds(errors: list[Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    """First and last failing-entry dates per account named in inactive-account errors."""
-    first: dict[str, Any] = {}
-    last: dict[str, Any] = {}
-    for inactive in errors:
-        if "inactive account '" in inactive.message and inactive.entry is not None:
-            name = inactive.message.split("inactive account '", 1)[1].split("'", 1)[0]
-            first[name] = min(first.get(name, inactive.entry.date), inactive.entry.date)
-            last[name] = max(last.get(name, inactive.entry.date), inactive.entry.date)
-    return first, last
-
-
-def _proposed_entry(entry: Any, filenames: dict[Path, Path], original_lines: dict[Path, list[bytes]]) -> bool:
-    """Whether the entry points into this write's unpersisted append."""
-    path = Path(entry.meta.get("filename", ""))
-    original = filenames.get(path, path).resolve()
-    line = entry.meta.get("lineno")
-    return original in original_lines and isinstance(line, int) and line > len(original_lines[original])
-
-
-def _proposed_ancestor_close(
-    closed: Any,
-    lifecycles: dict[str, list[Any]],
-    filenames: dict[Path, Path],
-    located_lines: dict[Path, list[bytes]],
-) -> tuple[Any, str] | None:
-    """The proposed ancestor close a plugin's same-day close of `closed.account` follows, and that plugin."""
-    from beancount.core.data import Close
-
-    origin = _plugin_origin(closed, "close", filenames, located_lines)
-    if origin is None:
-        return None
-    ancestor = closed.account
-    while ":" in ancestor:
-        ancestor = ancestor.rsplit(":", 1)[0]
-        for entry in lifecycles.get(ancestor, []):
-            if (
-                isinstance(entry, Close)
-                and entry.date == closed.date
-                and _proposed_entry(entry, filenames, located_lines)
-            ):
-                return entry, origin
-    return None
-
-
-def _plugin_close_hint(
-    closed: Any,
-    lifecycles: dict[str, list[Any]],
-    filenames: dict[Path, Path],
-    located_lines: dict[Path, list[bytes]],
-) -> tuple[str, str] | None:
-    """Describe a generated close and the written ancestor close to correct."""
-    from beancount.core.data import Close
-
-    origin = _plugin_origin(closed, "close", filenames, located_lines)
-    if origin is None:
-        return None
-    description = f"closed {closed.date} by {origin}, not by a line in the ledger"
-    remedy = "change the ledger lines that plugin reads"
-    ancestor = closed.account
-    while ":" in ancestor:
-        ancestor = ancestor.rsplit(":", 1)[0]
-        parent = next(
-            (
-                entry
-                for entry in lifecycles.get(ancestor, [])
-                if isinstance(entry, Close)
-                and entry.date == closed.date
-                and not _proposed_entry(entry, filenames, located_lines)
-                and _plugin_origin(entry, "close", filenames, located_lines) is None
-            ),
-            None,
-        )
-        if parent is not None:
-            description += f"; {parent.account} is closed that day at {_location(parent, filenames)}"
-            remedy = f"edit the close of {parent.account}"
-            break
-    return description, remedy
-
-
-def _discovered_document(entry: Any) -> str | None:
-    """The file behind a `Document` the `documents` option auto-discovered, else None.
-
-    A written `document` directive always carries its own line; a discovered
-    file points at the root with line 0 and names the file itself (w5/765).
-    """
-    from beancount.core.data import Document
-
-    if not isinstance(entry, Document) or (entry.meta or {}).get("lineno") != 0:
-        return None
-    found = getattr(entry, "filename", None)
-    return str(found) if found else None
-
-
-def _plugin_origin(
-    entry: Any, directive_type: str, filenames: dict[Path, Path], located_lines: dict[Path, list[bytes]]
-) -> str | None:
-    """Name the plugin behind a synthesized entry; None when the ledger declares it.
-
-    A plugin's entry points either at no file (`<beancount.plugins.close_tree>:0`)
-    or at a real line that declares something else (`check_drained` stamps its
-    balance with the `close` it checks). Neither is a directive to edit. Text
-    this write appends is past the original end of file and is never a plugin's.
-
-    The line is read from `located_lines`, each file as the entry's line
-    number reads it: the staged copy is gone by now, and a file an update
-    rewrites in place no longer holds the original's lines at the same
-    numbers (w1/465).
-    """
-    from bea_engine.ledger.reader import line_declares
-
-    filename = str(entry.meta.get("filename", ""))
-    if filename.startswith("<") and filename.endswith(">"):
-        return f"plugin {filename[1:-1]}"
-    source = filenames.get(Path(filename), Path(filename))
-    lines = located_lines.get(source.resolve())
-    lineno = entry.meta.get("lineno")
-    if lines is None or not isinstance(lineno, int) or not 1 <= lineno <= len(lines):
-        return None
-    # The reader drops a byte order mark glued to the first line.
-    line = lines[lineno - 1].decode("utf-8", errors="replace")
-    if line_declares(line.removeprefix("\ufeff") if lineno == 1 else line, entry.date, directive_type):
-        return None
-    words = lines[lineno - 1].split()
-    kind = words[1].decode() if len(words) > 1 and words[1].isalpha() else "line"
-    return f"a plugin reading the {kind} at {source}:{lineno}"
-
-
-# Beancount's posting check names neither the open nor a remedy, and `bea add
-# open` cannot widen an account that is already open (w5/363).
-_POSTING_CURRENCY = re.compile(r"Invalid currency (?P<currency>\S+) for account '(?P<account>[^']+)'")
-
-
-def _currency_widen_hint(
-    currency: str, opened: Any, filenames: dict[Path, Path], located_lines: dict[Path, list[bytes]]
-) -> str:
-    """Where the open that refuses `currency` is, and the two ways past it."""
-    allowed = ", ".join(opened.currencies)
-    origin = _plugin_origin(opened, "open", filenames, located_lines)
-    where = f"by {origin}" if origin else f"at {_location(opened, filenames)}"
-    return (
-        f"{opened.account} is opened {where} for {allowed} only. To post {currency} there, edit that open to "
-        f"'{_open_line(opened, [*opened.currencies, currency])}' (bea add open cannot change an existing open); "
-        f"otherwise record this posting in {allowed}, converted at the rate paid."
-    )
-
-
-def _pad_leg_currency_hint(
-    entry: Any,
-    account: str,
-    currency: str,
-    opened: Any,
-    entries: list[Any],
-    filenames: dict[Path, Path],
-    located_lines: dict[Path, list[bytes]],
-    *,
-    pad_from: bool,
-) -> str | None:
-    """Advice for a pad-synthesized leg in a currency its account does not take.
-
-    A pad leg is generated from the pad, so the generic widen hint's "record
-    this posting in ..." never applies: only the pad's source can change
-    (w5/799). None unless the failing leg is the pad's source leg; the padded
-    account's own leg keeps the generic advice.
-    """
-    from beancount.core.data import Pad
-    from beancount.core.flags import FLAG_PADDING
-
-    if entry.flag != FLAG_PADDING:
-        return None
-    pad = None
-    atomic = False
-    if pad_from:
-        pad = next(
-            (
-                candidate
-                for candidate in entries
-                if isinstance(candidate, Pad) and _proposed_entry(candidate, filenames, located_lines)
-            ),
-            None,
-        )
-        if pad is not None and pad.source_account == account:
-            atomic = True
-        else:
-            pad = None
-    if pad is None:
-        # A pad already in the books: the padding transaction carries its
-        # pad's own location.
-        pad = next(
-            (
-                candidate
-                for candidate in entries
-                if isinstance(candidate, Pad) and _meta_location(candidate) == _meta_location(entry)
-            ),
-            None,
-        )
-    if pad is None or pad.source_account != account:
-        return None
-    allowed = ", ".join(opened.currencies)
-    origin = _plugin_origin(opened, "open", filenames, located_lines)
-    where = f"by {origin}" if origin else f"at {_location(opened, filenames)}"
-    edit = _open_line(opened, [*opened.currencies, currency])
-    if atomic:
-        return (
-            f"{account} is opened {where} for {allowed} only, and a pad leg cannot be written in another "
-            f"currency. Choose a --pad-from account that allows {currency}, or edit that open to '{edit}'."
-        )
-    return (
-        f"That {currency} leg is synthesized from the pad at {_location(pad, filenames)}, whose source {account} "
-        f"is opened {where} for {allowed} only. Remove that pad and pad from an account that allows {currency}, "
-        f"or edit that open to '{edit}'."
-    )
-
-
-def _open_line(opened: Any, currencies: list[str]) -> str:
-    """`opened` as one line with `currencies`, keeping its booking method.
-
-    Without it the suggested edit turned `"FIFO"` lot matching back into the
-    default one (w5/488). Metadata stays where it is, below the line.
-    """
-    booking = getattr(opened.booking, "value", opened.booking)
-    return f"{opened.date} open {opened.account} {','.join(currencies)}" + (f' "{booking}"' if booking else "")
-
-
-def _unique_prices_hint(prices: list[Any], filenames: dict[Path, Path], located_lines: dict[Path, list[bytes]]) -> str:
-    """Explain conflicting explicit and transaction-implied quotes (w5/665)."""
-    from bea_engine.managed_price_cache import managed_source_for_path
-
-    quotes = []
-    for price in prices:
-        path = Path(price.meta.get("filename", ""))
-        source = filenames.get(path, path)
-        line = price.meta.get("lineno")
-        lines = located_lines.get(source.resolve())
-        proposed = isinstance(line, int) and lines is not None and line > len(lines)
-        if price.meta.get("__implicit_prices__"):
-            origin = (
-                "implied by the proposed transaction (not written)"
-                if proposed
-                else (f"implied by the transaction at {_location(price, filenames)}")
-            )
-        elif proposed:
-            origin = "proposed price (not written)"
-        elif feed := managed_source_for_path(source):
-            origin = f"managed price from {feed}"
-        elif plugin := _plugin_origin(price, "price", filenames, located_lines):
-            origin = f"generated by {plugin}"
-        elif lines is None:
-            origin = f"existing quote at {_location(price, filenames)}"
-        else:
-            origin = f"written price at {_location(price, filenames)}"
-        quotes.append(f"{price.amount.number:f} {price.amount.currency} per {price.currency} on {price.date}, {origin}")
-    return (
-        "The unique_prices plugin permits one rate per date and currency pair. Conflicting quotes: "
-        + "; ".join(quotes)
-        + ". Review these rates and the plugin's one-price-per-day policy; --force cannot bypass this validation."
-    )
-
-
-def _within_original(entry: Any, filenames: dict[Path, Path], original_line_counts: dict[Path, int]) -> bool:
-    """Whether the entry sits within the ledger's original bytes, so the user can edit it."""
-    path = Path(entry.meta.get("filename", ""))
-    original = filenames.get(path, path).resolve()
-    line = entry.meta.get("lineno")
-    return isinstance(line, int) and 1 <= line <= original_line_counts.get(original, 0)
-
-
-def _duplicate_open_hint(existing: Any, duplicate: Any, filenames: dict[Path, Path], closed: Any | None = None) -> str:
-    """One remedy for a second `open`: the account opens once, so edit the first (w5/488)."""
-    where = _location(existing, filenames)
-    # A second open on a closed account fails twice over: the widen advice
-    # alone would leave the account closed (w5/773).
-    shut = (
-        f" It is closed {closed.date} at {_location(closed, filenames)}; remove that close or date it later."
-        if closed is not None
-        else ""
-    )
-    # Declaring a key such as `cash-flow-role` is the usual reason to open an
-    # account again (w1/320); it belongs under the existing open. A role the
-    # cash-flow report ignores is named as such, never offered as the edit
-    # (w1/329).
-    from bea_engine.report import _CASH_FLOW_ROLE_KEY, cash_flow_role_refusal
-
-    proposed_meta = duplicate.meta or {}
-    unread = ""
-    if _CASH_FLOW_ROLE_KEY in proposed_meta and (refusal := cash_flow_role_refusal(proposed_meta[_CASH_FLOW_ROLE_KEY])):
-        unread = f" {refusal}"
-        duplicate = duplicate._replace(
-            meta={key: value for key, value in proposed_meta.items() if key != _CASH_FLOW_ROLE_KEY}
-        )
-    meta = _metadata_edit(existing, duplicate)
-    remedy = f" To {meta}, edit that open's metadata (bea add open cannot change an existing open)." if meta else ""
-    if not existing.currencies:
-        return (
-            f"{existing.account} is already opened at {where} for any currency; an account opens once."
-            f"{remedy}{unread}{shut}"
-        )
-    added = [currency for currency in duplicate.currencies or [] if currency not in existing.currencies]
-    if not added:
-        return f"{existing.account} is already opened at {where}; an account opens once.{remedy}{unread}{shut}"
-    widened = _open_line(existing, [*existing.currencies, *added])
-    widen = f"To allow {', '.join(added)} too, edit that open to '{widened}'"
-    if meta:
-        widen += f" and {meta} under it"
-    return (
-        f"{existing.account} is already opened at {where} for {', '.join(existing.currencies)}; an account opens "
-        f"once. {widen} (bea add open cannot change an existing open).{unread}{shut}"
-    )
-
-
-def _duplicate_close_hint(existing: Any, duplicate: Any, filenames: dict[Path, Path]) -> str:
-    """One remedy for a second `close`: the account closes once, so keep one of the two dates (w5/773).
-
-    "Edit that close's date" never said which date to end with; a close on the
-    same date is no second close but a repeat, which `bea add close` answers as
-    already recorded (w1/430).
-    """
-    where = _location(existing, filenames)
-    return (
-        f"The proposed close would close {existing.account} on {duplicate.date}, but it is already closed "
-        f"{existing.date} at {where}; an account closes once, so keep one of the two dates: leave that close "
-        f"to keep {existing.date}, or change its date to {duplicate.date} (bea add close cannot change an "
-        "existing close)."
-    )
-
-
-def _duplicate_commodity_hint(existing: Any, proposed: Any, filenames: dict[Path, Path]) -> str:
-    """One remedy for a second `commodity`: a symbol is declared once, so edit the first (w1/286).
-
-    The usual reason to declare a symbol again is to give it metadata, which
-    belongs under the existing declaration.
-    """
-    hint = f"{existing.currency} is already declared at {_location(existing, filenames)}; a commodity is declared once."
-    meta = _metadata_edit(existing, proposed)
-    if not meta:
-        return hint
-    return f"{hint} To {meta}, edit that directive's metadata (bea add commodity cannot change an existing commodity)."
-
-
-def _metadata_edit(existing: Any, proposed: Any) -> str:
-    """The metadata lines a refused second declaration carries that the first lacks, as `add k: v`.
-
-    Empty when the proposal adds nothing; `set` when it changes a key the
-    existing directive already has.
-    """
-    from bea_engine.ledger.writer import format_entry
-
-    changed = {
-        key: value
-        for key, value in proposed.meta.items()
-        if key not in ("filename", "lineno")
-        and not key.startswith("__")
-        and (key not in existing.meta or existing.meta[key] != value)
-    }
-    if not changed:
-        return ""
-    rendered = format_entry(proposed._replace(meta={"filename": "", "lineno": 0, **changed}))
-    lines = [line.strip() for line in rendered.splitlines()[1:] if line.strip()]
-    verb = "set" if any(key in existing.meta for key in changed) else "add"
-    return f"{verb} {', '.join(lines)}"
-
-
-def _operating_default_balance_hint(
-    entry: Any, residual: Any, operating_defaults: dict[int, list[str] | None] | None
-) -> str | None:
-    """Redirect a balance failure caused by an operating-currency default (w5/804).
-
-    `Expenses:Food 10` beside `-10 EUR` reads as `10 USD`, and the stock hint
-    advises a currency exchange the user never made. When exactly one posting
-    was defaulted, every leg is plain, and rewriting it in the residual's
-    other currency zeroes the residual — the account must allow it — the fix
-    is spelling that currency out. None otherwise — the existing hints stand.
-    """
-    from beancount.core.number import MISSING
-
-    if not operating_defaults or len(operating_defaults) != 1:
-        return None
-    ((number, allowed),) = operating_defaults.items()
-    if number < 1 or number > len(entry.postings):
-        return None
-    if not all(posting.cost is None and posting.price is None for posting in entry.postings):
-        return None
-    leg = entry.postings[number - 1]
-    if leg.units is None or leg.units.number is MISSING:
-        return None
-    others = set(residual.currencies()) - {leg.units.currency}
-    if len(others) != 1:
-        return None
-    (suggest,) = others
-    if allowed is not None and suggest not in allowed:
-        return None
-    have = residual.get_currency_units(leg.units.currency)
-    want = residual.get_currency_units(suggest)
-    if have is None or want is None or have.number != leg.units.number or want.number != -leg.units.number:
-        return None
-    bare = f"{leg.account} {format(leg.units.number, 'f')}"
-    read = f"{format(leg.units.number, 'f')} {leg.units.currency}"
-    return (
-        f"{bare} was read as {read} (the operating currency). If that posting "
-        f"was meant in {suggest}, write '{bare} {suggest}' instead."
-    )
-
-
-def _purchase_legs(postings: Iterable[Any], options: Mapping[str, Any]) -> list[Any]:
-    """Legs that read as a purchase written without its cost (w1/396).
-
-    A purchase adds units of a commodity to an asset account with neither a
-    cost nor a price. A foreign-currency expense is not one, and neither is a
-    leg in an operating currency, which is cash.
-    """
-    operating = set(options.get("operating_currency") or ())
-    assets = options.get("name_assets", "Assets")
-    return [
-        posting
-        for posting in postings
-        if posting.units is not None
-        and isinstance(posting.units.number, Decimal)
-        and posting.units.number > 0
-        and posting.cost is None
-        and posting.price is None
-        and not (posting.meta or {}).get("__automatic__")
-        and posting.units.currency not in operating
-        and posting.account.split(":", 1)[0] == assets
-    ]
-
-
-def _purchase_hint(purchases: Sequence[Any], residual: Any, *, currency: str | None = None) -> str:
-    """Name the cost a purchase should carry, worked out from the cash when it can be.
-
-    A price alone leaves shares with no cost basis, so a later sale of them
-    cannot reduce a lot (w1/396). One purchase against one cash currency gets
-    the cash stated divided by its units, when that divides exactly. Anything
-    else gets a placeholder: a rounded cost would not balance either. With no
-    cash stated, the cost is in `currency` when given (w1/457).
-    """
-    bought = {posting.units.currency for posting in purchases}
-    paid = {
-        name: -number
-        for name in residual.currencies()
-        if name not in bought and (number := residual.get_currency_units(name).number) < 0
-    }
-    cash = next(iter(paid)) if len(paid) == 1 else (currency if currency and not paid else "CURRENCY")
-    legs = [f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency}" for posting in purchases]
-    costs = [f"COST {cash}"] * len(legs)
-    if len(purchases) == 1 and len(paid) == 1 and len(residual.currencies()) == 2:
-        units = purchases[0].units
-        per_unit = _exact_quotient(paid[cash], units.number)
-        if residual.get_currency_units(units.currency).number == units.number and per_unit is not None:
-            costs = [f"{format(per_unit, 'f')} {cash}"]
-    examples = " and ".join(shlex.quote(f"{leg} {{{cost}}}") for leg, cost in zip(legs, costs, strict=True))
-    return f"For a purchase, record the cost per unit: {examples}."
-
-
-def _bare_reductions(postings: Iterable[Any]) -> list[Any]:
-    """Legs the user wrote that take units away with neither a cost nor a price (w1/398)."""
-    return [
-        posting
-        for posting in postings
-        if posting.units is not None
-        and isinstance(posting.units.number, Decimal)
-        and posting.units.number < 0
-        and posting.cost is None
-        and posting.price is None
-        and not (posting.meta or {}).get("__automatic__")
-    ]
-
-
-# The legs a sale takes from its lots, each the units it gives up and the
-# lot's cost spec; where the account holds no lot costed in the sale's
-# currency, the currencies its lots are costed in instead (w1/458); and
-# whether the legs split a sale one lot holds, since a spec with no label
-# names that lot only with the labeled lots at its cost and date (w1/463).
-SaleLots = tuple[list[tuple[Decimal, str]], list[str], bool]
-
-
-@dataclass(frozen=True)
-class _SaleTerms:
-    """A `{}` sale as written: its income root and price, the currency its proceeds are told in and its
-    lot must be costed in, and the gains and cash legs it leaves without an amount."""
-
-    income: str
-    prices: list[str]
-    currency: str | None
-    costed_in: str | None
-    gains: str | None
-    cash: str | None
-
-
-def _sale_proceeds(
-    entry: Any, sales: Sequence[Any], income: str, currency: str | None
-) -> tuple[str | None, Decimal | None]:
-    """The currency a sale's proceeds come in and, when it is the only one the other legs receive, their total.
-
-    The legs counted are those other than the sales and the gains leg that
-    state an amount. Where they receive no one currency, `currency` (the
-    operating currency, or None) stands in, with no total (w1/398).
-    """
-    from beancount.core.convert import get_weight
-
-    sold = {posting.units.currency for posting in sales}
-    received: dict[str, Decimal] = {}
-    for posting in entry.postings:
-        if (
-            any(posting is sale for sale in sales)
-            or (posting.meta or {}).get("__automatic__")
-            or not isinstance(getattr(posting.units, "number", None), Decimal)
-            or posting.account.split(":", 1)[0] == income
-        ):
-            continue
-        weight = get_weight(posting)  # type: ignore[no-untyped-call]
-        if weight.currency not in sold:
-            received[weight.currency] = received.get(weight.currency, Decimal(0)) + weight.number
-    paid = [name for name, number in received.items() if number > 0]
-    if len(paid) == 1:
-        return paid[0], received[paid[0]]
-    return currency, None
-
-
-def _sale_hint(
-    entry: Any,
-    sales: Sequence[Any],
-    lots: Callable[[Any, str | None], SaleLots],
-    *,
-    income: str,
-    currency: str | None = None,
-    gains: str | None = None,
-    cash: str | None = None,
-    prices: Sequence[str] = (),
-) -> str:
-    """Name the sale form the guides use: the lot, the sale price, and a gains leg with no amount (w1/398).
-
-    A price alone (`-4 HOOL @ 120 USD`) books a new uncosted short beside the
-    lot, so the sale reduces nothing and its gain is never booked.
-    `lots(sale, currency)` gives each sale its lots, the units it takes from
-    each and the lot's cost spec, one leg per lot: strict booking refuses one
-    lot asked for more than it holds (w1/441). The currency is the sale's
-    price's, or the proceeds', since a lot is reduced only at a price in its
-    cost currency; a sale whose account holds no lot costed in it is told to
-    price the sale in the lots' currency instead (w1/458). One sale against
-    one proceeds currency gets the proceeds stated divided by its units, when
-    that divides exactly; anything else gets a placeholder, in `currency`
-    when no leg states the proceeds. `gains` is a gains leg already written
-    without an amount; `cash` is a leg Beancount filled in, which needs the
-    proceeds written so the gains leg can take the rest. `prices` are the
-    sales' own prices as written (`@ 120 USD`, `@@ 480 USD`), kept in place of
-    any worked out (w1/437). A total cannot be split across legs, so a sale
-    split across lots takes it as a unit price when it divides exactly and a
-    placeholder otherwise.
-    """
-    paid_in, stated = _sale_proceeds(entry, sales, income, currency)
-    proceeds = paid_in or "CURRENCY"
-    worked = [f"@ PRICE {proceeds}"] * len(sales)
-    if len(sales) == 1 and stated is not None:
-        per_unit = _exact_quotient(stated, -sales[0].units.number)
-        if per_unit is not None:
-            worked = [f"@ {format(per_unit, 'f')} {proceeds}"]
-    legs = []
-    split = False
-    hidden = False
-    elsewhere = []
-    for sale, price in zip(sales, prices or worked, strict=True):
-        costed_in = price.split()[-1] if prices else paid_in
-        sale_lots, others, shared = lots(sale, costed_in)
-        if others:
-            held = " or ".join(others)
-            elsewhere.append(
-                f"For a sale of shares held at cost, price it in its lot's currency: {sale.account} holds "
-                f"{sale.units.currency} only at a cost in {held}, and Beancount reduces a lot only at a price in its "
-                f"cost currency, not at one in {costed_in}. Price the sale in {held}, and the {costed_in} proceeds at "
-                f"their {held} rate, with a gains leg to balance."
-            )
-            continue
-        split |= len(sale_lots) > 1
-        hidden |= shared
-        if len(sale_lots) > 1 and price.startswith("@@ "):
-            _, total, priced_in = price.split()
-            per_unit = _exact_quotient(Decimal(total), -sale.units.number)
-            price = f"@ {'PRICE' if per_unit is None else format(per_unit, 'f')} {priced_in}"
-        legs += [
-            shlex.quote(f"{sale.account} {format(-taken, 'f')} {sale.units.currency} {lot} {price}")
-            for taken, lot in sale_lots
-        ]
-    if elsewhere:
-        return " ".join(elsewhere)
-    if cash is not None:
-        legs.append(shlex.quote(f"{cash} PROCEEDS {proceeds}"))
-    legs.append(f"'{gains}' with no amount" if gains else f"an income account such as '{income}:Gains' with no amount")
-    remedy = "reduce the lot and price it"
-    if split:
-        remedy = "reduce the lots oldest first, one priced leg each, since no single lot holds the units sold"
-    if hidden:
-        remedy = (
-            "reduce the lots oldest first, one priced leg each, since the lot that holds the units sold has no "
-            "label and shares its cost and date with a labeled lot, so a leg naming it alone is ambiguous"
-        )
-    return (
-        f"For a sale of shares held at cost, {remedy}, with a gains leg to balance: "
-        f"{', '.join(legs[:-1])} and {legs[-1]}."
-    )
-
-
-def _interpolated_leg_hint(
-    entry: Any,
-    account: str,
-    currency: str,
-    opened: Any,
-    *,
-    operating_defaults: dict[int, list[str] | None] | None = None,
-    purchases: Sequence[Any] = (),
-    held_at_cost: set[str] | frozenset[str] = frozenset(),
-    sale_lots: Callable[[Any, Any, str | None], SaleLots] | None = None,
-    income: str = "Income",
-) -> str | None:
-    """Advice for a leg Beancount filled in, in a currency its account does not take.
-
-    A card charged for a meal priced in EUR is the usual case: the card leg had
-    no amount, so the EUR came from the other legs, and widening the card's
-    open is the wrong fix. The right one is a price on the leg the user wrote
-    (w5/488). When the fill came from a leg whose own currency is an operating
-    default, naming that guess beats pricing advice (w5/804). A leg among
-    `purchases` is shares bought for cash and is told to record its cost; the
-    price stays as the alternative only while its commodity is not already in
-    `held_at_cost` (w1/396). A bare leg taking away units of a commodity in
-    `held_at_cost` is a sale, told to reduce the lots `sale_lots(entry, leg,
-    currency)` names, priced, with a gains leg under `income`; a price alone
-    would leave the lot whole (w1/398).
-    """
-    from beancount.core.convert import get_weight
-    from beancount.utils.misc_utils import escape_string
-
-    legs = [p for p in entry.postings if p.account == account and p.units is not None and p.units.currency == currency]
-    if not legs or not all((p.meta or {}).get("__automatic__") for p in legs):
-        return None
-    if len(opened.currencies) == 1 and operating_defaults:
-        carriers = [
-            (number, posting)
-            for number, posting in enumerate(entry.postings, start=1)
-            if all(posting is not own for own in legs)
-            and posting.units is not None
-            and posting.units.currency == currency
-            and isinstance(posting.units.number, Decimal)
-        ]
-        if len(carriers) == 1 and carriers[0][0] in operating_defaults:
-            number, source = carriers[0]
-            allowed = operating_defaults[number]
-            target = opened.currencies[0]
-            if source.cost is None and source.price is None and (allowed is None or target in allowed):
-                bare = f"{source.account} {format(source.units.number, 'f')}"
-                read = f"{format(source.units.number, 'f')} {currency}"
-                return (
-                    f"{account} was given no amount, so Beancount filled in {currency} from the other legs. "
-                    f"That {currency} came from '{bare}', read as {read} "
-                    f"(the operating currency). If that posting was meant in {target}, "
-                    f"write '{bare} {target}' instead."
-                )
-    target = opened.currencies[0] if len(opened.currencies) == 1 else "CURRENCY"
-    prefix = (
-        f"{account} was given no amount, so Beancount filled in {currency} from the other legs. If it was charged "
-        f"in {target}, "
-    )
-    remedies = []
-    sales = []
-    for posting in entry.postings:
-        if (
-            (posting.meta or {}).get("__automatic__")
-            or posting.units is None
-            or not isinstance(posting.units.number, Decimal)
-        ):
-            continue
-        weight = get_weight(posting)  # type: ignore[no-untyped-call]
-        if weight.currency != currency:
-            continue
-        leg = f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency}"
-        if posting.cost is not None:
-            keep_lot = (
-                f"keep the recorded {posting.cost.currency} cost of an existing {posting.account} lot "
-                f"and use explicit settlement and FX postings for the {target} cash movement"
-            )
-            if posting.units.number < 0:
-                remedies.append(keep_lot)
-                continue
-            details = [f"COST {target}"]
-            if posting.cost.date:
-                details.append(posting.cost.date.isoformat())
-            if posting.cost.label:
-                label = escape_string(posting.cost.label)  # type: ignore[no-untyped-call]
-                details.append(f'"{label}"')
-            example = shlex.quote(f"{leg} {{{', '.join(details)}}}")
-            remedies.append(
-                f"for a new lot, record the cost in {target} at the actual per-unit cost: {example}; {keep_lot}"
-            )
-        elif any(posting is bought for bought in purchases):
-            remedies.append(f"for a purchase, record the cost per unit: {shlex.quote(f'{leg} {{COST {target}}}')}")
-            if posting.units.currency not in held_at_cost:
-                example = shlex.quote(f"{leg} @ RATE {target}")
-                remedies.append(
-                    f"for a currency exchange, price the {posting.units.currency} leg at the rate paid: {example}"
-                )
-        elif posting.units.number < 0 and posting.price is None and posting.units.currency in held_at_cost:
-            sales.append(posting)
-        elif posting.price is not None and posting.units.currency == target:
-            # Re-pricing a leg already in the target cannot help: its price is
-            # what moved the weight out of the target (w1/276).
-            priced_in = posting.price.currency
-            example = shlex.quote(f"{posting.account} NUMBER {priced_in} @ RATE {target}")
-            remedies.append(
-                f"drop the {priced_in} price from {shlex.quote(leg)}, which is already in {target} "
-                f"(the price makes it weigh {priced_in}); if the amount was in {priced_in}, write {example}"
-            )
-        else:
-            example = shlex.quote(f"{leg} @ RATE {target}")
-            remedies.append(f"price the {posting.units.currency} leg at the rate paid: {example}")
-    if sales:
-        # The leg Beancount filled is the gains leg when it is income, and
-        # otherwise the cash, which needs the proceeds written.
-        own_income = account.split(":", 1)[0] == income
-        sale = _sale_hint(
-            entry,
-            sales,
-            partial(sale_lots, entry) if sale_lots else lambda sale, _: ([(-sale.units.number, "{}")], [], False),
-            income=income,
-            currency=None if target == "CURRENCY" else target,
-            gains=account if own_income else None,
-            cash=None if own_income else account,
-        )
-        if not remedies:
-            return f"{account} was given no amount, so Beancount filled in {currency} from the other legs. {sale}"
-        return prefix + "; ".join(remedies) + ". " + sale
-    return prefix + ("; ".join(remedies) + "." if remedies else f"review the other legs' prices and costs in {target}.")
-
-
-def _lifecycles(entries: list[Any], sources: Iterable[Path] = ()) -> dict[str, list[Any]]:
-    """Account lifecycles, retaining written parent closes close_tree removes."""
-    from beancount.core.data import Close, Open
-
-    from bea_engine.ledger.reader import _spelled_entries
-
-    lifecycles: dict[str, list[Any]] = {}
-    generated_close = False
-    for entry in entries:
-        if isinstance(entry, Open | Close):
-            lifecycles.setdefault(entry.account, []).append(entry)
-            generated_close |= isinstance(entry, Close) and str(entry.meta.get("filename", "")).startswith("<")
-    if generated_close:
-        # close_tree drops a parent's close when the parent itself was never
-        # opened. Recover that real remedy from the plugin-free source parse,
-        # once for the whole load rather than once per error/import row.
-        for source in sources:
-            for entry in _spelled_entries(str(source)).values():
-                if isinstance(entry, Close):
-                    entry = entry._replace(account=unicodedata.normalize("NFC", entry.account))
-                    group = lifecycles.setdefault(entry.account, [])
-                    if not any(isinstance(other, Close) and other.date == entry.date for other in group):
-                        group.append(entry._replace(meta={**entry.meta, "filename": str(source)}))
-    return lifecycles
-
-
-def _location(entry: Any, filenames: dict[Path, Path]) -> str:
-    """An entry's `file:line`, naming the real file rather than its staged copy."""
-    filename = str(entry.meta.get("filename", ""))
-    for staged, original in filenames.items():
-        filename = filename.replace(str(staged), str(original))
-    return f"{filename}:{entry.meta.get('lineno')}"
-
-
-def _meta_location(entry: Any) -> tuple[Any, Any]:
-    """An entry's `(filename, lineno)` as loaded: a padding transaction carries its pad's."""
-    meta = entry.meta or {}
-    return meta.get("filename"), meta.get("lineno")
-
-
-def _error_key(error: Any, filenames: dict[Path, Path]) -> tuple[str, int | None, str]:
-    """Identity of one loader error across the before/after loads of a write.
-
-    The raw message, not the augmented display text: hints like close account
-    matches depend on the entry set, which is what the write changes. Staged
-    paths map back to the files they stand in for so both loads key alike.
-
-    Balance failures key by assertion rather than by amount: an append to the
-    asserted account moves the accumulated total, so the same still-failing
-    assertion would otherwise read as a new error and block every import into
-    a book mid-reconciliation. The warning text still shows the new amounts.
-    """
-    from beancount.core.data import Balance
-
-    metadata = error.source or {}
-    source = Path(metadata.get("filename", ""))
-    try:
-        name = str(filenames.get(source, source).resolve())
-    except OSError:
-        name = str(filenames.get(source, source))
-    entry = getattr(error, "entry", None)
-    if isinstance(entry, Balance) and str(getattr(error, "message", "")).startswith("Balance failed"):
-        message = f"Balance failed for {entry.account} on {entry.date}"
-    else:
-        message = getattr(error, "message", str(error))
-        # Some messages embed a path (a posting's repr with its `meta`, a
-        # duplicate include); the after-load reads staged copies, so map those
-        # back too or every such pre-existing error reads as new.
-        for staged, original in filenames.items():
-            message = message.replace(str(staged), str(original))
-    return (name, metadata.get("lineno"), message)
-
-
-def _preexisting_errors(
-    after: list[Any],
-    before: list[Any],
-    filenames: dict[Path, Path],
-    original_lines: dict[Path, list[bytes]],
-    own_accounts: Callable[[], set[str]] | None = None,
-    written: Callable[[], dict[Path, list[bytes]]] | None = None,
-) -> dict[int, int]:
-    """Positions in `after` of the errors the ledger already had in `before`, each to the one it matched there.
-
-    Multiset consumption: each after-error spends one matching before-error,
-    so duplicates are only tolerated while they last. The matched position
-    lets a refusal quote the error as the ledger holds it (w1/376).
-
-    An identical key matches first. What is left is matched by anchor — the
-    same kind of error on the same pre-existing directive. Some messages
-    describe the books around the entry rather than the entry (a booking
-    failure lists the account's lots, an unbalanced sale its residual), so a
-    backdated append rewords an error it did not cause, and keyed on the
-    message alone that error read as new and a ledger with one failing sale
-    could never be backfilled a purchase at a time (w5/150). An append never
-    alters an existing line, so the same kind of error on the same directive
-    is the same entry still failing. An update does alter the directive it
-    rewrites, so an anchor stands only while its directive reads in `written`
-    — the changed files as they would stand — as it did: moving a leg off a
-    closed account onto a typo traded one invalid reference for another on
-    the same line, and the typo was written as the old error (w1/446). Errors
-    on appended lines or without a line have no such anchor; they match what
-    is still left by the looser identity of an account-level plugin error the
-    append moved (w5/153).
-    """
-
-    def anchor(error: Any, key: tuple[str, int | None, str]) -> tuple[str, int, str] | None:
-        name, lineno = key[0], key[1]
-        lines = original_lines.get(Path(name), [])
-        if not isinstance(lineno, int) or not 1 <= lineno <= len(lines):
-            return None
-        # Upstream reports some failures at a posting and others at the
-        # transaction, so anchor both to the directive's first line.
-        while lineno > 1 and lines[lineno - 1][:1] in (b" ", b"\t"):
-            lineno -= 1
-        return (name, lineno, _error_kind(error))
-
-    remaining: dict[tuple[str, int | None, str], list[tuple[int, tuple[str, int, str] | None, tuple[str, str]]]] = {}
-    for position, error in enumerate(before):
-        key = _error_key(error, {})
-        remaining.setdefault(key, []).append((position, anchor(error, key), _moved_error_key(error)))
-    matched: dict[int, int] = {}
-    unmatched: list[tuple[int, tuple[str, int, str]]] = []
-    unanchored: list[tuple[int, tuple[str, str]]] = []
-    own: set[str] | None = None
-    for index, error in enumerate(after):
-        message = getattr(error, "message", "")
-        if own_accounts is not None and "inactive account '" in message:
-            if own is None:
-                own = own_accounts()
-            named = message.split("inactive account '", 1)[1].split("'", 1)[0]
-            if named in own:
-                # The write opens or closes this account, so the failure is
-                # its own dating, not a pre-existing error reworded (w5/772).
-                continue
-        key = _error_key(error, filenames)
-        if remaining.get(key):
-            matched[index] = remaining[key].pop()[0]
-        elif (anchored := anchor(error, key)) is not None:
-            unmatched.append((index, anchored))
-        else:
-            unanchored.append((index, _moved_error_key(error)))
-    left = [entry for entries in remaining.values() for entry in entries]
-    anchors: dict[tuple[str, int, str], list[int]] = {}
-    for position, anchored, _ in left:
-        if anchored is not None:
-            anchors.setdefault(anchored, []).append(position)
-
-    def unchanged(anchored: tuple[str, int, str]) -> bool:
-        name, lineno = Path(anchored[0]), anchored[1]
-        rewritten = written().get(name) if written is not None else None
-        return rewritten is None or _directive_text(rewritten, lineno) == _directive_text(
-            original_lines.get(name, []), lineno
-        )
-
-    for index, anchored in unmatched:
-        if anchors.get(anchored) and unchanged(anchored):
-            matched[index] = anchors[anchored].pop()
-    # Only a before-error no anchored after-error spent can have moved.
-    unspent = {position for positions in anchors.values() for position in positions}
-    moved: dict[tuple[str, str], list[int]] = {}
-    for position, anchored, moved_key in left:
-        if anchored is None or position in unspent:
-            moved.setdefault(moved_key, []).append(position)
-    for index, moved_key in unanchored:
-        if moved.get(moved_key):
-            matched[index] = moved[moved_key].pop()
-    return matched
-
-
-def _directive_text(lines: list[bytes], lineno: int) -> list[bytes]:
-    """The directive on 1-based `lineno` with its indented lines, its first line read without a byte-order mark.
-
-    A batch update judges its rows on copies without the mark, and leaving
-    it off edits no directive.
-    """
-    end = lineno
-    while end < len(lines) and lines[end][:1] in (b" ", b"\t"):
-        end += 1
-    text = lines[lineno - 1 : end]
-    if lineno == 1 and text:
-        text[0] = text[0].removeprefix(b"\xef\xbb\xbf")
-    return text
-
-
-def _error_kind(error: Any) -> str:
-    """The error's class, with every booking failure counted as one kind.
-
-    Booking reports one entry's failure under several classes depending on
-    what the account holds: a sale with no lots at all is an interpolation
-    error ("Too many missing numbers") and the same sale with too few is a
-    reduction error ("Not enough lots").
-    """
-    kind = type(error)
-    # A plugin may fix an old tags violation but introduce a links violation
-    # on that same entry. Sharing ValidationError and a line is not enough
-    # to tolerate a different data-type failure (w5/661).
-    message = str(getattr(error, "message", ""))
-    if message.startswith("Invalid data types:"):
-        return f"{kind.__name__}: {message}"
-    return "booking" if kind.__module__.startswith("beancount.parser.booking") else kind.__name__
-
-
-def _unanchored(error: Any) -> bool:
-    """Whether a plugin reported this error against no ledger line at all (`<check_commodity>:0`)."""
-    lineno = (error.source or {}).get("lineno")
-    return not isinstance(lineno, int) or lineno <= 0
-
-
-def _moved_error_key(error: Any) -> tuple[str, str]:
-    """Identity of an account-level plugin error whose anchor an append moves.
-
-    `onecommodity` reports an account's violation at the account's latest
-    posting, so a later-dated transaction becomes the source of an error the
-    books already had; it matches on class and message wherever it now sits,
-    its words sorted because the plugin joins a set of currencies in arbitrary
-    order. `check_commodity` reports against no line and names whichever
-    account sorts first, so the message moves too: its missing currency stays
-    the same even when the account changes. The before-count still caps how
-    many such errors a write may leave.
-    """
-    kind = type(error).__name__
-    if str(getattr(error, "message", "")).startswith("Invalid data types:"):
-        kind = _error_kind(error)
-    if _unanchored(error):
-        source = str((error.source or {}).get("filename", ""))
-        if missing := _MISSING_COMMODITY.search(str(getattr(error, "message", ""))):
-            return (kind, f"{source}: {missing.group(1)}")
-        if not source:
-            # With no source at all, the message is the only distinction
-            # between this old failure and an unrelated new one (w5/667).
-            return (kind, str(getattr(error, "message", error)))
-        return (kind, source)
-    return (kind, " ".join(sorted(re.split(r"[\s,]+", getattr(error, "message", str(error))))))
 
 
 def destination_indent(lines: list[str], postings: set[int]) -> str:
@@ -7751,13 +3122,6 @@ def decoded_append(target: Path, original: bytes, texts: list[str]) -> str:
         raise LedgerError(decode_error_message(target, exc)) from exc
 
 
-def _appended_or_report(target: Path, original: bytes, texts: list[str]) -> str:
-    """The append candidate, refusing invalid UTF-8, original lexer errors or an open push."""
-    content = decoded_append(target, original, texts)
-    _refuse_unsafe_append_context(target, original)
-    return content
-
-
 def new_include_seed(snapshot: LedgerSnapshot, target: Path) -> bytes:
     """The root's `name_*` option lines, for an include this write is about to create; else nothing.
 
@@ -7794,48 +3158,8 @@ def open_pushes(text: str, *, builder: LexBuilder | None = None) -> list[tuple[i
     )
 
 
-def _refuse_unsafe_append_context(target: Path, original: bytes) -> None:
-    """Refuse original lexer errors or a `pushtag`/`pushmeta` the file never closes.
-
-    An appended quote can close an original unterminated string, shifting its
-    lexer error into the proposed entry (w5/711). An open push silently gives
-    the entry tags or metadata nobody asked for (w5/464). Neither is safe even
-    under `--allow-errors`; scan the original without parsing or loading it.
-    """
-    from beancount.parser import lexer
-
-    builder = lexer.LexBuilder()
-    pushes = open_pushes(original.decode("utf-8"), builder=builder)
-    if builder.errors:
-        details = [f"{target}:{error.source.get('lineno', 0)}: {error.message}" for error in builder.errors]
-        raise preexisting_refusal(builder.errors, details)
-    if not pushes:
-        return
-    named = ", ".join(f"`{directive}` at line {line}" for line, directive in pushes)
-    raise UsageError(
-        f"{target} ends inside {named}, so an entry appended there would silently inherit it. "
-        "Nothing was written. Close it first (`poptag #tag` or `popmeta key:`), or write to another file."
-    )
-
-
 #: Lexer kinds of the lines that configure a ledger rather than record into it.
 CONFIG_TOKENS = frozenset({"INCLUDE", "PLUGIN", "OPTION", "PUSHTAG", "POPTAG", "PUSHMETA", "POPMETA"})
-
-
-def require_one_entry_each(texts: list[str]) -> None:
-    """Refuse a rendered directive that reads back as anything but one directive.
-
-    Every writer renders one requested directive per text. A field that slipped
-    a line break or a second token past its own validation would print as
-    extra directives — or an option, include or plugin — that a whole-ledger
-    check happily accepts, since the injected text is itself valid. Reading
-    each text back on its own is the last line of defence: it costs one parse
-    per directive and never consults the ledger.
-    """
-    for number, text in enumerate(texts, start=1):
-        problem = one_entry_problem(text)
-        if problem is not None:
-            raise UsageError(f"Directive {number} of {len(texts)} {problem} Nothing was written.")
 
 
 def one_entry_problem(text: str) -> str | None:
@@ -7861,79 +3185,6 @@ def one_entry_problem(text: str) -> str | None:
         f"{' plus ledger configuration' if kinds & CONFIG_TOKENS else ''}; a field holds a line break "
         f"or a value that is not one token{f' (Beancount: {reasons[0]})' if reasons else ''}."
     )
-
-
-def validate_append(
-    file: Path,
-    texts: list[str],
-    *,
-    allow_errors: bool = False,
-    into: Path | None = None,
-    snapshot: LedgerSnapshot | None = None,
-    one_entry_each: bool = True,
-    stages_pad: bool = False,
-    inspect: Callable[[list[Any], dict[Path, Path]], None] | None = None,
-) -> list[str]:
-    """Validate the append without writing; returns the errors `allow_errors` tolerated.
-
-    Each text is one requested directive unless `one_entry_each` is off, which
-    only raw directive text (`bea-engine append`) does: it counts its own.
-    `stages_pad` is the staged-pad carve-out, and only `add pad` passes it: a
-    pad-only batch from anywhere else — an import, a raw append — introduced
-    its unused pad like any other error (w5/798).
-    """
-    if one_entry_each:
-        require_one_entry_each(texts)
-    snapshot = snapshot or LedgerSnapshot.capture(file)
-    target = destination(file, into)
-    original = snapshot.require_target(target, into=into)
-    seeded = new_include_seed(snapshot, target) + original
-    with candidate_file(target, _appended_or_report(target, seeded, texts)) as candidate:
-        warnings = validate_candidate(
-            candidate,
-            target,
-            allow_errors=allow_errors,
-            snapshot=snapshot,
-            stages_pad=stages_pad,
-            stages_open=_only_opens(texts),
-            inspect=inspect,
-            appended_costs=_holds_cost(texts),
-            appended_prices=_holds_price(texts),
-            appended_fills=_leaves_amount(texts),
-        )
-    snapshot.verify()
-    return warnings + respelled_account_notes(texts, snapshot)
-
-
-_OPEN_TEXT = re.compile(r"\s*\d{4}[-/]\d+[-/]\d+\s*open\b")
-
-
-def _holds_cost(texts: list[str]) -> bool:
-    """Whether appended text may book a cost: only a `{` opens one."""
-    return any("{" in text for text in texts)
-
-
-def _holds_price(texts: list[str]) -> bool:
-    """Whether appended text may price a leg: only an `@` writes a price."""
-    return any("@" in text for text in texts)
-
-
-# An indented line whose first token (after a flag) holds a colon, and what
-# follows it up to a comment: a posting's account and amount, or a metadata
-# line, which only costs the check a walk.
-_POSTING_REST = re.compile(r"^[ \t]+(?:[!&#?%*A-Z][ \t]+)?\S*:\S*(?P<rest>[^;\n]*)", re.MULTILINE)
-
-
-def _leaves_amount(texts: list[str]) -> bool:
-    """Whether appended text may leave a posting's amount for Beancount to fill: no number after its account."""
-    return any(
-        not any(char.isdigit() for char in found["rest"]) for text in texts for found in _POSTING_REST.finditer(text)
-    )
-
-
-def _only_opens(texts: list[str]) -> bool:
-    """Whether a request appends opens and nothing else — an account staged ahead of its first use."""
-    return bool(texts) and all(_OPEN_TEXT.match(text) for text in texts)
 
 
 def require_writable(file: Path) -> None:
@@ -8084,108 +3335,6 @@ def replace_checked(file: Path, candidate: Path, original: bytes, original_stat:
             f"Could not replace {file} with its validated copy ({exc.strerror or type(exc).__name__}); "
             "nothing was written."
         ) from exc
-
-
-def append(
-    file: Path,
-    texts: list[str],
-    *,
-    allow_errors: bool = False,
-    expected: bytes | None = None,
-    into: Path | None = None,
-    snapshot: LedgerSnapshot | None = None,
-    one_entry_each: bool = True,
-    pad_from: bool = False,
-    pad_date_explicit: bool = False,
-    validated: list[str] | None = None,
-    stages_pad: bool = False,
-    operating_defaults: dict[int, list[str] | None] | None = None,
-) -> list[str]:
-    """Append `texts` to the ledger, validated and written under the lock.
-
-    `stages_pad` is the staged-pad carve-out, passed only by `add pad` (w5/798).
-    `operating_defaults` maps 1-based posting numbers to what their account
-    allows (None when unconstrained), for postings whose currency fell back
-    to the operating currency; hints name them when the guess fails (w5/804).
-
-    `validated` is the answer `validate_append` already gave for these texts
-    against this same `snapshot`. The snapshot is verified unchanged here, so
-    that answer still holds and the candidate is not loaded a second time: an
-    `import --apply` validated it twice, three full loads for one row (w5/577).
-    """
-    if not texts:
-        return []
-    if one_entry_each:
-        require_one_entry_each(texts)
-    file = Path(os.path.abspath(file))
-    target = destination(file, into)
-    with ExitStack() as stack:
-        if not _HELD_LOCKS and not _HELD_DIRECTORIES:
-            # Outermost writer: no deciding lock above us. Lock the whole
-            # graph this write reads in one ordered pass, so a `bea` write
-            # to an include in another directory queues instead of tripping
-            # the verify below with exit 4 (w5/718). A snapshot handed in
-            # may predate the locks: re-verify it, adopting the fresh one
-            # when this call still owns validation, and refusing like
-            # before when the caller pre-validated (import re-decides
-            # under its own lock).
-            fresh = stack.enter_context(locked_graph(file, target, deciding=True))
-            if snapshot is not None:
-                try:
-                    snapshot.verify()
-                except ConflictError:
-                    if validated is not None:
-                        raise
-                    snapshot = fresh
-            else:
-                snapshot = fresh
-        else:
-            stack.enter_context(lock_files([file, target]))
-        snapshot = snapshot or LedgerSnapshot.capture(file)
-        # Every directory the write stages into, not just the target's: the
-        # validation stages a copy beside each includer too, and orphaned
-        # copies in an unswept directory would never be cleared (w5/719).
-        for directory in dict.fromkeys([target.parent, *(path.parent for path in snapshot.contents)]):
-            sweep_abandoned_candidates(directory)
-        original = snapshot.require_target(target, into=into)
-        snapshot.verify()
-        original_stat = target.stat() if target.exists() else None
-        if original_stat is not None:
-            require_writable(target)
-        if expected is not None and original != expected:
-            raise ConflictError("The ledger changed since the preview was prepared; nothing was written. Retry.")
-        seeded = new_include_seed(snapshot, target) + original
-        with candidate_file(target, _appended_or_report(target, seeded, texts)) as candidate:
-            if validated is None:
-                warnings = validate_candidate(
-                    candidate,
-                    target,
-                    allow_errors=allow_errors,
-                    snapshot=snapshot,
-                    stages_pad=stages_pad,
-                    stages_open=_only_opens(texts),
-                    pad_from=pad_from,
-                    pad_date_explicit=pad_date_explicit,
-                    operating_defaults=operating_defaults,
-                    appended_costs=_holds_cost(texts),
-                    appended_prices=_holds_price(texts),
-                    appended_fills=_leaves_amount(texts),
-                )
-            snapshot.verify()
-            if original_stat is None:
-                stopping.check()
-                try:
-                    claim_new_file(candidate, target)
-                except FileExistsError as exc:
-                    raise ConflictError(f"Already exists: {target}; nothing was overwritten.") from exc
-                except PermissionError as exc:
-                    raise AuthError(f"The filesystem refused to create {target}; nothing was written.") from exc
-            else:
-                replace_checked(target, candidate, original, original_stat)
-            _COMMITS[0] += 1
-    if validated is not None:
-        return validated
-    return warnings + respelled_account_notes(texts, snapshot)
 
 
 def _is_marked_float(value: Any) -> bool:

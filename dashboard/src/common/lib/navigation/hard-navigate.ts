@@ -5,7 +5,14 @@
  *
  * Also a test seam: jsdom marks `window.location` unforgeable, so call sites
  * that invoke `window.location.assign` directly cannot be unit-tested.
+ *
+ * `replace` takes the current page's place in the tab's history, for a page
+ * that Back should not return to.
  */
-export function hardNavigate(href: string): void {
-  window.location.assign(href);
+export function hardNavigate(
+  href: string,
+  { replace = false }: { replace?: boolean } = {},
+): void {
+  if (replace) window.location.replace(href);
+  else window.location.assign(href);
 }

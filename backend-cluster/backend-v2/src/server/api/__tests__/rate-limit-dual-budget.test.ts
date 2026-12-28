@@ -315,6 +315,39 @@ it("does not evict live entries at capacity and admits fresh subjects after expi
   ).toBe(true);
 });
 
+it("counts a new subject in Redis alone while the map is full and Redis answers", async () => {
+  for (let index = 0; index < 10_000; index += 1) {
+    expect(
+      (
+        await consumeAnonymous({
+          path: "/api-gateway/other",
+          ip: `synthetic-${index}`,
+        })
+      ).allowed,
+    ).toBe(true);
+  }
+  const fresh = { ...token, userId: "usr_after_capacity", tokenId: undefined };
+  for (let index = 0; index < 300; index += 1)
+    expect((await read(fresh)).allowed).toBe(true);
+
+  expect(await read(fresh)).toMatchObject({
+    allowed: false,
+    count: 301,
+    retryAfterSeconds: 60,
+  });
+  expect(
+    [...counts.keys()].filter((key) =>
+      key.startsWith("ratelimit:usr:usr_after_capacity:"),
+    ),
+  ).toHaveLength(1);
+
+  counter.mockResolvedValue(undefined);
+  expect(
+    (await read({ ...token, userId: "usr_in_outage", tokenId: undefined }))
+      .allowed,
+  ).toBe(false);
+});
+
 it("does not allocate fresh credential shadows after the user total is spent", async () => {
   counter.mockResolvedValue(undefined);
   for (let index = 0; index < 5; index += 1)

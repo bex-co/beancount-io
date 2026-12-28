@@ -11,10 +11,14 @@ from __future__ import annotations
 from urllib.parse import urlsplit
 
 from httpx import URL, InvalidURL
-from pydantic import ValidationInfo, field_validator
+from pydantic import ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from cli.servers import DEFAULT_API_URL, DEFAULT_DASHBOARD_URL
+from cli.servers import DEFAULT_API_URL, DEFAULT_DASHBOARD_URL, LOOPBACK_HOSTS
+
+# Whether this process has said that an endpoint is unencrypted: bea reads its
+# settings for every request, and one warning is enough.
+_warned_unencrypted = False
 
 
 class Settings(BaseSettings):
@@ -67,6 +71,42 @@ class Settings(BaseSettings):
         raise UsageError(
             f"{variable} must be an http(s) URL without a query or fragment, got {_without_userinfo(value)!r}."
         )
+
+    @model_validator(mode="after")
+    def _warn_unencrypted(self) -> Settings:
+        """Warn once per process when an endpoint is plain `http://` on another machine, and keep using it.
+
+        Warned rather than refused (owner decision, 2026-12-25): a self-hosted
+        server on a LAN or a tailnet may serve no TLS, and refusing it would
+        stop bea there. But a login, `BEA_TOKEN` and ledger data
+        cross such a connection in the clear, so the user should
+        know, and an `http://` typed by mistake gets noticed. Loopback is
+        exempt, as for Git's sign-in. A note on stderr, so stdout is untouched,
+        and silent under `--json`, whose stderr holds one error object.
+        """
+        global _warned_unencrypted
+        plain = [
+            f"BEA_{name.upper()}"
+            for name, value in (("api_url", self.api_url), ("dashboard_url", self.dashboard_url))
+            if _is_remote_http(value)
+        ]
+        if plain and not _warned_unencrypted:
+            _warned_unencrypted = True
+            from cli import output
+
+            verb = "uses" if len(plain) == 1 else "use"
+            output.note(
+                f"Warning: {' and '.join(plain)} {verb} plain http:// to another machine, so the connection is "
+                "unencrypted: your login, ledger data and questions can be read on the network. Use https:// if the "
+                "server offers it."
+            )
+        return self
+
+
+def _is_remote_http(value: str) -> bool:
+    """Whether a validated endpoint is plain `http://` to a host other than this machine."""
+    parts = urlsplit(value)
+    return parts.scheme == "http" and parts.hostname not in LOOPBACK_HOSTS
 
 
 def _without_userinfo(value: str) -> str:

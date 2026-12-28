@@ -4,10 +4,12 @@ import {
   RateLimitedError,
   ServiceUnavailableError,
 } from "@/shared/errors";
+import { asyncContext } from "@/shared/async-context";
 import {
   RustledgerWorkerPool,
   type WorkerLike,
 } from "../rustledger-worker-pool";
+import { workerRejectedTotal } from "../rustledger-worker-metrics";
 import type {
   RustledgerWorkerResponse,
   RustledgerWorkerTask,
@@ -203,6 +205,26 @@ describe("RustledgerWorkerPool", () => {
     await pool.close();
   });
 
+  it("counts each refusal under its caller", async () => {
+    workerRejectedTotal.reset();
+    const { pool } = makePool({ maxQueueDepth: 0 });
+    const query = () =>
+      pool.query({ "main.bean": "" }, "main.bean", "SELECT 1");
+    const running = query();
+    await expect(query()).rejects.toBeInstanceOf(RateLimitedError);
+    await expect(
+      asyncContext.run({ requestId: "crawler", anonymous: true }, query),
+    ).rejects.toBeInstanceOf(RateLimitedError);
+
+    const { values } = await workerRejectedTotal.get();
+    expect(values.map(({ labels, value }) => [labels.caller, value])).toEqual([
+      ["signed_in", 1],
+      ["anonymous", 1],
+    ]);
+    running.catch(() => undefined);
+    await pool.close();
+  });
+
   it("applies backpressure when workers and the bounded queue are full", async () => {
     const { pool, workers } = makePool({ maxQueueDepth: 1 });
     const first = pool.query({ "main.bean": "" }, "main.bean", "SELECT 1");
@@ -369,5 +391,162 @@ describe("RustledgerWorkerPool", () => {
     await expect(filter).rejects.toBeInstanceOf(ServiceUnavailableError);
     await pool.close();
     jest.useRealTimers();
+  });
+
+  describe("worker choice", () => {
+    const LARGE = { "main.bean": "; a large ledger" };
+    const SMALL = { "main.bean": "" };
+    const RESULT = { columns: [], rows: [], errors: [] };
+    const query = (pool: RustledgerWorkerPool, files: typeof LARGE) =>
+      pool.query(files, "main.bean", "SELECT 1");
+    const anonymously = <T>(run: () => T): T =>
+      asyncContext.run({ requestId: "crawler", anonymous: true }, run);
+    /** Answer the worker's latest task. */
+    const finish = (worker: FakeWorker) =>
+      worker.respond({
+        id: worker.posted[worker.posted.length - 1].id,
+        ok: true,
+        value: RESULT,
+      });
+
+    it("sends a ledger back to the worker that has it, whichever is idle", async () => {
+      const { pool, workers } = makePool({ workerCount: 2 });
+      const first = [query(pool, LARGE), query(pool, SMALL)];
+      workers.forEach(finish);
+      await Promise.all(first);
+
+      const small = query(pool, SMALL);
+      expect(workers.map((worker) => worker.posted.length)).toEqual([1, 2]);
+      const large = query(pool, LARGE);
+      expect(workers.map((worker) => worker.posted.length)).toEqual([2, 2]);
+
+      workers.forEach(finish);
+      await Promise.all([small, large]);
+      await pool.close();
+    });
+
+    it("waits for the worker loading the same ledger, and lets others pass", async () => {
+      const { pool, workers } = makePool({ workerCount: 2 });
+      const loading = query(pool, LARGE);
+      const waiting = query(pool, LARGE);
+      expect(workers).toHaveLength(1);
+
+      // The one place in the queue is taken, but this ledger can start at once.
+      const other = query(pool, SMALL);
+      expect(workers[1].posted).toHaveLength(1);
+
+      finish(workers[0]);
+      await loading;
+      expect(workers[0].posted).toHaveLength(2);
+      workers.forEach(finish);
+      await Promise.all([waiting, other]);
+      await pool.close();
+    });
+
+    it("does not wait for a warm worker busy on another ledger", async () => {
+      const { pool, workers } = makePool({ workerCount: 2 });
+      const warm = pool.parse(LARGE, "main.bean");
+      const busy = query(pool, SMALL);
+      // One page's report and query cache apart, so they run side by side.
+      expect(workers).toHaveLength(2);
+      workers.forEach(finish);
+      await Promise.all([warm, busy]);
+
+      const again = query(pool, SMALL);
+      const elsewhere = pool.findEntrySlices(SMALL, "main.bean", ["hash"]);
+      expect(workers.map((worker) => worker.posted.length)).toEqual([2, 2]);
+      workers.forEach(finish);
+      await Promise.all([again, elsewhere]);
+      await pool.close();
+    });
+
+    it("gives a crawl a third of the workers and never the signed-in ones", async () => {
+      const { pool, workers } = makePool({ workerCount: 3 });
+      const page = (index: number) => ({ "main.bean": ";".repeat(index) });
+      const crawl = [1, 2].map((index) =>
+        anonymously(() => query(pool, page(index))),
+      );
+      expect(workers).toHaveLength(1);
+      await expect(
+        anonymously(() => query(pool, page(3))),
+      ).rejects.toBeInstanceOf(RateLimitedError);
+
+      // Signed-in readers have the other two workers and a queue of their own.
+      const readers = [LARGE, SMALL].map((files) => query(pool, files));
+      const queued = query(pool, page(9));
+      expect(workers).toHaveLength(3);
+      expect(workers.map((worker) => worker.posted.length)).toEqual([1, 1, 1]);
+
+      // An idle worker of the others' does not take the waiting page.
+      finish(workers[1]);
+      finish(workers[2]);
+      await Promise.all(readers);
+      expect(workers.map((worker) => worker.posted.length)).toEqual([1, 2, 1]);
+
+      finish(workers[0]);
+      expect(workers[0].posted).toHaveLength(2);
+      finish(workers[0]);
+      finish(workers[1]);
+      await Promise.all([...crawl, queued]);
+      await pool.close();
+    });
+
+    it("reads one ledger for both kinds of caller at once", async () => {
+      const { pool, workers } = makePool({ workerCount: 3 });
+      const crawler = anonymously(() => query(pool, LARGE));
+      const reader = query(pool, LARGE);
+      expect(workers.map((worker) => worker.posted.length)).toEqual([1, 1]);
+      workers.forEach(finish);
+      await Promise.all([crawler, reader]);
+      await pool.close();
+    });
+
+    it("shares two workers, one of them at most with anonymous readers", async () => {
+      const { pool, workers } = makePool({ workerCount: 2 });
+      const crawl = [LARGE, SMALL].map((files) =>
+        anonymously(() => query(pool, files)),
+      );
+      expect(workers).toHaveLength(1);
+      const reader = pool.parse(SMALL, "main.bean");
+      expect(workers[1].posted).toHaveLength(1);
+      finish(workers[0]);
+      await crawl[0];
+      workers.forEach(finish);
+      await Promise.all([crawl[1], reader]);
+
+      const readers = [LARGE, SMALL].map((files) => query(pool, files));
+      expect(workers.every((worker) => worker.posted.length >= 2)).toBe(true);
+      workers.forEach(finish);
+      await Promise.all(readers);
+      await pool.close();
+    });
+
+    it("starts another thread only when the idle one has no room", async () => {
+      const { pool, workers } = makePool({ workerCount: 2 });
+      const read = async (index: number) => {
+        const done = query(pool, { "main.bean": ";".repeat(index) });
+        const latest = workers.reduce((a, b) =>
+          (b.posted[b.posted.length - 1]?.id ?? 0) >
+          (a.posted[a.posted.length - 1]?.id ?? 0)
+            ? b
+            : a,
+        );
+        finish(latest);
+        await done;
+      };
+      for (let index = 0; index < 8; index += 1) await read(index);
+      expect(workers).toHaveLength(1);
+      await read(8);
+      expect(workers.map((worker) => worker.posted.length)).toEqual([8, 1]);
+      await pool.close();
+    });
+
+    it("lets anonymous readers use a pool of one", async () => {
+      const { pool, workers } = makePool();
+      const read = anonymously(() => query(pool, SMALL));
+      finish(workers[0]);
+      await expect(read).resolves.toEqual(RESULT);
+      await pool.close();
+    });
   });
 });

@@ -8,7 +8,7 @@ import {
 } from "@/foundation/fava";
 import { generateGiteaUrl } from "@/shared/gitea-utils";
 import type { OperationClass } from "@/server/api/identity";
-import { Ledger } from "@/features/ledger/api/resolvers/ledger-resolver.types";
+import type { LedgerData } from "@/features/ledger/workflow/ledger-workflow.types";
 import { AppConfig } from "@/config/config";
 import type { IModels } from "@/foundation/models";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
@@ -25,6 +25,14 @@ import {
   type TierDeps,
 } from "@/features/stripe/operations/get-user-tier";
 import { countOwnedLedgers } from "@/features/ledger/operations/owned-ledgers";
+import {
+  type EntryWriteRun,
+  sendCommit,
+} from "@/features/ledger/utils/entry-write-idempotency";
+import {
+  creationEvidence,
+  type UnansweredCreate,
+} from "@/features/ledger/utils/unanswered-create";
 import {
   NotFoundError,
   ResourceLimitReachedError,
@@ -53,6 +61,8 @@ export type CreateLedgerParams = TierDeps & {
   userId: string;
   platform?: "web" | "mobile";
   capabilities?: ReadonlySet<OperationClass>;
+  /** Keeps this creation when it is sent and gets no answer. */
+  run?: EntryWriteRun<UnansweredCreate>;
 };
 
 /**
@@ -72,7 +82,8 @@ export async function createLedger({
   userId,
   platform = "web",
   capabilities,
-}: CreateLedgerParams): Promise<Ledger> {
+  run,
+}: CreateLedgerParams): Promise<LedgerData> {
   const user = await models.user.getById(postgresDb, userId);
   if (!user) {
     throw new NotFoundError("User", userId, CALLER_ACCOUNT_NOT_FOUND_HINT);
@@ -105,10 +116,15 @@ export async function createLedger({
     }
   }
 
-  const data = (await unwrapFavaResponse(
-    favaApiClient.ledgers.createLedger(ledgerCreate),
-    "create ledger",
-    (cause) => ledgerApiError("create ledger", cause),
+  const data = (await sendCommit(
+    run,
+    creationEvidence(ledgerCreate.files),
+    () =>
+      unwrapFavaResponse(
+        favaApiClient.ledgers.createLedger(ledgerCreate),
+        "create ledger",
+        (cause) => ledgerApiError("create ledger", cause),
+      ),
   )) as FavaLedgerPublic;
 
   const giteaUrl = generateGiteaUrl(config.gitea, data.full_name);

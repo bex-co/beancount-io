@@ -29,7 +29,7 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => () => {},
   ClientOnly: ({ children }: { children: React.ReactNode }) => children,
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerName: "Example",
     primaryCurrency: "USD",
@@ -42,7 +42,7 @@ vi.mock("@/common/hooks/use-ledger", () => ({
     },
   }),
 }));
-vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+vi.mock("@/common/providers/ledger-search-params-provider", () => ({
   useLedgerSearchParams: () => ({
     searchParams: { account: "", filter: state.filter, time: "2016-04" },
   }),

@@ -132,10 +132,6 @@ const enCollaboration: Record<string, TranslationEntry> = {
     message: "This ledger doesn't have any collaborators yet.",
     description: "Empty state description for collaborators",
   },
-  "collaboration.noEmail": {
-    message: "No email",
-    description: "Label when user has no email",
-  },
   "collaboration.noUsersFound": {
     message: "No exact match. Check the username or email address.",
     description: "Message when the exact user search returns no results",

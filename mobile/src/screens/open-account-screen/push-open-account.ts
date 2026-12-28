@@ -7,6 +7,8 @@ import type { AccountRootPrefix } from "./account-name";
 type OpenAccountRouter = Pick<ReturnType<typeof useRouter>, "push">;
 
 interface PushOpenAccountOptions {
+  /** The ledger the name was typed for: `LedgerWriteGuard` holds the form to it. */
+  ledgerId: string;
   /** Free-typed account name to seed the form with, verbatim. */
   prefill: string;
   /** Root to fall back to when `prefill` names no canonical root. */
@@ -16,6 +18,8 @@ interface PushOpenAccountOptions {
    * by then (w21/008). Open Account validates it and otherwise uses today.
    */
   openDate?: string;
+  /** What the account is for, when that limits its type (`takesBudget`). */
+  purpose?: "budget";
   /** Receives the opened account. One-shot; consumed on the first success. */
   onCreated: (account: string) => void;
 }
@@ -30,11 +34,24 @@ interface PushOpenAccountOptions {
  */
 export const pushOpenAccount = (
   router: OpenAccountRouter,
-  { prefill, prefillRoot, openDate, onCreated }: PushOpenAccountOptions,
+  {
+    ledgerId,
+    prefill,
+    prefillRoot,
+    openDate,
+    purpose,
+    onCreated,
+  }: PushOpenAccountOptions,
 ): void => {
   AccountCreated.setFn(onCreated);
   router.push({
     pathname: "/(app)/open-account",
-    params: { prefill, prefillRoot, ...(openDate ? { openDate } : {}) },
+    params: {
+      ledger: ledgerId,
+      prefill,
+      prefillRoot,
+      ...(openDate ? { openDate } : {}),
+      ...(purpose ? { purpose } : {}),
+    },
   });
 };

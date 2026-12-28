@@ -11,6 +11,7 @@ import * as apolloClient from "@apollo/client/react";
 import { BudgetChartCard } from "../budget-chart-card";
 import { groupBudgetEntries } from "../budget-utils";
 import type { BudgetEntry } from "../types";
+import { tooltipHtml } from "@/test/tooltip-html";
 import {
   lastTooltip,
   periodRows,
@@ -33,7 +34,7 @@ vi.mock("@/common/components/react-echarts", () => ({
     return <div data-testid="chart" />;
   },
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: { options: { renderCommas: true } } }),
 }));
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
@@ -142,5 +143,26 @@ describe("Budget card exact amounts", () => {
 
     expect(variance()).toBe("0.00 USD");
     expect(screen.getByText("On target")).toBeInTheDocument();
+  });
+
+  it("writes the period and series names into the HTML tooltip as text", () => {
+    renderLastYear("100.00", "99.00");
+    const option = chartOptions.at(-1)!;
+    const markup = "<img src=x onerror=alert(1)>";
+    const div = tooltipHtml(
+      option.tooltip!.formatter!([
+        {
+          name: markup,
+          seriesName: markup,
+          seriesIndex: 1,
+          dataIndex: option.series![1].data.length - 1,
+          color: "#000",
+        },
+      ]),
+    );
+    expect(div.querySelector("img")).toBeNull();
+    expect(div.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      `${markup} ${markup}: 99.00 USD`,
+    );
   });
 });

@@ -1,0 +1,81 @@
+query BalanceSheetOnDay(
+  $ledgerId: String!
+  $day: String!
+  $conversion: String!
+  $costConversion: String!
+  $unitsConversion: String!
+  $byCostConversion: String!
+) {
+  market: getLedgerBalanceSheet(
+    ledgerId: $ledgerId
+    time: $day
+    conversion: $conversion
+  ) {
+    netWorthData {
+      date
+      balance
+    }
+    assetsData {
+      date
+      balance
+    }
+    liabilitiesData {
+      date
+      balance
+    }
+  }
+  cost: getLedgerBalanceSheet(
+    ledgerId: $ledgerId
+    time: $day
+    conversion: $costConversion
+  ) {
+    netWorthData {
+      date
+      balance
+    }
+    assetsData {
+      date
+      balance
+    }
+    liabilitiesData {
+      date
+      balance
+    }
+  }
+  units: getLedgerBalanceSheet(
+    ledgerId: $ledgerId
+    time: $day
+    conversion: $unitsConversion
+  ) {
+    netWorthData {
+      date
+      balance
+    }
+    assetsData {
+      date
+      balance
+    }
+    liabilitiesData {
+      date
+      balance
+    }
+  }
+  byCost: getLedgerBalanceSheet(
+    ledgerId: $ledgerId
+    time: $day
+    conversion: $byCostConversion
+  ) {
+    netWorthData {
+      date
+      balance
+    }
+    assetsData {
+      date
+      balance
+    }
+    liabilitiesData {
+      date
+      balance
+    }
+  }
+}

@@ -84,9 +84,13 @@ export function logUnclassifiedWriteFailure(
   error: unknown,
   context: Record<string, unknown>,
 ): void {
+  const message = giteaErrorMessage(error);
   log.warn("Unclassified Gitea write failure", {
     ...context,
     status: giteaErrorStatus(error),
-    detail: giteaErrorMessage(error).slice(0, 500),
+    // 500 characters (code points), as backend-v2 bounds its echoes: a
+    // UTF-16 cut could halve an astral character at the boundary.
+    detail:
+      message.length <= 500 ? message : [...message].slice(0, 500).join(""),
   });
 }

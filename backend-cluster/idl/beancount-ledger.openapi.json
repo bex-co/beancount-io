@@ -7249,212 +7249,6 @@
         ]
       }
     },
-    "/tokens/{username}": {
-      "get": {
-        "tags": [
-          "tokens"
-        ],
-        "summary": "List User Tokens",
-        "description": "List all access tokens for a specific user.",
-        "operationId": "listUserTokens",
-        "security": [
-          {
-            "HTTPBasic": []
-          },
-          {
-            "APIKeyHeader": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Username"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Page number for pagination",
-              "title": "Page"
-            },
-            "description": "Page number for pagination"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Number of items per page",
-              "title": "Limit"
-            },
-            "description": "Number of items per page"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse_list_TokenPublic__"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "tokens"
-        ],
-        "summary": "Create User Token",
-        "description": "Create a new access token for a specific user.",
-        "operationId": "createUserToken",
-        "security": [
-          {
-            "HTTPBasic": []
-          },
-          {
-            "APIKeyHeader": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Username"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TokenCreate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse_TokenCreateResponse_"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/tokens/{username}/{token}": {
-      "delete": {
-        "tags": [
-          "tokens"
-        ],
-        "summary": "Delete User Token",
-        "description": "Delete a specific access token for a user.",
-        "operationId": "deleteUserToken",
-        "security": [
-          {
-            "HTTPBasic": []
-          },
-          {
-            "APIKeyHeader": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Username"
-            }
-          },
-          {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse_NoneType_"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/reports/{owner}/{repo_name}/managed-prices": {
       "get": {
         "tags": [
@@ -7521,7 +7315,7 @@
           "reports"
         ],
         "summary": "Refresh Ledger Managed Prices",
-        "description": "Make every managed price feed the ledger names due now (ADR 015 section 5) and return the re-resolved status. Never reads the repository again or writes a commit; a failed re-fetch keeps serving the last validated revision and reports the error.",
+        "description": "Re-fetch every managed price feed the ledger names (ADR 015 section 5) and return the status. A feed checked in the last 30 seconds is not fetched again; its current status is returned. Never reads the repository again or writes a commit; a failed re-fetch keeps serving the last validated revision and reports the error.",
         "operationId": "refreshLedgerManagedPrices",
         "security": [
           {
@@ -9630,6 +9424,18 @@
             "type": "boolean",
             "title": "Dry Run",
             "description": "Run every check and return the preview without committing"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base",
+            "description": "The full sha of the commit to name the entries on, instead of the latest: a hash counts the identical entries before it, so after a delete it names another one. The write is made on the latest commit, and is a 409 once an entry, or the number of entries identical to it, has changed since. With `dryRun` it also asks what became of this same write, sent before on this `base` and never answered: when it was committed, the answer is that commit's, `commit` included."
           }
         },
         "type": "object",
@@ -9732,6 +9538,18 @@
             "type": "boolean",
             "title": "Dry Run",
             "description": "Run every check and return the preview without committing"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base",
+            "description": "The full sha of the commit to name the entries on, instead of the latest: a hash counts the identical entries before it, so after a delete it names another one. The write is made on the latest commit, and is a 409 once an entry, or the number of entries identical to it, has changed since. With `dryRun` it also asks what became of this same write, sent before on this `base` and never answered: when it was committed, the answer is that commit's, `commit` included."
           }
         },
         "type": "object",
@@ -10345,6 +10163,18 @@
             ],
             "title": "Attachments",
             "description": "New files created in the entries' own commit, such as the receipt a document entry names: the check counts each as present, and a refused write stores none."
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base",
+            "description": "The full sha of the commit to work the write out on, instead of the latest: its files are read as that commit left them, and the write is a 409 once one of them has changed since. With `dryRun` it also asks what became of this same write, sent before on this `base` and never answered: when it was committed, the answer is that commit's, `commit` included."
           }
         },
         "type": "object",
@@ -12033,6 +11863,18 @@
             "type": "boolean",
             "title": "Is Empty",
             "description": "Whether the journal is empty"
+          },
+          "date_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JournalDateRangePublic"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Range",
+            "description": "The window `time` names, as Fava's `TimeFilter.date_range`: `begin` is its first day and `end` the day after its last. Null without `time`."
           }
         },
         "type": "object",
@@ -13273,6 +13115,29 @@
               }
             ],
             "title": "Price"
+          },
+          "priceCurrency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Currency",
+            "description": "The currency of `price`, null without a price. With `amount`, `commodity`, `price` and `cost` it writes the posting back: `2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR`."
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JournalCostPublic"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The posting's per-unit cost as the journal shows it (a `{{…}}` total divided per unit), null without a cost."
           }
         },
         "type": "object",
@@ -14112,23 +13977,6 @@
         ],
         "title": "SuccessResponse[SerializableTreeNodePublic]"
       },
-      "SuccessResponse_TokenCreateResponse_": {
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "title": "Success",
-            "default": true
-          },
-          "data": {
-            "$ref": "#/components/schemas/TokenCreateResponse"
-          }
-        },
-        "type": "object",
-        "required": [
-          "data"
-        ],
-        "title": "SuccessResponse[TokenCreateResponse]"
-      },
       "SuccessResponse_TrialBalanceDataPublic_": {
         "properties": {
           "success": {
@@ -14573,27 +14421,6 @@
         ],
         "title": "SuccessResponse[list[ReferencePublic]]"
       },
-      "SuccessResponse_list_TokenPublic__": {
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "title": "Success",
-            "default": true
-          },
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/TokenPublic"
-            },
-            "type": "array",
-            "title": "Data"
-          }
-        },
-        "type": "object",
-        "required": [
-          "data"
-        ],
-        "title": "SuccessResponse[list[TokenPublic]]"
-      },
       "SuccessResponse_list_UserPublic__": {
         "properties": {
           "success": {
@@ -14678,247 +14505,6 @@
           "data"
         ],
         "title": "SuccessResponse[list[str]]"
-      },
-      "TokenCreate": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name",
-            "description": "Name of the access token"
-          },
-          "scopes": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string",
-                  "enum": [
-                    "all",
-                    "read:activitypub",
-                    "read:issue",
-                    "write:misc",
-                    "read:notification",
-                    "read:organization",
-                    "read:package",
-                    "read:repository",
-                    "read:user"
-                  ]
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scopes",
-            "description": "List of scopes for the token.\n        Valid values: all, read:activitypub, read:issue, write:misc, read:notification,\n        read:organization, read:package, read:repository, read:user"
-          }
-        },
-        "type": "object",
-        "required": [
-          "name"
-        ],
-        "title": "TokenCreate",
-        "description": "Schema for creating a new access token"
-      },
-      "TokenCreateResponse": {
-        "properties": {
-          "id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "scopes": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string",
-                  "enum": [
-                    "all",
-                    "read:activitypub",
-                    "read:issue",
-                    "write:misc",
-                    "read:notification",
-                    "read:organization",
-                    "read:package",
-                    "read:repository",
-                    "read:user"
-                  ]
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scopes"
-          },
-          "sha1": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sha1"
-          },
-          "token_last_eight": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Token Last Eight"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "last_used_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Used At"
-          }
-        },
-        "type": "object",
-        "title": "TokenCreateResponse",
-        "description": "Response schema for token creation (may include the actual token if returned by API)"
-      },
-      "TokenPublic": {
-        "properties": {
-          "id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "scopes": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string",
-                  "enum": [
-                    "all",
-                    "read:activitypub",
-                    "read:issue",
-                    "write:misc",
-                    "read:notification",
-                    "read:organization",
-                    "read:package",
-                    "read:repository",
-                    "read:user"
-                  ]
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scopes"
-          },
-          "sha1": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sha1"
-          },
-          "token_last_eight": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Token Last Eight"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "last_used_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Used At"
-          }
-        },
-        "type": "object",
-        "title": "TokenPublic",
-        "description": "Public schema for access token information"
       },
       "Transaction": {
         "properties": {
@@ -15137,7 +14723,7 @@
               }
             ],
             "title": "Valuation Adjustment",
-            "description": "What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and `rounding_residual` sum to zero. `{}` when there is none. The equity tree leaves the time filter's conversion booking to it. Null under `units` and `units_by_cost`, with ledger errors, and while a root holds a commodity the conversion could not value."
+            "description": "What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and `rounding_residual` sum to zero. `{}` when there is none. The equity tree leaves the time filter's conversion booking and opening plugs to it. Null under `units` and `units_by_cost`, with ledger errors, and while a root holds a commodity the conversion could not value."
           },
           "rounding_residual": {
             "anyOf": [
@@ -15152,7 +14738,7 @@
               }
             ],
             "title": "Rounding Residual",
-            "description": "The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two `3.333 USD` legs against `-6.67 USD` leave `0.004 USD`), valued like the roots. With a time filter it starts at the period's first day, since the opening balances net earlier transactions. `{}` when there is none. Null whenever `valuation_adjustment` is."
+            "description": "The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two `3.333 USD` legs against `-6.67 USD` leave `0.004 USD`), valued like the roots. With a time filter it counts earlier transactions too, unless the opening plugs stay. `{}` when there is none. Null whenever `valuation_adjustment` is."
           }
         },
         "type": "object",
@@ -15193,6 +14779,18 @@
             "type": "boolean",
             "title": "Dry Run",
             "description": "Run every check and return the preview without committing"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base",
+            "description": "The full sha of the commit to name the entries on, instead of the latest: a hash counts the identical entries before it, so after a delete it names another one. The write is made on the latest commit, and is a 409 once an entry, or the number of entries identical to it, has changed since. With `dryRun` it also asks what became of this same write, sent before on this `base` and never answered: when it was committed, the answer is that commit's, `commit` included."
           }
         },
         "type": "object",
@@ -15212,9 +14810,16 @@
             "description": "Success message"
           },
           "entry_hash": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Entry Hash",
-            "description": "Entry hash of the updated entry after the edit. Hashes are content-derived, so this usually differs from the request's entry_hash; use it for any follow-up context/edit/delete call."
+            "description": "Entry hash of the updated entry after the edit. Hashes are content-derived, so this usually differs from the request's entry_hash; use it for any follow-up context/edit/delete call. Null when the new text is not read as an entry."
           },
           "new_sha256sum": {
             "type": "string",
@@ -15228,9 +14833,16 @@
             "default": false
           },
           "new_entry_hash": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "New Entry Hash",
-            "description": "The entry's public ID after the commit, re-read from the fresh post-commit parse."
+            "description": "The entry's public ID after the commit, re-read from the fresh post-commit parse. Null when the new text is not read as an entry, so it has no ID."
           },
           "files": {
             "items": {
@@ -16205,7 +15817,7 @@
               }
             ],
             "title": "Commit",
-            "description": "The sha of the commit the write made; absent on a preview."
+            "description": "The sha of the commit the write made; absent on a preview, unless its `base` finds the write already committed."
           }
         },
         "type": "object",
@@ -16702,6 +16314,29 @@
           "data"
         ],
         "title": "SuccessResponse[MoveSourceSlicesResponse]"
+      },
+      "JournalDateRangePublic": {
+        "properties": {
+          "begin": {
+            "type": "string",
+            "format": "date",
+            "title": "Begin",
+            "description": "The window's first day"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End",
+            "description": "The day after the window's last day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "begin",
+          "end"
+        ],
+        "title": "JournalDateRangePublic",
+        "description": "The `[begin, end)` window a `time` filter names."
       }
     },
     "securitySchemes": {

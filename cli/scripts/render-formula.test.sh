@@ -89,13 +89,15 @@ fi
 
 # The steps are serialised when the formula loads, so `Formula[...]` lookups are
 # unavailable there; dependencies have to be reached through their opt paths.
+# The body is not piped into grep: `grep -q` leaves at the first match, and with
+# pipefail the writer's SIGPIPE would then count as "not found".
 steps_body="$(awk '/post_install_steps do/,/^  end$/' "$formula" | grep -v '^[[:space:]]*#')"
-if printf '%s' "$steps_body" | grep -q 'Formula\['; then
+if grep -q 'Formula\[' <<<"$steps_body"; then
   fail "post_install_steps cannot resolve Formula[...] at run time"
 else
   pass "post_install_steps addresses dependencies without Formula[...]"
 fi
-if printf '%s' "$steps_body" | grep -q '{{HOMEBREW_PREFIX}}/opt/uv/bin/uv'; then
+if grep -q '{{HOMEBREW_PREFIX}}/opt/uv/bin/uv' <<<"$steps_body"; then
   pass "post_install_steps runs uv from its opt path"
 else
   fail "post_install_steps must run uv from {{HOMEBREW_PREFIX}}/opt/uv/bin/uv"
@@ -156,6 +158,23 @@ expect_rejects "rejects a tag ahead of pyproject.toml" bash "$release_check" cli
 expect_rejects "rejects a tag behind pyproject.toml" bash "$release_check" cli-v1.2.2
 expect_rejects "rejects a tag outside the cli namespace" bash "$release_check" v1.2.3
 expect_rejects "rejects a pre-release tag" bash "$release_check" cli-v1.2.3-rc1
+
+# Upgrade steps still headed "Next release" would be left out of the notes, so
+# they stop a tag, but not the untagged check between releases.
+mkdir -p "$work/docs"
+printf '# Upgrading\n\n## Next release\n\n- A step.\n' >"$work/docs/UPGRADING.md"
+expect_rejects "rejects a tag whose upgrade steps name no version" bash "$release_check" cli-v1.2.3
+if bash "$release_check" >/dev/null 2>"$work/err"; then
+  pass "unreleased upgrade steps pass without a tag"
+else
+  fail "unreleased upgrade steps pass without a tag: $(cat "$work/err")"
+fi
+printf '# Upgrading\n\n## 1.2.3\n\n- A step.\n' >"$work/docs/UPGRADING.md"
+if bash "$release_check" cli-v1.2.3 >/dev/null 2>"$work/err"; then
+  pass "a tag whose upgrade steps name its version passes"
+else
+  fail "a tag whose upgrade steps name its version passes: $(cat "$work/err")"
+fi
 
 if [ "$failures" -eq 0 ]; then
   echo "all release script tests passed"

@@ -584,6 +584,12 @@ const frJournal: Record<string, TranslationEntry> = {
     message: "La source a été modifiée",
     description: "Notice that entry source has unsaved changes",
   },
+  "journal.sourceCarriageReturn": {
+    message:
+      "Cette écriture contient un retour chariot à l'intérieur d'une ligne. L'éditeur l'affiche comme un saut de ligne et l'enregistrement le remplace par un saut de ligne.",
+    description:
+      "Warning under the entry source editor when a line of the entry holds a lone carriage return character, for example in an imported narration",
+  },
   "journal.entrySavedSuccess": {
     message: "Entrée enregistrée avec succès",
     description: "Toast shown after saving an entry",

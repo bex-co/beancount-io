@@ -187,6 +187,36 @@ const caAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "Aquest tipus de fitxer no es pot llegir. Adjunteu un fitxer PDF, CSV, OFX, JPEG, PNG, GIF o WebP. Abans, deseu el full de càlcul com a CSV, o la imatge d'un altre format com a JPEG o PNG.",
+    description:
+      "Reason a file is refused, before upload or once sent, because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentTooLarge": {
+    message:
+      "Els fitxers adjunts poden ocupar fins a {limit}. Exporteu un interval de dates més curt o deseu l'escaneig o la foto amb una resolució més baixa.",
+    description:
+      "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentGone": {
+    message:
+      "El fitxer pujat ja no està disponible. Torneu a adjuntar el fitxer.",
+    description:
+      "Reason a sent file is refused because its upload was deleted or belongs to another account, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentsTooLarge": {
+    message:
+      "Els fitxers CSV, OFX i altres fitxers de text d'un mateix missatge poden ocupar fins a {limit} en total. Adjunteu menys fitxers o exporteu un interval de dates més curt.",
+    description:
+      "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentUndecodable": {
+    message:
+      "La codificació del text del fitxer no es pot llegir. Deseu el fitxer com a UTF-8 i torneu a adjuntar-lo.",
+    description:
+      "Reason a sent text file, such as a CSV saved as Shift_JIS, is refused because its encoding cannot be decoded, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.scrollToBottom": {
     message: "Desplaçar-se al final",
     description: "Aria label for the scroll to bottom button in the chat",
@@ -342,6 +372,22 @@ const caAiAgent: Record<string, TranslationEntry> = {
     message: "Generant…",
     description:
       "Short status label beside the stop button while a response is generating",
+  },
+  "aiAgent.replyCutOff": {
+    message:
+      "Aquesta resposta s’ha aturat abans d’acabar. Demaneu que continuï o feu una pregunta més concreta.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
+  "aiAgent.tokensUsedUp": {
+    message: "Heu esgotat els tokens d'IA d'aquest mes. Es renoven el {date}.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply between two steps, or refused the next message - interpolation: {date} is when they renew, a date and time formatted in the app language",
+  },
+  "aiAgent.tokensUsedUpNoDate": {
+    message: "Heu esgotat els tokens d'IA d'aquest mes.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply or refused the next message, and when they renew is unknown",
   },
   "aiAgent.restorePrompt": {
     message: "Restaurar consulta",

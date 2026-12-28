@@ -1735,10 +1735,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@rustledger/wasm@npm:0.24.0":
-  version: 0.24.0
-  resolution: "@rustledger/wasm@npm:0.24.0"
-  checksum: 10c0/b3bd4e512e7406f68820685cc64fae2b10e9920befbbfa19a4e9f8adee5caf2b2f9995d541689fa8cc92efe69293897a02e0df0ba669d76b3bfba71a33aaeca9
+"@rustledger/wasm@npm:0.25.0":
+  version: 0.25.0
+  resolution: "@rustledger/wasm@npm:0.25.0"
+  checksum: 10c0/2f5d2276b02d01f583dcaafa3fa4507247271027a92a575353ce049ddb9d05d4893cd3ebe4e65f4e39c8587fb162cc08baf870ffe3ce815f91c16c01a34d340f
   languageName: node
   linkType: hard
 
@@ -2699,7 +2699,7 @@ __metadata:
   dependencies:
     "@eslint/js": "npm:10.0.1"
     "@koa/router": "npm:^15.7.0"
-    "@rustledger/wasm": "npm:0.24.0"
+    "@rustledger/wasm": "npm:0.25.0"
     "@types/async-lock": "npm:^1.4.2"
     "@types/jest": "npm:^30.0.0"
     "@types/koa": "npm:3.0.3"
@@ -2707,7 +2707,6 @@ __metadata:
     "@types/node": "npm:26.6.2"
     async-lock: "npm:^1.4.1"
     bignumber.js: "npm:11.1.5"
-    cache-manager: "npm:^7.2.9"
     eslint: "npm:10.11.0"
     globals: "npm:^17.12.0"
     jest: "npm:^30.5.2"
@@ -2717,7 +2716,6 @@ __metadata:
     koa-bodyparser: "npm:^4.4.1"
     prettier: "npm:3.9.8"
     prom-client: "npm:^15.1.3"
-    tar: "npm:^7.5.22"
     ts-jest: "npm:29.4.12"
     ts-node: "npm:^10.9.2"
     tsc-alias: "npm:^1.9.5"
@@ -2824,16 +2822,6 @@ __metadata:
   version: 3.1.2
   resolution: "bytes@npm:3.1.2"
   checksum: 10c0/76d1c43cbd602794ad8ad2ae94095cddeb1de78c5dddaa7005c51af10b0176c69971a6d88e805a90c2b6550d76636e43c40d8427a808b8645ede885de4a0358e
-  languageName: node
-  linkType: hard
-
-"cache-manager@npm:^7.2.9":
-  version: 7.2.9
-  resolution: "cache-manager@npm:7.2.9"
-  dependencies:
-    "@cacheable/utils": "npm:^2.5.0"
-    keyv: "npm:^5.6.0"
-  checksum: 10c0/b4146edb102c7f49f9eb804c48ffb370405594e36f3e391093c35f5589b25fcd51cb33291589e453882745b60d669f7be21411c86864746d74ef9287ef238af8
   languageName: node
   linkType: hard
 
@@ -6148,7 +6136,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tar@npm:^7.5.22, tar@npm:^7.5.4":
+"tar@npm:^7.5.4":
   version: 7.5.22
   resolution: "tar@npm:7.5.22"
   dependencies:

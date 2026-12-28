@@ -240,6 +240,118 @@ describe("checkLedger pages a ledger's errors (w31-routine/470)", () => {
   });
 });
 
+/**
+ * w31-routine/635 — the count bound alone let `limit: 1000` return 1,000 errors
+ * of an import to an unopened account as one 233 KB result, past the 100 KB a
+ * host hands a model, which cut it before the agent read `page.hasMore`. The
+ * tool's page now also stops at 100 KB; REST, GraphQL and the errors resource
+ * keep the whole page (the parity cases below).
+ */
+describe("checkLedger stops a page at 100 KB (w31-routine/635)", () => {
+  const all = unopened(1000);
+  const bytes = (value: unknown) =>
+    Buffer.byteLength(
+      typeof value === "string" ? value : JSON.stringify(value),
+    );
+
+  it("keeps the leading errors that fit, counts them all and says where the next page starts", async () => {
+    expect(bytes(all)).toBeGreaterThan(200_000);
+    const f = await fixture(all);
+    try {
+      const { isError, structured, text } = await f.tool({ limit: 1000 });
+      expect(isError).toBeFalsy();
+      const kept = structured.result?.errors ?? [];
+      expect(kept.length).toBeGreaterThan(300);
+      expect(kept.length).toBeLessThan(1000);
+      expect(kept).toEqual(all.slice(0, kept.length));
+      expect(structured.result?.errorCount).toBe(1000);
+      expect(structured.page).toEqual({
+        returned: kept.length,
+        limit: 1000,
+        offset: 0,
+        total: 1000,
+        hasMore: true,
+        nextOffset: kept.length,
+      });
+      expect(bytes(structured)).toBeLessThan(100_000);
+      expect(bytes(text)).toBeLessThan(100_000);
+      const [lead, last] = text.split("\n");
+      expect(lead).toBe(
+        `1000 bean-check errors (showing 1–${kept.length}, cut at 100 KB; next offset ${kept.length}): Account Expenses:Uncategorized was never opened (main.bean:93)`,
+      );
+      expect(JSON.parse(last)).toEqual(structured);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("pages on from nextOffset with no error skipped or repeated", async () => {
+    const f = await fixture(all);
+    try {
+      const read: BeancountErrorPublic[] = [];
+      let offset: number | undefined = 0;
+      let calls = 0;
+      while (offset !== undefined) {
+        calls += 1;
+        const { structured, text } = await f.tool({ limit: 1000, offset });
+        const errors = structured.result?.errors ?? [];
+        expect(text.split("\n")[0]).toContain(
+          `(showing ${offset + 1}–${offset + errors.length}`,
+        );
+        read.push(...errors);
+        offset = structured.page?.nextOffset as number | undefined;
+        expect(offset === undefined).toBe(read.length === 1000);
+      }
+      expect(read).toEqual(all);
+      expect(calls).toBeGreaterThan(1);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("returns a page that fits whole, with no cut note", async () => {
+    const short = Array.from(
+      { length: 1000 },
+      (_, i): BeancountErrorPublic => ({
+        source: { filename: "main.bean", lineno: 3 + i },
+        message: "Unbalanced",
+        severity: "error",
+      }),
+    );
+    const f = await fixture(short);
+    try {
+      const { structured, text } = await f.tool({ limit: 1000 });
+      expect(structured.result?.errors).toEqual(short);
+      expect(structured.page).toMatchObject({ returned: 1000, hasMore: false });
+      expect(text.split("\n")[0]).toBe(
+        "1000 bean-check errors: Unbalanced (main.bean:3)",
+      );
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("still returns one error larger than the ceiling, so paging advances", async () => {
+    const [first, ...rest] = unopened(3);
+    const huge = { ...first, message: `Unbalanced ${"x".repeat(150_000)}` };
+    const f = await fixture([huge, ...rest]);
+    try {
+      const { structured, text } = await f.tool({});
+      expect(structured.result?.errors).toEqual([huge]);
+      expect(structured.page).toMatchObject({
+        returned: 1,
+        hasMore: true,
+        nextOffset: 1,
+      });
+      expect(text.split("\n")[0]).toMatch(
+        /^3 bean-check errors \(showing 1–1, cut at 100 KB; next offset 1\): Unbalanced x+\.\.\.$/,
+      );
+    } finally {
+      await f.close();
+    }
+  });
+});
+
 describe("the errors page on every surface (w31-routine/470)", () => {
   const all = unopened(1000);
 
@@ -272,9 +384,16 @@ describe("the errors page on every surface (w31-routine/470)", () => {
       expect(resource.body).toEqual(expected);
       expect(resource.page).toMatchObject({ total: 1000, hasMore });
 
+      // The tool alone also stops a page at 100 KB (w31-routine/635): 1,000
+      // of these errors are 226 KB, and the other pages fit.
       const tool = await f.tool(page);
-      expect(tool.structured.result?.errors).toEqual(expected);
-      expect(tool.structured.page).toMatchObject({ total: 1000, hasMore });
+      const kept = tool.structured.result?.errors ?? [];
+      expect(kept).toEqual(expected.slice(0, kept.length));
+      expect(kept.length < expected.length).toBe(sent.limit === 1000);
+      expect(tool.structured.page).toMatchObject({
+        total: 1000,
+        hasMore: start + kept.length < all.length,
+      });
 
       const gql = await f.gql(sent);
       expect(gql.errors).toBeUndefined();

@@ -3,6 +3,7 @@ import { feedQuery } from "@/features/gitea/feed/api/feed-route";
 import { suggestCategoriesQuery } from "@/features/llm/api/suggest-categories-route";
 import { MAX_SUGGEST_TRANSACTIONS } from "@/features/llm/utils/suggest-categories-cap";
 import { tempAssetDownloadQuery } from "@/features/s3/api/temp-asset-routes";
+import { ASSET_VIEW_DESCRIPTION } from "@/features/s3/asset-view-description";
 import { resolveObjectKey } from "@/features/ledger/utils/object-key-alias";
 import { SUMMARY_PRECISION_DESCRIPTION } from "@/features/ledger/utils/report-summaries";
 import { REPORT_INTERVAL_DESCRIPTION } from "@/features/ledger/utils/report-conversion";
@@ -501,6 +502,19 @@ function withoutPlan({
   return profile;
 }
 
+/**
+ * The feature flags MCP serves. The store purchase switches
+ * (`appStorePurchase`, `googlePlayPurchase`) say whether an app may sell a
+ * plan, so they stay off MCP under the same plan rule; REST and GraphQL keep
+ * them for the apps (w31-routine/649). A new flag reaches MCP only when added
+ * here.
+ */
+const MCP_FEATURE_FLAGS = [
+  "spendingReportSubscription",
+  "emailDelivery",
+  "selfHost",
+] as const;
+
 const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
   {
     name: "transactionCategorySuggestions",
@@ -522,8 +536,7 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
   {
     name: "tempAssetDownloadUrl",
     title: "Temporary Asset Download URL",
-    description:
-      "Presign a download for an objectKey owned by the current user. Returns downloadUrl and expiresIn in seconds. Foreign, malformed, and permanent object keys are refused.",
+    description: `Presign a download for an objectKey owned by the current user. Returns downloadUrl and expiresIn in seconds. Foreign, malformed, and permanent object keys are refused. ${ASSET_VIEW_DESCRIPTION}`,
     uriTemplate: "beancount://temp-assets/download-url",
     queryNames: Object.keys(tempAssetDownloadQuery.shape),
     mimeType: "application/json",
@@ -647,7 +660,12 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
     mimeType: "application/json",
     read: async (_ctx, variables) => {
       featureFlagsQuery.parse(variables);
-      return JSON.stringify(await readFeatureFlags());
+      const flags = await readFeatureFlags();
+      return JSON.stringify(
+        Object.fromEntries(
+          MCP_FEATURE_FLAGS.map((name) => [name, flags[name]]),
+        ),
+      );
     },
   },
   {
@@ -666,8 +684,7 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
   {
     name: "ledgerAssetDownloadUrl",
     title: "Ledger Asset Download URL",
-    description:
-      "Issue a presigned asset URL after resolving ledgerRepoId and checking current file-read authority. filename is relative to the repository's asset directory. The service enforces any credential ledger pin.",
+    description: `Issue a presigned asset URL after resolving ledgerRepoId and checking current file-read authority. filename is relative to the repository's asset directory. The service enforces any credential ledger pin. ${ASSET_VIEW_DESCRIPTION}`,
     mimeType: "application/json",
     uriTemplate: "beancount://assets/download-url",
     queryNames: Object.keys(assetUrlQuery.shape),

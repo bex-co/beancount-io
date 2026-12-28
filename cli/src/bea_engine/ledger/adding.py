@@ -1,6 +1,6 @@
 """What `bea-engine add` answers: a validated directive appended to a ledger.
 
-Every type ends in the same place — `write.append`, which stages a candidate,
+Every type ends in the same place — `commit.append`, which stages a candidate,
 loads it, and replaces the destination only if the whole ledger still loads. So
 a rejected directive leaves the file byte-identical, and the answer says what
 was written rather than what was attempted.
@@ -23,15 +23,27 @@ import os
 import re
 import shlex
 import unicodedata
-from collections.abc import Callable
+import weakref
+from collections.abc import (
+    Callable,
+    Collection,
+    Container,
+    Iterable,
+    Iterator,
+    Mapping,
+    MutableMapping,
+    Sequence,
+)
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, NoReturn, cast
+from typing import Any, NamedTuple, NoReturn, cast
 
 from bea_engine import protocol
 from bea_engine.amounts import (
     TOO_LONG_FOR_BEANCOUNT,
     JsonFloat,
+    Repeating,
     exact_decimal_form,
     grammar_spelling,
     group_separator_indexes,
@@ -43,15 +55,38 @@ from bea_engine.amounts import (
     refuse_repeating,
     refuse_repeating_posting,
     space_name,
+    written_example,
 )
 from bea_engine.include_glob import typed_backslash
-from bea_engine.ledger import write, writer
+from bea_engine.ledger import (
+    added_costs,
+    commit,
+    entry_places,
+    held_units,
+    lot_moves,
+    lot_specs,
+    proposal,
+    refusals,
+    rewrites,
+    sale_forms,
+    standing,
+    uncosted_legs,
+    unheld_lots,
+    write,
+    writer,
+)
 from bea_engine.ledger.text import (
+    bea_command,
     checked_operating_currencies,
     folder_document_refusal,
     is_commodity,
+    ledger_roots,
     outside_ledger_tree,
+    pads_fill_assertions,
     parse_account,
+    raw_checks_unpadded,
+    raw_mode_options,
+    raw_skips,
     root_names_of,
     single_line,
     without_root_name_errors,
@@ -147,9 +182,7 @@ def _require_document_in_tree(file: Path, into: Path | None, filename: str) -> N
     refused too, since `check` accepts it but no viewer can open it (w1/350).
     """
     root = Path(os.path.abspath(file)).parent
-    # Beancount resolves paths beside the include as named, even when the
-    # include itself is a symlink to a file in another directory.
-    holder = root if into is None else Path(os.path.normpath(root / expand_path(into, "--into"))).parent
+    holder = _document_folder(file, into)
     if outside_ledger_tree(holder / filename, root):
         raise protocol.UsageError(
             f"Document path {filename!r} resolves outside the ledger directory {root.resolve()}, which "
@@ -167,6 +200,16 @@ def _require_document_in_tree(file: Path, into: Path | None, filename: str) -> N
         )
     if folder := folder_document_refusal(holder, filename):
         raise protocol.UsageError(f"{folder} Nothing was written.")
+
+
+def _document_folder(file: Path, into: Path | None) -> Path:
+    """The folder Beancount resolves a relative document path from: the one holding the file the directive goes to.
+
+    Beancount resolves paths beside the include as named, even when the
+    include itself is a symlink to a file in another directory.
+    """
+    root = Path(os.path.abspath(file)).parent
+    return root if into is None else Path(os.path.normpath(root / expand_path(into, "--into"))).parent
 
 
 _HEADER_ERROR = (
@@ -335,7 +378,11 @@ def _unrepeated(file: Path, directive: Any, *, into: Path | None, allow_errors: 
             return repeat
         # Against the ledger the decision read: a copy another writer lands
         # in between is a conflict, not a second copy appended beside it.
-        return _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot) | _FRESH
+        written = _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot) | _FRESH
+        skipped = _raw_mode_warning(directive, snapshot, _document_folder(file, into))
+        if skipped is not None:
+            written["warnings"] = [*(written.get("warnings") or []), skipped]
+        return written
 
 
 def _recorded(
@@ -357,11 +404,7 @@ def _recorded(
     file. A document the `documents` option already lists is answered at that
     option's line, and refused with a tag or link it could not carry (w1/460).
     """
-    from decimal import MAX_PREC, localcontext
-
-    from beancount.parser import parser
-
-    from bea_engine.ledger.reader import authored_entries
+    from bea_engine.ledger.reader import authored_entries, parse_authored
 
     target = write.destination(file, into)
     snapshot.require_target(target, into=into)
@@ -370,18 +413,14 @@ def _recorded(
     named = snapshot.root
     if into is not None:
         named = Path(os.path.normpath(snapshot.root.parent / expand_path(into, "--into")))
-    with localcontext() as exact:
-        exact.prec = MAX_PREC
-        parsed, _, _ = parser.parse_string(
-            unicodedata.normalize("NFC", writer.retry_safe_text(directive)), report_filename=str(named)
-        )
+    parsed = parse_authored(writer.retry_safe_text(directive), str(named))
     if len(parsed) != 1:
         return None
     (wanted,) = parsed
     match = next((entry for entry in authored_entries(snapshot, type(wanted)) if _same_entry(entry, wanted)), None)
     if match is not None:
         source: dict[str, Any] = {"filename": match.meta.get("filename"), "lineno": match.meta.get("lineno")}
-    elif (listed := _listed_by_documents_option(snapshot.root, wanted, directive)) is not None:
+    elif (listed := _listed_by_documents_option(snapshot, wanted, directive)) is not None:
         source = listed
     else:
         return None
@@ -396,7 +435,7 @@ def _recorded(
     }
 
 
-def _listed_by_documents_option(root: Path, wanted: Any, directive: Any) -> dict[str, Any] | None:
+def _listed_by_documents_option(snapshot: write.LedgerSnapshot, wanted: Any, directive: Any) -> dict[str, Any] | None:
     """The `source` of the root's `option "documents"` that lists `wanted`'s file already, or None (w1/460).
 
     Beancount lists each `YYYY-MM-DD.*` file in an account-named folder under
@@ -407,15 +446,19 @@ def _listed_by_documents_option(root: Path, wanted: Any, directive: Any) -> dict
     the directive's own account: the write references that account, so the
     loader would list the file for it afterwards. A tag or link, which the
     listed file cannot carry, is refused instead, quoting `directive`'s path
-    as the caller gave it.
+    as the caller gave it. Raw mode without `beancount.ops.documents` lists
+    no folder's files, so the directive is the only thing that would list
+    one: it was answered "already listed" while `list document` found none
+    (w1/640).
     """
     from beancount.core.data import Document
     from beancount.ops.documents import find_documents
 
     from bea_engine.query import documents_options, same_file
 
-    if not isinstance(wanted, Document):
+    if not isinstance(wanted, Document) or raw_skips(_root_mode(snapshot), "beancount.ops.documents"):
         return None
+    root = snapshot.root
     for line, value, _ in documents_options(root):
         found, _ = find_documents(os.path.normpath(value), str(root), {wanted.account})  # type: ignore[no-untyped-call]
         if not any(
@@ -505,14 +548,15 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
     """
     from beancount.core.data import Close, Open
 
-    from bea_engine.report import budget_live_opens, budget_refusal, budget_subtree
+    from bea_engine.report import budget_closes, budget_live_opens, budget_refusal, budget_subtree
     from fava.modules.budgets import parse_budgets
 
     entry = writer.custom_entry(directive)
     customs = _budget_customs(file, entry)
     year_end = _fiscal_year_end_of(customs)
+    roots = root_names_of(file)
     # Fava registers Beancount's Custom as its own abstract Custom at runtime only.
-    budgets, errors = parse_budgets([cast(Any, entry)], year_end)
+    budgets, errors = parse_budgets([cast(Any, entry)], year_end, roots)
     if errors:
         subject, why = budget_refusal(errors[0], year_end, customs)
         raise protocol.UsageError(
@@ -520,31 +564,39 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
             "Nothing was written."
         )
     ((account, (budget,)),) = budgets.items()
-    _, _, _, income_root, _ = root_names_of(file)
+    _, _, _, income_root, _ = roots
     directive, resigned = _signed_budget(directive, budget, income_root)
     if resigned:
         entry = writer.custom_entry(directive)
     unmatched: list[str] = []
 
-    def judge(candidate: list[Any], staged: dict[Path, Path]) -> None:
+    def judge(candidate: list[Any], staged: dict[Path, Path], _options: dict[str, Any]) -> None:
         opens = [entry for entry in candidate if isinstance(entry, Open)]
         closes = [entry for entry in candidate if isinstance(entry, Close)]
         # An account closed by the budget's date takes no posting it could match (w1/467).
         live = budget_live_opens(opens, closes, budget.date_start)
+        unread: list[str] = []
         reason = _unopened_budget_account(account, [entry.account for entry in live])
         if reason is not None and budget_subtree(account, opens):
-            reason, remedy = _closed_budget_account(account, budget.date_start, closes, live, staged)
+            ended = list(budget_closes(opens, closes).values())
+            reason, remedy = _closed_budget_account(account, budget.date_start, ended, live, staged)
         elif reason is not None:
-            remedy = "Budget an account the ledger opens, or a parent of one; open the account first (bea add open)"
+            remedy = "Budget an account the ledger opens, or a parent of one"
+            # An encrypted root may open it already, so opening it here is no advice to give (w1/702).
+            if hint := write.unread_root_hint(snapshot, write.destination(file, into)):
+                unread = [hint]
+            else:
+                remedy += "; open the account first (bea add open)"
         elif (refused := _unmatched_budget_currency(account, budget.currency, live, staged)) is not None:
             reason, remedy = refused
         else:
             return
         if not allow_errors:
             raise protocol.UsageError(
-                f"{reason} {remedy}; or pass --allow-errors to record the budget anyway. Nothing was written."
+                f"{reason} {remedy}; or pass --allow-errors to record the budget anyway. Nothing was written.",
+                details=unread,
             )
-        unmatched.append(f"{reason} {remedy}.")
+        unmatched.extend([f"{reason} {remedy}.", *unread])
 
     text = writer.custom_text(entry)
     with write.locked_graph(file, write.destination(file, into), deciding=True):
@@ -553,14 +605,14 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
         repeat = _recorded(file, directive, into=into, snapshot=snapshot)
         if repeat is not None:
             return repeat | {"warnings": [*repeat["warnings"], *resigned]}
-        validated = write.validate_append(
+        validated = commit.validate_append(
             file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot, inspect=judge
         )
         # Write against the ledger this decision read, without loading it again.
         answered = _appended(
             file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot, validated=validated
         )
-    answered["warnings"] = [*resigned, *answered["warnings"], *unmatched]
+    answered["warnings"] = list(dict.fromkeys([*resigned, *answered["warnings"], *unmatched]))
     return answered | _FRESH
 
 
@@ -673,11 +725,11 @@ def _closed_budget_account(
     if len(ended) == 1 and ended[0].account == account:
         (closed,) = ended
         reason = (
-            f"Budget account {account} is closed on {closed.date} at {write._location(closed, staged)}, on or "
+            f"Budget account {account} is closed on {closed.date} at {entry_places._location(closed, staged)}, on or "
             f"before the budget's date {day}, {why}"
         )
     else:
-        named = [f"{entry.account} on {entry.date} at {write._location(entry, staged)}" for entry in ended]
+        named = [f"{entry.account} on {entry.date} at {entry_places._location(entry, staged)}" for entry in ended]
         more = f"; and {len(named) - 3} more" if len(named) > 3 else ""
         reason = (
             f"Every account opened at or under {account} is closed on or before the budget's date {day} "
@@ -707,13 +759,16 @@ def _unmatched_budget_currency(
     instead = allowed[0] if len(allowed) == 1 else f"{', '.join(allowed[:-1])} or {allowed[-1]}"
     if len(bounds) == 1 and bounds[0].account == account:
         (opened,) = bounds
-        where = f"{account} is opened at {write._location(opened, staged)} for {', '.join(opened.currencies)} only"
+        where = (
+            f"{account} is opened at {entry_places._location(opened, staged)} for {', '.join(opened.currencies)} only"
+        )
         return (
             f"{where}, so a {currency} budget on {account} would match no spending: bea report budget never converts.",
             f"Budget in {instead}, or widen that open",
         )
     named = [
-        f"{entry.account} at {write._location(entry, staged)} for {', '.join(entry.currencies)}" for entry in bounds
+        f"{entry.account} at {entry_places._location(entry, staged)} for {', '.join(entry.currencies)}"
+        for entry in bounds
     ]
     more = f"; and {len(named) - 3} more" if len(named) > 3 else ""
     return (
@@ -778,7 +833,7 @@ def _appended(
     decided: dict[str, Any] = {} if snapshot is None else {"snapshot": snapshot}
     if validated is not None:
         decided["validated"] = validated
-    warnings = getattr(writer, f"write_{name}")(file, directive, allow_errors=allow_errors, into=into, **decided)
+    warnings = getattr(commit, f"write_{name}")(file, directive, allow_errors=allow_errors, into=into, **decided)
     return {
         "written": 1,
         "directive": _written(directive),
@@ -834,6 +889,12 @@ def _held_before_append(
     books after the row and holds nothing for its sale, though it counts by
     the end of the day (w1/402). The target's existing lines all precede it.
     """
+    ahead = _books_ahead(date, target, start)
+    return _held_through([entry for entry in entries if ahead(entry)], account, date)
+
+
+def _books_ahead(date: datetime.date, target: Path, start: int) -> Callable[[Any], bool]:
+    """Whether an entry of the day `date` books before one appended to `target` from line `start` on."""
     resolved: dict[str, bool] = {}
 
     def ahead(entry: Any) -> bool:
@@ -844,7 +905,7 @@ def _held_before_append(
             resolved[name] = Path(name).resolve() == target
         return resolved[name] or int(entry.meta.get("lineno") or 0) < start
 
-    return _held_through([entry for entry in entries if ahead(entry)], account, date)
+    return ahead
 
 
 def _append_start(file: Path, into: Path | None) -> tuple[Path, int]:
@@ -1063,7 +1124,7 @@ def _funded_close_refusal(funded: list[_FUNDED], closing: str) -> protocol.Ledge
     return protocol.LedgerError(f"{subject} {remedy} Nothing was written.")
 
 
-def _ended_budgets(before: list[Any], after: list[Any], staged: dict[Path, Path]) -> list[str]:
+def _ended_budgets(before: list[Any], after: list[Any], staged: dict[Path, Path], options: dict[str, Any]) -> list[str]:
     """A note for each budgeted account whose budget the write ends, naming its lines dated before that end (w1/469).
 
     `bea report budget` counts a budget only through the close of its account
@@ -1086,11 +1147,11 @@ def _ended_budgets(before: list[Any], after: list[Any], staged: dict[Path, Path]
         return lambda account: budget_end(account, opens, closes)
 
     lines: dict[str, list[Any]] = {}
-    year_end = _fiscal_year_end_of(after)
+    year_end, roots = _fiscal_year_end_of(after), ledger_roots(options)
     for entry in after:
         if isinstance(entry, Custom) and entry.type == "budget":
             # Fava registers Beancount's Custom as its own abstract Custom at runtime only.
-            budgets, _ = parse_budgets([cast(Any, entry)], year_end)
+            budgets, _ = parse_budgets([cast(Any, entry)], year_end, roots)
             for account in budgets:
                 lines.setdefault(account, []).append(entry)
     then, now = ends(before), ends(after)
@@ -1103,7 +1164,7 @@ def _ended_budgets(before: list[Any], after: list[Any], staged: dict[Path, Path]
         dated = [entry for entry in lines[account] if entry.date < end]
         if not dated:
             continue
-        where = ", ".join(write._location(entry, staged) for entry in dated[:3])
+        where = ", ".join(entry_places._location(entry, staged) for entry in dated[:3])
         if len(dated) > 3:
             where += f" and {len(dated) - 3} more"
         one = len(dated) == 1
@@ -1182,13 +1243,13 @@ def _close(
     # Forced or not, the close is written, and a budget it ends is named (w1/469).
     ended: list[str] = []
 
-    def inspect(candidate: list[Any], staged: dict[Path, Path]) -> None:
+    def inspect(candidate: list[Any], staged: dict[Path, Path], options: dict[str, Any]) -> None:
         if not force and not declared:
             judge(candidate, staged)
-        ended[:] = _ended_budgets(entries, candidate, staged)
+        ended[:] = _ended_budgets(entries, candidate, staged, options)
 
     text = writer.retry_safe_text(directive)
-    validated = write.validate_append(
+    validated = commit.validate_append(
         file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot, inspect=inspect
     )
     # Write against the ledger this decision read (w5/115), without loading it again.
@@ -1242,6 +1303,7 @@ def _conflict_refusal(
 def _balance(
     file: Path, request: dict[str, Any], *, into: Path | None, allow_errors: bool, strict_read: bool
 ) -> dict[str, Any]:
+    from beancount.core.amount import Amount as BcAmount
     from beancount.core.data import Balance
 
     from bea_engine import managed_load
@@ -1292,12 +1354,24 @@ def _balance(
             f"{source['filename']}:{source['lineno']})."
         )
 
-    def _wrote_assertion_alone(warning: str) -> dict[str, Any]:
+    def _wrote_assertion_alone(*warnings: str) -> dict[str, Any]:
         result = _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot) | {"pad": None}
         alone_warnings = list(result.get("warnings") or [])
-        alone_warnings.append(warning)
+        alone_warnings.extend(warnings)
         result["warnings"] = alone_warnings
         return result
+
+    def _refuse_unless_refused(refusal: protocol.UsageError | None, *entries: Any) -> None:
+        # A write some other fault refuses keeps that refusal, so the --force
+        # this one offers always writes (w1/713).
+        if refusal is None:
+            return
+        texts = [writer.format_entry(entry) for entry in entries]
+        try:
+            commit.validate_append(file, texts, allow_errors=allow_errors, into=into, snapshot=snapshot)
+        except protocol.EngineError:
+            return
+        raise refusal
 
     if (
         pad_from is None
@@ -1305,14 +1379,14 @@ def _balance(
         and strict_read
         and not all(
             "Unused Pad" in getattr(error, "message", "")
-            or (write.is_unused_open(error) and error.entry.account == account)
+            or (refusals.is_unused_open(error) and error.entry.account == account)
             for error in errors
         )
     ):
         # The balance can complete a staged pad or be this account's first
         # use under nounused. Other errors still gate strict callers; final
         # validation must clear the transient error (w5/664).
-        raise write.preexisting_refusal(errors, ledger_errors)
+        raise refusals.preexisting_refusal(errors, ledger_errors, ledger=snapshot, target=target)
     # A pad can make validation succeed even when the assertion is a
     # duplicate or conflicts. Decide before either write path (w5/659).
     # Judged by what the files declare, not the plugin's view of them (w5/993).
@@ -1323,7 +1397,7 @@ def _balance(
         source = {"filename": match.meta.get("filename"), "lineno": match.meta.get("lineno")}
         warnings = list(ledger_errors)
         if pad_from is not None:
-            held = write.book_units(before, account, currency, date)
+            held = held_units.book_units(before, account, currency, date)
             if abs(number - held) <= _balance_tolerance(match, before_options):
                 warnings.append(_recorded_warning(held, source))
         return _duplicate_answer(warnings, source)
@@ -1336,59 +1410,112 @@ def _balance(
         # staged, or one an earlier assertion used. Beside lots at cost it
         # meets the refusal --pad-from does, and no flag gets past it (w1/590).
         cover = _covering_pad(before, account, date, currency)
+        flipped: str | None = None
+        asserted = Balance({}, date, account, BcAmount(number, currency), tolerance, None)
         if cover is not None:
-            held = write.book_units(before, account, currency, date)
-            at_cost = _pad_at_cost_advice(
+            held = held_units.book_units(before, account, currency, date)
+            staged_pad = _reported_unused(cover, errors)
+            at_cost = _pad_at_cost_refusal(
                 before,
-                account,
-                date,
-                number,
-                currency,
-                tolerance,
+                asserted,
                 held,
                 cover.source_account,
                 cover.date,
                 before_options,
-                existing=cover,
-                staged=_reported_unused(cover, errors),
+                WriteTo(file, into, snapshot, allow_errors, errors),
+                cover=cover,
+                staged=staged_pad,
+                force=bool(request.get("force")),
             )
             if at_cost is not None:
-                raise protocol.LedgerError(f"{at_cost[0]} Nothing was written.", details=at_cost[1:])
+                raise at_cost
         if not request.get("force"):
+            if cover is not None and pads_fill_assertions(before_options):
+                # Before the used pad's refusal, which leads to --pad-from (w1/766).
+                _refuse_unless_refused(
+                    _holdings_figure_refusal(
+                        before, asserted, held, before_options, file, into, cover=cover, staged=staged_pad
+                    ),
+                    asserted,
+                )
             _refuse_used_pad_fill(before, date, account, number, currency, tolerance, before_options, cover)
+        if (
+            cover is not None
+            and pads_fill_assertions(before_options)
+            and abs(number - held) > _balance_tolerance(asserted, before_options)
+        ):
+            # That pad makes the assertion hold whatever its sign, so the hint
+            # a failed one carries was never reached (w1/713), nor was the
+            # start-of-day hint (w1/725).
+            if not request.get("force"):
+                _refuse_unless_refused(
+                    _unsigned_figure_refusal(before, asserted, held, before_options, cover=cover, staged=staged_pad)
+                    or _closing_day_refusal(before, asserted, held, before_options, cover=cover, staged=staged_pad),
+                    asserted,
+                )
+            flipped = _padded_sign_warning(asserted, held, before_options) or _padded_beside_warning(
+                before, asserted, held, before_options, bea_command(file), str(into or "")
+            )
+        unchecked = _unchecked_assertion_warning(before, before_options, asserted, cover)
         # The snapshot the checks above read: a writer that landed since then
         # is a conflict, not a second assertion appended beside it (w5/115).
-        return _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot) | {"pad": None}
+        result = _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot) | {"pad": None}
+        for warning in (unchecked, flipped):
+            if warning is not None:
+                result["warnings"] = [*(result.get("warnings") or []), warning]
+        return result
 
-    from beancount.core.amount import Amount as BcAmount
     from beancount.core.data import Pad
 
     padded = _date(request, "pad_date")
     # Read first, as the plain path does: the answer names what the pad
     # inserts, and a sign a statement prints is caught before it is padded (w5/611).
-    held = write.book_units(before, account, currency, date)
-    # Before the refusals --force passes: no flag makes Beancount pad beside a lot (w1/557).
-    at_cost = _pad_at_cost_advice(
-        before, account, date, number, currency, tolerance, held, parse_account(str(pad_from)), padded, before_options
-    )
-    if at_cost is not None:
-        raise protocol.LedgerError(f"{at_cost[0]} Nothing was written.", details=at_cost[1:])
-    sign = write.negated_credit_hint(account, number, held, currency, before_options)
-    if sign is not None and not request.get("force"):
-        raise protocol.UsageError(
-            f"{sign} Padding to {_balance_amount(number, currency, tolerance)} would insert "
-            f"{_plain(number - held)} {currency}. Pass --force to pad to it anyway. Nothing was written."
-        )
-    if not request.get("force"):
-        same_day = _same_day_pad_refusal(before, account, date, number, currency, tolerance, held, before_options)
-        if same_day is not None:
-            raise same_day
+    held = held_units.book_units(before, account, currency, date)
+    source_account = parse_account(str(pad_from))
     entries = [
-        Pad({}, padded, account, parse_account(str(pad_from))),
+        Pad({}, padded, account, source_account),
         Balance({}, date, account, BcAmount(number, currency), tolerance, None),
     ]
+    # Before the refusals --force passes: no flag makes Beancount pad beside a lot (w1/557).
+    at_cost = _pad_at_cost_refusal(
+        before,
+        entries[1],
+        held,
+        source_account,
+        padded,
+        before_options,
+        WriteTo(file, into, snapshot, allow_errors, errors),
+        force=bool(request.get("force")),
+    )
+    if at_cost is not None:
+        raise at_cost
+    sign = held_units.negated_credit_hint(account, number, held, currency, before_options)
+    if sign is not None and not request.get("force"):
+        amount = _balance_amount(number, currency, tolerance)
+        if pads_fill_assertions(before_options):
+            sign += (
+                f" Padding to {amount} would insert {_plain(number - held)} {currency}. "
+                "Pass --force to pad to it anyway."
+            )
+        elif not raw_checks_unpadded(before_options):
+            sign += f" Pass --force to assert {amount} anyway."
+        raise protocol.UsageError(f"{sign} Nothing was written.")
+    unsigned: protocol.UsageError | None = None
+    if not request.get("force"):
+        same_day = _closing_day_refusal(before, entries[1], held, before_options)
+        if same_day is not None:
+            raise same_day
+        unsigned = _unsigned_figure_refusal(before, entries[1], held, before_options) or _holdings_figure_refusal(
+            before, entries[1], held, before_options, file, into
+        )
+    _refuse_unpadded_check(entries[1], held, before_options)
+    unpadded = raw_skips(before_options, "beancount.ops.pad")
+    alone = _raw_pad_unneeded(before, before_options, entries[0], entries[1], held) if unpadded else None
+    _refuse_unless_refused(unsigned, *(entries if alone is None else entries[1:]))
+    if alone is not None:
+        return _wrote_assertion_alone(*alone)
     try:
-        warnings = write.append(
+        warnings = commit.append(
             file,
             [writer.format_entry(e) for e in entries],
             allow_errors=allow_errors,
@@ -1419,7 +1546,6 @@ def _balance(
         # already in the books, never an unused pad this write would add.
         if not _unused_pad_only(exc):
             raise
-        source_account = parse_account(str(pad_from))
         staged = [
             f"{format_error(error, ledger_file=file)} "
             f"({error.entry.date} pad {error.entry.account} {error.entry.source_account})"
@@ -1437,9 +1563,9 @@ def _balance(
         match = _balance_match(authored, date, account, number, currency, tolerance)
         if match is not None:
             source = {"filename": match.meta.get("filename"), "lineno": match.meta.get("lineno")}
-            held = write.book_units(loaded, account, currency, date)
+            held = held_units.book_units(loaded, account, currency, date)
             return _duplicate_answer([_recorded_warning(held, source)], source, write.destination(file, into))
-        book = write.book_units(loaded, account, currency, date)
+        book = held_units.book_units(loaded, account, currency, date)
         difference = number - book
         if abs(difference) <= _balance_tolerance(entries[1], options):
             return _wrote_assertion_alone(
@@ -1480,41 +1606,43 @@ def _balance(
                 f"assertion, so a pad from {source_account} would go unused; nothing was written.",
                 details=[advice],
             ) from exc
+        if unsigned is not None:
+            raise unsigned from None
         inserting = _padding(difference, currency, [*loaded, entries[1]], options)
+        flipped = _padded_sign_warning(entries[1], book, options) or _padded_beside_warning(
+            loaded, entries[1], book, options, bea_command(file), str(into or "")
+        )
         return _wrote_assertion_alone(
             f"The existing pad at {pad_at} ({cover.date} from {cover.source_account}) fills this assertion, "
-            f"inserting {inserting} {currency}; omitted the pad from --pad-from and wrote the assertion alone."
+            f"inserting {inserting} {currency}; omitted the pad from --pad-from and wrote the assertion alone.",
+            *([flipped] if flipped else []),
         )
     # The model shape every other branch and `list pad`/`list balance` use:
     # this answer was a raw-namedtuple `directives` array carrying Beancount's
     # internal `diff_amount`, so `data.directive` vanished exactly when the
     # pad was written (w5/323).
-    pad = PadDirective(date=padded, account=account, source_account=parse_account(str(pad_from)))
+    pad = PadDirective(date=padded, account=account, source_account=source_account)
     # What the pad inserts was never said: a sign error padded twice the
     # balance with exit 0, found only by listing the padding entry (w5/611).
-    inserted = {
+    inserted: dict[str, str] | None = {
         "number": _padding(number - held, currency, [*before, entries[1]], before_options),
         "currency": currency,
     }
-    if before_options.get("plugin_processing_mode") == "raw":
+    if unpadded:
         # Raw mode skips pad processing with the balance checks, so the pad
         # is recorded but inserts nothing and the balance never moves (w5/766).
-        warnings = [
-            *warnings,
-            'option "plugin_processing_mode" "raw" skips Beancount\u2019s pad processing, so the pad '
-            "is recorded but inserts nothing; drop the raw mode to pad balances.",
-        ]
-    owed = write.credit_root(account, before_options)
-    if owed is not None and held == 0 and number > 0:
-        # No balance to compare with, so the negated-balance refusal cannot
-        # fire, and a loan padded to +5000 added to net worth in silence,
-        # where the same assertion without --pad-from flags the sign (w5/827).
-        warnings = [
-            *warnings,
-            f"{owed} balances are negative in Beancount, so an amount owed of {_plain(number)} {currency} is "
-            f"asserted as -{_plain(number)} {currency}; {account} was padded to +{_plain(number)} {currency} "
-            "as asserted, which counts toward net worth.",
-        ]
+        # No amount is reported beside that warning (w1/636).
+        inserted = None
+        warnings = [*warnings, _raw_pad_warning("the pad is recorded but", entries[1], held)]
+    # Only an exact negation is refused, and a loan padded to +5000 added to net
+    # worth in silence, where the same assertion without --pad-from flags the
+    # sign (w5/827). So did a debt whose statement differs from the books (w1/713).
+    # A pad that inserts nothing padded nothing: only the sign is said (w1/638).
+    flipped = _padded_sign_warning(entries[1], held, before_options, padded=not unpadded, empty_equity=True)
+    if flipped is None and not unpadded:
+        flipped = _padded_beside_warning(before, entries[1], held, before_options, bea_command(file), str(into or ""))
+    if flipped is not None:
+        warnings = [*warnings, flipped]
     return {
         "written": 2,
         "directive": directive.model_dump(mode="json"),
@@ -1526,53 +1654,49 @@ def _balance(
     }
 
 
-def _pad_at_cost_advice(
+def _pad_at_cost_refusal(
     entries: list[Any],
-    account: str,
-    date: datetime.date,
-    number: Decimal,
-    currency: str,
-    tolerance: Decimal | None,
+    balance: Any,
     held: Decimal,
     source: str,
     padded: datetime.date,
     options: dict[str, Any],
+    write_to: WriteTo,
     *,
-    existing: Any | None = None,
+    cover: Any | None = None,
     staged: bool = False,
-    bea: str = "bea",
-) -> list[str] | None:
-    """Why a pad cannot fill an assertion held in lots at cost, then the commands that fix it; or None (w1/557).
+    force: bool,
+) -> protocol.EngineError | None:
+    """Why no pad can fill `balance` beside lots held at cost, whatever the flags; or None (w1/557).
 
-    Beancount's pad plugin refuses to pad a currency that the account, or an
-    account under it, holds at cost when the assertion runs: the padding
-    would be units with no cost beside lots that have one. bea relayed only
-    "Attempt to pad an entry with cost for balance: (…)", listing every lot
-    with its cost to 28 digits, and `--force` met the same line. This names
-    the lots at the ledger's precision, says why, and gives the transaction
-    that records the gap at cost, then the assertion without the pad. A
-    book that already matches pads nothing, so its assertion is written alone.
-
-    `existing` is a pad already in the books that would fill a plain
-    assertion, named at its line (w1/590). A `staged` one fills nothing
-    else, so once the gap is recorded Beancount reports it unused, and bea
-    writes nothing while it waits: it is deleted first.
-
-    `bea import` blocks a statement's balance row with the same lines, its
-    commands led by `bea`, the `--file` that reaches the ledger (w1/592).
+    Units the assertion day's own postings bring are not missing from the
+    books: told to record them, a statement's closing 15 ACME became 20 with
+    every check green. That balance is refused for its day, as one in cash is
+    (w1/728). It is a wrong `--date`, so it exits 2 like that one, where a gap
+    in the books exits 1. `--force` holds the day right and gets the advice
+    for a gap. `cover` is the pad already in the books that would fill it.
     """
-    from beancount.core.amount import Amount as BcAmount
-    from beancount.core.data import Balance, Transaction
+    if not _pads_beside_lots(entries, balance, held, options):
+        return None
+    if not force:
+        same_day = _closing_day_refusal(entries, balance, held, options, cover=cover, staged=staged, at_cost=True)
+        if same_day is not None:
+            return same_day
+    advice = _pad_at_cost_advice(
+        entries, balance, held, source, padded, options, write_to, existing=cover, staged=staged
+    )
+    return protocol.LedgerError(f"{advice[0]} Nothing was written.", details=advice[1:])
+
+
+def _lots_at_cost(entries: list[Any], account: str, date: datetime.date, currency: str) -> dict[str, list[Any]]:
+    """The `currency` lots at cost that `account` and its subaccounts hold when `date` starts, by their account.
+
+    An entry an importer returns is not booked yet: a cost it gives in full is the lot's.
+    """
+    from beancount.core.data import Transaction
     from beancount.core.inventory import Inventory
-    from beancount.core.position import Cost
+    from beancount.core.position import Cost, CostSpec
 
-    from bea_engine.scoped import _at_ledger_precision, _is_division_artifact
-
-    if options.get("plugin_processing_mode") == "raw":
-        return None
-    allowed = _balance_tolerance(Balance({}, date, account, BcAmount(number, currency), tolerance, None), options)
-    if abs(number - held) <= allowed:
-        return None
     prefix = f"{account}:"
     holdings: dict[str, Inventory] = {}
     for entry in entries:
@@ -1585,14 +1709,100 @@ def _pad_at_cost_advice(
                 and posting.units.currency == currency
             ):
                 cost = posting.cost if isinstance(posting.cost, Cost) else None
+                if isinstance(posting.cost, CostSpec) and isinstance(number := posting.cost.number_per, Decimal):
+                    day = posting.cost.date or entry.date
+                    cost = Cost(number, cast(str, posting.cost.currency), day, posting.cost.label)
                 holdings.setdefault(posting.account, Inventory()).add_amount(posting.units, cost)
-    lots = {
+    return {
         holder: costed_lots
         for holder, holding in sorted(holdings.items())
         if (costed_lots := [lot for lot in holding if lot.cost is not None])
     }
-    if not lots:
+
+
+def _pads_beside_lots(entries: list[Any], balance: Any, held: Decimal, options: dict[str, Any]) -> bool:
+    """Whether a pad that fills `balance` would insert units beside lots at cost, which Beancount refuses."""
+    if raw_skips(options, "beancount.ops.pad"):
+        return False
+    if abs(balance.amount.number - held) <= _balance_tolerance(balance, options):
+        return False
+    return bool(_lots_at_cost(entries, balance.account, balance.date, balance.amount.currency))
+
+
+@dataclass(frozen=True)
+class WriteTo:
+    """The write that printed commands repeat, to try them against the ledger before they are printed (w1/765)."""
+
+    file: Path
+    into: Path | None
+    snapshot: write.LedgerSnapshot
+    allow_errors: bool
+    errors: list[Any]  # those the ledger has already
+
+    def refusal(self, texts: list[str], pad: Any | None) -> protocol.LedgerError | None:
+        """What the ledger answers to `texts`, or None where it takes them. `pad` is one to be deleted before."""
+        try:
+            commit.validate_append(
+                self.file,
+                texts,
+                allow_errors=self.allow_errors or pad is not None,
+                into=self.into,
+                snapshot=self.snapshot,
+            )
+        except protocol.LedgerError as refused:
+            return refused
         return None
+
+    def options(self, pad: Any | None) -> list[str]:
+        """The options the commands need to write as this one would, once `pad` is deleted."""
+        others = [error for error in self.errors if pad is None or not _reported_unused(pad, [error])]
+        tolerated = ["--allow-errors"] if self.allow_errors and others else []
+        return [*([] if self.into is None else ["--into", str(self.into)]), *tolerated]
+
+
+def _pad_at_cost_advice(
+    entries: list[Any],
+    balance: Any,
+    held: Decimal,
+    source: str,
+    padded: datetime.date,
+    options: dict[str, Any],
+    write_to: WriteTo,
+    *,
+    existing: Any | None = None,
+    staged: bool = False,
+    unread: list[Any] | None = None,
+) -> list[str]:
+    """Why a pad cannot fill an assertion held in lots at cost, then the commands that fix it (w1/557).
+
+    Beancount's pad plugin refuses to pad a currency that the account, or an
+    account under it, holds at cost when the assertion runs: the padding
+    would be units with no cost beside lots that have one. bea relayed only
+    "Attempt to pad an entry with cost for balance: (…)", listing every lot
+    with its cost to 28 digits, and `--force` met the same line. This names
+    the lots at the ledger's precision, says why, and gives the transaction
+    that records the gap at cost, then the assertion without the pad.
+
+    `existing` is a pad already in the books that would fill a plain
+    assertion, named at its line (w1/590). A `staged` one fills nothing
+    else, so once the gap is recorded Beancount reports it unused, and bea
+    writes nothing while it waits: it is deleted first.
+
+    The transaction names its lots (`_LotGap`) and is tried on the ledger
+    before it is printed, with the assertion after it: `-0.123 VFIFX {}` was
+    refused as ambiguous on every account with two lots (w1/765). Where the
+    ledger refuses whatever could record the gap, as beside a later assertion
+    that counts those units, its answer is given and no command.
+
+    `bea import` blocks a statement's balance row with the same lines
+    (w1/592). `unread` are its other rows, where they move the units asserted:
+    the balance then holds only once they are imported too.
+    """
+    from bea_engine.scoped import _at_ledger_precision, _is_division_artifact
+
+    account, date = balance.account, balance.date
+    number, currency = balance.amount.number, balance.amount.currency
+    lots = _lots_at_cost([*entries, *(unread or ())], account, date, currency)
 
     def shown(value: Decimal, of: str) -> Decimal:
         # A cost booking divided out of a total runs to 28 digits; anything typed stays as typed.
@@ -1604,50 +1814,463 @@ def _pad_at_cost_advice(
 
     def lot_text(lot: Any) -> str:
         cost = lot.cost._replace(number=shown(lot.cost.number, lot.cost.currency))
-        return f"{_plain(shown(lot.units.number, currency))} {currency} {write._lot_spec(cost)}"
+        return f"{_plain(shown(lot.units.number, currency))} {currency} {lot_specs._lot_spec(cost)}"
 
     listed = "; ".join(
         ("" if holder == account else f"in {holder}: ") + ", ".join(map(lot_text, held_lots))
         for holder, held_lots in lots.items()
     )
-    target = next(iter(lots)) if len(lots) == 1 else account
-    costed = min(lot.cost.currency for held_lots in lots.values() for lot in held_lots)
     gap = number - held
     if gap > 0:
         effect = f"add the {_plain(gap)} {currency} missing from the books with no cost beside those lots"
-        what = f"Record the missing {currency} as a transaction with their cost and acquisition date"
-        leg = f"{target} {_plain(gap)} {currency} {{COST {costed}, YYYY-MM-DD}}"
         title = f"{currency} missing from the books"
     else:
         effect = f"take {_plain(-gap)} {currency} out with no cost beside those lots"
-        what = f"Record the {_plain(-gap)} {currency} that left as a transaction that reduces a lot"
-        leg = f"{target} {_plain(gap)} {currency} {{}}"
         title = f"{currency} missing from the statement"
-    record = ["add", "transaction", "--date", padded.isoformat(), title, "-p", leg, "-p", source]
-    amount = _balance_amount(number, currency, tolerance)
-    assertion = ["add", "balance", "--date", date.isoformat(), "-a", account, "--amount", amount]
-    if existing is None:
-        pad = "A pad"
-        first: list[str] = []
-        then = f"Then assert the balance without --pad-from: {bea} {shlex.join(assertion)}"
-    else:
+    bea = bea_command(write_to.file)
+    pad, delete = "A pad", []
+    if existing is not None:
         pad_at = f"{existing.meta.get('filename')}:{existing.meta.get('lineno')}"
         pad = f"The pad at {pad_at} ({existing.date} from {existing.source_account})"
-        first = (
-            [
+        if staged:
+            delete.append(
                 f"First delete the pad at {pad_at}: once the transaction records the {_plain(abs(gap))} "
                 f"{currency}, the pad has nothing left to fill, and Beancount reports an unused pad as an error."
-            ]
-            if staged
-            else []
-        )
+            )
+    waiting = existing if staged else None
+    more = write_to.options(waiting)
+    amount = _balance_amount(number, currency, balance.tolerance)
+    assertion = ["add", "balance", "--date", date.isoformat(), "-a", account, "--amount", amount, *more]
+    if unread:
+        then = "Then import the file again."
+    elif existing is None:
+        then = f"Then assert the balance without --pad-from: {bea} {shlex.join(assertion)}"
+    else:
         then = f"Then assert the balance again: {bea} {shlex.join(assertion)}"
+    # On the pad's day a lot bought since is not there, nor is a missing one that was.
+    before = date - datetime.timedelta(days=1)
+    days = [before] if existing is not None or padded > before else [padded, before]
+    why = f"{account} holds {currency} in lots at cost ({listed}). {pad} would {effect}, which Beancount refuses."
+    refused: protocol.LedgerError | None = None
+    assumed = ""
+    asserted = [] if unread else [writer.format_entry(balance)]
+    for record in _LotGap(entries, balance, gap, source, options, write_to, lots=lots, unread=bool(unread)).records(
+        days
+    ):
+        answer = write_to.refusal([record.text(title), *asserted], waiting)
+        if answer is None:
+            legs = [word for leg in record.legs for word in ("-p", leg)]
+            command = shlex.join(["add", "transaction", "--date", record.date.isoformat(), title, *legs, *more])
+            note = [record.note] if record.note else []
+            return [why, *delete, *note, f"{record.what}: {bea} {command}", then]
+        if refused is None:
+            refused, assumed = answer, record.assumed
+    units = f"{_plain(abs(gap))} {currency} that {'left' if gap < 0 else 'are missing from the books'}"
+    if refused is None:
+        # Every lot that could give them comes in with the import itself.
+        named = f"to be told the lot to reduce: {bea} {shlex.join(assertion)}"
+        return [why, *delete, f"Leave this row out, import the rest, then assert the balance {named}"]
     return [
-        f"{account} holds {currency} in lots at cost ({listed}). {pad} would {effect}, which Beancount refuses.",
-        *first,
-        f"{what}: {bea} {shlex.join(record)}",
-        then,
+        why,
+        f"The ledger takes no transaction that records the {units}{assumed}: correct what it reports, then try again.",
+        *(refused.details or [str(refused)]),
     ]
+
+
+@dataclass(frozen=True)
+class _LotHolder:
+    """An account's lots of one commodity, as a transaction added to the books on a day finds them (w1/765)."""
+
+    account: str
+    booking: Any
+    lots: list[Any]  # oldest first, a short's units made positive
+    spare: list[Any]  # of those lots, the units that no entry after the transaction takes
+    loose: Decimal  # units with no cost
+    mixed: bool  # its lots, of any commodity, are costed in several currencies, so `{}` finds none
+    kept: bool  # it is closed by then, or an assertion after the transaction holds only with all its units
+
+    @property
+    def total(self) -> Decimal:
+        """The units it can give up at cost."""
+        return sum((lot.units.number for lot in self.spare), Decimal(0))
+
+    @property
+    def picks(self) -> bool:
+        """Whether the account's booking picks the lots itself."""
+        from beancount.core.data import Booking
+
+        return self.booking in (Booking.FIFO, Booking.LIFO, Booking.HIFO)
+
+    def rank(self, units: Decimal = Decimal(0)) -> tuple[bool, datetime.date]:
+        """Sorts the account with the oldest lot that covers `units` first, then the one with the oldest lot."""
+        covering = [lot for lot in self.spare if lot.units.number >= units]
+        return not covering, (covering or self.spare)[0].cost.date
+
+    def give(self, units: Decimal, *, named: bool) -> list[tuple[Decimal, Any]]:
+        """What each posting that takes `units` out takes, and its lot's cost: None for the `{}` that booking fills.
+
+        The booking takes `{}` for the one lot, the whole holding, and where
+        it picks lots itself, unless they are costed in several currencies.
+        Otherwise a lot is `named`: the oldest that covers the units, or the
+        oldest in turn until they are covered (`_lots_to_sell`).
+        """
+        from beancount.core.data import Booking
+
+        empty = not (named or self.mixed)
+        whole = len(self.lots) == 1 or self.spare == self.lots
+        sized = self.booking is Booking.STRICT_WITH_SIZE and any(lot.units.number == units for lot in self.spare)
+        if empty and (self.picks or (sized and whole)):
+            return [(units, None)]
+        costs = {lot_specs._lot_spec(lot.cost): lot.cost for lot in self.lots}
+        if not self.picks:
+            legs = sale_forms._lots_to_sell(self.spare, units, self.booking)[0]
+            if legs[0][1] != "{}":
+                return [(taken, costs[spec]) for taken, spec in legs]
+            if empty and whole:
+                return [(units, None)]
+        return [(lot.units, lot.cost) for lot in lot_specs._lots_taken(self.account, self.spare, units, self.booking)]
+
+
+# What a transaction takes from one lot: how many units, and the lot's cost, None for the `{}` that booking fills.
+_Taken = tuple[_LotHolder, Decimal, Any]
+
+
+@dataclass(frozen=True)
+class _GapRecord:
+    """A transaction that records the units between a statement and lots at cost, and what a person is told of it."""
+
+    date: datetime.date
+    legs: tuple[str, ...]
+    what: str
+    tried: tuple[str, ...]  # `legs`, with a cost and a date where they leave a placeholder
+    assumed: str = ""  # that cost, in words
+    note: str = ""  # what else to know before it is added
+
+    def text(self, title: str) -> str:
+        return "\n  ".join([f'{self.date} * "{title}"', *self.tried]) + "\n"
+
+
+class _LotGap:
+    """The units between a statement and the lots at cost an account holds, and how a transaction records them (w1/765).
+
+    Units that left reduce the account's lots, and units missing where the
+    account is short cover it. What no lot takes is written with a
+    placeholder for its cost and date, which only the statement gives. The
+    source takes what the units cost, unless it is an asset account that
+    holds the commodity: a pad moves units between its two accounts, so the
+    lots themselves are transferred.
+    """
+
+    def __init__(
+        self,
+        entries: list[Any],
+        balance: Any,
+        gap: Decimal,
+        source: str,
+        options: dict[str, Any],
+        write_to: WriteTo,
+        *,
+        lots: dict[str, list[Any]],
+        unread: bool,
+    ) -> None:
+        self._entries, self._options, self._unread = entries, options, unread
+        self._account, self._date, self._currency = balance.account, balance.date, balance.amount.currency
+        self._gap, self._units, self._source = gap, abs(gap), source
+        self._target, self._start = _append_start(write_to.file, write_to.into)
+        self._lots = lots
+        # `lots` counts the rest of an import, which is not there to take.
+        self._known = _lots_at_cost(entries, balance.account, balance.date, balance.amount.currency) if unread else lots
+        self._moves = self._source_holds_units()
+
+    def records(self, days: list[datetime.date]) -> Iterator[_GapRecord]:
+        """The transactions to try on `days`, the best first.
+
+        Where an account that holds the lots is closed by then, its last day
+        is tried too. The lots taken are those that no later sale and no later
+        assertion needs; where every lot is needed, the last one shows by whom.
+        Lots that the rest of an import brings would make `{}` ambiguous, so
+        the lots are named beside it.
+        """
+        from beancount.core.data import Close
+
+        closed = {entry.date for entry in self._entries if isinstance(entry, Close) and entry.account in self._lots}
+        tries = [*dict.fromkeys([*days, *sorted((day for day in closed if day < days[-1]), reverse=True)])]
+        seen: list[_GapRecord] = []
+        for day, named, free in [
+            *((day, named, True) for day in tries for named in (self._unread, True)),
+            (days[-1], self._unread, False),
+        ]:
+            moved = self._moved(day, free=free) if self._moves else None
+            for record in (moved, self._booked(day, named=named, free=free)):
+                if record is not None and record not in seen:
+                    seen.append(record)
+                    yield record
+
+    def _source_holds_units(self) -> bool:
+        from beancount.core.data import Open, Transaction
+
+        source = self._source
+        if source.split(":", 1)[0] != ledger_roots(self._options)[0] or source.startswith(f"{self._account}:"):
+            return False
+        opened = next((entry for entry in self._entries if isinstance(entry, Open) and entry.account == source), None)
+        if opened is not None and opened.currencies:
+            return self._currency in opened.currencies
+        return any(
+            posting.account == source and posting.units is not None and posting.units.currency == self._currency
+            for entry in self._entries
+            if isinstance(entry, Transaction)
+            for posting in entry.postings
+        )
+
+    def _holders(self, day: datetime.date, owned: Callable[[str], bool], sign: int, *, free: bool) -> list[_LotHolder]:
+        """The `owned` accounts and their long (`sign` 1) or short lots, as a transaction added on `day` finds them.
+
+        Unless only `free` lots are taken, those that come in further down that same day count too.
+        """
+        from beancount.core.data import Balance, Booking, Close, Open, Transaction
+        from beancount.core.inventory import Inventory
+        from beancount.core.position import Cost
+
+        ahead = _books_ahead(day, self._target, self._start) if free else bool
+        opened: dict[str, Any] = {}
+        ended: dict[str, datetime.date] = {}
+        held: dict[str, Inventory] = {}
+        later: list[tuple[str, Any, Decimal]] = []
+        counted: list[str] = []
+        for entry in self._entries:
+            if isinstance(entry, Open) and owned(entry.account):
+                opened[entry.account] = entry
+            elif isinstance(entry, Close) and owned(entry.account):
+                ended[entry.account] = entry.date
+            elif isinstance(entry, Balance):
+                if entry.date > day and entry.amount.currency == self._currency and entry.diff_amount is None:
+                    counted.append(f"{entry.account}:")
+            elif isinstance(entry, Transaction):
+                there = entry.date < day or (entry.date == day and ahead(entry))
+                for posting in entry.postings:
+                    if posting.units is None or posting.units.number is None or not owned(posting.account):
+                        continue
+                    cost = posting.cost if isinstance(posting.cost, Cost) else None
+                    if there:
+                        held.setdefault(posting.account, Inventory()).add_amount(posting.units, cost)
+                    elif cost is not None and posting.units.currency == self._currency:
+                        later.append((posting.account, cost, sign * posting.units.number))
+        holders = []
+        for account, holding in sorted(held.items()):
+            costed = [lot for lot in holding if lot.cost is not None]
+            lots = [
+                lot._replace(units=lot.units._replace(number=sign * lot.units.number))
+                for lot in sorted(costed, key=lambda lot: cast(datetime.date, lot.cost.date))
+                if lot.units.currency == self._currency and sign * lot.units.number > 0
+            ]
+            left = {lot.cost: lot.units.number for lot in lots}
+            least = dict(left)
+            for name, cost, number in later:
+                if name == account and cost in left:
+                    left[cost] += number
+                    least[cost] = min(least[cost], left[cost])
+            opening = opened.get(account)
+            booking = (opening and opening.booking) or self._options.get("booking_method")
+            # The spec of a lot with no label matches those that have one, so STRICT finds it ambiguous while one stays.
+            stays = {
+                lot.cost._replace(label=None)
+                for lot in lots
+                if lot.cost.label
+                and least[lot.cost] < lot.units.number
+                and booking in (Booking.STRICT, Booking.STRICT_WITH_SIZE)
+            }
+            holders.append(
+                _LotHolder(
+                    account=account,
+                    booking=booking,
+                    lots=lots,
+                    spare=[
+                        lot._replace(units=lot.units._replace(number=least[lot.cost]))
+                        for lot in lots
+                        if least[lot.cost] > 0 and lot.cost not in stays
+                    ],
+                    loose=sum(
+                        (
+                            lot.units.number
+                            for lot in holding
+                            if lot.cost is None and lot.units.currency == self._currency
+                        ),
+                        Decimal(0),
+                    ),
+                    mixed=len({lot.cost.currency for lot in costed}) > 1,
+                    kept=ended.get(account, day) < day or any(f"{account}:".startswith(name) for name in counted),
+                )
+            )
+        return holders
+
+    def _taken(self, holders: list[_LotHolder], *, named: bool, free: bool) -> tuple[list[_Taken], Decimal]:
+        """The lots that `holders` give the units from, as `_LotHolder.give` has them, and how many units they lack."""
+        from beancount.core.data import Booking
+
+        if not free:
+            holders = [replace(holder, spare=holder.lots, kept=False) for holder in holders]
+        # Beancount does not implement AVERAGE: it reduces no lot under it.
+        giving = [
+            holder
+            for holder in holders
+            if holder.spare and not holder.kept and not (free and holder.booking is Booking.AVERAGE)
+        ]
+        # `{}` finds no lot in a transaction that gives up units with no cost as well.
+        named = named or sum(holder.total for holder in giving) < self._units
+        left, taken = self._units, []
+        whole = [holder for holder in giving if holder.total >= left]
+        for holder in [min(whole, key=lambda one: one.rank(left))] if whole else sorted(giving, key=_LotHolder.rank):
+            share = min(left, holder.total)
+            if share:
+                taken += [(holder, units, cost) for units, cost in holder.give(share, named=named)]
+                left -= share
+        return taken, left
+
+    def _booked(self, day: datetime.date, *, named: bool, free: bool) -> _GapRecord | None:
+        """The transaction that books what the units cost against the source; None where `day` finds other lots."""
+        out = self._gap < 0
+        sign = 1 if out else -1
+        holders = self._holders(day, self._owned, sign, free=free)
+        # A short lot is named: `{}` on units that come in reads as a purchase without its cost.
+        taken, left = self._taken(holders, named=named or not out, free=free)
+        held = [sign * lot.units.number for lots in self._known.values() for lot in lots]
+        if free and self._units - left < min(self._units, sum(number for number in held if number > 0)):
+            return None
+        legs = [self._leg(holder.account, -sign * units, cost) for holder, units, cost in taken]
+        loose = Decimal(0)
+        for holder in holders if out else ():
+            if left and holder.loose > 0 and not (free and holder.kept):
+                units = min(left, holder.loose)
+                legs.append(f"{holder.account} {_plain(-units)} {self._currency}")
+                left, loose = left - units, loose + units
+        if left and out and self._unread:
+            return None
+        tried, assumed = list(legs), ""
+        if left:
+            receiver, last = self._receiver()
+            # A short is dated the day it is sold: any other date asks for a lot held.
+            cost = f"PRICE {last.currency}" if out else f"COST {last.currency}, YYYY-MM-DD"
+            legs.append(f"{receiver} {_plain(-sign * left)} {self._currency} {{{cost}}}")
+            # Free units leave the source nothing to take, and an account that is not open goes unseen.
+            example = last._replace(number=last.number or Decimal(1), date=day, label=None)
+            tried.append(self._leg(receiver, -sign * left, example))
+            assumed = f" at, for example, {_plain(example.number)} {example.currency}"
+        # bea refuses a posting with no amount where the others leave it nothing to take.
+        costless = bool(taken) and not (left or loose) and all(cost and not cost.number for _, _, cost in taken)
+        other = f"{self._source} 0 {taken[0][2].currency}" if costless else self._source
+        return _GapRecord(
+            date=day,
+            legs=(*legs, other),
+            tried=(*tried, other),
+            what=self._what(day, taken, holders, loose, left),
+            assumed=assumed,
+            note=self._sold_for_cash() if out and taken else "",
+        )
+
+    def _moved(self, day: datetime.date, *, free: bool) -> _GapRecord | None:
+        """The transfer of the lots between the account and an asset source that holds them too, or None."""
+        out = self._gap < 0
+        holders = self._holders(day, self._owned if out else lambda name: name == self._source, 1, free=free)
+        taken, left = self._taken(holders, named=True, free=free)
+        if left:
+            return None
+        into = self._source if out else self._receiver()[0]
+        legs = tuple(
+            self._leg(name, units, cost)
+            for holder, number, cost in taken
+            for name, units in ((holder.account, -number), (into, number))
+        )
+        moved = f"that left as a transfer to {into}"
+        if not out:
+            moved = f"missing from the books as a transfer from {self._source}"
+        what = f"Record the {_plain(self._units)} {self._currency} {moved} of {self._lots_named(taken, holders)}"
+        return _GapRecord(day, legs, what, legs)
+
+    def _owned(self, name: str) -> bool:
+        return f"{name}:".startswith(f"{self._account}:")
+
+    def _leg(self, account: str, units: Decimal, cost: Any) -> str:
+        return f"{account} {_plain(units)} {self._currency} {'{}' if cost is None else lot_specs._lot_spec(cost)}"
+
+    def _receiver(self) -> tuple[str, Any]:
+        """The account to add units to, the one with the newest lot, and that lot's cost."""
+        return max(
+            ((name, lot.cost) for name, lots in self._lots.items() for lot in lots), key=lambda found: found[1].date
+        )
+
+    def _what(
+        self, day: datetime.date, taken: list[_Taken], holders: list[_LotHolder], loose: Decimal, left: Decimal
+    ) -> str:
+        """What the transaction does, and how its lots were chosen."""
+        units = f"{_plain(self._units)} {self._currency}"
+        if self._gap > 0:
+            # bea refuses a lot dated after its transaction.
+            filling = f"filling in their cost and acquisition date{self._by(day)}"
+            if taken:
+                lots = self._lots_named(taken, holders, "short ")
+                rest = f" and adds the other {_plain(left)}, {filling}" if left else ""
+                return f"Record the {units} missing from the books as a transaction that buys back {lots}{rest}"
+            account = " (name another account if the statement does)" if len(self._lots) > 1 else ""
+            return f"Record the missing {self._currency} as a transaction, {filling}{account}"
+        does = [f"reduces {self._lots_named(taken, holders)}"] if taken else []
+        if loose:
+            does.append(f"takes {_plain(loose)} held with no cost")
+        if left:
+            does.append(f"sells {_plain(left)} short, filling in their price")
+        return f"Record the {units} that left as a transaction that {' and '.join(does)}"
+
+    def _by(self, day: datetime.date) -> str:
+        return "" if day == self._date - datetime.timedelta(days=1) else f", which is {day} or earlier"
+
+    def _lots_named(self, taken: list[_Taken], holders: list[_LotHolder], kind: str = "") -> str:
+        """`a lot` of a `kind`, and why that one where the statement may name another."""
+        several = len(taken) > 1
+        holding = [holder for holder in holders if holder.lots]
+        lots = [lot for holder in holding for lot in holder.lots]
+        first, units, cost = taken[0]
+        picked = first.picks and cost is None
+        whole = cost is None and units == sum(lot.units.number for lot in first.lots)
+        # One `{}` reduces as many lots as the units take, except where the booking takes the lot of that size.
+        spans = (picked or whole) and len(lot_specs._lots_taken("", first.lots, units, first.booking)) > 1
+        what = f"the {kind}lots" if several or spans else f"a {kind}lot"
+        if len(lots) == 1 or sum(lot.units.number for lot in lots) <= self._units or (picked and len(holding) == 1):
+            return what
+        order = lot_specs._first_taken(first.booking)
+        needed = any(holder.kept or holder.spare != holder.lots for holder in holding)
+        if picked:
+            how = ""
+        elif several and any(lot.units.number >= self._units for lot in first.spare) and not first.picks:
+            how = f", {order} first, since the one that covers them has no label to tell it from one like it"
+        elif several:
+            spare = " that no later entry counts on" if needed else ""
+            how = f", {order} first" + (
+                spare and f", of those{spare}" if first.picks else f", since no one lot{spare} covers them"
+            )
+        elif spans:
+            how = f", all that {first.account} holds"
+        else:
+            sized = cost is None and not whole and len(first.lots) > 1
+            how = ", the one of that size" if sized else f", the {order} that covers them"
+            how += " and that no later entry counts on" if needed else ""
+        other = "others" if several else "another"
+        if len(holding) > 1:
+            other = "another account" if picked else "another lot or account"
+        return f"{what}{how} (name {other} if the statement does)"
+
+    def _sold_for_cash(self) -> str:
+        """What to know of units whose cost goes to an account that holds money."""
+        if self._source.split(":", 1)[0] not in ledger_roots(self._options)[:2]:
+            return ""
+        return (
+            f"The transaction books what the units cost into {self._source}, as a sale at cost would. For a fee, name "
+            "an expense account instead; for a sale, add its price, its proceeds and an income account."
+        )
+
+
+def _recorded_beside_lots(gap: Decimal, currency: str, date: datetime.date, bea: str = "bea") -> str:
+    """What a figure that is right all the same takes beside lots at cost, where no `--force` can pad (w1/728)."""
+    units = f"{_plain(abs(gap))} {currency} {'missing' if gap > 0 else 'that left'}"
+    return f"record the {units} before {date} with {bea} add transaction: Beancount refuses a pad beside lots at cost"
 
 
 def _reported_unused(pad: Any, errors: list[Any]) -> bool:
@@ -1663,37 +2286,28 @@ def _reported_unused(pad: Any, errors: list[Any]) -> bool:
     )
 
 
-def _same_day_pad_refusal(
-    entries: list[Any],
-    account: str,
-    date: datetime.date,
-    number: Decimal,
-    currency: str,
-    tolerance: Decimal | None,
-    held: Decimal,
-    options: dict[str, Any],
-) -> protocol.UsageError | None:
-    """Why padding to a balance the assertion day's own postings reach must not go ahead unforced, or None.
+def _without_pads_of(entries: list[Any], account: str, date: datetime.date) -> list[Any]:
+    """`entries` without what the account's own pads dated `date` insert.
 
-    A statement's closing balance is the balance at the end of its last day,
-    and Beancount checks an assertion at the start of its day. Dated on that
-    day with --pad-from, the pad absorbed exactly the day's transactions and
-    counted them twice with exit 0, where the plain assertion fails with the
-    start-of-day hint (w1/339). Only the day's postings explaining the whole
-    gap refuses: a gap they leave open is still the adjustment --pad-from is for.
+    Such a pad fills the assertion after the one made on `date`, so what it
+    inserts follows from that one and is no posting that explains it (w1/725).
     """
-    from beancount.core.amount import Amount as BcAmount
-    from beancount.core.data import Balance, Transaction
+    from beancount.core.data import Pad
 
-    if date == datetime.date.max:
-        return None
-    allowed = _balance_tolerance(Balance({}, date, account, BcAmount(number, currency), tolerance, None), options)
-    following = date + datetime.timedelta(days=1)
-    closing = write.book_units(entries, account, currency, following)
-    if abs(number - closing) > allowed or abs(number - held) <= allowed:
-        return None
+    from bea_engine.query import is_padding, padding_locations
+
+    pads = padding_locations(
+        entry for entry in entries if isinstance(entry, Pad) and entry.date == date and entry.account == account
+    )
+    return [entry for entry in entries if not is_padding(entry, pads)] if pads else entries
+
+
+def _day_postings(entries: list[Any], account: str, date: datetime.date, currency: str) -> list[str]:
+    """Each `currency` posting `date` puts on `account` or a subaccount: `main.bean:8 Landlord: -1200.00 USD`."""
+    from beancount.core.data import Transaction
+
     prefix = f"{account}:"
-    moves = [
+    return [
         f"{entry.meta.get('filename')}:{entry.meta.get('lineno')} "
         f"{entry.payee or entry.narration or 'transaction'}: {_plain(posting.units.number)} {currency}"
         + ("" if posting.account == account else f" in {posting.account}")
@@ -1705,16 +2319,466 @@ def _same_day_pad_refusal(
         and posting.units.currency == currency
         and posting.units.number
     ]
-    asserted = _balance_amount(number, currency, tolerance)
-    return protocol.UsageError(
+
+
+#: Why a pad goes once the balance it filled is asserted with its sign.
+PAD_LEFT_UNUSED = (
+    "the books already hold that balance, so the pad has nothing left to fill, and Beancount reports an unused pad "
+    "as an error"
+)
+
+
+@dataclass(frozen=True)
+class MetAssertion:
+    """The assertion the books already meet, for a statement's figure that only a pad would make hold.
+
+    `why` says what is wrong with the figure as asserted: its sign (w1/713), or
+    its day (w1/339). `postings` are those of the assertion's day, when they
+    reach the figure. `beside` is set when the figure is what the account's
+    holdings are worth instead (w1/766): `balance` is then the first of the
+    assertions that count them.
+    """
+
+    why: str
+    balance: Any
+    postings: list[str]
+    beside: held_units.HoldingsBeside | None = None
+
+    @property
+    def amount(self) -> str:
+        return _balance_amount(self.balance.amount.number, self.balance.amount.currency, self.balance.tolerance)
+
+    @property
+    def date(self) -> datetime.date:
+        return cast(datetime.date, self.balance.date)
+
+
+def closing_figure(entries: list[Any], balance: Any, held: Decimal, options: dict[str, Any]) -> MetAssertion | None:
+    """`balance` a day later, when its figure is what the account holds at the end of its day; or None (w1/339).
+
+    A statement's closing balance is the balance at the end of its last day,
+    and Beancount checks an assertion at the start of its day, where the
+    account holds `held`. Dated on that day with a pad, the pad absorbed
+    exactly the day's transactions and counted them twice with exit 0, where
+    the plain assertion fails with the start-of-day hint. Only the day's
+    postings explaining the whole gap counts: a gap they leave open is still
+    the adjustment a pad is for. `why` leaves its sentence open, for the
+    caller to say what the pad would insert.
+
+    `add balance` and `misstated_balances` refuse by it (w1/725). `entries` and `held`
+    leave out what the pad in question inserts.
+    """
+    account, date = balance.account, balance.date
+    number, currency = balance.amount.number, balance.amount.currency
+    if date == datetime.date.max:
+        return None
+    allowed = _balance_tolerance(balance, options)
+    following = date + datetime.timedelta(days=1)
+    entries = _without_pads_of(entries, account, date)
+    closing = held_units.book_units(entries, account, currency, following)
+    if abs(number - closing) > allowed or abs(number - held) <= allowed:
+        return None
+    why = (
         f"{account} holds {_plain(held)} {currency} at the start of {date.isoformat()} and {_plain(closing)} "
-        f"{currency} at its end: that day's own postings reach {asserted}. Balance assertions run at the start "
-        f"of the day, before that day's transactions, so padding to {asserted} would insert "
-        f"{_plain(number - held)} {currency} and count them twice. For a statement's closing balance, use the "
-        f"following day's date: --date {following.isoformat()} needs no pad. Pass --force to pad anyway. "
-        "Nothing was written.",
-        details=moves,
+        f"{currency} at its end: that day's own postings reach {_balance_amount(number, currency, balance.tolerance)}. "
+        "Balance assertions run at the start of the day, before that day's transactions"
     )
+    return MetAssertion(why, balance._replace(date=following), _day_postings(entries, account, date, currency))
+
+
+def _closing_day_refusal(
+    entries: list[Any],
+    balance: Any,
+    held: Decimal,
+    options: dict[str, Any],
+    *,
+    cover: Any | None = None,
+    staged: bool = False,
+    at_cost: bool = False,
+) -> protocol.UsageError | None:
+    """Why a pad must not fill, unforced, a balance the assertion day's own postings reach; or None (w1/339).
+
+    `cover` is a pad already in the books, which fills a plain assertion the
+    same way (w1/725). On the following day the balance leaves a `staged` one
+    nothing to fill, so that pad is deleted first. Where raw mode lets no pad
+    fill it, nothing is said to be inserted (w1/643). `at_cost` is a gap beside
+    lots at cost, which no `--force` pads (w1/728).
+    """
+    figure = closing_figure(entries, balance, held, options)
+    if figure is None:
+        return None
+    gap, currency = balance.amount.number - held, balance.amount.currency
+    twice = f"insert {_plain(gap)} {currency} and count them twice"
+    following, details = figure.date.isoformat(), list(figure.postings)
+    counted, otherwise = "", ""
+    if cover is not None:
+        pad_at = f"{cover.meta.get('filename')}:{cover.meta.get('lineno')}"
+        counted = f", so the pad at {pad_at} ({cover.date} from {cover.source_account}) would {twice}"
+        otherwise = " Pass --force to assert it on this date anyway."
+        if staged:
+            details.append(f"Before asserting it on {following}, delete the pad at {pad_at}: {PAD_LEFT_UNUSED}.")
+    elif pads_fill_assertions(options):
+        counted = f", so padding to {figure.amount} would {twice}"
+        otherwise = " Pass --force to pad anyway."
+    elif not raw_checks_unpadded(options):
+        otherwise = " Pass --force to assert it on this date anyway."
+    if at_cost:
+        otherwise = (
+            f" If {balance.account} really holds {figure.amount} at the start of {balance.date}, "
+            f"{_recorded_beside_lots(gap, currency, balance.date)}."
+        )
+    return protocol.UsageError(
+        f"{figure.why}{counted}. For a statement's closing balance, use the following day's date: --date {following} "
+        f"needs no pad.{otherwise} Nothing was written.",
+        details=details,
+    )
+
+
+def unsigned_figure(entries: list[Any], balance: Any, held: Decimal, options: dict[str, Any]) -> MetAssertion | None:
+    """What `balance` should assert when its figure is a debt's balance with its sign dropped; or None (w1/713).
+
+    `negated_credit_hint` reads the balance at the start of the day, which is
+    `held`. A statement's closing figure is the balance at its end, so one that
+    only the day's own postings reach was padded without a word: that one is
+    given the following day's date as well, and names those postings.
+
+    `add balance` and `misstated_balances` refuse by it (w1/720). `entries` and `held`
+    leave out what the pad in question inserts.
+    """
+    account, date, tolerance = balance.account, balance.date, balance.tolerance
+    number, currency = balance.amount.number, balance.amount.currency
+    # Judged as if nothing were held: a card in credit when the day starts can owe the figure when it ends.
+    if held_units.unsigned_credit_note(account, number, Decimal(0), currency, tolerance, options) is None:
+        return None
+    if abs(number - held) <= _balance_tolerance(balance, options):
+        return None
+    signed = balance._replace(amount=balance.amount._replace(number=number.copy_negate()))
+    sign = held_units.negated_credit_hint(account, number, held, currency, options)
+    if sign is not None:
+        return MetAssertion(sign, signed, [])
+    if date == datetime.date.max:
+        return None
+    following = date + datetime.timedelta(days=1)
+    entries = _without_pads_of(entries, account, date)
+    closing = held_units.book_units(entries, account, currency, following)
+    if number != closing.copy_negate():
+        return None
+    sign = (
+        f"{account} holds {_plain(held)} {currency} at the start of {date.isoformat()} and {_plain(closing)} "
+        f"{currency} at its end: {held_units.credit_root(account, options)} balances are negative in Beancount, so a "
+        f"statement's {_plain(number)} {currency} is {_plain(closing)} {currency}, which that day's own postings "
+        "reach. Balance assertions run at the start of the day, before that day's transactions."
+    )
+    return MetAssertion(sign, signed._replace(date=following), _day_postings(entries, account, date, currency))
+
+
+def _unsigned_figure_refusal(
+    entries: list[Any],
+    balance: Any,
+    held: Decimal,
+    options: dict[str, Any],
+    *,
+    cover: Any | None = None,
+    staged: bool = False,
+) -> protocol.UsageError | None:
+    """Why a pad must not fill, unforced, an assertion that is a debt's balance with its sign dropped; or None (w1/713).
+
+    `cover` is a pad already in the books, which fills a plain assertion the
+    same way, so there the start of the day is judged too. Asserted with its
+    sign, the balance leaves a `staged` one nothing to fill, which Beancount
+    reports as an error: that pad is deleted first.
+    """
+    figure = unsigned_figure(entries, balance, held, options)
+    if figure is None:
+        return None
+    number, currency = balance.amount.number, balance.amount.currency
+    asserted = _balance_amount(number, currency, balance.tolerance)
+    sign, details = figure.why, list(figure.postings)
+    if figure.date != balance.date:
+        sign += (
+            " For a statement's closing balance, use the following day's date and the negative amount: "
+            f"--date {figure.date.isoformat()} --amount {shlex.quote(figure.amount)} needs no pad."
+        )
+    if cover is not None:
+        pad_at = f"{cover.meta.get('filename')}:{cover.meta.get('lineno')}"
+        sign += (
+            f" The pad at {pad_at} ({cover.date} from {cover.source_account}) would insert {_plain(number - held)} "
+            f"{currency} to reach {asserted}. Pass --force to assert it anyway."
+        )
+        if staged:
+            details.append(f"Before asserting {figure.amount}, delete the pad at {pad_at}: {PAD_LEFT_UNUSED}.")
+    elif pads_fill_assertions(options):
+        sign += f" Padding to {asserted} would insert {_plain(number - held)} {currency}. Pass --force to pad anyway."
+    elif not raw_checks_unpadded(options):
+        sign += f" Pass --force to assert {asserted} on this date anyway."
+    return protocol.UsageError(f"{sign} Nothing was written.", details=details)
+
+
+def holdings_figure(entries: list[Any], balance: Any, held: Decimal, options: dict[str, Any]) -> MetAssertion | None:
+    """The units to assert when `balance` gives what the account's holdings are worth in money; or None (w1/766).
+
+    `add balance` and `misstated_balances` refuse by it. `entries` and `held`
+    leave out what the pad in question inserts.
+    """
+    if abs(balance.amount.number - held) <= _balance_tolerance(balance, options):
+        return None
+    beside = held_units.LedgerHoldings(entries, options).beside(balance)
+    if beside is None or beside.worth is None:
+        return None
+    return MetAssertion(beside.why, beside.balances()[0], [], beside)
+
+
+def _holdings_figure_refusal(
+    entries: list[Any],
+    balance: Any,
+    held: Decimal,
+    options: dict[str, Any],
+    file: Path,
+    into: Path | None,
+    *,
+    cover: Any | None = None,
+    staged: bool = False,
+) -> protocol.UsageError | None:
+    """Why a pad must not fill, unforced, a balance that is what the account's holdings are worth; or None (w1/766).
+
+    `cover` is a pad already in the books, which fills a plain assertion the
+    same way. The units asserted instead leave a `staged` one nothing to fill,
+    so that pad is deleted first.
+    """
+    figure = holdings_figure(entries, balance, held, options)
+    if figure is None or figure.beside is None:
+        return None
+    number, currency = balance.amount.number, balance.amount.currency
+    asserted = _balance_amount(number, currency, balance.tolerance)
+    effect = f"insert {_plain(number - held)} {currency} of cash, and {balance.account} would be worth "
+    effect += figure.beside.doubled
+    why, *details = figure.beside.steps(bea_command(file), None if into is None else str(into))
+    if cover is not None:
+        pad_at = f"{cover.meta.get('filename')}:{cover.meta.get('lineno')}"
+        why += f" The pad at {pad_at} ({cover.date} from {cover.source_account}) would {effect}."
+        why += " Pass --force to assert it anyway."
+        if staged:
+            details.insert(0, f"Before asserting the units, delete the pad at {pad_at}: {PAD_LEFT_UNUSED}.")
+    elif pads_fill_assertions(options):
+        why += f" Padding to {asserted} would {effect}. Pass --force to pad anyway."
+    elif not raw_checks_unpadded(options):
+        why += f" Pass --force to assert {asserted} anyway."
+    return protocol.UsageError(f"{why} Nothing was written.", details=details)
+
+
+def _padded_beside_warning(
+    entries: list[Any], balance: Any, held: Decimal, options: dict[str, Any], bea: str | None = None, into: str = ""
+) -> str | None:
+    """What a pad did that put money in an asset account which held only other units before; or None (w1/766).
+
+    The figure may be what a statement says those units are worth, at a price
+    the ledger does not have. An account that held the currency before is an
+    ordinary brokerage account and is told nothing. `bea` leads the commands;
+    without it the assertions are given as directives, as an importer returns them.
+    """
+    beside = held_units.LedgerHoldings(entries, options).beside(balance)
+    if beside is None or beside.cash_before:
+        return None
+    currency = balance.amount.currency
+    instead = f"{beside.directives()}." if bea is None else "; ".join(beside.commands(bea, into or None))
+    return (
+        f"The pad puts {_plain(balance.amount.number - held)} {currency} of cash beside {beside.listed}: "
+        f"{balance.account} held no {currency} before {balance.date}. If {beside.asserted} is what the statement says "
+        f"those units are worth, take out the pad and this balance, and assert the units instead: {instead}"
+    )
+
+
+def _padded_sign_warning(
+    balance: Any,
+    held: Decimal,
+    options: dict[str, Any],
+    *,
+    padded: bool = True,
+    empty_equity: bool = False,
+    verb: str = "was",
+) -> str | None:
+    """What a pad did that took a liability or income account from `held` to a positive balance, or None (w1/713).
+
+    A warning, not a refusal: a payment the books miss can really put a card
+    in credit. A pad that inserts nothing (`padded` off) is told only the sign.
+    An import's preview has written nothing yet: there the account `is` padded.
+    """
+
+    account, number, currency = balance.account, balance.amount.number, balance.amount.currency
+    note = held_units.unsigned_credit_note(
+        account, number, held, currency, balance.tolerance, options, empty_equity=empty_equity
+    )
+    if note is None or not padded:
+        return note and f"{note}."
+    _, liabilities, _, income, _ = ledger_roots(options)
+    counts = {liabilities: ", which counts toward net worth", income: ", which counts against net profit"}
+    effect = counts.get(account.split(":", 1)[0], "")
+    return f"{note}; {account} {verb} padded to +{_plain(number)} {currency} as asserted{effect}."
+
+
+@dataclass(frozen=True)
+class MisstatedBalance:
+    """An assertion that only `pad` makes hold, and the one the books meet without it (`misstated_balances`)."""
+
+    balance: Any
+    figure: MetAssertion
+    pad: Any
+    #: What the account holds without what the pad inserts.
+    held: Decimal
+    #: Whether the account holds lots at cost there, which no pad can fill beside, forced or not (w1/728).
+    at_cost: bool
+    #: Whether the pad has nothing to fill once `figure` stands for `balance`: no other currency's assertion uses it.
+    unused: bool
+
+    @property
+    def asserted(self) -> str:
+        return _balance_amount(self.balance.amount.number, self.balance.amount.currency, self.balance.tolerance)
+
+    @property
+    def inserts(self) -> str:
+        return f"{_plain(self.balance.amount.number - self.held)} {self.balance.amount.currency}"
+
+    def why(self, pad: str) -> str:
+        """What is wrong with the figure, and what `pad`, as the caller names it, would insert to reach it."""
+        pads = f"{pad} ({self.pad.date} from {self.pad.source_account}) would insert {self.inserts}"
+        if (beside := self.figure.beside) is not None:
+            return f"{self.figure.why} The {pads} of cash, and {self.balance.account} would be worth {beside.doubled}."
+        if self.figure.amount == self.asserted:
+            # The figure is right and its day is wrong (w1/725).
+            return f"{self.figure.why}, so the {pads} to reach {self.asserted} and count them twice."
+        return f"{self.figure.why} The {pads} to reach {self.asserted}."
+
+    @property
+    def claim(self) -> str:
+        """What is true if the figure is right all the same: `Assets:Bank really holds 480.00 USD …`."""
+        when = f" at the start of {self.balance.date}" if self.figure.amount == self.asserted else ""
+        when = " as cash" if self.figure.beside is not None else when
+        return f"{self.balance.account} really holds {self.asserted}{when}"
+
+    def recorded(self, bea: str = "bea") -> str:
+        """What to do about a `claim` that holds `at_cost`."""
+        gap = self.balance.amount.number - self.held
+        return _recorded_beside_lots(gap, self.balance.amount.currency, self.balance.date, bea)
+
+
+def misstated_balances(
+    entries: list[Any], added: Callable[[Any], bool], judged: Callable[[Any], bool], options: dict[str, Any]
+) -> tuple[list[MisstatedBalance], list[tuple[Any, str]]]:
+    """The `judged` assertions of a write that a pad would fill by hiding a wrong sign or a wrong day, and warnings.
+
+    A statement prints what is owed as positive, and Beancount holds it
+    negative (w1/713). It dates a closing balance on its last day, and
+    Beancount checks an assertion before that day's transactions (w1/339). An
+    assertion that gets either wrong fails with advice, unless a pad makes it
+    hold: one written beside it, or one waiting in the ledger. A warning goes
+    with any other that puts a liability or income account in credit.
+
+    `bea import` judges its rows by this (w1/720, w1/725), and `append` its
+    text (w1/724). `entries` is the ledger loaded as the write would leave it,
+    and `added` says which of them the write adds. Each balance is read without
+    what the pad inserts, so it counts every entry dated before the assertion.
+    A misstated one is judged as the assertion the books meet from there on:
+    it is what the write holds next, and the pad is spent on it.
+    """
+    from beancount.core.amount import Amount
+    from beancount.core.data import Balance, Open, Pad, Posting, Price, Transaction
+    from beancount.core.getters import get_entry_accounts
+
+    from bea_engine.query import is_padding, padding_locations
+
+    balances: list[Any] = [entry for entry in entries if isinstance(entry, Balance) and judged(entry)]
+    if not balances or not pads_fill_assertions(options):
+        return [], []
+    # Read once for each balance below, so only what touches their accounts is kept, and the prices.
+    prefixes = tuple({f"{balance.account}:" for balance in balances})
+    entries = [
+        entry
+        for entry in entries
+        if isinstance(entry, Price)
+        or (
+            isinstance(entry, Balance | Open | Pad | Transaction)
+            and any(f"{name}:".startswith(prefixes) for name in get_entry_accounts(entry))
+        )
+    ]
+
+    def without(pad: Any, currency: str | None = None) -> list[Any]:
+        # `entries` less what `pad` inserts, in `currency` alone when one is named.
+        at = padding_locations([pad])
+        return [
+            entry
+            for entry in entries
+            if not (is_padding(entry, at) and currency in (None, entry.postings[0].units.currency))
+        ]
+
+    refused: list[tuple[Any, MetAssertion, Any, Decimal, bool]] = []
+    warned: list[tuple[Any, str]] = []
+    for balance in balances:
+        account, currency = balance.account, balance.amount.currency
+        pad = _covering_pad(entries, account, balance.date, currency)
+        if pad is None:
+            continue
+        unpadded = without(pad, currency)
+        held = held_units.book_units(unpadded, account, currency, balance.date)
+        gap = balance.amount.number - held
+        if abs(gap) <= _balance_tolerance(balance, options):
+            entries = unpadded
+            continue
+        figure = (
+            unsigned_figure(unpadded, balance, held, options)
+            or closing_figure(unpadded, balance, held, options)
+            or holdings_figure(unpadded, balance, held, options)
+        )
+        if figure is not None and not _ledger_needs_pad(entries, added, balance, pad, options):
+            refused.append((balance, figure, pad, held, bool(_lots_at_cost(unpadded, account, balance.date, currency))))
+            entries = [figure.balance if entry is balance else entry for entry in unpadded]
+            continue
+        if refused:
+            # The load padded to it with the misstated ones' padding still in the books.
+            legs = [
+                Posting(name, Amount(units, currency), None, None, None, None)
+                for name, units in ((pad.account, gap), (pad.source_account, -gap))
+            ]
+            padding = Transaction(pad.meta, pad.date, "P", None, "", frozenset(), frozenset(), legs)
+            entries = [*unpadded, padding]
+        warning = _padded_sign_warning(balance, held, options, verb="is")
+        if warning is None:
+            warning = _padded_beside_warning(unpadded, balance, held, options)
+        if warning is not None:
+            warned.append((balance, warning))
+    misstated = [
+        MisstatedBalance(balance, figure, pad, held, at_cost, unused=len(without(pad)) == len(entries))
+        for balance, figure, pad, held, at_cost in refused
+    ]
+    return misstated, warned
+
+
+def _ledger_needs_pad(
+    entries: list[Any], added: Callable[[Any], bool], balance: Any, pad: Any, options: dict[str, Any]
+) -> bool:
+    """Whether the ledger's own next assertion holds only with what `pad` inserts for the `balance` added (w1/725).
+
+    The gap is real then: dated on the following day, `balance` would leave
+    that assertion failing.
+    """
+    from beancount.core.data import Balance, Pad
+
+    account, currency = balance.account, balance.amount.currency
+    # Without the write's own assertions, which the pad would otherwise be spent on.
+    marks = [entry for entry in entries if isinstance(entry, Pad) or (isinstance(entry, Balance) and not added(entry))]
+    later: Any = next(
+        (
+            entry
+            for entry in marks
+            if isinstance(entry, Balance)
+            and entry.date > balance.date
+            and (entry.account, entry.amount.currency) == (account, currency)
+        ),
+        None,
+    )
+    if later is None or _covering_pad(marks, account, later.date, currency) is not pad:
+        return False
+    held = held_units.book_units(entries, account, currency, later.date)
+    return bool(abs(later.amount.number - held) <= _balance_tolerance(later, options))
 
 
 def _balance_match(
@@ -1863,13 +2927,15 @@ def _refuse_used_pad_fill(
     gap without a word. A staged pad — none of the account's balances
     between it and this assertion yet — completes silently, as the two-step
     intends. `cover` is the pad `_covering_pad` finds for this assertion.
+    Where raw mode lets no pad fill an assertion, none fills this one: the
+    unchecked-assertion warning or the balance check answers (w1/643).
     """
     from beancount.core.amount import Amount as BcAmount
     from beancount.core.data import Balance
 
-    if cover is None:
+    if cover is None or not pads_fill_assertions(options):
         return
-    held = write.book_units(entries, account, currency, date)
+    held = held_units.book_units(entries, account, currency, date)
     candidate = Balance({}, date, account, BcAmount(number, currency), tolerance, None)
     if abs(number - held) <= _balance_tolerance(candidate, options):
         return
@@ -1909,6 +2975,172 @@ def _covering_pad(entries: list[Any], account: str, date: datetime.date, currenc
         if not consumed:
             return entry
     return None
+
+
+def _unchecked_assertion_warning(
+    entries: list[Any], options: dict[str, Any], balance: Any, cover: Any | None, cover_at: str | None = None
+) -> str | None:
+    """What an assertion Beancount will not check says when the book disagrees, or None (w1/638).
+
+    Raw mode without `beancount.ops.balance` accepts any assertion, so one the
+    book does not meet was written with no word, by a plain `add balance` or
+    an import (w1/639). A pad already waiting for it fills the gap when pads
+    run; when they do not, that pad is named instead, at its line or as
+    `cover_at` says.
+    """
+    if not raw_skips(options, "beancount.ops.balance"):
+        return None
+    account, number, currency = balance.account, balance.amount.number, balance.amount.currency
+    held = held_units.book_units(entries, account, currency, balance.date)
+    if abs(number - held) <= _balance_tolerance(balance, options):
+        return None
+    if cover is not None:
+        if not raw_skips(options, "beancount.ops.pad"):
+            return None
+        where = cover_at or f"at {cover.meta.get('filename')}:{cover.meta.get('lineno')}"
+        return _raw_pad_warning(f"the pad {where}", balance, held)
+    return (
+        'option "plugin_processing_mode" "raw" skips Beancount\u2019s balance checks, so this assertion is not '
+        f"checked: {account} holds {_plain(held)} {currency}, not the asserted "
+        f"{_balance_amount(number, currency, balance.tolerance)}."
+    )
+
+
+def _raw_pad_warning(subject: str, balance: Any | None = None, held: Decimal | None = None) -> str:
+    """What a pad does under `option "plugin_processing_mode" "raw"`: nothing (w5/766).
+
+    The warning names the book the assertion leaves where it is, since no
+    amount inserted is reported beside it (w1/636). A pad no assertion is
+    named for, from `add pad` or an import, gets the warning alone (w1/639).
+    """
+    stays = ""
+    if balance is not None:
+        currency = balance.amount.currency
+        asserted = _balance_amount(balance.amount.number, currency, balance.tolerance)
+        stays = f": {balance.account} stays at {_plain(held)} {currency}, not the asserted {asserted}"
+    return (
+        'option "plugin_processing_mode" "raw" skips Beancount\u2019s pad processing, so '
+        f'{subject} inserts nothing{stays}; list plugin "beancount.ops.pad" or drop the raw mode to pad balances.'
+    )
+
+
+def _raw_mode_warning(directive: Any, snapshot: write.LedgerSnapshot, folder: Path) -> str | None:
+    """What a directive `_unrepeated` wrote does not do because raw mode skips the step behind it, or None.
+
+    Under `option "plugin_processing_mode" "raw"` without `beancount.ops.pad`
+    a lone `add pad` is no `Unused Pad` (the error that refuses it otherwise)
+    and inserts nothing, and it was written without a word (w1/639). Without
+    `beancount.ops.documents` a document whose path, resolved from `folder`,
+    names no file is no `File does not exist` either (w1/640).
+    """
+    from bea_engine.ledger.models import DocumentDirective, PadDirective
+
+    if isinstance(directive, PadDirective) and raw_skips(_root_mode(snapshot), "beancount.ops.pad"):
+        return _raw_pad_warning("this pad")
+    if isinstance(directive, DocumentDirective) and raw_skips(_root_mode(snapshot), "beancount.ops.documents"):
+        return _unchecked_document_warning(directive.filename, folder)
+    return None
+
+
+def _root_mode(snapshot: write.LedgerSnapshot) -> dict[str, Any]:
+    """The root file's `raw_mode_options` as `snapshot` holds it: a write decides on them without loading the ledger."""
+    from bea_engine.ledger.reader import member_text
+
+    return raw_mode_options(member_text(snapshot.root, snapshot.contents.get(snapshot.root, b"")) or "")
+
+
+def _unchecked_document_warning(filename: str, folder: Path) -> str | None:
+    """What a document raw mode does not check says when its path names no file, or None (w1/640).
+
+    Beancount's `File does not exist` comes from `beancount.ops.documents`,
+    which raw mode runs only when the ledger lists it, so `add document` and
+    `bea import` wrote a path naming nothing with no word. The path resolves
+    as the loader resolves it, from `folder`, the one holding the directive.
+    """
+    resolved = os.path.normpath(os.path.join(folder, filename))
+    if os.path.exists(resolved):
+        return None
+    return (
+        'option "plugin_processing_mode" "raw" skips Beancount\u2019s document checks, so '
+        f"{json.dumps(filename, ensure_ascii=False)} is not checked: no file exists at {resolved}; "
+        'list plugin "beancount.ops.documents" or drop the raw mode to check document files.'
+    )
+
+
+def _refuse_unpadded_check(balance: Any, held: Decimal, options: dict[str, Any]) -> None:
+    """Refuse `--pad-from` where raw mode checks the assertion with nothing padded to meet it (w1/639).
+
+    With `plugin "beancount.ops.balance"` listed and not `beancount.ops.pad`,
+    or listed before it (w1/643), the write met the bare `Balance failed` and
+    advice to run the same `--pad-from` again. A book that already meets the
+    assertion needs no pad and is left to write it alone.
+    """
+    number, currency = balance.amount.number, balance.amount.currency
+    if not raw_checks_unpadded(options) or abs(number - held) <= _balance_tolerance(balance, options):
+        return
+    asserted = _balance_amount(number, currency, balance.tolerance)
+    details = [
+        'List plugin "beancount.ops.pad" before plugin "beancount.ops.balance", or drop the raw mode, to pad '
+        "balances; or record the missing transactions."
+    ]
+    owed = held_units.unsigned_credit_note(balance.account, number, held, currency, None, options, empty_equity=True)
+    if owed is not None:
+        details.append(f"{owed}.")
+    if raw_skips(options, "beancount.ops.pad"):
+        why = f'but not "beancount.ops.pad", so the pad inserts nothing and {balance.account} stays at'
+    else:
+        why = f'before "beancount.ops.pad", as listed, so when the assertion is checked {balance.account} is still at'
+    raise protocol.LedgerError(
+        f'option "plugin_processing_mode" "raw" runs plugin "beancount.ops.balance" {why} {_plain(held)} {currency}, '
+        f"not the asserted {asserted}, which the balance check refuses. Nothing was written.",
+        details=details,
+    )
+
+
+def _raw_pad_unneeded(
+    entries: list[Any], options: dict[str, Any], pad: Any, balance: Any, held: Decimal
+) -> list[str] | None:
+    """Why `--pad-from` writes the assertion without its pad in raw mode, or None to write both (w1/636).
+
+    In every other mode the write's retry on an unused pad decides this. Raw
+    mode reports no unused pad, so a pad was appended beside the one already
+    waiting for this assertion, and the ledger failed with `Unused Pad` once
+    the raw mode was dropped. The same cases are decided before writing: a
+    book that already matches needs no pad, and an existing pad not yet
+    consumed in this currency keeps the assertion, unless an assertion
+    between it and the new pad keeps that pad in use. One from another
+    source is refused, as the retry refuses it.
+    """
+    from beancount.core.data import Balance
+
+    account, number, currency = balance.account, balance.amount.number, balance.amount.currency
+    if abs(number - held) <= _balance_tolerance(balance, options):
+        return [
+            f"{_already_matches(held, number, currency, balance.tolerance)}; omitted the pad from --pad-from "
+            "and wrote the assertion alone."
+        ]
+    cover = _covering_pad(entries, account, balance.date, currency)
+    if cover is None or (
+        cover.date <= pad.date
+        and any(
+            isinstance(entry, Balance) and entry.account == account and cover.date < entry.date <= pad.date
+            for entry in entries
+        )
+    ):
+        return None
+    pad_at = f"{cover.meta.get('filename')}:{cover.meta.get('lineno')}"
+    if cover.source_account != pad.source_account:
+        raise protocol.LedgerError(
+            f"The existing pad at {pad_at} ({cover.date} from {cover.source_account}) is already waiting for this "
+            f"assertion, so a pad from {pad.source_account} would leave one of them unused once Beancount "
+            "processes pads; nothing was written.",
+            details=["Add the balance without --pad-from to keep that pad, or edit that pad first."],
+        )
+    return [
+        f"The existing pad at {pad_at} ({cover.date} from {cover.source_account}) is already waiting for this "
+        "assertion; omitted the pad from --pad-from and wrote the assertion alone.",
+        _raw_pad_warning(f"the pad at {pad_at}", balance, held),
+    ]
 
 
 def _unused_existing_pads(exc: protocol.LedgerError, entries: list[Any]) -> list[Any]:
@@ -2032,6 +3264,14 @@ def _parse_balance_amount(
         refuse_repeating(f"--amount {text!r}", entry.amount.number, entry.amount.currency)
     except ValueError as exc:
         raise protocol.UsageError(f"{exc} Nothing was written.") from None
+    if isinstance(entry.tolerance, Repeating):
+        # `~ 1/3` was written as 28 digits of tolerance at exit 0 (w1/628).
+        example = f"{entry.amount.number:f} ~ {written_example(entry.tolerance):f} {entry.amount.currency}"
+        raise protocol.UsageError(
+            f"The tolerance in --amount {text!r} does not divide exactly: Beancount would store "
+            f"~ {entry.tolerance:f} {entry.amount.currency}. Write the tolerance to the precision you mean, "
+            f"such as --amount '{example}'. Nothing was written."
+        )
     return entry.amount.number, entry.amount.currency, entry.tolerance
 
 
@@ -2089,7 +3329,7 @@ def _price(
     entries, errors, options = managed_load.load_file(file, snapshot=snapshot, check_types=True)
     ledger_errors = format_errors(errors, file)
     if ledger_errors and strict_read:
-        raise write.preexisting_refusal(errors, ledger_errors)
+        raise refusals.preexisting_refusal(errors, ledger_errors, ledger=snapshot, target=target)
     local_prices: list[Price] = []
     reciprocal_prices: list[Price] = []
     managed_sources: set[str] = set()
@@ -2171,17 +3411,17 @@ def _price(
     entry = Price({}, directive.date, currency, BcAmount(number, amount_currency))
     text = writer.format_entry(entry)
     advisories: list[str] = []
-    write.validate_append(
+    commit.validate_append(
         file,
         [text],
         allow_errors=allow_errors,
         into=into,
         snapshot=snapshot,
-        inspect=lambda candidate, _staged: advisories.extend(
+        inspect=lambda candidate, _staged, _options: advisories.extend(
             unused_quote_advisories(candidate, entries, [(directive.date, currency, amount_currency, number)])
         ),
     )
-    warnings = write.append(file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot)
+    warnings = commit.append(file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot)
     warnings.extend(advisories)
     warnings.extend(f"Ledger price shadows the managed quote from {source}." for source in sorted(managed_sources))
     return {
@@ -2201,16 +3441,19 @@ def _price(
 
 
 class _LedgerCurrencies:
-    """The ledger's operating currencies and each account's open currencies, read once when first asked.
+    """The ledger's operating currencies, each account's open currencies and its lots, read once when first asked.
 
     Only a refusal that suggests a commodity for a currency sign asks
-    (w1/602), so a write that parses never pays for the read. A ledger that
+    (w1/602), or one of a sale priced in another currency than its cost
+    (w1/707), so a write that parses never pays for the read. A ledger that
     cannot be read suggests none, and its own error stays the next command's.
     """
 
     def __init__(self, file: Path) -> None:
         self._file = file
         self._read: tuple[list[str], dict[str, list[str]]] | None = None
+        self._entries: list[Any] = []
+        self._options: dict[str, Any] = {}
 
     def _load(self) -> tuple[list[str], dict[str, list[str]]]:
         if self._read is None:
@@ -2225,6 +3468,7 @@ class _LedgerCurrencies:
             operating = [str(value) for value in options.get("operating_currency") or ()]
             allowed = {entry.account: list(entry.currencies or []) for entry in entries if isinstance(entry, Open)}
             self._read = ([value for value in operating if is_commodity(value)], allowed)
+            self._entries, self._options = entries, options
         return self._read
 
     def operating(self) -> list[str]:
@@ -2242,6 +3486,25 @@ class _LedgerCurrencies:
             parts = parts[1:]
         choices = allowed.get(_nfc(parts[0]) if parts else "") or []
         return operating[0] if len(operating) == 1 and (not choices or operating[0] in choices) else None
+
+    def foreign_price(self, sale: Any, date: datetime.date) -> str | None:
+        """What a sale dated `date`, its cost in one currency and its price in another, is told of its lot (w1/707)."""
+        self._load()
+        return sale_forms.foreign_price_advice(self._entries, self._options, sale, date)
+
+    def row_foreign_price(self, row: Any, location: Sequence[Any]) -> str | None:
+        """The same for a bulk row whose `amount` at `location` the grammar refused for that (w1/707)."""
+        from beancount.core.data import Transaction
+
+        try:
+            posting = row["postings"][location[1]]
+            typed = f"{posting['account']} {grammar_spelling(posting['amount'])}"
+            entries, _, _ = parse_exact(f"{datetime.date.fromisoformat(row['date'])} *\n  {typed}\n")
+        except (LookupError, TypeError, ValueError):
+            return None  # The row is refused for its date or account too.
+        if len(entries) != 1 or not isinstance(entries[0], Transaction) or len(entries[0].postings) != 1:
+            return None
+        return self.foreign_price(entries[0].postings[0], entries[0].date)
 
 
 def _refuse_misread_separator(number: int, posting_text: str) -> None:
@@ -2362,6 +3625,11 @@ def _transaction(
             if readable.startswith(STRAY_COMMA):
                 # `-p 'Expenses:Food 10 USD, Assets:Checking'` is two postings in one flag (w1/370).
                 readable += " Give each posting its own --posting."
+            if readable.startswith(uncosted_legs.COST_AND_PRICE_CURRENCIES) and blamed and len(entries) == 1:
+                # A sale's cost is its lot's, so the price is the one to change (w1/707).
+                sold = next((leg for leg in entries[0].postings if (leg.meta or {}).get("lineno") == line), None)
+                if sold is not None and (advice := ledger.foreign_price(sold, entries[0].date)) is not None:
+                    readable += f". {advice}"
             detail = f"{location}: {readable}"
             # `12,50 €` is refused for its comma and its sign, both answered by one advice (w1/603).
             if detail not in details:
@@ -2477,9 +3745,10 @@ def _transaction(
         raise protocol.UsageError(_ONE_ELIDED)
     # A sale typed with its price but not its lot nets to zero beside an
     # amount-less gains leg. Whether it sells a lot is the ledger's to say, so
-    # with such a leg that refusal waits for the rendered text (w1/437).
+    # with such a leg that refusal waits for the rendered text (w1/437), and
+    # so does one typed beside units that pay for others quoted in them (w1/703).
     zero_net = elided == 1 and _inferred_leg_is_zero(normalized)
-    if zero_net and not any(_sells_for_price(posting) for posting in normalized):
+    if zero_net and not (any(_sells_for_price(posting) for posting in normalized) or _pays_in_kind(normalized)):
         raise protocol.UsageError(f"{_ZERO_NET_INFERRED} Nothing was written.")
     entry = entry._replace(postings=normalized, meta=write.metadata_for_write(entry.meta))
     # The answer below is built from this entry, so it is normalized first:
@@ -2506,27 +3775,30 @@ def _transaction(
             posting["price"] = None
     if zero_net:
         try:
-            write.validate_append(file, [rendered], allow_errors=allow_errors, into=into, snapshot=snapshot)
-        except write.UncostedLegRejected as refused:
-            raise _uncosted_refusal(refused) from None
+            commit.validate_append(file, [rendered], allow_errors=allow_errors, into=into, snapshot=snapshot)
+        except uncosted_legs.UncostedLegRejected as refused:
+            if any(_outranks_zero_net(leg) for leg in refused.legs):
+                raise _uncosted_refusal(refused) from None
         except protocol.LedgerError:
             pass
         raise protocol.UsageError(f"{_ZERO_NET_INFERRED} Nothing was written.")
+    rounded: list[tuple[int, str]] = []
     try:
-        warnings = write.append(
+        warnings = commit.append(
             file,
             [rendered],
             allow_errors=allow_errors,
             into=into,
             snapshot=snapshot,
             operating_defaults=operating_defaults,
+            rounded=rounded,
         )
-    except write.SelfCostRejected as refused:
+    except added_costs.SelfCostRejected as refused:
         # `{}` on a deposit books as a lot costed in the units' own commodity,
         # the posting the typed `{USD}` above is refused for (w1/355).
         first = refused.refused[0]
         raise protocol.UsageError(f"--posting {first.number} {first.tail} Nothing was written.") from None
-    except write.LateLotRejected as refused:
+    except added_costs.LateLotRejected as refused:
         # `{100 USD, 2026-06-01}` on a 2025 purchase: a sale before that day
         # reported a negative holding period (w1/549).
         late = refused.late[0]
@@ -2534,21 +3806,29 @@ def _transaction(
         raise protocol.UsageError(
             f"--posting {late.number} {typed!r} {late.tail} {late.hint} Nothing was written."
         ) from None
-    except write.UndatedMoveRejected as refused:
+    except lot_moves.UndatedMoveRejected as refused:
         # `-10 VTI {}` beside `10 VTI {}`: booking dated the moved lot the
         # transfer's day, and a later sale's holding period with it (w1/555).
         move = refused.moves[0]
         typed = postings[move.number - 1] if move.number <= len(postings) else move.account
-        raise protocol.UsageError(
-            f"--posting {move.number} {typed!r} {move.tail} {move.hint} Nothing was written."
-        ) from None
-    except write.UncostedLegRejected as refused:
+        raise protocol.UsageError(f"--posting {move.number} {typed!r} {refused.advice} Nothing was written.") from None
+    except uncosted_legs.UncostedLegRejected as refused:
         raise _uncosted_refusal(refused) from None
+    except added_costs.CurrencyLessCostRejected as refused:
+        # `{250.00}` on a first purchase beside a leg with no amount: booking
+        # found no currency and upstream said only "Failed to categorize" (w1/637).
+        bare = refused.costs[0]
+        raise protocol.UsageError(f"--posting {bare.number}: {bare.tail} Nothing was written.") from None
+    except added_costs.LotCurrencyRejected as refused:
+        # `-10 VTI {2025-01-10}` beside another such lot, in an account that also holds a fund bought in
+        # another currency: booking found no currency and upstream said only "Failed to categorize" (w1/698).
+        number = refused.transactions[0][0].number
+        raise protocol.UsageError(f"--posting {number}: {refused.advice} Nothing was written.") from None
     return {
         "written": 1,
         "directive": directive,
         "entry": rendered,
-        "warnings": warnings,
+        "warnings": [*warnings, *(note for _, note in rounded)],
         "target": str(write.destination(file, into)),
     }
 
@@ -2567,15 +3847,45 @@ def _sells_for_price(posting: Any) -> bool:
     return posting.cost is None and posting.price is not None and isinstance(number, Decimal) and number < 0
 
 
-def _uncosted_refusal(refused: write.UncostedLegRejected) -> protocol.UsageError:
+def _pays_in_kind(postings: Iterable[Any]) -> bool:
+    """Whether a leg gives up units, with no cost or price, that another leg is priced or costed in (w1/703).
+
+    `-0.1 BTC` beside `2 ETH @ 0.05 BTC` gives up a lot when its account holds
+    BTC at cost. `postings` are parsed legs, or a bulk row's.
+    """
+    legs = [
+        (posting.units, [posting.cost, posting.price, getattr(posting, "price_total", None)]) for posting in postings
+    ]
+    quoted = {getattr(rate, "currency", None) for _, rates in legs for rate in rates}
+    return any(
+        not any(rates)
+        and isinstance(number := getattr(units, "number", None), Decimal)
+        and number < 0
+        and units.currency in quoted
+        for units, rates in legs
+    )
+
+
+def _outranks_zero_net(leg: uncosted_legs.UncostedLeg) -> bool:
+    """Whether a zero-net entry is told of `leg` instead: a lot given up, whose gain it lacks, or a price alone.
+
+    A purchase quoted in the units received has no gain to balance, so it
+    keeps the zero-net refusal, as one priced the usual way does (w1/706).
+    """
+    return leg.sale or leg.priced
+
+
+def _uncosted_refusal(refused: uncosted_legs.UncostedLegRejected) -> protocol.UsageError:
     """A single add's refusal of a sale priced without its lot (w1/437) or a purchase without its cost (w1/440).
 
     It names the posting and the form that books against the lot.
     """
     first = refused.legs[0]
-    return protocol.UsageError(
-        f"--posting {first.number} {shlex.quote(first.leg)} {first.tail} {first.hint} Nothing was written."
-    )
+    said = f"--posting {first.number} {shlex.quote(first.leg)} {first.tail}"
+    if first.more:
+        # Commands to paste follow, each on a line of its own (w1/762).
+        return protocol.UsageError(f"{said} Nothing was written. {first.hint}", details=list(first.more))
+    return protocol.UsageError(f"{said} {first.hint} Nothing was written.")
 
 
 def _amountless_postings(directive: Any) -> int:
@@ -2716,9 +4026,12 @@ def _refuse_currency_less_total(number: int, posting: Any) -> None:
     `{{240}}` parses, but the writer renders it as `{0 # 240}`, which needs a
     currency and failed as "a value that is not one token". Bulk already
     refuses the same shape ("a total cost needs currency", w5/384); the flag
-    path refuses it here, before anything is rendered or written. A per-unit
-    cost without a currency (`{80}`) and an interpolated total (`{100 # USD}`)
-    are not total costs and pass through.
+    path refuses it here, before anything is rendered or written. An
+    interpolated total (`{100 # USD}`) is not a total cost and passes through,
+    as does a per-unit cost without a currency (`{80}`): booking gives that
+    the currency the other postings or the account's lots are in, and a write
+    where it finds none is refused naming the cost as this one is
+    (`CurrencyLessCostRejected`, w1/637).
     """
     from beancount.core.number import MISSING
 
@@ -3044,7 +4357,8 @@ def _transactions(
     partial = bool(request.get("partial"))
     # A currency sign in an `amount` is named with the ledger's operating
     # currency when it may stand for it (w1/602); read only if one is.
-    context = {**WRITE_INPUT, "operating": _LedgerCurrencies(file).operating}
+    ledger = _LedgerCurrencies(file)
+    context = {**WRITE_INPUT, "operating": ledger.operating}
 
     valid: list[tuple[int, Any]] = []
     rejected: list[str] = []
@@ -3065,7 +4379,12 @@ def _transactions(
         except ValidationError as exc:
             for error in exc.errors(include_url=False, include_input=False):
                 location = ".".join(str(part) for part in error["loc"]) or "transaction"
-                rejected.append(f"Row {index + 1}, {location}: {error['msg']}")
+                message = error["msg"]
+                if uncosted_legs.COST_AND_PRICE_CURRENCIES in message and (
+                    advice := ledger.row_foreign_price(item, error["loc"])
+                ):
+                    message += f" {advice}"
+                rejected.append(f"Row {index + 1}, {location}: {message}")
             rejected_rows.append(index)
             continue
         # Typed metadata is only converted when rendered; check it here so a
@@ -3113,15 +4432,16 @@ def _transactions(
     # its one-elided-posting rule: two number-less legs each infer zero, a
     # ghost transaction the checks pass (w5/801).
     kept: list[tuple[int, Any]] = []
-    # A zero-net row with a leg sold for a price alone waits for the ledger,
-    # which says whether that leg sells a lot, as the single add does (w1/437).
+    # A zero-net row with a leg sold for a price alone, or with units that pay
+    # for others quoted in them, waits for the ledger, which says whether that
+    # leg gives up a lot, as the single add does (w1/437, w1/703).
     zero_net: set[int] = set()
     for index, directive in valid:
         if _amountless_postings(directive) > 1:
             rejected.append(f"Row {index + 1}: {_ONE_ELIDED}")
             rejected_rows.append(index)
         elif _directive_infers_zero(directive):
-            if not _row_sells_for_price(directive):
+            if not (_row_sells_for_price(directive) or _pays_in_kind(directive.postings)):
                 rejected.append(f"Row {index + 1}: {_ZERO_NET_INFERRED}")
                 rejected_rows.append(index)
                 continue
@@ -3130,7 +4450,9 @@ def _transactions(
         else:
             kept.append((index, directive))
     valid = kept
-    misbooked = _misbooked_rows(file, valid, allow_errors=allow_errors, into=into)
+    # What the rows refused so far are told to take, which later loads leave to them (w1/775).
+    told: list[lot_specs.ToldRow] = []
+    misbooked = _misbooked_rows(file, valid, zero_net, allow_errors=allow_errors, into=into, told=told)
     for index in sorted(zero_net - set(misbooked)):
         misbooked[index] = [f"Row {index + 1}: {_ZERO_NET_INFERRED}"]
     if misbooked:
@@ -3143,14 +4465,14 @@ def _transactions(
         _refuse_rows(rejected, rejected_rows, len(rows), len(valid))
 
     # Validate the entire batch first: an earlier sale may depend on a buy that
-    # appears later in the input. Partial recovery drops the rows that load's
-    # errors name; only errors it cannot place need a bisection of the batch.
+    # appears later in the input. Partial recovery leaves out the rows that the
+    # load names, then those that a load of the others does (`_left_out`).
     # Rows that book in input order keep it; only a sale with no position to
     # book against moves after its same-day purchase (w5/730).
     valid = _booking_order(valid, file=file, allow_errors=allow_errors, into=into)
-    batch_texts = [writer.format_transaction(d) for _, d in valid]
-    batch_error = _batch_refusal(file, batch_texts, allow_errors=allow_errors, into=into)
-    if isinstance(batch_error, write.UncostedLegRejected):
+    trials = _Trials(file, _row_texts(valid), allow_errors=allow_errors, into=into, told=told)
+    batch_error = trials.batch()
+    if isinstance(batch_error, uncosted_legs.UncostedLegRejected):
         # A leg with neither a cost nor a price that a leg left without an
         # amount balanced shows only in the loaded ledger, so the batch's own
         # load finds it; its row is named by posting as a priced one is
@@ -3163,8 +4485,20 @@ def _transactions(
             valid = [(index, directive) for index, directive in valid if index not in uncosted]
             if not partial:
                 _refuse_rows(rejected, rejected_rows, len(rows), len(valid))
-            batch_texts = [writer.format_transaction(d) for _, d in valid]
-            batch_error = _batch_refusal(file, batch_texts, allow_errors=allow_errors, into=into)
+            told += batch_error.told
+            trials = _Trials(file, _row_texts(valid), allow_errors=allow_errors, into=into, told=told)
+            batch_error = trials.batch()
+    unpriced = _lot_currency_rows(file, valid, batch_error, into=into) if batch_error is not None else {}
+    numbers = [index + 1 for index, _ in valid]
+
+    def described(refused: Mapping[int, list[str]]) -> dict[int, list[str]]:
+        # Refused rows' detail lines: each posting's own where a cost needs a currency (w1/698).
+        told = rows_told({numbers[number]: refused[number] for number in sorted(refused)})
+        return {
+            number: unpriced.get(number) or [f"Row {row}: {'; '.join(said)}", *edits]
+            for number, (row, (said, edits)) in zip(sorted(refused), told.items(), strict=True)
+        }
+
     if batch_error is not None:
         if not partial:
             message = str(batch_error)
@@ -3174,22 +4508,20 @@ def _transactions(
                 "written_rows": [],
                 "unwritten_rows": sorted(index for index, _ in valid),
             }
-            # The rows the hint counts as valid are known, so the rest are
-            # named here as `--partial` names them: the refusal said "the 49
-            # valid rows" and left the user to bisect for the 50th (w5/337).
-            named = _named_rows(file, batch_texts, batch_error, allow_errors=allow_errors, into=into)
-            if named is not None:
-                details = [
-                    f"Row {index + 1}: {'; '.join(named[number])}"
-                    for number, (index, _) in enumerate(valid)
-                    if number in named
-                ]
-                result["rejected_rows"] = [index for number, (index, _) in enumerate(valid) if number in named]
-                recoverable = len(valid) - len(named)
-                if recoverable:
-                    noun = "row" if recoverable == 1 else "rows"
-                    message = f"{message} Pass --partial to append the {recoverable} valid {noun}."
-            elif len(valid) > 1 and not _only_preexisting(batch_error):
+            # The rows to correct are named, whether or not others fail because
+            # of them: the refusal left the user to bisect for the row (w5/337),
+            # or gave a purchase's typo no row when a sale built on it (w1/767).
+            apart = _told_apart(trials, batch_error)
+            recoverable = 0 if _only_preexisting(batch_error) else None
+            if apart is not None:
+                details = [line for lines in described(apart.at_fault).values() for line in lines]
+                details += [*apart.waiting_lines(numbers), *apart.elsewhere]
+                result["rejected_rows"] = [valid[number][0] for number in sorted(apart.at_fault)]
+                recoverable = apart.recoverable
+            if recoverable:
+                noun = "row" if recoverable == 1 else "rows"
+                message = f"{message} Pass --partial to append the {recoverable} valid {noun}."
+            elif recoverable is None and len(valid) > 1:
                 message = f"{message} Pass --partial to append the rows that validate."
             raise protocol.LedgerError(
                 message, details=details, ledger_errors=list(batch_error.ledger_errors), result=result
@@ -3208,34 +4540,24 @@ def _transactions(
                     "rejected_rows": rejected_rows,
                 },
             ) from batch_error
-        named = _named_rows(file, batch_texts, batch_error, allow_errors=allow_errors, into=into)
-        if named is None:
-            # Errors the batch error names are still dropped first when sibling
-            # errors cannot be placed; only their remainder is bisected (w5/720).
-            named = _refused_with_placed(file, batch_texts, batch_error, allow_errors=allow_errors, into=into)
-        accepted: list[tuple[int, Any]] = []
+    if batch_error is not None or rejected_rows:
+        # A row refused before the ledger was read buys or sells a lot as well, which others may need.
+        unread = {-1 - index: rows[index] for index in rejected_rows}
+        left_out = _left_out(trials, batch_error, unread)
         # Human labels count from 1, like the schema rejections above;
         # `rejected_rows` stays a zero-based index for scripts.
-        if named is not None:
-            for number, (index, directive) in enumerate(valid):
-                if number in named:
-                    rejected.append(f"Row {index + 1}: {'; '.join(named[number])}")
-                    rejected_rows.append(index)
-                else:
-                    accepted.append((index, directive))
-        else:
-            refused = _refused_in_order(file, batch_texts, batch_error, allow_errors=allow_errors, into=into)
-            for number, (index, directive) in enumerate(valid):
-                err = refused.get(number)
-                if err is None:
-                    accepted.append((index, directive))
-                else:
-                    rejected.append(f"Row {index + 1}: {'; '.join(err.details) or str(err)}")
-                    rejected_rows.append(index)
-        valid = accepted
+        for lines in described(left_out.at_fault).values():
+            rejected.extend(lines)
+        rejected.extend(left_out.waiting_lines({**dict(enumerate(numbers)), **{at: -at for at in unread}}))
+        out = left_out.at_fault.keys() | left_out.waiting.keys()
+        rejected_rows.extend(index for number, (index, _) in enumerate(valid) if number in out)
+        valid = [row for number, row in enumerate(valid) if number not in out]
 
-    warnings = writer.write_transactions(file, [d for _, d in valid], allow_errors=allow_errors, into=into)
+    noted: list[tuple[int, str]] = []
+    warnings = commit.write_transactions(file, _row_texts(valid), allow_errors=allow_errors, into=into, noted=noted)
     target = str(write.destination(file, into))
+    if noted:
+        warnings = [*warnings, *_noted_rows(Path(target), valid, noted)]
 
     if rejected:
         count = len(rejected_rows)
@@ -3270,12 +4592,27 @@ def _refuse_rows(rejected: list[str], rejected_rows: list[int], total: int, vali
     )
 
 
+def _row_texts(rows: list[tuple[int, Any]]) -> list[str]:
+    """Each row's text to append, which a row repeating it is told by its number (w1/716)."""
+    return [
+        refusals.RowText(writer.format_transaction(directive), f"row {index + 1} of this batch", "narration", "rows")
+        for index, directive in rows
+    ]
+
+
 def _batch_refusal(
-    file: Path, texts: list[str], *, allow_errors: bool, into: Path | None
+    file: Path,
+    texts: list[str],
+    *,
+    allow_errors: bool,
+    into: Path | None,
+    inspect: proposal.Inspect | None = None,
+    absent: Sequence[lot_specs.ToldRow] = (),
 ) -> protocol.LedgerError | None:
-    """What the ledger refuses the batch for, or None when it validates."""
+    """What the ledger refuses the batch for, or None when it validates; `inspect` is handed the load, and `absent` are
+    the rows it leaves out that were refused before."""
     try:
-        write.validate_append(file, texts, allow_errors=allow_errors, into=into)
+        commit.validate_append(file, texts, allow_errors=allow_errors, into=into, inspect=inspect, absent=absent)
     except protocol.LedgerError as error:
         return error
     return None
@@ -3318,14 +4655,7 @@ def _booking_order(
     # Only a batch whose same-day rows could book another way is tried at all.
     eager = _same_day_purchases_first(valid, file=file, into=into, eager=True)
 
-    def books(candidate: list[tuple[int, Any]]) -> bool:
-        try:
-            write.validate_append(
-                file, [writer.format_transaction(d) for _, d in candidate], allow_errors=allow_errors, into=into
-            )
-        except protocol.LedgerError:
-            return False
-        return True
+    judge = _order_judge(file, allow_errors=allow_errors, into=into)
 
     def distinct(candidates: list[list[tuple[int, Any]]], alternative: list[tuple[int, Any]]) -> bool:
         return all([i for i, _ in alternative] != [i for i, _ in seen] for seen in candidates)
@@ -3343,53 +4673,139 @@ def _booking_order(
         costed_dates = [
             directive.date for _, directive in valid if any(posting.cost is not None for posting in directive.postings)
         ]
-        if len(set(costed_dates)) == len(costed_dates) or books(ordered):
+        if len(set(costed_dates)) == len(costed_dates) or judge(ordered).validates:
             return ordered
     for candidate in candidates:
-        if books(candidate):
+        verdict = judge(candidate)
+        if verdict.settles:
             return candidate
+        if verdict.hopeless:
+            # Refused in every order, so none is worth a search row by row. But in the wrong one, other rows read as
+            # mistakes too: a sale of a named lot after one of the same day that took units of it with `{}` (w1/773).
+            orders = (ordered, eager, _named_lots_first(ordered), _named_lots_first(eager))
+            settled = next((order for order in orders if judge(order).settles), None)
+            return settled or min(orders, key=lambda order: judge(order).refused)
     # The eager order books anything with a same-day purchase of its lot first,
     # which also moves a sale that already books past its purchase and picks a
     # different LIFO/HIFO lot (w5/1002). So build the order row by row first,
     # which moves a row only as far as it must (w5/980), and keep the eager one
-    # for a batch that the builder cannot place.
-    built = _built_booking_order(valid, file=file, allow_errors=allow_errors, into=into)
-    if built is not None:
+    # for a batch that the builder cannot place, or whose own assertions only
+    # the eager order's lots meet: a gain asserted as the broker booked it (w1/662).
+    built = _built_booking_order(valid, file=file, judge=judge)
+    if built is not None and (not eager_differs or judge(built).validates):
         return built
-    if eager_differs and books(eager):
+    if eager_differs and judge(eager).validates:
         return eager
-    return ordered
+    return built or min((ordered, eager), key=lambda order: judge(order).refused)
 
 
-#: The advice lines a failed balance assertion adds to its error, which are no errors of their own,
-#: including what moves one that held before the write (w1/456).
-_BALANCE_ADVICE = (
-    "Balance assertions run at the start",
-    "Review transactions against the existing assertion",
-    "The existing assertion at ",
-)
+#: What the loader says of a balance assertion, or the pad that fills one, that later rows can still settle.
+_UNSETTLED = ("Balance failed", "Unused Pad")
 
 
-def _only_balance_failures(exc: protocol.LedgerError) -> bool:
-    """Whether a refusal is nothing but balance assertions a part of the batch has not yet satisfied.
+def _only_unsettled(refused: refusals.CandidateRejected, positions: Iterable[int]) -> bool:
+    """Whether a refusal is nothing but assertions and pads a part of the batch has not yet settled.
 
     A prefix of the rows can sit before an assertion that the whole batch
-    meets, so it must not count as unbookable; the complete order is
-    validated when it is written (w5/1007).
+    meets, or bring an account to its figure before a later row makes the pad
+    needed again, so neither counts as unbookable; the complete order is
+    validated when it is written (w5/1007). Read from what the loader says of
+    each error, never from the detail lines: an advice line reworded or added
+    there made every such prefix unbookable (w1/662).
     """
-    details = getattr(exc, "details", None) or []
-    return bool(details) and all("Balance failed" in line or line.startswith(_BALANCE_ADVICE) for line in details)
+    return all(kind.startswith(_UNSETTLED) for kind in refused.kinds_at(positions))
+
+
+@dataclass(frozen=True)
+class _OrderVerdict:
+    """What one load says about rows appended in one order."""
+
+    validates: bool
+    # It validates, or misses only balance assertions and pads the rest of the batch may still settle.
+    books: bool
+    # The first row an error names, when one does.
+    first: int | None = None
+    # How many rows it names, but for the hopeless ones.
+    refused: int = 0
+    # A row is refused for what it says, so no order of the batch validates. The other rows still have one, and
+    # refused in another they read as mistakes too, so what is said of such a row counts nowhere above (w1/773).
+    hopeless: bool = False
+
+    @property
+    def settles(self) -> bool:
+        """Whether no other order does better."""
+        return self.validates or (self.hopeless and self.books)
+
+
+def _order_judge(
+    file: Path, *, allow_errors: bool, into: Path | None
+) -> Callable[[list[tuple[int, Any]]], _OrderVerdict]:
+    """A judge of row orders that loads the ledger once per distinct order."""
+    seen: dict[tuple[int, ...], _OrderVerdict] = {}
+    hopeless: set[int] = set()
+
+    def judge(rows: list[tuple[int, Any]]) -> _OrderVerdict:
+        key = tuple(index for index, _ in rows)
+        if key not in seen:
+            texts = [writer.format_transaction(directive) for _, directive in rows]
+            refused = _batch_refusal(file, texts, allow_errors=allow_errors, into=into)
+            first, books, named = None, refused is None, dict[int, list[int]]()
+            if isinstance(refused, refusals.CandidateRejected):
+                named, unplaced = _partitioned_rows(file, texts, refused, into=into)
+                hopeless.update(
+                    rows[number][0]
+                    for number, errors in named.items()
+                    if _refused_in_any_order(rows[number][1], refused.kinds_at(errors))
+                )
+                named = {number: errors for number, errors in named.items() if rows[number][0] not in hopeless}
+                # Books already broken refuse the first row like any other.
+                first = 0 if refused.preexisting_only else min(named, default=None)
+                books = _only_unsettled(refused, [*unplaced, *(error for errors in named.values() for error in errors)])
+            seen[key] = _OrderVerdict(
+                validates=refused is None,
+                books=books,
+                first=first,
+                refused=len(named),
+                hopeless=not hopeless.isdisjoint(key),
+            )
+        return seen[key]
+
+    return judge
+
+
+def _refused_in_any_order(directive: Any, kinds: list[str]) -> bool:
+    """Whether a row's errors hold wherever it books.
+
+    A bad account, a lot its account does not hold on any reading of the day
+    (w1/735), or amounts that do not balance by themselves.
+
+    A cost that leaves its number to the lot it selects weighs what that lot
+    does, and a sale that finds no lot can fail to balance for that, so an
+    imbalance counts only when it is the row's one kind of error and every
+    cost is stated.
+    """
+    if any(kind == unheld_lots.NO_LOT_HELD or kind.startswith("Invalid reference to ") for kind in kinds):
+        return True
+    return all(kind.startswith(("Transaction does not balance", "Invalid currency ")) for kind in kinds) and all(
+        posting.cost is None
+        or (posting.cost.number is not None and posting.cost.number_total is None and posting.cost.currency is not None)
+        for posting in directive.postings
+    )
 
 
 def _built_booking_order(
-    valid: list[tuple[int, Any]], *, file: Path, allow_errors: bool, into: Path | None
+    valid: list[tuple[int, Any]], *, file: Path, judge: Callable[[list[tuple[int, Any]]], _OrderVerdict]
 ) -> list[tuple[int, Any]] | None:
     """An order found by placing each date's rows one at a time where the ledger accepts them, else None.
 
     Within a date, the first remaining row (in input order) that books after
     the rows already placed goes next, so a row waits only for what it needs.
     Earlier dates are placed first. Only reached when no whole-batch order
-    tried above validates, and costs a validation per placement.
+    tried above validates.
+
+    Rows book chronologically, so a run that loads whole books row by row
+    too: only the date of the first row that does not book in input order is
+    searched, and the dates before and after it cost no trial each (w1/660).
 
     A row that books first can still strand the rest: a transfer B→C ahead of
     its purchase opens an unlabelled short in B that the A→B transfer then
@@ -3397,22 +4813,32 @@ def _built_booking_order(
     reduce (w5/980). So a dead end backs up and tries the next row that books
     there, within a bounded number of validations.
     """
-    from collections import defaultdict
+    from beancount.core.data import Transaction
 
-    by_date: dict[Any, list[tuple[int, Any]]] = defaultdict(list)
-    for item in valid:
-        by_date[item[1].date].append(item)
+    rows = sorted(valid, key=lambda item: item[1].date)
+    if judge(rows).hopeless:
+        return None
+    # The whole batch can load where a part of it does not: a lot the ledger
+    # itself trades later misses units until a later row returns them. A row
+    # posting to such an account is judged itself.
+    try:
+        held = _batch_holdings(file)
+    except protocol.LedgerError:
+        return None  # The ledger does not load by itself, whatever the order.
+    traded = {
+        posting.account
+        for entry in held
+        if isinstance(entry, Transaction) and entry.date >= rows[0][1].date
+        for posting in entry.postings
+        if posting.cost is not None
+    }
+    watched = [number for number, (_, row) in enumerate(rows) if any(leg.account in traded for leg in row.postings)]
 
-    def books(rows: list[tuple[int, Any]]) -> bool:
-        try:
-            write.validate_append(
-                file, [writer.format_transaction(d) for _, d in rows], allow_errors=allow_errors, into=into
-            )
-        except protocol.LedgerError as exc:
-            return _only_balance_failures(exc)
-        return True
-
+    booked: set[tuple[int, ...]] = set()
     budget = 0
+
+    def books(trial: list[tuple[int, Any]]) -> bool:
+        return tuple(index for index, _ in trial) in booked or judge(trial).books
 
     def extend(placed: list[tuple[int, Any]], remaining: list[tuple[int, Any]]) -> list[tuple[int, Any]] | None:
         nonlocal budget
@@ -3428,16 +4854,58 @@ def _built_booking_order(
                     return found
         return None
 
-    placed: list[tuple[int, Any]] = []
-    for date in sorted(by_date):
-        rows = by_date[date]
+    start = 0
+    while start < len(rows):
+        stuck = _first_unbooked(rows, start, watched, judge)
+        if stuck is None:
+            return rows
+        date = rows[stuck][1].date
+        first = next(number for number, (_, row) in enumerate(rows) if row.date == date)
+        start = next((number for number in range(stuck, len(rows)) if rows[number][1].date != date), len(rows))
+        booked = {tuple(index for index, _ in rows[:end]) for end in range(first + 1, stuck + 1)}
         # Enough for the row-by-row pass, n(n+1)/2 validations, with room to back up.
-        budget = len(rows) ** 2 + 64
-        found = extend(placed, rows)
+        budget = (start - first) ** 2 + 64
+        found = extend(rows[:first], rows[first:start])
         if found is None:
             return None
-        placed = found
-    return placed
+        rows = [*found, *rows[start:]]
+    return rows
+
+
+def _first_unbooked(
+    rows: list[tuple[int, Any]],
+    start: int,
+    watched: list[int],
+    judge: Callable[[list[tuple[int, Any]]], _OrderVerdict],
+) -> int | None:
+    """The first position from `start` whose row does not book after the rows before it, or None.
+
+    The first row a refusal names is tried first, which settles it in two
+    loads; only errors on no row of the batch are bisected for.
+    """
+    low = start  # rows[:low] books
+    high = len(rows)
+    for number in watched:
+        if number < start:
+            continue
+        if not judge(rows[: number + 1]).books:
+            high = number + 1
+            break
+        low = number + 1
+    if low == high:
+        return None
+    verdict = judge(rows[:high])
+    if verdict.books:
+        return None
+    while high - low > 1:
+        named = verdict.first
+        cut = (low + high) // 2 if named is None or not low <= named < high else max(named, low + 1)
+        trial = judge(rows[:cut])
+        if trial.books:
+            low = cut
+        else:
+            high, verdict = cut, trial
+    return low
 
 
 def _same_day_purchases_first(
@@ -3547,6 +5015,24 @@ def _same_day_purchases_first(
     return ordered
 
 
+def _named_lots_first(rows: list[tuple[int, Any]]) -> list[tuple[int, Any]]:
+    """`rows` with each day's sales at cost in the order of how closely they name their lot, `{}` last."""
+    sales: dict[Any, list[tuple[int, int]]] = {}
+    for position, (_, directive) in enumerate(rows):
+        named = [
+            sum(term is not None for term in (leg.cost.number, leg.cost.date, leg.cost.label))
+            for leg in directive.postings
+            if leg.cost is not None and leg.units is not None and (leg.units.number or 0) < 0
+        ]
+        if named:
+            sales.setdefault(directive.date, []).append((-min(named), position))
+    ordered = list(rows)
+    for of_day in sales.values():
+        for (_, slot), (_, position) in zip(of_day, sorted(of_day), strict=True):
+            ordered[slot] = rows[position]
+    return ordered
+
+
 def _suppliers_first(
     moved: list[int], bought: list[set[tuple[str, str]]], supplied: list[set[tuple[str, str]]]
 ) -> list[int]:
@@ -3579,144 +5065,1775 @@ def _suppliers_first(
 
 def _only_preexisting(batch_error: protocol.LedgerError) -> bool:
     """Whether the refused batch adds nothing wrong: the books were already broken (w5/725)."""
-    return isinstance(batch_error, write.CandidateRejected) and batch_error.preexisting_only
+    return isinstance(batch_error, refusals.CandidateRejected) and batch_error.preexisting_only
 
 
-def _named_rows(
+#: Loads `told_apart` spends on the rows left over: each finds the next link of a chain of rows that build on another.
+_LOADS_FOR_THE_REST = 3
+#: Sums of the units of rows left out that are compared with what an assertion is off by; more of them hit it by chance.
+_SUMS_TRIED = 250
+#: How many rows a line of a refusal lists by number.
+_ROWS_LISTED = 20
+
+
+@dataclass(frozen=True)
+class RefusedRows:
+    """A refused batch's rows by position: those to correct, and those that fail only because of them (w1/767)."""
+
+    #: Each row to correct, with its detail lines.
+    at_fault: dict[int, list[str]]
+    #: Each row that fails only because of others, with those of them that are to be corrected.
+    waiting: dict[int, list[int]]
+    #: Those of them that can have a fault of their own too: which lot they take hangs on what the others leave.
+    unsure: set[int]
+    #: Those that the ledger takes without the others, but with other lots than beside them (w1/773).
+    held: set[int]
+    #: What a plugin says of such a row, which may be its own fault: some name one row at a time.
+    said: dict[int, list[str]]
+    #: What the refusal says of the errors that no row is named for.
+    elsewhere: list[str]
+    #: How many rows `--partial` appends, or None where only its own search can tell.
+    recoverable: int | None
+    #: Whether rows that are not named here may fail for the same reason.
+    more: bool
+
+    def waiting_line(self, waiting: Sequence[int], rows: Mapping[int, int] | Sequence[int]) -> str:
+        """What to say of rows that wait for the same ones, by the numbers in `rows` that their user counts them by.
+
+        They get no reason of their own: told that its lot is missing, a user
+        or an agent recorded that lot by hand (w1/767). A correction can give
+        a lot another cost than such a row names, which then fails for that.
+        """
+        first, one = waiting[0], len(waiting) == 1
+        them, causes = _numbered(rows, waiting), _numbered(rows, self.waiting[first])
+        row = them[0].upper() + them[1:]
+        if first in self.said:
+            return f"{row} {'fails' if one else 'fail'} only without {causes}: {'; '.join(self.said[first])}"
+        if first in self.held:
+            takes, too = ("another lot", "it is") if one else ("other lots", "they are")
+            both = "both" if one and len(self.waiting[first]) == 1 else "all of them"
+            return (
+                f"{row} may take {takes} without {causes}, so {too} left out too. Correct {causes}, "
+                f"and send {both} again."
+            )
+        fails = "may fail" if first in self.unsure else "fails" if one else "fail"
+        still = f"{them} only if it still fails" if one else "them only if they still fail"
+        return f"{row} {fails} only because of {causes}. Correct {causes}, and change {still} then."
+
+    def waiting_lines(self, rows: Mapping[int, int] | Sequence[int]) -> list[str]:
+        """`waiting_line` for all of them, one for those that wait for the same rows."""
+        together: dict[tuple[Any, ...], list[int]] = {}
+        for number, causes in self.waiting.items():
+            said = tuple(self.said.get(number, ()))
+            together.setdefault((said, number in self.held, number in self.unsure, *causes), []).append(number)
+        lines = [self.waiting_line(waiting, rows) for waiting in together.values()]
+        return [*lines, "Other rows may fail for the same reason."] if self.more else lines
+
+
+def _numbered(rows: Mapping[int, int] | Sequence[int], positions: Iterable[int]) -> str:
+    """`row 4`, or `rows 4, 9 and 12`; of many, the first ones and how many more there are."""
+    listed = [str(row) for row in sorted(rows[position] for position in positions)]
+    if len(listed) > _ROWS_LISTED:
+        listed[_ROWS_LISTED:] = [f"{len(listed) - _ROWS_LISTED} more"]
+    last = listed.pop()
+    return f"rows {', '.join(listed)} and {last}" if listed else f"row {last}"
+
+
+class _Booked(NamedTuple):
+    """What one load made of a batch's rows: the transaction of each, by position, among all entries in their order."""
+
+    rows: dict[int, Any]
+    entries: list[Any]
+    options: Mapping[str, Any]
+
+
+class _Trials:
+    """Loads of the ledger with some of a batch's rows appended: which rows it refuses, and how it books the others."""
+
+    def __init__(
+        self,
+        file: Path,
+        texts: list[str],
+        *,
+        allow_errors: bool,
+        into: Path | None,
+        told: Iterable[lot_specs.ToldRow] = (),
+    ) -> None:
+        self.texts = texts
+        #: What each refused row is told to take, by its number: a load that leaves it out counts it (w1/775).
+        self._told = {row.row: row for row in told}
+        self._file = file
+        self._allow_errors = allow_errors
+        self._into = into
+        #: How the whole batch booked, refused or not, the rows that the ledger took last, and those it refused last.
+        self.all: _Booked | None = None
+        self.taken: _Booked | None = None
+        self.refused: _Booked | None = None
+        self._last: list[int] | None = None
+        self._asked: tuple[list[int], protocol.LedgerError | None, _Booked | None] | None = None
+        self._placed: MutableMapping[protocol.LedgerError, tuple[dict[int, list[int]], list[int]]] = (
+            weakref.WeakKeyDictionary()
+        )
+
+    def batch(self) -> protocol.LedgerError | None:
+        """What the ledger refuses the whole batch for, or None when it validates."""
+        rows = list(range(len(self.texts)))
+        error, self.all = self._load(rows)
+        self._keep(rows, error, self.all)
+        return error
+
+    def __call__(self, numbers: Collection[int]) -> tuple[protocol.LedgerError | None, dict[int, list[int]]]:
+        """What the ledger refuses these rows for, and the errors of each that it names."""
+        rows = sorted(numbers)
+        if not rows or rows == self._last:
+            if not rows:
+                self.taken = None
+            return None, {}
+        error, booked = self._load(rows)
+        self._keep(rows, error, booked)
+        return error, {rows[position]: errors for position, errors in self.placed(error, rows)[0].items()}
+
+    def look(
+        self, numbers: Collection[int]
+    ) -> tuple[protocol.LedgerError | None, _Booked | None, dict[int, list[int]]]:
+        """How these rows book, what the ledger refuses them for, and the errors of each, for a comparison alone."""
+        rows = sorted(numbers)
+        if rows == self._last:
+            return None, self.taken, {}
+        if self._asked is None or self._asked[0] != rows:
+            self._asked = rows, *self._load(rows)
+        _, error, booked = self._asked
+        return error, booked, {rows[at]: errors for at, errors in self.placed(error, rows)[0].items()}
+
+    def _keep(self, rows: list[int], error: protocol.LedgerError | None, booked: _Booked | None) -> None:
+        if error is None:
+            self._last, self.taken = rows, booked
+        else:
+            self.refused = booked
+
+    def placed(
+        self, error: protocol.LedgerError | None, rows: Sequence[int] | None = None
+    ) -> tuple[dict[int, list[int]], list[int]]:
+        """`_partitioned_rows` of a refusal of these rows, or of the whole batch."""
+        if not isinstance(error, refusals.CandidateRejected):
+            return {}, []
+        if error not in self._placed:
+            texts = self.texts if rows is None else [self.texts[number] for number in rows]
+            self._placed[error] = _partitioned_rows(self._file, texts, error, into=self._into)
+        return self._placed[error]
+
+    @functools.cached_property
+    def ledger_loads(self) -> bool:
+        """Whether the ledger takes a write that adds nothing."""
+        return self._load([])[0] is None
+
+    def _load(self, rows: Sequence[int]) -> tuple[protocol.LedgerError | None, _Booked | None]:
+        texts = [self.texts[number] for number in rows]
+        booked: _Booked | None = None
+
+        def collect(entries: list[Any], staged: dict[Path, Path], options: dict[str, Any]) -> None:
+            nonlocal booked
+            target = write.destination(self._file, self._into)
+            original = target.read_bytes() if target.exists() else b""
+            starts = {first: row for row, (first, _) in zip(rows, write.appended_spans(original, texts), strict=True)}
+            names: dict[str, bool] = {}
+            found: dict[int, Any] = {}
+            for entry in entries:
+                name, row = str(entry.meta.get("filename", "")), starts.get(entry.meta.get("lineno", 0))
+                if row is None:
+                    continue
+                if name not in names:
+                    names[name] = staged.get(Path(name), Path(name)).resolve() == target
+                if names[name]:
+                    found[row] = entry
+            booked = _Booked(found, entries, options)
+
+        here = {text.number for text in texts if isinstance(text, refusals.RowText)}
+        absent = [told for row, told in self._told.items() if row not in here]
+        error = _batch_refusal(
+            self._file, texts, allow_errors=self._allow_errors, into=self._into, inspect=collect, absent=absent
+        )
+        if isinstance(error, refusals.CandidateRejected):
+            self._told |= {told.row: told for told in error.told}
+        return error, booked
+
+
+def told_apart(
     file: Path, texts: list[str], batch_error: protocol.LedgerError, *, allow_errors: bool, into: Path | None
-) -> dict[int, list[str]] | None:
-    """Positions in `texts` the refused batch's errors name, each with its own detail lines.
+) -> RefusedRows | None:
+    """`_told_apart` for a batch that the caller has loaded itself."""
+    told = batch_error.told if isinstance(batch_error, refusals.CandidateRejected) else ()
+    return _told_apart(_Trials(file, texts, allow_errors=allow_errors, into=into, told=told), batch_error)
 
-    The rows left over are confirmed with one more load, so `--partial` costs
-    a fixed number of loads however long the batch is, where a trial per row
-    cost a full ledger load and a re-parse of every accepted row (w5/123).
-    None means the errors could not be attributed to rows, or the rest still fail.
+
+def _told_apart(trials: _Trials, batch_error: protocol.LedgerError) -> RefusedRows | None:
+    """The rows a refused batch's errors name, apart from those that fail only because of them (w1/767).
+
+    A purchase with a typo is one row to correct, though the sale of its lot
+    fails as soon as the purchase is left out. Who then corrects the sale
+    books something that never happened. The batch's own errors are read with
+    every row in the ledger, so a row that fails only once the rows they name
+    are left out has no fault of its own. One that they name as well has none
+    when all it misses is a lot that another of them would bring in, or takes
+    too many of, and may have none when another would change which lots there
+    are to choose from (`_RefusedLots`).
+
+    The rows left over are confirmed with one more load, and with another for
+    each link of a chain of rows that build on one another, up to
+    `_LOADS_FOR_THE_REST`, however long the batch is: a trial per row cost a
+    full load of the ledger each (w5/123). None means that the errors name no
+    row.
     """
-    if not isinstance(batch_error, write.CandidateRejected):
+    judged = _JudgedRows(trials, batch_error)
+    if not judged.named:
         return None
-    rows, unplaced = _partitioned_rows(file, texts, batch_error, into=into)
-    if unplaced:
-        return None
-    kept = [text for number, text in enumerate(texts) if number not in rows]
-    if kept:
-        try:
-            write.validate_append(file, kept, allow_errors=allow_errors, into=into)
-        except protocol.LedgerError:
-            return None
-    return {number: batch_error.details_at(rows[number]) for number in sorted(rows)}
+    left = [number for number in range(len(trials.texts)) if number not in judged.named]
+    error, failing = trials(left)
+    # The number is given where it is known: no row is taken after all once those beside it are left out, or left out
+    # because it would take another lot.
+    recoverable = len(left) if error is None and not judged.again and not judged.hanging(left) else None
+    for load in range(1, _LOADS_FOR_THE_REST + 1):
+        if not failing or not isinstance(error, refusals.CandidateRejected):
+            break
+        judged.rest(error, failing, left)
+        left = [number for number in left if number not in failing]
+        if not left:
+            recoverable = 0
+        if load < _LOADS_FOR_THE_REST:
+            error, failing = trials(left)
+    if error is not None and _only_preexisting(error):
+        recoverable = 0  # The ledger refuses every write by itself.
+    return judged.told(recoverable=recoverable, more=bool(left and failing))
 
 
-def _refused_in_order(
-    file: Path, texts: list[str], batch_error: protocol.LedgerError, *, allow_errors: bool, into: Path | None
-) -> dict[int, protocol.LedgerError]:
-    """Positions in `texts` the forward scan refuses, each with the refusal it met.
+def _left_out(trials: _Trials, batch_error: protocol.LedgerError | None, unread: Mapping[int, Any]) -> RefusedRows:
+    """The rows of a refused batch that `--partial` leaves out: those to correct, and those that need them (w1/773).
 
-    Scanning in input order, every leading run that loads is kept and the row
-    that breaks it is refused — which keeps a row a later kept row offsets
-    even when it fails alone (row 1 of w5/720's four-row case). A trial per
-    row would instead judge each row alone after the rows kept before it, but
-    those trials cost a full load per row over a growing batch, so an error no
-    row can be named for (an existing balance assertion the batch breaks) made
-    `--partial` quadratic. Bisecting for the first refused row instead costs a
-    load per halving while bad rows are few (w5/537); the loads spent past
-    the rows decided accumulate, and once they pass one round's worth —
-    bisection then costs more per row than judging in order, k·log n past n
-    in aggregate — the rest are judged in order (w5/720). A batch that
-    adds nothing wrong to already-broken books never reaches the search
-    (w5/725); a batch that adds its own errors to them would bisect down
-    to every row, so it keeps one trial per row.
+    Rows are left out round by round, each time those that a load of the
+    others names, until the ledger takes what is left. So it does not matter
+    which way round the file lists them: a trial of the rows in input order
+    refused a sale whose purchase came later in a file that lists the newest
+    first, and told its user to record that lot by hand. A round leaves out at
+    least one row, and all that wait for the rows before it, so a purchase with
+    a typo and forty sales of its lot take two loads and not one for each.
+
+    A row that was refused only beside another, such as a purchase after a
+    sale that went short, is tried again without that one. And a row that the
+    ledger takes is still left out where it would take another lot than it
+    does beside the others (`_JudgedRows.hanging`): under FIFO, `{}` books at
+    the cost of the next lot when the purchase before it is missing, and
+    nothing says so.
+
+    A balance assertion that only the rows left out would meet costs the last
+    rows it counts (`_JudgedRows.offset`), and what else no row can be named
+    for, such as an assertion that the batch breaks by itself, is searched for
+    row by row (`_InOrder`). `unread` gives the rows refused before the ledger
+    was read, as they were sent, by positions below zero.
+
+    No set of rows is loaded twice: where trying rows again leads back to one,
+    they are left out for good, so the rounds end.
     """
-    spent = 0
+    judged = _JudgedRows(trials, batch_error, unread)
+    search = _InOrder(trials)
+    left = [number for number in range(len(trials.texts)) if number not in judged.named or number in judged.again]
+    error, failing = trials(left) if judged.named else (batch_error, {})
+    loaded = {tuple(left)}
+    while True:
+        if error is None:
+            out = judged.hold_back(left)
+            if not out:
+                break
+        elif failing and isinstance(error, refusals.CandidateRejected):
+            out = judged.rest(error, failing, left)
+        elif not (out := judged.offset(error, left)):
+            counted, last = judged.counted(error, left), judged.counted_out(error, left)
+            for number, refusal, errors, tried in search.refused(left, error, counted, last):
+                judged.searched(number, refusal, errors, tried)
+                out.add(number)
+        kept = set(left) - out
+        left = sorted(kept | judged.again)
+        if tuple(left) in loaded:
+            left = sorted(kept - judged.again)
+        loaded.add(tuple(left))
+        error, failing = trials(left)
+    return judged.told(left, recoverable=len(left))
 
-    def refusal(candidate: list[str]) -> protocol.LedgerError | None:
-        nonlocal spent
-        spent += 1
-        try:
-            write.validate_append(file, candidate, allow_errors=allow_errors, into=into)
-        except protocol.LedgerError as err:
-            return err
-        return None
 
-    refused: dict[int, protocol.LedgerError] = {}
-    kept: list[str] = []
-    rest = list(range(len(texts)))
-    error: protocol.LedgerError | None = batch_error
-    ledger_loads: bool | None = None
-    halvings = math.ceil(math.log2(max(len(texts), 2)))
-    overspend = 0
+class _Asserted(NamedTuple):
+    """A balance assertion that fails: of what, before which day, and by how many units too many."""
 
-    def judge_rest() -> None:
-        for number in rest:
-            found = refusal([*kept, texts[number]])
-            if found is None:
-                kept.append(texts[number])
+    account: str
+    commodity: str
+    day: datetime.date
+    off: Decimal
+
+
+class _JudgedRows:
+    """Which rows of a batch are to correct, and which need others, as one refusal after another names them."""
+
+    def __init__(
+        self, trials: _Trials, error: protocol.LedgerError | None, unread: Mapping[int, Any] | None = None
+    ) -> None:
+        self._trials = trials
+        self._lots = _RefusedLots(trials.texts, unread or {}, trials.all)
+        placed, unplaced = trials.placed(error)
+        self._elsewhere: list[str] = []
+        #: Each row the batch's own errors name, with its detail lines.
+        self.named: dict[int, list[str]] = {}
+        #: The rows refused only beside others, which may be right once these are left out.
+        self.again: set[int] = set()
+        self._at_fault: dict[int, list[str]] = {}
+        self._needs: dict[int, list[int]] = {}
+        self._unsure: set[int] = set()
+        self._held: set[int] = set()
+        self._said: dict[int, list[str]] = {}
+        self._unread = set(unread or ())
+        #: The rows that did not book as they are written with all the others there.
+        self._unbooked = set(self._unread)
+        self._every_error = error is None
+        self._broken: set[tuple[Path, int | None]] = set()
+        self._undone = False
+        if isinstance(error, refusals.CandidateRejected):
+            self._elsewhere = error.details_at(unplaced)
+            self._every_error, self._broken = error.every_error, error.entries_failed()
+            #: Whether a row makes an entry of the ledger fail, so that later rows find other lots than there are.
+            self._undone = any(error.undone_at(at) is not None for at in range(len(error.locations)))
+            self.named = {number: error.details_at(placed[number]) for number in sorted(placed)}
+            self._lots.add(error, placed)
+            self._unbooked |= {number for number in placed if self._lots.misbooked(number)}
+        self._first()
+
+    def _first(self) -> None:
+        """Judge the rows that the batch's own errors name."""
+        named, lots, trials, needs, unsure = self.named, self._lots, self._trials, self._needs, self._unsure
+        needs.update({number: givers for number in named if (givers := lots.givers(number))})
+        undoing = {number for number in named if lots.undoes(number)}
+        error: protocol.LedgerError | None = None
+        still: dict[int, list[int]] = {}
+        shown: dict[int, list[int]] = {}
+        proven = False
+        retold: dict[int, list[str]] = {}
+        doubted = {number: others for number in named if number not in needs and (others := lots.misled_by(number))}
+        if tried := {
+            number: sorted({*others, *doubted.get(number, ())})
+            for number in named
+            if number not in needs and ((others := lots.disturbed_by(number)) or number in doubted)
+        }:
+            # Whether they find their lots without those rows.
+            without = {other for others in tried.values() for other in others} - tried.keys()
+            error, still = trials([number for number in range(len(trials.texts)) if number not in without])
+            proven = error is None or getattr(error, "every_error", False)
+            if isinstance(error, refusals.CandidateRejected):
+                lots.add_hidden(error, {number: errors for number, errors in still.items() if number not in named})
+                # What they are refused for there, and not beside an entry of the ledger that did not book, or beside a
+                # row that took the lots they would undo one for.
+                shown = {
+                    number: errors
+                    for number, errors in still.items()
+                    if number in named and (number in doubted or any(map(error.causes_at, errors)))
+                }
+                lots.add(error, shown)
+        for number in [number for number in named if number not in needs]:
+            others, doubtful = tried.get(number, []), number in doubted
+            finds = bool(others) and proven and number not in still
+            # A short position is there because of a mistake; what else took units may be right to.
+            beside_shorts = bool(others) and all(
+                lots.leaves_a_short(other) or lots.only_misleads(other, number) for other in others
+            )
+            if finds and beside_shorts:
+                needs[number] = others
+                self.again.add(number)
+            elif givers := lots.givers(number):
+                needs[number] = givers
+            elif finds or (
+                others := [
+                    other
+                    for other in {*others, *(lots.misled_by(number) if doubtful else ())}
+                    if other in still and (lots.leaves_a_short(other) or lots.undoes(other))
+                ]
+            ):
+                # Left there, a short position hides what is wrong with a later row, or makes it fail.
+                needs[number] = others
+                unsure.add(number)
+                self.again.add(number)
+            elif others := lots.unsettled_by(number) or lots.hidden_givers(number) or lots.mended_by(number):
+                needs[number] = others
+                unsure.add(number)
+            elif (number in shown or (beside_shorts and number in still)) and isinstance(
+                error, refusals.CandidateRejected
+            ):
+                # Its own, and what it is shows without them: beside one, the ledger says that nothing is held. What to
+                # write for an old entry was said for all the rows that undo it, though, since they are sent together.
+                if number not in undoing:
+                    retold[number] = error.details_at(still[number])
+        self._at_fault = {number: lines for number, lines in named.items() if number not in needs | retold.keys()}
+        for number, lines in retold.items():
+            self._at_fault[number] = named[number] if self._clashing(number, lines) else lines
+        self._along(needs)
+
+    def _blame(self, number: int, lines: list[str]) -> None:
+        """Say that a row is to correct, or that it waits for those that `lines` give other figures than."""
+        if others := self._clashing(number, lines):
+            self._needs[number] = others
+            self._unsure.add(number)
+        else:
+            self._at_fault[number] = lines
+
+    def _clashing(self, number: int, lines: list[str]) -> list[int]:
+        """The rows to correct that got other words for a line of the ledger, where only one of the two can stand."""
+        edits = dict(_edits(lines))
+        return [
+            other
+            for other, said in self._at_fault.items()
+            if other != number and any(edits.get(place, text) != text for place, text in _edits(said))
+        ]
+
+    def _along(self, numbers: Iterable[int]) -> None:
+        """What holds for a row that brings in a lot holds for those that need it."""
+        for number in sorted(numbers, key=self._lots.place):
+            if not self.again.isdisjoint(self._needs[number]):
+                self.again.add(number)
+
+    def rest(
+        self, error: refusals.CandidateRejected, failing: Mapping[int, list[int]], asked: Collection[int]
+    ) -> set[int]:
+        """Judge those of the rows `asked` for that fail, and return them."""
+        self._judge(error, failing, asked)
+        self._every_error = self._every_error or error.every_error
+        return set(failing)
+
+    def _judge(
+        self, error: refusals.CandidateRejected, failing: Mapping[int, list[int]], asked: Collection[int]
+    ) -> None:
+        lots, needs = self._lots, self._needs
+        lots.add(error, failing)
+        tried = self._settle(asked)
+        for number, errors in failing.items():
+            # A row that undoes an entry does nothing to this one where it is left out.
+            others = [other for other in lots.disturbed_by(number) if other in failing or not lots.undoes(other)]
+            if givers := lots.givers(number):
+                needs[number] = givers
+            elif givers := lots.hidden_givers(number):
+                needs[number] = givers
+                self._unsure.add(number)
+                tried.pop(number, None)  # Without the rows it was refused beside, this is what is left to correct.
+            elif misleading := lots.misled_by(number, failing):
+                needs[number] = misleading
+                self._unsure.add(number)
+                self.again.add(number)
+            elif number not in tried and (
+                not self._every_error or lots.at_fault(number) or self._broken & error.entries_failed(errors)
+            ):
+                # Its own: the batch was refused before all its errors were read, or did not book this row either,
+                # or another row had been told of the ledger entry that this one makes fail as well.
+                self._blame(number, error.details_at(errors))
+            elif others:
+                needs[number] = others
+                self._unsure.add(number)
+                if not failing.keys().isdisjoint(others):
+                    self.again.add(number)
+            elif number in tried or not (
+                # The ledger is as it should be without a row that undid an entry of it.
+                roots := [
+                    root for root in sorted(self._at_fault.keys() | self._unread) if lots.can_leave_short(root, number)
+                ]
+            ):
+                self._blame(number, error.details_at(errors))
             else:
-                refused[number] = found
+                needs[number] = lots.alike(number, roots)
+                if not lots.explained(number):
+                    self._said[number] = [line.removeprefix(refusals._NOT_WRITTEN) for line in error.details_at(errors)]
+        self._along(failing.keys() & needs.keys())
+        for number, (others, unsure) in tried.items():
+            # What was said of it first still holds where those rows are left out.
+            if others and number in needs and not any(other in asked and other not in failing for other in others):
+                needs[number] = others
+                (self._unsure.add if unsure else self._unsure.discard)(number)
 
-    while rest and error is not None:
-        # `kept` with rest[:low] loads; `kept` with rest[:high] meets `error`.
-        round_start = spent
-        low, high = 0, len(rest)
+    def _settle(self, asked: Collection[int]) -> dict[int, tuple[list[int], bool]]:
+        """Take back what was said of the rows to try again that a load was `asked` for, and return that."""
+        tried = self.again.intersection(asked)
+        self.again -= tried
+        needed = {number: (self._needs.pop(number, []), number in self._unsure) for number in tried}
+        self._unsure -= tried
+        for number in tried:
+            self._at_fault.pop(number, None)
+            self._said.pop(number, None)
+        return needed
+
+    def searched(self, number: int, error: protocol.LedgerError, errors: list[int], tried: Collection[int]) -> None:
+        """Judge a row that `_InOrder` found, by the refusal of the rows it `tried` and this one's own errors there."""
+        said = error.details
+        if isinstance(error, refusals.CandidateRejected):
+            if errors:
+                self._judge(error, {number: errors}, [number])
+                return
+            unplaced = self._trials.placed(error, sorted(tried))[1]
+            said = error.details_at(unplaced)
+            self._lots.add(error, {number: unplaced})
+            if others := self._missed(error, tried):
+                self._needs[number] = others
+                self._said[number] = [line.removeprefix(refusals._NOT_WRITTEN) for line in said]
+                return
+        self._at_fault[number] = said or [str(error)]
+
+    def offset(self, error: protocol.LedgerError | None, tried: Collection[int]) -> set[int]:
+        """The rows `tried` that the ledger's assertions hold without, where rows left out broke them.
+
+        An assertion that the whole batch meets fails once a sale with a typo
+        is left out, and then holds only without the purchase of its lot, or
+        without as much. No rows are given where one fails for another reason.
+        """
+        if not isinstance(error, refusals.CandidateRejected) or not (others := self._missed(error, tried)):
+            return set()
+        if not (out := self.counted_out(error, tried, others)):
+            if self._trials.ledger_loads:
+                return set()
+            # The ledger waits for them itself, so it takes no row before they are there.
+            out = set(tried)
+        for number in out:
+            self._lots.leave_out(number)
+            self._needs[number] = others
+            self._said[number] = [line.removeprefix(refusals._NOT_WRITTEN) for line in error.details]
+        return out
+
+    def counted_out(
+        self, error: protocol.LedgerError, tried: Collection[int], missed: Collection[int] | None = None
+    ) -> set[int]:
+        """Those of the rows `tried` without which, by their units, the ledger's assertions hold again, if any.
+
+        They are the last ones that an assertion counts. Where it fails for
+        rows it `missed`, they are the fewest that follow one another, and of
+        as few those with a lot that a missed row names, so that a purchase
+        and its sale after them stay.
+        """
+        out: set[int] = set()
+        for asserted in sorted(self._assertions(error, tried), key=lambda asserted: asserted.day):
+            moved = {number: self._units(number, asserted, self._trials.refused) for number in tried}
+            if any(unit is None for units in moved.values() for unit in units):
+                return set()
+            counted = {number: sum(filter(None, units), Decimal(0)) for number, units in moved.items() if units}
+            off = asserted.off - sum(counted[number] for number in out & counted.keys())
+            if _same(off, Decimal(0)):
+                continue
+            order = sorted(counted.keys() - out, key=self._lots.place)
+            spans: list[tuple[int, int]] = []
+            total, starts = Decimal(0), {Decimal(0): 0}
+            for end, number in enumerate(order, start=1):
+                total += counted[number]
+                begin = starts.get(round(total - off, 2))
+                if begin is not None and (missed is not None or end == len(order)):
+                    spans.append((begin, end))
+                starts[round(total, 2)] = end
+            if not spans:
+                return set()
+            fewest = min(end - start for start, end in spans)
+            start, end = max(
+                (span for span in spans if span[1] - span[0] == fewest),
+                key=lambda span: (any(self._lots.feeds(number, missed or ()) for number in order[slice(*span)]), span),
+            )
+            out.update(order[start:end])
+        return out
+
+    def _missed(self, error: refusals.CandidateRejected, tried: Collection[int]) -> list[int]:
+        """The rows left out without which the ledger's assertions fail, where those hold with the whole batch there.
+
+        They do where the batch was not refused for them, or where the rows
+        that were not `tried` make up for what they are off by: a sale that
+        does not find its lot does not count before it is corrected.
+        """
+        found: set[int] = set()
+        held = self._every_error and not self._broken & error.entries_failed(
+            self._trials.placed(error, sorted(tried))[1]
+        )
+        absent = (set(range(len(self._trials.texts))) | self._lots.left_out(tried)).difference(tried)
+        for asserted in self._assertions(error, tried):
+            units = {other: legs for other in absent if (legs := self._units(other, asserted, self._trials.all))}
+            if not held and not self._make_up(units, asserted):
+                return []
+            if not (left := units.keys() & (self._at_fault.keys() | self._needs.keys() | self._unread)):
+                return []
+            found |= left
+        return sorted(found)
+
+    def _make_up(self, units: Mapping[int, list[Decimal | None]], asserted: _Asserted) -> bool:
+        """Whether some rows make up for what an assertion is off by, each as typed or as would balance it.
+
+        A purchase of 15 units for the price of 13 adds 13 once it is
+        corrected, and a mistyped account can be another than the asserted one.
+        """
+        if any(unit is None for legs in units.values() for unit in legs):
+            return False
+        typed = {number: sum(filter(None, legs), Decimal(0)) for number, legs in units.items()}
+        sums = {Decimal(0)}
+        for number, moved in typed.items():
+            right = moved - self._lots.excess(number, asserted.commodity)
+            sums = {one + more for one in sums for more in (0, moved, right)}
+            if len(sums) > _SUMS_TRIED:
+                return False
+        return any(_same(one, -asserted.off) for one in sums)
+
+    def _units(self, number: int, asserted: _Asserted, booked: _Booked | None) -> list[Decimal | None]:
+        """What a row moves of what an assertion counts, with None for an amount that is not known."""
+        row = self._lots.row(number)
+        # A row that finds no lot loses that posting when it is booked.
+        found = booked.rows.get(number) if booked else None
+        entry = found if found and len(found.postings) >= len(row.entry.postings) else row.entry
+        return [
+            None if (units := getattr(leg.units, "number", None)) is None else Decimal(units)
+            for leg in entry.postings
+            if entry.date < asserted.day
+            and (
+                f"{leg.account}:".startswith(f"{asserted.account}:")
+                or (leg.account in row.accounts and leg.account.partition(":")[0] == asserted.account.partition(":")[0])
+            )
+            and getattr(leg.units, "currency", None) in (None, asserted.commodity)
+        ]
+
+    def counted(self, error: protocol.LedgerError, numbers: Collection[int]) -> set[int]:
+        """Those of the rows whose units count for the assertions of the ledger that fail, where nothing else does."""
+        assertions = self._assertions(error, numbers)
+        return {
+            number
+            for number in numbers
+            for asserted in assertions
+            if self._units(number, asserted, self._trials.refused)
+        }
+
+    def _assertions(self, error: protocol.LedgerError, tried: Collection[int]) -> list[_Asserted]:
+        """The assertions of the ledger that fail, or none where anything else does but the rows `tried`."""
+        from beancount.core.data import Balance
+
+        if not isinstance(error, refusals.CandidateRejected):
+            return []
+        found = []
+        unplaced = self._trials.placed(error, sorted(tried))[1]
+        for position, kind in zip(unplaced, error.kinds_at(unplaced), strict=True):
+            said, line = _ASSERTED.match(kind), error.locations[position][1]
+            if said is None or self._trials.all is None:
+                return []
+            days = [
+                entry.date
+                for entry in self._trials.all.entries
+                if isinstance(entry, Balance) and (entry.account, entry.meta.get("lineno")) == (said["account"], line)
+            ]
+            off = Decimal(said["units"].replace(",", "")) * (1 if said["way"] == "much" else -1)
+            found.append(_Asserted(said["account"], said["currency"], max(days, default=datetime.date.max), off))
+        return found
+
+    def hold_back(self, taken: list[int]) -> set[int]:
+        """Those of the rows the ledger takes that are left out all the same (`hanging`)."""
+        for number in self._settle(taken):
+            self._lots.forget(number)
+        hanging = self.hanging(taken)
+        self._needs.update(hanging)
+        for number in hanging:
+            self._lots.leave_out(number)
+            # One that the whole batch was refused for is told so, as without `--partial`.
+            (self._unsure if number in self.named else self._held).add(number)
+        # Beside such a row, others missed a lot that it took in place of its own.
+        self.again.update(number for number in self._at_fault if self._lots.beside(number, hanging))
+        return set(hanging)
+
+    def hanging(self, taken: list[int]) -> dict[int, list[int]]:
+        """Rows that take other lots only because others are left out, with those others (w1/773).
+
+        The ledger says nothing of them: under FIFO, a `{}` sale books at the
+        cost of the next lot when the purchase before it is missing, and a
+        gain that is left to fill in follows. Where a row left out did book in
+        the whole batch, as one whose cash is mistyped does, how this one
+        booked beside it shows whether that changes. Where it did not, by a
+        mistyped account or lot, the row is held back if it can.
+        """
+        lots, now = self._lots, self._trials.taken
+        out = lots.left_out(taken)
+        hanging = {number: others for number in taken if (others := lots.bought_unread(number))}
+        sales = [number for number in taken if number not in hanging and lots.row(number).takes]
+        batch, unbooked = self._compared(out) if out and sales else (None, set())
+        if batch is None or now is None:
+            return hanging
+        booked = {
+            number
+            for number in sales
+            if len(getattr(batch.rows.get(number), "postings", ())) >= len(lots.row(number).entry.postings)
+        }
+        changed: dict[tuple[str, str], list[int]] = {}
+        for number in sorted(booked):
+            before, after = _lots_moved(batch.rows[number]), _lots_moved(now.rows.get(number))
+            for key in before.keys() | after.keys():
+                if before.get(key) != after.get(key):
+                    changed.setdefault(key, []).append(number)
+        for key, numbers in changed.items():
+            # Those that took a lot of a row left out cannot book the same without it. What they do not take then is
+            # what the later ones take instead, so these are looked at again once they are left out.
+            brought = {
+                lot
+                for other in out
+                for lot, units in _lots_moved(batch.rows.get(other)).get(key, {}).items()
+                if units > 0
+            }
+            first = [
+                number
+                for number in numbers
+                if any(units < 0 and lot in brought for lot, units in _lots_moved(batch.rows[number])[key].items())
+            ]
+            for number in first or numbers:
+                hanging[number] = lots.moving(number, key, out) or lots.alike(number, out)
+        left = _LotsLeft(now, sales)
+        for number in sales:
+            # Units sent there and back on one day pass for held, though the purchase they came from is left out.
+            for key in left.short(number):
+                if number not in hanging and (others := lots.moving(number, key, out)):
+                    hanging[number] = others
+        asked = {
+            number: others
+            for number in sales
+            if number not in hanging
+            and (others := lots.concerning(number, out, booked=number in booked, unbooked=unbooked))
+        }
+        if asked:
+            gone = {other: _lots_moved(batch.rows.get(other)) for other in out - unbooked}
+            for number, others in asked.items():
+                shown = gone if number in booked else None
+                if others := lots.reaching(number, others, left, shown, unbooked=unbooked):
+                    hanging[number] = others
+        return hanging
+
+    def _compared(self, out: Collection[int]) -> tuple[_Booked | None, set[int]]:
+        """The load that shows how rows book beside those left `out`, and which of these did not book.
+
+        That is the whole batch, but for an entry of the ledger that failed in
+        it: that gave back the lots it takes, which later rows then took, or
+        took others. No correction leaves it so, but for a restated gain. So
+        the rows that undo one are not in the load that the others are judged
+        by, and count as rows that did not book (w1/779).
+        """
+        gone = {number for number in out if self._undone and self._lots.undoes(number)}
+        if not gone or self._trials.all is None:
+            return self._trials.all, self._unbooked
+        error, booked, named = self._trials.look(set(range(len(self._trials.texts))) - gone)
+        lots = _RefusedLots(self._trials.texts, {}, booked)
+        if isinstance(error, refusals.CandidateRejected):
+            lots.add(error, named)
+        return booked, self._unread | gone | {number for number in named if lots.misbooked(number)}
+
+    def told(self, left: Collection[int] = (), *, recoverable: int | None, more: bool = False) -> RefusedRows:
+        """What to say of the rows but those `left`, which the ledger takes."""
+        needs = {number: others for number, others in self._needs.items() if number not in left}
+        waiting = self._lots.causes(needs)
+        for number in waiting:  # in the order they book, so that a doubt goes along the chain
+            if not self._unsure.isdisjoint(needs[number]):
+                self._unsure.add(number)
+        return RefusedRows(
+            at_fault=self._at_fault,
+            waiting=waiting,
+            unsure=self._unsure,
+            held=self._held,
+            said=self._said,
+            elsewhere=self._elsewhere,
+            recoverable=recoverable,
+            more=more,
+        )
+
+
+def _lots_moved(entry: Any | None) -> dict[tuple[str, str], dict[tuple[Any, ...], Decimal]]:
+    """The units that a booked transaction brings in or takes of each lot, by account and commodity."""
+    moved: dict[tuple[str, str], dict[tuple[Any, ...], Decimal]] = {}
+    for leg in getattr(entry, "postings", None) or ():
+        if leg.cost is not None and isinstance(getattr(leg.units, "number", None), Decimal):
+            of = moved.setdefault((leg.account, leg.units.currency), {})
+            lot = lot_specs._cost_terms(leg.cost, leg.units)
+            of[lot] = of.get(lot, Decimal(0)) + leg.units.number
+    return moved
+
+
+class _LotsLeft:
+    """What some of a batch's rows took in a load, and what they left of each lot (w1/773)."""
+
+    def __init__(self, load: _Booked, numbers: Collection[int]) -> None:
+        from beancount.core.data import Booking, Open, Transaction
+
+        self._booking = load.options.get("booking_method") or Booking.STRICT
+        self._methods: dict[str, Any] = {}
+        self._took: dict[int, dict[tuple[str, str], dict[tuple[Any, ...], Decimal]]] = {}
+        rows = {id(load.rows[number]): number for number in numbers if number in load.rows}
+        self._held: dict[tuple[str, str], dict[tuple[Any, ...], Decimal]] = {}
+        held = self._held
+        for entry in load.entries:
+            if isinstance(entry, Open):
+                self._methods[entry.account] = entry.booking
+            if not isinstance(entry, Transaction):
+                continue
+            moved = _lots_moved(entry)
+            for key, lots in moved.items():
+                of = held.setdefault(key, {})
+                for lot, units in lots.items():
+                    of[lot] = of.get(lot, Decimal(0)) + units
+            if (number := rows.get(id(entry))) is not None:
+                self._took[number] = {
+                    key: {lot: held[key][lot] for lot, units in lots.items() if units < 0}
+                    for key, lots in moved.items()
+                }
+
+    def after(self, number: int, key: tuple[str, str]) -> dict[tuple[Any, ...], Decimal]:
+        """Each lot of an account and commodity that the row took units of, and how many it left."""
+        return self._took.get(number, {}).get(key, {})
+
+    def short(self, number: int) -> list[tuple[str, str]]:
+        """The accounts and commodities where the row took units of a lot that ends up with less than none."""
+        took = self._took.get(number, {})
+        return [key for key, lots in took.items() if any(self._held[key][lot] < 0 for lot in lots)]
+
+    def comes_before(self, account: str, lot: tuple[Any, ...], taken: Collection[tuple[Any, ...]]) -> bool:
+        """Whether the account's booking method would take units of `lot` before the last of those `taken`."""
+        from beancount.core.data import Booking
+
+        method = self._methods.get(account) or self._booking
+        if method in (Booking.FIFO, Booking.LIFO):
+            dates = [one[2] for one in taken]
+            return lot[2] is None or (lot[2] <= max(dates) if method is Booking.FIFO else lot[2] >= min(dates))
+        if method is Booking.HIFO:
+            return lot[0] is None or lot[0] >= min(one[0] for one in taken)
+        return any(lot != one for one in taken)
+
+
+#: The accounts and commodities that a refusal says a row names wrongly.
+_MISNAMED = re.compile(r"Invalid reference to \w+ account '(?P<account>[^']+)'|Invalid currency (?P<currency>\S+) for ")
+_UNBALANCED = "Transaction does not balance"
+#: What Beancount says of a sale that finds no lot, or too few units, which no other sale can be missing for.
+_MISSING = (
+    unheld_lots.NO_LOT_HELD,
+    "No position matches ",
+    "Not enough lots to reduce ",
+    "Too many missing numbers for currency group ",
+)
+#: What Beancount says of a sale that leaves its lot open, where the lots held are not the ones it was written for.
+_CHOOSING = ("Ambiguous matches for ", "Too many missing numbers for currency group ", _UNBALANCED)
+#: The amounts by which a transaction does not balance, and the lots of which a sale takes more units than there are.
+_MISSED_BY = re.compile(rf"^{_UNBALANCED}: \((?P<amounts>.*)\)")
+_TOO_FEW = re.compile(r'^Not enough lots to reduce ".*?": (?P<amounts>.*)')
+#: What Beancount says of a balance assertion that fails.
+_ASSERTED = re.compile(
+    r"Balance failed for '(?P<account>[^']+)': expected \S+ (?P<currency>\S+) != .* \((?P<units>\S+) too (?P<way>\w+)\)"
+)
+#: One of them, as Beancount prints it.
+_AMOUNT = re.compile(r"(?:^|, )(?P<number>-?\d[\d,]*(?:\.\d+)?(?:E[-+]?\d+)?) (?P<currency>[^\s,{]+)")
+
+
+def _amounts(said: re.Pattern[str], kinds: Iterable[str]) -> list[tuple[str, Decimal]]:
+    """Each amount, currency first, that errors of one sort list."""
+    return [
+        (amount["currency"], Decimal(amount["number"].replace(",", "")))
+        for kind in kinds
+        if (listed := said.match(kind))
+        for amount in _AMOUNT.finditer(listed["amounts"])
+    ]
+
+
+def _same(one: Decimal, other: Decimal) -> bool:
+    """Whether two amounts of money differ by no more than a statement's rounding."""
+    return abs(one - other) < Decimal("0.01")
+
+
+def _drops(kind: str) -> bool:
+    """Whether an error keeps the postings of its transaction out of the ledger."""
+    return standing._UNBOOKED.search(kind) is not None and not kind.startswith(_UNBALANCED)
+
+
+class _Undone(NamedTuple):
+    """An entry of the ledger that a row makes fail (w1/761)."""
+
+    kind: str
+    #: As typed.
+    entry: Any
+    #: Whether the row does so without the others of the batch.
+    alone: bool
+
+    def place(self) -> tuple[datetime.date, int]:
+        return self.entry.date, self.entry.meta.get("lineno") or 0
+
+
+class _Unread(NamedTuple):
+    """A posting at cost whose amount cannot be read, of a row refused before the ledger was, and if it takes units."""
+
+    account: str
+    commodity: str
+    takes: bool
+    text: str
+
+
+@dataclass(frozen=True)
+class _RefusedRow:
+    """A refused row as written, and what its errors say of it."""
+
+    entry: Any
+    kinds: list[str]
+    #: Which load says so, as a count of them; 0 where none refused it.
+    load: int
+    #: The entries of the ledger that it makes fail, whose errors are not among its own.
+    undone: list[_Undone]
+    #: What it names that its errors call wrong.
+    accounts: set[str]
+    currencies: set[str]
+    #: By how much it does not balance, by currency.
+    off: dict[str, Decimal]
+    #: How many units it finds of a lot that it takes more of.
+    held: Decimal
+    #: Its postings at cost that add units, and those that take some, each with the lot it names. A purchase that
+    #: forgot its cost is one of them, at the cost that would make it balance.
+    brings: list[tuple[Any, tuple[Any, ...]]]
+    takes: list[tuple[Any, tuple[Any, ...]]]
+    unread: tuple[_Unread, ...] = ()
+
+    def misses_a_lot(self) -> bool:
+        """Whether all it is refused for is a lot that it does not find as it names it.
+
+        A sale that leaves the cost to its lot weighs what the lot does, so
+        it also fails to balance when that cost is wrong. No lot is missed on
+        an account that is not open.
+        """
+        return not self.undone and self.only_misses_lots()
+
+    def only_misses_lots(self) -> bool:
+        return not self.accounts and all(
+            any(lot[0] is None for _, lot in self.takes)
+            if kind.startswith(_UNBALANCED)
+            else kind == unheld_lots.NO_LOT_HELD or standing._UNBOOKED.search(kind) is not None
+            for kind in self.kinds
+        )
+
+    def moves(self) -> list[tuple[Any, tuple[Any, ...]]]:
+        return [*self.brings, *self.takes]
+
+    def on(self, leg: Any, account: str, commodity: str) -> bool:
+        """Whether one of its postings is on an account and commodity, or names another one wrongly."""
+        return (leg.account == account or leg.account in self.accounts) and (
+            leg.units.currency == commodity or leg.units.currency in self.currencies
+        )
+
+    def moves_on(self, account: str, commodity: str) -> bool:
+        """Whether it moves units of a commodity at cost on an account, or may mean to."""
+        return (
+            bool(self.hides(account, commodity))
+            or self.recosts(account, commodity) is not None
+            or any(self.on(leg, account, commodity) for leg, _ in self.moves())
+        )
+
+    def recosts(self, account: str, commodity: str) -> datetime.date | None:
+        """The day of an entry it undoes that brings units in there at what the lots it gives up cost, if any."""
+        for undone in self.undone:
+            brings, takes = _lots_named(undone.entry)
+            if any(lot[0] is None for _, lot in takes) and any(
+                lot[0] is None and (leg.account, leg.units.currency) == (account, commodity) for leg, lot in brings
+            ):
+                return cast(datetime.date, undone.entry.date)
+        return None
+
+    def hides(self, account: str, commodity: str) -> list[_Unread]:
+        """Its postings that cannot be read on an account and commodity, or that may be meant for it."""
+        named = {account, *self.accounts}
+        return [posting for posting in self.unread if posting.account in named and posting.commodity == commodity]
+
+    def may_bring(self, account: str, commodity: str, bought: datetime.date | None = None) -> bool:
+        """Whether one of these can bring in a lot, of that date if one is given."""
+        dates = (None, self.entry.date)
+        return any(
+            not posting.takes
+            and (bought in dates or self.entry.date == datetime.date.min or str(bought) in posting.text)
+            for posting in self.hides(account, commodity)
+        )
+
+    def booked(self) -> bool:
+        """Whether its lots move although it is refused."""
+        return self.load > 0 and all(
+            kind.startswith(_UNBALANCED) or not standing._UNBOOKED.search(kind) for kind in self.kinds
+        )
+
+    def chooses(self) -> bool:
+        """Whether all it is refused for is which of the lots there are it takes, on an account that holds some."""
+        named_right = not self.accounts and not self.currencies
+        return bool(self.kinds) and named_right and all(kind.startswith(_CHOOSING) for kind in self.kinds)
+
+    def forgets_a_cost(self) -> bool:
+        return any(leg.cost is None for leg, _ in self.brings)
+
+
+class _RefusedLots:
+    """What a batch's refused rows bring in and take, to tell which of them fail because of another (w1/767).
+
+    Read from their text, since booking drops a row that finds no lot.
+    """
+
+    def __init__(self, texts: list[str], unread: Mapping[int, Any], load: _Booked | None) -> None:
+        from beancount.core.data import Open
+
+        self._texts = texts
+        self._load = load
+        #: The accounts the ledger opens. What sells a `{}` lot of any other is refused for the lot, not for the name.
+        self._open = {entry.account for entry in load.entries if isinstance(entry, Open)} if load else None
+        self._rows = {number: _unread_row(item) for number, item in unread.items()}
+        for row in self._rows.values():
+            row.accounts.update(self._unopened(row.entry, *(posting.account for posting in row.unread)))
+        self._read: dict[int, _RefusedRow] = {}
+        self._loads = 0
+
+    def _unopened(self, entry: Any, *others: str) -> set[str]:
+        named = {*others, *(leg.account for leg in getattr(entry, "postings", None) or ())}
+        return set() if self._open is None else named - self._open
+
+    @functools.cached_property
+    def _bought(self) -> set[str]:
+        """The commodities that the ledger or a row brings in at a cost; a sale of another one names it wrongly."""
+        held = {
+            leg.units.currency
+            for entry in (self._load.entries if self._load else ())
+            for leg in getattr(entry, "postings", None) or ()
+            if leg.cost is not None and leg.units.number > 0
+        }
+        rows = [*(self.row(number) for number in range(len(self._texts))), *self._rows.values()]
+        brought = (posting.commodity for row in rows for posting in row.unread if not posting.takes)
+        return held.union(brought, (leg.units.currency for row in rows for leg, _ in row.brings))
+
+    def add(self, error: refusals.CandidateRejected, named: Mapping[int, list[int]]) -> None:
+        """Take in the rows `error` names, each with the positions of its errors.
+
+        Those of an entry of the ledger that a row makes fail are not its own.
+        """
+        from beancount.parser import parser
+
+        self._loads += 1
+        for number, positions in named.items():
+            text = self._texts[number]
+            entry: Any = next(iter(parser.parse_string(text)[0]), None)
+            kinds, undone = [], []
+            for at, kind in zip(positions, error.kinds_at(positions), strict=True):
+                if error.causes_at(at):
+                    alone = any(text is one for one in error.alone_at(at))
+                    undone.append(_Undone(kind, error.undone_at(at), alone))
+                else:
+                    kinds.append(kind)
+            misnamed = [found for kind in kinds for found in _MISNAMED.finditer(kind)]
+            off = dict(_amounts(_MISSED_BY, kinds))
+            brings, takes = _lots_named(entry, off)
+            self._rows[number] = _RefusedRow(
+                entry,
+                kinds,
+                load=self._loads,
+                undone=undone,
+                accounts={found["account"] for found in misnamed if found["account"]} | self._unopened(entry),
+                currencies={found["currency"] for found in misnamed if found["currency"]}
+                | ({leg.units.currency for leg, _ in takes} - self._bought if self._load else set()),
+                off=off,
+                held=sum((units for _, units in _amounts(_TOO_FEW, kinds)), Decimal(0)),
+                brings=brings,
+                takes=takes,
+            )
+
+    def row(self, number: int) -> _RefusedRow:
+        """A row as written, with what a load refused it for."""
+        from beancount.parser import parser
+
+        if number in self._rows:
+            return self._rows[number]
+        if number not in self._read:
+            entry: Any = next(iter(parser.parse_string(self._texts[number])[0]), None)
+            self._read[number] = _RefusedRow(entry, [], 0, [], set(), set(), {}, Decimal(0), *_lots_named(entry))
+        return self._read[number]
+
+    def leave_out(self, number: int) -> None:
+        """Take in a row that the ledger does not refuse."""
+        self._rows[number] = self.row(number)
+
+    def beside(self, number: int, others: Collection[int]) -> bool:
+        """Whether a refused row misses a lot where one of `others`, before it, takes units."""
+        return self.row(number).misses_a_lot() and any(
+            other in others for other in self._beside(number, lambda row: True, lambda row: row.takes)
+        )
+
+    def forget(self, number: int) -> None:
+        """Take a row back that the ledger accepts without those it was refused beside."""
+        self._rows.pop(number, None)
+
+    def left_out(self, taken: Collection[int]) -> set[int]:
+        return self._rows.keys() - set(taken)
+
+    def add_hidden(self, error: refusals.CandidateRejected, named: Mapping[int, list[int]]) -> None:
+        """Take in those of the rows only this later load names that a short position kept an error of unsaid before.
+
+        The others were accepted with every row in the ledger, so nothing failed for them.
+        """
+        self.add(error, named)
+        accepted = [
+            number
+            for number in named
+            if not any(
+                self.leaves_a_short(other)
+                for other in self._beside(number, lambda row: row.load < self._loads, lambda row: row.takes)
+            )
+        ]
+        for number in accepted:
+            del self._rows[number]
+
+    def undoes(self, number: int) -> bool:
+        """Whether it makes an entry of the ledger fail (w1/761)."""
+        return bool(self._rows[number].undone)
+
+    def misled_by(self, number: int, among: Collection[int] | None = None) -> list[int]:
+        """The rows that make an entry of the ledger fail, where that may be why this one is refused (w1/779).
+
+        An entry that does not book gives back the lots it takes and brings
+        none in, so what comes after it finds others than there are. That is
+        not the fault of a row which only misses a lot, or makes a later entry
+        fail, or the same one but not by itself.
+        """
+        row = self._rows[number]
+        if not (row.kinds or row.undone) or not row.only_misses_lots():
+            return []
+        places = [one.place() for one in row.undone]
+        first = min([*places, *([(row.entry.date, math.inf)] if row.kinds else [])])
+        alone = any(one.alone for one in row.undone if one.place() == first)
+        mine = _commodities(row.entry)
+        return [
+            other
+            for other, that in self._rows.items()
+            if other != number
+            and (among is None or other in among)
+            and any(
+                (one.place() < first or (one.place() == first and one.alone and not alone))
+                and not mine.isdisjoint(_commodities(one.entry))
+                for one in that.undone
+            )
+        ]
+
+    def only_misleads(self, other: int, number: int) -> bool:
+        """Whether all that a row does to a later one is to make an entry of the ledger before it fail."""
+        that, row = self._rows[other], self._rows[number]
+        moved = {(leg.account, leg.units.currency) for leg, _ in row.moves()}
+        return self.undoes(other) and not (row.kinds and any(that.moves_on(*key) for key in moved))
+
+    def can_leave_short(self, other: int, number: int) -> bool:
+        """Whether a row can fail for want of another: where one of them undoes an entry, only for the lots it moves."""
+        that, row = self.row(other), self._rows[number]
+        sold = any(that.on(leg, own.account, own.units.currency) for leg, _ in that.takes for own, _ in row.brings)
+        if not (that.undone or row.undone) or self._supplies(that, row) or sold:
+            return True
+        choosing = bool(row.kinds) and not any(kind.startswith(_MISSING) for kind in row.kinds)
+        return choosing and any(that.moves_on(leg.account, leg.units.currency) for leg, _ in row.moves())
+
+    @staticmethod
+    def _supplies(other: _RefusedRow, row: _RefusedRow) -> bool:
+        """Whether one row brings in what another takes, or may mean to."""
+        return any(
+            other.may_bring(leg.account, leg.units.currency)
+            or any(other.on(bought, leg.account, leg.units.currency) for bought, _ in other.brings)
+            for leg, _ in row.takes
+        )
+
+    def mended_by(self, number: int) -> list[int]:
+        """The rows that did not book as written and may bring in the units that the entries it makes fail lack."""
+        row, found = self._rows[number], set[int]()
+        for one in row.undone:
+            others = [
+                other
+                for other, that in self._rows.items()
+                if _drops(one.kind)
+                and that.entry.date <= one.entry.date
+                and self.misbooked(other)
+                and self._supplies(that, row)
+            ]
+            if row.kinds or not others:
+                return []
+            found.update(others)
+        return sorted(found)
+
+    def at_fault(self, number: int) -> bool:
+        """Whether an error is its own whatever the other rows are: what it names, or its amounts."""
+        row = self._rows[number]
+        return not row.misses_a_lot() and bool(row.accounts or row.currencies or row.off)
+
+    def givers(self, number: int) -> list[int]:
+        """The rows before this one that would bring in a lot it misses, were they right; none for its own fault."""
+        row = self._rows[number]
+        if not row.misses_a_lot():
+            return []
+        return [
+            other
+            for other in self._before(number, lambda other: bool(other.brings), giving=True)
+            if any(
+                self._gives(self._rows[other], *brought, row, *taken)
+                for brought in self._rows[other].brings
+                for taken in row.takes
+            )
+        ]
+
+    def hidden_givers(self, number: int) -> list[int]:
+        """The rows before this one that may bring in a lot it misses, in a posting that cannot be read.
+
+        A row whose account holds none at all is told to record its lot. Where
+        another that no load has shown brings some in, that would book them
+        twice, though the two name the lot differently.
+        """
+        row, none_held = self._rows[number], self.leaves_a_short(number)
+        if not row.misses_a_lot():
+            return []
+
+        def gives(other: _RefusedRow) -> bool:
+            return any(
+                other.may_bring(leg.account, leg.units.currency, None if none_held else lot[2])
+                or (none_held and not other.load)
+                and any(other.on(bought, leg.account, leg.units.currency) for bought, _ in other.brings)
+                for leg, lot in row.takes
+            )
+
+        return self._before(number, gives)
+
+    @staticmethod
+    def _gives(
+        giver: _RefusedRow, bought: Any, lot: tuple[Any, ...], row: _RefusedRow, sold: Any, wanted: tuple[Any, ...]
+    ) -> bool:
+        misnamed = bought.account != sold.account, bought.units.currency != sold.units.currency
+        if misnamed[0] and bought.account not in giver.accounts:
+            return False
+        if misnamed[1] and bought.units.currency not in giver.currencies:
+            return False
+        if not lot_specs._lot_matches(wanted[1:], lot[1:]):
+            return False
+        missed = row.off.get(lot[1], Decimal(0))
+        if bought.cost is None:
+            cost = lot[0] if wanted[0] is None else wanted[0]
+            return not missed and _same(cost * bought.units.number, lot[0] * bought.units.number)
+        # Where the lot was there as the purchase has it, only a mistake in its cost explains the sale's error: what
+        # its cost per unit is off by, if that is why the purchase does not balance.
+        together = giver.load == row.load
+        there = together and giver.booked() and not any(misnamed)
+        off = giver.off.get(lot[1], Decimal(0)) / bought.units.number
+        if wanted[0] is not None and lot[0] is not None:
+            return (
+                not there
+                if wanted[0] == lot[0]
+                else _same(lot[0] * bought.units.number, (off + wanted[0]) * bought.units.number)
+            )
+        if there:
+            return bool(missed) and _same(missed, sold.units.number * off)
+        return not missed or not together
+
+    def feeds(self, number: int, others: Iterable[int]) -> bool:
+        """Whether a row brings in a lot that one of `others` names."""
+        return any(
+            (bought.account, bought.units.currency) == (sold.account, sold.units.currency)
+            and lot_specs._lot_matches(wanted, lot)
+            for bought, lot in self.row(number).brings
+            for other in others
+            for sold, wanted in self.row(other).takes
+        )
+
+    def excess(self, number: int, commodity: str) -> Decimal:
+        """How many units of a commodity too many a row moves, if that is why it does not balance."""
+        off = self.row(number).off
+        at_cost = (
+            off[lot[1]] / lot[0]
+            for leg, lot in self.row(number).moves()
+            if leg.units.currency == commodity and lot[0] and lot[1] in off
+        )
+        return off[commodity] if commodity in off else next(at_cost, Decimal(0))
+
+    def disturbed_by(self, number: int) -> list[int]:
+        """The rows before this one that take units although they are refused, on an account it misses a lot of.
+
+        One that sold what was not held leaves a short position, where a later
+        purchase does not book, and one that took too many leaves too few.
+        """
+        if not self._rows[number].misses_a_lot():
+            return []
+        return self._beside(number, _RefusedRow.booked, lambda other: other.takes)
+
+    def leaves_a_short(self, number: int) -> bool:
+        return unheld_lots.NO_LOT_HELD in self._rows[number].kinds
+
+    def misbooked(self, number: int) -> bool:
+        """Whether a refused row's lots did not move as it says, so that the load shows nothing of its effect."""
+        row = self._rows[number]
+        return (
+            not row.booked()
+            or self.leaves_a_short(number)
+            or any(leg.account in row.accounts or leg.units.currency in row.currencies for leg, _ in row.moves())
+        )
+
+    def unsettled_by(self, number: int) -> list[int]:
+        """The rows before this one that did not book as meant, where that decides which lot it takes, or how much.
+
+        A `{}` sale takes the one lot there is, or the first: a refused sale
+        or transfer that leaves its lot behind makes it ambiguous, or gives it
+        another cost. One that is ambiguous as well does not: each of them is
+        to name its lot. And a purchase may miss the units a sale finds too few.
+        """
+        row = self._rows[number]
+        if not (row.takes and row.misses_a_lot()):
+            return []
+        if row.chooses():
+            return self._beside(number, lambda other: not other.chooses() or other.forgets_a_cost(), _RefusedRow.moves)
+        return self._before(number, lambda other: self._lacks(row, other))
+
+    @staticmethod
+    def _lacks(sale: _RefusedRow, purchase: _RefusedRow) -> bool:
+        """Whether a purchase would balance with the units more that a sale of its lot finds too few."""
+        return any(
+            (bought.account, bought.units.currency) == (sold.account, sold.units.currency)
+            and lot[0] is not None
+            and lot_specs._lot_matches(wanted, lot)
+            and purchase.off.get(lot[1], Decimal(0)) - (sale.held + sold.units.number) * lot[0] < Decimal("0.01")
+            for bought, lot in purchase.brings
+            for sold, wanted in sale.takes
+        )
+
+    def _beside(
+        self, number: int, wanted: Callable[[_RefusedRow], bool], legs: Callable[[_RefusedRow], list[Any]]
+    ) -> list[int]:
+        """The `wanted` rows before this one with one of these `legs` on an account and commodity of it at cost."""
+        moved = [leg for leg, _ in self._rows[number].moves()]
+        return [
+            other
+            for other in self._before(number, wanted)
+            if (row := self._rows[other])
+            and any(
+                row.hides(own.account, own.units.currency)
+                or any(row.on(leg, own.account, own.units.currency) for leg, _ in legs(row))
+                for own in moved
+            )
+        ]
+
+    def alike(self, number: int, rows: Iterable[int]) -> list[int]:
+        """Those of `rows` that a row which fails without them has a commodity at cost or an account in common with.
+
+        Only the rows before it change what it finds, so a later one is given only where there is none.
+        """
+
+        def at_cost(row: _RefusedRow) -> set[str]:
+            return {posting.units.currency for posting, _ in row.moves()}
+
+        def accounts(row: _RefusedRow) -> set[str]:
+            named = (getattr(part, "account", "") for part in getattr(row.entry, "postings", None) or [row.entry])
+            return {account for account in named if account}
+
+        among = [other for other in rows if self.place(other) < self.place(number)] or list(rows)
+        for shared in (at_cost, accounts):
+            if found := [other for other in among if shared(self.row(other)) & shared(self.row(number))]:
+                return found
+        return among
+
+    def explained(self, number: int) -> bool:
+        """Whether its errors are what a row left out causes: no lot, too few units, or another balance."""
+        return all(
+            kind == unheld_lots.NO_LOT_HELD or kind.startswith(_UNSETTLED) or standing._UNBOOKED.search(kind)
+            for kind in self._rows[number].kinds
+        )
+
+    def bought_unread(self, number: int) -> list[int]:
+        """The rows refused before the ledger was read that have at a cost what this one moves without any.
+
+        Beside such a purchase, a sale for a price alone is refused with the
+        form that takes the lot. Without it, nothing is wrong with it (w1/437).
+        """
+        found = []
+        for other, row in self._rows.items():
+            bought = {
+                (leg.account, leg.units.currency) for leg, lot in row.brings if lot[1] not in (None, leg.units.currency)
+            }
+            named = {of for _, of in bought} | {posting.commodity for posting in row.unread}
+            if other >= 0 or not any(commodity in self._texts[number] for commodity in named):
+                continue
+            if self.place(other) < self.place(number) and any(
+                (key := (leg.account, getattr(leg.units, "currency", ""))) in bought or row.may_bring(*key)
+                for leg in self.row(number).entry.postings
+                if leg.cost is None
+            ):
+                found.append(other)
+        return found
+
+    def moving(self, number: int, key: tuple[str, str], others: Collection[int]) -> list[int]:
+        """Those of `others` before this row that move units of a commodity at cost on an account, or may mean to."""
+        return self._before(number, lambda row: row.moves_on(*key), others)
+
+    def concerning(self, number: int, others: Collection[int], *, booked: bool, unbooked: Collection[int]) -> list[int]:
+        """Those of `others` that may move what this row takes, where no load shows how it books beside them.
+
+        That is all of them for a row that the whole batch was refused for,
+        and for one that `booked` those that did not themselves, or that bring
+        in a lot at a cost which does not balance. A later one of the same day
+        concerns it too where it finds too few units of its lot: in another
+        order of that day it takes them first.
+        """
+        place = self.place(number)
+        keys = {(leg.account, leg.units.currency) for leg, _ in self.row(number).takes}
+        return [
+            other
+            for other in others
+            if (row := self._rows[other]) and any(row.moves_on(*key) for key in keys)
+            if (self.place(other) < place and (not booked or other in unbooked or row.off))
+            or (place < self.place(other) and self.place(other)[0] == place[0] and row.misses_a_lot())
+        ]
+
+    def reaching(
+        self,
+        number: int,
+        others: Collection[int],
+        left: _LotsLeft,
+        shown: Mapping[int, dict[tuple[str, str], dict[tuple[Any, ...], Decimal]]] | None,
+        *,
+        unbooked: Collection[int],
+    ) -> list[int]:
+        """Those of `others` that may change which lots this row takes once they are corrected.
+
+        `shown` is what the other rows left out moved in the load that booked
+        this one beside them, or None where none did.
+        """
+        booked = shown is not None
+        found: set[int] = set()
+        for leg, wanted in self.row(number).takes:
+            account, commodity = leg.account, leg.units.currency
+            taken = left.after(number, (account, commodity))
+            pinned = wanted[0] is not None and wanted[2] is not None
+            if wanted[0] is None:
+                # A lot whose cost follows from the lots that a row left out moves (w1/779).
+                days = {lot[2] for lot in taken}
+                found.update(other for other in others if self._rows[other].recosts(account, commodity) in days)
+            if not taken or (pinned and booked):
+                continue
+            giving: dict[tuple[Any, ...], list[tuple[int, Decimal]]] = {}
+            for other in others:
+                row, as_typed = self._rows[other], not booked or other in unbooked
+                if self.place(other) < self.place(number) and not pinned:
+                    if row.hides(account, commodity) or self._brings_first(row, leg, wanted, taken, left, as_typed):
+                        found.add(other)
+                # One that the ledger took is left out to take another lot, not the one that a sale names.
+                gives = as_typed and not (pinned and other >= 0 and not row.kinds)
+                for given, named in row.takes if gives else ():
+                    for lot in taken:
+                        if row.on(given, account, commodity) and self._may_be(lot, named, row.entry.date):
+                            giving.setdefault(lot, []).append((other, given.units.number))
+            # Units that they would take from a lot are missing there only where this row leaves too few.
+            for lot, units in giving.items():
+                units += [
+                    (other, moved[account, commodity][lot])
+                    for other, moved in (shown or {}).items()
+                    if lot in moved.get((account, commodity), ()) and self.place(other) < self.place(number)
+                ]
+                if taken[lot] + sum(number for _, number in units) < 0:
+                    found.update(other for other, _ in units)
+        return sorted(found, key=self.place)
+
+    @staticmethod
+    def _may_be(lot: tuple[Any, ...], named: tuple[Any, ...], date: datetime.date) -> bool:
+        """Whether a sale or transfer of that day can mean the lot, though it names the cost or the date wrongly."""
+        there = lot[2] <= date or date == datetime.date.min
+        return there and (None in (named[0], named[2]) or named[0] == lot[0] or named[2] == lot[2])
+
+    @staticmethod
+    def _brings_first(
+        row: _RefusedRow,
+        sold: Any,
+        wanted: tuple[Any, ...],
+        taken: Collection[tuple[Any, ...]],
+        left: _LotsLeft,
+        as_typed: bool,
+    ) -> bool:
+        """Whether a sale would take units of a lot that the row brings in before the last of those it took."""
+
+        def first(lot: tuple[Any, ...]) -> bool:
+            return lot_specs._lot_matches(wanted, lot) and left.comes_before(sold.account, lot, taken)
+
+        for bought, lot in row.brings:
+            if row.on(bought, sold.account, sold.units.currency):
+                # Where it did book, the sale booked beside the lot as typed, but not at the cost that would balance.
+                typed, off = first(lot), row.off.get(lot[1])
+                balanced = (lot[0] - off / bought.units.number, *lot[1:]) if off and lot[0] is not None else lot
+                if (typed and as_typed) or first(balanced) != typed:
+                    return True
+        return False
+
+    def causes(self, needs: Mapping[int, list[int]]) -> dict[int, list[int]]:
+        """Each row that needs others, with those at the start of the chain: the ones to correct."""
+        found: dict[int, list[int]] = {}
+        for number in sorted(needs, key=self.place):
+            starts: set[int] = set()
+            seen, following = {number}, list(needs[number])
+            while following:  # a purchase and its sale need each other where an assertion counts both
+                row = following.pop()
+                if row in found:
+                    starts.update(found[row])
+                elif row not in needs:
+                    starts.add(row)
+                elif row not in seen:
+                    seen.add(row)
+                    following.extend(needs[row])
+            found[number] = sorted(starts or needs[number])
+        return found
+
+    def place(self, number: int) -> tuple[Any, int]:
+        # Beancount books by date, and one day's rows in the order they are appended.
+        return getattr((self._rows.get(number) or self.row(number)).entry, "date", datetime.date.max), number
+
+    def _before(
+        self,
+        number: int,
+        wanted: Callable[[_RefusedRow], bool],
+        among: Collection[int] | None = None,
+        *,
+        giving: bool = False,
+    ) -> list[int]:
+        """The `wanted` rows that book before this one, or would when `giving` it a lot.
+
+        A purchase of the same day goes before the sales of its lot, but one
+        whose account is mistyped is not known to be that and stays where it is.
+        """
+        place = self.place(number)
+        return [
+            other
+            for other, row in self._rows.items()
+            if (among is None or other in among)
+            and wanted(row)
+            and (
+                self.place(other) < place
+                or (giving and self.place(other)[0] == place[0] and bool(row.accounts or row.currencies))
+            )
+        ]
+
+
+def _commodities(entry: Any) -> set[str]:
+    """The commodities that a transaction moves at a cost."""
+    return {leg.units.currency for leg in getattr(entry, "postings", None) or () if leg.cost is not None and leg.units}
+
+
+def _lots_named(
+    entry: Any, off: Mapping[str, Decimal] | None = None
+) -> tuple[list[tuple[Any, tuple[Any, ...]]], list[tuple[Any, tuple[Any, ...]]]]:
+    """A row's postings at cost that add units, and those that take some, each with the lot it names.
+
+    `off` is by how much it does not balance, by currency: a purchase that
+    forgot its cost adds units at the one that would make it balance.
+    """
+    off = off or {}
+    legs = [
+        (posting, posting.cost, posting.units)
+        for posting in getattr(entry, "postings", None) or []
+        if isinstance(getattr(posting.units, "number", None), Decimal)
+    ]
+    at_cost = [(leg, cost, units) for leg, cost, units in legs if cost is not None]
+    bought = [(leg, lot_specs._cost_terms(cost, units, entry.date)) for leg, cost, units in at_cost if units.number > 0]
+    forgot = [
+        (leg, (-paid / off[units.currency], currency, entry.date, None))
+        for leg, cost, units in legs
+        if cost is None and units.number > 0 and off.get(units.currency, Decimal(0)) > 0
+        for currency, paid in off.items()
+        if currency != units.currency
+    ]
+    return bought + forgot, [
+        (leg, lot_specs._cost_terms(cost, units)) for leg, cost, units in at_cost if units.number < 0
+    ]
+
+
+#: A commodity, as it stands before a cost.
+_COMMODITY_AT_COST = re.compile(r"([A-Z][A-Z0-9'._-]*)\s*\{")
+
+
+def _unread_row(item: Any) -> _RefusedRow:
+    """What can be made out of a row that was refused before the ledger was read, from the JSON it was sent as (w1/773).
+
+    Its postings are read one by one, so that a mistyped date or cash leg does
+    not hide which lot it buys.
+    """
+    from beancount.parser import parser
+    from pydantic import ValidationError
+
+    from bea_engine.ledger.models import WRITE_INPUT, TransactionDirective
+
+    item = item if isinstance(item, dict) else {}
+    try:
+        date = datetime.date.fromisoformat(str(item.get("date")))
+    except ValueError:
+        date = None
+    legs: list[Any] = []
+    unread: list[_Unread] = []
+    sent = item.get("postings")
+    for posting in sent if isinstance(sent, list) else []:
+        if not isinstance(posting, dict):
+            continue
+        leg = {field: posting[field] for field in ("account", "amount", "units", "cost") if field in posting}
+        header = {"date": (date or datetime.date.min).isoformat(), "narration": "", "postings": [leg]}
+        try:
+            text = writer.format_transaction(TransactionDirective.model_validate(header, context=dict(WRITE_INPUT)))
+            entry: Any = next(iter(parser.parse_string(text)[0]), None)
+        except (ValidationError, protocol.LedgerError, ValueError, TypeError):  # such as half a surrogate pair
+            entry = None
+        if entry is not None and entry.postings:
+            legs.extend(entry.postings)
+        else:
+            account, amount = str(posting.get("account")), str(posting.get("amount"))
+            cost, units = posting.get("cost"), posting.get("units")
+            named = [(of, amount, amount) for of in _COMMODITY_AT_COST.findall(amount)]
+            if cost and isinstance(units, dict):
+                named.append((str(units.get("currency")), str(units.get("number")), str(cost)))
+            unread += [_Unread(account, of, number.startswith("-"), text) for of, number, text in named]
+    from beancount.core.data import EMPTY_SET, Transaction
+
+    entry = Transaction({}, date or datetime.date.min, "*", None, "", EMPTY_SET, EMPTY_SET, legs)
+    brings, takes = _lots_named(entry)
+    if date is None:
+        brings = [(leg, (*lot[:2], getattr(leg.cost, "date", None), lot[3])) for leg, lot in brings]
+    return _RefusedRow(entry, [], 0, [], set(), set(), {}, Decimal(0), brings, takes, tuple(unread))
+
+
+def _edits(lines: Iterable[str]) -> list[tuple[str, tuple[str, ...]]]:
+    """Each line to edit by hand that a refusal gives, with what to write there."""
+    places: list[tuple[str, tuple[str, ...]]] = []
+    for line in lines:
+        if line.startswith(rewrites.EDIT_AT):
+            places.append((line.partition(", in the ")[0].removesuffix(", write:"), ()))
+        elif places and line.startswith("  "):
+            places[-1] = places[-1][0], (*places[-1][1], line)
+    return places
+
+
+def rows_told(refused: Mapping[int, list[str]]) -> dict[int, tuple[list[str], list[str]]]:
+    """What each refused row is told, by the number its user counts it by, and apart from it the lines to edit by hand.
+
+    Those lines stay lines, to be copied. Rows that together make a
+    transaction of the ledger fail have the same ones, given once (w1/761).
+    """
+    told: dict[int, tuple[list[str], list[str]]] = {}
+    given: dict[tuple[str, tuple[str, ...]], int] = {}
+    for row, lines in refused.items():
+        at = next((n for n, line in enumerate(lines) if line.startswith(rewrites.EDIT_AT)), len(lines))
+        said, edits = lines[:at], lines[at:]
+        places = _edits(edits)
+        if places and all(place in given for place in places):
+            rows = sorted({given[place] for place in places})
+            named = f"row{'s' * (len(rows) > 1)} {' and '.join(map(str, rows))}"
+            said, edits = [*said[:-1], f"The edits under {named} are for this row too."], []
+        for place in places:
+            given.setdefault(place, row)
+        told[row] = said, edits
+    return told
+
+
+class _InOrder:
+    """The search for the rows behind an error that names none, such as an assertion of the ledger that a batch breaks.
+
+    Rows are taken in the order Beancount books them, by date and those of one
+    day as they are appended. Every leading run that loads is kept and the row
+    that breaks it is refused, which keeps a row a later kept row offsets even
+    when it fails alone (row 1 of w5/720's four-row case). A trial per row
+    would instead judge each row alone after the rows kept before it, but
+    those trials cost a full load per row over a growing batch. Bisecting for
+    the first refused row costs a load per halving while bad rows are few
+    (w5/537); the loads spent past the rows decided accumulate, and once they
+    pass one round's worth — bisection then costs more per row than judging in
+    order, k·log n past n in aggregate — the rest are judged in order (w5/720).
+    A batch that adds nothing wrong to already-broken books never reaches the
+    search (w5/725); one that adds its own errors to them would bisect down to
+    every row, so it keeps one trial per row.
+    """
+
+    def __init__(self, trials: _Trials) -> None:
+        self._trials = trials
+        self._halvings = math.ceil(math.log2(max(len(trials.texts), 2)))
+        self._overspent = 0
+        #: The rows searched last, and the leading ones of them that are known to load.
+        self._searched: set[int] = set()
+        self._kept: list[int] = []
+
+    def refused(
+        self, rows: Collection[int], error: protocol.LedgerError, counted: Collection[int], last: Collection[int]
+    ) -> list[tuple[int, protocol.LedgerError, list[int], list[int]]]:
+        """The first of `rows` to refuse, or all of them where a trial for each costs less.
+
+        Only those `counted` can be behind an assertion that fails, so where
+        there are some, all the others are there in every trial: a purchase
+        whose sale meets another assertion is not refused for that one. By
+        their units, the rows load without the `last` of them, so that is
+        tried first. Each row comes with the refusal it met, the positions of
+        its own errors in that, and the rows tried.
+        """
+        order = sorted(counted or rows, key=lambda number: (self._trials.texts[number][:10], number))
+        others = sorted(set(rows).difference(order))
+        if not self._searched.issuperset(order):
+            self._kept = []
+        self._searched = set(order)
+        low = next((at for at, kept in enumerate(self._kept) if order[at : at + 1] != [kept]), len(self._kept))
+        if self._overspent > self._halvings + 1:
+            return self._each(others, order, low)
+        known, high, loads = low, len(order), 0
+        likely = [end for at, number in enumerate(order) if number in last for end in (at, at + 1)][:2]
+        errors: list[int] = []
         while high - low > 1:
-            middle = (low + high) // 2
-            found = refusal([*kept, *(texts[number] for number in rest[:middle])])
-            if found is None:
+            middle = next((at for at in likely if low < at < high), (low + high) // 2)
+            found, named = self._trials([*others, *order[:middle]])
+            loads += 1
+            if self._loads(found, named, others):
                 low = middle
             else:
-                high, error = middle, found
-        if not kept and low == 0:
-            if ledger_loads is None:
-                ledger_loads = refusal([]) is None
-            if not ledger_loads:
-                judge_rest()
-                return refused
-        decided = low + 1
-        round_loads = spent - round_start
-        refused[rest[low]] = error
-        kept.extend(texts[number] for number in rest[:low])
-        rest = rest[low + 1 :]
-        error = refusal([*kept, *(texts[number] for number in rest)]) if rest else None
+                assert found is not None
+                high, error, errors = middle, found, named.get(order[middle - 1], [])
+        self._kept = order[:low]
         # Loads spent past the rows decided, floored: a sparse head must not
         # subsidize a dense tail's halving searches (w5/720).
-        overspend = max(0, overspend + round_loads + 1 - decided)
-        if rest and error is not None and overspend > halvings + 1:
-            judge_rest()
-            return refused
-    return refused
+        self._overspent = max(0, self._overspent + loads + 1 - (low + 1 - known))
+        return [(order[low], error, errors, [*others, *order[:high]])]
+
+    def _each(
+        self, others: list[int], order: list[int], low: int
+    ) -> list[tuple[int, protocol.LedgerError, list[int], list[int]]]:
+        kept, refused = [*others, *order[:low]], []
+        for number in order[low:]:
+            error, named = self._trials([*kept, number])
+            if error is None or self._loads(error, named, others):
+                kept.append(number)
+            else:
+                refused.append((number, error, named.get(number, []), [*kept, number]))
+        return refused
+
+    @staticmethod
+    def _loads(error: protocol.LedgerError | None, named: Mapping[int, list[int]], others: Collection[int]) -> bool:
+        """Whether rows load, or are refused only for some of `others`, which then wait for one that is not tried."""
+        return error is None or (
+            isinstance(error, refusals.CandidateRejected)
+            and error.every_error
+            and named.keys() <= set(others)
+            and {position for errors in named.values() for position in errors} >= set(range(len(error.locations)))
+        )
 
 
 def _partitioned_rows(
-    file: Path, texts: list[str], batch_error: write.CandidateRejected, *, into: Path | None
-) -> tuple[dict[int, list[int]], bool]:
-    """Positions in `texts` whose appended lines carry an error, and whether any error went unplaced.
+    file: Path, texts: list[str], batch_error: refusals.CandidateRejected, *, into: Path | None
+) -> tuple[dict[int, list[int]], list[int]]:
+    """Positions in `texts` whose appended lines carry an error, and the errors that went unplaced.
 
-    Each position maps to the positions of its errors in the batch error's
-    `locations`. An error the spans cannot place (a balance assertion the
-    batch breaks, or a location outside the appended blocks) no longer sinks
-    the placed ones: the caller drops the named rows and searches only the
+    An error is given by its position in the batch error's `locations`. That
+    of an entry in the ledger is that of the rows whose lots it fails for
+    (w1/761). One the spans cannot place (a balance assertion the batch
+    breaks, or a location outside the appended blocks) no longer sinks the
+    placed ones: the caller drops the named rows and searches only the
     remainder (w5/720).
     """
     locations = batch_error.locations
-    if not locations:
-        return {}, True
     target = write.destination(file, into)
     try:
         original = target.read_bytes() if target.exists() else b""
         content = write.appended_content(original, texts)
     except (OSError, UnicodeDecodeError):
-        return {}, True
+        return {}, list(range(len(locations)))
     spans = _appended_spans(content, texts)
     rows: dict[int, list[int]] = {}
-    unplaced = False
+    unplaced: list[int] = []
     for position, (source, lineno) in enumerate(locations):
-        if lineno is None or Path(source).resolve() != target:
-            unplaced = True
-            continue
-        hits = [number for number, (first, last) in enumerate(spans) if first <= lineno <= last]
+        lines = batch_error.causes_at(position)
+        if not lines and lineno is not None and Path(source).resolve() == target:
+            lines = (lineno,)
+        hits = [number for number, (first, last) in enumerate(spans) if any(first <= line <= last for line in lines)]
         if not hits:
-            unplaced = True
-            continue
-        rows.setdefault(hits[0], []).append(position)
+            unplaced.append(position)
+        for number in hits:
+            rows.setdefault(number, []).append(position)
     return rows, unplaced
 
 
@@ -3735,7 +6852,13 @@ def _appended_spans(content: str, texts: list[str]) -> list[tuple[int, int]]:
 
 
 def _misbooked_rows(
-    file: Path, rows: list[tuple[int, Any]], *, allow_errors: bool, into: Path | None
+    file: Path,
+    rows: list[tuple[int, Any]],
+    zero_net: set[int],
+    *,
+    allow_errors: bool,
+    into: Path | None,
+    told: list[lot_specs.ToldRow],
 ) -> dict[int, list[str]]:
     """Rows that book other than they read, with their details.
 
@@ -3747,19 +6870,24 @@ def _misbooked_rows(
     A leg sold for a price alone, where its account holds lots of its
     commodity, books as a new short beside them and is told the sale form
     (w1/437); one bought that way books with no cost basis beside them and
-    is told the purchase form (w1/440). A purchase whose lot is dated after
-    the row is named at its `cost.date` (w1/549), and a move that adds its
-    lots back with no date at that posting's `cost` (w1/555). The batch is
+    is told the purchase form (w1/440). Units that pay for others quoted in
+    them, beside a leg left to take a gain that never comes, are told the sale
+    form too (w1/703), and units received for others quoted in them the
+    purchase form, except in a `zero_net` row, which has its own refusal
+    (w1/706). A purchase whose lot is dated after the row is named at its `cost.date` (w1/549), and a move that adds its
+    lots back with no date at that posting's `cost` (w1/555), as is a
+    purchase at a cost whose currency booking finds nowhere (w1/637). The batch is
     loaded once, as it would stand, and only when a row has one of those shapes; each marked
     posting is read back from its own line. One that does not book (the
     batch is refused for that) stands aside; ledger validation reports it.
     Judged before the booking order is searched, which a refused row would
-    send through every order it tries.
+    send through every order it tries. `told` collects what the refused rows
+    are told to take (w1/775).
     """
     from beancount.core.data import Transaction
     from beancount.parser import parser
 
-    texts = [writer.format_transaction(directive) for _, directive in rows]
+    texts = _row_texts(rows)
     # (row position, posting index, line in the rendered text) for each stated inference.
     marked: list[tuple[int, int, int]] = []
     for position, (_, directive) in enumerate(rows):
@@ -3777,7 +6905,13 @@ def _misbooked_rows(
         if len(lines) == len(directive.postings):
             marked.extend((position, n, lines[n]) for n in stated)
     if not marked and not any(
-        _may_cost_in_itself(d) or _priced_without_cost(d) or _lot_after_row(d) or _may_move_undated(d) for _, d in rows
+        _may_cost_in_itself(d)
+        or _priced_without_cost(d)
+        or (_amountless_postings(d) and _pays_in_kind(d.postings))
+        or _lot_after_row(d)
+        or _may_move_undated(d)
+        or _may_leave_cost_currency(d)
+        for _, d in rows
     ):
         return {}
     target = write.destination(file, into)
@@ -3787,13 +6921,13 @@ def _misbooked_rows(
     except (OSError, UnicodeDecodeError):
         return {}  # The batch validation names what is wrong with the file.
     booked: dict[int, Any] = {}
-    late: list[write.LateLot] = []
+    late: list[added_costs.LateLot] = []
 
-    def collect(entries: list[Any], staged: dict[Path, Path]) -> None:
+    def collect(entries: list[Any], staged: dict[Path, Path], _options: dict[str, Any]) -> None:
         # Read from the load itself, so a row the ledger refuses for another
         # reason first still has its lot date named (w1/549).
         if spans:
-            late.extend(write.late_lots(entries, staged, target.resolve(), spans[0][0] - 1))
+            late.extend(added_costs.late_lots(entries, staged, target.resolve(), spans[0][0] - 1))
         for entry in entries:
             if not isinstance(entry, Transaction):
                 continue
@@ -3805,20 +6939,23 @@ def _misbooked_rows(
                 if isinstance(line, int) and posting.units is not None:
                     booked[line] = posting.units
 
-    self_costs: list[write.SelfCost] = []
-    uncosted: list[write.UncostedLeg] = []
-    moves: list[write.UndatedMove] = []
-    try:
-        write.validate_append(file, texts, allow_errors=allow_errors, into=into, inspect=collect)
-    except write.SelfCostRejected as refused:
+    self_costs: list[added_costs.SelfCost] = []
+    uncosted: list[uncosted_legs.UncostedLeg] = []
+    moves: list[lot_moves.UndatedMove] = []
+    bare: list[added_costs.CurrencyLessCost] = []
+    refused = _batch_refusal(file, texts, allow_errors=allow_errors, into=into, inspect=collect)
+    if isinstance(refused, refusals.CandidateRejected):
+        told += refused.told
+    if isinstance(refused, added_costs.SelfCostRejected):
         self_costs = refused.refused
-    except write.UndatedMoveRejected as refused:
+    elif isinstance(refused, lot_moves.UndatedMoveRejected):
         moves = refused.moves
-    except write.UncostedLegRejected as refused:
+    elif isinstance(refused, added_costs.CurrencyLessCostRejected):
+        bare = refused.costs
+    elif isinstance(refused, uncosted_legs.UncostedLegRejected):
         uncosted = refused.legs
-    except protocol.LedgerError:
-        pass  # Judged again, and reported, by the batch validation.
-    problems = _placed_uncosted(rows, spans, uncosted)
+    # Any other is judged again, and reported, by the batch validation.
+    problems = _placed_uncosted(rows, spans, uncosted, zero_net)
     for item in self_costs:
         placed = next((p for p, (first, last) in enumerate(spans) if first <= item.lineno <= last), None)
         if placed is not None:
@@ -3840,6 +6977,11 @@ def _misbooked_rows(
             problems.setdefault(index, []).append(
                 f"Row {index + 1}, postings.{move.number - 1}.cost: the posting {move.tail} {move.hint}"
             )
+    for cost in bare:
+        placed = next((p for p, (first, last) in enumerate(spans) if first <= cost.lineno <= last), None)
+        if placed is not None:
+            index = rows[placed][0]
+            problems.setdefault(index, []).append(f"Row {index + 1}, postings.{cost.number - 1}.cost: {cost.tail}")
     for position, n, line in marked:
         index, directive = rows[position]
         units = booked.get(spans[position][0] + line - 1)
@@ -3855,22 +6997,73 @@ def _misbooked_rows(
 
 
 def _placed_uncosted(
-    rows: list[tuple[int, Any]], spans: list[tuple[int, int]], legs: list[write.UncostedLeg]
+    rows: list[tuple[int, Any]],
+    spans: list[tuple[int, int]],
+    legs: list[uncosted_legs.UncostedLeg],
+    zero_net: Container[int] = (),
 ) -> dict[int, list[str]]:
-    """Each row's legs with no cost its account holds lots against, named by posting (w1/437, w1/440, w1/457)."""
+    """Each row's legs with no cost its account holds lots against, named by posting (w1/437, w1/440, w1/457).
+
+    A `zero_net` row keeps only those that outrank that refusal (w1/706).
+    """
     problems: dict[int, list[str]] = {}
     for leg in legs:
         placed = next((p for p, (first, last) in enumerate(spans) if first <= leg.lineno <= last), None)
         if placed is not None:
             index = rows[placed][0]
+            if index in zero_net and not _outranks_zero_net(leg):
+                continue
             problems.setdefault(index, []).append(
-                f"Row {index + 1}, postings.{leg.number - 1}: {shlex.quote(leg.leg)} {leg.tail} {leg.hint}"
+                f"Row {index + 1}, postings.{leg.number - 1}: {shlex.quote(leg.leg)} {leg.tail} "
+                + " ".join([leg.hint, *leg.more])
             )
     return problems
 
 
+def _lot_currency_rows(
+    file: Path, rows: list[tuple[int, Any]], error: protocol.LedgerError, *, into: Path | None
+) -> dict[int, list[str]]:
+    """Each position in `rows` that `error` refuses for costs with no currency, with what to write in each (w1/698)."""
+    if not isinstance(error, added_costs.LotCurrencyRejected):
+        return {}
+    texts = [writer.format_transaction(directive) for _, directive in rows]
+    target = write.destination(file, into)
+    try:
+        original = target.read_bytes() if target.exists() else b""
+        spans = _appended_spans(write.appended_content(original, texts), texts)
+    except (OSError, UnicodeDecodeError):
+        return {}
+    return {
+        number: [f"Row {rows[number][0] + 1}, postings.{item.number - 1}.cost: {item.tail}" for item in items]
+        for items in error.transactions
+        for number, (first, last) in enumerate(spans)
+        if first <= items[0].lineno <= last
+    }
+
+
+def _noted_rows(target: Path, rows: list[tuple[int, Any]], noted: list[tuple[int, str]]) -> list[str]:
+    """What `noted` says about the batch just appended to `target`, each by its row (w1/657, w1/708)."""
+    try:
+        content = target.read_bytes().decode("utf-8", "replace")
+    except OSError:
+        return [note for _, note in noted]  # The rows are written: a retry would book them twice.
+    texts = [writer.format_transaction(directive) for _, directive in rows]
+    return rows_noted(content, [(index + 1, text) for (index, _), text in zip(rows, texts, strict=True)], noted)
+
+
+def rows_noted(content: str, rows: list[tuple[int, str]], noted: list[tuple[int, str]]) -> list[str]:
+    """The notes `noted` by line, each named by the row whose text holds that line at the end of `content`."""
+    spans = _appended_spans(content, [text for _, text in rows])
+    return [
+        f"Row {number}: {note}"
+        for (number, _), (first, last) in zip(rows, spans, strict=True)
+        for line, note in noted
+        if first <= line <= last
+    ]
+
+
 def _uncosted_rows(
-    file: Path, rows: list[tuple[int, Any]], legs: list[write.UncostedLeg], *, into: Path | None
+    file: Path, rows: list[tuple[int, Any]], legs: list[uncosted_legs.UncostedLeg], *, into: Path | None
 ) -> dict[int, list[str]]:
     """`_placed_uncosted` for a batch of `rows` that the ledger refused for `legs`; empty when unplaceable."""
     texts = [writer.format_transaction(directive) for _, directive in rows]
@@ -3927,6 +7120,32 @@ def _may_move_undated(directive: Any) -> bool:
     )
 
 
+def _may_leave_cost_currency(directive: Any) -> bool:
+    """Whether a bulk row adds units at a cost with no currency that its other legs may not settle (w1/637).
+
+    Booking files each posting under its cost's currency, else its price's,
+    else its units' when it has neither, and gives a posting with none the
+    one currency the others are filed under when it is the only such posting.
+    Otherwise it looks at the account's lots, which only the ledger knows.
+    """
+    stated: set[str] = set()
+    unknown: list[Any] = []
+    for posting in directive.postings:
+        price = posting.price or posting.price_total
+        if (posting.units is None or posting.units.number is None) and price is None:
+            continue  # Left for booking to fill.
+        if posting.cost is not None and posting.cost.currency is not None:
+            stated.add(posting.cost.currency)
+        elif price is not None:
+            stated.add(price.currency)
+        elif posting.cost is None and posting.units is not None:
+            stated.add(posting.units.currency)
+        else:
+            unknown.append(posting)
+    adds = any(posting.units is not None and (posting.units.number or 0) > 0 for posting in unknown)
+    return adds and (len(unknown) != 1 or len(stated) != 1)
+
+
 def _may_cost_in_itself(directive: Any) -> bool:
     """Whether booking could cost a posting in its own commodity: a currency-less cost beside that commodity.
 
@@ -3946,36 +7165,6 @@ def _may_cost_in_itself(directive: Any) -> bool:
         if posting.units.currency in named:
             return True
     return False
-
-
-def _refused_with_placed(
-    file: Path, texts: list[str], batch_error: protocol.LedgerError, *, allow_errors: bool, into: Path | None
-) -> dict[int, list[str]] | None:
-    """Refused positions in `texts` with detail lines, or None when no error names a row.
-
-    The rows the batch error names are dropped and their remainder is
-    confirmed with one load; when the remainder still fails it is bisected
-    with the remainder's own refusal, and the dropped rows rejoin the refused
-    with the batch error's lines for them (w5/720).
-    """
-    if not isinstance(batch_error, write.CandidateRejected):
-        return None
-    placed, _ = _partitioned_rows(file, texts, batch_error, into=into)
-    if not placed:
-        return None
-    kept_numbers = [number for number in range(len(texts)) if number not in placed]
-    if not kept_numbers:
-        return None
-    kept_texts = [texts[number] for number in kept_numbers]
-    try:
-        write.validate_append(file, kept_texts, allow_errors=allow_errors, into=into)
-    except protocol.LedgerError as kept_error:
-        found = _refused_in_order(file, kept_texts, kept_error, allow_errors=allow_errors, into=into)
-        merged = {number: batch_error.details_at(placed[number]) for number in sorted(placed)}
-        for number, err in found.items():
-            merged[kept_numbers[number]] = ["; ".join(err.details) or str(err)]
-        return merged
-    return {number: batch_error.details_at(placed[number]) for number in sorted(placed)}
 
 
 # --------------------------------------------------------------------------- #

@@ -15,6 +15,15 @@ describe("account search matching", () => {
     ["ｶﾞｿﾘﾝ", "ガソリン"],
     ["İşBank", "isbank"],
     ["Akaryakıt", "akaryakit"],
+    // The stroke is part of these letters in Unicode (w23-routine/574).
+    ["Điện-nước", "dien-nuoc"],
+    ["Opłaty", "oplaty"],
+    ["Brød", "brod"],
+    ["Ħobż", "hobz"],
+    ["Ruoŧŧa", "ruotta"],
+    ["Hafnarfjörður", "hafnarfjordur"],
+    ["đĐðÐłŁøØħĦŧŦǿ", "ddddlloohhtto"],
+    ["ßæœþ", "ßæœþ"],
     ["Expenses:كَافِي:۱۲٣", "expenses:کافی:123"],
     ["Расходы:Мой:Ёлка", "расходы:мой:ёлка"],
     ["Expenses:日本", "expenses:日本"],
@@ -24,6 +33,7 @@ describe("account search matching", () => {
 
   it("keeps Latin accents when comparing postings with the ledger's filter", () => {
     expect(foldLedgerAccountFilter("Assets:Café")).toBe("Assets:Café");
+    expect(foldLedgerAccountFilter("Home:Điện")).toBe("Home:Điện");
     expect(foldLedgerAccountFilter("Expenses:كافي")).toBe("Expenses:کافی");
   });
 
@@ -83,6 +93,17 @@ describe("account form completion", () => {
     expect(cafeScore("Expenses:Café")).toBeGreaterThan(
       cafeScore("Expenses:Cafe"),
     );
+  });
+
+  it.each([
+    ["dien", "Expenses:Dien", "Expenses:Điện"],
+    ["điện", "Expenses:Điện", "Expenses:Dien"],
+    ["die", "Expenses:Dien", "Expenses:Điện"],
+    ["brod", "Expenses:Brod", "Expenses:Brød"],
+  ])("ranks %s as spelled first, %s before %s", (query, first, second) => {
+    const score = scoreAccountCompletion(query);
+    expect(score(first)).toBeGreaterThan(score(second));
+    expect(score(second)).toBeGreaterThan(0);
   });
 
   it.each([

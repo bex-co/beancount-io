@@ -13,7 +13,7 @@ import {
   type GetLedgerEntriesCountPerTypeQuery,
   type GetLedgerEntriesCountPerTypeQueryVariables,
 } from "@/graphql/definitions";
-import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatPercent } from "@/common/hooks/use-format-percent";
 import { useErrorMessage } from "@/common/lib/errors/error-message";

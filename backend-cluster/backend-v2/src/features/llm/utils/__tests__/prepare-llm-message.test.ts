@@ -1,6 +1,9 @@
 import { prepareLlmMessage } from "../prepare-llm-message";
+import { BodyTooLargeError } from "@/shared/read-capped-body";
+import { startStreamingObjectServer } from "@/shared/__tests__/helpers/streaming-object-server";
 
 const url = "https://storage.invalid/source";
+const maxBytes = 1024 * 1024;
 const prompts = {
   system: (format: string) => `System ${format}`,
   text: (format: string, text: string) => `Text ${format}: ${text}`,
@@ -20,6 +23,7 @@ it("returns exactly the downloaded text used in the model message without anothe
     fileUrl: url,
     format: "csv",
     mediaType: "text/csv",
+    maxBytes,
     prompts,
   });
   // The decoder drops the UTF-8 BOM once; grounding and the model must
@@ -45,6 +49,7 @@ it("decodes downloaded text in the charset it is given", async () => {
     format: "csv",
     mediaType: "text/csv",
     charset: "windows-1250",
+    maxBytes,
     prompts,
   });
   expect(prepared.sourceText).toBe("Łódź");
@@ -74,6 +79,7 @@ it.each([
       fileUrl: url,
       format,
       mediaType,
+      maxBytes,
       prompts,
     });
     expect(prepared).toEqual({
@@ -86,3 +92,29 @@ it.each([
     expect(fetchFile).not.toHaveBeenCalled();
   },
 );
+
+// The upload URL can replace a checked object with a larger one until it
+// expires, so the text download stops at the cap instead of reading a body of
+// any size into memory before the model.
+it("cancels a text download over the cap instead of reading it whole", async () => {
+  const size = 64 * maxBytes;
+  const store = await startStreamingObjectServer({
+    size,
+    declareLength: false,
+  });
+  try {
+    await expect(
+      prepareLlmMessage({
+        fileUrl: store.url,
+        format: "csv",
+        mediaType: "text/csv",
+        maxBytes,
+        prompts,
+      }),
+    ).rejects.toBeInstanceOf(BodyTooLargeError);
+    expect(await store.closedEarly).toBe(true);
+    expect(store.sent()).toBeLessThan(size);
+  } finally {
+    await store.close();
+  }
+});

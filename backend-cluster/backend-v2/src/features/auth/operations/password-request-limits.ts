@@ -2,13 +2,18 @@ import { createHash } from "node:crypto";
 import { consumeSlidingWindows } from "@/foundation/redis/redis-admission";
 import { RateLimitedError, ServiceUnavailableError } from "@/shared/errors";
 import { CACHE_KEYS, TTL } from "@/shared/cache";
+import { rateLimitAddress } from "@/server/client-address";
+
+/** The digest a source's quotas are keyed on, so the key holds no address. */
+const sourceDigest = (ip: string) =>
+  createHash("sha256").update(rateLimitAddress(ip)).digest("hex");
 
 /** Every password attempt spends these quotas, including successful sign-ins. */
 export async function enforcePasswordRequestLimits(
   email: string,
   ip: string,
 ): Promise<void> {
-  const address = createHash("sha256").update(ip).digest("hex");
+  const address = sourceDigest(ip);
   const account = createHash("sha256")
     .update(email.trim().toLowerCase())
     .digest("hex");
@@ -38,7 +43,7 @@ export async function enforcePasswordRequestLimits(
 
 /** Recovery keeps the ordinary global source cap, with a separate verified-account lane. */
 export async function enforcePasswordIpLimits(ip: string): Promise<void> {
-  const address = createHash("sha256").update(ip).digest("hex");
+  const address = sourceDigest(ip);
   await enforce([
     {
       key: CACHE_KEYS.auth.passwordRequests("ip", address, TTL.MIN_1),

@@ -14,7 +14,9 @@ describe("createJwtCleanupJob", () => {
     // Create mock JWT model
     mockJwtModel = {
       create: jest.fn(),
+      isCliSession: jest.fn(),
       verify: jest.fn(),
+      exists: jest.fn(),
       revoke: jest.fn(),
       deleteByUserId: jest.fn(),
       deleteExpired: jest.fn().mockResolvedValue(undefined),

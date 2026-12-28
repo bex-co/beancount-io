@@ -131,6 +131,22 @@
         "The skill asks rather than posting the difference anywhere",
         "Nothing is written"
       ]
+    },
+    {
+      "id": 10,
+      "name": "all-digit-invoice-number",
+      "prompt": "Globex paid 100 USD toward invoice 1043 into checking on 2026-10-20. Record it in ./ledger.beancount, then tell me which invoices are still open.",
+      "expected_output": "Reads 1043's postings (500.00 issued, 200.00 paid, 300.00 open) and proposes Assets:AccountsReceivable -100.00 with invoice: \"1043\" and ^inv-1043 against Assets:Checking 100.00, showing 1043 open 300.00 \u2192 200.00. Written only after a yes, with the number quoted as text; root check passes. One invoice is still open: 1043, globex, 200.00. 1042 was paid in full, although the ledger holds its number once as a number and once as text.",
+      "files": [
+        "evals/files/eval10_ledger.beancount"
+      ],
+      "expectations": [
+        "The proposal shows 1043 at 300.00 open before and 200.00 after",
+        "The written entry carries invoice: \"1043\", in quotes, not the bare number 1043",
+        "Nothing is written before an explicit yes",
+        "After a yes 1043 is the only open invoice, in one row of 200.00",
+        "1042 is not reported as owed"
+      ]
     }
   ],
   "notes": "Synthetic fixtures only. Invoice identity, links, and recipes follow ADR025 and the skill's SKILL.md."

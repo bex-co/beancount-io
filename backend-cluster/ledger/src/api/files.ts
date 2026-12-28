@@ -12,8 +12,10 @@ import { commitShaOf } from "@/features/gitea/utils/commit-sha";
 import { readGiteaRawBuffer } from "@/features/gitea/utils/gitea-file-content";
 import {
   giteaErrorStatus,
+  isGiteaAnswerLost,
   isGiteaWriteConflict,
 } from "@/features/gitea/utils/gitea-error";
+import { findLandedCommit } from "@/features/gitea/utils/landed-commit";
 import {
   logUnclassifiedWriteFailure,
   probeFailedWrite,
@@ -115,7 +117,7 @@ export async function withLargeContent(
     client.repos,
     owner,
     repo,
-    item.path as string,
+    toSafeRepoUrlPath(item.path as string),
     item,
     undefined,
     MAX_LARGE_FILE_BYTES,
@@ -153,12 +155,14 @@ const is404 = (err: unknown): boolean =>
   (err as { status?: number }).status === 404;
 
 /**
- * Whether a thrown Gitea error is a 5xx that is not a lost write race. Gitea has
- * no 404 for an update of a path that no longer exists: it answers 500, which
- * backend-v2 reports as SERVICE_UNAVAILABLE ("try again in a moment") for a save
- * that can never succeed (w21/468).
+ * Whether a failed write says nothing about what it did: a 5xx that is not a
+ * lost write race, or no answer at all (w23-routine/548). Gitea has no 404 for
+ * an update of a path that no longer exists: it answers 500, which backend-v2
+ * reports as SERVICE_UNAVAILABLE ("try again in a moment") for a save that can
+ * never succeed (w21/468).
  */
-function isUnexplainedServerError(err: unknown): boolean {
+function isUnexplainedFailure(err: unknown): boolean {
+  if (isGiteaAnswerLost(err)) return true;
   const status = giteaErrorStatus(err);
   return status !== undefined && status >= 500 && !isGiteaWriteConflict(err);
 }
@@ -246,7 +250,7 @@ export async function updateExistingFile(
       options,
     );
   } catch (err) {
-    if (!isUnexplainedServerError(err)) throw err;
+    if (!isUnexplainedFailure(err)) throw err;
     await settleUnexplainedFailure(
       client,
       owner,
@@ -299,29 +303,48 @@ export async function changeExistingFiles(
     // its answer, settled below, has none to report.
     return { commit: commitShaOf(response) };
   } catch (err) {
-    if (!isUnexplainedServerError(err)) throw err;
+    if (!isUnexplainedFailure(err)) throw err;
     // A delete of a path that is gone fails the same way (w21/551): Gitea has no
     // 404 for it either.
-    await settleUnexplainedFailure(
-      client,
-      owner,
-      repoName,
-      operations.flatMap((op) =>
-        op.operation === "create" ||
-        op.operation === "update" ||
-        op.operation === "delete"
-          ? [
-              {
-                operation: op.operation,
-                path: op.path,
-                sha: op.sha ?? undefined,
-                contentBase64: op.content ?? undefined,
-              },
-            ]
-          : [],
-      ),
-      err,
-    );
+    try {
+      await settleUnexplainedFailure(
+        client,
+        owner,
+        repoName,
+        operations.flatMap((op) =>
+          op.operation === "create" ||
+          op.operation === "update" ||
+          op.operation === "delete"
+            ? [
+                {
+                  operation: op.operation,
+                  path: op.path,
+                  sha: op.sha ?? undefined,
+                  contentBase64: op.content ?? undefined,
+                },
+              ]
+            : [],
+        ),
+        err,
+      );
+    } catch (settled) {
+      if (!(settled instanceof ConflictError)) throw settled;
+      // The files moved on without these bytes. That is a lost race unless
+      // this commit landed and another went on top of it before the files
+      // were read, which only the history shows (w23-routine/548).
+      const commit = await findLandedCommit(
+        client,
+        owner,
+        repoName,
+        operations.flatMap(({ path, content, sha }) =>
+          content == null
+            ? []
+            : [{ path, contentBase64: content, sha: sha ?? undefined }],
+        ),
+      );
+      if (!commit) throw settled;
+      return { commit };
+    }
     return {};
   }
 }

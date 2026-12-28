@@ -85,8 +85,12 @@ const read = (directives: DirectiveJson[]) =>
   });
 
 export async function verifyStockQuotients(): Promise<void> {
-  // The raw engine still books `5 / 2` as 2.50 and refuses the split. Once it
-  // reads 2.5 and the split clean, drop withStockQuotients.
+  // Since 0.25 the raw engine books `5 / 2` as 2.5 and reads the split clean,
+  // as stock does (w6/m14). withStockQuotients stays: the engine still keeps
+  // 29 digits of a quotient inside a sum (`6.0 + 0.25 / 3` is
+  // `6.0833333333333333333333333333`, stock's `6.083333333333333333333333333`)
+  // and a product's trailing zeros (`100/0.25 * 3.333` is `1333.200`, stock's
+  // `1333.2`) (w6/m14 t009).
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(
     { "main.bean": [...OPENS, ...SPLIT].join("\n") },
@@ -99,11 +103,8 @@ export async function verifyStockQuotients(): Promise<void> {
   raw.free();
   deepStrictEqual(
     rawRead,
-    [
-      ["Transaction does not balance: residual -0.04 USD"],
-      ["Expenses:Food 2.50"],
-    ],
-    "the raw engine reads 5 / 2 as stock does now; drop withStockQuotients (w31-routine/228)",
+    [[], ["Expenses:Food 2.5"]],
+    "the raw engine reads 5 / 2 as stock does (w31-routine/228)",
   );
 
   const files = { "main.bean": LEDGER };

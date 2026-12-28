@@ -41,6 +41,8 @@ options
   --accept TEXT             raw only: Accept header to send (default both MCP values)
   --content-type TYPE       raw only: override the content type
   --notify                  rpc only: send a notification (no id)
+  --arguments-file FILE     call, prompt and rpc: read the JSON from FILE ("-" for stdin) instead of
+                            the command line, which Linux caps at 128 KiB per argument
   --timeout-ms N            per-request limit (default 30000)
 
 exit codes: 0 response received (any status), 2 usage or credential problem, 3 network failure or timeout`;
@@ -65,6 +67,7 @@ try {
       accept: { type: "string" },
       "content-type": { type: "string" },
       notify: { type: "boolean", default: false },
+      "arguments-file": { type: "string" },
       "timeout-ms": { type: "string", default: "30000" },
       help: { type: "boolean", default: false },
     },
@@ -142,6 +145,28 @@ const redact = (text) => {
   return scrubbed.replace(/bcio_[A-Za-z0-9_-]+/g, "bcio_[redacted]");
 };
 
+// The JSON for call, prompt and rpc comes from argv or --arguments-file, never
+// both. Both checks run before stdin is read, so neither waits on input.
+const JSON_COMMANDS = ["call", "prompt", "rpc"];
+let jsonText = rest[1];
+if (values["arguments-file"] !== undefined) {
+  if (!JSON_COMMANDS.includes(command))
+    fail("--arguments-file applies to call, prompt and rpc only.", 2);
+  if (jsonText !== undefined)
+    fail("Give the JSON on the command line or with --arguments-file, not both.", 2);
+  try {
+    if (values["arguments-file"] === "-") {
+      jsonText = "";
+      process.stdin.setEncoding("utf8");
+      for await (const chunk of process.stdin) jsonText += chunk;
+    } else {
+      jsonText = readFileSync(values["arguments-file"], "utf8");
+    }
+  } catch {
+    fail("Cannot read --arguments-file; check its path and permissions.", 2);
+  }
+}
+
 const parseJsonArgument = (text, label) => {
   if (text === undefined) return {};
   try {
@@ -198,7 +223,7 @@ function buildRequest() {
       if (!rest[0]) fail("call needs a tool name.", 2);
       message = {
         method: "tools/call",
-        params: { name: rest[0], arguments: parseJsonArgument(rest[1], "tool arguments") },
+        params: { name: rest[0], arguments: parseJsonArgument(jsonText, "tool arguments") },
       };
       break;
     case "read":
@@ -209,15 +234,15 @@ function buildRequest() {
       if (!rest[0]) fail("prompt needs a prompt name.", 2);
       message = {
         method: "prompts/get",
-        params: { name: rest[0], arguments: parseJsonArgument(rest[1], "prompt arguments") },
+        params: { name: rest[0], arguments: parseJsonArgument(jsonText, "prompt arguments") },
       };
       break;
     case "rpc": {
       if (!rest[0]) fail("rpc needs a method name.", 2);
       message = { method: rest[0] };
-      if (rest[1] !== undefined) {
+      if (jsonText !== undefined) {
         try {
-          message.params = JSON.parse(rest[1]);
+          message.params = JSON.parse(jsonText);
         } catch {
           fail("rpc params must be JSON.", 2);
         }

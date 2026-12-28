@@ -25,7 +25,6 @@ function openProfile() {
       "react-native": {
         Platform: { OS: "ios" },
         StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-        KeyboardAvoidingView: "KeyboardAvoidingView",
         Pressable: "Pressable",
         ScrollView: "ScrollView",
         Text: "Text",

@@ -2,7 +2,7 @@
   "requestedAtUTC": "2026-11-04",
   "lastUpdatedAtUTC": "2026-11-04T22:12:31.242863Z",
   "canonicalProductWebsite": "https://beancount.io/",
-  "scope": "All20MCP inventory targets, the separate Glama source record, customer-suite distribution/index channels, and the public GitHub/PyPI/Homebrew/mobile storefront homepages.",
+  "scope": "The MCP inventory targets, the separate Glama source record, customer-suite distribution/index channels, and the public GitHub/PyPI/Homebrew/mobile storefront homepages.",
   "statusBoundary": "updated_existing_submission means a real edited/read-back public submission, not maintainer merge, directory publication or SEO ranking improvement. Source edits await actual shipping/publication/crawl. Existing receipt-based rows do not acquire a new external review timestamp. Platform link attributes and unlisted visibility remain unchanged.",
   "rows": [
     {
@@ -78,16 +78,6 @@
       "change": "Existing submitted application payload website is https://beancount.io.",
       "next": "Keep the accepted application and verify the link when it is published.",
       "basis": "cursor/application.json and accepted submission receipt; not a fresh private review readback."
-    },
-    {
-      "target": "Docker",
-      "backlinkStatus": "updated_existing_submission",
-      "entryURL": "https://github.com/docker/mcp-registry/pull/6042",
-      "change": "PR Server Name now links Beancount.io to https://beancount.io/. The first README sentence in the same PR branch also links the brand to the homepage.",
-      "next": "Maintainers review/import the same PR; verify final public description links.",
-      "readbackVerified": true,
-      "sourceCommit": "7f67bfe9e64cd38a568ddf0e22b789773b0b7c15",
-      "sourcePath": "servers/beancount-io/readme.md"
     },
     {
       "target": "Cline",

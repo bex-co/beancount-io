@@ -15,6 +15,7 @@ import {
   DeletePlaidTransactionsDocument,
 } from "@/graphql/definitions";
 import type { PlaidItem } from "../types";
+import { isBankLoginRequired } from "../utils/is-bank-login-required";
 
 export function usePlaidItems(ledgerId: string) {
   const { data, loading, error, refetch } = useQuery(GetPlaidItemsDocument, {
@@ -174,7 +175,11 @@ export function useUnlinkItem() {
 
 /** Syncs every active item in parallel with no per-call refetchQueries — the
  * caller refetches the ledger-wide unsynced-transactions/items queries once
- * after every mutation resolves, same discipline as useBatchUpdateAccountMapping. */
+ * after every mutation settles, same discipline as useBatchUpdateAccountMapping.
+ * A refused sync rejects only once every bank's sync has finished, so that
+ * refetch sees each bank as the server left it (one whose login expired is
+ * marked for Reconnect). Of several refusals it rejects with a bank's login
+ * refusal when there is one, the only one a retry cannot clear. */
 export function useSyncAllTransactions() {
   const [syncTransactions, { loading, error }] = useMutation(
     SyncPlaidTransactionsDocument,
@@ -183,11 +188,20 @@ export function useSyncAllTransactions() {
   return {
     syncAllTransactions: async (ledgerId: string, items: PlaidItem[]) => {
       const activeItems = items.filter((item) => item.status === "active");
-      const results = await Promise.all(
+      const outcomes = await Promise.allSettled(
         activeItems.map((item) =>
           syncTransactions({ variables: { itemId: item.id, ledgerId } }),
         ),
       );
+      const refusals: unknown[] = [];
+      const results = outcomes.flatMap((outcome) => {
+        if (outcome.status === "fulfilled") return [outcome.value];
+        refusals.push(outcome.reason);
+        return [];
+      });
+      if (refusals.length > 0) {
+        throw refusals.find(isBankLoginRequired) ?? refusals[0];
+      }
       const transactionsAdded = results.reduce(
         (sum, result) =>
           sum + (result.data?.syncPlaidTransactions?.transactionsAdded || 0),

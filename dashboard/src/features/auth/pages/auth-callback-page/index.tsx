@@ -29,6 +29,8 @@ const AuthWithOneTimeToken = ({
   const isAuthenticated = useIsAuthenticated();
   const [signInWithOneTimeToken] = useMutation(SignInWithOneTimeTokenDocument);
 
+  // Every way out replaces this page's history entry: its link is for one use,
+  // so Back should not return to it.
   useOnMounted(async () => {
     try {
       if (!isAuthenticated) {
@@ -37,7 +39,7 @@ const AuthWithOneTimeToken = ({
         });
 
         if (!response.data) {
-          await navigate({ to: "/auth/login" });
+          await navigate({ to: "/auth/login", replace: true });
           return;
         }
 
@@ -53,7 +55,7 @@ const AuthWithOneTimeToken = ({
       // route for, so navigate the document.
       const next = getSafeRedirectPath(redirectTo);
       if (next) {
-        hardNavigate(next);
+        hardNavigate(next, { replace: true });
         return;
       }
 
@@ -71,15 +73,16 @@ const AuthWithOneTimeToken = ({
           const { ledgerOwner, ledgerName } = decodeLedgerId(firstLedgerId);
           await navigate({
             to: `/ledger/${ledgerOwner}/${ledgerName}/files/content`,
+            replace: true,
           });
           return;
         }
       }
 
       // Fallback to welcome page if no ledgers
-      await navigate({ to: "/auth/welcome" });
+      await navigate({ to: "/auth/welcome", replace: true });
     } catch {
-      await navigate({ to: "/auth/login" });
+      await navigate({ to: "/auth/login", replace: true });
     }
   });
 

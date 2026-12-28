@@ -73,6 +73,10 @@ const ANSWERS: Record<string, unknown> = {
 const variables = { ledgerId: "alice/books" };
 type Watcher = ObservableQuery<unknown, typeof variables>;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+/** Waits for an answer that a busy machine may deliver later than one settle. */
+const until = async (arrived: () => boolean) => {
+  for (let i = 0; i < 100 && !arrived(); i += 1) await settle();
+};
 
 /** A server that fails every request in transit while `down`, as offline does. */
 function makeClient() {
@@ -145,6 +149,7 @@ describe("a permission read that failed in transit on the first load", () => {
 
       state.down = false;
       await list.refetch();
+      await until(() => [home, own].every((held) => permissionsOf(held)));
       await settle();
 
       expect(reads("GetLedger") - before).toBe(1);

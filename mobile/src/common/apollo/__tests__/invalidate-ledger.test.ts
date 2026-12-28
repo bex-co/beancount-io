@@ -251,7 +251,9 @@ describe("invalidate-ledger", () => {
 
       const survivorsAfter = await sweep("file");
 
-      expect(survivorsAfter).toEqual([]);
+      // Read back in place, not dropped: a form opened meanwhile needs its
+      // permissions (w23-routine/532, `form-after-save.test.ts`).
+      expect(survivorsAfter).toEqual(["getLedger"]);
       // Guards against the seed silently doing nothing.
       expect(LEDGER_SCOPE_FIELDS.file.length > 10).toBe(true);
     });
@@ -263,10 +265,11 @@ describe("invalidate-ledger", () => {
 
       // A whole-file write clears the browser listing and the autocomplete
       // caches; a single-directive write must leave them alone.
-      const fileOnly = LEDGER_SCOPE_FIELDS.file.filter(
-        (field: string) => !LEDGER_SCOPE_FIELDS.entries.includes(field),
+      const kept = LEDGER_SCOPE_FIELDS.file.filter(
+        (field: string) =>
+          field === "getLedger" || !LEDGER_SCOPE_FIELDS.entries.includes(field),
       );
-      expect(survivorsAfter).toEqual(fileOnly);
+      expect(survivorsAfter).toEqual(kept);
     });
 
     it("never rejects when the refetch fails", async () => {

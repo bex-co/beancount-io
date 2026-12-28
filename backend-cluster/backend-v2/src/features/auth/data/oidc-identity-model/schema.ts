@@ -1,4 +1,10 @@
-import { pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 import { users } from "../user-model/schema";
 
 /**
@@ -23,4 +29,20 @@ export const oidcIdentities = pgTable(
       table.issuer,
     ),
   ],
+);
+
+/**
+ * Accounts that unlinked the provider. `OIDC_LINK_BY_EMAIL` links none of
+ * them by email; linking from Settings removes the row.
+ */
+export const oidcUnlinks = pgTable(
+  "oidc_unlinks",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    issuer: text("issuer").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.issuer] })],
 );

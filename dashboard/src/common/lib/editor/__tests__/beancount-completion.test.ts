@@ -36,6 +36,7 @@ describe("completionTarget", () => {
     ["  ! us:boa|", "account:us:boa"],
     ["  Expenses:Fo|od  1 USD", "account:Expenses:Fo+od"],
     ["  ! Assets:C|", "account:Assets:C"],
+    ["  P Assets:C|", "account:Assets:C"],
     ["2026-11-30 open Assets:|", "account:Assets:"],
     ["2026-11-30 balance Ass|", "account:Ass"],
     ["2026-11-30 pad Assets:Cash Equi|", "account:Equi"],
@@ -106,6 +107,52 @@ describe("fileVocabulary", () => {
     expect([...link.keys()]).toEqual(["r-1"]);
   });
 
+  // Each was cut at its first mark, joiner or other sign, and the part offered
+  // above the name itself (w23-routine/578).
+  it("counts a name with marks, a joiner or another sign whole", () => {
+    const names = [
+      "Expenses:Travel:हिंदी-यात्रा",
+      "Expenses:Travel:เที่ยวไทย",
+      "Expenses:Travel:خانه\u200cها",
+      "Expenses:Food:Ca\u0300-phe\u0302",
+      "Expenses:Food:Col·legi",
+      "Expenses:Food:餐饮",
+      "Expenses:Food:커피전문점",
+      "Expenses:Travel:נסיעות",
+      "Expenses:食物",
+    ];
+    const { account } = fileVocabulary(
+      names
+        .flatMap((name) => [
+          `2026-01-01 open ${name} USD`,
+          '2026-01-02 * "Shop"',
+          `  ${name}  4.50 USD`,
+          `  !${name}`,
+        ])
+        .join("\n"),
+    );
+    expect([...account]).toEqual(names.map((name) => [name, 3]));
+  });
+
+  it("takes no part of a name the ledger refuses", () => {
+    const { account } = fileVocabulary(
+      [
+        "Expenses:Food:हिंदी_2",
+        "Expenses:Food:coffee",
+        "Expenses:Food:Coffee:",
+        "Expenses:R&D:Tools",
+        "Expenses:Food:L'eau",
+        "Expenses:Food:-Coffee",
+        "Expenses:épargne",
+        "Expenses:\u0301Epargne",
+        "expenses·Food:Coffee",
+      ]
+        .map((name) => `  ${name}  4.50 USD`)
+        .join("\n"),
+    );
+    expect([...account.keys()]).toEqual([]);
+  });
+
   it("leaves out the half-written name on the line being typed", () => {
     expect(fileVocabulary(text).account.has("Expenses:Fo")).toBe(true);
     expect(fileVocabulary(text, 9).account.has("Expenses:Fo")).toBe(false);
@@ -145,6 +192,18 @@ describe("the names offered", () => {
     expect(matchNames(names, "")).toEqual(names);
     expect(matchNames(names, "zzz")).toEqual([]);
   });
+
+  it.each([
+    ["द", "Expenses:Food:दाल", "Expenses:Travel:हिंदी"],
+    ["ย", "Expenses:Health:ยา", "Expenses:Travel:เที่ยว"],
+    ["nam", "Expenses:Food:Nam", "Expenses:Food:Pho\u031b\u0309nam"],
+    ["ها", "Expenses:Food:هات", "Expenses:Travel:خانه\u200cها"],
+  ])(
+    "put a part starting with %s before one with it after a mark or joiner",
+    (typed, starting, inside) => {
+      expect(matchNames([inside, starting], typed)).toEqual([starting, inside]);
+    },
+  );
 
   it("are escaped as Beancount strings", () => {
     expect(escapeBeancountString('A "B" \\ C')).toBe('A \\"B\\" \\\\ C');

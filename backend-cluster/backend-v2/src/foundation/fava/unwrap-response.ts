@@ -7,6 +7,20 @@ import { favaApiErrorToDomainError } from "./error-to-domain";
 type FavaSuccessEnvelope<T> = { success?: boolean; data: T };
 
 /**
+ * A `.catch` handler for a Fava call whose response is read directly rather
+ * than through {@link unwrapFavaResponse}. Left raw, a ledger-service outage or
+ * overload is no `DomainError`, so the caller is told "Internal server error"
+ * instead of to retry.
+ */
+export function rethrowFavaError(operation: string): (error: unknown) => never {
+  return (error) => {
+    throw error instanceof FavaApiError
+      ? favaApiErrorToDomainError(error, operation)
+      : error;
+  };
+}
+
+/**
  * Await a Fava client call, validate its `HttpResponse`, and return the inner
  * `data.data`, fully typed via inference. Throws when the request itself
  * fails (e.g. a non-2xx response, including a Gitea pre-receive hook

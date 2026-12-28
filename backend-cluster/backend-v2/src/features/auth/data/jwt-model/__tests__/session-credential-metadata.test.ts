@@ -52,10 +52,12 @@ function fixture() {
       }),
     })),
     delete: () => ({
-      where: async (condition: SQL) => {
-        const { params } = dialect.sqlToQuery(condition);
-        rows.delete(String(params[0]));
-      },
+      where: (condition: SQL) => ({
+        returning: async () => {
+          const id = String(dialect.sqlToQuery(condition).params[0]);
+          return rows.delete(id) ? [{ id }] : [];
+        },
+      }),
     }),
   };
   const model = new JwtPostgresModel({ secret: SECRET, expMins: 60 });
@@ -79,6 +81,7 @@ it("keeps a verified session id stable across requests and distinct between sess
     tokenId: signed!.jti,
     issuedAt: signed!.iat,
     expiresAt: signed!.exp,
+    cli: false,
   });
   expect(verifiedFirst).toEqual(repeated);
   expect(rows.has(verifiedFirst!.tokenId)).toBe(true);
@@ -93,6 +96,7 @@ it("keeps a verified session id stable across requests and distinct between sess
     assurance: { type: "interactive" },
     issuedAt: signed!.iat,
     expiresAt: signed!.exp,
+    cli: false,
   });
   expect(identity!.scopes.size).toBe(0);
   expect([...identity!.capabilities!].sort()).toEqual([

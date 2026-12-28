@@ -6,6 +6,7 @@ import type {
   ProviderOptions,
   ProviderResponse,
 } from "promptfoo";
+import { config } from "../../src/config/config";
 import { LLMClient } from "../../src/features/llm/utils/llm-client";
 import { isLlmConfigured } from "../../src/features/llm/utils/fallback-language-model";
 import { categorizeTransactions } from "../../src/features/llm/utils/categorize-transactions";
@@ -37,12 +38,12 @@ const WORKFLOWS: Record<
   "categorize-transactions": (client, vars) =>
     categorizeTransactions(
       client,
-      vars as Parameters<typeof categorizeTransactions>[1],
+      vars as unknown as Parameters<typeof categorizeTransactions>[1],
     ),
   "suggest-account-mapping": (client, vars) =>
     suggestAccountMapping(
       client,
-      vars as Parameters<typeof suggestAccountMapping>[1],
+      vars as unknown as Parameters<typeof suggestAccountMapping>[1],
     ),
   "recommend-accounts": (client, vars) => {
     const { transaction, accounts } = vars as {
@@ -74,6 +75,7 @@ const WORKFLOWS: Record<
       fileUrl,
       format,
       mediaType,
+      maxBytes: config.tempAssetMaxBytes,
     });
   },
 };
@@ -110,7 +112,8 @@ export default class LlmWorkflowProvider implements ApiProvider {
   ): Promise<ProviderResponse> {
     if (!isLlmConfigured()) {
       return {
-        error: "ANTHROPIC_API_KEY or OPENAI_API_KEY is required to run LLM evals",
+        error:
+          "ANTHROPIC_API_KEY or OPENAI_API_KEY is required to run LLM evals",
       };
     }
     try {

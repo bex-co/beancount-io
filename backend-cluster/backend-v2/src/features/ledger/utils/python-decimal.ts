@@ -39,6 +39,13 @@ export function pythonQuotient(
   return inPythonContext(new Division(numerator).div(denominator));
 }
 
+/** A number from the ledger service, or null when it is not one (an unresolved cost). */
+export function decimal(text: string | undefined | null): BigNumber | null {
+  if (text === undefined || text === null || text === "") return null;
+  const value = new BigNumber(text);
+  return value.isFinite() ? value : null;
+}
+
 /** Plain decimal notation: `toString()` may answer `1e-7` at the extremes. */
 export function plain(value: BigNumber): string {
   const text = value.toString();

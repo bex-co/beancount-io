@@ -7,6 +7,7 @@ as ISO, and trees as ordinary dicts — nothing here imports Beancount or Fava.
 
 from __future__ import annotations
 
+import itertools
 import re
 import shlex
 from collections.abc import Iterable, Mapping
@@ -78,6 +79,15 @@ TimeOpt = Annotated[
 ]
 AccountOpt = Annotated[
     str | None, typer.Option("--account", "-a", help="Account filter: a parent account or a regular expression")
+]
+SaleAccountOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--account",
+        "-a",
+        help="Account filter: a parent account or a regular expression. Selects the account that held what was sold, "
+        "not the one that took the gain or the cash.",
+    ),
 ]
 FromDateOpt = Annotated[str | None, typer.Option("--from-date", help="Capital-gains sales on or after YYYY-MM-DD.")]
 ToDateOpt = Annotated[str | None, typer.Option("--to-date", help="Capital-gains sales on or before YYYY-MM-DD.")]
@@ -440,6 +450,10 @@ _PERIOD_START = re.compile(
     r"\d{4}|fy\d{4}|\(|(fiscal_year|fiscal_quarter|year|quarter|month|week|day)\b", re.IGNORECASE
 )
 
+#: The dashes smart punctuation and typesetting put where a range has ` - `
+#: (U+2010 to U+2015, and the minus sign U+2212). `--time` reads only `-`.
+_TYPESET_DASHES = frozenset("\u2010\u2011\u2012\u2013\u2014\u2015\u2212")
+
 
 def _refuse_split_range(terms: list[str], time: str | None) -> None:
     """Refuse a `--time` range the shell split into `bea balance` terms (w1/475).
@@ -449,15 +463,21 @@ def _refuse_split_range(terms: list[str], time: str | None) -> None:
     every `bea report` command refuses the same words (exit 2). A lone `-` or
     `to` between two ends of a period (`--time` counts as the first) is that
     range, whatever accounts the ledger holds; alone it stays a substring.
+    A lone en or em dash there is the same range as pasted from a document
+    (w1/635), and the range to pass spells it with the hyphen `--time` reads.
     """
     terms = [term.strip() for term in terms]
     for index, separator in enumerate(terms[:-1]):
         start = time.strip() if time is not None else (terms[index - 1] if index else "")
-        if separator.casefold() in ("-", "to") and _PERIOD_START.match(start) and _PERIOD_START.match(terms[index + 1]):
+        typeset = separator in _TYPESET_DASHES
+        if not (typeset or separator.casefold() in ("-", "to")):
+            continue
+        if _PERIOD_START.match(start) and _PERIOD_START.match(terms[index + 1]):
             period = f"{start} {separator} {terms[index + 1]}"
+            accepted = f"{start} - {terms[index + 1]}" if typeset else period
             raise UsageError(
                 f"{period} is one --time range, split by the shell into separate words; "
-                f"quote the range: -t {shlex.quote(period)}"
+                f"quote the range{' with a plain hyphen' if typeset else ''}: -t {shlex.quote(accepted)}"
             )
 
 
@@ -581,6 +601,8 @@ def _csv_output(fmt: ReportFormat | None, output_file: str | None, spreadsheet_s
 def _emit_csv(kind: str, file: Any, data: dict[str, Any], target: CsvOutput) -> None:
     """Write the report's CSV table to stdout or the requested file."""
     _heading("", data, csv=True)
+    for line in data.get("warnings") or []:
+        output.note(line)
     text = report_csv.render(kind, data, spreadsheet_safe=target.spreadsheet_safe)
     if target.destination is None:
         # Cells hold the ledger's strings: exact on a pipe, inert on a terminal (w1/491).
@@ -592,7 +614,16 @@ def _emit_csv(kind: str, file: Any, data: dict[str, Any], target: CsvOutput) -> 
 
 
 # Rendering hints for the text tables; JSON and CSV carry exact numbers.
-_TEXT_ONLY_KEYS = frozenset({"display_precision", "average_cost_precision", "cost_precision", "earnings_parts"})
+_TEXT_ONLY_KEYS = frozenset(
+    {
+        "display_precision",
+        "average_cost_precision",
+        "cost_precision",
+        "earnings_parts",
+        "undone_purchases",
+        "unpriced_kinds",
+    }
+)
 
 
 def _emit_json(file: Any, data: dict[str, Any]) -> None:
@@ -942,8 +973,11 @@ def _row_cells(
     if row["entry"] == "balance":
         # The assertion moves nothing, so its figure sits in the description
         # with AMOUNT blank, and a failed one says so on its own row (w1/289).
+        # One raw plugin mode never checked claims neither (w1/641).
         asserted = _money(row["asserted"], conversion, precision)
-        if row["difference"] is None:
+        if row["checked"] is False:
+            description = f"Balance assertion (not checked): {asserted}"
+        elif row["difference"] is None:
             description = f"Balance check: {asserted}"
         else:
             description = f"Balance check failed: {asserted} asserted"
@@ -976,7 +1010,7 @@ def _row_cells(
 @report_app.command("capital-gains", cls=SingleValueCommand)
 def capital_gains(
     time: TimeOpt = None,
-    account: AccountOpt = None,
+    account: SaleAccountOpt = None,
     from_date: FromDateOpt = None,
     to_date: ToDateOpt = None,
     fmt: FormatOpt = None,
@@ -1010,9 +1044,11 @@ def capital_gains(
     unpriced = data.get("unpriced_reductions") or []
     if not rows:
         # A bare "No sales." under a reduction that booked a gain without a
-        # price read as nothing realized (w1/308).
-        typer.echo("No priced sales." if unpriced else "No sales.")
-        _unpriced_note(unpriced)
+        # price read as nothing realized (w1/308), and so did one for the
+        # account that took the gain (w1/768).
+        for line in data.get("warnings") or ["No priced sales." if unpriced else "No sales."]:
+            typer.echo(single_line(line))
+        _unpriced_notes(unpriced, data.get("undone_purchases") or [], data.get("unpriced_kinds") or [])
         return
     output.table(
         ["SOLD", "ACCOUNT", "COMMODITY", "ACQUIRED", "HELD", "QTY", "PROCEEDS", "BASIS", "GAIN"],
@@ -1046,8 +1082,16 @@ def capital_gains(
     typer.echo(f"  {'More than one year:':<20} {_amounts(totals['more_than_one_year'], conversion, precision)}")
     if data["totals"]["holding_unknown"]:
         typer.echo(f"  {'Holding unknown:':<20} {_amounts(totals['holding_unknown'], conversion, precision)}")
+    if any(_taken_back(row) for row in rows):
+        typer.echo("")
+        typer.echo("A row with a negative QTY takes an undone sale back, and is held as long as that sale was.")
     _dated_after_note(data.get("lots_dated_after_sale") or [])
-    _unpriced_note(unpriced)
+    _unpriced_notes(unpriced, data.get("undone_purchases") or [], data.get("unpriced_kinds") or [])
+
+
+def _taken_back(row: dict[str, Any]) -> bool:
+    """Whether a row, or an entry left out for want of a price, takes an undone sale back (w1/733)."""
+    return Decimal(str(row["quantity"]["number"])) < 0
 
 
 def _dated_after_note(dated_after: list[dict[str, Any]]) -> None:
@@ -1070,21 +1114,76 @@ def _dated_after_note(dated_after: list[dict[str, Any]]) -> None:
     typer.echo(note)
 
 
-def _unpriced_note(unpriced: list[dict[str, Any]]) -> None:
-    """Name each lot reduction the totals leave out for want of a price (w1/308)."""
-    if not unpriced:
-        return
-    # A sale booked across several lots is one entry: name its line once.
-    where = ", ".join(dict.fromkeys(f"{item['file']}:{item['line']}" for item in unpriced))
-    if len(unpriced) == 1:
-        note = f"1 lot reduction without a price is not counted: {where} (add @ PRICE to report it as a sale)."
-    else:
-        note = (
-            f"{len(unpriced)} lot reductions without a price are not counted: {where} "
-            "(add @ PRICE to report them as sales)."
-        )
-    typer.echo("")
-    typer.echo(note)
+def _unpriced_notes(unpriced: list[dict[str, Any]], undone_purchases: list[str], kinds: list[str | None]) -> None:
+    """Name each entry the totals leave out for want of a price (w1/308), with the way to price it.
+
+    A sale that booked its gain needs its price, and an undone sale the price
+    of the sale it takes back. An undone purchase is no sale: with a price it
+    would be reported as one that never happened (w1/733). A sale at cost is
+    written the same way, so the text names both. Where the commodity comes
+    back in, `kinds` says what the entry did, since a price on units of which
+    most only moved would report them all as sold (w1/763).
+    """
+    sold: list[str] = []
+    bought: list[str] = []
+    undone: list[str] = []
+    by_kind: dict[str | None, list[str]] = {"bought_back": [], "in_part": [], "distribution": []}
+    for item, kind in itertools.zip_longest(unpriced, kinds):
+        place = f"{item['file']}:{item['line']}"
+        if _taken_back(item):
+            undone.append(place)
+        elif place in undone_purchases:
+            bought.append(place)
+        else:
+            by_kind.get(kind, sold).append(place)
+    for places, one, several in (
+        (
+            sold,
+            "1 lot reduction without a price is not counted: {} (add @ PRICE to report it as a sale).",
+            "{} lot reductions without a price are not counted: {} (add @ PRICE to report them as sales).",
+        ),
+        (
+            by_kind["bought_back"],
+            "1 lot reduction without a price books a gain or a loss that is not counted: {} (if the lot was sold and "
+            "bought back, add @ PRICE, the price it was sold at, to the posting that gives it up).",
+            "{} lot reductions without a price book a gain or a loss that is not counted: {} (where a lot was sold and "
+            "bought back, add @ PRICE, the price it was sold at, to the posting that gives it up).",
+        ),
+        (
+            by_kind["in_part"],
+            "1 lot reduction without a price books a gain or a loss on a part of it that is not counted: {} (a price "
+            "there would report all of it as sold: record the split or the move whole, any fraction included, then "
+            "sell that part @ PRICE in an entry of its own).",
+            "{} lot reductions without a price book a gain or a loss on a part of them that is not counted: {} (a "
+            "price there would report all of them as sold: record the split or the move whole, any fraction included, "
+            "then sell that part @ PRICE in an entry of its own).",
+        ),
+        (
+            by_kind["distribution"],
+            "1 distribution above the cost of its lot books a gain that is not counted: {} (add @ PRICE, the cash "
+            "received per unit, to the posting that gives the lot up).",
+            "{} distributions above the cost of their lots book a gain that is not counted: {} (add @ PRICE, the cash "
+            "received per unit, to each posting that gives a lot up).",
+        ),
+        (
+            bought,
+            "1 lot reduction without a price books no gain and is not counted: {} (leave it as it is if it undoes "
+            "a purchase; if it is a sale at cost, add its cost as @ PRICE).",
+            "{} lot reductions without a price book no gain and are not counted: {} (leave those that undo a "
+            "purchase as they are; add its cost as @ PRICE to each sale at cost).",
+        ),
+        (
+            undone,
+            "1 undone sale without a price is not taken back above: {} (add @ PRICE, the price it was sold at).",
+            "{} undone sales without a price are not taken back above: {} (add @ PRICE, the price each was sold at).",
+        ),
+    ):
+        if not places:
+            continue
+        # A sale booked across several lots is one entry: name its line once.
+        where = ", ".join(dict.fromkeys(places))
+        typer.echo("")
+        typer.echo(one.format(where) if len(places) == 1 else several.format(len(places), where))
 
 
 def _acquired(row: dict[str, Any]) -> str:
@@ -1184,6 +1283,16 @@ def cash_flow(
     cash_accounts = [entry["account"] for entry in data["cash_accounts"]]
     if cash_accounts:
         typer.echo(f"\nCash accounts: {', '.join(cash_accounts)}")
+    by_root = [
+        row["account"]
+        for activity in ("investing", "financing")
+        for row in sections[activity]
+        if row["role_source"] == "heuristic"
+    ]
+    if by_root:
+        # Money clients owe reads as investing by its root, so the statement says
+        # which rows no declaration put there, as the dashboard's does (w1/729).
+        typer.echo(f"Non-operating rows placed by account root, not a declared cash-flow-role: {', '.join(by_root)}")
     for invalid in data["invalid_role_values"]:
         output.note(f"{invalid['account']}: unknown cash-flow-role value {invalid['value']!r}; using the default.")
 

@@ -6,6 +6,7 @@ import { handleConsentPost } from "@/features/oauth/funcs/handle-consent-post";
 import { mobileOauthConsentLoader } from "@/features/oauth/funcs/mobile-loader";
 import { mobileConsentSearchSchema } from "@/features/oauth/funcs/mobile-consent-search";
 import { createNoIndexHead } from "@/common/lib/seo/seo-helpers";
+import { denyFramingHeaders } from "@/common/lib/http/frame-headers";
 
 export const Route = createFileRoute("/oauth/mobile-consent")({
   // A truncated authorization link answers 404 with the sign-in-link page
@@ -26,6 +27,7 @@ export const Route = createFileRoute("/oauth/mobile-consent")({
   loaderDeps: ({ search }) => ({ screenHint: search.screen_hint }),
   loader: mobileOauthConsentLoader,
   head: createNoIndexHead,
+  headers: denyFramingHeaders,
   server: {
     handlers: {
       POST: handleConsentPost,

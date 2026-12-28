@@ -7,12 +7,17 @@ on:
       - "backend-cluster/backend-v2/**"
       # The BQL claims the served text makes are pinned here (served-bql-claims.test.ts).
       - "backend-cluster/ledger/scripts/served-bql/**"
-      # Client operations must be first-party metric labels (first-party-operations.test.ts).
+      # Client operations must be first-party metric labels (first-party-operations.test.ts)
+      # and stay within the gateway's document limits (first-party-documents.test.ts),
+      # the mobile server probe included.
       - "dashboard/src/**/*.graphql"
       - "mobile/src/common/graphql/**"
+      - "mobile/src/common/server-url.ts"
       - "cli/openapi/v1.json"
       # Generated from the agent tools' Zod schemas; a hand edit must fail too.
       - "dashboard/src/features/ai-agent/types/agent-tool-types.ts"
+      # Printed from the GraphQL schema's source; a hand edit must fail too.
+      - "dashboard/api-gateway.graphql"
       - ".github/workflows/ci-backend-parity.yml"
   pull_request:
     branches: [main]
@@ -20,20 +25,25 @@ on:
       - "backend-cluster/backend-v2/**"
       # The BQL claims the served text makes are pinned here (served-bql-claims.test.ts).
       - "backend-cluster/ledger/scripts/served-bql/**"
-      # Client operations must be first-party metric labels (first-party-operations.test.ts).
+      # Client operations must be first-party metric labels (first-party-operations.test.ts)
+      # and stay within the gateway's document limits (first-party-documents.test.ts),
+      # the mobile server probe included.
       - "dashboard/src/**/*.graphql"
       - "mobile/src/common/graphql/**"
+      - "mobile/src/common/server-url.ts"
       - "cli/openapi/v1.json"
       # Generated from the agent tools' Zod schemas; a hand edit must fail too.
       - "dashboard/src/features/ai-agent/types/agent-tool-types.ts"
+      # Printed from the GraphQL schema's source; a hand edit must fail too.
+      - "dashboard/api-gateway.graphql"
       - ".github/workflows/ci-backend-parity.yml"
-
-permissions:
-  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
 
 jobs:
   backend-parity:
@@ -43,14 +53,13 @@ jobs:
       run:
         working-directory: backend-cluster/backend-v2
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      # backend-v2 uses Yarn Classic and has no tracked lockfile yet.
-      - run: yarn install
+      - run: yarn install --frozen-lockfile
       - run: yarn typecheck
       # ESLint without --fix, so CI reports instead of rewriting (`yarn lint`
       # fixes). Includes the GraphQL access-decorator rule.
@@ -58,6 +67,9 @@ jobs:
       # Unused files, exports and exported types fail the lint gate the root
       # AGENTS.md promises every JS/TS package (w23-routine/223).
       - run: yarn lint:deadcode
+      # The image installs dependencies alone: they name all that runtime code
+      # imports, and nothing it does not.
+      - run: yarn lint:deps
       # Source stays prettier-clean so a PR's diff carries only its own change
       # (w23-routine/225). Scoped to src: the marketplace submission records under
       # docs are evidence and keep the form they were filed in.
@@ -78,3 +90,18 @@ jobs:
       # (from backend-cluster/backend-v2: yarn generate-agent-tool-types).
       - run: yarn generate-agent-tool-types
       - run: git diff --exit-code ../../dashboard/src/features/ai-agent/types/agent-tool-types.ts
+      # The dashboard's codegen reads this copy of the GraphQL schema: a schema
+      # change must reprint it in the same change (from
+      # backend-cluster/backend-v2: yarn schema:print ../../dashboard/api-gateway.graphql)
+      # and regenerate the dashboard's types from it, which CI (dashboard) checks.
+      - run: yarn schema:print ../../dashboard/api-gateway.graphql
+      - run: git diff --exit-code ../../dashboard/api-gateway.graphql
+      # Last, because it removes the dev tools: install what the Dockerfile
+      # installs and start the server on it, up to its own refusal of an empty
+      # AUTH_SECRET. lint:deps cannot see what ts-node itself needs.
+      - name: The server loads on runtime dependencies alone
+        timeout-minutes: 5
+        run: |
+          npm pkg delete devDependencies
+          yarn install --frozen-lockfile
+          NODE_ENV=production yarn start 2>&1 | tee /dev/stderr | grep -q 'Refusing to start: .*AUTH_SECRET is empty'

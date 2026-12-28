@@ -249,6 +249,12 @@ const caPlaid: Record<string, TranslationEntry> = {
       "No s'han pogut sincronitzar les transaccions. Torneu-ho a provar.",
     description: "Toast description when Sync All fails",
   },
+  "plaid.management.toast.syncLoginRequiredDescription": {
+    message:
+      "Un banc necessita que torneu a iniciar la sessió. Torneu-lo a connectar a Gestiona els bancs.",
+    description:
+      "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

@@ -94,7 +94,8 @@ export async function verifyNonColumnZeroPadTolerance(): Promise<void> {
       "",
     ].join("\n");
 
-  // Canary: raw `@rustledger/wasm` still pads the within-tolerance 0.004 gap.
+  // Canary: raw `@rustledger/wasm` 0.24 padded the within-tolerance 0.004 gap;
+  // since 0.25 it drops the indented pad, so it invents no P txn (w6/m14).
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(
     { "main.bean": make(`  2026-08-02 pad ${account} Equity:Opening-Balances`, false) },
@@ -104,8 +105,8 @@ export async function verifyNonColumnZeroPadTolerance(): Promise<void> {
   raw.free();
   deepStrictEqual(
     rawP.rows,
-    [["2026-08-02", "P"]],
-    "canary: raw rustledger still invents a within-tolerance P txn on an indented pad (w31-routine/563)",
+    [],
+    "canary: raw rustledger invents no P txn on an indented pad since 0.25 (w31-routine/563)",
   );
 
   const cases: ReadonlyArray<{

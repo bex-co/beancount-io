@@ -16,7 +16,7 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CombinedGraphQLErrors } from "@apollo/client/errors";
+import { CombinedGraphQLErrors, ServerError } from "@apollo/client/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { TextFileView } from "../text-file-view";
@@ -102,6 +102,21 @@ const conflict = () =>
     ],
   });
 
+const gatewayTimeout = () =>
+  new ServerError("status 504", {
+    response: new Response(null, { status: 504 }),
+    bodyText: "<html></html>",
+  });
+const ledgerUnavailable = () =>
+  new CombinedGraphQLErrors({
+    errors: [
+      {
+        message: "Ledger API is temporarily unavailable",
+        extensions: { code: "SERVICE_UNAVAILABLE" },
+      },
+    ],
+  });
+
 /**
  * A file view whose parent holds the revision, as Apollo does. `publish`
  * decides when a reloaded revision reaches the view: with the read, or later.
@@ -174,6 +189,8 @@ beforeEach(() => {
 describe("TextFileView save conflict", () => {
   it.each([
     ["a lost response", () => new TypeError("Failed to fetch")],
+    ["a 504 from a proxy", gatewayTimeout],
+    ["SERVICE_UNAVAILABLE", ledgerUnavailable],
     ["a stale revision", conflict],
   ])("adopts the matching latest revision after %s", async (_label, error) => {
     const { onSave, onLoadLatest } = setup();
@@ -218,6 +235,28 @@ describe("TextFileView save conflict", () => {
     expect(alert).not.toHaveTextContent("ledgerEditor.fileNotSaved");
     expect(editor()).toHaveValue(DRAFT);
   });
+
+  // The ledger service can still be writing it (w23-routine/554).
+  it.each([
+    ["a lost response", () => new TypeError("Failed to fetch")],
+    ["a 504 from a proxy", gatewayTimeout],
+    ["SERVICE_UNAVAILABLE", ledgerUnavailable],
+  ])(
+    "does not say an unchanged file was not saved after %s",
+    async (_label, error) => {
+      const { onSave, onLoadLatest } = setup();
+      await screen.findByLabelText("file-source");
+      onSave.mockRejectedValueOnce(error());
+      onLoadLatest.mockResolvedValueOnce(OPENED);
+      fireEvent.change(editor(), { target: { value: DRAFT } });
+      fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("ledgerEditor.fileSaveUnconfirmed");
+      expect(alert).not.toHaveTextContent("ledgerEditor.fileNotSaved");
+      expect(editor()).toHaveValue(DRAFT);
+    },
+  );
 
   it("keeps the draft in edit mode with a notice that stays", async () => {
     const { router, onSave } = setup();
@@ -346,6 +385,7 @@ describe("TextFileView save conflict", () => {
   it.each([
     ["a different failure", () => new Error("offline"), 0],
     ["different saved content", () => new TypeError("Failed to fetch"), 1],
+    ["a 504 and different saved content", gatewayTimeout, 1],
   ])("shows the ordinary failure after %s", async (_label, error, reads) => {
     const { onSave, onLoadLatest } = setup();
     onSave.mockRejectedValueOnce(error());

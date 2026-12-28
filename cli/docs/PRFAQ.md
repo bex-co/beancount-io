@@ -66,7 +66,7 @@ The local experience is dependable; hosted coverage is thin.
 | --- | --- |
 | The CLI has local init, check, format, query, balance, four reports, directive list and add, import, price commands, and the upstream `bean-doctor` tools, plus hosted login and ledger management. Hosted commands use a client generated from the pinned v1 OpenAPI contract. | The product exists and is released; the open work is hosted operation. [Command registration](../src/cli/main.py), [client](../src/cli/api/client.py), [reference](REFERENCE.md) |
 | Local commands resolve one target: `--file`, then `BEA_FILE`, then `main.bean` or `main.beancount` in the current directory. `--json` and `--no-input` are global, and exit codes distinguish validation, usage, authentication, and conflict failures. | The automation contract holds for local files. There is no `--ledger` target. [Entry point](../src/cli/main.py), [errors](../src/cli/errors.py), [usage guide](USAGE.md) |
-| Every local write validates the candidate ledger and replaces the entry file atomically under a per-file lock; a bulk add is all-or-nothing. Readers and reports refuse partial answers outside a terminal unless `--allow-errors` is passed. | A failed write cannot look successful. [Write validation](../src/bea_engine/ledger/write.py), [writer](../src/bea_engine/ledger/writer.py), [reader](../src/bea_engine/ledger/reader.py), [add command](../src/cli/commands/add.py), [reports](../src/cli/commands/report.py) |
+| Every local write validates the candidate ledger and replaces the entry file atomically under a per-file lock; a bulk add is all-or-nothing. Readers and reports refuse partial answers outside a terminal unless `--allow-errors` is passed. | A failed write cannot look successful. [Write validation](../src/bea_engine/ledger/checks.py), [writer](../src/bea_engine/ledger/writer.py), [reader](../src/bea_engine/ledger/reader.py), [add command](../src/cli/commands/add.py), [reports](../src/cli/commands/report.py) |
 | The pinned v1 contract contains 113 operations, including queries, structured entries, files, linked banks, collaborators, commit history, receipts, archives, and managed prices. The CLI calls only the account and ledger-lifecycle operations. | Remote usefulness is achievable from the existing contract. [Pinned snapshot](../openapi/v1.json), [published snapshot](../../backend-cluster/backend-v2/docs/openapi/v1.json) |
 | The REST structured entry endpoint, as reviewed on September 6 and not re-checked, accepted eight directive variants, at most 100 per request, and omitted cost basis and other Beancount details. Local directive models now carry metadata. | The REST model is not a lossless representation of arbitrary Beancount source. [REST entry contract](../../backend-cluster/backend-v2/src/features/ledger/api/rest/v1/entries-handler.ts), [local models](../src/bea_engine/ledger/models.py) |
 | Device login and protected credential storage exist, `BEA_TOKEN` takes precedence over the stored login, and hosted ledger creation defaults to private. Multiple CLI profiles do not exist. | Automation auth and private defaults are in place; profiles are not built. [Device flow](../src/cli/auth/device_flow.py), [credentials](../src/cli/auth/credentials.py), [ledger commands](../src/cli/commands/cloud/ledger/app.py) |
@@ -126,12 +126,12 @@ Keep Python and Typer. Reuse libraries for structured accounting operations; use
 | Reports | Existing vendored Fava reporting core | Reuse behind a small adapter; test compatibility with supported dependency versions |
 | CSV/OFX and other configured importer workflows | Beangulp and source-specific importers | Optional: `bea engine enable beangulp` adds it to the managed engine; reuse importer identification, extraction, deduplication, and test harness |
 | Full local Fava browser UI | Upstream Fava application | Separate environment/process; the CLI already ships a package named `fava`, so co-installation needs deliberate namespace handling |
-| Embedded assistant (`bea ask`) | Existing AI integration | Shipped as the optional `ask` extra, loaded only for that command; external agents need no embedded dependency |
+| Embedded assistant | None | `bea ask` was removed on 2026-12-26: external agents drive `bea` with the Beancount skills or MCP |
 | Git | Installed Git executable | Delegate repository operations; provide credential setup and useful recovery instructions |
 
 Beancount v3 split several tools into independent projects. Beangulp replaces the old ingest framework, and Beanquery provides its own query interface. This is an integration opportunity, not a reason to recreate those engines. [Beancount](https://github.com/beancount/beancount), [Beangulp](https://github.com/beancount/beangulp), [Beanquery API](https://github.com/beancount/beanquery/blob/master/beanquery/__init__.py).
 
-The normal installation can immediately check and query a local ledger. AI dependencies are out of it: they are the optional `ask` extra, and command imports are lazy. Consider a smaller remote-only distribution only if installation measurements demonstrate a meaningful need. Avoid forcing the first-time local user to discover an extra before the first useful command.
+The normal installation can immediately check and query a local ledger. It carries no AI dependencies, and command imports are lazy. Consider a smaller remote-only distribution only if installation measurements demonstrate a meaningful need. Avoid forcing the first-time local user to discover an extra before the first useful command.
 
 Distinguish lazy imports from lazy installation. An ordinary `check`, `query`, or agent run must not silently download packages. For a known optional integration, report the missing dependency and installation command. A plugin module name alone does not identify a trusted package to install; custom Python code must come from an explicitly configured project environment. Interactive setup can offer an explicit install; unattended operation should fail promptly unless setup has been separately requested. One deliberate exception shipped: the Beancount engine lives in a managed environment that Homebrew builds at install time and a PyPI install builds on first use, from the release's pinned locks.
 
@@ -161,7 +161,7 @@ Already linked bank accounts use the existing hosted bank workflow. Initial bank
 
 The central artifact is the prepared change, not a confirmation prompt. A person or authorized automation policy can review and approve it; application must execute that same content against that same target and base revision.
 
-Shipped for local changes: every writer validates the candidate ledger and replaces the entry file atomically under a per-file lock, and a bulk add is all-or-nothing ([write validation](../src/bea_engine/ledger/write.py)). Prepared changes and every hosted item in this section are not built. The full local design: stage the affected content and validate the complete include graph before writing. Coordinate the final file-hash check and replacement under a project lock for participating writers. Atomic replacement alone does not prevent a concurrent overwrite, and external editors may ignore that lock; document this boundary and use an isolated checkout for unattended jobs requiring exclusive writes. Start with an atomic single-file change; advertise multi-file atomicity only after an implemented recovery or transaction mechanism proves it. Invalid or unresolved rows leave the ledger untouched by default. An explicitly requested partial mode must report every rejected row and exit nonzero.
+Shipped for local changes: every writer validates the candidate ledger and replaces the entry file atomically under a per-file lock, and a bulk add is all-or-nothing ([write validation](../src/bea_engine/ledger/checks.py)). Prepared changes and every hosted item in this section are not built. The full local design: stage the affected content and validate the complete include graph before writing. Coordinate the final file-hash check and replacement under a project lock for participating writers. Atomic replacement alone does not prevent a concurrent overwrite, and external editors may ignore that lock; document this boundary and use an isolated checkout for unattended jobs requiring exclusive writes. Start with an atomic single-file change; advertise multi-file atomicity only after an implemented recovery or transaction mechanism proves it. Invalid or unresolved rows leave the ledger untouched by default. An explicitly requested partial mode must report every rejected row and exit nonzero.
 
 For hosted changes, server-side validation, authorization, conflict detection, and durable idempotency are authoritative. Return the new revision and per-change result. Current REST file operations expose a blob SHA, but do not provide a general atomic multi-file, preview, or idempotency contract. Existing bank dry runs are useful precedent, not evidence that every write already supports preview. [File routes](../../backend-cluster/backend-v2/src/features/ledger/api/rest/v1/files-handler.ts), [bank routes](../../backend-cluster/backend-v2/src/features/ledger/api/rest/v1/banks-handler.ts).
 
@@ -202,7 +202,7 @@ Retain the existing browser/device login for people. Its current session credent
 
 Use narrow ledger-scoped API keys for unattended jobs. REST credentials can address their authorized ledgers; MCP additionally requires a ledger pin. Existing API keys cannot mint replacement keys. [Identity](../../backend-cluster/backend-v2/src/server/api/identity.ts), [API-key service](../../backend-cluster/backend-v2/src/features/apikeys/service/api-key-service.ts), [MCP credential gate](../../backend-cluster/backend-v2/src/features/ai-agent/api/mcp-route.ts).
 
-Keep local accounting free of hosted authentication. Describe the embedded assistant separately: `bea ask` is an optional extra that operates on local files but requires hosted credentials and uses a hosted AI proxy. “Local ledger” does not mean “offline AI.” [Ask command](../src/cli/commands/ask.py), [agent implementation](../src/cli/ask/agent.py).
+Keep local accounting free of hosted authentication.
 
 API-key issuance currently requires a paid plan; already issued keys continue working after a subscription lapse. That is a material constraint on developer adoption. Launch documentation must state it. I recommend testing a limited developer automation allowance, with usage-based limits and paid hosted convenience, before deciding to make API access a broad acquisition channel. This is a pricing experiment requiring an explicit product decision, not a CLI workaround using browser credentials.
 
@@ -272,8 +272,8 @@ This describes `bea` 0.3.1. The generated [reference](REFERENCE.md) is authorita
 | Package and executable | `beancount-io`, version `0.3.1`; one command, `bea` |
 | Runtime and packaging | Python `>=3.12`; Typer command tree; one distribution that bundles the engine helper and the vendored Fava subset as resources |
 | Accounting dependencies | None in the frontend. Beancount, Beanquery, and the helper's other dependencies install into a managed engine environment pinned by the [engine manifest](../src/cli/engine/manifest.json) |
-| Frontend dependencies | `typer>=0.27.0`, `httpx>=0.27`, `pydantic>=2.0`, `pydantic-settings>=2.0`, `prompt-toolkit>=3.0`, `python-frontmatter>=1.1`, `attrs>=23` |
-| Optional packages | The `ask` extra adds `openai>=1.0` and `pydantic-ai>=0.3`. `bea engine enable` adds `beangulp` or `beanprice` to the managed engine |
+| Frontend dependencies | `typer>=0.27.0`, `httpx>=0.27`, `pydantic>=2.0`, `pydantic-settings>=2.0`, `attrs>=23` |
+| Optional packages | `bea engine enable` adds `beangulp` or `beanprice` to the managed engine |
 | Hosted client | Generated from the pinned v1 OpenAPI snapshot |
 | Distribution | `brew install bex-co/tap/bea` and `uv tool install beancount-io`; updating is `bea upgrade` |
 
@@ -283,7 +283,7 @@ See [package metadata](../pyproject.toml), [lockfile](../uv.lock), [installation
 
 | Family | Commands |
 | --- | --- |
-| Local ledger | `init`, `check`, `format`, `query`, `balance`, `import`, `example`, `treeify`, `ask` |
+| Local ledger | `init`, `check`, `format`, `query`, `balance`, `import`, `example`, `treeify` |
 | Directives | `add` and `list` for `transaction`, `open`, `close`, `balance`, `pad`, `note`, `event`, `price`, `commodity`, `document`, and `custom`; `add transactions` for bulk JSON |
 | Reports | `report overview`, `report income-statement`, `report balance-sheet`, `report trial-balance` |
 | Prices | `price status`, `price refresh`, `price export`; other arguments forward to upstream `bean-price` |
@@ -304,15 +304,7 @@ Local commands use `--file`, then `BEA_FILE`, then `main.bean` or `main.beancoun
 
 **What is the current write contract?**
 
-Writers run in the engine. `bea add`, `bea import --apply`, and confirmed `bea ask` edits each validate the candidate ledger before atomically replacing the entry file, under a per-file lock that the writers share. A bulk `add transactions` is all-or-nothing. Directive models carry metadata. Managed price feed files are read-only. There is no stored prepared change and no hosted write command. [Models](../src/bea_engine/ledger/models.py), [writer](../src/bea_engine/ledger/writer.py), [write validation](../src/bea_engine/ledger/write.py), [add command](../src/cli/commands/add.py).
-
-**What exactly does the current AI feature do?**
-
-`bea ask` needs the `ask` extra and a hosted credential. It uses the fixed model `gpt-4o` through `{api_url}/api-gateway/ai/openai/`; there are no model or provider flags. Queries execute locally, but prompts and tool results participate in hosted model requests.
-
-Interactive edits are confirmed, validated, and written atomically. In `--print` mode the write tool skips writing because no confirmation is possible. Prompt history is stored as `ask_history` in the per-user configuration directory.
-
-Skills are discovered from the current directory's `.agents/skills/` and from the per-user skills directory. These instruction files do not register new CLI subcommands. [Ask command](../src/cli/commands/ask.py), [agent tools](../src/cli/ask/agent.py), [REPL](../src/cli/ask/repl.py), [skill loader](../src/cli/ask/skills.py).
+Writers run in the engine. `bea add` and `bea import --apply` each validate the candidate ledger before atomically replacing the entry file, under a per-file lock that the writers share. A bulk `add transactions` is all-or-nothing. Directive models carry metadata. Managed price feed files are read-only. There is no stored prepared change and no hosted write command. [Models](../src/bea_engine/ledger/models.py), [writer](../src/bea_engine/ledger/writer.py), [write validation](../src/bea_engine/ledger/checks.py), [add command](../src/cli/commands/add.py).
 
 **What can automation and tests rely on today?**
 

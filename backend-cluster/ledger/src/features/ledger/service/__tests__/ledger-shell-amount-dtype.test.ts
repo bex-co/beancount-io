@@ -32,11 +32,7 @@ describe("amount column dtypes without values", () => {
       dtypes("SELECT price FROM postings WHERE FALSE", ["price"], []),
     ).toEqual(["Amount"]);
     expect(
-      dtypes(
-        "SELECT amount FROM prices WHERE FALSE",
-        ["amount"],
-        [],
-      ),
+      dtypes("SELECT amount FROM prices WHERE FALSE", ["amount"], []),
     ).toEqual(["Amount"]);
     expect(
       dtypes(
@@ -50,18 +46,24 @@ describe("amount column dtypes without values", () => {
   it("holds the bare column beside a valued amount call", () => {
     // The note's repro shape: NULL price beside a valued cost(position).
     expect(
-      dtypes("SELECT price, cost(position) LIMIT 1", ["price", "cost(position)"], [
-        [null, { number: "3000.00", currency: "USD" }],
-      ]),
+      dtypes(
+        "SELECT price, cost(position) LIMIT 1",
+        ["price", "cost(position)"],
+        [[null, { number: "3000.00", currency: "USD" }]],
+      ),
     ).toEqual(["Amount", "Amount"]);
   });
 
   it("keeps Amount for bare price on all-NULL cells", () => {
     expect(
-      dtypes("SELECT price, cost_number FROM postings LIMIT 2", ["price", "cost_number"], [
-        [null, null],
-        [null, null],
-      ]),
+      dtypes(
+        "SELECT price, cost_number FROM postings LIMIT 2",
+        ["price", "cost_number"],
+        [
+          [null, null],
+          [null, null],
+        ],
+      ),
     ).toEqual(["Amount", "Decimal"]);
   });
 
@@ -109,9 +111,7 @@ describe("weight/cost/account_balance dtypes without values", () => {
         [],
       ),
     ).toEqual(["Amount", "Inventory"]);
-    expect(dtypes("SELECT cost WHERE FALSE", ["cost"], [])).toEqual([
-      "Amount",
-    ]);
+    expect(dtypes("SELECT cost WHERE FALSE", ["cost"], [])).toEqual(["Amount"]);
   });
 
   it("keeps Amount/Inventory on all-NULL cells", () => {

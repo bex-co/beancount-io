@@ -3,7 +3,8 @@
  * CONFIGURATION_ERROR before streaming; the AI SDK throws the body text as
  * the error's message. The page keeps the server's message and operator hint
  * on screen and offers no Try Again, which would be refused the same way.
- * The real error formatter runs.
+ * A spent month of AI tokens is refused the same way, as 429, and reads as a
+ * turn they stopped does. The real error formatter runs.
  */
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -41,7 +42,7 @@ vi.mock("@/common/hooks/use-translations", () => ({
   }),
 }));
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerDisplayName: "Demo Books" }),
 }));
 
@@ -123,5 +124,45 @@ describe("AgentPageImpl on a deployment with no AI model", () => {
     expect(
       screen.getByRole("button", { name: "common.tryAgain" }),
     ).toBeVisible();
+  });
+});
+
+describe("AgentPageImpl when the month's AI tokens are used up", () => {
+  const refusal = (metadata: Record<string, unknown>) =>
+    new Error(
+      JSON.stringify({
+        ok: false,
+        error: {
+          code: "RATE_LIMITED",
+          message:
+            "This account's monthly AI quota is used up (20000 of 20000 tokens in 2026-12). It resets at 2027-01-01T00:00:00.000Z.",
+          metadata,
+        },
+      }),
+    );
+
+  it("says so in the words a stopped turn uses, with no Try Again", () => {
+    chat.error = refusal({
+      quotaScope: "account_monthly",
+      blockedUntil: "2027-01-01T00:00:00.000Z",
+      limitOwner: "REQUESTER",
+    });
+
+    render(<AgentPageImpl />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("aiAgent.tokensUsedUp");
+    expect(
+      screen.queryByRole("button", { name: "common.tryAgain" }),
+    ).toBeNull();
+  });
+
+  it("keeps the general words for a burst of requests", () => {
+    chat.error = refusal({ quotaScope: "shared_service" });
+
+    render(<AgentPageImpl />);
+
+    expect(screen.getByRole("alert")).not.toHaveTextContent(
+      "aiAgent.tokensUsedUp",
+    );
   });
 });

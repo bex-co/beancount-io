@@ -6,6 +6,9 @@ import { User, CreateUserInput, UpdateUserInput, IUserModel } from "./types";
 import { users } from "./schema";
 import { type DbExecutor } from "@/drizzle/drizzle";
 
+/** Advisory lock key: arbitrary, but the same in every instance. */
+const FIRST_ACCOUNT_LOCK = 4_104_001;
+
 export class UserPostgresModel implements IUserModel {
   constructor() {}
 
@@ -295,6 +298,10 @@ export class UserPostgresModel implements IUserModel {
       .select({ count: sql<number>`cast(count(*) as integer)` })
       .from(users);
     return result[0]?.count ?? 0;
+  }
+
+  public async lockFirstAccount(tx: DbExecutor): Promise<void> {
+    await tx.execute(sql`select pg_advisory_xact_lock(${FIRST_ACCOUNT_LOCK})`);
   }
 
   public async getRecentlySeenUsers(

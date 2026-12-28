@@ -213,7 +213,10 @@ async function setup({
           } else if (operation.operationName === "GetLedgerSourceFiles") {
             observer.next({
               data: {
-                getLedgerSourceFiles: ["main.bean", mutations.at(-1)?.path],
+                getLedgerSourceFiles: [
+                  "main.bean",
+                  ...(failInclude ? [] : [mutations.at(-1)?.path]),
+                ],
               },
             });
           } else if (operation.operationName === "GetLedgerFile") {
@@ -427,6 +430,28 @@ describe("including a new ledger file", () => {
       ),
     });
   });
+
+  it.each(["new.BEAN", "notes.Beancount"])(
+    "offers to include %s and writes its name as typed (w23-routine/517)",
+    async (name) => {
+      const { filename, save, requests, confirmWhenReady } = await setup({
+        unloaded: true,
+        mainText: 'include "opening.bean"\n',
+      });
+      fireEvent.change(filename(), { target: { value: name } });
+      await confirmWhenReady();
+      expect(screen.getByRole("switch", { name: label })).toBeChecked();
+      await userEvent.setup().click(save());
+      await screen.findByRole("heading", { name: "File destination" });
+      expect(
+        requests.find((request) => request.name === "UpdateLedgerFile")
+          ?.variables,
+      ).toMatchObject({
+        path: "main.bean",
+        content: base64Encode(`include "opening.bean"\ninclude "${name}"\n`),
+      });
+    },
+  );
 
   it("leaves a lasting warning and the completed create when the switch is off", async () => {
     const { filename, save, requests, mutations, confirmWhenReady } =

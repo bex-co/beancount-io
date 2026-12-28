@@ -48,18 +48,18 @@ def _close(ledger: Path, account: str, day: str, *extra: str) -> subprocess.Comp
     return bea(["--json", "-f", str(ledger), "add", "close", "--date", day, "-a", account, *extra], ledger.parent)
 
 
-def _periods(ledger: Path, time: str) -> list[dict[str, Any]]:
-    run = bea(["--json", "-f", str(ledger), "report", "budget", "-t", time], ledger.parent)
+def _periods(ledger: Path, time: str, *extra: str) -> list[dict[str, Any]]:
+    run = bea(["--json", "-f", str(ledger), "report", "budget", "-t", time, *extra], ledger.parent)
     assert run.returncode == 0, run.stderr
     data = json.loads(run.stdout)["data"]
     assert data["has_budgets"] is True
     return list(data["periods"])
 
 
-def _budgets(ledger: Path, time: str, account: str) -> list[str | None]:
+def _budgets(ledger: Path, time: str, account: str, *extra: str) -> list[str | None]:
     """Each period's budget on `account`, or None when the period has no row for it."""
     found: list[str | None] = []
-    for period in _periods(ledger, time):
+    for period in _periods(ledger, time, *extra):
         rows = [row for row in period["rows"] if row["account"] == account]
         assert len(rows) <= 1, rows
         found.append(rows[0]["budget"] if rows else None)
@@ -71,6 +71,18 @@ def _warnings(run: subprocess.CompletedProcess[str]) -> list[str]:
     data = json.loads(run.stdout)["data"]
     assert data["written"] == 1
     return list(data["warnings"])
+
+
+def test_a_budget_goes_on_when_its_account_opens_again(tmp_path: Path) -> None:
+    """The report dropped the budget from its first close on, though Beancount took postings again (w23-routine/542)."""
+    again = "2026-03-31 close Expenses:Dining\n2026-05-01 open Expenses:Dining USD\n"
+    ledger = write_ledger(tmp_path, REPRO + again)
+
+    # Beancount reports the second open, so the report needs --allow-errors.
+    assert _budgets(ledger, "2026-03 - 2026-06", "Expenses:Dining", "--allow-errors") == ["300.00"] * 4
+
+    ledger.write_text(REPRO + again + "2026-05-31 close Expenses:Dining\n")
+    assert _budgets(ledger, "2026-05 - 2026-06", "Expenses:Dining", "--allow-errors") == ["300.00", None]
 
 
 def test_a_closed_accounts_budget_counts_through_the_close_day_and_then_has_no_row(tmp_path: Path) -> None:
@@ -164,14 +176,21 @@ def test_a_forced_close_names_the_budget_it_ends_too(tmp_path: Path) -> None:
     assert warning.startswith(f"The budget on Expenses:Dining at {ledger}:{BUDGET_LINE} ends at its close on")
 
 
-def test_add_close_names_a_parents_budget_only_when_it_closes_the_last_open_child(tmp_path: Path) -> None:
-    ledger = write_ledger(tmp_path, HOME)
+@pytest.mark.parametrize(
+    ("account", "written"),
+    # A whole root is budgeted in quotes (w23-routine/535).
+    [("Expenses:Home", "Expenses:Home"), ("Expenses", '"Expenses"')],
+)
+def test_add_close_names_a_parents_budget_only_when_it_closes_the_last_open_child(
+    tmp_path: Path, account: str, written: str
+) -> None:
+    ledger = write_ledger(tmp_path, HOME.replace('Expenses:Home "monthly"', f'{written} "monthly"'))
 
     assert _warnings(_close(ledger, "Expenses:Home:Rent", "2026-02-15")) == []
     (warning,) = _warnings(_close(ledger, "Expenses:Home:Power", "2026-03-15"))
 
     assert warning == (
-        f"The budget on Expenses:Home at {ledger}:5 ends on 2026-03-15, when the last account opened at or "
+        f"The budget on {account} at {ledger}:5 ends on 2026-03-15, when the last account opened at or "
         "under it closes: bea report budget counts it through that day and shows no row for it after, since "
         "Beancount refuses every posting to a closed account."
     )

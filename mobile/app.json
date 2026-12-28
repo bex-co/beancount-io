@@ -70,6 +70,8 @@
         "com.google.android.gms.permission.AD_ID",
         "com.android.vending.BILLING"
       ],
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
+      "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./src/assets/images/icon-adaptive-foreground.png",
         "monochromeImage": "./src/assets/images/icon-adaptive-foreground.png",
@@ -97,7 +99,8 @@
           "android": {
             "compileSdkVersion": 36,
             "targetSdkVersion": 36,
-            "buildToolsVersion": "36.0.0"
+            "buildToolsVersion": "36.0.0",
+            "enableMinifyInReleaseBuilds": true
           },
           "ios": {
             "usePrecompiledModules": false
@@ -149,7 +152,7 @@
         }
       ],
       "expo-localization",
-      "expo-router",
+      ["expo-router", { "disableSynchronousScreensUpdates": true }],
       "expo-web-browser",
       "@react-native-community/datetimepicker",
       "expo-status-bar",
@@ -159,7 +162,8 @@
           "faceIDPermission": false
         }
       ],
-      "expo-iap"
+      "expo-iap",
+      "./plugins/with-android-optimized-r8.js"
     ],
     "extra": {
       "eas": {

@@ -63,7 +63,7 @@ vi.mock("@apollo/client/react", () => ({
           }
         : { data: {}, loading: false },
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     primaryCurrency: "USD",
     ledgerName: "stock-example",
@@ -81,7 +81,7 @@ vi.mock("@/common/hooks/use-ledger", () => ({
     },
   }),
 }));
-vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+vi.mock("@/common/providers/ledger-search-params-provider", () => ({
   useLedgerSearchParams: () => ({ searchParams: state.search }),
 }));
 vi.mock("@/common/hooks/use-ledger-permission", () => ({

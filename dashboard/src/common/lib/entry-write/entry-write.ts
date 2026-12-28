@@ -1,6 +1,9 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useApolloClient } from "@apollo/client/react";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
+import type { AddEntryInput } from "@/graphql/definitions";
+import { mayHaveBeenWritten } from "@/common/lib/errors/error-message";
+import { EntryWriteMaybeSavedError } from "./entry-write-maybe-saved-error";
 
 /**
  * Retry-safe entry writes (w3-routine/m61). Every entry save sends a `requestId`; the
@@ -11,23 +14,13 @@ import { CombinedGraphQLErrors } from "@apollo/client/errors";
  * double submit or a retry of the same entry reuses it, while editing the entry
  * mints a new one. The nonce is renewed after a save and whenever the form is
  * opened again, so two genuinely identical entries saved one after the other
- * (two coffees at the same price) stay two entries.
+ * (two coffees at the same price) stay two entries. A save that throws keeps
+ * it, one still in progress after every retry above all: the server may be
+ * about to write that one (w23-routine/553).
  */
 
 /** Waits before retrying a write the server reports as still in progress. */
 const RETRY_DELAYS_MS = [1000, 2000, 4000] as const;
-
-/**
- * The write may have landed: the server was still writing it after every
- * retry. The caller shows `common.errors.entryMaybeSaved` and the journal is
- * refreshed, so the user can see whether it is there before saving again.
- */
-export class EntryWriteMaybeSavedError extends Error {
-  constructor() {
-    super("The entry write was still in progress after every retry");
-    this.name = "EntryWriteMaybeSavedError";
-  }
-}
 
 /** Whether `error` is the server's "this requestId is still writing" answer. */
 export function isEntryWriteInProgress(error: unknown): boolean {
@@ -86,35 +79,114 @@ export function newRequestId(): string {
     : `req-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+/** The `open` entries a save went out with, and whether it may have landed. */
+type SentOpens = { opens: readonly AddEntryInput[]; unsettled: boolean };
+
+/**
+ * The refusals an entry or a new ledger gets once the server has looked for the
+ * earlier try under its id, so they settle that one too. Any other can come
+ * before the look: an ended session, a rate limit, a proxy's 4xx.
+ */
+const SETTLING_REFUSALS: ReadonlySet<unknown> = new Set([
+  "BAD_USER_INPUT",
+  "CONFLICT",
+  "OPERATION_NOT_ALLOWED",
+  "RESOURCE_LIMIT_REACHED",
+  "UNBALANCED",
+  "VALIDATION_FAILED",
+]);
+
+/** Whether a refused write says that no earlier try under its id was made. */
+export function settlesEarlierTry(error: unknown): boolean {
+  return (
+    CombinedGraphQLErrors.is(error) &&
+    error.errors.some(({ extensions }) =>
+      SETTLING_REFUSALS.has(extensions?.code),
+    )
+  );
+}
+
+/** Whether a save that threw `error` may have landed, or may still. */
+function isUnsettled(error: unknown, wasUnsettled: boolean): boolean {
+  if (error instanceof EntryWriteMaybeSavedError || mayHaveBeenWritten(error)) {
+    return true;
+  }
+  return wasUnsettled && !settlesEarlierTry(error);
+}
+
+/** What the hook knows of the entry being saved, until a save is answered. */
+const newDraft = () => ({
+  nonce: null as string | null,
+  /** By the rest of the request, as JSON. */
+  opens: new Map<string, SentOpens>(),
+  /** The opens of the save that `send` is about to run. */
+  latest: null as SentOpens | null,
+});
+
 /**
  * The form's retry-safe write: `withRequestId(variables)` names a save, `send`
  * runs it with in-progress retries, and a save that may already have landed
  * refreshes the active queries (the journal among them) before it is shown.
- * The nonce renews after every save. The returned object is stable, so it can
- * sit in a callback's dependencies.
+ * The nonce renews once a save is answered, not when one throws. The returned
+ * object is stable, so it can sit in a callback's dependencies.
+ *
+ * A dialog that stays mounted while it is closed passes `open`, so that each
+ * opening has a nonce of its own. It names the save before `send`, not inside
+ * it: a retry after the dialog closed would otherwise carry another id.
+ *
+ * An entry that also opens its accounts asks `keepOpens(rest, opens)` which
+ * `open` entries to send, `rest` being all else the request holds. The account
+ * list says which are missing, and it changes once a save whose answer was
+ * lost has landed: the same entry would go out without its `open`, as another
+ * request, and be written twice (w23-routine/557). So until such a save is
+ * settled, the same `rest` keeps the opens it was sent with. A refusal settles
+ * it: another tab may have opened the account, and the same request would then
+ * be refused for ever.
  */
-export function useEntryWrite() {
+export function useEntryWrite(open = true) {
   const client = useApolloClient();
-  const nonce = useRef<string | null>(null);
+  const draft = useRef(newDraft());
+  useEffect(() => {
+    if (!open) draft.current = newDraft();
+  }, [open]);
+  const keepOpens = useCallback(
+    (
+      rest: object,
+      opens: readonly AddEntryInput[],
+    ): readonly AddEntryInput[] => {
+      const key = JSON.stringify(rest);
+      const before = draft.current.opens.get(key);
+      // Sent without one, it has none to keep: the user asked for it since.
+      const save =
+        before?.unsettled && before.opens.length > 0
+          ? before
+          : { opens, unsettled: false };
+      draft.current.opens.set(key, save);
+      draft.current.latest = save;
+      return save.opens;
+    },
+    [],
+  );
   const withRequestId = useCallback(
     <V extends object>(variables: V): V & { requestId: string } => {
-      nonce.current ??= newRequestId();
+      draft.current.nonce ??= newRequestId();
       return {
         ...variables,
-        requestId: `${nonce.current}-${fingerprint(variables)}`,
+        requestId: `${draft.current.nonce}-${fingerprint(variables)}`,
       };
     },
     [],
   );
   const send = useCallback(
     async <T>(write: () => Promise<T>): Promise<T> => {
+      const save = draft.current.latest;
       try {
         const result = await sendEntryWrite(write);
-        nonce.current = null;
+        draft.current = newDraft();
         return result;
       } catch (error) {
+        if (save) save.unsettled = isUnsettled(error, save.unsettled);
         if (error instanceof EntryWriteMaybeSavedError) {
-          nonce.current = null;
           await client.refetchQueries({ include: "active" }).catch(() => {});
         }
         throw error;
@@ -122,5 +194,8 @@ export function useEntryWrite() {
     },
     [client],
   );
-  return useMemo(() => ({ withRequestId, send }), [withRequestId, send]);
+  return useMemo(
+    () => ({ keepOpens, withRequestId, send }),
+    [keepOpens, withRequestId, send],
+  );
 }

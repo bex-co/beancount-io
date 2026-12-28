@@ -5,6 +5,7 @@ import IdentityOAuthConsentPage from "@/features/oauth/pages/identity-consent";
 import { handleConsentPost } from "@/features/oauth/funcs/handle-consent-post";
 import { identityOauthConsentLoader } from "@/features/oauth/funcs/identity-loader";
 import { createNoIndexHead } from "@/common/lib/seo/seo-helpers";
+import { denyFramingHeaders } from "@/common/lib/http/frame-headers";
 
 const searchSchema = z.object({ uid: z.string() });
 
@@ -27,6 +28,7 @@ export const Route = createFileRoute("/oauth/identity-consent")({
   component: IdentityOAuthConsentPage,
   loader: identityOauthConsentLoader,
   head: createNoIndexHead,
+  headers: denyFramingHeaders,
   server: {
     handlers: {
       POST: handleConsentPost,

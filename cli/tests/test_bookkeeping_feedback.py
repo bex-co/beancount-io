@@ -9,7 +9,7 @@ import pytest
 from beancount import loader
 from typer.testing import CliRunner
 
-from bea_engine.ledger import write as ledger_write
+from bea_engine.ledger import checks, commit
 from cli.main import app
 
 runner = CliRunner()
@@ -127,7 +127,7 @@ def test_permissions_changed_during_validation_are_respected(book: Path, monkeyp
     """Race coverage lives in the write module: `bea add` runs it in a child process."""
     from bea_engine.protocol import AuthError
 
-    validate = ledger_write.validate_candidate
+    validate = checks.validate_candidate
     before = book.read_bytes()
 
     def change_permissions(*args, **kwargs):
@@ -135,10 +135,10 @@ def test_permissions_changed_during_validation_are_respected(book: Path, monkeyp
         book.chmod(0o444)
         return warnings
 
-    monkeypatch.setattr(ledger_write, "validate_candidate", change_permissions)
+    monkeypatch.setattr(checks, "validate_candidate", change_permissions)
     try:
         with pytest.raises(AuthError, match="read-only|Permission|writable"):
-            ledger_write.append(book, ["2026-01-01 open Assets:Stock"])
+            commit.append(book, ["2026-01-01 open Assets:Stock"])
         assert book.read_bytes() == before
         assert book.stat().st_mode & 0o777 == 0o444
     finally:

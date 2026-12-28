@@ -31,6 +31,7 @@ import {
   LedgerChangeFilesOptions,
   LedgerChangeFileOperation,
   LedgerUpdate,
+  rethrowFavaError,
   unwrapFavaResponse,
   FavaApiClient,
   ledgerNameExistsConflict,
@@ -45,7 +46,7 @@ import {
 } from "@/features/ledger/utils/ledger-template";
 import { isSupportedCurrency } from "@/features/ledger/setup";
 import { parseLedgerId } from "@/shared/str";
-import { lock, LOCK_KEYS } from "@/shared/lock";
+import { isLockTimeout, lock, LOCK_KEYS } from "@/shared/lock";
 import { directiveLimitExemptParams } from "@/features/ledger/operations/directive-limit-bypass";
 import { FavaLedgerPublic } from "@/features/ledger/types/fava-api.types";
 import {
@@ -99,6 +100,7 @@ import {
   ForbiddenError,
   InternalServerError,
   NotFoundError,
+  ResourceLimitReachedError,
   ValidationError,
 } from "@/shared/errors";
 import {
@@ -110,12 +112,19 @@ import {
 } from "@/features/ledger/setup/build-ledger";
 import {
   assertRequestId,
+  type EntryWriteRun,
   idempotencyRequestHash,
-  requestInProgressConflict,
 } from "@/features/ledger/utils/entry-write-idempotency";
+import {
+  creationInProgress,
+  isCreatedBy,
+  type UnansweredCreate,
+} from "@/features/ledger/utils/unanswered-create";
 import { CACHE_KEYS, TTL, type CacheHelper } from "@/shared/cache";
 import { operationNotAllowedFromCause } from "@/features/ledger/utils/operation-not-allowed-from-cause";
 import { commitRename } from "@/features/ledger/utils/rename-write-race";
+import type { LedgerPinCache } from "@/features/ledger/utils/ledger-pin-resolver";
+import { revokePinnedCredentials } from "@/features/ledger/operations/revoke-pinned-credentials";
 import { filterNullish } from "@/shared/tools";
 import { processBatch } from "@/shared/batch-processor";
 import { logger } from "@/shared/logger";
@@ -160,9 +169,11 @@ import {
   formatDocumentLine,
   formatIncludeLine,
   globMatches,
+  includedPath,
   includeTargetFor,
   isGlobPattern,
   isUrlTarget,
+  literalIncludePath,
   movedDocumentTarget,
   resolveIncludeTarget,
   scanIncludeLines,
@@ -574,8 +585,10 @@ function readCatalog(
 
 interface CreateRequestRecord {
   requestHash: string;
-  status: "in-progress" | "done";
+  status: "in-progress" | "unanswered" | "done";
   ledger?: LedgerData;
+  /** The attempts nobody knows the end of; any may have made the ledger. */
+  unanswered?: UnansweredCreate[];
 }
 
 /**
@@ -678,7 +691,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     private readonly ledgerDataService: ILedgerDataService,
     private readonly models: Pick<
       IModels,
-      "user" | "paidCustomer" | "plaidItem"
+      "user" | "paidCustomer" | "plaidItem" | "oauthGrant" | "apiKey"
     >,
     private readonly db: DbExecutor,
     private readonly config: Pick<AppConfig, "gitea">,
@@ -692,6 +705,9 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     /** The rename reads and commits through the repo service (w1/m43); a
      * composition without it has no rename. */
     private readonly accountRename?: IAccountRenameWorkflow,
+    /** Told when a ledger is renamed or deleted; absent where no credential
+     * pin is resolved. */
+    private readonly pinCache?: LedgerPinCache,
   ) {}
 
   private async authorizeContent(
@@ -796,11 +812,9 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       group_by: args.groupBy,
     };
 
-    const resp = await favaApiClient.legacy.getLegacyJournal(
-      ledgerOwner,
-      repoName,
-      query,
-    );
+    const resp = await favaApiClient.legacy
+      .getLegacyJournal(ledgerOwner, repoName, query)
+      .catch(rethrowFavaError("get the legacy journal"));
 
     await unwrapFavaResponse(resp, "get the legacy journal");
     const result = resp.data as {
@@ -896,12 +910,14 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     };
 
     const lockKey = LOCK_KEYS.LEDGER.create(userId);
-    return lock.acquire(lockKey, async () => {
+    const creation = lock.acquire(lockKey, async () => {
       // Idempotent creation (ADR026): inside the per-user lock, a repeated
       // requestId with the same request returns the original ledger, the
       // same id with a different request is a validation error, and a repeat
       // while the first attempt runs reports in-progress instead of creating
-      // a second ledger. Records expire after 24 hours.
+      // a second ledger. Records expire after 24 hours. An attempt that was
+      // sent and never answered leaves the id with what tells its ledger from
+      // any other, and a repeat looks for that ledger before it creates one.
       const store = this.createIdempotencyStore;
       const idempotency =
         input.requestId && store
@@ -914,6 +930,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
               hash: createLedgerRequestHash(input),
             }
           : null;
+      const run: EntryWriteRun<UnansweredCreate> = { unanswered: [] };
       if (idempotency) {
         const raw = await idempotency.store.getStrict<string>(idempotency.key);
         const record = raw ? (JSON.parse(raw) as CreateRequestRecord) : null;
@@ -927,11 +944,8 @@ export class LedgerWorkflow implements ILedgerWorkflow {
           if (record.status === "done" && record.ledger) {
             return record.ledger;
           }
-          throw requestInProgressConflict(
-            "Ledger creation",
-            "A creation with this requestId is still in progress",
-            "Wait a few seconds and repeat the same call with the same requestId: once the first attempt finishes it returns that ledger, or that attempt's refusal. Send a new requestId only to start a separate creation.",
-          );
+          if (record.status !== "unanswered") throw creationInProgress();
+          run.unanswered.push(...(record.unanswered ?? []));
         }
         await idempotency.store.setStrict(
           idempotency.key,
@@ -945,23 +959,55 @@ export class LedgerWorkflow implements ILedgerWorkflow {
 
       let ledger: LedgerData;
       try {
-        const { favaApiClient } =
+        const { favaApiClient, favaUser } =
           await this.favaClientFactory.getApiContext(userId);
+        const findMade = async () => {
+          if (run.unanswered.length === 0) return undefined;
+          const found = await findLedgerByName(
+            favaApiClient,
+            favaUser.username,
+            input.name,
+          );
+          if (!found) return undefined;
+          const gitea = await this.giteaClientFactory.getUserApiClient(userId);
+          if (!(await isCreatedBy(run.unanswered, found, gitea))) {
+            return undefined;
+          }
+          return mapToLedger(
+            found,
+            this.config.gitea,
+            effectiveCapabilities(identity),
+          );
+        };
 
         // Tier enforcement + Fava ledger creation lives in the cross-service
         // operation (still shared with the auth signup flow); the workflow owns
         // the lock + client provisioning around it.
-        ledger = await createLedgerOperation({
-          favaApiClient,
-          models: this.models,
-          postgresDb: this.db,
-          ...this.tiers,
-          config: this.config,
-          ledgerCreate,
-          userId,
-          platform,
-          capabilities: effectiveCapabilities(identity),
-        });
+        const create = () =>
+          createLedgerOperation({
+            favaApiClient,
+            models: this.models,
+            postgresDb: this.db,
+            ...this.tiers,
+            config: this.config,
+            ledgerCreate,
+            userId,
+            platform,
+            capabilities: effectiveCapabilities(identity),
+            run,
+          });
+        // Asked before the plan's limit, which the ledger found counts towards.
+        ledger =
+          (await findMade()) ??
+          (await create().catch(async (error: unknown) => {
+            // An earlier attempt may have made it since it was asked about.
+            const taken =
+              error instanceof ConflictError ||
+              error instanceof ResourceLimitReachedError;
+            const made = taken ? await findMade() : undefined;
+            if (!made) throw error;
+            return made;
+          }));
       } catch (error) {
         // A refused or failed attempt is finished, not in progress: release
         // the requestId so the documented retry runs again and returns its
@@ -970,9 +1016,21 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         // The attempt's own error is what the caller needs; a failed release
         // is logged by the strict store and must not replace it.
         if (idempotency) {
-          await idempotency.store
-            .delStrict(idempotency.key)
-            .catch(() => undefined);
+          const { store, key, hash } = idempotency;
+          const { unanswered } = run;
+          await (
+            unanswered.length > 0
+              ? store.setStrict(
+                  key,
+                  JSON.stringify({
+                    requestHash: hash,
+                    status: "unanswered",
+                    unanswered,
+                  }),
+                  TTL.HOUR_24,
+                )
+              : store.delStrict(key)
+          ).catch(() => undefined);
         }
         throw error;
       }
@@ -989,6 +1047,12 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         );
       }
       return ledger;
+    });
+    if (input.requestId == null) return creation;
+    // An attempt holds the lock for as long as it waits for the ledger service,
+    // which is longer than a repeat waits for the lock.
+    return creation.catch((error: unknown) => {
+      throw isLockTimeout(error) ? creationInProgress() : error;
     });
   }
 
@@ -1097,6 +1161,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     if (!data) {
       throw new InternalServerError("Failed to update ledger");
     }
+    if (input.name != null) this.pinCache?.forget();
 
     return {
       ...mapToLedger(
@@ -1150,10 +1215,11 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
 
     // Resolve the numeric Gitea repo id (the FK plaid_items.ledger_repo_id
-    // uses) while the repo still exists — getLedger 404s once it's gone, so
-    // this must happen before the delete call below. Best-effort: a failure
-    // here only skips local Plaid cleanup, it must not block ledger deletion
-    // itself (which never depended on this lookup before).
+    // uses, and the repository a credential is pinned to) while the repo
+    // still exists — getLedger 404s once it's gone, so this must happen before
+    // the delete call below. Best-effort: a failure here only skips local
+    // Plaid and credential cleanup, it must not block ledger deletion itself
+    // (which never depended on this lookup before).
     const ledgerRepoId = await this.resolveLedgerRepoId(
       favaApiClient,
       ledgerOwner,
@@ -1172,7 +1238,15 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         favaApiClient.ledgers.deleteLedger(ledgerOwner, ledgerName),
         "delete ledger",
       );
+      this.pinCache?.forget();
     });
+
+    if (ledgerRepoId !== null) {
+      await revokePinnedCredentials(this.models, this.db, {
+        ledgerRepoId,
+        ledgerId,
+      });
+    }
 
     return { ledgerId, dryRun: false };
   }
@@ -1190,7 +1264,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       return data.id;
     } catch (error) {
       workflowLogger.warn(
-        "Failed to resolve ledgerRepoId before ledger delete; skipping local Plaid cleanup",
+        "Failed to resolve ledgerRepoId before ledger delete; skipping local Plaid and credential cleanup",
         { ledgerOwner, ledgerName, error },
       );
       return null;
@@ -1709,12 +1783,10 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     const namesOldPath = (
       includingPath: string,
       include: IncludeLine | null,
-    ) => {
-      if (!include || isUrlTarget(include.target)) return null;
-      const resolved = resolveIncludeTarget(includingPath, include.target);
-      if (isGlobPattern(resolved)) return null;
-      return resolved === input.oldPath ? include : null;
-    };
+    ) =>
+      include && includedPath(includingPath, include.target) === input.oldPath
+        ? include
+        : null;
     let includingFiles: {
       path: string;
       content: string;
@@ -1746,6 +1818,10 @@ export class LedgerWorkflow implements ILedgerWorkflow {
           let referencesOldPath = false;
           for (const { include } of scanIncludeLines(content)) {
             if (!include || isUrlTarget(include.target)) continue;
+            if (namesOldPath(path, include)) {
+              referencesOldPath = true;
+              continue;
+            }
             const pattern = resolveIncludeTarget(path, include.target);
             if (
               isGlobPattern(pattern) &&
@@ -1753,7 +1829,6 @@ export class LedgerWorkflow implements ILedgerWorkflow {
               !globMatches(pattern, input.newPath)
             )
               lostGlobs.push(`${path} (include "${include.target}")`);
-            if (namesOldPath(path, include)) referencesOldPath = true;
           }
           return referencesOldPath;
         });
@@ -2059,18 +2134,20 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     // revert moves them back after the files (w31-routine/150). The commit's
     // content says whether it renamed one, whatever its message (w31-routine/458).
     const modified = modifiedTexts(files, atRevisions);
+    const overlays = overlaysOf(plan.operations);
     const mappingMoves =
       (await this.accountRename?.revertedBankMappings({
         identity,
         ledgerId,
         files: modified,
+        overlays,
       })) ?? [];
     // Pre-existing errors follow a reverted same-content file rename back to
     // its original path and a reverted account rename back to its original
     // name, as renameLedgerFile and renameAccount do (w31-routine/620).
     const renames = revertedFileRenames(files, atRevisions);
     const account = revertedAccountRename(modified);
-    await onProjectedFiles(overlaysOf(plan.operations), {
+    await onProjectedFiles(overlays, {
       ...(renames.size > 0 && { renames }),
       ...(account && { account }),
     });
@@ -2241,7 +2318,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         const before = resolveIncludeTarget(oldPath, include.target);
         if (before === resolveIncludeTarget(newPath, include.target))
           return line;
-        if (isGlobPattern(before)) {
+        if (literalIncludePath(before) === null) {
           globs.push(include.target);
           return line;
         }

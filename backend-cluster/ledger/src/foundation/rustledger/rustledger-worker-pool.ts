@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { availableParallelism } from "node:os";
 import { extname, join } from "node:path";
+import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { Worker } from "node:worker_threads";
 import type { DirectiveJson, FileMap, QueryResult } from "@rustledger/wasm";
 import {
@@ -27,12 +28,22 @@ import type {
   RustledgerWorkerValue,
 } from "./rustledger-worker-protocol";
 import { config } from "@/config";
+import { isAnonymousRequest } from "@/shared/async-context";
+import {
+  workerQueueSeconds,
+  workerRejectedTotal,
+  workerRunSeconds,
+} from "./rustledger-worker-metrics";
+import { workerAffinityKey } from "./rustledger-worker-affinity";
 
 const DEFAULT_WORKER_COUNT = Math.max(
   1,
   Math.min(2, availableParallelism() - 1),
 );
+/** Waiting tasks allowed for signed-in callers, and as many again for anonymous. */
 const DEFAULT_MAX_QUEUE_DEPTH = 32;
+/** As many ledgers as a worker's own snapshot cache keeps (`engine.ts`). */
+const MAX_WARM_KEYS = 8;
 // Sized for the LARGEST ledger the loader admits (32 MB / 4096 files), not the
 // typical one: a single 'parse' task can run several sequential full WASM
 // passes (raw parse, source-details probe, plugin revalidation), and a timeout
@@ -44,6 +55,16 @@ const DEFAULT_TASK_TIMEOUT_MS = 120_000;
 // the size of the largest ledger the loader admits, with no WASM pass. Its own
 // bound frees the worker long before the parse budget would.
 const DEFAULT_FILTER_TIMEOUT_MS = 10_000;
+
+/**
+ * A worker's heap limit, clearly below the process's own: a task that reaches
+ * it ends its worker and fails alone, and the pool starts another. 768 MB
+ * parses a ledger of the loader's maximum size; a process with a small heap
+ * gives its workers less.
+ */
+const WORKER_HEAP_MB = Math.floor(
+  Math.min(768, (getHeapStatistics().heap_size_limit / 2 ** 20) * 0.75),
+);
 
 export interface WorkerLike {
   on(event: "message", listener: (value: unknown) => void): this;
@@ -61,10 +82,20 @@ interface PendingTask<T extends RustledgerWorkerValue> {
   resolve: (value: T) => void;
   reject: (error: Error) => void;
   timeout?: NodeJS.Timeout;
+  /** What the task leaves cached in its worker; undefined when nothing. */
+  affinityKey?: string;
+  anonymous: boolean;
+  enqueuedAt: number;
+  /** Records the run time, however the task ends. */
+  onSettled?: () => void;
 }
 
 interface WorkerSlot {
   worker: WorkerLike;
+  /** The callers it serves, in a partitioned pool. */
+  anonymous: boolean;
+  /** Affinity keys this worker ran, least recently used first. */
+  warmKeys: Set<string>;
   current?: PendingTask<RustledgerWorkerValue>;
   removed: boolean;
 }
@@ -82,7 +113,12 @@ export interface RustledgerWorkerPoolOptions {
 export function createNodeWorker(): WorkerLike {
   const sourceExtension = extname(__filename);
   const workerPath = join(__dirname, `rustledger-worker${sourceExtension}`);
+  // A `--max-old-space-size` the process was started with overrides every
+  // worker's own limit below. This thread's heap is already sized, so clearing
+  // the flag changes only the workers.
+  setFlagsFromString("--max-old-space-size=0");
   const worker = new Worker(workerPath, {
+    resourceLimits: { maxOldGenerationSizeMb: WORKER_HEAP_MB },
     // Compiled production workers load `.js` directly. Development runs the
     // `.ts` entry through the same transpile-only/path-alias hooks as the
     // ts-node server process.
@@ -138,14 +174,35 @@ class InProcessWorker extends EventEmitter implements WorkerLike {
   public unref(): void {}
 }
 
+/** The `caller` label of the worker metrics. */
+function callerLabel(anonymous: boolean): "anonymous" | "signed_in" {
+  return anonymous ? "anonymous" : "signed_in";
+}
+
 /**
  * Bounded worker-thread pool for all request-path RustLedger parsing and BQL.
  * Synchronous WASM never runs on the API event loop; a finite queue provides
  * backpressure, and timed-out work is interrupted by terminating its worker.
+ *
+ * Each worker caches the ledgers it parsed, so a task goes to a worker that
+ * already ran its ledger. While that worker is busy on the same ledger the task
+ * waits for it, since any other worker would repeat the parse; busy on another
+ * ledger, the task takes an idle worker instead.
+ *
+ * Anonymous readers, crawlers among them, wait in a queue of their own. From
+ * three workers up, a third of the pool is theirs and the rest never runs their
+ * work, so they cannot evict what a signed-in reader's worker has cached. Two
+ * workers are shared, one of them at most to anonymous readers, so that a
+ * deployment without any keeps its whole pool.
  */
 export class RustledgerWorkerPool {
   /** How many worker threads this pool runs at most. */
   public readonly workerCount: number;
+  /** Whether each worker serves only one kind of caller. */
+  private readonly partitioned: boolean;
+  /** How many workers anonymous and signed-in tasks may each hold at once. */
+  private readonly anonymousWorkerCount: number;
+  private readonly signedInWorkerCount: number;
   private readonly maxQueueDepth: number;
   private readonly taskTimeoutMs: number;
   private readonly filterTimeoutMs: number;
@@ -157,6 +214,11 @@ export class RustledgerWorkerPool {
 
   constructor(options: RustledgerWorkerPoolOptions = {}) {
     this.workerCount = Math.max(1, options.workerCount ?? DEFAULT_WORKER_COUNT);
+    this.partitioned = this.workerCount >= 3;
+    this.anonymousWorkerCount = Math.max(1, Math.floor(this.workerCount / 3));
+    this.signedInWorkerCount = this.partitioned
+      ? this.workerCount - this.anonymousWorkerCount
+      : this.workerCount;
     this.maxQueueDepth = Math.max(
       0,
       options.maxQueueDepth ?? DEFAULT_MAX_QUEUE_DEPTH,
@@ -265,10 +327,20 @@ export class RustledgerWorkerPool {
       );
     }
 
-    const hasImmediateCapacity =
-      this.workers.some((slot) => !slot.current && !slot.removed) ||
-      this.workers.length < this.workerCount;
-    if (!hasImmediateCapacity && this.queue.length >= this.maxQueueDepth) {
+    const pending: PendingTask<T> = {
+      task,
+      // Replaced below, before the task can be dispatched.
+      resolve: () => undefined,
+      reject: () => undefined,
+      affinityKey: workerAffinityKey(task),
+      anonymous: isAnonymousRequest(),
+      enqueuedAt: performance.now(),
+    };
+    const waiting = this.queue.filter(
+      (queued) => queued.anonymous === pending.anonymous,
+    ).length;
+    if (waiting >= this.maxQueueDepth && !this.canStart(pending)) {
+      workerRejectedTotal.inc({ caller: callerLabel(pending.anonymous) });
       return Promise.reject(
         new RateLimitedError(
           1,
@@ -279,57 +351,146 @@ export class RustledgerWorkerPool {
 
     this.nextTaskId += 1;
     return new Promise<T>((resolve, reject) => {
-      this.queue.push({
-        task,
-        resolve: resolve as (value: RustledgerWorkerValue) => void,
-        reject,
-      });
+      pending.resolve = resolve;
+      pending.reject = reject;
+      this.queue.push(pending as PendingTask<RustledgerWorkerValue>);
       this.pump();
     });
   }
 
-  private pump(): void {
-    while (this.queue.length > 0) {
-      let slot = this.workers.find(
-        (candidate) => !candidate.current && !candidate.removed,
-      );
-      if (!slot) {
-        if (this.workers.length >= this.workerCount) return;
-        try {
-          slot = this.createSlot();
-        } catch (error) {
-          const pending = this.queue.shift();
-          pending?.reject(
-            new InternalServerError(
-              "Failed to start RustLedger worker",
-              error instanceof Error ? error : new Error(String(error)),
-            ),
-          );
-          continue;
-        }
-      }
+  /**
+   * Whether a task can run now: a worker is free for its caller, and no worker
+   * is busy on the same ledger.
+   */
+  private canStart(
+    pending: Pick<PendingTask<never>, "affinityKey" | "anonymous">,
+  ): boolean {
+    const running = this.workers.filter((slot) => slot.current);
+    if (running.length >= this.workerCount) return false;
+    const held = running.filter(
+      (slot) => slot.current?.anonymous === pending.anonymous,
+    ).length;
+    if (held >= this.workersFor(pending.anonymous)) return false;
+    return (
+      pending.affinityKey === undefined ||
+      !running.some(
+        (slot) =>
+          slot.current?.affinityKey === pending.affinityKey &&
+          this.serves(slot, pending.anonymous),
+      )
+    );
+  }
 
-      const pending = this.queue.shift();
-      if (!pending) return;
-      slot.current = pending;
-      const timeoutMs =
-        pending.task.kind === "filter"
-          ? this.filterTimeoutMs
-          : this.taskTimeoutMs;
-      pending.timeout = setTimeout(() => {
-        this.failSlot(
-          slot as WorkerSlot,
-          new ServiceUnavailableError("RustLedger worker", 1),
-          true,
+  private workersFor(anonymous: boolean): number {
+    return anonymous ? this.anonymousWorkerCount : this.signedInWorkerCount;
+  }
+
+  private serves(slot: WorkerSlot, anonymous: boolean): boolean {
+    return !this.partitioned || slot.anonymous === anonymous;
+  }
+
+  /** A worker warm for the key, else the idle one with most room, else a new one. */
+  private takeSlot({
+    affinityKey,
+    anonymous,
+  }: Pick<PendingTask<never>, "affinityKey" | "anonymous">): WorkerSlot {
+    const own = this.workers.filter((slot) => this.serves(slot, anonymous));
+    const idle = own.filter((slot) => !slot.current);
+    const warm =
+      affinityKey === undefined
+        ? undefined
+        : idle.find((slot) => slot.warmKeys.has(affinityKey));
+    if (warm) return warm;
+    // A thread takes about a second to start, so an idle one is used first
+    // unless this task would evict a ledger from it.
+    const hasRoom =
+      affinityKey === undefined
+        ? idle.length > 0
+        : idle.some((slot) => slot.warmKeys.size < MAX_WARM_KEYS);
+    if (
+      !hasRoom &&
+      own.length <
+        (this.partitioned ? this.workersFor(anonymous) : this.workerCount)
+    ) {
+      return this.createSlot(anonymous);
+    }
+    return idle.reduce((least, slot) =>
+      slot.warmKeys.size < least.warmKeys.size ? slot : least,
+    );
+  }
+
+  /** Start every waiting task that can run, oldest first. */
+  private pump(): void {
+    for (;;) {
+      const index = this.queue.findIndex((pending) => this.canStart(pending));
+      if (index < 0) return;
+      const [pending] = this.queue.splice(index, 1);
+      let slot: WorkerSlot;
+      try {
+        slot = this.takeSlot(pending);
+      } catch (error) {
+        pending.reject(
+          new InternalServerError(
+            "Failed to start RustLedger worker",
+            error instanceof Error ? error : new Error(String(error)),
+          ),
         );
-      }, timeoutMs);
-      slot.worker.postMessage(pending.task);
+        continue;
+      }
+      this.dispatch(slot, pending);
     }
   }
 
-  private createSlot(): WorkerSlot {
+  private dispatch(
+    slot: WorkerSlot,
+    pending: PendingTask<RustledgerWorkerValue>,
+  ): void {
+    const { affinityKey, task } = pending;
+    const labels = {
+      kind: task.kind,
+      caller: callerLabel(pending.anonymous),
+      cache:
+        affinityKey === undefined
+          ? "none"
+          : slot.warmKeys.has(affinityKey)
+            ? "warm"
+            : "cold",
+    };
+    const startedAt = performance.now();
+    workerQueueSeconds.observe(labels, (startedAt - pending.enqueuedAt) / 1000);
+    pending.onSettled = () =>
+      workerRunSeconds.observe(labels, (performance.now() - startedAt) / 1000);
+
+    if (affinityKey !== undefined) {
+      slot.warmKeys.delete(affinityKey);
+      slot.warmKeys.add(affinityKey);
+      if (slot.warmKeys.size > MAX_WARM_KEYS) {
+        const [oldest] = slot.warmKeys;
+        slot.warmKeys.delete(oldest);
+      }
+    }
+    slot.current = pending;
+    pending.timeout = setTimeout(
+      () => {
+        this.failSlot(
+          slot,
+          new ServiceUnavailableError("RustLedger worker", 1),
+          true,
+        );
+      },
+      task.kind === "filter" ? this.filterTimeoutMs : this.taskTimeoutMs,
+    );
+    slot.worker.postMessage(task);
+  }
+
+  private createSlot(anonymous: boolean): WorkerSlot {
     const worker = this.workerFactory();
-    const slot: WorkerSlot = { worker, removed: false };
+    const slot: WorkerSlot = {
+      worker,
+      anonymous,
+      warmKeys: new Set(),
+      removed: false,
+    };
     this.workers.push(slot);
     worker.on("message", (value) => {
       this.handleResponse(slot, value as RustledgerWorkerResponse);
@@ -364,6 +525,7 @@ export class RustledgerWorkerPool {
     }
 
     if (pending.timeout) clearTimeout(pending.timeout);
+    pending.onSettled?.();
     slot.current = undefined;
     if (response.ok) {
       pending.resolve(response.value);
@@ -401,6 +563,7 @@ export class RustledgerWorkerPool {
     const pending = slot.current;
     slot.current = undefined;
     if (pending?.timeout) clearTimeout(pending.timeout);
+    pending?.onSettled?.();
     pending?.reject(
       error instanceof ServiceUnavailableError
         ? error

@@ -20,6 +20,7 @@ import {
 import type { Identity } from "@/server/api/identity";
 import { logger } from "@/shared/logger";
 import { extractReceiptFromFile } from "../../utils/extract-receipt-from-file";
+import { allowanceDouble } from "./helpers/allowance-double";
 
 const identity: Identity = {
   userId: "usr_alice",
@@ -55,7 +56,7 @@ function fixture(contentType = "text/csv") {
   const service = new LLMService(
     {} as never,
     { getObjectMetadata: metadata, generateDownloadUrl: download } as never,
-    { check, addTokenUsage: charge } as never,
+    allowanceDouble({ check, charge }) as never,
     {
       openai: { apiKey: "fixture", baseUrl: "https://api.openai.com/v1" },
     } as never,
@@ -354,6 +355,7 @@ describe("grounding file descriptions in the actual downloaded source", () => {
         fileUrl: downloadUrl,
         format: "pdf",
         mediaType: "application/pdf",
+        maxBytes: 1024 * 1024,
       }),
     ).toEqual({ transaction: rows[0], tokenUsage });
     expect(callLLM).toHaveBeenCalledWith(

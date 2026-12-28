@@ -1,4 +1,4 @@
-import { lock } from "./lock";
+import { isLockTimeout, lock } from "./lock";
 
 describe("lock", () => {
   // No existence tests: every test below calls lock.acquire, so a missing
@@ -65,5 +65,19 @@ describe("lock", () => {
     });
 
     expect(result).toBe(42);
+  });
+
+  it("tells its own timeout from an error of the callback", async () => {
+    let release = () => {};
+    const holder = lock.acquire(
+      "timeout-key",
+      () => new Promise<void>((resolve) => (release = resolve)),
+    );
+    const waiter = lock.acquire("timeout-key", () => "never", { timeout: 5 });
+    const timedOut = await waiter.catch((error: unknown) => error);
+    release();
+    await holder;
+    expect(isLockTimeout(timedOut)).toBe(true);
+    expect(isLockTimeout(new Error("Test error"))).toBe(false);
   });
 });

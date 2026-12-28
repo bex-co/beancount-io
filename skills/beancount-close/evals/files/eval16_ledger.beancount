@@ -1,0 +1,131 @@
+;; fixture — beancount-close eval16 (a services LLC; July entries must stay out of the June figures)
+option "title" "Synthetic services LLC"
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Bank:Checking USD
+2026-01-01 open Assets:AccountsReceivable USD
+  cash-flow-role: "operating"
+2026-01-01 open Liabilities:AccountsPayable USD
+  cash-flow-role: "operating"
+2026-01-01 open Liabilities:SalesTax USD
+  cash-flow-role: "operating"
+2026-01-01 open Liabilities:Payroll:IncomeTax USD
+  cash-flow-role: "operating"
+2026-01-01 open Liabilities:Payroll:SocialSecurity USD
+  cash-flow-role: "operating"
+2026-01-01 open Income:Services USD
+2026-01-01 open Expenses:Payroll:Wages USD
+2026-01-01 open Expenses:Payroll:EmployerTaxes USD
+2026-01-01 open Expenses:Printing USD
+2026-01-01 open Expenses:Software USD
+2026-01-01 open Equity:OwnerContributions USD
+2026-01-01 open Equity:OwnerDrawings USD
+
+2026-04-01 * "Owner" "Starting capital"
+  Assets:Bank:Checking             10000.00 USD
+  Equity:OwnerContributions       -10000.00 USD
+
+2026-04-18 * "FIGMA" "Design seats"
+  Assets:Bank:Checking               -45.00 USD
+  Expenses:Software                   45.00 USD
+
+2026-04-20 * "Acme Corp" "Invoice INV-020" ^inv-020
+  invoice: "INV-020"
+  client: "acme"
+  due: 2026-05-20
+  Assets:AccountsReceivable         2160.00 USD
+  Income:Services                  -2000.00 USD
+  Liabilities:SalesTax              -160.00 USD
+
+2026-05-12 * "Acme Corp" "Invoice INV-031" ^inv-031
+  invoice: "INV-031"
+  client: "acme"
+  due: 2026-06-11
+  Assets:AccountsReceivable         3240.00 USD
+  Income:Services                  -3000.00 USD
+  Liabilities:SalesTax              -240.00 USD
+
+2026-05-18 * "Acme Corp" "Payment INV-020" ^inv-020
+  invoice: "INV-020"
+  Assets:Bank:Checking              2160.00 USD
+  Assets:AccountsReceivable        -2160.00 USD
+
+2026-05-18 * "FIGMA" "Design seats"
+  Assets:Bank:Checking               -45.00 USD
+  Expenses:Software                   45.00 USD
+
+2026-05-29 * "Payroll provider" "May payroll"
+  payroll: "2026-05-29"
+  Expenses:Payroll:Wages            4000.00 USD
+  Expenses:Payroll:EmployerTaxes     248.00 USD
+  Liabilities:Payroll:IncomeTax     -440.00 USD
+  Liabilities:Payroll:SocialSecurity -496.00 USD
+  Assets:Bank:Checking             -3312.00 USD
+
+2026-05-30 * "Owner" "Draw"
+  Equity:OwnerDrawings              1000.00 USD
+  Assets:Bank:Checking             -1000.00 USD
+
+2026-06-01 balance Assets:Bank:Checking  7758.00 USD
+
+2026-06-02 * "Bolt Printing" "Bill 7781" ^bill-bolt-printing-7781
+  bill: "bolt-printing:7781"
+  due: 2026-07-02
+  Expenses:Printing                  450.00 USD
+  Liabilities:AccountsPayable       -450.00 USD
+
+2026-06-05 * "Owner" "Capital for new equipment"
+  Assets:Bank:Checking              5000.00 USD
+  Equity:OwnerContributions        -5000.00 USD
+
+2026-06-15 * "State Revenue" "April sales tax remittance"
+  Liabilities:SalesTax               160.00 USD
+  Assets:Bank:Checking              -160.00 USD
+
+2026-06-15 * "US Treasury" "May payroll tax deposit"
+  Liabilities:Payroll:IncomeTax      440.00 USD
+  Liabilities:Payroll:SocialSecurity 496.00 USD
+  Assets:Bank:Checking              -936.00 USD
+
+2026-06-16 * "Acme Corp" "Part payment INV-031" ^inv-031
+  invoice: "INV-031"
+  Assets:Bank:Checking              1400.00 USD
+  Assets:AccountsReceivable        -1400.00 USD
+
+2026-06-18 * "FIGMA" "Design seats"
+  Assets:Bank:Checking               -45.00 USD
+  Expenses:Software                   45.00 USD
+
+2026-06-20 * "Globex" "Invoice INV-032" ^inv-032
+  invoice: "INV-032"
+  client: "globex"
+  due: 2026-07-20
+  Assets:AccountsReceivable          540.00 USD
+  Income:Services                   -500.00 USD
+  Liabilities:SalesTax               -40.00 USD
+
+2026-06-25 * "Bolt Printing" "Part payment bill 7781" ^bill-bolt-printing-7781
+  bill: "bolt-printing:7781"
+  Liabilities:AccountsPayable        200.00 USD
+  Assets:Bank:Checking              -200.00 USD
+
+2026-06-28 * "Owner" "Draw"
+  Equity:OwnerDrawings              1500.00 USD
+  Assets:Bank:Checking             -1500.00 USD
+
+2026-06-30 * "Payroll provider" "June payroll"
+  payroll: "2026-06-30"
+  Expenses:Payroll:Wages            4000.00 USD
+  Expenses:Payroll:EmployerTaxes     248.00 USD
+  Liabilities:Payroll:IncomeTax     -440.00 USD
+  Liabilities:Payroll:SocialSecurity -496.00 USD
+  Assets:Bank:Checking             -3312.00 USD
+
+2026-07-02 * "Owner" "Draw"
+  Equity:OwnerDrawings               700.00 USD
+  Assets:Bank:Checking              -700.00 USD
+
+2026-07-03 * "Acme Corp" "Payment INV-031" ^inv-031
+  invoice: "INV-031"
+  Assets:Bank:Checking              1840.00 USD
+  Assets:AccountsReceivable        -1840.00 USD

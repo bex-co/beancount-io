@@ -56,11 +56,11 @@ Local ledger files only. For a ledger hosted on Beancount.io, stop this skill an
 
 ### 2. Compute and check identity
 
-Resolve the accounting period separately from the as-of cutoff and day-count: monthly identities use `YYYY-MM` (as of February 1 closes January). Run the contract's queries (`accrual-booked`, `accrual-postings`) for recognized expense in that schedule's scope, not its prepaid or liability balance. Before drafting, search the ledger for this run's identity (`accrual:<slug>:<period>`, carried as the entry's `import-id` on posting): if a posting with that identity already exists, the period is already drafted — show the existing entry and stop. A rerun must reproduce the identical draft, never a second posting. Externally sourced recognition stays inside the booked evidence, never silently excluded.
+Resolve the accounting period separately from the as-of cutoff and day-count: monthly identities use `YYYY-MM` (as of February 1 closes January). Run the contract's queries (`accrual-booked`, `accrual-postings`, `accrual-elsewhere`) for recognized expense in that schedule's scope, not its prepaid or liability balance. Before drafting, search the ledger for this run's identity (`accrual:<slug>:<period>`, carried as the entry's `import-id` on posting): if a posting with that identity already exists, the period is already drafted — show the existing entry and stop. A rerun must reproduce the identical draft, never a second posting. Expense already booked through another account (an invoice through accounts payable, a card, the bank) is never silently excluded or silently counted: when `accrual-elsewhere` returns rows, show them all and ask which belong to the schedule before drafting, unless the user already said.
 
 ### 3. Present the draft
 
-Per schedule, show: the policy and its support, the interval and day-count, recognized-to-date, already-booked (with the postings list as evidence), and the required adjustment as balanced draft entries — direction in words when the adjustment is negative (a reversal of the usual direction). State the draft's identity. Nothing is written in this step.
+Per schedule, show: the policy and its support, the interval and day-count, recognized-to-date, already-booked (with the postings list as evidence, plus each row booked elsewhere and whether the user counted it), and the required adjustment as balanced draft entries — direction in words when the adjustment is negative (a reversal of the usual direction). When the adjustment is zero, say so and draft nothing. State the draft's identity. Nothing is written in this step.
 
 ### 4. Confirm, post, verify
 

@@ -7,8 +7,10 @@ import {
 import type { IModels } from "@/foundation/models";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import type { ISendGrid } from "@/foundation/sendgrid";
+import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import type { AuthMail, AuthMailKind } from "../data/auth-mail-model";
 import { consumeMailDelivery } from "../operations/auth-mail-limits";
+import { composePasswordChangedMail } from "../operations/password-changed-mail";
 import { issueSignInRecoveryProof } from "../operations/sign-in-recovery-proof";
 import { validateAuthReturnPath } from "../utils/auth-return-path";
 import { prefixedNanoidBase58 } from "@/shared/nanoid-base58";
@@ -25,6 +27,8 @@ type Payload = {
   email: string;
   returnTo?: string;
   admitted?: boolean;
+  /** The password-changed notice: when the reset committed, epoch ms. */
+  changedAt?: number;
   prepared?: {
     userId: string;
     token?: string;
@@ -33,12 +37,20 @@ type Payload = {
   };
 };
 
+/** The mails someone asks for by address; the worker looks the account up. */
+export type RequestedAuthMailKind = Exclude<AuthMailKind, "password-changed">;
+
 export interface IAuthMailService {
   enqueue(
     email: string,
-    kind: AuthMailKind,
+    kind: RequestedAuthMailKind,
     returnTo?: string,
   ): Promise<string>;
+  /** Queue the notice that this account's password was just changed. */
+  enqueuePasswordChanged(
+    user: { id: string; email: string },
+    changedAt: Date,
+  ): Promise<void>;
   processBatch(): Promise<void>;
 }
 
@@ -46,36 +58,62 @@ export class AuthMailService implements IAuthMailService {
   private processing = false;
 
   constructor(
-    private readonly models: Pick<IModels, "user" | "emailToken" | "authMail">,
+    private readonly models: Pick<
+      IModels,
+      "user" | "emailToken" | "authMail" | "apiKey"
+    >,
     private readonly db: DbExecutor,
     private readonly sendgrid: ISendGrid,
     private readonly secret: string,
     private readonly dashboardUrl: string,
+    private readonly favaClientFactory: Pick<
+      IFavaClientFactory,
+      "getApiContext"
+    >,
   ) {}
 
   public enqueue = async (
     email: string,
-    kind: AuthMailKind,
+    kind: RequestedAuthMailKind,
     returnTo?: string,
   ): Promise<string> => {
     const id = prefixedNanoidBase58("aem_");
-    const payload = this.encrypt(id, kind, {
+    await this.persist(id, kind, {
       email: email.trim().toLowerCase(),
       returnTo: validateAuthReturnPath(returnTo),
     });
+    return id;
+  };
+
+  public enqueuePasswordChanged = async (
+    user: { id: string; email: string },
+    changedAt: Date,
+  ): Promise<void> => {
+    await this.persist(prefixedNanoidBase58("aem_"), "password-changed", {
+      email: user.email,
+      changedAt: changedAt.getTime(),
+      prepared: { userId: user.id },
+    });
+  };
+
+  private async persist(
+    id: string,
+    kind: AuthMailKind,
+    payload: Payload,
+  ): Promise<void> {
+    const encrypted = this.encrypt(id, kind, payload);
     try {
       // No account lookup, challenge creation or provider work on this path.
       await this.models.authMail.enqueue(this.db, {
         id,
         kind,
-        payload,
+        payload: encrypted,
         expiresAt: new Date(Date.now() + TTL.MIN_5),
       });
     } catch {
       throw new ServiceUnavailableError("Authentication mail", 5);
     }
-    return id;
-  };
+  }
 
   public async processBatch(): Promise<void> {
     if (this.processing) return;
@@ -107,6 +145,8 @@ export class AuthMailService implements IAuthMailService {
       return;
     }
     const payload = this.decrypt(mail);
+    if (mail.kind === "password-changed")
+      return this.deliverPasswordChanged(mail, payload);
     payload.returnTo = validateAuthReturnPath(payload.returnTo);
     if (!payload.admitted) {
       if (!(await consumeMailDelivery(payload.email))) {
@@ -188,6 +228,36 @@ export class AuthMailService implements IAuthMailService {
         html: `<p>Your Beancount.io sign-in recovery code is <strong>${code}</strong>.</p><p><a href="${htmlLink}">Continue signing in</a> with your email, password and this code. Your correct password is still required.</p><p>If you did not request this code, ignore this email.</p>`,
       });
     }
+    await this.models.authMail.complete(this.db, mail);
+  }
+
+  /**
+   * A completed reset queues this notice, not a request for the address, so it
+   * spends no delivery allowance (the reset link may have just spent it) and
+   * issues no sign-in proof. The job carries the account and the instant.
+   */
+  private async deliverPasswordChanged(
+    mail: AuthMail,
+    payload: Payload,
+  ): Promise<void> {
+    const userId = payload.prepared?.userId;
+    if (!userId || payload.changedAt === undefined) {
+      await this.models.authMail.complete(this.db, mail);
+      return;
+    }
+    const message = await composePasswordChangedMail(
+      {
+        models: this.models,
+        db: this.db,
+        favaClientFactory: this.favaClientFactory,
+        dashboardUrl: this.dashboardUrl.replace(/\/+$/, ""),
+      },
+      { id: userId, email: payload.email },
+      new Date(payload.changedAt),
+    );
+    // Listing the keys takes time: send only while the lease is still ours.
+    if (!(await this.save(mail, payload))) return;
+    await this.sendgrid.sendMail(message);
     await this.models.authMail.complete(this.db, mail);
   }
 

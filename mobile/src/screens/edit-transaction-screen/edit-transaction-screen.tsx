@@ -14,7 +14,9 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
-import { useApolloClient } from "@apollo/client";
+import { useApolloClient, useReactiveVar } from "@apollo/client";
+import { bindRouteLedger } from "@/common/route-ledger";
+import { ledgerVar } from "@/common/vars";
 import {
   fontSizes,
   headerActionMaxFontSizeMultiplier,
@@ -22,6 +24,7 @@ import {
   useTheme,
 } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks";
+import { useEntrySourceWrite } from "@/common/entry-source-write";
 import { useLedgerWrite } from "@/common/hooks/use-ledger-write";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
@@ -36,7 +39,10 @@ import {
   useGetLedgerEntryContextQuery,
   useUpdateLedgerEntrySourceSliceMutation,
 } from "@/generated-graphql/graphql";
-import { invalidateLedgerData } from "@/common/apollo/invalidate-ledger";
+import {
+  invalidateLedgerData,
+  ledgerRevisionVar,
+} from "@/common/apollo/invalidate-ledger";
 import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView } from "@/components/crossfade";
 import {
@@ -51,16 +57,23 @@ import CodeEditor, {
   type InsertSpec,
 } from "@/components/code-editor/code-editor";
 import { createEditorRecovery } from "@/components/code-editor/editor-recovery";
+import { servedEntryText } from "@/components/code-editor/editor-text";
 import {
   applyEditorEdit,
   createRevisionTracker,
   markRevisionsSaved,
   resetRevisionTracker,
 } from "@/components/code-editor/revision-tracker";
+import {
+  RELOAD_TIMEOUT_MS,
+  useEditorLock,
+} from "@/components/code-editor/use-editor-lock";
+import { settleWithin, waitForReadBack } from "@/common/settle-within";
 import { applySavedIdentity, resolveSaveExit } from "./save-exit";
 import { reloadOutcome } from "./reload-outcome";
 import { saveToastMessage, selectOutcomeFailure } from "./save-failure";
 import { editorWording } from "./editor-wording";
+import type { EditTransactionParams } from "./open-edit-transaction";
 import { isEntryGone } from "@/screens/transaction-detail-screen/selectors/select-entry-gone";
 import {
   isOtherSlice,
@@ -136,7 +149,13 @@ const getStyles = (theme: ColorTheme) =>
     },
   });
 
-export const EditTransactionScreen = (): JSX.Element => {
+const EditTransactionBody = ({
+  entryHash,
+  ledgerId,
+  originAccount,
+  sha256sum: shownSha,
+  kind: openedAs,
+}: EditTransactionParams): JSX.Element => {
   const { fontScale } = useWindowDimensions();
   const router = useRouter();
   const { t } = useTranslations();
@@ -147,19 +166,6 @@ export const EditTransactionScreen = (): JSX.Element => {
   const client = useApolloClient();
   const { canWrite } = useLedgerAccess();
   const { userId } = useSession();
-  const {
-    entryHash,
-    ledgerId,
-    originAccount,
-    sha256sum: shownSha,
-    kind: openedAs,
-  } = useRouteParams<{
-    entryHash: string;
-    ledgerId: string;
-    originAccount?: string;
-    sha256sum?: string;
-    kind?: string;
-  }>();
   const confirmWrite = useLedgerWrite(ledgerId);
   const { currencies: operatingCurrencies } = useLedgerMeta(userId, ledgerId);
 
@@ -222,8 +228,9 @@ export const EditTransactionScreen = (): JSX.Element => {
     resetRevisionTracker(revisionTrackerRef.current);
     shaRef.current = context.sha256sum;
     locationRef.current = entryLocation(context.entry);
-    recoveryRef.current.loaded(context.slice);
-    setDocumentSpec({ value: context.slice, epoch });
+    const text = servedEntryText(context.slice);
+    recoveryRef.current.loaded(text);
+    setDocumentSpec({ value: text, epoch });
     setHasUnsavedChanges(false);
     setInitialized(true);
   }, [data, initialized, shownSha]);
@@ -284,63 +291,80 @@ export const EditTransactionScreen = (): JSX.Element => {
   // hash no longer resolves. Say so instead of leaving a draft that fails on
   // every save, and refresh the lists behind (w21/028, as w21/013).
   const [entryGone, setEntryGone] = useState(false);
-  const handleReload = useCallback(async () => {
-    let context;
+  const readCurrentEntry = useCallback(async () => {
+    const id = entryHashRef.current;
     try {
       const result = await refetchContext({
-        entryHash: entryHashRef.current,
+        entryHash: id,
         ledgerId: ledgerId ?? "",
       });
-      context = result.data?.getLedgerEntryContext;
+      const context = result.data?.getLedgerEntryContext;
+      if (context) return { entryHash: id, context };
     } catch (error: unknown) {
-      if (!isEntryGone(error)) return;
+      if (!isEntryGone(error)) throw error;
     }
-    if (!context) {
-      // Changed elsewhere: its ID is gone, but it may still be where it was.
-      const moved = await relocateEntry();
-      if (moved) {
-        entryHashRef.current = moved.entryHash;
-        context = moved.context;
-      }
+    // Changed elsewhere: its ID is gone, but it may still be where it was.
+    return relocateEntry();
+  }, [ledgerId, refetchContext, relocateEntry]);
+  const handleReload = useCallback(async () => {
+    const read = await settleWithin(
+      readCurrentEntry(),
+      RELOAD_TIMEOUT_MS,
+    ).catch(() => null);
+    if (read?.status !== "done") {
+      // It says so and changes nothing, as the file editor's (w21/446).
+      if (isHere()) Alert.alert(t(wording.loadFailed));
+      return;
     }
+    const current = read.value;
     if (
-      !context ||
-      reloadOutcome(shaRef.current, context.sha256sum) === "changed-or-removed"
+      !current ||
+      reloadOutcome(shaRef.current, current.context.sha256sum) ===
+        "changed-or-removed"
     ) {
       setHasUnsavedChanges(false);
       setEntryGone(true);
       void invalidateLedgerData(client, "entries");
       return;
     }
+    const { context } = current;
+    entryHashRef.current = current.entryHash;
     const epoch = documentEpochRef.current + 1;
     documentEpochRef.current = epoch;
     resetRevisionTracker(revisionTrackerRef.current);
     shaRef.current = context.sha256sum;
     locationRef.current = entryLocation(context.entry);
-    recoveryRef.current.loaded(context.slice);
-    setDocumentSpec({ value: context.slice, epoch });
+    const text = servedEntryText(context.slice);
+    recoveryRef.current.loaded(text);
+    setDocumentSpec({ value: text, epoch });
     setHasUnsavedChanges(false);
     setSaveError(null);
     setInsertSpec(null);
-  }, [ledgerId, refetchContext, client, relocateEntry]);
+  }, [client, isHere, readCurrentEntry, t, wording]);
 
   // The conflict alert's way to keep the user's text (w21/817), as the Files
   // editor's (w21/273): copy it, then load the current version to paste it
   // into and save. "Keep Editing" alone can never save, and "Reload" drops it.
+  // No edits are taken meanwhile, as there (w23-routine/490).
+  const { locked, onLocked, whileLocked } = useEditorLock(
+    recoveryRef,
+    documentEpochRef,
+  );
   const copyThenReload = useCallback(
-    async (content: string) => {
-      // The text now in the editor, which may be newer than the save's.
-      const current = recoveryRef.current.latest() || content;
-      try {
-        await Clipboard.setStringAsync(current);
-      } catch {
-        // Reloading now would drop text that was not kept.
-        Alert.alert(t("ledgerEditorCopyFailed"));
-        return;
-      }
-      await handleReload();
-    },
-    [handleReload, t],
+    (content: string) =>
+      whileLocked(async () => {
+        // The text now in the editor, which may be newer than the save's.
+        const current = recoveryRef.current.latest() || content;
+        try {
+          await Clipboard.setStringAsync(current);
+        } catch {
+          // Reloading now would drop text that was not kept.
+          Alert.alert(t("ledgerEditorCopyFailed"));
+          return;
+        }
+        await handleReload();
+      }),
+    [handleReload, t, whileLocked],
   );
 
   // ── Save ────────────────────────────────────────────────────────────────────
@@ -351,6 +375,7 @@ export const EditTransactionScreen = (): JSX.Element => {
   // behind it hold would only fire requests for a hash that no longer exists;
   // the detail screen is re-keyed on the way back instead.
   const [updateMutation] = useUpdateLedgerEntrySourceSliceMutation();
+  const writeSource = useEntrySourceWrite();
   const saveInFlightRef = useRef(false);
   // The same, for Back: it waits while a save is on its way (w23-routine/401).
   const [saving, setSaving] = useState(false);
@@ -431,8 +456,8 @@ export const EditTransactionScreen = (): JSX.Element => {
       try {
         const outcome = await confirmWrite({
           perform: async () => {
-            const result = await updateMutation({
-              variables: {
+            const result = await writeSource(
+              {
                 input: {
                   entryHash: targetEntryHash,
                   newContent: content,
@@ -440,12 +465,14 @@ export const EditTransactionScreen = (): JSX.Element => {
                 },
                 ledgerId: ledgerId ?? "",
               },
-            });
+              (variables) => updateMutation({ variables }),
+            );
             const payload = result.data?.updateLedgerEntrySourceSlice;
             if (!payload?.newSha256sum) {
               throw new Error(t(wording.saveFailed));
             }
-            saved.entryHash = payload.entryHash;
+            // Null when the server reads the saved text as no entry (w31-routine/636).
+            saved.entryHash = payload.entryHash ?? undefined;
             // Any follow-up save from this screen must target the entry as it
             // now exists: new checksum, and the new hash when reported.
             const next = applySavedIdentity(
@@ -492,6 +519,11 @@ export const EditTransactionScreen = (): JSX.Element => {
                 : undefined,
           });
           if (failure.kind === "conflict") {
+            // The detail screen behind follows the revision: it reads its entry
+            // again now, while still covered, and shows it as changed or
+            // removed instead of as it was (w23-routine/492). It then refreshes
+            // the lists itself, so doing that here too would read them twice.
+            ledgerRevisionVar(ledgerRevisionVar() + 1);
             // A draft is never discarded without asking: reload is a choice.
             setSaveError(t(wording.conflict));
             Alert.alert("", t(wording.conflict), [
@@ -559,13 +591,13 @@ export const EditTransactionScreen = (): JSX.Element => {
             // entry is read again here first: the detail screen watches this
             // cache entry and paints what was saved on return (w21/251,
             // w21/472).
-            await client
-              .query({
+            await waitForReadBack(
+              client.query({
                 query: GetLedgerEntryContextDocument,
                 variables: { entryHash: targetEntryHash, ledgerId },
                 fetchPolicy: "network-only",
-              })
-              .catch(() => undefined);
+              }),
+            );
             if (isHere()) {
               if (router.canGoBack()) router.back();
               else router.dismiss(2);
@@ -622,6 +654,7 @@ export const EditTransactionScreen = (): JSX.Element => {
   const editorRef = useRef<CodeEditorRef>(null);
 
   const handleInsert = (text: string, cursorOffset?: number) => {
+    if (locked) return;
     setInsertSpec({ text, cursorOffset, seq: ++insertSeq.current });
   };
 
@@ -631,7 +664,8 @@ export const EditTransactionScreen = (): JSX.Element => {
     router.back();
   }, [router]);
 
-  const saveDisabled = !hasUnsavedChanges;
+  const saveDisabled = !hasUnsavedChanges || locked;
+  const saveLabel = t(locked ? "ledgerEditorLoading" : "save");
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
@@ -707,7 +741,7 @@ export const EditTransactionScreen = (): JSX.Element => {
                   style={{ paddingHorizontal: 4 }}
                   disabled={saveDisabled}
                   accessibilityRole="button"
-                  accessibilityLabel={t("save")}
+                  accessibilityLabel={saveLabel}
                   accessibilityState={{ disabled: saveDisabled }}
                 >
                   <Text
@@ -719,7 +753,7 @@ export const EditTransactionScreen = (): JSX.Element => {
                     }
                     maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}
                   >
-                    {t("save")}
+                    {saveLabel}
                   </Text>
                 </Pressable>
               )
@@ -752,6 +786,8 @@ export const EditTransactionScreen = (): JSX.Element => {
             <CodeEditor
               ref={editorRef}
               readOnly={!canWrite}
+              locked={locked}
+              onLocked={onLocked}
               documentSpec={documentSpec}
               onEdit={handleEdit}
               onSave={handleSave}
@@ -765,7 +801,13 @@ export const EditTransactionScreen = (): JSX.Element => {
               jumpToLine={null}
               // WKWebView adds its own form-navigation bar (∧ ∨ ✓) under the
               // app's insert bar; this editor is a single field, so it is noise.
-              dom={{ style: { flex: 1 }, hideKeyboardAccessoryView: true }}
+              // The editor scrolls its own text: with the page around it free to
+              // move, a drag past the last line shook it (w23-routine/495).
+              dom={{
+                style: { flex: 1 },
+                hideKeyboardAccessoryView: true,
+                scrollEnabled: false,
+              }}
             />
           </FadeInView>
         ) : null}
@@ -782,4 +824,29 @@ export const EditTransactionScreen = (): JSX.Element => {
       </View>
     </SafeAreaView>
   );
+};
+
+/**
+ * The editor, only while its entry's ledger is the selected one: the detail
+ * screen a save returns to is bound the same way, so an edit made under another
+ * selection saved and then landed on "isn't available" (`common/route-ledger`).
+ *
+ * The route's `LedgerWriteGuard` mounts this once a ledger is selected and its
+ * permissions are read, so a selection still loading is never a mismatch here.
+ */
+export const EditTransactionScreen = (): JSX.Element => {
+  const { t } = useTranslations();
+  const params = useRouteParams<EditTransactionParams>();
+  const selectedLedgerId = useReactiveVar(ledgerVar) ?? "";
+  const binding = bindRouteLedger(params.ledgerId, selectedLedgerId);
+
+  if (binding.status === "mismatch") {
+    return (
+      <RouteLedgerUnavailable
+        title={t(editorWording(null, params.kind).title)}
+        message={t("transactionDetailUnavailable")}
+      />
+    );
+  }
+  return <EditTransactionBody {...params} />;
 };

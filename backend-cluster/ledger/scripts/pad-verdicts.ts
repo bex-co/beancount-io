@@ -110,9 +110,9 @@ async function errorsOf(source: string): Promise<string[]> {
 }
 
 export async function verifyPadVerdicts(): Promise<void> {
-  // The raw engine still fails a balance its own padding fills, and reads a
-  // later balance with padding it never books. Once both answer as stock
-  // does, the verdict half of pad-recheck.ts can go.
+  // Since 0.25 the raw engine passes a balance its own padding fills, and
+  // reads a later balance without padding it never books, as stock does, so
+  // the service no longer checks the ledger again without its pads (w6/m14).
   const mod = await loadRustledger();
   const raw = (source: string) => {
     const ledger = mod.Ledger.fromFiles({ "main.bean": source }, "main.bean");
@@ -129,16 +129,17 @@ export async function verifyPadVerdicts(): Promise<void> {
   };
   deepStrictEqual(
     raw(SECOND_CURRENCY),
-    {
-      errors: [failed(8, "50.00 EUR", "0 EUR")],
-      padded: ["USD", "EUR"],
-    },
-    "canary: the raw engine fails the EUR balance it pads; drop the two-currency re-check once it passes (w31-routine/273)",
+    { errors: [], padded: ["USD", "EUR"] },
+    "canary: the raw engine passes the EUR balance it pads, as stock (w31-routine/273)",
   );
   deepStrictEqual(
     raw(UNUSED_PAD).errors,
-    [failed(8, "30.00 USD", "50.00 USD")],
-    "canary: the raw engine reads 50.00 USD after an unused pad (w31-routine/273)",
+    [
+      failed(7, "50.00 USD", "0 USD"),
+      failed(8, "30.00 USD", "0 USD"),
+      unused(5),
+    ],
+    "canary: the raw engine reads 0 USD after an unused pad, as stock (w31-routine/273)",
   );
 
   deepStrictEqual(

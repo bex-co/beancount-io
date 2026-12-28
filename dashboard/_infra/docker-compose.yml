@@ -18,7 +18,7 @@ services:
     image: beancount-dashboard:local
     container_name: beancount-dashboard
     restart: always
-    ports:
-      - "3180:3000"
+    # No published port: Caddy reaches the dashboard on the infra_beancount
+    # network. A Docker-published port would bypass the host firewall (ufw).
     networks:
       - beancount

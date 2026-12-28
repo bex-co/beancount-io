@@ -1,7 +1,7 @@
 /**
  * Pure comparison of the stock beanquery oracle against the ledger engine's
- * answer, plus the deviation allowlist. No engine, no I/O: the replayer
- * (`replay-bql-oracle.ts`) feeds it data, and the unit tests feed it fixtures.
+ * answer, plus the report oracle's deviation allowlist. No engine, no I/O: the
+ * replays feed it data, and the unit tests feed it fixtures.
  *
  * A query is compared on five axes, so an allowlist entry can excuse exactly
  * the difference it documents and nothing wider:

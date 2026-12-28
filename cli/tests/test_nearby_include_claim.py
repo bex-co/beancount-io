@@ -7,6 +7,7 @@ a root with its own name (`household.beancount`), there was none: stdin
 postings, `treeify -o` broke `check`, and `bea init` wrote a second ledger
 into the books' include glob (or a `main.bean` that shadowed the root), all
 with exit 0. Every case runs the real `bea` on the same synthetic books.
+`init` creates its folder, so it is refused with that folder missing too (w1/689).
 """
 
 from __future__ import annotations
@@ -70,6 +71,11 @@ def _bea(cwd: Path, *args: str, stdin: str | None = None) -> subprocess.Complete
         text=True,
         timeout=120,
     )
+
+
+def _paths(directory: Path) -> list[str]:
+    """Every file and folder under `directory`, so an empty folder left behind shows."""
+    return sorted(str(path.relative_to(directory)) for path in directory.rglob("*"))
 
 
 def _tree(directory: Path) -> dict[str, bytes]:
@@ -159,6 +165,80 @@ def test_init_with_file_refuses_a_ledger_the_books_would_include(books: Path) ->
     error = json.loads(result.stderr)["error"]
     assert error["category"] == "conflict"
     assert 'include "2026/*.bean"' in error["message"]
+    assert _tree(books) == before
+
+
+MISSING_FOLDER = {
+    "wildcard-folder": ("20*/*.bean", ["2027"]),
+    "any-folder": ("*/*.bean", ["2027"]),
+    "any-depth": ("books/**/*.bean", ["books/new"]),
+    "any-depth-leaf": ("books/**", ["books/new/deep"]),
+    "literal": ("2027/main.bean", ["2027"]),
+    "literal-folder": ("2027/*.bean", ["2027"]),
+    "file-target": ("20*/*.bean", ["2027/feb.bean"]),
+    "file-option": ("20*/*.bean", ["--file", "2027/main.bean"]),
+    "below-a-linked-folder": ("*/*/*.bean", ["archive/2027"]),
+}
+
+
+@pytest.mark.parametrize("main", ["household.beancount", "main.bean"])
+@pytest.mark.parametrize("case", list(MISSING_FOLDER))
+def test_init_refuses_a_folder_it_would_create_inside_an_include(books: Path, main: str, case: str) -> None:
+    include, args = MISSING_FOLDER[case]
+    root = books / main
+    (books / "household.beancount").rename(root)
+    root.write_text(f'{HOUSEHOLD}include "{include}"\n')
+    (books / "archive").symlink_to(books.parents[1] / "elsewhere")
+    before, outside = _paths(books), _paths(books.parents[1] / "elsewhere")
+    option = args if args[0] == "--file" else []
+
+    result = _bea(books, *option, *INIT, *(args if not option else []))
+
+    assert result.returncode == 4, result.stdout + result.stderr
+    flat = _flat(result)
+    assert f'which would become part of an existing ledger: include "{include}" in {root}' in flat
+    assert "Nothing was created" in flat
+    assert _paths(books) == before
+    assert _paths(books.parents[1] / "elsewhere") == outside
+
+
+@pytest.mark.parametrize(
+    ("include", "target"),
+    [
+        ("20*/*.bean", "documents"),
+        ("*/*.bean", ".drafts"),
+        ("*/*.bean", "plans/2027"),
+        ("**/*.bean", ".drafts/2027"),
+        ("2027/*.bean", "2028"),
+        ("*/01.bean", "2027"),
+    ],
+    ids=["other-name", "hidden", "too-deep", "hidden-any-depth", "other-literal", "other-file"],
+)
+def test_init_creates_a_folder_no_include_reaches(books: Path, include: str, target: str) -> None:
+    (books / "household.beancount").write_text(HOUSEHOLD.replace("2026/*.bean", include))
+    root = str(books / "household.beancount")
+    query = ["--json", "--file", root, "query", "SELECT count(id) AS n"]
+    before = _bea(books, *query).stdout
+
+    result = _bea(books, *INIT, target)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (books / target / "main.bean").is_file()
+    assert _bea(books, *query).stdout == before
+
+
+def test_other_destinations_in_a_missing_folder_answer_as_before(books: Path) -> None:
+    """Only `init` creates the folder: `-o` still asks for it, and a load cache there is never written."""
+    root = books / "household.beancount"
+    root.write_text(HOUSEHOLD.replace("2026/*.bean", "20*/*"))
+    before = _tree(books)
+
+    output = _bea(books, "example", "-o", "2027/sample.bean")
+    cache = _bea(books, "--file", str(root), "check", "--cache-filename", "2027/x.cache")
+
+    assert output.returncode == 2, output.stdout + output.stderr
+    assert "parent directory does not exist (2027)" in _flat(output)
+    assert cache.returncode == 0, cache.stdout + cache.stderr
     assert _tree(books) == before
 
 

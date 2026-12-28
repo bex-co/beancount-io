@@ -15,6 +15,9 @@ import { AuthorizationService } from "@/server/api/authorization";
 import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import { callLLM } from "../../utils/call-llm";
 import { recommendAccounts } from "../../utils/recommend-accounts";
+import { BadUserInputError } from "@/shared/errors";
+import { startStreamingObjectServer } from "@/shared/__tests__/helpers/streaming-object-server";
+import { allowanceDouble } from "./helpers/allowance-double";
 
 /**
  * The parse verbs turn a caller-supplied S3 key into object metadata plus a
@@ -50,7 +53,7 @@ describe("LLMService temp-asset ownership", () => {
     return new LLMService(
       { getApiContext: jest.fn() } as never,
       { getObjectMetadata, generateDownloadUrl } as never,
-      { check: usageCheck, addTokenUsage: jest.fn() } as never,
+      allowanceDouble({ check: usageCheck }) as never,
       {
         openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
       } as never,
@@ -125,10 +128,7 @@ describe("LLMService receipt formats", () => {
     return new LLMService(
       { getApiContext: jest.fn() } as never,
       { getObjectMetadata, generateDownloadUrl } as never,
-      {
-        check: jest.fn().mockResolvedValue({ allowed: true }),
-        addTokenUsage: jest.fn(),
-      } as never,
+      allowanceDouble() as never,
       {
         openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
       } as never,
@@ -223,10 +223,7 @@ describe("LLMService reads a signed type's format", () => {
     return new LLMService(
       { getApiContext: jest.fn() } as never,
       { getObjectMetadata, generateDownloadUrl } as never,
-      {
-        check: jest.fn().mockResolvedValue({ allowed: true }),
-        addTokenUsage,
-      } as never,
+      allowanceDouble({ charge: addTokenUsage }) as never,
       {
         openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
       } as never,
@@ -343,10 +340,7 @@ describe("LLMService statement formats", () => {
     return new LLMService(
       { getApiContext: jest.fn() } as never,
       { getObjectMetadata, generateDownloadUrl } as never,
-      {
-        check: jest.fn().mockResolvedValue({ allowed: true }),
-        addTokenUsage: jest.fn(),
-      } as never,
+      allowanceDouble() as never,
       {
         openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
       } as never,
@@ -456,7 +450,7 @@ describe("LLMService parseFile fileFormat validation", () => {
       const service = new LLMService(
         { getApiContext: jest.fn() } as never,
         { getObjectMetadata, generateDownloadUrl } as never,
-        { check, addTokenUsage: jest.fn() } as never,
+        allowanceDouble({ check }) as never,
         {
           openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
         } as never,
@@ -541,10 +535,7 @@ describe("LLMService decodes a text statement by what its bytes say", () => {
           expiresIn: 600,
         }),
       } as never,
-      {
-        check: jest.fn().mockResolvedValue({ allowed: true }),
-        addTokenUsage,
-      } as never,
+      allowanceDouble({ charge: addTokenUsage }) as never,
       {
         openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
       } as never,
@@ -651,6 +642,123 @@ describe("LLMService decodes a text statement by what its bytes say", () => {
       expect(TEXT_ENCODING_HINT).toContain("CSV UTF-8");
       expect(callLLM).not.toHaveBeenCalled();
       expect(addTokenUsage).not.toHaveBeenCalled();
+    },
+  );
+});
+
+// The upload URL signs no length, so a 5 GiB object passed the size check
+// and a text statement was read whole into memory before the model. Over the
+// cap, an upload is refused before its download, the model and any charge;
+// one replaced by a larger object after the check stops at the cap mid-stream.
+describe("LLMService upload size cap", () => {
+  const user: Identity = {
+    userId: "usr_1",
+    method: "session",
+    scopes: new Set(),
+  };
+  const maxBytes = 1024 * 1024;
+  const getObjectMetadata = jest.fn();
+  const generateDownloadUrl = jest.fn();
+  const usageCheck = jest.fn();
+  const addTokenUsage = jest.fn();
+
+  function makeService() {
+    return new LLMService(
+      { getApiContext: jest.fn() } as never,
+      { getObjectMetadata, generateDownloadUrl } as never,
+      allowanceDouble({ check: usageCheck, charge: addTokenUsage }) as never,
+      {
+        openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
+        tempAssetMaxBytes: maxBytes,
+      } as never,
+      new AuthorizationService({ check: async () => true }),
+    );
+  }
+
+  beforeEach(() => {
+    jest.mocked(callLLM).mockReset();
+    getObjectMetadata.mockReset();
+    generateDownloadUrl.mockReset();
+    addTokenUsage.mockReset();
+    usageCheck.mockReset().mockResolvedValue({ allowed: true });
+  });
+
+  it.each([
+    [
+      "parseFile",
+      () => makeService().parseFile(user, "tmp/usr_1/statement.csv", "csv"),
+      "text/csv",
+    ],
+    [
+      "parseReceipt",
+      () =>
+        makeService().parseReceipt(user, "tmp/usr_1/receipt.pdf", "alice/a"),
+      "application/pdf",
+    ],
+  ])(
+    "%s refuses an upload whose stored size is over the cap before its download, the model and any charge",
+    async (_verb, run, contentType) => {
+      getObjectMetadata.mockResolvedValue({
+        contentType,
+        contentLength: maxBytes + 1,
+      });
+      const refusal = run();
+      await expect(refusal).rejects.toBeInstanceOf(BadUserInputError);
+      await expect(refusal).rejects.toMatchObject({
+        category: "BAD_USER_INPUT",
+        metadata: {
+          field: "objectKey",
+          hint: expect.stringContaining("1 MiB (1,048,576 bytes)"),
+        },
+      });
+      expect(generateDownloadUrl).not.toHaveBeenCalled();
+      expect(callLLM).not.toHaveBeenCalled();
+      expect(addTokenUsage).not.toHaveBeenCalled();
+    },
+  );
+
+  it("passes an upload of exactly the cap on to its download", async () => {
+    getObjectMetadata.mockResolvedValue({
+      contentType: "text/csv",
+      contentLength: maxBytes,
+    });
+    generateDownloadUrl.mockRejectedValue(new Error("past the gate"));
+    await expect(
+      makeService().parseFile(user, "tmp/usr_1/statement.csv", "csv"),
+    ).rejects.toThrow("past the gate");
+  });
+
+  it.each([true, false])(
+    "stops a text upload that grew past the cap after its check, mid-download (declares length: %s)",
+    async (declareLength) => {
+      const size = 64 * maxBytes;
+      const store = await startStreamingObjectServer({ size, declareLength });
+      getObjectMetadata.mockResolvedValue({
+        contentType: "text/csv",
+        contentLength: 10,
+      });
+      generateDownloadUrl.mockResolvedValue({
+        downloadUrl: store.url,
+        expiresIn: 600,
+      });
+      try {
+        const refusal = makeService().parseFile(
+          user,
+          "tmp/usr_1/statement.csv",
+          "csv",
+        );
+        await expect(refusal).rejects.toBeInstanceOf(BadUserInputError);
+        await expect(refusal).rejects.toMatchObject({
+          category: "BAD_USER_INPUT",
+          metadata: { field: "objectKey" },
+        });
+        expect(await store.closedEarly).toBe(true);
+        expect(store.sent()).toBeLessThan(size);
+        expect(callLLM).not.toHaveBeenCalled();
+        expect(addTokenUsage).not.toHaveBeenCalled();
+      } finally {
+        await store.close();
+      }
     },
   );
 });

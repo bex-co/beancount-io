@@ -1,10 +1,29 @@
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { OidcLoginService } from "../oidc-login-service";
 import type { OidcLoginState } from "@/features/auth/data/oidc-login-state-model";
+import { JwtPostgresModel } from "@/features/auth/data/jwt-model";
+import type { Identity } from "@/server/api/identity";
+import { ForbiddenError } from "@/shared/errors";
 
 const ISSUER = "https://id.example.com/realms/home";
 const CLIENT_ID = "beancount";
 const DASHBOARD = "https://money.example.com";
+
+const DAY_SECONDS = 24 * 60 * 60;
+/** A session of `days` for `userId`, with the claims it resolves with. */
+const session = (userId: string, days: number, cli: boolean): Identity => {
+  const issuedAt = Math.floor(Date.now() / 1000);
+  return {
+    userId,
+    method: "session",
+    scopes: new Set(),
+    issuedAt,
+    expiresAt: issuedAt + days * DAY_SECONDS,
+    cli,
+  };
+};
+/** Signed in from a browser, which keeps a session for a year. */
+const browser = (userId: string) => session(userId, 365, false);
 
 let keys: Awaited<ReturnType<typeof generateKeyPair>>;
 let otherKeys: Awaited<ReturnType<typeof generateKeyPair>>;
@@ -48,6 +67,8 @@ function setup(options: {
   const tickets = new Map<string, string>();
   const identities = new Map<string, string>();
   if (options.linkedUserId) identities.set("user-sub", options.linkedUserId);
+  // Accounts that unlinked, as the Postgres model keeps them.
+  const unlinked = new Set<string>();
 
   const models = {
     user: {
@@ -66,16 +87,29 @@ function setup(options: {
           identities.get(sub) ?? null,
       ),
       link: jest.fn(
-        async (_db: unknown, input: { sub: string; userId: string }) => {
+        async (
+          _db: unknown,
+          input: { issuer: string; sub: string; userId: string },
+        ) => {
           if (identities.has(input.sub)) return false;
           identities.set(input.sub, input.userId);
+          unlinked.delete(`${input.userId} ${input.issuer}`);
           return true;
         },
       ),
       isLinked: jest.fn(async (_db: unknown, userId: string) =>
         [...identities.values()].includes(userId),
       ),
-      unlink: jest.fn(async () => undefined),
+      unlink: jest.fn(async (_db: unknown, userId: string, issuer: string) => {
+        for (const [sub, owner] of identities) {
+          if (owner === userId) identities.delete(sub);
+        }
+        unlinked.add(`${userId} ${issuer}`);
+      }),
+      hasUnlinked: jest.fn(
+        async (_db: unknown, userId: string, issuer: string) =>
+          unlinked.has(`${userId} ${issuer}`),
+      ),
     },
     oidcLoginState: {
       saveState: jest.fn(async (state: string, record: OidcLoginState) => {
@@ -101,6 +135,7 @@ function setup(options: {
         expireAt: "",
       })),
     },
+    jwt: new JwtPostgresModel({ secret: "s", expMins: 365 * 24 * 60 }),
   };
   const auth = {
     registerOidcUser: jest.fn(
@@ -164,8 +199,12 @@ function setup(options: {
     fetchImpl as unknown as typeof fetch,
   );
 
+  /** The callback carries the start's session unless `callbackSession` is given. */
   const signIn = async (
     params: { next?: string; linkTicket?: string; sessionUserId?: string } = {},
+    callbackSession: { sessionUserId?: string } = {
+      sessionUserId: params.sessionUserId,
+    },
   ) => {
     const { redirectUrl, state } = await service.start(params);
     if (!state) return new URL(redirectUrl);
@@ -175,6 +214,7 @@ function setup(options: {
         code: "c",
         state,
         cookieState: state,
+        sessionUserId: callbackSession.sessionUserId,
         ip: "1.2.3.4",
       }),
     );
@@ -298,7 +338,7 @@ describe("OidcLoginService", () => {
     const { service, signIn, models } = setup({
       allowedEmails: ["@example.org"],
     });
-    const linkUrl = new URL(await service.createLinkUrl("user-1"));
+    const linkUrl = new URL(await service.createLinkUrl(browser("user-1")));
     const url = await signIn({
       linkTicket: linkUrl.searchParams.get("link")!,
       next: "/settings/general",
@@ -322,6 +362,44 @@ describe("OidcLoginService", () => {
       userId: "other",
     });
     expect(auth.registerOidcUser).not.toHaveBeenCalled();
+  });
+
+  it("does not link by email an account that unlinked", async () => {
+    const { service, signIn, models } = setup({
+      linkedUserId: "other",
+      existingEmail: true,
+      linkByEmail: true,
+    });
+    await service.unlink(browser("other"));
+    const url = await signIn({ next: "/oauth/consent?interaction=x" });
+    expect(url.pathname).toBe("/auth/login");
+    expect(url.searchParams.get("oidcError")).toBe("email_in_use");
+    expect(url.searchParams.get("next")).toBe("/oauth/consent?interaction=x");
+    expect(models.oidcIdentity.link).not.toHaveBeenCalled();
+    expect(models.magicLinkToken.regenerateToken).not.toHaveBeenCalled();
+    expect(await service.isLinked("other")).toBe(false);
+  });
+
+  it("signs in by provider again once an unlinked account links from Settings", async () => {
+    const { service, signIn } = setup({
+      linkedUserId: "other",
+      existingEmail: true,
+      linkByEmail: true,
+    });
+    await service.unlink(browser("other"));
+    const linkUrl = new URL(
+      await service.createLinkUrl(browser("other"), "/settings/general"),
+    );
+    const linked = await signIn({
+      linkTicket: linkUrl.searchParams.get("link")!,
+      next: "/settings/general",
+      sessionUserId: "other",
+    });
+    expect(linked.toString()).toBe(`${DASHBOARD}/settings/general`);
+    expect(await service.isLinked("other")).toBe(true);
+
+    const url = await signIn();
+    expect(url.searchParams.get("oneTimeToken")).toBe("once-other");
   });
 
   it("still refuses an unverified email when set to link by email", async () => {
@@ -348,7 +426,7 @@ describe("OidcLoginService", () => {
   it("links the provider to the signed-in account", async () => {
     const { service, signIn, models } = setup({});
     const linkUrl = new URL(
-      await service.createLinkUrl("user-1", "/settings/general"),
+      await service.createLinkUrl(browser("user-1"), "/settings/general"),
     );
     const url = await signIn({
       linkTicket: linkUrl.searchParams.get("link")!,
@@ -366,7 +444,7 @@ describe("OidcLoginService", () => {
   it("refuses to link an ID that another account uses", async () => {
     const { service, signIn } = setup({ linkedUserId: "user-2" });
     const linkUrl = new URL(
-      await service.createLinkUrl("user-1", "/settings/general"),
+      await service.createLinkUrl(browser("user-1"), "/settings/general"),
     );
     const url = await signIn({
       linkTicket: linkUrl.searchParams.get("link")!,
@@ -382,7 +460,7 @@ describe("OidcLoginService", () => {
       linkedUserId: "user-1",
       claims: { sub: "new-sub" },
     });
-    const linkUrl = new URL(await service.createLinkUrl("user-1"));
+    const linkUrl = new URL(await service.createLinkUrl(browser("user-1")));
     const url = await signIn({
       linkTicket: linkUrl.searchParams.get("link")!,
       next: "/settings/general",
@@ -393,7 +471,7 @@ describe("OidcLoginService", () => {
 
   it("refuses a link from a browser signed in to another account", async () => {
     const { service, signIn, models } = setup({});
-    const linkUrl = new URL(await service.createLinkUrl("user-1"));
+    const linkUrl = new URL(await service.createLinkUrl(browser("user-1")));
     const url = await signIn({
       linkTicket: linkUrl.searchParams.get("link")!,
       next: "/settings/general",
@@ -403,6 +481,30 @@ describe("OidcLoginService", () => {
     expect(url.searchParams.get("oidcError")).toBe("failed");
     expect(models.oidcIdentity.link).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["no session", undefined],
+    ["another account's session", "user-2"],
+  ])(
+    "refuses a link whose callback arrives with %s",
+    async (_case, callbackUserId) => {
+      const { service, signIn, models } = setup({});
+      const linkUrl = new URL(await service.createLinkUrl(browser("user-1")));
+      const url = await signIn(
+        {
+          linkTicket: linkUrl.searchParams.get("link")!,
+          next: "/settings/general",
+          sessionUserId: "user-1",
+        },
+        { sessionUserId: callbackUserId },
+      );
+      expect(url.pathname).toBe("/settings/general");
+      expect(url.searchParams.get("oidcError")).toBe("failed");
+      expect(models.oidcIdentity.link).not.toHaveBeenCalled();
+      expect(models.magicLinkToken.regenerateToken).not.toHaveBeenCalled();
+      expect(await service.isLinked("user-1")).toBe(false);
+    },
+  );
 
   it("returns an expired link to Settings", async () => {
     const { signIn } = setup({});
@@ -447,7 +549,7 @@ describe("OidcLoginService", () => {
 
   it("unlinks an account that has a password", async () => {
     const { service, models } = setup({ linkedUserId: "user-1" });
-    await service.unlink("user-1");
+    await service.unlink(browser("user-1"));
     expect(models.oidcIdentity.unlink).toHaveBeenCalledWith(
       expect.anything(),
       "user-1",
@@ -460,9 +562,29 @@ describe("OidcLoginService", () => {
       linkedUserId: "user-1",
       passwordless: true,
     });
-    await expect(service.unlink("user-1")).rejects.toThrow();
+    await expect(service.unlink(browser("user-1"))).rejects.toThrow();
     expect(models.oidcIdentity.unlink).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["a CLI sign-in", session("user-1", 30, true)],
+    [
+      "an API key",
+      { userId: "user-1", method: "apikey", scopes: new Set(["ledger.admin"]) },
+    ],
+  ] as [string, Identity][])(
+    "refuses %s a link and an unlink",
+    async (_case, identity) => {
+      const { service, models } = setup({ linkedUserId: "user-1" });
+      await expect(service.createLinkUrl(identity)).rejects.toThrow(
+        ForbiddenError,
+      );
+      await expect(service.unlink(identity)).rejects.toThrow(ForbiddenError);
+      expect(models.oidcLoginState.createLinkTicket).not.toHaveBeenCalled();
+      expect(models.oidcIdentity.unlink).not.toHaveBeenCalled();
+      expect(await service.isLinked("user-1")).toBe(true);
+    },
+  );
 
   it("reports no link when not configured", async () => {
     const { service } = setup({ configured: false, linkedUserId: "user-1" });

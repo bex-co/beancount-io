@@ -1,9 +1,16 @@
 import { useEffect, useRef } from "react";
 import { Linking as RnLinking } from "react-native";
-import { router, type Href } from "expo-router";
+import {
+  router,
+  useGlobalSearchParams,
+  useNavigationContainerRef,
+  usePathname,
+  type Href,
+} from "expo-router";
 import * as ExpoLinking from "expo-linking";
 import { useApolloClient, useReactiveVar } from "@apollo/client";
 import { sessionVar } from "@/common/vars";
+import { openingLedgerVar } from "@/common/opening-ledger";
 import { getServerUrl } from "@/common/vars/server-url";
 import {
   clearGuestVisit,
@@ -16,15 +23,48 @@ import {
   afterNavigatorReady,
   isOAuthCallbackUrl,
   openAppLinkTarget,
+  openScreenLink,
+  type NoteOpenScreens,
 } from "./open-app-link";
 import {
   clearPendingAppLink,
   routeIncomingAppLink,
   takePendingAppLink,
 } from "./pending-app-link";
+import { setLinkNavigation } from "./modal-routes";
 import type { AppLinkTarget } from "./resolve-app-link";
 import { withAppMarker } from "@/common/site-url";
 import { resolveServerLink } from "./server-link";
+import {
+  browserFallbackUrl,
+  isHrefShowing,
+  screenLinkPath,
+  type ShownRoute,
+} from "./rewrite-system-path";
+import { hasUnsavedEdits } from "@/common/unsaved-edits-guard";
+import { closeOpenOverlays } from "@/common/hooks/use-close-on-link";
+
+/** A link to open: a ledger's, or one straight to a screen. */
+type LinkToOpen =
+  | {
+      target: AppLinkTarget;
+      sourceUrl: string;
+      isLinkPageShowing?: () => boolean;
+      openedNewScreen?: () => boolean;
+    }
+  | { screen: Href };
+
+type NavigationState = {
+  routes: { key?: string; state?: NavigationState }[];
+};
+
+/** The key of every screen in the navigation state, however deep. */
+function screenKeys(state?: NavigationState): (string | undefined)[] {
+  return (state?.routes ?? []).flatMap((route) => [
+    route.key,
+    ...screenKeys(route.state),
+  ]);
+}
 
 /**
  * Mount once under Providers. Routes https ledger URLs through the resolver,
@@ -42,71 +82,120 @@ export function useAppLinkHandler(): void {
   // the earlier one stops at its next checkpoint and this one runs after it,
   // where the second used to be dropped and the user landed on the first
   // link's ledger (w21/298).
-  const queuedRef = useRef<{ target: AppLinkTarget; sourceUrl: string } | null>(
-    null,
-  );
+  const queuedRef = useRef<LinkToOpen | null>(null);
   const generationRef = useRef(0);
   const sessionRef = useRef(session);
   sessionRef.current = session;
+  const shownRef = useRef<ShownRoute>({ pathname: "/", params: {} });
+  shownRef.current = {
+    pathname: usePathname(),
+    params: useGlobalSearchParams(),
+  };
 
-  const open = async (target: AppLinkTarget, sourceUrl: string) => {
+  const navigation = useNavigationContainerRef();
+  const noteOpenScreens: NoteOpenScreens = () => {
+    const before = screenKeys(navigation.current?.getRootState());
+    return () => {
+      const showing = navigation.current?.getCurrentRoute() as
+        { key: string } | undefined;
+      return !!showing && !before.includes(showing.key);
+    };
+  };
+
+  const open = async (link: LinkToOpen) => {
     if (!sessionRef.current) return;
+    // Before Expo Router navigates, so the link's page starts out loading. A
+    // link held because of unsaved edits has no page until the user agrees.
+    openingLedgerVar(
+      "target" in link && !hasUnsavedEdits()
+        ? link.target.ledgerFullName
+        : null,
+    );
     if (handlingRef.current) {
-      queuedRef.current = { target, sourceUrl };
+      queuedRef.current = link;
       generationRef.current += 1;
       return;
     }
     handlingRef.current = true;
-    let next: { target: AppLinkTarget; sourceUrl: string } | null = {
-      target,
-      sourceUrl,
-    };
+    let next: LinkToOpen | null = link;
     try {
       while (next) {
         queuedRef.current = null;
         const account = sessionRef.current;
         if (!account) break;
         const generation = generationRef.current;
-        await openAppLinkTarget({
-          client,
-          target: next.target,
-          sourceUrl: next.sourceUrl,
-          isCurrentSession: () => {
-            const latest = sessionRef.current;
-            return (
-              !!latest &&
-              latest.userId === account.userId &&
-              latest.serverUrl === account.serverUrl &&
-              generationRef.current === generation
-            );
-          },
-        });
+        const isCurrentSession = () => {
+          const latest = sessionRef.current;
+          return (
+            !!latest &&
+            latest.userId === account.userId &&
+            latest.serverUrl === account.serverUrl &&
+            generationRef.current === generation
+          );
+        };
+        if ("screen" in next) {
+          await openScreenLink(next.screen, isCurrentSession, noteOpenScreens);
+        } else {
+          await openAppLinkTarget({
+            client,
+            ...next,
+            isCurrentSession,
+            noteOpenScreens,
+          });
+        }
         next = queuedRef.current;
       }
     } finally {
       handlingRef.current = false;
+      openingLedgerVar(null);
     }
   };
 
   useEffect(() => {
+    setLinkNavigation(navigation);
     let cancelled = false;
 
-    const handleUrl = async (url: string | null) => {
+    /**
+     * `opened`: Expo Router opens the link's page itself, in a running app and
+     * unless `rewriteSystemPath` held the link because of unsaved edits.
+     */
+    const handleUrl = async (url: string | null, opened = false) => {
       if (!url || cancelled) return;
       if (isOAuthCallbackUrl(url)) return;
 
+      // Expo Router is opening the link's page, which a sheet, a dialog or the
+      // drawer would cover (w23-routine/457). It stays where it is for a link
+      // that only opens the browser, and so do they.
+      if (opened && !browserFallbackUrl(url)) void closeOpenOverlays();
+
       const link = resolveServerLink(url, getServerUrl());
-      // Another server's link goes to the browser; nothing to replay either.
+      // Another server's link goes to the browser; nothing to replay either. A
+      // link the app has no screen for was never stashed, and leaves the one
+      // waiting for sign-in alone.
       if (link.kind === "browser") {
-        clearPendingAppLink();
+        if (!browserFallbackUrl(url)) clearPendingAppLink();
         await RnLinking.openURL(withAppMarker(link.url)).catch(() => undefined);
         return;
       }
-      if (link.kind === "ignore") return;
+      if (link.kind === "ignore") {
+        // Expo Router opens a link straight to a screen itself, unless
+        // `rewriteSystemPath` held it because of unsaved edits.
+        const screen = hasUnsavedEdits() ? screenLinkPath(url) : null;
+        if (screen) await open({ screen: screen as Href });
+        return;
+      }
       const { target, url: candidate } = link;
 
       if (routeIncomingAppLink(target, candidate, !!sessionRef.current)) {
-        await open(target, candidate);
+        await open({
+          target,
+          sourceUrl: candidate,
+          isLinkPageShowing: opened
+            ? () => isHrefShowing(target.href, shownRef.current)
+            : undefined,
+          // Noted before Expo Router navigates, which it does after this event.
+          openedNewScreen: opened ? noteOpenScreens() : undefined,
+        });
         return;
       }
       // Signed out, a link to a public example opens it as a guest instead of
@@ -140,7 +229,7 @@ export function useAppLinkHandler(): void {
     });
 
     const subscription = ExpoLinking.addEventListener("url", ({ url }) => {
-      void handleUrl(url);
+      void handleUrl(url, !hasUnsavedEdits());
     });
 
     return () => {
@@ -151,10 +240,14 @@ export function useAppLinkHandler(): void {
   }, [client]);
 
   useEffect(() => {
-    if (!session) return;
+    if (!session) {
+      // The next account does not wait for this one's link.
+      openingLedgerVar(null);
+      return;
+    }
     const pending = takePendingAppLink();
     if (!pending) return;
-    void open(pending.target, pending.sourceUrl);
+    void open(pending);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, client]);
 }

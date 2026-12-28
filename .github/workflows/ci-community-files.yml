@@ -22,19 +22,19 @@ on:
       - "scripts/check-github-community.py"
       - ".github/workflows/ci-community-files.yml"
 
-permissions:
-  contents: read
-
 concurrency:
   group: community-files-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   validate:
     name: issue forms and links
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: python3 scripts/check-github-community.py

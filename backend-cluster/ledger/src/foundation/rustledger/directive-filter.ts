@@ -328,6 +328,27 @@ function foldForSearch(text: string): string {
 }
 
 /**
+ * An escape, a class, or a group of the same letter twice, in a translated
+ * pattern: the first two are read whole so that no group is looked for inside
+ * them. A letter is one character past ASCII, or a class (`İ` is `[iıİ]`).
+ */
+const TWIN_LETTERS =
+  /\\.|\[(?:\\.|[^\\\]])*\]|\(\?:([^\p{ASCII}]|\[[^\\\]]*\])\|\1\)/gsu;
+
+/**
+ * `(?:é|é)` as `é`, which matches the same text one way instead of two.
+ * The mobile app sends a letter that can be written composed or decomposed as
+ * both, and {@link foldForSearch} makes the two one, so a Korean word of seven
+ * syllables could match in 128 ways and was refused (w23-routine/572).
+ */
+function mergeTwinLetters(source: string): string {
+  return source.replace(
+    TWIN_LETTERS,
+    (whole, letter: string | undefined) => letter ?? whole,
+  );
+}
+
+/**
  * Fava's `Match` on the search as Python's `re` reads it (`python-pattern.ts`,
  * w31-routine/278): `\b`, `\w` and `\d` know every script, `\A` and `\Z` are the
  * text's ends. A pattern Python cannot compile goes to `uncompilable`, which
@@ -342,7 +363,7 @@ function makeMatcher(
   patternLabel: "Filter pattern" | "Account filter" = "Filter pattern",
   fold: (text: string) => string = foldForSearch,
 ): FilterValueMatcher {
-  if (rawSearch.length > MAX_PATTERN_LENGTH) {
+  if ([...rawSearch].length > MAX_PATTERN_LENGTH) {
     throw new AdvancedFilterParseError(
       `${patternLabel} exceeds ${MAX_PATTERN_LENGTH} characters`,
     );
@@ -360,6 +381,9 @@ function makeMatcher(
     }
     throw error;
   }
+  // An account filter is not composed, and backend-v2 and the clients judge
+  // the same value with their own copies, so it is left as written.
+  if (fold === foldForSearch) source = mergeTwinLetters(source);
   let regex: RegExp;
   try {
     regex = new RegExp(source, PATTERN_FLAGS);
@@ -453,18 +477,30 @@ function refuseAccountPattern(value: string): UncompilableSearch {
  * Wrapped again, the run asked for an empty component next to it, which no
  * account has, and answered every read with nothing (w31-routine/481).
  */
+/**
+ * ß and the capital sharp S as "ss", as Python's `casefold` spells them —
+ * the fold `bea`'s plain account filter compares with, so `strasse` names
+ * `Assets:Straße` and `Assets:STRAẞE` there. JavaScript's `i` flag folds
+ * neither spelling to the other, let alone to "ss". Plain runs only: a
+ * regex value keeps Python `re`'s reading, under which `ß` matches `ẞ` but
+ * never "ss".
+ */
+function foldSharpS(text: string): string {
+  return text.replace(/[ßẞ]/gu, "ss");
+}
+
 function makeComponentRunMatcher(run: string): FilterValueMatcher {
-  if (run.length > MAX_PATTERN_LENGTH) {
+  if ([...run].length > MAX_PATTERN_LENGTH) {
     throw new AdvancedFilterParseError(
       `Account filter exceeds ${MAX_PATTERN_LENGTH} characters`,
     );
   }
-  const folded = foldAccountName(run);
+  const folded = foldSharpS(foldAccountName(run));
   const before = folded.startsWith(":") ? "" : "(^|:)";
   const after = folded.endsWith(":") ? "" : "(:|$)";
   const regex = new RegExp(`${before}${escapeRegExp(folded)}${after}`, "i");
   return (value): boolean =>
-    regex.test(foldAccountName(stringifyFilterValue(value)));
+    regex.test(foldSharpS(foldAccountName(stringifyFilterValue(value))));
 }
 
 // ── Advanced filter (core/filters.py FilterSyntaxLexer + FilterSyntaxParser) ──
@@ -1404,7 +1440,11 @@ function daysInMonth(year: number, month: number): number {
   return 31;
 }
 
-function isCalendarDate(year: number, month: number, day: number): boolean {
+export function isCalendarDate(
+  year: number,
+  month: number,
+  day: number,
+): boolean {
   return (
     year >= 1 &&
     year <= 9999 &&
@@ -1785,12 +1825,13 @@ class DateExpressionParser {
     private readonly today: CalendarDay,
   ) {}
 
-  public parse(): [CalendarDay, CalendarDay] {
-    let range = periodRange(this.period());
+  public parse(): { range: [CalendarDay, CalendarDay]; endsOnDay: boolean } {
+    let last = this.period();
+    let range = periodRange(last);
     if (this.atSeparator()) {
       this.advance();
-      const [, end] = periodRange(this.period());
-      range = [range[0], end];
+      last = this.period();
+      range = [range[0], periodRange(last)[1]];
     }
     if (this.pos < this.tokens.length) throw new DateExpressionError();
     if (compareDays(range[0], range[1]) >= 0) {
@@ -1798,7 +1839,7 @@ class DateExpressionParser {
         "the range ends before it begins. Put the earlier period first, such as 2016-01 - 2016-12",
       );
     }
-    return range;
+    return { range, endsOnDay: last.interval === DAY };
   }
 
   private peekKind(offset = 0): DateTokenKind | undefined {
@@ -1893,18 +1934,34 @@ export function parseDateRange(
   fiscalYearEnd?: FiscalYearEndOption,
   today?: string,
 ): DateRange {
+  const { begin, end } = parseTimeWindow(input, fiscalYearEnd, today);
+  return { begin, end };
+}
+
+/**
+ * {@link parseDateRange} with whether the expression's end names a day
+ * (`2026-12-25`, `2026-12-01 - 2026-12-25`, `day`) rather than a longer period
+ * (`2026-12`, `2026-W52`, `month`). The dates alone cannot say:
+ * `2026-12-01 - 2026-12-31` and `2026-12` span the same days.
+ */
+export function parseTimeWindow(
+  input: string,
+  fiscalYearEnd?: FiscalYearEndOption,
+  today?: string,
+): DateRange & { endsOnDay: boolean } {
   const [year, month, day] = (today ?? localTodayStr())
     .split("-")
     .map((part) => Number.parseInt(part, 10));
   let tokens: DateToken[];
   let range: [CalendarDay, CalendarDay];
+  let endsOnDay: boolean;
   try {
     tokens = tokenizeDateExpression(input);
-    range = new DateExpressionParser(
+    ({ range, endsOnDay } = new DateExpressionParser(
       tokens,
       fiscalYearEndOf(fiscalYearEnd),
       calendarDay(year, month, day),
-    ).parse();
+    ).parse());
   } catch (error) {
     if (error instanceof DateExpressionError) {
       throw new TimeFilterParseError(
@@ -1926,7 +1983,7 @@ export function parseDateRange(
       )
     : undefined;
   if (refusal !== undefined) throw new TimeFilterParseError(input, refusal);
-  return { begin: isoText(range[0]), end: isoText(range[1]) };
+  return { begin: isoText(range[0]), end: isoText(range[1]), endsOnDay };
 }
 
 /** Whether a token names a fiscal period: `FY2026`, `fiscal_year`, `fiscal_quarter`. */

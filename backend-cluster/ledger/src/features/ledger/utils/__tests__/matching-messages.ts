@@ -236,6 +236,286 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: true,
   },
   {
+    rule: "the average cost a sale is compared with (w23-routine/546)",
+    before: at(
+      "Cost basis on reducing posting is too far from the average cost (20 vs. 10)",
+      "main.bean",
+      20,
+    ),
+    after: at(
+      "Cost basis on reducing posting is too far from the average cost (20 vs. 11)",
+      "main.bean",
+      24,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a sale at another cost than the average (w23-routine/546)",
+    before: at(
+      "Cost basis on reducing posting is too far from the average cost (20 vs. 10)",
+      "main.bean",
+      20,
+    ),
+    after: at(
+      "Cost basis on reducing posting is too far from the average cost (21 vs. 11)",
+      "main.bean",
+      20,
+    ),
+    matches: false,
+  },
+  {
+    rule: "a long or a negative average cost (w23-routine/546)",
+    before: at(
+      "Cost basis on reducing posting is too far from the average cost (-20.123456789 vs. -10)",
+      "main.bean",
+      20,
+    ),
+    after: at(
+      "Cost basis on reducing posting is too far from the average cost (-20.123456789 vs. 10.66857142857142857142857143)",
+      "main.bean",
+      24,
+    ),
+    matches: true,
+  },
+  {
+    rule: "what an AVERAGE pool costs per unit (w23-routine/546)",
+    before: at(
+      'Assets:Broker: AVERAGE pool of ACME costs 10 USD per unit, not the 20 USD the cost spec states; write the pool\'s cost or leave the spec empty (2026-05-01, "Sell")',
+      "main.bean",
+      20,
+    ),
+    after: at(
+      'Assets:Broker: AVERAGE pool of ACME costs 11 USD per unit, not the 20 USD the cost spec states; write the pool\'s cost or leave the spec empty (2026-05-01, "Sell")',
+      "main.bean",
+      24,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a sale at another cost than its AVERAGE pool (w23-routine/546)",
+    before: at(
+      'Assets:Broker: AVERAGE pool of ACME costs 10 USD per unit, not the 20 USD the cost spec states; write the pool\'s cost or leave the spec empty (2026-05-01, "Sell")',
+      "main.bean",
+      20,
+    ),
+    after: at(
+      'Assets:Broker: AVERAGE pool of ACME costs 11 USD per unit, not the 21 USD the cost spec states; write the pool\'s cost or leave the spec empty (2026-05-01, "Sell")',
+      "main.bean",
+      20,
+    ),
+    matches: false,
+  },
+  {
+    rule: "what units of an AVERAGE pool cost in all (w23-routine/546)",
+    before: at(
+      "Assets:Broker: AVERAGE pool of ACME: the reduced units cost 30.00 USD at the pool's average, not the total 2000.50 USD the cost spec states; write the pool's cost or leave the spec empty (2026-05-01, \"Sell\")",
+      "main.bean",
+      20,
+    ),
+    after: at(
+      "Assets:Broker: AVERAGE pool of ACME: the reduced units cost 33.65 USD at the pool's average, not the total 2000.50 USD the cost spec states; write the pool's cost or leave the spec empty (2026-05-01, \"Sell\")",
+      "main.bean",
+      24,
+    ),
+    matches: true,
+  },
+  {
+    rule: "what a {*} merge costs per unit (w23-routine/546)",
+    before: at(
+      'Assets:Broker: {*} merge of ACME: the merged pool costs 10 USD per unit, not the 20 USD the cost spec states (2026-05-01, "Sell")',
+      "main.bean",
+      20,
+    ),
+    after: at(
+      'Assets:Broker: {*} merge of ACME: the merged pool costs 11 USD per unit, not the 20 USD the cost spec states (2026-05-01, "Sell")',
+      "main.bean",
+      24,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a {*} merge at another cost (w23-routine/546)",
+    before: at(
+      'Assets:Broker: {*} merge of ACME: the merged pool costs 10 USD per unit, not the 20 USD the cost spec states (2026-05-01, "Sell")',
+      "main.bean",
+      20,
+    ),
+    after: at(
+      'Assets:Broker: {*} merge of ACME: the merged pool costs 11 USD per unit, not the 21 USD the cost spec states (2026-05-01, "Sell")',
+      "main.bean",
+      20,
+    ),
+    matches: false,
+  },
+  {
+    rule: "what units of a {*} merge cost in all (w23-routine/546)",
+    before: at(
+      'Assets:Broker: {*} merge of ACME: the reduced units cost 50 USD at the merged pool\'s price, not the total 100 USD the cost spec states (2026-05-01, "Sell")',
+      "main.bean",
+      20,
+    ),
+    after: at(
+      'Assets:Broker: {*} merge of ACME: the reduced units cost 55 USD at the merged pool\'s price, not the total 100 USD the cost spec states (2026-05-01, "Sell")',
+      "main.bean",
+      24,
+    ),
+    matches: true,
+  },
+  {
+    rule: "the proceeds a sale's lots leave (w23-routine/546)",
+    before: at(
+      "Invalid price vs. proceeds/gains: (75 USD) vs. (40 USD); difference: (35 USD)",
+      "main.bean",
+      20,
+    ),
+    after: at(
+      "Invalid price vs. proceeds/gains: (75 USD) vs. (46 USD); difference: (29 USD)",
+      "main.bean",
+      24,
+    ),
+    matches: true,
+  },
+  {
+    rule: "the proceeds of a sale at another price (w23-routine/546)",
+    before: at(
+      "Invalid price vs. proceeds/gains: (75 USD) vs. (40 USD); difference: (35 USD)",
+      "main.bean",
+      20,
+    ),
+    after: at(
+      "Invalid price vs. proceeds/gains: (80 USD) vs. (46 USD); difference: (34 USD)",
+      "main.bean",
+      20,
+    ),
+    matches: false,
+  },
+  {
+    rule: "a cost that follows the lot sold (w23-routine/546)",
+    before: at(
+      'interpolation failed: inferred cost for USD posting is negative (-12 per unit); a lot cannot be acquired at a negative cost (2026-05-01, "Sell")',
+      "main.bean",
+      20,
+    ),
+    after: at(
+      'interpolation failed: inferred cost for USD posting is negative (-10.8 per unit); a lot cannot be acquired at a negative cost (2026-05-01, "Sell")',
+      "main.bean",
+      24,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a price that follows the lot sold (w23-routine/546)",
+    before: at(
+      'interpolation failed: the price of the Income:Gains posting would have to be -12 USD to balance this transaction, and a negative price is not meaningful; check the signs of the other postings (2026-05-01, "Sell")',
+      "main.bean",
+      20,
+    ),
+    after: at(
+      'interpolation failed: the price of the Income:Gains posting would have to be -10.8 USD to balance this transaction, and a negative price is not meaningful; check the signs of the other postings (2026-05-01, "Sell")',
+      "main.bean",
+      24,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a price that follows the lot sold, on another account (w23-routine/546)",
+    before: at(
+      'interpolation failed: the price of the Income:Gains posting would have to be -12 USD to balance this transaction, and a negative price is not meaningful; check the signs of the other postings (2026-05-01, "Sell")',
+      "main.bean",
+      20,
+    ),
+    after: at(
+      'interpolation failed: the price of the Income:Other posting would have to be -12 USD to balance this transaction, and a negative price is not meaningful; check the signs of the other postings (2026-05-01, "Sell")',
+      "main.bean",
+      20,
+    ),
+    matches: false,
+  },
+  {
+    rule: "how many expired contracts remain open (w23-routine/546)",
+    before: at(
+      "AAPL260619P00150000 expired 2026-06-19 but -2 contract(s) remain open in Assets:Options",
+      "main.bean",
+      20,
+    ),
+    after: at(
+      "AAPL260619P00150000 expired 2026-06-19 but -5 contract(s) remain open in Assets:Options",
+      "main.bean",
+      24,
+    ),
+    matches: true,
+  },
+  {
+    rule: "expired contracts in another account (w23-routine/546)",
+    before: at(
+      "AAPL260619P00150000 expired 2026-06-19 but -2 contract(s) remain open in Assets:Options",
+      "main.bean",
+      20,
+    ),
+    after: at(
+      "AAPL260619P00150000 expired 2026-06-19 but -2 contract(s) remain open in Assets:Other",
+      "main.bean",
+      20,
+    ),
+    matches: false,
+  },
+  {
+    rule: "the basis an assigned option's premium gives (w23-routine/546)",
+    before: at(
+      "AAPL260619P00150000 assignment: AAPL basis 15000.00 USD, expected 14700.00 USD (strike 150 × 100 − premium 300.00)",
+      "main.bean",
+      20,
+    ),
+    after: at(
+      "AAPL260619P00150000 assignment: AAPL basis 15000.00 USD, expected 14690.00 USD (strike 150 × 100 − premium 310.00)",
+      "main.bean",
+      24,
+    ),
+    matches: true,
+  },
+  {
+    rule: "an assignment at another basis (w23-routine/546)",
+    before: at(
+      "AAPL260619P00150000 assignment: AAPL basis 15000.00 USD, expected 14700.00 USD (strike 150 × 100 − premium 300.00)",
+      "main.bean",
+      20,
+    ),
+    after: at(
+      "AAPL260619P00150000 assignment: AAPL basis 14900.00 USD, expected 14690.00 USD (strike 150 × 100 − premium 310.00)",
+      "main.bean",
+      20,
+    ),
+    matches: false,
+  },
+  {
+    rule: "the basis an assigned purchase lacks (w23-routine/546)",
+    before: at(
+      "AAPL260619P00150000 assignment: AAPL purchase has no cost; expected basis 14700.00 USD",
+      "main.bean",
+      20,
+    ),
+    after: at(
+      "AAPL260619P00150000 assignment: AAPL purchase has no cost; expected basis 14690.00 USD",
+      "main.bean",
+      24,
+    ),
+    matches: true,
+  },
+  {
+    rule: "the cost an assigned option closes at (w23-routine/546)",
+    before: at(
+      "AAPL260619P00150000 assignment: option leg priced at 0.00 USD, not its cost 300.00 USD; close it at cost and fold the premium into the AAPL leg",
+      "main.bean",
+      20,
+    ),
+    after: at(
+      "AAPL260619P00150000 assignment: option leg priced at 0.00 USD, not its cost 310.00 USD; close it at cost and fold the premium into the AAPL leg",
+      "main.bean",
+      24,
+    ),
+    matches: true,
+  },
+  {
     rule: "the account an undeclared currency names (w31-routine/127)",
     before: {
       message:
@@ -595,5 +875,229 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     before: at("Unused Pad entry", "main.bean", 15),
     after: at("Unused Pad entry", "other.bean", 4),
     matches: true,
+  },
+  {
+    rule: "a file included again, on another file's include (w23-routine/539)",
+    before: at('Duplicate filename parsed: "a/x.bean"', "main.bean", 6),
+    after: at('Duplicate filename parsed: "a/x.bean"', "a/index.bean", 1),
+    matches: true,
+  },
+  {
+    rule: "another file included again (w23-routine/539)",
+    before: at('Duplicate filename parsed: "a/x.bean"', "main.bean", 6),
+    after: at('Duplicate filename parsed: "a/y.bean"', "main.bean", 6),
+    matches: false,
+  },
+  {
+    rule: "an include cycle, in another file (w23-routine/539)",
+    before: at(
+      'Duplicate filename parsed: "a.bean" (include cycle: a.bean -> a.bean)',
+      "a.bean",
+      6,
+    ),
+    after: at(
+      'Duplicate filename parsed: "a.bean" (include cycle: a.bean -> a.bean)',
+      "b.bean",
+      6,
+    ),
+    matches: false,
+  },
+  {
+    rule: "a plugin that cannot run, declared in another file (w23-routine/539)",
+    before: at(
+      'Plugin "my.own" is not one Beancount.io can run, so it was skipped: check its name or remove the line.',
+      "main.bean",
+      1,
+    ),
+    after: at(
+      'Plugin "my.own" is not one Beancount.io can run, so it was skipped: check its name or remove the line.',
+      "plugins.bean",
+      2,
+    ),
+    matches: true,
+  },
+  {
+    rule: "another plugin that cannot run (w23-routine/539)",
+    before: at(
+      'Plugin "my.own" is not one Beancount.io can run, so it was skipped: check its name or remove the line.',
+      "main.bean",
+      1,
+    ),
+    after: at(
+      'Plugin "my.other" is not one Beancount.io can run, so it was skipped: check its name or remove the line.',
+      "main.bean",
+      1,
+    ),
+    matches: false,
+  },
+  {
+    rule: "a plugin the engine does not find, declared in another file (w23-routine/539)",
+    before: at('Plugin not found: "zerosums"', "main.bean", 1),
+    after: at('Plugin not found: "zerosums"', "plugins.bean", 2),
+    matches: true,
+  },
+  {
+    rule: "a sale entered before its purchases, at the first one (w23-routine/547)",
+    before: at(
+      'interpolation failed: multiple postings missing amounts or with unresolved cost specs for currency USD (2 unknowns) (2024-05-01, "sell")',
+      "main.bean",
+      7,
+    ),
+    after: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell")',
+      "main.bean",
+      12,
+    ),
+    matches: true,
+  },
+  {
+    rule: "the same sale once two lots match (w23-routine/547)",
+    before: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell")',
+      "main.bean",
+      12,
+    ),
+    after: at(
+      'Ambiguous lot match for ACME: 2 lots match in Assets:Broker (2024-05-01, "sell")',
+      "main.bean",
+      16,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a sale that names a lot, once the account has some of it (w23-routine/547)",
+    before: at(
+      'No matching lot for ACME in Assets:Broker (2024-05-01, "sell")',
+      "main.bean",
+      12,
+    ),
+    after: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell")',
+      "main.bean",
+      16,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a sale from an AVERAGE account, once it holds enough (w23-routine/547)",
+    before: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell")',
+      "main.bean",
+      12,
+    ),
+    after: at(
+      'Assets:Broker: AVERAGE pool of ACME costs 13 USD per unit, not the 12 USD the cost spec states; write the pool\'s cost or leave the spec empty (2024-05-01, "sell")',
+      "main.bean",
+      16,
+    ),
+    matches: true,
+  },
+  {
+    rule: "another kind of error on a sale of another day (w23-routine/547)",
+    before: at(
+      'interpolation failed: multiple postings missing amounts or with unresolved cost specs for currency USD (2 unknowns) (2024-05-01, "sell")',
+      "main.bean",
+      7,
+    ),
+    after: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-02, "sell")',
+      "main.bean",
+      12,
+    ),
+    matches: false,
+  },
+  {
+    rule: "another kind of error on a sale with another narration (w23-routine/547)",
+    before: at(
+      'interpolation failed: multiple postings missing amounts or with unresolved cost specs for currency USD (2 unknowns) (2024-05-01, "sell")',
+      "main.bean",
+      7,
+    ),
+    after: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell more")',
+      "main.bean",
+      12,
+    ),
+    matches: false,
+  },
+  {
+    rule: "another kind of error on a sale in another file (w23-routine/547)",
+    before: at(
+      'interpolation failed: multiple postings missing amounts or with unresolved cost specs for currency USD (2 unknowns) (2024-05-01, "sell")',
+      "main.bean",
+      7,
+    ),
+    after: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell")',
+      "2024.bean",
+      12,
+    ),
+    matches: false,
+  },
+  {
+    rule: "a refused sale that is booked and does not balance (w23-routine/547)",
+    before: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell")',
+      "main.bean",
+      12,
+    ),
+    after: at(
+      "Transaction does not balance: residual -10 USD",
+      "main.bean",
+      15,
+    ),
+    matches: false,
+  },
+  {
+    rule: "an account not open beside a sale refused before (w23-routine/547)",
+    before: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell")',
+      "main.bean",
+      12,
+    ),
+    after: at("Account Income:Gains was never opened", "main.bean", 11),
+    matches: false,
+  },
+  {
+    rule: "a managed price include whose feed fails another way (w31-routine/670)",
+    before: at(
+      'include "https://beancount.io/prices/VTI-USD": managed price source is unavailable; no validated price feed could be fetched yet: fetch failed (timeout): timed out after 5000 ms',
+      "main.bean",
+      4,
+    ),
+    after: at(
+      'include "https://beancount.io/prices/VTI-USD": managed price source is unavailable; no validated price feed could be fetched yet: fetch failed (http): HTTP 503',
+      "main.bean",
+      9,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a managed price include found to name no pair once its source answers (w31-routine/670)",
+    before: at(
+      'include "https://beancount.io/prices/VTI": managed price source is unavailable; no validated price feed could be fetched yet (see the ledger\'s managed price status)',
+      "main.bean",
+      4,
+    ),
+    after: at(
+      'include "https://beancount.io/prices/VTI": no such price pair; did you mean https://beancount.io/prices/VTI-USD? Choose one at https://beancount.io/live-prices',
+      "main.bean",
+      4,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a managed price include of another name (w31-routine/670)",
+    before: at(
+      'include "https://beancount.io/prices/VTI": no such price pair; choose one at https://beancount.io/live-prices',
+      "main.bean",
+      4,
+    ),
+    after: at(
+      'include "https://beancount.io/prices/ITOT": no such price pair; choose one at https://beancount.io/live-prices',
+      "main.bean",
+      4,
+    ),
+    matches: false,
   },
 ];

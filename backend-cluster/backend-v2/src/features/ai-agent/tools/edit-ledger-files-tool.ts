@@ -12,6 +12,8 @@ import type { LedgerChangeFileOperation } from "@/foundation/fava/Api";
 import type { ToolContext } from "./types";
 import { toolOutputSchema, withWriteOutcome } from "./types";
 import { runToolSafely } from "../utils/run-tool";
+import { CUT_AT_CEILING } from "../utils/result-ceiling";
+import { PREVIEW_FLAG_DESCRIPTION } from "@/features/ledger/utils/preview-flag-description";
 import {
   ALLOW_INVALID_NAMES,
   DRY_RUN_NAMES,
@@ -132,12 +134,7 @@ export const editLedgerFilesInputSchema = z.object({
       "Alias of description, as REST and GraphQL spell it; one is required.",
     ),
   files: z.array(fileOpSchema).min(1),
-  dry_run: z
-    .boolean()
-    .optional()
-    .describe(
-      "If true, validates all operations and returns a preview without committing.",
-    ),
+  dry_run: z.boolean().optional().describe(PREVIEW_FLAG_DESCRIPTION),
   // Alias (w23-routine/m9/t002): REST bodies and GraphQL spell it `dryRun`.
   dryRun: z
     .boolean()
@@ -161,7 +158,7 @@ const editLedgerFilesOutputSchema = toolOutputSchema(
     diff: z
       .array(z.object({ path: z.string(), diff: z.string() }))
       .describe(
-        "Unified diff per touched file for dry runs; empty on commits.",
+        `Unified diff per touched file on dry runs, ${CUT_AT_CEILING}.`,
       ),
     notLoaded: z
       .array(z.string())

@@ -85,13 +85,14 @@ doing money arithmetic, and a float would silently round.
 
 | command                             | answers                                                    |
 | ----------------------------------- | ---------------------------------------------------------- |
-| `describe --file PATH`              | `{"root", "files", "operating_currencies", "open_accounts", "plugins", "errors", "beancount_version", "included_by"}` for `bea init --existing`; `included_by` names the roots that include the file and define what it reads (empty for a root); each plugin has its `file`/`line`, whether it `loaded`, and its `source` (`beancount`, `beside-ledger`, `package`); each error is `{file, line, message, option}`; never fails for ledger errors |
-| `check --file PATH`                 | `{"valid": true, "errors": []}`; with `--documents-only`, a failed plugin, a `custom` with no values, an include that matches no file, one that loads a file twice, a `pushtag`/`pushmeta` never closed, a missing `option "documents"` folder or misdated file in one, or a failed `check_closing` assertion answers `{"valid": false, "errors": [...], "plugin_failures": [...], "valueless_customs": [...], "include_errors": [...], "unclosed_pushes": [...], "line_zero_errors": [...]}` |
-| `query --file PATH --query BQL`     | the query's columns and rows                               |
+| `describe --file PATH... [--withhold-encrypted]` | `{"root", "root_encrypted", "files", "encrypted_files", "operating_currencies", "open_accounts", "unlisted", "plugins", "errors", "beancount_version", "included_by"}` for `bea init --existing`; `encrypted_files` are the encrypted ones of `files`; with `--withhold-encrypted`, `unlisted` counts the `files`, `operating_currencies`, `open_accounts` and `plugins` only an encrypted file declares, and nothing else in the answer, a refusal or a plugin's output quotes one; `included_by` names the roots that include the file and define what it reads, encrypted ones in its folder and above included (empty for a root); several `--file` are a folder's candidates, and the answer describes the one none of the others includes, or is `{"roots", "included_by"}` when several are left; exit 2 when gpg cannot decrypt a file that may include the ledger; each plugin has its `file`/`line`, whether it `loaded`, and its `source` (`beancount`, `beside-ledger`, `package`); each error is `{file, line, message, option}`; never fails for ledger errors |
+| `check --file PATH`                 | `{"valid": true, "errors": []}`; with `--documents-only`, a failed plugin, a `custom` with no values, an include that matches no file, one that loads a file twice, a `pushtag`/`pushmeta` never closed, a missing `option "documents"` folder or misdated file in one, a failed `check_closing` assertion, or an error `bean-check` cannot print answers `{"valid": false, "errors": [...], "plugin_failures": [...], "valueless_customs": [...], "include_errors": [...], "unclosed_pushes": [...], "line_zero_errors": [...], "unprintable": []}` |
+| `query --file PATH --query BQL`     | the query's columns and rows, numbers exact |
 | `list --file PATH --type TYPE`      | `{"items": [...], "truncated": false, "errors": []}`       |
 | `add --file PATH --type TYPE --request JSON` | `{"written": 1, "directive": {...}, "warnings": [], "target": "..."}` |
 | `append --file PATH --text TEXT`    | raw directive text: dry-run token or `{"written", "target"}` |
 | `syntax PATH...`                    | `{"files": {path: [errors]}}`, per-file syntax errors       |
+| `plaintext --file PATH`             | `{"files": [path, ...]}`, the whole include graph; exit 2 naming an encrypted file in it, with nothing decrypted or loaded (`bea doctor roundtrip`) |
 | `format PATH... [--in-place]`       | `{"changed": [path, ...]}` — locked, atomic in-place writes |
 | `format --render PATH`             | `{"text": "..."}` — same formatting for a file or `-` for stdin |
 | `shell --file PATH`                 | interactive query streams (see below)                     |
@@ -101,6 +102,7 @@ doing money arithmetic, and a float would silently round.
 | `balance --file PATH [ACCOUNT...]`  | filtered balances or the trial balance                     |
 | `init --file PATH --currency CCY --date DATE` | starter ledger creation                          |
 | `import --file PATH --source PATH`  | CSV/OFX/Beangulp extract, dedup preview, optional append   |
+| `remembered-accounts --file PATH --account NAME...` | `{"complete": true, "accounts": {name: {"opened", "closed", "held_by"}}}`: whether the ledger opens the accounts import memory names, and which accounts hold the entries imported into one it does not; `complete` is false when part of the ledger was not read |
 | `update --file PATH --type TYPE --request JSON [--into PATH] [--apply]` | rewrite entries in place: a preview diff, or the write |
 | `version`                           | `{"version": "0.1.0"}`                                     |
 
@@ -244,6 +246,14 @@ rejected — the documented partial-failure code — with `written`, zero-based
 `add` reports. A preview answers every row's status with exit 0 even when some
 are rejected, so the caller can fix the mapping and preview again.
 
+A write that changes the gain of a sale the ledger already has, as a purchase
+dated before one does under `FIFO`, goes through, and `warnings` says which
+sale, from what gain to what, and the line that keeps the old one: `In place of
+FILE:LINE, write:` and each line to write are items of their own. `append`,
+`update` and `import` (in `validation_warnings`) say it too, and so do their
+previews. The comparison loads the ledger again only where the write reaches an
+older sale, and a write never fails for it.
+
 Two answers are not a plain append. A `price`, `balance`, `open`,
 `commodity`, `close`, `pad`, `note`, `event`, `document` or `custom` that the
 ledger already records exactly answers
@@ -269,11 +279,13 @@ bea-engine add --file main.bean --type transaction --request '{
 
 ### `append`
 
-Raw Beancount directive text — what `bea ask` writes after the model proposes
-an entry. `--text` is the directive (or `-` for stdin). Configuration
+Raw Beancount directive text, for a caller that has no typed `add` request.
+`--text` is the directive (or `-` for stdin). Configuration
 directives (`option`, `plugin`, `include`, push/pop tag/meta) are refused;
 everything else must parse as at least one dated entry and leave the whole
-ledger loadable, same atomic rule as `add`.
+ledger loadable, same atomic rule as `add`. A `balance` that only a `pad` makes
+hold is judged as `add` judges it: refused with the directive to propose
+instead, or written with a line in `warnings`.
 
 `--dry-run` validates without writing and answers
 `{"count": N, "target": "...", "warnings": [], "token": {path: digest, ...}, "text": "..."}`,
@@ -337,6 +349,9 @@ a token-free `BEA_MANAGED_PRICE_AUTH_ERROR` state in the child environment:
 login the managed service issued. Under another server it also sets
 `BEA_MANAGED_PRICE_OTHER_SERVER=1`, and a refused fetch's login advice then
 points to a beancount.io login instead of that server's credentials.
+`python -m bea_engine` moves the bearer from the environment into
+`price_credential` before it runs any command, so plugins, importers and the
+programs they start do not inherit it. `BEA_TOKEN` itself never crosses.
 The helper does not import frontend credentials or settings. The fetcher sends
 the bearer only to exact HTTPS `beancount.io/prices/<ALIAS>` requests and
 refuses redirects; custom allowlisted origins receive no bearer. Offline loads
@@ -354,7 +369,30 @@ A load of a ledger that declares a plugin records, under the internal
 the plugin that dropped it (`managed_load._HeldBack`). It travels in the load
 cache, so `list --on-disk`, `update --id` and write validation name a line no
 loaded entry holds instead of losing it. The same load records, under `bea_rewritten`, the
-written form of each directive a plugin replaced in place at its own location
-and date (an amortized first month, a categorized leg, a linked document), as
-booking handed it to the plugins, and `list --on-disk` answers those rows and
-filters them in that form.
+written form of each directive a plugin edited at its own location and date (an
+amortized first month, a categorized leg, a linked document), as booking handed
+it to the plugins, whether the plugin returned an edited copy or changed the
+directive it was given. A directive that several loaded entries claim, such as
+an edited entry and its copy, is recorded too, even when one of them is
+unedited. `list --on-disk` answers those rows and filters them in that form,
+one row for each directive. Plain `list` uses the record to choose which loaded
+entry stands for the line, and marks the others `generated`
+(`ledger.reader.told_apart`). `update --id` still counts only the entries at a
+shared line that the line itself spells, and so does `import` when it looks up a
+stable ID. By content, `import` compares a row with the written form of each
+transaction in either record (`ledger.reader.written_forms`), once for each line,
+except a forecast's template (`importing._is_schedule`).
+
+Beancount asks a plugin for errors with `source`, `message` and `entry`, and
+checks none of them. Every load completes an error that lacks one, as it leaves
+Beancount's loader (`managed_load._complete_errors`), so no reader has to ask
+whether a field is there. One with no line of its own, nor of an entry it
+names, is put at the `plugin` line that returned it and names the plugin.
+`check --documents-only` lists in `unprintable` the forms, `text` and `json`, in
+which stock `bean-check` would end in a traceback on such an error. `bea check` then lists the errors
+itself or, given bean-check's own options, runs the engine's `bean-check`.
+
+The internal `bea_returned_errors` option records which plugin returned which
+of a load's errors. A refused write reads it (`managed_load.returning_plugins`)
+to name the plugin that refuses the new entry; Beancount's own validation and
+booking, and the `beancount.ops` passes it runs as plugins, are never named.

@@ -108,6 +108,9 @@ export class LedgerAssetService
   /**
    * Validate that the caller has access to the ledger identified by its stable
    * numeric repoId, then return a presigned S3 download URL for the asset.
+   * The URL is opened by a person (the journal's receipt link) or a client,
+   * so it is presigned with `view`: PDFs, images and text preview, and
+   * any other file downloads as an attachment.
    *
    * `ledgerRepoId` has to be resolved to the `owner/name` id `authorizeLedger`
    * expects before the seam can run — that resolution is itself one Fava
@@ -148,8 +151,10 @@ export class LedgerAssetService
     }
 
     const objectKey = buildLedgerRepoAssetKey(ledgerRepoId, filename);
-    const { downloadUrl } =
-      await this.assetStorage.generateDownloadUrl(objectKey);
+    const { downloadUrl } = await this.assetStorage.generateDownloadUrl(
+      objectKey,
+      { view: true },
+    );
     return downloadUrl;
   }
 
@@ -174,13 +179,8 @@ export class LedgerAssetService
     options: { mcp?: boolean } = {},
   ): Promise<string> {
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
-    const adminClient = this.favaClientFactory.getAdminClient();
-    await unwrapFavaResponse(
-      adminClient.ledgers.getLedger(ledgerOwner, ledgerName),
-      "get ledger",
-      () => new NotFoundError("Ledger", ledgerId),
-    );
 
+    // Refuses a ledger that does not exist as it refuses an unreadable one.
     await authorizeLedger(
       identity,
       ledgerId,

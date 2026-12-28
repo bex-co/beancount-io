@@ -16,6 +16,7 @@ import pytest
 from typer.testing import CliRunner
 
 from cli.commands import upgrade as upgrade_command
+from cli.errors import BeaError
 from cli.main import app
 
 from .conftest import FakeIndex
@@ -336,6 +337,29 @@ class TestEngineRefresh:
         assert result.exit_code == 1
         assert "current engine was kept" in result.stderr
         assert "Could not create the engine" in result.stderr
+
+    @pytest.mark.parametrize("decoy", ["cli.py", "cli/__init__.py"])
+    def test_the_engine_step_imports_the_installed_cli(
+        self, decoy: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A real interpreter: a faked `subprocess.run` cannot show which `cli` was imported."""
+        marker = tmp_path / "imported"
+        planted = tmp_path / "work" / decoy
+        planted.parent.mkdir(parents=True)
+        planted.write_text(f"open({str(marker)!r}, 'w').close()\n")
+        monkeypatch.chdir(tmp_path / "work")
+        # The installed cli stops at this missing uv, so nothing is installed.
+        missing_uv = tmp_path / "no-uv"
+        monkeypatch.setenv("BEA_UV", str(missing_uv))
+        monkeypatch.setenv("BEA_ENGINE_DIR", str(tmp_path / "engine"))
+        monkeypatch.delenv("BEA_ENGINE_PYTHON", raising=False)
+        monkeypatch.setattr("cli.commands.upgrade.package_version", lambda: "0.4.0")
+
+        with pytest.raises(BeaError) as failure:
+            upgrade_command._refresh_engine(upgrade_command.UV_TOOL, "0.3.1")
+
+        assert not marker.exists()
+        assert str(missing_uv) in "\n".join(failure.value.details or [])
 
 
 def _record_runs(monkeypatch: pytest.MonkeyPatch, *, returncode: int) -> list[tuple[str, ...]]:

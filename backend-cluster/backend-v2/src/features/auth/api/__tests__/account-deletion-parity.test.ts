@@ -19,11 +19,18 @@ import { StoreBillingService } from "@/features/store-billing/service/store-bill
 import { aStoreSubscription } from "@/features/store-billing/service/__tests__/test-fixtures";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
+// The Beancount app's sign-in: every scope, on an account-wide grant.
 const caller: Identity = {
   userId: "usr_ada",
   method: "oauth",
-  scopes: new Set(),
-  ledgerScope: "ada/personal",
+  oauthClientId: "beancount-mobile",
+  scopes: new Set([
+    "openid",
+    "offline_access",
+    "ledger.read",
+    "ledger.write",
+    "ledger.admin",
+  ]),
 };
 // MCP withholds account deletion by directory policy (ADR 019, 2026-10-09
 // amendment); `mcp-tool-list.test.ts` proves it.
@@ -46,6 +53,7 @@ async function fixture(
     "store",
     "store-identity",
     "email",
+    "magic-link",
     "other-user",
   ]);
   const effects: string[] = [];
@@ -59,15 +67,41 @@ async function fixture(
     ledger_username: "ada",
   }));
   const models = {
-    user: { getById, deleteByUserId: remove("user") },
+    user: {
+      getById,
+      getByIdForUpdate: async () => null,
+      deleteByUserId: remove("user"),
+    },
     paidCustomer: {
       findByUserId: async () => [{ id: "paid" }],
       deleteByUserId: remove("paid"),
     },
     jwt: { deleteByUserId: remove("jwt") },
-    oauthGrant: { revokeAllForUser: remove("oauth") },
+    oauthGrant: {
+      revokeAllForUser: remove("oauth"),
+      // w41 w1/m3/014: collaborators' grants pinned to a ledger the account
+      // owned go once the deletion commits.
+      revokePinnedToLedger: async (
+        _db: unknown,
+        ledgerRepoId: number,
+        ledgerId: string,
+      ) => {
+        expect([ledgerRepoId, ledgerId]).toEqual([7, "ada/personal"]);
+        effects.push("pinned-oauth");
+      },
+    },
     // w21/156: a deleted account's API keys go with it.
-    apiKey: { deleteByUserId: remove("apikey") },
+    apiKey: {
+      deleteByUserId: remove("apikey"),
+      revokePinnedToLedger: async (
+        _db: unknown,
+        ledgerRepoId: number,
+        ledgerId: string,
+      ) => {
+        expect([ledgerRepoId, ledgerId]).toEqual([7, "ada/personal"]);
+        effects.push("pinned-apikey");
+      },
+    },
     oidcIdentity: { deleteByUserId: remove("oidc") },
     plaidItem: { getByUserId: async () => [], deleteByUserId: remove("plaid") },
     // ADR 001 D10: Google Play renewals are cancelled first; then every
@@ -85,6 +119,10 @@ async function fixture(
     billingIdentity: { deleteByUserId: remove("store-identity") },
     emailToken: {
       deleteByUserId: async (userId: string) => remove("email")(null, userId),
+    },
+    magicLinkToken: {
+      deleteByUserId: async (userId: string) =>
+        remove("magic-link")(null, userId),
     },
   };
   const cancel = jest.fn(async () => {
@@ -124,6 +162,15 @@ async function fixture(
     if (failure === "purged")
       throw Object.assign(new Error("Not Found"), { status: 404 });
   });
+  // The ledgers the account owns, read before the purge removes them.
+  const listOwnedLedgers = jest.fn(async (username: string) => {
+    expect(username).toBe("ada");
+    if (failure === "purged")
+      throw Object.assign(new Error("Not Found"), { status: 404 });
+    return {
+      data: { success: true, data: [{ id: 7, full_name: "ada/personal" }] },
+    };
+  });
   const service = new AccountService(
     models as never,
     db as never,
@@ -135,7 +182,10 @@ async function fixture(
       deleteSubscription: cancel,
     } as never,
     {
-      getAdminClient: () => ({ admin: { deleteUser: deleteLedgerUser } }),
+      getAdminClient: () => ({
+        ledgers: { listUserLedgers: listOwnedLedgers },
+        admin: { deleteUser: deleteLedgerUser },
+      }),
     } as never,
     {} as never,
     new AuthorizationService(
@@ -218,7 +268,10 @@ describe("account deletion through real transports and the existing cleanup serv
           "store",
           "store-identity",
           "user",
+          "pinned-oauth",
+          "pinned-apikey",
           "email",
+          "magic-link",
         ]);
         expect([...f.rows]).toEqual(["other-user"]);
         expect(f.cancel).toHaveBeenCalledTimes(1);
@@ -250,8 +303,31 @@ describe("account deletion through real transports and the existing cleanup serv
           "store",
           "store-identity",
           "email",
+          "magic-link",
           "other-user",
         ]);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+  it.each(
+    surfaces.flatMap((surface) =>
+      (
+        [
+          ["an openid-only", { scopes: new Set(["openid"]) }],
+          ["a ledger-pinned", { ledgerScope: "ada/personal" }],
+        ] as const
+      ).map(([label, narrowed]) => [surface, label, narrowed] as const),
+    ),
+  )(
+    "%s refuses %s OAuth token before any account lookup or cleanup",
+    async (surface, _label, narrowed) => {
+      const f = await fixture({ ...caller, ...narrowed });
+      try {
+        expect((await f.delete(surface)).success).toBe(false);
+        expect(f.effects).toEqual([]);
+        expect(f.getById).not.toHaveBeenCalled();
       } finally {
         await f.close();
       }
@@ -274,6 +350,7 @@ describe("account deletion through real transports and the existing cleanup serv
           "store",
           "store-identity",
           "email",
+          "magic-link",
           "other-user",
         ]);
       } finally {
@@ -307,6 +384,7 @@ describe("account deletion through real transports and the existing cleanup serv
           "store",
           "store-identity",
           "email",
+          "magic-link",
           "other-user",
         ]);
       } finally {
@@ -330,6 +408,7 @@ describe("account deletion through real transports and the existing cleanup serv
           "store",
           "store-identity",
           "email",
+          "magic-link",
           "other-user",
         ]);
         // w21/157: nothing irreversible ran before the purge failed.

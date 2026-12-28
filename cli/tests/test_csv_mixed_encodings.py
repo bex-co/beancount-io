@@ -55,4 +55,5 @@ def test_a_pure_cp1252_file_still_gets_the_hint(tmp_path: Path) -> None:
     result = _import(tmp_path, HEADER + b"2026-01-08,Caf\xe9,b,-4.00\n")
     assert result.returncode == 2
     assert "Re-save the export as UTF-8" in result.stderr
-    assert "pass --csv encoding=cp1252 only if" in result.stderr
+    offered = "date=Date,payee=Payee,narration=Narration,amount=Amount,encoding=cp1252"
+    assert f"pass --csv {offered} only if" in " ".join(result.stderr.split())

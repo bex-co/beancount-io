@@ -8,12 +8,7 @@ import {
   applyLedgerFilterSearch,
   parseLedgerFilterSearch,
 } from "@/common/lib/ledger-search-params/parse";
-
-declare module "@tanstack/react-router" {
-  interface HistoryState {
-    statementBranchKey?: string;
-  }
-}
+import { keepStatementBranchKey } from "@/common/lib/statement-branch-key";
 
 /**
  * Shared ledger filters (account / filter / time) are owned by the router.
@@ -76,9 +71,7 @@ export const LedgerSearchParamsProvider = ({
         },
         // The pending layout can unmount a statement before it can copy its
         // branch choices to the replacement entry's new router key.
-        state: ({ statementBranchKey, __TSR_key }) => ({
-          statementBranchKey: statementBranchKey ?? __TSR_key,
-        }),
+        state: keepStatementBranchKey,
         replace: true,
       });
     },

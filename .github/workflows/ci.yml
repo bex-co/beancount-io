@@ -8,19 +8,27 @@ on:
     branches: [main]
     paths:
       - "mobile/**"
+      # pattern-complexity.test.ts compares mobile's copy with this file.
+      - "backend-cluster/ledger/src/foundation/rustledger/pattern-complexity.ts"
       - ".github/workflows/ci.yml"
+      # ota-updates.test.ts and script-launchers.test.ts read these two.
+      - ".github/workflows/deploy.yml"
+      - ".github/workflows/mobile-hotfix.yml"
   pull_request:
     branches: [main]
     paths:
       - "mobile/**"
+      - "backend-cluster/ledger/src/foundation/rustledger/pattern-complexity.ts"
       - ".github/workflows/ci.yml"
-
-permissions:
-  contents: read
+      - ".github/workflows/deploy.yml"
+      - ".github/workflows/mobile-hotfix.yml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
 
 jobs:
   mobile:
@@ -30,10 +38,10 @@ jobs:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # Node 22: a transitive dep (listr2@10.2.x) requires >=22.13.0 to install.
           # Satisfies mobile/package.json engines (>=20.19.4).
@@ -46,17 +54,61 @@ jobs:
       - run: yarn typecheck
       - run: yarn test:unit
 
+  # The artwork job takes 13 minutes on macOS and reads few of mobile's files.
+  # Compared with the last green run, not this push: main shares one concurrency
+  # group, so a pushed commit's own run can be dropped while it waits.
+  store-inputs:
+    name: did a store input change
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.needed.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      # store-inputs.test.ts fails when a script reads a file this list misses.
+      - id: needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/ci-full-needed.py ci.yml
+          mobile/metadata
+          mobile/docs/marketing-showcase
+          mobile/scripts/build-screenshots.sh
+          mobile/src/scripts
+          mobile/src/translations
+          mobile/src/common/calendar-date.ts
+          mobile/src/common/date-format.ts
+          mobile/src/common/number-locale.ts
+          mobile/src/common/plural.ts
+          mobile/src/common/translation-types.ts
+          mobile/src/assets/images/icon.png
+          mobile/app.json
+          mobile/package.json
+          mobile/yarn.lock
+          mobile/tsconfig.json
+          scripts/ci-full-needed.py
+          .github/workflows/ci.yml
+          | tee -a "$GITHUB_OUTPUT"
+
   store-metadata:
     name: store metadata and artwork
+    needs: store-inputs
+    if: needs.store-inputs.outputs.run == 'true'
     runs-on: macos-15
     defaults:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: yarn
@@ -68,12 +120,20 @@ jobs:
           printf '%s/bin\n' "$(brew --prefix imagemagick-full)" >> "$GITHUB_PATH"
       - name: Prepare Chromium text renderer
         run: |
+          # Google publishes no SHA-256 for these archives: each value was computed
+          # from the download when this version was pinned. A version bump must
+          # recompute both.
           PLAY_CHROME_PLATFORM=mac-x64
-          if [ "$(uname -m)" = arm64 ]; then PLAY_CHROME_PLATFORM=mac-arm64; fi
+          PLAY_CHROME_SHA256=608e2b5b1815b45e8bf59c9a381412b62df3ce36f2c182bc04e22fcf04ad53ea
+          if [ "$(uname -m)" = arm64 ]; then
+            PLAY_CHROME_PLATFORM=mac-arm64
+            PLAY_CHROME_SHA256=cb46a336dbe3d6f1339c5039c3083e4e5dd8e4379710790e34f8f4a865e2452d
+          fi
           mkdir -p tmp/store-browser
           curl --fail --location --retry 2 \
             "https://storage.googleapis.com/chrome-for-testing-public/151.0.7922.34/${PLAY_CHROME_PLATFORM}/chrome-headless-shell-${PLAY_CHROME_PLATFORM}.zip" \
             --output tmp/store-browser/chrome.zip
+          echo "${PLAY_CHROME_SHA256}  tmp/store-browser/chrome.zip" | shasum -a 256 --check
           unzip -q tmp/store-browser/chrome.zip -d tmp/store-browser
           printf 'CHROME_BIN=%s/tmp/store-browser/chrome-headless-shell-%s/chrome-headless-shell\n' "$PWD" "$PLAY_CHROME_PLATFORM" >> "$GITHUB_ENV"
       # Validate committed copy; never generate a replacement that hides drift.

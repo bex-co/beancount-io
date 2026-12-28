@@ -189,9 +189,26 @@ describe("foldBqlColumnFrom", () => {
   });
 
   it.each([
-    "SELECT date FROM (SELECT date FROM TRUE) LIMIT 2",
-    "SELECT date FROM (SELECT date FROM FALSE)",
-    "SELECT date FROM (SELECT date FROM NULL)",
+    [
+      "SELECT date FROM (SELECT date FROM TRUE) LIMIT 2",
+      "SELECT date FROM (SELECT date FROM (TRUE)) LIMIT 2",
+    ],
+    [
+      "SELECT date FROM (SELECT date FROM FALSE)",
+      "SELECT date FROM (SELECT date FROM (FALSE))",
+    ],
+    [
+      "SELECT date FROM (SELECT date FROM null )",
+      "SELECT date FROM (SELECT date FROM (null) )",
+    ],
+  ])(
+    "parenthesizes a literal before a subquery's `)`, which 0.25 reads as a table (w6/m14): %s",
+    (query, expected) => {
+      expect(foldBqlColumnFrom(query)).toBe(expected);
+    },
+  );
+
+  it.each([
     "SELECT date FROM (TRUE) LIMIT 2",
     "SELECT date FROM TRUE;",
     "SELECT date FROM FALSE;",

@@ -12,8 +12,10 @@ import {
 } from "react-native";
 import { createPendingMenuAction } from "./pending-action";
 import { MENU_SCREEN_MARGIN, menuWidth } from "./menu-width";
+import { HeaderTapArea } from "@/components/header-tap-area";
 import { fontSizes, fontWeights } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
+import { useCloseOnLink } from "@/common/hooks/use-close-on-link";
 import { ColorTheme } from "@/types/theme-props";
 import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 
@@ -34,6 +36,8 @@ type MenuButtonProps = {
   description?: string;
   testID?: string;
 };
+
+const TRIGGER_HIT_SLOP = 8;
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -168,6 +172,7 @@ export const MenuButton = ({
     pending.cancel();
     setVisible(false);
   };
+  useCloseOnLink(visible, cancelMenu);
 
   const selectItem = (item: MenuButtonItem) => {
     pending.select(item.onPress);
@@ -193,9 +198,10 @@ export const MenuButton = ({
           pressed && styles.triggerPressed,
         ]}
         onPress={openMenu}
-        hitSlop={8}
+        hitSlop={TRIGGER_HIT_SLOP}
       >
         {icon}
+        <HeaderTapArea hitSlop={TRIGGER_HIT_SLOP} />
       </Pressable>
 
       <Modal

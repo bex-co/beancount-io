@@ -70,6 +70,9 @@ export const waitingPurchaseVar = makeVar(false);
 function startStorePurchases(client: ApolloClient<object>): () => void {
   const owners = new Map<string, string | null>();
   const confirm = backendConfirmation(async (input) => {
+    // The client speaks for whoever is signed in now. Rejecting leaves the
+    // transaction unfinished, for the next session to confirm.
+    if (active !== session) throw new Error("The store session has ended");
     const { data } = await client.mutate({
       mutation: ConfirmStorePurchaseDocument,
       variables: { input },
@@ -152,28 +155,46 @@ export function useStorePurchases(key: string | null): void {
   }, [client, key]);
 }
 
+/**
+ * The notice for the account that asked: null once its session has ended, as
+ * the next account on screen did not start the purchase.
+ */
+async function noticeInSession(
+  session: StoreSession,
+  notice: Promise<PurchaseNotice | null>,
+): Promise<PurchaseNotice | null> {
+  const settled = await notice;
+  return active === session ? settled : null;
+}
+
 /** How long a Play request that returned no purchase waits for its error. */
 const PLAY_ERROR_GRACE_MS = 500;
 
-/**
- * Buys a plan, or changes to it from the plan this app's store bills
- * (`current`), and returns what to tell the user; null when there is nothing
- * to say, as after a cancel. The purchase is confirmed with the backend and
- * finished only after it accepts it (D7).
- */
-export async function buyStorePlan({
-  platform,
-  plan,
-  offerToken,
-  current,
-}: {
+interface PlanOrder {
   platform: StorePlatform;
   plan: StorePlan;
   offerToken: string | null;
   current: CurrentStorePlan | null;
-}): Promise<PurchaseNotice | null> {
+}
+
+/**
+ * Buys a plan, or changes to it from the plan this app's store bills
+ * (`current`), and returns what to tell the user; null when there is nothing
+ * to say, as after a cancel or a sign-out. The purchase is confirmed with the
+ * backend and finished only after it accepts it (D7).
+ */
+export async function buyStorePlan(
+  order: PlanOrder,
+): Promise<PurchaseNotice | null> {
   const session = active;
   if (!session) return requestFailureNotice("not-prepared");
+  return noticeInSession(session, orderPlan(session, order));
+}
+
+async function orderPlan(
+  session: StoreSession,
+  { platform, plan, offerToken, current }: PlanOrder,
+): Promise<PurchaseNotice | null> {
   let playError: string | null = null;
   // Play reports some request failures only through its error listener.
   const errors =
@@ -184,6 +205,7 @@ export async function buyStorePlan({
       : null;
   try {
     await initConnection();
+    if (active !== session) return null;
     const { data } = await session.client.query({
       query: StorePurchaseIdentityDocument,
       fetchPolicy: "network-only",
@@ -203,6 +225,7 @@ export async function buyStorePlan({
         mode: replacementMode(current, plan),
       };
     }
+    if (active !== session) return null;
     const result = await requestPurchase(
       purchaseRequest({
         platform,
@@ -271,6 +294,13 @@ export async function restoreStorePurchases(
 ): Promise<PurchaseNotice | null> {
   const session = active;
   if (!session) return restoreFailureNotice("not-prepared");
+  return noticeInSession(session, restorePurchases(session, platform));
+}
+
+async function restorePurchases(
+  session: StoreSession,
+  platform: StorePlatform,
+): Promise<PurchaseNotice | null> {
   try {
     await initConnection();
     if (platform === "ios") await syncIOS();

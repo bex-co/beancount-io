@@ -2,7 +2,14 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import ts from "typescript";
-import { ApolloError } from "@apollo/client";
+import {
+  ApolloClient,
+  ApolloError,
+  ApolloLink,
+  InMemoryCache,
+  Observable,
+  gql,
+} from "@apollo/client";
 import { GraphQLError } from "graphql";
 import {
   EntryWriteMaybeSavedError,
@@ -10,6 +17,10 @@ import {
   isEntryWriteInProgress,
   sendEntryWrite,
 } from "../entry-write";
+import {
+  unconfirmedWriteLink,
+  unconfirmedWritesVar,
+} from "../apollo/unconfirmed-writes";
 import { graphQLErrorExtensions } from "../graphql-error-codes";
 import { fnv1a32, newRequestId } from "../request-id";
 import { ledgerWriteFailureMessage } from "../ledger-refusal";
@@ -118,7 +129,7 @@ describe("fingerprint", () => {
 });
 
 /** The real hook, with React and Apollo stubbed, as use-single-entry-write.test does. */
-function loadHook() {
+function loadHook(refreshed: Promise<void> = Promise.resolve()) {
   const invalidations: string[] = [];
   const exports: Record<string, any> = {};
   const modules: Record<string, unknown> = {
@@ -129,8 +140,9 @@ function loadHook() {
     },
     "@apollo/client": { useApolloClient: () => ({}) },
     "./apollo/invalidate-ledger": {
-      invalidateLedgerData: async (_client: unknown, scope: string) => {
+      invalidateLedgerData: (_client: unknown, scope: string) => {
         invalidations.push(scope);
+        return refreshed;
       },
     },
     "./graphql-error-codes": { graphQLErrorExtensions },
@@ -195,7 +207,8 @@ describe("useEntryWrite", () => {
   });
 
   it("refreshes the ledger's data and reports maybe-saved when the write never finishes", async () => {
-    const { hook, invalidations } = loadHook();
+    // Without waiting for the refresh, whose reads may get no answer either.
+    const { hook, invalidations } = loadHook(new Promise(() => {}));
     let calls = 0;
     let caught: unknown;
     try {
@@ -210,5 +223,65 @@ describe("useEntryWrite", () => {
     expect((caught as Error).name).toBe("EntryWriteMaybeSavedError");
     expect(calls).toBe(4);
     expect(invalidations).toEqual(["entries"]);
+  });
+
+  it("keeps the id of a save that may still land, so the next Done cannot write it twice (w23-routine/553)", async () => {
+    const { hook } = loadHook();
+    const sent: string[] = [];
+    const save = (answer: () => Promise<unknown>) =>
+      hook.send(() => {
+        sent.push(hook.withRequestId(rent).requestId);
+        return answer();
+      });
+    try {
+      await save(async () => {
+        throw inProgress();
+      });
+    } catch {
+      // Still being written after every retry; the screen says so.
+    }
+
+    const edited = { ...rent, entries: [{ amount: "2100.00" }] };
+    expect(sent.includes(hook.withRequestId(edited).requestId)).toBe(false);
+
+    await save(async () => "saved");
+    expect(sent.length).toBe(5);
+    expect(new Set(sent).size).toBe(1);
+    expect(sent.includes(hook.withRequestId(rent).requestId)).toBe(false);
+  });
+
+  it("ends the reads for an unconfirmed save once a later Done saves it (w23-routine/550)", async () => {
+    const { hook } = loadHook();
+    const answers = [...Array(4).fill({ errors: inProgress().graphQLErrors })];
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: unconfirmedWriteLink.concat(
+        new ApolloLink(() =>
+          Observable.of(answers.shift() ?? { data: { addEntries: true } }),
+        ),
+      ),
+    });
+    const done = () =>
+      hook.send(() =>
+        client.mutate({
+          mutation: gql`
+            mutation addEntries($ledgerId: JSON, $requestId: String) {
+              addEntries(ledgerId: $ledgerId, requestId: $requestId)
+            }
+          `,
+          variables: hook.withRequestId({ ledgerId: "alice/books" }),
+        }),
+      );
+    unconfirmedWritesVar([]);
+    try {
+      await done();
+    } catch {
+      // Still being written after every retry.
+    }
+    expect(unconfirmedWritesVar().length).toBe(1);
+
+    await done();
+    expect(unconfirmedWritesVar()).toEqual([]);
+    client.stop();
   });
 });

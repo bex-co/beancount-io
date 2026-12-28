@@ -44,7 +44,7 @@ describe("LedgerFileBrowserScreen path interpolations", () => {
       't("ledgerFileNameExists",{name:isolateFileName(check.existing??check.filename??""),})',
       't("ledgerFolderNameExists",{name:isolateFileName(check.existing??""),})',
       't("ledgerCreateFileIncludeFailed",{name:isolateFileName(filename),})',
-      't("ledgerCreateFileSuccess",{name:isolateFileName(filename),})',
+      't("ledgerCreateFileSuccess",{name:isolateFileName(filename)})',
       't("ledgerCreateFileSuccessIn",{name:isolateFileName(filename),ledger:isolateFileName(ledgerId),})',
       't("ledgerFolderNameExists",{name:isolateFileName(existing),})',
       't("ledgerFileNameExists",{name:isolateFileName(existing),})',

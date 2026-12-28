@@ -94,6 +94,34 @@ export function stripBlockComments(
 }
 
 /**
+ * `query` with each double-quoted name in `columns` written bare, padded so
+ * every offset keeps its place: stock and, since 0.25, the engine read
+ * `"year"` as the column `year` (w6/m14), so a guard that types an operand
+ * reads it as that column, not as a string. Names inside a string or a
+ * comment are left as they are. One linear pass.
+ */
+export function withQuotedColumnsBare(
+  query: string,
+  columns: ReadonlySet<string>,
+): string {
+  if (!query.includes('"')) return query;
+  const mask = blankCommentsAndStrings(query, true);
+  let out = "";
+  let copied = 0;
+  for (let at = mask.indexOf("'"); at !== -1;) {
+    const close = mask.indexOf("'", at + 1);
+    if (close === -1) break;
+    const name = query.slice(at + 1, close);
+    if (query[at] === '"' && columns.has(name)) {
+      out += `${query.slice(copied, at)} ${name} `;
+      copied = close + 1;
+    }
+    at = mask.indexOf("'", close + 1);
+  }
+  return copied === 0 ? query : out + query.slice(copied);
+}
+
+/**
  * Whether a match may start at `at`. `failedFrom` is the first offset of the
  * run of offsets just before `at` where none started (`at` when there is
  * none): an offset from `failedFrom` to `at - 1` was tried, or skipped
@@ -147,7 +175,7 @@ function dateAt(text: string, at: number): boolean {
  * {@link MayStart} for a guard pattern whose left operand reads
  * `''|\d{4}-\d{2}-\d{2}|[+-]?(?:\d+(?:\.\d+)?|\.\d+)|true|false|null|<name>`,
  * where what follows the operand depends only on where it ends
- * (`string-concat-guard.ts`, `date-arithmetic-guard.ts`).
+ * (`string-concat-guard.ts`).
  *
  * A digit or `.` right after a digit or sign can start only a number or a
  * date. Every number it starts ends where one from the offset before it

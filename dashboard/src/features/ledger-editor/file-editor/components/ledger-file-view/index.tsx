@@ -33,7 +33,10 @@ import {
 } from "@/common/components/ui/dialog";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { useErrorMessage } from "@/common/lib/errors/error-message";
+import {
+  mayHaveBeenWritten,
+  useErrorMessage,
+} from "@/common/lib/errors/error-message";
 import { useFileNavigate } from "@/common/hooks/use-file-navigate";
 import { useWriteOutcome } from "@/common/hooks/use-write-outcome";
 import { useBeancountSuggestions } from "../../../shared/hooks/use-beancount-suggestions";
@@ -54,8 +57,8 @@ import { deleteRefusalIncluders } from "./delete-refusal";
 import { isSaveConflict } from "./save-conflict";
 import {
   encodeFileEdit,
-  isFileWriteWithoutReply,
   matchesFileWrite,
+  mayStillLand,
   readFileForVerification,
   type FileWriteCheck,
 } from "../../../shared/lib/file-write";
@@ -244,7 +247,7 @@ export default function LedgerFileView({
           !isStillOpen() &&
           !isDraftSessionError(error) &&
           !isSaveConflict(error) &&
-          !isFileWriteWithoutReply(error)
+          !mayHaveBeenWritten(error)
         ) {
           toast.error(
             t("ledgerEditor.fileNotSaved", {
@@ -326,10 +329,12 @@ export default function LedgerFileView({
       applySavedRevision(latest);
     } else if (!isStillOpen()) {
       toast.error(
-        t("ledgerEditor.fileNotSaved", {
-          filename,
-          reason: formatError(check.error),
-        }),
+        mayStillLand(check, latest)
+          ? t("ledgerEditor.fileSaveUnconfirmed", { filename })
+          : t("ledgerEditor.fileNotSaved", {
+              filename,
+              reason: formatError(check.error),
+            }),
       );
     }
     return latest ?? undefined;

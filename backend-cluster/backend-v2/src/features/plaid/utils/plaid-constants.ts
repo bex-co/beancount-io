@@ -22,3 +22,16 @@ export const PLAID_COUNTRY_CODES: CountryCode[] = [
 export function plaidImportId(transactionId: string): string {
   return `plaid:${transactionId}`;
 }
+
+/**
+ * Asks a ledger which of these transactions it already holds, one row for each
+ * `import-id`. The id is on the entry: `meta()` reads a posting's own metadata
+ * and finds none of them (w2/146). `yarn verify:rustledger` in the ledger
+ * package runs this query, pinned by `served-bql-claims.test.ts`.
+ *
+ * The ids go into string literals as given: pass only quote-free ones.
+ */
+export function importedTransactionsQuery(transactionIds: string[]): string {
+  const ids = transactionIds.map((id) => `'${plaidImportId(id)}'`).join(", ");
+  return `SELECT DISTINCT entry_meta('import-id') WHERE entry_meta('import-id') IN (${ids})`;
+}

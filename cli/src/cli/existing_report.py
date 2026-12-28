@@ -13,6 +13,8 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from cli.agent_guidance import ENCRYPTED_ONLY
+
 #: How many errors other than plugins and options the text report shows.
 SHOWN_ERRORS = 5
 
@@ -25,7 +27,7 @@ def attention(description: dict[str, Any], check_command: str) -> list[dict[str,
     for plugin in description["plugins"]:
         if plugin["loaded"]:
             continue
-        name = plugin["name"]
+        name = plugin["name"] or ""
         top = name.split(".", 1)[0]
         if plugin["failed_while_running"]:
             kind, message, step = (
@@ -63,6 +65,11 @@ def attention(description: dict[str, Any], check_command: str) -> list[dict[str,
                 "Under bea the plugin does not run and the rest of the ledger still loads; remove the plugin "
                 "line to use the ledger with bea without that error.",
             )
+        if plugin["name"] is None:
+            # Only an encrypted root names it, and this report can be kept in plain text (w1/695).
+            failed = "failed while running" if plugin["failed_while_running"] else "did not load"
+            message = f"A plugin {ENCRYPTED_ONLY} {failed}; its name is not shown here."
+            step = f"See it with: {check_command}"
         location = _location(plugin["file"] or description["root"], plugin["line"], folder)
         items.append({"kind": kind, "location": location, "subject": name, "message": message, "next": step})
     for error in description["errors"]:

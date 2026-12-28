@@ -9,7 +9,6 @@ import {
 import { useChat } from "@ai-sdk/react";
 import {
   DefaultChatTransport,
-  isTextUIPart,
   isToolUIPart,
   lastAssistantMessageIsCompleteWithApprovalResponses,
   type FileUIPart,
@@ -21,12 +20,13 @@ import {
   getErrorMessageKey,
 } from "@/common/lib/errors/error-message";
 import { getConfigurationError } from "@/common/lib/errors/configuration-error";
+import { formatFileSize } from "@/common/lib/format/format-file-size";
 import { smoothScrollBehavior } from "@/common/lib/motion";
 import { toast } from "sonner";
 import { AiCfoUpgradePanel } from "@/common/components/ai-cfo-upgrade-panel";
 import { PageDraftGuard } from "@/common/components/page-draft-guard";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useAuthStatus } from "@/common/hooks/use-auth-status";
 import { track } from "@/common/analytics";
@@ -41,12 +41,22 @@ import { useTempAssetDownloadUrl } from "./use-temp-asset-download-url";
 import {
   createStagedEntries,
   isStagedFileReady,
+  MAX_ATTACHMENT_BYTES,
   markStagedUploadFailed,
   markStagedUploadSucceeded,
   removeStagedFile,
   type StagedFile,
 } from "./attachment";
 import { useAgentSession } from "../../hooks/use-agent-session";
+import {
+  ALLOWANCE_USED_UP_PART,
+  getAllowanceRefusal,
+  useAllowanceUsedUpMessage,
+} from "./allowance-used-up";
+import {
+  getAttachmentRefusal,
+  useAttachmentRefusalMessage,
+} from "./attachment-refusal";
 import {
   AlertCircle,
   ChevronDown,
@@ -77,6 +87,8 @@ export function AgentPageImpl() {
   const initialQuestion = (searchParams as { q?: string }).q;
   const { t, i18n } = useTranslations();
   const formatError = useErrorMessage();
+  const allowanceUsedUp = useAllowanceUsedUpMessage();
+  const attachmentRefused = useAttachmentRefusalMessage();
   const { ledgerDisplayName } = useLedger();
   const { canWrite } = useLedgerPermission();
   const authStatus = useAuthStatus();
@@ -104,6 +116,7 @@ export function AgentPageImpl() {
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const isAutoScrollingRef = useRef(false);
   const [shouldAutoScroll, setShouldAutoScroll] = useState(true);
+  const [replyCutOff, setReplyCutOff] = useState(false);
 
   const i18nRef = useRef(i18n);
   i18nRef.current = i18n;
@@ -170,6 +183,24 @@ export function AgentPageImpl() {
     transport,
     messages: initialMessages,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    onFinish: ({ message, finishReason, isAbort, isError }) => {
+      // "tool-calls" with nothing to approve is a turn that ran out of steps,
+      // unless the month's AI tokens stopped it, which its last part says.
+      const outOfSteps =
+        finishReason === "tool-calls" &&
+        !message.parts.some(
+          (part) =>
+            part.type === ALLOWANCE_USED_UP_PART ||
+            (isToolUIPart(part) && part.state === "approval-requested"),
+        );
+      setReplyCutOff(
+        !isAbort &&
+          !isError &&
+          (finishReason === "length" ||
+            finishReason === "content-filter" ||
+            outOfSteps),
+      );
+    },
     onError: (chatError) => {
       if (
         chatError instanceof DOMException &&
@@ -191,6 +222,13 @@ export function AgentPageImpl() {
   // a retry would be refused the same way.
   const notConfiguredError =
     !isLoading && error ? getConfigurationError(error) : null;
+  // The month's AI tokens are used up: the same words as a turn they stopped.
+  const allowanceRefusal =
+    !isLoading && error ? getAllowanceRefusal(error) : null;
+  // A file of the message just sent cannot be read. The conversation goes on:
+  // the server tells the model about the file from the next message on.
+  const attachmentRefusal =
+    !isLoading && error ? getAttachmentRefusal(error) : null;
 
   const isAwaitingApproval = useMemo(() => {
     if (messages.length === 0) return false;
@@ -209,6 +247,7 @@ export function AgentPageImpl() {
     setStagedFiles([]);
     setInput("");
     submittedQuestion.current = undefined;
+    setReplyCutOff(false);
     setShouldAutoScroll(true);
     clearError?.();
     setMessages?.(initialMessages);
@@ -254,18 +293,23 @@ export function AgentPageImpl() {
 
   const handleFilesSelected = (files: File[]) => {
     if (isSignedOut) return;
-    const newEntries = createStagedEntries(files);
+    const newEntries = createStagedEntries(files, {
+      unreadable: t("aiAgent.attachmentUnreadable"),
+      tooLarge: t("aiAgent.attachmentTooLarge", {
+        limit: formatFileSize(MAX_ATTACHMENT_BYTES, i18n.language),
+      }),
+    });
     setStagedFiles((prev) => [...prev, ...newEntries]);
 
     for (const entry of newEntries) {
-      void uploadStagedFile(entry);
+      if (entry.uploading) void uploadStagedFile(entry);
     }
   };
 
   const handleRetryFile = (id: string) => {
     if (isSignedOut) return;
     const entry = stagedFiles.find((sf) => sf.id === id && sf.error);
-    if (!entry || entry.uploading) return;
+    if (!entry || entry.uploading || entry.refused) return;
     setStagedFiles((curr) =>
       curr.map((sf) =>
         sf.id === id ? { ...sf, uploading: true, error: undefined } : sf,
@@ -342,6 +386,7 @@ export function AgentPageImpl() {
 
     setShouldAutoScroll(true);
     submittedQuestion.current = input.trim();
+    setReplyCutOff(false);
     void sendMessage({ role: "user", parts });
     setInput("");
   };
@@ -351,17 +396,6 @@ export function AgentPageImpl() {
     () => messages.filter((m) => m.id !== "welcome"),
     [messages],
   );
-  const lastUserText = useMemo(() => {
-    const lastUser = [...visibleMessages]
-      .reverse()
-      .find((m) => m.role === "user");
-    if (!lastUser) return "";
-    return lastUser.parts
-      .filter(isTextUIPart)
-      .map((p) => p.text)
-      .join(" ")
-      .trim();
-  }, [visibleMessages]);
   const displayLedger = ledgerDisplayName ?? ledgerName;
   const heroSubtitleText = t("common.pageDescription.ask", {
     ledgerName: displayLedger,
@@ -372,14 +406,16 @@ export function AgentPageImpl() {
       : null;
 
   const handleRestorePrompt = () => {
-    if (!lastUserText) return;
-    setInput(lastUserText);
+    // Files sent with nothing typed carry a stand-in text, not the user's: the
+    // box, emptied when they were sent, stays as it is.
+    const typed = submittedQuestion.current ?? "";
+    if (typed) setInput(typed);
     clearError?.();
     requestAnimationFrame(() => {
       const el = composerInputRef.current;
       if (!el) return;
       el.focus();
-      el.setSelectionRange(lastUserText.length, lastUserText.length);
+      el.setSelectionRange(typed.length, typed.length);
     });
   };
 
@@ -406,7 +442,7 @@ export function AgentPageImpl() {
   );
 
   const showRetryAction = !notConfiguredError && canRetryNetworkError;
-  const showRestoreAction = hasConversation && lastUserText.length > 0;
+  const showRestoreAction = hasConversation;
 
   // Unsent input keeps the page when the session ends: the notice beside
   // the composer says so instead of going to sign-in and losing it (w5/1441).
@@ -427,7 +463,11 @@ export function AgentPageImpl() {
         />
         <div className="min-w-0 flex-1 space-y-2.5">
           <p className="break-words leading-snug text-foreground">
-            {formatError(error)}
+            {allowanceRefusal
+              ? allowanceUsedUp(allowanceRefusal)
+              : attachmentRefusal
+                ? attachmentRefused(attachmentRefusal)
+                : formatError(error)}
           </p>
           {showRetryAction || showRestoreAction ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -475,6 +515,11 @@ export function AgentPageImpl() {
     <>
       {sessionNotice}
       {errorAlert}
+      {replyCutOff && !isLoading && !error ? (
+        <p role="status" className="mb-2.5 text-sm text-muted-foreground">
+          {t("aiAgent.replyCutOff")}
+        </p>
+      ) : null}
     </>
   );
 

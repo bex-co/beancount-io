@@ -185,6 +185,36 @@ const deAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "Dieser Dateityp kann nicht gelesen werden. Hängen Sie eine PDF-, CSV-, OFX-, JPEG-, PNG-, GIF- oder WebP-Datei an. Speichern Sie eine Tabelle vorher als CSV und ein Bild in einem anderen Format als JPEG oder PNG.",
+    description:
+      "Reason a file is refused, before upload or once sent, because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentTooLarge": {
+    message:
+      "Anhänge dürfen höchstens {limit} groß sein. Exportieren Sie einen kürzeren Zeitraum oder speichern Sie den Scan oder das Foto in geringerer Auflösung.",
+    description:
+      "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentGone": {
+    message:
+      "Die hochgeladene Datei ist nicht mehr verfügbar. Hängen Sie die Datei erneut an.",
+    description:
+      "Reason a sent file is refused because its upload was deleted or belongs to another account, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentsTooLarge": {
+    message:
+      "CSV-, OFX- und andere Textdateien in einer Nachricht dürfen zusammen höchstens {limit} groß sein. Hängen Sie weniger Dateien an oder exportieren Sie einen kürzeren Zeitraum.",
+    description:
+      "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentUndecodable": {
+    message:
+      "Die Textkodierung der Datei kann nicht gelesen werden. Speichern Sie die Datei als UTF-8 und hängen Sie sie erneut an.",
+    description:
+      "Reason a sent text file, such as a CSV saved as Shift_JIS, is refused because its encoding cannot be decoded, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.scrollToBottom": {
     message: "Nach unten scrollen",
     description: "Aria label for the scroll to bottom button in the chat",
@@ -320,6 +350,23 @@ const deAiAgent: Record<string, TranslationEntry> = {
     message: "Wird erstellt…",
     description:
       "Short status label beside the stop button while a response is generating",
+  },
+  "aiAgent.replyCutOff": {
+    message:
+      "Diese Antwort wurde vorzeitig beendet. Bitten Sie um die Fortsetzung oder stellen Sie eine enger gefasste Frage.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
+  "aiAgent.tokensUsedUp": {
+    message:
+      "Sie haben die KI-Tokens dieses Monats aufgebraucht. Am {date} stehen neue bereit.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply between two steps, or refused the next message - interpolation: {date} is when they renew, a date and time formatted in the app language",
+  },
+  "aiAgent.tokensUsedUpNoDate": {
+    message: "Sie haben die KI-Tokens dieses Monats aufgebraucht.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply or refused the next message, and when they renew is unknown",
   },
   "aiAgent.restorePrompt": {
     message: "Eingabe wiederherstellen",

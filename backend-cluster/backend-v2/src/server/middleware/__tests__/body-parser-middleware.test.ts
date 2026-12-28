@@ -126,6 +126,95 @@ describe("bodyParserMiddleware", () => {
     },
   );
 
+  // w31-routine/663: the parser refuses a `__proto__` key anywhere in a body.
+  // MCP called that body not a request and dropped its id; REST and GraphQL
+  // led with "is not a JSON object".
+  describe("a body holding a __proto__ key", () => {
+    const protoMessage = expect.stringContaining('"__proto__" key');
+    const request = (id: unknown, meta: string) =>
+      `{"jsonrpc":"2.0","id":${JSON.stringify(id)},"method":"tools/list","params":{"_meta":${meta}}}`;
+
+    it.each([
+      ["a number id", 7, '{"__proto__":{}}'],
+      ["a string id", "req-1", '{"__proto__":{}}'],
+      ["an escaped key", 7, '{"\\u005f\\u005fproto\\u005f\\u005f":"x"}'],
+    ])("names the key on MCP and answers %s", async (_label, id, meta) => {
+      const response = await post(MCP_ENDPOINT_PATH, request(id, meta));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        jsonrpc: "2.0",
+        error: { code: -32600, message: protoMessage },
+        id,
+      });
+      expect(reached).not.toHaveBeenCalled();
+    });
+
+    it("answers id null on MCP when the body is a batch or its id is not one", async () => {
+      for (const body of [
+        `[${request(7, '{"__proto__":{}}')}]`,
+        request(null, '{"__proto__":{}}'),
+        request({ n: 7 }, '{"__proto__":{}}'),
+      ]) {
+        const response = await post(MCP_ENDPOINT_PATH, body);
+        expect(response.status).toBe(400);
+        expect(await response.json()).toEqual({
+          jsonrpc: "2.0",
+          error: { code: -32600, message: protoMessage },
+          id: null,
+        });
+      }
+    });
+
+    it("still says a parsed body that is not a request is not one, with id null", async () => {
+      const response = await post(MCP_ENDPOINT_PATH, "1");
+      expect(await response.json()).toEqual({
+        jsonrpc: "2.0",
+        error: {
+          code: -32600,
+          message:
+            "Invalid Request: the body must be a JSON-RPC request object",
+        },
+        id: null,
+      });
+    });
+
+    it("passes a constructor key through to the route", async () => {
+      const body = request(7, '{"constructor":{"prototype":{}}}');
+      const response = await post(MCP_ENDPOINT_PATH, body);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ received: JSON.parse(body) });
+    });
+
+    it("names the key on REST without calling the body not a JSON object", async () => {
+      const response = await post(
+        "/api-gateway/v1/echo",
+        '{"entries":[{"meta":{"__proto__":"x"}}]}',
+      );
+      expect(response.status).toBe(400);
+      const { error } = await response.json();
+      expect(error).toEqual({
+        code: "VALIDATION_FAILED",
+        message: protoMessage,
+      });
+      expect(error.message).not.toContain("not a JSON object");
+      expect(reached).not.toHaveBeenCalled();
+    });
+
+    it("names the key on GraphQL without calling the body not a JSON object", async () => {
+      const response = await post(
+        "/api-gateway",
+        '{"query":"{ __typename }","variables":{"__proto__":{}}}',
+      );
+      expect(response.status).toBe(400);
+      const { errors } = await response.json();
+      expect(errors).toEqual([
+        { message: protoMessage, extensions: { code: "BAD_REQUEST" } },
+      ]);
+      expect(errors[0].message).not.toContain("not a JSON object");
+      expect(reached).not.toHaveBeenCalled();
+    });
+  });
+
   it.each([MCP_ENDPOINT_PATH, `${MCP_ENDPOINT_PATH}/`, "/api-gateway/MCP"])(
     "answers an oversized MCP body on %s as a JSON-RPC error with the parser's status",
     async (path) => {

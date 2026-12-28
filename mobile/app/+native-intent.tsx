@@ -4,6 +4,7 @@ import {
   rewriteSystemPath,
 } from "@/common/app-links/rewrite-system-path";
 import { HOSTED_APP_ORIGIN } from "@/common/app-links/resolve-app-link";
+import { closeModalRoutes } from "@/common/app-links/modal-routes";
 import { withAppMarker } from "@/common/site-url";
 
 /**
@@ -18,18 +19,23 @@ import { withAppMarker } from "@/common/site-url";
  */
 export function redirectSystemPath({
   path,
+  initial,
 }: {
   path: string;
   initial: boolean;
-}): string | null {
+}): string | null | Promise<string> {
   try {
     // A ledger link with no screen here goes to the browser, and the app stays
     // where it is (a null path is ignored; a cold start shows the default
     // route) (w21/346). It carries the marker that keeps billing off it, as
-    // every beancount.io page the app opens does (ADR 001 D14).
+    // every beancount.io page the app opens does (ADR 001 D14). A link with no
+    // host means the selected server, which may not be loaded yet, so the link
+    // handler opens that one.
     const browserUrl = browserFallbackUrl(path);
     if (browserUrl) {
-      void Linking.openURL(withAppMarker(browserUrl)).catch(() => undefined);
+      if (/^https?:\/\//i.test(path)) {
+        void Linking.openURL(withAppMarker(browserUrl)).catch(() => undefined);
+      }
       return null;
     }
     // Prefer the URL's own origin when the system hands us an absolute link so
@@ -42,7 +48,10 @@ export function redirectSystemPath({
         serverUrl = HOSTED_APP_ORIGIN;
       }
     }
-    return rewriteSystemPath(path, serverUrl);
+    const target = rewriteSystemPath(path, serverUrl, initial);
+    // Null keeps the app where it is, so a sheet that is up stays too.
+    if (initial || target === null) return target;
+    return closeModalRoutes(target).then(() => target);
   } catch {
     return "/";
   }

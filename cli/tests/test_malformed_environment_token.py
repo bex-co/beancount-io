@@ -117,7 +117,7 @@ def test_logout_is_a_noop_even_for_a_malformed_environment_token_and_broken_stor
 
 
 @pytest.mark.parametrize("token", TOKENS)
-@pytest.mark.parametrize("command", ["status", "ledger", "ask"])
+@pytest.mark.parametrize("command", ["status", "ledger"])
 def test_authenticating_commands_only_propose_fixing_the_active_environment_source(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, token_server: TokenServer, token: str, command: str
 ) -> None:
@@ -125,7 +125,6 @@ def test_authenticating_commands_only_propose_fixing_the_active_environment_sour
     args = {
         "status": ["cloud", "status"],
         "ledger": ["cloud", "ledger", "list"],
-        "ask": ["ask", "--print", "Hello."],
     }[command]
     as_json = command == "ledger"
 

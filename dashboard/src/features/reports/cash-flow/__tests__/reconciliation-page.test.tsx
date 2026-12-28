@@ -58,7 +58,7 @@ vi.mock("@/common/hooks/use-cookie-storage-state/cookie", () => ({
   setCookie: (key: string, value: string) => cookies.set(key, value),
   removeCookie: (key: string) => cookies.delete(key),
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerOwner: "open_ledger",
     ledgerName: "stock-example",

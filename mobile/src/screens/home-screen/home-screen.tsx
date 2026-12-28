@@ -28,20 +28,25 @@ import { RecentTransactionsCard } from "@/screens/home-screen/components/recent-
 import { SpendingCard } from "@/screens/home-screen/components/spending-card";
 import { BudgetCard } from "@/screens/home-screen/components/budget-card";
 import { FeedCard } from "@/screens/home-screen/components/feed-card";
-import { AskAiCard } from "@/screens/home-screen/components/ask-ai-card";
-import { config } from "@/config";
 import { ColorTheme } from "@/types/theme-props";
 import { useRouter } from "expo-router";
 import { homeRefresh } from "@/screens/home-screen/home-refresh";
 import { useGuest } from "@/common/guest/guest-context";
 import { useThemeStyle } from "@/common/hooks";
 import { useTheme } from "@/common/theme";
+import { RecentTransactionsSkeleton } from "@/screens/home-screen/components/home-skeletons";
 import {
+  DashboardCard,
+  dashboardContentStyle,
   DashboardScrollView,
   LedgerDrawerHeader,
   StaleDataBanner,
 } from "@/components";
-import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import {
+  LedgerGuard,
+  LedgerOpening,
+  useLedgerGuard,
+} from "@/components/ledger-guard";
 import { useLedgerErrors } from "@/common/hooks/use-ledger-errors";
 import { isShowingStaleDataFromQueries } from "@/common/apollo/stale-data";
 import { selectReadContextState } from "@/common/apollo/card-load-state";
@@ -70,6 +75,7 @@ const HomeScreenImpl = (): JSX.Element => {
     error: ledgerMetaError,
   } = useLedgerReadContext(ledgerId);
 
+  const today = useToday();
   // One balance-sheet query feeds all three curves on the card. Home is the
   // only place net worth is charted; the Accounts tab is account lists only.
   const {
@@ -77,12 +83,11 @@ const HomeScreenImpl = (): JSX.Element => {
     loading: balanceSheetLoading,
     refetch: balanceSheetRefetch,
     error: balanceSheetError,
-  } = useBalanceSheet(ledgerId);
+  } = useBalanceSheet(ledgerId, today);
   // Each curve is carried to today: a balance series ends at the month of the
   // ledger's last entry or price, and 1M/3M/6M count back from its last point,
   // so a month with nothing yet showed the last month's change as this one's
   // (w21/414; account detail does the same since w21/240).
-  const today = useToday();
   const netWorthSeries = useMemo(
     () =>
       carryBalanceToToday(selectNetWorthSeries(currency, balanceSheet), today),
@@ -109,7 +114,7 @@ const HomeScreenImpl = (): JSX.Element => {
     loading: basisLoading,
     refetch: basisRefetch,
     error: basisError,
-  } = useBalanceSheetBasis(ledgerId);
+  } = useBalanceSheetBasis(ledgerId, today);
   const {
     prices,
     managed,
@@ -285,7 +290,6 @@ const HomeScreenImpl = (): JSX.Element => {
         onRefresh={onPull}
         ledgerId={ledgerId}
       >
-        {!guest && config.features.agentChat && <AskAiCard />}
         <AccountChartsCard
           currency={currency}
           netWorthSeries={netWorthSeries}
@@ -330,9 +334,39 @@ const HomeScreenImpl = (): JSX.Element => {
   );
 };
 
+/** The first load, for `LedgerGuard`: the cards at the top of the screen. */
+function HomeOpening(): JSX.Element {
+  const { t } = useTranslations();
+  return (
+    <LedgerOpening tab title={t("home")}>
+      <View style={dashboardContentStyle}>
+        <AccountChartsCard
+          currency=""
+          netWorthSeries={[]}
+          assetsSeries={[]}
+          liabilitiesSeries={[]}
+          captions={{
+            netWorth: undefined,
+            assets: undefined,
+            liabilities: undefined,
+          }}
+          footnotes={{}}
+          onCaptionPress={() => undefined}
+          loading
+          error={false}
+          ledgerId=""
+        />
+        <DashboardCard title={t("recentTransactions")} bleed>
+          <RecentTransactionsSkeleton />
+        </DashboardCard>
+      </View>
+    </LedgerOpening>
+  );
+}
+
 export const HomeScreen = () => {
   return (
-    <LedgerGuard>
+    <LedgerGuard opening={<HomeOpening />}>
       <HomeScreenImpl />
     </LedgerGuard>
   );

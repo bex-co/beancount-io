@@ -82,7 +82,7 @@ const NUMBER_RULE: Rule = {
 const RULES: readonly Rule[] = [
   { pattern: /TRUE|FALSE|NULL/y, context: 0 },
   { pattern: /[A-Z][A-Z0-9'._-]*[A-Z0-9]/y, context: 0 },
-  { pattern: /\/[A-Z0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?/y, context: 0 },
+  { pattern: /\/[0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?/y, context: 0 },
   { pattern: /@@|\{\{|\}\}|[|@{},~+\-/()#*:!&?%]/y, context: 0 },
   // A capital alone, before whitespace.
   { pattern: /[A-Z][ \t\n]/y, context: 1 },
@@ -179,7 +179,7 @@ function droppedStringAt(
  * and no quote. As a function, it says for an offset whether the tokens there
  * are read, and is asked in order.
  */
-export function readTokens(
+function readTokens(
   source: string,
   from: number,
   to: number,

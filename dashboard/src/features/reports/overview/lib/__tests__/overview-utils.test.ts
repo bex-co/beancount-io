@@ -158,9 +158,9 @@ describe("overview financial selectors", () => {
   });
 
   it("only marks the current unfinished monthly interval as partial", () => {
-    const now = new Date("2026-07-15T12:00:00");
-    expect(isPartialMonthlyPeriod("2026-07-31", now)).toBe(true);
-    expect(isPartialMonthlyPeriod("2026-06-30", now)).toBe(false);
+    expect(isPartialMonthlyPeriod("2026-07-31", "2026-07-15")).toBe(true);
+    expect(isPartialMonthlyPeriod("2026-07-31", "2026-07-31")).toBe(false);
+    expect(isPartialMonthlyPeriod("2026-06-30", "2026-07-15")).toBe(false);
   });
 
   it("treats empty and zero-filled overview responses as no activity", () => {

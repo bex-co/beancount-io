@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import vm from "node:vm";
+import { typingScript } from "./qa-simulator-typing.mjs";
 
 const helper = fileURLToPath(new URL("./qa-login.mjs", import.meta.url));
 const email = "qa-fixture@example.test";
@@ -212,4 +214,225 @@ test("./.env wins over ambient variables and a half-supplied pair fails", async 
   const fallback = start(["--server-url", url], true, directory);
   assert.equal((await fallback.closed)[0], 1);
   assert.deepEqual(submitted, { email, password });
+});
+
+const hubPid = 4242;
+const simulatorPid = 77;
+const element = (AXRole, props = {}, children = []) => {
+  const made = { AXRole, AXChildren: children, ...props };
+  for (const child of children) child.AXParent = made;
+  return made;
+};
+
+// Runs the whole osascript program against a fake Mac. `focus` names the
+// DeviceHub element that holds its keyboard focus, `button` whether the canvas
+// has one to focus, and `onKey` runs after each posted key event.
+function runTyping({
+  text = "aZ!",
+  target = "web",
+  hub = true,
+  simulator = false,
+  focus = "canvas",
+  button = true,
+  fieldFocused = false,
+  onKey = () => {},
+} = {}) {
+  const field = element("AXTextField", { AXFocused: fieldFocused });
+  const screen = element("AXGroup", { AXSubrole: "iOSContentGroup" }, [field]);
+  const home = element("AXButton");
+  const canvas = element("AXGroup", {}, button ? [screen, home] : [screen]);
+  const search = element("AXTextField", { AXSubrole: "AXSearchField" });
+  const app = { AXWindows: [element("AXWindow", {}, [search, canvas])] };
+  const mac = { app, canvas, search, keys: [], disturbed: [] };
+  app.AXFocusedUIElement = mac[focus];
+  const disturb = (what) => () => {
+    mac.disturbed.push(what);
+    return { activate() {}, keystroke() {} };
+  };
+  const $ = Object.assign((value) => value, {
+    NSProcessInfo: {
+      processInfo: { environment: { objectForKey: (name) => (name === "QA_PASSWORD" ? text : undefined) } },
+    },
+    AXUIElementCreateApplication: (pid) => (pid === hubPid && hub ? app : {}),
+    AXUIElementCopyAttributeValue: (from, name, ref) => {
+      const value = from[name];
+      if (value === undefined) return -25212;
+      ref[0] = Array.isArray(value)
+        ? { count: value.length, objectAtIndex: (i) => value[i] }
+        : value;
+      return 0;
+    },
+    // DeviceHub answers focus on a canvas button by focusing the canvas.
+    AXUIElementSetAttributeValue: (on, name, value) => {
+      assert.deepEqual([on, name, value], [home, "AXFocused", true]);
+      app.AXFocusedUIElement = canvas;
+      return 0;
+    },
+    CFEqual: (one, other) => one === other,
+    kCGEventSourceStatePrivate: -1,
+    kCGEventFlagMaskShift: 0x20000,
+    CGEventSourceCreate: (state) => state,
+    CGEventCreateKeyboardEvent: (_, code, down) => ({ code, down }),
+    CGEventSetFlags: (event, flags) => (event.shift = flags === 0x20000),
+    CGEventPostToPid: (pid, event) => {
+      mac.keys.push([pid, event.code, event.down ? "down" : "up", event.shift]);
+      onKey(mac);
+    },
+    CGEventPost: disturb("session event"),
+    CGEventCreateMouseEvent: disturb("mouse event"),
+  });
+  try {
+    vm.runInNewContext(`${typingScript}run(argv)`, {
+      $,
+      ObjC: { import() {}, bindFunction() {}, unwrap: (value) => value },
+      Ref: () => [],
+      delay() {},
+      Application: disturb("Application()"),
+      argv: ["QA_PASSWORD", String(hubPid), simulator ? String(simulatorPid) : "", target],
+    });
+  } catch (error) {
+    mac.error = String(error);
+  }
+  assert.deepEqual(mac.disturbed, [], "typing must leave the Mac's front app and pointer alone");
+  return mac;
+}
+
+const typedKeys = (pid) => [
+  [pid, 0, "down", false],
+  [pid, 0, "up", false],
+  [pid, 56, "down", true],
+  [pid, 6, "down", true],
+  [pid, 6, "up", true],
+  [pid, 56, "up", false],
+  [pid, 56, "down", true],
+  [pid, 18, "down", true],
+  [pid, 18, "up", true],
+  [pid, 56, "up", false],
+];
+
+test("typing posts keys to DeviceHub's process and disturbs nothing else on the Mac", () => {
+  for (const focus of ["canvas", "search"]) {
+    const mac = runTyping({ focus });
+    assert.equal(mac.error, undefined);
+    assert.deepEqual(mac.keys, typedKeys(hubPid));
+  }
+  // A US keyboard row by row, with the key codes macOS gives those keys.
+  const codes = [
+    50, 18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 27, 24, 12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 33,
+    30, 42, 0, 1, 2, 3, 5, 4, 38, 40, 37, 41, 39, 6, 7, 8, 9, 11, 45, 46, 43, 47, 44, 49,
+  ];
+  for (const [text, shift] of [
+    ["`1234567890-=qwertyuiop[]\\asdfghjkl;'zxcvbnm,./ ", false],
+    ['~!@#$%^&*()_+QWERTYUIOP{}|ASDFGHJKL:"ZXCVBNM<>?', true],
+  ]) {
+    const presses = runTyping({ text }).keys.filter(([, code, way]) => way === "down" && code !== 56);
+    assert.deepEqual(
+      presses,
+      codes.slice(0, text.length).map((code) => [hubPid, code, "down", shift]),
+    );
+  }
+});
+
+test("typing refuses, without a key or the value, when the keys would miss the device", () => {
+  for (const [options, reason] of [
+    [{ hub: false }, /no simulator is open/],
+    [{ focus: "search", button: false }, /keyboard focus is outside the device/],
+    [{ target: "native" }, /no field in the app has keyboard focus/],
+    [{ text: "" }, /QA_PASSWORD is empty/],
+    [{ text: "caf\u00e9" }, /not on a US keyboard/],
+  ]) {
+    const mac = runTyping(options);
+    assert.match(mac.error, reason);
+    assert.deepEqual(mac.keys, []);
+    if (options.text) assert.ok(!mac.error.includes(options.text));
+  }
+  assert.equal(runTyping({ target: "native", fieldFocused: true }).error, undefined);
+});
+
+test("typing stops when DeviceHub's keyboard focus leaves the device part-way", () => {
+  const mac = runTyping({
+    onKey: ({ app, search, keys }) => {
+      if (keys.length === 2) app.AXFocusedUIElement = search;
+    },
+  });
+  assert.match(mac.error, /stopped part-way/);
+  assert.deepEqual(mac.keys, typedKeys(hubPid).slice(0, 2));
+});
+
+test("without a DeviceHub device, keys go to a running Simulator.app's process", () => {
+  const mac = runTyping({ hub: false, simulator: true });
+  assert.equal(mac.error, undefined);
+  assert.deepEqual(mac.keys, typedKeys(simulatorPid));
+});
+
+test("--type-field and --type-text hand osascript a variable name and pids, never the value", async (t) => {
+  const bin = await mkdtemp(
+    fileURLToPath(new URL("qa-type-bin-", scratchRoot)),
+  );
+  t.after(() => rm(bin, { recursive: true, force: true }));
+  const record = join(bin, "osascript.json");
+  await writeFile(join(bin, "pgrep"), `#!/bin/sh\n[ "$2" = DeviceHub ] && echo ${hubPid}\n`, {
+    mode: 0o755,
+  });
+  await writeFile(
+    join(bin, "osascript"),
+    `#!${process.execPath}
+const fs = require("node:fs");
+const script = fs.readFileSync(0, "utf8");
+fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ argv: process.argv.slice(2), script, email: process.env.QA_EMAIL, text: process.env.QA_TEXT }));
+if (process.env.FAKE_OSASCRIPT_ERROR) {
+  process.stderr.write(process.env.FAKE_OSASCRIPT_ERROR);
+  process.exit(1);
+}
+`,
+    { mode: 0o755 },
+  );
+  const run = (extra = {}, args = ["--type-field", "email"]) => {
+    const child = spawn(process.execPath, [helper, ...args], {
+      cwd: hermeticCwd,
+      env: {
+        ...process.env,
+        QA_EMAIL: email,
+        QA_PASSWORD: password,
+        PATH: `${bin}:${process.env.PATH}`,
+        ...extra,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const output = { stdout: "", stderr: "" };
+    child.stdout.on("data", (chunk) => (output.stdout += chunk));
+    child.stderr.on("data", (chunk) => (output.stderr += chunk));
+    return once(child, "close").then(([code]) => ({ code, ...output }));
+  };
+
+  const typed = await run();
+  assert.equal(typed.code, 0);
+  assert.equal(typed.stdout.trim(), "Typed QA email.");
+  const seen = JSON.parse(await readFile(record, "utf8"));
+  assert.deepEqual(seen.argv, ["-l", "JavaScript", "-", "QA_EMAIL", String(hubPid), "", "web"]);
+  assert.equal(seen.email, email);
+  assert.ok(!seen.script.includes(email));
+  assert.equal(seen.script, typingScript);
+
+  // Ordinary text needs no account, and must land in a focused field of the app.
+  const ordinary = await run({ QA_EMAIL: "", QA_PASSWORD: "" }, ["--type-text", "sushi 40"]);
+  assert.equal(ordinary.code, 0);
+  const text = JSON.parse(await readFile(record, "utf8"));
+  assert.deepEqual(text.argv, ["-l", "JavaScript", "-", "QA_TEXT", String(hubPid), "", "native"]);
+  assert.equal(text.text, "sushi 40");
+
+  // The script's own reason is shown without osascript's error number;
+  // any other failure text is replaced, since it may echo the value.
+  const reason = "no simulator is open; nothing was typed.";
+  const refused = await run({
+    FAKE_OSASCRIPT_ERROR: `-: execution error: Error: QA_TYPING: ${reason} (-2700)\n`,
+  });
+  assert.equal(refused.code, 1);
+  assert.equal(refused.stderr.trim(), reason);
+
+  const leaked = await run({
+    FAKE_OSASCRIPT_ERROR: `-: execution error: ${email} ${password} (-1002)\n`,
+  });
+  assert.equal(leaked.code, 1);
+  for (const secret of [email, password]) assert.ok(!leaked.stderr.includes(secret));
 });

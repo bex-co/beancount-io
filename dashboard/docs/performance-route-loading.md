@@ -11,6 +11,13 @@ otherwise own their queries and render honest pending states:
 | `/ledger/$owner/$name/` (overview) | `GetLedgerOverview` and `GetLedgerOverviewValuation` — both are primary; the page owns report failure states. Initial public SSR additionally settles `GetLedgerFile` within a 1,000 ms file-read deadline after access is resolved. | Private/client-navigation README, and `GetLedgerAccountMeta` (`useAccountMeta` → cash-flow Sankey, explicit pending state, heuristics only after a failure) |
 | `/ledger/$owner/$name/statistics` | `GetLedgerPostingsPerAccount`, `GetLedgerAccountLastEntries` and `GetLedgerEntriesCountPerType` under the shared filters — the three tables are the page, and two of them run one row per account, so no loading state can hold their height (a cold load shifted by CLS 0.22–0.35 before, w3-routine/694); each section owns its failure state | `GetLedgerAccounts` (sidebar; links Postings per Account rows once it lands) |
 
+While the reader's date is not the server's UTC date, the overview and Balance
+Sheet loaders also await the reader's one day (`GetLedgerNetWorthOnDay`,
+`GetLedgerBalanceSheetOnDay`), in parallel with the reads above. The charts end
+on that day (`src/features/reports/lib/reader-day.ts`), so waiting keeps their
+last point from moving after the page is drawn. When the dates match, neither
+is sent.
+
 In the browser the overview loader starts README and account metadata
 alongside the overview through `prefetchOptionalQuery`, so on client
 navigation they usually land together; it never waits for them. During SSR,

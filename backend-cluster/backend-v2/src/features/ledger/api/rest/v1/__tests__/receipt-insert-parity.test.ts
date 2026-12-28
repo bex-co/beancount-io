@@ -273,10 +273,12 @@ it.each([identity, { ...identity, ledgerScope: undefined }])(
         },
       });
       expect(f.copy).toHaveBeenCalledTimes(3);
-      expect(f.copy).toHaveBeenCalledWith({
-        objectKey: receiptObjectKey,
-        scope: "repo_42",
-      });
+      expect(f.copy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          objectKey: receiptObjectKey,
+          scope: "repo_42",
+        }),
+      );
       // Each surface checks the entry (a dry run), finds the upload, writes
       // the entry, and only then promotes the receipt it names
       // (w23-routine/058, w31-routine/433).
@@ -316,6 +318,9 @@ it.each([identity, { ...identity, ledgerScope: undefined }])(
           },
         ],
         "web",
+        false,
+        false,
+        {},
       );
       expect(f.deleteTemp).toHaveBeenCalledTimes(3);
       expect(f.deleteTemp).toHaveBeenCalledWith(receiptObjectKey);
@@ -639,6 +644,7 @@ describe("the extension a stored receipt keeps", () => {
           downloadUrlExpiration: 600,
         },
         {} as never,
+        { tempAssetMaxBytes: 20 * 1024 * 1024 },
       );
       const f = await fixture(
         identity,
@@ -797,24 +803,26 @@ describe("written file and entry hashes", () => {
   });
 });
 
-it.each(["tmp/usr_other/receipt.pdf", "assets/usr_alice/receipt.pdf"])(
-  "conceals unowned key %s as not found before any effect",
-  async (key) => {
-    const f = await fixture();
-    const args = { receiptObjectKey: key, input };
-    try {
-      expect((await f.rest(args)).status).toBe(404);
-      expect((await f.gql(args)).errors).toHaveLength(1);
-      expect((await f.mcp(args)).isError).toBe(true);
-      expect(f.copy).not.toHaveBeenCalled();
-      expect(f.createFile).not.toHaveBeenCalled();
-      expect(f.write).not.toHaveBeenCalled();
-      expect(f.deleteTemp).not.toHaveBeenCalled();
-    } finally {
-      await f.close();
-    }
-  },
-);
+it.each([
+  "tmp/usr_other/receipt.pdf",
+  "assets/usr_alice/receipt.pdf",
+  "tmp/usr_alice/../usr_other/receipt.pdf",
+  "tmp/usr_alice/nested/receipt.pdf",
+])("conceals unowned key %s as not found before any effect", async (key) => {
+  const f = await fixture();
+  const args = { receiptObjectKey: key, input };
+  try {
+    expect((await f.rest(args)).status).toBe(404);
+    expect((await f.gql(args)).errors).toHaveLength(1);
+    expect((await f.mcp(args)).isError).toBe(true);
+    expect(f.copy).not.toHaveBeenCalled();
+    expect(f.createFile).not.toHaveBeenCalled();
+    expect(f.write).not.toHaveBeenCalled();
+    expect(f.deleteTemp).not.toHaveBeenCalled();
+  } finally {
+    await f.close();
+  }
+});
 
 // w5/054: an empty key is a malformed request, not an ownership question.
 it("refuses a blank receipt key as bad input on every surface, before any effect", async () => {
@@ -1028,10 +1036,12 @@ it.each(["objectKey", "s3ObjectKey"])(
       const m = await f.mcp(args);
       expect(m.isError).not.toBe(true);
       expect(f.copy).toHaveBeenCalledTimes(3);
-      expect(f.copy).toHaveBeenCalledWith({
-        objectKey: receiptObjectKey,
-        scope: "repo_42",
-      });
+      expect(f.copy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          objectKey: receiptObjectKey,
+          scope: "repo_42",
+        }),
+      );
       expect(f.write).toHaveBeenCalledTimes(6);
       expect(f.deleteTemp).toHaveBeenCalledTimes(3);
     } finally {
@@ -1380,6 +1390,7 @@ it("answers a consumed receipt key as NOT_FOUND on REST, GraphQL and MCP without
       downloadUrlExpiration: 600,
     },
     {} as never,
+    { tempAssetMaxBytes: 20 * 1024 * 1024 },
   );
   const f = await fixture(
     identity,
@@ -1686,15 +1697,12 @@ describe("upfront documentAccount and postings validation (w31-routine/053)", ()
     "expenses:food",
     "Expenses:Food:Bad Account",
     "Expenses:Food\n",
-    "Assets:Bank:épargne",
-    "Assets:Bank:€",
-    "Assets:Bank:😀",
+    "Assets:épargne",
+    "Assets:€",
+    "Assets:😀",
     "Assets:Bank:Foo\u200bBar",
-    // Another script's digit starts no part the hosted engine reads (w31-routine/212).
-    "Expenses:Receipts:۱۲۳۴",
-    "Expenses:١٢",
-    // The engine reads it; stock and the hosted check report it (w31-routine/252).
-    "Expenses:日本",
+    // No option can name this root, so no ledger opens it (w31-routine/252).
+    "资产:现金",
   ])(
     "refuses invalid documentAccount %j as BAD_USER_INPUT on REST, GraphQL, and MCP before any effect",
     async (documentAccount) => {
@@ -1829,15 +1837,21 @@ describe("upfront documentAccount and postings validation (w31-routine/053)", ()
     }
   });
 
-  it.each(["s3", "git"] as const)(
-    "accepts a valid non-Latin documentAccount on REST, GraphQL, and MCP under %s storage",
-    async (storage) => {
+  it.each([
+    ["s3", "Expenses:Food:日本"],
+    ["git", "Expenses:Food:日本"],
+    // A ledger can have these open, though no form opens one: the ledger
+    // service refuses the entry when it does not (w23-routine/581).
+    ["git", "Expenses:食物"],
+    ["git", "Expenses:Receipts:۱۲۳۴"],
+    ["git", "Expenses:Food:épicerie"],
+    ["git", "Expenses:Food:🍕"],
+  ] as const)(
+    "under %s storage, accepts the documentAccount %s on REST, GraphQL, and MCP",
+    async (storage, documentAccount) => {
       const f = await fixture();
       f.state.bcio = { receipt_storage: storage };
-      const nonLatinInput = {
-        ...input,
-        documentAccount: "Expenses:Food:日本",
-      };
+      const nonLatinInput = { ...input, documentAccount };
       const payload = { receiptObjectKey, input: nonLatinInput };
       try {
         const r = await f.rest(payload);
@@ -1859,7 +1873,7 @@ describe("upfront documentAccount and postings validation (w31-routine/053)", ()
               entry: { account: string };
             }[];
             expect(document.type).toBe("document");
-            expect(document.entry.account).toBe("Expenses:Food:日本");
+            expect(document.entry.account).toBe(documentAccount);
           }
         } else {
           expect(f.copy).toHaveBeenCalledTimes(3);

@@ -38,6 +38,18 @@ describe("commodity axis formatting", () => {
 });
 
 describe("buildCommodityChartLabels", () => {
+  it("writes the pair and the date as text in the HTML tooltip", () => {
+    const labels = buildCommodityChartLabels(
+      [{ date: "2026-08-21", value: "1.5" }],
+      { base: "<b>A", quote: "U&S" },
+      (date) => `<i>${date}`,
+      "en",
+    );
+    expect(labels.formatTooltip(0)).toBe(
+      "&lt;i&gt;2026-08-21<br/>&lt;b&gt;A/U&amp;S: 1.5",
+    );
+  });
+
   it("bounds an implied USD quote and preserves a recorded eight-place quote", () => {
     const labels = buildCommodityChartLabels(
       [

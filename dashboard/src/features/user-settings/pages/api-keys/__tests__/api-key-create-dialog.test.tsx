@@ -76,6 +76,21 @@ describe("ApiKeyCreateDialog", () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
+  it("says a ledger-restricted token cannot manage SSH keys or tokens", () => {
+    render(
+      <ApiKeyCreateDialog>
+        <button>New token</button>
+      </ApiKeyCreateDialog>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "New token" }));
+
+    expect(
+      screen.getByLabelText("Ledger restriction (optional)"),
+    ).toHaveAccessibleDescription(
+      "Restrict this token to one ledger using owner/ledger. A restricted token cannot manage SSH keys or personal access tokens.",
+    );
+  });
+
   it("creates a least-privilege token and reveals its secret once", async () => {
     render(
       <ApiKeyCreateDialog>

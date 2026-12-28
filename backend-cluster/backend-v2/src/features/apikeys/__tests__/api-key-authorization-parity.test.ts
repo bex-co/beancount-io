@@ -17,6 +17,7 @@ import {
   type IRelationshipEvaluator,
 } from "@/server/api/authorization";
 import type { Identity } from "@/server/api/identity";
+import { ErrorCategory } from "@/shared/errors";
 import type { IContext } from "@/server/graphql/context";
 import {
   startV1TestServer,
@@ -50,6 +51,12 @@ const adminApiKey: Identity = {
 const adminOAuth: Identity = {
   ...writeOAuth,
   scopes: new Set(["ledger.admin"]),
+};
+
+const session: Identity = {
+  userId: "usr_alice",
+  method: "session",
+  scopes: new Set(),
 };
 
 const relationships: IRelationshipEvaluator = {
@@ -223,6 +230,86 @@ describe("API-key authorization parity", () => {
       await unavailableServer.close();
     }
   });
+
+  // Another API key reaches every ledger on the account, so a credential
+  // pinned to one ledger may not list or revoke the account's keys.
+  it.each([
+    ["API key", { ...adminApiKey, ledgerScope: "alice/books" }],
+    ["OAuth grant", { ...adminOAuth, ledgerScope: "alice/books" }],
+  ] as const)(
+    "refuses a ledger-pinned %s list and revoke with 403 on GraphQL and REST, before domain work",
+    async (_label, caller) => {
+      server.setIdentity(caller);
+      for (const source of [
+        "{apiKeys{id}}",
+        `mutation{revokeApiKey(id:"${storedKey.id}"){id}}`,
+      ]) {
+        const gql = await graphql({
+          schema,
+          source,
+          contextValue: gqlContext(caller),
+        });
+        expect(gql.errors).toHaveLength(1);
+        expect(gql.errors?.[0]?.originalError).toBeInstanceOf(
+          AuthorizationDeniedError,
+        );
+        expect(gql.errors?.[0]?.originalError).toMatchObject({
+          category: ErrorCategory.FORBIDDEN,
+          metadata: { reason: "credential_not_permitted" },
+        });
+      }
+      for (const [method, path] of [
+        ["GET", "/api-gateway/v1/api-keys"],
+        ["DELETE", `/api-gateway/v1/api-keys/${storedKey.id}`],
+      ]) {
+        const response = await fetch(`${server.url}${path}`, {
+          method,
+          headers: { connection: "close" },
+        });
+        expect(response.status).toBe(403);
+        expect(await response.json()).toMatchObject({
+          error: {
+            code: ErrorCategory.FORBIDDEN,
+            metadata: {
+              reason: "credential_not_permitted",
+              hint: expect.stringContaining("ledger pin"),
+            },
+          },
+        });
+      }
+      expect(model.listByUserId).not.toHaveBeenCalled();
+      expect(model.revoke).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["an unpinned API key", adminApiKey],
+    ["a session", session],
+  ] as const)(
+    "lets %s list and revoke on GraphQL and REST",
+    async (_label, caller) => {
+      server.setIdentity(caller);
+      for (const source of [
+        "{apiKeys{id}}",
+        `mutation{revokeApiKey(id:"${storedKey.id}"){id}}`,
+      ]) {
+        const gql = await graphql({
+          schema,
+          source,
+          contextValue: gqlContext(caller),
+        });
+        expect(gql.errors).toBeUndefined();
+      }
+      await expect(
+        restCall(server, "GET", "/api-gateway/v1/api-keys"),
+      ).resolves.toBe(200);
+      await expect(
+        restCall(server, "DELETE", `/api-gateway/v1/api-keys/${storedKey.id}`),
+      ).resolves.toBe(200);
+      expect(model.listByUserId).toHaveBeenCalledTimes(2);
+      expect(model.revoke).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("allows the same admin list decision on both surfaces", async () => {
     server.setIdentity(adminOAuth);

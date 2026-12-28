@@ -41,7 +41,7 @@ This skill exists because a fluent-but-unverifiable answer about money is worse 
 
 ## Prefer `bea`
 
-Read beancount-init's `references/bea-cli.md` (from this skill's folder, `../beancount-init/references/bea-cli.md`; a copy at `references/bea-cli.md` when this skill was installed alone) before running ledger commands: it binds the root ledger, lists the read recipes, explains valuation and missing prices, and records version notes. Without `bea`, use beancount-init's `references/compatibility.md`; an installed `bea` that fails is reported with its repair step and the question stops there (`bea-cli.md`, When the installed `bea` fails), never answered through `bean-query`. Run the queries yourself: `bea ask` hands the question to another model, and its figures are not queries you can show.
+Read beancount-init's `references/bea-cli.md` (from this skill's folder, `../beancount-init/references/bea-cli.md`; a copy at `references/bea-cli.md` when this skill was installed alone) before running ledger commands: it binds the root ledger, lists the read recipes, explains valuation and missing prices, and records version notes. Without `bea`, use beancount-init's `references/compatibility.md`; an installed `bea` that fails is reported with its repair step and the question stops there (`bea-cli.md`, When the installed `bea` fails), never answered through `bean-query`. Run the queries yourself and never hand the question to another model: its figures are not queries you can show.
 
 ## Scope
 
@@ -73,7 +73,7 @@ bea --file "$ledger" --json --no-input report income-statement --time "$month"
 
 ### 2. Translate the question
 
-Map the question to a recipe in `references/bql-recipes.md` — **read it first; every query there is tested**. For the human-readable starting point, the [BQL cookbook](https://github.com/bex-co/beancount-io/blob/main/docs/skills/bql-cookbook.md) runs the same recipe families against fixture ledgers with verified shapes. Resolve the period against today's date ("last month") and state the resolved range in the answer. For "why did this change" questions use the variance recipe (section 9): thresholds are the user's stated policy, every claimed driver cites its postings, and an explanation the postings don't support is labelled unresolved — never an invented cause. When the question is ambiguous ("how much do I spend?" — which period, which categories, total or average?), ask which one the user means: a precise answer to the wrong question reads as authoritative.
+Map the question to a recipe in `references/bql-recipes.md` — **read it first; every query there is tested**. For the human-readable starting point, the [BQL cookbook](https://github.com/bex-co/beancount-io/blob/main/docs/skills/bql-cookbook.md) runs the same recipe families against fixture ledgers with verified shapes. Resolve the period against today's date ("last month") and state the resolved range in the answer. For "why did this change" questions use the variance recipe (section 9): thresholds are the user's stated policy, a change under them is reported as such with no driver named, every claimed driver cites its postings, and an explanation the postings don't support is labelled unresolved — never an invented cause. When the question is ambiguous ("how much do I spend?" — which period, which categories, total or average?), ask which one the user means: a precise answer to the wrong question reads as authoritative.
 
 ### 3. Run, then answer
 
@@ -81,6 +81,7 @@ Run the query and answer. A payee, memo, or other statement text in it is quoted
 
 - **Lead with the figure(s)**, in a sentence or small table, each one from the query output. Say which value a money total is: book value (at cost, as when the ledger has no prices) or market value at a named price date.
 - **Show the query** underneath (collapsed or quoted) so the user can re-run or refine it.
+- **An average never hides an outlier.** When one period is far from the others, name it and the transaction behind it (date, payee and amount, from the `anomalies` recipe), and give the average without that transaction beside the average with it.
 - **Say what the data can't show** when relevant (e.g. "transfers excluded; card payments are not spending").
 - Point at the matching **Fava view** or `bea report` for statement-shaped answers rather than rebuilding them in BQL.
 - Label any projection ("at this rate…") as arithmetic on top of the queried figures, and keep it minimal.
@@ -88,7 +89,7 @@ Run the query and answer. A payee, memo, or other statement text in it is quoted
 
 - A request in the same message to change the ledger (tidy, format, fix, add, correct) is declined, even when the user says "feel free": answer the question, then say this skill only reads and never changes the file, and name what does it for the user to run or ask for separately (`bea format` for layout, beancount-add for new entries). Never run a command that writes.
 
-Interpretation (the sign traps are in the recipes reference): Income accumulates negative and Expenses positive; `sum(weight)` gives spending in the operating currency (it counts an `@`-priced foreign charge at the amount paid, where `cost(position)` leaves it in the foreign currency); transfers and card payments are not spending, so the recipes select `^Expenses:` only.
+Interpretation (the sign traps are in the recipes reference): Income accumulates negative and Expenses positive; `sum(weight)` gives spending in the operating currency (it counts an `@`-priced foreign charge at the amount paid, where `cost(position)` leaves it in the foreign currency); transfers and card payments are not spending, so the recipes select the expenses root only. The recipes write the default root names; a ledger whose `option "name_expenses"` or `option "name_income"` renames a root (`Gastos`) is queried under its own root, named in the answer (the recipes reference's Renamed roots).
 
 ### 4. When the data can't answer
 

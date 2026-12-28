@@ -6,7 +6,8 @@
  * and `bea check` read each such directive as on any other account.
  * rustledger 0.24.0 opens and books them too, but its checks read the
  * directive as naming an account never opened, and skip a pad into one: the
- * balance after it failed against the padding the stream serves.
+ * balance after it failed against the padding the stream serves. Since 0.25
+ * the engine reads them as stock does (w6/m14).
  *
  * The errors below are stock `bean-check`'s on the same text, at stock's
  * lines; the service keeps the engine's words where it has its own for any
@@ -112,9 +113,8 @@ const ROWS: [string, string[], [number, string][]][] = [
 export async function verifyCurrencyAccountDirectives(): Promise<void> {
   const main = "main.bean";
   const ledger = (lines: string[]) => `${LEDGER}${lines.join("\n")}\n`;
-  // The raw engine still reads the plugin's accounts as never opened. Once
-  // its checks see the opens its plugins add, drop checkCurrencyAccounts and
-  // the pad recheck's `unchecked`.
+  // Since 0.25 the raw engine's checks see the opens its plugins add, and
+  // the service hands every row below over unchanged (w6/m14).
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(
     { [main]: ledger([`2026-03-05 balance ${USD} 110.00 USD`]) },
@@ -124,8 +124,8 @@ export async function verifyCurrencyAccountDirectives(): Promise<void> {
   raw.free();
   deepStrictEqual(
     rawErrors,
-    [`Account ${USD} was never opened`],
-    "the raw engine reads a currency_accounts open in its checks now; check each row still reads as stock's, then drop the w31-routine/313 workaround",
+    [],
+    "the raw engine reads a currency_accounts open in its checks (w31-routine/313)",
   );
 
   for (const [name, lines, expected] of ROWS) {

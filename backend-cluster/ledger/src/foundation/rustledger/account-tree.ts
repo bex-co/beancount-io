@@ -33,7 +33,7 @@ export interface AccountTreeNode {
   cost_children?: Record<string, string>;
 }
 
-function parentOf(account: string): string {
+export function parentOf(account: string): string {
   const idx = account.lastIndexOf(":");
   return idx === -1 ? "" : account.slice(0, idx);
 }
@@ -52,27 +52,6 @@ export function postedAccountsOutsideRoots(
     }
   }
   return [...accounts].sort(compareCodePoints);
-}
-
-/** All currencies appearing in posting units across the ledger. */
-export function ledgerCurrencies(directives: DirectiveJson[]): Set<string> {
-  const currencies = new Set<string>();
-  directives.forEach((directive) => {
-    if (directive.type !== "transaction") return;
-    directive.postings.forEach((posting) => {
-      if (posting.units) currencies.add(posting.units.currency);
-    });
-  });
-  return currencies;
-}
-
-/** Whether any posting carries a cost lot (held-at-cost positions). */
-export function hasCostPostings(directives: DirectiveJson[]): boolean {
-  return directives.some(
-    (directive) =>
-      directive.type === "transaction" &&
-      directive.postings.some((posting) => posting.cost !== undefined),
-  );
 }
 
 interface MutableNode {
@@ -388,10 +367,11 @@ export interface TrialBalanceLines {
  *   unrealized gain, a currency's translation and, at cost, the conversion a
  *   priced exchange leaves.
  *
- * `directives` is the stream the roots were built from. Under a time filter
- * its opening entries net the earlier transactions at cost, so the rounding
- * starts at the period's first day. Currencies that net drop out, so books
- * that already balance read `{}` on both lines.
+ * `directives` holds the transactions whose rounding the roots carry: the
+ * stream they were built from, whose plugged opening entries net the earlier
+ * transactions at cost, or every transaction through the period when the
+ * opening legs carry the earlier ones without their plugs. Currencies that
+ * net drop out, so books that already balance read `{}` on both lines.
  *
  * Null when `target` is a currency and a root still holds a commodity the
  * conversion could not value: the residual would pass units off as an
@@ -425,6 +405,26 @@ export function trialBalanceLines(
     valuation_adjustment: nonZero(valuation),
     rounding_residual: nonZero(rounding),
   };
+}
+
+/**
+ * Whether `target` values `currency` at `date`, `bea`'s `_valued`: a currency
+ * the report converts into stands as it is, and one it has no price for stays
+ * in its own units.
+ */
+export function valuesCurrency(
+  currency: string,
+  target: string,
+  priceMap: PriceMap,
+  date: string | undefined,
+): boolean {
+  const conversion = parseConversion(target);
+  if (conversion.kind === "currency" && conversion.targets.includes(currency)) {
+    return true;
+  }
+  const one = new LotInventory();
+  one.addAmount(currency, new Amount(1), 0);
+  return !one.reduceScaled(conversion, priceMap, date).has(currency);
 }
 
 /** Per-account own (non-cumulative) units balance, zero-dropped + stringified. */
@@ -464,42 +464,4 @@ export function accountOwnUnitBalances(
     out.set(account, nonZero(currencies));
   });
   return out;
-}
-
-/**
- * Latest date of any directive referencing each account (transaction postings +
- * account-level directives). Mirrors fava's `get_last_entry`; assumes
- * date-sorted directives (rustledger output is), so the last occurrence wins.
- */
-export function accountLastEntryDates(
-  directives: DirectiveJson[],
-): Map<string, string> {
-  const last = new Map<string, string>();
-  const touch = (account: string, date: string): void => {
-    const existing = last.get(account);
-    if (existing === undefined || date >= existing) last.set(account, date);
-  };
-  directives.forEach((directive) => {
-    switch (directive.type) {
-      case "transaction":
-        directive.postings.forEach((posting) =>
-          touch(posting.account, directive.date),
-        );
-        break;
-      case "open":
-      case "close":
-      case "balance":
-      case "note":
-      case "document":
-        touch(directive.account, directive.date);
-        break;
-      case "pad":
-        touch(directive.account, directive.date);
-        touch(directive.source_account, directive.date);
-        break;
-      default:
-        break;
-    }
-  });
-  return last;
 }

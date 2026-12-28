@@ -49,7 +49,6 @@ function load() {
       Pressable: "Pressable",
       ScrollView: "ScrollView",
       Text: "Text",
-      KeyboardAvoidingView: "KeyboardAvoidingView",
       Platform: { OS: "ios" },
       useWindowDimensions: () => ({ fontScale: 1 }),
     },
@@ -71,12 +70,15 @@ function load() {
       leadingInputTextAlign: () => "left",
       letterSpacing: (n: number) => n,
     },
-    "@/common/hooks/use-stack-keyboard-offset": {
-      useStackKeyboardOffset: () => 0,
+    "@/components/above-keyboard-view": {
+      AboveKeyboardView: "AboveKeyboardView",
     },
     "./match-suggestions": require("../match-suggestions"),
     "@/common/clean-free-text": require("../../../common/clean-free-text"),
     "@/common/draft-dirty": require("../../../common/draft-dirty"),
+    "@/common/hooks/use-top-on-new-search": {
+      useTopOnNewSearch: () => undefined,
+    },
     "@/common/hooks/use-unsaved-changes-guard": {
       useUnsavedChangesGuard: () => {},
     },
@@ -119,12 +121,9 @@ describe("TextInputScreen suggestions", () => {
       multiline: true,
       suggestions: narrations,
     });
-    const avoiding = findAll(
-      tree,
-      (node) => node.type === "KeyboardAvoidingView",
-    );
+    const avoiding = findAll(tree, (node) => node.type === "AboveKeyboardView");
     expect(avoiding.length).toBe(1);
-    // Inside the keyboard-avoiding body, under the input.
+    // Inside the body that ends above the keyboard, under the input.
     expect(
       findAll(avoiding[0], (node) => node.type === "ScrollView").length,
     ).toBe(1);

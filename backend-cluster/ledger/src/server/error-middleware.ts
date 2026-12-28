@@ -63,12 +63,23 @@ function conflictMessage(err: GiteaHttpErrorLike): string {
 export function toErrorResponse(err: unknown): {
   status: number;
   body: ErrorEnvelope;
+  /** Whole seconds the caller should wait, sent as `Retry-After`. */
+  retryAfter?: number;
 } {
   if (err instanceof DomainError) {
     const status =
       err.httpStatusHint ?? CATEGORY_HTTP_STATUS[err.category] ?? 500;
     const metadata = err.metadata as
-      { code?: string; details?: Record<string, number | string> } | undefined;
+      | {
+          code?: string;
+          details?: Record<string, number | string>;
+          retryAfter?: unknown;
+        }
+      | undefined;
+    // The worker pool's full-queue refusal says when to come back. Without
+    // the header backend-v2 had no wait to pass on, and told the agent its
+    // own budget had run out (w31-routine/661).
+    const retryAfter = metadata?.retryAfter;
     return {
       status,
       body: errorResponse(
@@ -76,6 +87,9 @@ export function toErrorResponse(err: unknown): {
         metadata?.code ?? null,
         metadata?.details ?? null,
       ),
+      ...(typeof retryAfter === "number" &&
+        Number.isFinite(retryAfter) &&
+        retryAfter > 0 && { retryAfter: Math.ceil(retryAfter) }),
     };
   }
   if (err instanceof ZodError) {
@@ -124,12 +138,13 @@ export function restErrorMiddleware() {
     try {
       await next();
     } catch (err) {
-      const { status, body } = toErrorResponse(err);
+      const { status, body, retryAfter } = toErrorResponse(err);
       if (status >= 500) {
         log.error("Unhandled request error", { err, path: ctx.path });
       }
       ctx.status = status;
       ctx.body = body;
+      if (retryAfter !== undefined) ctx.set("Retry-After", String(retryAfter));
     }
   };
 }

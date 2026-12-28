@@ -9,6 +9,7 @@ import { assembleMcpRegistry } from "../composition-root";
 import { MCP_PROMPTS } from "@/features/ai-agent/api/mcp-prompts";
 import { MCP_TOOLS } from "@/features/ai-agent/api/mcp-tools";
 import { MCP_RESOURCES } from "@/features/ai-agent/api/mcp-resources";
+import { LEDGER_OPTIONS_READS } from "@/features/ledger/api/rest/v1/options-handler";
 import { LEDGER_NAME_RULE, LEDGER_OWNER_RULE } from "@/shared/ledger-slug";
 import { JSON_RPC_INVALID_PARAMS } from "@/features/ai-agent/api/mcp-errors";
 import { ARGUMENT_LIMITS } from "@/shared/argument-limits";
@@ -221,6 +222,55 @@ describe("MCP prompts", () => {
     // never-invent-an-account rule the same playbook states.
     expect(text).toMatch(
       /Expenses:Uncategorized` only if the ledger already has/,
+    );
+  });
+
+  /**
+   * w31-routine/642. A ledger can rename its roots (`option "name_expenses"
+   * "Gastos"`), and the spending playbook said to select `^Expenses:` on every
+   * ledger: on such a ledger its query found no rows, and the playbook's own
+   * "never estimate" pushed the agent to report a month without spending. The
+   * text is static, so it names where the ledger's roots are read instead.
+   */
+  it("selects the ledger's own account roots rather than the default names", () => {
+    const text = (name: string) =>
+      prose(
+        MCP_PROMPTS.find((descriptor) => descriptor.name === name)!.build(
+          {},
+          pinned,
+        ),
+      );
+    const spending = text("spending-report");
+    expect(spending).toContain(
+      "Read `beancount://{owner}/{name}/options` for the account roots",
+    );
+    expect(spending).toContain(
+      'unless the ledger renames them with `option "name_expenses"` or `option "name_income"`',
+    );
+    expect(spending).toContain(
+      "Select the ledger's expenses root to mean spending (`^Expenses:`, or `^Gastos:` where the root is renamed)",
+    );
+    expect(spending).toContain("Name the root in your answer");
+    expect(spending).toContain(
+      "Accounts under the income root accumulate negative",
+    );
+    expect(spending).not.toContain("Select `^Expenses:` to mean spending");
+    // The fields the playbook names are the ones that resource returns.
+    const options = LEDGER_OPTIONS_READS.find(
+      (read) => read.segment === "options",
+    )!.schema as unknown as { shape: Record<string, unknown> };
+    const cited = [...spending.matchAll(/\b(name[A-Z][a-z]+)\b/g)].map(
+      ([, field]) => field,
+    );
+    expect(cited).toEqual(["nameExpenses", "nameIncome"]);
+    for (const field of cited)
+      expect(Object.keys(options.shape)).toContain(field);
+
+    expect(text("categorize-imports")).toContain(
+      'under an expenses root renamed by `option "name_expenses"`, that root\'s own, such as `Gastos:Uncategorized`',
+    );
+    expect(text("close-month")).toContain(
+      "over the ledger's own income and expenses roots (`beancount://{owner}/{name}/options` names them",
     );
   });
 

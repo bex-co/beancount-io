@@ -349,18 +349,47 @@ export class StoreBillingService implements IStoreBillingService {
     // The token StoreKit carried names the account that bought (D4).
     const buyer = await this.tokenOwner(transaction.appAccountToken);
     if (buyer && buyer !== identity.userId) {
+      await this.recordForBuyer(
+        {
+          provider: StoreProvider.APP_STORE,
+          environment,
+          externalId: transaction.originalTransactionId ?? "",
+        },
+        buyer,
+        () =>
+          this.refresh(
+            { environment, transaction, renewal: null, status: null },
+            "purchase",
+          ),
+      );
       throw await this.ownedElsewhere(StoreProvider.APP_STORE, buyer);
     }
 
-    const state = appStoreState(
-      await this.current({
-        environment,
-        transaction,
-        renewal: null,
-        status: null,
-      }),
-      this.now(),
-    );
+    const reading = await this.current({
+      environment,
+      transaction,
+      renewal: null,
+      status: null,
+    });
+    const key: StorePurchaseKey = {
+      provider: StoreProvider.APP_STORE,
+      environment,
+      externalId: transaction.originalTransactionId ?? "",
+    };
+    const stored = await this.models.storeSubscription.find(this.db, key);
+    // Apple's current transaction may name an account the presented one does
+    // not. An owner already stored stands (D9).
+    const currentBuyer = stored?.userId
+      ? null
+      : await this.tokenOwner(reading.transaction.appAccountToken);
+    if (currentBuyer && currentBuyer !== identity.userId) {
+      await this.recordForBuyer(key, currentBuyer, () =>
+        this.storeReading(reading, "purchase"),
+      );
+      throw await this.ownedElsewhere(StoreProvider.APP_STORE, currentBuyer);
+    }
+
+    const state = appStoreState(reading, this.now());
     if (!state) {
       countUnknownProduct(
         StoreProvider.APP_STORE,
@@ -372,10 +401,6 @@ export class StoreBillingService implements IStoreBillingService {
         "signedTransaction",
       );
     }
-    const stored = await this.models.storeSubscription.find(
-      this.db,
-      purchaseKey(state),
-    );
     const row = await this.recordForCaller(identity, state, stored);
     await this.counted(stored, row, appStorePurchase(transaction));
     return this.confirmed(row);
@@ -393,18 +418,34 @@ export class StoreBillingService implements IStoreBillingService {
         "purchaseToken",
       );
     }
-    // The account ID Play Billing carried names the account that bought (D4).
-    const buyer = await this.googleAccountOwner(subscription);
-    if (buyer && buyer !== identity.userId) {
-      throw await this.ownedElsewhere(StoreProvider.GOOGLE_PLAY, buyer);
-    }
-
+    const environment = playEnvironment(subscription);
     const key: StorePurchaseKey = {
       provider: StoreProvider.GOOGLE_PLAY,
-      environment: playEnvironment(subscription),
+      environment,
       externalId: purchaseToken,
     };
     const stored = await this.models.storeSubscription.find(this.db, key);
+    // The account ID Play Billing carried names the account that bought (D4);
+    // failing that, the purchase it replaced does (D6), as in a notification.
+    // An owner already stored stands (D9).
+    const buyer =
+      (await this.googleAccountOwner(subscription)) ??
+      (stored?.userId
+        ? null
+        : await this.predecessorOwner(subscription, environment));
+    if (buyer && buyer !== identity.userId) {
+      await this.recordForBuyer(key, buyer, () =>
+        this.refreshPlay(
+          play,
+          { purchaseToken, revocationReportedAt: null },
+          subscription,
+          environment,
+          "purchase",
+        ),
+      );
+      throw await this.ownedElsewhere(StoreProvider.GOOGLE_PLAY, buyer);
+    }
+
     const state = googlePlayState(
       {
         purchaseToken,
@@ -469,6 +510,44 @@ export class StoreBillingService implements IStoreBillingService {
     return row;
   }
 
+  /**
+   * Before a purchase is refused to the account presenting it, `record` it
+   * for the `buyer` the store's evidence names, as a notification would: the
+   * app finishes a purchase refused as another account's, so that account
+   * must have it by then. A failure that leaves it without the plan asks for
+   * a retry instead, which leaves the purchase unfinished. One after the row
+   * is stored, such as Google refusing the acknowledgement, does not: the
+   * hourly reconciliation acknowledges it.
+   */
+  private async recordForBuyer(
+    key: StorePurchaseKey,
+    buyer: string,
+    record: () => Promise<StoreSubscription | null>,
+  ): Promise<void> {
+    try {
+      const row = await record();
+      if (row && row.userId === null) {
+        // Newer state was already stored unclaimed (D9).
+        await this.models.storeSubscription.claim(
+          this.db,
+          purchaseKey(row),
+          buyer,
+        );
+      }
+    } catch (error) {
+      storeBillingLogger.warn(
+        "Could not record a store purchase for the account that bought it",
+        { provider: key.provider, errorType: redactedError(error) },
+      );
+      const stored = await this.models.storeSubscription
+        .find(this.db, key)
+        .catch(() => null);
+      if (stored?.userId === buyer && grantedTier(stored, this.now())) return;
+      if (error instanceof ServiceUnavailableError) throw error;
+      throw new ServiceUnavailableError("Store purchase confirmation", 60);
+    }
+  }
+
   private confirmed(row: StoreSubscription): StorePurchaseView {
     storeBillingEventsTotal.inc({
       provider: row.provider,
@@ -513,7 +592,7 @@ export class StoreBillingService implements IStoreBillingService {
       },
       // A notification only says that something changed: what changed is
       // read again from Apple (D3).
-      async () => (inHand ? this.refresh(inHand) : null),
+      async () => (inHand ? this.refresh(inHand, "notification") : null),
     );
   }
 
@@ -618,21 +697,30 @@ export class StoreBillingService implements IStoreBillingService {
       },
       playEventTime(notification),
       { kind: subject.kind, environment },
-      () => this.refreshPlay(play, subject, subscription, environment),
+      () =>
+        this.refreshPlay(
+          play,
+          subject,
+          subscription,
+          environment,
+          "notification",
+        ),
     );
   }
 
   /**
-   * Store Google's current state of the subscription a notification named.
+   * Store Google's current state of the subscription a notification named,
+   * or of a purchase that another account than its buyer presented.
    * Its account ID names the owner; failing that, the purchase it replaced
    * does (D6); failing both, it stays unclaimed for the first account that
    * presents it (D9). An owner is never replaced.
    */
   private async refreshPlay(
     play: GooglePlayAccess,
-    subject: PlayNotificationSubject,
+    subject: Omit<PlayNotificationSubject, "kind">,
     subscription: GooglePlaySubscription,
     environment: StoreEnvironment,
+    stage: Exclude<Stage, "reconciliation">,
   ): Promise<StoreSubscription | null> {
     const now = this.now();
     const { purchaseToken, revocationReportedAt } = subject;
@@ -653,7 +741,7 @@ export class StoreBillingService implements IStoreBillingService {
     if (!state) {
       countUnknownProduct(
         StoreProvider.GOOGLE_PLAY,
-        "notification",
+        stage,
         playProductId(subscription),
       );
       return null;
@@ -666,7 +754,7 @@ export class StoreBillingService implements IStoreBillingService {
       userId: owner,
     });
     await this.counted(stored, row, playPurchase(subscription));
-    return this.settlePlayPurchase(play, row, subscription, "notification");
+    return this.settlePlayPurchase(play, row, subscription, stage);
   }
 
   /**
@@ -1109,21 +1197,30 @@ export class StoreBillingService implements IStoreBillingService {
   }
 
   /**
-   * Store Apple's current state of a subscription a notification named. The
-   * account its token names owns it; a token nobody has leaves it unclaimed
+   * Store Apple's current state of a subscription a notification named, or
+   * that another account than its buyer presented. The account its token
+   * names owns it; a token nobody has leaves it unclaimed
    * for the first account that presents it (D9). An owner is never replaced,
    * and older state never overwrites newer.
    */
   private async refresh(
     inHand: AppStoreReading,
+    stage: Exclude<Stage, "reconciliation">,
   ): Promise<StoreSubscription | null> {
-    const reading = await this.current(inHand);
+    return this.storeReading(await this.current(inHand), stage);
+  }
+
+  /** Store a verified reading for the account its token names, if any. */
+  private async storeReading(
+    reading: AppStoreReading,
+    stage: Exclude<Stage, "reconciliation">,
+  ): Promise<StoreSubscription | null> {
     const state = appStoreState(reading, this.now());
     // Nothing outside the catalog grants a plan, so nothing is stored.
     if (!state) {
       countUnknownProduct(
         StoreProvider.APP_STORE,
-        "notification",
+        stage,
         reading.transaction.productId,
       );
       return null;

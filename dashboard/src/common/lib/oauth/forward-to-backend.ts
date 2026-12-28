@@ -1,3 +1,4 @@
+import { forwardedForHeader } from "@/common/lib/http/forwarded-for";
 import { serverConfig } from "@/config/config.server";
 import { isOauthInteractionUid } from "./interaction-uid";
 
@@ -27,8 +28,8 @@ export function getBackendBase(): string {
 
 /**
  * The headers that let the backend resolve a forwarded OAuth interaction: the
- * browser's interaction cookie, and the public host and scheme it pins the
- * issuer from.
+ * browser's interaction cookie, the public host and scheme it pins the issuer
+ * from, and the visitor's address it rate-limits the anonymous login by.
  */
 export function interactionForwardHeaders(
   request: Request,
@@ -38,6 +39,7 @@ export function interactionForwardHeaders(
     cookie: request.headers.get("cookie") ?? "",
     "x-forwarded-host": url.host,
     "x-forwarded-proto": url.protocol.replace(":", ""),
+    ...forwardedForHeader(request.headers.get("x-forwarded-for")),
   };
 }
 
@@ -92,10 +94,46 @@ function consentFailureResponse(headers = new Headers()): Response {
   return new Response(null, { status: 303, headers });
 }
 
+/**
+ * Whether the browser reports that this consent POST came from a page on
+ * another origin. `Sec-Fetch-Site` decides when present: the browser computes
+ * it against the address it really sent the form to, and no page can set it.
+ *
+ * Only browsers without it fall back to comparing hosts, because this server
+ * may not see its public host: a reverse proxy can rewrite `Host` to an
+ * internal name (beancount.io's does), so `X-Forwarded-Host` counts too. A
+ * cross-site form cannot set that header either. Schemes are not compared, as
+ * a proxy that ends TLS may not send `X-Forwarded-Proto`. A POST carrying
+ * neither header, or `Origin: null` alone, is allowed.
+ */
+function isForeignConsentPost(request: Request): boolean {
+  const site = request.headers.get("sec-fetch-site")?.toLowerCase() ?? null;
+  if (site === "same-origin") return false;
+  if (site === "cross-site") return true;
+  const origin = request.headers.get("origin");
+  if (origin === null) return false;
+  if (origin === "null") return site !== null;
+  const forwardedHosts = (request.headers.get("x-forwarded-host") ?? "")
+    .split(",")
+    .map((host) => host.trim().toLowerCase());
+  try {
+    const originHost = new URL(origin).host;
+    return (
+      originHost !== new URL(request.url).host &&
+      !forwardedHosts.includes(originHost)
+    );
+  } catch {
+    return true;
+  }
+}
+
 /** Proxies the OIDC login POST, preserving cookies, the form, and Set-Cookie headers. */
 export async function proxyOauthInteractionLogin(
   request: Request,
 ): Promise<Response> {
+  if (isForeignConsentPost(request)) {
+    return consentFailureResponse();
+  }
   const uid = new URL(request.url).searchParams.get("uid") ?? "";
   if (!isOauthInteractionUid(uid)) {
     return consentFailureResponse();

@@ -143,12 +143,8 @@ function renderSettings({
                   .map(([login, permission], index) => ({
                     id: offset + index + 1,
                     login,
-                    lastLogin: null,
-                    isAdmin: false,
                     fullName: login,
-                    email: null,
                     created: null,
-                    active: true,
                     permission,
                   })),
               });

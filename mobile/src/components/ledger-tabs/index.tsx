@@ -33,7 +33,9 @@ const styles = StyleSheet.create({
   tabBarLabel: {
     fontSize: fontSizes.xs,
     fontWeight: fontWeights.medium,
-    lineHeight: fontSizes.xs + 2,
+    // Android's own line, about 14 dp without the padding. Not a lineHeight:
+    // the label shrinks to fit (see HERO_AMOUNT_FIT).
+    includeFontPadding: false,
     marginTop: 2,
   },
   tabBarBackground: {

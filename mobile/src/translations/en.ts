@@ -45,6 +45,7 @@ export const en = {
     "Couldn’t complete that action. Check your connection and ledger access, then try again.",
   ledgerReadOnly:
     "This ledger is read-only. Choose a ledger you can edit to make changes.",
+  formLedgerNotSelected: "This form is for a ledger that isn't selected.",
   ledgerGoneTitle: "This ledger is no longer available",
   ledgerGoneMessage:
     "It was deleted, renamed or unshared. Choose another ledger to continue.",
@@ -322,6 +323,12 @@ export const en = {
   accountPickerOpenLater:
     "Your accounts open on {{date}}. Change the date to use them.",
   accountPickerNoAccounts: "This ledger has no accounts yet.",
+  accountPickerNoBudgetAccounts:
+    "This ledger has no income or expense accounts yet.",
+  accountPickerNoBudgetAccountOpen:
+    "No income or expense account is open on {{date}}.",
+  accountPickerBudgetOpensLater:
+    "Your next income or expense account opens on {{date}}. Change the date to use it.",
   cancel: "Cancel",
   confirm: "Confirm",
   saving: "Saving…",
@@ -368,7 +375,7 @@ export const en = {
   noDataCharts: "Quick add to show charts",
   notEnoughChartData: "Not enough data to chart yet",
   chartSummary:
-    "From {{start}}, {{startValue}}, to {{end}}, {{endValue}}. Low {{low}}, high {{high}}.",
+    "Opening balance {{startValue}}. {{start}} to {{end}}, ending {{endValue}}. Low {{low}}, high {{high}}.",
   chartPointValue: "{{period}}, {{value}}, {{change}} since start",
   chartAdjustHint: "Swipe up or down to step through the months",
   chartAdjustHintAndroid: "Open the actions menu to step through the months",
@@ -418,6 +425,8 @@ export const en = {
     "Once you add some transactions, they'll appear here.",
   transactionsNoSearchResults: "No transactions match your search or filters.",
   transactionsLoadError: "Failed to load transactions",
+  transactionsAccountFilterRefused: "The account filter can't be used.",
+  clearAccountFilter: "Clear account filter",
   // transactions filter modal
   filters: "Filters",
   filtersActive: "Active: {{count}}",
@@ -455,6 +464,7 @@ export const en = {
   ledgerWouldBreak: "This would add an error to your ledger: {{detail}}",
   ledgerRefusalLine: "line {{line}}",
   ledgerRefusalNearEntry: "near this entry",
+  ledgerRefusalUnbalanced: "the postings don't balance, {{residual}} left over",
   ledgerRefusalQuoteHint: 'To put a quote inside text, write it as \\".',
   ledgerWriteOffline: "You're offline. Nothing was saved.",
   ledgerWriteUnconfirmed:
@@ -464,6 +474,7 @@ export const en = {
     "The server didn't confirm the delete. Check before trying again.",
   ledgerWriteRateLimited:
     "Too many changes at once. Wait a moment and try again.",
+  savedListUpdating: "Change saved. The list is still updating.",
   ledgerInvalidAccount: "{{value}} isn't a valid account name.",
   ledgerInvalidCurrency: "{{value}} isn't a valid currency.",
   ledgerInvalidTag:
@@ -508,6 +519,7 @@ export const en = {
   noEntries: "No entries",
   accountDetailUnavailable:
     "This account isn't available in the selected ledger.",
+  accountDetailUnknown: "No account named {{account}} in this ledger.",
   transactionDetailUnavailable:
     "This transaction isn't available in the selected ledger.",
   transactionDetailRemoved:
@@ -546,6 +558,9 @@ export const en = {
   pad: "Pad",
   price: "Price",
   custom: "Custom",
+  event: "Event",
+  query: "Query",
+  commodity: "Commodity",
   cleared: "Cleared",
   pending: "Pending",
   entryUpcoming: "Upcoming",
@@ -592,6 +607,7 @@ export const en = {
     "Showing through {{month}}, the latest month with entries.",
   merchantTotalAtRates: "{{amount}} at the recorded rates",
   merchantScheduledTotal: "{{amount}} scheduled",
+  merchantTotalAsPaid: "{{amount}} as paid",
   feedCommittedTo: "Committed to {{ledger}}",
   feedCreatedLedger: "Created repository {{ledger}}",
   feedPushCommits: {
@@ -774,6 +790,7 @@ export const en = {
   // ledger file editor
   ledgerEditorSave: "Save",
   ledgerEditorSaving: "Saving…",
+  ledgerEditorLoading: "Loading…",
   ledgerEditorSaveSuccess: "File saved",
   ledgerEditorSaveFailed: "Failed to save",
   ledgerEditorSaveLeftErrorsTitle: "Saved, with a new ledger error",
@@ -838,9 +855,9 @@ export const en = {
   },
   budgetNoBudgetsFound: "No budgets found",
   budgetNoBudgetsFoundDescription:
-    "Set a spending target for any account to start tracking against it.",
+    "Set a target for an income or expense account to start tracking against it.",
   budgetEmptyStateCta: "Add your first budget",
-  budgetPanelEmpty: "Set a spending target for any account",
+  budgetPanelEmpty: "Set a target for income or expenses",
   budgetPanelEmptyGuest: "Sign in to set spending targets",
   budgetPanelEmptyReader: "This ledger has no budgets",
   budgetNoBudgetsFoundReader:
@@ -851,6 +868,11 @@ export const en = {
   budgetPanelRowValueIncome:
     "{{actual}} of {{budget}} target, {{percent}}% reached, {{status}}",
   budgetPanelRowValueNoBudget: "{{actual}} of {{budget}}, {{status}}",
+  // The Budget card's percent beside its meter, read as one stop: "25%"
+  // alone said nothing of what (w23-routine/441). Home's row says the same
+  // words inside budgetPanelRowValue / budgetPanelRowValueIncome.
+  budgetPercentUsed: "{{percent}}% used",
+  budgetPercentReached: "{{percent}}% reached",
   budgetStartsOn: "Starts {{date}}",
   budgetLoadFailed: "Failed to load budgets",
   budgetIntervalDaily: "Daily",
@@ -874,6 +896,7 @@ export const en = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "No account chosen",
   budgetReplacesCurrent: "Replaces this account's current budget.",
+  budgetAccountsOnly: "Budgets apply only to income and expense accounts.",
   budgetAccountHelp:
     "Budgets apply to one account. A newer entry for the same account and currency takes effect on its date.",
   budgetInterval: "Interval",
@@ -896,36 +919,9 @@ export const en = {
   budgetDeleteChanged:
     "This budget entry changed elsewhere. The history was refreshed; try again.",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "Ask Beancount.io",
-  agentWelcome:
-    "Ask me anything about your ledger — balances, spending, or how a number came to be.",
-  agentPlaceholder: "Ask about your ledger",
-  agentReadOnlyTitle: "Read-only agent",
-  agentReadOnlyBody:
-    "You can ask questions and analyze files. Changes require writer access, but I can draft them for you.",
-  agentThinking: "Thinking…",
-  agentWorking: "Looking through your ledger…",
-  agentSend: "Send",
-  agentStop: "Stop",
-  agentNewChat: "New chat",
-  agentRetry: "Try again",
-  agentErrorBody: "That question didn't go through.",
-  agentNoAnswerBody:
-    "I looked through your ledger but ran out of steps before answering. A more specific question usually gets there.",
-  agentNotConfiguredTitle: "This feature isn't set up on this server.",
-  agentQuotaTitle: "Monthly AI limit reached",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody:
     "You've used this month's AI allowance. It resets next month.",
-  agentApprovalTitle: "Approve this on the web",
-  agentApprovalBody:
-    "This change needs your review before it touches your ledger, and the app can't show you the full diff yet. Open this ledger on beancount.io to approve it.",
-  // Home entry point
-  agentAskCard: "Ask about your ledger",
-  // Empty-state chips — read-only questions on purpose
-  agentPresetNetWorth: "What is my net worth?",
-  agentPresetTopSpending: "What did I spend the most on this month?",
-  agentPresetThisMonth: "How does this month compare to last month?",
   // Create ledger
   createLedgerTitle: "New ledger",
   createLedgerSubmit: "Create",
@@ -935,7 +931,8 @@ export const en = {
   createLedgerNameMaxLength: "Name must be 100 characters or fewer.",
   createLedgerDescriptionMaxLength:
     "The description can be at most 2048 characters.",
-  createLedgerNameInvalid: "Name must include at least one letter or number.",
+  createLedgerNameInvalid:
+    "Use at least one Latin letter (A–Z) or digit (0–9): the name becomes part of the ledger's web address.",
   createLedgerNameConflict: "A ledger with this name already exists.",
   createLedgerNameReserved:
     "That name belonged to a ledger that was renamed, and still redirects to it. Choose a different name.",
@@ -970,6 +967,8 @@ export const en = {
   createLedgerTierLimit:
     "The ledger limit has been reached. Another ledger cannot be created.",
   createLedgerGenericError: "Couldn't create the ledger. Please try again.",
+  createLedgerUnconfirmed:
+    "The server didn't confirm the new ledger. Tap Create again; it won't be created twice.",
   createLedgerDrawerRow: "New ledger",
   createLedgerEmptyTitle: "No ledgers yet",
   createLedgerEmptyBody: "Create a book or discover public examples.",

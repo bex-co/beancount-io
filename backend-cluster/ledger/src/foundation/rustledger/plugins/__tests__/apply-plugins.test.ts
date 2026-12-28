@@ -162,6 +162,29 @@ describe("applyPlugins — per-plugin fault isolation", () => {
   });
 });
 
+describe("applyPlugins — repeated plugin lines", () => {
+  const COUNTING = "fava.plugins.__test_counting__";
+
+  it("runs each pass of a plugin named a few times", () => {
+    const calls = { count: 0 };
+    const registry = registryWith({
+      [COUNTING]: (directives) => {
+        calls.count += 1;
+        return { directives, errors: [] };
+      },
+    });
+    const { errors } = applyPlugins(
+      [COUNTING, COUNTING, COUNTING],
+      [OPEN],
+      OPTS,
+      CTX,
+      registry,
+    );
+    expect(calls.count).toBe(3);
+    expect(errors).toEqual([]);
+  });
+});
+
 describe("skippedPluginError", () => {
   it("is an error on the plugin line, as stock's failed import is", () => {
     expect(

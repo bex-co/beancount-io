@@ -164,8 +164,18 @@ describe("MCP outer request parameters over SDK dispatch (w6/001)", () => {
       })),
     ),
     // resources/list pages, so a cursor it did not issue is refused rather
-    // than read as the first page again (w31-routine/472).
+    // than read as the first page again (w31-routine/472). The other three
+    // come in one page and issue no cursor, so they refuse any string,
+    // `""` included (w31-routine/640).
     { method: "resources/list", params: { cursor: "bogus" }, field: "cursor" },
+    ...["tools/list", "resources/templates/list", "prompts/list"].flatMap(
+      (method) =>
+        ["bogus", ""].map((cursor) => ({
+          method,
+          params: { cursor },
+          field: "params.cursor",
+        })),
+    ),
     {
       method: "initialize",
       params: { protocolVersion: "2025-11-25", capabilities: {} },
@@ -215,18 +225,46 @@ describe("MCP outer request parameters over SDK dispatch (w6/001)", () => {
     "resources/list",
     "resources/templates/list",
     "prompts/list",
-  ])("%s still lists, with or without a string cursor", async (method) => {
+  ])("%s still lists with no cursor", async (method) => {
+    const key = {
+      "tools/list": "tools",
+      "resources/list": "resources",
+      "resources/templates/list": "resourceTemplates",
+      "prompts/list": "prompts",
+    }[method]!;
     await withClient(async (f) => {
-      // The one-page lists ignore a cursor; resources/list refuses one it
-      // did not issue (above).
-      const cursors = method === "resources/list" ? [] : [{ cursor: "bogus" }];
-      for (const params of [undefined, {}, ...cursors]) {
-        await expect(
-          f.client.request(request(method, params), ResultSchema),
-        ).resolves.toBeDefined();
+      for (const params of [undefined, {}]) {
+        const listed = await f.client.request(
+          request(method, params),
+          ResultSchema,
+        );
+        expect(Array.isArray(listed[key])).toBe(true);
+        if (method !== "resources/list") {
+          expect((listed[key] as unknown[]).length).toBeGreaterThan(0);
+          expect(listed.nextCursor).toBeUndefined();
+        }
       }
     });
   });
+
+  it.each(["tools/list", "resources/templates/list", "prompts/list"])(
+    "%s refuses a string cursor with the one-page hint (w31-routine/640)",
+    async (method) => {
+      await withClient(async (f) => {
+        const error = await f.client
+          .request(request(method, { cursor: "bogus" }), ResultSchema)
+          .catch((caught: unknown) => caught);
+        expect(error).toMatchObject({
+          code: -32602,
+          data: {
+            code: "BAD_USER_INPUT",
+            message: expect.stringContaining("not a cursor this server issued"),
+            hint: expect.stringContaining("one page"),
+          },
+        });
+      });
+    },
+  );
 
   it("omitted optional tool arguments retain defaults and call the workflow once", async () => {
     await withClient(async (f) => {
@@ -718,22 +756,25 @@ describe("MCP protocol handler argument limits (w31-routine/079)", () => {
       expect(init.serverInfo.name).toBe("beancount-mcp");
 
       // Valid */list with UTF-8 / paired-surrogate emoji cursor. The text
-      // boundary passes it; resources/list then refuses it only as a cursor
-      // it did not issue (w31-routine/472), with the paging hint.
+      // boundary passes it; each list then refuses it only as a cursor it
+      // did not issue: resources/list with the paging hint (w31-routine/472),
+      // the one-page lists with theirs (w31-routine/640).
       for (const method of listMethods) {
-        const listed = f.client.request(
-          request(method, { cursor: "cursor-😀-café" }),
-          ResultSchema,
-        );
-        await (method === "resources/list"
-          ? expect(listed).rejects.toMatchObject({
-              code: -32602,
-              data: {
-                code: "BAD_USER_INPUT",
-                hint: expect.stringContaining("nextCursor"),
-              },
-            })
-          : expect(listed).resolves.toBeDefined());
+        await expect(
+          f.client.request(
+            request(method, { cursor: "cursor-😀-café" }),
+            ResultSchema,
+          ),
+        ).rejects.toMatchObject({
+          code: -32602,
+          data: {
+            code: "BAD_USER_INPUT",
+            message: expect.stringContaining("not a cursor this server issued"),
+            hint: expect.stringContaining(
+              method === "resources/list" ? "nextCursor" : "one page",
+            ),
+          },
+        });
       }
 
       // Valid ping with absent, empty, and UTF-8 / emoji params.

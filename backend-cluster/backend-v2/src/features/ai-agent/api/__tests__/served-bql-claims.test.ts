@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { importedTransactionsQuery } from "@/features/plaid/utils/plaid-constants";
 import type { Identity } from "@/server/api/identity";
 import { MCP_PROMPTS } from "../mcp-prompts";
 import { MCP_TOOLS } from "../mcp-tools";
@@ -23,6 +24,10 @@ import { MCP_TOOLS } from "../mcp-tools";
  * in the ledger package), so the list is that package's input and this test is
  * the proof it matches the served text. CI (backend parity) also runs when the
  * list changes, so a hand edit of it cannot skip the comparison.
+ *
+ * The list also carries the bank import's own query for what the ledger already
+ * holds. No client reads that one, but its unit tests mock the answer, and it
+ * found nothing on a real ledger for two months (w2/146).
  */
 const identity: Identity = {
   userId: "usr_1",
@@ -71,18 +76,45 @@ function extractClaims({
       [...text.matchAll(/`([a-z_]+\([^`]*\))`/g)].map((span) => span[1]),
     ),
   );
-  return { columns, expressions: [...expressions].sort(), forms };
+  // Every whole `SELECT ...` code span on one line, without the filter the
+  // prose adds. The replay binds its `<placeholders>`.
+  const queries = new Set(
+    texts.flatMap((text) =>
+      [...text.matchAll(/`(SELECT [^`]+)`/g)].map((span) =>
+        span[1].replace(/\s+/g, " "),
+      ),
+    ),
+  );
+  return {
+    columns,
+    expressions: [...expressions].sort(),
+    forms,
+    queries: [...queries].sort(),
+  };
 }
 
 describe("the BQL claims in the served text", () => {
-  const claims = extractClaims(servedBqlText());
+  const claims = {
+    ...extractClaims(servedBqlText()),
+    bankImportLookup: importedTransactionsQuery(["held", "new"]),
+  };
 
-  it("finds the columns, the statement forms and the expressions the text names", () => {
+  it("finds the columns, the statement forms, the expressions and the queries the text names", () => {
     expect(claims.columns).toEqual(
       expect.arrayContaining(["date", "account", "weight", "position"]),
     );
     expect(claims.forms).toEqual(["JOURNAL", "BALANCES"]);
     expect(claims.expressions).toContain("sum(weight)");
+    expect(claims.queries).toContainEqual(
+      expect.stringContaining("entry_meta('import-id')"),
+    );
+    // The close's business figures (w2/144), one line each.
+    for (const column of [
+      "AS closing",
+      "AS days_past_due",
+      "other_accounts WHERE",
+    ])
+      expect(claims.queries).toContainEqual(expect.stringContaining(column));
   });
 
   it("matches the list the ledger package replays against its engine (regenerate with UPDATE_SERVED_BQL=1)", () => {

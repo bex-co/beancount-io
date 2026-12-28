@@ -1,8 +1,9 @@
 import { formatLedgerDate } from "@/common/date-format";
+import { takesBudget } from "@/common/account-root";
 import { isolateAccountPath } from "@/common/bidi";
 import { AccountText } from "@/components/account-text";
 import { useAccountCloseDates } from "@/common/hooks/use-account-close-dates";
-import { closedBeforeDate } from "@/common/account-close-dates";
+import { closedBeforeDate, datesOn } from "@/common/account-close-dates";
 import { useAccountOpenCurrencies } from "@/common/hooks/use-account-open-currencies";
 import { refusesCurrency } from "@/common/account-currencies";
 import {
@@ -36,6 +37,7 @@ import { budgetAmountPlaceholder } from "./amount-placeholder";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { haptics } from "@/common/haptics";
 import { useLedgerMeta } from "@/common/hooks/use-ledger-meta";
+import { useLedgerRootNames } from "@/common/hooks/use-ledger-root-names";
 import { useSession } from "@/common/hooks/use-session";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -55,9 +57,14 @@ import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard
 import { isDraftDirty } from "@/common/draft-dirty";
 import { updateBudgetDates } from "./update-date";
 import { useBudgetGroups } from "@/screens/budget-screen/hooks/use-budget-groups";
-import { budgetInEffectDate } from "@/screens/budget-screen/selectors/budget-selectors";
+import {
+  budgetInEffectDate,
+  type BudgetGroup,
+} from "@/screens/budget-screen/selectors/budget-selectors";
 import { DatePickerModal } from "@/components/date-picker-modal";
 import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import { FormLedgerName } from "@/components/form-ledger-name";
+import { LoadingTile } from "@/components/loading-tile";
 import { Picker } from "@/components/picker";
 import type { ColorTheme } from "@/types/theme-props";
 import { useSingleEntryWrite } from "@/common/hooks/use-single-entry-write";
@@ -85,6 +92,7 @@ import {
   directionalIcon,
   trailingInputTextAlign,
 } from "@/common/rtl";
+import { useFocusedFieldInView } from "@/common/hooks/use-focused-field-in-view";
 import { useIsHere } from "@/common/hooks/use-is-here";
 import { useRouteParams } from "@/common/hooks/use-route-params";
 
@@ -208,6 +216,11 @@ type FormRowProps = {
   /** Held still while Done's write is on its way (w23-routine/402). */
   locked: boolean;
   /**
+   * What the row chooses from is still being read: its picker offered a euro
+   * ledger "USD" until then (w23-routine/532).
+   */
+  pending?: boolean;
+  /**
    * Set on the account row: the chosen account, or "" before one is chosen.
    * It is drawn through `AccountText`: it wraps at its colons onto up to three
    * lines and, out of room, loses its head, never its leaf, as on New
@@ -228,6 +241,7 @@ function FormRow({
   first,
   spokenValue,
   locked,
+  pending = false,
   account,
 }: FormRowProps): JSX.Element {
   const styles = useThemeStyle(getStyles);
@@ -257,6 +271,8 @@ function FormRow({
       account={account}
       format={isolateAccountPath}
     />
+  ) : pending && !value ? (
+    <LoadingTile width={44} height={16} />
   ) : (
     <Text
       key={`value-${fontScale}`}
@@ -271,9 +287,10 @@ function FormRow({
     <TouchableOpacity
       style={[styles.row, !first && styles.rowDivider]}
       onPress={onPress}
-      disabled={!onPress || locked}
+      disabled={!onPress || locked || pending}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ busy: pending }}
       accessibilityValue={{ text: spokenValue ?? value }}
     >
       {wraps && prefersStackedLayout(fontScale) ? (
@@ -304,6 +321,7 @@ function AddBudgetScreenImpl(): JSX.Element {
   // Keys re-measure the Texts, the header's Done included, after a live
   // text-size change (w22/024).
   const { fontScale } = useWindowDimensions();
+  const fieldInView = useFocusedFieldInView();
   const router = useRouter();
   const theme = useTheme().colorTheme;
   const styles = useThemeStyle(getStyles);
@@ -320,6 +338,7 @@ function AddBudgetScreenImpl(): JSX.Element {
     buildBudgetEntry,
   );
   const isHere = useIsHere();
+  const roots = useLedgerRootNames();
 
   const params = useRouteParams<{
     account?: string;
@@ -434,12 +453,18 @@ function AddBudgetScreenImpl(): JSX.Element {
   // Update by another road: it keeps the Update's earliest date, shows the
   // current amount, and says it replaces it (w21/947).
   const { groups: budgets } = useBudgetGroups(isUpdate ? undefined : ledgerId);
+  // Held from Done on: the ledger is read again before the form closes, and
+  // the new budget in it replaces nothing. A failed save lets go of it
+  // (w23-routine/564).
+  const [atDone, setAtDone] = useState<{ existing?: BudgetGroup } | null>(null);
   const existing = isUpdate
     ? undefined
-    : budgets.find(
-        (group) =>
-          group.account === account.trim() && group.currency === currency,
-      );
+    : atDone
+      ? atDone.existing
+      : budgets.find(
+          (group) =>
+            group.account === account.trim() && group.currency === currency,
+        );
   const existingDates = existing
     ? updateBudgetDates(budgetInEffectDate(existing), new Date())
     : null;
@@ -474,7 +499,7 @@ function AddBudgetScreenImpl(): JSX.Element {
   // And before the account exists: the card would judge months it had no
   // account for (w21/948). Only declared accounts have an open date, so a
   // parent rolled up from its children is never refused.
-  const openedAt = closeDates.openedOn?.get(account.trim());
+  const { openedAt } = datesOn(account.trim(), getFormatDate(date), closeDates);
   const opensLater =
     openedAt !== undefined && getFormatDate(date) < openedAt
       ? openedAt
@@ -497,6 +522,13 @@ function AddBudgetScreenImpl(): JSX.Element {
       // The accounts open on the budget's own date are listed (w21/877).
       entryDate: getFormatDate(date),
       onSelect: (selected) => {
+        // The picker and its Open Account offer no other account, but a link to
+        // either page resets it in place, as one that knows of no budget, and
+        // it still hands its account here.
+        if (!takesBudget(selected, roots)) {
+          setSubmitError(t("budgetAccountsOnly"));
+          return;
+        }
         setAccount(selected);
         setSubmitError(null);
       },
@@ -508,6 +540,7 @@ function AddBudgetScreenImpl(): JSX.Element {
       return;
     }
     setSubmitError(null);
+    setAtDone({ existing });
 
     const result = await saveBudget({
       account,
@@ -546,6 +579,7 @@ function AddBudgetScreenImpl(): JSX.Element {
     }
 
     haptics.error();
+    setAtDone(null);
     // A server older than fiscal budget writes refused the cadence before
     // running anything: from here the form offers only the calendar ones, and
     // the Interval row's explanation, not a failed save, says why.
@@ -609,9 +643,11 @@ function AddBudgetScreenImpl(): JSX.Element {
       />
 
       <ScrollView
+        {...fieldInView}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
       >
+        <FormLedgerName />
         <View style={styles.card}>
           <FormRow
             first
@@ -662,6 +698,7 @@ function AddBudgetScreenImpl(): JSX.Element {
               keyboardType={
                 Platform.OS === "ios" ? "numbers-and-punctuation" : "numeric"
               }
+              autoCorrect={false}
               returnKeyType="done"
               accessibilityHint={
                 amountInvalid ? t("budgetAmountInvalid") : undefined
@@ -672,11 +709,13 @@ function AddBudgetScreenImpl(): JSX.Element {
           <FormRow
             label={t("currency")}
             value={currency}
+            spokenValue={metaSettled || currency ? undefined : t("loading")}
             // Locked with the account: the currency is the other half of the
             // budget's identity, so changing it started a second budget and
             // left this one as it was (w21/121).
             onPress={isUpdate ? undefined : () => setPicker("currency")}
             locked={loading}
+            pending={!metaSettled}
           />
         </View>
 

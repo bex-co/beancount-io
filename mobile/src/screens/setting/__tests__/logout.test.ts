@@ -1,4 +1,16 @@
 import type { OAuthSession } from "@/common/oauth/session-record";
+import {
+  device,
+  endpoints,
+  installDevice,
+  keychain,
+  launch,
+  oauthSession as sessionOf,
+  removeDevice,
+  resetDevice,
+  sandbox,
+  serverFor,
+} from "../../../common/__tests__/fixtures/device";
 import { performLogout, type LogoutDependencies } from "../logout-action";
 
 const oauthSession: OAuthSession = {
@@ -171,5 +183,98 @@ describe("performLogout when the local wipe fails", () => {
         'setLoggingOut(false);}router.replace("/auth/welcome");',
       ),
     ).toBe(true);
+  });
+});
+
+describe("the refresh token a sign-out revokes", () => {
+  let revoked: (string | null)[];
+  let whileRevoking: () => Promise<unknown>;
+
+  beforeAll(installDevice);
+  afterAll(removeDevice);
+  beforeEach(() => {
+    resetDevice();
+    sandbox.set("install-marker", "1");
+    keychain.set("session", JSON.stringify(sessionOf("alice")));
+    revoked = [];
+    whileRevoking = async () => undefined;
+    device.network = async (url, body) => {
+      if (url === endpoints.revocationEndpoint) {
+        revoked.push(new URLSearchParams(body).get("token"));
+        if (revoked.length === 1) await whileRevoking();
+      }
+      return serverFor("alice")(url, body);
+    };
+  });
+
+  /** The launched app, and the session its Log out button was drawn with. */
+  async function signedIn() {
+    await launch();
+    const { sessionVar } =
+      require("../../../common/vars/session") as typeof import("../../../common/vars/session");
+    const { oauthTokenManager } =
+      require("../../../common/oauth/oauth-token-manager") as typeof import("../../../common/oauth/oauth-token-manager");
+    const { actionLogout } = require("../logout") as typeof import("../logout");
+    return {
+      sessionVar,
+      drawnWith: sessionVar()!,
+      refresh: () => oauthTokenManager.getAccessToken(true),
+      actionLogout,
+    };
+  }
+
+  it("is the one from a refresh since the button was drawn", async () => {
+    const app = await signedIn();
+    await app.refresh();
+    await app.actionLogout(app.drawnWith);
+    expect(revoked).toEqual(["alice-refresh-2"]);
+    expect(app.sessionVar()).toBe(null);
+  });
+
+  it("is the one a refresh is still storing", async () => {
+    const app = await signedIn();
+    let signOut: Promise<void> | undefined;
+    keychain.set = (key, value) => {
+      if (value.includes("alice-refresh-2")) {
+        signOut ??= app.actionLogout(app.drawnWith);
+      }
+      return Map.prototype.set.call(keychain, key, value);
+    };
+    try {
+      await app.refresh().catch(() => undefined);
+      await signOut;
+    } finally {
+      Reflect.deleteProperty(keychain, "set");
+    }
+    expect(revoked).toEqual(["alice-refresh-2"]);
+    expect(app.sessionVar()).toBe(null);
+    expect(keychain.has("session")).toBe(false);
+  });
+
+  it("includes one issued while the first was being revoked", async () => {
+    const app = await signedIn();
+    whileRevoking = app.refresh;
+    await app.actionLogout(app.drawnWith);
+    expect(revoked).toEqual(["alice-refresh", "alice-refresh-2"]);
+    expect(app.sessionVar()).toBe(null);
+  });
+
+  it("is never that of another user or server", async () => {
+    const others = [
+      { userId: "bob" },
+      { serverUrl: "https://books.example.test/" },
+    ];
+    for (const other of others) {
+      revoked = [];
+      keychain.set("session", JSON.stringify(sessionOf("alice")));
+      const app = await signedIn();
+      app.sessionVar({
+        ...(app.drawnWith as OAuthSession),
+        ...other,
+        refreshToken: "other-refresh",
+      });
+      await app.actionLogout(app.drawnWith);
+      expect(revoked).toEqual(["alice-refresh"]);
+    }
   });
 });

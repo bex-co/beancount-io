@@ -102,6 +102,7 @@ vm.runInNewContext(
         react,
         "@apollo/client": { useReactiveVar: (value: () => unknown) => value() },
         "@/common/vars": { ledgerVar: () => "alice/books" },
+        "@/common/opening-ledger": { useAwaitsLedger: () => false },
         "@/generated-graphql/graphql": {
           useGetLedgerQuery: () => ({
             loading: false,

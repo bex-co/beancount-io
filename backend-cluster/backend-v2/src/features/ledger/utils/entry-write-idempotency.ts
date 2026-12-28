@@ -1,11 +1,18 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   type IdempotencyRecord,
   type IdempotencyStore,
   redisIdempotencyStore,
 } from "@/foundation/redis/redis-idempotency";
 import { CACHE_KEYS, TTL } from "@/shared/cache";
-import { ConflictError, ValidationError } from "@/shared/errors";
+import {
+  ConflictError,
+  DomainError,
+  InternalServerError,
+  ServiceUnavailableError,
+  ValidationError,
+} from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import { CREATE_REQUEST_ID_MAX } from "@/features/ledger/setup/build-ledger";
 
@@ -21,7 +28,14 @@ export const ENTRY_REQUEST_ID_MAX = CREATE_REQUEST_ID_MAX;
  * rather than silently disabling idempotency or colliding on a blank key.
  */
 export function assertRequestId(requestId: string): void {
-  if (requestId.length < 1 || requestId.length > ENTRY_REQUEST_ID_MAX) {
+  // Characters (code points), as the refusal names them: a UTF-16 length
+  // within the bound holds at most that many characters, so only a longer
+  // id needs counting.
+  const characters =
+    requestId.length > ENTRY_REQUEST_ID_MAX
+      ? [...requestId].length
+      : requestId.length;
+  if (characters < 1 || characters > ENTRY_REQUEST_ID_MAX) {
     throw new ValidationError(
       "requestId",
       `requestId must be 1-${ENTRY_REQUEST_ID_MAX} characters`,
@@ -108,8 +122,55 @@ function assertSameRequest(
  * What a preview says when its id already committed the same request: its
  * commit returns that first result and writes nothing (w31-routine/136).
  */
-export function replayedPreviewMessage(commit: string | undefined): string {
-  return `Would add nothing: this requestId already made this write${commit ? ` in commit ${commit}` : ""}, so the commit returns that result and writes nothing again`;
+export function replayedPreviewMessage(
+  commit: string | undefined,
+  verb: "add" | "change" | "delete" = "add",
+): string {
+  return `Would ${verb} nothing: this requestId already made this write${commit ? ` in commit ${commit}` : ""}, so the commit returns that result and writes nothing again`;
+}
+
+/**
+ * What a write under a `requestId` knows of the attempts it already made: the
+ * ones it sent and got no answer to, which may have committed. `E` is whatever
+ * the writer needs to find out. It asks about each before it writes, and sends
+ * its own commit with {@link sendCommit} (w23-routine/548).
+ */
+export interface EntryWriteRun<E> {
+  readonly unanswered: E[];
+}
+
+/**
+ * Whether a commit request failed without saying what became of it. Every
+ * other refusal is the ledger's word that nothing was written, and a request
+ * that never went out wrote nothing.
+ */
+function mayHaveCommitted(error: unknown): boolean {
+  if (error instanceof ServiceUnavailableError) return !error.notSent;
+  return (
+    !(error instanceof DomainError) || error instanceof InternalServerError
+  );
+}
+
+/**
+ * Send one commit, keeping `evidence` of it in `run` unless the ledger refuses
+ * it. Without a `run` (no `requestId`, or no store) it is only sent.
+ */
+export async function sendCommit<E, T>(
+  run: EntryWriteRun<E> | undefined,
+  evidence: E,
+  send: () => Promise<T>,
+): Promise<T> {
+  // An earlier attempt with the same evidence is not this one's to forget.
+  if (!run || run.unanswered.some((e) => isDeepStrictEqual(e, evidence))) {
+    return send();
+  }
+  run.unanswered.push(evidence);
+  try {
+    return await send();
+  } catch (error) {
+    if (!mayHaveCommitted(error)) run.unanswered.pop();
+    throw error;
+  }
 }
 
 /**
@@ -122,7 +183,11 @@ export function replayedPreviewMessage(commit: string | undefined): string {
  *   writing again; the same id with a different request is refused; a repeat
  *   while the first attempt runs is a retryable conflict.
  * - A write that throws, or whose result `committed` rejects, committed
- *   nothing, so its id is released and a retry runs again.
+ *   nothing, so its id is released and a retry runs again. The exception is a
+ *   commit that was sent and never answered: the id keeps what `run` holds of
+ *   it, and a retry finds out whether it landed before it writes. The retry
+ *   need not wait for an attempt that may still be running: both commit
+ *   against the file versions they read, so the repository takes only one.
  * - An unavailable store never stops a save: the write proceeds unprotected,
  *   exactly as it would without an id, and the miss is logged.
  *
@@ -138,15 +203,22 @@ export function replayedPreviewMessage(commit: string | undefined): string {
  * and write nothing. An id still in progress, or an unavailable store, previews
  * as usual.
  */
-export async function runIdempotentEntryWrite<T>(params: {
+export async function runIdempotentEntryWrite<T, E = never>(params: {
   userId: string;
   ledgerId: string;
   /** Which write: part of the fingerprint, so one id never spans two kinds. */
-  operation: "bulkEntries" | "appendText" | "insertReceipt";
+  operation:
+    | "bulkEntries"
+    | "appendText"
+    | "insertReceipt"
+    | "deleteEntry"
+    | "deleteEntries"
+    | "updateEntry";
   requestId: string | null | undefined;
   /** The write's input, as the service normalized it; transport details excluded. */
   request: unknown;
-  write: () => Promise<T>;
+  /** `run` is absent when no record is kept: no `requestId`, a preview, or no store. */
+  write: (run?: EntryWriteRun<E>) => Promise<T>;
   /** Whether a result that did not throw committed; a refusal is not stored. */
   committed: (result: T) => boolean;
   /**
@@ -197,15 +269,22 @@ export async function runIdempotentEntryWrite<T>(params: {
     );
   }
 
+  const run: EntryWriteRun<E> = {
+    unanswered: [...(claim.unanswered as readonly E[])],
+  };
+  const letGo = () =>
+    run.unanswered.length > 0
+      ? store.park(key, requestHash, run.unanswered, TTL.HOUR_24)
+      : store.release(key);
   let result: T;
   try {
-    result = await write();
+    result = await write(run);
   } catch (error) {
-    await store.release(key);
+    await letGo();
     throw error;
   }
   if (!params.committed(result)) {
-    await store.release(key);
+    await letGo();
     return result;
   }
   await store.complete(key, requestHash, result, TTL.HOUR_24);

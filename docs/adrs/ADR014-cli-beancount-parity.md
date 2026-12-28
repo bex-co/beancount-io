@@ -105,7 +105,6 @@ All commands below exist. “Related BQL” indicates an overlapping query capab
 | --- | --- | --- |
 | `bea balance` | Related BQL balances | Show account-subtree balances. |
 | `bea init` | No equivalent; `bean-example` generates history | Create a starter ledger. |
-| `bea ask` | No counterpart | Ask questions about a local ledger. |
 | `bea upgrade` | Package-management operation | Upgrade bea. |
 | `bea add transaction` | No dedicated append command | Append a transaction. |
 | `bea add transactions` | No dedicated append command | Append a JSON transaction batch. |

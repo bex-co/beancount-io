@@ -16,12 +16,14 @@ published on the host and obtains and renews TLS certificates automatically.
 - A checkout of this repository on the deployment host.
 - Three public DNS names pointing at the host, for example
   `books.example.com`, `api.books.example.com`, and `git.books.example.com`.
+  The third, `GIT_DOMAIN`, serves only Gitea's avatar images and names the
+  host in SSH clone addresses.
 - Inbound TCP 80 and 443. UDP 443 enables HTTP/3 but is optional.
 - Enough resources to build three Node images and run eight long-lived
   containers. Start with 4 GB RAM and monitor the host under your workload.
-- At least 20 GB of free disk before the first build. The backend image
-  carries its full dependency tree (about 4.5 GB), and the build needs headroom
-  for intermediate layers; budget additional space for ledger data.
+- At least 10 GB of free disk before the first build. The first boot takes
+  about 4 GB, build layers and dependency images included; the rest is headroom
+  for rebuilds. Budget additional space for ledger data.
 
 Caddy's public certificate flow requires the DNS records to resolve to this
 host and ports 80/443 to be reachable. If another reverse proxy already owns
@@ -42,6 +44,9 @@ Edit `.env`:
 2. Replace every `change-me` value. `openssl rand -hex 32` produces values that
    are both strong and safe inside the generated PostgreSQL URI. Leave
    `OAUTH_JWKS_FROM_AUTH_SECRET=true` as it is ([OAuth signing key](#oauth-signing-key)).
+   A new install refuses to start until every `change-me` is replaced:
+   `docker compose logs preflight` names each one left. Nothing is stored
+   before then, so editing `.env` and starting again is the whole fix.
 3. Set `SELF_HOST=true` when you run the stack for yourself or your own users.
    Sign-up then asks for no email verification, no plan limits apply, and
    sign-up closes once the first account exists, so create yours right after
@@ -64,8 +69,11 @@ docker compose up -d --build
 docker compose ps --all
 ```
 
-Two one-shot services should finish with exit code 0:
+Three one-shot services should finish with exit code 0:
 
+- `preflight` runs before every other service and stops the stack while `.env`
+  holds a `change-me` placeholder ([Upgrade note](#upgrade-note-placeholder-secrets-and-giteas-site-2026-12-21)
+  says what it refuses on a stack that has already run).
 - `gitea-init` creates the Gitea administrator idempotently.
 - `backend-migrate` applies pending backend database migrations before the API
   is allowed to start.
@@ -79,12 +87,16 @@ Once the health checks pass, open:
 | Mobile app server address | `https://<APP_DOMAIN>` ([Use the mobile app](#use-the-mobile-app)) |
 | MCP endpoint | `https://<APP_DOMAIN>/api-gateway/mcp` ([Connect an MCP host](#connect-an-mcp-host)) |
 | Git over HTTPS | `https://<API_DOMAIN>/git/<owner>/<ledger>.git` ([Git over HTTPS](#git-over-https)) |
-| Gitea | `https://<GIT_DOMAIN>` |
 
-If startup stops at either one-shot service, inspect it directly:
+`https://<GIT_DOMAIN>` is not a site to open: it serves the profile pictures
+the dashboard and the app show and answers 404 for everything else. Gitea's
+pages, its API and its sign-in page are not on the internet; see
+[Gitea administration](#gitea-administration) for admin work.
+
+If startup stops at a one-shot service, inspect it directly:
 
 ```zsh
-docker compose logs gitea-init backend-migrate
+docker compose logs preflight gitea-init backend-migrate
 docker compose logs backend-v2 ledger gitea
 ```
 
@@ -118,7 +130,12 @@ ES256 key.
   `.env` and run `docker compose up -d`.
 
 `DASHBOARD_URL` and `SERVER_URL` are derived from `APP_DOMAIN` and
-`API_DOMAIN` in Compose. The OAuth issuer is `https://<APP_DOMAIN>`, so the
+`API_DOMAIN` in Compose. So is `EXTRA_ALLOWED_ORIGINS`
+(`https://<APP_DOMAIN>`): the dashboard in the browser calls the API domain
+with the sign-in cookie. Current backend-v2 answers that cross-origin call for
+the `DASHBOARD_URL` origin by itself; the `EXTRA_ALLOWED_ORIGINS` line stays so
+older backend-v2 images, which answer only the origins it lists, keep working.
+The OAuth issuer is `https://<APP_DOMAIN>`, so the
 Caddyfile also sends `/api-gateway/*` and `/.well-known/*` on the app domain to
 backend-v2; see the [`backend-v2` OAuth deployment contract](../../backend-cluster/backend-v2/README.md#oauth-deployment-contract)
 for the routes a different reverse proxy must forward.
@@ -140,7 +157,10 @@ Code:
 claude mcp add --transport http beancount https://<APP_DOMAIN>/api-gateway/mcp
 ```
 
-then sign in from `/mcp`. A host that takes a header can instead send a
+then sign in from `/mcp`. The Grok Build terminal app (`grok`) needs only the
+URL too. Cursor, now the Grok Build desktop app, also needs
+`"auth": { "CLIENT_ID": "cursor" }` beside `url` in its `mcp.json`, and Cline
+needs the client id `cline`. A host that takes a header can instead send a
 personal access token from Settings → Personal access tokens as
 `Authorization: Bearer <token>`. The [MCP docs](../../backend-cluster/backend-v2/docs/mcp.md)
 have the tools, the credentials, and notes for each client.
@@ -148,9 +168,30 @@ have the tools, the credentials, and notes for each client.
 ## Network and data model
 
 Only Caddy publishes HTTP ports. Dashboard, backend-v2, and Gitea share its
-edge network but expose no host ports. Ledger, both PostgreSQL services, and
-Redis are reachable only on an internal Compose network. Gitea's SSH listener
-is also internal unless you explicitly enable the policy-enforcing SSH overlay.
+edge network but expose no host ports. Ledger and both PostgreSQL services are
+reachable only on the internal `private` network. Redis, which takes no
+password and holds sessions and sign-in links, is on a second internal
+network, `cache`, that only backend-v2 also joins;
+`scripts/check-docker-targets.py` fails when any other service shares a
+network with Redis. Gitea's SSH listener is also internal unless you
+explicitly enable the policy-enforcing SSH overlay.
+
+Dashboard, backend-v2 and the ledger run as their images' unprivileged `node`
+user (uid 1000) and mount no volume, so rebuilding changes no file ownership;
+`scripts/check-docker-targets.py` fails when one of their Dockerfiles stops
+doing so.
+
+Caddy's one route to Gitea is `/avatars/*` on `GIT_DOMAIN`. Gitea links the
+avatar images it stores from its `ROOT_URL`, `https://<GIT_DOMAIN>/`, and
+backend-v2 hands those links to the dashboard and the app, so the pictures load
+from there. Every other
+path on `GIT_DOMAIN` answers 404: Gitea's pages, its API (`/api/v1`), its
+sign-in page and its user directory are not reachable from the internet, and
+Git over HTTPS goes through backend-v2 on the API domain instead.
+`scripts/check-docker-targets.py` fails when the Caddyfile routes anything else
+to Gitea. Stacks started from this file before 2026-12-21 served Gitea's whole
+site on `GIT_DOMAIN`; after pulling the update, run `docker compose restart caddy`
+to load the new Caddyfile.
 
 Persistent state lives in Docker named volumes:
 
@@ -182,12 +223,108 @@ docker compose down                    # stop while preserving data
 For a repository upgrade, back up first, review the release diff, pull the
 desired commit, and run `docker compose up -d --build`. Compose recreates the
 changed app containers; `backend-migrate` reruns its idempotent migration before
-the new backend starts. Changing `API_DOMAIN` requires a dashboard rebuild
-because the browser-facing API URL is compiled into its bundle.
+the new backend starts. Compose does not notice a changed `Caddyfile`, which
+is mounted rather than built in: when a release changes it, also run
+`docker compose restart caddy`. Changing `API_DOMAIN` requires a dashboard
+rebuild because the browser-facing API URL is compiled into its bundle.
+`preflight` runs first on every `up`: it stops the upgrade if `.env` still
+holds a placeholder the stack reads on every start, and leaves its warnings in
+`docker compose logs preflight`.
+
+### Upgrade note: Redis on its own network (2026-12-27)
+
+From this release Redis leaves the shared `private` network for `cache`,
+which only backend-v2 also joins ([Network and data model](#network-and-data-model)).
+`docker compose up -d` recreates `redis` and `backend-v2` on it; `redis_data`
+is kept and there is nothing to add to `.env`. This applies to
+[`../docker-single-psql/`](../docker-single-psql/) too. If a Compose override
+of yours connects another service to Redis, that service now fails to resolve
+`redis`: add it to the `cache` network, knowing that it can then read and
+change every session and sign-in link Redis holds.
+
+### Upgrade note: placeholder secrets and Gitea's site (2026-12-21)
+
+From this release, the one-shot `preflight` service checks `.env` for the
+`change-me` placeholders of `.env.example` before anything else starts:
+
+- **Values applied from `.env` on every start** stop the stack: `AUTH_SECRET`,
+  `COOKIE_SECRETS`, `ADMIN_TOKEN`, `METRICS_API_TOKEN`, `GITEA_INTERNAL_TOKEN`,
+  `GITEA_LFS_JWT_SECRET` and `GITEA_OAUTH2_JWT_SECRET`. `docker compose up -d`
+  reports that `preflight` did not complete, and `docker compose logs preflight`
+  names each one; backend-v2 also refuses the first four by itself and names
+  them in `docker compose logs backend-v2`. Give each a new value
+  (`openssl rand -hex 32`; `COOKIE_SECRETS` stays a JSON array, `["<value>"]`)
+  and run `docker compose up -d`. Replacing `AUTH_SECRET` signs every user out
+  once and rotates the derived OAuth key, so the app and MCP hosts sign in
+  again; Plaid bank links, if configured, must be linked again. `ledger` shares
+  `ADMIN_TOKEN` and is recreated with it.
+- **Values the stack has already stored** only warn, in
+  `docker compose logs preflight`, and the stack starts: `FAVA_API_ADMIN_PASSWORD`
+  (in Gitea), `GITEA_DB_PASSWORD` and `BACKEND_DB_PASSWORD` (in PostgreSQL), and
+  `GITEA_SECRET_KEY` (Gitea's encrypted data). A new value in `.env` alone would
+  lock the services out of their own data; see
+  [Replace a stored placeholder](#replace-a-stored-placeholder).
+
+`preflight` tells the two apart by the PostgreSQL and Gitea data volumes, which
+it mounts read-only: empty volumes are a new install. If a Compose override
+keeps that data somewhere else, mount the same place into `preflight` too, or
+it takes the stack for a new install and refuses its stored placeholders.
+
+The same release stops serving Gitea's own pages on `GIT_DOMAIN`; only its
+avatar images stay ([Network and data model](#network-and-data-model)). After
+`docker compose up -d`, run `docker compose restart caddy` to load the new
+Caddyfile, and repoint any clone that still uses `https://<GIT_DOMAIN>/…`:
+`git remote set-url origin https://<API_DOMAIN>/git/<owner>/<ledger>.git`.
+
+### Replace a stored placeholder
+
+Change the value where the stack stored it, then put the same value in `.env`
+and run `docker compose up -d` straight away, which restarts the services that
+use it. Hex values from `openssl rand -hex 32` need no quoting.
+
+- `FAVA_API_ADMIN_PASSWORD`: `gitea admin user change-password`, as in
+  [Gitea administration](#gitea-administration).
+- `GITEA_DB_PASSWORD` and `BACKEND_DB_PASSWORD`: `ALTER ROLE` in each database
+  (with your `*_DB_USER` and `*_DB_NAME` if you changed them):
+
+  ```zsh
+  docker compose exec postgres-gitea psql -U gitea -d gitea \
+    -c "ALTER ROLE gitea PASSWORD '<new value>'"
+  docker compose exec postgres-backend psql -U beancount -d beancount \
+    -c "ALTER ROLE beancount PASSWORD '<new value>'"
+  ```
+
+- `GITEA_SECRET_KEY`: do not change it in place. Gitea has encrypted some of
+  the data it stores with this key, and a different key cannot read that data
+  back.
 
 The default dependency image tags follow patch releases within their selected
 major/minor lines. Pin full tags or image digests in `.env` if your rollout
 policy requires byte-for-byte repeatability.
+
+## Gitea administration
+
+Gitea's web pages are not published on this stack, and backend-v2 creates and
+manages its accounts. For the rare administrator task, run Gitea's command line inside its
+container as the `git` user:
+
+```zsh
+docker compose exec -u git gitea gitea admin user list --admin
+docker compose exec -u git gitea gitea admin --help
+```
+
+To change the password of the backend's Gitea administrator
+(`FAVA_API_ADMIN_USER`), set it in Gitea, then put the same value in `.env` as
+`FAVA_API_ADMIN_PASSWORD` and run `docker compose up -d` so backend-v2 uses it:
+
+```zsh
+docker compose exec -u git gitea gitea admin user change-password \
+  --username "<FAVA_API_ADMIN_USER>" --password "<new password>" \
+  --must-change-password=false
+```
+
+Without `--must-change-password=false`, Gitea marks the account to choose a new
+password at its next sign-in.
 
 ## Git over HTTPS
 
@@ -195,9 +332,11 @@ Git over HTTPS works by default, through backend-v2's Git proxy on the API
 domain: users clone and push `https://<API_DOMAIN>/git/<owner>/<ledger>.git`.
 This file sets `GIT_PUBLIC_URL` to `https://<API_DOMAIN>/git`, so ledgers'
 `httpUrl`, the dashboard's Git Clone menu and `bea cloud git setup` all use
-it. Gitea's own address, `https://<GIT_DOMAIN>`, takes neither a token nor the
-account password. A stack started from this file before 2026-11-25 gave ledgers that
-address; pull the update and run `docker compose up -d`.
+it. Gitea's own address is not published: `https://<GIT_DOMAIN>` serves only
+avatar images. A stack started from this file before 2026-11-25 gave ledgers
+`https://<GIT_DOMAIN>/<owner>/<ledger>.git`; pull the update, run
+`docker compose up -d`, and point an existing clone at the proxy with
+`git remote set-url origin https://<API_DOMAIN>/git/<owner>/<ledger>.git`.
 
 Git signs in one of two ways:
 
@@ -349,7 +488,7 @@ share it.
   paste its values into logs, issues, or Compose files.
 - The Gitea administrator is created only when absent. Changing
   `FAVA_API_ADMIN_PASSWORD` later does not change the existing Gitea password;
-  update both deliberately with Gitea's admin CLI.
+  update both deliberately ([Gitea administration](#gitea-administration)).
 - Set `AUTH_COOKIE_DOMAIN` in `.env` to a parent domain that contains both
   `APP_DOMAIN` and `API_DOMAIN` (for example `.books.example.com`). Blank keeps
   the beancount.io default, which a browser rejects on your domain, so sign-up
@@ -363,6 +502,15 @@ share it.
   Compose environment only when using a compatible endpoint.
 - The optional Discourse OIDC client is not exposed here. Its issuer and
   callback are currently tied to the official `beancount.io` deployment.
+- beancount.io's managed price feeds
+  (`include "https://beancount.io/prices/BTC-USD"`) need a beancount.io
+  sign-in, which this stack cannot present, so such includes show as
+  Unavailable under Commodities → Managed price sources and as a ledger error
+  at the include line. To keep live prices, set `MANAGED_PRICE_ORIGINS` in
+  `.env` to a feed host you run that serves the same `/prices/<ALIAS>` format
+  without a sign-in and include its URLs instead, or fetch quotes locally with
+  `bea price` and commit them as `price` entries
+  ([managed price includes](../../backend-cluster/ledger/README.md#managed-price-includes)).
 - This is a single-host deployment, not an HA control plane. Docker Compose
   does not provide multi-node failover, managed backups, or zero-downtime
   database upgrades.

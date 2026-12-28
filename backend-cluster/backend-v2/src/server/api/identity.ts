@@ -2,7 +2,10 @@ import type { RouterContext } from "@koa/router";
 import type { AppConfig } from "@/config/config";
 import type { DatabaseLayer } from "@/foundation/composition";
 import { getTokenFromCtx } from "@/features/auth/utils/auth";
-import { resolveOidcIdentity } from "@/features/oauth/utils/oidc-verify";
+import {
+  type OidcIdentity,
+  resolveOidcIdentity,
+} from "@/features/oauth/utils/oidc-verify";
 import { OAUTH_CONFIG, type OAuthResource } from "@/features/oauth/data/config";
 import {
   API_KEY_PLAINTEXT_PREFIX,
@@ -11,10 +14,17 @@ import {
   isApiKeyLive,
 } from "@/features/apikeys/service/api-key-service";
 import { logger } from "@/shared/logger";
+import { updateRequestContext } from "@/shared/async-context";
 import { sameLedger } from "@/shared/str";
 import { ForbiddenError } from "@/shared/errors";
 import type { LedgerPinResolver } from "@/features/ledger/utils/ledger-pin-resolver";
+import {
+  AUTHORIZATION_ACTIONS,
+  ledgerResource,
+} from "@/server/api/authorization/authorization-contract";
+import type { IAuthorizationService } from "@/server/api/authorization/authorization-service";
 import type { User } from "@/features/auth/data/user-model/types";
+import type { IJwtModel } from "@/features/auth/data/jwt-model";
 
 const identityLogger = logger.child({ module: "identity" });
 
@@ -193,6 +203,13 @@ export interface Identity {
    */
   issuedAt?: number;
   expiresAt?: number;
+  /**
+   * For a session, whether its token was minted for the CLI (a `bea` sign-in)
+   * rather than a browser, from the token's signed claim. Absent for other
+   * credentials and for session tokens minted before the claim existed; read
+   * it through `IJwtModel.isCliSession`, which also covers those tokens.
+   */
+  cli?: boolean;
 }
 
 /** `Date` → seconds since the Unix epoch, the unit every claim here uses. */
@@ -275,6 +292,8 @@ export interface ResolveIdentityOptions {
   /**
    * Whether resolving counts as *using* the credential. Defaults to true,
    * because it normally does — a request arrived and the credential carried it.
+   * A used credential is stamped and becomes the one this request relays to
+   * the ledger service (ADR 016 §7).
    *
    * Token introspection (ADR 0017 D8) is the case where it does not: a third
    * party asking whether a key is live is not that key doing work, and stamping
@@ -344,6 +363,42 @@ export function assertSessionIdentity(
 }
 
 /**
+ * Whether the caller is a person's browser sign-in: a full session that is not
+ * a CLI one.
+ *
+ * A `bea` sign-in resolves as a session too, told apart by its token's signed
+ * claim (`IJwtModel.isCliSession`). It may do what a session does except the
+ * ceremonies a person performs in a browser: approving an OAuth grant or
+ * another CLI sign-in, vouching for a provider sign-on, linking or unlinking a
+ * sign-in provider. Approving and linking would turn a token that ends within
+ * a month, or at logout, into access that does not.
+ */
+export function isBrowserSession(
+  identity: Identity | undefined,
+  jwt: Pick<IJwtModel, "isCliSession">,
+): identity is Identity {
+  return (
+    identity?.method === "session" &&
+    identityAssurance(identity).type === "interactive" &&
+    !jwt.isCliSession(identity)
+  );
+}
+
+/** `assertSessionIdentity` that also refuses a CLI sign-in (`isBrowserSession`). */
+export function assertBrowserSession(
+  identity: Identity,
+  jwt: Pick<IJwtModel, "isCliSession">,
+  action: string,
+): void {
+  assertSessionIdentity(identity, action);
+  if (jwt.isCliSession(identity)) {
+    throw new ForbiddenError(
+      `${action} requires a browser sign-in, not a CLI one. Sign in from a browser instead.`,
+    );
+  }
+}
+
+/**
  * Resolve the caller from a request — the ONE authentication entry point for
  * every API surface (ADR 0006 D2).
  *
@@ -360,15 +415,25 @@ export function assertSessionIdentity(
  */
 let pinResolver: LedgerPinResolver | undefined;
 
+let pinAuthorization: Pick<IAuthorizationService, "authorize"> | undefined;
+
 /**
  * Installs the lookup that turns a credential's pin into its ledger's
- * repository ID and current name. Set once by the composition root; without
- * it a pin stays the name it was granted with.
+ * repository ID and current name, and the PDP a renamed pin is checked
+ * against. Set once by the composition root; without the resolver a pin stays
+ * the name it was granted with.
  */
+export function configureLedgerPinResolver(resolver: undefined): void;
+export function configureLedgerPinResolver(
+  resolver: LedgerPinResolver,
+  authorization: Pick<IAuthorizationService, "authorize">,
+): void;
 export function configureLedgerPinResolver(
   resolver: LedgerPinResolver | undefined,
+  authorization?: Pick<IAuthorizationService, "authorize">,
 ): void {
   pinResolver = resolver;
+  pinAuthorization = authorization;
 }
 
 /** A pin as stored on a credential: the name it was granted with, and its ID once bound. */
@@ -394,6 +459,36 @@ export async function resolveLedgerPin(
   if (repoId === undefined) return { name: stored.name };
   const name = await pinResolver.nameOf(repoId);
   return name === undefined ? null : { name, repoId };
+}
+
+/**
+ * Whether a credential granted for `grantedName` still reaches its ledger now
+ * that the ledger is called `holder.ledgerScope`. A pin follows a rename only
+ * while its holder can read the ledger: otherwise a removed collaborator, or
+ * a reader of a ledger made private, would learn every new name through the
+ * credential. The PDP decides, asked as the credential for
+ * `LEDGER_METADATA_READ` on the current name. Under the name it was granted
+ * with, each request's own PDP check decides, so this asks nothing.
+ */
+async function pinFollowsRename(
+  holder: Identity,
+  grantedName: string | undefined,
+): Promise<boolean> {
+  const current = holder.ledgerScope;
+  if (
+    current === undefined ||
+    grantedName === undefined ||
+    !pinAuthorization ||
+    sameLedger(current, grantedName)
+  ) {
+    return true;
+  }
+  const decision = await pinAuthorization.authorize({
+    principal: holder,
+    action: AUTHORIZATION_ACTIONS.LEDGER_METADATA_READ,
+    resource: ledgerResource(current),
+  });
+  return decision.allowed;
 }
 
 export async function resolveIdentity(
@@ -423,12 +518,30 @@ export async function resolveIdentity(
     )) ??
     (await resolveSessionIdentity(token, database));
 
+  if (!identity) return undefined;
   // The key path already read the account row and refused it there. An OAuth
   // token or session outlives the moment its account is blocked or deleted, so
   // both are checked against the account on every request (w3-routine/651).
-  if (!identity || identity.method === "apikey") return identity;
-  const user = await database.models.user.getById(database.db, identity.userId);
-  return accountMayAuthenticate(user) ? identity : undefined;
+  if (identity.method !== "apikey") {
+    const user = await database.models.user.getById(
+      database.db,
+      identity.userId,
+    );
+    if (!accountMayAuthenticate(user)) return undefined;
+  }
+
+  // Only now, resolved, is the credential relayed to the ledger service for
+  // beancount.io's login-gated price routes (ADR 016 §7). A credential that
+  // resolves no caller is never relayed: an expired cookie on a public-ledger
+  // visit would make the ledger fetch a gated feed that can only fail, and
+  // that failure is cached for every caller. The kind is not narrowed — the
+  // far end resolves keys, OAuth tokens and sessions alike. A credential only
+  // being asked about (`recordUsage: false`) is not this request's and is
+  // never relayed.
+  if (options.recordUsage ?? true) {
+    updateRequestContext({ sessionToken: token });
+  }
+  return identity;
 }
 
 /**
@@ -520,6 +633,21 @@ export async function resolveApiKeyIdentity(
       })
     : undefined;
   if (pin === null) return undefined;
+  const identity: Identity = {
+    userId: key.userId,
+    principal: { type: "user", id: key.userId },
+    method: "apikey",
+    scopes: new Set(key.scopes),
+    capabilities: capabilitiesFromScopes(key.scopes),
+    assurance: { type: "delegated" },
+    ledgerScope: pin?.name,
+    ledgerScopeRepoId: pin?.repoId,
+    tokenId: key.id,
+    issuedAt: epochSeconds(key.createdAt),
+    expiresAt: epochSeconds(key.expiresAt),
+  };
+  if (!(await pinFollowsRename(identity, key.ledgerScope))) return undefined;
+
   if (pin?.repoId !== undefined && key.ledgerScopeRepoId === undefined) {
     void database.models.apiKey
       .bindLedgerScopeRepoId(database.db, key.id, pin.repoId)
@@ -533,19 +661,7 @@ export async function resolveApiKeyIdentity(
 
   if (recordUsage) void stampLastUsed(key.id, database);
 
-  return {
-    userId: key.userId,
-    principal: { type: "user", id: key.userId },
-    method: "apikey",
-    scopes: new Set(key.scopes),
-    capabilities: capabilitiesFromScopes(key.scopes),
-    assurance: { type: "delegated" },
-    ledgerScope: pin?.name,
-    ledgerScopeRepoId: pin?.repoId,
-    tokenId: key.id,
-    issuedAt: epochSeconds(key.createdAt),
-    expiresAt: epochSeconds(key.expiresAt),
-  };
+  return identity;
 }
 
 /**
@@ -604,6 +720,7 @@ export async function resolveSessionIdentity(
     tokenId: session.tokenId,
     issuedAt: session.issuedAt,
     expiresAt: session.expiresAt,
+    cli: session.cli,
   };
 }
 
@@ -616,6 +733,12 @@ export async function resolveSessionIdentity(
  * account deletion all delete the grant, and a token issued under it stops
  * here on its next request instead of running out its hour (w31-routine/445).
  * A token that names no grant is refused, since nothing could revoke it.
+ *
+ * The grant must also be the token's own: issued to the account in `sub` and
+ * the client in `client_id`. oidc-provider mints every access token from its
+ * grant's account and client and checks both on its own userinfo and
+ * introspection endpoints; holding the token to them here means a grant
+ * vouches only for the account and client that hold it (w41 w1/m2/010).
  */
 async function resolveOAuthIdentity(
   token: string,
@@ -626,9 +749,15 @@ async function resolveOAuthIdentity(
   resource: OAuthResource,
 ): Promise<Identity | undefined> {
   const oidc = await resolveOidcIdentity(token, config, resource);
+  if (!oidc?.grantId) return undefined;
+  const grant = await database.models.oauthGrant.findLive(
+    database.db,
+    oidc.grantId,
+  );
   if (
-    !oidc?.grantId ||
-    !(await database.models.oauthGrant.isLive(database.db, oidc.grantId))
+    !grant ||
+    grant.accountId !== oidc.accountId ||
+    grant.clientId !== oidc.clientId
   ) {
     return undefined;
   }
@@ -639,10 +768,20 @@ async function resolveOAuthIdentity(
   if (pin === null) {
     return undefined;
   }
+  const identity = oauthIdentity(oidc, pin);
+  if (!(await pinFollowsRename(identity, oidc.ledgerId))) return undefined;
   identityLogger.debug("Resolved OAuth identity", {
     userId: oidc.userId,
     hasLedgerScope: Boolean(oidc.ledgerId),
   });
+  return identity;
+}
+
+/** What a token of this grant may do, confined to `pin` when it has one. */
+function oauthIdentity(
+  oidc: Omit<OidcIdentity, "accountId">,
+  pin: { name: string; repoId?: number } | undefined,
+): Identity {
   return {
     userId: oidc.userId,
     principal: { type: "user", id: oidc.userId },
@@ -662,6 +801,28 @@ async function resolveOAuthIdentity(
     issuedAt: oidc.issuedAt,
     expiresAt: oidc.expiresAt,
   };
+}
+
+/**
+ * Whether a grant may refresh: the token endpoint's half of the rename rule
+ * (`pinFollowsRename`). A holder who can no longer read the renamed ledger is
+ * refused here too, so their host is told `invalid_grant` and asks them to
+ * connect again, rather than being handed tokens every request refuses. A
+ * ledger that is gone is left to the resource, where its tokens match
+ * nothing; deleting it revoked its grants.
+ */
+export async function oauthGrantMayRefresh(
+  grant: Omit<OidcIdentity, "accountId">,
+): Promise<boolean> {
+  if (!grant.ledgerId) return true;
+  const pin = await resolveLedgerPin({
+    name: grant.ledgerId,
+    repoId: grant.ledgerRepoId,
+  });
+  return (
+    pin === null ||
+    (await pinFollowsRename(oauthIdentity(grant, pin), grant.ledgerId))
+  );
 }
 
 function capabilitiesFromScopes(

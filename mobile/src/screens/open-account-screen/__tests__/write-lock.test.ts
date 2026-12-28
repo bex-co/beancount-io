@@ -93,11 +93,17 @@ function openForm() {
     write,
     guard,
     render: screen.render,
-    findAll: screen.findAll,
-    typeName: (text: string) => {
-      byTestId("open-account-name-input").props.onChangeText(text);
+    /** The field's change events, all before the next render. */
+    typeName: (...texts: string[]) => {
+      const { onChangeText } = byTestId("open-account-name-input").props;
+      texts.forEach((text) => onChangeText(text));
       screen.render();
     },
+    name: () => byTestId("open-account-name-input").props.value as string,
+    messages: () =>
+      screen
+        .findAll((el) => el.type === "InlineError")
+        .map((el) => el.props.message),
     pressDone: () => done().props.onPress() as Promise<void>,
     doneLabel: () => done().children[0] as Node,
     /** Whether each field refuses edits: type, name, currency, date. */
@@ -130,10 +136,31 @@ describe("Open Account while Done's write is on its way", () => {
     await saving;
     form.render();
     expect(form.held()).toEqual([false, false, false, false]);
-    expect(
-      form
-        .findAll((el) => el.type === "InlineError")
-        .map((el) => el.props.message),
-    ).toEqual(["Refused"]);
+    expect(form.messages()).toEqual(["Refused"]);
+  });
+
+  // w23-routine/563: the lock closes the keyboard, and iOS then sent "Revolut"
+  // once more. Offline the save had failed by then, and its message went.
+  it("keeps a failed save's message until the name changes", async () => {
+    const form = openForm();
+    form.typeName("Revolut");
+    const saving = form.pressDone();
+    form.render();
+    form.write.settle({ ok: false, message: "Refused" });
+    await saving;
+    form.render();
+
+    form.typeName("Revolut");
+    expect(form.messages()).toEqual(["Refused"]);
+    form.typeName("Revoluts");
+    expect(form.messages()).toEqual([]);
+    expect(form.name()).toBe("Revoluts");
+  });
+
+  it("keeps a letter deleted and typed again before the form renders", () => {
+    const form = openForm();
+    form.typeName("Revolut");
+    form.typeName("Revolu", "Revolut");
+    expect(form.name()).toBe("Revolut");
   });
 });

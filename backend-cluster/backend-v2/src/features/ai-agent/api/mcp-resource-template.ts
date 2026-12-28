@@ -3,7 +3,7 @@ import {
   type Variables,
 } from "@modelcontextprotocol/sdk/shared/uriTemplate.js";
 import { ZodError } from "zod";
-import { BadUserInputError } from "@/shared/errors";
+import { BadUserInputError, cutChars } from "@/shared/errors";
 import { envelopeFromThrown, McpRequestFailure } from "./mcp-errors";
 
 /**
@@ -101,7 +101,7 @@ export function parseResourceUri(raw: string, scheme = "beancount"): URL {
     return new URL(raw);
   } catch {
     throw new BadUserInputError(
-      `Not a resource URI: ${raw.length > 120 ? `${raw.slice(0, 120)}…` : raw}`,
+      `Not a resource URI: ${cutChars(raw, 120)}`,
       "uri",
       `A resource URI looks like \`${scheme}://{owner}/{name}/<segment>\`. Call \`resources/templates/list\` for the inventory.`,
     );

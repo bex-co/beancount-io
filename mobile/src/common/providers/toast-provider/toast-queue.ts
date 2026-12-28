@@ -14,20 +14,19 @@ export const DEFAULT_TOAST_DURATION = 2000;
 export const MAX_ERROR_TOAST_DURATION = 8000;
 
 /**
- * How long a "loading" toast may stay up if nothing dismisses it. It says work
- * is in progress, so it lasts until the caller's dismiss (`runLedgerWrite`
- * returns one) rather than the default two seconds, which hid "Saving…" while
- * a slow write was still running (w21/299). The cap only keeps a toast whose
- * caller never settled from staying forever.
+ * How long a toast stays up, or null until its caller dismisses it. A missing
+ * (or zero) duration falls back to the default, and an error toast gets reading
+ * time on top — about 60 ms a character, capped — so a sentence-long refusal is
+ * still up when the user gets to its end (w21/001).
+ *
+ * A "loading" toast says that work is in progress, and `runLedgerWrite`
+ * dismisses it when that work ends. The default two seconds, and then a cap of
+ * 60, hid "Saving…" while the form still waited for a slow write (w21/299,
+ * w23-routine/552).
  */
-export const MAX_LOADING_TOAST_DURATION = 60_000;
-
-/**
- * A missing (or zero) duration falls back to the default, and an error toast
- * gets reading time on top — about 60 ms a character, capped — so a
- * sentence-long refusal is still up when the user gets to its end (w21/001).
- */
-export const toastDuration = (message: Omit<ToastMessage, "id">): number =>
+export const toastDuration = (
+  message: Omit<ToastMessage, "id">,
+): number | null =>
   message.duration ||
   (message.type === "error"
     ? Math.min(
@@ -35,7 +34,7 @@ export const toastDuration = (message: Omit<ToastMessage, "id">): number =>
         DEFAULT_TOAST_DURATION + 60 * message.message.length,
       )
     : message.type === "loading"
-      ? MAX_LOADING_TOAST_DURATION
+      ? null
       : DEFAULT_TOAST_DURATION);
 
 /** Queue a toast after the ones already showing. */

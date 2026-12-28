@@ -6,7 +6,9 @@ export const authMail = pgTable(
   "auth_mail",
   {
     id: text("id").primaryKey(), // aem_ + Base58 nanoid
-    kind: text("kind").$type<"reset" | "sign-in-recovery">().notNull(),
+    kind: text("kind")
+      .$type<"reset" | "sign-in-recovery" | "password-changed">()
+      .notNull(),
     payload: text("payload").notNull(),
     attempts: integer("attempts").notNull().default(0),
     availableAt: timestamp("available_at", { withTimezone: true })

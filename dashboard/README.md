@@ -96,11 +96,11 @@ be prefixed with `VITE_`.
 
 Runtime variables (read by the server when it starts, not baked into the bundle):
 
-| Variable              | Required | Purpose                                                                                                                                                                                                                                                 |
-| --------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SSR_API_URL`         | No       | Internal API URL for the SSR server; overrides `VITE_SSR_API_URL`.                                                                                                                                                                                      |
-| `API_PROXY_URL`       | No       | Opt-in same-origin API: forward `/api-gateway/*` and `/.well-known/*` to this base URL so the browser talks to the dashboard host alone (`server/api-gateway-proxy.ts`). Unset, nothing is forwarded. Used by the bex deployment, see `../deploy/bex/`. |
-| `RENDER_EXTERNAL_URL` | No       | Set by Render-compatible platforms. When present the dashboard answers `GET /_internal/public-url` with it, so a sibling service can learn this deployment's public address (`server/public-url.ts`).                                                   |
+| Variable              | Required | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SSR_API_URL`         | No       | Internal API URL for the SSR server; overrides `VITE_SSR_API_URL`.                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `API_PROXY_URL`       | No       | Opt-in same-origin API: forward `/api-gateway/*` and `/.well-known/*` to this base URL so the browser talks to the dashboard host alone (`server/api-gateway-proxy.ts`). Unset, nothing is forwarded. Used by the bex deployment, see `../deploy/bex/`. Set it only behind a reverse proxy that sets `X-Forwarded-For` and `X-Forwarded-Proto` itself: the dashboard passes both on and adds no address of its own, so do not count it in the API's `TRUSTED_PROXY_HOPS`. |
+| `RENDER_EXTERNAL_URL` | No       | Set by Render-compatible platforms. When present the dashboard answers `GET /_internal/public-url` with it, so a sibling service can learn this deployment's public address (`server/public-url.ts`).                                                                                                                                                                                                                                                                     |
 
 Both handlers live in `server/` as global Nitro middleware and do nothing unless their variable is set, so a deployment that sets neither is unchanged.
 
@@ -117,6 +117,8 @@ Both handlers live in `server/` as global Nitro middleware and do nothing unless
 | `yarn test`              | Run the test suite (Vitest)                                  |
 | `yarn format:check`      | Check formatting (Prettier)                                  |
 | `yarn codegen`           | Regenerate GraphQL types from the schema                     |
+
+After a backend-v2 GraphQL change, reprint the schema snapshot and regenerate the types from it (CI fails when either differs): `(cd ../backend-cluster/backend-v2 && yarn schema:print ../../dashboard/api-gateway.graphql) && CODEGEN_SCHEMA_FILE=api-gateway.graphql yarn codegen`.
 
 `node scripts/qa/run-self-host-sign-up.mjs --url <address>` is a browser smoke test for a deployed self-hosted stack: sign-up, signed-in landing, cookie, reload, ledger creation, no plan limit. It needs Playwright installed where you run it and is described in `../deploy/bex/README.md`.
 

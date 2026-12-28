@@ -34,17 +34,7 @@ export class MagicLinkTokenRedisModel implements IMagicLinkTokenModel {
     expMins: number = 5,
   ): Promise<MagicLinkToken> {
     // 1. Delete all existing tokens for this user
-    const userKey = CACHE_KEYS.auth.magicLinkTokensByUser(userId);
-    const existingTokens = await this.store.getRecord<string[]>(userKey);
-
-    if (existingTokens) {
-      await Promise.all(
-        existingTokens.map((id) =>
-          this.store.deleteRecord(CACHE_KEYS.auth.magicLinkTokenById(id)),
-        ),
-      );
-      await this.store.deleteRecord(userKey);
-    }
+    await this.deleteByUserId(userId);
 
     // 2. Generate new token ID
     const id = nanoid();
@@ -66,7 +56,11 @@ export class MagicLinkTokenRedisModel implements IMagicLinkTokenModel {
     );
 
     // 5. Store user->tokens mapping
-    await this.store.putRecord(userKey, [id], ttlMs);
+    await this.store.putRecord(
+      CACHE_KEYS.auth.magicLinkTokensByUser(userId),
+      [id],
+      ttlMs,
+    );
 
     return tokenData;
   }
@@ -85,6 +79,23 @@ export class MagicLinkTokenRedisModel implements IMagicLinkTokenModel {
     } catch {
       throw new ServiceUnavailableError("Magic link token storage", 5);
     }
+  }
+
+  /**
+   * Delete every pending token issued to a user, so none can sign in after a
+   * password reset or account deletion.
+   */
+  public async deleteByUserId(userId: string): Promise<void> {
+    const userKey = CACHE_KEYS.auth.magicLinkTokensByUser(userId);
+    const existingTokens = await this.store.getRecord<string[]>(userKey);
+    if (!existingTokens) return;
+
+    await Promise.all(
+      existingTokens.map((id) =>
+        this.store.deleteRecord(CACHE_KEYS.auth.magicLinkTokenById(id)),
+      ),
+    );
+    await this.store.deleteRecord(userKey);
   }
 
   /**

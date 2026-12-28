@@ -1,5 +1,8 @@
 import { posix } from "node:path";
-import { runIdempotentEntryWrite } from "@/features/ledger/utils/entry-write-idempotency";
+import {
+  type EntryWriteRun,
+  runIdempotentEntryWrite,
+} from "@/features/ledger/utils/entry-write-idempotency";
 import { retryLostEntryWriteRace } from "@/features/ledger/utils/entry-write-race";
 import {
   resolveEntryFile,
@@ -12,11 +15,19 @@ import {
   promotedAssetFilename,
   tempAssetKeyExtension,
 } from "@/features/s3/temp-asset-key";
+import {
+  assertTempAssetSize,
+  tempAssetTooLargeError,
+} from "@/features/s3/temp-asset-size";
 import { receiptExtensionOf } from "@/shared/media-type";
 import { parseLedgerId } from "@/shared/str";
-import { nanoidBase58 } from "@/shared/nanoid-base58";
+import { nanoidBase58, seededBase58 } from "@/shared/nanoid-base58";
 import { fetchAssetAsBase64 } from "@/shared/fetch-asset-base64";
-import { type BcioOptionsPublic, unwrapFavaResponse } from "@/foundation/fava";
+import {
+  type BcioOptionsPublic,
+  rethrowFavaError,
+  unwrapFavaResponse,
+} from "@/foundation/fava";
 import { NotFoundError, withoutAllowInvalidOffer } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
@@ -37,6 +48,8 @@ import {
 } from "@/server/api/authorization";
 
 const moduleLogger = logger.child({ module: "ledger-receipt-workflow" });
+
+const LINK_ID_LENGTH = 8;
 
 type ReceiptPostingInput = {
   account: string;
@@ -169,7 +182,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     private readonly favaClientFactory: IFavaClientFactory,
     private readonly assetStorage: IAssetStorageService,
     private readonly ledgerEntryWriter: ILedgerEntryWriter,
-    private readonly config: Pick<AppConfig, "dashboard">,
+    private readonly config: Pick<AppConfig, "dashboard" | "tempAssetMaxBytes">,
     private readonly authorization: IAuthorizationService,
   ) {}
 
@@ -192,6 +205,19 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       action: AUTHORIZATION_ACTIONS.ASSISTED_RECEIPT_INSERT,
       resource: [tempAssetResource(receiptObjectKey), ledgerResource(ledgerId)],
     });
+    // The receipt's file name and link carry this id, so a repeat has to make
+    // the same one: another would be another commit (w23-routine/548).
+    const linkId = params.requestId
+      ? seededBase58(
+          JSON.stringify([
+            identity.userId,
+            ledgerId,
+            params.requestId,
+            receiptObjectKey,
+          ]),
+          LINK_ID_LENGTH,
+        )
+      : nanoidBase58(LINK_ID_LENGTH);
     // After authorization, so a stored result is only ever replayed to a
     // caller allowed to make the write; before the receipt is promoted, so a
     // retry neither stores a second copy nor posts a second entry.
@@ -206,13 +232,15 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       // runs again on what landed, check included, as the entry writes do
       // (w31-routine/007): two inserts at once both commit (w31-routine/433).
       // Inside the id's claim: a retry is the same write, not a second one.
-      write: () =>
+      write: (run?: EntryWriteRun<string>) =>
         retryLostEntryWriteRace(() =>
           this.insertAuthorized({
             ledgerId,
             receiptObjectKey,
             input,
             identity,
+            linkId,
+            run,
           }),
         ),
     }).catch((error: unknown) => {
@@ -226,8 +254,10 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     receiptObjectKey: string;
     input: InsertReceiptInput;
     identity: Identity;
+    linkId: string;
+    run?: EntryWriteRun<string>;
   }): Promise<InsertReceiptResult> {
-    const { ledgerId, receiptObjectKey, input, identity } = params;
+    const { ledgerId, receiptObjectKey, input, identity, linkId, run } = params;
     const { userId } = identity;
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     const favaApiClient = await this.favaClientFactory.getPublicApiClient(
@@ -235,10 +265,9 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       userId,
     );
 
-    const bcioResponse = await favaApiClient.reports.getLedgerBcioOptions(
-      ledgerOwner,
-      ledgerName,
-    );
+    const bcioResponse = await favaApiClient.reports
+      .getLedgerBcioOptions(ledgerOwner, ledgerName)
+      .catch(rethrowFavaError("get the ledger's Beancount.io options"));
     const bcioData = bcioResponse.data.success
       ? bcioResponse.data.data
       : undefined;
@@ -250,9 +279,17 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
         input,
         identity,
         bcioData,
+        linkId,
+        run,
       });
     }
-    return this.s3Strategy({ ledgerId, receiptObjectKey, input, identity });
+    return this.s3Strategy({
+      ledgerId,
+      receiptObjectKey,
+      input,
+      identity,
+      run,
+    });
   }
 
   private async gitStrategy(params: {
@@ -261,30 +298,23 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     input: InsertReceiptInput;
     identity: Identity;
     bcioData: BcioOptionsPublic;
+    linkId: string;
+    run?: EntryWriteRun<string>;
   }): Promise<InsertReceiptResult> {
-    const { ledgerId, receiptObjectKey, input, identity, bcioData } = params;
+    const { ledgerId, receiptObjectKey, input, identity, bcioData, run } =
+      params;
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     // A folder the ledger can't store the receipt in is refused before
     // anything is checked or stored (w31-routine/153).
     const receiptFolder = resolveReceiptFolder(bcioData);
 
-    const linkId = nanoidBase58(8);
-    const linkTag = `rcpt_${linkId}`;
+    const linkTag = `rcpt_${params.linkId}`;
     const transaction = receiptTransaction(input, { links: [linkTag] });
     // Checked before the receipt is downloaded, so a refused entry —
     // unbalanced, an unknown account — is refused as under S3 storage, ahead
     // of a missing upload (w23-routine/058, w31-routine/092). The document
     // directive is checked with the commit that stores its file.
-    await this.ledgerEntryWriter.writeBulkEntries(
-      identity.userId,
-      ledgerOwner,
-      ledgerName,
-      [transaction],
-      "web",
-      false,
-      true,
-      { refuseOnError: true },
-    );
+    await this.checkEntry(ledgerId, identity, transaction, run);
 
     // The directive lands where the bulk write routes a document; its path
     // must resolve from there. The date passed the check above.
@@ -294,23 +324,29 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       bcioData,
     );
 
+    // The receipt is read whole and base64-encoded into the commit, so one
+    // over the cap is refused before the download; the download is capped
+    // too, since the upload URL can replace the object after this check.
+    // Issued but never uploaded is the same miss the S3 store reports (w1/190).
+    const maxBytes = this.config.tempAssetMaxBytes;
+    await this.assertUploadWithinCap(receiptObjectKey);
     const { downloadUrl } =
       await this.assetStorage.generateDownloadUrl(receiptObjectKey);
-    // Issued but never uploaded: the same miss the S3 store reports (w1/190).
-    const receipt = await fetchAssetAsBase64(
-      downloadUrl,
-      () =>
+    const receipt = await fetchAssetAsBase64(downloadUrl, {
+      maxBytes,
+      missing: () =>
         new NotFoundError(
           "Temporary asset",
           undefined,
           TEMP_ASSET_NOT_FOUND_HINT,
         ),
-    );
+      tooLarge: () => tempAssetTooLargeError("receiptObjectKey", maxBytes),
+    });
     const receiptPath = buildReceiptPath(
       input.date,
       input.payee,
       receiptExtension(receiptObjectKey, receipt.contentType),
-      linkId,
+      params.linkId,
       receiptFolder,
     );
 
@@ -339,7 +375,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       "web",
       false,
       false,
-      { attachments: [{ path: receiptPath, content: receipt.base64 }] },
+      { attachments: [{ path: receiptPath, content: receipt.base64 }], run },
     );
 
     // Consumed like S3 storage's: left in place, the same key stored a second
@@ -357,6 +393,48 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
         validation: committed.validation,
       }),
     };
+  }
+
+  /**
+   * Refuse the entry before anything is stored for it. Not on a repeat of an
+   * insert nobody answered: that one may be in the ledger, which could refuse
+   * a second copy, and its commit runs the same checks.
+   */
+  private async checkEntry(
+    ledgerId: string,
+    identity: Identity,
+    transaction: LedgerEntryInput,
+    run: EntryWriteRun<string> | undefined,
+  ): Promise<void> {
+    if (run?.unanswered.length) return;
+    const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
+    await this.ledgerEntryWriter.writeBulkEntries(
+      identity.userId,
+      ledgerOwner,
+      ledgerName,
+      [transaction],
+      "web",
+      false,
+      true,
+      { refuseOnError: true },
+    );
+  }
+
+  /**
+   * Refuse an upload that never arrived, or one over the size cap. Answers
+   * the ETag of the object it checked, so a promotion copies that one only.
+   */
+  private async assertUploadWithinCap(
+    receiptObjectKey: string,
+  ): Promise<{ etag?: string }> {
+    const { contentLength, etag } =
+      await this.assetStorage.getObjectMetadata(receiptObjectKey);
+    assertTempAssetSize(
+      contentLength,
+      this.config.tempAssetMaxBytes,
+      "receiptObjectKey",
+    );
+    return { etag };
   }
 
   /**
@@ -380,16 +458,23 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
    * write left a permanent copy that no entry named (w31-routine/433). A
    * failed copy only logs: the entry has committed, so the insert answers it,
    * since failing would free its requestId for a resend that posts it twice.
-   * The upload is kept, so the receipt can still be promoted.
+   * The upload is kept, so the receipt can still be promoted. Only the object
+   * the size check saw is promoted: one the upload URL replaced while the
+   * entry committed is refused, so nothing over the cap lands in `assets/`.
    */
   private async promoteCommittedReceipt(
     receiptObjectKey: string,
     scope: string,
+    checkedEtag: string | undefined,
   ): Promise<void> {
     try {
       await this.assetStorage.copyTempToPermanent({
         objectKey: receiptObjectKey,
         scope,
+        checked: {
+          etag: checkedEtag,
+          maxBytes: this.config.tempAssetMaxBytes,
+        },
       });
     } catch (error) {
       moduleLogger.error(
@@ -410,22 +495,19 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     receiptObjectKey: string;
     input: InsertReceiptInput;
     identity: Identity;
+    run?: EntryWriteRun<string>;
   }): Promise<InsertReceiptResult> {
-    const { ledgerId, receiptObjectKey, input, identity } = params;
+    const { ledgerId, receiptObjectKey, input, identity, run } = params;
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
 
     // Checked before anything else, so a refused entry is refused ahead of a
     // missing upload and leaves no permanent copy behind (w23-routine/058,
     // w31-routine/092); the receipt URL does not change what is checked.
-    await this.ledgerEntryWriter.writeBulkEntries(
-      identity.userId,
-      ledgerOwner,
-      ledgerName,
-      [receiptTransaction(input, { meta: { receipt: "" } })],
-      "web",
-      false,
-      true,
-      { refuseOnError: true },
+    await this.checkEntry(
+      ledgerId,
+      identity,
+      receiptTransaction(input, { meta: { receipt: "" } }),
+      run,
     );
 
     const adminClient = this.favaClientFactory.getAdminClient();
@@ -436,8 +518,9 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     const repoId = ledger.id;
 
     // Issued but never uploaded, or already consumed: refused before the
-    // entry is written, as the copy below would refuse it (w1/190).
-    await this.assetStorage.getObjectMetadata(receiptObjectKey);
+    // entry is written, as the copy below would refuse it (w1/190). So is one
+    // over the cap, as under git storage; the copy is of the object checked.
+    const { etag } = await this.assertUploadWithinCap(receiptObjectKey);
     // The permanent name comes from the upload key, so the entry can name
     // the receipt before it is promoted.
     const receiptUrl = `${this.config.dashboard.url}/ledger_assets/${repoId}/static/${promotedAssetFilename(receiptObjectKey)}`;
@@ -450,9 +533,16 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       ledgerName,
       [receiptTransaction(input, { meta: { receipt: receiptUrl } })],
       "web",
+      false,
+      false,
+      { run },
     );
 
-    await this.promoteCommittedReceipt(receiptObjectKey, `repo_${repoId}`);
+    await this.promoteCommittedReceipt(
+      receiptObjectKey,
+      `repo_${repoId}`,
+      etag,
+    );
 
     return {
       success: true,

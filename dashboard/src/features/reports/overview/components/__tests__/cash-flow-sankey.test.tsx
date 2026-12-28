@@ -30,7 +30,7 @@ vi.mock("@/common/hooks/use-format-number", () => ({
 }));
 
 // Mock hooks
-vi.mock("@/common/hooks/use-theme", () => ({
+vi.mock("@/common/providers/theme-provider", () => ({
   useIsDarkTheme: () => false,
 }));
 

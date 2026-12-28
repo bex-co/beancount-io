@@ -12,7 +12,7 @@ import { RelatedLinks } from "@/common/components/related-links";
 import { LedgerWriteAccessNotice } from "@/common/components/ledger-write-access-notice";
 import { getLedgerFilesRootPath } from "@/common/hooks/use-file-navigate";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { useStepHeadingFocus } from "@/common/hooks/use-step-heading-focus";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";

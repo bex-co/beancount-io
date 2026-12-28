@@ -1,5 +1,7 @@
 import fs from "fs";
 import path from "path";
+import vm from "vm";
+import ts from "typescript";
 import { isOfficialServerUrl } from "../common/server-url-validation";
 
 // w21/916: on a self-hosted server Settings still offered Invite Friends, which
@@ -31,5 +33,61 @@ describe("Invite Friends", () => {
         'if(!isOfficialServerUrl(getServerUrl())){return<Redirecthref="/(app)/(tabs)"/>;}',
       ),
     ).toBe(true);
+  });
+});
+
+describe("Plan", () => {
+  /** What the route renders while the app points at `serverUrl`. */
+  const renderRoute = (serverUrl: string) => {
+    const file = path.join(__dirname, "..", "..", "app", "(app)", "plan.tsx");
+    const { outputText } = ts.transpileModule(fs.readFileSync(file, "utf8"), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        jsx: ts.JsxEmit.React,
+        esModuleInterop: true,
+      },
+    });
+    const modules: Record<string, unknown> = {
+      react: {},
+      "expo-router": { Redirect: "Redirect", Stack: { Screen: "Screen" } },
+      "@apollo/client": { useReactiveVar: () => null },
+      "@/translations": { i18n: { t: (key: string) => key } },
+      "@/common/server-url-validation": { isOfficialServerUrl },
+      "@/common/vars/server-url": {
+        getServerUrl: () => serverUrl,
+        serverUrlOverrideVar: () => null,
+      },
+      "@/screens/plan-screen/plan-screen": { PlanScreen: "PlanScreen" },
+    };
+    const rendered: { type: unknown; href?: string }[] = [];
+    const exports: { default?: () => unknown } = {};
+    vm.runInNewContext(outputText, {
+      exports,
+      React: {
+        Fragment: "Fragment",
+        createElement: (type: unknown, props: { href?: string } | null) => {
+          rendered.push({ type, href: props?.href });
+          return null;
+        },
+      },
+      require: (id: string) => {
+        if (!(id in modules)) throw new Error(`Unexpected import ${id}`);
+        return modules[id];
+      },
+    });
+    exports.default?.();
+    return rendered;
+  };
+
+  it("opens on the hosted service", () => {
+    const types = renderRoute("https://beancount.io/").map(({ type }) => type);
+    expect(types.includes("PlanScreen")).toBe(true);
+    expect(types.includes("Redirect")).toBe(false);
+  });
+
+  it("redirects to the tabs on a self-hosted server", () => {
+    expect(renderRoute("https://ledger.example.com/")).toEqual([
+      { type: "Redirect", href: "/(app)/(tabs)" },
+    ]);
   });
 });

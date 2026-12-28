@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveRelativeTimeFilter } from "../time-filter";
+import { readTimeFilter, resolveRelativeTimeFilter } from "../time-filter";
 
 /**
  * Each relative word, as the ledger service's date grammar reads it on a
@@ -84,6 +84,24 @@ describe("resolveRelativeTimeFilter", () => {
     expect(
       resolveRelativeTimeFilter("fiscal_quarter", TODAY, { month: 4, day: 5 }),
     ).toBe("fiscal_quarter");
+  });
+
+  it("reads a parenthesized refinement with one-digit fields, as Fava does", () => {
+    // `(year)-3` is March and `(month)-013` is the 13th: the refinement the
+    // resolver leaves behind must parse, or the filter reads as no period.
+    const now = new Date("2026-12-01T00:00:00.000Z");
+    expect(readTimeFilter("(year)-3", undefined, now)).toEqual({
+      startDate: "2026-03-01",
+      endDate: "2026-03-31",
+    });
+    expect(readTimeFilter("(month)-013", undefined, now)).toEqual({
+      startDate: "2026-12-13",
+      endDate: "2026-12-13",
+    });
+    expect(readTimeFilter("(year+3)-3-3", undefined, now)).toEqual({
+      startDate: "2029-03-03",
+      endDate: "2029-03-03",
+    });
   });
 
   it("leaves a filter without relative words unchanged", () => {

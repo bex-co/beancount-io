@@ -11,7 +11,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import EntryPage from "../entry-page";
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerName: "books" }),
 }));
 vi.mock("@/features/journal/components/entry-context-panel", () => ({

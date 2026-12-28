@@ -10,6 +10,7 @@ import type {
   BudgetInterval,
   LedgerEntryType,
 } from "../../generated-graphql/types";
+import { asIncomeTarget, isUnderRoot } from "./selectors/budget-selectors";
 
 export type BudgetEntryInput = {
   account: string;
@@ -43,11 +44,13 @@ export type BudgetEntryInput = {
  * ("49,99"), and grouping ("1,234.56", "1.234,56"), all written as
  * `49.99`-style ASCII (w21/514), and a lone `1,250` or `1.250` by the app
  * language (`commaDecimal`): 1250 and 1.250 in English, either one in German,
- * where the reader picks (w23-routine/384). The text is otherwise written
- * verbatim, so `12..3`, `abc` or `1e3` used to commit an unparsable
- * `custom "budget"` line (w0/038): those stay refused, as does a lone sign or
- * more than 28 digits. A sign is read as New Transaction reads it, a fullwidth
- * `－` or `＋` included (w23-routine/334).
+ * where the reader picks (w23-routine/384). The decimal read is what is
+ * written, so `12..3` or `abc` — which used to commit an unparsable
+ * `custom "budget"` line verbatim (w0/038) — stay refused, as does a lone
+ * sign or more than 28 digits; the ledger's exponent form (`1e3`) is
+ * refused no longer, its read being the plain `1000` the line takes, as
+ * the dashboard's budget books it. A sign is read as New Transaction
+ * reads it, a fullwidth `－` or `＋` included (w23-routine/334).
  */
 export function readBudgetAmount(
   text: string,
@@ -101,20 +104,6 @@ export function refusesBudgetInterval(error: unknown): boolean {
   );
 }
 
-function isIncomeAccount(account: string, incomeRoot?: string): boolean {
-  return (
-    Boolean(incomeRoot) &&
-    (account === incomeRoot || account.startsWith(`${incomeRoot}:`))
-  );
-}
-
-/** A target typed as the positive amount someone hopes to earn, stored negative. */
-function asIncomeTarget(amount: string): string {
-  if (amount.startsWith("-")) return amount;
-  const unsigned = amount.replace(/^\+/u, "");
-  return Number(unsigned) === 0 ? unsigned : `-${unsigned}`;
-}
-
 /** A spending cap typed with a sign: stored as the positive amount. */
 function asSpendingCap(amount: string): string {
   return amount.replace(/^[+-]/u, "");
@@ -146,7 +135,7 @@ export function buildBudgetEntry({
       amount: {
         number: !incomeRoot
           ? amount
-          : isIncomeAccount(trimmedAccount, incomeRoot)
+          : isUnderRoot(trimmedAccount, incomeRoot)
             ? asIncomeTarget(amount)
             : asSpendingCap(amount),
         currency: code,

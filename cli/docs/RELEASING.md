@@ -23,10 +23,31 @@ rolled back automatically.
 
 ## Prepare and tag
 
-After choosing the release version, update `pyproject.toml`,
-`src/cli/engine/manifest.json` (runtime version), and
-`src/bea_engine/__init__.py` (`FALLBACK_VERSION`). Regenerate locks with
-`uv lock` and `make release-lock`. From `cli/`, validate and test the installation:
+After choosing the release version, set it in:
+
+- `pyproject.toml`, `src/cli/engine/manifest.json` (`engine_version`) and
+  `src/bea_engine/__init__.py` (`FALLBACK_VERSION`);
+- `action/action.yml` (the default of `version`), and
+  `docs/examples/ledger-check.yml` and `docs/examples/ledger-check.md`. Their
+  `cli-vX.Y.Z` commit pins stay on the last release: this release's commit has
+  no hash yet. Move the pins once it is published.
+
+Then regenerate the locks and the command reference with `uv lock`,
+`make release-lock`, `uv sync --all-groups` and `make docs`. An older uv
+rewrites all of `uv.lock`: only the version line of `beancount-io` may change.
+
+Then review the upgrade steps in [UPGRADING.md](UPGRADING.md), which open the
+release notes:
+
+1. Look through the changes since the last tag for any that need users to do
+   something, and check that each step still matches the code.
+2. Rename `## Next release` to the version, `## X.Y.Z`. The notes print only the
+   section with exactly that heading, read from the tagged commit, and the
+   release workflow refuses a tag while `## Next release` is still there.
+   A release that needs nothing from users has no section.
+3. Commit, then preview the notes (see [Release notes](#release-notes)).
+
+From `cli/`, validate and test the installation:
 
 ```bash norun
 # Needs Homebrew and network for the tap test.
@@ -41,6 +62,11 @@ bash scripts/test-homebrew.sh "dist/beancount_io-${release_version}.tar.gz"
 The local Homebrew test uses a uniquely named formula with the same install
 and test methods, so an existing `bea` can remain installed. It installs an
 unlinked keg and cleans up that keg and its temporary tap on exit. Python and uv prerequisites installed by Homebrew may remain.
+
+The workflow first requires the hosted API (the `BEA_RELEASE_API_URL`
+repository variable, else bea's default) to serve every route this bea calls,
+so deploy backend-v2 before tagging a bea that needs a new route;
+`python3 scripts/check_served_routes.py` runs the same check from `cli/`.
 
 Commit the version change and land it on `main` before tagging that commit:
 
@@ -117,7 +143,15 @@ The workflow writes the GitHub Release body itself with
 under New and Fixes with upgrade instructions and a compare link. Board
 bookkeeping, other packages, and backend-only scopes stay out; an empty range
 says so instead of inventing changes. A re-run refreshes the notes, so the body
-always matches what the tag shipped. Preview a version's notes from `cli/` with:
+always matches what the tag shipped, and text added by hand on GitHub is lost.
+
+A change that needs users to do something also gets a step in
+[UPGRADING.md](UPGRADING.md), in the same commit, under `## Next release` (add
+the heading at the top if it is missing). Say what changed and what to do, and
+use full URLs, since relative links break in a release body. The notes print the
+version's section under "Before you upgrade:", above New.
+
+Preview a version's notes, as committed, from `cli/` with:
 
 ```bash norun
 bash scripts/render-release-notes.sh <version>

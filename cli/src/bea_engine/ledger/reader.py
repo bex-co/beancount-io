@@ -82,6 +82,13 @@ def rewritten(options: Mapping[str, Any] | None) -> dict[Any, Any]:
     return {key: entry for entry in (options or {}).get(REWRITTEN_KEY) or () if (key := written_at(entry)) is not None}
 
 
+def written_forms(options: Mapping[str, Any] | None) -> dict[Any, Any]:
+    """The written form of each directive the load's plugins edited or left out, keyed as `rewritten` is (w1/726)."""
+    from bea_engine.managed_load import written_at
+
+    return rewritten(options) | {written_at(entry): entry for _plugin, entry in held_back(options)}
+
+
 def held_back_reason(plugin: str, entry: Any) -> str:
     """Why no read shows a written directive, as a clause: the plugin, and a date after today when it has one."""
     when = getattr(entry, "date", None)
@@ -170,6 +177,15 @@ def decryption_failure(filename: str) -> str | None:
     return _decrypted(filename)[1]
 
 
+#: The files gpg has decrypted in this process, whose text needs no second run.
+_OPENED: set[str] = set()
+
+
+def is_decrypted(filename: str) -> bool:
+    """Whether this process already holds the file's plaintext, so that reading it starts no gpg (w1/702)."""
+    return filename in _OPENED
+
+
 @cache
 def _decrypted(filename: str) -> tuple[str | None, str | None]:
     """`(plaintext, None)`, or `(None, why gpg failed)`; `(None, None)` for plaintext that is not UTF-8.
@@ -184,7 +200,9 @@ def _decrypted(filename: str) -> tuple[str | None, str | None]:
     # Upstream's own decryption, never a staged load's stand-in (`staged_plaintext`).
     read_encrypted_file = getattr(encryption.read_encrypted_file, "__wrapped__", encryption.read_encrypted_file)
     try:
-        return read_encrypted_file(filename).removeprefix("\ufeff"), None
+        text = read_encrypted_file(filename).removeprefix("\ufeff")
+        _OPENED.add(filename)
+        return text, None
     except OSError as exc:
         if exc.filename == "gpg":  # `Popen` could not start the program itself
             if isinstance(exc, FileNotFoundError):
@@ -283,7 +301,7 @@ def forget_source_lines() -> None:
 
 
 def shared_locations(entries: Sequence[Any]) -> frozenset[tuple[str, int]]:
-    """The locations two or more directives of one type claim on one date.
+    """The locations two or more directives of one type claim on one date (`_sharing`).
 
     A plugin may stamp a new entry with its source's `filename` and `lineno`
     on the source's own date; that entry passed every on-disk test, so
@@ -292,9 +310,14 @@ def shared_locations(entries: Sequence[Any]) -> frozenset[tuple[str, int]]:
     such a plugin keeps may carry a rewritten narration, so only a same-date
     claim is settled by the line's text.
     """
-    seen: set[tuple[str, int, Any, str]] = set()
-    shared: set[tuple[str, int]] = set()
-    for entry in entries:
+    return frozenset(key[:2] for key in _sharing(entries))
+
+
+def _sharing(entries: Sequence[Any]) -> dict[Any, list[int]]:
+    """The positions of the entries that claim one file, line, date and kind together, by those four."""
+    first: dict[Any, int] = {}
+    sharing: dict[Any, list[int]] = {}
+    for index, entry in enumerate(entries):
         meta = entry.meta or {}
         lineno = meta.get("lineno")
         if not isinstance(lineno, int):
@@ -302,10 +325,39 @@ def shared_locations(entries: Sequence[Any]) -> frozenset[tuple[str, int]]:
         # Every directive type: a plugin's inverse `price` stamped with the
         # price line's location passed as on disk too (w5/507).
         key = (str(meta.get("filename")), lineno, entry.date, type(entry).__name__)
-        if key in seen:
-            shared.add(key[:2])
-        seen.add(key)
-    return frozenset(shared)
+        if (before := first.setdefault(key, index)) != index:
+            sharing.setdefault(key, [before]).append(index)
+    return sharing
+
+
+def told_apart(entries: Sequence[Any], options: Mapping[str, Any] | None) -> tuple[list[Any], frozenset[int]]:
+    """The loaded entries, and the `id` of each that only shares its line with the one standing for it (w1/721).
+
+    A plugin may leave several entries at one directive's line and date: the
+    entry it edited and a copy, its two halves, the entry twice. A listing
+    counts one of them as the file's own: the one holding what the line writes,
+    as the load recorded it (`rewritten`), else the first whose text the line
+    spells, else the first. An entry a plugin returned twice is answered as two
+    objects, so that the second can be told from the first.
+    """
+    from bea_engine.managed_load import _unchanged
+
+    found = list(entries)
+    written = rewritten(options)
+    copies: set[int] = set()
+    for key, positions in _sharing(found).items():
+        stated = written.get(key)
+        if stated is None and entry_generated(found[positions[0]], key[3].lower()):
+            continue  # Two implied prices at a transaction's line: neither is the line's.
+        if len({id(found[at]) for at in positions}) < len(positions):
+            for at in positions[1:]:
+                found[at] = found[at]._replace()
+        sharing = [found[at] for at in positions]
+        own = next((entry for entry in sharing if stated is not None and _unchanged(entry, stated)), None)
+        if own is None:
+            own = next((entry for entry in sharing if _declares(entry, strict=True) is not False), sharing[0])
+        copies.update(id(entry) for entry in sharing if entry is not own)
+    return found, frozenset(copies)
 
 
 @cache
@@ -567,19 +619,61 @@ def _annotations_held(entry: Any, spelled: Any) -> bool:
     return True
 
 
+#: What `parse_authored` measures: a string or a comment, which it skips whole,
+#: or a run of more than 28 characters an amount expression can hold.
+_WIDE_EXPRESSION = re.compile(r'"(?:[^"\\]|\\.)*"|;[^\n]*|(?:[0-9.,()+\-*/][ \t]*){29,}', re.DOTALL)
+
+
+def parse_authored(text: str, filename: str) -> list[Any]:
+    """The directives `text` spells, parsed without plugins, every number literal read digit for digit.
+
+    Under Python's default 28 digits the grammar's negation rounded a wider
+    literal (w5/881), and under unlimited precision a quotient that does not
+    terminate, `(100.00 / 3) USD` or `3 HOOL @@ 100 USD`, cannot be computed:
+    CPython's MemoryError killed the parser with SIGSEGV, or dropped the
+    entry, on a ledger `bea check` accepts (w1/626). So the text is parsed
+    as the loader parses it, at 28 digits, and again only when that rounded
+    a number and the text spells an expression of more than 28 characters,
+    at that expression's width: no literal, and no sum, difference, product
+    or negation of one expression's literals, has more digits than the
+    expression has characters. A quotient that does not terminate rounds,
+    as the loader books it unless the text spells so wide an expression.
+    """
+    from decimal import Rounded, localcontext
+
+    from beancount.parser import parser
+
+    text = unicodedata.normalize("NFC", text)
+    with localcontext() as context:
+        context.prec = 28
+        context.clear_flags()
+        parsed, _, _ = parser.parse_string(text, report_filename=filename)
+        if not context.flags[Rounded]:
+            return list(parsed)
+    widest = max(
+        (
+            len(run) - run.count(" ") - run.count("\t")
+            for run in (match.group() for match in _WIDE_EXPRESSION.finditer(text))
+            if run[0] not in '";'
+        ),
+        default=28,
+    )
+    if widest > 28:
+        with localcontext() as context:
+            context.prec = widest
+            parsed, _, _ = parser.parse_string(text, report_filename=filename)
+    return list(parsed)
+
+
 def authored_entries(snapshot: Any, kind: type) -> list[Any]:
     """The directives of one type the ledger's files declare, parsed without plugins (w5/992).
 
     A plugin may filter directives out of the loaded view or rewrite one, so
     the duplicate and conflict decisions for a price or a balance assertion
-    read what the files spell, at full precision. Each keeps its filename and
-    line. The managed quote cache is no part of the ledger's own files; an
-    encrypted member is, and is read decrypted (w1/503).
+    read what the files spell, every literal exact (`parse_authored`). Each
+    keeps its filename and line. The managed quote cache is no part of the
+    ledger's own files; an encrypted member is, and is read decrypted (w1/503).
     """
-    from decimal import MAX_PREC, localcontext
-
-    from beancount.parser import parser
-
     from bea_engine.managed_price_cache import managed_source_for_path
 
     found: list[Any] = []
@@ -589,10 +683,7 @@ def authored_entries(snapshot: Any, kind: type) -> list[Any]:
         text = member_text(path, content)
         if text is None:
             continue
-        with localcontext() as exact:
-            exact.prec = MAX_PREC
-            parsed, _, _ = parser.parse_string(unicodedata.normalize("NFC", text), report_filename=str(path))
-        found.extend(entry for entry in parsed if isinstance(entry, kind))
+        found.extend(entry for entry in parse_authored(text, str(path)) if isinstance(entry, kind))
     return found
 
 
@@ -618,6 +709,7 @@ def entry_generated(
     directive_type: str,
     shared: frozenset[tuple[str, int]] = frozenset(),
     *,
+    copies: frozenset[int] = frozenset(),
     require_declaration: bool = False,
 ) -> bool:
     """Whether a plugin synthesized this entry rather than the ledger declaring it.
@@ -637,7 +729,14 @@ def entry_generated(
     Import requires the transaction's declaration even at a unique location:
     a forecast may replace its template with a same-date, rewritten copy.
     Listings retain their date/location policy unless a location is shared.
+
+    Of the entries at a `shared` location, only those the line spells count as
+    written, so a write finds neither the edited entry nor its copy. A listing
+    passes `copies` instead (`told_apart`), which leaves one entry standing for
+    each line whatever the plugins made of it (w1/721).
     """
+    if id(entry) in copies:
+        return True
     meta = getattr(entry, "meta", None) or {}
     filename = meta.get("filename")
     lineno = meta.get("lineno")
@@ -858,16 +957,20 @@ def metadata_to_json(meta: dict[str, Any] | None) -> dict[str, Any]:
 
 def _to_transaction(
     entry: Any,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
     open_dates: Sequence[bool] = (),
     reported: Callable[[], Mapping[str, int]] | None = None,
+    options: Mapping[str, Any] | None = None,
+    pads: frozenset[tuple[Any, Any]] = frozenset(),
 ) -> TransactionHeader:
     """A loaded transaction as its listing row; `open_dates` marks the lot dates left to booking (w1/406).
 
     `reported` returns the digits per currency the ledger's reports print, which
-    bound the zeros a settled leg keeps (`report.settled_number`).
+    bound the zeros a settled leg keeps (`report.settled_number`). `options`
+    are the ledger's, whose tolerances say whether that leg reloads balanced
+    (`report.settled_unbalances`). `pads` are the ledger's `padding_locations`.
     """
-    from bea_engine.report import settled_number
+    from bea_engine.report import settled_number, settled_unbalances
 
     # A loaded transaction may legitimately have no postings (Beancount accepts
     # one), so reads use the header model; only input requires a posting.
@@ -894,8 +997,12 @@ def _to_transaction(
             units = Units(number=Decimal(str(p.units.number)), currency=p.units.currency, inferred=inferred)
             # The table and `--details` read an interpolated leg at the
             # transaction's own precision; JSON keeps the booked figure (w1/453,
-            # w1/564, w1/569).
-            units._settled = settled_number(entry, p, reported=reported)
+            # w1/564, w1/569). `--details` leaves it open where that precision
+            # leaves a residue the pasted text does not tolerate (w1/615).
+            units._settled = settled = settled_number(entry, p, pads, reported=reported)
+            units._reloads_open = (
+                settled is not None and options is not None and settled_unbalances(entry, p, settled, options)
+            )
         postings.append(
             Posting(
                 account=p.account,
@@ -916,7 +1023,7 @@ def _to_transaction(
         links=sorted(entry.links),
         meta=metadata_to_json(entry.meta),
         source=_source_of(entry),
-        generated=entry_generated(entry, "transaction", shared),
+        generated=entry_generated(entry, "transaction", copies=copies),
     )
 
 
@@ -941,17 +1048,20 @@ def list_transactions(
     search: list[str] | None = None,
     tags: list[str] | None = None,
     links: list[str] | None = None,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
     ledger: Sequence[Any] | None = None,
     reported: Callable[[], Mapping[str, int]] | None = None,
+    options: Mapping[str, Any] | None = None,
 ) -> list[TransactionHeader]:
     """The transactions the filters select, up to `limit`, in the order `entries` walks them.
 
     `ledger` is every loaded entry in booking order, when `entries` is a
     filtered or reversed walk of them: which postings reduce a lot depends on
     what the ledger held before each one. `reported` is the ledger's report
-    precision, read for a settled leg (`_to_transaction`).
+    precision and `options` its options, read for a settled leg (`_to_transaction`).
     """
+    from bea_engine.query import padding_locations
+
     # The same fold account filters use, so Turkish `İ`/`ı` match `i` (w1/132).
     terms = [_search_key(term or "") for term in search or []]
     wanted_tags = {_nfc(tag.lstrip("#")) for tag in tags or []}
@@ -978,7 +1088,8 @@ def list_transactions(
         if len(results) >= limit:
             break
     open_dates = _lot_dates_left_open(entries if ledger is None else ledger, results)
-    return [_to_transaction(entry, shared, open_dates.get(id(entry), ()), reported) for entry in results]
+    pads = padding_locations(entries if ledger is None else ledger)
+    return [_to_transaction(entry, copies, open_dates.get(id(entry), ()), reported, options, pads) for entry in results]
 
 
 def _search_key(text: str) -> str:
@@ -1003,7 +1114,7 @@ def list_notes(
     to_date: datetime.date | None = None,
     account: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[NoteDirective]:
     results = []
     for entry in entries:
@@ -1021,7 +1132,7 @@ def list_notes(
                 tags=sorted(entry.tags) if entry.tags else [],
                 links=sorted(entry.links) if entry.links else [],
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "note", shared),
+                generated=entry_generated(entry, "note", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1035,7 +1146,7 @@ def list_prices(
     to_date: datetime.date | None = None,
     currency: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[PriceDirective]:
     results = []
     for entry in entries:
@@ -1051,7 +1162,7 @@ def list_prices(
                 currency=entry.currency,
                 amount=_to_amount(entry.amount),
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "price", shared),
+                generated=entry_generated(entry, "price", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1065,7 +1176,7 @@ def list_balances(
     to_date: datetime.date | None = None,
     account: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[BalanceDirective]:
     results = []
     for entry in entries:
@@ -1082,7 +1193,7 @@ def list_balances(
                 amount=_to_amount(entry.amount),
                 tolerance=entry.tolerance,
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "balance", shared),
+                generated=entry_generated(entry, "balance", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1096,7 +1207,7 @@ def list_opens(
     to_date: datetime.date | None = None,
     account: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[OpenDirective]:
     results = []
     for entry in entries:
@@ -1115,7 +1226,7 @@ def list_opens(
                 currencies=currencies,
                 booking=booking,
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "open", shared),
+                generated=entry_generated(entry, "open", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1129,7 +1240,7 @@ def list_closes(
     to_date: datetime.date | None = None,
     account: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[CloseDirective]:
     results = []
     for entry in entries:
@@ -1144,7 +1255,7 @@ def list_closes(
                 date=entry.date,
                 account=entry.account,
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "close", shared),
+                generated=entry_generated(entry, "close", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1158,7 +1269,7 @@ def list_commodities(
     to_date: datetime.date | None = None,
     currency: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[CommodityDirective]:
     results = []
     for entry in entries:
@@ -1173,7 +1284,7 @@ def list_commodities(
                 date=entry.date,
                 currency=entry.currency,
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "commodity", shared),
+                generated=entry_generated(entry, "commodity", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1187,7 +1298,7 @@ def list_events(
     to_date: datetime.date | None = None,
     type_filter: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[EventDirective]:
     # Folded as `--search` and `--account` fold, Turkish İ/ı included (w5/533).
     wanted = fold_account(type_filter or "")
@@ -1205,7 +1316,7 @@ def list_events(
                 type=entry.type,
                 description=entry.description,
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "event", shared),
+                generated=entry_generated(entry, "event", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1220,7 +1331,7 @@ def list_documents(
     account: str | None = None,
     limit: int = 50,
     root: Path | None = None,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[DocumentDirective]:
     results = []
     for entry in entries:
@@ -1243,7 +1354,7 @@ def list_documents(
                 # Two includes' `receipt.pdf` listed alike, the path being
                 # relative to a file the row never named (w5/833).
                 source=_source_of(entry),
-                generated=entry_generated(entry, "document", shared),
+                generated=entry_generated(entry, "document", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1300,7 +1411,7 @@ def list_customs(
     to_date: datetime.date | None = None,
     type_filter: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[CustomDirective]:
     from beancount.core.amount import Amount as BcAmount
 
@@ -1340,7 +1451,7 @@ def list_customs(
                 type=entry.type,
                 values=values,
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "custom", shared),
+                generated=entry_generated(entry, "custom", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1354,7 +1465,7 @@ def list_pads(
     to_date: datetime.date | None = None,
     account: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[PadDirective]:
     results = []
     for entry in entries:
@@ -1372,7 +1483,7 @@ def list_pads(
                 account=entry.account,
                 source_account=entry.source_account,
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "pad", shared),
+                generated=entry_generated(entry, "pad", copies=copies),
             )
         )
         if len(results) >= limit:

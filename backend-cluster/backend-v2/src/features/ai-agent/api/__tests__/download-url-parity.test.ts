@@ -1,6 +1,7 @@
 import { LedgerArchiveService } from "@/features/ledger/service/ledger-archive-service";
 import "reflect-metadata";
 import http from "node:http";
+import { HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { buildSchema } from "type-graphql";
@@ -8,7 +9,13 @@ import { graphql, type GraphQLError } from "graphql";
 import { formatError } from "@/server/graphql/format-error";
 import { LedgerAssetService } from "@/features/ledger/service/ledger-asset-service";
 import { LedgerAssetQueryResolver } from "@/features/ledger/api/resolvers/ledger-asset-resolver";
-import { AuthorizationService } from "@/server/api/authorization";
+import {
+  AuthorizationService,
+  SourceBackedRelationshipEvaluator,
+  type IRelationshipEvaluator,
+} from "@/server/api/authorization";
+import { FavaApiError } from "@/foundation/fava";
+import { AssetStorageService } from "@/features/s3/service/asset-storage-service";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import {
@@ -17,7 +24,7 @@ import {
   pinnedReadToken,
 } from "@/server/rest/__tests__/v1-test-server";
 import type { Identity } from "@/server/api/identity";
-import type { AppConfig } from "@/config/config";
+import type { AppConfig, AssetS3Config } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
 const asset = Buffer.from("Café receipt\nAmount: 42.50 USD\n");
@@ -28,7 +35,11 @@ const archive = Buffer.from(
 const filename = "receipts/2026/café.txt";
 let resolver: LedgerAssetQueryResolver;
 let schemaPromise: ReturnType<typeof buildSchema> | undefined;
-async function fixture(identity: Identity = readOnlyToken) {
+async function fixture(
+  identity: Identity = readOnlyToken,
+  storage?: AssetStorageService,
+  relationships?: IRelationshipEvaluator,
+) {
   let now = 1000;
   const grants = new Map<string, { expires: number; key: string }>();
   const upstreamRequests: string[] = [];
@@ -72,10 +83,13 @@ async function fixture(identity: Identity = readOnlyToken) {
     gitea: { internalBaseUrl: originUrl },
   } as AppConfig;
   const check = jest.fn().mockResolvedValue(true);
-  const authorization = new AuthorizationService({ check }, jest.fn());
+  const authorization = new AuthorizationService(
+    relationships ?? { check },
+    jest.fn(),
+  );
   const lookup = jest.fn(
     async (
-      _id?: unknown,
+      ..._asked: unknown[]
     ): Promise<{
       data: { success: boolean; data?: { id: number; full_name: string } };
     }> => ({
@@ -98,7 +112,7 @@ async function fixture(identity: Identity = readOnlyToken) {
   });
   const service = new LedgerAssetService(
     factory as never,
-    { generateDownloadUrl } as never,
+    storage ?? ({ generateDownloadUrl } as never),
     config,
     authorization,
   );
@@ -159,11 +173,15 @@ async function fixture(identity: Identity = readOnlyToken) {
     if (!("text" in c)) throw new Error("Expected JSON");
     return JSON.parse(c.text) as { downloadUrl: string };
   };
-  const gql = async (field: string, args: string) => {
+  const gql = async (
+    field: string,
+    args: string,
+    contextValue: { identity?: Identity } = { identity },
+  ) => {
     const r = await graphql({
       schema,
       source: `{${field}(${args}){downloadUrl}}`,
-      contextValue: { identity },
+      contextValue,
     });
     if (r.errors) throw r.errors[0];
     return r.data?.[field] as { downloadUrl: string };
@@ -222,7 +240,10 @@ describe("download URL discovery and authorized HTTP consumption", () => {
           expect(Buffer.from(await response.arrayBuffer())).toEqual(asset);
         }
         expect(f.generateDownloadUrl.mock.calls).toEqual(
-          Array(3).fill(["assets/repo_42/receipts/2026/café.txt"]),
+          Array(3).fill([
+            "assets/repo_42/receipts/2026/café.txt",
+            { view: true },
+          ]),
         );
         f.expire();
         for (const { downloadUrl } of urls)
@@ -297,6 +318,105 @@ describe("download URL discovery and authorized HTTP consumption", () => {
       f.check.mockRejectedValue(new Error("relationship fixture unavailable"));
       expect((await fetch(url)).status).toBe(503);
       expect(f.upstreamRequests).toHaveLength(0);
+    } finally {
+      await f.close();
+    }
+  });
+  it("answers a missing ledger's archive URL exactly as a private one's, on every surface", async () => {
+    // The shipped access rules over a host where only alice/open is public.
+    const visibility: Record<string, boolean> = {
+      "alice/open": false,
+      "alice/private": true,
+    };
+    const visible = (owner: string, name: string) => {
+      const isPrivate = visibility[`${owner}/${name}`];
+      if (isPrivate === undefined) throw new FavaApiError("missing", 404);
+      return { id: 1, private: isPrivate };
+    };
+    const api = {
+      ledgers: {
+        getLedger: async (owner: string, name: string) => ({
+          data: { success: true, data: visible(owner, name) },
+        }),
+      },
+      collaborators: {
+        getLedgerCollaboratorPermission: async () => {
+          throw new FavaApiError("missing", 404);
+        },
+      },
+    };
+    const f = await fixture(
+      readOnlyToken,
+      undefined,
+      new SourceBackedRelationshipEvaluator(
+        {} as never,
+        {
+          user: {
+            getUserByUsername: async () => ({ id: "usr_alice" }),
+            getById: async () => ({ ledger_username: "stranger" }),
+          },
+        } as never,
+        {
+          getAdminApiClient: () => ({
+            repos: {
+              repoGet: async (owner: string, name: string) => ({
+                data: visible(owner, name),
+              }),
+            },
+          }),
+        } as never,
+        {
+          getAdminClient: () => api,
+          getApiContext: async () => ({ favaApiClient: api }),
+        } as never,
+      ),
+    );
+    // The service sees the same host the access rules do.
+    f.lookup.mockImplementation(async (...asked: unknown[]) => {
+      const [owner, name] = asked as [string, string];
+      visible(owner, name);
+      return {
+        data: { success: true, data: { id: 1, full_name: `${owner}/${name}` } },
+      };
+    });
+    const answer = async (ledger: string, identity: Identity | undefined) => {
+      f.setIdentity(identity);
+      const rest = await fetch(
+        `${f.restBase}/api-gateway/v1/ledgers/${ledger}/archive-download-url`,
+      );
+      const answers = {
+        status: rest.status,
+        rest: await rest.json(),
+        gql: await f
+          .gql("getLedgerArchiveDownloadUrl", `ledgerId:"${ledger}"`, {
+            identity,
+          })
+          .catch((e: GraphQLError) => formatError(e.toJSON(), e)),
+        // MCP has no anonymous callers.
+        mcp:
+          identity &&
+          (await f
+            .read(`beancount://${ledger}/archive-download-url`)
+            .catch((e: Error & { data?: unknown }) => [e.message, e.data])),
+      };
+      // A refusal repeats the name it was asked for, and nothing else differs.
+      return JSON.parse(
+        JSON.stringify(answers).replaceAll(ledger, "<asked>"),
+      ) as typeof answers;
+    };
+    try {
+      for (const [identity, status] of [
+        [undefined, 401],
+        [readOnlyToken, 404],
+      ] as const) {
+        const refused = await answer("alice/private", identity);
+        expect(refused.status).toBe(status);
+        expect(await answer("alice/missing", identity)).toEqual(refused);
+
+        const open = await answer("alice/open", identity);
+        expect(open.status).toBe(200);
+        expect(open.gql).toEqual(open.rest);
+      }
     } finally {
       await f.close();
     }
@@ -488,9 +608,88 @@ describe("download URL discovery and authorized HTTP consumption", () => {
           expect(response.status).toBe(200);
         }
         expect(f.generateDownloadUrl.mock.calls).toEqual(
-          Array(3).fill([`assets/repo_42/${validFilename}`]),
+          Array(3).fill([`assets/repo_42/${validFilename}`, { view: true }]),
         );
       } finally {
+        await f.close();
+      }
+    },
+  );
+  it.each([
+    ["receipts/receipt.pdf", "text/html", "application/pdf", null],
+    [
+      "receipts/e-receipt.html",
+      "text/html",
+      "application/octet-stream",
+      'attachment; filename="e-receipt.html"',
+    ],
+    [
+      "receipts/logo.svg",
+      "image/png",
+      "application/octet-stream",
+      'attachment; filename="logo.svg"',
+    ],
+    ["receipts/scan", "image/jpeg", "image/jpeg", null],
+    [
+      "receipts/レシート",
+      "image/svg+xml",
+      "application/octet-stream",
+      `attachment; filename="____"; filename*=UTF-8''%E3%83%AC%E3%82%B7%E3%83%BC%E3%83%88`,
+    ],
+  ])(
+    "signs %s (stored as %s) with the same response type on all three surfaces",
+    async (assetFilename, storedType, type, disposition) => {
+      // Storage answers only the HEAD a key without an extension needs.
+      const send = jest
+        .spyOn(S3Client.prototype, "send")
+        .mockResolvedValue({ ContentType: storedType } as never);
+      const storage = new AssetStorageService(
+        {
+          region: "us-east-1",
+          bucket: "fixture",
+          accessKeyId: "fixture",
+          secretAccessKey: "fixture",
+          endpoint: "https://storage.example.test",
+          uploadUrlExpiration: 300,
+          downloadUrlExpiration: 600,
+        } as AssetS3Config,
+        new AuthorizationService({ check: async () => true }),
+        { tempAssetMaxBytes: 20 * 1024 * 1024 },
+      );
+      const f = await fixture(readOnlyToken, storage);
+      try {
+        const query = `ledgerRepoId=42&filename=${encodeURIComponent(assetFilename)}`;
+        const rest = await fetch(
+          `${f.restBase}/api-gateway/v1/asset-download-url?${query}`,
+        );
+        expect(rest.status).toBe(200);
+        const urls = [
+          (await rest.json()) as { downloadUrl: string },
+          await f.read(`beancount://assets/download-url?${query}`),
+          await f.gql(
+            "getLedgerAssetDownloadUrl",
+            `ledgerRepoId:42,filename:${JSON.stringify(assetFilename)}`,
+          ),
+        ];
+        for (const { downloadUrl } of urls) {
+          const params = new URL(downloadUrl).searchParams;
+          expect({
+            type: params.get("response-content-type"),
+            disposition: params.get("response-content-disposition"),
+          }).toEqual({ type, disposition });
+        }
+        const objectKey = `assets/repo_42/${assetFilename}`;
+        const heads = send.mock.calls.map(([command]) => [
+          command instanceof HeadObjectCommand,
+          (command as HeadObjectCommand).input,
+        ]);
+        expect(heads).toEqual(
+          assetFilename.includes(".")
+            ? []
+            : Array(3).fill([true, { Bucket: "fixture", Key: objectKey }]),
+        );
+      } finally {
+        send.mockRestore();
         await f.close();
       }
     },

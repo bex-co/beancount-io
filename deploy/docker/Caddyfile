@@ -25,7 +25,17 @@
 	reverse_proxy backend-v2:4104
 }
 
+# Gitea's ROOT_URL is this host, so the profile pictures the dashboard and the
+# app show are https://<GIT_DOMAIN>/avatars/... links. Those images are all this
+# site serves: Gitea's pages, its API and its sign-in page answer 404 here, and
+# Git goes through backend-v2 (HTTPS on API_DOMAIN/git, SSH with the overlay).
+# scripts/check-docker-targets.py keeps /avatars/* the only route to Gitea.
 {$GIT_DOMAIN} {
 	encode zstd gzip
-	reverse_proxy gitea:3000
+	handle /avatars/* {
+		reverse_proxy gitea:3000
+	}
+	handle {
+		respond 404
+	}
 }

@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { AuthResolver } from "../auth-resolver";
 import { IContext } from "@/server/graphql/context";
+import type { Identity } from "@/server/api/identity";
 import type { IAuthService } from "@/features/auth/service/auth-service";
 import type { IAuthSessionWorkflow } from "@/features/auth/workflow/auth-session-workflow";
 import {
@@ -10,6 +11,12 @@ import {
   ServiceUnavailableError,
 } from "@/shared/errors";
 import type { SignupOtpSession } from "@/features/auth/data/signup-otp-session-model";
+
+const sessionIdentity: Identity = {
+  userId: "user-123",
+  method: "session",
+  scopes: new Set(),
+};
 
 describe("AuthResolver", () => {
   let resolver: AuthResolver;
@@ -34,6 +41,7 @@ describe("AuthResolver", () => {
         URL: new URL("http://localhost:4104"),
       } as any,
       getCurrentUserId: jest.fn().mockReturnValue("user-123"),
+      getCurrentIdentity: jest.fn().mockReturnValue(sessionIdentity),
     } as unknown as IContext;
 
     mockAuthService = {
@@ -298,7 +306,7 @@ describe("AuthResolver", () => {
 
       expect(result).toEqual(mockResponse);
       expect(mockAuthService.refreshToken).toHaveBeenCalledWith(
-        "user-123",
+        sessionIdentity,
         "mock-token",
       );
     });
@@ -357,7 +365,7 @@ describe("AuthResolver", () => {
         expireAt: mockToken.expireAt,
       });
       expect(mockAuthService.createOneTimeToken).toHaveBeenCalledWith(
-        "user-123",
+        sessionIdentity,
       );
     });
   });

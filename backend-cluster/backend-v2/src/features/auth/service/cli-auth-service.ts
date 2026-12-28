@@ -14,27 +14,24 @@ import {
 } from "@/features/auth/utils/cli-auth-codes";
 import { incrementInWindow } from "@/foundation/redis/redis-counter";
 import { CACHE_KEYS } from "@/shared/cache";
-import { assertSessionIdentity, type Identity } from "@/server/api/identity";
+import {
+  assertBrowserSession,
+  assertSessionIdentity,
+  type Identity,
+} from "@/server/api/identity";
 import {
   BadUserInputError,
+  firstChars,
   RateLimitedError,
   ServiceUnavailableError,
 } from "@/shared/errors";
+import { whileSessionStands } from "./session-standing";
 
 /** CLI auth sessions expire 10 minutes after creation. */
 const SESSION_TTL_MINS = 10;
 
 /** How long an atomic claim on one session outlives the session itself. */
 const CLAIM_TTL_MS = (SESSION_TTL_MINS + 5) * 60 * 1000;
-
-/**
- * The CLI's credential lives 30 days, not the browser session's year.
- *
- * The ceremony's whole purpose is to hand a token to a machine that keeps it on
- * disk, where it is neither watched nor logged out of. A shorter life is the one
- * thing that bounds a token nobody notices has escaped.
- */
-const CLI_TOKEN_TTL_MINS = 30 * 24 * 60;
 
 /** Attempts to name a user code, per approving user, before we stop answering. */
 const USER_CODE_ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
@@ -103,7 +100,7 @@ export interface ICliAuthService {
  */
 export class CliAuthService implements ICliAuthService {
   constructor(
-    private readonly models: Pick<IModels, "cliAuthSession" | "jwt">,
+    private readonly models: Pick<IModels, "cliAuthSession" | "jwt" | "user">,
     private readonly postgresDb: NodePgDatabase,
   ) {}
 
@@ -157,21 +154,31 @@ export class CliAuthService implements ICliAuthService {
    * against the session, where only the matching device code can collect it.
    */
   async authorizeSession(userCode: string, identity: Identity): Promise<void> {
-    assertSessionIdentity(identity, "Approving CLI authentication");
+    assertBrowserSession(
+      identity,
+      this.models.jwt,
+      "Approving CLI authentication",
+    );
     const session = await this.findByUserCode(userCode, identity);
     assertPending(session);
 
-    // Claim before minting: two clicks on Authorize must not put two live
-    // one-month credentials into the world, only one of which is ever revoked.
-    await this.claimOnce(
-      CACHE_KEYS.auth.cliAuthApprovalClaim(session.id),
-      "CLI authorization",
-    );
-
-    const { token, expireAt } = await this.models.jwt.create(
+    // A password reset ends every session, so the CLI's token minted here ends
+    // with the browser session that approved it.
+    const { token, expireAt } = await whileSessionStands(
       this.postgresDb,
-      identity.userId,
-      CLI_TOKEN_TTL_MINS,
+      this.models,
+      identity,
+      async (tx) => {
+        // Claim before minting: two clicks on Authorize must not put two live
+        // one-month credentials into the world, only one of which is ever
+        // revoked.
+        await this.claimOnce(
+          CACHE_KEYS.auth.cliAuthApprovalClaim(session.id),
+          "CLI authorization",
+        );
+
+        return this.models.jwt.create(tx, identity.userId, { cli: true });
+      },
     );
 
     await this.models.cliAuthSession.authorize(
@@ -372,7 +379,10 @@ function sanitize(value: string | undefined, max: number): string | undefined {
   const printable = [...value]
     .map((character) => (isControlCharacter(character) ? " " : character))
     .join("");
-  const cleaned = printable.trim().slice(0, max).trim();
+  // Cut by code point, as every bounded text here is: a UTF-16 slice halved
+  // an astral character on the bound, leaving a lone surrogate in the
+  // stored client text.
+  const cleaned = firstChars(printable.trim(), max).trim();
 
   return cleaned ? cleaned : undefined;
 }

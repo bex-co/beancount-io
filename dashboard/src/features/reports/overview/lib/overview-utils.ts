@@ -489,17 +489,9 @@ export function formatPeriodMonth(date: string, language: string): string {
   );
 }
 
-export function isPartialMonthlyPeriod(
-  date: string,
-  now = new Date(),
-): boolean {
-  const period = new Date(`${date}T00:00:00`);
-  if (Number.isNaN(period.getTime())) return false;
-  return (
-    period.getFullYear() === now.getFullYear() &&
-    period.getMonth() === now.getMonth() &&
-    now.getDate() < period.getDate()
-  );
+/** Whether `today` falls in `date`'s month, before `date`. */
+export function isPartialMonthlyPeriod(date: string, today: string): boolean {
+  return date.slice(0, 7) === today.slice(0, 7) && today < date;
 }
 
 function pad2(value: number): string {
@@ -516,24 +508,10 @@ export function toLocalISODate(value: Date): string {
  * unfinished month becomes an inclusive date range ending today so drill-downs
  * do not widen past the card's actual data.
  */
-export function intervalDateToTimeFilter(
-  date: string,
-  now = new Date(),
-): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!match) return date;
-
-  const [, year, month] = match;
-  const monthKey = `${year}-${month}`;
-
-  if (!isPartialMonthlyPeriod(date, now)) {
-    return monthKey;
-  }
-
-  const monthStart = `${year}-${month}-01`;
-  const today = toLocalISODate(now);
-  const end = today < date ? today : date;
-  return `${monthStart} - ${end}`;
+export function intervalDateToTimeFilter(date: string, today: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
+  const month = date.slice(0, 7);
+  return isPartialMonthlyPeriod(date, today) ? `${month}-01 - ${today}` : month;
 }
 
 /** Last day of the month containing an inclusive `YYYY-MM-DD` date. */
@@ -556,21 +534,30 @@ function monthEndISODate(date: string): string {
  * back to the derived month only when the ranges are disjoint or unparseable.
  *
  * The filter is read as the server reads it (`readTimeFilter`), so `FY…`
- * and relative words such as `day-30 - day` narrow the month too.
+ * and relative words such as `day-30 - day` narrow the month too. Those words
+ * name the server's day, but the current month ends on the page's `today`. It
+ * is passed in, not read from the clock: a server render and the browser's
+ * first one must write the same links (w23-routine/484).
  */
 export function resolveMovementTimeFilter(
   selectedDate: string,
   existingTime: string | undefined,
   fiscalYearEnd: FiscalYearEnd | undefined,
-  now = new Date(),
+  today: string,
 ): string {
-  const derived = intervalDateToTimeFilter(selectedDate, now);
+  const derived = intervalDateToTimeFilter(selectedDate, today);
   const existing = existingTime?.trim();
   if (!existing) return derived;
 
-  const existingRange = readTimeFilter(existing, fiscalYearEnd, now);
-  const derivedRange = parseConcreteTimeFilter(derived);
-  if (!existingRange || !derivedRange) return derived;
+  const existingRange = readTimeFilter(existing, fiscalYearEnd);
+  const throughToday = parseConcreteTimeFilter(derived);
+  if (!existingRange || !throughToday) return derived;
+  // A filter can start after today: `day` names tomorrow on an evening west of
+  // UTC. The cards hold its days, so it is kept, not widened to the month.
+  const derivedRange =
+    existingRange.startDate > throughToday.endDate
+      ? (parseConcreteTimeFilter(selectedDate.slice(0, 7)) ?? throughToday)
+      : throughToday;
 
   const startDate =
     existingRange.startDate > derivedRange.startDate

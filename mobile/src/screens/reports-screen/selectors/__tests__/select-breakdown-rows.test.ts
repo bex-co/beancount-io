@@ -283,7 +283,7 @@ describe("roundedShares", () => {
     ).toBe(true);
     expect(
       card.includes(
-        "breakdownRowAccessibilityValue(amountText,printed,t,shareOf,)",
+        "breakdownRowAccessibilityValue(amountText,printed,t,shareOf)",
       ),
     ).toBe(true);
   });

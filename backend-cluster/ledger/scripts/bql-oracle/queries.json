@@ -1019,6 +1019,18 @@
     "query": "SELECT account, cost_label FROM narration WHERE cost_label = '' ORDER BY account"
   },
   {
+    "id": "cost-label-from-equals-empty",
+    "ledger": "cost-label.bean",
+    "source": "w6/023",
+    "query": "SELECT account, count(*) AS n FROM cost_label = '' GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "cost-label-from-is-null",
+    "ledger": "cost-label.bean",
+    "source": "w6/023",
+    "query": "SELECT date, account FROM cost_label IS NULL AND year = 2026"
+  },
+  {
     "id": "cost-label-subquery",
     "ledger": "cost-label.bean",
     "source": "w31-routine/209",
@@ -2745,5 +2757,1343 @@
     "ledger": "main.bean",
     "source": "w31-routine/598",
     "query": "BALANCES WHERE year = 2026 LIMIT 1"
+  },
+  {
+    "id": "entry-accounts-member",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT count(*) AS n WHERE 'Assets:Cash' IN entry.accounts"
+  },
+  {
+    "id": "entry-accounts-not-in",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT date, account WHERE 'Assets:Broker' IN entry.accounts AND 'Assets:Bank' NOT IN entry.accounts"
+  },
+  {
+    "id": "entry-accounts-column",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT date, account, entry.accounts WHERE date = 2026-01-07"
+  },
+  {
+    "id": "entry-accounts-alias",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT narration, entry.accounts AS a WHERE date = 2026-01-07"
+  },
+  {
+    "id": "entry-accounts-distinct",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT DISTINCT entry.accounts"
+  },
+  {
+    "id": "entry-accounts-hash-postings",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT date, account, entry.accounts FROM #postings WHERE date = 2026-01-07"
+  },
+  {
+    "id": "entry-accounts-from-filter",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT count(*) AS n FROM 'Assets:Fifo' IN entry.accounts"
+  },
+  {
+    "id": "entry-accounts-nested",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT count(*) AS n FROM (SELECT date, entry.accounts WHERE 'Assets:Fifo' IN entry.accounts)"
+  },
+  {
+    "id": "entry-accounts-through-subquery",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT entry.date, entry.accounts FROM (SELECT entry FROM postings) WHERE entry.date = 2026-01-02"
+  },
+  {
+    "id": "entry-attributes-known",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT entry.date, entry.flag, entry.payee, entry.narration, entry.tags, entry.links WHERE date = 2026-01-07"
+  },
+  {
+    "id": "entry-attribute-unknown",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT entry.bogus"
+  },
+  {
+    "id": "entry-attribute-unknown-where",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT date WHERE entry.type = 'transaction'"
+  },
+  {
+    "id": "entry-attribute-unknown-group",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT date, count(*) AS n GROUP BY date, entry.lineno"
+  },
+  {
+    "id": "entry-attribute-unknown-order",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT date ORDER BY entry.filename"
+  },
+  {
+    "id": "entry-attribute-unknown-having",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT date, count(*) AS n GROUP BY date HAVING entry.postings IS NULL"
+  },
+  {
+    "id": "entry-attribute-unknown-subquery",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT count(*) AS n FROM (SELECT entry.location FROM postings)"
+  },
+  {
+    "id": "entry-attribute-unknown-from-filter",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT count(*) AS n FROM entry.bogus = 1"
+  },
+  {
+    "id": "group-by-target-month-of-ungrouped",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT year(date) AS y, month(date), count(*) AS n GROUP BY y ORDER BY y"
+  },
+  {
+    "id": "group-by-target-year-of-ungrouped",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, year(date) AS y, count(*) AS n GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "group-by-target-arithmetic",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, number * 1 AS amt, count(*) AS n GROUP BY account ORDER BY amt DESC"
+  },
+  {
+    "id": "group-by-target-unary-minus",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, -number AS neg, count(*) AS n GROUP BY account"
+  },
+  {
+    "id": "group-by-target-str",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, str(date) AS d, count(*) AS n GROUP BY account"
+  },
+  {
+    "id": "group-by-target-upper",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT payee, upper(narration) AS what, count(*) AS n GROUP BY payee"
+  },
+  {
+    "id": "group-by-target-abs",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, abs(number) AS a, count(*) AS n GROUP BY account"
+  },
+  {
+    "id": "group-by-target-mixed-aggregate",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, sum(number) + number AS mixed GROUP BY account"
+  },
+  {
+    "id": "group-by-target-alias-not-shadowing",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account AS date, month(date) AS m, count(*) AS n GROUP BY date"
+  },
+  {
+    "id": "group-by-target-aggregate-of-expression",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, min(year(date)) AS lo, max(year(date)) AS hi, count(*) AS n GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "group-by-target-first-of-expression",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, first(year(date)) AS y, count(*) AS n GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "group-by-target-first-pick",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT year(date) AS y, first(month(date)) AS m, count(*) AS n GROUP BY y ORDER BY y"
+  },
+  {
+    "id": "group-by-target-first-beside-aggregate",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, sum(number) + first(number) AS s GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "group-by-target-expression-keys",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT year(date) AS y, month(date) AS m, count(*) AS n GROUP BY y, m ORDER BY y, m"
+  },
+  {
+    "id": "group-by-target-function-of-key",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, length(account) AS len, count(*) AS n GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "group-by-target-call-of-key",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT year(date) AS y, year(date) + 1 AS z, count(*) AS n GROUP BY y ORDER BY y"
+  },
+  {
+    "id": "int-arg-substr-length",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT narration, substr(narration, 0, length(narration) - 3) AS s ORDER BY narration"
+  },
+  {
+    "id": "int-arg-substr-both",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, substr(account, 1 + 1, 2 * 2) AS s ORDER BY account"
+  },
+  {
+    "id": "int-arg-substr-int-control",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT narration, substr(narration, 0, int(length(narration) - 3)) AS s ORDER BY narration"
+  },
+  {
+    "id": "int-arg-substr-where",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT count(*) AS n WHERE substr(narration, 0, length(narration) - 3) = 'Buying grocer'"
+  },
+  {
+    "id": "int-arg-substr-unaliased",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT substr(narration, 0, length(narration) - 3), root(account, -1) WHERE narration = 'Buying groceries' AND account ~ 'Checking'"
+  },
+  {
+    "id": "int-arg-substr-null-payee",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT substr(payee, 0, 3) AS p ORDER BY p"
+  },
+  {
+    "id": "int-arg-round-places",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT account, round(number, 3 - 1) AS r, number ORDER BY account, number"
+  },
+  {
+    "id": "int-arg-round-decimal",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT round(number, number) AS r"
+  },
+  {
+    "id": "int-arg-root-sum",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, root(account, 1 + 1) AS r ORDER BY account"
+  },
+  {
+    "id": "int-arg-root-year",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, year(date) AS y, root(account, year(date) - 2014) AS r ORDER BY account, y"
+  },
+  {
+    "id": "int-arg-root-column",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT root(account, year - 2013) AS r ORDER BY r"
+  },
+  {
+    "id": "int-arg-root-modulo",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, root(account, (1 + 1) % 3) AS r ORDER BY account"
+  },
+  {
+    "id": "int-arg-root-group-by",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT root(account, 1 + 1) AS r, count(*) AS n GROUP BY r ORDER BY r"
+  },
+  {
+    "id": "int-arg-root-aggregates",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT root('A:B:C', sum(1)) AS s, root('A:B:C', max(1 + 1)) AS m, root('A:B:C', first(year) - 2013) AS f"
+  },
+  {
+    "id": "int-arg-root-isodow",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT date, account, root(account, date_part('isodow', date) - 1) AS r ORDER BY date, account"
+  },
+  {
+    "id": "int-arg-root-minus-one",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, root(account, -1) AS r ORDER BY account"
+  },
+  {
+    "id": "int-arg-root-minus-two",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, root(account, -2) AS r ORDER BY account"
+  },
+  {
+    "id": "int-arg-root-minus-nine",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, root(account, -9) AS r ORDER BY account"
+  },
+  {
+    "id": "int-arg-root-minus-group-by",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT root(account, -1) AS p, count(*) AS n GROUP BY p ORDER BY p"
+  },
+  {
+    "id": "int-arg-root-minus-where",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT count(*) AS n WHERE root(account, -2) = 'Assets:US'"
+  },
+  {
+    "id": "int-arg-root-minus-text",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT narration, root(payee, -1) AS p, root(narration, -1) AS q1, root(narration, -2) AS q2, root(narration, -3) AS q3, root(narration, -4) AS q4 ORDER BY narration"
+  },
+  {
+    "id": "int-arg-root-minus-edges",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT root('', -1) AS a, root(':', -1) AS b, root('A::B', -1) AS c, root('A:', -1) AS d, root('A', -1) AS e, root(account, -0) AS f, root(account, (-1)) AS g LIMIT 1"
+  },
+  {
+    "id": "int-arg-root-minus-nested",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, root(root(account, -1), -1) AS r, root(parent(account), -1) AS s, parent(root(account, -3)) AS t ORDER BY account"
+  },
+  {
+    "id": "int-arg-root-minus-past-limit",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT root(account, -33) AS r"
+  },
+  {
+    "id": "int-arg-root-minus-computed",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT root(account, 1 - 2) AS r ORDER BY r"
+  },
+  {
+    "id": "null-date-getprice-cost-date",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, currency, getprice(currency, 'USD', cost_date) AS g"
+  },
+  {
+    "id": "null-date-getprice-close-date",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, getprice('EUR', 'USD', close_date(account)) AS g WHERE currency = 'EUR'"
+  },
+  {
+    "id": "null-date-getprice-where",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, number WHERE getprice('EUR', 'USD', cost_date) IS NULL AND currency = 'EUR'"
+  },
+  {
+    "id": "null-date-getprice-group",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT getprice(currency, 'USD', cost_date) AS g, count(*) AS n GROUP BY g ORDER BY n"
+  },
+  {
+    "id": "null-date-getprice-aggregate",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, max(getprice(currency, 'USD', cost_date)) AS g GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-date-getprice-subquery",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, getprice('EUR', 'USD', d) AS g FROM (SELECT account, cost_date AS d WHERE currency = 'EUR')"
+  },
+  {
+    "id": "null-date-getprice-controls",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT getprice('EUR', 'USD') AS latest, getprice('EUR', 'USD', 2015-01-01) AS before, getprice('EUR', 'USD', 2025-06-01) AS dated, getprice('EUR', 'USD', today()) AS now LIMIT 1"
+  },
+  {
+    "id": "null-date-date-column",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT date, getprice('EUR', 'USD', date) AS g, convert(units(position), 'USD', date) AS c WHERE account = 'Assets:Savings'"
+  },
+  {
+    "id": "null-date-convert-cost-date",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, convert(units(position), 'USD', cost_date) AS c"
+  },
+  {
+    "id": "null-date-convert-position",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, convert(position, 'USD', cost_date) AS c WHERE account ~ 'Broker|Savings'"
+  },
+  {
+    "id": "null-date-convert-close-date",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, units(position) AS u, convert(units(position), 'USD', close_date(account)) AS c WHERE currency = 'EUR'"
+  },
+  {
+    "id": "null-date-convert-where",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account WHERE number(convert(units(position), 'USD', cost_date)) > 0"
+  },
+  {
+    "id": "null-date-convert-coalesce",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, coalesce(convert(units(position), 'USD', cost_date), units(position)) AS c WHERE account ~ 'Broker|Savings'"
+  },
+  {
+    "id": "null-date-convert-sum",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, sum(convert(units(position), 'USD', cost_date)) AS s WHERE cost_date IS NOT NULL GROUP BY account"
+  },
+  {
+    "id": "null-date-convert-inventory",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT convert(sum(position), 'USD', max(cost_date)) AS c WHERE account = 'Assets:Savings'"
+  },
+  {
+    "id": "null-date-convert-inventory-filtered",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, convert(sum(position), 'USD', max(cost_date)) AS c WHERE cost_date IS NOT NULL GROUP BY account"
+  },
+  {
+    "id": "null-date-convert-inventory-max-date",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, convert(sum(position), 'USD', max(date)) AS c GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-date-convert-subquery",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT convert(u, 'USD', d) AS c FROM (SELECT cost_date AS d, units(position) AS u WHERE currency = 'EUR')"
+  },
+  {
+    "id": "null-date-convert-subquery-filtered",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT convert(u, 'USD', d) AS c FROM (SELECT cost_date AS d, units(position) AS u WHERE cost_date IS NOT NULL)"
+  },
+  {
+    "id": "splitcomp-minus-one",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT account, splitcomp(account, ':', -1) AS c ORDER BY account"
+  },
+  {
+    "id": "splitcomp-minus-two",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT account, splitcomp(account, ':', -2) AS c ORDER BY account"
+  },
+  {
+    "id": "splitcomp-minus-edges",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT splitcomp('', ':', -1) AS a, splitcomp(':', ':', -2) AS b, splitcomp('A::B', ':', -2) AS c, splitcomp('A:', ':', -1) AS d, splitcomp('A', ':', -0) AS e, splitcomp('1:2:3:4:5:6:7:8', (':'), (-8)) AS f LIMIT 1"
+  },
+  {
+    "id": "splitcomp-minus-nested",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT account, splitcomp(splitcomp(account, ':', -1), ':', -1) AS n, leaf(splitcomp(account, ':', -2)) AS l ORDER BY account"
+  },
+  {
+    "id": "splitcomp-minus-group",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT splitcomp(account, ':', -1) AS c, count(*) AS n GROUP BY c ORDER BY c"
+  },
+  {
+    "id": "splitcomp-minus-column-name",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT splitcomp(account, ':', -1) WHERE account ~ 'Checking'"
+  },
+  {
+    "id": "splitcomp-computed-index",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT account, splitcomp(account, ':', length('a') * 1) AS c ORDER BY account"
+  },
+  {
+    "id": "splitcomp-minus-other-separator",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT splitcomp('a,b,c', ',', -1) AS c LIMIT 1"
+  },
+  {
+    "id": "splitcomp-minus-past-limit",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT splitcomp('1:2:3:4:5:6:7:8:9', ':', -9) AS c LIMIT 1"
+  },
+  {
+    "id": "splitcomp-minus-computed",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT splitcomp(account, ':', 0 - 1) AS c ORDER BY c"
+  },
+  {
+    "id": "splitcomp-minus-column",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT splitcomp(account, ':', i) AS c FROM (SELECT account, -length('a') AS i) ORDER BY c"
+  },
+  {
+    "id": "getprice-lowercase",
+    "ledger": "null-price-dates.bean",
+    "source": "w6/050",
+    "query": "SELECT getprice('eur', 'usd') AS a, getprice('EUR', 'usd') AS b, getprice('Eur', 'USD') AS c, getprice('gbp', 'usd') AS d LIMIT 1"
+  },
+  {
+    "id": "getprice-lowercase-date",
+    "ledger": "null-price-dates.bean",
+    "source": "w6/050",
+    "query": "SELECT account, getprice('eur', 'usd', date) AS d, getprice('vbx', 'usd', cost_date) AS c ORDER BY account, date"
+  },
+  {
+    "id": "getprice-lowercase-column",
+    "ledger": "null-price-dates.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT currency, getprice(currency, 'usd') AS a, getprice(lower(currency), 'USD') AS b WHERE currency != 'USD' ORDER BY currency"
+  },
+  {
+    "id": "getprice-lowercase-group",
+    "ledger": "null-price-dates.bean",
+    "source": "w6/050",
+    "query": "SELECT currency, getprice(lower(first(currency)), 'usd') AS p WHERE currency != 'USD' GROUP BY currency ORDER BY currency"
+  },
+  {
+    "id": "getprice-lowercase-column-name",
+    "ledger": "null-price-dates.bean",
+    "source": "w6/050",
+    "query": "SELECT getprice('eur', 'usd') LIMIT 1"
+  },
+  {
+    "id": "null-negation-cost-number",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, -cost_number AS n ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-price-number",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, -number(price) AS n ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-parenthesized",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, -(cost_number * 2) AS n ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-where",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account WHERE -cost_number < 0 ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-sum",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT account, sum(-cost_number) AS n GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-negation-unaliased",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, -cost_number ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-calls",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, -year(cost_date) AS y, -abs(cost_number) AS a, --cost_number AS d, 2 - -cost_number AS e, -cost_number * 2 AS f ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-aggregates",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT account, -sum(number) AS s, -max(cost_number) AS m GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-negation-having",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT account, max(cost_number) AS m GROUP BY account HAVING -max(cost_number) < 0 ORDER BY account"
+  },
+  {
+    "id": "null-negation-order-by",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, number ORDER BY -cost_number, date, account"
+  },
+  {
+    "id": "null-negation-distinct",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT DISTINCT -cost_number AS n ORDER BY n"
+  },
+  {
+    "id": "null-negation-subquery",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT -c AS n FROM (SELECT date, account, cost_number AS c) ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-balances-at-units-where",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "BALANCES AT units WHERE -cost_number < 0"
+  },
+  {
+    "id": "null-negation-controls",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, neg(cost_number) AS a, 0 - cost_number AS b, -number AS c ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-control-sum",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT -sum(number)"
+  },
+  {
+    "id": "null-negation-amount",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, -units(position) AS u WHERE account = 'Assets:Broker'"
+  },
+  {
+    "id": "null-sum-group",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(cost_number) AS s GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-having",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(cost_number) AS s GROUP BY account HAVING sum(cost_number) = 0 ORDER BY account"
+  },
+  {
+    "id": "null-sum-arithmetic",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(cost_number) + 1 AS s, sum(number(price)) * 2 AS p, -sum(cost_number) AS n GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-price",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(price) AS s, units(sum(price)) AS u, sum(convert(price, 'EUR')) AS c GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-ungrouped",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT sum(cost_number) AS s WHERE account = 'Assets:Cash'"
+  },
+  {
+    "id": "null-sum-from-postings",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT sum(cost_number) AS s, sum(price) AS p FROM postings WHERE account = 'Expenses:Food'"
+  },
+  {
+    "id": "null-sum-subquery",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(cost_number) AS s FROM (SELECT account, cost_number) GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-subquery-alias",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT g, sum(c) AS s FROM (SELECT account AS g, cost_number AS c) GROUP BY g ORDER BY g"
+  },
+  {
+    "id": "null-sum-unaliased",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(cost_number) GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-order-by",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(cost_number) AS s GROUP BY account ORDER BY sum(cost_number), account"
+  },
+  {
+    "id": "null-sum-calls",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(cost_number * number) AS a, sum(safediv(cost_number, 2)) AS b, sum(decimal(meta('x'))) AS c GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-filter-currency",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(filter_currency(position, 'EUR')) AS s, only('EUR', sum(filter_currency(position, 'EUR'))) AS o GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-pivot",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, year, sum(cost_number) AS s GROUP BY account, year PIVOT BY account, year"
+  },
+  {
+    "id": "null-sum-of-subquery-sums",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT sum(s) AS t FROM (SELECT account, sum(cost_number) AS s GROUP BY account)"
+  },
+  {
+    "id": "null-sum-controls",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, count(cost_number) AS c, min(cost_number) AS lo, max(cost_number) AS hi, first(cost_number) AS f, sum(number) AS n GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-no-rows",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT sum(cost_number) AS s, sum(cost_number) + 1 AS t WHERE account = 'Nope'"
+  },
+  {
+    "id": "distinct-order-default",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee ORDER BY date DESC"
+  },
+  {
+    "id": "distinct-order-default-asc",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee ORDER BY date"
+  },
+  {
+    "id": "distinct-order-default-limit",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee ORDER BY date DESC LIMIT 2"
+  },
+  {
+    "id": "distinct-order-postings",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee FROM postings ORDER BY date DESC"
+  },
+  {
+    "id": "distinct-order-postings-asc-limit",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee FROM postings ORDER BY date ASC LIMIT 3"
+  },
+  {
+    "id": "distinct-order-hash-postings",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee FROM #postings ORDER BY date DESC LIMIT 3"
+  },
+  {
+    "id": "distinct-order-subquery",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee FROM (SELECT payee, date, number, account FROM postings) ORDER BY date DESC"
+  },
+  {
+    "id": "distinct-order-subquery-asc-limit",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee FROM (SELECT payee, date, number, account FROM postings) ORDER BY date LIMIT 3"
+  },
+  {
+    "id": "distinct-order-in-subquery",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT payee AS p FROM (SELECT DISTINCT payee ORDER BY date DESC LIMIT 3)"
+  },
+  {
+    "id": "distinct-order-in-subquery-count",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT count(*) AS n FROM (SELECT DISTINCT payee ORDER BY date DESC)"
+  },
+  {
+    "id": "distinct-order-transactions",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee FROM #transactions ORDER BY date DESC, narration"
+  },
+  {
+    "id": "distinct-order-ties",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee, account WHERE number > 0 ORDER BY month, length(narration) DESC"
+  },
+  {
+    "id": "distinct-order-two-keys",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT account, payee ORDER BY date DESC, number LIMIT 6"
+  },
+  {
+    "id": "distinct-order-mixed-keys",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee AS who, account ORDER BY who DESC, date, 2"
+  },
+  {
+    "id": "distinct-order-null-key",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee ORDER BY cost_number DESC, date"
+  },
+  {
+    "id": "distinct-order-alias-shadows",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee AS date ORDER BY date DESC"
+  },
+  {
+    "id": "distinct-order-number",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT number WHERE account ~ 'Food' ORDER BY date DESC"
+  },
+  {
+    "id": "distinct-order-number-limit",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee, number AS n WHERE number > 0 ORDER BY date DESC, n LIMIT 4"
+  },
+  {
+    "id": "distinct-order-position",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT position WHERE account = 'Assets:Broker' ORDER BY date DESC, cost_number"
+  },
+  {
+    "id": "distinct-order-by-amount",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee WHERE account ~ 'Expenses' ORDER BY units(position) DESC"
+  },
+  {
+    "id": "distinct-order-amount-and-date",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT weight, account WHERE account ~ 'Expenses' AND number != 4.5 ORDER BY weight DESC, date LIMIT 3"
+  },
+  {
+    "id": "distinct-order-grouped",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee GROUP BY payee, date ORDER BY date DESC"
+  },
+  {
+    "id": "distinct-order-grouped-aggregate",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee GROUP BY payee, account ORDER BY count(*) DESC, max(date) DESC, account"
+  },
+  {
+    "id": "distinct-order-cost-label",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT account, cost_label ORDER BY date DESC, account"
+  },
+  {
+    "id": "currency-beside-weight-asc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, weight ORDER BY weight"
+  },
+  {
+    "id": "currency-beside-weight-desc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, weight ORDER BY weight DESC"
+  },
+  {
+    "id": "currency-beside-weight-desc-limit",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, weight ORDER BY weight DESC LIMIT 3"
+  },
+  {
+    "id": "alias-currency-beside-weight",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT account AS currency, weight ORDER BY weight DESC LIMIT 5"
+  },
+  {
+    "id": "currency-beside-position-asc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, position ORDER BY position"
+  },
+  {
+    "id": "currency-beside-position-desc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, position ORDER BY position DESC"
+  },
+  {
+    "id": "currency-beside-position-desc-limit",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, position ORDER BY position DESC LIMIT 3"
+  },
+  {
+    "id": "alias-currency-beside-position",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT account AS currency, position ORDER BY position DESC LIMIT 5"
+  },
+  {
+    "id": "currency-beside-units-asc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, units(position) ORDER BY units(position)"
+  },
+  {
+    "id": "currency-beside-units-desc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, units(position) ORDER BY units(position) DESC"
+  },
+  {
+    "id": "currency-beside-units-desc-limit",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, units(position) ORDER BY units(position) DESC LIMIT 3"
+  },
+  {
+    "id": "alias-currency-beside-units",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT account AS currency, units(position) ORDER BY units(position) DESC LIMIT 5"
+  },
+  {
+    "id": "currency-beside-cost-asc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, cost(position) ORDER BY cost(position)"
+  },
+  {
+    "id": "currency-beside-cost-desc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, cost(position) ORDER BY cost(position) DESC"
+  },
+  {
+    "id": "currency-beside-cost-desc-limit",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, cost(position) ORDER BY cost(position) DESC LIMIT 3"
+  },
+  {
+    "id": "alias-currency-beside-cost",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT account AS currency, cost(position) ORDER BY cost(position) DESC LIMIT 5"
+  },
+  {
+    "id": "currency-ordered-by-weight",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency ORDER BY weight DESC"
+  },
+  {
+    "id": "currency-ordered-by-weight-limit",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency FROM postings ORDER BY weight LIMIT 4"
+  },
+  {
+    "id": "distinct-currency-ordered-by-weight",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT DISTINCT currency ORDER BY weight DESC"
+  },
+  {
+    "id": "alias-number-beside-position",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT account AS number, position ORDER BY position DESC"
+  },
+  {
+    "id": "alias-length-beside-position",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT account AS length, position ORDER BY position"
+  },
+  {
+    "id": "distinct-number-expression-asc",
+    "ledger": "distinct-order.bean",
+    "source": "w6/056",
+    "query": "SELECT DISTINCT neg(number) AS m ORDER BY neg(number)"
+  },
+  {
+    "id": "distinct-number-expression-desc",
+    "ledger": "distinct-order.bean",
+    "source": "w6/056",
+    "query": "SELECT DISTINCT neg(number) AS m ORDER BY neg(number) DESC"
+  },
+  {
+    "id": "distinct-number-expression-limit",
+    "ledger": "distinct-order.bean",
+    "source": "w6/056",
+    "query": "SELECT DISTINCT neg(number) AS m ORDER BY neg(number) LIMIT 2"
+  },
+  {
+    "id": "distinct-number-column-aliased",
+    "ledger": "distinct-order.bean",
+    "source": "w6/056",
+    "query": "SELECT DISTINCT number AS n ORDER BY number DESC"
+  },
+  {
+    "id": "distinct-number-beside-account",
+    "ledger": "distinct-order.bean",
+    "source": "w6/056",
+    "query": "SELECT DISTINCT account AS a, abs(number) AS n ORDER BY account, abs(number) DESC"
+  },
+  {
+    "id": "round-places-column",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(number, 2) AS r2, round(number, 3) AS r3, round(12.5, 2) AS l, number WHERE account ~ 'Coffee' ORDER BY number"
+  },
+  {
+    "id": "round-places-unaliased",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(number, 3), round( number , 2 ) WHERE account ~ 'Coffee' ORDER BY number"
+  },
+  {
+    "id": "round-places-controls",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(number, 0) AS r0, round(number) AS r, round(1.005, 2) AS half, round(number, -1) AS tens WHERE account ~ 'Coffee' ORDER BY number"
+  },
+  {
+    "id": "round-places-negative-zero",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(-0.4) AS whole, round(number, 2) AS r2 WHERE account ~ 'Fees'"
+  },
+  {
+    "id": "round-places-aggregates",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT account, first(round(number, 3)) AS f, max(round(number, 3)) AS m, sum(round(number(weight), 3)) * 2 AS s WHERE account ~ 'Coffee' GROUP BY account"
+  },
+  {
+    "id": "round-places-of-sum",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT account, round(sum(number), 2) AS s WHERE account ~ '^(Assets|Equity|Expenses:Coffee)' GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "round-places-of-aggregates",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(count(*) / 2, 2) AS q, round(max(number), 2) AS m, round(sum(number) / count(*), 3) AS a, round(first(year), 2) AS y WHERE account ~ 'Coffee'"
+  },
+  {
+    "id": "round-places-computed",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(number, 3 - 1) AS a, round(number, length('abc')) AS b, round(number, year - 2024) AS c WHERE account ~ 'Coffee' ORDER BY number"
+  },
+  {
+    "id": "round-places-integers",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(year, 2) AS y, round(4, 2) AS i, round(4 / 2, 2) AS q, round(decimal(4), 2) AS d, round(safediv(1.0, 4), 3) AS s WHERE account ~ 'Coffee' ORDER BY number"
+  },
+  {
+    "id": "round-places-null",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(cost_number, 3) AS c, round(number(price), 3) AS p, round(getprice('QAVT', 'USD'), 3) AS g, round(number(convert(units(position), 'USD')), 3) AS v WHERE account ~ 'Broker|Coffee' ORDER BY account, number"
+  },
+  {
+    "id": "round-places-subquery",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(n, 2) AS n2, round(y, 2) AS y2 FROM (SELECT number AS n, year AS y WHERE account ~ 'Coffee') ORDER BY n"
+  },
+  {
+    "id": "round-places-having-order",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT account, round(sum(number), 3) AS s GROUP BY account HAVING round(sum(number), 3) > 0 ORDER BY round(sum(number), 3)"
+  },
+  {
+    "id": "round-places-group-by",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(number, 2) AS r, count(*) AS c WHERE account ~ 'Coffee' GROUP BY round(number, 2) ORDER BY r"
+  },
+  {
+    "id": "round-places-distinct",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT DISTINCT round(number, 3) AS r WHERE account ~ 'Coffee' ORDER BY r"
+  },
+  {
+    "id": "round-places-where",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(number, 2) AS r WHERE round(number, 2) = 12.5"
+  },
+  {
+    "id": "round-places-nested",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(abs(number), 2) AS a, round(neg(number), 2) AS n, round(number * 2, 3) AS m, round(number + 1, 3) AS p, round(round(number, 1), 3) AS r WHERE account ~ 'Coffee' ORDER BY number"
+  },
+  {
+    "id": "round-places-prices",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(number(amount), 3) AS r FROM #prices"
+  },
+  {
+    "id": "round-places-null-sum",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT account, sum(round(cost_number, 3)) AS s GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "round-places-null-minus",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(-cost_number, 3) AS r WHERE account ~ 'Cash|Broker' ORDER BY account, number"
+  },
+  {
+    "id": "zero-products-literals",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT 0.000 * 2 AS a, 2 * 0.000 AS b, 0.00 * 1.5 AS c, 0 * 2.50 AS d, 1.0 * 0 * 5 AS e, (1.0 - 1) * 3 AS f WHERE account ~ 'Fees'"
+  },
+  {
+    "id": "zero-products-column",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT account, number, number * 2 AS d, 2 * number AS e, number * 1.5 AS f, number * number AS g WHERE number >= 0 ORDER BY account, number"
+  },
+  {
+    "id": "zero-products-times-zero",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT account, number * 0 AS z, number * 0.00 AS y WHERE number >= 0 ORDER BY account, number"
+  },
+  {
+    "id": "zero-products-unaliased",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT number * 2, 0.000 % 2 WHERE account ~ 'Fees'"
+  },
+  {
+    "id": "zero-products-cost",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT account, number * cost_number AS v, cost_number * 2 AS c WHERE account ~ 'Broker|Fees' ORDER BY account, number"
+  },
+  {
+    "id": "zero-products-aggregates",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT account, sum(number * 2) AS s, sum(number) * 2 AS t, count(*) * 1.5 AS c GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "zero-products-remainder",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT 0.000 % 2 AS a, 0.0 % 2.50 AS b, number % 2 AS c, number % 0.125 AS d, 7.5 % 2 AS e WHERE account ~ 'Fees'"
+  },
+  {
+    "id": "zero-products-quotient",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT number * 2 / 4 AS a, number / 4 * 2 AS b, number * 2 % 3 AS c WHERE account ~ 'Fees'"
+  },
+  {
+    "id": "zero-products-clauses",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT number * 2 AS d, count(*) AS n WHERE number * 2 >= 0 GROUP BY number * 2 HAVING sum(number) * 2 >= 0 ORDER BY number * 2"
+  },
+  {
+    "id": "zero-products-round",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT sum(round(number, 3)) * 2 AS s, round(sum(number) * 0, 2) AS r WHERE account ~ 'Fees'"
+  },
+  {
+    "id": "zero-products-subquery",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT n * 2 AS d, n % 1 AS m FROM (SELECT number AS n WHERE account ~ 'Fees')"
+  },
+  {
+    "id": "zero-products-integers",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT lineno % 1 AS l, year % 2026 AS y WHERE account ~ 'Fees'"
+  },
+  {
+    "id": "zero-products-negative-zero",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT 0.000 * -2 AS a, number * -1 AS b, -5.000 % 1 AS c WHERE account ~ 'Fees'"
+  },
+  {
+    "id": "call-key-beside-currency",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, number ORDER BY currency(weight), number"
+  },
+  {
+    "id": "call-key-beside-currency-desc-limit",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, number ORDER BY currency(weight) DESC, number LIMIT 3"
+  },
+  {
+    "id": "call-key-beside-number",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT number, currency ORDER BY number(weight), account LIMIT 6"
+  },
+  {
+    "id": "call-key-alias-length",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT account AS length, number ORDER BY length(account), number"
+  },
+  {
+    "id": "call-key-alias-year",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT account AS year, date, number ORDER BY year(date), month(date) DESC, day(date) DESC, number"
+  },
+  {
+    "id": "call-key-selected-too",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, currency(weight), number ORDER BY currency(weight) DESC, number"
+  },
+  {
+    "id": "call-key-postings-table",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, number FROM #postings ORDER BY CURRENCY (weight), number"
+  },
+  {
+    "id": "call-key-distinct",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT DISTINCT currency ORDER BY currency(weight)"
+  },
+  {
+    "id": "call-key-distinct-number",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT DISTINCT currency, number ORDER BY currency(weight), number"
+  },
+  {
+    "id": "call-key-inside-subquery",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT number, currency FROM (SELECT currency, number ORDER BY currency(weight), number LIMIT 4)"
+  },
+  {
+    "id": "call-key-over-subquery",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, number FROM (SELECT currency, weight, number) ORDER BY currency(weight), number"
+  },
+  {
+    "id": "call-key-aggregate-alias",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency AS sum, sum(number) GROUP BY currency ORDER BY sum(number) DESC"
+  },
+  {
+    "id": "call-key-aggregate-unselected",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency AS sum, count(*) GROUP BY currency ORDER BY sum(number)"
+  },
+  {
+    "id": "call-key-group-unselected",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, count(*) GROUP BY currency, currency(weight) ORDER BY currency(weight), currency"
+  },
+  {
+    "id": "call-key-group-selected",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, currency(weight) AS c, count(*) GROUP BY currency, c ORDER BY currency(weight) DESC, currency"
+  },
+  {
+    "id": "call-key-group-own-alias",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency(weight) AS currency, sum(number(weight)) AS paid GROUP BY currency ORDER BY currency(weight) DESC"
   }
 ]

@@ -16,7 +16,7 @@ import { trackPageView, trackRouteView } from "../track";
 const SECRET = "reset-token-3f9a";
 
 function bootGtag() {
-  const markup = renderToStaticMarkup(<GoogleAnalytics />);
+  const markup = renderToStaticMarkup(<GoogleAnalytics nonce={undefined} />);
   const script = /<script>([\s\S]*?)<\/script>/u.exec(markup)?.[1] ?? "";
   // Indirect eval runs the bootstrap in global scope, as the browser does.
   (0, eval)(script.replace(/&quot;/gu, '"'));

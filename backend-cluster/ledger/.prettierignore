@@ -3,7 +3,6 @@ src/features/gitea/client/gitea-api.ts
 
 # Golden fixtures captured byte-for-byte from the Python oracle
 *.golden.json
-scripts/rustledger-shadow/python-oracle.json
 
 dist
 coverage

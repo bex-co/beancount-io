@@ -21,6 +21,17 @@ jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
  * transaction, stays unlisted. The stub answers the journal with the
  * note's repro: buy 10 AAPL at 150 USD, move 2 to another account, sell 3
  * at 170 USD, then sell 5 for 900 USD with no price.
+ *
+ * w1/634. A stock-for-stock merger and a ticker change, whose every posting
+ * is a lot held at cost, book no gain either, so no surface lists them, as
+ * `bea report capital-gains` does not since w1/633. They sit in their own
+ * account in 2025, after the note's repro.
+ *
+ * w1/763. A lot sold and bought back at another cost and a split with cash
+ * for half a share take the commodity back in too, but book a gain or a
+ * loss, so every surface lists them, as `bea report capital-gains` does. A
+ * return of capital beside them, with a dividend, stays unlisted. They fill
+ * September 2025.
  */
 const lot = { number: "150.00", currency: "USD", date: "2024-01-10" };
 const unpricedSale = transaction("9f1c0d2e", "2024-03-11", "Sell", [
@@ -45,10 +56,80 @@ const buy = transaction("7e8f9a0b", "2024-01-10", "Buy", [
   { ...leg("Assets:Broker", "10", "AAPL"), cost: lot },
   leg("Assets:Bank", "-1500.00", "USD"),
 ]);
+const exchangeLot = { number: "100.00", currency: "USD", date: "2025-01-02" };
+const exchangeBuy = transaction("3b4c5d6e", "2025-01-02", "Buy", [
+  { ...leg("Assets:Exchange", "10", "OLDCO"), cost: exchangeLot },
+  { ...leg("Assets:Exchange", "4", "VTI"), cost: exchangeLot },
+  leg("Assets:Bank", "-1400.00", "USD"),
+]);
+const merger = transaction("6f7a8b9c", "2025-08-01", "Merger", [
+  { ...leg("Assets:Exchange", "-10", "OLDCO"), cost: exchangeLot },
+  {
+    ...leg("Assets:Exchange", "5", "NEWCO"),
+    cost: { ...exchangeLot, number: "200.00" },
+  },
+]);
+const tickerChange = transaction("d0e1f2a3", "2025-08-02", "Ticker change", [
+  { ...leg("Assets:Exchange", "-4", "VTI"), cost: exchangeLot },
+  { ...leg("Assets:Exchange", "4", "VTX"), cost: exchangeLot },
+]);
+const harvestLot = { number: "90.00", currency: "USD", date: "2025-01-03" };
+const harvestBuy = transaction("4e5f6a7b", "2025-01-03", "Buy", [
+  { ...leg("Assets:Harvest", "10", "VXUS"), cost: harvestLot },
+  { ...leg("Assets:Harvest", "15", "SCHD"), cost: harvestLot },
+  { ...leg("Assets:Harvest", "10", "REIT"), cost: harvestLot },
+  leg("Assets:Bank", "-3150.00", "USD"),
+]);
+const harvest = transaction("8c9d0e1f", "2025-09-01", "Harvest a loss", [
+  { ...leg("Assets:Harvest", "-10", "VXUS"), cost: harvestLot },
+  {
+    ...leg("Assets:Harvest", "10", "VXUS"),
+    cost: { number: "80.00", currency: "USD", date: "2025-09-01" },
+  },
+  leg("Expenses:Losses", "100.00", "USD"),
+]);
+const splitWithCash = transaction("2a3b4c5d", "2025-09-02", "3:2 split", [
+  { ...leg("Assets:Harvest", "-15", "SCHD"), cost: harvestLot },
+  {
+    ...leg("Assets:Harvest", "22", "SCHD"),
+    cost: { ...harvestLot, number: "60.00" },
+  },
+  leg("Assets:Bank", "35.00", "USD"),
+  leg("Income:Gains", "-5.00", "USD"),
+]);
+const returnOfCapital = transaction("6e7f8a9b", "2025-09-03", "Payout", [
+  { ...leg("Assets:Harvest", "-10", "REIT"), cost: harvestLot },
+  {
+    ...leg("Assets:Harvest", "10", "REIT"),
+    cost: { ...harvestLot, number: "88.00" },
+  },
+  leg("Assets:Bank", "30.00", "USD"),
+  leg("Income:Dividends", "-10.00", "USD"),
+]);
 
-/** Newest first, as the ledger's journal answers; `2024-03` keeps both sales. */
+/**
+ * Newest first, as the ledger's journal answers; `2024-03` keeps both sales,
+ * `2025-08` both exchanges and `2025-09` the entries that take their
+ * commodity back in.
+ */
 function journal(time: string | undefined) {
-  if (time === undefined) return [unpricedSale, pricedSale, ownTransfer, buy];
+  if (time === undefined) {
+    return [
+      returnOfCapital,
+      splitWithCash,
+      harvest,
+      tickerChange,
+      merger,
+      harvestBuy,
+      exchangeBuy,
+      unpricedSale,
+      pricedSale,
+      ownTransfer,
+      buy,
+    ];
+  }
+  if (time === "2025-08") return [tickerChange, merger];
+  if (time === "2025-09") return [returnOfCapital, splitWithCash, harvest];
   return time === "2024-03" ? [unpricedSale, pricedSale] : [];
 }
 
@@ -75,6 +156,23 @@ const UNPRICED = {
   quantity: { number: "5", currency: "AAPL" },
   cost: { number: "150", currency: "USD" },
 };
+const HARVESTED = {
+  date: "2025-09-01",
+  entry_hash: "8c9d0e1f",
+  account: "Assets:Harvest",
+  commodity: "VXUS",
+  acquired: "2025-01-03",
+  label: null,
+  quantity: { number: "10", currency: "VXUS" },
+  cost: { number: "90", currency: "USD" },
+};
+const SPLIT_WITH_CASH = {
+  ...HARVESTED,
+  date: "2025-09-02",
+  entry_hash: "2a3b4c5d",
+  commodity: "SCHD",
+  quantity: { number: "15", currency: "SCHD" },
+};
 const NO_TOTALS = {
   one_year_or_less: {},
   more_than_one_year: {},
@@ -92,15 +190,15 @@ describe("capital gains with a sale written without a price", () => {
   });
 
   it.each([
-    ["the whole ledger", {}],
-    ["the month of both sales", { time: "2024-03" }],
+    ["the whole ledger", {}, [UNPRICED, HARVESTED, SPLIT_WITH_CASH]],
+    ["the month of both sales", { time: "2024-03" }, [UNPRICED]],
   ])(
     "list the unpriced sale beside the priced row on REST, MCP and GraphQL for %s",
-    async (_, query: Record<string, string>) => {
+    async (_, query: Record<string, string>, unpriced: unknown[]) => {
       const expected = {
         rows: [PRICED_ROW],
         totals: { ...NO_TOTALS, one_year_or_less: { USD: "60" } },
-        unpriced_reductions: [UNPRICED],
+        unpriced_reductions: unpriced,
         lots_dated_after_sale: [],
       };
       const surfaces = await f.gains(query);
@@ -126,6 +224,34 @@ describe("capital gains with a sale written without a price", () => {
     expect(surfaces.graphql).toEqual(expected);
   });
 
+  it.each([
+    ["their month", { time: "2025-09" }, [HARVESTED, SPLIT_WITH_CASH]],
+    [
+      "the account that holds them",
+      { account: "Assets:Harvest" },
+      [HARVESTED, SPLIT_WITH_CASH],
+    ],
+    [
+      "the return of capital's day",
+      { fromDate: "2025-09-03", toDate: "2025-09-03" },
+      [],
+    ],
+  ])(
+    "list a lot bought back and a split with cash, not a return of capital, on every surface for %s",
+    async (_, query: Record<string, string>, unpriced: unknown[]) => {
+      const expected = {
+        rows: [],
+        totals: NO_TOTALS,
+        unpriced_reductions: unpriced,
+        lots_dated_after_sale: [],
+      };
+      const surfaces = await f.gains(query);
+      expect(surfaces.rest).toEqual(expected);
+      expect(surfaces.mcp).toEqual(expected);
+      expect(surfaces.graphql).toEqual(expected);
+    },
+  );
+
   it("list nothing for the account the transfer moved shares into", async () => {
     const expected = {
       rows: [],
@@ -138,4 +264,28 @@ describe("capital gains with a sale written without a price", () => {
     expect(surfaces.mcp).toEqual(expected);
     expect(surfaces.graphql).toEqual(expected);
   });
+
+  it.each([
+    ["the account that holds them", { account: "Assets:Exchange" }],
+    ["the month of both", { time: "2025-08" }],
+    ["the merger's day", { fromDate: "2025-08-01", toDate: "2025-08-01" }],
+    [
+      "the ticker change's day",
+      { fromDate: "2025-08-02", toDate: "2025-08-02" },
+    ],
+  ])(
+    "list neither a merger nor a ticker change on REST, MCP and GraphQL for %s",
+    async (_, query: Record<string, string>) => {
+      const expected = {
+        rows: [],
+        totals: NO_TOTALS,
+        unpriced_reductions: [],
+        lots_dated_after_sale: [],
+      };
+      const surfaces = await f.gains(query);
+      expect(surfaces.rest).toEqual(expected);
+      expect(surfaces.mcp).toEqual(expected);
+      expect(surfaces.graphql).toEqual(expected);
+    },
+  );
 });

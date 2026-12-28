@@ -69,6 +69,46 @@ describe("selectOutcomeFailure", () => {
     });
   });
 
+  // w23-routine/447: the imbalance refusal read as the server's English with
+  // the file's line, the one refusal there not framed and numbered like these.
+  it("names an imbalance in the app's words, at the editor's line", () => {
+    const message =
+      "Transaction does not balance: residual 0.45 USD (main.bean:95)";
+    const error = Object.assign(new Error(message), {
+      graphQLErrors: [
+        {
+          message,
+          extensions: {
+            code: "UNBALANCED",
+            residual: "0.45 USD",
+            hint: "residual 0.45 USD; add a posting or pass allowInvalid: true",
+          },
+        },
+      ],
+    });
+    const words = {
+      t: (key: string, params?: Record<string, string>) =>
+        key === "ledgerRefusalUnbalanced"
+          ? `the postings don't balance, ${params?.residual} left over`
+          : key === "ledgerRefusalLine"
+            ? `line ${params?.line}`
+            : i18n.t(key, params),
+    };
+    expect(
+      selectOutcomeFailure(
+        { ok: false, message: "Couldn't save", error },
+        words,
+        {
+          where: { filename: "main.bean", lineno: 95, lineCount: 3 },
+        },
+      ),
+    ).toEqual({
+      kind: "rejected",
+      message:
+        "This would add an error to your ledger: the postings don't balance, 0.45 USD left over (line 1)",
+    });
+  });
+
   it("still recognizes a stale checksum from the server's message", () => {
     expect(
       selectOutcomeFailure(
@@ -194,7 +234,7 @@ describe("Edit Transaction reload of an entry that is gone", () => {
   );
 
   it("shows the changed-or-removed state and refreshes the lists", () => {
-    expect(source.includes("if (!isEntryGone(error)) return;")).toBe(true);
+    expect(source.includes("if (!isEntryGone(error)) throw error;")).toBe(true);
     expect(source.includes("setEntryGone(true);")).toBe(true);
     expect(source.includes("message={t(wording.removed)}")).toBe(true);
     expect(
@@ -235,6 +275,11 @@ describe("saveToastMessage", () => {
     expect(saveToastMessage(new Error("boom"), i18n, "Couldn't save")).toBe(
       undefined,
     );
+  });
+
+  it("does not say failed of a save that was not confirmed (w23-routine/552)", () => {
+    const lost = { networkError: new Error("The server did not answer") };
+    expect(saveToastMessage(lost, i18n, "Couldn't save")).toBe(undefined);
   });
 
   it("is what Edit Transaction's save passes as its failure toast", () => {

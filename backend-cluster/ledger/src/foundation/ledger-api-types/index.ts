@@ -1962,6 +1962,30 @@ export interface JournalQueryResponsePublic {
    * Whether the journal is empty
    */
   is_empty: boolean;
+  /**
+   * Date Range
+   * The window `time` names, as Fava's `TimeFilter.date_range`: `begin` is its first day and `end` the day after its last. Null without `time`.
+   */
+  date_range?: JournalDateRangePublic | null;
+}
+
+/**
+ * JournalDateRangePublic
+ * The `[begin, end)` window a `time` filter names.
+ */
+export interface JournalDateRangePublic {
+  /**
+   * Begin
+   * The window's first day
+   * @format date
+   */
+  begin: string;
+  /**
+   * End
+   * The day after the window's last day
+   * @format date
+   */
+  end: string;
 }
 
 /**
@@ -2405,6 +2429,10 @@ export interface PostingPublic {
   commodity: string;
   /** Price */
   price?: string | null;
+  /** Price Currency: the currency of `price`, null without a price. */
+  priceCurrency?: string | null;
+  /** The per-unit cost, as the journal shows it; null without a cost. */
+  cost?: JournalCostPublic | null;
 }
 
 /**
@@ -2873,17 +2901,6 @@ export interface SuccessResponseSerializableTreeNodePublic {
   data: SerializableTreeNodePublic;
 }
 
-/** SuccessResponse[TokenCreateResponse] */
-export interface SuccessResponseTokenCreateResponse {
-  /**
-   * Success
-   * @default true
-   */
-  success?: boolean;
-  /** Response schema for token creation (may include the actual token if returned by API) */
-  data: TokenCreateResponse;
-}
-
 /** SuccessResponse[TrialBalanceDataPublic] */
 export interface SuccessResponseTrialBalanceDataPublic {
   /**
@@ -3123,17 +3140,6 @@ export interface SuccessResponseListReferencePublic {
   data: ReferencePublic[];
 }
 
-/** SuccessResponse[list[TokenPublic]] */
-export interface SuccessResponseListTokenPublic {
-  /**
-   * Success
-   * @default true
-   */
-  success?: boolean;
-  /** Data */
-  data: TokenPublic[];
-}
-
 /** SuccessResponse[list[UserPublic]] */
 export interface SuccessResponseListUserPublic {
   /**
@@ -3176,103 +3182,6 @@ export interface SuccessResponseListStr {
   success?: boolean;
   /** Data */
   data: string[];
-}
-
-/**
- * TokenCreate
- * Schema for creating a new access token
- */
-export interface TokenCreate {
-  /**
-   * Name
-   * Name of the access token
-   */
-  name: string;
-  /**
-   * Scopes
-   * List of scopes for the token.
-   *         Valid values: all, read:activitypub, read:issue, write:misc, read:notification,
-   *         read:organization, read:package, read:repository, read:user
-   */
-  scopes?:
-    | (
-        | "all"
-        | "read:activitypub"
-        | "read:issue"
-        | "write:misc"
-        | "read:notification"
-        | "read:organization"
-        | "read:package"
-        | "read:repository"
-        | "read:user"
-      )[]
-    | null;
-}
-
-/**
- * TokenCreateResponse
- * Response schema for token creation (may include the actual token if returned by API)
- */
-export interface TokenCreateResponse {
-  /** Id */
-  id?: number | null;
-  /** Name */
-  name?: string | null;
-  /** Scopes */
-  scopes?:
-    | (
-        | "all"
-        | "read:activitypub"
-        | "read:issue"
-        | "write:misc"
-        | "read:notification"
-        | "read:organization"
-        | "read:package"
-        | "read:repository"
-        | "read:user"
-      )[]
-    | null;
-  /** Sha1 */
-  sha1?: string | null;
-  /** Token Last Eight */
-  token_last_eight?: string | null;
-  /** Created At */
-  created_at?: string | null;
-  /** Last Used At */
-  last_used_at?: string | null;
-}
-
-/**
- * TokenPublic
- * Public schema for access token information
- */
-export interface TokenPublic {
-  /** Id */
-  id?: number | null;
-  /** Name */
-  name?: string | null;
-  /** Scopes */
-  scopes?:
-    | (
-        | "all"
-        | "read:activitypub"
-        | "read:issue"
-        | "write:misc"
-        | "read:notification"
-        | "read:organization"
-        | "read:package"
-        | "read:repository"
-        | "read:user"
-      )[]
-    | null;
-  /** Sha1 */
-  sha1?: string | null;
-  /** Token Last Eight */
-  token_last_eight?: string | null;
-  /** Created At */
-  created_at?: string | null;
-  /** Last Used At */
-  last_used_at?: string | null;
 }
 
 /**
@@ -3366,12 +3275,12 @@ export interface TrialBalanceDataPublic {
   other_hierarchy_data?: SerializableTreeNodePublic[];
   /**
    * Valuation Adjustment
-   * What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and `rounding_residual` sum to zero. `{}` when there is none. The equity tree leaves the time filter's conversion booking to it. Null under `units` and `units_by_cost`, with ledger errors, and while a root holds a commodity the conversion could not value.
+   * What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and `rounding_residual` sum to zero. `{}` when there is none. The equity tree leaves the time filter's conversion booking and opening plugs to it. Null under `units` and `units_by_cost`, with ledger errors, and while a root holds a commodity the conversion could not value.
    */
   valuation_adjustment: Record<string, string> | null;
   /**
    * Rounding Residual
-   * The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two `3.333 USD` legs against `-6.67 USD` leave `0.004 USD`), valued like the roots. With a time filter it starts at the period's first day, since the opening balances net earlier transactions. `{}` when there is none. Null whenever `valuation_adjustment` is.
+   * The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two `3.333 USD` legs against `-6.67 USD` leave `0.004 USD`), valued like the roots. With a time filter it counts earlier transactions too, unless the opening plugs stay. `{}` when there is none. Null whenever `valuation_adjustment` is.
    */
   rounding_residual: Record<string, string> | null;
 }

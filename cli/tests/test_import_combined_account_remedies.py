@@ -251,20 +251,29 @@ def test_each_account_remedy_uses_its_earliest_date_across_the_whole_export(
     assert ledger.read_bytes() == before
 
 
-@pytest.mark.parametrize(
-    "case", ["absent", "other-source", "different-date", "different-narration", "different-equity"]
-)
-def test_opening_balance_advice_requires_the_actual_init_entry_for_this_source(tmp_path: Path, case: str) -> None:
+@pytest.mark.parametrize("case", ["a-later-day", "other-words"])
+def test_opening_balance_advice_names_an_opening_by_its_accounts(tmp_path: Path, case: str) -> None:
+    """It counts the older rows whatever its words, and also when it is dated after the open (w1/738)."""
+    ledger = _init(tmp_path)
+    day, words = ("2026-10-20", "Opening balances") if case == "a-later-day" else ("2026-10-17", "Eröffnung")
+    ledger.write_text(ledger.read_text().replace('2026-10-17 * "Opening balances"', f'{day} * "{words}"'))
+    (tmp_path / "history.csv").write_text(CSV)
+
+    reasons = _blocked_reasons(_import(ledger), as_json=True, apply=False)
+
+    assert len(reasons) == 2
+    named = f"Review the '{words}' transaction dated {day} (at {_location(ledger, words)}): move or restate it"
+    assert all(named in reason for reason in reasons)
+
+
+@pytest.mark.parametrize("case", ["absent", "other-source", "different-equity"])
+def test_opening_balance_advice_requires_an_opening_of_this_source(tmp_path: Path, case: str) -> None:
     ledger = _init(
         tmp_path,
         opening_account=None if case == "absent" else "Assets:Savings" if case == "other-source" else "Assets:Checking",
     )
     text = ledger.read_text()
-    if case == "different-date":
-        text = text.replace('2026-10-17 * "Opening balances"', '2026-10-20 * "Opening balances"')
-    elif case == "different-narration":
-        text = text.replace('"Opening balances"', '"Unrelated transfer"')
-    elif case == "different-equity":
+    if case == "different-equity":
         text = text.replace("Equity:OpeningBalances", "Equity:Other")
     ledger.write_text(text)
     (tmp_path / "history.csv").write_text(CSV)

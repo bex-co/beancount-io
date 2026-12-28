@@ -140,10 +140,6 @@ const caCollaboration: Record<string, TranslationEntry> = {
     message: "Aquest llibre encara no té cap col·laborador.",
     description: "Empty state description for collaborators",
   },
-  "collaboration.noEmail": {
-    message: "Sense correu electrònic",
-    description: "Label when user has no email",
-  },
   "collaboration.noUsersFound": {
     message:
       "No hi ha cap coincidència exacta. Comproveu el nom d’usuari o l’adreça electrònica.",

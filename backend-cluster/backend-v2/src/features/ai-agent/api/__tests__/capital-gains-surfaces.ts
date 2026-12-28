@@ -64,17 +64,28 @@ type GraphqlGains = {
 
 /**
  * `journal` answers one journal read, newest first: `time` is the read's
- * time filter, undefined for the whole ledger. `sources` answers an entry's
- * context by its hash with that entry's source text.
+ * time filter, undefined for the whole ledger. It answers the entries, or
+ * the entries with the `date_range` the ledger read `time` as. `sources`
+ * answers an entry's context by its hash with that entry's source text.
  */
 export async function capitalGainsSurfaces(
-  journal: (time: string | undefined) => unknown[],
+  journal: (
+    time: string | undefined,
+  ) => unknown[] | { items: unknown[]; date_range: unknown },
   sources: Record<string, string> = {},
 ) {
   const getJournal = jest.fn(
     async (_owner: string, _name: string, query: { time?: string }) => {
-      const items = journal(query.time);
-      return envelope({ items, total: items.length, is_empty: !items.length });
+      const answer = journal(query.time);
+      const { items, ...range } = Array.isArray(answer)
+        ? { items: answer }
+        : answer;
+      return envelope({
+        items,
+        total: items.length,
+        is_empty: !items.length,
+        ...range,
+      });
     },
   );
   const getContext = jest.fn(

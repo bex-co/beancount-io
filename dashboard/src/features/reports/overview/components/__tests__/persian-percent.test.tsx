@@ -21,8 +21,8 @@ vi.mock("@/common/components/react-echarts", () => ({
     return <div data-testid="chart" />;
   },
 }));
-vi.mock("@/common/hooks/use-ledger", async (original) => ({
-  ...(await original<typeof import("@/common/hooks/use-ledger")>()),
+vi.mock("@/common/providers/ledger-provider", async (original) => ({
+  ...(await original<typeof import("@/common/providers/ledger-provider")>()),
 }));
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),

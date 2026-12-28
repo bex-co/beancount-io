@@ -31,6 +31,10 @@ import { isUnbookedDirective } from "./plugins/provenance";
  * `fava.core.loader` for explicit-open, `auto_accounts`, and close-without-open
  * ledgers — see account-list.test.ts + account-list.golden.json).
  *
+ * One thing differs from fava on purpose: an `Open` after the `Close` makes the
+ * account active again (`active-accounts.ts`), so that close is left out and an
+ * account opened again lists as open (w23-routine/542).
+ *
  * ── ACCEPTED, DOCUMENTED GAP: `last_entry.entry_hash` (and `meta`) ──
  * Fava's `last_entry.entry_hash` is `hash_entry(entry)`, whose hash is
  * META-INCLUSIVE — it folds in the entry's `filename`/`lineno` metadata. The
@@ -76,7 +80,7 @@ interface AccountLastEntry {
  * `uptodate_status`/`balance_string` default to `null` (see module note).
  */
 export interface AccountDataPublic {
-  /** ISO date of the account's `Close` directive, or `null` if still open. */
+  /** ISO date of the account's `Close`; `null` if still open, or open again. */
   close_date: string | null;
   /** The `Open` directive's (non-automatic) metadata; `{}` when none. */
   meta: Record<string, MetaValueJson>;
@@ -130,7 +134,7 @@ export function collectLedgerAccounts(
   entryIds?: ReadonlyMap<DirectiveJson, string>,
 ): Record<string, AccountDataPublic> {
   const accounts: Record<string, AccountDataPublic> = {};
-  const openedAccounts = new Set<string>();
+  const lastOpened = new Map<string, string>();
 
   const ensure = (account: string): AccountDataPublic => {
     let data = accounts[account];
@@ -153,14 +157,17 @@ export function collectLedgerAccounts(
     if (directive.type !== "open") return;
     const data = ensure(directive.account);
     data.meta = stripAutomaticMeta(directive.meta);
-    openedAccounts.add(directive.account);
+    lastOpened.set(directive.account, directive.date);
   });
 
   // Pass 2: every Close seeds (if unseen) then stamps the close date, mirroring
-  // fava's `all_entries_by_type.Close` loop.
+  // fava's `all_entries_by_type.Close` loop. One before the account's last Open
+  // does not close it: directives come in date order, so that Open is after it.
   directives.forEach((directive) => {
     if (directive.type !== "close") return;
-    ensure(directive.account).close_date = directive.date;
+    const data = ensure(directive.account);
+    if (directive.date < (lastOpened.get(directive.account) ?? "")) return;
+    data.close_date = directive.date;
   });
 
   // `last_entry` from the account's last referencing directive (fava's
@@ -172,7 +179,7 @@ export function collectLedgerAccounts(
   // accounts, and drop the field when the account's last referencing directive is
   // its own close.
   const lastEntry = accountLastReferencingDirective(directives);
-  openedAccounts.forEach((account) => {
+  lastOpened.forEach((_date, account) => {
     const last = lastEntry.get(account);
     if (last && last.type !== "close") {
       accounts[account].last_entry = {

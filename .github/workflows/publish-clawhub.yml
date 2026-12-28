@@ -28,9 +28,6 @@ concurrency:
   group: clawhub-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  CLAWHUB_VERSION: "0.23.3"
-
 defaults:
   run:
     shell: bash
@@ -45,14 +42,19 @@ jobs:
     env:
       CLAWHUB_CONFIG_PATH: ${{ github.workspace }}/scripts/skills/tmp/clawhub-validate.json
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: Install the pinned publisher
-        run: npm install --global "clawhub@$CLAWHUB_VERSION"
+      # The CLI version lives in clawhub/package.json; its dependencies are
+      # pinned by the package-lock.json beside it.
+      - name: Install the pinned publisher from its lockfile
+        working-directory: scripts/skills/clawhub
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Build the customer suite
         run: python3 beancount-skills.py suite tmp/clawhub-suite
       - name: Preview the suite without credentials
@@ -74,7 +76,7 @@ jobs:
       CLAWHUB_OWNER: ${{ vars.CLAWHUB_OWNER }}
       CLAWHUB_MIT0_APPROVED: ${{ vars.CLAWHUB_MIT0_APPROVED }}
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check publication approval
@@ -92,11 +94,14 @@ jobs:
             echo "::error::Set CLAWHUB_OWNER on the clawhub-publish environment"
             exit 1
           fi
-      - uses: actions/setup-node@v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: Install the pinned publisher
-        run: npm install --global "clawhub@$CLAWHUB_VERSION"
+      - name: Install the pinned publisher from its lockfile
+        working-directory: scripts/skills/clawhub
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Build the customer suite
         run: python3 beancount-skills.py suite tmp/clawhub-suite
       - name: Sign in with the environment token
@@ -116,7 +121,7 @@ jobs:
         run: rm -f "$CLAWHUB_CONFIG_PATH"
       - name: Retain suite publication evidence
         if: always()
-        uses: actions/upload-artifact@v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: beancount-io-suite-${{ github.sha }}
           path: scripts/skills/tmp/clawhub-suite

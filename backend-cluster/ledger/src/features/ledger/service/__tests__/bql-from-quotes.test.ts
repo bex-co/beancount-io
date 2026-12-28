@@ -200,6 +200,7 @@ describe("unquoteBqlFromTables", () => {
       "SELECT count(*) FROM (SELECT * FROM #date )",
     ],
     ['SELECT count(*) FROM"payee"', "SELECT count(*) FROM #payee "],
+    ['SELECT date FROM "Year" LIMIT 1', "SELECT date FROM #Year  LIMIT 1"],
   ])(
     "rewrites quoted FOLD_COLUMNS FROM table names to #-sigilled tables (w31-routine/526): %s",
     (query, expected) => {
@@ -242,14 +243,16 @@ describe("unquoteBqlFromTables", () => {
   );
 
   it.each([
-    ['SELECT count(*) FROM "PAYEE"', "SELECT count(*) FROM  PAYEE "],
+    // 0.24 read the unquoted `PAYEE` as a missing table; 0.25 folds it to the
+    // column, so it is sigilled like `"payee"` (w6/m14).
+    ['SELECT count(*) FROM "PAYEE"', "SELECT count(*) FROM #PAYEE "],
     [
       'SELECT count(*) FROM (SELECT * FROM "PAYEE")',
-      "SELECT count(*) FROM (SELECT * FROM  PAYEE )",
+      "SELECT count(*) FROM (SELECT * FROM #PAYEE )",
     ],
     ["SELECT count(*) FROM payee", "SELECT count(*) FROM payee"],
   ])(
-    "leaves uppercase quoted fold columns unsigilled and unquoted fold columns untouched (w31-routine/526): %s",
+    "sigils uppercase quoted fold columns and leaves unquoted fold columns untouched (w31-routine/526): %s",
     (query, expected) => {
       expect(unquoteBqlFromTables(query)).toBe(expected);
     },

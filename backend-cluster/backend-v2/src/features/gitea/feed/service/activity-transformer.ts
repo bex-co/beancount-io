@@ -1,6 +1,6 @@
 import { publicAvatarUrl } from "@/shared/gitea-utils";
 import { Activity } from "@/features/gitea/client/gitea-api";
-import { FeedItem, FeedSource } from "../api/feed-resolver.types";
+import { FeedItem, FeedSource } from "./feed-types";
 import { stripHtml } from "./html-utils";
 import {
   parseActivityContent,

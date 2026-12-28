@@ -1,3 +1,5 @@
+import { withoutInvisibleMarks } from "./clean-free-text";
+
 export const OFFICIAL_SERVER_URL = "https://beancount.io/";
 
 export type ServerUrlErrorCode =
@@ -119,12 +121,26 @@ export function asciiHost(hostname: string): string {
     .join(".");
 }
 
+/**
+ * Whether a host from `asciiHost` still reads as that one host in a URL.
+ * Compatibility folding can produce characters the URL parser never saw: a
+ * full-width slash or colon becomes a real one, and `⒈` brings its own dot.
+ */
+function isUsableHost(host: string): boolean {
+  return (
+    !/[\x00-\x20\x7f#%/:<>?@[\\\]^|]/.test(host) &&
+    host.split(".").every((label) => label !== "")
+  );
+}
+
 /** Validate a base URL while preserving a reverse-proxy path prefix. */
 export function validateServerUrl(
   input: string,
   options: ServerUrlOptions = {},
 ): ServerUrlValidation {
-  const candidate = input.trim();
+  // `ledger` typed on the Pinyin keyboard is `led` U+2006 `ger` until Return:
+  // refused inside a host, and kept inside a path (w23-routine/507).
+  const candidate = withoutInvisibleMarks(input).trim();
   if (!candidate) return { ok: false, code: "empty" };
 
   let parsed: URL;
@@ -154,6 +170,10 @@ export function validateServerUrl(
 
   const pathname = `${parsed.pathname.replace(/\/+$/, "")}/`;
   const host = asciiHost(parsed.hostname);
+  // Only an IPv6 literal the parser has already checked starts with a bracket.
+  if (!parsed.hostname.startsWith("[") && !isUsableHost(host)) {
+    return { ok: false, code: "invalid" };
+  }
   // Spelled out only when the host changed; an IPv6 literal keeps its brackets.
   const url =
     host === parsed.hostname

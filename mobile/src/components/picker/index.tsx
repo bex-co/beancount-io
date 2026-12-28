@@ -45,6 +45,7 @@ import {
   wheelOffsetForIndex,
 } from "./wheel-position";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useCloseOnLink } from "@/common/hooks/use-close-on-link";
 
 const VISIBLE_ITEMS = 5;
 const WHEEL_ITEM_FONT_SIZE = 18;
@@ -201,6 +202,7 @@ export const Picker: React.FC<PickerProps> = ({
   const translateY = useSharedValue(screenHeight);
   const overlayOpacity = useSharedValue(0);
   const scrollViewRef = useAnimatedRef<ScrollView>();
+  useCloseOnLink(visible, onCancel);
 
   const committedIndex = useMemo(
     () => selectedIndexForValue(items, selectedValue),
@@ -427,15 +429,20 @@ export const Picker: React.FC<PickerProps> = ({
                 {cancelButtonText}
               </Text>
             </TouchableOpacity>
-            <Text
-              key={`title-${fontScale}`}
-              style={styles.title}
-              numberOfLines={1}
-              accessibilityRole="header"
-              maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}
-            >
-              {title}
-            </Text>
+            {/* No title, no heading: an empty Text is still a VoiceOver stop.
+                The header's space-between keeps Cancel and Confirm at the
+                ends without it (w23-routine/442). */}
+            {title ? (
+              <Text
+                key={`title-${fontScale}`}
+                style={styles.title}
+                numberOfLines={1}
+                accessibilityRole="header"
+                maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}
+              >
+                {title}
+              </Text>
+            ) : null}
             <TouchableOpacity
               testID="picker-confirm"
               accessibilityRole="button"

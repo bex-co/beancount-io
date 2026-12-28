@@ -9,8 +9,6 @@ dictionary too, so `SELECT DISTINCT entry.meta` repeated identical cells.
 `str()` then kept the order the keys were written in, so one set of keys
 written in two orders was two groups while DISTINCT listed it once (w1/519).
 
-`bea --json query` asks the engine exactly what `bea ask`'s BQL tool asks it
-(`query --file F --format json -- Q`), so the JSON cases cover that tool too.
 """
 
 from __future__ import annotations
@@ -237,12 +235,11 @@ def test_the_native_source_recipe_groups_and_its_distinct_stays_upstreams(tmp_pa
     ]
 
     # A native row prints the loader's keys, so DISTINCT still compares them:
-    # one row per posting, and the entries table's refusal with its recipe.
+    # one row per posting, and one per directive in the entries table (w1/652).
     rows = _answer(tmp_path, "query", "--source", str(ledger), "-f", "csv", f"SELECT DISTINCT meta {FOOD}")
     assert len(list(csv.reader(io.StringIO(rows)))[1:]) == 3
-    refused = _bea(tmp_path, "query", "--source", str(ledger), "SELECT DISTINCT meta FROM entries")
-    assert refused.returncode == 2, refused.stdout + refused.stderr
-    assert "SELECT DISTINCT str(meta)" in refused.stderr
+    entries = _answer(tmp_path, "query", "--source", str(ledger), "-f", "csv", "SELECT DISTINCT meta FROM entries")
+    assert len(list(csv.reader(io.StringIO(entries)))[1:]) == 5
     recipe = _answer(tmp_path, "query", "--source", str(ledger), "-f", "csv", "SELECT DISTINCT str(meta) FROM entries")
     assert list(csv.reader(io.StringIO(recipe)))[1:] == [
         ["{}"],

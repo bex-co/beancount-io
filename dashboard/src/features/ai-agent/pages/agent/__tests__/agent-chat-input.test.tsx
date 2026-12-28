@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { MAIN_CONTENT_ID } from "@/common/lib/main-content";
 import { AgentChatInput } from "../agent-chat-input";
+import type { StagedFile } from "../attachment";
 
 function AgentChatInputHarness({
   initialValue = "",
@@ -39,6 +40,29 @@ describe("AgentChatInput type-to-focus", () => {
     expect(screen.getByPlaceholderText("Ask anything")).not.toHaveClass(
       "md:text-sm",
     );
+  });
+
+  it("grows with its draft and stops at 120px", () => {
+    const scrollHeight = vi
+      .spyOn(Element.prototype, "scrollHeight", "get")
+      .mockImplementation(function (this: Element) {
+        return this instanceof HTMLTextAreaElement
+          ? 24 * this.value.split("\n").length
+          : 0;
+      });
+    try {
+      render(<AgentChatInputHarness />);
+      const textarea = screen.getByPlaceholderText("Ask anything");
+      expect(textarea.style.height).toBe("24px");
+
+      fireEvent.change(textarea, { target: { value: "a\nb\nc" } });
+      expect(textarea.style.height).toBe("72px");
+
+      fireEvent.change(textarea, { target: { value: "a\n".repeat(9) } });
+      expect(textarea.style.height).toBe("120px");
+    } finally {
+      scrollHeight.mockRestore();
+    }
   });
 
   it("autofocuses the composer on mount", () => {
@@ -282,5 +306,82 @@ describe("AgentChatInput type-to-focus", () => {
     ).not.toBeInTheDocument();
     await user.click(stop);
     expect(onStop).toHaveBeenCalledOnce();
+  });
+});
+
+describe("AgentChatInput attachment chips", () => {
+  const chip = (name: string, extra: Partial<StagedFile>): StagedFile => ({
+    id: name,
+    file: new File(["x"], name, { type: "text/csv" }),
+    uploading: false,
+    ...extra,
+  });
+
+  it("offers Try Again for a failed upload but not for a file refused as too large", () => {
+    render(
+      <AgentChatInput
+        value=""
+        onValueChange={vi.fn()}
+        onSubmit={vi.fn()}
+        onRetryFile={vi.fn()}
+        onRemoveFile={vi.fn()}
+        stagedFiles={[
+          chip("dropped.csv", { error: "Connection problem" }),
+          chip("year.csv", {
+            error: "Attachments can be up to 20 MB.",
+            refused: true,
+          }),
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByText(/year\.csv.*Attachments can be up to 20 MB\./, {
+        selector: "p",
+      }),
+    ).toBeVisible();
+    const retries = screen.getAllByRole("button", { name: "Try Again" });
+    expect(retries).toHaveLength(1);
+    expect(retries[0]).toHaveAccessibleDescription(/dropped\.csv/);
+    expect(
+      screen.getByRole("button", { name: /Remove.*year\.csv/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
+  });
+
+  it("offers only files the assistant reads", async () => {
+    const user = userEvent.setup();
+    const onFilesSelected = vi.fn();
+    const { container } = render(
+      <AgentChatInput
+        value=""
+        onValueChange={vi.fn()}
+        onSubmit={vi.fn()}
+        onFilesSelected={onFilesSelected}
+      />,
+    );
+    const picker =
+      container.querySelector<HTMLInputElement>('input[type="file"]')!;
+
+    // `upload` drops the files the picker's `accept` leaves out.
+    await user.upload(picker, [
+      new File(["x"], "may.csv", { type: "text/csv" }),
+      new File(["x"], "may.ofx"),
+      new File(["x"], "may.qfx"),
+      new File(["x"], "may.pdf", { type: "application/pdf" }),
+      new File(["x"], "receipt.jpg", { type: "image/jpeg" }),
+      new File(["x"], "may.xls", { type: "application/vnd.ms-excel" }),
+      new File(["x"], "may.xlsx"),
+      new File(["x"], "receipt.heic", { type: "image/heic" }),
+    ]);
+
+    const [files] = onFilesSelected.mock.calls[0] as [File[]];
+    expect(files.map(({ name }) => name)).toEqual([
+      "may.csv",
+      "may.ofx",
+      "may.qfx",
+      "may.pdf",
+      "receipt.jpg",
+    ]);
   });
 });

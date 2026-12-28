@@ -1,8 +1,10 @@
+import { Script } from "node:vm";
 import { BadUserInputError } from "@/shared/errors";
 import {
   accountPredicate,
   assertValidAccountPattern,
   isAccountSpelling,
+  isLedgerAccountName,
   lexesAsAccount,
   loadsAsAccount,
   writtenAsAccount,
@@ -15,7 +17,7 @@ const matchesAccountPattern = (
   pattern: string | undefined,
   name: string,
   roots: readonly string[],
-): boolean => accountPredicate(pattern, roots)(name);
+): boolean => accountPredicate(pattern, roots, [name])(name);
 
 describe("isAccountSpelling", () => {
   it.each([
@@ -42,11 +44,19 @@ describe("isAccountSpelling", () => {
     expect(isAccountSpelling("Assets:Bank:Foo\u200bBar", ROOTS)).toBe(false);
   });
 
-  it("sends a name the lexer splits to the regex branch, as Fava does", () => {
-    // Each is two tokens or more to the lexer, so no account is spelled so.
+  it("accepts a name only a file can open (w23-routine/583)", () => {
+    expect(isAccountSpelling("Expenses:食物", ROOTS)).toBe(true);
+    expect(isAccountSpelling("Assets:Bank:۱۲۳۴", ROOTS)).toBe(true);
+    expect(isAccountSpelling("Assets:Bank:épargne", ROOTS)).toBe(true);
+    expect(isAccountSpelling("Assets:Bank:😀", ROOTS)).toBe(true);
+  });
+
+  it("sends a value that can name no account to the regex branch", () => {
+    // No ledger the engine loads without an error opens one spelled so.
+    expect(isAccountSpelling("食物", ROOTS)).toBe(false);
+    expect(isAccountSpelling("食物:外卖", ROOTS)).toBe(false);
+    expect(isAccountSpelling("Assets:épargne", ROOTS)).toBe(false);
     expect(isAccountSpelling("Expenses:Food:coffee", ROOTS)).toBe(false);
-    expect(isAccountSpelling("Assets:Bank:épargne", ROOTS)).toBe(false);
-    expect(isAccountSpelling("Assets:Bank:😀", ROOTS)).toBe(false);
     expect(isAccountSpelling("Expenses:Food:", ROOTS)).toBe(false);
     expect(isAccountSpelling("Expenses:Food::Bar", ROOTS)).toBe(false);
     expect(isAccountSpelling("Expenses:Food:-Bar", ROOTS)).toBe(false);
@@ -101,8 +111,46 @@ describe("accountPredicate", () => {
     expect(matchesAccountPattern("zzz", "Assets:Broker", ROOTS)).toBe(false);
   });
 
+  // w23-routine/583: a name only a file can open was searched for, so the
+  // figures of its prefix sibling were added to its own.
+  describe("a name only a file can open", () => {
+    const names = [
+      "Expenses:食物",
+      "Expenses:食物:外卖",
+      "Expenses:食物费",
+      "Assets:Bank:épargne",
+      "Assets:Bank:épargne:A",
+      "Assets:Bank:épargne2",
+    ];
+    it.each([
+      ["Expenses:食物", ["Expenses:食物", "Expenses:食物:外卖"]],
+      ["Assets:Bank:épargne", ["Assets:Bank:épargne", "Assets:Bank:épargne:A"]],
+      // Part of a name, as `Expenses:Foo` is of `Expenses:Food`.
+      ["Expenses:食", []],
+      // Still searches.
+      ["食物", names.slice(0, 3)],
+      ["食物:外卖", ["Expenses:食物:外卖"]],
+      ["Expenses:食.*", names.slice(0, 3)],
+      ["Expenses:(食物|Rent)", names.slice(0, 3)],
+      ["épargne", names.slice(3)],
+    ])("%j matches %j", (pattern, expected) => {
+      expect(names.filter(accountPredicate(pattern, ROOTS, names))).toEqual(
+        expected,
+      );
+    });
+
+    it("does not become a search when the read holds no entry on it", () => {
+      const others = ["Expenses:食物费", "Assets:Bank:épargne2"];
+      for (const name of ["Expenses:食物", "Assets:Bank:épargne"]) {
+        expect(others.filter(accountPredicate(name, ROOTS, others))).toEqual(
+          [],
+        );
+      }
+    });
+  });
+
   it("refuses a pattern Python's re refuses instead of comparing it as text", () => {
-    expect(() => accountPredicate("([", ROOTS)).toThrow(BadUserInputError);
+    expect(() => accountPredicate("([", ROOTS, [])).toThrow(BadUserInputError);
   });
 
   // w31-routine/280: a value that is no account name is searched as `bea report`'s
@@ -149,7 +197,60 @@ describe("accountPredicate", () => {
       ],
     ],
   ])("searches %j as Python's re does", (pattern, expected) => {
-    expect(NAMES.filter(accountPredicate(pattern, ROOTS))).toEqual(expected);
+    expect(NAMES.filter(accountPredicate(pattern, ROOTS, NAMES))).toEqual(
+      expected,
+    );
+  });
+
+  describe("the time a read spends matching", () => {
+    const names = Array.from(
+      { length: 5000 },
+      (_, at) => `${ROOTS[at % ROOTS.length]}:Group${at % 50}:Account${at}`,
+    );
+    let run: jest.SpyInstance;
+    beforeEach(() => {
+      run = jest.spyOn(Script.prototype, "runInNewContext");
+    });
+    afterEach(() => run.mockRestore());
+
+    it("matches every name of a large ledger in one timed run", () => {
+      const pattern = "^(Assets|Expenses):.*7$";
+      const inScope = accountPredicate(pattern, ROOTS, [...names, ...names]);
+      expect(names.filter(inScope)).toEqual(
+        names.filter((name) => new RegExp(pattern, "iu").test(name)),
+      );
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(run.mock.calls[0][0].names).toHaveLength(names.length);
+      expect(run.mock.calls[0][1].timeout).toBeGreaterThan(0);
+    });
+
+    it("compares an account name without a timed run", () => {
+      const inScope = accountPredicate("Assets:Group0", ROOTS, names);
+      expect(names.filter(inScope)).toEqual(
+        names.filter((name) => name.startsWith("Assets:Group0:")),
+      );
+      expect(run).not.toHaveBeenCalled();
+    });
+
+    it("refuses only a run that timed out as bad input", () => {
+      const fail = (error: Error) => {
+        run.mockImplementation(() => {
+          throw error;
+        });
+        return () => accountPredicate("broker", ROOTS, names);
+      };
+      const timeout = Object.assign(new Error("timed out"), {
+        code: "ERR_SCRIPT_EXECUTION_TIMEOUT",
+      });
+      expect(fail(timeout)).toThrow(
+        expect.objectContaining({
+          constructor: BadUserInputError,
+          metadata: { field: "account" },
+        }),
+      );
+      const other = new RangeError("other");
+      expect(fail(other)).toThrow(other);
+    });
   });
 });
 
@@ -237,6 +338,7 @@ describe("assertValidAccountPattern", () => {
       "Account filter is too complex: it can match the same text in more than 64 ways",
     ],
     ["257 characters", "a".repeat(257), TOO_LONG],
+    ["257 astral characters", "𠀀".repeat(257), TOO_LONG],
     [
       "an alternative padded past 256 characters",
       `^Assets:Bank:Checking$|${"x".repeat(300)}`,
@@ -261,7 +363,7 @@ describe("assertValidAccountPattern", () => {
         message: words,
         metadata: { field: "account" },
       });
-      expect(() => accountPredicate(pattern, ROOTS)).toThrow(words);
+      expect(() => accountPredicate(pattern, ROOTS, [])).toThrow(words);
     },
   );
 
@@ -273,6 +375,8 @@ describe("assertValidAccountPattern", () => {
     "Assets:Banka:İzmir",
     "\\bbank\\b",
     "a".repeat(256),
+    // U+20000: one character in two UTF-16 units, at the limit in characters.
+    "𠀀".repeat(256),
   ])("accepts %j, within the limits", (pattern) => {
     expect(() => assertValidAccountPattern(pattern)).not.toThrow();
   });
@@ -312,15 +416,16 @@ describe("lexesAsAccount and loadsAsAccount (w31-routine/013)", () => {
     ["Expenses:日本", true, false],
     ["日本:Food", true, false],
     ["ǅ:Bank", true, false],
-    // The lexer splits these, so neither loader reads one account (w31-routine/081).
+    // No write opens these (w31-routine/081). A later part such as `éclair`
+    // loads where a file opens it: `writtenAsAccount` below.
     ["Expenses:Food:coffee", false, false],
     ["Expenses:Food:éclair", false, false],
     ["Assets:Bank:épargne", false, false],
     ["Assets:épargne", false, false],
     ["épargne:Bank", false, false],
     ["١:Bank", false, false],
-    // Another script's digit: stock loads it, the hosted engine reads the
-    // parent (w31-routine/212).
+    // Another script's digit: stock and the engine load it, and no write
+    // opens one (w31-routine/212).
     ["Assets:Bank:١", false, false],
     ["Assets:Bank:۱۲۳۴", false, false],
     ["Assets:Bank:１２", false, false],
@@ -358,6 +463,39 @@ describe("lexesAsAccount and loadsAsAccount (w31-routine/013)", () => {
   });
 });
 
+describe("isLedgerAccountName (w23-routine/581)", () => {
+  it.each([
+    "Assets:Bank:Checking",
+    "Expenses:Food:日本",
+    "Épargne:Bank",
+    // Open in a ledger that loads, though no write opens one.
+    "Expenses:食物",
+    "Expenses:ǅx",
+    "Assets:Bank:۱۲۳۴",
+    "Assets:१२",
+    "Assets:Bank:épargne",
+    "Assets:Cash:🍕",
+  ])("takes %p", (name) => {
+    expect(isLedgerAccountName(name)).toBe(true);
+  });
+
+  it.each([
+    // No option can name these roots.
+    "日本:Food",
+    "ǅ:Bank",
+    "Assets\u200cX:Bank",
+    "日本:Bank:épargne",
+    "Assets:épargne",
+    "Assets:Bank:Foo\u200bBar",
+    "Expenses:食 物",
+    "Expenses:食物:",
+    "Expenses",
+    "",
+  ])("refuses %p", (name) => {
+    expect(isLedgerAccountName(name)).toBe(false);
+  });
+});
+
 describe("writtenAsAccount (w31-routine/212)", () => {
   it.each([
     // Read by the hosted engine.
@@ -372,13 +510,37 @@ describe("writtenAsAccount (w31-routine/212)", () => {
     "Assets:Bank:२०२६",
     "Assets:١٢",
     "Assets:１Bank:Sub",
+    // A later part that starts with any other non-ASCII character, as the
+    // engine and stock read it (w23-routine/583).
+    "Assets:Bank:épargne",
+    "Expenses:日本:épicerie:água",
+    "Assets:Bank:²",
+    "Assets:Bank:€",
+    "Assets:Bank:🍕",
+    "Assets:Bank:ʰ",
+    "Assets:Bank:ａ",
+    "Assets:Bank:Ⅰ",
+    "Assets:Bank:「Foo」",
+    "Assets:Bank:\u0301",
+    "Assets:Bank:\u200cFoo",
+    "Assets:Bank:\u200dFoo",
   ])("takes %p", (name) => {
     expect(writtenAsAccount(name)).toBe(true);
   });
 
   it.each([
-    "Assets:Bank:épargne",
-    "Assets:Bank:²",
+    // The first part still starts with a letter or a digit.
+    "Assets:épargne",
+    "Assets:épargne:Bank",
+    "Assets:²",
+    "Assets:€",
+    "Assets:\u0301x",
+    "Assets:Bank:coffee",
+    "Assets:Bank:-x",
+    "Assets:Bank::épargne",
+    "Assets:Bank:é.x",
+    "Assets:Bank:\u00a0x",
+    "Assets:Bank:\u200bx",
     "Assets:Bank:",
     "١:Bank",
     "Assets:Bank:۱۲ ۳۴",

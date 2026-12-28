@@ -22,8 +22,10 @@ import typer
 
 from cli import context, output, update
 from cli.config import package_version
+from cli.engine import paths
 from cli.engine.provision import RETRY_ONCE_ONLINE
 from cli.errors import BeaError, UsageError
+from cli.paths import program_to_start
 
 
 @dataclass(frozen=True)
@@ -145,7 +147,11 @@ def upgrade(
         # Streamed, not captured, so the manager's own progress and prompts
         # reach the user unchanged. In JSON mode it goes to stderr instead, so
         # stdout stays the envelope alone.
-        completed = subprocess.run(channel.command, stdout=sys.stderr if ctx.json_output else None, check=False)
+        manager, *arguments = channel.command
+        command = (program_to_start(manager), *arguments)
+        completed = subprocess.run(
+            command, env=paths.child_environment(), stdout=sys.stderr if ctx.json_output else None, check=False
+        )
     except FileNotFoundError as exc:
         raise UsageError(f"'{channel.command[0]}' is not on PATH, so `{printed}` could not run.") from exc
     if completed.returncode != 0:
@@ -196,8 +202,6 @@ def _refresh_engine(channel: Channel, before: str) -> bool:
     beside whatever exists and publishes only on success, so a failure (for
     example offline) leaves the current engine working.
     """
-    from cli.engine import paths
-
     if channel is HOMEBREW:
         return False
     if paths.python_override() is not None:
@@ -207,7 +211,15 @@ def _refresh_engine(channel: Channel, before: str) -> bool:
     if package_version() == before:
         return False
     output.note("Installing the Beancount engine for the upgraded bea...")
-    completed = subprocess.run([sys.executable, "-c", _PROVISION_SCRIPT], capture_output=True, text=True, check=False)
+    # `-P`: the script must import the installed `cli`, not a `cli.py` in
+    # whatever folder bea ran from.
+    completed = subprocess.run(
+        [sys.executable, "-P", "-c", _PROVISION_SCRIPT],
+        env=paths.child_environment(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     if completed.returncode != 0:
         lines = [line for line in completed.stderr.splitlines() if line.strip()]
         raise BeaError(

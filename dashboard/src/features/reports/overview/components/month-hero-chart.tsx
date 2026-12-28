@@ -11,7 +11,7 @@ import {
   TableRow,
 } from "@/common/components/ui/table";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
-import { useIsDarkTheme } from "@/common/hooks/use-theme";
+import { useIsDarkTheme } from "@/common/providers/theme-provider";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
   negateDecimalNumber,

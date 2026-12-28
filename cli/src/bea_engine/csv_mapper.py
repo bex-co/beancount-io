@@ -14,16 +14,17 @@ import hashlib
 import io
 import json
 import re
+import shlex
 import time as host_time
 import unicodedata
 from collections import Counter
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from bea_engine.amounts import SYMBOL_CURRENCIES as _SYMBOL_CURRENCIES
 from bea_engine.amounts import require_decimal_notation
@@ -97,15 +98,60 @@ _COMMA_GROUPING = re.compile(r"[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d?(?:,\d{2})*,\d{3}
 # One comma and exactly three digits after it: a thousands group only when the
 # whole part is a valid first group, so `0,125` and `1613,030` are decimals.
 _SINGLE_COMMA_THREE = re.compile(r"\d+,\d{3}")
-# Direction words a `direction=` column may hold, case-insensitive (w5/755):
-# English full words and abbreviations, plus ING's Dutch Af/Bij.
-_DEBIT_WORDS = frozenset({"debit", "d", "dr", "af"})
-_CREDIT_WORDS = frozenset({"credit", "c", "cr", "bij"})
+# Direction words a `direction=` column may hold, case-insensitive, as money
+# out and money in (w5/755): English full words and abbreviations, ING's Dutch
+# Af/Bij, Wise's OUT/IN, Alipay's and WeChat Pay's 支出/收入 (w1/623), and the
+# German Soll/Haben the cooperative banks' (Volksbank, Raiffeisenbank) export
+# marks S/H (w1/624).
+_DIRECTION_PAIRS = (
+    ("DEBIT", "CREDIT"),
+    ("D", "C"),
+    ("Dr", "Cr"),
+    ("Af", "Bij"),
+    ("OUT", "IN"),
+    ("支出", "收入"),
+    ("Soll", "Haben"),
+    ("S", "H"),
+)
+_DEBIT_WORDS = frozenset(out.casefold() for out, _ in _DIRECTION_PAIRS)
+_CREDIT_WORDS = frozenset(into.casefold() for _, into in _DIRECTION_PAIRS)
 _DIRECTION_WORDS = _DEBIT_WORDS | _CREDIT_WORDS
+# The accepted words, as the refusals list them.
+_DIRECTION_WORD_LIST = ", ".join(map("/".join, _DIRECTION_PAIRS))
 # Full words unambiguous enough to indict a column whatever its header.
-_FULL_DIRECTION_WORDS = frozenset({"debit", "credit"})
+_FULL_DIRECTION_WORDS = frozenset({"debit", "credit", "支出", "收入", "soll", "haben"})
+# Words for a row whose money can have moved, though the export gives it no
+# direction, each with the words its export writes for money out and in: Wise's
+# NEUTRAL (a conversion between own balances), Alipay's 不计收支 (a transfer to
+# a fund, a repayment, a refund) and WeChat Pay's `/` (a top-up, a withdrawal).
+# Left out, such a row would be a loss nobody sees, so `direction=` refuses it.
+_UNDIRECTED_WORDS = {"neutral": ("OUT", "IN"), "不计收支": ("支出", "收入"), "/": ("支出", "收入")}
+# Words for a row that moved no money: PayPal's Memo (an invoice sent, an
+# authorization). `direction=` leaves it out and names it (w1/759).
+_NO_MONEY_WORDS = frozenset({"memo"})
+# Beside direction words, all of these leave the column a direction column.
+_NEUTRAL_DIRECTION_WORDS = _NO_MONEY_WORDS.union(_UNDIRECTED_WORDS)
+_DIRECTION_COLUMN_WORDS = _DIRECTION_WORDS | _NEUTRAL_DIRECTION_WORDS
 # Headers (alphanumerics only, casefolded) that name a direction column.
-_DIRECTION_HEADERS = frozenset({"type", "transactiontype", "direction", "debitcredit", "drcr", "dc", "afbij"})
+_DIRECTION_HEADERS = frozenset(
+    {
+        "type",
+        "transactiontype",
+        "direction",
+        "debitcredit",
+        "drcr",
+        "dc",
+        "afbij",
+        "收支",
+        "sollhaben",
+        "sh",
+        "sollhabenkennzeichen",
+        "balanceimpact",
+    }
+)
+# PayPal's header says what a Memo under it means: no direction word has to
+# stand beside it.
+_BALANCE_IMPACT_HEADER = "balanceimpact"
 # ISO 4217 commodities with no minor unit: a three-decimal reading in one of
 # these is almost certainly dot-grouped thousands instead (w5/753).
 _ZERO_DECIMAL_CURRENCIES = frozenset(
@@ -199,6 +245,47 @@ def _header_currency(header: str, known: Collection[str]) -> tuple[str, tuple[st
         if (currencies := _SYMBOL_CURRENCIES.get(candidate)) is not None:
             return candidate, currencies
     return None
+
+
+#: Words by which a header says that its column holds currencies: the names the
+#: frontend reads `currency=` from (`cli.csv_mapper._HEADER_SYNONYMS`), folded
+#: as `_header_words` folds them. A test keeps the two equal (w1/757).
+_CURRENCY_WORDS = frozenset(
+    {
+        "currency",
+        "ccy",
+        "wahrung",
+        "waehrung",
+        "moneda",
+        "divisa",
+        "devise",
+        "monnaie",
+        "munt",
+        "moeda",
+        "mena",
+        "валюта",
+        "通貨",
+        "货币",
+        "币种",
+        "통화",
+        "ارز",
+    }
+)
+#: What a header says of money other than the amount a row settles in: Monzo's
+#: `Local currency`, N26's `Original Currency`, a `Fee Currency`.
+_OTHER_MONEY = re.compile(r"orig|foreign|fremd|local|lokal|converted|merchant|fee")
+
+
+def _header_words(header: str) -> set[str]:
+    """A header's words without case, accents or `_`: `customer_facing_currency` has three."""
+    plain = "".join(
+        char for char in unicodedata.normalize("NFKD", header.casefold()) if not unicodedata.combining(char)
+    )
+    return set(re.findall(r"[^\W_]+", unicodedata.normalize("NFC", plain)))
+
+
+def _sampled(values: Sequence[object], limit: int) -> str:
+    return ", ".join(map(str, values[:limit])) + (", …" if len(values) > limit else "")
 
 
 def _or_listing(currencies: Sequence[str]) -> str:
@@ -568,52 +655,45 @@ def _directed_number(number: Decimal, cell: str, where: str, column: str) -> Dec
         return number.copy_abs()
     if not word:
         raise UsageError(
-            f"{where}: empty direction in column {column!r}; every row needs one of DEBIT/CREDIT, D/C, Dr/Cr, Af/Bij."
+            f"{where}: empty direction in column {column!r}; every row needs one of {_DIRECTION_WORD_LIST}."
         )
     raise UsageError(
-        f"{where}: unknown direction {cell.strip()!r} in column {column!r}; "
-        "use one of DEBIT/CREDIT, D/C, Dr/Cr, Af/Bij."
+        f"{where}: unknown direction {cell.strip()!r} in column {column!r}; use one of {_DIRECTION_WORD_LIST}."
     )
 
 
-def _refuse_unmapped_direction(
-    headers: list[str], rows: list[dict[str, str]], columns: dict[str, str], *, ledger_sign: bool = False
-) -> None:
-    """Refuse an unmapped direction-shaped column when the amounts carry no sign.
+def moves_no_money(value: str | None) -> bool:
+    """Whether a `direction=` cell says that the row moved no money: PayPal's `Memo`."""
+    return (value or "").strip().casefold() in _NO_MONEY_WORDS
 
-    Unsigned magnitudes beside a DEBIT/CREDIT column would otherwise book
-    every debit as money in, exit 0. Full DEBIT/CREDIT words indict a column
-    whatever its header; abbreviations need a direction-shaped header too, so
-    a Grade column of C/D stays silent. Signed amounts carry their own
-    direction, making the column redundant. With `sign=ledger` already in the
-    mapping the repair is a replacement, since `direction=` refuses the pair
-    (w5/918).
+
+def _blank_headed_cells(
+    source: Path, lines: Collection[int], *, skip: int, delimiter: str, encoding: str
+) -> tuple[int, dict[int, list[str]]]:
+    """The `skip=` that passes the header row, and each blank-headed column's cells by position from 1.
+
+    A blank header names no column a `--csv` mapping can reach, and two of
+    them share one name, so a row keyed by name holds only the last one's
+    cell. Read by position instead, in the data rows starting on `lines`:
+    the rows the import reads (w1/625).
     """
-    for row in rows:
-        sign, _core, negations = _split_amount_sign(row.get(columns["amount"], ""))
-        if sign == "-" or negations:
-            return
-    mapped = set(columns.values())
-    for header in headers:
-        if header in mapped:
-            continue
-        words = [cell.strip() for cell in (row.get(header, "") for row in rows) if cell.strip()]
-        if not words or any(word.casefold() not in _DIRECTION_WORDS for word in words):
-            continue
-        named = "".join(char for char in header.casefold() if char.isalnum()) in _DIRECTION_HEADERS
-        if named or any(word.casefold() in _FULL_DIRECTION_WORDS for word in words):
-            if ledger_sign:
-                raise UsageError(
-                    f"Column {header!r} looks like a direction column ({words[0]!r}, ...): its values are only "
-                    "DEBIT/CREDIT words, and the amounts carry no sign, so a column of words should decide each "
-                    f"row's direction. Replace sign=ledger with direction={header} in the --csv mapping "
-                    "(DEBIT/CREDIT, D/C, Dr/Cr, Af/Bij); the two cannot be combined."
-                )
-            raise UsageError(
-                f"Column {header!r} looks like a direction column ({words[0]!r}, ...): its values are only "
-                "DEBIT/CREDIT words, and the amounts carry no sign, so every debit would book as money in. "
-                f"Add direction={header} to the --csv mapping (DEBIT/CREDIT, D/C, Dr/Cr, Af/Bij)."
-            )
+    with open(source, encoding=_read_codec(encoding), newline="") as stream:
+        reader = csv.reader(stream, delimiter=delimiter, strict=True)
+        # `open_records`' reading: `skip` records, then any blank lines.
+        consumed = 0
+        record = next(reader, None)
+        while record is not None and (consumed < skip or not any(cell.strip() for cell in record)):
+            consumed += 1
+            record = next(reader, None)
+        blank = [index for index, cell in enumerate(record or []) if not _normalize_header(cell)]
+        cells: dict[int, list[str]] = {index + 1: [] for index in blank}
+        start = reader.line_num + 1
+        for record in reader:
+            if start in lines:
+                for index in blank:
+                    cells[index + 1].append(record[index] if index < len(record) else "")
+            start = reader.line_num + 1
+    return consumed + 1, cells
 
 
 @dataclass(frozen=True)
@@ -759,6 +839,11 @@ def spec_value(column: str) -> str:
     if len(column) >= 2 and column[0] == column[-1] == '"':
         return column[1:-1].replace('""', '"').strip()
     return column
+
+
+def _spec_column(column: str) -> str:
+    """A header as a `--csv` value: `spec_value` in reverse, as the frontend's copy writes it."""
+    return '"' + column.replace('"', '""') + '"' if "," in column or '"' in column else column
 
 
 def _missing_pair(part: str) -> str:
@@ -978,6 +1063,13 @@ def _row_summary(row: dict[str, str], columns: dict[str, str]) -> str:
         if field in columns
     )
     return " ".join(cell for cell in cells if cell)
+
+
+def listed_lines(rows: Sequence[tuple[int, str]]) -> str:
+    """Rows by file line for a message: the first three with their text, and the line of every other one."""
+    shown = "; ".join(f"line {line} ({summary})" for line, summary in rows[:3])
+    rest = [str(line) for line, _ in rows[3:]]
+    return f"{shown}; and line{'s' if len(rest) > 1 else ''} {', '.join(rest)}" if rest else shown
 
 
 def _pending_column(headers: list[str], rows: list[dict[str, str]], columns: dict[str, str]) -> tuple[str, int] | None:
@@ -1654,42 +1746,98 @@ def _lookalike_header(column: str, headers: list[str]) -> str | None:
 
 
 #: How many leading records the refusal for a column the header lacks
-#: searches for it. ING's German export puts 14 records of account details
-#: above its header, and a search of 10 told it the file lacked `Buchung`
-#: (w1/609). The frontend's `_HEADER_SEARCH_RECORDS` matches it.
+#: searches for it, under each separator it tries. ING's German export puts
+#: 14 records of account details above its header, and a search of 10 told it
+#: the file lacked `Buchung` (w1/609). The frontend's `_HEADER_SEARCH_RECORDS`
+#: matches it.
 _HEADER_SEARCH_RECORDS = 100
 
 
-def _header_line_for(
-    source: Path, column: str, *, skip: int, delimiter: str | None, encoding: str
-) -> tuple[int | None, tuple[int, int] | None]:
-    """The line of the header row `skip` starts, and the first head record holding `column` as (line, record index).
+class _HeadRecord(NamedTuple):
+    """A head record holding a mapped column's name, and how many of the mapped columns' names it holds."""
 
-    Only the refusal for a mapped column the header lacks calls this: when a
-    preamble pushed the header down, the index is the `--csv skip=` value that
-    starts the header there, and when no record holds it, the refusal names
-    the header row's line rather than say the file lacks the column.
-    Anything unreadable misses, and the refusal stands without its hint.
+    line: int
+    skip: int
+    delimiter: str
+    named: int
+
+
+def _head_record_under(
+    source: Path, column: str, columns: Collection[str], *, delimiter: str, encoding: str
+) -> _HeadRecord | None:
+    """The first head record of a file split on `delimiter` that names `column` and the most of `columns`.
+
+    `Date;2025-04-30` in a preamble names one, and starting there was refused for the next column.
     """
-    header: int | None = None
+    wanted = set(columns)
+    best: _HeadRecord | None = None
     try:
-        delim = delimiter if delimiter is not None else detect_delimiter(source, encoding=encoding)
         with open(source, encoding=_read_codec(encoding), newline="") as stream:
-            reader = csv.reader(stream, delimiter=delim, strict=True)
+            reader = csv.reader(stream, delimiter=delimiter, strict=True)
             start = 1
             for index in range(_HEADER_SEARCH_RECORDS):
                 record = next(reader, None)
                 if record is None:
                     break
-                # `open_records`' reading: `skip` records, then any blank lines.
-                if header is None and index >= skip and any(cell.strip() for cell in record):
-                    header = start
-                if any(_normalize_header(cell) == column for cell in record):
-                    return header, (start, index)
+                cells = {_normalize_header(cell) for cell in record}
+                if column in cells and len(cells & wanted) > (best.named if best is not None else 0):
+                    best = _HeadRecord(start, index, delimiter, named=len(cells & wanted))
+                    if best.named == len(wanted):
+                        break
                 start = reader.line_num + 1
-    except (OSError, UnicodeDecodeError, csv.Error, UsageError):
-        return header, None
-    return header, None
+    except (OSError, UnicodeDecodeError, csv.Error):
+        pass
+    return best
+
+
+def _header_further_down(
+    source: Path, column: str, columns: Collection[str], *, delimiter: str, detected: bool, encoding: str
+) -> _HeadRecord | None:
+    """The head record that starts the header of a file whose header row lacks the mapped `column`.
+
+    Only that refusal calls this: when a preamble pushed the header down, the
+    record's index is the `--csv skip=` value that starts the header there. A
+    typed `delimiter` is the only one tried; a `detected` one was chosen by
+    the preamble, and a title of one cell above a `;` header chose `,`, under
+    which no record holds the column (w1/747). Under another separator than
+    the one in force, a header row has to name two of the mapped columns. The
+    record naming the most goes first, then one under the separator in force,
+    then one under the separator detected at its own skip, which the next run
+    uses, then the first in the file.
+    """
+    found = _head_record_under(source, column, columns, delimiter=delimiter, encoding=encoding)
+    if not detected or (found is not None and found.named == len(set(columns))):
+        return found
+    others = (
+        _head_record_under(source, column, columns, delimiter=other, encoding=encoding)
+        for other in _CANDIDATE_DELIMITERS
+        if other != delimiter
+    )
+    return max(
+        [record for record in (found, *others) if record is not None and (record is found or record.named > 1)],
+        key=lambda record: (
+            record.named,
+            record is found,
+            record.delimiter == detect_delimiter(source, encoding, record.skip),
+            -record.skip,
+        ),
+        default=None,
+    )
+
+
+def _header_line(source: Path, *, skip: int, delimiter: str, encoding: str) -> int | None:
+    """The line of the header row after `skip` records, as `open_records` reads it: past any blank lines."""
+    try:
+        with open(source, encoding=_read_codec(encoding), newline="") as stream:
+            reader = csv.reader(stream, delimiter=delimiter, strict=True)
+            start = 1
+            for index, record in enumerate(reader):
+                if index >= skip and any(cell.strip() for cell in record):
+                    return start
+                start = reader.line_num + 1
+    except (OSError, UnicodeDecodeError, csv.Error):
+        pass
+    return None
 
 
 class CsvImporter:
@@ -1708,6 +1856,7 @@ class CsvImporter:
         currency: str | None = None,
         known_currencies: frozenset[str] | None = None,
         source_open: bool = False,
+        source_currencies: Collection[str] | None = None,
         delimiter: str | None = None,
         encoding: str = "utf-8",
         account_roots: Collection[str] | None = None,
@@ -1715,14 +1864,20 @@ class CsvImporter:
         skip: int = 0,
         delimiter_source: str = "--delimiter",
         ledger: Path | None = None,
+        unread_root: Callable[[], str | None] = lambda: None,
         time_per_row: bool = False,
         headerless: bool = False,
+        recalled_settings: str | None = None,
     ) -> None:
         self._delimiter_source = delimiter_source
+        # Read off the file rather than typed: another one may split the rows below a title (w1/747).
+        self._delimiter_detected = delimiter is None or delimiter_source == "detected"
         # `--csv header=none`: the mapping names columns by position (w1/540).
         self._headerless = headerless
         # A remedy to paste names the ledger it is about (w5/838, as w5/619).
         self._bea = bea_command(ledger) if ledger is not None else "bea"
+        # What to run instead of an `add open` when an encrypted ledger nearby may open the account (w1/702).
+        self._unread_root = unread_root
         if not _has_year_directive(date_format):
             shorthand = _locale_shorthand(date_format)
             if shorthand is not None:
@@ -1762,9 +1917,22 @@ class CsvImporter:
         # Commodities a constant `currency=CODE` may name; None skips the check.
         self._known_currencies = known_currencies
         self._source_open = source_open
+        # The commodities the source account's `open` allows; None for any.
+        self._source_currencies = source_currencies
+        # On a run from memory, the remembered flags beside --csv and
+        # --account: a pasted --csv replays none of them (w1/644).
+        self._recalled_settings = recalled_settings
+        self._source: Path | None = None
+        # The mapped currency column, when any row fills it: a constant in
+        # its place would relabel those rows (w1/644).
+        self._row_currency_column: str | None = None
         # Set by _check_columns when the currency mapping names a commodity
         # rather than a column the file has.
         self._constant_currency: str | None = None
+        # Currency cells read as a commodity they spell in another case, for one note (w1/757).
+        self._recased: dict[str, str] = {}
+        # What the preview says of how the rows' commodities were read, once extraction ran.
+        self.currency_notes: list[str] = []
         self._decimal_comma = False
         # Each amount column's own convention when it is inferred: a debit
         # column's `1,234` is thousands whatever the credit column's `0,50` is (w5/895).
@@ -1787,17 +1955,17 @@ class CsvImporter:
         # pending, in file order: those rows are imported as posted (w1/597).
         self.status_column: str | None = None
         self.unread_statuses: dict[str, None] = {}
+        # Rows the mapped direction column says moved no money, by line, each summarized for the note.
+        self.skipped_no_money: list[tuple[int, str]] = []
         self._account_names: dict[str, bool] = {}
         self.pending_column: tuple[str, int] | None = None
         # Category values that were not account names, for the caller to report once.
         self.rejected_categories: Counter[str] = Counter()
         # Rows whose category names the source account itself (w5/468).
         self.source_categories = 0
-
-    @property
-    def constant_currency(self) -> str | None:
-        """The commodity `currency=CODE` fixed for every row, once extraction ran."""
-        return self._constant_currency
+        # Rows written with no payee and no narration, by number, for the
+        # caller to count once (w1/616).
+        self.textless_rows: list[int] = []
 
     def identify(self, filepath: str) -> bool:
         return True
@@ -1877,6 +2045,23 @@ class CsvImporter:
                     f"{len(headers)} column{'s' if len(headers) != 1 else ''}; positions count from 1."
                 )
             if counts[column] == 0:
+                used = self._delimiter or detect_delimiter(source, self._encoding, self._skip)
+                # Before the one-column advice: that column can be a quoted title above the header (w1/747).
+                found = _header_further_down(
+                    source,
+                    column,
+                    wanted.values(),
+                    delimiter=used,
+                    detected=self._delimiter_detected,
+                    encoding=self._encoding,
+                )
+                if found is not None and (found.skip, found.delimiter) != (self._skip, used):
+                    keys, separator = self._skipping(source, found)
+                    raise UsageError(
+                        f"The mapping names column {column!r} for {role}, which {source.name}'s header lacks — "
+                        f"but {source.name} has {column!r} on line {found.line}{separator}. "
+                        f"Pass --csv {keys} to start the header there."
+                    )
                 other = unsplit_header(headers, self._delimiter)
                 if other is not None:
                     # A forced delimiter that does not split the header read as
@@ -1893,16 +2078,6 @@ class CsvImporter:
                         f"{_shown_delimiter(self._delimiter)}, but it looks {_SEPARATOR_NAMES[other]}-separated. "
                         + remedy
                     )
-                header, found = _header_line_for(
-                    source, column, skip=self._skip, delimiter=self._delimiter, encoding=self._encoding
-                )
-                if found is not None and found[1] != self._skip:
-                    line, index = found
-                    raise UsageError(
-                        f"The mapping names column {column!r} for {role}, which {source.name}'s header lacks — "
-                        f"but {source.name} has {column!r} on line {line}. "
-                        f"Pass --csv skip={index} to start the header there."
-                    )
                 lookalike = _lookalike_header(column, headers)
                 hint = f" Did you mean {lookalike!r}? Column names are case-sensitive." if lookalike else ""
                 if not hint and column.isdigit():
@@ -1910,6 +2085,7 @@ class CsvImporter:
                     hint = " To name columns by position in a file with no header row, add header=none to --csv."
                 # The header row lacks it, not the file: past the search a
                 # preamble can still hide the header (w1/609).
+                header = _header_line(source, skip=self._skip, delimiter=used, encoding=self._encoding)
                 where = f" (line {header})" if header is not None else ""
                 raise UsageError(
                     f"The mapping names column {column!r} for {role}, which {source.name}'s header row{where} "
@@ -1925,7 +2101,42 @@ class CsvImporter:
         return self._decimal_by_column.get(column, self._decimal_comma)
 
     def _parse_decimal(self, where: str, column: str, value: str) -> Decimal:
-        return _parse_amount_cell(where, column, value, decimal_comma=self._comma_for(column))
+        comma = self._comma_for(column)
+        try:
+            return _parse_amount_cell(where, column, value, decimal_comma=comma)
+        except UsageError:
+            if self._forced_decimal_comma is None:
+                raise
+            try:
+                _parse_amount_cell(where, column, value, decimal_comma=not comma)
+            except UsageError:
+                pass
+            else:
+                raise self._other_convention(where, column, value) from None
+            raise
+
+    def _other_convention(self, where: str, column: str, value: str) -> UsageError:
+        """The refusal of a cell only the convention `decimal=` rules out can read.
+
+        "Accepted: plain decimals (1000.50)" was the answer to `-40.10` when a
+        remembered `decimal=comma` was what refused it (w1/746).
+        """
+        says, other = ("comma", "point") if self._forced_decimal_comma else ("point", "comma")
+        change = f"Write decimal={other} in its place, or leave it out so bea reads the column."
+        if self._recalled_settings is not None:
+            # Keys alone go on top of the remembered mapping; the others in force stay beside it.
+            keys = [f"decimal={other}"]
+            if self._mapping.sign != "bank":
+                keys.append(f"sign={self._mapping.sign}")
+            if self._encoding != "utf-8":
+                keys.append(f"encoding={self._encoding}")
+            if self._skip:
+                keys.append(f"skip={self._skip}")
+            change = f"Pass --csv {','.join(keys)} if this file writes a decimal {other}."
+        return UsageError(
+            f"{where}: cannot parse amount {value!r} in column {column!r} with a decimal {says}, as "
+            f"--csv decimal={says} says to. {change}"
+        )
 
     def _names_account(self, category: str) -> bool:
         """Whether a category cell names an account the way the loader reads one, under the ledger's roots.
@@ -1975,15 +2186,240 @@ class CsvImporter:
         magnitude = number.copy_abs()
         return magnitude if side == "credit" else _negated(magnitude)
 
+    def _skipping(self, source: Path, found: _HeadRecord) -> tuple[str, str]:
+        """The `--csv` value that starts the header at `found`, and how the refusal says that record was read.
+
+        Pasted alone, `skip=` reads the mapping off the header again and drops
+        what was typed beside the columns, so a run with such a key gets its
+        whole mapping (w1/646). The separator is named when a run with that
+        `skip=` would detect another one.
+        """
+        named = self._delimiter_detected and found.delimiter != detect_delimiter(source, self._encoding, found.skip)
+        separator = f", read as {_SEPARATOR_NAMES[found.delimiter]}-separated" if named else ""
+        keyed = (
+            self._mapping.sign != "bank"
+            or self._encoding != "utf-8"
+            or self._forced_decimal_comma is not None
+            or self._delimiter_source == "--csv"
+        )
+        if keyed:
+            return self._spec(self._constant_currency, skip=found.skip, delimiter=found.delimiter), separator
+        parts = [f"skip={found.skip}"] if found.skip or self._skip else []
+        if named:
+            parts.append(f"delimiter={'comma' if found.delimiter == ',' else _shown_delimiter(found.delimiter)}")
+        return ",".join(parts), separator
+
+    def _spec(
+        self,
+        currency: str | None,
+        *,
+        skip: int | None = None,
+        delimiter: str | None = None,
+        direction: str | None = None,
+    ) -> str:
+        """This run's whole `--csv` value for a shell, with `currency` in place of any `currency=` it has.
+
+        `currency=EUR` alone is refused, as `currency=` needs its mapping beside it (w1/644).
+        `skip` and `delimiter` replace the run's own; `direction` is added, in place of a `sign=ledger`.
+        """
+        skip = self._skip if skip is None else skip
+        parts = ["header=none"] if self._headerless else []
+        parts += [
+            f"{role}={_spec_column(column)}"
+            for role, column in self._mapping.columns.items()
+            if role != "currency" or (currency is None and column != self._constant_currency)
+        ]
+        if currency is not None:
+            parts.append(f"currency={currency}")
+        if direction is not None:
+            parts.append(f"direction={_spec_column(direction)}")
+        elif self._mapping.sign != "bank":
+            parts.append(f"sign={self._mapping.sign}")
+        if skip:
+            parts.append(f"skip={skip}")
+        return self._shell_spec(parts, delimiter or self._delimiter or ",", skip)
+
+    def _shell_spec(self, parts: Sequence[str], delimiter: str, skip: int) -> str:
+        """`--csv` parts and how this run reads the file after `skip` records, quoted for a shell."""
+        parts = list(parts)
+        if self._encoding != "utf-8":
+            parts.append(f"encoding={self._encoding}")
+        if self._forced_decimal_comma is not None:
+            parts.append(f"decimal={'comma' if self._forced_decimal_comma else 'point'}")
+        spec = shlex.quote(",".join(parts))
+        if delimiter != ",":
+            return f"{spec},delimiter={_shown_delimiter(delimiter)}"
+        detected = detect_delimiter(self._source, self._encoding, skip) if self._source is not None else ","
+        return spec if detected == "," else f"{spec},delimiter=comma"
+
+    def naming(self, currency: str | None) -> str:
+        """How to name the row's commodity, as options to paste: `currency`, or `CODE` to fill in."""
+        if self._row_currency_column is not None:
+            return f"write {currency or 'its commodity'} in the row's {self._row_currency_column!r} cell of the export"
+        return f"name the commodity with {self._same_account(currency or 'CODE')}"
+
+    def _same_account(self, currency: str) -> str:
+        """The options that import the file into this account again, with `currency` as its `currency=`."""
+        return self._again(self._spec(currency))
+
+    def _again(self, spec: str) -> str:
+        """The options that import the file into this account again with `spec` as its `--csv` value."""
+        recalled = self._recalled_settings
+        flags = "" if recalled is None else f" --account {shlex.quote(self._account)}{recalled and f' {recalled}'}"
+        return f"--csv {spec}{flags}"
+
+    def other_account(self, currency: str | None) -> str:
+        """The options that import the file into another account, open for `currency`.
+
+        Another `--account` recalls no mapping, and a constant `currency=`
+        in the mapping would go on naming the wrong commodity, so either
+        brings the whole `--csv` along.
+        """
+        constant = self._constant_currency
+        recalled = self._recalled_settings
+        if recalled is None and constant in (None, currency):
+            return "--account ACCOUNT"
+        spec = self._spec(currency if constant is not None else None)
+        return f"--csv {spec} --account ACCOUNT{recalled and f' {recalled}' or ''}"
+
     def _contradiction(self, where: str, stated: str, named: Sequence[str], currency: str) -> UsageError:
-        """The refusal for a row whose file states one of `named` while the row would post `currency`."""
-        first = named[0]
+        """The refusal for a row whose file states one of `named` while the row would post `currency`.
+
+        `currency=` cannot succeed on a source account whose `open` leaves the
+        stated commodity out, so there an account open for it comes first (w1/644).
+        """
+        allowed = self._source_currencies
+        first = next((name for name in named if allowed is not None and name in allowed), named[0])
+        lead = f"{where}: {stated}, but the row would post {currency}"
+        naming = self.naming(first)
+        if self._row_currency_column is not None:
+            return UsageError(f"{lead}. {naming[0].upper()}{naming[1:]}. Nothing was written.")
+        if allowed is not None and first not in allowed:
+            return UsageError(
+                f"{lead}, and {self._account} is open for {', '.join(sorted(allowed))} only. Import the file into an "
+                f"account open for {first} with {self.other_account(first)} ({self._bea} add open --account ACCOUNT "
+                f"--currency {first} --date YYYY-MM-DD opens one), or add {first} to the open directive of "
+                f"{self._account}, then {naming}. Nothing was written."
+            )
         unknown = self._known_currencies is not None and first not in self._known_currencies
         declare = f" (after {self._bea} add commodity --date YYYY-MM-DD --currency {first})" if unknown else ""
         account = first if len(named) == 1 else f"one of {_or_listing(named)}"
         return UsageError(
-            f"{where}: {stated}, but the row would post {currency}. Name the commodity with "
-            f"--csv currency={first}{declare}, or open the source account for {account}. Nothing was written."
+            f"{lead}. {naming[0].upper()}{naming[1:]}{declare}, or import the file into an account open for "
+            f"{account} with {self.other_account(first)}. Nothing was written."
+        )
+
+    def _known_code(self, cell: str) -> str | None:
+        """The commodity a cell names in any case, if the ledger or ISO 4217 knows it.
+
+        Stripe's reports write `usd`. No commodity has a lowercase letter, so
+        the cell can mean no other one; but `points` may be a word, so a code
+        nobody knows is not made up from it (w1/757).
+        """
+        text = cell.strip()
+        code = text.upper()
+        known = code in _iso_currencies() or code in (self._known_currencies or ())
+        return code if known and text.isascii() else None
+
+    def _unread_cell_remedy(self, cell: str, column: str, numbered: list[tuple[int, int, dict[str, str]]]) -> str:
+        """What to do about a currency cell that names no commodity."""
+        code = cell.upper()
+        if cell.isascii() and is_commodity(code):
+            return (
+                f"Did you mean {code!r}? Neither this ledger nor ISO 4217 knows it, so bea does not guess. If it is "
+                f"your commodity, declare it with {self._bea} add commodity --date YYYY-MM-DD --currency {code}, "
+                f"and bea reads {cell!r} as it. Otherwise {self.naming(None)}."
+            )
+        naming = self.naming(None)
+        advice = f"{naming[0].upper()}{naming[1:]}"
+        if len({text for _, _, row in numbered if (text := row.get(column, "").strip())}) == 1:
+            # The same words on every row: a bank writes them again next month.
+            advice += f", or, if every row is in one commodity, pass {self._same_account('CODE')}"
+        return f"{advice}."
+
+    def _unread_currency_columns(
+        self, headers: list[str], rows: Sequence[dict[str, str]], amount_columns: Sequence[str]
+    ) -> list[str]:
+        """The columns the mapping leaves out that say what currency its amounts are in.
+
+        A column counts when its header has a word for currency and a cell is
+        a code, or when every row has an ISO 4217 code in it, which is all
+        there is to go by in a file with no header row. Of several, the one
+        whose header goes with the amount's is meant: `Converted Currency` for
+        `Converted Amount`, and for `Amount` the plain `Currency`. One that
+        names other money (`Local currency` beside `Amount`) is not.
+        """
+        mapped = self._mapping.columns.values()
+        if self._constant_currency is None and "currency" in self._mapping.columns:
+            return []
+        amount_words = set().union(*(_header_words(column) for column in amount_columns))
+        amount_money = set(_OTHER_MONEY.findall(" ".join(amount_words)))
+        ranks: dict[str, tuple[int, int]] = {}
+        for header in headers:
+            # A blank name is one no `--csv` line can give.
+            if not header or header in mapped:
+                continue
+            cells = [row.get(header, "").strip() for row in rows]
+            words = _header_words(header)
+            if words.isdisjoint(_CURRENCY_WORDS):
+                cased = all(map(str.isupper, cells)) or all(map(str.islower, cells))
+                holds_codes = cased and all(cell.upper() in _iso_currencies() for cell in cells)
+            else:
+                holds_codes = any(map(self._known_code, cells))
+            if holds_codes and set(_OTHER_MONEY.findall(" ".join(words))) <= amount_money:
+                words -= _CURRENCY_WORDS
+                ranks[header] = (-len(words & amount_words), len(words - amount_words))
+        best = min(ranks.values(), default=None)
+        return [header for header, rank in ranks.items() if rank == best]
+
+    def _note_currencies(
+        self,
+        source: Path,
+        headers: list[str],
+        numbered: list[tuple[int, int, dict[str, str]]],
+        entries: list[Any],
+        unread: list[str],
+    ) -> None:
+        """Collect what the preview says of how the rows' commodities were read.
+
+        A mapping without the file's currency column booked a `eur` sale of
+        38.59 as 38.59 USD without a word (w1/757). It stays a note, where an
+        amount cell with a `€` is refused: that sign is about that amount,
+        but a card's `Currency` is as often the purchase's, beside an amount
+        settled in the account's own, and no cell says which. `currency=USD`
+        answers it for good, and its note then counts the rows in.
+        """
+        if self._recased:
+            read = _sampled([f"{cell!r} as {code}" for cell, code in self._recased.items()], 3)
+            self.currency_notes.append(
+                f"Read {read} in column {self._row_currency_column!r}: commodities are written in capitals."
+            )
+        said: dict[str, str] = {}
+        rows: list[int] = []
+        for (number, _line, row), entry in zip(numbered, entries, strict=True):
+            codes = {code: column for column in unread if (code := self._known_code(row.get(column, "")))}
+            # An amount that states its own currency was held against the row already.
+            if codes and entry.postings[0].units.currency not in codes and "_csv_currency_column" not in entry.meta:
+                said.update(codes)
+                rows.append(number)
+        constant = self._constant_currency
+        if constant is None and not rows:
+            return
+        column = next(iter(said.values()), "")
+        listed = f"row{'s' if len(rows) > 1 else ''} {_sampled(rows, 5)}"
+        if constant is not None:
+            beside = f", {listed} included, where column {column!r} says {_sampled([*said], 3)}" if rows else ""
+            self.currency_notes.append(
+                f"currency={constant} names no column of {source.name}, so every row posts in {constant}{beside}."
+            )
+            return
+        # A repeated name (`Amount,Currency,Fee,Currency`) maps no column until it is changed.
+        first = "rename the other column of that name, then " if headers.count(column) > 1 else ""
+        self.currency_notes.append(
+            f"{len(rows)} row(s) post in {self._currency}, but column {column!r}, which the --csv mapping leaves "
+            f"out, says {_sampled([*said], 3)} there ({listed}). If that is the currency of the amounts, {first}pass "
+            f"{self._same_account(_spec_column(column))}. If they are in {self._currency}, as on a card that writes "
+            f"a purchase's own currency beside the settled amount, pass currency={self._currency} in its place."
         )
 
     def _check_stated_currencies(
@@ -1993,7 +2429,7 @@ class CsvImporter:
         currency: str,
         amount_columns: list[str],
         headed: dict[str, tuple[str, tuple[str, ...]]],
-    ) -> None:
+    ) -> str | None:
         """Refuse a row whose own currency symbol, or its column's header, is not the currency it would post.
 
         The symbols are stripped to parse the number; reading them back is what
@@ -2002,25 +2438,41 @@ class CsvImporter:
         `headed` maps each amount column whose header names a currency
         (`Amount (EUR)`, `Betrag (€)`) to the code or symbol and the
         commodities it names, which says the same of every cell (w1/559, w1/566).
+        Answers the amount column that states the row's currency, if one does.
         """
+        stating: str | None = None
         cells = [(name, found) for name in amount_columns for found in _cell_symbol_currencies(row.get(name, ""))]
         for column, (symbol, currencies) in cells:
             if currency in currencies:
+                stating = stating or column
                 continue
             if len(currencies) == 1:
                 stated = symbol if currencies == (symbol,) else f"{symbol!r} ({currencies[0]})"
                 raise self._contradiction(where, f"column {column!r} carries {stated}", currencies, currency)
             listing = _or_listing(currencies)
+            allowed = [name for name in currencies if name in (self._source_currencies or ())]
+            if self._row_currency_column is not None:
+                remedy = f"Write the one it means in the row's {self._row_currency_column!r} cell of the export"
+            else:
+                # The one commodity this account's `open` lets the symbol mean
+                # can be named; otherwise the choice is the user's (w1/645).
+                remedy = (
+                    f"Name the commodity with {self._same_account(allowed[0])}"
+                    if len(allowed) == 1
+                    else f"Import the file into an account open for one of {listing} with {self.other_account(None)}"
+                )
+                remedy += f", or map the file's currency column with {self._same_account('COLUMN')}"
             raise UsageError(
                 f"{where}: column {column!r} carries {symbol!r} ({listing}), but the row would post "
-                f"{currency}. Open the source account for one of {listing}, or map the file's currency "
-                "column with --csv currency=Column. Nothing was written."
+                f"{currency}. {remedy}. Nothing was written."
             )
         for column, (written, currencies) in headed.items():
             if currency in currencies:
+                stating = stating or column
                 continue
             names = written if currencies == (written,) else f"{written!r} ({_or_listing(currencies)})"
             raise self._contradiction(where, f"column {column!r} names {names} in its header", currencies, currency)
+        return stating
 
     def _check_pair_signs(self, numbered: list[tuple[int, int, dict[str, str]]]) -> None:
         """Refuse a debit or credit column whose rows disagree about the sign.
@@ -2054,6 +2506,190 @@ class CsvImporter:
                         f"carries the direction."
                     )
 
+    def _refuse_unmapped_direction(
+        self,
+        source: Path,
+        headers: list[str],
+        numbered: list[tuple[int, int, dict[str, str]]],
+        category_header: str | None,
+    ) -> None:
+        """Refuse an unmapped direction-shaped column when the amounts carry no sign, or when it marks a `Memo` row.
+
+        Unsigned magnitudes beside a DEBIT/CREDIT column would otherwise book
+        every debit as money in, exit 0. Full words (DEBIT/CREDIT, 支出/收入,
+        Soll/Haben) indict a column whatever its header; abbreviations, OUT/IN
+        and S/H need a direction-shaped header too, so a Grade column of C/D, a
+        Note column of In/Out or a Size column of S/H stays silent. A blank
+        header counts as direction-shaped, since nothing names the column
+        anything else, and as no `--csv` name reaches it, its refusal gives
+        the whole mapping by position (w1/625). Neutral rows (Wise's NEUTRAL)
+        do not clear a column that otherwise holds direction words. With
+        `sign=ledger` already in the mapping the repair is a replacement, since
+        `direction=` refuses the pair (w5/918).
+
+        Signed amounts carry their own direction, making the column redundant,
+        except where it says that a row moved no money: PayPal's invoice of
+        200.00 was booked as income when it was sent and again when it was
+        paid (w1/759).
+        """
+        columns = self._mapping.columns
+        rows = [row for _, _, row in numbered]
+        signs = (_split_amount_sign(row.get(columns["amount"], "")) for row in rows)
+        signed = any(sign == "-" or negations for sign, _core, negations in signs)
+        mapped = set(columns.values())
+        delimiter = self._delimiter or detect_delimiter(source, encoding=self._encoding, skip=self._skip)
+        header_skip, blank = (
+            _blank_headed_cells(
+                source, {line for _, line, _ in numbered}, skip=self._skip, delimiter=delimiter, encoding=self._encoding
+            )
+            if "" in headers
+            else (0, {})
+        )
+        ledger_sign = self._mapping.sign == "ledger"
+        for position, header in enumerate(headers, 1):
+            if header in mapped:
+                continue
+            cells = [row.get(header, "") for row in rows] if header else blank.get(position, [])
+            if any(word and word.casefold() not in _DIRECTION_COLUMN_WORDS for word in map(str.strip, cells)):
+                continue
+            directed = [word for word in map(str.strip, cells) if word.casefold() in _DIRECTION_WORDS]
+            title = "".join(char for char in header.casefold() if char.isalnum())
+            named = not header or title in _DIRECTION_HEADERS
+            full = any(word.casefold() in _FULL_DIRECTION_WORDS for word in directed)
+            if not (named or full) or not (directed or title == _BALANCE_IMPACT_HEADER):
+                continue
+            if signed or not directed:
+                spec = (
+                    self._spec(self._constant_currency, direction=header)
+                    if header
+                    else self._positional_spec(headers, category_header, header_skip, position, delimiter)
+                )
+                self._refuse_booked_memos(f"Column {repr(header) if header else position}", cells, numbered, spec)
+                continue
+            reason = (
+                "a column of words should decide each row's direction"
+                if ledger_sign
+                else "every debit would book as money in"
+            )
+            found = (
+                f"looks like a direction column ({directed[0]!r}, ...): its values are only direction words, and "
+                f"the amounts carry no sign, so {reason}."
+            )
+            if not header:
+                spec = self._positional_spec(headers, category_header, header_skip, position, delimiter)
+                instead = " in place of sign=ledger" if ledger_sign else ""
+                raise UsageError(
+                    f"Column {position} {found} Its header is blank, so no --csv name reaches it: map the file by "
+                    f"position, counting from 1, with direction={position}{instead} ({_DIRECTION_WORD_LIST}): "
+                    f"--csv {spec}."
+                )
+            if ledger_sign:
+                raise UsageError(
+                    f"Column {header!r} {found} Replace sign=ledger with direction={header} in the --csv mapping "
+                    f"({_DIRECTION_WORD_LIST}); the two cannot be combined."
+                )
+            raise UsageError(
+                f"Column {header!r} {found} Add direction={header} to the --csv mapping ({_DIRECTION_WORD_LIST})."
+            )
+
+    def _refuse_booked_memos(
+        self, column: str, cells: Sequence[str], numbered: list[tuple[int, int, dict[str, str]]], spec: str
+    ) -> None:
+        """Refuse a file whose unmapped direction column says that rows about to be booked moved no money.
+
+        `spec` is the mapping that leaves them out. It also takes every other
+        row's sign from the column, so where the amounts' own signs say
+        otherwise the refusal says that and gives the other way on (w1/759).
+        """
+        amount_column = self._mapping.columns["amount"]
+        booked: list[tuple[int, str]] = []
+        turned: list[str] = []
+        word = ""
+        for (number, line, row), cell in zip(numbered, cells, strict=True):
+            where = _at(number, line)
+            try:
+                amount = self._parse_decimal(where, amount_column, row.get(amount_column, ""))
+            except UsageError:
+                # Refused by its own row once the column is settled.
+                continue
+            if moves_no_money(cell):
+                # `0.00` moves nothing either way: PayPal's Fee on an invoice sent.
+                if amount:
+                    word = word or cell.strip()
+                    booked.append((line, _row_summary(row, self._mapping.columns)))
+            elif cell.strip().casefold() in _DIRECTION_WORDS:
+                posts = _negated(amount) if self._mapping.sign == "ledger" else amount
+                directed = _directed_number(amount, cell, where, column)
+                if posts != directed:
+                    turned.append(f"line {line}, {cell.strip()!r}, posts {directed} and not {posts}")
+        if not booked:
+            return
+        otherwise = (
+            f" That takes every amount's sign from the column too, which changes {len(turned)} of them "
+            f"({_sampled(turned, 1)}): if the signs are right as they are, delete the {word!r} lines from the export "
+            "instead."
+            if turned
+            else ""
+        )
+        raise UsageError(
+            f"{column} marks {len(booked)} row(s) {word!r}, a word for a row that moves no money, and this mapping "
+            f"would book them: {listed_lines(booked)}. To leave them out, pass {self._again(spec)}."
+            f"{otherwise} Nothing was written."
+        )
+
+    def _direction_remedy(self, numbered: list[tuple[int, int, dict[str, str]]]) -> str:
+        """What to do about a direction cell that bea cannot read."""
+        column = self._mapping.columns["direction"]
+        cells = (row.get(column, "").strip().casefold() for _, _, row in numbered)
+        if self.skipped_no_money or not _DIRECTION_COLUMN_WORDS.isdisjoint(cells):
+            return "Write the one it means in that cell of the export, or delete the line if the row moved no money."
+        return (
+            "No cell of that column is one of them: map the column that says each row's direction, or leave "
+            "direction= out if the amounts carry signs."
+        )
+
+    def _undirected(self, where: str, cell: str, numbered: list[tuple[int, int, dict[str, str]]]) -> UsageError:
+        """The refusal of a row that the export gives no direction, though its money can have moved (w1/759).
+
+        Only the person knows what a conversion or a withdrawal did to this
+        account, so the refusal asks that, in the words the file writes.
+        """
+        column = self._mapping.columns["direction"]
+        words = {row.get(column, "").strip().casefold() for _, _, row in numbered}
+        out, into = next(
+            (pair for pair in _DIRECTION_PAIRS if not words.isdisjoint(map(str.casefold, pair))),
+            _UNDIRECTED_WORDS[cell.casefold()],
+        )
+        lines = [line for _, line, row in numbered if row.get(column, "").strip().casefold() in _UNDIRECTED_WORDS]
+        others = f" The file has {len(lines)} such rows (lines {_sampled(lines, 20)})." if len(lines) > 1 else ""
+        return UsageError(
+            f"{where}: {cell!r} in column {column!r} says neither money out nor money in, but such a row can have "
+            f"moved money: a conversion, a withdrawal, a transfer between your own accounts. In the export, write "
+            f"{out} in that cell if the amount left {self._account} or {into} if it came in, or delete the line if "
+            f"it did neither.{others} Nothing was written."
+        )
+
+    def _positional_spec(
+        self, headers: list[str], category_header: str | None, skip: int, direction: int, delimiter: str
+    ) -> str:
+        """This run's `--csv`, each column named by its position under `header=none`, with `direction=` added.
+
+        What a blank-headed direction column needs (w1/625). `skip=` passes
+        the header row too, or `header=none` reads it as the first
+        transaction (w1/554); `sign=ledger` gives way to `direction=`, which
+        refuses the pair. A constant `currency=EUR` stays a commodity, and a
+        `Category` column read by its name gets its position.
+        """
+        roles = dict(self._mapping.columns)
+        if category_header is not None:
+            roles.setdefault("category", category_header)
+        parts = ["header=none", f"skip={skip}"]
+        for role, column in roles.items():
+            constant = role == "currency" and column == self._constant_currency
+            parts.append(f"{role}={column if constant else headers.index(column) + 1}")
+        parts.append(f"direction={direction}")
+        return self._shell_spec(parts, delimiter, skip)
+
     def _is_blank_row(self, row: dict[str, str], headers: set[str]) -> bool:
         """Whether every mapped cell in the row is empty or whitespace."""
         return all(not (row.get(header) or "").strip() for header in headers)
@@ -2065,7 +2701,7 @@ class CsvImporter:
         columns = self._mapping.columns
         category_header = columns.get("category")
         rows: list[Any] = []
-        source = Path(filepath)
+        source = self._source = Path(filepath)
         with open_records(
             source, delimiter=self._delimiter, encoding=self._encoding, skip=self._skip, headerless=self._headerless
         ) as (headers, records):
@@ -2096,6 +2732,7 @@ class CsvImporter:
             # no longer a line.
             numbered: list[tuple[int, int, dict[str, str]]] = []
             status_header = self.status_column = columns.get("status")
+            direction_header = columns.get("direction")
             for line, row in materialized:
                 if self._is_blank_row(row, blank_headers):
                     self.skipped_blank_rows += 1
@@ -2113,12 +2750,27 @@ class CsvImporter:
                     unposted = self.skipped_unposted if never_posts(status) else self.skipped_pending
                     unposted.append(_row_summary(row, columns))
                     continue
+                if direction_header is not None and moves_no_money(row.get(direction_header)):
+                    # An invoice PayPal sent stands in the file with its full
+                    # amount and leaves the balance as it is (w1/759).
+                    self.skipped_no_money.append((line, _row_summary(row, columns)))
+                    continue
                 if status_header is not None and is_unread_status(row.get(status_header)):
                     self.unread_statuses[(row.get(status_header) or "").strip()] = None
                 numbered.append((len(numbered) + 1, line, row))
+            currency_header = columns.get("currency")
+            if (
+                currency_header is not None
+                and self._constant_currency is None
+                and any(row.get(currency_header, "").strip() for _, _, row in numbered)
+            ):
+                self._row_currency_column = currency_header
             if status_header is None:
+                left_out = {line for line, _ in self.skipped_no_money}
                 self.pending_column = _pending_column(
-                    headers, [row for _, row in materialized if not _is_header_repeat(row, headers)], columns
+                    headers,
+                    [row for line, row in materialized if line not in left_out and not _is_header_repeat(row, headers)],
+                    columns,
                 )
             # Blank cells never voted on the decimal convention anyway, so
             # skipping blank rows here changes only which number it names.
@@ -2133,9 +2785,8 @@ class CsvImporter:
             if "amount" not in columns:
                 self._check_pair_signs(numbered)
             elif "direction" not in columns:
-                _refuse_unmapped_direction(
-                    headers, [row for _, _, row in numbered], columns, ledger_sign=self._mapping.sign == "ledger"
-                )
+                self._refuse_unmapped_direction(source, headers, numbered, category_header)
+            unread_currency = self._unread_currency_columns(headers, [row for _, _, row in numbered], amount_columns)
             for row_number, line, row in numbered:
                 where = _at(row_number, line)
                 date_column = columns["date"]
@@ -2167,14 +2818,34 @@ class CsvImporter:
                         raise _empty_amount(where, amount_column, row, columns)
                     number = self._parse_decimal(where, amount_column, amount_cell)
                     if "direction" in columns:
-                        direction_column = columns["direction"]
-                        number = _directed_number(number, self._cell(row, where, "direction"), where, direction_column)
+                        direction = self._cell(row, where, "direction")
+                        if direction.casefold() in _UNDIRECTED_WORDS:
+                            raise self._undirected(where, direction, numbered)
+                        try:
+                            number = _directed_number(number, direction, where, columns["direction"])
+                        except UsageError as exc:
+                            raise UsageError(f"{exc} {self._direction_remedy(numbered)} Nothing was written.") from None
                 else:
                     number = self._pair_number(row, where)
                 if self._mapping.sign == "ledger":
                     number = _negated(number)
                 cell_currency = "" if self._constant_currency else self._cell(row, where, "currency")
+                if not is_commodity(cell_currency) and (code := self._known_code(cell_currency)) is not None:
+                    self._recased[cell_currency] = code
+                    cell_currency = code
                 currency = self._constant_currency or cell_currency or self._currency
+                if not currency and self._row_currency_column is not None:
+                    raise UsageError(
+                        f"{where}: column {self._row_currency_column!r} is blank, and neither the source account nor "
+                        "the ledger's operating currency names one commodity for the row. Write its commodity in that "
+                        "cell of the export. Nothing was written."
+                    )
+                if not currency and unread_currency:
+                    raise UsageError(
+                        f"{where}: the --csv mapping leaves out column {unread_currency[0]!r}, and neither the source "
+                        "account nor the ledger's operating currency names one commodity for the row. Pass "
+                        f"{self._same_account(_spec_column(unread_currency[0]))}. Nothing was written."
+                    )
                 if not currency and self._known_currencies is not None and not self._known_currencies:
                     # `currency=CODE` is refused on a ledger that knows no
                     # commodity, so advising it first sent the next run into
@@ -2183,17 +2854,19 @@ class CsvImporter:
                     # (`add open` refuses it); declaring a commodity is what
                     # lets `currency=CODE` through (w5/874).
                     remedy = (
-                        f"Declare one, then name it with --csv currency=CODE: {self._bea} add commodity "
-                        "--date YYYY-MM-DD --currency CODE."
+                        f"Declare one with {self._bea} add commodity --date YYYY-MM-DD --currency CODE, then "
+                        f"{self.naming(None)}."
                         if self._source_open
-                        else f"Open {self._account} for one currency first: {self._bea} add open "
+                        else self._unread_root()
+                        or f"Open {self._account} for one currency first: {self._bea} add open "
                         f"--account {self._account} --currency CODE --date YYYY-MM-DD."
                     )
                     raise UsageError(f"{where}: no currency column, and the ledger knows no commodity yet. {remedy}")
                 if not currency:
                     raise UsageError(
                         f"{where}: no currency column and the ledger has no single operating currency. "
-                        "Name the commodity with --csv currency=CODE, or open the source account for one currency."
+                        f"N{self.naming(None)[1:]}, or import the file into an account open for one currency with "
+                        f"{self.other_account(None)}."
                     )
                 try:
                     # The cell is printed bare into both postings, so anything
@@ -2203,15 +2876,16 @@ class CsvImporter:
                 except ValueError as exc:
                     # Name where the value came from: the fallback has no
                     # column, and "column None" named nothing (w5/328).
+                    if cell_currency:
+                        remedy = self._unread_cell_remedy(cell_currency, columns["currency"], numbered)
+                        raise UsageError(
+                            f"{where}, column {columns['currency']!r}: {exc} {remedy} Nothing was written."
+                        ) from None
                     origin = (
-                        f"column {columns['currency']!r}"
-                        if columns.get("currency") and not self._constant_currency
-                        else f"--csv currency={currency}"
-                        if self._constant_currency
-                        else "the ledger's operating_currency"
+                        f"--csv currency={currency}" if self._constant_currency else "the ledger's operating_currency"
                     )
                     raise UsageError(f"{where}, {origin}: {exc} Nothing was written.") from None
-                self._check_stated_currencies(row, where, currency, amount_columns, headed)
+                stating = self._check_stated_currencies(row, where, currency, amount_columns, headed)
                 # An unmapped or blank payee is absent, not empty: a bare `""`
                 # payee would be printed into every entry the mapping writes.
                 # An export that heads who paid and who was paid apart puts the
@@ -2221,6 +2895,8 @@ class CsvImporter:
                 paid_in = "payer" in columns and number > 0
                 payee = self._cell(row, where, "payer" if paid_in else "payee") or None
                 narration = self._cell(row, where, "narration")
+                if payee is None and not narration:
+                    self.textless_rows.append(row_number)
                 counter, flag, rule, attribution = self._categorize(row, where, payee, narration, category_header)
                 meta = new_metadata(filepath, line)
                 meta["_csv_rule"] = rule
@@ -2228,11 +2904,12 @@ class CsvImporter:
                     # An import of this export before `payer=` read the row's
                     # payee from `payee=`, so its id is looked up too (w1/571).
                     meta["_csv_payee_column"] = self._cell(row, where, "payee")
-                if cell_currency:
-                    # The export itself names this row's commodity, so a
-                    # mismatch with the account is not fixed by relabelling it
-                    # with `currency=CODE` (w1/280).
-                    meta["_csv_currency_column"] = columns["currency"]
+                if cell_currency or stating is not None:
+                    # The export itself names this row's commodity, in its own
+                    # column or beside the amount, so a mismatch with the
+                    # account is not fixed by relabelling it with
+                    # `currency=CODE` (w1/280, w1/644).
+                    meta["_csv_currency_column"] = columns["currency"] if cell_currency else stating
                 meta.update(attribution)
                 if self._clocked:
                     # The id hashes the date alone, so two same-day purchases
@@ -2250,6 +2927,7 @@ class CsvImporter:
                     Posting(counter, Amount(_negated(number), currency), None, None, None, None),
                 ]
                 rows.append(Transaction(meta, day, flag, payee, narration, frozenset(), frozenset(), postings))
+            self._note_currencies(source, headers, numbered, rows, unread_currency)
         return rows
 
     def _categorize(

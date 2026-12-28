@@ -1,11 +1,7 @@
 import { ArgsType, Field, ObjectType, registerEnumType } from "type-graphql";
+import { FeedSource } from "../service/feed-types";
 
-export enum FeedSource {
-  BLOG = "BLOG",
-  LEDGER_RSS = "LEDGER_RSS",
-  /** Product releases from the localized changelog RSS feed. */
-  CHANGELOG = "CHANGELOG",
-}
+export { FeedSource };
 
 registerEnumType(FeedSource, {
   name: "FeedSource",

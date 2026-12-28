@@ -52,6 +52,8 @@ export const ca: Translations = {
     "No s’ha pogut completar l’acció. Comproveu la connexió i l’accés al llibre i torneu-ho a provar.",
   ledgerReadOnly:
     "Aquest llibre és de només lectura. Trieu un llibre que pugueu editar per fer-hi canvis.",
+  formLedgerNotSelected:
+    "Aquest formulari és per a un llibre que no està seleccionat.",
   ledgerGoneTitle: "Aquest llibre ja no està disponible",
   ledgerGoneMessage:
     "S’ha eliminat, reanomenat o deixat de compartir. Trieu un altre llibre per continuar.",
@@ -333,12 +335,18 @@ export const ca: Translations = {
   accountPickerOpenLater:
     "Els vostres comptes s'obren el {{date}}. Canvieu la data per utilitzar-los.",
   accountPickerNoAccounts: "Aquest llibre encara no té comptes.",
+  accountPickerNoBudgetAccounts:
+    "Aquest llibre encara no té comptes d'ingressos ni de despeses.",
+  accountPickerNoBudgetAccountOpen:
+    "El {{date}} no hi ha cap compte d'ingressos ni de despeses obert.",
+  accountPickerBudgetOpensLater:
+    "El vostre pròxim compte d'ingressos o de despeses s'obre el {{date}}. Canvieu la data per utilitzar-lo.",
   cancel: "Cancel·lar",
   confirm: "Confirmar",
   saving: "Guardant…",
   deleting: "Suprimint…",
   saveSuccess: "Transacció guardada!",
-  saveFailed: "Error al guardar",
+  saveFailed: "No s'ha pogut desar",
   profilePartialSave:
     "El nom d'usuari s'ha desat, però no s'ha pogut desar el vostre nom. Torneu-ho a provar.",
   accounts: "Comptes",
@@ -382,7 +390,7 @@ export const ca: Translations = {
   noDataCharts: "Afegir ràpid per mostrar gràfics",
   notEnoughChartData: "Encara no hi ha prou dades per al gràfic",
   chartSummary:
-    "De {{start}}, {{startValue}}, a {{end}}, {{endValue}}. Mínim {{low}}, màxim {{high}}.",
+    "Saldo inicial {{startValue}}. De {{start}} a {{end}}, saldo final {{endValue}}. Mínim {{low}}, màxim {{high}}.",
   chartPointValue: "{{period}}, {{value}}, {{change}} des de l'inici",
   chartAdjustHint: "Llisqueu amunt o avall per recórrer els mesos",
   chartAdjustHintAndroid: "Obriu el menú d'accions per recórrer els mesos",
@@ -433,6 +441,8 @@ export const ca: Translations = {
   transactionsNoSearchResults:
     "Cap transacció coincideix amb la cerca o els filtres.",
   transactionsLoadError: "No s'han pogut carregar les transaccions",
+  transactionsAccountFilterRefused: "El filtre de compte no es pot fer servir.",
+  clearAccountFilter: "Esborra el filtre de compte",
   // transactions filter modal
   filters: "Filtres",
   filtersActive: "Actius: {{count}}",
@@ -471,6 +481,7 @@ export const ca: Translations = {
   ledgerWouldBreak: "Això afegiria un error al vostre llibre: {{detail}}",
   ledgerRefusalLine: "línia {{line}}",
   ledgerRefusalNearEntry: "a prop d'aquesta entrada",
+  ledgerRefusalUnbalanced: "els apunts no quadren, en sobren {{residual}}",
   ledgerRefusalQuoteHint:
     "Per posar unes cometes dins d'un text, escriviu-les com \\\".",
   ledgerWriteOffline: "No teniu connexió. No s'ha desat res.",
@@ -481,6 +492,7 @@ export const ca: Translations = {
     "El servidor no ha confirmat la supressió. Comproveu-ho abans de tornar-ho a provar.",
   ledgerWriteRateLimited:
     "Massa canvis alhora. Espereu un moment i torneu-ho a provar.",
+  savedListUpdating: "Canvi desat. La llista encara s'està actualitzant.",
   ledgerInvalidAccount: "{{value}} no és un nom de compte vàlid.",
   ledgerInvalidCurrency: "{{value}} no és una moneda vàlida.",
   ledgerInvalidTag:
@@ -525,6 +537,8 @@ export const ca: Translations = {
   noEntries: "Cap entrada",
   accountDetailUnavailable:
     "Aquest compte no està disponible al llibre seleccionat.",
+  accountDetailUnknown:
+    "No hi ha cap compte amb el nom {{account}} en aquest llibre.",
   transactionDetailUnavailable:
     "Aquesta transacció no està disponible al llibre seleccionat.",
   transactionDetailRemoved:
@@ -564,6 +578,9 @@ export const ca: Translations = {
   pad: "Ajust",
   price: "Preu",
   custom: "Personalitzada",
+  event: "Esdeveniment",
+  query: "Consulta",
+  commodity: "Moneda o actiu",
   cleared: "Conciliada",
   pending: "Pendent",
   entryUpcoming: "Properament",
@@ -769,6 +786,7 @@ export const ca: Translations = {
   // ledger file editor
   ledgerEditorSave: "Desa",
   ledgerEditorSaving: "S'està desant…",
+  ledgerEditorLoading: "S'està carregant…",
   ledgerEditorSaveSuccess: "Fitxer desat",
   ledgerEditorSaveFailed: "No s'ha pogut desar",
   ledgerEditorSaveLeftErrorsTitle: "Desat, amb un error nou al llibre",
@@ -837,9 +855,9 @@ export const ca: Translations = {
   },
   budgetNoBudgetsFound: "No s'ha trobat cap pressupost",
   budgetNoBudgetsFoundDescription:
-    "Definiu un objectiu per a qualsevol compte per començar-ne el seguiment.",
+    "Definiu un objectiu per a un compte d'ingressos o de despeses per començar-ne el seguiment.",
   budgetEmptyStateCta: "Afegeix el vostre primer pressupost",
-  budgetPanelEmpty: "Defineix un objectiu per a un compte",
+  budgetPanelEmpty: "Defineix un objectiu d'ingressos o de despeses",
   budgetPanelEmptyGuest: "Inicieu la sessió per fixar objectius de despesa",
   budgetPanelEmptyReader: "Aquest llibre no té pressupostos",
   budgetNoBudgetsFoundReader:
@@ -850,6 +868,8 @@ export const ca: Translations = {
   budgetPanelRowValueIncome:
     "{{actual}} de l'objectiu de {{budget}}, {{percent}}% assolit, {{status}}",
   budgetPanelRowValueNoBudget: "{{actual}} de {{budget}}, {{status}}",
+  budgetPercentUsed: "{{percent}}% utilitzat",
+  budgetPercentReached: "{{percent}}% assolit",
   budgetStartsOn: "Comença el {{date}}",
   budgetLoadFailed: "No s'han pogut carregar els pressupostos",
   budgetIntervalDaily: "Diari",
@@ -872,6 +892,8 @@ export const ca: Translations = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "Cap compte triat",
   budgetReplacesCurrent: "Substitueix el pressupost actual d'aquest compte.",
+  budgetAccountsOnly:
+    "Els pressupostos s'apliquen només a comptes d'ingressos i de despeses.",
   budgetAccountHelp:
     "Els pressupostos s'apliquen a un sol compte. Una entrada més recent per al mateix compte i moneda entra en vigor en la seva data.",
   budgetInterval: "Interval",
@@ -895,35 +917,9 @@ export const ca: Translations = {
   budgetDeleteChanged:
     "Aquesta entrada de pressupost ha canviat en un altre lloc. S'ha actualitzat l'historial; torneu-ho a provar.",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "Pregunta a Beancount.io",
-  agentWelcome:
-    "Pregunteu-me el que vulgueu sobre el vostre llibre: saldos, despeses o d'on surt una xifra.",
-  agentPlaceholder: "Pregunta sobre el vostre llibre",
-  agentReadOnlyTitle: "Assistent de només lectura",
-  agentReadOnlyBody:
-    "Podeu fer preguntes i analitzar fitxers. Els canvis requereixen permís d'escriptura, però puc preparar-los per a vós.",
-  agentThinking: "Pensant…",
-  agentWorking: "Consultant el vostre llibre…",
-  agentSend: "Envia",
-  agentStop: "Atura",
-  agentNewChat: "Xat nou",
-  agentRetry: "Torna-ho a provar",
-  agentErrorBody: "Aquesta pregunta no s'ha enviat.",
-  agentNoAnswerBody:
-    "He consultat el vostre llibre, però m'he quedat sense passos abans de respondre. Una pregunta més concreta sol funcionar.",
-  agentNotConfiguredTitle:
-    "Aquesta funció no està configurada en aquest servidor.",
-  agentQuotaTitle: "Límit mensual d'IA exhaurit",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody:
     "Heu exhaurit l'ús d'IA d'aquest mes. Es restableix el mes vinent.",
-  agentApprovalTitle: "Aprova-ho al web",
-  agentApprovalBody:
-    "Aquest canvi necessita la vostra revisió abans de tocar el llibre, i l'aplicació encara no us pot mostrar el diff complet. Obriu aquest llibre a beancount.io per aprovar-lo.",
-  agentAskCard: "Pregunta sobre el vostre llibre",
-  agentPresetNetWorth: "Quin és el meu patrimoni net?",
-  agentPresetTopSpending: "En què he gastat més aquest mes?",
-  agentPresetThisMonth: "Com va aquest mes comparat amb l'anterior?",
 
   createLedgerTitle: "Nou llibre",
   createLedgerSubmit: "Crea",
@@ -934,7 +930,7 @@ export const ca: Translations = {
   createLedgerDescriptionMaxLength:
     "La descripció pot tenir com a màxim 2048 caràcters.",
   createLedgerNameInvalid:
-    "El nom ha d'incloure almenys una lletra o un número.",
+    "Feu servir almenys una lletra llatina (A–Z) o una xifra (0–9): el nom passa a formar part de l'adreça web del llibre.",
   createLedgerNameConflict: "Ja existeix un llibre amb aquest nom.",
   createLedgerNameReserved:
     "Aquest nom era d'un llibre reanomenat i encara hi redirigeix. Trieu un altre nom.",
@@ -970,6 +966,8 @@ export const ca: Translations = {
     "S'ha arribat al límit de llibres. No se'n pot crear cap més.",
   createLedgerGenericError:
     "No s'ha pogut crear el llibre. Torneu-ho a provar.",
+  createLedgerUnconfirmed:
+    "El servidor no ha confirmat el llibre nou. Torneu a tocar Crea; no es crearà dues vegades.",
   createLedgerDrawerRow: "Nou llibre",
   createLedgerEmptyTitle: "Encara no hi ha llibres",
   createLedgerEmptyBody: "Creeu un llibre o descobriu exemples públics.",
@@ -1023,6 +1021,7 @@ export const ca: Translations = {
     "Es mostra fins a {{month}}, l'últim mes amb entrades.",
   merchantTotalAtRates: "{{amount}} als tipus de canvi registrats",
   merchantScheduledTotal: "{{amount}} programat",
+  merchantTotalAsPaid: "{{amount}} tal com es va pagar",
   feedCommittedTo: "Canvi a {{ledger}}",
   feedCreatedLedger: "Llibre creat: {{ledger}}",
   feedPushCommits: {

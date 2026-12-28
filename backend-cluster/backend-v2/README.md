@@ -47,17 +47,19 @@ who left that group, so the API key needs only Mail Send.
 The apps sell plans through their stores only when the store's switch is on:
 `APP_STORE_PURCHASE=true` for the iOS app, `GOOGLE_PLAY_PURCHASE=true` for the
 Android app. Both are off by default and always off with `SELF_HOST`. The
-public `featureFlags` read reports them as `appStorePurchase` and
-`googlePlayPurchase`. Turning one off hides new purchases in that app and
+public `featureFlags` read on REST and GraphQL reports them as
+`appStorePurchase` and `googlePlayPurchase` (MCP leaves them out, ADR 019). Turning one off hides new purchases in that app and
 nothing else: verified store plans keep their access, and the apps still
 confirm and restore purchases (ADR 001 D14).
 
 Until `MOBILE_PLAN_LIMITS=true`, requests that carry the app's `x-app-id`
-header skip the ledger, entry, ledger size and assisted-AI limits (ADR 001
-D2). Set it only after the app release that sells the plans is live in both
-stores, and never before: a Free app user who has no way to buy would
-otherwise lose the waiver. There is no grace period. Unsetting it brings the
-exemptions back.
+header and are signed in with a session or the app's own OAuth client
+(`beancount-mobile`) skip the ledger, entry, ledger size and assisted-AI
+limits (ADR 001 D2). API keys, MCP connections and other OAuth clients get the
+web limits whatever header they send. Set it only after the app release that
+sells the plans is live in both stores, and never before: a Free app user who
+has no way to buy would otherwise lose the waiver. There is no grace period.
+Unsetting it brings the exemptions back.
 
 `confirmStorePurchase` records an App Store purchase from the transaction
 StoreKit signed: the backend checks Apple's signature against Apple Root CA -
@@ -144,11 +146,13 @@ git clone git@github.com:bex-co/beancount-io.git
 cd beancount-io/backend-cluster/backend-v2
 ```
 
-2. Install dependencies:
+2. Install dependencies from the committed `yarn.lock` (Yarn 1):
 
 ```bash
-yarn install
+yarn install --frozen-lockfile
 ```
+
+CI installs the same way, so a dependency change commits the `yarn.lock` that `yarn add`, `yarn upgrade` or `yarn install` writes. The Docker image leaves `devDependencies` out: a package the server imports at runtime belongs in `dependencies`, or `yarn lint:deps` fails.
 
 3. Set up environment variables:
 
@@ -173,6 +177,29 @@ DASHBOARD_URL=http://localhost:5173
 Keep `AUTH_SECRET` non-empty and consistent across API/worker processes and
 restarts: it signs sessions and derives authentication-mail encryption and
 recovery-proof keys. Never commit its real value.
+
+The `change-me` placeholders in `.env.example` are fine for local development
+only. With `NODE_ENV=production` the server refuses to start while
+`AUTH_SECRET`, any `COOKIE_SECRETS` entry, `ADMIN_TOKEN` or `METRICS_API_TOKEN`
+contains `change-me`, or while `AUTH_SECRET` is empty; with any other or no
+`NODE_ENV` it starts, logging a warning for a placeholder. Give each its own
+random value (`openssl rand -hex 32`). Replacing `AUTH_SECRET` signs every user
+out once, OAuth clients sign in again, and Plaid bank links must be linked
+again.
+
+A browser page may call the API with the sign-in cookie only from the
+`DASHBOARD_URL` origin, a `beancount.io` host other than the Git host when
+`DASHBOARD_URL` is itself on `beancount.io`,
+`localhost` / `127.0.0.1` whenever `NODE_ENV` is not `production` (unset
+included, as for the `change-me` check above), or an origin listed in the
+optional `EXTRA_ALLOWED_ORIGINS` (comma-separated exact origins such as
+`https://app.example.com`). The `DASHBOARD_URL` origin needs no entry
+wherever it is served; list any other page there (on a self-hosted server that
+includes `beancount.io` pages), or, under `NODE_ENV=production`, a local one
+other than `DASHBOARD_URL`.
+Other trusted origins still
+read responses but authenticate with a token; see
+[Failure codes](docs/mcp.md#failure-codes).
 
 4. Apply the database migrations before starting the server:
 
@@ -231,6 +258,12 @@ unless you set `OIDC_LINK_BY_EMAIL=true`:
   `OIDC_LINK_BY_EMAIL=true` the ID is linked to that account and signs in to
   it instead. Turn it on only when you trust the provider's verified emails,
   because whoever controls an email there gets the account that uses it.
+- An account whose user unlinked the provider in Settings is not linked by
+  email, even with `OIDC_LINK_BY_EMAIL=true` set before or after the unlink.
+  That user links again in Settings to sign in with the provider.
+- A link started in Settings completes only if the browser comes back from the
+  provider still signed in to that account. Otherwise it is refused and nothing
+  is linked.
 - An unverified email or a blocked account is refused.
 
 `OIDC_ALLOWED_EMAILS` is a comma-separated list of verified emails that may use
@@ -242,9 +275,10 @@ server at start. With a provider anyone can join, such as a public one, list
 only the addresses or domains you trust: `@gmail.com` lets anyone with a Gmail
 address sign up here.
 
-Don't change `OIDC_ISSUER` once accounts are linked. Links are stored per
-issuer, so every linked user then counts as a new ID. An account the provider
-created has no password, so its user can't sign in and link the new ID.
+Don't change `OIDC_ISSUER` once accounts are linked. Links and unlinks are
+stored per issuer, so the new issuer sees every account as never linked. An
+account the provider created has no password, so its user can't sign in and
+link the new ID.
 
 `deploymentInfo { oidcProviderName }` returns the button name, or null when
 OIDC is off.
@@ -270,10 +304,11 @@ https URL (http for localhost outside production) with no credentials, query or
 fragment, or the server refuses to start. With the SSH proxy off
 (`SSH_PROXY_ENABLED` and `SSH_PROXY_HOST_KEY` not both set), ledgers carry
 `sshUrl: null` on REST, GraphQL and MCP alike. The managed service
-(`SELF_HOST` unset) is unaffected by either rule. The AI assistant's
-pull-request tool leaves out its link whenever the address it would build on is
-the Git proxy (`GIT_PUBLIC_URL`) or one no browser can open, such as the
-loopback `ROOT_URL` a Gitea with no public address reports.
+(`SELF_HOST` unset) is unaffected by either rule. A pull request created on
+REST, GraphQL or MCP (the AI assistant's pull-request tool included) links to
+the dashboard's page for it, never to Gitea's own web page, on every
+deployment: `prUrl` is `<DASHBOARD_URL>/ledger/<owner>/<ledger>/pull/<number>`,
+and is empty only when Gitea returns no pull-request number.
 
 Production OAuth requires `OAUTH_JWKS`, a complete private P-256/ES256 signing
 JWKS provided by the deployment secret manager. It must never be committed or
@@ -399,7 +434,7 @@ produce that identical body on purpose — a response that distinguished them
 would let a caller enumerate which credentials were once real and when each was
 revoked.
 
-Three things to know before you build against it:
+What to know before you build against it:
 
 - **It is never anonymous.** The endpoint requires its own credential. Without
   that rule it would turn any stolen token into "valid, user X, may write
@@ -417,6 +452,12 @@ Three things to know before you build against it:
   or `{issuer}/api-gateway/mcp` for the token an MCP host holds, which REST and
   GraphQL refuse. Once its grant is revoked, the token reads inactive at the
   same moment every surface starts refusing it.
+- **`bio_ledger_scope` is the pinned ledger's current name.** A
+  ledger-pinned credential follows its ledger through a rename only while its
+  holder can still read the ledger; once they cannot, it is refused and never
+  shown the new name, and reads inactive here. Removing a collaborator, or
+  their leaving, revokes the API keys and OAuth grants they hold pinned to that
+  ledger; adding them back restores none of them.
 
 Fields prefixed `bio_` are ours rather than RFC 7662; everything else is the
 standard document. The same operation is on GraphQL as `Query.introspectToken`.
@@ -449,6 +490,15 @@ Plugins dashboard issued for Beancount.io's app submission, as `text/plain`.
 The token is not a secret, so it is a constant in `well-known-route.ts`, not an
 environment variable. Only a deployment whose `DASHBOARD_URL` is
 `https://beancount.io` serves it; every other deployment answers 404.
+
+### OpenClaw's client metadata document
+
+`GET /.well-known/openclaw-client-metadata.json` answers with the OAuth client
+metadata document OpenClaw signs in with (`openclaw-client-metadata.ts`; setup
+in [docs/mcp.md](./docs/mcp.md#per-host-notes)). The document names its
+`https://beancount.io` URL as its client id, so only a deployment whose
+`DASHBOARD_URL` is `https://beancount.io` serves it. A self-hosted deployment
+accepts that same URL and needs outbound access to beancount.io to read it.
 
 ### MCP Registry domain proof
 
@@ -483,8 +533,9 @@ reads require `ledger.read`, ordinary mutations require
 managing collaborators, or managing public keys require `ledger.admin`. The
 scopes are cumulative: `ledger.write` includes read capability, and
 `ledger.admin` includes write and read capability. User-account lifecycle is
-outside it: no ledger scope, OAuth client id, or ledger relationship authorizes
-`user.delete`.
+outside it: an OAuth credential needs `ledger.admin` and no ledger pin to reach
+`user.delete`, but no ledger scope, OAuth client id, or ledger relationship
+authorizes it; the exact-self lifecycle relationship does.
 
 For ledger lifecycle, collaborator, leave, and SSH public-key operations,
 `ledger.admin` is only the delegated credential ceiling. The centralized PDP
@@ -519,6 +570,29 @@ when the UI requests agent mode. The agent first authorizes the read-only
 If that upgrade is denied, the answer still runs in read-only mode without edit
 tools or a writable Git remote; an authorization-source outage still fails
 closed.
+
+A `file` part sent to `POST /api-gateway/agent` must carry the download URL of
+the caller's own temporary upload; any other URL is refused with
+`BAD_USER_INPUT` (400). Images and PDFs may also be linked from elsewhere,
+because the model provider fetches them. Text files (CSV, OFX, QIF, plain
+text) reach the model as text; any other type, such as a spreadsheet workbook,
+is refused with `BAD_USER_INPUT` too. One turn reads at most 20 MiB of
+uploads, all its files together. A turn refused for a file it sends names it in
+`error.metadata.filename` and says why in `reasonCode`: `ATTACHMENT_NOT_OWNED`,
+`ATTACHMENT_GONE`, `ATTACHMENTS_TOO_LARGE`, `ATTACHMENT_UNDECODABLE` or
+`ATTACHMENT_UNREADABLE` (a type the assistant does not read). The conversation
+can go on: in later turns a note to the model takes that file's place. Each
+model call of a turn is checked against the monthly AI allowance: the first
+holds the conversation with its attachments (a text file's text, a photo per
+image, four pages per PDF), and before each later call the turn is charged what
+it has used and holds the next one. A turn refused another call ends with the
+step that just ran; its last UI part, `data-allowance-used-up`, carries
+`blockedUntil`, when the allowance renews. A turn refused at the start gets HTTP
+429 with `error.metadata.quotaScope: "account_monthly"` and the same
+`blockedUntil`. A turn whose client disconnects stops, and uses the monthly AI
+allowance for what it had generated; a turn that fails uses it for the model
+calls that finished first. A receipt parse inside a turn holds its own share of
+the allowance.
 
 ### User-domain authorization
 
@@ -575,7 +649,8 @@ response where every token must stop at once.
 
 `src/features/oauth/data/config.ts` is the single source for OAuth client,
 audience, and lifetime policy: the static Mobile and Discourse clients, the
-dynamic-registration profile used by MCP clients, issuer-relative audiences,
+fixed client ids agents use, the client metadata documents (CIMD) this server
+fetches, the dynamic-registration profile, issuer-relative audiences,
 token/grant lifetimes, and refresh rotation. `AppConfig.oauth` contains only
 deployment inputs — the issuer, interaction origin, signing keys, and optional
 Discourse secret — so a test or deployment cannot silently change a client ID,
@@ -592,7 +667,13 @@ refresh grants are bound to that exact audience.
 | ---------------------- | ------------ | -------------------------------------------------------- | -------------------------------- |
 | Beancount Mobile       | Static       | Public client + PKCE                                     | Application API (`<issuer>/v1`)  |
 | Discourse forum        | Static       | `client_secret_basic` + PKCE                             | UserInfo only (no API resource)  |
-| MCP/agent integrations | DCR or CIMD  | Registered or published metadata (usually public + PKCE) | MCP (`<issuer>/api-gateway/mcp`) |
+| Agent fixed ids        | Static       | Public client + PKCE                                     | MCP (`<issuer>/api-gateway/mcp`) |
+| Other MCP integrations | CIMD or DCR  | Published or registered metadata (usually public + PKCE) | MCP (`<issuer>/api-gateway/mcp`) |
+
+The fixed ids are `claude`, `codex`, `cursor`, `pi` and `cline`. A metadata
+document is fetched only when its publisher is listed in
+`OAUTH_CONFIG.clientMetadataDocuments`; any other is refused as `invalid_client`
+(ADR 019 D6).
 
 | Credential                   | Lifetime               | Notes                                               |
 | ---------------------------- | ---------------------- | --------------------------------------------------- |
@@ -618,7 +699,7 @@ days. Both are overridden by the policy functions in
 catalog, not environment variables, because deployments should not silently
 disagree about credential lifetime.
 
-An MCP host's connection (any DCR or CIMD client) works the same way with two
+An MCP host's connection (a fixed id, or any CIMD or DCR client) works the same way with two
 differences ([ADR 019](../../docs/adrs/ADR019-backend-v2-mcp-host-compatibility.md)
 D5). Its idle window is **45 days** — a bookkeeping connector's rhythm is the
 monthly close, and a 30-day window lapses for anyone whose closes fall 31 days
@@ -638,6 +719,12 @@ backgrounding or a network handoff; past the window, reuse revokes the grant
 
 Revocation is what ends a long session early: logout revokes the refresh
 credential, which revokes the grant with it.
+
+Browser sign-on (the forum's, for one) lasts only while that browser is signed
+in to Beancount.io as the same account: after a dashboard logout, or under
+another account, the next authorization asks for sign-in again. Refresh tokens
+do not depend on it, so a dashboard logout signs out no app or MCP host. A
+blocked account is refused at every step.
 
 A password reset ends all of them at once. In the same transaction as the
 password change it deletes every dashboard and CLI session (`jwts` rows) and,
@@ -688,6 +775,29 @@ deletes files, and deleting always has to work. App writes are measured by
 ledger-v2 before they commit, and pull request merges by
 `src/features/gitea/policy/ledger-size-gate.ts`.
 
+#### Push limits (ADR 001 D2, amended 2026-12-26)
+
+Both proxies count the bytes of each push as they forward it
+(`src/features/gitea/policy/push-allowance.ts`), against **3 times the ledger
+owner's size limit** (Free 300 MB, Premium 3 GB, Growth 15 GB, Organization
+60 GB; Enterprise and self-hosted installs are unlimited):
+
+- one push may carry at most that much;
+- so may all pushes to the owner's ledgers over a rolling 24 hours, counted in
+  hourly steps in Redis (`git:pushed_bytes:owner:<id>`), so HTTPS, SSH and
+  every instance share it;
+- once that day is spent, a push of up to 1/100 of the size limit (Free: 1 MB),
+  such as one that only deletes files, still lands, until such pushes take the
+  day to 1.1 times its budget.
+
+A push past a limit is cut before the chunk that crosses it reaches Gitea, so
+none of it lands and it is not charged to the day. Git prints why: over HTTPS
+as a `report-status` refusal with `remote:` lines (the proxy reads and drops
+the rest of the upload, since git reads the answer only once it has sent it
+all), and over SSH on the channel's stderr. A failed limits lookup lets the push
+through uncounted, and an unreachable Redis lets the daily limit fail open
+while each push stays held to its own.
+
 `SSH_PROXY_HOST_KEY` should hold **Gitea's existing** host private key.
 Presenting a new one on a port clients have used before produces
 `REMOTE HOST IDENTIFICATION HAS CHANGED` — indistinguishable from an attack —
@@ -721,6 +831,7 @@ The server will be available at the port specified in your configuration (defaul
 - `yarn dist:start`: Start the compiled server using Node.js (requires build first)
 - `yarn typecheck`: Check TypeScript types
 - `yarn test`: Run unit tests
+- `yarn test:integration`: Run the `*.integration.test.ts` suites against real PostgreSQL and Redis, each suite starting its own containers through Testcontainers (needs only Docker); CI runs them in `.github/workflows/ci-backend-integration.yml`
 - `yarn lint`: Run ESLint to check and fix code style issues
 - `yarn kill`: Kill the node server occupying port 4104
 - `yarn mcp:conformance <base-url>`: Check whether a deployment's MCP endpoint is connectable, including whether live results validate against the published `outputSchema` (`--token`, `--ledger`) (see [Connecting an MCP client](#connecting-an-mcp-client))
@@ -752,17 +863,31 @@ takes `setup.operatingCurrency` instead (w3-routine/m62).
 
 ### OpenAI-compatible model proxy
 
-`POST /api-gateway/ai/openai/chat/completions` accepts either
-`max_completion_tokens` or the legacy `max_tokens` as a positive integer and
-forwards the supplied field unchanged. Supplying both is a bad request. When
-neither is present, the proxy sends `max_completion_tokens: 1500` instead of
-relying on an uncapped provider default. An explicit cap replaces this default;
-it remains subject to the selected model's limits.
+`POST /api-gateway/ai/openai/chat/completions` is the endpoint behind `bea ask`
+in bea 0.5.0 and earlier (which sends `model: "gpt-4o"` and
+`max_completion_tokens: 1500`); later versions have no `ask` command. It forwards
+only `gpt-4o` and, when the operator sets it, `LLM_FALLBACK_MODEL` (for a
+gateway behind `OPENAI_BASE_URL` that serves another model). A request without
+`model` gets `gpt-4o`. Any other model is refused with HTTP 400
+`BAD_USER_INPUT` (`metadata.field: "model"`), and the message names the allowed
+models. The refusal happens before quota or model work.
 
-The route requires an authenticated credential with write capability and checks
-the caller's monthly AI allowance before contacting the model. Successful calls
-record the provider's reported total token usage. This wire-compatible endpoint
-retains its documented GraphQL and MCP transport exceptions.
+It accepts either `max_completion_tokens` or the legacy `max_tokens` as an
+integer from 1 to 4096 and forwards the supplied field unchanged. A larger
+value is refused with HTTP 400 `BAD_USER_INPUT`, with `metadata.field` naming
+the field. Supplying both is also a bad request. When neither is present, the
+proxy sends `max_completion_tokens: 1500` instead of relying on an uncapped
+provider default. An explicit cap replaces this default.
+
+The route requires an authenticated credential with write capability. Right
+before contacting the model it holds the most the call can cost against the
+caller's monthly AI allowance: the forwarded body's bytes divided by 4, plus
+the output cap. The hold is admitted while the month's count, other holds
+included, is below the plan's limit. When the call returns, the hold is
+replaced with the provider's reported total token usage; a failed call
+releases it. Concurrent requests near the limit therefore pass it by at most
+one call. This wire-compatible endpoint retains its documented GraphQL and MCP
+transport exceptions.
 
 A recognized provider quota refusal returns HTTP 429 with
 `error.code: "RATE_LIMITED"` and `error.metadata.quotaScope: "shared_service"`. This limit
@@ -802,7 +927,11 @@ The backend serves a stateless Streamable HTTP endpoint at
 `/api-gateway/mcp`. Connect with an OAuth grant for that resource or a `bcio_`
 API key. Ledger tools accept `ledger: "owner/name"`; a ledger-pinned credential
 defaults to its pin and cannot select a different ledger. Unpinned credentials
-must select a ledger per call; account tools need no ledger.
+must select a ledger per call; account tools need no ledger. A ledger-pinned
+credential follows its ledger through a rename only while its holder can still
+read the ledger; once they cannot, it is refused and never shown the new name.
+Removing a collaborator, or their leaving, revokes the API keys and OAuth
+grants they hold pinned to that ledger; adding them back restores none of them.
 
 ```json
 {
@@ -815,6 +944,11 @@ must select a ledger per call; account tools need no ledger.
   }
 }
 ```
+
+With OAuth, Claude, Claude Code, ChatGPT, Codex, VS Code and the Grok Build
+terminal app (`grok`) need only the URL. Cursor, now the Grok Build desktop app,
+also needs `"auth": { "CLIENT_ID": "cursor" }`, and Cline the client id `cline`;
+see [per-host notes](./docs/mcp.md#per-host-notes).
 
 Beancount.io's hosted endpoint is listed on the official MCP Registry as
 `io.beancount/beancount`, so registry-aware clients add it from a list and sign

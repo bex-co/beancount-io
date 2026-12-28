@@ -198,7 +198,7 @@ describe("useCSVParser", () => {
       const { result } = renderHook(() => useCSVParser());
       const parsed = result.current.parseCSV(
         [
-          "Date,Payee,Description,Total",
+          "Date,Payee,Description,Sum",
           "2025-12-01,QA Coffee,Morning coffee,-4.50",
         ].join("\n"),
       );
@@ -834,11 +834,7 @@ describe("useCSVParser", () => {
       ]);
       expect(
         parsed.rows.slice(0, 3).map((row) => row.amountFailureReason),
-      ).toEqual([
-        "unsupported-precision",
-        "unsupported-precision",
-        "unsupported-precision",
-      ]);
+      ).toEqual(["unsupported-precision", "unsupported-precision", "invalid"]);
       expect(parsed.rows[3].errors).toBeUndefined();
       expect(parsed.rows[3].amount).toBe(1.25);
     });

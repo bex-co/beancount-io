@@ -4,7 +4,7 @@
 accepted it: exit 0, `bea check` passed, and the account gained 10 USD while
 20 USD left the bank, so the books stopped summing to zero. Only a defaulted
 commodity was compared with its rate (w5/098); a typed one never was. Bulk
-rows, `bea ask`'s approved text and configured-importer rows refuse the same
+rows, raw `append` text and configured-importer rows refuse the same
 postings; a rate in another commodity is still written.
 """
 

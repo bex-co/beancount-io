@@ -307,6 +307,166 @@ describe("useWriteOutcome (w3-routine/640)", () => {
         matches: true,
       },
       {
+        rule: "the average cost a sale is compared with",
+        before:
+          "Cost basis on reducing posting is too far from the average cost (20 vs. 10)",
+        after:
+          "Cost basis on reducing posting is too far from the average cost (20 vs. 11)",
+        matches: true,
+      },
+      {
+        rule: "a sale at another cost than the average",
+        before:
+          "Cost basis on reducing posting is too far from the average cost (20 vs. 10)",
+        after:
+          "Cost basis on reducing posting is too far from the average cost (21 vs. 11)",
+        matches: false,
+      },
+      {
+        rule: "a long or a negative average cost",
+        before:
+          "Cost basis on reducing posting is too far from the average cost (-20.123456789 vs. -10)",
+        after:
+          "Cost basis on reducing posting is too far from the average cost (-20.123456789 vs. 10.66857142857142857142857143)",
+        matches: true,
+      },
+      {
+        rule: "what an AVERAGE pool costs per unit",
+        before:
+          'Assets:Broker: AVERAGE pool of ACME costs 10 USD per unit, not the 20 USD the cost spec states; write the pool\'s cost or leave the spec empty (2026-05-01, "Sell")',
+        after:
+          'Assets:Broker: AVERAGE pool of ACME costs 11 USD per unit, not the 20 USD the cost spec states; write the pool\'s cost or leave the spec empty (2026-05-01, "Sell")',
+        matches: true,
+      },
+      {
+        rule: "a sale at another cost than its AVERAGE pool",
+        before:
+          'Assets:Broker: AVERAGE pool of ACME costs 10 USD per unit, not the 20 USD the cost spec states; write the pool\'s cost or leave the spec empty (2026-05-01, "Sell")',
+        after:
+          'Assets:Broker: AVERAGE pool of ACME costs 11 USD per unit, not the 21 USD the cost spec states; write the pool\'s cost or leave the spec empty (2026-05-01, "Sell")',
+        matches: false,
+      },
+      {
+        rule: "what units of an AVERAGE pool cost in all",
+        before:
+          "Assets:Broker: AVERAGE pool of ACME: the reduced units cost 30.00 USD at the pool's average, not the total 2000.50 USD the cost spec states; write the pool's cost or leave the spec empty (2026-05-01, \"Sell\")",
+        after:
+          "Assets:Broker: AVERAGE pool of ACME: the reduced units cost 33.65 USD at the pool's average, not the total 2000.50 USD the cost spec states; write the pool's cost or leave the spec empty (2026-05-01, \"Sell\")",
+        matches: true,
+      },
+      {
+        rule: "what a {*} merge costs per unit",
+        before:
+          'Assets:Broker: {*} merge of ACME: the merged pool costs 10 USD per unit, not the 20 USD the cost spec states (2026-05-01, "Sell")',
+        after:
+          'Assets:Broker: {*} merge of ACME: the merged pool costs 11 USD per unit, not the 20 USD the cost spec states (2026-05-01, "Sell")',
+        matches: true,
+      },
+      {
+        rule: "a {*} merge at another cost",
+        before:
+          'Assets:Broker: {*} merge of ACME: the merged pool costs 10 USD per unit, not the 20 USD the cost spec states (2026-05-01, "Sell")',
+        after:
+          'Assets:Broker: {*} merge of ACME: the merged pool costs 11 USD per unit, not the 21 USD the cost spec states (2026-05-01, "Sell")',
+        matches: false,
+      },
+      {
+        rule: "what units of a {*} merge cost in all",
+        before:
+          'Assets:Broker: {*} merge of ACME: the reduced units cost 50 USD at the merged pool\'s price, not the total 100 USD the cost spec states (2026-05-01, "Sell")',
+        after:
+          'Assets:Broker: {*} merge of ACME: the reduced units cost 55 USD at the merged pool\'s price, not the total 100 USD the cost spec states (2026-05-01, "Sell")',
+        matches: true,
+      },
+      {
+        rule: "the proceeds a sale's lots leave",
+        before:
+          "Invalid price vs. proceeds/gains: (75 USD) vs. (40 USD); difference: (35 USD)",
+        after:
+          "Invalid price vs. proceeds/gains: (75 USD) vs. (46 USD); difference: (29 USD)",
+        matches: true,
+      },
+      {
+        rule: "the proceeds of a sale at another price",
+        before:
+          "Invalid price vs. proceeds/gains: (75 USD) vs. (40 USD); difference: (35 USD)",
+        after:
+          "Invalid price vs. proceeds/gains: (80 USD) vs. (46 USD); difference: (34 USD)",
+        matches: false,
+      },
+      {
+        rule: "a cost that follows the lot sold",
+        before:
+          'interpolation failed: inferred cost for USD posting is negative (-12 per unit); a lot cannot be acquired at a negative cost (2026-05-01, "Sell")',
+        after:
+          'interpolation failed: inferred cost for USD posting is negative (-10.8 per unit); a lot cannot be acquired at a negative cost (2026-05-01, "Sell")',
+        matches: true,
+      },
+      {
+        rule: "a price that follows the lot sold",
+        before:
+          'interpolation failed: the price of the Income:Gains posting would have to be -12 USD to balance this transaction, and a negative price is not meaningful; check the signs of the other postings (2026-05-01, "Sell")',
+        after:
+          'interpolation failed: the price of the Income:Gains posting would have to be -10.8 USD to balance this transaction, and a negative price is not meaningful; check the signs of the other postings (2026-05-01, "Sell")',
+        matches: true,
+      },
+      {
+        rule: "a price that follows the lot sold, on another account",
+        before:
+          'interpolation failed: the price of the Income:Gains posting would have to be -12 USD to balance this transaction, and a negative price is not meaningful; check the signs of the other postings (2026-05-01, "Sell")',
+        after:
+          'interpolation failed: the price of the Income:Other posting would have to be -12 USD to balance this transaction, and a negative price is not meaningful; check the signs of the other postings (2026-05-01, "Sell")',
+        matches: false,
+      },
+      {
+        rule: "how many expired contracts remain open",
+        before:
+          "AAPL260619P00150000 expired 2026-06-19 but -2 contract(s) remain open in Assets:Options",
+        after:
+          "AAPL260619P00150000 expired 2026-06-19 but -5 contract(s) remain open in Assets:Options",
+        matches: true,
+      },
+      {
+        rule: "expired contracts in another account",
+        before:
+          "AAPL260619P00150000 expired 2026-06-19 but -2 contract(s) remain open in Assets:Options",
+        after:
+          "AAPL260619P00150000 expired 2026-06-19 but -2 contract(s) remain open in Assets:Other",
+        matches: false,
+      },
+      {
+        rule: "the basis an assigned option's premium gives",
+        before:
+          "AAPL260619P00150000 assignment: AAPL basis 15000.00 USD, expected 14700.00 USD (strike 150 × 100 − premium 300.00)",
+        after:
+          "AAPL260619P00150000 assignment: AAPL basis 15000.00 USD, expected 14690.00 USD (strike 150 × 100 − premium 310.00)",
+        matches: true,
+      },
+      {
+        rule: "an assignment at another basis",
+        before:
+          "AAPL260619P00150000 assignment: AAPL basis 15000.00 USD, expected 14700.00 USD (strike 150 × 100 − premium 300.00)",
+        after:
+          "AAPL260619P00150000 assignment: AAPL basis 14900.00 USD, expected 14690.00 USD (strike 150 × 100 − premium 310.00)",
+        matches: false,
+      },
+      {
+        rule: "the basis an assigned purchase lacks",
+        before:
+          "AAPL260619P00150000 assignment: AAPL purchase has no cost; expected basis 14700.00 USD",
+        after:
+          "AAPL260619P00150000 assignment: AAPL purchase has no cost; expected basis 14690.00 USD",
+        matches: true,
+      },
+      {
+        rule: "the cost an assigned option closes at",
+        before:
+          "AAPL260619P00150000 assignment: option leg priced at 0.00 USD, not its cost 300.00 USD; close it at cost and fold the premium into the AAPL leg",
+        after:
+          "AAPL260619P00150000 assignment: option leg priced at 0.00 USD, not its cost 310.00 USD; close it at cost and fold the premium into the AAPL leg",
+        matches: true,
+      },
+      {
         rule: "the account an undeclared currency names",
         before:
           "Missing Commodity directive for 'USD' in 'Assets:US:BofA:Checking'",
@@ -378,12 +538,47 @@ describe("useWriteOutcome (w3-routine/640)", () => {
           'Ambiguous matches for "1 QAV {}": 6 QAV {30 USD, 2026-11-02}, 1 QAV {40 USD, 2026-11-02}',
         matches: true,
       },
+      {
+        rule: "why a managed price include has no prices (w31-routine/670)",
+        before:
+          'include "https://beancount.io/prices/VTI": managed price source is unavailable; no validated price feed could be fetched yet: fetch failed (http): HTTP 503',
+        after:
+          'include "https://beancount.io/prices/VTI": no such price pair; did you mean https://beancount.io/prices/VTI-USD? Choose one at https://beancount.io/live-prices',
+        matches: true,
+      },
+      {
+        rule: "another managed price include",
+        before:
+          'include "https://beancount.io/prices/VTI": no such price pair; choose one at https://beancount.io/live-prices',
+        after:
+          'include "https://beancount.io/prices/ITOT": no such price pair; choose one at https://beancount.io/live-prices',
+        matches: false,
+      },
     ])("$rule (same error: $matches)", async (row) => {
       state.before = [{ message: row.before }];
       state.after = [{ message: row.after }];
 
       expect(await writeAndReport()).toBe(!row.matches);
     });
+
+    it.each(["20", "25"])(
+      "warns about a second sale at a wrong cost, %s (w23-routine/546)",
+      async (cost) => {
+        const sale = (at: string, average: string) =>
+          `Cost basis on reducing posting is too far from the average cost (${at} vs. ${average})`;
+        state.before = [{ message: sale("20", "10") }];
+        state.after = [
+          { message: sale("20", "11") },
+          { message: sale(cost, "11") },
+        ];
+
+        expect(await writeAndReport()).toBe(true);
+        expect(toast.warning).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(toast.warning).mock.lastCall?.[0]).toContain(
+          sale(cost, "11"),
+        );
+      },
+    );
 
     it("keeps the warning while a write only moves its error's figure", async () => {
       state.after = [{ message: failedBalance("100.00") }];
@@ -400,6 +595,81 @@ describe("useWriteOutcome (w3-routine/640)", () => {
       expect(await writeAndReport()).toBe(false);
       expect(toast.dismiss).toHaveBeenCalledWith(id);
       expect(toast.warning).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("a transaction refused for another reason (w23-routine/547)", () => {
+    const NO_LOTS =
+      'interpolation failed: multiple postings missing amounts or with unresolved cost specs for currency USD (2 unknowns) (2024-05-01, "sell")';
+    const short = (narration = "sell", requested = 5) =>
+      `Not enough units in Assets:Broker: requested ${requested}, available 3; not enough to reduce (2024-05-01, "${narration}")`;
+    const AMBIGUOUS =
+      'Ambiguous lot match for ACME: 2 lots match in Assets:Broker (2024-05-01, "sell")';
+
+    it.each([
+      [NO_LOTS, short()],
+      [short(), AMBIGUOUS],
+      [AMBIGUOUS, NO_LOTS],
+    ])("stays quiet about a sale already refused: %s", async (was, is) => {
+      state.before = [{ message: was }];
+      state.after = [{ message: is }];
+
+      expect(await writeAndReport()).toBe(false);
+      expect(toast.warning).not.toHaveBeenCalled();
+    });
+
+    it("tells two entries of a day apart by what each requests", async () => {
+      state.before = [{ message: short("sell", 7) }, { message: NO_LOTS }];
+      state.after = [{ message: short() }, { message: short("sell", 7) }];
+
+      expect(await writeAndReport()).toBe(false);
+    });
+
+    it.each([
+      ["a sale that was fine", [], [short()], short()],
+      ["one more than before", [short()], [NO_LOTS, AMBIGUOUS], AMBIGUOUS],
+      [
+        "an error that names no entry",
+        ["Account Assets:Fee was never opened"],
+        ["Transaction does not balance: residual -10 USD"],
+        "Transaction does not balance: residual -10 USD",
+      ],
+      ["another entry", [NO_LOTS], [short("other")], short("other")],
+      ["a second one", [short()], [AMBIGUOUS, short()], AMBIGUOUS],
+      [
+        "the sale the write broke, not the known one",
+        [short()],
+        [AMBIGUOUS, short("other")],
+        short("other"),
+      ],
+      [
+        "an error of another sort",
+        [short()],
+        ["Transaction does not balance: residual -10 USD"],
+        "Transaction does not balance: residual -10 USD",
+      ],
+    ])("warns about %s", async (_, before, after, named) => {
+      state.before = before.map((message) => ({ message }));
+      state.after = after.map((message) => ({ message }));
+
+      expect(await writeAndReport()).toBe(true);
+      expect(vi.mocked(toast.warning).mock.lastCall?.[0]).toContain(named);
+    });
+
+    it("keeps its warning until the sale is booked", async () => {
+      state.after = [{ message: short() }];
+      expect(await writeAndReport()).toBe(true);
+      const id = vi.mocked(toast.warning).mock.lastCall?.[1]?.id;
+
+      state.before = state.after;
+      state.after = [{ message: AMBIGUOUS }];
+      expect(await writeAndReport()).toBe(false);
+      expect(toast.dismiss).not.toHaveBeenCalled();
+
+      state.before = state.after;
+      state.after = [];
+      expect(await writeAndReport()).toBe(false);
+      expect(toast.dismiss).toHaveBeenCalledWith(id);
     });
   });
 

@@ -1,4 +1,4 @@
-import { engineSpelling, SOURCE_DATE, sourceDateOf } from "../source-date";
+import { SOURCE_DATE, sourceDateOf } from "../source-date";
 
 // w31-routine/106, w31-routine/258: a date as stock's lexer reads one, any part any length.
 describe("sourceDateOf", () => {
@@ -31,32 +31,4 @@ describe("sourceDateOf", () => {
       expect(sourceDateOf(line)).toBeUndefined();
     }
   });
-});
-
-// w31-routine/258: the engine's lexer reads a four-digit year and one- or two-digit
-// month and day; a longer part is written at that width, never longer.
-describe("engineSpelling", () => {
-  it.each([
-    ["2026-01-005", "2026-01-05"],
-    ["2026-001-05", "2026-01-05"],
-    ["02026-01-05", "2026-01-05"],
-    ["2026/1/0005", "2026/1/05"],
-    ["2026-013-05", "2026-13-05"],
-    ["00001-01-01", "0001-01-01"],
-  ])("writes %s as %s", (written, spelled) => {
-    expect(engineSpelling(written)).toBe(spelled);
-  });
-
-  it.each([
-    "2026-01-05",
-    "2026-1-5",
-    "20260-01-05",
-    "00000-01-05",
-    "2026-01-100",
-  ])(
-    "leaves %s, which the engine reads or stock refuses, as written",
-    (written) => {
-      expect(engineSpelling(written)).toBe(written);
-    },
-  );
 });

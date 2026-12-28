@@ -75,6 +75,8 @@ export interface V1Route<P = unknown, Q = unknown, B = unknown> {
   readonly operationId?: string;
   readonly summary: string;
   readonly description: string;
+  /** Still served for released clients, and marked so nobody adopts it. */
+  readonly deprecated?: boolean;
   readonly params?: ZodType<P>;
   readonly query?: ZodType<Q>;
   readonly body?: ZodType<B>;
@@ -306,6 +308,7 @@ function registerV1Route<P, Q, B>(
     method: route.method,
     path: toOpenApiPath(route.path),
     ...(route.operationId ? { operationId: route.operationId } : {}),
+    ...(route.deprecated ? { deprecated: true } : {}),
     summary: route.summary,
     description: route.description,
     tags: [V1_TAG],

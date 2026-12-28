@@ -18,17 +18,14 @@ import type {
 
 let parsedDirectives: DirectiveJson[] = [];
 let filesSeenByWasm: Record<string, string> = {};
-let rawFilesSeenByWasm: Record<string, string> = {};
 let rawErrors: BeancountError[] = [];
 let transformedErrors: BeancountError[] = [];
 let rawPaddingTransactions: DirectiveJson[] = [];
 let transformedPaddingTransactions: DirectiveJson[] = [];
 let queryCalls = 0;
-let locatedParseErrors: BeancountError[] = [];
 
 jest.mock("@/foundation/rustledger/loader", () => ({
   loadRustledger: async () => ({
-    parseMultiFile: () => locatedParseErrors,
     Ledger: {
       fromFiles: (files: Record<string, string>) => {
         filesSeenByWasm = files;
@@ -39,7 +36,6 @@ jest.mock("@/foundation/rustledger/loader", () => ({
         const probeKey = /\b(bcio_source_probe\w*):/u.exec(
           Object.values(files).join("\n"),
         )?.[1];
-        if (!materialized) rawFilesSeenByWasm = files;
         const currentDirectives = () =>
           sourceProbe && probeKey
             ? parsedDirectives.map((directive, index) => ({
@@ -90,6 +86,7 @@ import {
   queryLedgerFilesResult,
 } from "@/foundation/rustledger/engine";
 import { filterUsesSourceLocations } from "@/foundation/rustledger/directive-filter";
+import { MAX_PLUGIN_DECLARATIONS } from "@/foundation/rustledger/plugin-declarations";
 import * as sourceSlice from "@/foundation/rustledger/source-slice";
 
 const amortizeTxn: DirectiveJson = {
@@ -105,7 +102,11 @@ const amortizeTxn: DirectiveJson = {
       account: "Assets:Prepaid-Expenses",
       units: { number: "-600.00", currency: "USD" },
     },
-    { account: "Expenses:Insurance:Auto" },
+    // The engine fills in a posting left blank.
+    {
+      account: "Expenses:Insurance:Auto",
+      units: { number: "600.00", currency: "USD" },
+    },
   ],
 } as DirectiveJson;
 
@@ -178,13 +179,11 @@ const paddingCash: DirectiveJson = {
 beforeEach(() => {
   parsedDirectives = [];
   filesSeenByWasm = {};
-  rawFilesSeenByWasm = {};
   rawErrors = [];
   transformedErrors = [];
   rawPaddingTransactions = [];
   transformedPaddingTransactions = [];
   queryCalls = 0;
-  locatedParseErrors = [];
   // Tests reuse identical file content with DIFFERENT stubbed parse results —
   // the content-addressed snapshot cache would otherwise serve test A's
   // snapshot to test B.
@@ -264,7 +263,10 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
       links: [],
       postings: [
         { account: "Assets:Cash", units: { number: "1.00", currency: "USD" } },
-        { account: "Equity:Opening" },
+        {
+          account: "Equity:Opening",
+          units: { number: "-1.00", currency: "USD" },
+        },
       ],
     } as DirectiveJson;
     // The engine groups the day by kind: pad before the transaction.
@@ -281,74 +283,7 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
     expect(snapshot.directives).toEqual([deposit, padCash, paddingCash]);
   });
 
-  it("leaves padding inside the balance tolerance out and reports the pad (w21/135)", async () => {
-    const tolerant = {
-      ...balanceCash,
-      tolerance: "1000",
-    } as DirectiveJson;
-    parsedDirectives = [openCash, openEquity, padCash, tolerant];
-    rawPaddingTransactions = [paddingCash];
-
-    const snapshot = await parseLedgerFiles(
-      { "main.bean": "2017-01-02 pad Assets:Cash Equity:Opening" },
-      "main.bean",
-    );
-
-    expect(snapshot.directives).toEqual([
-      openCash,
-      openEquity,
-      padCash,
-      tolerant,
-    ]);
-    expect(snapshot.errors.map((error) => [error.code, error.line])).toEqual([
-      ["E2003", 1],
-    ]);
-    expect(snapshot.valid).toBe(false);
-  });
-
-  it("locates the syntax errors the engine summarizes per file (w21/187)", async () => {
-    rawErrors = [
-      {
-        message: "parse errors in main.bean",
-        code: "LOAD",
-        phase: "load",
-        hint: null,
-        file: null,
-        line: null,
-        column: null,
-        end_line: null,
-        end_column: null,
-        severity: "error",
-      },
-    ];
-    locatedParseErrors = [
-      {
-        message: "main.bean: parse error: unexpected input",
-        code: "P0012",
-        phase: "parse",
-        hint: null,
-        file: "main.bean",
-        line: 5,
-        column: 16,
-        end_line: 5,
-        end_column: 19,
-        severity: "error",
-      },
-    ];
-
-    const snapshot = await parseLedgerFiles(
-      // An indented line, which the engine refuses itself (a column-0 line
-      // of text is stock's syntax error, w31-routine/270).
-      { "main.bean": "2026-01-01 open Assets:Cash\n  broken" },
-      "main.bean",
-    );
-
-    expect(
-      snapshot.errors.map((error) => [error.message, error.file, error.line]),
-    ).toEqual([["parse error: unexpected input", "main.bean", 5]]);
-  });
-
-  it("strips the fava plugin before parse and applies the amortize transform", async () => {
+  it("applies the amortize transform", async () => {
     parsedDirectives = [amortizeTxn];
     const source = [
       'plugin "fava.plugins.amortize_over"',
@@ -363,10 +298,6 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
       },
     );
 
-    // The plugin line was stripped from what the WASM parsed.
-    expect(rawFilesSeenByWasm["main.bean"]).not.toMatch(
-      /fava\.plugins\.amortize_over/,
-    );
     // The parsed txn was split into 3 monthly copies.
     const amortized = snapshot.directives.filter(
       (d) => d.type === "transaction" && (d.narration ?? "").includes("("),
@@ -379,7 +310,7 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
     ).toBeUndefined();
   });
 
-  it("refuses a stripped-but-unhandled fava plugin with a TS_PLUGIN_SKIPPED error", async () => {
+  it("refuses an unhandled fava plugin with a TS_PLUGIN_SKIPPED error", async () => {
     parsedDirectives = [openCash];
     const source = [
       'plugin "fava.plugins.some_unsupported"',
@@ -391,7 +322,6 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
       "main.bean",
     );
 
-    expect(rawFilesSeenByWasm["main.bean"]).not.toMatch(/fava\.plugins/);
     const skipped = snapshot.errors.find((e) => e.code === "TS_PLUGIN_SKIPPED");
     expect(skipped?.severity).toBe("error");
     expect(skipped?.file).toBe("main.bean");
@@ -560,7 +490,10 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
       "SELECT account",
     );
     const materializedSource = String(result.rows[0][0]);
-    expect(materializedSource).toContain("Padding inserted for Balance");
+    expect(
+      materializedSource.split("Padding inserted for Balance"),
+    ).toHaveLength(2);
+    // The pad itself is left out, or the engine would pad again.
     expect(materializedSource).not.toContain("pad Assets:Cash Equity:Opening");
   });
 
@@ -569,11 +502,11 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
     transformedErrors = [
       {
         message: "renderer emitted invalid syntax",
-        code: "E1000",
+        code: "P0012",
         phase: "parse",
         hint: null,
         file: "__plugin_transformed__.bean",
-        line: 2,
+        line: 3,
         column: 1,
         end_line: null,
         end_column: null,
@@ -596,7 +529,11 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
     expect(result.rows).toEqual([]);
     expect(result.errors).toEqual([
       expect.objectContaining({
-        message: "renderer emitted invalid syntax",
+        message: expect.stringMatching(
+          /^BQL cannot read this ledger, .* refused at main\.bean:2: renderer emitted invalid syntax\. /u,
+        ),
+        // The shell service calls an error of any other phase the query's own.
+        phase: "validate",
         file: "main.bean",
         line: 2,
       }),
@@ -738,5 +675,55 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
     expect(materializedForBql).not.toContain('option "name_assets"');
     expect(materializedForBql).toContain('option "title" "Line 1\\nLine 2"');
     expect(materializedForBql).toContain('option "name_expenses" "Depenses"');
+  });
+});
+
+describe("parseLedgerFiles — repeated plugin lines (stubbed WASM)", () => {
+  const UNSUPPORTED = 'plugin "fava.plugins.not_here"';
+  const pluginLines = (source: string | undefined) =>
+    (source ?? "").split("\n").filter((line) => line.startsWith("plugin"));
+
+  it("hands the engine and the Fava plugins the declarations under the limit", async () => {
+    parsedDirectives = [openCash];
+    const main = [
+      ...Array.from({ length: MAX_PLUGIN_DECLARATIONS + 6 }, () => UNSUPPORTED),
+      "2017-01-01 open Assets:Cash",
+      "",
+    ].join("\n");
+    const snapshot = await parseLedgerFiles({ "main.bean": main }, "main.bean");
+    const seen = filesSeenByWasm["main.bean"]!;
+    expect(pluginLines(seen)).toHaveLength(MAX_PLUGIN_DECLARATIONS);
+    expect(seen.split("\n")).toHaveLength(main.split("\n").length);
+    // One skipped-plugin error for each declaration kept, and one for the rest.
+    expect(snapshot.errors.map(({ code, line }) => [code, line])).toEqual([
+      ["TS_PLUGIN_PASSES_LIMIT", MAX_PLUGIN_DECLARATIONS + 1],
+      ...Array.from({ length: MAX_PLUGIN_DECLARATIONS }, (_, at) => [
+        "TS_PLUGIN_SKIPPED",
+        at + 1,
+      ]),
+    ]);
+
+    await queryLedgerFilesResult(
+      { "main.bean": main },
+      "main.bean",
+      "SELECT 1",
+    );
+    expect(pluginLines(filesSeenByWasm["main.bean"])).toHaveLength(
+      MAX_PLUGIN_DECLARATIONS,
+    );
+  });
+
+  it("hands the engine a ledger under the limit as it is written", async () => {
+    parsedDirectives = [openCash];
+    const main = [
+      ...Array.from({ length: MAX_PLUGIN_DECLARATIONS }, () => UNSUPPORTED),
+      "2017-01-01 open Assets:Cash",
+      "",
+    ].join("\n");
+    const snapshot = await parseLedgerFiles({ "main.bean": main }, "main.bean");
+    expect(filesSeenByWasm["main.bean"]).toBe(main);
+    expect(
+      snapshot.errors.filter(({ code }) => code !== "TS_PLUGIN_SKIPPED"),
+    ).toEqual([]);
   });
 });

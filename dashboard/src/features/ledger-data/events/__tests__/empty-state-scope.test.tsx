@@ -26,11 +26,11 @@ vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({ ledgerOwner: "alice", ledgerName: "books" }),
 }));
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerName: "books" }),
 }));
 
-vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+vi.mock("@/common/providers/ledger-search-params-provider", () => ({
   useLedgerSearchParams: () => ({ searchParams: state.filters }),
 }));
 

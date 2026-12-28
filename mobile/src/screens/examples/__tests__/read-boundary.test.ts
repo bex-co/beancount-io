@@ -88,6 +88,7 @@ vm.runInNewContext(
         };
       if (id === "@/common/hooks/use-translations")
         return { useTranslations: () => ({ t: (key: string) => key }) };
+      if (id === "@/common/rtl") return { LEADING_TEXT_ALIGN: "left" };
       if (id === "@/common/theme")
         return {
           useTheme: () => ({ colorTheme: { white: "paper", text01: "ink" } }),

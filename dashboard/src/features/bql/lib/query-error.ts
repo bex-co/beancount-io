@@ -91,9 +91,15 @@ const TYPE_ERROR_PATTERN = /\btype error:/;
  * (w2/126). A malformed `~` pattern also arrives as a `type error:`, so it is
  * matched first.
  */
-const INVALID_REGEX_PATTERN = /\btype error: invalid regex:/;
-const DATE_ARITHMETIC_PATTERN =
-  /\bDate arithmetic with \+ and - is not supported by this query engine\b/;
+/**
+ * The ledger engine's 0.24 wrote `invalid regex: (`, its 0.25 writes
+ * `invalid regex '(': it is not a valid regular expression: …` (w6/m14).
+ */
+const INVALID_REGEX_PATTERN =
+  /\btype error: invalid regex(?::|\s'.*?': it is not a valid regular expression\b)/s;
+/** 0.25's refusal of a pattern stock accepts: `…: it uses a lookahead …`. */
+const UNSUPPORTED_REGEX_PATTERN =
+  /\btype error: invalid regex\s'.*?': it uses an? \S/s;
 const STRING_CONCAT_PATTERN =
   /\bString concatenation with \+ is not supported by this query engine\b/;
 const ID_COLUMN_PATTERN =
@@ -103,10 +109,22 @@ const ID_COLUMN_PATTERN =
  * The rest of the ledger's refusals (w5/1239), matched on the stable start of
  * each. Only a validated column or function name is captured.
  */
-const AT_VALUE_PATTERN =
-  /\b(BALANCES|JOURNAL) … AT value is not supported by this query engine\b/;
-const QUOTED_COLUMN_PATTERN =
-  /\bQuoted identifiers are not supported by this query engine outside FROM: "([A-Za-z_][A-Za-z0-9_]{0,63})" reads as\b/;
+/**
+ * `… AT value needs a price for QAX, VTI: …`; only currency codes match, of
+ * any length and number, as the ledger names every one it holds.
+ */
+const CURRENCY_CODE = String.raw`[A-Z/][A-Z0-9'._-]*`;
+const AT_VALUE_PRICE_PATTERN = new RegExp(
+  String.raw`\b(?:BALANCES|JOURNAL) … AT value needs a price for (${CURRENCY_CODE}(?:, ${CURRENCY_CODE})*):`,
+);
+/**
+ * `FROM units` or `FROM balance`, bare or compared, in any of the ledger's
+ * three wordings (w6/m14). `FROM balance IS [NOT] NULL` alone works in WHERE.
+ */
+const FROM_COLUMN_PATTERN =
+  /`FROM (units|balance)` (?:reads a|filters on|(cannot be tested for NULL))\b/;
+const QUOTED_FROM_PATTERN =
+  /\bQuoted identifiers are not supported after FROM: stock beanquery reads FROM "([A-Za-z_][A-Za-z0-9_]{0,63})" as\b/;
 /**
  * The string-size limit (w31-routine/386). Like every query-size limit it
  * arrives behind `Query refused:` alone from the request thread or after
@@ -114,16 +132,6 @@ const QUOTED_COLUMN_PATTERN =
  */
 const CALL_BYTES_PATTERN =
   /\bQuery refused: its ([a-z_][a-z0-9_]{0,31})\(\) at position \d{1,7} can build a string\b/;
-/**
- * The `FROM … CLEAR` refusal names the ledger's own income and expenses roots
- * in its stand-in (w31-routine/441). Only a name `option "name_income"` could
- * take is captured; without one the stand-in reads Beancount's defaults.
- */
-const ROOT_NAME = String.raw`(\p{Lu}[\p{L}\p{Nd}-]{0,63})`;
-const CLEAR_SCOPE_PATTERN = new RegExp(
-  String.raw`\bCLEAR is not supported by this query engine\b(?:.*? WHERE account ~ '\^\(${ROOT_NAME}\|${ROOT_NAME}\):')?`,
-  "su",
-);
 
 /** The engine's own words for these stay in the query language. */
 const BQL_TOKENS = {
@@ -131,62 +139,18 @@ const BQL_TOKENS = {
   count: "count()",
   sum: "sum()",
   first: "first()",
+  from: "FROM",
   accounts: "#accounts",
   prices: "#prices",
-};
-
-/** What each statement's `AT value` is written as on this engine. */
-const AT_VALUE_REPLACEMENTS = {
-  BALANCES: "SELECT account, sum(value(position)) GROUP BY account",
-  JOURNAL:
-    "SELECT date, account, value(position), value(balance) WHERE account ~ '…'",
 };
 
 /** Refusals whose feedback takes nothing from the message: BQL spellings only. */
 const FIXED_REFUSALS: [RegExp, QueryErrorFeedback][] = [
   [
-    /\bThis engine rejects a NULL argument here\b/,
+    /`filename` and `lineno` are not available in BQL on this ledger\b/,
     {
-      key: "bql.errors.nullFunctionArgument",
-      params: { nullValue: "NULL", where: "WHERE payee IS NOT NULL" },
-    },
-  ],
-  [
-    /\bThis engine negates numbers and amounts, not inventories\b/,
-    {
-      key: "bql.errors.negateInventory",
-      params: {
-        units: "sum(neg(units(position)))",
-        numbers: "neg(sum(number))",
-      },
-    },
-  ],
-  [
-    /\bThis engine filters an inventory, not a position\b/,
-    {
-      key: "bql.errors.filterPositionCurrency",
-      params: { inventory: "filter_currency(sum(position), 'USD')" },
-    },
-  ],
-  [
-    /\bBALANCES with a FROM window fails on this engine\b/,
-    {
-      key: "bql.errors.balancesWindowLots",
-      params: {
-        balances: "BALANCES FROM",
-        postings: "SELECT account, sum(position) FROM … GROUP BY account",
-      },
-    },
-  ],
-  [
-    /\bThis engine (?:cannot|does not) apply PRINT FROM\b/,
-    {
-      key: "bql.errors.printFrom",
-      params: {
-        printFrom: "PRINT FROM",
-        print: "PRINT",
-        select: "SELECT … FROM entries WHERE …",
-      },
+      key: "bql.errors.locationColumns",
+      params: { filename: "filename", lineno: "lineno" },
     },
   ],
   [
@@ -480,14 +444,8 @@ export function getQueryErrorFeedback(
       if (INVALID_REGEX_PATTERN.test(gqlError.message)) {
         return { key: "bql.errors.invalidRegex" };
       }
-      if (DATE_ARITHMETIC_PATTERN.test(gqlError.message)) {
-        return {
-          key: "bql.errors.dateArithmetic",
-          params: {
-            dateAdd: "date_add(date, days)",
-            dateDiff: "date_diff(first, second)",
-          },
-        };
+      if (UNSUPPORTED_REGEX_PATTERN.test(gqlError.message)) {
+        return { key: "bql.errors.unsupportedRegex" };
       }
       if (STRING_CONCAT_PATTERN.test(gqlError.message)) {
         return { key: "bql.errors.stringConcat" };
@@ -502,40 +460,44 @@ export function getQueryErrorFeedback(
           },
         };
       }
-      const atValue = AT_VALUE_PATTERN.exec(gqlError.message);
-      if (atValue) {
-        const statement = atValue[1] as keyof typeof AT_VALUE_REPLACEMENTS;
+      const unpriced = AT_VALUE_PRICE_PATTERN.exec(gqlError.message);
+      if (unpriced) {
         return {
-          key: "bql.errors.atValue",
+          key: "bql.errors.atValuePrice",
           params: {
             atValue: "AT value",
-            statement,
-            replacement: AT_VALUE_REPLACEMENTS[statement],
+            commodities: unpriced[1],
+            units: "AT units",
+            cost: "AT cost",
           },
         };
       }
-      const quoted = QUOTED_COLUMN_PATTERN.exec(gqlError.message);
-      if (quoted) {
+      const fromColumn = FROM_COLUMN_PATTERN.exec(gqlError.message);
+      if (fromColumn) {
         return {
-          key: "bql.errors.quotedColumn",
-          params: { quoted: `"${quoted[1]}"`, column: quoted[1] },
+          key: "bql.errors.fromColumn",
+          params: {
+            from: `${BQL_TOKENS.from} ${fromColumn[1]}`,
+            example: fromColumn[2]
+              ? "WHERE balance IS NOT NULL"
+              : "WHERE account ~ 'Assets'",
+          },
+        };
+      }
+      const quotedFrom = QUOTED_FROM_PATTERN.exec(gqlError.message);
+      if (quotedFrom) {
+        return {
+          key: "bql.errors.quotedFromColumn",
+          params: {
+            from: BQL_TOKENS.from,
+            quoted: `"${quotedFrom[1]}"`,
+            column: quotedFrom[1],
+          },
         };
       }
       const call = CALL_BYTES_PATTERN.exec(gqlError.message);
       if (call) {
         return { key: "bql.errors.callBytes", params: { name: call[1] } };
-      }
-      const clear = CLEAR_SCOPE_PATTERN.exec(gqlError.message);
-      if (clear) {
-        const income = clear[1] ?? "Income";
-        const expenses = clear[2] ?? "Expenses";
-        return {
-          key: "bql.errors.clearScope",
-          params: {
-            clear: "CLEAR",
-            earnings: `SELECT sum(position) FROM … WHERE account ~ '^(${income}|${expenses}):'`,
-          },
-        };
       }
       const refusal = FIXED_REFUSALS.find(([pattern]) =>
         pattern.test(gqlError.message),

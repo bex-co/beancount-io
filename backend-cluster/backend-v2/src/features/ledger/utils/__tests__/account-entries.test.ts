@@ -4,7 +4,8 @@ import {
   getAccountEntryCounts,
 } from "../account-entries";
 import type { FavaApiClient } from "@/foundation/fava";
-import { DirectiveType } from "@/foundation/fava";
+import { DirectiveType, FavaApiError } from "@/foundation/fava";
+import { ErrorCategory } from "@/shared/errors";
 
 function makeSuccessResponse(items: unknown[], total: number) {
   return {
@@ -164,6 +165,23 @@ describe("account-entries", () => {
   });
 
   describe("getAccountEntryCounts", () => {
+    it.each([
+      [429, ErrorCategory.RATE_LIMITED],
+      [503, ErrorCategory.SERVICE_UNAVAILABLE],
+    ])("passes on a ledger service %i as %s", async (status, category) => {
+      const mockClient = {
+        shell: {
+          queryShellPost: jest
+            .fn()
+            .mockRejectedValue(new FavaApiError("busy", status)),
+        },
+      } as unknown as FavaApiClient;
+
+      await expect(
+        getAccountEntryCounts(mockClient, owner, repoName),
+      ).rejects.toMatchObject({ category });
+    });
+
     it("should return a map of account to count", async () => {
       const shellClient = {
         queryShellPost: jest.fn().mockResolvedValue({

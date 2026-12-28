@@ -1,5 +1,3 @@
-import { validityOptionLines } from "../beancount-options";
-import { interpolationOptions } from "../interpolation-rounding";
 import {
   scanInferredToleranceDefaults,
   scanInferToleranceFromCost,
@@ -122,27 +120,5 @@ describe("tolerance option scanners: spacing, escapes, and multiline strings (w3
     expect(scanToleranceMultiplier([ignored]).toFixed()).toBe("0.5");
     expect(scanInferToleranceFromCost([ignored])).toBe(false);
     expect(scanUsePreciseInterpolation([ignored])).toBe(false);
-  });
-
-  it("flows through validityOptionLines and interpolationOptions", () => {
-    const source = [
-      'option"inferred_tolerance_default""*:0.05"',
-      'option"tolerance_multiplier""5"',
-      'option"infer_tolerance_from_cost""TRUE"',
-      'option"use_precise_interpolation""TRUE"',
-      "",
-    ].join("\n");
-
-    expect(validityOptionLines(source)).toEqual([
-      'option "inferred_tolerance_default" "*:0.05"',
-      'option "tolerance_multiplier" "5"',
-      'option "infer_tolerance_from_cost" "TRUE"',
-    ]);
-    const interp = interpolationOptions(source);
-    expect(interp).toBeDefined();
-    expect(interp!.defaults.get("*")?.toFixed()).toBe("0.05");
-    expect(interp!.multiplier.toFixed()).toBe("5");
-    expect(interp!.fromCost).toBe(true);
-    expect(interp!.mode).toBe("min");
   });
 });

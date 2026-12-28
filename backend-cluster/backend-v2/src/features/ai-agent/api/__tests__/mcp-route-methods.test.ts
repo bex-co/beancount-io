@@ -10,6 +10,10 @@ import { restErrorMiddleware } from "@/server/rest/error-middleware";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { Identity } from "@/server/api/identity";
+import {
+  NON_APP_CALLERS,
+  sendingAppIds,
+} from "@/server/api/__tests__/helpers/plan-exemption-callers";
 
 const resolveIdentityMock = jest.fn();
 jest.mock("@/server/api/identity", () => ({
@@ -195,9 +199,17 @@ describe("MCP route: methods other than POST", () => {
     expect(res.status).toBe(405);
     expect(res.headers.get("allow")).toBe("POST");
   });
-  it.each(["beancount-mobile", "mobile-beancount", "unknown-app"])(
-    "extracts %s on each authenticated POST",
-    async (appId) => {
+  // ADR 001 D2: only a session or the app's own OAuth token keeps the app's
+  // plan exemption. MCP admits neither (sessions are refused above, and the
+  // app's tokens are for the application API), so its header never exempts an
+  // MCP request.
+  it.each([
+    ...sendingAppIds(NON_APP_CALLERS),
+    { name: "an API key", caller: ledgerScoped, appId: "unknown-app" },
+  ])(
+    "holds $name sending $appId to the web's plan limits",
+    async ({ caller, appId }) => {
+      resolveIdentityMock.mockResolvedValue(caller);
       const response = await fetch(url, {
         method: "POST",
         headers: {
@@ -218,9 +230,7 @@ describe("MCP route: methods other than POST", () => {
       });
       await response.text();
       expect(response.status).toBe(200);
-      expect(receivedPlatforms.at(-1)).toBe(
-        appId === "unknown-app" ? "web" : "mobile",
-      );
+      expect(receivedPlatforms.at(-1)).toBe("web");
     },
   );
 });

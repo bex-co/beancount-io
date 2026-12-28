@@ -57,9 +57,26 @@ Needs attention before an agent works on this ledger:
     Next: Run bea from this folder with PYTHONPATH=. set: cd … && PYTHONPATH=. bea --file household.beancount check
 ```
 
-That one item is expected here: your own plugin code runs only when you say
-so. The `AGENTS.md` it wrote tells agents to run every check as
-`PYTHONPATH=. bea --file household.beancount check` from this folder.
+That one item is expected here: this ledger does not say where its plugin
+module is, so you do, with `PYTHONPATH`. The `AGENTS.md` it wrote tells agents
+to run every check as `PYTHONPATH=. bea --file household.beancount check` from
+this folder.
+
+It also tells agents to propose every write and wait for your yes. Codex needs
+that line: [with the skills alone](installation.md#codex-have-it-ask-before-it-writes)
+it sometimes writes first.
+
+Loading a ledger runs its plugins. A ledger that sets
+`option "insert_pythonpath" "TRUE"`, in its root or any included file, runs the
+plugin code beside it without `PYTHONPATH`, and this step loads the ledger too.
+Run `bea` only on books you trust; open someone else's in a disposable
+container or virtual machine that holds none of your credentials.
+
+If you share the ledger, anyone with write access can add a plugin by Git push
+or file upload, and it runs on your computer, as you, the next time you check or
+query your copy. Give write access only to people you would let run code on your
+machine, and after a pull, before you run `bea` or `bean-check`, review new
+`plugin` and `insert_pythonpath` lines and any changed plugin files.
 
 On your own books, the list may also name:
 

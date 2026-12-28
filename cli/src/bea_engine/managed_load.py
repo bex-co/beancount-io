@@ -31,7 +31,9 @@ import errno
 import functools
 import glob
 import io
+import itertools
 import json
+import operator
 import os
 import re
 import secrets
@@ -41,7 +43,7 @@ import threading
 import time
 import traceback
 import unicodedata
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -89,18 +91,22 @@ OFFLINE_ENV = "MANAGED_PRICE_OFFLINE"
 STRICT_ENV = "MANAGED_PRICE_STRICT"
 """Set to fail the load on a stale, unavailable or failing managed source."""
 
-# Beancount spells a date `YYYY-M-D` or `YYYY/M/D` (mixed separators, one or
-# two digit month and day); feed dates are always ISO, so normalise before
-# comparing.
+# A date is read as Beancount's lexer reads one (`[0-9]{4,}[\-/][0-9]+[\-/][0-9]+`:
+# mixed separators, unpadded or extra-digit parts, `02026-12-14`); feed dates
+# are always ISO, so normalise before comparing. No blank is needed between the
+# date and `price`, or between `price` and the commodity (`2026-12-16price ITOT`,
+# `priceITOT`), as the lexer reads them (w31-routine/644).
 # The amount is any number expression (`90000 * 1`, `(90000 + 0)`), so it
 # runs up to the quote commodity rather than to the first space (w5/378).
+# One blank opens it, not a run: the amount's class takes any blanks after
+# it, so the scan reads a run of them once.
 # A price may be indented: stock and the engines keep it as a Price directive
 # (with a syntax error beside it), so it still names the ledger's own price
 # and shadows the feed. Only spaces and tabs indent — any other leading
 # character fails the lexers, and the line is no price at all.
 _LEDGER_COMMODITY = r"[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?"
 _LEDGER_PRICE_RE = re.compile(
-    rf"^[ \t]*([0-9]{{4}})[-/]([0-9]{{1,2}})[-/]([0-9]{{1,2}})[ \t]+price[ \t]+({_LEDGER_COMMODITY})[ \t]+"
+    rf"^[ \t]*([0-9]{{4,}})[-/]([0-9]+)[-/]([0-9]+)[ \t]*price[ \t]*({_LEDGER_COMMODITY})[ \t]"
     rf"[-+*/(),.0-9 \t]+?({_LEDGER_COMMODITY})(?![A-Za-z0-9'._-])",
     re.MULTILINE,
 )
@@ -182,7 +188,7 @@ def collect_ledger_price_pairs(*texts: str) -> set[tuple[str, str, str]]:
             year, month, day, base, quote = match.groups()
             try:
                 when = date(int(year), int(month), int(day))
-            except ValueError:
+            except (ValueError, OverflowError):
                 continue  # Beancount rejects it too; nothing to shadow.
             pairs.add((when.isoformat(), base, quote))
     return pairs
@@ -412,7 +418,7 @@ def _load_with_sources(
     _record_plugin_configs(loader)
     _book_past_unbookable()
     _pad_past_valueless_customs()
-    _load_encrypted_root_in_its_folder()
+    _load_encrypted_root_by_name()
 
     at = time.time() if now is None else now
     want_offline = _env_flag(OFFLINE_ENV) if offline is None else offline
@@ -641,8 +647,11 @@ def _load_with_sources(
 #: cache answers: one recorded no files its plugins read (w1/497), one no day
 #: (w1/498), one no plugin code outside the ledger's folder and no Python file a
 #: plugin read by path (w1/499, w1/500), one no written form of the directives
-#: its plugins rewrote in place (w1/509).
-_MANAGED_CACHE_FORMAT = 9
+#: its plugins replaced (w1/509), one none of those they edited in place
+#: (w1/714), one a plugin's error without the fields it lacked (w1/715), one no
+#: word of which plugin returned each error (w1/716), one no written form of a
+#: directive a plugin left several entries for (w1/721).
+_MANAGED_CACHE_FORMAT = 13
 
 
 def _managed_cache_file(entry: Path) -> Path | None:
@@ -859,6 +868,7 @@ def _record_plugin_configs(loader: Any) -> None:
     """
     if getattr(loader.run_transformations, "_bea_records_plugin_config", False):
         return
+    _complete_errors(loader)
     base = loader.LoadError
     original = loader.run_transformations
 
@@ -930,14 +940,256 @@ def _record_plugin_configs(loader: Any) -> None:
     loader.run_transformations = run_transformations
 
 
+#: Source-meta key of an error `_completed` gave the fields it lacked. It holds
+#: the `type` name the error had, the forms stock `bean-check` could not have
+#: printed it in (`unprinted`), and whether it or its entry was `located` at a line.
+COMPLETED_KEY = "__bea_completed__"
+
+
+def _complete_errors(loader: Any) -> None:
+    """Have every load return errors that hold a `source`, a `message` and an `entry` (w1/715).
+
+    Beancount asks a plugin for errors with those three fields and checks
+    none of them, so a short plugin of one's own leaves one out, passes None
+    for a problem that belongs to no line, or returns plain strings. Stock
+    `bean-check` ends in a traceback on such an error, which hid the message
+    and every error after it, and each write failed with an `AttributeError`.
+    `loader._load` is what every load runs behind its cache, so completed
+    here an error is whole for every reader, a cached load's included. One
+    with its three fields is returned as it is.
+
+    Whose an error is comes from the loader's log of each plugin's time, the
+    one call it makes between plugins: how many errors there were by then. The
+    options of a load that keeps a record of its plugins say it for every
+    error (`RETURNED_KEY`, w1/716).
+    """
+    if getattr(loader._load, "_bea_completes_errors", False):
+        return
+    original = loader._load
+    transforming = loader.run_transformations.__code__
+
+    def _load(sources: Any, log_timings: Any = None, *args: Any, **kwargs: Any) -> Any:
+        passthrough = getattr(log_timings, "write", log_timings)
+        reported: list[tuple[str, Any, int, int]] = []
+
+        def counting(message: str) -> None:
+            frame: FrameType | None = sys._getframe(1)
+            # Not past this load: a plugin can load a ledger of its own.
+            while frame is not None and frame.f_code not in (transforming, original.__code__):
+                frame = frame.f_back
+            names = frame.f_locals if frame is not None and frame.f_code is transforming else {}
+            if "plugin_name" in names and isinstance(names.get("errors"), list):
+                # The first run starts after what parsing and booking reported, which is no plugin's.
+                first = reported[-1][3] if reported else len(names.get("parse_errors") or ())
+                name, config = str(names["plugin_name"]), names.get("plugin_config")
+                reported.append((name, config, first, len(names["errors"])))
+            if callable(passthrough):
+                passthrough(message)
+
+        entries, errors, options = original(sources, counting, *args, **kwargs)
+        # An entry whose own fields a plugin broke stops Beancount's printer too.
+        returned = reported[-1][3] if reported and options.get("plugin") else 0
+        lacking = [
+            index
+            for index, error in enumerate(errors)
+            if not _has_three_fields(error) or (index < returned and not _prints(error))
+        ]
+        if lacking:
+            from bea_engine.query import plugin_directive
+
+            directive = functools.cache(functools.partial(plugin_directive, options.get("filename")))
+            for index in lacking:
+                run = next(((name, config) for name, config, _, end in reported if index < end), None)
+                errors[index] = _completed(errors[index], run, directive)
+        if getattr(loader.run_transformations, "_bea_records_plugin_config", False):
+            # Beancount's own pads, documents and balances run as plugins too.
+            runs = [
+                (name, first, end)
+                for name, _, first, end in reported
+                if first < end and not name.startswith("beancount.ops.")
+            ]
+            if runs:
+                options[RETURNED_KEY] = runs
+        return entries, errors, options
+
+    _load._bea_completes_errors = True  # type: ignore[attr-defined]
+    loader._load = _load
+
+
+#: Options key saying which of the ledger's plugins returned which of a load's errors, each run as
+#: `(plugin, first, end)`: positions in the error list the loader answers (w1/716).
+RETURNED_KEY = "bea_returned_errors"
+
+
+def returning_plugins(errors: list[Any], options: Mapping[str, Any]) -> dict[int, str]:
+    """The plugin of the ledger that returned each error, by the error's `id`; `errors` is in the load's order.
+
+    An error of the parser, of booking or of Beancount's own checks has none,
+    nor has the loader's report of a plugin that failed, which names it.
+    """
+    from bea_engine.query import is_plugin_failure
+
+    return {
+        id(error): name
+        for name, first, end in options.get(RETURNED_KEY) or ()
+        for error in errors[first:end]
+        if not is_plugin_failure(error)
+    }
+
+
+def _has_three_fields(error: Any) -> bool:
+    """Whether an error is what Beancount asks a plugin for: a source with a file and a line, a text, an entry."""
+    try:
+        source = error.source
+        return (
+            isinstance(source, dict)
+            and isinstance(source.get("filename"), str)
+            and isinstance(source.get("lineno"), int)
+            and isinstance(error.message, str)
+            and _is_entry(error.entry)
+        )
+    except Exception:  # noqa: BLE001 - a plugin can return anything
+        return False
+
+
+def _is_entry(value: Any) -> bool:
+    """Whether a value is what an error's `entry` holds: None, a directive or a list of them."""
+    from beancount.core.data import ALL_DIRECTIVES
+
+    return value is None or all(
+        isinstance(entry, ALL_DIRECTIVES) for entry in (value if isinstance(value, list) else [value])
+    )
+
+
+def _completed(error: Any, run: tuple[str, Any] | None, directive: Callable[..., tuple[str, int] | None]) -> Any:
+    """The error with the fields it lacks filled in from what it does hold, as the loader's own `LoadError`.
+
+    Its line is its source's, or that of the entry it names. An error with
+    neither names the plugin that returned it, when the load knows it (`run`,
+    its name and config), at the plugin's own `directive`.
+    """
+    from beancount.loader import LoadError
+
+    given = LoadError(*error) if type(error) is tuple and len(error) in (2, 3) else error
+    source, message, entry = (_field(given, name) for name in ("source", "message", "entry"))
+    if entry is None and _is_entry(given):
+        entry = given
+    if type(entry) is tuple:
+        entry = list(entry)
+    first = entry[0] if isinstance(entry, list) and entry else entry
+    filename, lineno = _location(source, _field(source, "meta"), _field(first, "meta"))
+    located = bool(filename) and lineno > 0
+    text = _error_text(given, message)
+    if not located and run is not None:
+        text = f'Plugin "{run[0]}" reports: {text}'
+        if not filename and not lineno:
+            filename, lineno = directive(*run) or ("", 0)
+    unprinted = [form for form, prints in (("text", _prints), ("json", _dumps)) if not prints(error)]
+    noted = {"type": type(error).__name__, "unprinted": unprinted, "located": located}
+    completed = {"filename": filename or "<ledger>", "lineno": lineno, COMPLETED_KEY: noted}
+    whole = LoadError(completed, text, entry if _is_entry(entry) else None)
+    return whole if _prints(whole) else whole._replace(entry=None)
+
+
+def _field(holder: Any, name: str) -> Any:
+    """A field of whatever a plugin returned, by attribute or by key; None when it has none."""
+    try:
+        return holder.get(name) if isinstance(holder, Mapping) else getattr(holder, name, None)
+    except Exception:  # noqa: BLE001 - a plugin can return anything
+        return None
+
+
+def _location(*places: Any) -> tuple[str, int]:
+    """The first file and line one of `places` gives, else the file or the line alone, else neither."""
+    found = [(_field(place, "filename"), _field(place, "lineno")) for place in places if isinstance(place, Mapping)]
+    known = [
+        (filename if isinstance(filename, str) else "", lineno if isinstance(lineno, int) else 0)
+        for filename, lineno in found
+    ]
+    whole = (place for place in known if place[0] and place[1] > 0)
+    return next(whole, next((place for place in known if any(place)), ("", 0)))
+
+
+def _error_text(error: Any, message: Any) -> str:
+    """What an error says, or what it is when it says nothing."""
+    if message is None and isinstance(error, (str, BaseException)):
+        message = error
+    text = "" if message is None else _rendered(str, message)
+    if text.strip():
+        return text
+    return f"an error with no message: {_rendered(_shown, error) or type(error).__name__}"
+
+
+def _shown(error: Any) -> str:
+    """An object as Python shows it, without the entry it is or names, whose line the error states."""
+    names = getattr(error, "_fields", None)
+    if names is None:
+        return repr(error)
+    if _is_entry(error):
+        return type(error).__name__
+    said = [f"{name}={getattr(error, name)!r}" for name in names if name not in ("source", "entry", "meta")]
+    return f"{type(error).__name__}({', '.join(said)})"
+
+
+def _rendered(render: Callable[[Any], str], value: Any) -> str:
+    """`render(value)`, empty when it raises, without the memory address a default `repr` states.
+
+    The address differs between two loads, so an error the ledger already had
+    would read as one the write adds.
+    """
+    try:
+        text = str(render(value))
+    except Exception:  # noqa: BLE001 - a plugin can return anything
+        return ""
+    return text if isinstance(value, str) else re.sub(r" at 0x[0-9A-Fa-f]+", "", text)
+
+
+def _dumps(error: Any) -> bool:
+    """Whether `bean-check --json`, which reads an error's source and message, gets through this one."""
+    try:
+        source = error.source or {}
+        json.dumps([error.message, source.get("filename"), source.get("lineno")])
+    except Exception:  # noqa: BLE001 - whatever it raises, bean-check raises too
+        return False
+    return True
+
+
+def _prints(error: Any) -> bool:
+    """Whether Beancount's own printer, which `bean-check` hands every error, gets through this one."""
+    from beancount.parser import printer
+
+    try:
+        printer.format_error(error)  # type: ignore[no-untyped-call]
+    except Exception:  # noqa: BLE001 - whatever it raises, bean-check raises too
+        return False
+    return True
+
+
+def completion(error: Any) -> dict[str, Any] | None:
+    """What `_completed` noted about an error it completed; None for an error as the load returned it."""
+    source = getattr(error, "source", None)
+    return source.get(COMPLETED_KEY) if isinstance(source, dict) else None
+
+
+def unprinted_by_bean_check(error: Any) -> list[str]:
+    """The forms, `text` and `json`, in which stock `bean-check` ends in a traceback on a load's error."""
+    noted = completion(error)
+    if noted is None:
+        return [] if _prints(error) else ["text"]
+    return list(noted["unprinted"])
+
+
 #: Options key listing the written directives a load's plugins left out, each
 #: as `(plugin, directive)`: the plugin that dropped it last and the directive
 #: as booking handed it to the plugins (w1/479).
 HELD_BACK_KEY = "bea_held_back"
 
-#: Options key listing the written directives a load's plugins replaced in
-#: place, each as booking handed it to the plugins: a copy keeping the line's
-#: location and date, but not what the line writes (w1/509).
+#: Options key listing the written directives a load's plugins edited at their
+#: own location and date, each as booking handed it to the plugins: whether the
+#: plugin returned an edited copy (w1/509) or changed the directive it was
+#: given (w1/714), the loaded one is not what the line writes. A directive that
+#: several loaded entries claim is here too, even when one of them is unedited:
+#: only this record says which one (w1/721).
 REWRITTEN_KEY = "bea_rewritten"
 
 
@@ -965,9 +1217,84 @@ def _unchanged(loaded: Any, written: Any) -> bool:
     if getattr(loaded, "diff_amount", None) is not None:
         loaded = loaded._replace(diff_amount=written.diff_amount)
     try:
-        return bool(loaded == written)
+        return bool(loaded == written) and _same(loaded, written)
     except Exception:
         return False
+
+
+def _same(held: Any, stated: Any) -> bool:
+    """Whether two equal directives, or two values inside them, are spelled alike too.
+
+    `==` takes `5.00` for `5.000` and `1` for `TRUE`. What a plugin left alone
+    is still the object it was handed, so the walk ends there.
+    """
+    if held is stated:
+        return True
+    if type(held) is not type(stated):
+        return False
+    if isinstance(held, (tuple, list)):
+        return len(held) == len(stated) and all(map(_same, held, stated))
+    if isinstance(held, dict):
+        return list(held) == list(stated) and all(map(_same, held.values(), stated.values()))
+    return repr(held) == repr(stated)
+
+
+#: The list a directive of each kind holds. A directive is a tuple, but a
+#: plugin can edit that list, and any metadata, without returning a new one.
+_LIST_FIELDS = {"Transaction": "postings", "Open": "currencies", "Custom": "values"}
+
+#: What parts one container's contents from the next in the run `_contents` answers.
+_NEXT = object()
+
+
+def _contents(entry: Any) -> list[Any]:
+    """What a plugin can edit inside a directive it was handed, as one flat run of references (w1/714).
+
+    Its metadata, the items of its list, then each posting's metadata; a
+    metadata's keys come before its values.
+    """
+    field = _LIST_FIELDS.get(type(entry).__name__)
+    items = (getattr(entry, field) or ()) if field else ()
+    meta = entry.meta or {}
+    run = [*meta, *meta.values(), _NEXT, *items]
+    if field == "postings":
+        for posting in items:
+            run.append(_NEXT)
+            if posting.meta:
+                run += posting.meta
+                run += posting.meta.values()
+    return run
+
+
+def _restored(entry: Any, contents: list[Any]) -> Any:
+    """The directive holding what `_contents` found in it, a copy wherever a plugin edited it since."""
+    rest = iter(contents)
+
+    def part() -> list[Any]:
+        return [*iter(rest.__next__, _NEXT)]
+
+    fields: dict[str, Any] = {"meta": _metadata(entry.meta, part())}
+    field = _LIST_FIELDS.get(type(entry).__name__)
+    items = part()
+    if field == "postings":
+        items = [
+            posting if (meta := _metadata(posting.meta, part())) is posting.meta else posting._replace(meta=meta)
+            for posting in items
+        ]
+    if field and getattr(entry, field) is not None:
+        fields[field] = items
+    return entry._replace(**fields)
+
+
+def _metadata(held: Any, noted: list[Any]) -> Any:
+    """The metadata that held the noted keys and values: `held` itself if it still does."""
+    if held is None:
+        return None
+    size = len(noted) // 2
+    keys, values = noted[:size], noted[size:]
+    if len(held) == size and all(map(operator.is_, held, keys)) and all(map(operator.is_, held.values(), values)):
+        return held
+    return dict(zip(keys, values, strict=True))
 
 
 class _HeldBack:
@@ -986,14 +1313,22 @@ class _HeldBack:
     the plugin after which it went missing. A ledger that declares no plugin
     runs only Beancount's own, which drop nothing written, and pays nothing.
 
-    The same watch keeps the written form of a directive a plugin replaced
-    with an edited copy at its own location and date (w1/509), so `list
-    --on-disk` can answer with what the line writes.
+    The same watch keeps the written form of a directive a plugin edited at
+    its own location and date (w1/509), so `list --on-disk` can answer with
+    what the line writes. A plugin may edit the very directive it was handed,
+    as Beancount's `currency_accounts` does, so what each one held is noted
+    first (w1/714): in one list of references for the whole ledger, because a
+    copy of every directive took six times as long and five times the memory.
     """
 
     def __init__(self, code: Any, bound: Any) -> None:
         self.code = code
         self.inputs = list(bound.arguments["entries"])
+        self.contents: list[Any] = []
+        for entry in self.inputs:
+            contents = _contents(entry)
+            self.contents.append(len(contents))
+            self.contents += contents
         self.options = bound.arguments["options_map"]
         self.passthrough = bound.arguments.get("log_timings")
         self.stages: list[tuple[str, list[Any]]] = []
@@ -1029,19 +1364,45 @@ class _HeldBack:
         if callable(self.passthrough):
             self.passthrough(message)
 
+    def edited(self) -> dict[int, Any]:
+        """Each directive a plugin edited in place, as it was handed over, by the edited one's `id`."""
+        found: dict[int, Any] = {}
+        noted = iter(self.contents)
+        for entry in self.inputs:
+            before = list(itertools.islice(noted, next(noted)))
+            try:
+                now = _contents(entry)
+            except Exception:  # noqa: BLE001 - a plugin can leave anything in a list
+                now = []
+            if len(now) != len(before) or not all(map(operator.is_, now, before)):
+                found[id(entry)] = _restored(entry, before)
+        return found
+
     def finish(self, entries: list[Any]) -> None:
-        written = {key: entry for entry in self.inputs if (key := written_at(entry)) is not None}
+        # As each was handed over, its location included: a plugin that gives an
+        # entry another line in place has dropped the one its own line writes.
+        edited = self.edited()
+        written: dict[Any, Any] = {}
+        moved: set[Any] = set()
+        for entry in self.inputs:
+            as_handed = edited.get(id(entry), entry)
+            if (key := written_at(as_handed)) is None:
+                continue
+            written[key] = as_handed
+            if as_handed is not entry and written_at(entry) != key:
+                moved.add(key)
         kept: dict[Any, list[Any]] = {}
         for entry in entries:
             kept.setdefault(written_at(entry), []).append(entry)
-        # A written directive a plugin replaced with an edited copy at its own
-        # location and date: the amortized first month, a categorized leg, a
-        # linked document. Reads show the copy; `list --on-disk` answers with
-        # what the line writes (w1/509).
+        # A written directive a plugin edited at its own location and date:
+        # the amortized first month, a categorized leg, a linked document.
+        # Reads show the edit; `list --on-disk` answers with what the line
+        # writes (w1/509), and once when several loaded entries claim the line
+        # (w1/721).
         rewritten = [
-            entry
-            for key, entry in written.items()
-            if key in kept and not any(_unchanged(copy, entry) for copy in kept[key])
+            as_handed
+            for key, as_handed in written.items()
+            if (copies := kept.get(key)) and (len(copies) > 1 or not _unchanged(copies[0], as_handed))
         ]
         if rewritten:
             self.options[REWRITTEN_KEY] = rewritten
@@ -1055,7 +1416,8 @@ class _HeldBack:
         held: list[tuple[str, Any]] = []
         for key in dropped:
             culprit, present = None, True
-            for name, keys in stages:
+            # The stages show a moved entry only where it ended, not who moved it.
+            for name, keys in () if key in moved else stages:
                 if key in keys:
                     present = True
                 elif present:
@@ -1475,60 +1837,44 @@ def _pad_past_valueless_customs() -> None:
     pad.pad = _pad
 
 
-def _load_encrypted_root_in_its_folder() -> None:
-    """Have an encrypted root load from its own folder, wherever bea runs (w1/513).
+def _load_encrypted_root_by_name() -> None:
+    """Have an encrypted root load under its own path, as an encrypted include does (w1/513, w1/693).
 
     Upstream decrypts an encrypted root and loads the plaintext as a string,
-    and a string's relative includes, `document` paths, `option "documents"`
-    folders and `insert_pythonpath` resolve against the working directory,
-    where an encrypted member's resolve against the member's folder. bea's
-    file closure starts from the root's folder (w1/512), so from anywhere
-    else `check` failed on `File glob "bank.bean" does not match any files`,
-    or loaded a same-named file from the working directory, while writes were
-    validated and `price export` copied against the root's folder. The load
-    now runs in that folder, as it does when started there.
+    which names no file. Its relative includes, `document` paths, `option
+    "documents"` folders and `insert_pythonpath` then resolved against the
+    working directory, so from anywhere but the root's folder `check` failed on
+    `File glob "bank.bean" does not match any files`, or loaded a same-named
+    file from there (w1/513). And every entry and error of the root carried the
+    filename `<string>`, whose lines nothing can read: each entry counted as
+    plugin-made, so `import` booked a row the root holds a second time (w1/693).
+    Parsed by path, the root is decrypted in memory by the loader itself and
+    keeps its name and its folder, as every include does.
+
+    `loader._load` is what upstream runs behind its load cache, so nothing of
+    the plaintext reaches a cache either way.
     """
     from beancount import loader
 
-    if getattr(loader.load_encrypted_file, "_bea_in_its_folder", False):
+    upstream: Any = loader
+    if getattr(upstream.load_encrypted_file, "_bea_by_name", False):
         return
-    original: Any = loader.load_encrypted_file
 
-    def load_encrypted_file(filename: Any, *args: Any, **kwargs: Any) -> Any:
-        root = os.path.abspath(filename)
-        with _working_in(os.path.dirname(root)):
-            return original(root, *args, **kwargs)
+    def load_encrypted_file(
+        filename: Any,
+        log_timings: Any = None,
+        log_errors: Any = None,
+        extra_validations: Any = None,
+        dedent: bool = False,
+        encoding: str | None = None,
+    ) -> Any:
+        # `dedent` is upstream's parameter, which it ignores for a file too.
+        loaded = upstream._load([(os.path.abspath(filename), True)], log_timings, extra_validations, encoding)
+        upstream._log_errors(loaded[1], log_errors)
+        return loaded
 
-    load_encrypted_file._bea_in_its_folder = True  # type: ignore[attr-defined]
-    loader.load_encrypted_file = load_encrypted_file
-
-
-@contextmanager
-def _working_in(folder: str) -> Iterator[None]:
-    """Run inside `folder`, then go back to the working directory, a deleted one included.
-
-    Back by descriptor, which still reaches a removed directory, or by name
-    where the directory cannot be opened; with neither, nothing moves.
-    """
-    back: int | str | None = None
-    try:
-        back = os.open(os.curdir, os.O_RDONLY)
-    except OSError:
-        with contextlib.suppress(OSError):
-            back = os.getcwd()
-    if back is not None:
-        with contextlib.suppress(OSError):
-            os.chdir(folder)
-    try:
-        yield
-    finally:
-        if isinstance(back, int):
-            with contextlib.suppress(OSError):
-                os.fchdir(back)
-            os.close(back)
-        elif back is not None:
-            with contextlib.suppress(OSError):
-                os.chdir(back)
+    load_encrypted_file._bea_by_name = True  # type: ignore[attr-defined]
+    upstream.load_encrypted_file = load_encrypted_file
 
 
 def _interrupted_validation(exc: BaseException, code: Any) -> tuple[list[Any], Any] | None:
@@ -1675,24 +2021,37 @@ def _uncached(entry: Path) -> Iterator[None]:
     an encrypted member it held that member's decrypted narrations, payees and
     amounts in plaintext. Upstream caches no encrypted root ("Caching is not
     supported for encrypted files") but caches the closure of a plaintext root
-    whatever it includes. Inside, the loader's cache path is the null device,
-    under which nothing can be read or created, wherever
-    `BEANCOUNT_LOAD_CACHE_FILENAME` would put it. The caches an earlier load
-    kept for `entry` are removed: never served again, they should not stay on
-    disk either. Restored as `keep_load_cache_private` set it up.
+    whatever it includes. The caches an earlier load kept for `entry` are
+    removed: never served again, they should not stay on disk either.
     """
-    from beancount import loader
-
     from bea_engine.ledger.write import pickle_cache_of
 
     cache = pickle_cache_of(entry)
     _drop(cache)
     _drop(_managed_cache_path(cache))
-    loader.initialize(True, os.path.join(os.devnull, "{filename}"))
+    with no_load_cache():
+        yield
+
+
+@contextmanager
+def no_load_cache() -> Iterator[None]:
+    """Beancount's loads inside read and write no load cache; one already on disk stays as it is.
+
+    The loader's cache path is the null device, under which nothing can be
+    read or created, wherever `BEANCOUNT_LOAD_CACHE_FILENAME` would put it.
+    Switching the cache off instead would have the loader delete the ledger's
+    own. The loader's former setup is put back, so one of these inside another
+    leaves the outer one in force.
+    """
+    from beancount import loader
+
+    upstream: Any = loader
+    before = upstream._load_file
+    upstream.initialize(True, os.path.join(os.devnull, "{filename}"))
     try:
         yield
     finally:
-        loader.initialize(os.getenv("BEANCOUNT_DISABLE_LOAD_CACHE") is None)
+        upstream._load_file = before
 
 
 @contextmanager
@@ -1739,8 +2098,11 @@ def _changed_since(snapshot: LedgerSnapshot) -> bool:
 #: plugins dropped (w1/479), one no record of the files its plugins read (w1/497),
 #: one no plugin code outside the ledger's folder and no Python file a plugin
 #: read by path (w1/499, w1/500), one no written form of the directives its
-#: plugins rewrote in place (w1/509).
-_ENGINE_CACHE_MARK = b"\nbea-engine-load 7\n"
+#: plugins replaced (w1/509), one none of those they edited in place (w1/714),
+#: one a plugin's error without the fields it lacked (w1/715), one no word of
+#: which plugin returned each error (w1/716), one no written form of a directive
+#: a plugin left several entries for (w1/721).
+_ENGINE_CACHE_MARK = b"\nbea-engine-load 11\n"
 
 
 def _engine_wrote(cache: Path) -> bool:
@@ -1986,12 +2348,18 @@ def _documents_moved(entries: Any, errors: Any, options: Any) -> bool:
 
     True when a `document` file's existence differs from what the load
     reported, or a `documents` root would yield a file or an error the load
-    does not hold. A load made just now always answers False.
+    does not hold. A load made just now always answers False: raw mode without
+    `beancount.ops.documents` looks at neither, and a missing file there had
+    every read drop the cache and load the ledger again (w1/643).
     """
     from beancount.core import getters
     from beancount.core.data import Document
     from beancount.ops import documents
 
+    from bea_engine.ledger.text import raw_skips
+
+    if raw_skips(options, "beancount.ops.documents"):
+        return False
     declared = {item.filename for item in entries if isinstance(item, Document)}
     findings = [error for error in errors if isinstance(error, documents.DocumentError)]
     reported = {error.entry.filename for error in findings if isinstance(error.entry, Document)}
@@ -2377,7 +2745,12 @@ def _remap_error(error: Any, back: dict[str, str]) -> Any:
             return error._replace(source=replaced, message=message, entry=remapped_entries)
         return error._replace(source=replaced, message=message)
     except (AttributeError, TypeError, ValueError):
-        return error
+        # A plugin's own class with the three fields: left as it is, it would
+        # name the staged copy.
+        from beancount.loader import LoadError
+
+        rebuilt: Any = LoadError
+        return rebuilt(replaced, message, remapped_entries if entries_changed else attached)
 
 
 def source_json(source: ManagedSource) -> dict[str, Any]:
@@ -2426,7 +2799,9 @@ def data_type_errors(entries: list[Any], options: Mapping[str, Any]) -> list[Any
     """The extra checks bean-check applies to plugin-produced directive values."""
     from beancount.ops.validation import HARDCORE_VALIDATIONS
 
-    return [error for validate in HARDCORE_VALIDATIONS for error in validate(entries, options)]  # type: ignore[no-untyped-call]
+    found = [error for validate in HARDCORE_VALIDATIONS for error in validate(entries, options)]  # type: ignore[no-untyped-call]
+    # A directive a plugin made without a file or a line is one such error's source.
+    return [error if _has_three_fields(error) else _completed(error, None, lambda: None) for error in found]
 
 
 def load_file(
@@ -2492,9 +2867,10 @@ def export_portable(
     Each managed feed lands at `prices/<ALIAS>.beancount` under the output
     directory as a `custom "bea-managed-source"` marker directive plus the
     exact effective text the load parsed, so the next pipeline stage replays
-    the mapping and stock Beancount checks the tree untouched. An unavailable
-    source refuses the export naming it, unless `allow_errors` carries the
-    marker alone.
+    the mapping and stock Beancount checks the tree untouched. The copies drop
+    a UTF-8 byte-order mark and spell account names in NFC, which `bea` reads
+    past and stock Beancount does not (w1/680). An unavailable source refuses
+    the export naming it, unless `allow_errors` carries the marker alone.
     """
     from bea_engine.ledger.write import LedgerSnapshot, on_read_only_file_system, read_only_refusal
     from bea_engine.protocol import AuthError, LedgerError, UsageError
@@ -2689,17 +3065,30 @@ def export_portable(
                 )
     # Nor may a planned file land where one of the ledger's own include globs
     # would read it back: the snapshot would silently join the books (w5/072).
-    from bea_engine.ledger.write import include_claims
+    # Nor one of a nearby ledger that includes this one: a year file's default
+    # `<name>-export/` sat under its root's `books/**/*.bean`, and the root
+    # counted every holding twice (w1/688).
+    from bea_engine.ledger.write import include_claims, includer_patterns
 
-    claim = include_claims(snapshot.patterns)
+    nearby = includer_patterns(entry)
+    claim = include_claims([*snapshot.patterns, *nearby])
+
+    def joins(claimed_by: str) -> str:
+        if claimed_by in snapshot.patterns:
+            return (
+                f"would become part of the ledger being exported — its include pattern {claimed_by} matches that "
+                "path. Choose a directory outside the ledger's includes. Nothing was written."
+            )
+        written, holder = nearby[claimed_by]
+        return (
+            f'would become part of a ledger that includes {entry}: include "{written}" in {holder} matches that '
+            "path. Pass --output a directory outside that ledger's includes. Nothing was written."
+        )
+
     for dest in planned:
         claimed_by = None if dest.exists() else claim(dest.resolve())
         if claimed_by is not None:
-            raise UsageError(
-                f"Cannot export: {dest} would become part of the ledger being exported — its include pattern "
-                f"{claimed_by} matches that path. Choose a directory outside the ledger's includes. "
-                "Nothing was written."
-            )
+            raise UsageError(f"Cannot export: {dest} {joins(claimed_by)}")
     # So may a directory the export creates: `-o txns/p.bean` under
     # `include "txns/*.bean"` made a directory the glob then read as an
     # include, and every later load failed on it (w5/814).
@@ -2710,11 +3099,7 @@ def export_portable(
     for directory in sorted(directories):
         claimed_by = None if directory.exists() else claim(directory.resolve())
         if claimed_by is not None:
-            raise UsageError(
-                f"Cannot export: the directory {directory} would become part of the ledger being exported — its "
-                f"include pattern {claimed_by} matches that path. Choose a directory outside the ledger's includes. "
-                "Nothing was written."
-            )
+            raise UsageError(f"Cannot export: the directory {directory} {joins(claimed_by)}")
     # An include that matches no file would resolve, in an existing output tree,
     # to whatever an earlier snapshot left there: the deleted source's
     # transactions came back and the copy passed `check` (w5/929).
@@ -2882,6 +3267,7 @@ def export_portable(
     try:
         with ExitStack() as copies:
             root_mode = _permission_bits(entry)
+            respelled = _decomposed_account_parts(snapshot)
             for path, original in snapshot.contents.items():
                 if path in duplicates:
                     continue
@@ -2889,6 +3275,8 @@ def export_portable(
                 content = _rewrite_export_includes(
                     original, path, snapshot.patterns, destinations, by_target, repeats, duplicates, refused
                 )
+                if not is_encrypted_member(path):
+                    content = _stock_text(content, respelled)
                 staged.append((dest, *_stage_export(dest, content, _permission_bits(path), created, copies)))
             for dest, document in attachments.items():
                 content = Path(document).read_bytes()
@@ -3032,7 +3420,7 @@ def _export_attachments(
             attachments[canonical] = document
             continue
         line = int(entry.meta.get("lineno") or 0)
-        lines = contents[ledger].decode("utf-8", "replace").split("\n")
+        lines = snapshot.source(ledger).decode("utf-8", "replace").split("\n")
         text = lines[line - 1] if 0 < line <= len(lines) else ""
         quoted = text.split('"')[1] if text.count('"') >= 2 else ""
         # Beancount joins a relative name onto its file's directory and
@@ -3538,6 +3926,61 @@ def _rewrite_export_includes(
             # Every match is a file already included under another name.
             content = _swap_line(content, span.line, f"; already included under another name: {span.target}\n".encode())
     return content
+
+
+def _decomposed_account_parts(snapshot: LedgerSnapshot) -> list[bytes]:
+    """Each account component the plaintext members spell outside NFC, longest first."""
+    from bea_engine.ledger.text import account_and_string_spans, is_encrypted_member
+
+    parts = {
+        part
+        for path, content in snapshot.contents.items()
+        if not content.isascii() and not is_encrypted_member(path)
+        for kind, start, end, _ in account_and_string_spans(content)
+        if kind == "ACCOUNT"
+        for part in content[start:end].split(b":")
+    }
+    return sorted((part for part in parts if _nfc(part) != part), key=lambda part: (-len(part), part))
+
+
+def _nfc(raw: bytes) -> bytes:
+    text = raw.decode("utf-8", errors="surrogateescape")
+    return unicodedata.normalize("NFC", text).encode("utf-8", errors="surrogateescape")
+
+
+def _stock_text(content: bytes, parts: list[bytes]) -> bytes:
+    """One copied file as stock Beancount must see it to read what `bea` reads (w1/680).
+
+    `bea` skips a leading byte-order mark and reads the text as NFC, so a copy
+    of the original bytes lost its first directive, or held an account that no
+    `open` declares. Only names change: accounts, a plugin's module name, and
+    the ledger's own account `parts` where a root-name option, a plugin's
+    configuration or a stored query repeats them. Payees, narrations, comments
+    and the paths of includes and documents keep their bytes.
+    """
+    from bea_engine.compat import UTF8_BOM
+    from bea_engine.ledger.text import account_and_string_spans
+
+    content = content.removeprefix(UTF8_BOM)
+    if content.isascii():
+        return content
+    pieces: list[bytes] = []
+    done = 0
+    for kind, start, end, before in account_and_string_spans(content):
+        written = content[start:end]
+        if kind == "ACCOUNT" or before == (b"plugin",):
+            name = _nfc(written)
+        elif before[:1] in ((b"plugin",), (b"query",)) or (
+            before[:1] == (b"option",) and before[1:] and before[1].startswith((b'"name_', b'"account_'))
+        ):
+            name = written
+            for part in parts:
+                name = name.replace(part, _nfc(part))
+        else:
+            continue
+        pieces += [content[done:start], name]
+        done = end
+    return b"".join([*pieces, content[done:]])
 
 
 def _export_feed_text(source: ManagedSource, at: float) -> str:

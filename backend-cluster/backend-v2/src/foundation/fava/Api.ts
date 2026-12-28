@@ -994,6 +994,11 @@ export interface DeleteMultiSourceSlicesRequest {
    * Run every check and return the preview without committing
    */
   dryRun?: boolean;
+  /**
+   * Base
+   * The full sha of the commit to name the entries on, instead of the latest: a hash counts the identical entries before it, so after a delete it names another one. The write is made on the latest commit, and is a 409 once an entry, or the number of entries identical to it, has changed since. With `dryRun` it also asks what became of this same write, sent before on this `base` and never answered: when it was committed, the answer is that commit's, `commit` included.
+   */
+  base?: string | null;
 }
 
 /**
@@ -1065,6 +1070,11 @@ export interface DeleteSourceSliceRequest {
    * Run every check and return the preview without committing
    */
   dryRun?: boolean;
+  /**
+   * Base
+   * The full sha of the commit to name the entries on, instead of the latest: a hash counts the identical entries before it, so after a delete it names another one. The write is made on the latest commit, and is a 409 once an entry, or the number of entries identical to it, has changed since. With `dryRun` it also asks what became of this same write, sent before on this `base` and never answered: when it was committed, the answer is that commit's, `commit` included.
+   */
+  base?: string | null;
 }
 
 /**
@@ -1302,6 +1312,11 @@ export interface EntryAddBulkEntriesRequest {
    * New files created in the entries' own commit, such as the receipt a document entry names: the check counts each as present, and a refused write stores none.
    */
   attachments?: BulkEntriesAttachment[] | null;
+  /**
+   * Base
+   * The full sha of the commit to work the write out on, instead of the latest: its files are read as that commit left them, and the write is a 409 once one of them has changed since. With `dryRun` it also asks what became of this same write, sent before on this `base` and never answered: when it was committed, the answer is that commit's, `commit` included.
+   */
+  base?: string | null;
 }
 
 /**
@@ -2089,6 +2104,11 @@ export interface JournalQueryResponsePublic {
    * Whether the journal is empty
    */
   is_empty: boolean;
+  /**
+   * Date Range
+   * The window `time` names, as Fava's `TimeFilter.date_range`: `begin` is its first day and `end` the day after its last. Null without `time`.
+   */
+  date_range?: JournalDateRangePublic | null;
 }
 
 /**
@@ -2569,6 +2589,13 @@ export interface PostingPublic {
   commodity: string;
   /** Price */
   price?: string | null;
+  /**
+   * Price Currency
+   * The currency of `price`, null without a price. With `amount`, `commodity`, `price` and `cost` it writes the posting back: `2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR`.
+   */
+  priceCurrency?: string | null;
+  /** The posting's per-unit cost as the journal shows it (a `{{…}}` total divided per unit), null without a cost. */
+  cost?: JournalCostPublic | null;
 }
 
 /**
@@ -3041,17 +3068,6 @@ export interface SuccessResponseSerializableTreeNodePublic {
   data: SerializableTreeNodePublic;
 }
 
-/** SuccessResponse[TokenCreateResponse] */
-export interface SuccessResponseTokenCreateResponse {
-  /**
-   * Success
-   * @default true
-   */
-  success?: boolean;
-  /** Response schema for token creation (may include the actual token if returned by API) */
-  data: TokenCreateResponse;
-}
-
 /** SuccessResponse[TrialBalanceDataPublic] */
 export interface SuccessResponseTrialBalanceDataPublic {
   /**
@@ -3291,17 +3307,6 @@ export interface SuccessResponseListReferencePublic {
   data: ReferencePublic[];
 }
 
-/** SuccessResponse[list[TokenPublic]] */
-export interface SuccessResponseListTokenPublic {
-  /**
-   * Success
-   * @default true
-   */
-  success?: boolean;
-  /** Data */
-  data: TokenPublic[];
-}
-
 /** SuccessResponse[list[UserPublic]] */
 export interface SuccessResponseListUserPublic {
   /**
@@ -3344,103 +3349,6 @@ export interface SuccessResponseListStr {
   success?: boolean;
   /** Data */
   data: string[];
-}
-
-/**
- * TokenCreate
- * Schema for creating a new access token
- */
-export interface TokenCreate {
-  /**
-   * Name
-   * Name of the access token
-   */
-  name: string;
-  /**
-   * Scopes
-   * List of scopes for the token.
-   *         Valid values: all, read:activitypub, read:issue, write:misc, read:notification,
-   *         read:organization, read:package, read:repository, read:user
-   */
-  scopes?:
-    | (
-        | "all"
-        | "read:activitypub"
-        | "read:issue"
-        | "write:misc"
-        | "read:notification"
-        | "read:organization"
-        | "read:package"
-        | "read:repository"
-        | "read:user"
-      )[]
-    | null;
-}
-
-/**
- * TokenCreateResponse
- * Response schema for token creation (may include the actual token if returned by API)
- */
-export interface TokenCreateResponse {
-  /** Id */
-  id?: number | null;
-  /** Name */
-  name?: string | null;
-  /** Scopes */
-  scopes?:
-    | (
-        | "all"
-        | "read:activitypub"
-        | "read:issue"
-        | "write:misc"
-        | "read:notification"
-        | "read:organization"
-        | "read:package"
-        | "read:repository"
-        | "read:user"
-      )[]
-    | null;
-  /** Sha1 */
-  sha1?: string | null;
-  /** Token Last Eight */
-  token_last_eight?: string | null;
-  /** Created At */
-  created_at?: string | null;
-  /** Last Used At */
-  last_used_at?: string | null;
-}
-
-/**
- * TokenPublic
- * Public schema for access token information
- */
-export interface TokenPublic {
-  /** Id */
-  id?: number | null;
-  /** Name */
-  name?: string | null;
-  /** Scopes */
-  scopes?:
-    | (
-        | "all"
-        | "read:activitypub"
-        | "read:issue"
-        | "write:misc"
-        | "read:notification"
-        | "read:organization"
-        | "read:package"
-        | "read:repository"
-        | "read:user"
-      )[]
-    | null;
-  /** Sha1 */
-  sha1?: string | null;
-  /** Token Last Eight */
-  token_last_eight?: string | null;
-  /** Created At */
-  created_at?: string | null;
-  /** Last Used At */
-  last_used_at?: string | null;
 }
 
 /**
@@ -3540,12 +3448,12 @@ export interface TrialBalanceDataPublic {
   other_hierarchy_data?: SerializableTreeNodePublic[];
   /**
    * Valuation Adjustment
-   * What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and `rounding_residual` sum to zero. `{}` when there is none. The equity tree leaves the time filter's conversion booking to it. Null under `units` and `units_by_cost`, with ledger errors, and while a root holds a commodity the conversion could not value.
+   * What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and `rounding_residual` sum to zero. `{}` when there is none. The equity tree leaves the time filter's conversion booking and opening plugs to it. Null under `units` and `units_by_cost`, with ledger errors, and while a root holds a commodity the conversion could not value.
    */
   valuation_adjustment: Record<string, string> | null;
   /**
    * Rounding Residual
-   * The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two `3.333 USD` legs against `-6.67 USD` leave `0.004 USD`), valued like the roots. With a time filter it starts at the period's first day, since the opening balances net earlier transactions. `{}` when there is none. Null whenever `valuation_adjustment` is.
+   * The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two `3.333 USD` legs against `-6.67 USD` leave `0.004 USD`), valued like the roots. With a time filter it counts earlier transactions too, unless the opening plugs stay. `{}` when there is none. Null whenever `valuation_adjustment` is.
    */
   rounding_residual: Record<string, string> | null;
 }
@@ -3577,6 +3485,11 @@ export interface UpdateSourceSliceRequest {
    * Run every check and return the preview without committing
    */
   dryRun?: boolean;
+  /**
+   * Base
+   * The full sha of the commit to name the entries on, instead of the latest: a hash counts the identical entries before it, so after a delete it names another one. The write is made on the latest commit, and is a 409 once an entry, or the number of entries identical to it, has changed since. With `dryRun` it also asks what became of this same write, sent before on this `base` and never answered: when it was committed, the answer is that commit's, `commit` included.
+   */
+  base?: string | null;
 }
 
 /**
@@ -3591,9 +3504,9 @@ export interface UpdateSourceSliceResponse {
   message: string;
   /**
    * Entry Hash
-   * Entry hash of the updated entry after the edit. Hashes are content-derived, so this usually differs from the request's entry_hash; use it for any follow-up context/edit/delete call.
+   * Entry hash of the updated entry after the edit. Hashes are content-derived, so this usually differs from the request's entry_hash; use it for any follow-up context/edit/delete call. Null when the new text is not read as an entry.
    */
-  entry_hash: string;
+  entry_hash: string | null;
   /**
    * New Sha256Sum
    * SHA256 hash of the updated entry source
@@ -3607,9 +3520,9 @@ export interface UpdateSourceSliceResponse {
   unchanged?: boolean;
   /**
    * New Entry Hash
-   * The entry's public ID after the commit, re-read from the fresh post-commit parse.
+   * The entry's public ID after the commit, re-read from the fresh post-commit parse. Null when the new text is not read as an entry, so it has no ID.
    */
-  new_entry_hash: string;
+  new_entry_hash: string | null;
   /**
    * Files
    * Each ledger file the write rewrote, once.
@@ -4017,7 +3930,7 @@ export interface EntryAddBulkEntriesResult {
   new_errors: BeancountErrorPublic[];
   /**
    * Commit
-   * The sha of the commit the write made; absent on a preview.
+   * The sha of the commit the write made; absent on a preview, unless its `base` finds the write already committed.
    */
   commit?: string | null;
 }
@@ -4314,6 +4227,25 @@ export interface SuccessResponseMoveSourceSlicesResponse {
   success?: boolean;
   /** Response schema for moving source slices into another file. */
   data: MoveSourceSlicesResponse;
+}
+
+/**
+ * JournalDateRangePublic
+ * The `[begin, end)` window a `time` filter names.
+ */
+export interface JournalDateRangePublic {
+  /**
+   * Begin
+   * The window's first day
+   * @format date
+   */
+  begin: string;
+  /**
+   * End
+   * The day after the window's last day
+   * @format date
+   */
+  end: string;
 }
 
 export type QueryParamsType = Record<string | number, any>;
@@ -6262,7 +6194,7 @@ export class Api<
       }),
 
     /**
-     * @description Make every managed price feed the ledger names due now (ADR 015 section 5) and return the re-resolved status. Never reads the repository again or writes a commit; a failed re-fetch keeps serving the last validated revision and reports the error.
+     * @description Re-fetch every managed price feed the ledger names (ADR 015 section 5) and return the status. A feed checked in the last 30 seconds is not fetched again; its current status is returned. Never reads the repository again or writes a commit; a failed re-fetch keeps serving the last validated revision and reports the error.
      *
      * @tags reports
      * @name RefreshLedgerManagedPrices
@@ -7206,87 +7138,6 @@ export class Api<
         body: data,
         secure: true,
         type: ContentType.FormData,
-        format: "json",
-        ...params,
-      }),
-  };
-  tokens = {
-    /**
-     * @description List all access tokens for a specific user.
-     *
-     * @tags tokens
-     * @name ListUserTokens
-     * @summary List User Tokens
-     * @request GET:/tokens/{username}
-     * @secure
-     */
-    listUserTokens: (
-      username: string,
-      query?: {
-        /**
-         * Page
-         * Page number for pagination
-         */
-        page?: number | null;
-        /**
-         * Limit
-         * Number of items per page
-         */
-        limit?: number | null;
-      },
-      params: RequestParams = {},
-    ) =>
-      this.request<SuccessResponseListTokenPublic, ErrorResponse>({
-        path: `/tokens/${encodeURIComponent(username)}`,
-        method: "GET",
-        query: query,
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * @description Create a new access token for a specific user.
-     *
-     * @tags tokens
-     * @name CreateUserToken
-     * @summary Create User Token
-     * @request POST:/tokens/{username}
-     * @secure
-     */
-    createUserToken: (
-      username: string,
-      data: TokenCreate,
-      params: RequestParams = {},
-    ) =>
-      this.request<SuccessResponseTokenCreateResponse, ErrorResponse>({
-        path: `/tokens/${encodeURIComponent(username)}`,
-        method: "POST",
-        body: data,
-        secure: true,
-        type: ContentType.Json,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * @description Delete a specific access token for a user.
-     *
-     * @tags tokens
-     * @name DeleteUserToken
-     * @summary Delete User Token
-     * @request DELETE:/tokens/{username}/{token}
-     * @secure
-     */
-    deleteUserToken: (
-      username: string,
-      token: string,
-      params: RequestParams = {},
-    ) =>
-      this.request<SuccessResponseNoneType, ErrorResponse>({
-        path: `/tokens/${encodeURIComponent(username)}/${encodeURIComponent(token)}`,
-        method: "DELETE",
-        secure: true,
         format: "json",
         ...params,
       }),

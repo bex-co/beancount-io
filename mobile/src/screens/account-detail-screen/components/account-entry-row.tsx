@@ -11,10 +11,19 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { ColorTheme } from "@/types/theme-props";
-import { fontSizes, fontWeights, gutter, useTheme } from "@/common/theme";
+import {
+  fontSizes,
+  fontWeights,
+  gutter,
+  space,
+  useTheme,
+} from "@/common/theme";
 import { AmountText } from "@/components/amount-text";
 import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
-import { AccountTypeIcon } from "@/components/account-type-icon";
+import {
+  AccountTypeIcon,
+  ROW_ICON_SPACE,
+} from "@/components/account-type-icon";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
@@ -74,6 +83,7 @@ const getStyles = (theme: ColorTheme) =>
     },
     trailingStacked: {
       alignItems: "flex-start",
+      marginStart: 0,
       marginTop: 4,
     },
     middleColumn: {
@@ -120,8 +130,20 @@ const getStyles = (theme: ColorTheme) =>
       fontWeight: fontWeights.medium,
       color: theme.black80,
     },
+    // Under the name, or under the figures where they have their own lines.
+    badgeLine: {
+      alignSelf: "flex-start",
+      marginTop: 4,
+      marginStart: ROW_ICON_SPACE,
+    },
+    badgeLineStacked: {
+      marginStart: 0,
+    },
+    // Keeps a cut name, a chip or the "!" badge off the figures, by the gap
+    // Transactions rows leave (w23-routine/460).
     trailing: {
       alignItems: "flex-end",
+      marginStart: space.sm,
     },
     change: {
       fontSize: fontSizes.md,
@@ -170,6 +192,9 @@ export function AccountEntryRow({
   // dated after today reads Upcoming, as on Transactions. Only "!" was
   // marked, so a planned grocery run read as money spent (w21/781).
   const badge = entryFlagBadge(row.flag, row.notBooked === true);
+  // A sentence, not a mark: it cut the name to "Br…", so it gets a line of its
+  // own under the row, as on Transactions (w23-routine/543).
+  const notBooked = badge?.kind === "notBooked";
   const flagLabel =
     badge === null
       ? null
@@ -202,7 +227,12 @@ export function AccountEntryRow({
           row.changeExact,
           units.heldAtCost,
         )
-      : formatAccountJournalChange(row.change, currency, row.moneyScale ?? 2);
+      : formatAccountJournalChange(
+          row.change,
+          currency,
+          row.moneyScale ?? 2,
+          row.changeExact,
+        );
   const notInTotalText =
     otherChanges.length === 0
       ? null
@@ -232,6 +262,7 @@ export function AccountEntryRow({
             row.balance,
             currency,
             row.moneyScale ?? 2,
+            row.balanceExact,
           ),
         );
   // Open / Balance / Pad / … rows read as plain transactions otherwise: the
@@ -271,9 +302,10 @@ export function AccountEntryRow({
   // A row whose widest trailing line, the change or a caption under it, is
   // wider than its share stacks at any size, as Transactions rows do
   // (w23-routine/328): an 18-decimal ETH change cut the payee to "qa-2026…"
-  // (w23-routine/336). Until the row is measured it keeps the side-by-side
-  // geometry.
-  const room = (rowWidth - 2 * gutter) * ROW_AMOUNT_SHARE;
+  // (w23-routine/336). The gap before the figures comes out of their share, so
+  // the icon and name keep their half of the row. Until the row is measured it
+  // keeps the side-by-side geometry.
+  const room = (rowWidth - 2 * gutter) * ROW_AMOUNT_SHARE - space.sm;
   const stacked =
     largeText ||
     amountOverflows(changeText, fontSizes.md, fontScale, room) ||
@@ -311,10 +343,29 @@ export function AccountEntryRow({
   // cut at "the float…" could not be read anywhere else (w23-routine/344).
   const detailLines = largeText || detail?.kind !== "narration" ? undefined : 2;
 
+  const flagBadge =
+    badge && badge.kind !== "pending" ? (
+      <View
+        style={[
+          styles.typeBadge,
+          notBooked && styles.badgeLine,
+          notBooked && stacked && styles.badgeLineStacked,
+        ]}
+      >
+        <Text key={`flag-${fontScale}`} style={styles.typeBadgeText}>
+          {flagLabel}
+        </Text>
+      </View>
+    ) : null;
+
   const leading = (
     <>
       {/* Decorative: its glyph was a focus stop of its own (w21/141). */}
-      <View accessible={false} importantForAccessibility="no-hide-descendants">
+      <View
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         <AccountTypeIcon postings={row.postings} payee={row.payee} />
       </View>
 
@@ -349,13 +400,7 @@ export function AccountEntryRow({
               </Text>
             </View>
           )}
-          {badge && badge.kind !== "pending" && (
-            <View style={styles.typeBadge}>
-              <Text key={`flag-${fontScale}`} style={styles.typeBadgeText}>
-                {flagLabel}
-              </Text>
-            </View>
-          )}
+          {notBooked ? null : flagBadge}
         </View>
         {detailText !== null ? (
           <Text
@@ -405,6 +450,16 @@ export function AccountEntryRow({
     </>
   );
 
+  const body = notBooked ? (
+    <>
+      <View style={!stacked && styles.stackedMain}>{content}</View>
+      {flagBadge}
+    </>
+  ) : (
+    content
+  );
+  const rowStyle = [styles.row, (stacked || notBooked) && styles.rowStacked];
+
   // One name for the whole row, read from the visible text. The label also
   // keeps the type icon's glyph out of the name.
   // The type chip (Open, Close, Pad, Note, Balance) is part of it: Open, Pad and
@@ -426,26 +481,26 @@ export function AccountEntryRow({
   if (onPress) {
     return (
       <TouchableOpacity
-        style={[styles.row, stacked && styles.rowStacked]}
+        style={rowStyle}
         onLayout={onRowLayout}
         onPress={onPress}
         activeOpacity={0.7}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
       >
-        {content}
+        {body}
       </TouchableOpacity>
     );
   }
 
   return (
     <View
-      style={[styles.row, stacked && styles.rowStacked]}
+      style={rowStyle}
       onLayout={onRowLayout}
       accessible
       accessibilityLabel={accessibilityLabel}
     >
-      {content}
+      {body}
     </View>
   );
 }

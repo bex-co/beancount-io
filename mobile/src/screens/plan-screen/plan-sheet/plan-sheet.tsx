@@ -107,12 +107,19 @@ const getStyles = (theme: ColorTheme) =>
       lineHeight: 20,
       textAlign: LEADING_TEXT_ALIGN,
     },
-    links: { columnGap: space.lg, flexDirection: "row", flexWrap: "wrap" },
+    // Each link's box is 44 pt tall (w23-routine/472). The row gives the extra
+    // height back over the sheet's gaps, so the links are drawn where they were.
+    links: {
+      columnGap: space.lg,
+      flexDirection: "row",
+      flexWrap: "wrap",
+      marginVertical: -space.sm,
+    },
     link: {
       color: theme.primary,
       fontSize: 14,
       lineHeight: 20,
-      paddingVertical: space.xs,
+      paddingVertical: space.md,
     },
   });
 

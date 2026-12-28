@@ -14,7 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from bea_engine.ledger import write
+from bea_engine.ledger import commit
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -118,10 +118,10 @@ def test_import_keeps_a_line_separator_inside_a_description(tmp_path: Path) -> N
 
 
 def test_append_keeps_multi_line_string_content_verbatim(tmp_path: Path) -> None:
-    """The helper `bea ask` writes through: continuation lines are content, not postings."""
+    """Raw appended text: continuation lines are content, not postings."""
     ledger = _ledger(tmp_path)
     note = '2020-02-03 note Assets:Cash "refund details\n      Assets:Cash      10 USD refunded\n   keep this indent"\n'
 
-    write.append(ledger, [note])
+    commit.append(ledger, [note])
 
     assert ledger.read_text(encoding="utf-8").endswith("\n" + note)

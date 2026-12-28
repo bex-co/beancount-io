@@ -1,4 +1,5 @@
 import { useAccountCloseDates } from "@/common/hooks/use-account-close-dates";
+import { datesOn } from "@/common/account-close-dates";
 import { accountLine } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
 import { formatLedgerDate } from "@/common/date-format";
@@ -43,10 +44,12 @@ import {
 import { contentColumn } from "@/common/content-column";
 import { DatePickerModal } from "@/components/date-picker-modal";
 import { useLedgerGuard } from "@/components/ledger-guard";
+import { FormLedgerName } from "@/components/form-ledger-name";
+import { LoadingTile } from "@/components/loading-tile";
 import { Picker } from "@/components/picker";
 import { TextInputModal } from "@/components/text-input-modal";
 import { getRootIcon } from "@/components/account-type-icon/root-icon";
-import type { AccountRoot } from "@/common/account-root";
+import { takesBudget, type AccountRoot } from "@/common/account-root";
 import type { ColorTheme } from "@/types/theme-props";
 import {
   ACCOUNT_ROOT_PREFIXES,
@@ -72,6 +75,7 @@ import { useToday } from "@/common/hooks/use-today";
 import { initialOpenDate } from "./open-date";
 import { LEADING_TEXT_ALIGN, directionalIcon } from "@/common/rtl";
 import { revealAccountVar } from "@/common/vars/reveal-account";
+import { useFocusedFieldInView } from "@/common/hooks/use-focused-field-in-view";
 import { useIsHere } from "@/common/hooks/use-is-here";
 import { useRouteParams } from "@/common/hooks/use-route-params";
 
@@ -237,6 +241,7 @@ export function OpenAccountScreenComponent(): JSX.Element {
   // Keys re-measure the Texts, the header's Done included, after a live
   // text-size change (w22/024).
   const { fontScale } = useWindowDimensions();
+  const fieldInView = useFocusedFieldInView();
   const router = useRouter();
   const theme = useTheme().colorTheme;
   const styles = useThemeStyle(getStyles);
@@ -260,21 +265,31 @@ export function OpenAccountScreenComponent(): JSX.Element {
   // as `prefillRoot`; `pushOpenAccount` registers who receives the account.
   // `prefillRoot` is validated because route params can arrive from any deep
   // link, not just the picker.
-  const { prefill, prefillRoot, openDate } = useRouteParams<{
+  const { prefill, prefillRoot, openDate, purpose } = useRouteParams<{
     prefill?: string;
     prefillRoot?: string;
     openDate?: string;
+    purpose?: string;
   }>();
   // The ledger may rename its roots (`option "name_assets" "Activos"`); the
   // state keeps the canonical root, which picks the icon and colour, and the
   // name written is the ledger's own (w21/073).
   const roots = useLedgerRootNames();
+  // Opened for a budget, it offers and accepts only what a budget may be on. A
+  // name can still arrive under another root, pasted or in a link: the form
+  // then says why and holds Done.
+  const forBudget = purpose === "budget";
+  const offeredRoots = ACCOUNT_ROOT_PREFIXES.filter(
+    (root) => !forBudget || takesBudget(ledgerRootName(root, roots), roots),
+  );
   const [seed] = useState(() =>
     splitPrefillAccountName(
       prefill ?? "",
-      ACCOUNT_ROOT_PREFIXES.includes(prefillRoot as AccountRootPrefix)
+      offeredRoots.includes(prefillRoot as AccountRootPrefix)
         ? (prefillRoot as AccountRootPrefix)
-        : "Assets",
+        : forBudget
+          ? "Expenses"
+          : "Assets",
       roots,
     ),
   );
@@ -302,8 +317,16 @@ export function OpenAccountScreenComponent(): JSX.Element {
   // a discard. A typed name asks before Back drops it, as the other write forms
   // do (w21/631).
   const savedOutRef = useRef(false);
+  // The one name the preview, the checks, the draft and the request share. The
+  // field keeps the spaces it was typed with (w23-routine/505).
+  const account = composeAccountName(
+    ledgerRootName(rootPrefix, roots),
+    subPath,
+  );
   // What the form started with: the type, currency and date count as changes
-  // too (w21/810). The currency's start is the default it settles on below.
+  // too (w21/810). The currency's start is the default it settles on below. The
+  // type and the field are compared as the name they make, so a space that
+  // leaves the name as it was is not a change.
   const initialDate = useRef(getFormatDate(date));
   const defaultCurrency = useRef("");
   // Back waits while Done's write is on its way (w23-routine/401), and every
@@ -313,10 +336,12 @@ export function OpenAccountScreenComponent(): JSX.Element {
   useUnsavedChangesGuard(
     !saved &&
       isDraftDirty(
-        { rootPrefix, subPath, currency, date: getFormatDate(date) },
+        { account, currency, date: getFormatDate(date) },
         {
-          rootPrefix: seed.rootPrefix,
-          subPath: seed.subPath,
+          account: composeAccountName(
+            ledgerRootName(seed.rootPrefix, roots),
+            seed.subPath,
+          ),
           currency: defaultCurrency.current,
           date: initialDate.current,
         },
@@ -328,6 +353,9 @@ export function OpenAccountScreenComponent(): JSX.Element {
   // Defaults once the meta has actually arrived: a failed first read used to
   // settle it on "No currency" for good (w21/085).
   const metaLoaded = meta !== undefined;
+  // Not read yet is not "No currency", which the row said right after a save,
+  // while the ledger's currencies were being read back (w23-routine/532).
+  const currencyPending = !metaLoaded && !metaError && !currencyInitialized;
   useEffect(() => {
     if (!currencyInitialized && metaLoaded) {
       defaultCurrency.current = currencies[0] ?? "";
@@ -336,10 +364,6 @@ export function OpenAccountScreenComponent(): JSX.Element {
     }
   }, [currencies, currencyInitialized, metaLoaded]);
 
-  const account = composeAccountName(
-    ledgerRootName(rootPrefix, roots),
-    subPath,
-  );
   const validation = validateAccountName(
     account,
     ACCOUNT_ROOT_PREFIXES.map((root) => ledgerRootName(root, roots)),
@@ -353,7 +377,7 @@ export function OpenAccountScreenComponent(): JSX.Element {
     account,
     nameOk,
     openAccounts: meta?.accounts,
-    busy: loading,
+    busy: loading || saved,
   });
   const { alreadyOpen } = submitState;
   const closeDates = useAccountCloseDates(ledgerId);
@@ -362,20 +386,20 @@ export function OpenAccountScreenComponent(): JSX.Element {
   const existingName = alreadyOpen
     ? ledgerSpelling(account, meta?.accounts)
     : undefined;
-  const existing =
+  const dates =
     existingName !== undefined
-      ? existingAccountNotice(
-          closeDates.get(existingName),
-          closeDates.openedOn?.get(existingName),
-          today,
-        )
-      : null;
-  const canSubmit = submitState.canSubmit && !saved;
+      ? datesOn(existingName, today, closeDates)
+      : undefined;
+  const existing = dates
+    ? existingAccountNotice(dates.closedAt, dates.openedAt, today)
+    : null;
+  const refusedForBudget = forBudget && !takesBudget(account, roots);
+  const canSubmit = submitState.canSubmit && !saved && !refusedForBudget;
   const rootKey = rootPrefix.toLowerCase() as AccountRoot;
   const rootIcon = getRootIcon(rootKey);
   const rootTone = rootIcon.tone(theme);
 
-  const rootItems = ACCOUNT_ROOT_PREFIXES.map((prefix) => {
+  const rootItems = offeredRoots.map((prefix) => {
     const key = prefix.toLowerCase() as AccountRoot;
     const icon = getRootIcon(key);
     const tone = icon.tone(theme);
@@ -451,8 +475,9 @@ export function OpenAccountScreenComponent(): JSX.Element {
     setSubmitError(result.message || t("openAccountFailed"));
   };
 
-  const validationMessage =
-    subPath.length > 0 && !validation.ok
+  const validationMessage = refusedForBudget
+    ? t("budgetAccountsOnly")
+    : subPath.length > 0 && !validation.ok
       ? validation.reason === "firstComponentMustStartUppercase"
         ? t(VALIDATION_KEYS[validation.reason], {
             root: isolateAccountPath(validation.root),
@@ -467,17 +492,18 @@ export function OpenAccountScreenComponent(): JSX.Element {
   // where the field beside the root shows only a few letters of what is typed
   // (w23-routine/413). The field, the save, the duplicate check and what
   // VoiceOver reads keep the plain name (w23-routine/414).
-  const showsPreview = nameOk && !alreadyOpen;
-  const existingNotice = existing
-    ? accountLine(account, (path) =>
-        t(existing.key, {
-          account: isolateAccountPath(path),
-          ...(existing.date
-            ? { date: formatLedgerDate(existing.date, locale) }
-            : {}),
-        }),
-      )
-    : null;
+  const showsPreview = nameOk && !alreadyOpen && !refusedForBudget;
+  const existingNotice =
+    existing && !refusedForBudget
+      ? accountLine(account, (path) =>
+          t(existing.key, {
+            account: isolateAccountPath(path),
+            ...(existing.date
+              ? { date: formatLedgerDate(existing.date, locale) }
+              : {}),
+          }),
+        )
+      : null;
   return (
     <SafeAreaView edges={["bottom"]} style={styles.container}>
       <Stack.Screen
@@ -509,9 +535,11 @@ export function OpenAccountScreenComponent(): JSX.Element {
       />
 
       <ScrollView
+        {...fieldInView}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
       >
+        <FormLedgerName />
         <View style={styles.card}>
           <View style={styles.accountField}>
             <Text key={`account-${fontScale}`} style={styles.fieldLabel}>
@@ -560,7 +588,10 @@ export function OpenAccountScreenComponent(): JSX.Element {
                   const typed = peelTypedRoot(value, rootPrefix, roots);
                   setRootPrefix(typed.rootPrefix);
                   setSubPath(typed.subPath);
-                  setSubmitError(null);
+                  // The same text again is no edit: the lock on Done closes
+                  // the keyboard, and iOS may then send it once more, just
+                  // after an offline save has failed (w23-routine/563).
+                  if (value !== subPath) setSubmitError(null);
                 }}
                 style={styles.input}
                 placeholder={t("openAccountNamePlaceholder")}
@@ -594,21 +625,28 @@ export function OpenAccountScreenComponent(): JSX.Element {
           <TouchableOpacity
             style={[styles.row, styles.rowDivider]}
             activeOpacity={0.7}
-            disabled={loading}
+            disabled={loading || currencyPending}
             onPress={() => setPicker("currency")}
             accessibilityRole="button"
             // The chevron glyph read as "U+F…" in the name (w21/141).
             accessibilityLabel={t("currency")}
+            accessibilityState={{ busy: currencyPending }}
             accessibilityValue={{
-              text: currency || t("openAccountNoCurrency"),
+              text: currencyPending
+                ? t("loading")
+                : currency || t("openAccountNoCurrency"),
             }}
           >
             <Text key={`currency-label-${fontScale}`} style={styles.label}>
               {t("currency")}
             </Text>
-            <Text key={`currency-value-${fontScale}`} style={styles.value}>
-              {currency || t("openAccountNoCurrency")}
-            </Text>
+            {currencyPending ? (
+              <LoadingTile width={44} height={16} />
+            ) : (
+              <Text key={`currency-value-${fontScale}`} style={styles.value}>
+                {currency || t("openAccountNoCurrency")}
+              </Text>
+            )}
             <Ionicons
               style={styles.chevron}
               name={directionalIcon("chevron-forward")}

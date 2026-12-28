@@ -1,0 +1,86 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 972 >>
+stream
+BT
+/F1 10 Tf
+14 TL
+36 744 Td
+(HARBOR COMMUNITY BANK) Tj T*
+(EVERYDAY CHECKING                             Account ending 4417) Tj T*
+() Tj T*
+(Statement period: 06/01/2026 to 06/30/2026) Tj T*
+(Opening balance 06/01/2026        1,240.00) Tj T*
+(Closing balance 06/30/2026        1,431.12) Tj T*
+() Tj T*
+(DATE    DESCRIPTION                          WITHDRAWALS     DEPOSITS) Tj T*
+(06/02   TRADER JOE'S #512 PORTLAND OR              58.17) Tj T*
+(06/05   ACME CORP PAYROLL DIRECT DEP                         1,500.00) Tj T*
+(06/08   CITY POWER & LIGHT ONLINE BILL             84.26) Tj T*
+(        PAYMENT CONFIRMATION 88213) Tj T*
+(06/11   TRADER JOE'S #512 PORTLAND OR              41.92) Tj T*
+(06/15   MOBILE CHECK DEPOSIT                                    75.00) Tj T*
+() Tj T*
+(        Page subtotal                             184.35     1,575.00) Tj T*
+(        Balance carried forward                              2,630.65) Tj T*
+() Tj T*
+(Page 1 of 2) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 707 >>
+stream
+BT
+/F1 10 Tf
+14 TL
+36 744 Td
+(HARBOR COMMUNITY BANK) Tj T*
+(EVERYDAY CHECKING                             Account ending 4417) Tj T*
+() Tj T*
+(DATE    DESCRIPTION                          WITHDRAWALS     DEPOSITS) Tj T*
+() Tj T*
+(        Balance brought forward                              2,630.65) Tj T*
+(06/18   CORNER HARDWARE PORTLAND OR                36.48) Tj T*
+(06/24   TRADER JOE'S #512 PORTLAND OR              63.05) Tj T*
+(06/29   OAK STREET APARTMENTS JULY RENT         1,100.00) Tj T*
+() Tj T*
+(Closing balance 06/30/2026                                  1,431.12) Tj T*
+() Tj T*
+(Interest earned this period 0.00) Tj T*
+(Fees charged this period 0.00) Tj T*
+() Tj T*
+(Page 2 of 2) Tj T*
+ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000216 00000 n 
+0000000342 00000 n 
+0000001365 00000 n 
+0000001491 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+2249
+%%EOF

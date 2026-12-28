@@ -67,10 +67,6 @@ Compose `/land` for this one flag. Loop within budget.
 
 ## What NOT to do
 
-- **NEVER inline, remove, or flip `config.features.agentChat`.** The mobile
-  agent-chat surface stays gated off by owner decision
-  (`mobile/.pm/DO_NOT_DO.md`) — it is a deliberate gate, permanently out of
-  scope.
 - **The backend `featureFlags` GraphQL field is a cross-package contract**
   (`backend-cluster/backend-v2/src/features/ledger/api/resolvers/ledger-legacy-resolver.query.ts`,
   consumed by the mobile app). Removing or reshaping it is a coordinated

@@ -25,8 +25,11 @@ describe("below-fold test identifiers", () => {
         'testID={`category-row-${node.account}${node.own ? "-own" : ""}`}',
       ),
     ).toBe(2);
-    expect(count(source, "accessibilityLabel={node.name}")).toBe(1);
-    expect(count(source, "accessibilityLabel={name}")).toBe(1);
+    // Every row, expandable or not, is one element labelled by its name
+    // (w23-routine/444).
+    expect(count(source, "accessibilityLabel: node.name,")).toBe(1);
+    expect(count(source, "accessibilityLabel: name,")).toBe(1);
+    expect(count(source, "{...rowAccessibility}")).toBe(4);
   });
 
   it("identifies Home budget rows by account and currency", () => {

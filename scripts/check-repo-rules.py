@@ -14,17 +14,31 @@ instruction. Run from anywhere: `python3 scripts/check-repo-rules.py`.
 4. ADR records: `docs/adrs/ADR<NNN>-<package>-<slug>.md`, numbers unique, one
    `- Status:` line holding Draft, Proposed, Done or Rejected, and the README
    index lists every record with the same status (and its counts add up).
+5. CI inputs are fixed: actions are pinned to commit SHAs, every workflow
+   declares its default token permissions, a downloaded archive is verified
+   before it is unpacked, no job holding a write token runs npm code, and
+   eas-cli is called by exact version.
+6. Heading links resolve: a Markdown link to `#heading`, in the same file or
+   another tracked one, names an anchor GitHub generates or an explicit `id`.
+   The `.pm/` board is exempt: its closed items describe the tree of their day.
+7. Installs are locked: every package.json has a lockfile beside it, and every
+   yarn, npm, pnpm or bun install in a workflow, composite action or Dockerfile
+   is frozen to it (`--frozen-lockfile`, `--immutable` or `npm ci`), global
+   installs included. The only exceptions are the UNLOCKED_PACKAGES.
 """
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
 import subprocess
 import sys
+import unicodedata
 from collections import Counter
 from pathlib import Path
+from urllib.parse import unquote
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -49,7 +63,51 @@ ADR_DIR = "docs/adrs"
 ADR_NAME = re.compile(r"^ADR(\d{3})-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
 ADR_PACKAGES = ("backend-cluster", "backend-v2", "cli", "dashboard", "deploy", "idl", "ledger", "mobile", "skills")
 ADR_STATUSES = ("Draft", "Proposed", "Done", "Rejected")
+WORKFLOW = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
+ACTION_REF = re.compile(r"\buses:\s*['\"]?([^\s'\"]+)")
+PINNED_REF = re.compile(r"@[0-9a-f]{40}$|^docker://.+@sha256:[0-9a-f]{64}$")
+JOB_KEY = re.compile(r"^  ([\w-]+):[ \t]*$", re.MULTILINE)
+TOP_PERMISSIONS = re.compile(r"^permissions:(.*\n(?:[ \t]+.*\n)*)", re.MULTILINE)
+JOB_PERMISSIONS = re.compile(r"^    permissions:(.*\n(?: {5,}.*\n)*)", re.MULTILINE)
+WRITE_GRANT = re.compile(r":\s*write\b|\bwrite-all\b")
+NPM_COMMAND = re.compile(r"(?<![\w./-])(npm|npx|yarn|pnpm|pnpx|bunx?|corepack)\s")
+DOWNLOAD = re.compile(r"(?<![\w./-])(?:curl|wget)\s")
+UNPACK = re.compile(r"(?<![\w./-])(?:tar|unzip)\s")
+VERIFY = re.compile(r"\bsha256sum\s+(?:-c|--check)\b|\bshasum\s+-a\s*256\s+(?:-c|--check)\b|\bcosign\s+verify-blob\b")
+EAS_CLI = re.compile(r"\beas-cli@([^\s'\"]+)")
+LOCKFILES = ("yarn.lock", "package-lock.json", "pnpm-lock.yaml", "bun.lock", "bun.lockb")
+# The idl CLIs are generated clients a developer runs from a checkout; no
+# workflow or image installs them.
+UNLOCKED_PACKAGES = (
+    "backend-cluster/idl/backend-v2-admin-cli",
+    "backend-cluster/idl/beancount-ledger-cli",
+    "backend-cluster/idl/gitea-cli",
+)
+DOCKERFILE = re.compile(r"(?:^|/)(?:Dockerfile(?:\.[^/]+)?|[^/]+\.[Dd]ockerfile)$")
+COMMAND_BREAK = re.compile(r"\n|&&|\|\||[;|]")
+# A package manager in command position: a line, a 'run:' value or a RUN
+# instruction, after any VAR=value, sudo, corepack or npx.
+PACKAGE_MANAGER = re.compile(
+    r"^\s*(?:-\s+)?(?:run:\s*(?:[|>][-+]?\s*)?|RUN\s+)?(?:\w+=\S*\s+|sudo\s+|corepack\s+|npx\s+)*"
+    r"((?:npm|yarn|pnpm|bun)(?![\w.-]).*)"
+)
+FROZEN = ("--frozen-lockfile", "--immutable")
 LINK_TARGET = re.compile(r"\]\(\s*<?([^)\s>]+)")
+MARKDOWN = (".md", ".mdx")
+REPO_URL = re.compile(r"https://github\.com/bex-co/beancount-io(?:/blob/main/([^#]+))?/?(?=#)")
+FRONT_MATTER = re.compile(r"\A---\n.*?\n---(?=\n|\Z)", re.DOTALL)
+HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+FENCE = re.compile(r"^(?:[ \t>]|[-*+] |\d+[.)] )*(`{3,}|~{3,})(.*)$")
+CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)")
+ATX_HEADING = re.compile(r"^(?:[ >]{0,6}|[-*+] )#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
+SETEXT_UNDERLINE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
+NOT_SETEXT_TEXT = re.compile(r"^\s*(?:$|[#>|]|[-*+] |\d+[.)] )")
+EXPLICIT_ID = re.compile(r"<[a-zA-Z][^>]*?\s(?:id|name)=[\"']([^\"']+)")
+# An inline link, a reference definition, or an HTML href that carries a #fragment.
+HEADING_LINK = re.compile(
+    r"\]\(\s*<?([^)\s>]*#[^)\s>]+)|^ {0,3}\[[^\]]+\]:\s*<?([^\s>]*#[^\s>]+)|\bhref=[\"']([^\"']*#[^\"']+)",
+    re.MULTILINE,
+)
 
 
 def tracked_files(root: Path) -> list[str]:
@@ -256,7 +314,222 @@ def check_adrs(root: Path, files: list[str], errors: list[str]) -> None:
             )
 
 
-CHECKS = (check_package_boundaries, check_gpl_containment, check_scratch, check_adrs)
+def workflow_jobs(text: str) -> dict[str, str]:
+    """Each job's block of a workflow, by name."""
+    _, _, body = text.partition("\njobs:")
+    keys = list(JOB_KEY.finditer(body))
+    ends = [key.start() for key in keys[1:]] + [len(body)]
+    return {key.group(1): body[key.end() : end] for key, end in zip(keys, ends)}
+
+
+def check_ci_inputs(root: Path, files: list[str], errors: list[str]) -> None:
+    for path in files:
+        is_workflow = bool(WORKFLOW.match(path))
+        is_action = os.path.basename(path) in ("action.yml", "action.yaml")
+        if not (is_workflow or is_action or path.endswith(".sh") or os.path.basename(path) == "package.json"):
+            continue
+        try:
+            text = (root / path).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        # Drop comments, so prose neither triggers nor satisfies a rule.
+        text = re.sub(r"(?:^|(?<=\s))#.*", "", text, flags=re.MULTILINE)
+        for version in EAS_CLI.findall(text):
+            if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+                errors.append(f"{path}: eas-cli@{version} floats. Call an exact version (eas-cli@16.32.0).")
+        if is_workflow or is_action:
+            for ref in ACTION_REF.findall(text):
+                if not ref.startswith("./") and not PINNED_REF.search(ref):
+                    errors.append(
+                        f"{path}: '{ref}' is not pinned. Use the full commit SHA with the version in a comment "
+                        "(owner/action@<40-hex sha> # v1.2.3); Dependabot moves both together."
+                    )
+        if not is_workflow:
+            continue
+        top = TOP_PERMISSIONS.search(text)
+        if not top or "write-all" in top.group(1):
+            errors.append(
+                f"{path}: needs a top-level 'permissions:' block ('contents: read' unless it needs less). "
+                "A job that must write declares that itself."
+            )
+        for job, block in workflow_jobs(text).items():
+            granted = JOB_PERMISSIONS.search(block) or top
+            npm = NPM_COMMAND.search(block)
+            if npm and granted and WRITE_GRANT.search(granted.group(1)):
+                errors.append(
+                    f"{path}: job '{job}' runs {npm.group(1)} with a write token. Move the step that writes "
+                    "to its own job, which runs no npm code."
+                )
+            for unpack in UNPACK.finditer(block):
+                downloads = list(DOWNLOAD.finditer(block, 0, unpack.start()))
+                if downloads and not VERIFY.search(block, downloads[-1].end(), unpack.start()):
+                    errors.append(
+                        f"{path}: job '{job}' unpacks a download it has not verified. Save it to a file and run "
+                        "'sha256sum --check' (macOS: 'shasum -a 256 --check') against a pinned SHA-256 first."
+                    )
+
+
+def unfrozen_install(command: str) -> bool:
+    """Whether one shell command installs packages without holding to a lockfile."""
+    tool, _, rest = command.partition(" ")
+    args = rest.split()
+    subcommand = next((a for a in args if not a.startswith("-")), None)
+    if tool == "npm":
+        return subcommand in ("install", "i", "add")
+    if subcommand in ("add", "global"):
+        return True
+    if subcommand in ("install", "i") or (tool == "yarn" and subcommand is None):
+        return not any(a in FROZEN for a in args)
+    return False
+
+
+def check_locked_installs(root: Path, files: list[str], errors: list[str]) -> None:
+    present = set(files)
+    for path in files:
+        if os.path.basename(path) != "package.json" or "node_modules/" in path:
+            continue
+        package = os.path.dirname(path)
+        if package in UNLOCKED_PACKAGES or any(os.path.join(package, lock) in present for lock in LOCKFILES):
+            continue
+        errors.append(
+            f"{path}: has no lockfile beside it, so every install resolves whatever versions are newest. "
+            "Run the package's install and commit the lockfile it writes (yarn.lock for Yarn)."
+        )
+    for path in files:
+        if not (WORKFLOW.match(path) or os.path.basename(path) in ("action.yml", "action.yaml") or DOCKERFILE.search(path)):
+            continue
+        try:
+            text = (root / path).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        # Drop comments, then join continued lines so a command is one piece.
+        text = re.sub(r"(?:^|(?<=\s))#.*", "", text, flags=re.MULTILINE).replace("\\\n", " ")
+        for piece in COMMAND_BREAK.split(text):
+            found = PACKAGE_MANAGER.search(piece)
+            if not found:
+                continue
+            command = " ".join(found.group(1).split())
+            if unfrozen_install(command):
+                errors.append(
+                    f"{path}: '{command}' installs without holding to a lockfile, so it resolves whatever versions "
+                    "are newest. Install from the committed lockfile: 'yarn install --frozen-lockfile' (Yarn 1), "
+                    "'yarn install --immutable' (Yarn 2+) or 'npm ci'."
+                )
+
+
+def blank(match: re.Match[str]) -> str:
+    """The match as spaces, so line numbers after it still hold."""
+    return re.sub(r"[^\n]", " ", match.group(0))
+
+
+def markdown_prose(text: str) -> str:
+    """Markdown with front matter, fenced code and comments blanked, line for line."""
+    lines: list[str] = []
+    fence = ""
+    for line in FRONT_MATTER.sub(blank, text).split("\n"):
+        mark = FENCE.match(line)
+        if fence:
+            if mark and mark.group(1).startswith(fence) and not mark.group(2).strip():
+                fence = ""
+            lines.append("")
+        elif mark and not (mark.group(1)[0] == "`" and "`" in mark.group(2)):
+            fence = mark.group(1)
+            lines.append("")
+        else:
+            lines.append(line)
+    return HTML_COMMENT.sub(blank, "\n".join(lines))
+
+
+def rendered(text: str) -> str:
+    """What a heading's Markdown displays, outside code spans. (Slugs drop `*` and `~` anyway.)"""
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
+    text = re.sub(r"\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])", r"\1", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = re.sub(r"(?<![\w\\])(_{1,3})(?=\S)(.+?)(?<=[^\s\\])\1(?!\w)", r"\2", text)
+    return html.unescape(text)
+
+
+def heading_slug(heading: str) -> str:
+    """GitHub's anchor for a heading: lower case, spaces to hyphens, punctuation and emoji dropped."""
+    text, end = "", 0
+    for span in CODE_SPAN.finditer(heading):
+        text += rendered(heading[end : span.start()]) + span.group(2)
+        end = span.end()
+    text += rendered(heading[end:])
+    return "".join(
+        "-" if c == " " else c
+        for c in text.strip().lower()
+        if c in " -" or unicodedata.category(c)[0] in "LMN" or unicodedata.category(c) == "Pc"
+    )
+
+
+def markdown_anchors(prose: str) -> set[str]:
+    """Every fragment a link may name: heading slugs, numbered when repeated, and explicit ids."""
+    anchors: set[str] = set()
+    repeats: Counter[str] = Counter()
+    previous = ""
+    for line in prose.split("\n"):
+        heading = None
+        if atx := ATX_HEADING.match(line):
+            heading = atx.group(1)
+        elif SETEXT_UNDERLINE.match(line) and not NOT_SETEXT_TEXT.match(previous):
+            heading = previous
+        if heading is not None:
+            slug = anchor = heading_slug(heading)
+            while anchor in anchors:
+                repeats[slug] += 1
+                anchor = f"{slug}-{repeats[slug]}"
+            anchors.add(anchor)
+        previous = line
+    return anchors | {value.lower() for value in EXPLICIT_ID.findall(CODE_SPAN.sub(blank, prose))}
+
+
+def check_heading_links(root: Path, files: list[str], errors: list[str]) -> None:
+    prose: dict[str, str] = {}
+    for path in files:
+        if path.endswith(MARKDOWN):
+            try:
+                prose[path] = markdown_prose((root / path).read_text(encoding="utf-8", errors="ignore"))
+            except OSError:
+                continue
+    anchors: dict[str, set[str]] = {}
+    for path, text in prose.items():
+        if path.startswith(".pm/"):
+            continue
+        text = CODE_SPAN.sub(blank, text)
+        for match in HEADING_LINK.finditer(text):
+            link = match.group(1) or match.group(2) or match.group(3)
+            target, _, fragment = REPO_URL.sub(lambda m: "/" + (m.group(1) or "README.md"), link).partition("#")
+            if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:|//", target):
+                continue
+            target = unquote(target)
+            if target.startswith("/"):
+                target = os.path.normpath(target.lstrip("/"))
+            elif target:
+                target = os.path.normpath(os.path.join(os.path.dirname(path), target))
+            else:
+                target = path
+            if target not in prose:  # Not Markdown, or a missing file, which the packages' path checks report.
+                continue
+            if target not in anchors:
+                anchors[target] = markdown_anchors(prose[target])
+            if unquote(fragment).lower() not in anchors[target] | {"top"}:
+                line = text.count("\n", 0, match.start()) + 1
+                errors.append(
+                    f"{path}:{line}: links to '{link}', but {target} has no such heading or id. "
+                    "Retarget the link to the heading's current anchor, or to where the content moved."
+                )
+
+
+CHECKS = (
+    check_package_boundaries,
+    check_gpl_containment,
+    check_scratch,
+    check_adrs,
+    check_ci_inputs,
+    check_heading_links,
+    check_locked_installs,
+)
 
 
 def run(root: Path = REPO_ROOT) -> list[str]:
@@ -273,7 +546,7 @@ def main() -> int:
         print(f"FAIL: {error}", file=sys.stderr)
     if errors:
         return 1
-    print("OK: package boundaries, GPL containment, scratch, ADR index")
+    print("OK: package boundaries, GPL containment, scratch, ADR index, CI inputs, heading links, locked installs")
     return 0
 
 

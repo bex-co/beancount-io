@@ -1,0 +1,50 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 460] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 404 >>
+stream
+BT
+/F1 10 Tf
+14 TL
+36 412 Td
+(GREENWAY MARKET) Tj T*
+(200 MAIN ST, PORTLAND OR) Tj T*
+() Tj T*
+(10/11/2026  11:05 AM) Tj T*
+() Tj T*
+(GROCERIES) Tj T*
+(  PRODUCE AND DAIRY          40.20) Tj T*
+(HOUSEHOLD) Tj T*
+(  PAPER TOWELS               12.30) Tj T*
+() Tj T*
+(TAX                           1.05) Tj T*
+(TOTAL                        58.55) Tj T*
+() Tj T*
+(AMEX ENDING 1009             58.55) Tj T*
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000210 00000 n 
+0000000336 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+791
+%%EOF

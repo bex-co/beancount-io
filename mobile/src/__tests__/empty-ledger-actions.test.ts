@@ -226,11 +226,15 @@ function load(relative: string): any {
           useDebouncedValue: (value: any) => value,
         };
       if (id.endsWith("/use-theme-style")) return { useThemeStyle };
+      if (id.endsWith("/use-top-on-new-search"))
+        return { useTopOnNewSearch: () => undefined };
       if (id.endsWith("/use-translations"))
         return {
           useTranslations: () => ({ t: (key: string) => key, locale: "en" }),
         };
       if (id === "@/common/vars") return { ledgerVar };
+      if (id === "@/common/opening-ledger")
+        return { useAwaitsLedger: () => false };
       if (id === "./filters/var") {
         return {
           transactionFiltersVar,
@@ -300,12 +304,9 @@ function load(relative: string): any {
         "spending-card": "SpendingCard",
         "budget-card": "BudgetCard",
         "feed-card": "FeedCard",
-        "ask-ai-card": "AskAiCard",
       };
       const card = otherCards[path.basename(id)];
       if (card) return { [card]: card };
-      if (id === "@/config")
-        return { config: { features: { agentChat: false } } };
       if (id === "@/common/rtl") return { LEADING_TEXT_ALIGN: "left" };
       if (id === "currency-icons") return {};
       if (id.startsWith("@/")) return load(path.join(sourceRoot, id.slice(2)));

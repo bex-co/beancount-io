@@ -10,6 +10,7 @@ import type { McpRequestContext } from "../mcp-context";
  * w6/013, through the registered tool. `getLedgerContext` with
  * `payeeLimit: 1` answered one top-level payee and every payee again inside
  * `attributes` — in both the structured result and the text an agent reads.
+ * Since w31-routine/638 the attributes copy repeats no payee at all.
  */
 
 const config = { api: { scopeEnforcement: "shadow" } } as AppConfig;
@@ -61,14 +62,14 @@ it("bounds the nested vocabulary in the structured and text results", async () =
     const structured = (
       result.structuredContent as {
         result: {
-          attributes: { payees: string[] };
+          attributes: Record<string, unknown>;
           payees: string[];
           payeeCount: number;
         };
       }
     ).result;
     expect(structured.payees).toEqual(["Bakery"]);
-    expect(structured.attributes.payees).toEqual(["Bakery"]);
+    expect(structured.attributes).not.toHaveProperty("payees");
     expect(structured.payeeCount).toBe(4);
     const text = (result.content as { type: string; text?: string }[])
       .map((part) => part.text ?? "")

@@ -86,8 +86,13 @@ const HOLDINGS_ROWS = [
 let resolver: LedgerFinanceQueryResolver;
 let schemaPromise: ReturnType<typeof buildSchema> | undefined;
 
-/** `opens`: the accounts the ledger opens, which the register's root may be. */
-async function fixture(opens: readonly string[] = []) {
+/**
+ * `opens`: the accounts the ledger opens, which the register's root may be.
+ * `stocks`: the name of the account that holds the stocks.
+ */
+async function fixture(opens: readonly string[] = [], stocks = STOCKS) {
+  const named = <T>(value: T): T =>
+    JSON.parse(JSON.stringify(value).replaceAll(STOCKS, stocks)) as T;
   const getAccountJournal = jest.fn(
     async (_o: string, _n: string, query: { account: string }) =>
       envelope({
@@ -106,7 +111,9 @@ async function fixture(opens: readonly string[] = []) {
   const getJournal = jest.fn(
     async (_o: string, _n: string, query: { directive_types?: string[] }) => {
       const items: unknown[] = [
-        ...(query.directive_types?.includes("Transaction") ? TRANSACTIONS : []),
+        ...(query.directive_types?.includes("Transaction")
+          ? named(TRANSACTIONS)
+          : []),
         ...(query.directive_types?.includes("Open")
           ? opens.map((account) => ({ directive_type: "Open", account }))
           : []),
@@ -120,7 +127,7 @@ async function fixture(opens: readonly string[] = []) {
         result:
           query.includes("FROM prices") || query.includes("currency(price)")
             ? { types: [], rows: [] }
-            : { types: LOT_COLUMNS, rows: HOLDINGS_ROWS },
+            : { types: LOT_COLUMNS, rows: named(HOLDINGS_ROWS) },
       }),
   );
   const reports = {
@@ -135,7 +142,7 @@ async function fixture(opens: readonly string[] = []) {
       }),
     getLedgerPostingsPerAccount: async () =>
       envelope(
-        [BANK, STOCKS, "Expenses:Café", "Income:Gains"].map((account) => ({
+        [BANK, stocks, "Expenses:Café", "Income:Gains"].map((account) => ({
           account,
         })),
       ),
@@ -404,5 +411,27 @@ describe("an opened parent with no postings of its own on the register", () => {
         alike({ ok: { account: BANK, rows: 1 } }),
       );
     },
+  );
+});
+
+/**
+ * Each read has a fixed time to match the ledger's accounts. A read without
+ * that limit answers this pattern within seconds, so the test still ends.
+ */
+describe("an account pattern too slow for the ledger's names", () => {
+  let f: Awaited<ReturnType<typeof fixture>>;
+  beforeAll(async () => {
+    f = await fixture([], `Assets:${"A".repeat(2000)}`);
+  });
+  afterAll(async () => {
+    await f.close();
+  });
+
+  it.each(["register", "holdings", "gains"] as const)(
+    "is BAD_USER_INPUT on the %s on REST, MCP and GraphQL",
+    async (read) => {
+      expect(await f[read](".*.*!")).toEqual(alike({ code: "BAD_USER_INPUT" }));
+    },
+    60_000,
   );
 });

@@ -116,8 +116,8 @@ def sync_detailed(
 ) -> Response[V1Error | list[GetApiGatewayV1PublicKeysResponse200Item]]:
     """List the caller's SSH public keys
 
-     Administrative account operation. Uses the authenticated user, including for ledger-pinned
-    credentials. Pagination is passed to the key service.
+     Administrative account operation; a credential pinned to one ledger gets 403. Uses the authenticated
+    user. Pagination is passed to the key service.
 
     Args:
         page (int | Unset):
@@ -151,8 +151,8 @@ def sync(
 ) -> V1Error | list[GetApiGatewayV1PublicKeysResponse200Item] | None:
     """List the caller's SSH public keys
 
-     Administrative account operation. Uses the authenticated user, including for ledger-pinned
-    credentials. Pagination is passed to the key service.
+     Administrative account operation; a credential pinned to one ledger gets 403. Uses the authenticated
+    user. Pagination is passed to the key service.
 
     Args:
         page (int | Unset):
@@ -181,8 +181,8 @@ async def asyncio_detailed(
 ) -> Response[V1Error | list[GetApiGatewayV1PublicKeysResponse200Item]]:
     """List the caller's SSH public keys
 
-     Administrative account operation. Uses the authenticated user, including for ledger-pinned
-    credentials. Pagination is passed to the key service.
+     Administrative account operation; a credential pinned to one ledger gets 403. Uses the authenticated
+    user. Pagination is passed to the key service.
 
     Args:
         page (int | Unset):
@@ -214,8 +214,8 @@ async def asyncio(
 ) -> V1Error | list[GetApiGatewayV1PublicKeysResponse200Item] | None:
     """List the caller's SSH public keys
 
-     Administrative account operation. Uses the authenticated user, including for ledger-pinned
-    credentials. Pagination is passed to the key service.
+     Administrative account operation; a credential pinned to one ledger gets 403. Uses the authenticated
+    user. Pagination is passed to the key service.
 
     Args:
         page (int | Unset):

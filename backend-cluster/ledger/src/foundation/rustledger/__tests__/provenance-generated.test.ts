@@ -2,8 +2,12 @@ import type { DirectiveJson } from "@rustledger/wasm";
 import {
   captureGeneratedDirectives,
   inheritDirectiveSourceId,
+  isDroppedDirective,
   isGeneratedDirective,
+  isUnbookedDirective,
+  markDroppedDirective,
   markGeneratedDirective,
+  markUnbookedDirective,
   restoreGeneratedDirectives,
 } from "../plugins/provenance";
 
@@ -24,6 +28,26 @@ describe("generated directive marks", () => {
     const rewrittenCopy = directive("copy+link");
     inheritDirectiveSourceId(copy, rewrittenCopy);
     expect(isGeneratedDirective(rewrittenCopy)).toBe(true);
+  });
+
+  // A plugin that copied every entry (`link_documents`) had a refused sale
+  // counted again in each report.
+  it("leaves a rewrite of a transaction that is not booked not booked", () => {
+    const refused = directive("refused");
+    markUnbookedDirective(refused);
+    const rewritten = directive("refused+link");
+    inheritDirectiveSourceId(refused, rewritten);
+    expect(isUnbookedDirective(rewritten)).toBe(true);
+    expect(isDroppedDirective(rewritten)).toBe(false);
+
+    markDroppedDirective(refused);
+    const dropped = directive("refused+tag");
+    inheritDirectiveSourceId(refused, dropped);
+    expect(isDroppedDirective(dropped)).toBe(true);
+
+    const booked = directive("booked+link");
+    inheritDirectiveSourceId(directive("booked"), booked);
+    expect(isUnbookedDirective(booked)).toBe(false);
   });
 
   it("is captured in order and restored onto the cloned objects", () => {

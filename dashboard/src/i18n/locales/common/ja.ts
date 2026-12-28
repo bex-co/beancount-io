@@ -1109,6 +1109,12 @@ const jaCommon: Record<string, TranslationEntry> = {
     description:
       "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
+  "common.errors.ledgerCreateUnconfirmed": {
+    message:
+      "サーバーから新しい台帳の作成を確認できませんでした。もう一度「台帳を作成」を選択してください。二重に作成されることはありません。",
+    description:
+      "Shown when no answer came back to a new ledger, which may exist: creating it again opens it. Names the button of page.dashboard.createLedger",
+  },
   "common.errors.conflict": {
     message:
       "この変更は現在の状態と競合しています。ページを更新してからもう一度お試しください。",

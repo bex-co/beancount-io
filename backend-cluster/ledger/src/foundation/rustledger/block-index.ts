@@ -212,15 +212,6 @@ export function datedCloseLocations(
   return dated;
 }
 
-/** Where every `open` of each account is written, in include order. */
-export function everyOpenLocation(
-  files: FileMap,
-  entryPoint: string,
-  index: BlockIndex = indexBlocks(files),
-): Map<string, Array<{ file: string; line: number }>> {
-  return everyAccountLocation(files, entryPoint, OPEN, index);
-}
-
 /** Where every directive matching `pattern` is written, by account, in include order. */
 function everyAccountLocation(
   files: FileMap,
@@ -240,54 +231,4 @@ function everyAccountLocation(
     }
   }
   return found;
-}
-
-/**
- * Finds the entry a check flags, which the stream carries no location for:
- * the first dated block on `date`, in include order, with a line after its
- * first that `holds`. A block found is claimed, so like entries that day are
- * told apart by order, unless `claim` is false.
- */
-export function entryLocator(
-  files: FileMap,
-  entryPoint: string,
-  index: BlockIndex = indexBlocks(files),
-) {
-  const order = includeTraversalOrder(files, entryPoint);
-  const claimed = new Set<string>();
-  // Each day's dated blocks, in include order, read once: a ledger with many
-  // entries to find scanned every block for each (w31-routine/200).
-  let days:
-    | Map<string, Array<{ file: string; startLine: number; text: string }>>
-    | undefined;
-  const day = (date: string) => {
-    if (days === undefined) {
-      days = new Map();
-      for (const file of order) {
-        for (const block of index.blocks(file)) {
-          // The engine's `2026-08-30`, however the source spells it.
-          const dated = sourceDateOf(block.text);
-          if (dated === undefined) continue;
-          const list = days.get(dated) ?? [];
-          list.push({ file, startLine: block.startLine, text: block.text });
-          days.set(dated, list);
-        }
-      }
-    }
-    return days.get(date) ?? [];
-  };
-  return (
-    date: string,
-    holds: (line: string) => boolean,
-    claim = true,
-  ): { file: string; line: number } | null => {
-    for (const { file, startLine, text } of day(date)) {
-      const key = `${file}\u0000${startLine}`;
-      if (claimed.has(key)) continue;
-      if (!text.split("\n").slice(1).some(holds)) continue;
-      if (claim) claimed.add(key);
-      return { file, line: startLine + 1 };
-    }
-    return null;
-  };
 }

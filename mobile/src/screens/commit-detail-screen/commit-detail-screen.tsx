@@ -11,14 +11,18 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Redirect, Stack } from "expo-router";
 import { ColorTheme } from "@/types/theme-props";
-import { fonts } from "@/common/theme";
+import { fonts, prefersStackedLayout } from "@/common/theme";
 import { contentColumn } from "@/common/content-column";
 import { useThemeStyle } from "@/common/hooks";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useGetCommitDetailsQuery } from "@/generated-graphql/graphql";
 import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView } from "@/components/crossfade";
-import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import {
+  LedgerGuard,
+  LedgerOpening,
+  useLedgerGuard,
+} from "@/components/ledger-guard";
 import { RouteLedgerUnavailable } from "@/components/route-ledger-unavailable";
 import { bindRouteLedger, firstRouteParam } from "@/common/route-ledger";
 import {
@@ -31,6 +35,7 @@ import {
   DiffLine,
 } from "./diff-utils";
 import { isolatePath, isolateSourceLine } from "@/common/bidi";
+import { breakablePath } from "@/common/breakable-path";
 import { LEADING_TEXT_ALIGN, letterSpacing, LTR_SOURCE } from "@/common/rtl";
 import {
   formatCommitAuthorLine,
@@ -196,6 +201,7 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.black80,
       paddingHorizontal: 16,
       paddingVertical: 12,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     skeletonRow: {
       paddingHorizontal: 16,
@@ -247,6 +253,11 @@ function CommitDetailScreenImpl({
   const styles = useThemeStyle(getStyles);
   // Keys re-measure the Texts after a live text-size change (w22/020).
   const { fontScale } = useWindowDimensions();
+  // A file's row is cut in the middle, keeping both ends of its path. At the
+  // accessibility sizes that cut left two months of a statement alike
+  // ("dotted/c…eancount"), so there it wraps whole (w23-routine/522).
+  const largeText = prefersStackedLayout(fontScale);
+  const drawn = (text: string) => (largeText ? breakablePath(text) : text);
 
   const { data, loading, error, refetch } = useGetCommitDetailsQuery({
     variables: { ledgerId, sha },
@@ -377,10 +388,10 @@ function CommitDetailScreenImpl({
                           <Text
                             key={`file-name-${fontScale}`}
                             style={styles.fileName}
-                            numberOfLines={1}
+                            numberOfLines={largeText ? undefined : 1}
                             ellipsizeMode="middle"
                           >
-                            {isolatePath(f.filename)}
+                            {isolatePath(drawn(f.filename))}
                           </Text>
                           <Text
                             key={`file-stats-${fontScale}`}
@@ -393,9 +404,11 @@ function CommitDetailScreenImpl({
                           <Text
                             key={`file-status-${fontScale}`}
                             style={styles.fileStatus}
-                            numberOfLines={1}
+                            // "Renamed from …" ends in the old file's name.
+                            numberOfLines={largeText ? undefined : 1}
+                            ellipsizeMode="middle"
                           >
-                            {fileStatusText(f, t)}
+                            {drawn(fileStatusText(f, t) ?? "")}
                           </Text>
                         )}
                       </View>
@@ -510,7 +523,13 @@ export function CommitDetailScreen(): JSX.Element {
   if (!sha) return <Redirect href="/(app)/(tabs)" />;
 
   return (
-    <LedgerGuard>
+    <LedgerGuard
+      opening={
+        <LedgerOpening title={sha.slice(0, 7)}>
+          <SkeletonRows />
+        </LedgerOpening>
+      }
+    >
       <CommitDetailRoute sha={sha} ledger={params.ledger} />
     </LedgerGuard>
   );

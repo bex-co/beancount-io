@@ -2,46 +2,12 @@
  * Cardinality Control Utilities
  *
  * This module provides utilities to prevent metrics data inflation by:
- * 1. Normalizing routes to templates
- * 2. Grouping status codes into classes
- * 3. Validating label values
- * 4. Capping the distinct values of request-derived labels
+ * 1. Grouping status codes into classes
+ * 2. Validating label values
+ * 3. Capping the distinct values of request-derived labels
  */
 
 import { logger } from "@/shared/logger";
-
-/**
- * Normalize route path to template format
- *
- * Converts dynamic route segments to placeholders to prevent cardinality explosion.
- *
- * Examples:
- *   /users/123 → /users/:id
- *   /api/ledgers/abc-def-123/files → /api/ledgers/:ledgerId/files
- *   /users/john@example.com → /users/:id
- *
- * @param path - The request path to normalize
- * @returns Normalized path template
- */
-export function normalizeRoutePath(path: string): string {
-  return (
-    path
-      // Replace UUIDs (8-4-4-4-12 format)
-      .replace(
-        /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
-        "/:id",
-      )
-      // Replace MongoDB ObjectIds (24 hex chars)
-      .replace(/\/[0-9a-f]{24}/gi, "/:id")
-      // Replace numeric IDs
-      .replace(/\/\d+/g, "/:id")
-      // Replace email addresses
-      .replace(/\/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "/:email")
-      // Replace long alphanumeric strings (likely IDs) - 12+ chars with mixed alphanumeric
-      // This catches things like "abc123def456" but not "transactions"
-      .replace(/\/[a-zA-Z0-9]{3,}\d+[a-zA-Z0-9]{3,}/g, "/:id")
-  );
-}
 
 /**
  * Group HTTP status code into class
@@ -124,18 +90,6 @@ export interface CardinalityConfig {
   useStatusCodeClasses: boolean;
 
   /**
-   * Normalize route paths to templates
-   * Default: true (recommended)
-   */
-  normalizeRoutes: boolean;
-
-  /**
-   * Distinct route labels to record; later routes are recorded as `Other`
-   * Default: 1000
-   */
-  maxUniqueRoutes: number;
-
-  /**
    * Sample rate for high-volume endpoints (0.0 - 1.0)
    * Default: 1.0 (no sampling)
    */
@@ -147,8 +101,6 @@ export interface CardinalityConfig {
  */
 export const defaultCardinalityConfig: CardinalityConfig = {
   useStatusCodeClasses: false, // Keep exact codes for now
-  normalizeRoutes: true, // Always normalize routes
-  maxUniqueRoutes: 1000,
   samplingRate: 1.0, // No sampling by default
 };
 

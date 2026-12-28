@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -89,8 +90,9 @@ def _added(ledger: Path, *args: str) -> dict[str, object]:
     return data
 
 
-def _line_of(file: Path, text: str) -> int:
-    (lineno,) = [number for number, line in enumerate(file.read_text().splitlines(), start=1) if text in line]
+def _line_of(file: Path, *texts: str) -> int:
+    lines = enumerate(file.read_text().splitlines(), start=1)
+    (lineno,) = [number for number, line in lines if all(text in line for text in texts)]
     return lineno
 
 
@@ -384,3 +386,144 @@ def test_a_pad_from_another_source_names_the_proposed_pad_not_a_line_past_the_fi
     cited = [int(number) for number in re.findall(rf"{re.escape(str(books))}:(\d+)", refusal)]
     assert cited
     assert max(cited) <= lines
+
+
+CHECKING, SAVINGS = "Assets:Checking", "Assets:Savings"
+STAGED = re.compile(
+    r"(?P<file>\S+):(?P<line>\d+): Unused Pad entry\. Staged: add its balance"
+    r"(?:, dated after (?P<after>\S+) and no later than (?P<until>\S+) \(the next pad, at (?P<next>\S+)\),)? "
+    r"with bea add balance(?P<flag> --allow-errors)? \(without --pad-from\), or remove the pad\."
+    r"(?: Same problem on 1 more line: (?P<more>\d+)\.)?"
+)
+
+
+def _pad(date: str, *options: str, account: str = CHECKING, source: str = "Equity:Opening") -> list[str]:
+    return ["pad", "--date", date, "-a", account, "-s", source, *options, "--allow-errors"]
+
+
+def _staged_pads(warnings: list[str]) -> list[tuple[str, str, str | None, list[str]]]:
+    """Each staged pad's date, account, last balance date and balance flags, as the warnings give them."""
+    pads = []
+    for warning in warnings:
+        found = STAGED.fullmatch(warning)
+        assert found is not None, warning
+        for lineno in filter(None, (found["line"], found["more"])):
+            date, _, account, _ = Path(found["file"]).read_text().splitlines()[int(lineno) - 1].split()
+            pads.append((date, account, found["until"], (found["flag"] or "").split()))
+        if found["after"]:
+            assert found["after"] == date
+            file, _, lineno = found["next"].rpartition(":")
+            assert Path(file).read_text().splitlines()[int(lineno) - 1].startswith(f"{found['until']} pad {account} ")
+    return pads
+
+
+@pytest.mark.parametrize(
+    ("pads", "windows"),
+    [
+        pytest.param([("2026-01-31",)], {"2026-01-31": None}, id="one"),
+        pytest.param([("2026-01-31",), ("2026-02-28",)], {"2026-01-31": "2026-02-28", "2026-02-28": None}, id="two"),
+        pytest.param(
+            [("2026-02-28",), ("2026-01-31",)], {"2026-01-31": "2026-02-28", "2026-02-28": None}, id="two reversed"
+        ),
+        pytest.param(
+            [("2026-01-31",), ("2026-03-31",), ("2026-02-28",)],
+            {"2026-01-31": "2026-02-28", "2026-02-28": "2026-03-31", "2026-03-31": None},
+            id="three",
+        ),
+        pytest.param(
+            [("2026-01-31",), ("2026-02-01",)], {"2026-01-31": "2026-02-01", "2026-02-01": None}, id="one-day window"
+        ),
+        pytest.param(
+            [("2026-01-31",), ("2026-02-28", "--into", "sub.bean")],
+            {"2026-01-31": "2026-02-28", "2026-02-28": None},
+            id="included file",
+        ),
+    ],
+)
+def test_staged_pads_on_one_account_each_get_the_dates_that_fill_them(
+    books: Path, pads: list[tuple[str, ...]], windows: dict[str, str | None]
+) -> None:
+    # Two pads awaiting a month each were told to keep one of the two, the
+    # second as "not written" by the write that had just written it (w1/691).
+    (books.parent / "sub.bean").write_text("")
+    books.write_text(BOOKS + 'include "sub.bean"\n')
+    for pad in pads:
+        added = _added(books, *_pad(*pad))
+        assert added["written"] == 1
+    staged = _staged_pads(cast("list[str]", added["warnings"]))
+    assert {date: until for date, _, until, _ in staged} == windows
+
+    for number, (_, account, until, flags) in enumerate(staged, start=1):
+        balance = ["balance", "--date", until or "2026-04-15", "-a", account, "--amount", f"{number}00.00 USD"]
+        assert _added(books, *balance, *flags)["written"] == 1
+    checked = _bea(books, "check")
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+def test_staged_pads_on_two_accounts_say_how_to_get_past_each_other(books: Path) -> None:
+    _added(books, *_pad("2026-01-31"))
+    added = _added(books, *_pad("2026-01-31", account=SAVINGS))
+    staged = _staged_pads(cast("list[str]", added["warnings"]))
+    assert staged == [
+        ("2026-01-31", CHECKING, None, ["--allow-errors"]),
+        ("2026-01-31", SAVINGS, None, ["--allow-errors"]),
+    ]
+
+    remaining: object = None
+    for _, account, _, flags in staged:
+        balance = ["balance", "--date", "2026-02-01", "-a", account, "--amount", "10.00 USD"]
+        remaining = _added(books, *balance, *flags)["warnings"]
+    assert remaining == []
+    assert _bea(books, "check").returncode == 0
+
+
+def test_an_accepted_second_pad_reads_the_same_in_text(books: Path) -> None:
+    _added(books, *_pad("2026-01-31"))
+    result = _bea(books, "add", *_pad("2026-02-28"))
+    assert result.returncode == 0, result.stderr
+    text = " ".join((result.stdout + result.stderr).split())
+    first, second = _line_of(books, "2026-01-31 pad"), _line_of(books, "2026-02-28 pad")
+    assert (
+        f"{books}:{first}: Unused Pad entry. Staged: add its balance, dated after 2026-01-31 and no later than "
+        f"2026-02-28 (the next pad, at {books}:{second}), with bea add balance --allow-errors (without --pad-from), "
+        "or remove the pad."
+    ) in text
+    assert "not written" not in text
+    assert "keep one of the two pads" not in text
+
+
+def test_a_refused_second_pad_is_still_named_as_not_written(books: Path) -> None:
+    _added(books, *_pad("2026-01-31"))
+    refusal = _refused(books, *_pad("2026-02-28")[:-1])
+    assert (
+        f"{books}:{_line_of(books, '2026-01-31 pad')}: Unused Pad entry. The proposed pad (not written) would take "
+        "over the assertions after it, leaving this pad nothing to fill; keep one of the two pads."
+    ) in refusal
+
+
+def test_two_accepted_pads_on_one_day_keep_one_and_name_the_written_line(books: Path) -> None:
+    # No balance can fall between them, so here one of the two does go.
+    _added(books, *_pad("2026-01-31"))
+    first, _ = cast("list[str]", _added(books, *_pad("2026-01-31", source="Equity:Other"))["warnings"])
+    assert first == (
+        f"{books}:{_line_of(books, 'Equity:Opening', 'pad')}: Unused Pad entry. The later pad at "
+        f"{books}:{_line_of(books, 'Equity:Other', 'pad')} takes over the assertions after it, leaving this pad "
+        "nothing to fill; keep one of the two pads."
+    )
+
+
+def test_an_accepted_pad_before_an_assertion_that_holds_is_described_as_written(books: Path) -> None:
+    books.write_text(BOOKS + "2026-02-01 balance Assets:Checking 0.00 USD\n")
+    (warning,) = cast("list[str]", _added(books, *_pad("2026-01-31"))["warnings"])
+    assert warning == (
+        f"{books}:{_line_of(books, '2026-01-31 pad')}: Unused Pad entry. The 2026-02-01 assertion at "
+        f"{books}:{_line_of(books, 'balance')} already holds, so this pad has nothing to fill; remove it."
+    )
+
+
+def test_a_staged_pad_no_balance_can_fill_names_the_plugin_order(books: Path) -> None:
+    plugins = 'plugin "beancount.ops.balance"\nplugin "beancount.ops.pad"\n'
+    books.write_text('option "plugin_processing_mode" "raw"\n' + plugins + BOOKS)
+    (warning,) = cast("list[str]", _added(books, *_pad("2026-01-31"))["warnings"])
+    assert "Staged" not in warning
+    assert 'list plugin "beancount.ops.pad" before plugin "beancount.ops.balance"' in warning

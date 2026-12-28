@@ -5,6 +5,7 @@ import type { DbExecutor } from "@/drizzle/drizzle";
 import type { IModels } from "@/foundation/models";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import { logger } from "@/shared/logger";
+import { summarizeHttpError } from "@/shared/http-error-summary";
 import {
   InternalServerError,
   BadUserInputError,
@@ -36,9 +37,20 @@ import {
   buildBeancountTransaction,
 } from "../utils/plaid-mapper";
 import { reconcileAccounts } from "../utils/reconcile-accounts";
+import {
+  BankLoginRequiredError,
+  itemErrorUpdate,
+  plaidErrorOf,
+} from "../utils/plaid-error";
 import { assertBankId, assertBankIds } from "../utils/assert-bank-id";
-import { assertValidBankTransactionSubmission } from "../utils/assert-bank-account";
-import { plaidImportId } from "../utils/plaid-constants";
+import {
+  assertBankLedgerAccount,
+  assertValidBankTransactionSubmission,
+} from "../utils/assert-bank-account";
+import {
+  importedTransactionsQuery,
+  plaidImportId,
+} from "../utils/plaid-constants";
 import type { PlaidAccount } from "../data/plaid-account-model";
 import type { PlaidTransaction } from "../data/plaid-transaction-model";
 import type { CreatePlaidSyncLogInput } from "../data/plaid-sync-log-model";
@@ -96,7 +108,7 @@ export interface IPlaidSyncService {
     identity: Identity,
     itemId: string,
     syncType: "manual",
-    ledgerId?: string,
+    ledgerId: string,
     dryRun?: boolean,
   ): Promise<PlaidSyncResult>;
   syncItemTransactionsInBackground(
@@ -170,7 +182,7 @@ export class PlaidSyncService implements IPlaidSyncService {
       syncLogger.error("Authorized bank ledger source unavailable", {
         action,
         ledgerId,
-        error,
+        error: summarizeHttpError(error),
       });
       throw new ServiceUnavailableError("Bank ledger source");
     }
@@ -188,7 +200,7 @@ export class PlaidSyncService implements IPlaidSyncService {
     } catch (error) {
       syncLogger.error("Bank ledger binding source unavailable", {
         ledgerRepoId,
-        error,
+        error: summarizeHttpError(error),
       });
       throw new ServiceUnavailableError("Bank ledger source");
     }
@@ -206,7 +218,7 @@ export class PlaidSyncService implements IPlaidSyncService {
       syncLogger.error("Failed to record a failed transaction sync", {
         itemId: input.plaidItemId,
         userId: input.userId,
-        error: logError,
+        error: summarizeHttpError(logError),
       });
     }
   }
@@ -288,23 +300,16 @@ export class PlaidSyncService implements IPlaidSyncService {
     identity: Identity,
     itemId: string,
     syncType: "manual",
-    ledgerId?: string,
+    ledgerId: string,
     dryRun = false,
   ): Promise<PlaidSyncResult> {
     assertBankId(itemId, "itemId"); // w23-routine/218, w1/189
-    let authorizedLedgerId = ledgerId;
-    if (!authorizedLedgerId) {
-      const item = await this.models.plaidItem.getById(this.db, itemId);
-      if (!item) throw new BadUserInputError("Plaid Item not found");
-      if (item.userId !== identity.userId) {
-        throw new BadUserInputError("Unauthorized access to Plaid Item");
-      }
-      authorizedLedgerId = await this.resolveLedgerId(item.ledgerRepoId);
-    }
+    // Authorized against the ledger the caller names, before any lookup, as
+    // every other bank operation is.
     const { ledgerRepoId } = await this.authorizeBankAction(
       identity,
       AUTHORIZATION_ACTIONS.BANK_TRANSACTIONS_SYNC,
-      authorizedLedgerId,
+      ledgerId,
       itemId,
     );
     const lockKey = LOCK_KEYS.PLAID.syncTransactions(itemId);
@@ -369,6 +374,11 @@ export class PlaidSyncService implements IPlaidSyncService {
       if (item.userId !== userId || item.ledgerRepoId !== ledgerRepoId) {
         throw new BadUserInputError("Unauthorized access to Plaid Item");
       }
+      // Recorded by an earlier refused sync, Plaid's ITEM webhooks or a
+      // status refresh: answered as the refusal itself is, below (w2/m3/012).
+      if (item.status === "requires_reauth") {
+        throw new BankLoginRequiredError();
+      }
       if (item.status !== "active") {
         throw new BadUserInputError(
           `Cannot sync transactions for Plaid Item with status "${item.status}". Item must be in "active" status.`,
@@ -400,7 +410,7 @@ export class PlaidSyncService implements IPlaidSyncService {
       } catch (err) {
         syncLogger.warn("Failed to refresh accounts before sync; continuing", {
           itemId,
-          error: err,
+          error: summarizeHttpError(err),
         });
       }
 
@@ -679,7 +689,11 @@ export class PlaidSyncService implements IPlaidSyncService {
         message: `Synced ${totalAdded} new transactions`,
       };
     } catch (error) {
-      syncLogger.error("Transaction sync failed", { itemId, userId, error });
+      syncLogger.error("Transaction sync failed", {
+        itemId,
+        userId,
+        error: summarizeHttpError(error),
+      });
 
       // A preview writes nothing, its failure record included (w1/189).
       if (!dryRun) {
@@ -698,21 +712,22 @@ export class PlaidSyncService implements IPlaidSyncService {
         });
       }
 
-      if (
-        !dryRun &&
-        error instanceof Error &&
-        error.message.includes("ITEM_LOGIN_REQUIRED")
-      ) {
-        await this.models.plaidItem.updateForBinding(
-          this.db,
-          itemId,
-          { userId, ledgerRepoId },
-          {
-            status: "requires_reauth",
-            errorCode: "ITEM_LOGIN_REQUIRED",
-            errorMessage: "Bank credentials need to be updated",
-          },
-        );
+      // A bank whose login stopped working is recorded as Plaid's ITEM ERROR
+      // webhook records it (w2/m2/010). The code is only in Plaid's error
+      // body; the SDK's message never names it. Only the user can fix it, so
+      // the caller, a preview's included, is told so and how rather than
+      // answered with a server failure (w2/m3/012).
+      const plaidError = plaidErrorOf(error);
+      if (plaidError?.errorCode === "ITEM_LOGIN_REQUIRED") {
+        if (!dryRun) {
+          await this.models.plaidItem.updateForBinding(
+            this.db,
+            itemId,
+            { userId, ledgerRepoId },
+            itemErrorUpdate(plaidError),
+          );
+        }
+        throw new BankLoginRequiredError();
       }
 
       // Preserve validation/authorization errors (BadUserInputError,
@@ -851,6 +866,8 @@ export class PlaidSyncService implements IPlaidSyncService {
           `Account ${tx.plaidAccountId} not mapped to ledger account`,
         );
       }
+      // A given sourceAccount passed this with the input; a stored one may not.
+      assertBankLedgerAccount(sourceAccount);
 
       beancountTransactions.push(
         buildBeancountTransaction(
@@ -987,11 +1004,10 @@ export class PlaidSyncService implements IPlaidSyncService {
       return;
     }
     const wanted = new Map(known.map((id) => [plaidImportId(id), id]));
-    const list = [...wanted.keys()].map((id) => `'${id}'`).join(", ");
     let rows: unknown[][] = [];
     try {
       const response = await client.shell.queryShellPost(owner, repo, {
-        query: `SELECT DISTINCT meta('import-id') WHERE meta('import-id') IN (${list})`,
+        query: importedTransactionsQuery(known),
       });
       const result = response.data?.data?.result;
       if (result && "rows" in result) {

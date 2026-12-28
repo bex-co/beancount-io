@@ -11,6 +11,16 @@ type AccountTextProps = Omit<TextProps, "children" | "accessibilityLabel"> & {
 };
 
 /**
+ * Room for the last line. Yoga rounds a text's top and bottom to whole pixels
+ * separately, and far down a page their float error could leave the frame one
+ * pixel short of the text. iOS then drops the last line, and a head cut lands
+ * on the line above it: `…es:Food:Eating-Out` over an empty line
+ * (w23-routine/579). Yoga rounds the bottom up, never down, once the height is
+ * no whole number of pixels, which this padding sees to at 2x and 3x.
+ */
+const LAST_LINE_ROOM = { paddingBottom: 0.1 };
+
+/**
  * An account drawn with a break after each colon, so it wraps between its
  * components and never inside one (w21/627), and labelled without the breaks.
  * Every drawing of `breakableAccount` goes through here or `InlineError`: a
@@ -23,11 +33,16 @@ export function AccountText({
   account,
   format,
   breaks = true,
+  style,
   ...props
 }: AccountTextProps) {
   const { shown, spoken } = accountLine(account, format, breaks);
   return (
-    <Text {...props} accessibilityLabel={spoken}>
+    <Text
+      {...props}
+      style={[style, LAST_LINE_ROOM]}
+      accessibilityLabel={spoken}
+    >
       {shown}
     </Text>
   );

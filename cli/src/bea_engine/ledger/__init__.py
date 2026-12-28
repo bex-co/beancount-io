@@ -6,7 +6,8 @@ now reach it as `bea-engine list` / `bea-engine add` across the process
 boundary, and nothing under `cli/commands/list.py` or `cli/commands/add.py`
 imports Beancount any more.
 
-`bea ask` reaches validated raw-text writes as `bea-engine append` (t022).
+Validated raw-text writes are `bea-engine append` (t022); no `bea` command calls
+it since `bea ask` was removed.
 `bea init` and `bea import` reach them as `bea-engine init` /
 `bea-engine import` (t021). Balances and Fava reports already live in
 `bea_engine.report` (t020). Only the engine distribution packages this code;
@@ -17,7 +18,16 @@ Layout:
 - `models` — the Pydantic directive shapes the JSON protocol speaks in
 - `reader` — one lister per directive type, entries to models
 - `writer` — one writer per directive type, models to ledger text
-- `write` — the atomic append: snapshot, validate a candidate, replace
+- `write` — the files of a write: snapshot, stage, lock, replace, and the text to append
+- `commit` — the atomic append: judge a candidate, then replace
+- `checks` — what refuses a candidate, in one list, and what one that passes is
+  warned of; `proposal` is the loaded candidate that every check reads
+- `error_report` — the errors of a candidate, each with its hints;
+  `lot_advice`, `assertion_hints` and `error_hints` word them
+- `added_costs`, `uncosted_legs`, `lot_moves`, `rounding` — what a write means
+  by the lots, costs and moves it adds, over `lot_specs` and `sale_forms`
+- `held_units`, `entry_places`, `standing`, `refusals` — what accounts hold,
+  where an entry stands, which errors were there before, and how a refusal prints
 - `text` — the two text primitives the ledger side needs
 - `listing` / `adding` / `appending` — what the `list`, `add`, and `append`
   helper commands answer

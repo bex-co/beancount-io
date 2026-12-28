@@ -185,6 +185,12 @@ const koFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
   },
+  "ledgerEditor.fileCarriageReturn": {
+    message:
+      "이 파일에는 줄 중간에 캐리지 리턴 문자가 있습니다. 편집기에서는 줄바꿈으로 표시되며, 저장하면 줄바꿈으로 바뀝니다.",
+    description:
+      "Warning above the file editor when a line of the file holds a lone carriage return character, for example in an imported narration. The entry editor says the same of an entry.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "{filename} 파일이 저장되지 않았을 수 있습니다. 다시 저장하기 전에 파일을 확인하세요.",

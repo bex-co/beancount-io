@@ -132,10 +132,6 @@ const nlCollaboration: Record<string, TranslationEntry> = {
     message: "Dit grootboek heeft nog geen medewerkers.",
     description: "Empty state description for collaborators",
   },
-  "collaboration.noEmail": {
-    message: "Geen e-mail",
-    description: "Label when user has no email",
-  },
   "collaboration.noUsersFound": {
     message:
       "Geen exacte overeenkomst. Controleer de gebruikersnaam of het e-mailadres dat je hebt ingevoerd.",

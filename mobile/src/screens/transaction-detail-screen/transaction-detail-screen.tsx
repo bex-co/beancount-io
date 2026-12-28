@@ -10,6 +10,7 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
@@ -26,16 +27,24 @@ import {
   useTheme,
   withAlpha,
 } from "@/common/theme";
+import { iconActionSize } from "@/common/theme/spacing";
 import { contentColumn } from "@/common/content-column";
 import { AmountText } from "@/components/amount-text";
 import { AccountTypeIcon } from "@/components/account-type-icon";
 import { entryRowTitle } from "@/screens/transactions-screen/entry-row/entry-row-secondary";
 import { LoadingTile } from "@/components/loading-tile";
+import { HeaderTapArea } from "@/components/header-tap-area";
 import { MenuButton, type MenuButtonItem } from "@/components/menu-button";
 import { useThemeStyle, useToast } from "@/common/hooks";
+import { useEntrySourceWrite } from "@/common/entry-source-write";
 import { useLedgerWrite } from "@/common/hooks/use-ledger-write";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import {
+  LedgerGuard,
+  LedgerOpening,
+  useLedgerGuard,
+} from "@/components/ledger-guard";
+import { waitForReadBack } from "@/common/settle-within";
 import { useDeleteLedgerEntrySourceSliceMutation } from "@/generated-graphql/graphql";
 import {
   invalidateLedgerData,
@@ -88,6 +97,7 @@ import {
 import { useRemovedState } from "./use-removed-state";
 import { selectEntryErrors } from "./selectors/select-entry-errors";
 import { useLedgerErrors } from "@/common/hooks/use-ledger-errors";
+import type { LedgerError } from "@/common/new-ledger-error";
 import { useLedgerRootNames } from "@/common/hooks/use-ledger-root-names";
 import { useOperatingCurrency } from "@/common/hooks/use-operating-currency";
 import { useToday } from "@/common/hooks/use-today";
@@ -107,6 +117,19 @@ import { createSingleFlight } from "@/common/single-flight";
 import { useRouteParams } from "@/common/hooks/use-route-params";
 import { setTransactionSearchForLedger } from "@/screens/transactions-screen/filters/var";
 import { exampleRoutes } from "@/screens/examples/example-routes";
+
+/** A notice's link is drawn 16 pt tall at the default text size: its 13 pt label. */
+const NOTICE_LINK_HEIGHT = 16;
+/**
+ * A 44 pt target without moving the notice: a tap a little above or below the
+ * link missed it (w23-routine/472). Above, the slop stops at the gap to the
+ * message, whose text can be selected; the rest goes below, over the notice's
+ * padding, and ends inside its bottom margin.
+ */
+const NOTICE_LINK_HIT_SLOP = {
+  top: space.sm,
+  bottom: iconActionSize - NOTICE_LINK_HEIGHT - space.sm,
+};
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -129,6 +152,28 @@ const getStyles = (theme: ColorTheme) =>
     stateText: {
       fontSize: fontSizes.md,
       color: theme.black80,
+      textAlign: "center",
+    },
+    // Starts where a state does and ends clear of the bottom like a transaction.
+    sourceContent: {
+      paddingHorizontal: gutter,
+      paddingTop: 32,
+      paddingBottom: 40,
+    },
+    // As far above the source as Edit entry is below it.
+    sourceErrors: {
+      marginBottom: space.lg,
+    },
+    // The page's own action, so it reads as one (Back on a missing entry's page
+    // is drawn the same). The padding keeps it clear of the source at every text
+    // size and makes one line of label a tap box over 44 pt (w23-routine/467).
+    sourceEdit: {
+      paddingVertical: space.lg,
+    },
+    sourceEditText: {
+      fontSize: fontSizes.md,
+      fontWeight: fontWeights.medium,
+      color: theme.primary,
       textAlign: "center",
     },
     sourceSlice: {
@@ -380,6 +425,19 @@ const getStyles = (theme: ColorTheme) =>
     },
   });
 
+const DetailSkeleton = (): JSX.Element => {
+  const styles = useThemeStyle(getStyles);
+  return (
+    <View style={styles.detailSkeleton}>
+      <LoadingTile style={styles.skeletonIcon} />
+      <LoadingTile style={styles.skeletonTitle} />
+      <LoadingTile style={styles.skeletonAmount} />
+      <LoadingTile style={styles.skeletonMeta} />
+      <LoadingTile style={styles.skeletonSection} />
+    </View>
+  );
+};
+
 /**
  * A `#tag` or `^link`, drawn in the accent colour of the screen's controls,
  * and one of them: it lists the entries that carry it (w23-routine/347).
@@ -405,6 +463,53 @@ const MarkChip = ({
         {mark}
       </Text>
     </Pressable>
+  );
+};
+
+/**
+ * What the ledger reports wrong inside this entry's own lines, and the way to
+ * the line in the file editor (w21/030). Nothing for a sound entry.
+ */
+const EntryErrorsBanner = ({
+  errors,
+  onOpen,
+  style,
+}: {
+  errors: readonly LedgerError[];
+  onOpen: (error: LedgerError) => void;
+  style?: ViewStyle;
+}) => {
+  const styles = useThemeStyle(getStyles);
+  const theme = useTheme().colorTheme;
+  const { t } = useTranslations();
+  const { fontScale } = useWindowDimensions();
+  if (errors.length === 0) return null;
+  return (
+    <View style={[styles.errorBanner, style]} testID="transaction-errors">
+      {errors.map((error, index) => (
+        <View key={`${error.lineno}-${index}`} style={styles.errorRow}>
+          <Ionicons
+            name="warning-outline"
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+            size={16}
+            color={theme.error}
+          />
+          <Text key={`error-${fontScale}`} style={styles.errorText} selectable>
+            {error.message}
+          </Text>
+        </View>
+      ))}
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => onOpen(errors[0]!)}
+        hitSlop={NOTICE_LINK_HIT_SLOP}
+      >
+        <Text key={`error-action-${fontScale}`} style={styles.errorAction}>
+          {t("transactionErrorOpenFile")}
+        </Text>
+      </Pressable>
+    </View>
   );
 };
 
@@ -513,12 +618,16 @@ const TransactionDetailImpl = ({
   );
 
   const [deleteMutation] = useDeleteLedgerEntrySourceSliceMutation();
+  const writeSource = useEntrySourceWrite();
   // One delete at a time: with no feedback a user repeated ⋯ → Delete, and
   // the second got "not found" after the first had succeeded (w21/197).
   const [deleting, setDeleting] = useState(false);
   const deleteFlight = useRef(createSingleFlight(setDeleting)).current;
 
-  const sha256sum = shownSha ?? readSha;
+  // None while the first read is on its way, so Edit and Delete wait for it: a
+  // cached copy's checksum can belong to other text than the row's copy on
+  // screen (w23-routine/494).
+  const sha256sum = shownSha;
 
   // `kind` is a source's (a pad's), which the editor is titled after.
   const handleEdit = useCallback(
@@ -547,12 +656,10 @@ const TransactionDetailImpl = ({
             deleteTransaction({
               confirmWrite,
               perform: () =>
-                deleteMutation({
-                  variables: {
-                    input: { entryHash, sha256sum },
-                    ledgerId,
-                  },
-                }),
+                writeSource(
+                  { input: { entryHash, sha256sum }, ledgerId },
+                  (variables) => deleteMutation({ variables }),
+                ),
               // The server's reason is more useful than "delete failed".
               describeFailure: (e) =>
                 ledgerWriteFailureMessage(e, i18n, undefined, "delete"),
@@ -569,7 +676,7 @@ const TransactionDetailImpl = ({
               // instead of failing the same way again (w21/250).
               onStale: async () => {
                 void invalidateLedgerData(client, "entries");
-                await refetchContext().catch(() => undefined);
+                await waitForReadBack(refetchContext());
               },
             }),
           ),
@@ -580,6 +687,7 @@ const TransactionDetailImpl = ({
     sha256sum,
     entryHash,
     ledgerId,
+    writeSource,
     deleteMutation,
     client,
     refetchContext,
@@ -588,16 +696,18 @@ const TransactionDetailImpl = ({
     deleteFlight,
   ]);
 
+  // The row's copy paints at once, but only until there is a checksum. The list
+  // can be older than the read, so from then on the text shown is the text that
+  // checksum is of: Delete would remove metadata never shown (w23-routine/494).
   const entry: JournalTransaction | null = useMemo(() => {
-    if (ownEntry) {
-      return ownEntry;
-    }
     const contextEntry = data?.getLedgerEntryContext?.entry as unknown as
       JournalDirectiveType | undefined;
-    return contextEntry && isJournalTransaction(contextEntry)
-      ? contextEntry
-      : null;
-  }, [ownEntry, data]);
+    const readEntry =
+      contextEntry && isJournalTransaction(contextEntry) ? contextEntry : null;
+    return shownSha === undefined
+      ? (ownEntry ?? readEntry)
+      : (readEntry ?? ownEntry);
+  }, [ownEntry, data, shownSha]);
 
   const sourceSlice = selectSourceSlice(
     data?.getLedgerEntryContext,
@@ -635,7 +745,7 @@ const TransactionDetailImpl = ({
         },
       });
     },
-    [router, guest],
+    [router, guest, ledgerId],
   );
 
   // Changed or removed elsewhere since the list loaded: refresh the lists
@@ -745,51 +855,59 @@ const TransactionDetailImpl = ({
             headerRight: () => null,
           }}
         />
-        <View style={styles.stateContainer}>
-          {loading ? (
-            <View style={styles.detailSkeleton}>
-              <LoadingTile style={styles.skeletonIcon} />
-              <LoadingTile style={styles.skeletonTitle} />
-              <LoadingTile style={styles.skeletonAmount} />
-              <LoadingTile style={styles.skeletonMeta} />
-              <LoadingTile style={styles.skeletonSection} />
+        {sourceSlice && !error ? (
+          // The plugin's source has no parsed entry, only its written text
+          // (w21/660): show that, and let a writer edit it. It can be taller
+          // than the screen, so it scrolls (w23-routine/468).
+          <ScrollView
+            contentContainerStyle={styles.sourceContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {/* A failed balance, an unused pad or a second open is reported on
+                its own line too (w23-routine/469). */}
+            <EntryErrorsBanner
+              errors={entryErrors}
+              onOpen={openErrorInEditor}
+              style={styles.sourceErrors}
+            />
+            <View style={LTR_SOURCE}>
+              <Text
+                key={`source-slice-${fontScale}`}
+                style={styles.sourceSlice}
+                selectable
+              >
+                {entrySourceText(sourceSlice)}
+              </Text>
             </View>
-          ) : error ? (
-            // A cold link whose read failed (not "gone": that returned above)
-            // is not "no data": it can be retried (w21/296). `flush`: the
-            // state container already insets it (w23-routine/352).
-            <CardLoadFailure flush onRetry={retryContext} />
-          ) : sourceSlice ? (
-            // The plugin's source has no parsed entry, only its written text
-            // (w21/660): show that, and let a writer edit it.
-            <View>
-              <View style={LTR_SOURCE}>
-                <Text
-                  key={`source-slice-${fontScale}`}
-                  style={styles.sourceSlice}
-                  selectable
-                >
-                  {entrySourceText(sourceSlice)}
+            {canWrite && sha256sum ? (
+              <Pressable
+                style={styles.sourceEdit}
+                onPress={() => handleEdit(kind ?? undefined)}
+                accessibilityRole="button"
+                accessibilityLabel={editLabel}
+              >
+                <Text key={`edit-${fontScale}`} style={styles.sourceEditText}>
+                  {editLabel}
                 </Text>
-              </View>
-              {canWrite && sha256sum ? (
-                <Pressable
-                  onPress={() => handleEdit(kind ?? undefined)}
-                  accessibilityRole="button"
-                  accessibilityLabel={editLabel}
-                >
-                  <Text key={`edit-${fontScale}`} style={styles.stateText}>
-                    {editLabel}
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : (
-            <Text key={`no-data-${fontScale}`} style={styles.stateText}>
-              {t("journalNoData")}
-            </Text>
-          )}
-        </View>
+              </Pressable>
+            ) : null}
+          </ScrollView>
+        ) : (
+          <View style={styles.stateContainer}>
+            {loading ? (
+              <DetailSkeleton />
+            ) : error ? (
+              // A cold link whose read failed (not "gone": that returned above)
+              // is not "no data": it can be retried (w21/296). `flush`: the
+              // state container already insets it (w23-routine/352).
+              <CardLoadFailure flush onRetry={retryContext} />
+            ) : (
+              <Text key={`no-data-${fontScale}`} style={styles.stateText}>
+                {t("journalNoData")}
+              </Text>
+            )}
+          </View>
+        )}
       </SafeAreaView>
     );
   }
@@ -875,6 +993,7 @@ const TransactionDetailImpl = ({
                           size={22}
                           color={theme.primary}
                         />
+                        <HeaderTapArea />
                       </Pressable>
                     ) : null}
                     {menuItems.length > 0 ? (
@@ -903,6 +1022,7 @@ const TransactionDetailImpl = ({
           <View
             style={styles.heroIcon}
             accessible={false}
+            accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
             <AccountTypeIcon
@@ -964,36 +1084,7 @@ const TransactionDetailImpl = ({
           </View>
         </View>
 
-        {entryErrors.length > 0 ? (
-          <View style={styles.errorBanner} testID="transaction-errors">
-            {entryErrors.map((error, index) => (
-              <View key={`${error.lineno}-${index}`} style={styles.errorRow}>
-                <Ionicons
-                  name="warning-outline"
-                  accessibilityElementsHidden
-                  importantForAccessibility="no"
-                  size={16}
-                  color={theme.error}
-                />
-                <Text
-                  key={`error-${fontScale}`}
-                  style={styles.errorText}
-                  selectable
-                >
-                  {error.message}
-                </Text>
-              </View>
-            ))}
-            <Text
-              key={`error-action-${fontScale}`}
-              style={styles.errorAction}
-              accessibilityRole="button"
-              onPress={() => openErrorInEditor(entryErrors[0]!)}
-            >
-              {t("transactionErrorOpenFile")}
-            </Text>
-          </View>
-        ) : null}
+        <EntryErrorsBanner errors={entryErrors} onOpen={openErrorInEditor} />
 
         {pluginCopy ? (
           // Edit and Delete are withheld from a copy, since they would change
@@ -1007,9 +1098,7 @@ const TransactionDetailImpl = ({
               {entry.flag === "P" ? t("paddingNotice") : t("pluginCopyNotice")}
             </Text>
             {generatedFrom ? (
-              <Text
-                key={`copy-source-${fontScale}`}
-                style={styles.errorAction}
+              <Pressable
                 accessibilityRole="button"
                 onPress={() =>
                   router.push({
@@ -1019,9 +1108,15 @@ const TransactionDetailImpl = ({
                     params: { entry_hash: generatedFrom, ledger: ledgerId },
                   })
                 }
+                hitSlop={NOTICE_LINK_HIT_SLOP}
               >
-                {t("pluginCopyOpenSource")}
-              </Text>
+                <Text
+                  key={`copy-source-${fontScale}`}
+                  style={styles.errorAction}
+                >
+                  {t("pluginCopyOpenSource")}
+                </Text>
+              </Pressable>
             ) : null}
           </View>
         ) : null}
@@ -1171,7 +1266,7 @@ const TransactionDetailImpl = ({
           <View>
             <EntryContext
               contextData={data?.getLedgerEntryContext}
-              contextLoading={loading}
+              contextLoading={loading && !data}
               contextError={error}
               onRetryContext={retryContext}
             />
@@ -1179,6 +1274,19 @@ const TransactionDetailImpl = ({
         ) : null}
       </ScrollView>
     </SafeAreaView>
+  );
+};
+
+/** The first load, for `LedgerGuard`. */
+const TransactionDetailOpening = (): JSX.Element => {
+  const styles = useThemeStyle(getStyles);
+  const { t } = useTranslations();
+  return (
+    <LedgerOpening title={t("transaction")}>
+      <View style={styles.stateContainer}>
+        <DetailSkeleton />
+      </View>
+    </LedgerOpening>
   );
 };
 
@@ -1228,7 +1336,7 @@ export const TransactionDetailScreen = (): JSX.Element => {
       : undefined;
 
   return (
-    <LedgerGuard>
+    <LedgerGuard opening={<TransactionDetailOpening />}>
       <TransactionDetailRoute
         entryHash={entryHash}
         ledger={params.ledger}

@@ -107,6 +107,11 @@ export const ALWAYS_PUBLIC: readonly AlwaysPublicEntry[] = [
     reason:
       "Domain-ownership proof for OpenAI's app directory; OpenAI fetches it anonymously to confirm the submitter controls this domain. It serves only the dashboard-issued token, never user data.",
   },
+  {
+    opId: "REST GET /.well-known/openclaw-client-metadata.json",
+    reason:
+      "OAuth client metadata document OpenClaw identifies itself by; an authorization server fetches it anonymously before anyone signs in. It is a constant that lists only loopback redirects.",
+  },
 
   // --- Probes and operator surfaces -------------------------------------
   {
@@ -196,7 +201,7 @@ export const ALWAYS_PUBLIC: readonly AlwaysPublicEntry[] = [
   {
     opId: "REST GET /ledger/editor/",
     reason:
-      "v1-compat redirect. It verifies the legacy token itself and answers with a 301 to the dashboard; it reads no ledger data, and gating it would break the very old links it exists to rescue.",
+      "v1-compat redirect. It verifies a legacy bearer token itself and answers with a 302 to the dashboard, as it does unverified for a session cookie, which gets no token; it reads no ledger data, and gating it would break the very old links it exists to rescue.",
   },
 
   // --- Git over HTTP -----------------------------------------------------

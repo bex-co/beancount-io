@@ -1,4 +1,7 @@
-import { graphQLErrorExtensions } from "../../common/graphql-error-codes";
+import {
+  graphQLErrorCodes,
+  graphQLErrorExtensions,
+} from "../../common/graphql-error-codes";
 
 /**
  * Slugify a ledger name to match GitHub-style repository naming.
@@ -177,13 +180,25 @@ export function classifyCreateLedgerError(
         if (kind !== "other") return kind;
         continue;
       }
-      if (code.includes("RESOURCE_LIMIT") || code.includes("LIMIT"))
-        return "tier";
+      // Too many requests is not a limit on ledgers.
+      if (code.includes("LIMIT") && code !== "RATE_LIMITED") return "tier";
       const kind = classifyCreateLedgerError(err.message ?? "");
       if (kind !== "other") return kind;
     }
   }
   return "other";
+}
+
+/**
+ * Whether a create that failed may have made its ledger, or may still make it.
+ * Only a refusal of what was asked settles it: the server looks for the earlier
+ * attempt before it gives one. Any other failure can come before that, a rate
+ * limit for one.
+ */
+export function isCreateLedgerUnsettled(error: unknown): boolean {
+  const kind = classifyCreateLedgerError(error);
+  if (kind !== "other") return kind === "creating";
+  return !graphQLErrorCodes(error).includes("VALIDATION_FAILED");
 }
 
 /** The limit and plan a ledger-limit refusal names, when the server sent them. */

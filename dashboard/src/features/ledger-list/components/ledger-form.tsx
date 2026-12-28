@@ -1,3 +1,4 @@
+import { useReactiveVar } from "@apollo/client/react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -43,6 +44,7 @@ import {
   defaultLedgerCurrency,
   isLedgerCurrency,
 } from "../lib/ledger-currency";
+import { creationKey, unsettledCreations } from "../lib/unsettled-creations";
 
 /**
  * Generate a default ledger name that doesn't conflict with existing ledgers.
@@ -199,9 +201,9 @@ export function LedgerForm({
       !ledgersError &&
       ledgersData?.listLedgers
     ) {
-      const currentName = form.getValues("name");
-      // Only set default if field is empty (user hasn't entered anything yet)
-      if (!currentName || currentName === "") {
+      // Only set default if the user hasn't entered anything yet, nor cleared
+      // the default to type another: the list can be read again meanwhile.
+      if (!form.getValues("name") && !form.getFieldState("name").isDirty) {
         const existingNames = ledgersData.listLedgers.map(
           (ledger: { name: string }) => ledger.name,
         );
@@ -232,7 +234,7 @@ export function LedgerForm({
     return ledgerName && slugifiedName && ledgerName !== slugifiedName;
   }, [ledgerName, slugifiedName]);
 
-  const handleSubmit = async (data: LedgerFormData) => {
+  const toSubmitData = (data: LedgerFormData): CreateLedgerFormValues => {
     // Slugify the name before sending to API to match backend validation
     const slugified = slugifyLedgerName(data.name);
 
@@ -244,7 +246,7 @@ export function LedgerForm({
       private: data.private,
     };
     const currency = isCreate ? currencyToSend(data) : undefined;
-    const submitData: CreateLedgerFormValues = currency
+    return currency
       ? { ...base, currency }
       : {
           ...base,
@@ -252,14 +254,20 @@ export function LedgerForm({
             ? { template: data.template }
             : {}),
         };
-    return onSubmit(submitData);
   };
+
+  // Creating the same ledger again opens the one an unconfirmed attempt made
+  // (w23-routine/568), so a limit which that one reached does not stop it.
+  const isRepeat = useReactiveVar(unsettledCreations).has(
+    creationKey(toSubmitData(form.watch())),
+  );
+  const limitReached = isCreate && isAtLedgerLimit && !isRepeat;
 
   // One save at a time: a second Enter or click sends nothing, and the
   // fields lock until it settles (w2/134).
   const { submit, pending } = usePendingSubmit(
     form,
-    handleSubmit,
+    async (data) => onSubmit(toSubmitData(data)),
     onPendingChange,
   );
   const locked = isLoading || pending;
@@ -270,7 +278,10 @@ export function LedgerForm({
     <>
       <Form {...form}>
         <form onSubmit={submit} className="space-y-6">
-          {limits && isCreate && !hideLimitIndicator ? (
+          {limits &&
+          isCreate &&
+          !hideLimitIndicator &&
+          (limitReached || !isAtLedgerLimit) ? (
             <LimitIndicator
               used={limits.ledgersUsed}
               max={limits.ledgersMax}
@@ -519,11 +530,11 @@ export function LedgerForm({
               disabled={
                 locked ||
                 descriptionLength > LEDGER_DESCRIPTION_MAX ||
-                (isCreate && isAtLedgerLimit)
+                limitReached
               }
               className="transition-colors duration-200"
               title={
-                isAtLedgerLimit
+                limitReached
                   ? t("page.dashboard.ledgerLimitReached")
                   : undefined
               }

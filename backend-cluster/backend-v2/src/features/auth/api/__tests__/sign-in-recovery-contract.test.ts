@@ -209,6 +209,7 @@ function createFixture() {
     sendgrid as never,
     config.jwt.secret,
     config.dashboard.url,
+    {} as never,
   );
   const service = new AuthService(
     models as never,

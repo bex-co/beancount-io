@@ -4,16 +4,18 @@ import { v1Route } from "@/server/rest/v1-route";
 import { intQuery, json } from "@/server/rest/v1-schemas";
 import { ledgerPathSchema, ledgerIdOf, dryRunBody } from "./schemas";
 import { previewFlagInput } from "@/features/ledger/utils/flag-alias";
+import { WITHHELD_REST_DESCRIPTION } from "@/features/ledger/utils/collaborator-field-descriptions";
 
+const withheld = { description: WITHHELD_REST_DESCRIPTION };
 const userSchema = z.object({
   id: z.number().optional(),
   login: z.string().optional(),
   fullName: z.string().optional(),
-  email: z.string().optional(),
-  active: z.boolean().optional(),
-  isAdmin: z.boolean().optional(),
+  email: z.string().optional().openapi(withheld),
+  active: z.boolean().optional().openapi(withheld),
+  isAdmin: z.boolean().optional().openapi(withheld),
   created: z.string().optional(),
-  lastLogin: z.string().optional(),
+  lastLogin: z.string().optional().openapi(withheld),
 });
 const permissionSchema = z.enum(["read", "write", "admin"]);
 const collaboratorListSchema = z.array(

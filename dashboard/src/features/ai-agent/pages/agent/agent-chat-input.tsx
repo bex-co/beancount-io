@@ -24,7 +24,11 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { isStagedFileReady, type StagedFile } from "./attachment";
+import {
+  ATTACHMENT_ACCEPT,
+  isStagedFileReady,
+  type StagedFile,
+} from "./attachment";
 
 interface AgentChatInputProps {
   value: string;
@@ -169,7 +173,7 @@ export function AgentChatInput({
         120,
       )}px`;
     }
-  }, [value]);
+  }, [textareaRef, value]);
 
   useEffect(() => {
     const handleGlobalTyping = (event: KeyboardEvent) => {
@@ -271,7 +275,7 @@ export function AgentChatInput({
           ref={fileInputRef}
           type="file"
           multiple
-          accept="image/*,.pdf,.csv,.ofx,.qfx,.xlsx,.xls"
+          accept={ATTACHMENT_ACCEPT}
           className="hidden"
           onChange={handleFileChange}
         />
@@ -285,7 +289,11 @@ export function AgentChatInput({
               key={sf.id}
               stagedFile={sf}
               onRemove={() => onRemoveFile?.(sf.id)}
-              onRetry={onRetryFile ? () => onRetryFile(sf.id) : undefined}
+              onRetry={
+                onRetryFile && !sf.refused
+                  ? () => onRetryFile(sf.id)
+                  : undefined
+              }
             />
           ))}
         </div>

@@ -2,13 +2,29 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import ts from "typescript";
+import { ApolloError } from "@apollo/client";
 import * as names from "../ledger-name";
 import * as currency from "../ledger-currency";
+import { createLedgerWrite } from "../create-ledger-write";
+import * as freeText from "../../../common/clean-free-text";
+import * as errorCodes from "../../../common/graphql-error-codes";
 import * as unsupported from "../../../common/graphql-unsupported";
+import * as refusals from "../../../common/ledger-refusal";
+import {
+  editorLockModules,
+  pass,
+  reset,
+} from "../../../components/code-editor/__tests__/fixtures/editor-harness";
 import { setNumberLocale } from "../../../common/number-locale";
 import * as numberUtils from "../../../common/number-utils";
 
-type Values = { template: "STARTER" | "SAMPLE"; currency: string };
+type Values = {
+  name?: string;
+  private?: boolean;
+  template: "STARTER" | "SAMPLE";
+  currency: string;
+  description?: string;
+};
 
 // Run the real submission handler, replacing only UI/form hosts and its IO.
 function screen(
@@ -16,11 +32,14 @@ function screen(
   here = true,
   {
     values = { template: "STARTER", currency: "USD" } as Values,
-    olderServer = false,
-    // What CreateLedger throws instead of creating, and whether the plan
-    // sheet is offered for it.
-    refusal = undefined as unknown,
+    // The arguments of `createLedger` that the server does not have.
+    lacks = [] as string[],
+    // What each create in turn throws instead of answering; then they answer.
+    failures = [] as unknown[],
+    // Whether the plan sheet is offered for a refusal.
     offered = false,
+    // The directory's read gets no answer.
+    refreshHangs = false,
   } = {},
 ) {
   const events: string[] = [];
@@ -28,7 +47,9 @@ function screen(
   const stateSets: unknown[] = [];
   // The message each form error shows.
   const formErrors: Record<string, string | undefined> = {};
+  // Every request, its `requestId` apart: that is new for each ledger.
   const sent: { document: string; variables: unknown }[] = [];
+  const ids: (string | undefined)[] = [];
   let submit: () => Promise<void> = async () => {};
   // What the screen handed its unsaved-changes guard, and whether a create
   // was marked saved by the time it navigated (w23-routine/332).
@@ -40,6 +61,28 @@ function screen(
     fullName: "owner/new",
     private: true,
   };
+  const server =
+    (document: string) =>
+    async ({ variables }: { variables: Record<string, unknown> }) => {
+      // Copied out of the sandbox's realm, so deep equality holds.
+      const { requestId, ...ledger } = variables;
+      sent.push({ document, variables: ledger });
+      ids.push(requestId as string | undefined);
+      const declares = {
+        CreateLedger: [] as string[],
+        CreateLedgerInCurrency: ["currency"],
+        CreateLedgerOnce: ["currency", "requestId"],
+      }[document]!;
+      const unknown = declares.find((argument) => lacks.includes(argument));
+      if (unknown)
+        throw new Error(
+          `Unknown argument "${unknown}" on field "Mutation.createLedger".`,
+        );
+      const failure = failures.shift();
+      if (failure) throw failure;
+      events.push("created");
+      return { data: { createLedger: created } };
+    };
   // What the screen rendered, and the schema it validates with
   // (w23-routine/333).
   const elements: { type: unknown; props: Record<string, any> }[] = [];
@@ -140,43 +183,31 @@ function screen(
         if (id === "@/generated-graphql/graphql")
           return {
             LedgerTemplate: { Sample: "SAMPLE" },
-            useCreateLedgerMutation: () => [
-              async ({ variables }: { variables: object }) => {
-                // Copied out of the sandbox's realm, so deep equality holds.
-                sent.push({
-                  document: "CreateLedger",
-                  variables: { ...variables },
-                });
-                if (refusal) throw refusal;
-                events.push("created");
-                return { data: { createLedger: created } };
-              },
-              { loading: false },
-            ],
-            useCreateLedgerInCurrencyMutation: () => [
-              async ({ variables }: { variables: object }) => {
-                sent.push({
-                  document: "CreateLedgerInCurrency",
-                  variables: { ...variables },
-                });
-                if (olderServer)
-                  throw new Error(
-                    'Unknown argument "currency" on field "Mutation.createLedger".',
-                  );
-                events.push("created");
-                return { data: { createLedger: created } };
-              },
-              { loading: false },
-            ],
+            ...Object.fromEntries(
+              ["", "InCurrency", "Once"].map((kind) => [
+                `useCreateLedger${kind}Mutation`,
+                () => [server(`CreateLedger${kind}`), { loading: false }],
+              ]),
+            ),
           };
         if (id === "expo-localization")
           return {
             getLocales: () => [{ currencyCode: "USD", regionCode: "US" }],
           };
+        if (id === "@/common/clean-free-text") return freeText;
         if (id === "@/common/graphql-unsupported") return unsupported;
+        if (id === "@/common/graphql-error-codes") return errorCodes;
+        if (id === "@/common/ledger-refusal") return refusals;
+        if (id === "./create-ledger-write")
+          return {
+            useCreateLedgerWrite: (isHere: () => boolean) =>
+              createLedgerWrite(isHere, async () => undefined),
+          };
         if (id === "@/common/hooks/use-current-user")
           return { useSavedDefaultCurrency: () => null };
         if (id === "./ledger-currency") return currency;
+        if (id in editorLockModules)
+          return editorLockModules[id as keyof typeof editorLockModules];
         if (id === "@/common/ledger-directory/ledger-directory-provider")
           return {
             useLedgerDirectory: () => ({
@@ -185,6 +216,7 @@ function screen(
               refresh: async (value: unknown) => {
                 expect(value).toEqual(created);
                 events.push("refresh-start");
+                if (refreshHangs) await new Promise(() => undefined);
                 await Promise.resolve();
                 events.push("refresh-settled");
                 if (refreshFails) throw new Error("offline");
@@ -224,6 +256,8 @@ function screen(
         if (id === "@/common/content-column") return { contentColumn: {} };
         if (id === "@/components/inline-error")
           return { InlineError: () => null };
+        if (id === "@/common/hooks/use-focused-field-in-view")
+          return { useFocusedFieldInView: () => ({}) };
         if (id === "@/common/hooks/use-theme-style")
           return { useThemeStyle: () => ({}) };
         if (id === "@/common/hooks/use-translations")
@@ -252,6 +286,7 @@ function screen(
     submit,
     events,
     sent,
+    ids,
     offersAsked,
     stateSets,
     formErrors,
@@ -286,6 +321,32 @@ describe("ledger creation directory refresh", () => {
     });
   }
 
+  // w23-routine/556: the ledger exists, but the read of the list never came
+  // back, and the form took neither Create nor Back again.
+  it("opens the new ledger at the limit when the refresh gets no answer", async () => {
+    reset();
+    const { submit, events, savedAtNavigate } = screen(false, true, {
+      refreshHangs: true,
+    });
+    const created = submit();
+    await pass(9_900);
+    expect(events).toEqual(["created", "refresh-start"]);
+    await pass(200);
+    await created;
+    expect(events.slice(2)).toEqual(["select", "navigate"]);
+    expect(savedAtNavigate()).toBe(true);
+  });
+
+  // A sign-out takes the screen away while the refresh waits.
+  it("opens nothing at the limit when the user has left", async () => {
+    reset();
+    const { submit, events } = screen(false, false, { refreshHangs: true });
+    const created = submit();
+    await pass(10_100);
+    await created;
+    expect(events.slice(2)).toEqual(["toast"]);
+  });
+
   // w21/579: the user went Back while the create ran. The ledger exists, and
   // that is all the toast says; nothing is switched and nothing is popped.
   it("only toasts when the user left meanwhile", async () => {
@@ -312,7 +373,7 @@ describe("ledger creation directory refresh", () => {
   it("keeps asking after a failed create", async () => {
     const { submit, events, leavingSaved } = screen(false, true, {
       values: { template: "STARTER", currency: "EUR" },
-      olderServer: true,
+      lacks: ["requestId", "currency"],
     });
     await submit();
     expect(events).toEqual(["form-error:currency"]);
@@ -320,64 +381,198 @@ describe("ledger creation directory refresh", () => {
   });
 });
 
-// w3-routine/m62: only a non-USD Starter sends the document that declares `currency`;
-// everything else is the CreateLedger request installed apps already send.
-describe("ledger creation currency", () => {
-  it("sends CreateLedger unchanged for a USD Starter", async () => {
-    const { submit, sent } = screen(false);
-    await submit();
-    expect(sent).toEqual([
-      {
-        document: "CreateLedger",
-        variables: { name: "new", private: true, description: undefined },
-      },
-    ]);
-  });
+// w23-routine/566: each create names itself, so that the same one sent again is
+// not a second ledger. w3-routine/m62: a server older than that gets the requests
+// it always got, and only a non-USD Starter's declares `currency`.
+describe("what a ledger creation sends", () => {
+  const common = { name: "new", private: true, description: undefined };
+  const cases: [string, Values, object, string][] = [
+    [
+      "a USD Starter",
+      { template: "STARTER", currency: "USD" },
+      { currency: undefined },
+      "CreateLedger",
+    ],
+    [
+      "a Starter in another currency",
+      { template: "STARTER", currency: "EUR" },
+      { currency: "EUR" },
+      "CreateLedgerInCurrency",
+    ],
+    [
+      "a Sample, whatever the hidden currency says",
+      { template: "SAMPLE", currency: "EUR" },
+      { template: "SAMPLE", currency: undefined },
+      "CreateLedger",
+    ],
+  ];
+  for (const [ledger, values, fields, document] of cases) {
+    const once = {
+      document: "CreateLedgerOnce",
+      variables: { ...common, ...fields },
+    };
 
-  it("sends CreateLedgerInCurrency for another currency", async () => {
+    it(`is one request with an id for ${ledger}`, async () => {
+      const { submit, sent, ids, events } = screen(false, true, { values });
+      await submit();
+      expect(sent).toEqual([once]);
+      expect((ids[0] ?? "").length > 0).toBe(true);
+      expect(events[0]).toBe("created");
+    });
+
+    it(`is then the request from before the id for ${ledger}, on a server without one`, async () => {
+      const { submit, sent, ids, events } = screen(false, true, {
+        values,
+        lacks: ["requestId"],
+      });
+      await submit();
+      const { currency, ...rest } = once.variables as Record<string, unknown>;
+      expect(sent).toEqual([
+        once,
+        {
+          document,
+          variables: currency === undefined ? rest : { ...rest, currency },
+        },
+      ]);
+      // Not even an empty `currency`.
+      expect("currency" in (sent[1].variables as object)).toBe(
+        currency !== undefined,
+      );
+      expect(ids[1]).toBe(undefined);
+      expect(events[0]).toBe("created");
+    });
+  }
+
+  it("never becomes a USD ledger where the currency is not known", async () => {
     const { submit, sent, events } = screen(false, true, {
       values: { template: "STARTER", currency: "EUR" },
+      lacks: ["requestId", "currency"],
     });
     await submit();
-    expect(sent).toEqual([
-      {
-        document: "CreateLedgerInCurrency",
-        variables: {
-          name: "new",
-          private: true,
-          description: undefined,
-          currency: "EUR",
-        },
-      },
+    expect(sent.map(({ document }) => document)).toEqual([
+      "CreateLedgerOnce",
+      "CreateLedgerInCurrency",
     ]);
-    expect(events[0]).toBe("created");
-  });
-
-  it("keeps a Sample on CreateLedger whatever the hidden currency says", async () => {
-    const { submit, sent } = screen(false, true, {
-      values: { template: "SAMPLE", currency: "EUR" },
-    });
-    await submit();
-    expect(sent).toEqual([
-      {
-        document: "CreateLedger",
-        variables: {
-          name: "new",
-          private: true,
-          description: undefined,
-          template: "SAMPLE",
-        },
-      },
-    ]);
-  });
-
-  it("says so on the field when an older server refuses the currency", async () => {
-    const { submit, events } = screen(false, true, {
-      values: { template: "STARTER", currency: "EUR" },
-      olderServer: true,
-    });
-    await submit();
     expect(events).toEqual(["form-error:currency"]);
+  });
+});
+
+// w23-routine/566: a create whose answer was lost said "try again", and Create
+// again then said that the name exists, about the ledger it had made.
+describe("a create without an answer", () => {
+  const lost = () =>
+    new ApolloError({ networkError: new Error("Network request failed") });
+  const coded = (code: string, more: object = {}) =>
+    Object.assign(new Error(code), {
+      graphQLErrors: [{ message: code, extensions: { code, ...more } }],
+    });
+  const busy = () => coded("CONFLICT", { requestInProgress: true });
+
+  it("says that it may be there, and is the same request at the next Create", async () => {
+    const { submit, sent, ids, events, formErrors } = screen(false, true, {
+      failures: [lost()],
+    });
+    await submit();
+    expect(events).toEqual(["form-error:root"]);
+    expect(formErrors.root).toBe("createLedgerUnconfirmed");
+    await submit();
+    expect(events[events.length - 1]).toBe("navigate");
+    expect(sent[1]).toEqual(sent[0]);
+    expect(ids[1]).toBe(ids[0]);
+  });
+
+  it("is another request once any field is changed", async () => {
+    const changes = [
+      { name: "other" },
+      { description: "home" },
+      { private: false },
+      { template: "SAMPLE" as const },
+      { currency: "USD" },
+    ];
+    for (const change of changes) {
+      const values: Values = { template: "STARTER", currency: "EUR" };
+      const { submit, ids } = screen(false, true, {
+        values,
+        failures: [lost(), lost()],
+      });
+      await submit();
+      const first = { ...values };
+      Object.assign(values, change);
+      await submit();
+      expect([change, ids[1] === ids[0]]).toEqual([change, false]);
+      // As it was sent first, it is that request again.
+      for (const key of Object.keys(change)) delete (values as any)[key];
+      Object.assign(values, first);
+      await submit();
+      expect(ids[2]).toBe(ids[0]);
+    }
+  });
+
+  it("waits for a first attempt that is still running", async () => {
+    const { submit, ids, events } = screen(false, true, {
+      failures: [busy(), busy()],
+    });
+    await submit();
+    expect(events[events.length - 1]).toBe("navigate");
+    expect(ids.length).toBe(3);
+    expect(new Set(ids).size).toBe(1);
+  });
+
+  it("says the same when that attempt does not end", async () => {
+    const { submit, events, formErrors } = screen(false, true, {
+      failures: [busy(), busy(), busy(), busy()],
+    });
+    await submit();
+    expect(events).toEqual(["form-error:root"]);
+    expect(formErrors.root).toBe("createLedgerUnconfirmed");
+  });
+
+  it("is not what a refusal says", async () => {
+    const said = async (failure: unknown) => {
+      const { submit, formErrors } = screen(false, true, {
+        failures: [failure],
+      });
+      await submit();
+      return formErrors;
+    };
+    expect(await said(coded("VALIDATION_FAILED"))).toEqual({
+      root: "createLedgerGenericError",
+    });
+    // Read as the plan's limit on ledgers before, for the "LIMIT" in it.
+    expect(await said(coded("RATE_LIMITED"))).toEqual({
+      root: "ledgerWriteRateLimited",
+    });
+    expect(
+      await said(
+        coded("CONFLICT", {
+          reasonCode: "LEDGER_NAME_ALREADY_EXISTS",
+          field: "name",
+        }),
+      ),
+    ).toEqual({ name: "createLedgerNameConflict" });
+  });
+});
+
+// w23-routine/576
+describe("a ledger name that keeps nothing for the web address", () => {
+  const problems = (name: string) => {
+    const result = screen(false).schema().safeParse({
+      name,
+      description: "",
+      private: true,
+      template: "STARTER",
+      currency: "USD",
+    });
+    return result.success
+      ? []
+      : result.error.issues.map((issue: { message: string }) => issue.message);
+  };
+
+  it("is refused in the form, which blocks Create", () => {
+    for (const name of ["가계부", "我的账本", "Счета", "!!!", "___"]) {
+      expect(problems(name)).toEqual(["createLedgerNameInvalid"]);
+    }
+    expect(problems("가계부2026 우리집")).toEqual([]);
   });
 });
 
@@ -405,6 +600,25 @@ describe("a ledger description", () => {
     const props = screen(false).input("description");
     expect(props.accessibilityLabel).toBe("createLedgerDescription");
     expect(props.maxLength).toBe(undefined);
+  });
+
+  // w23-routine/502: Create before a Pinyin word was chosen sent the
+  // keyboard's U+2006.
+  it("is sent without the gaps of a Pinyin word still being typed", async () => {
+    const { submit, sent } = screen(false, true, {
+      values: {
+        template: "STARTER",
+        currency: "USD",
+        description: " jia\u2006ting 2026 ",
+      },
+    });
+    await submit();
+    expect(sent[0].variables).toEqual({
+      name: "new",
+      private: true,
+      description: "jiating 2026",
+      currency: undefined,
+    });
   });
 
   it("passes at 2,048 characters, emoji and other astral ones counting once", () => {
@@ -443,7 +657,7 @@ describe("a ledger refused past the plan's limit", () => {
 
   it("offers the plan sheet when a purchase would lift the requester's limit", async () => {
     const { submit, events, offersAsked, stateSets } = screen(false, true, {
-      refusal: limit,
+      failures: [limit],
       offered: true,
     });
     await submit();
@@ -455,7 +669,7 @@ describe("a ledger refused past the plan's limit", () => {
 
   it("shows the refusal alone when nothing here would lift it", async () => {
     const { submit, events, stateSets } = screen(false, true, {
-      refusal: limit,
+      failures: [limit],
     });
     await submit();
     expect(events).toEqual(["form-error:root"]);
@@ -463,7 +677,7 @@ describe("a ledger refused past the plan's limit", () => {
   });
 
   it("names the plan and its limit (w7/m7/t002)", async () => {
-    const { submit, formErrors } = screen(false, true, { refusal: limit });
+    const { submit, formErrors } = screen(false, true, { failures: [limit] });
     await submit();
     expect(formErrors.root).toBe(
       `createLedgerPlanLimit ${JSON.stringify({ plan: "FREE", limit: "1" })}`,
@@ -494,7 +708,7 @@ describe("a ledger refused past the plan's limit", () => {
       for (const [language, limit] of written) {
         setNumberLocale(language);
         const { submit, formErrors } = screen(false, true, {
-          refusal: atThousand,
+          failures: [atThousand],
         });
         await submit();
         expect(formErrors.root).toBe(
@@ -510,14 +724,14 @@ describe("a ledger refused past the plan's limit", () => {
     const bare = Object.assign(new Error("Resource limit reached"), {
       graphQLErrors: [{ extensions: { code: "RESOURCE_LIMIT_REACHED" } }],
     });
-    const { submit, formErrors } = screen(false, true, { refusal: bare });
+    const { submit, formErrors } = screen(false, true, { failures: [bare] });
     await submit();
     expect(formErrors.root).toBe("createLedgerTierLimit");
   });
 
   it("asks nothing for a refusal no purchase lifts", async () => {
     const { submit, offersAsked, stateSets } = screen(false, true, {
-      refusal: new Error("A ledger with this name already exists"),
+      failures: [new Error("A ledger with this name already exists")],
       offered: true,
     });
     await submit();

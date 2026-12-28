@@ -11,11 +11,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
-from cli.ask.agent import BqlDeps, WritePermission, make_agent
 from tests.test_import_document_relative_path import IMPORTER
 from tests.test_import_source_facts import _bea
 
@@ -151,21 +149,3 @@ def test_an_imported_file_document_still_writes(tmp_path: Path, books: Path) -> 
 
     assert applied.returncode == 0, applied.stdout
     assert '"receipts/jan.pdf"' in (books / "main.bean").read_text()
-
-
-def test_an_ai_proposed_folder_document_is_refused_before_the_panel(books: Path) -> None:
-    ledger = books / "main.bean"
-    asked: list[str] = []
-    deps = BqlDeps(
-        file=ledger, write_permission=WritePermission(confirm_fn=lambda d, t, w, p: (asked.append(d), "n")[1])
-    )
-    write = make_agent("gpt-4o", "http://unused", "tok")._function_toolset.tools["write_directive"].function
-
-    answer = write(SimpleNamespace(deps=deps), '2026-01-31 document Assets:Checking "receipts/"')
-
-    assert answer == (
-        f"Write rejected: Document path 'receipts' names the folder {books / 'receipts'}, not a file; "
-        "pass the file to attach, such as receipts/<name>.pdf."
-    )
-    assert asked == []
-    assert ledger.read_text() == LEDGER

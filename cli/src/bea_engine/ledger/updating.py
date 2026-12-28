@@ -26,18 +26,20 @@ import math
 import os
 import re
 import shlex
+import signal
 import unicodedata
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from contextlib import ExitStack
+from collections.abc import Iterable, Mapping, Sequence
+from contextlib import ExitStack, suppress
 from dataclasses import dataclass
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from bea_engine import protocol
 from bea_engine.amounts import JsonFloat
 from bea_engine.include_glob import typed_backslash
-from bea_engine.ledger import reader
+from bea_engine.ledger import checks, proposal, reader, refusals, rewrites, unheld_lots
 from bea_engine.ledger import write as ledger_write
 from bea_engine.ledger.formatting import PostingColumns
 from bea_engine.ledger.text import (
@@ -47,6 +49,7 @@ from bea_engine.ledger.text import (
     decode_error_message,
     is_encrypted_member,
     ledger_roots,
+    lexer_lines,
     parse_account,
     require_flag,
     require_tag,
@@ -596,7 +599,8 @@ def _gate_load_errors(errors: list[Any], file: Path, *, allow_errors: bool) -> N
     neither that nothing was written nor the remedy (w1/378).
     """
     if errors and not allow_errors:
-        raise ledger_write.preexisting_refusal(errors, format_errors(errors, file))
+        ledger = ledger_write.LedgerSnapshot.capture(file)
+        raise refusals.preexisting_refusal(errors, format_errors(errors, file), ledger=ledger)
 
 
 def _generated(entry: Any, shared: frozenset[tuple[str, int]]) -> bool:
@@ -935,8 +939,18 @@ def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -
 
     `entry` is the entry as its lines write it (`_as_written`), so every name
     here is one the edit can find in the file (w1/508).
+
+    An entry with no postings, which Beancount accepts as a dated reminder,
+    has no leg for either form to move: it was told it "posts to ," and to
+    name OLD=NEW, which then found no OLD (w1/642).
     """
     assert changes.account is not None
+    if not entry.postings:
+        raise protocol.UsageError(
+            f"The entry at {_where(entry)} has no postings, so an account change has no leg to retarget. "
+            "Add its postings by editing the file; its flag, tags and narration can still be updated. "
+            "Nothing was written."
+        )
     held = [posting.account for posting in entry.postings]
     named = _named_posting(entry, changes)
     if "=" in changes.account:
@@ -1203,7 +1217,7 @@ class _Reread:
                     wanted[(target, number + 1 - removed)] = (number, account)
         return wanted
 
-    def watch(self, edited: Iterable[_Edited]) -> Callable[[list[Any], dict[Path, Path]], None] | None:
+    def watch(self, edited: Iterable[_Edited]) -> proposal.Inspect | None:
         """A validation `inspect` that records what the plugins read the retargeted lines of `edited` as."""
         if self.reads is None:
             return None
@@ -1212,7 +1226,7 @@ class _Reread:
             return None
         numbers = {line for _, line in wanted}
 
-        def inspect(entries: list[Any], filenames: dict[Path, Path]) -> None:
+        def inspect(entries: list[Any], filenames: dict[Path, Path], _options: dict[str, Any]) -> None:
             real: dict[str, Path] = {}
             for entry in entries:
                 for posting in getattr(entry, "postings", None) or ():
@@ -1324,6 +1338,12 @@ class _Rejection(NamedTuple):
 
 _NOTHING_WRITTEN = re.compile(r";\s*nothing was written(?=[.;])|\s*\bNothing was written\.")
 
+#: A conflict's closing claim, with the advice after it, once an earlier file is written.
+_CLAIMS_NOTHING_WRITTEN = re.compile(r"[.;]?\s*\bnothing was written\b.*\Z", re.IGNORECASE | re.DOTALL)
+
+#: A one-file refusal's claim, with the first letter of any advice joined to it by a semicolon.
+_FILE_CLAIM = re.compile(r"[.;]?\s*\bnothing was written(?:\.|; (?P<advice>\w))", re.IGNORECASE)
+
 
 def _batch_text(message: str) -> str:
     """A refusal's text without its "nothing was written" claim.
@@ -1333,6 +1353,14 @@ def _batch_text(message: str) -> str:
     its other rows may still write (w1/258).
     """
     return _NOTHING_WRITTEN.sub("", message).strip()
+
+
+def _with_progress(message: str, progress: str) -> str:
+    """A one-file refusal's text with `progress` where it claims nothing was written, its remedy kept."""
+    told, claims = _FILE_CLAIM.subn(
+        lambda claim: f". {progress}" + (f" {claim['advice'].upper()}" if claim["advice"] else ""), message, count=1
+    )
+    return re.sub(r"\bretry\.\Z", "retry them.", told) if claims else f"{message} {progress}"
 
 
 def _row_reason(index: int, exc: Exception) -> str:
@@ -1563,22 +1591,222 @@ def _validate_text(
     *,
     allow_errors: bool,
     earlier: Mapping[Path, str] | None = None,
-    inspect: Callable[[list[Any], dict[Path, Path]], None] | None = None,
+    inspect: proposal.Inspect | None = None,
+    before: rewrites.Before | None = None,
+    gains: proposal.Gains | None = None,
 ) -> list[str]:
     """The warnings for a candidate file content, raising what it would break.
 
     `earlier` is the content of files that write first, so this one is judged
     beside them as the sequential apply sees it (w5/1081). `inspect` is handed
-    the candidate's loaded entries (`ledger_write.validate_candidate`).
+    the candidate's loaded entries, `before` is the ledger as loaded before any
+    of it, and `gains` asks what it does to older sales
+    (`checks.validate_candidate`).
     """
     with ExitStack() as stack:
         stood = {
             path: stack.enter_context(ledger_write.candidate_file(path, text)) for path, text in (earlier or {}).items()
         }
         candidate = stack.enter_context(ledger_write.candidate_file(target, new_text))
-        return ledger_write.validate_candidate(
-            candidate, target, allow_errors=allow_errors, snapshot=snapshot, also=stood, inspect=inspect
+        return checks.validate_candidate(
+            candidate,
+            target,
+            allow_errors=allow_errors,
+            snapshot=snapshot,
+            also=stood,
+            inspect=inspect,
+            before=before,
+            gains=gains,
         )
+
+
+#: Every file a batch changes with the text it gives it: one state of the planned ledger.
+_State = frozenset[tuple[Path, str]]
+
+
+#: Upstream plugins that judge each posting by itself, or by directives no
+#: update edits. Any other plugin can tell a half-written batch from a whole one.
+_ENTRYWISE_PLUGINS = frozenset(
+    {
+        "beancount.plugins.auto",
+        "beancount.plugins.auto_accounts",
+        "beancount.plugins.check_commodity",
+        "beancount.plugins.commodity_attr",
+        "beancount.plugins.implicit_prices",
+    }
+)
+
+#: What follows the account on a posting line whose currencies are all
+#: written, or that leaves its whole amount out. A number with no currency
+#: takes the one its account holds, so other entries' accounts decide it.
+_OWN_AMOUNT = re.compile(
+    r"\s*(?:[-+*/().,\d\s]*\d[-+*/().,\d\s]*[A-Z][A-Z0-9'._-]*"
+    r"(?:\s*@@?\s*[-+*/().,\d\s]*\d[-+*/().,\d\s]*[A-Z][A-Z0-9'._-]*)?)?\s*(?:;.*)?"
+)
+
+
+def _within(account: str, parent: str) -> bool:
+    """Whether `account` is `parent` or below it, as a balance assertion sums them."""
+    return account == parent or account.startswith(f"{parent}:")
+
+
+def _stops_anywhere(plans: Sequence[_RowPlan], loaded: rewrites.Before, file_lines: dict[Path, list[str]]) -> bool:
+    """Whether the ledger stays valid after each file of a batch that is valid whole (w1/661).
+
+    The files are written one by one, so a stop between two leaves the first
+    ones' edits alone. Two edits can offset each other across files, so a
+    ledger valid before and after says nothing by itself about the states
+    between. It does when every check reads the edits of one file at most:
+    in each such state that check then reads what it read before the batch or
+    what it reads after it, and it passed on both. That holds for the opens,
+    the currencies and the balance of each transaction, which read that
+    transaction alone. What can read several files' edits is looked for here
+    without a load, and any doubt answers False, so each state is loaded:
+
+    - a plugin not known to judge postings one by one;
+    - a balance assertion whose sum two files change;
+    - a pad on a changed account, whose amount follows that account's sum;
+    - booking: a lot, or an amount with no currency, on a changed account;
+    - an edit that moves later lines, which reorders one day's entries.
+
+    A ledger with errors is no such ground either: an edit could mend one
+    file's error by another's.
+    """
+    from beancount.core.data import Balance, Pad, Transaction
+
+    from bea_engine import managed_load
+
+    if loaded.errors or managed_load.data_type_errors(loaded.entries, loaded.options):
+        return False
+    if any(name not in _ENTRYWISE_PLUGINS for name, _config in loaded.options.get("plugin") or ()):
+        return False
+    if any(line is None for plan in plans for line in plan.edits.values()):
+        return False
+    moves = []
+    for plan in plans:
+        if plan.changes.account is not None:
+            old, new, _ = _retarget_accounts(plan.entry, loaded.options, plan.changes)
+            if old != new:
+                moves.append((plan.target, plan.entry.date, old, new))
+    changed = {account for _, _, old, new in moves for account in (old, new)}
+    files: dict[str, Path] = {}
+    for entry in loaded.entries:
+        if isinstance(entry, Transaction):
+            for posting in entry.postings:
+                if posting.account not in changed:
+                    continue
+                meta = posting.meta or {}
+                name, lineno = meta.get("filename"), meta.get("lineno")
+                if posting.cost is not None or not isinstance(name, str) or not isinstance(lineno, int):
+                    return False
+                if name not in files:
+                    files[name] = _entry_file(name)
+                lines = file_lines.get(files[name], [])
+                written = _POSTING_LINE.match(lines[lineno - 1]) if 1 <= lineno <= len(lines) else None
+                if written is None or _OWN_AMOUNT.fullmatch(written.group(4)) is None:
+                    return False
+        elif isinstance(entry, Pad):
+            if any(_within(account, entry.account) for account in changed):
+                return False
+        elif isinstance(entry, Balance):
+            summed = {
+                target
+                for target, date, old, new in moves
+                if date < entry.date and _within(old, entry.account) != _within(new, entry.account)
+            }
+            if len(summed) > 1:
+                return False
+    return True
+
+
+def _accept_whole(
+    by_file: dict[Path, list[_RowPlan]],
+    file_lines: dict[Path, list[str]],
+    marks: Mapping[Path, bool],
+    snapshot: ledger_write.LedgerSnapshot,
+    *,
+    allow_errors: bool,
+    reread: _Reread,
+    loaded: rewrites.Before,
+) -> list[_State] | None:
+    """The state each file's write leaves, once one load of the last of them passed, or None when it did not.
+
+    None also for a load with anything to warn of: the warnings then come
+    from judging file by file, as they always did.
+    """
+    states: list[_State] = []
+    texts: dict[Path, str] = {}
+    for target in sorted(by_file):
+        mark = "\ufeff" if marks.get(target) else ""
+        texts[target] = mark + _combined_text(file_lines[target], _merge_edits(by_file[target]))
+        states.append(frozenset(texts.items()))
+    last = max(by_file)
+    try:
+        warnings = _validate_text(
+            last,
+            snapshot,
+            texts[last],
+            allow_errors=allow_errors,
+            earlier={path: text for path, text in texts.items() if path != last},
+            inspect=reread.watch(plan.edited for group in by_file.values() for plan in group),
+            before=loaded,
+        )
+    except protocol.EngineError:
+        # Whatever it is, the file it is about meets it again below, in its turn.
+        warnings = None
+    if warnings != []:
+        reread.read.clear()
+        return None
+    return states
+
+
+def _account_moves(edited: Iterable[_Edited]) -> dict[tuple[Path, int], tuple[str, str]]:
+    """The account each retargeted posting line writes and the one it moves to, by real file and 1-based line.
+
+    A line a plugin reads as another account is left out: what it moves in the
+    books is the plugin's to say.
+    """
+    moves = {}
+    for target, entry, edits in edited:
+        for leg in entry.postings:
+            if not isinstance(leg, _WrittenLeg) or leg.read_as is not None:
+                continue
+            line = leg.meta["lineno"]
+            account = _line_account(edits.get(line - 1) or "")
+            if account is not None and account != leg.account:
+                moves[(target, line)] = (leg.account, account)
+    return moves
+
+
+def _following(
+    loaded: rewrites.Before, snapshot: ledger_write.LedgerSnapshot, texts: Mapping[Path, str]
+) -> rewrites.Update:
+    """An update the ledger takes, which gives the files of `texts` that content, to tell how a lot can be followed."""
+    return rewrites.Update(
+        rewrites.Load(
+            entries=loaded.entries,
+            errors=(),
+            before=loaded,
+            filenames={},
+            original_lines={
+                path.resolve(): ledger_write.member_lines(path, content) for path, content in snapshot.contents.items()
+            },
+            written={path: lexer_lines(text.encode("utf-8")) for path, text in texts.items()},
+        )
+    )
+
+
+def _refuse_stranding(
+    edited: _Edited, new_text: str, snapshot: ledger_write.LedgerSnapshot, loaded: rewrites.Before
+) -> None:
+    """Refuse a valid update that takes the lot out from under a sale or a transfer (w1/735).
+
+    Read from the ledger as loaded before the edit, so it costs no load; after
+    the validation, whose refusal of a `{}` sale stands (w1/550).
+    """
+    follow = partial(_following, loaded, snapshot, {edited[0]: new_text})
+    if stranded := unheld_lots.stranded_by(loaded.entries, loaded.options, _account_moves([edited]), follow):
+        raise unheld_lots.StrandedLotRejected(stranded)
 
 
 def _validate_plans(
@@ -1587,10 +1815,102 @@ def _validate_plans(
     snapshot: ledger_write.LedgerSnapshot,
     reasons: dict[int, _Rejection],
     *,
+    loaded: rewrites.Before,
+    marks: Mapping[Path, bool],
     allow_errors: bool,
-    reread: _Reread | None = None,
-) -> dict[Path, list[_RowPlan]]:
+    reread: _Reread,
+) -> tuple[dict[Path, list[_RowPlan]], set[_State]]:
     """Each file's rows that write, giving every other row its reason in `reasons`.
+
+    Rows the ledger takes can still leave a sale or a transfer with no lot to
+    give up (w1/735). That is judged of the whole batch, so rows that move a
+    purchase and its sale write together, in one file or in two; each row that
+    does it is refused and the rest are judged again without it.
+    """
+    loaded = loaded._replace(rows=_moved_by_row(plans))
+    while True:
+        valid, accepted = _load_plans(
+            plans,
+            file_lines,
+            snapshot,
+            reasons,
+            loaded=loaded,
+            marks=marks,
+            allow_errors=allow_errors,
+            reread=reread,
+        )
+        kept = [plan for group in valid.values() for plan in group]
+        texts = {target: _combined_text(file_lines[target], _merge_edits(group)) for target, group in valid.items()}
+        stranded = unheld_lots.stranded_by(
+            loaded.entries,
+            loaded.options,
+            _account_moves(plan.edited for plan in kept),
+            partial(_following, loaded, snapshot, texts),
+        )
+        if not stranded:
+            return valid, accepted
+        for plan in kept:
+            lines = {(plan.target, number + 1) for number in plan.edits}
+            if mine := [item for item in stranded if item.causes & lines]:
+                reasons[plan.index] = _ledger_rejection(plan.index, unheld_lots.StrandedLotRejected(mine))
+        plans = [plan for plan in plans if plan.index not in reasons]
+
+
+def _moved_by_row(plans: Iterable[_RowPlan]) -> dict[tuple[Path, int], dict[tuple[Path, int], tuple[str, str]]]:
+    """What each row's transaction moves to another account, as `rewrites.Before` takes it."""
+    return {(plan.target, plan.lineno): _account_moves([plan.edited]) for plan in plans}
+
+
+def _gains_told(
+    valid: Mapping[Path, list[_RowPlan]],
+    file_lines: dict[Path, list[str]],
+    marks: Mapping[Path, bool],
+    snapshot: ledger_write.LedgerSnapshot,
+    loaded: rewrites.Before,
+    *,
+    allow_errors: bool,
+    written: bool,
+) -> list[str]:
+    """What the rows that write do together to the gains of older sales (w1/772).
+
+    Judged of the whole batch, since a file alone can move a purchase whose
+    sale another one moves. It is a load more, and only where a row moves a lot.
+    """
+    moved = _account_moves(plan.edited for group in valid.values() for plan in group)
+    lines = {line for _, line in moved}
+    if not any(
+        leg.cost is not None and line in lines and (_entry_file(leg.meta["filename"]), line) in moved
+        for entry in (loaded.entries if moved else ())
+        for leg in getattr(entry, "postings", None) or ()
+        for line in [(leg.meta or {}).get("lineno")]
+    ):
+        return []
+    texts = {
+        target: ("\ufeff" if marks.get(target) else "") + _combined_text(file_lines[target], _merge_edits(group))
+        for target, group in valid.items()
+    }
+    last = max(texts)
+    loaded = loaded._replace(rows=_moved_by_row(plan for group in valid.values() for plan in group))
+    gains = proposal.Gains(written=written)
+    with suppress(protocol.EngineError):  # each file is judged by itself, and refused there
+        _validate_text(
+            last, snapshot, texts.pop(last), allow_errors=allow_errors, earlier=texts, before=loaded, gains=gains
+        )
+    return gains.said
+
+
+def _load_plans(
+    plans: list[_RowPlan],
+    file_lines: dict[Path, list[str]],
+    snapshot: ledger_write.LedgerSnapshot,
+    reasons: dict[int, _Rejection],
+    *,
+    loaded: rewrites.Before,
+    marks: Mapping[Path, bool],
+    allow_errors: bool,
+    reread: _Reread,
+) -> tuple[dict[Path, list[_RowPlan]], set[_State]]:
+    """Each file's rows the ledger takes, giving every other row its reason in `reasons`.
 
     Apply writes the files in path order, each once, and validates each beside
     the ledger the earlier ones left, so each file's rows are judged beside
@@ -1600,21 +1920,45 @@ def _validate_plans(
     details are already `file:line` located, so they join the answer verbatim
     beneath their `Row N` line. `reread` records what the plugins read the
     retargeted lines as in each load that judges them.
+
+    A load per file made 30 rows over 30 files cost 30 loads (w1/661), so the
+    batch is first tried whole, where that also settles the states between
+    its files (`_stops_anywhere`).
+
+    The states accepted with nothing to warn of are answered too: apply does
+    not load one again before it writes it.
     """
     by_file: dict[Path, list[_RowPlan]] = {}
     for plan in plans:
         if plan.edits:
             by_file.setdefault(plan.target, []).append(plan)
+    if len(by_file) > 1 and _stops_anywhere([plan for group in by_file.values() for plan in group], loaded, file_lines):
+        states = _accept_whole(
+            by_file, file_lines, marks, snapshot, allow_errors=allow_errors, reread=reread, loaded=loaded
+        )
+        if states is not None:
+            return by_file, set(states)
     valid: dict[Path, list[_RowPlan]] = {}
+    accepted: set[_State] = set()
     earlier: list[_RowPlan] = []
     for target in sorted(by_file):
-        kept = _judge_rows(
-            target, by_file[target], earlier, file_lines, snapshot, reasons, allow_errors=allow_errors, reread=reread
+        kept, state = _judge_rows(
+            target,
+            by_file[target],
+            earlier,
+            file_lines,
+            snapshot,
+            reasons,
+            allow_errors=allow_errors,
+            reread=reread,
+            loaded=loaded,
         )
         if kept:
             valid[target] = kept
             earlier.extend(kept)
-    return valid
+        if state is not None:
+            accepted.add(state)
+    return valid, accepted
 
 
 def _judge_rows(
@@ -1626,13 +1970,13 @@ def _judge_rows(
     reasons: dict[int, _Rejection],
     *,
     allow_errors: bool,
-    reread: _Reread | None = None,
-) -> list[_RowPlan]:
+    reread: _Reread,
+    loaded: rewrites.Before,
+) -> tuple[list[_RowPlan], _State | None]:
     """One file's rows that write beside `earlier`, the rows kept before it; each other row gets its reason.
 
     Trying every row alone cost a ledger load per row, so one bad row among
-    500 cost 500 loads (w1/374). The rows are judged as `add transactions
-    --partial` judges its rows instead: the rows whose lines the combined
+    500 cost 500 loads (w1/374). Instead, the rows whose lines the combined
     refusal locates are tried alone and the rest retried together (w5/123);
     what remains is scanned forward, keeping every leading run that loads and
     refusing the row that breaks it, found by halving the rows in order
@@ -1643,21 +1987,36 @@ def _judge_rows(
     beside rows kept before it, and its reason names the fewest of those it
     fails with; the rows outside that conflict still write, where every row
     that passed alone used to be rejected as failing together (w1/388).
+
+    The state those rows leave is answered with them when it loaded with
+    nothing to warn of, else None: a warning, or an error `--allow-errors`
+    tolerates, is judged against the ledger as it stood, and the write is
+    judged against the one the earlier files left.
     """
     lines = file_lines[target]
     trials: dict[frozenset[int], protocol.LedgerError | None] = {}
+    quiet: set[frozenset[int]] = set()
+
+    def texts_of(subset: Iterable[_RowPlan]) -> dict[Path, str]:
+        by_file: dict[Path, list[_RowPlan]] = {target: []}
+        for plan in subset:
+            by_file.setdefault(plan.target, []).append(plan)
+        return {path: _combined_text(file_lines[path], _merge_edits(group)) for path, group in by_file.items()}
 
     def trial(subset: Sequence[_RowPlan]) -> protocol.LedgerError | None:
         key = frozenset(plan.index for plan in subset)
         if key not in trials:
-            by_file: dict[Path, list[_RowPlan]] = {target: []}
-            for plan in subset:
-                by_file.setdefault(plan.target, []).append(plan)
-            texts = {path: _combined_text(file_lines[path], _merge_edits(group)) for path, group in by_file.items()}
-            inspect = reread.watch(plan.edited for plan in subset) if reread is not None else None
+            texts = texts_of(subset)
+            inspect = reread.watch(plan.edited for plan in subset)
             try:
-                _validate_text(
-                    target, snapshot, texts.pop(target), allow_errors=allow_errors, earlier=texts, inspect=inspect
+                warnings = _validate_text(
+                    target,
+                    snapshot,
+                    texts.pop(target),
+                    allow_errors=allow_errors,
+                    earlier=texts,
+                    inspect=inspect,
+                    before=loaded,
                 )
             except protocol.LedgerError as exc:
                 # Kept past this frame, so without the frames, each holding a
@@ -1666,6 +2025,8 @@ def _judge_rows(
                 trials[key] = exc
             else:
                 trials[key] = None
+                if not warnings:
+                    quiet.add(key)
         return trials[key]
 
     def partners(context: list[_RowPlan], plan: _RowPlan) -> list[_RowPlan]:
@@ -1746,7 +2107,11 @@ def _judge_rows(
         # Loads spent past the rows decided, floored, as `--partial` counts
         # them; naming a refused row's partners costs the same either way.
         overspend = max(0, overspend + len(trials) - spent - (searching - searched) - (low + 1))
-    return [plan for plan in plans if plan.index not in refused]
+    written = [plan for plan in plans if plan.index not in refused]
+    whole = [*earlier, *written]
+    if frozenset(plan.index for plan in whole) not in quiet:
+        return written, None
+    return written, frozenset(texts_of(whole).items())
 
 
 def _together_rejection(index: int, partners: list[_RowPlan], together: protocol.LedgerError) -> _Rejection:
@@ -1766,7 +2131,7 @@ def _named_plans(error: protocol.LedgerError, plans: list[_RowPlan], lines: list
     The refusal numbers the lines of the candidate the plans wrote, where a
     narration that dropped its continuation lines moved every later line up.
     """
-    if not isinstance(error, ledger_write.CandidateRejected):
+    if not isinstance(error, refusals.CandidateRejected):
         return []
     edits = _merge_edits(plans)
     written = [number for number in range(len(lines)) if edits.get(number, "") is not None]
@@ -1860,7 +2225,7 @@ def _transactions(
     status with exit 0 even when some are rejected; its `rejected` count is
     what tells the caller to fix the mapping before applying.
     """
-    from bea_engine import managed_load
+    from bea_engine import managed_load, stopping
 
     rows = request.get("rows")
     if not isinstance(rows, list):
@@ -1872,10 +2237,15 @@ def _transactions(
         raise protocol.UsageError("'form' must be 'json' or 'csv'. Nothing was written.")
     csv = form == "csv"
 
-    def load(snapshot: ledger_write.LedgerSnapshot | None = None) -> tuple[EntryIndex, dict[str, Any]]:
+    def load(snapshot: ledger_write.LedgerSnapshot | None = None) -> tuple[EntryIndex, rewrites.Before]:
         entries, errors, options = managed_load.load_file(file, snapshot=snapshot)
+        if snapshot is not None:
+            # The rows' lines are read from the snapshot and their numbers from
+            # this load: an edit saved between the two is a conflict, not a row
+            # that names no transaction (w1/658).
+            snapshot.verify()
         _gate_load_errors(errors, file, allow_errors=allow_errors)
-        return EntryIndex(entries, reader.held_back(options)), options
+        return EntryIndex(entries, reader.held_back(options)), rewrites.Before(entries, errors, options)
 
     def files(snapshot: ledger_write.LedgerSnapshot) -> tuple[dict[Path, str], dict[Path, list[str]], dict[Path, bool]]:
         """Every member's text, keyed by the real file a row plans against (w1/363)."""
@@ -1920,6 +2290,7 @@ def _transactions(
         written_rows: list[int],
         unchanged_rows: list[int],
         schema_rejects: bool,
+        gains: list[str],
     ) -> protocol.LedgerError:
         rejected_rows = sorted(reasons)
         count = len(rejected_rows)
@@ -1942,6 +2313,7 @@ def _transactions(
         return protocol.LedgerError(
             message,
             details=details,
+            ledger_errors=gains,
             result={
                 "rows": row_payload,
                 "written": written,
@@ -1952,12 +2324,22 @@ def _transactions(
         )
 
     if not apply:
-        ledger, options = load()
+        ledger, loaded = load()
+        options = loaded.options
         snapshot = ledger_write.LedgerSnapshot.capture(file)
         file_texts, file_lines, marks = files(snapshot)
         plans, reasons, schema_rejects = _plan_rows(ledger, options, rows, file_lines, root=file, into=into, csv=csv)
         reread = _Reread(options)
-        valid = _validate_plans(plans, file_lines, snapshot, reasons, allow_errors=allow_errors, reread=reread)
+        valid, _ = _validate_plans(
+            plans,
+            file_lines,
+            snapshot,
+            reasons,
+            loaded=loaded,
+            marks=marks,
+            allow_errors=allow_errors,
+            reread=reread,
+        )
         diffs = "".join(
             _file_diff(
                 file_texts[target],
@@ -1973,6 +2355,7 @@ def _transactions(
             snapshot,
         )
         notes.extend(reread.notes(plan.edited for kept in valid.values() for plan in kept))
+        notes.extend(_gains_told(valid, file_lines, marks, snapshot, loaded, allow_errors=allow_errors, written=False))
         row_payload = _row_payload(rows, plans, reasons, _differs(plans, file_texts, marks))
         unchanged_rows = [row["row"] - 1 for row in row_payload if row["status"] == "unchanged"]
         return report(
@@ -1985,13 +2368,27 @@ def _transactions(
         )
 
     with ledger_write.locked_graph(file, file, deciding=True) as snapshot:
-        ledger, options = load(snapshot)
+        ledger, loaded = load(snapshot)
+        options = loaded.options
         file_texts, file_lines, marks = files(snapshot)
         plans, reasons, schema_rejects = _plan_rows(ledger, options, rows, file_lines, root=file, into=into, csv=csv)
         # Every file validates before any file writes, so a validation failure
         # never leaves half the batch behind.
         reread = _Reread(options)
-        valid = _validate_plans(plans, file_lines, snapshot, reasons, allow_errors=allow_errors, reread=reread)
+        valid, accepted = _validate_plans(
+            plans,
+            file_lines,
+            snapshot,
+            reasons,
+            loaded=loaded,
+            marks=marks,
+            allow_errors=allow_errors,
+            reread=reread,
+        )
+        gains = _gains_told(valid, file_lines, marks, snapshot, loaded, allow_errors=allow_errors, written=True)
+        # Before any refusal is reported: beside an edit saved while the rows
+        # were judged, a sound row can fail (w1/658).
+        snapshot.verify()
         # Each candidate stages beside the real file it replaces, which a
         # symbolic link can put outside every member's directory.
         for directory in dict.fromkeys(
@@ -2004,80 +2401,146 @@ def _transactions(
         before_texts, before_lines, before_marks = dict(file_texts), dict(file_lines), dict(marks)
         written_rows: list[int] = []
         warnings: list[str] = []
-        for target in sorted(valid):
-            # Re-read the bytes each previous replace left: the next file's
-            # plan is unaffected (each file is written once, from its own lines),
-            # but its validation and compare must run against the ledger as it
-            # stands, with every earlier file's retargets already in it.
-            snapshot = ledger_write.LedgerSnapshot.capture(file)
-            file_texts, file_lines, marks = files(snapshot)
-            file_plans = valid[target]
-            combined = _combined_text(file_lines[target], _merge_edits(file_plans))
-            original = snapshot.require_target(target)
-            try:
-                original_stat = target.stat()
-            except OSError:
-                raise protocol.ConflictError(
-                    f"The ledger changed during the operation: {target}. Nothing was written; retry."
-                ) from None
-            try:
-                ledger_write.require_writable(target)
-            except protocol.AuthError as exc:
-                if not written_rows:
-                    raise
-                # An earlier file is already replaced: "nothing was written"
-                # was false, and the answer named no row (w5/1040).
-                unwritten = sorted(
-                    plan.index for plan in plans if plan.index not in written_rows and plan.index not in reasons
+
+        def raced(exc: protocol.ConflictError) -> protocol.ConflictError:
+            """The conflict an outside edit is, naming the rows already written before it."""
+            message = str(exc)
+            if written_rows:
+                numbers = ", ".join(str(index + 1) for index in sorted(written_rows))
+                message = (
+                    f"{_CLAIMS_NOTHING_WRITTEN.sub('.', message)} {len(written_rows)} of {len(rows)} rows were "
+                    f"already written (rows {numbers}); retry to apply the rest."
                 )
-                # A read-only mount, which no chmod makes writable (w1/532).
-                refused, remedy = (
-                    (
-                        f"Cannot write {target}: it is on a read-only file system.",
-                        "Use a writable disk or remount the volume read-write, then retry them.",
-                    )
-                    if ledger_write.on_read_only_file_system(target)
-                    else (
-                        f"Ledger file is read-only or not writable: {target}.",
-                        "Change its permissions and retry them.",
-                    )
+            return protocol.ConflictError(
+                message,
+                result={
+                    "written": len(written_rows),
+                    "written_rows": sorted(written_rows),
+                    "rejected_rows": sorted(reasons),
+                },
+            )
+
+        def cut_short(exc: protocol.EngineError) -> None:
+            """Make a failure met after an earlier file was replaced say which rows landed.
+
+            Each refusal is worded for a write of one file, so its "nothing was
+            written" was false here and it named no row: a read-only include
+            (w5/1040), a hard-linked one, a full disk or a stop (w1/659).
+            """
+            unwritten = sorted(
+                plan.index
+                for plan in plans
+                if plan.edits and plan.index not in written_rows and plan.index not in reasons
+            )
+            progress = (
+                f"{len(written_rows)} of {len(rows)} rows were already written "
+                f"(rows {', '.join(str(index + 1) for index in sorted(written_rows))}); rows "
+                f"{', '.join(str(index + 1) for index in unwritten)} were not."
+            )
+            exc.args = (_with_progress(str(exc), progress),)
+            exc.result = (exc.result or {}) | {
+                "written": len(written_rows),
+                "written_rows": sorted(written_rows),
+                "unwritten_rows": unwritten,
+                "rejected_rows": sorted(reasons),
+            }
+
+        def heed_stop() -> None:
+            """End the batch before its next replace once a stop arrived.
+
+            After the first replace a stop is only noted, so the batch wrote
+            on until the frontend's grace period ended in SIGKILL, and nothing
+            said which rows had landed (w1/659). Before it, the stop unwinds.
+            """
+            number = stopping.requested()
+            if written_rows and number is not None:
+                name = signal.Signals(number).name
+                # `cut_short` puts the rows that landed in place of the claim.
+                raise protocol.LedgerError(
+                    f"Stopped ({name}) before the next file. Nothing was written; run the same mapping again to "
+                    "apply the rest.",
+                    result={"stopped": name},
                 )
-                raise protocol.AuthError(
-                    f"{refused} {len(written_rows)} of {len(rows)} rows "
-                    f"were already written (rows {', '.join(str(i + 1) for i in sorted(written_rows))}); rows "
-                    f"{', '.join(str(i + 1) for i in unwritten)} were not. {remedy}",
-                    result={
-                        "written": len(written_rows),
-                        "written_rows": sorted(written_rows),
-                        "unwritten_rows": unwritten,
-                        "rejected_rows": sorted(reasons),
-                    },
-                ) from exc
-            new_text = ("\ufeff" if marks[target] else "") + combined
-            with ledger_write.candidate_file(target, new_text) as candidate:
+
+        # The ledger the plans' line numbers hold for: as planned, with each
+        # file this command replaced as it left it.
+        expected = dict(snapshot.contents)
+        # The text of each file this command replaced.
+        landed: dict[Path, str] = {}
+        try:
+            for target in sorted(valid):
+                heed_stop()
+                # Re-read the bytes each previous replace left: the next file's
+                # plan is unaffected (each file is written once, from its own lines),
+                # but its compare, and its validation where the state it leaves was
+                # not accepted above, must run against the ledger as it stands,
+                # with every earlier file's retargets already in it. Any
+                # other difference is an outside edit: the plans' line numbers name
+                # other lines in it, and writing there replaced a neighbour's
+                # header or posting (w1/658).
                 try:
-                    warnings.extend(
-                        ledger_write.validate_candidate(candidate, target, allow_errors=allow_errors, snapshot=snapshot)
-                    )
-                except protocol.LedgerError as exc:
-                    for plan in file_plans:
-                        reasons[plan.index] = _ledger_rejection(plan.index, exc)
-                    continue
-                try:
-                    snapshot.verify()
-                    ledger_write.replace_checked(target, candidate, original, original_stat)
-                except protocol.ConflictError as exc:
+                    snapshot = ledger_write.LedgerSnapshot.capture(file)
+                except (protocol.UsageError, OSError) as exc:
                     raise protocol.ConflictError(
-                        f"{exc} {len(written_rows)} of {len(rows)} rows were already written; retry to apply the rest.",
-                        result={
-                            "written": len(written_rows),
-                            "written_rows": sorted(written_rows),
-                            "rejected_rows": sorted(reasons),
-                        },
+                        f"The ledger changed during the operation: {exc} Nothing was written; retry."
                     ) from exc
-            written_rows.extend(plan.index for plan in file_plans)
-            warnings.extend(_notes([(plan.entry, plan.changes) for plan in file_plans], options, snapshot))
-            warnings.extend(reread.notes(plan.edited for plan in file_plans))
+                if snapshot.contents != expected:
+                    edited = next(
+                        path
+                        for path in (*expected, *snapshot.contents)
+                        if expected.get(path) != snapshot.contents.get(path)
+                    )
+                    raise protocol.ConflictError(
+                        f"The ledger changed during the operation: {edited}. Nothing was written; retry."
+                    )
+                file_texts, file_lines, marks = files(snapshot)
+                file_plans = valid[target]
+                combined = _combined_text(file_lines[target], _merge_edits(file_plans))
+                original = snapshot.require_target(target)
+                try:
+                    original_stat = target.stat()
+                except OSError:
+                    raise protocol.ConflictError(
+                        f"The ledger changed during the operation: {target}. Nothing was written; retry."
+                    ) from None
+                ledger_write.require_writable(target)
+                new_text = ("\ufeff" if marks[target] else "") + combined
+                with ledger_write.candidate_file(target, new_text) as candidate:
+                    try:
+                        # `snapshot` is the planned ledger with `landed` in it, so
+                        # an accepted state is these very bytes: loading them again
+                        # doubled what an apply costs (w1/661).
+                        if frozenset({**landed, target: new_text}.items()) not in accepted:
+                            warnings.extend(
+                                checks.validate_candidate(
+                                    candidate, target, allow_errors=allow_errors, snapshot=snapshot
+                                )
+                            )
+                    except protocol.LedgerError as exc:
+                        snapshot.verify()
+                        for plan in file_plans:
+                            reasons[plan.index] = _ledger_rejection(plan.index, exc)
+                        continue
+                    snapshot.verify()
+                    heed_stop()
+                    ledger_write.replace_checked(target, candidate, original, original_stat)
+                # The bytes staged, not the file read back: an edit saved since the
+                # replace must differ from them.
+                replaced = new_text.encode("utf-8")
+                expected = {
+                    path: replaced if path.resolve() == target else content
+                    for path, content in snapshot.contents.items()
+                }
+                landed[target] = new_text
+                written_rows.extend(plan.index for plan in file_plans)
+                warnings.extend(_notes([(plan.entry, plan.changes) for plan in file_plans], options, snapshot))
+                warnings.extend(reread.notes(plan.edited for plan in file_plans))
+        except protocol.ConflictError as exc:
+            raise raced(exc) from exc
+        except protocol.EngineError as exc:
+            if written_rows:
+                cut_short(exc)
+            raise
         row_payload = _row_payload(rows, plans, reasons, _differs(plans, before_texts, before_marks))
         unchanged_rows = [row["row"] - 1 for row in row_payload if row["status"] == "unchanged"]
         diffs = "".join(
@@ -2090,6 +2553,8 @@ def _transactions(
             for target in sorted(valid)
             if all(plan.index in written_rows for plan in valid[target])
         )
+        if any(plan.index in reasons for group in valid.values() for plan in group):
+            gains = []  # judged with a file that was refused after all
         if reasons:
             raise refuse_partial(
                 row_payload,
@@ -2099,6 +2564,7 @@ def _transactions(
                 written_rows=written_rows,
                 unchanged_rows=unchanged_rows,
                 schema_rejects=schema_rejects,
+                gains=gains,
             )
         return report(
             row_payload,
@@ -2106,7 +2572,7 @@ def _transactions(
             written=len(written_rows),
             rejected_rows=[],
             unchanged_rows=unchanged_rows,
-            warnings=warnings,
+            warnings=[*warnings, *gains],
         )
 
 
@@ -2178,10 +2644,19 @@ def answer(
         # does: a diff the apply refuses is a refusal now, not "repeat with
         # --apply" (w1/259). The refusal still carries the diff it judged.
         reread = _Reread(options)
+        loaded = rewrites.Before(entries, errors, options)
+        gains = proposal.Gains(written=False)
         try:
             warnings = _validate_text(
-                target, snapshot, new_text, allow_errors=allow_errors, inspect=reread.watch([(target, entry, edits)])
+                target,
+                snapshot,
+                new_text,
+                allow_errors=allow_errors,
+                inspect=reread.watch([(target, entry, edits)]),
+                before=loaded,
+                gains=gains,
             )
+            _refuse_stranding((target, entry, edits), new_text, snapshot, loaded)
         except protocol.LedgerError as exc:
             if exc.result is None:
                 exc.result = _planned_answer(changes, target, entry, diff, written=0, warnings=[])
@@ -2197,6 +2672,7 @@ def answer(
                 *_notes([(entry, changes)], options, snapshot),
                 *_leg_notes(entry, options, changes),
                 *reread.notes([(target, entry, edits)]),
+                *gains.said,
             ],
         )
     with ledger_write.locked_graph(file, file, deciding=True) as snapshot:
@@ -2225,20 +2701,26 @@ def answer(
             ) from None
         ledger_write.require_writable(target)
         reread = _Reread(options)
+        loaded = rewrites.Before(entries, errors, options)
+        gains = proposal.Gains(written=True)
         with ledger_write.candidate_file(target, new_text) as candidate:
-            warnings = ledger_write.validate_candidate(
+            warnings = checks.validate_candidate(
                 candidate,
                 target,
                 allow_errors=allow_errors,
                 snapshot=snapshot,
                 inspect=reread.watch([(target, entry, edits)]),
+                before=loaded,
+                gains=gains,
             )
             snapshot.verify()
+            _refuse_stranding((target, entry, edits), new_text, snapshot, loaded)
             ledger_write.replace_checked(target, candidate, original, original_stat)
         warnings = [
             *warnings,
             *_notes([(entry, changes)], options, snapshot),
             *_leg_notes(entry, options, changes),
             *reread.notes([(target, entry, edits)]),
+            *gains.said,
         ]
         return _planned_answer(changes, target, entry, diff, written=1, warnings=warnings)

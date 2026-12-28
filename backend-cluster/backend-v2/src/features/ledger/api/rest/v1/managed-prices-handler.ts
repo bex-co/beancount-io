@@ -14,7 +14,7 @@ export const REFRESH_MANAGED_PRICES_ROUTE = v1Route({
   path: "/api-gateway/v1/ledgers/{owner}/{name}/managed-prices/refresh",
   summary: "Refresh the ledger's managed price feeds",
   description:
-    "Make every managed price feed the ledger includes due now, re-fetch each, and return the same status records as `GET …/managed-prices`. Never reads or writes the repository. A failed re-fetch keeps serving the last validated revision and reports the cause in `error`. Requires write capability on the ledger.",
+    "Re-fetch every managed price feed the ledger includes and return the same status records as `GET …/managed-prices`. A feed checked in the last 30 seconds is not fetched again; its current status is returned. Never reads or writes the repository. A failed re-fetch keeps serving the last validated revision and reports the cause in `error`. Requires write capability on the ledger.",
   params: ledgerPathSchema,
   query: z.object({}).strict(),
   body: z.object({}).strict().default({}),

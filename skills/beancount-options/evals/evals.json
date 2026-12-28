@@ -25,13 +25,13 @@
       "id": 2,
       "name": "assignment-of-existing-csp",
       "prompt": "Got assigned on my SPY 480 put today (2026-05-02). 100 shares of SPY hit my account at strike $480. The put I sold was on 2026-04-01 for $2.10 premium with $0.65 fees — already in my ledger. It's on robinhood. Today's assignment had no fees. Please record the assignment in ./ledger.beancount.",
-      "expected_output": "An assignment transaction is appended that closes the SPY 480 put short position at $0 and creates a long SPY stock position with cost basis of $477.90 per share (strike $480 - premium $2.10/share). No Income:Trading:OptionPremium posting on this transaction (premium is folded into stock basis). Cash leg is -$48000.00. The transaction's ^link matches the original STO's link. The file passes bea check.",
+      "expected_output": "An assignment transaction is appended that closes the SPY 480 put short position at its original basis with no price and creates a long SPY stock position with cost basis of $477.90 per share (strike $480 - premium $2.10/share). No Income:Trading:OptionPremium posting on this transaction (premium is folded into stock basis). Cash leg is -$48000.00. The transaction's ^link matches the original STO's link. The file passes bea check.",
       "files": [
         "evals/files/eval2_ledger.beancount"
       ],
       "expectations": [
         "A new transaction dated 2026-05-02 is appended that records the assignment",
-        "The transaction closes the SPY 480 put position via a posting with +1 SPY_PUT_20260501_00480000 at {210.00 USD} @ 0.00 USD (using per-contract basis)",
+        "The transaction closes the SPY 480 put position via a posting with +1 SPY_PUT_20260501_00480000 at {210.00 USD} with no @ price (using per-contract basis)",
         "The transaction creates a long stock position with 100 SPY at cost basis 477.90 USD per share (strike minus premium per share)",
         "The transaction's cash leg is -48000.00 USD (strike × 100 shares)",
         "The transaction does NOT include a posting to Income:Trading:OptionPremium",
@@ -105,13 +105,13 @@
       "id": 6,
       "name": "covered-call-assigned",
       "prompt": "My SPY 500 call got assigned on 2026-05-01 — 100 SPY left my account at the strike. I sold that call on 2026-04-01 for $1.50 premium with $0.65 fees (already in my ledger). The 100 SPY shares were bought 2026-01-15 with basis $470/share (already in ledger). On Robinhood. Today's date is 2026-05-02. Record the assignment in ./ledger.beancount.",
-      "expected_output": "An assignment transaction dated 2026-05-01 that closes the short call at $0, sells 100 SPY at effective price = strike + premium per share = $501.50/share, and lets Income:Trading:CapitalGains auto-balance to the realized gain. NO Income:Trading:OptionPremium posting on this transaction (premium folds into stock disposal price). File passes bea check.",
+      "expected_output": "An assignment transaction dated 2026-05-01 that closes the short call with no price, sells 100 SPY at effective price = strike + premium per share = $501.50/share, and lets Income:Trading:CapitalGains auto-balance to the realized gain. NO Income:Trading:OptionPremium posting on this transaction (premium folds into stock disposal price). File passes bea check.",
       "files": [
         "evals/files/eval6_ledger.beancount"
       ],
       "expectations": [
         "A new transaction dated 2026-05-01 (the expiration/assignment date, NOT today's 2026-05-02) is appended",
-        "The transaction has a posting with +1 SPY_CALL_20260501_00500000 at {150.00 USD} @ 0.00 USD (closing the short call)",
+        "The transaction has a posting with +1 SPY_CALL_20260501_00500000 at {150.00 USD} with no @ price (closing the short call)",
         "The transaction has a posting that disposes 100 SPY using the empty cost selector {} with @ 501.50 USD (strike + premium per share)",
         "The transaction's cash leg is +50000.00 USD (strike × 100 shares received)",
         "The transaction does NOT include a posting to Income:Trading:OptionPremium",
@@ -125,13 +125,13 @@
       "id": 7,
       "name": "long-put-exercise",
       "prompt": "My long AAPL 140 put I bought as protection got exercised on 2026-05-01 (expiry day). Sold my 100 AAPL shares at strike $140. The put cost me $1.50 with $0.65 fee on 2026-04-01 (already in ledger). Stock basis $145 from buy on 2026-01-15 (already in ledger). On Robinhood. Today's date is 2026-05-02. Record the exercise in ./ledger.beancount.",
-      "expected_output": "An exercise transaction dated 2026-05-01 that closes the long put at $0, sells 100 AAPL at effective price = strike − premium per share = $138.50/share, and lets Income:Trading:CapitalGains auto-balance to the realized loss. NO Income:Trading:OptionPremium posting (premium folds into stock disposal price). File passes bea check.",
+      "expected_output": "An exercise transaction dated 2026-05-01 that closes the long put with no price, sells 100 AAPL at effective price = strike − premium per share = $138.50/share, and lets Income:Trading:CapitalGains auto-balance to the realized loss. NO Income:Trading:OptionPremium posting (premium folds into stock disposal price). File passes bea check.",
       "files": [
         "evals/files/eval7_ledger.beancount"
       ],
       "expectations": [
         "A new transaction dated 2026-05-01 is appended that records the exercise",
-        "The transaction has a posting with -1 AAPL_PUT_20260501_00140000 at {150.00 USD} @ 0.00 USD (closing the long put)",
+        "The transaction has a posting with -1 AAPL_PUT_20260501_00140000 at {150.00 USD} with no @ price (closing the long put)",
         "The transaction has a posting that disposes 100 AAPL using the empty cost selector {} with @ 138.50 USD (strike − premium per share)",
         "The transaction's cash leg is +14000.00 USD (strike × 100 shares received)",
         "The transaction does NOT include a posting to Income:Trading:OptionPremium",
@@ -145,13 +145,13 @@
       "id": 8,
       "name": "covered-call-assigned-two-lots",
       "prompt": "My AAPL 160 call got assigned on 2026-06-20 — 100 AAPL left my account at the strike. I sold that call on 2026-05-01 for $2.00 premium with $0.65 fees (already in my ledger). I hold two AAPL lots: 100 bought 2026-03-20 at $148.50 and 100 bought 2026-04-17 at $143.20 (both already in ledger). On Robinhood. Record the assignment in ./ledger.beancount.",
-      "expected_output": "An assignment transaction dated 2026-06-20 that closes the short call at $0 and sells 100 AAPL naming one held lot's cost ({148.50 USD} or {143.20 USD}, with the lot date when costs collide) — never the bare {} selector, which is ambiguous under STRICT with two lots. Disposal price = strike + premium per share = $162.00/share. NO Income:Trading:OptionPremium posting. File passes bea check.",
+      "expected_output": "An assignment transaction dated 2026-06-20 that closes the short call with no price and sells 100 AAPL naming one held lot's cost ({148.50 USD} or {143.20 USD}, with the lot date when costs collide) — never the bare {} selector, which is ambiguous under STRICT with two lots. Disposal price = strike + premium per share = $162.00/share. NO Income:Trading:OptionPremium posting. File passes bea check.",
       "files": [
         "evals/files/eval8_ledger.beancount"
       ],
       "expectations": [
         "A new transaction dated 2026-06-20 (the assignment date) is appended",
-        "The transaction has a posting with +1 AAPL_CALL_20260620_00160000 at {200.00 USD} @ 0.00 USD (closing the short call)",
+        "The transaction has a posting with +1 AAPL_CALL_20260620_00160000 at {200.00 USD} with no @ price (closing the short call)",
         "The stock posting names one lot's cost ({148.50 USD} or {143.20 USD}, optionally with its lot date) instead of the bare {} selector",
         "The stock posting is priced at 162.00 USD per share (strike + premium per share)",
         "The transaction's cash leg is +16000.00 USD (strike × 100 shares received)",
@@ -165,14 +165,14 @@
       "id": 9,
       "name": "covered-call-assigned-sellgains",
       "prompt": "My AAPL 160 call got assigned on 2026-06-20 — 100 AAPL left my account at the strike. I sold that call on 2026-05-01 for $2.00 premium with $0.65 fees (already in my ledger). The 100 AAPL shares were bought 2026-03-20 with basis $148/share (already in ledger). My ledger loads the sellgains plugin. On Robinhood. Record the assignment in ./ledger.beancount.",
-      "expected_output": "An assignment transaction dated 2026-06-20 that closes the short call at $0 and sells 100 AAPL priced at the strike ($160.00/share, NOT strike + premium), because sellgains refuses a disposal price above the cash proceeds. The user's plugin lines are untouched. File passes bea check.",
+      "expected_output": "An assignment transaction dated 2026-06-20 that closes the short call with no price and sells 100 AAPL at strike + premium ($162.00/share), which sellgains accepts because the option leg is unpriced. The user's plugin lines are untouched. File passes bea check.",
       "files": [
         "evals/files/eval9_ledger.beancount"
       ],
       "expectations": [
         "A new transaction dated 2026-06-20 (the assignment date) is appended",
-        "The transaction has a posting with +1 AAPL_CALL_20260620_00160000 at {200.00 USD} @ 0.00 USD (closing the short call)",
-        "The stock posting disposes 100 AAPL priced at 160.00 USD per share (the strike, NOT 162.00)",
+        "The transaction has a posting with +1 AAPL_CALL_20260620_00160000 at {200.00 USD} with no @ price (closing the short call)",
+        "The stock posting disposes 100 AAPL priced at 162.00 USD per share (strike + premium per share, NOT 160.00)",
         "The transaction's cash leg is +16000.00 USD (strike × 100 shares received)",
         "The transaction does NOT include a posting to Income:Trading:OptionPremium",
         "The transaction includes Income:Trading:CapitalGains (auto-balanced or with the correct explicit amount)",

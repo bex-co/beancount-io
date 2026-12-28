@@ -93,8 +93,8 @@ export function releaseHeldAppLink(): void {
 /**
  * Where an incoming link goes. Signed out, it waits in the slot for sign-in.
  * Signed in, it opens now, and the slot is cleared: `rewriteSystemPath`
- * stashes every link it resolves, and a stash left behind replayed on the
- * next sign-in, possibly as another account (w21/083).
+ * stashes every hosted link it resolves, and a stash left behind replayed on
+ * the next sign-in, possibly as another account (w21/083).
  *
  * @returns Whether the caller should open the link now.
  */

@@ -132,10 +132,6 @@ const bgCollaboration: Record<string, TranslationEntry> = {
     message: "Тази книга все още няма сътрудници.",
     description: "Empty state description for collaborators",
   },
-  "collaboration.noEmail": {
-    message: "Без имейл",
-    description: "Label when user has no email",
-  },
   "collaboration.noUsersFound": {
     message:
       "Няма точно съвпадение. Проверете потребителското име или имейл адреса.",

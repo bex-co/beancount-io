@@ -31,6 +31,7 @@ import {
 } from "@/foundation/ledger-api-types";
 import BigNumber from "bignumber.js";
 import { subtractDecimal } from "./balance-residual";
+import { codePoints, padEnd, padStart } from "./code-point-width";
 import { isIsoDate } from "./directive-filter";
 import type { EntryDocumentFiles } from "./document-files";
 import { documentFilePath } from "./document-validation";
@@ -42,8 +43,11 @@ import {
   type SourceSyntax,
 } from "./source-slice";
 import { withStockLines } from "./stock-lines";
-import { stockPerUnitCost, stockPerUnitPrice } from "./stock-per-unit";
-import { perUnitFromTotalCostString } from "./total-cost";
+import {
+  perUnitFromTotalCost,
+  perUnitFromTotalCostString,
+  totalOfCutQuotient,
+} from "./total-cost";
 
 /**
  * Journal item serialization + subtype filters + per-directive plaintext —
@@ -186,10 +190,7 @@ export function shownPerUnitCost(
   posting: PostingJson,
   number: CostNumberJson,
 ): string {
-  return (
-    stockPerUnitCost(posting) ??
-    costNumberToPerUnit(number, posting.units?.number)
-  );
+  return costNumberToPerUnit(number, posting.units?.number);
 }
 
 /**
@@ -197,14 +198,14 @@ export function shownPerUnitCost(
  * as stock divides it, where the parse marked one (w31-routine/265).
  */
 export function shownPrice(posting: PostingJson): AmountValue | undefined {
-  const { price } = posting;
-  const stock = stockPerUnitPrice(posting);
-  return price === undefined || stock === undefined
-    ? price
-    : { number: stock, currency: price.currency };
+  return posting.price;
 }
 
-function serializeCost(posting: PostingJson): JournalCostPublic | null {
+/**
+ * A posting's cost as the journal shows it, per unit (w31-routine/265). The
+ * payee and narration lookups template a posting with it (w31-routine/630).
+ */
+export function serializeCost(posting: PostingJson): JournalCostPublic | null {
   const cost = posting.cost;
   if (!cost) return null;
   return {
@@ -668,10 +669,15 @@ const MAX_INDENT = 200;
 /** Stock's printer writes posting metadata 4 deep, whatever the indent. */
 const POSTING_META_INDENT = "    ";
 const META_IGNORE = new Set(["filename", "lineno"]);
-// Matches `fava.core.misc.ALIGN_RE`.
+// `fava.core.misc.ALIGN_RE`, splitting on the blanks the printer writes. `\s`
+// is every Unicode space too, and Beancount reads one after an account
+// (`Assets:Cash<U+00A0>`) as part of its name: dropped, the text named another
+// account (w31-routine/667).
 const ALIGN_RE = withStockLines(
-  /^([^";]*?)\s+([-+]?\s*[\d,]+(?:\.\d*)?)\s+([A-Z][A-Z0-9'._-]{0,22}[A-Z0-9]\b.*)$/,
+  /^([^";]*?)[ \t]+([-+]?[ \t]*[\d,]+(?:\.\d*)?)[ \t]+([A-Z][A-Z0-9'._-]{0,22}[A-Z0-9]\b.*)$/,
 );
+/** The blanks that end a line, and no other space, as in {@link ALIGN_RE}. */
+const TRAILING_BLANKS_RE = /[ \t]+$/;
 // Matches beancount `align_position_strings`' currency-search (first uppercase).
 const FIRST_UPPER_RE = /[A-Z]/;
 
@@ -726,6 +732,13 @@ export interface DirectiveTextOptions {
    * back: BQL `PRINT` (w31-routine/322). The stream the engine reads keeps its own.
    */
   readonly stockFigures?: boolean;
+  /**
+   * Write what the engine divided from a total as that total, so that it weighs
+   * the same when the engine reads it back. The engine cuts the quotient to 28
+   * digits: units times it can miss the total, and whole amounts allow no
+   * residue (w23-routine/544).
+   */
+  readonly totals?: boolean;
   /**
    * The 1-based column currencies line up at: the ledger's Fava
    * `currency-column` for a written entry, as Fava's `insert_entry` aligns
@@ -786,6 +799,27 @@ function renderMetadata(
 }
 
 /**
+ * `currency` before a `,` or a `}`: stock's lexer, and the engine's since
+ * 0.25, reads a one-letter currency only before a blank (`{100 X , …}`), and
+ * refuses the line otherwise (w6/m14).
+ */
+const beforePunctuation = (currency: string) =>
+  currency.length === 1 ? `${currency} ` : currency;
+
+/**
+ * The total a posting's cost was divided from. A part that a plugin made of a
+ * purchase still names the total of the whole: it is read as a price is.
+ */
+function totalCostOf({ units, cost }: PostingJson): string | undefined {
+  if (!units || cost?.number?.kind !== "per_unit_from_total") return undefined;
+  const { total, per_unit: booked } = cost.number;
+  const off = perUnitFromTotalCost(total, units.number)?.minus(booked).abs();
+  return off?.lte(new BigNumber(booked).abs().shiftedBy(-10))
+    ? total
+    : totalOfCutQuotient(booked, units.number);
+}
+
+/**
  * Render a posting's position string (`units [{cost}] [@ price]`), at the
  * engine's figures unless `stockFigures` says otherwise: the parse reads this
  * text back, and a lot it writes at stock's per-unit cost would not match the
@@ -793,25 +827,37 @@ function renderMetadata(
  */
 function renderPositionString(
   posting: PostingJson,
-  stockFigures: boolean,
+  { stockFigures = false, totals = false }: DirectiveTextOptions,
 ): string {
   if (!posting.units) return "";
   let str = `${posting.units.number} ${posting.units.currency}`;
   if (posting.cost) {
     const parts: string[] = [];
+    const total = totals ? totalCostOf(posting) : undefined;
     if (posting.cost.number) {
-      const perUnit = stockFigures
-        ? shownPerUnitCost(posting, posting.cost.number)
-        : costNumberToPerUnit(posting.cost.number, posting.units.number);
-      parts.push(`${perUnit} ${posting.cost.currency ?? ""}`.trim());
+      const number =
+        total ??
+        (stockFigures
+          ? shownPerUnitCost(posting, posting.cost.number)
+          : costNumberToPerUnit(posting.cost.number, posting.units.number));
+      const { currency } = posting.cost;
+      parts.push(
+        currency ? `${number} ${beforePunctuation(currency)}` : number,
+      );
     }
     if (posting.cost.date) parts.push(posting.cost.date);
     if (posting.cost.label) parts.push(`"${escapeString(posting.cost.label)}"`);
-    str = `${str} {${parts.join(", ")}}`;
+    const cost = `{${parts.join(", ")}}`;
+    str = `${str} ${total === undefined ? cost : `{${cost}}`}`;
   }
   const price = stockFigures ? shownPrice(posting) : posting.price;
   if (price) {
-    str += ` @ ${price.number} ${price.currency}`;
+    // A posting with a cost weighs its cost.
+    const total =
+      totals && !posting.cost
+        ? totalOfCutQuotient(price.number, posting.units.number)
+        : undefined;
+    str += ` ${total === undefined ? `@ ${price.number}` : `@@ ${total}`} ${price.currency}`;
   }
   // Total price rides a render-side extension like posting tags (w23-routine/m6/t010).
   // Both set renders both, which the engine bean-check refuses — the typed
@@ -832,34 +878,28 @@ function alignPositionStrings(strings: string[]): {
   let maxBefore = 0;
   let maxAfter = 0;
   let maxUnknown = 0;
-  const items: Array<[number | null, string]> = [];
+  const items: Array<[string, string] | string> = [];
   strings.forEach((str) => {
     const match = FIRST_UPPER_RE.exec(str);
     if (match && match.index !== 0) {
-      const index = match.index;
-      maxBefore = Math.max(index, maxBefore);
-      maxAfter = Math.max(str.length - index, maxAfter);
-      items.push([index, str]);
+      const before = str.slice(0, match.index);
+      const after = str.slice(match.index);
+      maxBefore = Math.max(codePoints(before), maxBefore);
+      maxAfter = Math.max(codePoints(after), maxAfter);
+      items.push([before, after]);
     } else {
-      maxUnknown = Math.max(str.length, maxUnknown);
-      items.push([null, str]);
+      maxUnknown = Math.max(codePoints(str), maxUnknown);
+      items.push(str);
     }
   });
   const maxTotal = Math.max(maxBefore + maxAfter, maxUnknown);
   const maxAfterPrime = maxTotal - maxBefore;
-  const aligned = items.map(([index, str]) => {
-    if (index !== null) {
-      const before = str.slice(0, index).padStart(maxBefore);
-      const after = str.slice(index).padEnd(maxAfterPrime);
-      return `${before}${after}`;
-    }
-    return str.padEnd(maxTotal);
-  });
+  const aligned = items.map((item) =>
+    typeof item === "string"
+      ? padEnd(item, maxTotal)
+      : `${padStart(item[0], maxBefore)}${padEnd(item[1], maxAfterPrime)}`,
+  );
   return { aligned, width: maxTotal };
-}
-
-function padEnd(value: string, width: number): string {
-  return value.length >= width ? value : value.padEnd(width);
 }
 
 /** Each of `values` once, sorted: a frozenset as `sorted()` lists it (w31-routine/417). */
@@ -908,11 +948,9 @@ function renderTransaction(
     return `${flag}${posting.account}`;
   });
   const widthAccount =
-    accounts.length > 0
-      ? Math.max(...accounts.map((account) => account.length))
-      : 1;
+    accounts.length > 0 ? Math.max(...accounts.map(codePoints)) : 1;
   const positions = directive.postings.map((posting) =>
-    renderPositionString(posting, options.stockFigures === true),
+    renderPositionString(posting, options),
   );
   const { aligned, width } = alignPositionStrings(positions);
   const widthPosition = Math.max(1, width);
@@ -925,7 +963,7 @@ function renderTransaction(
       aligned[index],
       widthPosition,
     )}`;
-    out += `${line.replace(/\s+$/, "")}\n`;
+    out += `${line.replace(TRAILING_BLANKS_RE, "")}\n`;
     out += renderMetadata(posting.meta, POSTING_META_INDENT, options);
   });
   return out;
@@ -959,11 +997,15 @@ export function directiveToText(
     }
     case "open": {
       const account = padEnd(directive.account, 47);
-      const currencies = directive.currencies.join(",");
+      const currencies = directive.currencies
+        .map((currency, index, { length }) =>
+          index === length - 1 ? currency : beforePunctuation(currency),
+        )
+        .join(",");
       const booking = directive.booking ? `"${directive.booking}"` : "";
       raw =
         `${directive.date} open ${account} ${currencies} ${booking}`.replace(
-          /\s+$/,
+          TRAILING_BLANKS_RE,
           "",
         ) +
         "\n" +
@@ -1009,9 +1051,8 @@ export function directiveToText(
     case "price": {
       const currency = padEnd(directive.currency, 22);
       const amount = `${directive.amount.number} ${directive.amount.currency}`;
-      const paddedAmount = amount.length >= 22 ? amount : amount.padStart(22);
       raw =
-        `${directive.date} price ${currency} ${paddedAmount}\n` +
+        `${directive.date} price ${currency} ${padStart(amount, 22)}\n` +
         renderMetadata(directive.meta, prefix, options);
       break;
     }
@@ -1104,7 +1145,8 @@ function stripAndAlign(raw: string, currencyColumn: number): string {
     const match = ALIGN_RE.exec(line);
     if (match) {
       const [, prefix, number, rest] = match;
-      const numSpaces = currencyColumn - prefix.length - number.length - 4;
+      const numSpaces =
+        currencyColumn - codePoints(prefix) - codePoints(number) - 4;
       const spaces = numSpaces > 0 ? " ".repeat(numSpaces) : "";
       return `${prefix}${spaces}  ${number} ${rest}`;
     }
@@ -1114,7 +1156,7 @@ function stripAndAlign(raw: string, currencyColumn: number): string {
   const rstripped = alignedLines.map((line) => {
     const startsInside = inside;
     inside = endsInsideString(line, startsInside);
-    return inside ? line : line.replace(/\s+$/, "");
+    return inside ? line : line.replace(TRAILING_BLANKS_RE, "");
   });
   return rstripped.join("\n") + (hadTrailingNewline ? "\n" : "");
 }

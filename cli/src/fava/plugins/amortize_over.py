@@ -35,6 +35,11 @@ AmortizationError = namedtuple("AmortizationError", "source message entry")
 # fail on its own transaction rather than stall every load.
 MAX_AMORTIZE_MONTHS = 1200
 
+# The most copies one pass of this plugin may make. The hosted port holds a
+# ledger's passes to this number together and reports it in the same words
+# (``MAX_GENERATED_COPIES`` there); ``fava.plugins.forecast`` keeps it too.
+MAX_GENERATED_COPIES = 100_000
+
 # ASCII digits only, as in the hosted port: Python's ``\d`` and ``Decimal`` also
 # read other scripts' digits, which JavaScript's ``\d`` does not.
 _WHOLE_NUMBER_TEXT = re.compile(r"[+-]?[0-9]+(?:\.[0-9]+)?")
@@ -82,13 +87,27 @@ def amortize_over(
     1200, written as a number or as ASCII digits in a string) stays in the ledger
     unchanged and is reported at its own line; every other one still splits.
     The rules and messages match the hosted ledger service's port.
+
+    The pass makes at most ``MAX_GENERATED_COPIES`` copies. The first transaction
+    whose copies do not fit, and every one after it, stays unchanged, and one
+    error at the first counts them all.
     """
     new_entries: list[Directive] = []
     errors: list[AmortizationError] = []
+    copies_left = MAX_GENERATED_COPIES
+    over_budget: list[Transaction] = []
 
     for entry in entries:
         if isinstance(entry, Transaction) and "amortize_months" in entry.meta:
-            a_entries, a_errors = amortize_transaction(entry)
+            result = amortize_transaction(entry, copies_left)
+            if result is None:
+                copies_left = 0
+                over_budget.append(entry)
+                new_entries.append(entry)
+                continue
+            a_entries, a_errors = result
+            if not a_errors:
+                copies_left -= len(a_entries)
             new_entries.extend(a_entries)
             errors.extend(a_errors)
         else:
@@ -96,6 +115,12 @@ def amortize_over(
             # is in the metadata
             new_entries.append(entry)
 
+    if over_budget:
+        message = (
+            f"Transactions not amortized: {len(over_budget)}. "
+            f"Plugins can generate at most {MAX_GENERATED_COPIES} entries in one ledger."
+        )
+        errors.append(AmortizationError(over_budget[0].meta, message, over_budget[0]))
     return new_entries, errors
 
 
@@ -132,7 +157,20 @@ def _refused(entry: Transaction, message: str) -> tuple[list[Transaction], list[
     return [entry], [AmortizationError(entry.meta, message, entry)]
 
 
-def amortize_transaction(entry: Transaction) -> tuple[list[Transaction], list[AmortizationError]]:
+def _copies_due(start: date, periods: int, today: date) -> int:
+    """Count the monthly copies dated up to ``today``; later ones are not included."""
+    elapsed = (today.year - start.year) * 12 + today.month - start.month
+    if elapsed < 0:
+        return 0
+    if start + relativedelta(months=elapsed) <= today:
+        elapsed += 1
+    return min(elapsed, periods)
+
+
+def amortize_transaction(
+    entry: Transaction, copies_left: int = MAX_GENERATED_COPIES
+) -> tuple[list[Transaction], list[AmortizationError]] | None:
+    """Split one transaction, or return None when it needs more than ``copies_left`` copies."""
     if len(entry.postings) != 2:
         return _refused(entry, "Amortized transactions must have exactly two postings.")
 
@@ -149,18 +187,19 @@ def amortize_transaction(entry: Transaction) -> tuple[list[Transaction], list[Am
             f"amortize_months is {periods}, which exceeds the maximum of {MAX_AMORTIZE_MONTHS} months; the transaction was not amortized.",
         )
 
+    today = date.today()
+    copies = _copies_due(entry.date, periods, today)
+    if copies > copies_left:
+        return None
+
     amount = abs(first_posting_units.number)
     currency = first_posting_units.currency
 
     monthly_amounts = split_amount(amount, periods)
 
     new_entries: list[Transaction] = []
-    today = date.today()
-    for n_month, monthly_number in enumerate(monthly_amounts):
+    for n_month, monthly_number in enumerate(monthly_amounts[:copies]):
         new_date = entry.date + relativedelta(months=n_month)
-        if new_date > today:
-            # Later copies only get later, so none of them is included either.
-            break
         new_postings = []
         for posting in entry.postings:
             new_monthly_number = monthly_number

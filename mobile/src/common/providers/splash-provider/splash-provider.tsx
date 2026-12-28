@@ -12,7 +12,7 @@ import {
   loadSession,
   sessionVar,
 } from "@/common/vars/session";
-import { claimInstallMarker } from "@/common/install-marker";
+import { onFreshInstall } from "@/common/install-marker";
 import {
   getServerUrl,
   loadServerUrlOverride,
@@ -29,6 +29,7 @@ import { restoreApolloCache } from "@/common/apollo/cache-persist";
 import { clearServerScopedState } from "@/common/server-url-actions";
 import { GetLedgerDocument } from "@/generated-graphql/graphql";
 import { shouldClearLedgerSelection } from "@/common/graphql-error-codes";
+import { sweepReceiptCaches } from "@/common/receipt-files";
 import { settleWithin } from "@/common/settle-within";
 import { canonicalLedgerId } from "@/common/ledger-owner-rename";
 import { renameLedger } from "@/common/vars/rename-ledger-owner";
@@ -61,15 +62,17 @@ const SplashProviderComponent = ({
 
   useEffect(() => {
     async function prepare() {
+      // Receipt photos a previous run left behind. No screen is mounted yet, so
+      // none is in use, and the app never resumes an interrupted pick. Not
+      // awaited: launch neither waits for it nor depends on it.
+      void sweepReceiptCaches();
       try {
         // The server determines both endpoint routing and session/cache scope,
         // so it is the one required dependency before all other startup work.
         // Nothing below can mount a query until this provider is ready.
         // A reinstall finds the previous account's session still in the
         // Keychain; drop it before anything restores it (w21/154).
-        if ((await claimInstallMarker(AsyncStorage)) === "fresh-install") {
-          await forgetSessionFromPreviousInstall().catch(() => undefined);
-        }
+        await onFreshInstall(AsyncStorage, forgetSessionFromPreviousInstall);
         await loadServerUrlOverride();
         const [, locale, loadedSession, loadedLedger] = await Promise.all([
           Font.loadAsync(Ionicons.font),
@@ -99,7 +102,10 @@ const SplashProviderComponent = ({
 
         // The scoped wrapper restores only a cache created by this exact
         // server. This must happen after the session-origin decision above.
-        await restoreApolloCache();
+        // The saved cache is the signed-in account's: signed out it stays on
+        // disk unread, not deleted, as a Keychain that could not be read at
+        // this launch also looks signed out.
+        if (session) await restoreApolloCache();
         if (locale) {
           setLocale(locale);
         }

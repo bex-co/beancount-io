@@ -1,9 +1,14 @@
-import { ledgerPinClaims } from "@/features/oauth/utils/ledger-pin-claims";
-import { resolveLedgerPin } from "@/server/api/identity";
+import {
+  GRANT_LEDGER_PIN_MODEL,
+  grantLedgerPins,
+  ledgerIdOf,
+  ledgerPinClaims,
+  userIdOf,
+} from "@/features/oauth/utils/ledger-pin-claims";
 import type { IncomingMessage } from "node:http";
 import Router from "@koa/router";
-import { errors, Provider } from "oidc-provider";
-import type { KoaContextWithOIDC } from "oidc-provider";
+import { errors, interactionPolicy, Provider } from "oidc-provider";
+import type { Grant, KoaContextWithOIDC } from "oidc-provider";
 import {
   type DatabaseLayer,
   type ClientFactoryLayer,
@@ -13,8 +18,17 @@ import { MemoryAdapter } from "../data/memory-adapter";
 import { withRefreshReuseGrace } from "../data/refresh-reuse-grace";
 import { createPostgresAdapterFactory } from "../data/oauth-adapter-model";
 import { resolveAuthUser } from "@/features/ai-agent/utils/route-guards";
+import { whileSessionStands } from "@/features/auth/service/session-standing";
 import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check";
-import { API_SCOPES, assertSessionIdentity } from "@/server/api/identity";
+import {
+  accountMayAuthenticate,
+  API_SCOPES,
+  assertBrowserSession,
+  isBrowserSession,
+  oauthGrantMayRefresh,
+  resolveLedgerPin,
+} from "@/server/api/identity";
+import { identityFromState } from "@/server/rest/identity-middleware";
 import { CATEGORY_HTTP_STATUS, DomainError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import {
@@ -22,11 +36,13 @@ import {
   buildStaticOAuthClients,
   isIdentityOAuthClient,
   isMobileOAuthClient,
+  isReviewedClientMetadataDocument,
   isThirdPartyOAuthClient,
   oauthLifetimes,
   oauthResources,
   shouldRotateRefreshToken,
 } from "@/features/oauth/data/config";
+import { renderOAuthErrorPage } from "./oauth-error-page";
 
 /** Every scope this server grants; `scopes_supported` advertises the same. */
 const SUPPORTED_SCOPES: readonly string[] = [
@@ -55,7 +71,7 @@ function supportedScope(scope: unknown): string {
 }
 
 /**
- * Refuse a DCR or CIMD authorization request that asks for no ledger scope
+ * Refuse a third-party authorization request that asks for no ledger scope
  * (w31-routine/446). RFC 6749 §3.3 lets a server either apply a default to
  * such a request or fail it as `invalid_scope`. This server publishes no
  * default, and a grant without a ledger scope can do nothing at MCP, so the
@@ -143,6 +159,101 @@ export function selectOAuthResource(
 export const CIMD_DRAFT = "draft-03";
 
 /**
+ * The most oidc-provider reads of each document it fetches about a client, in
+ * bytes after any `content-encoding` is decoded. Its own defaults cap only the
+ * metadata document. Past its cap a fetch stops reading, and the request that
+ * needed the document fails: registration or a stored client's lookup for a
+ * sector document, client authentication (or any other use of the client's
+ * keys) for a key set, an authorization for a metadata document. Real
+ * documents are far smaller: a key set is a few KB.
+ */
+export const CLIENT_FETCH_BODY_LIMITS = {
+  "client_id metadata document": 5 * 1024,
+  jwks_uri: 64 * 1024,
+  sector_identifier_uri: 16 * 1024,
+} as const;
+
+/** The refresh token a request presents to be exchanged or revoked, if any. */
+function presentedRefreshToken(ctx: KoaContextWithOIDC): unknown {
+  const { route, params } = ctx.oidc;
+  if (route === "revocation") return params?.token;
+  if (route === "token" && params?.grant_type === "refresh_token") {
+    return params.refresh_token;
+  }
+  return undefined;
+}
+
+/**
+ * Whether a client may be identified by its metadata document on this request
+ * (ADR 019 D6): a reviewed publisher always, any other only to refresh or
+ * revoke a connection it already holds. The proof is the stored refresh token
+ * itself, because client ids are public. A rotated token still counts, so
+ * oidc-provider sees its reuse and ends the connection.
+ *
+ * `ctx` is undefined outside oidc-provider's own routes.
+ */
+async function mayUseClientMetadataDocument(
+  ctx: KoaContextWithOIDC | undefined,
+  clientId: string,
+): Promise<boolean> {
+  if (isReviewedClientMetadataDocument(clientId)) return true;
+  if (!ctx) return false;
+  const presented = presentedRefreshToken(ctx);
+  if (typeof presented !== "string") return false;
+  const stored = await ctx.oidc.provider.RefreshToken.find(presented);
+  return stored?.clientId === clientId;
+}
+
+/** How many refused documents one process names in its log. */
+export const MAX_LOGGED_REFUSED_DOCUMENTS = 50;
+
+/**
+ * Log the metadata documents refused because their publisher is not listed
+ * (ADR 019 D6), so the operator can see which products to review.
+ *
+ * Anyone can send a `client_id` without signing in. Each document is therefore
+ * logged once, up to a cap, and only as its parsed host and path: the URL
+ * parser percent-encodes control characters, and the query may carry a secret.
+ */
+function logRefusedClientDocuments(provider: Provider): void {
+  const seen = new Set<string>();
+  const logRefusal =
+    (event: string) =>
+    (ctx: KoaContextWithOIDC, { error }: errors.OIDCProviderError): void => {
+      const clientId = ctx.oidc.params?.client_id;
+      if (error !== "invalid_client" || typeof clientId !== "string") return;
+      const url = URL.parse(clientId);
+      if (url?.protocol !== "https:") return;
+      if (isReviewedClientMetadataDocument(clientId)) return;
+
+      const document = `${url.host}${url.pathname}`.slice(0, 200);
+      if (seen.has(document) || seen.size > MAX_LOGGED_REFUSED_DOCUMENTS) {
+        return;
+      }
+      seen.add(document);
+      if (seen.size > MAX_LOGGED_REFUSED_DOCUMENTS) {
+        oidcLogger.warn(
+          "refused client document limit reached; no more are logged until restart",
+          { limit: MAX_LOGGED_REFUSED_DOCUMENTS },
+        );
+        return;
+      }
+      oidcLogger.warn(
+        "refused a client whose metadata document is not listed",
+        { event, document },
+      );
+    };
+  // One call per event: the typed overloads take no union of event names.
+  provider.on("authorization.error", logRefusal("authorization.error"));
+  provider.on(
+    "pushed_authorization_request.error",
+    logRefusal("pushed_authorization_request.error"),
+  );
+  provider.on("grant.error", logRefusal("grant.error"));
+  provider.on("revocation.error", logRefusal("revocation.error"));
+}
+
+/**
  * The domain publishing a CIMD client's metadata, or null for any other client.
  * oidc-provider marks every client it builds from a metadata document with a
  * non-enumerable `clientIdMetadataDocument`, so this never guesses from the
@@ -222,17 +333,56 @@ export function setOidcRoutes(
     return resources[resource];
   };
 
+  // Postgres in every environment except automated tests — dev/staging both have
+  // a real Postgres available (docker-compose), and this app's Environment type
+  // has no "staging" value, so a production-only gate would silently leave a
+  // staging deploy on in-memory storage, losing all OAuth state on every restart.
+  const adapter = withRefreshReuseGrace(
+    config.env === "test"
+      ? (name: string) => new MemoryAdapter(name)
+      : createPostgresAdapterFactory(layers.database.db),
+  );
+  // The repository each single-ledger grant was approved for, in the same
+  // storage as the grant (consent writes it, every token mint replays it).
+  // Only a third-party host's grant is pinned (the native app is refused a
+  // pin, the identity client names no ledger), and none stands longer than
+  // the third-party ceiling after approval, so the row outlives its grant.
+  const ledgerPins = grantLedgerPins(
+    adapter(GRANT_LEDGER_PIN_MODEL),
+    OAUTH_CONFIG.thirdParty.grantCeilingSeconds,
+  );
+
+  // Who the product session on a request names. oidc-provider builds its own
+  // Koa context, so the node request is all both sides share.
+  const signedInUsers = new WeakMap<IncomingMessage, string>();
+
+  // The provider's own session answers for a person only while the product
+  // session in that browser names the same account, and that account may sign
+  // in. Otherwise the login prompt runs, or `prompt=none` gets
+  // `login_required`. A login submitted for this very request just proved the
+  // session, so it is not asked again.
+  const { Check, base: defaultPolicy } = interactionPolicy;
+  const policy = defaultPolicy();
+  policy.get("login")?.checks.add(
+    new Check(
+      "product_session",
+      "End-User authentication is required",
+      "login_required",
+      (ctx) => {
+        const { session, account, result } = ctx.oidc;
+        if (!session?.accountId) return Check.NO_NEED_TO_PROMPT;
+        if (!account) return Check.REQUEST_PROMPT;
+        if (result?.login) return Check.NO_NEED_TO_PROMPT;
+        return userIdOf(session.accountId) === signedInUsers.get(ctx.req)
+          ? Check.NO_NEED_TO_PROMPT
+          : Check.REQUEST_PROMPT;
+      },
+    ),
+  );
+
   const provider = new Provider(config.oauth.issuer, {
     jwks,
-    // Postgres in every environment except automated tests — dev/staging both have
-    // a real Postgres available (docker-compose), and this app's Environment type
-    // has no "staging" value, so a production-only gate would silently leave a
-    // staging deploy on in-memory storage, losing all OAuth state on every restart.
-    adapter: withRefreshReuseGrace(
-      config.env === "test"
-        ? (name: string) => new MemoryAdapter(name)
-        : createPostgresAdapterFactory(layers.database.db),
-    ),
+    adapter,
 
     clients: buildStaticOAuthClients({
       apiScopes: API_SCOPES,
@@ -267,8 +417,18 @@ export function setOidcRoutes(
       // requester and the vouching domain) are in place: Claude Code's
       // document states no application_type and needs any-port loopback.
       // oidc-provider ships it as experimental; when an upgrade moves the
-      // draft, construction fails until this ack is re-reviewed. DCR stays on.
-      clientIdMetadataDocument: { enabled: true, ack: CIMD_DRAFT },
+      // draft, construction fails until this ack is re-reviewed. Only reviewed
+      // publishers' documents are fetched, and an unlisted one's for a
+      // connection it already holds; any other id is `invalid_client` with no
+      // outbound request. A cached document skips `allowFetch`, so
+      // `allowClient` applies the same rule on every use.
+      clientIdMetadataDocument: {
+        enabled: true,
+        ack: CIMD_DRAFT,
+        allowFetch: mayUseClientMetadataDocument,
+        allowClient: (ctx, client) =>
+          mayUseClientMetadataDocument(ctx, client.clientId),
+      },
       resourceIndicators: {
         enabled: true,
         // The identity client (Discourse) never gets a resource — leaving it
@@ -341,6 +501,7 @@ export function setOidcRoutes(
     },
 
     interactions: {
+      policy,
       url: (_ctx, interaction) => {
         const path = isIdentityOAuthClient(interaction.params.client_id)
           ? "/oauth/identity-consent"
@@ -374,23 +535,60 @@ export function setOidcRoutes(
       },
     },
 
+    // Called with the status already set, and at the authorization endpoint
+    // only for an error that must not go to the client's redirect URI.
+    renderError: (ctx, out, error) => {
+      const clientId = ctx.oidc.params?.client_id;
+      ctx.type = "html";
+      ctx.body = renderOAuthErrorPage({
+        out,
+        error,
+        clientId,
+        clientIsListed:
+          typeof clientId === "string" &&
+          isReviewedClientMetadataDocument(clientId),
+        apiKeysUrl: new URL(
+          "settings/api-keys",
+          `${config.oauth.interactionUrl}/`,
+        ).toString(),
+      });
+    },
+
     // accountId (this function's `sub` param) is "userId:ledgerId" for MCP grants,
     // bare "userId" for identity grants. oidc-provider always uses accountId
     // itself, verbatim, as the id_token/userinfo `sub` claim — the `sub` key
     // returned from claims() below is required by the IdentityClaims type but is
     // not actually consulted for that purpose; look up the real user by the bare
     // userId regardless of which shape accountId has.
-    findAccount: async (_ctx, sub) => {
-      const userId = sub.split(":")[0];
+    //
+    // No account means refused: `invalid_grant` on a token request, 401 on
+    // UserInfo, and the login prompt (`policy` above) on an authorization.
+    // A refresh is also refused when its grant's pinned ledger was renamed
+    // and its holder can no longer read it (`oauthGrantMayRefresh`).
+    findAccount: async (_ctx, sub, token) => {
+      const userId = userIdOf(sub);
       const user = await layers.database.models.user.getById(
         layers.database.db,
         userId,
       );
+      if (!user || !accountMayAuthenticate(user)) return undefined;
+      const ledgerId = ledgerIdOf(sub);
+      if (token?.kind === "RefreshToken" && token.grantId && ledgerId) {
+        const mayRefresh = await oauthGrantMayRefresh({
+          userId,
+          clientId: token.clientId,
+          scopes: token.scope?.split(" ") ?? [],
+          ledgerId,
+          ledgerRepoId: await ledgerPins
+            .of({ grantId: token.grantId, accountId: sub })
+            .boundRepoId(),
+        });
+        if (!mayRefresh) return undefined;
+      }
       return {
         accountId: sub,
         claims: (_use, scope): IdentityClaims => {
           const claims: IdentityClaims = { sub };
-          if (!user) return claims;
           const scopes = new Set(scope.split(" "));
           if (scopes.has("email")) {
             claims.email = user.email;
@@ -413,20 +611,25 @@ export function setOidcRoutes(
 
     // accountId is "userId:ledgerId" for MCP grants — split into a clean ledger_id
     // claim; identity grants have no ledger suffix, so this resolves to undefined.
+    // `ledger_repo_id` is the repository stored for the grant at consent, so a
+    // refresh replays it rather than re-reading whatever holds the name now.
     //
     // `grant_id` names the grant the token was issued under. A JWT access token
     // is never stored, so revoking its grant deleted nothing it depended on and
     // the token kept working until it expired; every surface now refuses a
     // token whose grant is gone (`resolveIdentity`, w31-routine/445).
-    extraTokenClaims: async (_ctx, token) => ({
-      ...(await ledgerPinClaims(
-        "accountId" in token ? (token.accountId ?? "") : "",
-        resolveLedgerPin,
-      )),
-      ...("grantId" in token && token.grantId
-        ? { grant_id: token.grantId }
-        : {}),
-    }),
+    extraTokenClaims: async (_ctx, token) => {
+      const accountId = "accountId" in token ? (token.accountId ?? "") : "";
+      const grantId = "grantId" in token ? token.grantId : undefined;
+      return {
+        ...(await ledgerPinClaims(
+          accountId,
+          grantId ? ledgerPins.of({ grantId, accountId }) : undefined,
+          resolveLedgerPin,
+        )),
+        ...(grantId ? { grant_id: grantId } : {}),
+      };
+    },
 
     // Not extra metadata: listing `redirect_uris` runs the validator over it
     // for every client — DCR registrations, CIMD documents and stored clients.
@@ -447,6 +650,8 @@ export function setOidcRoutes(
         }
       },
     },
+
+    fetchResponseBodyLimits: CLIENT_FETCH_BODY_LIMITS,
 
     clientDefaults: {
       id_token_signed_response_alg: "ES256",
@@ -486,15 +691,24 @@ export function setOidcRoutes(
       if (!refreshToken || !client) return false;
       return shouldRotateRefreshToken(client, refreshToken);
     },
-
-    ...(config.env !== "production"
-      ? { dangerouslyAllowInsecureHttpToo: true }
-      : {}),
   });
 
   // Provider extends Koa — proxy=true makes it read X-Forwarded-Host/Proto when
   // building absolute URLs (discovery endpoints, auth-flow redirects).
   provider.proxy = true;
+
+  // The provider revokes a grant's tokens model by model and never reaches the
+  // grant's stored ledger pin, so drop it here. A row left behind names a grant
+  // that can no longer mint a token, and expires on its own.
+  provider.on("grant.revoked", (_ctx, grantId) => {
+    void ledgerPins.forget(grantId).catch((error: unknown) =>
+      oidcLogger.warn("could not remove a revoked grant's ledger pin", {
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  });
+
+  logRefusedClientDocuments(provider);
 
   // ADR 019 D5: oidc-provider follows OIDC and drops `offline_access` from an
   // authorization request whose `prompt` lacks `consent`, and then issues no
@@ -679,12 +893,17 @@ export function setOidcRoutes(
       // two hops, no browser, no user interaction.
       //
       // A delegated scope cannot express "this person agreed", so the credential
-      // must be the product's own session — the same rule CLI device approval
-      // applies (`cli-auth-service.authorizeSession`). This route sits outside
-      // the op-class gate by necessity (always-public.ts: requiring a token to
-      // obtain a token closes the only door in), which is exactly why the check
-      // has to live here.
-      assertSessionIdentity(identity, "Approving an OAuth authorization");
+      // must be the product's own browser session — the same rule CLI device
+      // approval applies (`cli-auth-service.authorizeSession`). A CLI sign-in
+      // is a session too, but the grant would outlive its month and its logout.
+      // This route sits outside the op-class gate by necessity
+      // (always-public.ts: requiring a token to obtain a token closes the only
+      // door in), which is exactly why the check has to live here.
+      assertBrowserSession(
+        identity,
+        layers.database.models.jwt,
+        "Approving an OAuth authorization",
+      );
 
       // oidc-provider v9 requires an explicit Grant document to issue an auth code.
       // Without grantId in the consent result, the resumed auth endpoint finds no grant
@@ -695,32 +914,24 @@ export function setOidcRoutes(
       const requestedScope = supportedScope(params.scope);
 
       let accountId: string;
-      let grantId: string;
+      let grant: Grant;
+      let pinnedRepoId: number | undefined;
 
       if (isIdentityOAuthClient(params.client_id)) {
         // Identity-only login (e.g. the Discourse forum) — no ledger concept, no
         // resource scope: this client never gets a resource (see defaultResource).
         accountId = user.id;
-        const grant = new provider.Grant({
+        grant = new provider.Grant({
           accountId,
           clientId: params.client_id as string,
         });
         grant.addOIDCScope(requestedScope);
-        grantId = await grant.save();
       } else {
         const { ledgerId } = interactionBody;
 
         if (isMobileOAuthClient(params.client_id) && ledgerId) {
           throw new errors.InvalidRequest(
             "the native client grant must be account-wide",
-          );
-        }
-        if (
-          isMobileOAuthClient(params.client_id) &&
-          interactionBody.scope !== requestedScope
-        ) {
-          throw new errors.InvalidRequest(
-            "the displayed native-client scopes do not match the interaction",
           );
         }
 
@@ -736,24 +947,32 @@ export function setOidcRoutes(
               "select either one ledger or explicit account-wide access",
             );
           }
-          if (accountWide && interactionBody.scope !== requestedScope) {
-            throw new errors.InvalidRequest(
-              "the displayed account-wide scopes do not match the interaction",
-            );
-          }
         }
 
-        if (ledgerId) {
-          await assertLedgerAccess(ledgerId, user.id, {
-            models: layers.database.models,
-            db: layers.database.db,
-            favaClientFactory: layers.clients.favaClientFactory,
-          });
+        // Both consent pages show the scopes from their URL and post them back;
+        // whichever restriction was chosen, the grant holds exactly what the
+        // person saw. A page that showed no scopes posts none.
+        if ((interactionBody.scope ?? "") !== requestedScope) {
+          throw new errors.InvalidRequest(
+            "the displayed scopes do not match the interaction",
+          );
         }
+
+        // The repository the person approved, taken from the same lookup that
+        // checked their access, so the pin names the ledger they saw.
+        pinnedRepoId = ledgerId
+          ? (
+              await assertLedgerAccess(ledgerId, user.id, {
+                models: layers.database.models,
+                db: layers.database.db,
+                favaClientFactory: layers.clients.favaClientFactory,
+              })
+            ).ledgerRepoId
+          : undefined;
 
         accountId = ledgerId ? `${user.id}:${ledgerId}` : user.id;
 
-        const grant = new provider.Grant({
+        grant = new provider.Grant({
           accountId,
           clientId: params.client_id as string,
         });
@@ -797,9 +1016,26 @@ export function setOidcRoutes(
             grant.addResourceScope(resource, requestedScope);
           }
         }
-
-        grantId = await grant.save();
       }
+
+      // A password reset revokes every grant, so one saved here ends with the
+      // session that approved it.
+      const grantId = await whileSessionStands(
+        layers.database.db,
+        layers.database.models,
+        identity,
+        async () => {
+          const saved = await grant.save();
+          // Before any code is issued, so the grant's first token already
+          // carries the approved repository.
+          if (pinnedRepoId !== undefined) {
+            await ledgerPins
+              .of({ grantId: saved, accountId })
+              .bind(pinnedRepoId);
+          }
+          return saved;
+        },
+      );
 
       await provider.interactionFinished(
         ctx.req,
@@ -836,6 +1072,10 @@ export function setOidcRoutes(
   router.all("/api-gateway/oauth/{*path}", async (ctx) => {
     try {
       pinRequestToIssuer(ctx.req);
+      const identity = identityFromState(ctx);
+      if (isBrowserSession(identity, layers.database.models.jwt)) {
+        signedInUsers.set(ctx.req, identity.userId);
+      }
       ctx.respond = false;
       await cb(ctx.req, ctx.res);
     } catch (err) {

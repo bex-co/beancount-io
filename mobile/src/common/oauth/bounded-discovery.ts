@@ -1,3 +1,4 @@
+import { fetchUntil } from "../fetch-until";
 import {
   CONNECTION_TIMEOUT_MS,
   discoverOAuthServer,
@@ -19,24 +20,17 @@ export async function discoverWithTimeout(
     fetcher?: typeof fetch;
   } = {},
 ): Promise<OAuthDiscovery> {
-  const {
-    signal,
-    timeoutMs = CONNECTION_TIMEOUT_MS,
-    fetcher = fetch,
-  } = options;
-  const controller = new AbortController();
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeoutMs);
-  const onAbort = () => controller.abort();
-  if (signal?.aborted) controller.abort();
-  signal?.addEventListener("abort", onAbort);
+  const { signal, timeoutMs = CONNECTION_TIMEOUT_MS, fetcher } = options;
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), timeoutMs);
   try {
-    return await discoverOAuthServer(serverUrl, fetcher, controller.signal);
+    return await discoverOAuthServer(
+      serverUrl,
+      fetchUntil(limit.signal, fetcher),
+      signal,
+    );
   } catch (error: unknown) {
-    if (timedOut) {
+    if (limit.signal.aborted) {
       throw new OAuthDiscoveryError(
         "unreachable",
         "The server did not respond in time",
@@ -48,6 +42,5 @@ export async function discoverWithTimeout(
     throw error;
   } finally {
     clearTimeout(timer);
-    signal?.removeEventListener("abort", onAbort);
   }
 }

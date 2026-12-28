@@ -54,7 +54,7 @@ import {
   findHeaderCurrencyConflict,
   findImportCurrencyConflicts,
 } from "../../../lib/import-currency-conflicts";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
 import { useAccountAvailability } from "@/common/hooks/use-account-availability";
 import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import { collectSourceFiles } from "@/foundation/rustledger/file-map-loader";
+import { scaled } from "@/foundation/rustledger/__tests__/growth";
 import {
   applyLedgerPricePrecedence,
   assertNotManagedPricePath,
@@ -13,7 +14,14 @@ import {
 } from "../managed-price-overlay";
 import { validateManagedPriceText } from "../managed-price-feed";
 import type { ManagedPriceFeedDeps } from "../managed-price-cache";
-import { fakeClock, feedDeps, feedResponse, feedText, TEST_CONFIG } from "./test-support";
+import {
+  asSignedIn,
+  fakeClock,
+  feedDeps,
+  feedResponse,
+  feedText,
+  TEST_CONFIG,
+} from "./test-support";
 
 const FIXTURE = readFileSync(
   join(__dirname, "fixtures", "btcusd.feed.txt"),
@@ -22,8 +30,11 @@ const FIXTURE = readFileSync(
 const URL_BTC = "https://beancount.io/prices/BTC-USD";
 const KEY_BTC = "https:/beancount.io/prices/BTC-USD";
 
+/** A signed-in load, the kind that refreshes a beancount.io feed. */
 const overlay = (files: FileMap, deps: ManagedPriceFeedDeps) =>
-  overlayManagedPrices(files, collectSourceFiles(files, "main.bean"), deps);
+  asSignedIn(() =>
+    overlayManagedPrices(files, collectSourceFiles(files, "main.bean"), deps),
+  );
 
 const price = (date: string, base: string, quote: string): DirectiveJson =>
   ({
@@ -63,9 +74,12 @@ describe("overlayManagedPrices", () => {
         observedAt: latest,
         latestPriceDate: (latest as string).slice(0, 10),
         fetchedAt: new Date(clock.now()).toISOString(),
-        nextRefreshAt: new Date(clock.now() + TEST_CONFIG.refreshMs).toISOString(),
+        nextRefreshAt: new Date(
+          clock.now() + TEST_CONFIG.refreshMs,
+        ).toISOString(),
         freshness: "recent",
         error: null,
+        noSuchPair: false,
         shadowedCount: 0,
         effectiveDates: expect.any(Array),
       },
@@ -87,7 +101,9 @@ describe("overlayManagedPrices", () => {
       freshness: "recent",
     });
     clock.advance(1000);
-    expect((await overlay(files, deps)).managedPrices[0].freshness).toBe("stale");
+    expect((await overlay(files, deps)).managedPrices[0].freshness).toBe(
+      "stale",
+    );
   });
 
   it("lets a same-date ledger price or its reciprocal win, line-preserving", async () => {
@@ -103,9 +119,15 @@ describe("overlayManagedPrices", () => {
     const out = await overlay(files, deps);
     const virtual = out.files[KEY_BTC].split("\n");
     expect(virtual).toHaveLength(text.split("\n").length);
-    expect(virtual.filter((line) => /^\d{4}-\d{2}-\d{2} price/u.test(line))).toEqual([]);
-    expect(virtual.filter((line) => line.startsWith("; shadowed"))).toHaveLength(2);
-    expect(virtual.filter((line) => line.startsWith("; price-source"))).toHaveLength(2);
+    expect(
+      virtual.filter((line) => /^\d{4}-\d{2}-\d{2} price/u.test(line)),
+    ).toEqual([]);
+    expect(
+      virtual.filter((line) => line.startsWith("; shadowed")),
+    ).toHaveLength(2);
+    expect(
+      virtual.filter((line) => line.startsWith("; price-source")),
+    ).toHaveLength(2);
     expect(out.managedPrices[0].shadowedCount).toBe(2);
     expect(out.managedPrices[0].effectiveDates).toEqual([]);
   });
@@ -118,7 +140,9 @@ describe("overlayManagedPrices", () => {
         ["2026-09-15", "77000"],
       ]);
       const { deps } = feedDeps([feedResponse(text)]);
-      const files = { "main.bean": `include "${URL_BTC}"\n${spelling} price BTC 5 USD\n` };
+      const files = {
+        "main.bean": `include "${URL_BTC}"\n${spelling} price BTC 5 USD\n`,
+      };
       const out = await overlay(files, deps);
       expect(out.managedPrices[0].shadowedCount).toBe(1);
       expect(out.managedPrices[0].effectiveDates).toEqual(["2026-09-15"]);
@@ -128,24 +152,32 @@ describe("overlayManagedPrices", () => {
   // Stock and the engine both keep a price whose line is indented as a Price
   // directive (with a syntax error beside it), so it is the ledger's own
   // price and shadows the feed's point like a column-0 one — and the
-  // matcher must not mistake it for a managed directive afterwards.
-  it.each(["  2026-09-14 price BTC 5 USD", "\t2026-09-14 price BTC 5 USD"])(
-    "lets an indented ledger price shadow the managed point",
-    async (line) => {
-      const text = feedText([
-        ["2026-09-14", "76000"],
-        ["2026-09-15", "77000"],
-      ]);
-      const { deps } = feedDeps([feedResponse(text)]);
-      const files = { "main.bean": `include "${URL_BTC}"\n${line}\n` };
-      const out = await overlay(files, deps);
-      expect(out.managedPrices[0].shadowedCount).toBe(1);
-      expect(out.managedPrices[0].effectiveDates).toEqual(["2026-09-15"]);
-      const isManaged = managedPriceDirectiveMatcher(out.managedPrices);
-      expect(isManaged?.(price("2026-09-14", "BTC", "USD"))).toBe(false);
-      expect(isManaged?.(price("2026-09-15", "BTC", "USD"))).toBe(true);
-    },
-  );
+  // matcher must not mistake it for a managed directive afterwards. So does
+  // a price spelled with no blank around `price` or with extra date digits,
+  // which stock and the engine read on that date too (w31-routine/644).
+  it.each([
+    "  2026-09-14 price BTC 5 USD",
+    "\t2026-09-14 price BTC 5 USD",
+    "2026-09-14price BTC 5 USD",
+    "2026-09-14 priceBTC 5 USD",
+    "2026-09-14priceBTC 5 USD",
+    "02026-09-14 price BTC 5 USD",
+    "2026-009-014 price BTC 5 USD",
+    "2026-09-14price USD 5 BTC",
+  ])("lets the ledger price %j shadow the managed point", async (line) => {
+    const text = feedText([
+      ["2026-09-14", "76000"],
+      ["2026-09-15", "77000"],
+    ]);
+    const { deps } = feedDeps([feedResponse(text)]);
+    const files = { "main.bean": `include "${URL_BTC}"\n${line}\n` };
+    const out = await overlay(files, deps);
+    expect(out.managedPrices[0].shadowedCount).toBe(1);
+    expect(out.managedPrices[0].effectiveDates).toEqual(["2026-09-15"]);
+    const isManaged = managedPriceDirectiveMatcher(out.managedPrices);
+    expect(isManaged?.(price("2026-09-14", "BTC", "USD"))).toBe(false);
+    expect(isManaged?.(price("2026-09-15", "BTC", "USD"))).toBe(true);
+  });
 
   it("does not shadow a managed price on a date the ledger does not price", async () => {
     const text = feedText([
@@ -159,7 +191,10 @@ describe("overlayManagedPrices", () => {
     const out = await overlay(files, deps);
     expect(out.files[KEY_BTC]).toBe(text);
     expect(out.managedPrices[0].shadowedCount).toBe(0);
-    expect(out.managedPrices[0].effectiveDates).toEqual(["2026-09-14", "2026-09-15"]);
+    expect(out.managedPrices[0].effectiveDates).toEqual([
+      "2026-09-14",
+      "2026-09-15",
+    ]);
   });
 
   it("identifies exactly the directives the feed contributed", async () => {
@@ -173,7 +208,10 @@ describe("overlayManagedPrices", () => {
       "main.bean": `include "${URL_BTC}"\n2026-09-14 price BTC 1 USD\n2026-09-12 price BTC 2 USD\n2026-09-15 price ETH 3 USD\n`,
     };
     const out = await overlay(files, deps);
-    expect(out.managedPrices[0].effectiveDates).toEqual(["2026-09-13", "2026-09-15"]);
+    expect(out.managedPrices[0].effectiveDates).toEqual([
+      "2026-09-13",
+      "2026-09-15",
+    ]);
     const isManaged = managedPriceDirectiveMatcher(out.managedPrices);
     expect(isManaged).not.toBeNull();
     if (!isManaged) return;
@@ -184,7 +222,14 @@ describe("overlayManagedPrices", () => {
     expect(isManaged(price("2026-09-12", "BTC", "USD"))).toBe(false);
     expect(isManaged(price("2026-09-15", "ETH", "USD"))).toBe(false);
     expect(isManaged(price("2026-09-15", "USD", "BTC"))).toBe(false);
-    expect(isManaged({ type: "open", date: "2026-09-15", account: "Assets:A", currencies: [] } as DirectiveJson)).toBe(false);
+    expect(
+      isManaged({
+        type: "open",
+        date: "2026-09-15",
+        account: "Assets:A",
+        currencies: [],
+      } as DirectiveJson),
+    ).toBe(false);
   });
 
   it("has no matcher when no feed contributed anything", async () => {
@@ -252,7 +297,9 @@ describe("overlayManagedPrices", () => {
     });
     expect(calls).toHaveLength(2);
     expect(out.managedPrices.map((s) => s.alias)).toEqual(["A", "B"]);
-    expect(Object.keys(out.files)).not.toContain("https:/beancount.io/prices/C");
+    expect(Object.keys(out.files)).not.toContain(
+      "https:/beancount.io/prices/C",
+    );
   });
 
   it("never overwrites a committed file that already sits on the engine key", async () => {
@@ -272,8 +319,10 @@ describe("precedence helpers", () => {
   it("collects (date, base, quote) from price lines only", () => {
     const pairs = collectLedgerPricePairs(
       {
-        "a.bean": '2026-01-01 price BTC 1 USD\n2026-01-02 * "x"\n  Assets:A 1 USD\n',
-        "b.bean": "2026-01-03 price ETH 2 EUR ; c\n  ; 2026-01-04 price ETH 2 EUR\n",
+        "a.bean":
+          '2026-01-01 price BTC 1 USD\n2026-01-02 * "x"\n  Assets:A 1 USD\n',
+        "b.bean":
+          "2026-01-03 price ETH 2 EUR ; c\n  ; 2026-01-04 price ETH 2 EUR\n",
       },
       ["a.bean", "b.bean", "missing.bean"],
     );
@@ -295,6 +344,24 @@ describe("precedence helpers", () => {
       expect([...pairs]).toEqual(["2026-01-10\0BTC\0USD"]);
     },
   );
+
+  // Blanks may follow the base or sit in the amount; a long run of them is
+  // still read once, so a ledger's own scan costs what its length does.
+  it("reads a long run of blanks after the base in linear time", async () => {
+    const { value: pairs, ms, limit } = await scaled(100_000, (blanks) =>
+      collectLedgerPricePairs(
+        {
+          "a.bean": `2026-01-01 price ABC${" ".repeat(blanks)}x\n2026-01-02 price ABC  USD 5\n2026-01-03 price ABC \t 1 \t EUR\n`,
+        },
+        ["a.bean"],
+      ),
+    );
+    expect(ms).toBeLessThan(limit);
+    expect([...pairs].sort()).toEqual([
+      "2026-01-02\0ABC\0USD",
+      "2026-01-03\0ABC\0EUR",
+    ]);
+  });
 
   it.each([
     [
@@ -356,11 +423,14 @@ describe("precedence helpers", () => {
     const ledger =
       'include "feed.bean"\n* Prices for the 12" binder\n2026-09-10 price BTC 70000 USD\n' +
       '* Transactions\n2026-09-12 * "Later"\n  Assets:A  1 USD\n  Assets:B\n';
-    const feed = "2026-09-10 price BTC 69000 USD\n2026-09-11 price BTC 69500 USD\n";
+    const feed =
+      "2026-09-10 price BTC 69000 USD\n2026-09-11 price BTC 69500 USD\n";
     const validation = validateManagedPriceText(feed);
     if (!validation.ok) throw new Error(validation.reason);
 
-    const pairs = collectLedgerPricePairs({ "main.bean": ledger }, ["main.bean"]);
+    const pairs = collectLedgerPricePairs({ "main.bean": ledger }, [
+      "main.bean",
+    ]);
     const result = applyLedgerPricePrecedence(feed, validation.feed, pairs);
 
     expect(result.shadowedCount).toBe(1);
@@ -382,6 +452,40 @@ describe("precedence helpers", () => {
     ]);
   });
 
+  // Stock's lexer reads a date as `[0-9]{4,}[-/][0-9]+[-/][0-9]+` and needs
+  // no blank around `price`; the engine reads each of these on its date too
+  // (w31-routine/644).
+  it("reads every price spelling stock reads", () => {
+    const pairs = collectLedgerPricePairs(
+      {
+        "a.bean":
+          "2026-12-17 price ITOT 1.00 USD\n2026-12-16price ITOT 2.00 USD\n" +
+          "2026-12-15 priceITOT 3.00 USD\n02026-12-14 price ITOT 4.00 USD\n" +
+          "2026-012-011 price ITOT 5.00 USD\n",
+      },
+      ["a.bean"],
+    );
+    expect([...pairs].sort()).toEqual([
+      "2026-12-11\0ITOT\0USD",
+      "2026-12-14\0ITOT\0USD",
+      "2026-12-15\0ITOT\0USD",
+      "2026-12-16\0ITOT\0USD",
+      "2026-12-17\0ITOT\0USD",
+    ]);
+  });
+
+  it.each([
+    "2026-13-05 price ITOT 6 USD",
+    "10000-12-14 price ITOT 6 USD",
+    "00000-12-14 price ITOT 6 USD",
+    "2026-12-99999999999999999999 price ITOT 6 USD",
+    "2026-12-14 prices ITOT 6 USD",
+  ])("reads no price from %j, which stock refuses", (line) => {
+    expect([
+      ...collectLedgerPricePairs({ "a.bean": `${line}\n` }, ["a.bean"]),
+    ]).toEqual([]);
+  });
+
   // An indented comment between a shadowed price and its metadata ended the
   // walk, leaving the metadata indented under nothing: the effective feed
   // failed to parse (w5/632).
@@ -396,7 +500,9 @@ describe("precedence helpers", () => {
     const result = applyLedgerPricePrecedence(
       text,
       validation.feed,
-      collectLedgerPricePairs({ "a.bean": "2026-10-15 price XC 12 USD\n" }, ["a.bean"]),
+      collectLedgerPricePairs({ "a.bean": "2026-10-15 price XC 12 USD\n" }, [
+        "a.bean",
+      ]),
     );
 
     const lines = result.text.split("\n");
@@ -408,14 +514,19 @@ describe("precedence helpers", () => {
       "",
     ]);
     expect(lines.slice(7, 9)).toEqual(text.split("\n").slice(7, 9));
-    expect(result).toMatchObject({ shadowedCount: 1, effectiveDates: ["2026-10-16"] });
+    expect(result).toMatchObject({
+      shadowedCount: 1,
+      effectiveDates: ["2026-10-16"],
+    });
   });
 
   it("returns the text untouched when nothing is shadowed", () => {
     const text = feedText([["2026-09-15", "1"]]);
     const validation = validateManagedPriceText(text);
     if (!validation.ok) throw new Error(validation.reason);
-    expect(applyLedgerPricePrecedence(text, validation.feed, new Set())).toEqual({
+    expect(
+      applyLedgerPricePrecedence(text, validation.feed, new Set()),
+    ).toEqual({
       text,
       shadowedCount: 0,
       effectiveDates: ["2026-09-15"],
@@ -453,7 +564,9 @@ describe("managedPriceFreshness", () => {
 
 describe("assertNotManagedPricePath", () => {
   it("refuses a virtual key with a precise read-only error and passes anything else", () => {
-    expect(() => assertNotManagedPricePath("main.bean", [KEY_BTC])).not.toThrow();
+    expect(() =>
+      assertNotManagedPricePath("main.bean", [KEY_BTC]),
+    ).not.toThrow();
     expect(() => assertNotManagedPricePath(KEY_BTC, [])).not.toThrow();
     expect(() => assertNotManagedPricePath(KEY_BTC, [KEY_BTC])).toThrow(
       `Operation 'edit managed price source' not allowed: ${KEY_BTC} is a managed price feed resolved from a URL include and is read-only`,

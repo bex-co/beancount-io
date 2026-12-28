@@ -77,7 +77,7 @@ vi.mock("@/common/lib/fava-options", () => ({
   getUpcomingEventsDays: () => mocks.upcomingEventsDays,
 }));
 
-vi.mock("@/common/hooks/use-ledger.ts", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: {} }),
 }));
 
@@ -313,10 +313,8 @@ describe("LedgerSidebar", () => {
   });
 
   it("shows status only when the ledger needs attention", async () => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
     mocks.errors = [{ message: "one" }, { message: "two" }];
-    mocks.events = [{ date: today.toISOString().slice(0, 10) }];
+    mocks.events = [{ date: format(new Date(), "yyyy-MM-dd") }];
     const user = userEvent.setup();
 
     render(

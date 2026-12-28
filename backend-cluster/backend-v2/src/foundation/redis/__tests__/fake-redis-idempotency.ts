@@ -25,9 +25,11 @@ const store: IdempotencyStore = {
     const state = fakeRedisIdempotencyState;
     if (state.down) return undefined;
     const record = state.records.get(key);
-    if (record) return { claimed: false, record };
+    const resumed =
+      record?.status === "unanswered" && record.requestHash === requestHash;
+    if (record && !resumed) return { claimed: false, record };
     state.records.set(key, { requestHash, status: "in-progress" });
-    return { claimed: true };
+    return { claimed: true, unanswered: record?.unanswered ?? [] };
   },
   async complete(key, requestHash, result) {
     const state = fakeRedisIdempotencyState;
@@ -42,6 +44,15 @@ const store: IdempotencyStore = {
   async release(key) {
     if (fakeRedisIdempotencyState.down) return;
     fakeRedisIdempotencyState.records.delete(key);
+  },
+  async park(key, requestHash, unanswered) {
+    const state = fakeRedisIdempotencyState;
+    if (state.down) return;
+    state.records.set(key, {
+      requestHash,
+      status: "unanswered",
+      unanswered: JSON.parse(JSON.stringify(unanswered)),
+    });
   },
   async peek(key) {
     const state = fakeRedisIdempotencyState;

@@ -7,12 +7,13 @@
  * PARITY NOTE (documented divergence): the V1 detailed `entry_hash` was
  * beancount's `hash_entry(entry)` with meta folded in (filename/lineno), which
  * the rustledger wire cannot reproduce — the engine's occurrence-disambiguated
- * entry ID is emitted instead. Parity suites mask `entry_hash` accordingly.
+ * entry ID is emitted instead.
  */
 import type { DirectiveJson } from "@rustledger/wasm";
 import type { JournalAmountPublic } from "@/foundation/ledger-api-types";
 import {
   AdvancedFilterParseError,
+  filterDirectivesAsync,
   getDirectiveSourceId,
   makeAccountNameMatcher,
   shownPerUnitCost,
@@ -217,21 +218,93 @@ function directivePayee(directive: DirectiveJson): string {
   return directive.type === "transaction" ? (directive.payee ?? "") : "";
 }
 
+/** A filter the matcher refuses is the caller's 400. */
+function asCallerError(error: unknown): unknown {
+  return error instanceof AdvancedFilterParseError
+    ? new BadUserInputError(error.message)
+    : error;
+}
+
 /** The account filter's matcher; a filter it refuses is the caller's 400. */
 function legacyAccountMatcher(value: string): (accountName: string) => boolean {
   try {
     return makeAccountNameMatcher(value);
   } catch (error) {
-    if (error instanceof AdvancedFilterParseError) {
-      throw new BadUserInputError(error.message);
-    }
-    throw error;
+    throw asCallerError(error);
   }
+}
+
+/**
+ * The accounts V1 compares with the filter: a transaction's postings, else the
+ * entry's own `account`. Narrower than the main journal's `getEntryAccounts`,
+ * which also reads a pad's source account and a custom entry's account values.
+ */
+function legacyEntryAccounts(entry: DirectiveJson): string[] {
+  if (entry.type === "transaction") {
+    return entry.postings.map((posting) => posting.account);
+  }
+  return "account" in entry && typeof entry.account === "string"
+    ? [entry.account]
+    : [];
+}
+
+/**
+ * The ledger's account names the filter selects, matched in the worker pool
+ * under its filter time limit. Each distinct name is sent once, as an `open`,
+ * so which of an entry's accounts count stays this module's rule.
+ */
+async function selectLegacyAccounts(
+  directives: DirectiveJson[],
+  accountFilter: string,
+): Promise<ReadonlySet<string>> {
+  const opens = [...new Set(directives.flatMap(legacyEntryAccounts))].map(
+    (account) => ({
+      type: "open" as const,
+      date: "1970-01-01",
+      account,
+      currencies: [],
+      meta: {},
+    }),
+  );
+  try {
+    const selected = await filterDirectivesAsync(opens, {
+      account: accountFilter,
+    });
+    return new Set(selected.flatMap(legacyEntryAccounts));
+  } catch (error) {
+    throw asCallerError(error);
+  }
+}
+
+/**
+ * {@link runLegacyJournal} for a request: the account filter is matched in the
+ * worker pool, so a slow pattern does not hold up other requests.
+ */
+export async function getLegacyJournal(
+  allDirectives: DirectiveJson[],
+  args: LegacyJournalArgs,
+  entryIds: Map<DirectiveJson, string>,
+  sourceLocations: Map<string, EntrySourceLocation>,
+  balanceDiffs?: ReadonlyMap<DirectiveJson, JournalAmountPublic>,
+): Promise<LegacyEntry[]> {
+  const selectedAccounts = args.accountFilter
+    ? await selectLegacyAccounts(allDirectives, args.accountFilter)
+    : undefined;
+  return runLegacyJournal(
+    allDirectives,
+    args,
+    entryIds,
+    sourceLocations,
+    balanceDiffs,
+    selectedAccounts,
+  );
 }
 
 /**
  * The V1 `get_legacy_journal` algorithm over the rustledger directive stream
  * (date-sorted ascending, equivalent to fava's `ledger.all_entries`).
+ * Without `selectedAccounts` the account filter is matched on the calling
+ * thread with no time limit; requests go through {@link getLegacyJournal}.
  */
 export function runLegacyJournal(
   allDirectives: DirectiveJson[],
@@ -239,6 +312,7 @@ export function runLegacyJournal(
   entryIds: Map<DirectiveJson, string>,
   sourceLocations: Map<string, EntrySourceLocation>,
   balanceDiffs?: ReadonlyMap<DirectiveJson, JournalAmountPublic>,
+  selectedAccounts?: ReadonlySet<string>,
 ): LegacyEntry[] {
   const {
     first,
@@ -280,9 +354,11 @@ export function runLegacyJournal(
 
   const searchLower = searchQuery ? searchQuery.toLowerCase() : "";
   // Compiled once for the whole list, not per entry.
-  const accountMatcher = accountFilter
-    ? legacyAccountMatcher(accountFilter)
-    : null;
+  const accountMatcher = !accountFilter
+    ? null
+    : selectedAccounts
+      ? (account: string): boolean => selectedAccounts.has(account)
+      : legacyAccountMatcher(accountFilter);
   if (
     searchQuery ||
     accountFilter ||
@@ -312,22 +388,10 @@ export function runLegacyJournal(
         if (!searchableText.includes(searchLower)) return false;
       }
 
-      if (accountMatcher) {
-        let accountMatch = false;
-        // The main journal's rule (w21/328): a plain name is a whole run of
-        // components, not a substring; regex syntax keeps Fava's search.
-        const test = accountMatcher;
-        if (entry.type === "transaction") {
-          for (const posting of entry.postings) {
-            if (test(posting.account)) {
-              accountMatch = true;
-              break;
-            }
-          }
-        } else if ("account" in entry && typeof entry.account === "string") {
-          accountMatch = test(entry.account);
-        }
-        if (!accountMatch) return false;
+      // The main journal's rule (w21/328): a plain name is a whole run of
+      // components, not a substring; regex syntax keeps Fava's search.
+      if (accountMatcher && !legacyEntryAccounts(entry).some(accountMatcher)) {
+        return false;
       }
 
       if (
@@ -380,13 +444,17 @@ export function runLegacyJournal(
   if (beforeInt !== null) endIdx = beforeInt;
   let paginated = entries.slice(startIdx, endIdx);
 
-  if (first !== undefined && last !== undefined) {
-    if (first < paginated.length) paginated = paginated.slice(0, first);
-    if (last < paginated.length) paginated = paginated.slice(-last);
-  } else if (first !== undefined) {
-    paginated = paginated.slice(0, first);
-  } else if (last !== undefined) {
-    paginated = paginated.slice(-last);
+  // `first`/`last` are counts, so they index from the ends by length:
+  // `slice(-last)` with `last: 0` is `slice(-0)`, the whole list, and a
+  // negative count dropped entries from the opposite end. Clamped at
+  // zero, either fetches nothing.
+  if (first !== undefined) {
+    paginated = paginated.slice(0, Math.max(0, first));
+  }
+  if (last !== undefined) {
+    paginated = paginated.slice(
+      Math.max(0, paginated.length - Math.max(0, last)),
+    );
   }
 
   return paginated.map((directive) => {

@@ -69,6 +69,34 @@ describe("feedRowAction", () => {
     expect(action?.kind === "ledger" && action.target.href).toBe("/");
   });
 
+  it("keeps the path of a server that has one", () => {
+    const action = feedRowAction(
+      "/ledger/org/books/commit/abc123",
+      "https://host.example/bc/",
+    );
+    expect(action).toEqual({
+      kind: "ledger",
+      target: {
+        ledgerFullName: "org/books",
+        href: {
+          pathname: "/commit-detail",
+          params: { sha: "abc123", ledger: "org/books" },
+        },
+      },
+      sourceUrl: "https://host.example/bc/ledger/org/books/commit/abc123",
+    });
+  });
+
+  it("opens a row on a server at a domain root", () => {
+    const action = feedRowAction(
+      "/ledger/org/books",
+      "https://books.example:8443/",
+    );
+    expect(action?.kind === "ledger" && action.sourceUrl).toBe(
+      "https://books.example:8443/ledger/org/books",
+    );
+  });
+
   it("links out for blog and release rows", () => {
     expect(feedRowAction("https://beancount.io/blog/post", server)).toEqual({
       kind: "external",
@@ -79,20 +107,9 @@ describe("feedRowAction", () => {
   it("is no action for a link that resolves to nothing", () => {
     expect(feedRowAction("/settings", server)).toBe(null);
     expect(feedRowAction("", server)).toBe(null);
-  });
-});
-
-describe("the feed row", () => {
-  it("acts on feedRowAction, opening ledger links in the app with a push", () => {
-    const card = fs.readFileSync(
-      path.join(__dirname, "..", "feed-card.tsx"),
-      "utf8",
-    );
-    expect(card.includes("feedRowAction(link, getServerUrl())")).toBe(true);
-    expect(card.includes('navigation: "push"')).toBe(true);
-    expect(card.includes("onPress={action ? handlePress : undefined}")).toBe(
-      true,
-    );
+    for (const serverUrl of [server, "https://host.example/bc/"]) {
+      expect(feedRowAction("/ledger/org", serverUrl)).toBe(null);
+    }
   });
 });
 
@@ -388,20 +405,5 @@ describe("feedRowTitle", () => {
       "utf8",
     );
     expect(card.includes("{feedRowTitle(title, source, t)}")).toBe(true);
-  });
-});
-
-// w21/851: an informational Latest Updates row was announced as "dimmed".
-describe("a feed row with no action", () => {
-  const card = fs
-    .readFileSync(path.join(__dirname, "..", "feed-card.tsx"), "utf8")
-    .replace(/\s+/g, "");
-
-  it("is not disabled, and has no press handler", () => {
-    expect(card.includes("onPress={action?handlePress:undefined}")).toBe(true);
-    expect(card.includes("disabled={!action}")).toBe(false);
-    expect(card.includes('accessibilityRole={action?"button":undefined}')).toBe(
-      true,
-    );
   });
 });

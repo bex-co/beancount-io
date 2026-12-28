@@ -362,7 +362,13 @@ export class InternalServerError extends DomainError {
  * throw new ServiceUnavailableError("Ledger API", undefined, "…what to do next");
  */
 export class ServiceUnavailableError extends DomainError {
-  constructor(service: string, retryAfter?: number, hint?: string) {
+  constructor(
+    service: string,
+    retryAfter?: number,
+    hint?: string,
+    /** The service never saw the request, so a write sent to it did nothing. */
+    readonly notSent = false,
+  ) {
     super(
       ErrorCategory.SERVICE_UNAVAILABLE,
       `${service} is temporarily unavailable`,

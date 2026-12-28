@@ -246,10 +246,12 @@ describe("JobScheduler", () => {
       // Execute the wrapped task - it should call our failing job task
       await taskWrapper();
 
-      // Error should be logged but not thrown
+      // Logged as its summary, never the error itself, and not thrown
       expect(logger.error).toHaveBeenCalledWith(
         expect.stringContaining("Job failed:"),
-        expect.any(Error),
+        expect.objectContaining({
+          error: { name: "Error", message: "Job failed" },
+        }),
       );
     });
   });

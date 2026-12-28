@@ -5,16 +5,22 @@ import {
   TouchableHighlight,
   useWindowDimensions,
 } from "react-native";
+import DateTimePicker, {
+  IOSNativeProps,
+} from "@react-native-community/datetimepicker";
+import { useCalendars } from "expo-localization";
 import RNDateTimePickerModal, {
   CustomCancelButtonPropTypes,
   CustomConfirmButtonPropTypes,
   ReactNativeModalDateTimePickerProps,
 } from "react-native-modal-datetime-picker";
 import { useReactiveVar } from "@apollo/client";
+import { getFormatDate } from "@/common/format-util";
 import { useTheme } from "@/common/theme";
 import { localeVar } from "@/common/vars";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useReduceMotion } from "@/common/hooks/use-reduce-motion";
+import { useCloseOnLink } from "@/common/hooks/use-close-on-link";
 
 /**
  * Holds the sheet still when Reduce Motion is on. The library's own `Modal`
@@ -31,6 +37,49 @@ const sheetAtRestIOS: Pick<
 > = {
   modalStyleIOS: { transform: [{ translateY: 0 }] },
   backdropStyleIOS: { opacity: 0.4 },
+};
+
+const styles = StyleSheet.create({
+  // The native wheel sets its own width (330 pt, in a 370 pt card on an iPhone
+  // 17e) and the library's container only stretches its children, so without
+  // this the wheel stands at the card's leading edge (w23-routine/498).
+  wheel: { alignSelf: "center" },
+  pickedDate: {
+    paddingTop: 16,
+    paddingHorizontal: 10,
+    textAlign: "center",
+    fontSize: 20,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+  },
+});
+
+/**
+ * The wheel under the date it stands on, written as the fields write it.
+ *
+ * `UIDatePicker` follows the phone's calendar, not its `locale`, and the native
+ * package has no prop for it: in a Thai region the wheel reads 2569 for
+ * 2026-12-24, in an Iranian one 3 Dey 1405 (w23-routine/493). A calendar inside
+ * the locale (`-u-ca-gregory`, `@calendar=gregorian`) changes nothing. `value`
+ * is what the library hands to `onConfirm`, so this line is the date Confirm
+ * saves.
+ */
+const WheelUnderLedgerDate: React.FC<IOSNativeProps> = (props) => {
+  const { colorTheme } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  return (
+    <>
+      <Text
+        key={`picked-${fontScale}`}
+        style={[styles.pickedDate, { color: colorTheme.text01 }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+      >
+        {getFormatDate(props.value)}
+      </Text>
+      <DateTimePicker {...props} />
+    </>
+  );
 };
 
 /** Shared action-card sizing: grows with Dynamic Type instead of clipping labels. */
@@ -134,6 +183,8 @@ const ThemedConfirmButton: React.FC<CustomConfirmButtonPropTypes> = ({
  *   appearance, so the picker never mismatches an in-app theme override.
  * - The picker card and cancel button use the elevated-surface token, so the
  *   modal stands clear of the near-black page instead of merging into it.
+ * - On a phone whose calendar is not Gregorian, the ledger date being picked is
+ *   written above the wheel (`WheelUnderLedgerDate`).
  * - With Reduce Motion on, the sheet appears in place instead of sliding up
  *   (`sheetAtRestIOS`).
  *
@@ -147,6 +198,10 @@ export const DatePickerModal: React.FC<ReactNativeModalDateTimePickerProps> = (
   const locale = useReactiveVar(localeVar);
   const { t } = useTranslations();
   const reduceMotion = useReduceMotion();
+  // Only "gregory" counts: `expo-localization` reports a calendar it does not
+  // know (iOS 26 added eleven) as "iso8601".
+  const gregorian = useCalendars()[0].calendar === "gregory";
+  useCloseOnLink(props.isVisible === true, props.onCancel);
   return (
     <RNDateTimePickerModal
       locale={locale || undefined}
@@ -157,6 +212,8 @@ export const DatePickerModal: React.FC<ReactNativeModalDateTimePickerProps> = (
       pickerContainerStyleIOS={{ backgroundColor: colorTheme.controlFill }}
       customCancelButtonIOS={ThemedCancelButton}
       customConfirmButtonIOS={ThemedConfirmButton}
+      customPickerIOS={gregorian ? undefined : WheelUnderLedgerDate}
+      pickerComponentStyleIOS={styles.wheel}
       {...(reduceMotion ? sheetAtRestIOS : {})}
       {...props}
     />

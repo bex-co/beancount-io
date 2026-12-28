@@ -65,7 +65,6 @@ function openScreen(multiline: boolean, initialValue?: string) {
       Pressable: "Pressable",
       ScrollView: "ScrollView",
       Text: "Text",
-      KeyboardAvoidingView: "KeyboardAvoidingView",
       Platform: { OS: "ios" },
       useWindowDimensions: () => ({ fontScale: 1 }),
     },
@@ -93,8 +92,11 @@ function openScreen(multiline: boolean, initialValue?: string) {
       leadingInputTextAlign: () => "left",
       letterSpacing: (n: number) => n,
     },
-    "@/common/hooks/use-stack-keyboard-offset": {
-      useStackKeyboardOffset: () => 0,
+    "@/components/above-keyboard-view": {
+      AboveKeyboardView: "AboveKeyboardView",
+    },
+    "@/common/hooks/use-top-on-new-search": {
+      useTopOnNewSearch: () => undefined,
     },
     "@/common/hooks/use-unsaved-changes-guard": {
       useUnsavedChangesGuard: (
@@ -219,6 +221,44 @@ for (const [screen, multiline] of [
         "save Corner Bakery Downtown",
         "back saved=true",
       ]);
+    });
+  });
+}
+
+// w23-routine/502: the Pinyin keyboard shows U+2006 between the syllables of a
+// word being typed, and Save before one was chosen wrote it into the ledger.
+for (const [screen, multiline] of [
+  ["Payee", false],
+  ["Narration", true],
+] as const) {
+  describe(`A Pinyin word typed in ${screen}`, () => {
+    // Any other value ends the word being typed (w23-routine/501).
+    it("stays in the field exactly as the keyboard sends it", () => {
+      const screen = openScreen(multiline);
+      for (const text of ["k", "ka", "ka\u2006f", "ka\u2006fei", "咖啡"]) {
+        expect(screen.type(text)).toBe(true);
+        expect(screen.field().value).toBe(text);
+      }
+      screen.save();
+      expect(screen.events).toEqual(["save 咖啡", "back saved=true"]);
+    });
+
+    it("is saved without the gaps, and finds suggestions before a word is chosen", () => {
+      const saved = openScreen(multiline);
+      saved.type("al\u2006di");
+      saved.save();
+      expect(saved.events).toEqual(["save aldi", "back saved=true"]);
+
+      const picked = openScreen(multiline);
+      picked.type("ba\u2006ker");
+      picked.pick("Corner Bakery Downtown");
+      expect(picked.events[0]).toBe("save Corner Bakery Downtown");
+    });
+
+    it("saved earlier with a gap opens as it is and leaves without asking", () => {
+      const screen = openScreen(multiline, "al\u2006di");
+      expect(screen.field().value).toBe("al\u2006di");
+      expect(screen.asks()).toBe(false);
     });
   });
 }

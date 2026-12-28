@@ -2,6 +2,8 @@ import {
   holdPendingAppLinkForSignIn,
   releaseHeldAppLink,
 } from "../app-links/pending-app-link";
+import { purgeApolloCache } from "../apollo/cache-persist";
+import { apolloClient } from "../apollo/client";
 import { persistSession } from "../vars/session";
 import { clearAccountChoiceNeeded } from "./account-choice";
 import { createAuthorizationCompleter } from "./authorization-completer";
@@ -26,6 +28,12 @@ export const completeOAuthAuthorization = createAuthorizationCompleter({
     // waiting for sign-in is the finisher's to open, not that effect's.
     holdPendingAppLinkForSignIn();
     try {
+      // Every sign-in starts from an empty store. Before the session is set:
+      // clearing cancels running queries, and the new account's start then.
+      await apolloClient.clearStore().catch(() => undefined);
+      // The saved copy too, which a signed-out launch leaves in place. After the
+      // clear, so a save already due cannot put the old data back.
+      await purgeApolloCache().catch(() => undefined);
       await persistSession(session, isCurrent);
       if (isCurrent()) await clearAccountChoiceNeeded().catch(() => undefined);
     } catch (error) {

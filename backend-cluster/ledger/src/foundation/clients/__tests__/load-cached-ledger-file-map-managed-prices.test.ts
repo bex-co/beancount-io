@@ -1,9 +1,10 @@
 import { CACHE_KEYS } from "@/shared/cache";
 import {
-  loadCachedFileMapForRepo,
-  overlayProjectedManagedPrices,
+  loadCachedFileMapForRepo as loadAnyCaller,
+  overlayProjectedManagedPrices as overlayProjectedAnyCaller,
 } from "../load-cached-ledger-file-map";
 import {
+  asSignedIn,
   fakeClock,
   feedResponse,
   feedText,
@@ -15,6 +16,14 @@ import {
 } from "@/foundation/managed-prices/__tests__/test-support";
 
 const URL_BTC = "https://beancount.io/prices/BTC-USD";
+
+// Each load runs as a signed-in caller, the kind that refreshes a
+// beancount.io feed.
+const loadCachedFileMapForRepo = (...args: Parameters<typeof loadAnyCaller>) =>
+  asSignedIn(() => loadAnyCaller(...args));
+const overlayProjectedManagedPrices = (
+  ...args: Parameters<typeof overlayProjectedAnyCaller>
+) => asSignedIn(() => overlayProjectedAnyCaller(...args));
 const KEY_BTC = "https:/beancount.io/prices/BTC-USD";
 const LEDGER = {
   "main.bean": `option "operating_currency" "USD"\n2020-01-01 open Assets:BTC BTC\ninclude "${URL_BTC}"\n`,
@@ -176,7 +185,7 @@ describe("overlayProjectedManagedPrices", () => {
     const helper = memoryCache();
     const text = feedText([["2026-09-15", "76000", "2026-09-15T08:29:00Z"]]);
     const { fetchImpl, calls } = scriptedFetch([feedResponse(text, '"e1"')]);
-    const files = await overlayProjectedManagedPrices(
+    const { files } = await overlayProjectedManagedPrices(
       PROJECTED,
       "main.bean",
       helper,
@@ -198,7 +207,7 @@ describe("overlayProjectedManagedPrices", () => {
     const { client } = giteaClient(LEDGER);
     await loadCachedFileMapForRepo(client, helper, "o", "r", { managedPrices });
 
-    const files = await overlayProjectedManagedPrices(
+    const { files } = await overlayProjectedManagedPrices(
       PROJECTED,
       "main.bean",
       helper,
@@ -210,7 +219,7 @@ describe("overlayProjectedManagedPrices", () => {
 
   it("adds nothing when the projection holds no managed include", async () => {
     const { fetchImpl, calls } = scriptedFetch([]);
-    const files = await overlayProjectedManagedPrices(
+    const { files } = await overlayProjectedManagedPrices(
       { "main.bean": "2020-01-01 open Assets:Cash USD\n" },
       "main.bean",
       memoryCache(),

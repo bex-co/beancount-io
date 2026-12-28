@@ -4,16 +4,20 @@ interface ToastOptions {
   title: string;
   description?: string;
   variant?: "default" | "destructive";
+  /** A button on the toast, such as the way to the page that fixes a failure. */
+  action?: { label: string; onClick: () => void };
 }
 
 export function useToast() {
-  const toast = ({ title, description, variant }: ToastOptions) => {
+  const toast = ({ title, description, variant, action }: ToastOptions) => {
     const message = description ? `${title}: ${description}` : title;
+    const show =
+      variant === "destructive" ? sonnerToast.error : sonnerToast.success;
 
-    if (variant === "destructive") {
-      sonnerToast.error(message);
+    if (action) {
+      show(message, { action });
     } else {
-      sonnerToast.success(message);
+      show(message);
     }
   };
 

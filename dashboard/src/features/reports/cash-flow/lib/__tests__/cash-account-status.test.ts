@@ -47,6 +47,22 @@ describe("isClosedZeroBalance", () => {
 });
 
 describe("joinCashAccountStatus", () => {
+  it("goes by the last open of an account opened again (w23-routine/542)", () => {
+    const opens = [
+      { openedAt: "2026-09-01", closedAt: null },
+      { openedAt: "2026-01-01", closedAt: "2026-06-30" },
+    ].map((dates) => ({ account: "Assets:Cash", entryCount: 3, ...dates }));
+    for (const directives of [opens, [...opens].reverse()]) {
+      const rows = joinCashAccountStatus(
+        [{ account: "Assets:Cash", balance: {} }],
+        directives,
+      );
+      expect(rows).toEqual([
+        expect.objectContaining({ openedAt: "2026-09-01", closedAt: null }),
+      ]);
+    }
+  });
+
   it("joins directives by account name and keeps the snapshot balance", () => {
     const rows = joinCashAccountStatus(
       [

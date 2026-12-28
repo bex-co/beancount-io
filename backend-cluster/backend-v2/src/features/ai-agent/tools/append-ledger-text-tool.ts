@@ -10,6 +10,7 @@ import {
 } from "../api/mcp-context";
 import { toolOutputSchema, withWriteOutcome } from "./types";
 import { runToolSafely } from "../utils/run-tool";
+import { CUT_AT_CEILING } from "../utils/result-ceiling";
 import {
   ALLOW_INVALID_NAMES,
   DRY_RUN_NAMES,
@@ -63,7 +64,7 @@ export const appendLedgerTextOutputSchema = toolOutputSchema(
     count: z.number().int().describe("Directives parsed out of the text"),
     diff: z
       .array(z.object({ path: z.string(), diff: z.string() }))
-      .describe("Unified diff per file; dry runs only"),
+      .describe(`Unified diff per file on dry runs, ${CUT_AT_CEILING}`),
     appendedUnsorted: z
       .array(z.string())
       .describe("Files not in date order, so these went at the end"),

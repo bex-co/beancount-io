@@ -5,8 +5,9 @@
  * Expenses:Food:Coffee "monthly" 40 + 10 USD` is the one amount `50 USD` and
  * `(300) USD` is `300 USD`. rustledger 0.24.0's `custom` values take a number
  * with at most a sign: it read `40` and `10 USD` with no error, so the Budget
- * page dropped that budget, and refused `(300) USD`, losing the directive. The
- * parse hands the engine stock's number (`withStockCustomValues`).
+ * page dropped that budget, and refused `(300) USD`, losing the directive.
+ * Since 0.25 the engine evaluates them as stock does, and is handed them as
+ * written (w6/m14).
  *
  * The values below are stock `bean-check` 3.2.3's on the same text.
  *
@@ -18,7 +19,6 @@ import { LedgerDataService } from "@/features/ledger/service/ledger-data-service
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
 import { projectNewLedgerErrors } from "@/features/ledger/utils/new-ledger-errors";
 import { parseLedgerFiles } from "@/foundation/rustledger/engine";
-import { loadRustledger } from "@/foundation/rustledger/loader";
 import { committingRepo } from "./entry-move";
 import { fileMapRepoFactory } from "./single-file-repo";
 
@@ -91,21 +91,6 @@ type JournalRow = {
 };
 
 export async function verifyCustomExpressions(): Promise<void> {
-  // The raw engine still reads `40 + 10 USD` as two values. Once it reads the
-  // one amount, drop withStockCustomValues.
-  const mod = await loadRustledger();
-  const raw = mod.Ledger.fromFiles(
-    { "main.bean": [...OPENS, COFFEE].join("\n") },
-    "main.bean",
-  );
-  const rawValues = customValues(raw.getDirectives());
-  raw.free();
-  deepStrictEqual(
-    rawValues,
-    [["budget", ["Expenses:Food:Coffee", "monthly", "40", usd("10")]]],
-    "the raw engine reads a custom value's expression now; drop withStockCustomValues (w31-routine/267)",
-  );
-
   const files = { "main.bean": LEDGER };
   const snapshot = await parseLedgerFiles(files, "main.bean");
   deepStrictEqual(

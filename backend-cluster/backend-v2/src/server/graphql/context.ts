@@ -116,7 +116,7 @@ export async function createContext(
     return user as User;
   };
 
-  const platform = requestPlatform(ctx.headers, config);
+  const platform = requestPlatform(ctx.headers, identity, config);
 
   return {
     identity,

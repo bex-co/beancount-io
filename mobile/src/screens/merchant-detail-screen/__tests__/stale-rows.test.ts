@@ -27,9 +27,9 @@ describe("a failed refresh on merchant detail", () => {
   });
 
   it("keeps the rows it holds and only fails an empty first load", () => {
-    expect(
-      screen.includes("constlistError=journalData?undefined:journalError;"),
-    ).toBe(true);
+    expect(screen.includes("constlistError=rows?undefined:journalError;")).toBe(
+      true,
+    );
     expect(screen.includes("sections={listError?[]:sections}")).toBe(true);
   });
 
@@ -38,7 +38,7 @@ describe("a failed refresh on merchant detail", () => {
   it("shows the shared stale banner over the list", () => {
     expect(
       screen.includes(
-        "{isShowingStaleDataFromQueries([{data:journalData,error:journalError},",
+        "{isShowingStaleDataFromQueries([{data:rows,error:journalError},",
       ),
     ).toBe(true);
     expect(screen.includes("])?(<StaleDataBanner/>):null}")).toBe(true);

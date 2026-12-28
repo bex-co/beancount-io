@@ -8,7 +8,7 @@ import {
   subqueryOf,
 } from "./bql-select-scopes";
 import { type Token, tokenize } from "./bql-tokens";
-import { TABLE_COLUMNS } from "./quoted-column-guard";
+import { TABLE_COLUMNS } from "./stock-table-columns";
 import { capped } from "./star-columns";
 
 /**

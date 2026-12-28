@@ -1,3 +1,5 @@
+import { cutChars } from "@/shared/errors";
+
 /** The longest summary a feed item carries before it is cut with "...". */
 export const MAX_SUMMARY_LENGTH = 200;
 
@@ -21,9 +23,5 @@ export function stripHtml(html: string, aggressive = false): string {
   }
 
   // Limit to 200 characters
-  if (text.length > MAX_SUMMARY_LENGTH) {
-    return text.substring(0, MAX_SUMMARY_LENGTH) + "...";
-  }
-
-  return text;
+  return cutChars(text, MAX_SUMMARY_LENGTH, "...");
 }

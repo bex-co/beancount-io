@@ -129,7 +129,9 @@ def sync_detailed(
 
      Fetches transactions from the bank into the staging area. `dry_run=true` reports what would arrive
     without storing it or advancing the sync cursor, so the real sync that follows returns the same
-    thing.
+    thing. A bank that needs its user to sign in again is refused, preview included, with 400
+    BAD_USER_INPUT and `error.metadata.reasonCode: BANK_LOGIN_REQUIRED`: reconnect the bank in the web
+    app, the only place that can sign in to it, then sync again.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -177,7 +179,9 @@ def sync(
 
      Fetches transactions from the bank into the staging area. `dry_run=true` reports what would arrive
     without storing it or advancing the sync cursor, so the real sync that follows returns the same
-    thing.
+    thing. A bank that needs its user to sign in again is refused, preview included, with 400
+    BAD_USER_INPUT and `error.metadata.reasonCode: BANK_LOGIN_REQUIRED`: reconnect the bank in the web
+    app, the only place that can sign in to it, then sync again.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -220,7 +224,9 @@ async def asyncio_detailed(
 
      Fetches transactions from the bank into the staging area. `dry_run=true` reports what would arrive
     without storing it or advancing the sync cursor, so the real sync that follows returns the same
-    thing.
+    thing. A bank that needs its user to sign in again is refused, preview included, with 400
+    BAD_USER_INPUT and `error.metadata.reasonCode: BANK_LOGIN_REQUIRED`: reconnect the bank in the web
+    app, the only place that can sign in to it, then sync again.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -266,7 +272,9 @@ async def asyncio(
 
      Fetches transactions from the bank into the staging area. `dry_run=true` reports what would arrive
     without storing it or advancing the sync cursor, so the real sync that follows returns the same
-    thing.
+    thing. A bank that needs its user to sign in again is refused, preview included, with 400
+    BAD_USER_INPUT and `error.metadata.reasonCode: BANK_LOGIN_REQUIRED`: reconnect the bank in the web
+    app, the only place that can sign in to it, then sync again.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

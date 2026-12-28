@@ -14,28 +14,26 @@ import {
   balanceSheetCap,
   closeCurrentEarnings,
   collectLedgerCommodities,
-  deriveReportAccounts,
   filterDirectivesAsync,
-  filterUsesSourceLocations,
   intervalTotals,
-  ledgerFiscalYearEnd,
-  parseDateRange,
+  parseTimeWindow,
   parseFavaOptions,
-  parseLedgerFiles,
+  periodEquityView,
   postedAccountsOutsideRoots,
   stockKeptEntries,
   resolveConversion,
   TimeFilterParseError,
   AdvancedFilterParseError,
   trialBalanceLines,
+  valuesCurrency,
   windowEndInclusive,
-  withoutClampConversions,
   type FiscalYearEndOption,
   type IntervalKey,
   type IntervalWindow,
   type PriceMap,
   type ReportAccounts,
 } from "@/foundation/rustledger";
+import { isValidLeafAccount } from "@/foundation/rustledger/stock-account-names";
 import {
   loadCachedFileMapForRepo,
   type GiteaCommitClient,
@@ -43,6 +41,7 @@ import {
 import type { CacheHelper } from "@/shared/cache";
 import type { DirectiveJson } from "@rustledger/wasm";
 import { BadUserInputError } from "@/shared/errors";
+import { buildLedgerSnapshot } from "./ledger-snapshot";
 
 type BaseParams = { ledgerId: string; userId: string | undefined };
 type ConversionParams = {
@@ -306,11 +305,14 @@ export class LedgerFinanceService {
     // directive stream.
     const {
       directives: rawDirectives,
+      unclamped,
       priceMap,
       valuationDate,
+      window,
       operatingCurrencies,
       allCommodities,
       roots,
+      clamp,
       ledgerErrors,
     } = await this.loadReportDirectives(ledgerId, userId, {
       account,
@@ -334,11 +336,17 @@ export class LedgerFinanceService {
       });
     // Valued, the trees net through two lines, valuation and the
     // rounding the ledger's tolerance accepted (w1/305), and the clamp's
-    // conversion booking folds into the first, as `bea` does: with and
-    // without `time` the equity tree is the booked equity and the lines are
-    // the same (w1/291). `units` values nothing and keeps the booking.
+    // conversion booking and opening plugs fold into the first, as `bea`'s
+    // do: with and without `time` the equity tree is the booked equity and
+    // the lines are the same (w1/291, w1/296). `units` values nothing and
+    // keeps the clamp's entries.
     const valued = target !== "units" && target !== "units_by_cost";
-    const booked = valued ? withoutClampConversions(directives) : directives;
+    const view = valued
+      ? periodEquityView(directives, clamp, (currency) =>
+          valuesCurrency(currency, target, priceMap, valuationDate),
+        )
+      : { directives, keptPlugs: true };
+    const booked = view.directives;
     const trees = {
       income_hierarchy_data: tree(roots.income),
       liabilities_hierarchy_data: tree(roots.liabilities),
@@ -355,12 +363,18 @@ export class LedgerFinanceService {
           otherRoots.has(account),
         )
       : [];
+    // Without their plugs, the opening legs carry the earlier transactions'
+    // rounding too, so it is counted from the ledger's start.
+    const rounded =
+      window && !view.keptPlugs
+        ? unclamped.filter(({ date }) => date < window.end)
+        : booked;
     // Withheld with ledger errors: they would absorb an unbalanced entry.
     const lines =
       valued && !ledgerErrors
         ? trialBalanceLines(
             [...Object.values(trees), ...otherTrees],
-            booked,
+            rounded,
             target,
             priceMap,
             valuationDate,
@@ -390,37 +404,19 @@ export class LedgerFinanceService {
       ledgerOwner,
       ledgerName,
     );
-    const snapshot = await parseLedgerFiles(files, entryPoint, {
-      repoPaths,
-      ...(filterUsesSourceLocations(filter) && { includeSourceDetails: true }),
-    });
-    // The WASM does not surface `name_*` / `account_current_*` overrides, so
-    // recover the report root-account names (and the derived `time`-clamp
-    // account names) from the raw source — honoring `option "name_assets"
-    // "Actif"` etc. instead of assuming the beancount defaults. (Root names are
-    // independent of the ledger `title`, so we don't need to resolve it here.)
-    const reportAccounts = deriveReportAccounts({
-      source: files[entryPoint],
-      operatingCurrencies: snapshot.options.operating_currencies ?? [],
-    });
-    // The ledger's Fava `fiscal-year-end` (default `12-31`) drives `fyXXXX`/
-    // fiscal-quarter `time` parsing; thread it as `MM-DD` so a custom fiscal year
-    // maps to the right accounting period instead of the calendar year, or the
-    // declaration a fiscal period is refused for (w31-routine/326).
-    const fiscalYearEnd = ledgerFiscalYearEnd(
-      snapshot.directives,
+    const snapshot = await buildLedgerSnapshot(
       files,
       entryPoint,
+      repoPaths,
+      filter,
     );
     return {
       ...snapshot,
-      reportAccounts,
-      fiscalYearEnd,
       // Fava 1.31 uses Beancount's gains account. Keep explicitly configured
       // legacy Fava accounts when the ledger leaves the Beancount option unset.
       unrealizedAccount:
-        reportAccounts.unrealizedAccount ??
-        parseFavaOptions(snapshot.directives, "Earnings:Unrealized").unrealized,
+        snapshot.reportAccounts.unrealizedAccount ??
+        legacyUnrealizedAccount(snapshot.directives),
     };
   }
 
@@ -445,6 +441,8 @@ export class LedgerFinanceService {
     selectors: { account?: string; filter?: string; time?: string },
   ): Promise<{
     directives: DirectiveJson[];
+    /** The account- and advanced-filtered stream, before the time clamp. */
+    unclamped: DirectiveJson[];
     priceMap: PriceMap;
     operatingCurrencies: readonly string[];
     /** Every commodity in the FULL snapshot (w23-routine/156 conversion check). */
@@ -501,6 +499,7 @@ export class LedgerFinanceService {
       if (!selectors.time) {
         return {
           directives: filtered,
+          unclamped: filtered,
           priceMap,
           operatingCurrencies,
           allCommodities,
@@ -511,20 +510,20 @@ export class LedgerFinanceService {
           ledgerErrors,
         };
       }
-      const range = parseDateRange(selectors.time, fiscalYearEnd);
+      const window = parseTimeWindow(selectors.time, fiscalYearEnd);
       // Thread the derived clamp account names so the synthesized opening/
       // retained-earnings/conversion entries land under the ledger's actual
       // equity root and the income-statement predicate uses the real
       // income/expenses roots.
-      const window = { begin: range.begin, end: range.end };
       const clamped = clampDirectives(
         filtered,
-        range.begin,
-        range.end,
+        window.begin,
+        window.end,
         reportAccounts.clamp,
       );
       return {
         directives: clamped,
+        unclamped: filtered,
         priceMap,
         operatingCurrencies,
         allCommodities,
@@ -546,4 +545,15 @@ export class LedgerFinanceService {
       throw error;
     }
   }
+}
+
+/**
+ * Fava's legacy `unrealized` option, Beancount's default when it is absent.
+ * The option is free text, so a value that is no account name falls back too,
+ * as an invalid `account_unrealized_gains` does.
+ */
+function legacyUnrealizedAccount(directives: DirectiveJson[]): string {
+  const fallback = "Earnings:Unrealized";
+  const legacy = parseFavaOptions(directives, fallback).unrealized;
+  return isValidLeafAccount(legacy) ? legacy : fallback;
 }

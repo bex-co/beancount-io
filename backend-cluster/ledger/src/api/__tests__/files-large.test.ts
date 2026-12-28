@@ -54,6 +54,34 @@ describe("withLargeContent (w21/343)", () => {
     expect(await withLargeContent(client, "a", "b", dir)).toBe(dir);
   });
 
+  it.each([
+    ["reports/budget#1.bean", "reports/budget%231.bean"],
+    ["q?.bean", "q%3F.bean"],
+    ["100%.bean", "100%25.bean"],
+    ["%2e%2e/%2E%2E/user.bean", "%252e%252e/%252E%252E/user.bean"],
+  ])("reads %s from its own media URL", async (path, encoded) => {
+    const requested: string[] = [];
+    const client = new GiteaApi({
+      baseUrl: "https://gitea.test/api/v1",
+      baseApiParams: { format: "json" },
+      customFetch: async (input) => {
+        // As fetch parses it: dot segments collapse, `?` and `#` end the path.
+        const { pathname, search, hash } = new URL(String(input));
+        requested.push(pathname + search + hash);
+        return new Response("big");
+      },
+    });
+    const out = await withLargeContent(
+      client as never,
+      "alice",
+      "book",
+      large({ path }),
+    );
+    expect(requested).toEqual([`/api/v1/repos/alice/book/media/${encoded}`]);
+    expect(out.path).toBe(path);
+    expect(Buffer.from(out.content as string, "base64").toString()).toBe("big");
+  });
+
   it("refuses a blob past the cap instead of returning an empty read", async () => {
     const client = new GiteaApi({
       baseUrl: "https://gitea.test/api/v1",

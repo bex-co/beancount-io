@@ -26,13 +26,13 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   useParams: () => ({ ledgerOwner: "demo", ledgerName: "books" }),
   useLoaderData: () => ({}),
 }));
-vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+vi.mock("@/common/providers/ledger-search-params-provider", () => ({
   useLedgerSearchParams: () => ({
     searchParams: { account: "", filter: "", time: filters.time },
     setSearchParams: filters.clear,
   }),
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     primaryCurrency: "USD",
     ledgerName: "Demo books",

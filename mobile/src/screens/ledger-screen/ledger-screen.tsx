@@ -1,9 +1,12 @@
 import { LedgerGuard } from "@/components/ledger-guard";
-import { LedgerFileBrowserScreen } from "@/screens/ledger-file-browser-screen";
+import {
+  LedgerFileBrowserOpening,
+  LedgerFileBrowserScreen,
+} from "@/screens/ledger-file-browser-screen";
 
 export const LedgerScreen = () => {
   return (
-    <LedgerGuard>
+    <LedgerGuard opening={<LedgerFileBrowserOpening />}>
       <LedgerFileBrowserScreen />
     </LedgerGuard>
   );

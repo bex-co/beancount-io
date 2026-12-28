@@ -193,11 +193,11 @@ const nlBql: Record<string, TranslationEntry> = {
     description:
       "Query error when the pattern after ~ is not a valid regular expression",
   },
-  "bql.errors.dateArithmetic": {
+  "bql.errors.unsupportedRegex": {
     message:
-      "Deze query-engine kan geen dagen optellen of aftrekken met + of -. Gebruik {dateAdd} om een datum te verschuiven en {dateDiff} om de dagen tussen twee datums te tellen.",
+      "Deze query-engine ondersteunt een deel van deze reguliere expressie niet, zoals een lookahead of een terugverwijzing. Schrijf een eenvoudiger patroon.",
     description:
-      "Query error for date arithmetic with + or -; {dateAdd} and {dateDiff} are BQL functions left untranslated",
+      "Query error when a valid regular expression uses syntax this query engine does not support",
   },
   "bql.errors.stringConcat": {
     message:
@@ -245,47 +245,11 @@ const nlBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
-  "bql.errors.nullFunctionArgument": {
+  "bql.errors.atValuePrice": {
     message:
-      "Deze functie geeft een fout bij {nullValue}-waarden. Filter ze eerst weg, bijvoorbeeld met {where}, of pas de functie na het aggregeren toe.",
+      "{atValue} heeft een prijs nodig voor {commodities}. Voeg een prijsrichtlijn toe, of gebruik {units} of {cost}.",
     description:
-      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
-  },
-  "bql.errors.negateInventory": {
-    message:
-      "Wil je het teken van posities omkeren, tel dan de eenheden met omgekeerd teken op met {units}. Gebruik {numbers} voor getallen en groepeer op valuta.",
-    description:
-      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
-  },
-  "bql.errors.filterPositionCurrency": {
-    message:
-      "Deze functie filtert een voorraad. Tel de posities eerst op met {inventory}.",
-    description:
-      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
-  },
-  "bql.errors.balancesWindowLots": {
-    message:
-      "Bij een verkoop in deze periode wordt een partij gebruikt die vóór de periode is gekocht. Wil je de boekingsregels van deze periode optellen, vervang dan {balances} door {postings} en behoud hetzelfde filter.",
-    description:
-      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
-  },
-  "bql.errors.printFrom": {
-    message:
-      "Deze query-engine kan niet filteren met {printFrom}. Gebruik {select} voor gefilterde rijen, of alleen {print} voor het hele grootboek in Beancount-syntaxis.",
-    description:
-      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
-  },
-  "bql.errors.clearScope": {
-    message:
-      "Deze query-engine negeert {clear}: de saldi van opbrengsten en kosten zouden blijven zoals ze zijn, zonder rij voor het resultaat. Verwijder {clear} en lees het resultaat van de periode af met {earnings}.",
-    description:
-      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
-  },
-  "bql.errors.atValue": {
-    message:
-      "Deze query-engine kan {atValue} niet toepassen: {statement} zou eenheden teruggeven, geen marktwaarden. Gebruik in plaats daarvan {replacement}.",
-    description:
-      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+      "Query error for BALANCES or JOURNAL … AT value over a commodity with no price directive; {commodities} lists its currency codes, and {atValue}, {units} and {cost} are BQL left untranslated",
   },
   "bql.errors.mixedComparison": {
     message:
@@ -293,11 +257,23 @@ const nlBql: Record<string, TranslationEntry> = {
     description:
       "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
   },
-  "bql.errors.quotedColumn": {
+  "bql.errors.fromColumn": {
     message:
-      "Dubbele aanhalingstekens maken van {quoted} hier tekst, niet de kolom {column}. Schrijf de kolomnaam zonder aanhalingstekens: {column}.",
+      "{from} kan deze query niet filteren. Gebruik in plaats daarvan een voorwaarde, zoals {example}.",
     description:
-      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+      "Query error for a FROM units or FROM balance filter; {from} is the clause from the query and {example} a BQL condition to use instead, both left untranslated",
+  },
+  "bql.errors.quotedFromColumn": {
+    message:
+      "Na {from} wordt {quoted} gelezen als een tabel, niet als de kolom {column}. Schrijf de kolomnaam zonder aanhalingstekens: {column}.",
+    description:
+      "Query error for a column name in double quotes after FROM; {from} is the BQL keyword, {quoted} the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.locationColumns": {
+    message:
+      "{filename} en {lineno} zijn niet beschikbaar voor dit grootboek, omdat een pad, een plug-in of een onleesbare regel de boekingen verandert die de query leest. Verwijder deze kolommen uit de query.",
+    description:
+      "Query error for the filename and lineno columns on a ledger queried over a copy of its entries; {filename} and {lineno} are BQL column names, and pad is a Beancount directive",
   },
   "bql.errors.starAlias": {
     message:

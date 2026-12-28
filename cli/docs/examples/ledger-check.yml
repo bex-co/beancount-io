@@ -18,5 +18,5 @@ jobs:
           persist-credentials: false
       - uses: bex-co/beancount-io/cli/action@cb395229b667df30c6859693eb7af2877e1d70f8 # cli-v0.5.0
         with:
-          version: "0.5.0"
+          version: "0.6.0"
           file: main.bean

@@ -1,5 +1,5 @@
 import { isGlob } from "@/foundation/rustledger/file-map-loader";
-import { isSkippedLine } from "@/foundation/rustledger/parseable-files";
+import { isSkippedLine } from "@/foundation/rustledger/tag-lines";
 import { endsInsideString } from "@/foundation/rustledger/source-slice";
 import { withStockLines } from "@/foundation/rustledger/stock-lines";
 import { withStrayQuotesMasked } from "@/foundation/rustledger/stray-quotes";

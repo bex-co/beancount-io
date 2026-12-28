@@ -53,7 +53,7 @@ vi.mock("@/common/hooks/use-ledger-permission", () => ({
 vi.mock("@/common/hooks/use-is-authenticated", () => ({
   useIsAuthenticated: () => true,
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerName: "books" }),
 }));
 vi.mock("@/common/components/page-header", () => ({

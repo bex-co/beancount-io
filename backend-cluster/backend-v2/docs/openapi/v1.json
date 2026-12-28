@@ -3847,7 +3847,7 @@
     "/api-gateway/v1/asset-download-url": {
       "get": {
         "summary": "Get a ledger asset download URL",
-        "description": "Resolve the ledger by numeric repository ID, check current file-read access, and issue the same presigned asset URL as GraphQL. filename is relative to that repository's asset directory.",
+        "description": "Resolve the ledger by numeric repository ID, check current file-read access, and issue the same presigned asset URL as GraphQL. filename is relative to that repository's asset directory. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif, .tiff, .csv, or .txt (any case) inline and downloads any other file as an attachment; a file without an extension previews when its stored content type is one of those formats.",
         "tags": [
           "Ledger v1"
         ],
@@ -3994,7 +3994,7 @@
     "/api-gateway/v1/temp-assets/upload-url": {
       "post": {
         "summary": "Create a temporary asset upload URL",
-        "description": "Presign a PUT with optional filename and MIME type. The current user owns the generated key; expiresIn is seconds. A given mimeType is signed: PUT with `Content-Type: <mimeType>`, as `uploadHeaders` returns it. No preview.",
+        "description": "Presign a PUT with optional filename and MIME type. The current user owns the generated key; expiresIn is seconds. A given mimeType is signed: PUT with `Content-Type: <mimeType>`, as `uploadHeaders` returns it. The API takes at most 20 MiB (20,971,520 bytes) per upload: parsing a larger one, or inserting it as a receipt, fails with BAD_USER_INPUT. No preview.",
         "tags": [
           "Ledger v1"
         ],
@@ -4162,7 +4162,7 @@
     "/api-gateway/v1/temp-assets/download-url": {
       "get": {
         "summary": "Create a download URL for the caller's temporary asset",
-        "description": "Authorize ownership of objectKey and presign a GET using the configured download lifetime. No ledger selector is required.",
+        "description": "Authorize ownership of objectKey and presign a GET using the configured download lifetime. No ledger selector is required. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif, .tiff, .csv, or .txt (any case) inline and downloads any other file as an attachment; a file without an extension previews when its stored content type is one of those formats.",
         "tags": [
           "Ledger v1"
         ],
@@ -7249,19 +7249,23 @@
                         "type": "string"
                       },
                       "email": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                       },
                       "active": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                       },
                       "isAdmin": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                       },
                       "created": {
                         "type": "string"
                       },
                       "lastLogin": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                       },
                       "permission": {
                         "type": "string",
@@ -7447,19 +7451,23 @@
                           "type": "string"
                         },
                         "email": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                         },
                         "active": {
-                          "type": "boolean"
+                          "type": "boolean",
+                          "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                         },
                         "isAdmin": {
-                          "type": "boolean"
+                          "type": "boolean",
+                          "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                         },
                         "created": {
                           "type": "string"
                         },
                         "lastLogin": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                         }
                       }
                     }
@@ -8145,7 +8153,7 @@
     "/api-gateway/v1/public-keys": {
       "get": {
         "summary": "List the caller's SSH public keys",
-        "description": "Administrative account operation. Uses the authenticated user, including for ledger-pinned credentials. Pagination is passed to the key service.",
+        "description": "Administrative account operation; a credential pinned to one ledger gets 403. Uses the authenticated user. Pagination is passed to the key service.",
         "tags": [
           "Ledger v1"
         ],
@@ -8337,7 +8345,7 @@
       },
       "post": {
         "summary": "Create an SSH public key for the caller",
-        "description": "Administrative account operation. Key format and uniqueness are checked by the repository service. readOnly defaults to false.",
+        "description": "Administrative account operation; a credential pinned to one ledger gets 403. Key format and uniqueness are checked by the repository service. Every SSH key can push to the ledgers its owner can write: readOnly defaults to false, and readOnly: true is refused with 400 BAD_USER_INPUT. For read-only access, use a ledger.read API key over HTTPS.",
         "tags": [
           "Ledger v1"
         ],
@@ -8364,7 +8372,8 @@
                   "readOnly": {
                     "type": "boolean",
                     "nullable": true,
-                    "default": false
+                    "default": false,
+                    "description": "Omit it or send false or null; true is refused because read-only SSH keys aren't supported."
                   }
                 },
                 "required": [
@@ -8510,7 +8519,7 @@
     "/api-gateway/v1/public-keys/{keyId}": {
       "get": {
         "summary": "Read the caller's SSH public key",
-        "description": "Administrative account operation. The key is fetched using the authenticated user's key API.",
+        "description": "Administrative account operation; a credential pinned to one ledger gets 403. The key is fetched using the authenticated user's key API.",
         "tags": [
           "Ledger v1"
         ],
@@ -8666,7 +8675,7 @@
       },
       "delete": {
         "summary": "Delete the caller's SSH public key",
-        "description": "Administrative account operation. The repository service enforces key ownership.",
+        "description": "Administrative account operation; a credential pinned to one ledger gets 403. The repository service enforces key ownership.",
         "tags": [
           "Ledger v1"
         ],
@@ -13002,7 +13011,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/entry-source/delete": {
       "post": {
         "summary": "Delete one entry source slice",
-        "description": "Modify entry source using the current sha256sum from entry context. Ledger content-write authority is checked before delegation. Stale source hashes are refused by the ledger service. An update returns the entry's new hash — the request's entryHash is stale after the commit. An update or delete that would add bean-check errors the ledger did not have — deleting an entry a balance assertion depends on, re-dating it past one — is refused with VALIDATION_FAILED, naming each new error in newLedgerErrors; errors the ledger already had never block, and `allowInvalid: true` commits anyway. When the only new error is imbalance, the refusal is UNBALANCED with the residual instead. An update that would take a free ledger past its directive limit, or grow a ledger past its owner's size limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file affected text, no hashes.",
+        "description": "Modify entry source using the current sha256sum from entry context. Ledger content-write authority is checked before delegation. Stale source hashes are refused by the ledger service. An update returns the entry's new hash — the request's entryHash is stale after the commit — or null when newContent is not read as an entry; fix that with a `PUT` on the file. An update or delete that would add bean-check errors the ledger did not have — deleting an entry a balance assertion depends on, re-dating it past one — is refused with VALIDATION_FAILED, naming each new error in newLedgerErrors; errors the ledger already had never block, and `allowInvalid: true` commits anyway. When the only new error is imbalance, the refusal is UNBALANCED with the residual instead. An update that would take a free ledger past its directive limit, or grow a ledger past its owner's size limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file affected text, no hashes. With a `requestId`, a call whose answer was lost can be sent again and never touches another entry: `entryHash` counts identical entries, so after a delete it names the next one.",
         "tags": [
           "Ledger v1"
         ],
@@ -13072,6 +13081,13 @@
                   "dry_run": {
                     "type": "boolean",
                     "description": "Alias of dryRun, as MCP spells it."
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "nullable": true,
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Client-generated retry key, 1-200 characters. Send a new one per write and reuse it only to retry the same write: within 24 hours the same id and request return the first result without writing again; the same id with a different request is refused (VALIDATION_FAILED); a repeat while the first attempt is still writing is CONFLICT, so wait and retry with the same id. Omitted, the write is not deduplicated."
                   }
                 },
                 "required": [
@@ -13264,7 +13280,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/entry-source/delete-many": {
       "post": {
         "summary": "Delete multiple entry source slices",
-        "description": "Modify entry source using the current sha256sum from entry context. Ledger content-write authority is checked before delegation. Stale source hashes are refused by the ledger service. An update returns the entry's new hash — the request's entryHash is stale after the commit. An update or delete that would add bean-check errors the ledger did not have — deleting an entry a balance assertion depends on, re-dating it past one — is refused with VALIDATION_FAILED, naming each new error in newLedgerErrors; errors the ledger already had never block, and `allowInvalid: true` commits anyway. When the only new error is imbalance, the refusal is UNBALANCED with the residual instead. An update that would take a free ledger past its directive limit, or grow a ledger past its owner's size limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file affected text, no hashes.",
+        "description": "Modify entry source using the current sha256sum from entry context. Ledger content-write authority is checked before delegation. Stale source hashes are refused by the ledger service. An update returns the entry's new hash — the request's entryHash is stale after the commit — or null when newContent is not read as an entry; fix that with a `PUT` on the file. An update or delete that would add bean-check errors the ledger did not have — deleting an entry a balance assertion depends on, re-dating it past one — is refused with VALIDATION_FAILED, naming each new error in newLedgerErrors; errors the ledger already had never block, and `allowInvalid: true` commits anyway. When the only new error is imbalance, the refusal is UNBALANCED with the residual instead. An update that would take a free ledger past its directive limit, or grow a ledger past its owner's size limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file affected text, no hashes. With a `requestId`, a call whose answer was lost can be sent again and never touches another entry: `entryHash` counts identical entries, so after a delete it names the next one.",
         "tags": [
           "Ledger v1"
         ],
@@ -13347,6 +13363,13 @@
                   "dry_run": {
                     "type": "boolean",
                     "description": "Alias of dryRun, as MCP spells it."
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "nullable": true,
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Client-generated retry key, 1-200 characters. Send a new one per write and reuse it only to retry the same write: within 24 hours the same id and request return the first result without writing again; the same id with a different request is refused (VALIDATION_FAILED); a repeat while the first attempt is still writing is CONFLICT, so wait and retry with the same id. Omitted, the write is not deduplicated."
                   }
                 },
                 "required": [
@@ -13836,7 +13859,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/entry-source": {
       "put": {
         "summary": "Update an entry source slice",
-        "description": "Modify entry source using the current sha256sum from entry context. Ledger content-write authority is checked before delegation. Stale source hashes are refused by the ledger service. An update returns the entry's new hash — the request's entryHash is stale after the commit. An update or delete that would add bean-check errors the ledger did not have — deleting an entry a balance assertion depends on, re-dating it past one — is refused with VALIDATION_FAILED, naming each new error in newLedgerErrors; errors the ledger already had never block, and `allowInvalid: true` commits anyway. When the only new error is imbalance, the refusal is UNBALANCED with the residual instead. An update that would take a free ledger past its directive limit, or grow a ledger past its owner's size limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file affected text, no hashes.",
+        "description": "Modify entry source using the current sha256sum from entry context. Ledger content-write authority is checked before delegation. Stale source hashes are refused by the ledger service. An update returns the entry's new hash — the request's entryHash is stale after the commit — or null when newContent is not read as an entry; fix that with a `PUT` on the file. An update or delete that would add bean-check errors the ledger did not have — deleting an entry a balance assertion depends on, re-dating it past one — is refused with VALIDATION_FAILED, naming each new error in newLedgerErrors; errors the ledger already had never block, and `allowInvalid: true` commits anyway. When the only new error is imbalance, the refusal is UNBALANCED with the residual instead. An update that would take a free ledger past its directive limit, or grow a ledger past its owner's size limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file affected text, no hashes. With a `requestId`, a call whose answer was lost can be sent again and never touches another entry: `entryHash` counts identical entries, so after a delete it names the next one.",
         "tags": [
           "Ledger v1"
         ],
@@ -13907,6 +13930,13 @@
                     "type": "boolean",
                     "description": "Alias of dryRun, as MCP spells it."
                   },
+                  "requestId": {
+                    "type": "string",
+                    "nullable": true,
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Client-generated retry key, 1-200 characters. Send a new one per write and reuse it only to retry the same write: within 24 hours the same id and request return the first result without writing again; the same id with a different request is refused (VALIDATION_FAILED); a repeat while the first attempt is still writing is CONFLICT, so wait and retry with the same id. Omitted, the write is not deduplicated."
+                  },
                   "newContent": {
                     "type": "string"
                   }
@@ -13935,7 +13965,8 @@
                       "type": "boolean"
                     },
                     "entryHash": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     },
                     "preview": {
                       "type": "array",
@@ -14000,7 +14031,8 @@
                     },
                     "newEntryHash": {
                       "type": "string",
-                      "description": "The entry's public ID after the commit, re-read post-commit — use it for the next edit, not the request's entryHash."
+                      "nullable": true,
+                      "description": "The entry's hash after the edit, for its next edit; null when newContent is not read as an entry."
                     }
                   },
                   "required": [
@@ -16608,7 +16640,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/managed-prices/refresh": {
       "post": {
         "summary": "Refresh the ledger's managed price feeds",
-        "description": "Make every managed price feed the ledger includes due now, re-fetch each, and return the same status records as `GET …/managed-prices`. Never reads or writes the repository. A failed re-fetch keeps serving the last validated revision and reports the cause in `error`. Requires write capability on the ledger.",
+        "description": "Re-fetch every managed price feed the ledger includes and return the same status records as `GET …/managed-prices`. A feed checked in the last 30 seconds is not fetched again; its current status is returned. Never reads or writes the repository. A failed re-fetch keeps serving the last validated revision and reports the cause in `error`. Requires write capability on the ledger.",
         "tags": [
           "Ledger v1"
         ],
@@ -17255,7 +17287,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/trial-balance": {
       "get": {
         "summary": "Get the trial balance",
-        "description": "Each account's balance per currency, as signed trees under the five roots the ledger configures (Assets, Liabilities, Equity, Income, Expenses by default). Debits are positive and credits negative. Posted accounts outside those roots are returned as additional trees in `other_hierarchy_data`. No debit or credit totals are returned. Valued in a currency or at cost or value, all roots plus two lines sum to zero. `valuation_adjustment` is what valuing leaves unbalanced, negated (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). The equity tree leaves the time filter's conversion booking to it. `rounding_residual` is the rounding Beancount's tolerance accepted in transactions no price weighs (two `3.333 USD` legs against `-6.67 USD` leave `0.004 USD`), valued like the roots. With a time filter it starts at the period's first day. Both are null under `units` and `units_by_cost`, with ledger errors, and while a root holds a commodity the conversion could not value.",
+        "description": "Each account's balance per currency, as signed trees under the five roots the ledger configures (Assets, Liabilities, Equity, Income, Expenses by default). Debits are positive and credits negative. Posted accounts outside those roots are returned as additional trees in `other_hierarchy_data`. No debit or credit totals are returned. Valued in a currency or at cost or value, all roots plus two lines sum to zero. `valuation_adjustment` is what valuing leaves unbalanced, negated (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). The equity tree leaves the time filter's conversion booking and opening plugs to it. `rounding_residual` is the rounding Beancount's tolerance accepted in transactions no price weighs (two `3.333 USD` legs against `-6.67 USD` leave `0.004 USD`), valued like the roots. With a time filter it counts earlier transactions too, unless the opening plugs stay. Both are null under `units` and `units_by_cost`, with ledger errors, and while a root holds a commodity the conversion could not value.",
         "tags": [
           "Ledger v1"
         ],
@@ -17444,7 +17476,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/holdings": {
       "get": {
         "summary": "Get holdings",
-        "description": "Lots grouped by account or commodity — units, average cost, cost basis, market value — valued at today's quotes. `conversion` takes a currency or `units` (default: the operating currency when the ledger declares exactly one, else each group's held currency); `account` names a parent account or a regular expression. Cash (an uncosted balance in an operating currency or a currency lots are costed in; with no operating currency declared, also any posting-price or price-directive quote currency), uncosted balances outside Assets and Liabilities (a priced expense such as `100 EUR @ 1.1 USD` is a flow, not a position), and fully-sold groups are left out, but long and short lots still held that net to zero units stay, with a null `average_cost`; a position bought with a price but no cost is a holding whose group has a null `cost_basis` and `average_cost`, and `cost_basis_complete` is false. A quote of zero values a group at nothing; groups without a quote value at cost and are named in `missing_prices`. A group merged from lots costed in different currencies shows the latest of their quotes.",
+        "description": "Lots grouped by account or commodity — units, average cost, cost basis, market value — valued at today's quotes. `conversion` takes a currency or `units` (default: the operating currency when the ledger declares exactly one, else each group's held currency); `account` names a parent account or a regular expression. Cash (an uncosted balance in an operating currency or a currency lots are costed in; with no operating currency declared, also any posting-price or price-directive quote currency), balances outside Assets and Liabilities, with or without a cost (an expense such as `100 EUR @ 1.1 USD`, or a network fee paid with its lot, is a flow, not a position), and fully-sold groups are left out, but long and short lots still held that net to zero units stay, with a null `average_cost`; a position bought with a price but no cost is a holding whose group has a null `cost_basis` and `average_cost`, and `cost_basis_complete` is false. A quote of zero values a group at nothing; groups without a quote value at cost and are named in `missing_prices`. A group merged from lots costed in different currencies shows the latest of their quotes.",
         "tags": [
           "Ledger v1"
         ],
@@ -17818,7 +17850,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/capital-gains": {
       "get": {
         "summary": "Get realized capital gains",
-        "description": "One row per closed lot — quantity, proceeds, basis, gain — plus one-year bucket totals. Each row names its lot by `acquired` date and `label` (`{100 USD, \"grant-1\"}`; null without one), which tells apart lots with the same cost and date, such as two grants vested on one day. A lot closes when a posting with a price reduces a lot its account holds, long or short: covering a short (or settling a costed foreign-currency payable) reports the opening cost as proceeds and the cover price as basis, and opening a short realizes nothing. A reduction without a price states no proceeds, so it is no row: a split or an own-account transfer (the same transaction takes the same commodity back in) is left out, and any other one, such as a sale written without `@`, is listed in `unpriced_reductions` with its date, `entry_hash` (getEntryContext returns its file and line), account, commodity, acquired date, label, quantity and per-unit cost, so the totals never leave a sale out silently. A sale of a lot dated after it, which only a hand edit writes, has no holding period rather than a negative one: `held_days` and `long_held` are null on its row, its gain totals under `holding_unknown`, and `lots_dated_after_sale` lists it with its date, `entry_hash`, account, commodity, acquired date and label. Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate` bound the sale date and `account` filters the posting account, narrowing only the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked currencies.",
+        "description": "One row per closed lot — quantity, proceeds, basis, gain — plus one-year bucket totals. Each row names its lot by `acquired` date and `label` (`{100 USD, \"grant-1\"}`; null without one), which tells apart lots with the same cost and date, such as two grants vested on one day. A lot closes when a posting with a price reduces a lot its account holds, long or short: covering a short (or settling a costed foreign-currency payable) reports the opening cost as proceeds and the cover price as basis, and opening a short realizes nothing. An entry that undoes a sale is a row that takes it back: it puts units back into a lot the account sold them from (same cost, date and label) and gives back the gain, or for a sale at cost the cash, so its quantity, proceeds, basis and gain are negative, `sold` is the day it was undone, and `acquired`, `held_days`, `long_held` and its total are the undone sale's. Units a purchase, a transfer, a split or a return of capital puts into a lot take nothing back. A reduction without a price states no proceeds, so it is no row: a split, an own-account transfer or a return of capital (the same transaction takes the same commodity back in with the basis it had, less any capital paid back) is left out, and so is a ticker change, a share-class conversion or a stock-for-stock merger (every posting of the transaction is a lot held at cost and one runs the other way, so it books no gain). Any other one may have booked a gain, such as a sale written without `@`, a lot sold and bought back at another cost in one transaction, a split with cash for a fraction or a merger paid partly in cash, and is listed in `unpriced_reductions` with its date, `entry_hash` (getEntryContext returns its file and line), account, commodity, acquired date, label, quantity and per-unit cost, so the totals never leave a sale out silently. A negative quantity there undoes a sale without naming its price, so that sale is still counted; an undone purchase is listed too, and is no sale to price. A sale of a lot dated after it, which only a hand edit writes, has no holding period rather than a negative one: `held_days` and `long_held` are null on its row, its gain totals under `holding_unknown`, and `lots_dated_after_sale` lists it with its date, `entry_hash`, account, commodity, acquired date and label. Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate` bound the sale date (bounds that miss `time`'s period are refused, as reversed ones are) and `account` filters the posting account, narrowing only the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked currencies.",
         "tags": [
           "Ledger v1"
         ],
@@ -19123,7 +19155,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/payee-transactions": {
       "get": {
         "summary": "Get a payee's most recent transaction",
-        "description": "The single most recent transaction recorded against this payee, or null if there is none. This is Fava's autocomplete lookup — a template for the next entry, not a history. For every transaction by a payee, query the journal or BQL instead.",
+        "description": "The single most recent transaction recorded against this payee, or null if there is none. This is Fava's autocomplete lookup — a template for the next entry, not a history. Each posting carries `price` with its `priceCurrency` and the per-unit `cost` (`number`, `currency`, `date`, `label`), each null when absent, so it writes back as `2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR`. For every transaction by a payee, query the journal or BQL instead.",
         "tags": [
           "Ledger v1"
         ],
@@ -19278,7 +19310,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/narration-transactions": {
       "get": {
         "summary": "Get a narration's most recent transaction",
-        "description": "The single most recent transaction recorded against this narration string, or null if there is none. Fava's autocomplete lookup, like payee-transactions. An explicit empty narration is valid. In MCP, read `beancount://{owner}/{name}/narration-transactions?narration=` for empty text. Nonempty values also support the existing path alias `beancount://{owner}/{name}/narration-transactions/{narration}`; percent-encode the value once.",
+        "description": "The single most recent transaction recorded against this narration string, or null if there is none. Fava's autocomplete lookup, with the same posting fields as payee-transactions. An explicit empty narration is valid. In MCP, read `beancount://{owner}/{name}/narration-transactions?narration=` for empty text. Nonempty values also support the existing path alias `beancount://{owner}/{name}/narration-transactions/{narration}`; percent-encode the value once.",
         "tags": [
           "Ledger v1"
         ],
@@ -21200,7 +21232,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/banks/{itemId}/sync": {
       "post": {
         "summary": "Pull new transactions from the bank",
-        "description": "Fetches transactions from the bank into the staging area. `dry_run=true` reports what would arrive without storing it or advancing the sync cursor, so the real sync that follows returns the same thing.",
+        "description": "Fetches transactions from the bank into the staging area. `dry_run=true` reports what would arrive without storing it or advancing the sync cursor, so the real sync that follows returns the same thing. A bank that needs its user to sign in again is refused, preview included, with 400 BAD_USER_INPUT and `error.metadata.reasonCode: BANK_LOGIN_REQUIRED`: reconnect the bank in the web app, the only place that can sign in to it, then sync again.",
         "tags": [
           "Ledger v1"
         ],
@@ -23220,7 +23252,7 @@
     "/api-gateway/v1/account": {
       "delete": {
         "summary": "Delete the authenticated account",
-        "description": "Permanently deletes the caller's account using the existing subscription, bank, credential, and ledger-user cleanup. Session or OAuth identity is required; API keys cannot delete an account. No user or ledger selector and no preview.",
+        "description": "Permanently deletes the caller's account using the existing subscription, bank, credential, and ledger-user cleanup. Requires a session, or an OAuth token that holds ledger.admin and is not pinned to a ledger; any other credential (an OAuth token without ledger.admin, one pinned to a ledger, or an API key) gets 403 before the account is looked up or anything is cleaned up. No user or ledger selector and no preview.",
         "tags": [
           "Ledger v1"
         ],
@@ -23725,11 +23757,321 @@
         }
       }
     },
-    "/api-gateway/v1/cli-sessions/{deviceCode}": {
-      "get": {
+    "/api-gateway/v1/cli-sessions/poll": {
+      "post": {
         "operationId": "getCliAuthSession",
         "summary": "Poll a CLI authentication session's status",
         "description": "Only the initiating CLI can call this: it takes the device code, which never leaves that process. A missing session and an unrecognized device code are the same answer: EXPIRED.",
+        "tags": [
+          "Ledger v1"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "deviceCode": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The private verifier returned when the session was created."
+                  }
+                },
+                "required": [
+                  "deviceCode"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The session status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "PENDING",
+                        "AUTHORIZED",
+                        "DENIED",
+                        "EXPIRED",
+                        "CONSUMED"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request failed validation against the documented schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or a credential that no longer resolves",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The action needs a paid plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential lacks the permission this business action requires",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ledger, or no access to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change conflicts with the resource's current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed; the request may be retried",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency is unavailable (`SERVICE_UNAVAILABLE`; retry later), or the deployment lacks configuration this operation needs (`CONFIGURATION_ERROR`; retrying will not help, `error.metadata.hint` names what the operator must set)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api-gateway/v1/cli-sessions/consume": {
+      "post": {
+        "operationId": "consumeCliAuthSession",
+        "summary": "Retrieve and consume the token from an authorized CLI session",
+        "description": "Single-use, and only redeemable by the device code the session was created with. The returned token is a 30-day CLI session credential; store it with owner-only file permissions.",
+        "tags": [
+          "Ledger v1"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "deviceCode": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The private verifier returned when the session was created."
+                  }
+                },
+                "required": [
+                  "deviceCode"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The minted CLI credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "expireAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "token",
+                    "expireAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request failed validation against the documented schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or a credential that no longer resolves",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The action needs a paid plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential lacks the permission this business action requires",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ledger, or no access to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change conflicts with the resource's current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed; the request may be retried",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency is unavailable (`SERVICE_UNAVAILABLE`; retry later), or the deployment lacks configuration this operation needs (`CONFIGURATION_ERROR`; retrying will not help, `error.metadata.hint` names what the operator must set)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api-gateway/v1/cli-sessions/{deviceCode}": {
+      "get": {
+        "operationId": "getCliAuthSessionByPath",
+        "deprecated": true,
+        "summary": "Poll a CLI authentication session's status (deprecated)",
+        "description": "Only the initiating CLI can call this: it takes the device code, which never leaves that process. A missing session and an unrecognized device code are the same answer: EXPIRED.\n\n**Deprecated.** Use `POST /api-gateway/v1/cli-sessions/poll`, which takes the device code in the request body instead of the URL. This spelling stays so `bea` 0.5.0 and earlier can still log in.",
         "tags": [
           "Ledger v1"
         ],
@@ -23876,9 +24218,10 @@
     },
     "/api-gateway/v1/cli-sessions/{deviceCode}/consume": {
       "post": {
-        "operationId": "consumeCliAuthSession",
-        "summary": "Retrieve and consume the token from an authorized CLI session",
-        "description": "Single-use, and only redeemable by the device code the session was created with. The returned token is a 30-day CLI session credential; store it with owner-only file permissions.",
+        "operationId": "consumeCliAuthSessionByPath",
+        "deprecated": true,
+        "summary": "Retrieve and consume the token from an authorized CLI session (deprecated)",
+        "description": "Single-use, and only redeemable by the device code the session was created with. The returned token is a 30-day CLI session credential; store it with owner-only file permissions.\n\n**Deprecated.** Use `POST /api-gateway/v1/cli-sessions/consume`, which takes the device code in the request body instead of the URL. This spelling stays so `bea` 0.5.0 and earlier can still log in.",
         "tags": [
           "Ledger v1"
         ],
@@ -25539,7 +25882,7 @@
     "/api-gateway/v1/api-keys": {
       "get": {
         "summary": "List your API keys",
-        "description": "Every key you have minted, newest first, including revoked and expired ones. Keys are shown by prefix — the key itself was returned once, when it was created.",
+        "description": "Every key you have minted, newest first, including revoked and expired ones. Keys are shown by prefix — the key itself was returned once, when it was created. A credential pinned to one ledger gets 403.",
         "tags": [
           "Ledger v1"
         ],
@@ -25787,7 +26130,7 @@
     "/api-gateway/v1/api-keys/{id}": {
       "delete": {
         "summary": "Revoke an API key",
-        "description": "Stops the key working from the next request onward. Revoking twice is not an error, and a key id you do not own reads as not found.",
+        "description": "Stops the key working from the next request onward. Revoking twice is not an error, and a key id you do not own reads as not found. A credential pinned to one ledger gets 403.",
         "tags": [
           "Ledger v1"
         ],

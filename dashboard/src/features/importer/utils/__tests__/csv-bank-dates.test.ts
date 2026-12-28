@@ -74,6 +74,46 @@ describe("readBankDate", () => {
     }
   });
 
+  // A cell that also gives the time of day (`2026-01-15 09:15:00`): `bea
+  // import --csv auto` reads the date and the time apart (w1/415), so Smart
+  // Import does too instead of refusing every timed row as a date format.
+  it.each([
+    ["2026-01-15 09:15:00", "mdy", "2026-01-15"],
+    ["2026-01-15T09:15:00Z", "mdy", "2026-01-15"],
+    ["2026-01-15 09:15", "dmy", "2026-01-15"],
+    ["15/01/2026 09:15", "dmy", "2026-01-15"],
+    ["01/15/2026 09:15:00 PM", "mdy", "2026-01-15"],
+    ["15 Jan 2026 09:15", "mdy", "2026-01-15"],
+    ["Jan 15, 2026 09:15 AM", "mdy", "2026-01-15"],
+    ["2026-01-15 09:15:00 EST", "mdy", "2026-01-15"],
+    ["2026-01-15 09:15:00 -05:00", "mdy", "2026-01-15"],
+    ["2026-01-15 09:15:00 -05", "mdy", "2026-01-15"],
+    ["2026-01-15 09:15:00.25", "mdy", "2026-01-15"],
+  ] as const)("reads the timed cell %s as %s", (cell, order, iso) => {
+    expect(readBankDate(cell, order)).toBe(iso);
+  });
+
+  it("keeps a timed cell whose time states no readable time as written", () => {
+    for (const cell of [
+      "2026-01-15 25:15:00",
+      "2026-01-15 09:60:00",
+      "01/15/2026 13:15 PM",
+      "2026-01-15 09:15:00 XYZ",
+      "2026-01-15 09:15:00 +24:00",
+      "2026-01-15 09:15:00.1234567",
+    ]) {
+      expect(readBankDate(cell, "mdy")).toBe(cell);
+    }
+  });
+
+  it("reads a timed column's dates in ISO form", () => {
+    const { dates } = readDateColumn(
+      ["2026-01-15 09:15:00", "2026-02-20 10:30:00"],
+      "mdy",
+    );
+    expect(dates.map((d) => d.date)).toEqual(["2026-01-15", "2026-02-20"]);
+  });
+
   it("writes an off-calendar day in ISO form, so it is named as a calendar mistake", () => {
     expect(readBankDate("31/02/2026", "dmy")).toBe("2026-02-31");
     expect(
@@ -111,6 +151,32 @@ describe("readDateColumn's order", () => {
       order: "dmy",
     });
     expect(resolveDateOrder(["02.08.26", "03.04.26"], "mdy")).toEqual({
+      kind: "decided",
+      order: "dmy",
+    });
+  });
+
+  // `31/04/2026` and `29/02/2026` are off the calendar: `bea import --csv
+  // auto`'s strptime reads them under no order, so they prove none (the row
+  // itself is still named a calendar mistake); a real day over 12 decides.
+  it("does not let a day off the calendar decide the order", () => {
+    expect(resolveDateOrder(["31/04/2026", "05/06/2026"], "mdy")).toEqual({
+      kind: "assumed",
+      order: "mdy",
+      example: "05/06/2026",
+    });
+    expect(resolveDateOrder(["29/02/2026", "05/06/2026"], "dmy")).toEqual({
+      kind: "assumed",
+      order: "dmy",
+      example: "05/06/2026",
+    });
+    expect(resolveDateOrder(["04/31/2026", "05/06/2026"], "dmy")).toEqual({
+      kind: "assumed",
+      order: "dmy",
+      example: "05/06/2026",
+    });
+    // Leap day in a leap year is a real date and still decides.
+    expect(resolveDateOrder(["29/02/2028", "05/06/2028"], "mdy")).toEqual({
       kind: "decided",
       order: "dmy",
     });
@@ -294,6 +360,80 @@ describe("findPostingColumn", () => {
       column: "Dr/Cr",
       role: "direction",
     });
+  });
+
+  it("refuses OUT/IN under a direction header and 支出/收入 under any (w1/623)", () => {
+    expect(find("Direction", ["OUT", "IN"])).toEqual({
+      column: "Direction",
+      role: "direction",
+    });
+    expect(find("收/支", ["支出", "收入"])).toEqual({
+      column: "收/支",
+      role: "direction",
+    });
+    expect(find("Flow", ["支出", "收入"])).toEqual({
+      column: "Flow",
+      role: "direction",
+    });
+    // Rows that move money neither way do not clear the column.
+    expect(find("Direction", ["OUT", "NEUTRAL"])).toEqual({
+      column: "Direction",
+      role: "direction",
+    });
+    expect(find("收/支", ["支出", "不计收支", "/"])).toEqual({
+      column: "收/支",
+      role: "direction",
+    });
+    expect(find("Balance Impact", ["Credit", "Memo"])).toEqual({
+      column: "Balance Impact",
+      role: "direction",
+    });
+    expect(find("Direction", ["NEUTRAL", "NEUTRAL"])).toBeNull();
+    // Memo is a word like any other beside words that are no direction.
+    expect(find("Type", ["Memo", "Payment"])).toBeNull();
+    // OUT/IN alone need a direction-shaped header, as in the CLI.
+    expect(find("Note", ["In", "Out"])).toBeNull();
+    expect(find("Direction", ["OUT", "IN"], ["-12.50", "30.00"])).toBeNull();
+  });
+
+  it.each([
+    ["Soll/Haben", ["S", "H"]],
+    ["S/H", ["s", "h"]],
+    ["Soll-/Haben-Kennzeichen", ["S", "H"]],
+    ["Soll/Haben", ["Soll", "Haben"]],
+    // The full words count under any header, as DEBIT/CREDIT do.
+    ["Buchungsart", ["SOLL", "haben"]],
+  ] as const)(
+    "refuses %s holding %j beside unsigned amounts (w1/624)",
+    (column, cells) => {
+      expect(find(column, [...cells])).toEqual({ column, role: "direction" });
+    },
+  );
+
+  it("leaves S/H alone under a header that names no direction (w1/624)", () => {
+    expect(find("Size", ["S", "H"])).toBeNull();
+    expect(find("Soll/Haben", ["S", "H"], ["-12,50", "2.500,00"])).toBeNull();
+  });
+
+  it.each([
+    ["", ["S", "H"]],
+    [" ", ["S", "H"]],
+    ["", ["Soll", "Haben"]],
+    ["", ["D", "C"]],
+  ] as const)(
+    "refuses a blank header %j over %j beside unsigned amounts, by position (w1/625)",
+    (column, cells) => {
+      expect(find(column, [...cells])).toEqual({
+        column: "",
+        role: "direction",
+        position: 5,
+      });
+    },
+  );
+
+  it("leaves a blank header alone when the amounts are signed or its values are no direction (w1/625)", () => {
+    expect(find("", ["S", "H"], ["-12,50", "2.500,00"])).toBeNull();
+    expect(find("", ["X", "Y"])).toBeNull();
   });
 
   it("keeps a direction column the signed amounts make redundant", () => {

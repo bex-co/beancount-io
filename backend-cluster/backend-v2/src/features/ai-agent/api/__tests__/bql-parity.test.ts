@@ -748,6 +748,46 @@ describe("canonical BQL text counts through the actual service and adapters", ()
     }
   });
 
+  // w31-routine/626: 1,000 `PRINT` rows of the demo ledger were a 165 KB text
+  // block, past a host's tool-result limit, so the host cut it before the agent
+  // read `truncated`. REST and GraphQL typed results keep every row.
+  it("stops wide structured rows at 100 KB on MCP only", async () => {
+    const bql = "PRINT";
+    const table: CanonicalTable = {
+      types: [{ name: "entry", dtype: "str" }],
+      rows: Array.from({ length: 1000 }, (_, i) => [
+        `2016-01-01 * "Pay ${i}"\n  Assets:Cash  -10 USD\n  Expenses:Food  10 USD${" ".repeat(200)}`,
+      ]),
+      t: "table",
+    };
+    const f = await fixture(table);
+    try {
+      const kept = await f.client.callTool({
+        name: "runBqlQueryStructured",
+        arguments: { query: bql },
+      });
+      const { result } = kept.structuredContent as {
+        result: { rowCount: number; truncated: boolean; table: CanonicalTable };
+      };
+      expect(result.truncated).toBe(true);
+      expect(result.rowCount).toBeLessThan(1000);
+      expect(result.table.rows).toEqual(table.rows.slice(0, result.rowCount));
+      const [block] = kept.content as { type: "text"; text: string }[];
+      const [lead, last] = block.text.split("\n");
+      expect(lead).toBe(`${result.rowCount} rows (truncated)`);
+      expect(JSON.parse(last)).toEqual(kept.structuredContent);
+      expect(Buffer.byteLength(last)).toBeLessThanOrEqual(100_000);
+      const restTyped = await f.rest(bql);
+      expect(await restTyped.json()).toEqual({ resultType: "table", table });
+      expect(
+        (await f.gql("table { types { name dtype } rows t }", bql)).data
+          ?.queryShell,
+      ).toEqual({ resultType: "table", table });
+    } finally {
+      await f.close();
+    }
+  });
+
   it.each([undefined, null])(
     "legacy rowCount %s uses a neutral heading without guessing from text",
     async (rowCount) => {

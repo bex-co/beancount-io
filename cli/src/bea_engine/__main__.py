@@ -17,8 +17,11 @@ try:
 except ImportError:
     from click import Abort, ClickException  # type: ignore[assignment]  # Equivalent parser API before vendoring.
 
-from bea_engine import protocol, stopping
+from bea_engine import price_credential, protocol, stopping
 from bea_engine.main import app
+
+# Before any plugin, importer or program the helper starts can read it.
+price_credential.take_from_environment()
 
 # Unwind staged files and locks before reporting the shell's signal status.
 _previous_handlers = stopping.install()

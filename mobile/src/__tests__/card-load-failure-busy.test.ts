@@ -187,4 +187,13 @@ describe("CardLoadFailure's retry", () => {
     await settle();
     expect(announced).toEqual(["ledgerLoadError", "Couldn't load the budget."]);
   });
+
+  it("reads Try again, or what the button does instead", () => {
+    const label = (props: Record<string, unknown>) =>
+      findAll(button(render(props)), "Text")[0].children;
+    expect(label({ onRetry: () => undefined })).toEqual(["discoveryRetry"]);
+    expect(
+      label({ onRetry: () => undefined, retryLabel: "Clear account filter" }),
+    ).toEqual(["Clear account filter"]);
+  });
 });

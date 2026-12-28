@@ -43,6 +43,19 @@ const offsetRows =
     });
   };
 
+/** A bare array read by `offset` (and `limit`) that knows its whole count (`countedRows`). */
+const countedArray: Signal = (query, result) => {
+  const rows = list(result);
+  const total = rowTotal(result);
+  if (!rows || total === undefined) return undefined;
+  return offsetPage({
+    returned: rows.length,
+    offset: number(query.offset),
+    limit: number(query.limit),
+    total,
+  });
+};
+
 /** A bare array read by `page` and `limit`. Without `limit` the read has no page size to compare to. */
 const numberedArray =
   (defaults: { page?: number; limit?: number } = {}): Signal =>
@@ -67,6 +80,18 @@ const optionalPageArray: Signal = (query, result) =>
       ? {}
       : { limit: HOST_DEFAULT_LIMIT },
   )(query, result);
+
+/**
+ * An unpaged MCP listing the result ceiling cut (or an `offset` resume of
+ * one): the tool counts every row on the bare array, so the signal reads by
+ * `offset` with an exact `total`, as a directory listing does. A result with
+ * no count — REST, GraphQL, the resource, and every page/limit call — keeps
+ * the numbered signal above.
+ */
+const countedOrOptionalPageArray: Signal = (query, result) =>
+  rowTotal(result) !== undefined
+    ? countedArray(query, result)
+    : optionalPageArray(query, result);
 
 /**
  * `{ <rows>, total }` social lists, where `total` is only the page size, or,
@@ -110,17 +135,10 @@ const SIGNALS: Record<string, Signal> = {
   // count attached by `countedRows`. REST and GraphQL send every error
   // without a `limit`; the resource reads with MCP's default already applied.
   checkLedger: offsetRows("errors", MCP_ERROR_PAGE, "errorCount"),
-  ledgerErrors: (query, result) => {
-    const rows = list(result);
-    const total = rowTotal(result);
-    if (!rows || total === undefined) return undefined;
-    return offsetPage({
-      returned: rows.length,
-      offset: number(query.offset),
-      limit: number(query.limit),
-      total,
-    });
-  },
+  ledgerErrors: countedArray,
+  // A directory listing: only the tool's is paged, by `offset` alone, and
+  // counts the whole folder (w31-routine/637). REST and GraphQL list it whole.
+  listLedgerFiles: countedArray,
   getFeed: (query, result) => {
     const items = list(field(result, "items"));
     const total = number(field(result, "total"));
@@ -134,9 +152,9 @@ const SIGNALS: Record<string, Signal> = {
   },
   // Page-and-limit reads that cannot count what is left.
   // Staged bank transactions: the tool and the resource are the same read.
-  listStagedBankTransactions: optionalPageArray,
+  listStagedBankTransactions: countedOrOptionalPageArray,
   bankUnsyncedTransactions: optionalPageArray,
-  listLedgers: optionalPageArray,
+  listLedgers: countedOrOptionalPageArray,
   accessibleLedgers: optionalPageArray,
   ownedLedgers: optionalPageArray,
   // Search reads one page even when `limit` is omitted.

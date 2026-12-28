@@ -6,17 +6,17 @@ metadata: {"internal": true}
 
 # Task: Route work onto a worker's queue, then drain it
 
-Usage: `/pmx <work> to <wN> [--no-listen]` — e.g. `/pmx make bea doctor print a fix hint for every failed check to w3-routine`
+Usage: `/pmx <work> to <wN> [--no-listen]` — e.g. `/pmx make bea doctor print a fix hint for every failed check to w3-routine`. `<wN>` may also be a path on the private board: see [Private workstreams](#private-workstreams).
 
 `/pmx` is `/pm` → `/land` → `/loopx <wN>` as one command: put the work on worker `<wN>`'s queue, land the board addition by itself, then drain the whole queue. It adds no board conventions and no loop rules of its own. [`.agents/skills/pm/SKILL.md`](../pm/SKILL.md) stays the canonical board definition and [`.agents/skills/loopx/SKILL.md`](../loopx/SKILL.md) stays the canonical loop; read both when this file and your memory of them disagree. `/pm` remains the only writer to `.pm/`, so this skill never edits a board file by hand.
 
 ## 0. Parse the arguments
 
-`$ARGUMENTS` must end in ` to <wN>` (an optional trailing `worker` is allowed: `to w3-routine worker`), optionally followed by `--no-listen`, which is passed through to `/loopx` in step 5. The work is everything before the last ` to w<digits>` (with its optional `-<slug>` suffix, as in `w3-routine`); the worker is that `wN`.
+`$ARGUMENTS` must end in ` to <wN>` (an optional trailing `worker` is allowed: `to w3-routine worker`), optionally followed by `--no-listen`, which is passed through to `/loopx` in step 5. The work is everything before the last ` to w<digits>` (with its optional `-<slug>` suffix, as in `w3-routine`), or before the last ` to ` when a private board path follows it; the worker is that `wN` or path.
 
 - No work text, or no trailing `wN`: **STOP** and ask. Never guess a worker, and never pick one by topic — workers are general-purpose queues.
-- `.pm/<wN>/README.md` must exist. If it does not, **STOP** and report. Creating a workstream is a deliberate `/pm new workstream`, not a side effect of routing.
-- The work may be a sentence or a pointer (a QA report, an issue, a path). Resolve a pointer into what it says, so the board entry stands on its own. The board is public: carry no secrets, user data, or private-repository references into it.
+- `.pm/<wN>/README.md` must exist. If it does not, **STOP** and report; when the private board has that `<wN>`, name its path, but never switch to it yourself. Creating a workstream is a deliberate `/pm new workstream`, not a side effect of routing.
+- The work may be a sentence or a pointer (a QA report, an issue, a path). Resolve a pointer into what it says, so the board entry stands on its own. The board is public: carry no secrets, user data, or private-repository references into it. An unfixed security hole aimed at a public worker: **STOP** and point to the private board.
 
 ## 1. Preconditions (before anything is written)
 
@@ -62,11 +62,22 @@ If the scan reports anything, or `/land` fails (a rebase conflict it cannot reso
 
 Say in one line what was routed (the id and path) and the landed SHA, then invoke `/loopx <wN>` (with `--no-listen` if it was given). From here the whole contract is `/loopx`'s — arm the guard, dispatch each item to a fresh-context worker, verify its outcome, keep going until its Exit. `/pmx` does not stop early, add checkpoints, or tell the user to resume.
 
-Two consequences of composing literally, which the report should state plainly:
+Three consequences of composing literally, which the report should state plainly:
 
 - `/loopx` drains the **whole** workstream, not just the item you added. It picks the lowest-numbered actionable milestone, then the lowest open inbox note, so older pending items in `<wN>` may run before the routed work.
 - The routed item goes through triage like any other. It can come out landed, closed as already done, blocked, or deleted, with evidence for the outcome.
 - Draining is not the end. Unless `--no-listen` was given, `/loopx` writes a drained report, then runs the workstream's due routines (if it lists any) and listens for new items on `origin/main` for up to 24 idle hours, so its final Exit can arrive a day later. The drained report already carries the routed item's outcome.
+
+## Private workstreams
+
+A worker given as a path on the [private board](../loopx/SKILL.md#the-private-board), in the form `/loopx` takes, keeps the work off the public board. A bare `<wN>` is always public. Read `<wN>` and `.pm/<wN>/` in the steps as that path, with these changes:
+
+- **Step 0:** the `README.md` that must exist is the private one. The entry may describe an unfixed security hole.
+- **Step 1:** also read the private board's own `DO_NOT_DO.md`, if it has one.
+- **Step 2:** also run `python3 scripts/loopx-guard.py find-private <term>...` with the work's distinctive terms, then grep the private board for done and dropped items, which that command omits. The table applies to what either board holds.
+- **Step 4:** skip it. The addition is never committed, so there is no secret scan, no `/land` and no SHA; the reports say so in place of the SHA.
+- **Step 5:** invoke `/loopx` with the same path.
+- **Nothing public names it.** No commit, code or public board entry names the path or the item. The report to the user may.
 
 ## Final report
 

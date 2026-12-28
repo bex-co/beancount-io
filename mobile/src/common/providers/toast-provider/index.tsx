@@ -12,9 +12,11 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
+import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 
 let messageId = 0;
 const getMessageId = () => {
@@ -57,6 +59,7 @@ const MessageIcon = ({ type }: { type: ToastType }) => {
 };
 
 const Message = ({ message }: { message: ToastMessage }) => {
+  const { fontScale } = useWindowDimensions();
   return (
     <Animated.View
       entering={FadeIn.duration(300)}
@@ -70,7 +73,9 @@ const Message = ({ message }: { message: ToastMessage }) => {
       >
         <MessageIcon type={message.type} />
         {message.type !== "text" ? <View style={styles.space} /> : null}
-        <Text style={styles.messageText}>{message.message}</Text>
+        <Text key={`message-${fontScale}`} style={styles.messageText}>
+          {message.message}
+        </Text>
       </View>
     </Animated.View>
   );
@@ -92,9 +97,8 @@ export const ToastProvider: React.FC<ToastProviderProps> = ({ children }) => {
       if (Platform.OS === "ios" && message.type !== "loading") {
         AccessibilityInfo.announceForAccessibility(message.message);
       }
-      setTimeout(() => {
-        removeToast(id);
-      }, toastDuration(message));
+      const duration = toastDuration(message);
+      if (duration !== null) setTimeout(() => removeToast(id), duration);
       return () => removeToast(id);
     },
     [removeToast],
@@ -155,7 +159,13 @@ const styles = StyleSheet.create({
     elevation: 4,
     opacity: 0.9,
   },
-  messageText: { color: "#fff", fontSize: 16, fontWeight: "400" },
+  messageText: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "400",
+    // A message that wraps fills the toast.
+    textAlign: LEADING_TEXT_ALIGN,
+  },
   space: {
     height: 4,
   },

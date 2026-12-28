@@ -38,7 +38,7 @@ const faUserSettings: Record<string, TranslationEntry> = {
     "userSettings.apiKeyLedgerScope": "محدودیت دفتر (اختیاری)",
     "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
     "userSettings.apiKeyLedgerScopeDescription":
-      "توکن را با owner/ledger به یک دفتر محدود کنید.",
+      "توکن را با owner/ledger به یک دفتر محدود کنید. توکن محدودشده نمی‌تواند کلیدهای SSH یا توکن‌های دسترسی شخصی را مدیریت کند.",
     "userSettings.apiKeyExpiration": "تاریخ انقضا (اختیاری)",
     "userSettings.apiKeyExpirationDescription":
       "توکن تا پایان این تاریخ UTC معتبر است.",

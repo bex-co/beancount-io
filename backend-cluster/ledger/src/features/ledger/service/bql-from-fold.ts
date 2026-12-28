@@ -5,10 +5,12 @@ import { matchFromKeyword, startsFromExpression } from "./bql-scan";
  *
  * Stock beanquery 0.2.0 resolves an unquoted FROM name column-first, then
  * falls back to a table, identically in every clause form (w23-routine/124 verified
- * this against its source and by execution). Our engine instead resolves by
- * form: a bare `;`-terminated or `)`-terminated name folds, while bare-EOF and
- * with-clause names resolve tables only. So `FROM payee;` folds here (as on
- * stock) but `FROM payee LIMIT 1` table-errors (stock folds).
+ * this against its source and by execution). rustledger 0.24.0 instead
+ * resolved by form: a bare `;`-terminated or `)`-terminated name folded, while
+ * bare-EOF and with-clause names resolved tables only. So `FROM payee;` folded
+ * (as on stock) but `FROM payee LIMIT 1` table-errored (stock folds). Since
+ * 0.25 the engine folds every form itself (w6/m14); the routing below still
+ * lands each form on one the engine folds.
  *
  * This set is the empirically fold-shaped names: each folds on stock's
  * with-clause form (rows, or stock's silent empty-fold) AND folds on our
@@ -26,17 +28,16 @@ import { matchFromKeyword, startsFromExpression } from "./bql-scan";
  *   consistent. This is a known divergence from stock 0.2.0, which folds the
  *   unquoted name to postings (34 rows where we return the 12 accounts);
  *   quoted `FROM "accounts"` is the table on both.
- * - `balance` — stock crashes (`NotImplementedError`); our `;`-fold drops
- *   every row the filter keeps. Excluded, so every form errors loudly.
- * - `cost`, `units` — not stock columns at all (stock errors with a
- *   did-you-mean); excluded, so every form errors loudly.
- * - `filename`, `lineno`, `meta` — stock folds them, but our engine yields
- *   0 natively even on the bare-`;` path (source locations and meta are not
- *   tracked through the engine, w23-routine/blocked/022 class), so they sat in this
- *   set returning silent `[[0]]`. Excluded (w23-routine/125), so every form errors
- *   loudly instead of miscounting.
- * - `id`, `location` — same native-zero gap (stock folds, engine yields 0);
- *   never in the set, loud on every path already.
+ * - `balance` — stock crashes (`NotImplementedError`); the engine's fold
+ *   drops every row. `units` — not a stock column (stock errors with a
+ *   did-you-mean). Since 0.25 the engine folds both silently, so
+ *   `from-column-guard.ts` refuses them in every form (w6/m14).
+ * - `cost` — not a stock column; `cost-column-guard.ts` refuses it.
+ * - `filename`, `lineno`, `meta`, `location` — 0.24 yielded a silent 0 for
+ *   them even on the bare-`;` path, so they were left out (w23-routine/125).
+ *   Since 0.25 the engine folds them in every form as stock does (w6/m14),
+ *   so they need no routing.
+ * - `id` — stock folds it; `id-column-guard.ts` refuses it here.
  * - `transaction`, keywords (`open`/`close`/`clear`), tables, and anything
  *   else — never folded here; untouched, loud on every path already.
  *
@@ -76,10 +77,11 @@ export const FOLD_COLUMNS: ReadonlySet<string> = new Set([
  * Case-insensitive BQL boolean/null literals valid as bare `FROM` entry
  * filters (`FROM TRUE`, `FROM FALSE`, `FROM NULL`, w31-routine/523).
  *
- * Raw `@rustledger/wasm` 0.24.0 evaluates bare `)`- and `;`-terminated
+ * Raw `@rustledger/wasm` 0.24.0 evaluated bare `)`- and `;`-terminated
  * `FROM TRUE`/`FALSE`/`NULL` as entry filters, while bare-EOF and with-clause
  * forms (`FROM TRUE LIMIT 2`, `FROM FALSE`, `FROM NULL`) misparse the literal
- * as a missing table name (`table 'TRUE' does not exist`). Wrapping them as
+ * as a missing table name (`table 'true' does not exist`); since 0.25 the
+ * `)`-terminated form inside a subquery does too (w6/m14). Wrapping them as
  * `FROM (TRUE)` / `FROM (FALSE)` / `FROM (NULL)` enters the entry-filter
  * expression grammar and matches stock beanquery 0.2.0.
  */
@@ -170,7 +172,7 @@ type FoldSpan = { nameStart: number; nameEnd: number };
  * If a fold-column name or case-insensitive boolean/null literal follows the
  * `FROM` ending at `fromEnd` and needs parenthesizing into an entry-filter
  * expression, returns its `[nameStart, nameEnd)` span; returns `undefined`
- * when the name already folds (`;`- or `)`-terminated), is quoted, sigilled,
+ * when the name already folds (`;`-terminated, or a column before `)`), is quoted, sigilled,
  * or parenthesized, starts an expression filter (`FROM year = 2026`,
  * `FROM TRUE AND year = 2026`), is neither a fold column nor a fold literal,
  * or is absent.
@@ -190,7 +192,10 @@ function matchFoldFrom(chars: string[], fromEnd: number): FoldSpan | undefined {
   while (j < chars.length && /\s/.test(chars[j] as string)) j += 1;
   if (j >= chars.length) return { nameStart, nameEnd };
   const next = chars[j] as string;
-  if (next === ")") return undefined;
+  // A column before `)` folds; a literal does not (see FOLD_LITERALS).
+  if (next === ")") {
+    return FOLD_COLUMNS.has(name) ? undefined : { nameStart, nameEnd };
+  }
   if (next === ";") {
     let k = j + 1;
     while (k < chars.length && /\s/.test(chars[k] as string)) k += 1;

@@ -161,7 +161,12 @@ make_fake_gh() {
   cat >"$fake/gh" <<'GH'
 #!/usr/bin/env bash
 case "$1 $2" in
-  "pr list") cat "$FAKE_GH_DIR/closed.json" ;;
+  "pr list")
+    case " $* " in
+      *" --state open "*) cat "$FAKE_GH_DIR/open.json" ;;
+      *) cat "$FAKE_GH_DIR/closed.json" ;;
+    esac
+    ;;
   "pr view") echo "Closing: guards an input no caller can send (fake reason for $3)." ;;
   *) exit 1 ;;
 esac
@@ -174,6 +179,7 @@ GH
   {"number": 43, "title": "human PR", "mergedAt": null, "headRefName": "feature/human", "files": [{"path": "backend-cluster/ledger/src/a.ts"}]}
 ]
 JSON
+  printf '[]\n' >"$fake/open.json"
   git -C "$dir" remote add origin https://github.com/example/repo.git
 }
 
@@ -196,3 +202,75 @@ Addresses-closed: #41"
 export FAKE_GH_DIR="$tmp/fake-gh-rejected-answered" RT_GH="$tmp/fake-gh-rejected-answered/gh"
 assert_rc "answered rejected PR passes" 0 "$d11" "rt-pre-pr-check: OK" "$tmp/ok-yarn"
 unset FAKE_GH_DIR RT_GH
+
+# 12. An open bex-agent PR that changes the same production file fails the gate.
+#     The run's own PR (same branch) never counts, and an Overlaps-open trailer
+#     answers it.
+open_pr_repo() {
+  local dir="$1" open_json="$2" fake
+  init_repo "$dir"
+  make_fake_gh "$dir"
+  fake="$tmp/fake-gh-$(basename "$dir")"
+  printf '[]\n' >"$fake/closed.json"
+  printf '%s\n' "$open_json" >"$fake/open.json"
+  export FAKE_GH_DIR="$fake" RT_GH="$fake/gh"
+}
+
+d12="$tmp/open-overlap"
+open_pr_repo "$d12" '[{"number": 50, "title": "fix: refuse X", "headRefName": "bex-agent/ags-open", "files": [{"path": "backend-cluster/ledger/src/a.ts"}]}]'
+printf 'export const x = 4;\n' >"$d12/backend-cluster/ledger/src/a.ts"
+git -C "$d12" commit -q -am "fix: refuse X another way"
+assert_rc "open PR overlap fails" 1 "$d12" "#50 fix: refuse X" "$tmp/ok-yarn"
+
+d13="$tmp/open-own-branch"
+open_pr_repo "$d13" '[{"number": 51, "title": "fix: this run", "headRefName": "feature", "files": [{"path": "backend-cluster/ledger/src/a.ts"}]}, {"number": 52, "title": "human PR", "headRefName": "feature/human", "files": [{"path": "backend-cluster/ledger/src/a.ts"}]}]'
+printf 'export const x = 4;\n' >"$d13/backend-cluster/ledger/src/a.ts"
+git -C "$d13" commit -q -am "fix: refuse X"
+assert_rc "own branch and non-agent open PRs never count" 0 "$d13" "rt-pre-pr-check: OK" "$tmp/ok-yarn"
+
+d14="$tmp/open-answered"
+open_pr_repo "$d14" '[{"number": 50, "title": "fix: refuse X", "headRefName": "bex-agent/ags-open", "files": [{"path": "backend-cluster/ledger/src/a.ts"}]}]'
+printf 'export const x = 4;\n' >"$d14/backend-cluster/ledger/src/a.ts"
+git -C "$d14" commit -q -am "fix: a different invariant in X
+
+Overlaps-open: #50"
+assert_rc "answered open overlap passes" 0 "$d14" "rt-pre-pr-check: OK" "$tmp/ok-yarn"
+
+# 13. Tests, fixtures and locale catalogs shared with an open PR don't count.
+d15="$tmp/open-shared-catalogs"
+open_pr_repo "$d15" '[{"number": 53, "title": "fix: copy", "headRefName": "bex-agent/ags-copy", "files": [{"path": "backend-cluster/ledger/src/__tests__/a.test.ts"}, {"path": "dashboard/src/i18n/locales/en.ts"}]}]'
+mkdir -p "$d15/backend-cluster/ledger/src/__tests__" "$d15/dashboard/src/i18n/locales"
+printf 'export const x = 4;\n' >"$d15/backend-cluster/ledger/src/a.ts"
+printf 'export const t = 1;\n' >"$d15/backend-cluster/ledger/src/__tests__/a.test.ts"
+printf 'export const en = {};\n' >"$d15/dashboard/src/i18n/locales/en.ts"
+git -C "$d15" add .
+git -C "$d15" commit -q -m "fix: refuse X with copy"
+assert_rc "shared tests and locale catalogs don't overlap" 0 "$d15" "rt-pre-pr-check: OK" "$tmp/ok-yarn"
+unset FAKE_GH_DIR RT_GH
+
+# 14. A merge of the base into the branch is refused: rebase instead.
+d16="$tmp/merge-commit"
+init_repo "$d16"
+printf 'export const x = 2;\n' >"$d16/backend-cluster/ledger/src/a.ts"
+git -C "$d16" commit -q -am "fix: update x"
+git -C "$d16" checkout -q main
+printf 'export const y = 1;\n' >"$d16/backend-cluster/ledger/src/b.ts"
+git -C "$d16" add .
+git -C "$d16" commit -q -m "main moves"
+git -C "$d16" checkout -q feature
+git -C "$d16" merge -q --no-edit main
+assert_rc "merge commit in range rejected" 1 "$d16" "merge commits in main..HEAD" "$tmp/ok-yarn"
+
+# 15. A branch cut from an older base is refused until it is rebased.
+d17="$tmp/stale-base"
+init_repo "$d17"
+printf 'export const x = 2;\n' >"$d17/backend-cluster/ledger/src/a.ts"
+git -C "$d17" commit -q -am "fix: update x"
+git -C "$d17" checkout -q main
+printf 'export const y = 1;\n' >"$d17/backend-cluster/ledger/src/b.ts"
+git -C "$d17" add .
+git -C "$d17" commit -q -m "main moves"
+git -C "$d17" checkout -q feature
+assert_rc "stale base rejected" 1 "$d17" "not based on the current main" "$tmp/ok-yarn"
+git -C "$d17" rebase -q main
+assert_rc "rebased branch passes" 0 "$d17" "rt-pre-pr-check: OK" "$tmp/ok-yarn"

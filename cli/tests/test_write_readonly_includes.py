@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from bea_engine.ledger import write
+from bea_engine.ledger import commit
 from bea_engine.protocol import EXIT_AUTH, AuthError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,7 +65,7 @@ def test_a_read_only_included_directory_does_not_block_a_root_write(tmp_path: Pa
     before = (shared / "accounts.bean").read_bytes()
 
     with _read_only(shared):
-        write.append(root, [NOTE])
+        commit.append(root, [NOTE])
 
     assert root.read_text().count('note Assets:Cash "x"') == 1
     assert (shared / "accounts.bean").read_bytes() == before
@@ -77,7 +77,7 @@ def test_a_read_only_included_directory_does_not_block_an_into_write(tmp_path: P
     root_before = root.read_bytes()
 
     with _read_only(root.parent / "shared"):
-        write.append(root, [NOTE, '2020-03-02 note Assets:Cash "y"\n'], into=Path("w/2020.bean"))
+        commit.append(root, [NOTE, '2020-03-02 note Assets:Cash "y"\n'], into=Path("w/2020.bean"))
 
     assert (root.parent / "w" / "2020.bean").read_text().count("note Assets:Cash") == 2
     assert root.read_bytes() == root_before
@@ -89,7 +89,7 @@ def test_a_read_only_includer_directory_is_exit_3_naming_it(tmp_path: Path) -> N
     into = root.parent / "w" / "2020.bean"
 
     with _read_only(root.parent), pytest.raises(AuthError) as refused:
-        write.append(root, [NOTE], into=Path("w/2020.bean"))
+        commit.append(root, [NOTE], into=Path("w/2020.bean"))
 
     assert refused.value.exit_code == EXIT_AUTH
     assert str(root.parent) in str(refused.value)
@@ -107,7 +107,7 @@ def test_a_refused_final_replace_is_exit_3_naming_the_file(tmp_path: Path, monke
 
     monkeypatch.setattr(os, "replace", deny)
     with pytest.raises(AuthError) as refused:
-        write.append(root, [NOTE])
+        commit.append(root, [NOTE])
 
     assert refused.value.exit_code == EXIT_AUTH
     assert str(root) in str(refused.value)

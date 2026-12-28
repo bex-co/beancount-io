@@ -13,6 +13,7 @@ import {
   typedCurrencyCode,
   typedSubPathIssue,
   type AccountNameValidationReason,
+  type AccountRootPrefix,
   validateAccountName,
 } from "../screens/open-account-screen/account-name";
 import { buildOpenAccountEntry } from "../screens/open-account-screen/open-account-entry";
@@ -100,9 +101,9 @@ describe("open account name", () => {
     expect(validateAccountName("Expenses:Japan日本")).toEqual({ ok: true });
   });
 
-  // w31-routine/251: stock Beancount, bea check, Fava and the ledger's check report
-  // a caseless or titlecase initial right after the root on every line that
-  // writes the account, so the form names the root and the part (w31-routine/252).
+  // w31-routine/251: stock Beancount, bea check and Fava report a caseless or
+  // titlecase initial right after the root on every line that writes the
+  // account, so the form names the root and the part (w31-routine/252).
   it("refuses a caseless or titlecase initial right after the root", () => {
     for (const [name, component] of [
       ["Expenses:日本", "日本"],
@@ -366,11 +367,11 @@ describe("typedSubPathIssue", () => {
     ).toBe(true);
     expect(source.includes("openAccountSubmitState({")).toBe(true);
     expect(source.includes("openAccounts: meta?.accounts,")).toBe(true);
-    expect(source.includes("busy: loading,")).toBe(true);
+    expect(source.includes("busy: loading || saved,")).toBe(true);
     expect(source.includes("onSubmitEditing={handleSubmit}")).toBe(true);
-    expect(
-      source.includes("const showsPreview = nameOk && !alreadyOpen;"),
-    ).toBe(true);
+    expect(source.includes("const showsPreview = nameOk && !alreadyOpen")).toBe(
+      true,
+    );
     expect(source.includes("{showsPreview ? (")).toBe(true);
     expect(source.includes('t("openAccountNamePreview", {')).toBe(true);
   });
@@ -434,12 +435,22 @@ describe("openAccountSubmitState", () => {
       canSubmit: false,
       alreadyOpen: false,
     });
-    expect(state("Assets:Bank:Savings", { busy: true })).toEqual({
-      canSubmit: false,
-      alreadyOpen: false,
-    });
+    // Listed by now or not: the new account is read back before the form
+    // closes (w23-routine/562).
+    for (const account of ["Assets:Bank:Savings", "Assets:Bank:Checking"]) {
+      expect(state(account, { busy: true })).toEqual({
+        canSubmit: false,
+        alreadyOpen: false,
+      });
+    }
   });
 });
+
+/** The name Open Account makes of a text typed or pasted into its field. */
+function typedName(typed: string, currentRoot: AccountRootPrefix): string {
+  const { rootPrefix, subPath } = peelTypedRoot(typed, currentRoot);
+  return composeAccountName(rootPrefix, subPath);
+}
 
 // A full name typed or pasted into the sub-path used to compose under the
 // selected root again: `Assets:Assets:Bank:Checking` (w21/004).
@@ -600,8 +611,7 @@ describe("Open Account currencies", () => {
 // refused by the engine, while a ZWNJ inside a Persian word was blocked.
 describe("validateAccountName against the engine's grammar", () => {
   // The engine reads a caseless or titlecase initial right after the root,
-  // but stock Beancount and the ledger's check report it (w31-routine/252), so those
-  // open one part down.
+  // but stock Beancount refuses it (w31-routine/252), so those open one part down.
   const accepted = [
     "Assets:Bank:خانه‌ها",
     "Assets:Ab‍c",
@@ -662,9 +672,26 @@ describe("Open Account's typed currency", () => {
         "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD",
       ],
       [" /qaesz26 ", "/QAESZ26"],
+      ["/6e", "/6E"],
     ]) {
       expect(typedCurrencyCode(typed)).toBe(code);
     }
+  });
+
+  // w23-routine/507: the Pinyin keyboard keeps U+2006 between the letters until
+  // Return, and a pasted code can carry a mark nobody sees.
+  it("reads a code without the marks nobody sees in it", () => {
+    for (const [typed, code] of [
+      ["g\u2006b\u2006p", "GBP"],
+      ["v\u2006t\u2006i ", "VTI"],
+      ["\u200bEUR\u200e", "EUR"],
+    ]) {
+      expect(typedCurrencyCode(typed)).toBe(code);
+    }
+    for (const spaced of ["G BP", "G\u00a0BP", "G\u202fBP", "G\u2009BP"]) {
+      expect(typedCurrencyCode(spaced)).toBe(null);
+    }
+    expect(typedCurrencyCode("\u2006\u200b")).toBe(null);
   });
 
   it("refuses what the ledger would not read as a commodity", () => {
@@ -679,7 +706,8 @@ describe("Open Account's typed currency", () => {
       "ABC!",
       `${"A".repeat(39)}-`,
       "/",
-      "/6E",
+      "/6",
+      "/6E-",
     ]) {
       expect(typedCurrencyCode(bad)).toBe(null);
     }
@@ -782,20 +810,92 @@ describe("Open Account against decomposed Unicode", () => {
 });
 
 // w21/628: "Credit Card" was refused while "Assets:Credit Card" became CreditCard.
-describe("peelTypedRoot joins words with or without a root", () => {
-  it("gives the same name for the same words", () => {
-    const bare = peelTypedRoot("Credit Card", "Liabilities");
-    const rooted = peelTypedRoot("Liabilities:Credit Card", "Assets");
-    expect(bare).toEqual({ rootPrefix: "Liabilities", subPath: "CreditCard" });
-    expect(rooted).toEqual(bare);
-    expect(peelTypedRoot("Bank:credit card", "Assets").subPath).toBe(
-      "Bank:CreditCard",
+// The name is what is joined, not the field, whose text must go back as it came
+// for an input method to go on with its word (w23-routine/505).
+describe("words typed with or without a root", () => {
+  it("give the same name for the same words", () => {
+    expect(typedName("Credit Card", "Liabilities")).toBe(
+      "Liabilities:CreditCard",
     );
+    expect(typedName("Liabilities:Credit Card", "Assets")).toBe(
+      "Liabilities:CreditCard",
+    );
+    expect(typedName("Bank:credit card", "Assets")).toBe(
+      "Assets:Bank:CreditCard",
+    );
+    expect(typedName("Assets: bank", "Income")).toBe("Assets:Bank");
   });
 
-  it("leaves a single word, and a word with a trailing space, as typed", () => {
-    expect(peelTypedRoot("Credit", "Assets").subPath).toBe("Credit");
-    expect(peelTypedRoot("Credit ", "Assets").subPath).toBe("Credit ");
+  it("go back to the field as typed while no root is", () => {
+    for (const typed of ["Credit", "Credit ", "Credit C", "Bank:credit card"]) {
+      expect(peelTypedRoot(typed, "Assets")).toEqual({
+        rootPrefix: "Assets",
+        subPath: typed,
+      });
+    }
+  });
+
+  it("keep the case of a single word, with or without a space after it", () => {
+    for (const typed of ["credit", "credit ", " credit"]) {
+      expect(composeAccountName("Assets", typed)).toBe("Assets:credit");
+    }
+  });
+
+  it("never leave a space in the name", () => {
+    for (const space of [" ", "  ", "\u00a0", "\u2009", "\u202f", "\u3000"]) {
+      const words = `Vis${space}信用卡${space}:${space}my${space}card${space}`;
+      expect(composeAccountName("Assets", words)).toBe(
+        "Assets:Vis信用卡:MyCard",
+      );
+    }
+  });
+});
+
+// w23-routine/501: iOS puts U+2006 between the syllables of a Pinyin word being
+// typed. Joined as two words, `kafei` became `KaFei` and 咖啡 was never offered.
+describe("a Pinyin word still being typed", () => {
+  const keys = ["k", "ka", "ka\u2006f", "ka\u2006fe", "ka\u2006fei", "咖啡"];
+
+  it("goes back to the field exactly as the keyboard sent it", () => {
+    for (const before of ["", "Food:", "Food:食物"]) {
+      for (const key of keys) {
+        const typed = `${before}${key}`;
+        expect(peelTypedRoot(typed, "Expenses")).toEqual({
+          rootPrefix: "Expenses",
+          subPath: typed,
+        });
+      }
+    }
+  });
+
+  it("is one word after a root, as it is without one", () => {
+    expect(peelTypedRoot("Expenses:Food:ka\u2006fei", "Assets")).toEqual({
+      rootPrefix: "Expenses",
+      subPath: "Food:kafei",
+    });
+  });
+
+  it("is one word among typed ones, which still join at their spaces", () => {
+    expect(typedName("ka\u2006fei shop", "Assets")).toBe("Assets:KafeiShop");
+    for (const space of [" ", "  ", "\u00a0", "\u3000"]) {
+      expect(typedName(`Credit${space}Card`, "Assets")).toBe(
+        "Assets:CreditCard",
+      );
+      expect(peelTypedRoot(`Assets:Credit${space}Card`, "Income")).toEqual({
+        rootPrefix: "Assets",
+        subPath: "CreditCard",
+      });
+    }
+  });
+
+  it("leaves no gap in the name when Done comes before a word is chosen", () => {
+    const { rootPrefix, subPath } = peelTypedRoot(
+      "Food:咖啡dian\u2006nao",
+      "Expenses",
+    );
+    const account = composeAccountName(rootPrefix, subPath);
+    expect(account).toBe("Expenses:Food:咖啡diannao");
+    expect(validateAccountName(account)).toEqual({ ok: true });
   });
 });
 

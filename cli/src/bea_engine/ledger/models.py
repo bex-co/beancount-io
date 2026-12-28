@@ -175,8 +175,10 @@ class Units(BaseModel):
     tolerance's zeros, reads as (`settled`): the transaction's own precision
     for the currency, `-100.00 USD` or `-30 USD`, which the table and
     `--details` show. `number` keeps the booked figure, which bulk input
-    compares an `inferred` row against (w1/453, w1/564). The mark is private:
-    input never sets it.
+    compares an `inferred` row against (w1/453, w1/564). Where that precision
+    drops a residue the pasted text has no tolerance for, `--details` leaves
+    the number open instead (`reloads_open`, w1/615). The marks are private:
+    input never sets them.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -184,6 +186,7 @@ class Units(BaseModel):
     currency: Commodity
     inferred: bool = Field(default=False, exclude=True)
     _settled: Decimal | None = PrivateAttr(default=None)
+    _reloads_open: bool = PrivateAttr(default=False)
 
     @property
     def left_open(self) -> bool:
@@ -194,6 +197,11 @@ class Units(BaseModel):
     def settled(self) -> Decimal | None:
         """The interpolated number without division noise or padded zeros, when a listing found any; else None."""
         return self._settled
+
+    @property
+    def reloads_open(self) -> bool:
+        """Whether the settled number, printed, would unbalance the pasted text, so `--details` prints none."""
+        return self._reloads_open
 
 
 class Cost(BaseModel):

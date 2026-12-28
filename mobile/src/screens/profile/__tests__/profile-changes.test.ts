@@ -27,6 +27,36 @@ describe("profileChanges", () => {
   });
 });
 
+// w23-routine/502: Save tapped before a Pinyin word was chosen sent the
+// keyboard's U+2006 in the names, and refused a username that follows the rule.
+describe("a Pinyin word not chosen yet", () => {
+  it("is saved without the keyboard's gaps", () => {
+    expect(
+      profileChanges(saved, {
+        firstName: "xiao\u2006ming",
+        lastName: "wang\u2006",
+        username: "xiao\u2006ming",
+      }),
+    ).toEqual({
+      name: { firstName: "xiaoming", lastName: "wang" },
+      username: "xiaoming",
+    });
+    expect(usernameAllowed("ada", "xiao\u2006ming")).toBe(true);
+    expect(usernameAllowed("ada", "xiao\u00a0ming")).toBe(false);
+  });
+
+  it("already in a stored name is no edit, and can be corrected", () => {
+    const stored = { ...saved, firstName: "xiao\u2006ming" };
+    expect(profileChanges(stored, { ...stored })).toEqual({});
+    expect(profileChanges(stored, { ...stored, lastName: "Wang" })).toEqual({
+      name: { firstName: "xiao\u2006ming", lastName: "Wang" },
+    });
+    expect(
+      profileChanges(stored, { ...stored, firstName: "xiaoming" }),
+    ).toEqual({ name: { firstName: "xiaoming", lastName: "" } });
+  });
+});
+
 const apiError = (code: string, message = "refused") => ({
   graphQLErrors: [{ message, extensions: { code } }],
 });

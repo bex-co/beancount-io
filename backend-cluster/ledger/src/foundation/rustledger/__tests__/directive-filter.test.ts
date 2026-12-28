@@ -3,6 +3,7 @@ import {
   filterDirectivesAsync,
   filterDirectives,
   parseDateRange,
+  parseTimeWindow,
   TimeFilterParseError,
   AdvancedFilterParseError,
 } from "../directive-filter";
@@ -1545,6 +1546,36 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     ]);
   });
 
+  // Python's `casefold`, which `bea`'s account filter folds with, spells ß
+  // and the capital sharp S as "ss", so `strasse` names the same component as
+  // `Straße` and `STRAẞE` there. The plain run matcher folded with neither,
+  // so no spelling of one found the other here.
+  it("reads ß and ẞ as ss in a plain account filter, as bea's casefold does", () => {
+    const paid = (account: string): DirectiveJson => ({
+      type: "transaction",
+      date: "2026-11-28",
+      flag: "*",
+      payee: "Lunch",
+      narration: "",
+      tags: [],
+      links: [],
+      postings: [{ account, units: { number: "5", currency: "USD" } }],
+    });
+    const small = paid("Assets:Straße:Cash");
+    const capital = paid("Assets:STRAẞE:Cash");
+    const plain = paid("Assets:Strasse:Cash");
+    expect(filterDirectives([small], { account: "strasse" })).toEqual([small]);
+    expect(filterDirectives([small], { account: "straße" })).toEqual([small]);
+    expect(filterDirectives([capital], { account: "strasse" })).toEqual([
+      capital,
+    ]);
+    expect(filterDirectives([capital], { account: "straße" })).toEqual([
+      capital,
+    ]);
+    expect(filterDirectives([plain], { account: "straße" })).toEqual([plain]);
+    expect(filterDirectives([plain], { account: "STRAẞE" })).toEqual([plain]);
+  });
+
   it("compares only Amount-shaped metadata values", () => {
     const primitiveMeta = {
       type: "note",
@@ -1716,6 +1747,32 @@ describe("parseDateRange — a range through a day", () => {
       end: "2027-01-01",
     });
   });
+});
+
+// w23-routine/480: a balance series reads through a last day the caller names.
+describe("parseTimeWindow — whether the end names a day", () => {
+  const endsOnDay = (time: string) =>
+    parseTimeWindow(time, undefined, "2026-12-24").endsOnDay;
+
+  it.each([
+    "2026-12-25",
+    "2026-12-01 - 2026-12-25",
+    "2026-12-01 to 2026-12-31",
+    "2026 - 2026-12-25",
+    "day",
+    "month - day+1",
+    "(month)-25",
+  ])("does in %s", (time) => expect(endsOnDay(time)).toBe(true));
+
+  it.each([
+    "2026",
+    "2026-12",
+    "2026-Q4",
+    "2026-W52",
+    "FY2026",
+    "month",
+    "2026-12-01 - 2026-12",
+  ])("does not in %s", (time) => expect(endsOnDay(time)).toBe(false));
 });
 
 describe("filterDirectives — composition (account + filter + time)", () => {

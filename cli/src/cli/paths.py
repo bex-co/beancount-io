@@ -3,6 +3,8 @@
 import errno
 import os
 import re
+import shutil
+import sys
 from pathlib import Path
 
 from cli.errors import UsageError
@@ -51,6 +53,38 @@ def refuse_too_long_name(path: Path | str, named: str) -> None:
     except OSError as exc:
         if exc.errno == errno.ENAMETOOLONG:
             raise UsageError(f"{named} {path} has a name too long for the filesystem; choose a shorter one.") from None
+
+
+def find_program(name: str) -> str | None:
+    """The absolute path of the program `PATH` gives for `name`, or None.
+
+    On Windows `shutil.which` looks in the current folder before `PATH`, and
+    reads the empty entry a trailing `;` leaves as that folder too. A project
+    folder is no place to take a program from, so there each `PATH` entry is
+    asked in turn: the current folder counts only when `PATH` names it.
+    """
+    if sys.platform == "win32":
+        entries = [entry for entry in os.environ.get("PATH", "").split(os.pathsep) if entry]
+        found = next(filter(None, (shutil.which(os.path.join(entry, name)) for entry in entries)), None)
+    else:
+        found = shutil.which(name)
+    return os.path.abspath(found) if found else None
+
+
+def program_to_start(name: str) -> str:
+    """What to give `subprocess` for a program known by a bare name.
+
+    A bare name is enough on POSIX, where only `PATH` is searched. Windows
+    itself looks in the current folder first, so there it is a full path, and
+    an `.exe`, the only kind Windows starts by a bare name. Raises the
+    FileNotFoundError `subprocess` would when there is none.
+    """
+    if sys.platform != "win32":
+        return name
+    found = find_program(f"{name}.exe")
+    if found is None:
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), name)
+    return found
 
 
 def expand_path(path: Path, source: str) -> Path:

@@ -29,7 +29,7 @@ export const API_KEY_V1_ROUTES: readonly V1Route<never, never, never>[] = [
     path: "/api-gateway/v1/api-keys",
     summary: "List your API keys",
     description:
-      "Every key you have minted, newest first, including revoked and expired ones. Keys are shown by prefix — the key itself was returned once, when it was created.",
+      "Every key you have minted, newest first, including revoked and expired ones. Keys are shown by prefix — the key itself was returned once, when it was created. A credential pinned to one ledger gets 403.",
     responses: {
       200: json("Your API keys", z.array(publicApiKeySchema)),
     },
@@ -59,7 +59,7 @@ export const API_KEY_V1_ROUTES: readonly V1Route<never, never, never>[] = [
     path: "/api-gateway/v1/api-keys/{id}",
     summary: "Revoke an API key",
     description:
-      "Stops the key working from the next request onward. Revoking twice is not an error, and a key id you do not own reads as not found.",
+      "Stops the key working from the next request onward. Revoking twice is not an error, and a key id you do not own reads as not found. A credential pinned to one ledger gets 403.",
     params: apiKeyIdSchema,
     responses: {
       200: json("The revoked key", publicApiKeySchema),

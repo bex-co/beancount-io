@@ -9,6 +9,7 @@ import {
   visibleAccountSections,
 } from "../picker-sections";
 import { filterAccounts } from "../../../common/account-search";
+import { buildBudgetEntry } from "../../budget-screen/build-budget-entry";
 import type { AccountUsage } from "../../../common/account-frecency";
 
 /** The screen groups once and passes the result in; mirror that here. */
@@ -475,12 +476,8 @@ describe("showCreateBelowResults", () => {
       )
       .replace(/\s+/g, "");
     // And, with a closed or not-yet-open exact name, why it is not offered
-    // (w21/930).
-    expect(
-      source.includes(
-        "ListFooterComponent={showCreateFooter?createRow:searchResults.length>0?matchNotes:null}",
-      ),
-    ).toBe(true);
+    // (w21/930), or that a budget cannot be on it (w23-routine/521).
+    expect(source.includes("{showCreateFooter&&createRow}")).toBe(true);
     expect(source.split("{matchNotes}").length).toBe(2);
     expect(source.includes("constmatchNotes=closedMatch||futureMatch?(")).toBe(
       true,
@@ -541,6 +538,45 @@ describe("pickerAccounts for a budget", () => {
     expect(filterAccounts("Expenses", list)[0]).toBe("Expenses");
   });
 
+  // w23-routine/535: a root is no account token, so every budget saved on one
+  // was refused. The gateway writes one in quotes when its name is the
+  // ledger's `name_income` or `name_expenses`, so those are the only single
+  // words to offer, and they are sent as they are.
+  it("offers only roots the gateway writes, and sends them by name", () => {
+    for (const [income, expenses] of [
+      ["Income", "Expenses"],
+      ["Einnahmen", "Ausgaben"],
+      ["Доходы", "Расходы"],
+    ] as const) {
+      const ledger = [
+        "Assets:Savings",
+        `${income}:Salary`,
+        `${expenses}:Food`,
+        `${expenses}:Food:Groceries`,
+      ];
+      const roots = pickerAccounts("budget", ledger, "2026-10-20", none, {
+        income,
+        expenses,
+      }).filter((account) => !account.includes(":"));
+      expect(roots).toEqual([income, expenses]);
+      const sent = roots.map((account) => {
+        const { budget } = buildBudgetEntry({
+          account,
+          interval: "monthly",
+          number: "3200",
+          currency: "USD",
+          date: new Date(2026, 11, 1),
+          incomeRoot: income,
+        });
+        return [budget?.account, budget?.amount.number];
+      });
+      expect(sent).toEqual([
+        [income, "-3200"],
+        [expenses, "3200"],
+      ]);
+    }
+  });
+
   it("leaves a root the ledger opened itself as one row", () => {
     const list = pickerAccounts(
       "budget",
@@ -574,7 +610,7 @@ describe("pickerAccounts for a budget", () => {
       ["Gastos:Comida", "Ingresos:Sueldo", "Pasivos:Tarjeta"],
       "2026-10-20",
       none,
-      ["Ingresos", "Gastos"],
+      { income: "Ingresos", expenses: "Gastos" },
     );
     expect(list.includes("Gastos:Comida")).toBe(true);
     expect(list.includes("Ingresos:Sueldo")).toBe(true);
@@ -617,6 +653,46 @@ describe("accent-distinct accounts stay distinct", () => {
     expect(showCreateBelowResults("cafe", ["Expenses:Café"], writer)).toBe(
       false,
     );
+  });
+});
+
+// w23-routine/574: the stroke in đ, ł and ø follows the accents, so the Create
+// row shows for "dien nuoc" exactly where it does for "tien nha".
+describe("the picker's Create row across stroked letters", () => {
+  const writer = { canWrite: true, loading: false };
+  const accounts = [
+    "Expenses:Home:Tiền-nhà",
+    "Expenses:Home:Điện-nước",
+    "Expenses:Dom:Opłaty",
+    "Expenses:Mat:Brød",
+  ];
+  const offered = (query: string) => {
+    const sections = sectionsFor(accounts, query, ALL_ROOTS);
+    return (
+      showCreateAccountRow(query, sections.length, writer) ||
+      showCreateBelowResults(query, sections[0]?.data ?? [], writer)
+    );
+  };
+
+  it("offers no second account for a plain spelling", () => {
+    for (const query of [
+      "tien nha",
+      "dien nuoc",
+      "điện nước",
+      "nuoc",
+      "oplaty",
+      "opłaty",
+      "brod",
+    ]) {
+      expect([query, offered(query)]).toEqual([query, false]);
+    }
+  });
+
+  it("still offers a whole path that differs by a stroke, and a new name", () => {
+    expect(offered("Expenses:Home:Tien-nha")).toBe(true);
+    expect(offered("Expenses:Home:Dien-nuoc")).toBe(true);
+    expect(offered("Expenses:Home:Điện-nước")).toBe(false);
+    expect(offered("die")).toBe(true);
   });
 });
 

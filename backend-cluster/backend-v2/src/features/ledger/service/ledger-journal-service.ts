@@ -19,6 +19,11 @@ import {
   toReportedProjection,
   type ReportedProjection,
 } from "@/features/ledger/utils/bean-check-errors";
+import {
+  type Replayable,
+  runIdempotentSliceWrite,
+  type SliceSend,
+} from "@/features/ledger/utils/source-slice-idempotency";
 import { directiveLimitExemptParams } from "@/features/ledger/operations/directive-limit-bypass";
 import { normalizeJournalKinds } from "@/features/ledger/utils/journal-kinds";
 import { assertAmountsFitEngineDecimal } from "@/features/ledger/utils/engine-decimal";
@@ -158,6 +163,7 @@ export type DeleteSliceResult = {
   preview?: SlicePreview;
 } & TouchedFiles &
   CommitSha &
+  Replayable &
   ReportedWrite;
 
 export type DeleteMultiSlicesResult = {
@@ -169,6 +175,7 @@ export type DeleteMultiSlicesResult = {
   preview?: SlicePreview;
 } & TouchedFiles &
   CommitSha &
+  Replayable &
   ReportedWrite;
 
 export type MoveSlicesResult = {
@@ -187,15 +194,20 @@ export type MoveSlicesResult = {
 
 export type UpdateSliceResult = TouchedFiles &
   CommitSha &
+  Replayable &
   ReportedWrite & {
     message: string;
     dryRun: boolean;
-    entryHash: string;
+    /** The same as `newEntryHash`. */
+    entryHash: string | null;
     /** Per-file affected text; populated on dry runs only (w23-routine/m7/t003). */
     preview?: SlicePreview;
     newSha256sum: string;
-    /** The entry's public ID after the commit, re-read post-commit (w2/m26). */
-    newEntryHash: string;
+    /**
+     * The entry's public ID after the commit, re-read post-commit (w2/m26);
+     * null when the new text is not read as an entry (w31-routine/636).
+     */
+    newEntryHash: string | null;
     /**
      * The edit leaves the entry's text as it was: nothing is written, no
      * commit is made and `files` is empty (w23-routine/m43).
@@ -270,6 +282,8 @@ export interface ILedgerJournalService {
     allowInvalid?: boolean;
     /** Run every check and commit nothing (w23-routine/m7/t003). */
     dryRun?: boolean;
+    /** Retry key: a repeat with it returns the first result (w23-routine/549). */
+    requestId?: string | null;
   }): Promise<DeleteSliceResult>;
 
   deleteMultiSourceSlices(params: {
@@ -280,6 +294,8 @@ export interface ILedgerJournalService {
     allowInvalid?: boolean;
     /** Run every check and commit nothing (w23-routine/m7/t003). */
     dryRun?: boolean;
+    /** Retry key: a repeat with it returns the first result (w23-routine/549). */
+    requestId?: string | null;
   }): Promise<DeleteMultiSlicesResult>;
 
   /**
@@ -311,7 +327,24 @@ export interface ILedgerJournalService {
     allowInvalid?: boolean;
     /** Run every check and commit nothing (w23-routine/m7/t003). */
     dryRun?: boolean;
+    /** Retry key: a repeat with it returns the first result (w23-routine/549). */
+    requestId?: string | null;
   }): Promise<UpdateSliceResult>;
+}
+
+/**
+ * A slice write's flags on the wire. A preview returns the errors it would add
+ * rather than refusing them.
+ */
+function sliceWriteFlags(
+  { allowInvalid, dryRun }: { allowInvalid?: boolean; dryRun?: boolean },
+  { base, ask }: SliceSend,
+) {
+  return {
+    ...((allowInvalid || dryRun) && { allowInvalid: true }),
+    ...((dryRun || ask) && { dryRun: true }),
+    ...(base && { base }),
+  };
 }
 
 export class LedgerJournalService
@@ -502,9 +535,17 @@ export class LedgerJournalService
     sha256sum: string;
     allowInvalid?: boolean;
     dryRun?: boolean;
+    requestId?: string | null;
   }): Promise<DeleteSliceResult> {
-    const { ledgerId, identity, entryHash, sha256sum, allowInvalid, dryRun } =
-      params;
+    const {
+      ledgerId,
+      identity,
+      entryHash,
+      sha256sum,
+      allowInvalid,
+      dryRun,
+      requestId,
+    } = params;
     const { favaApiClient, ledgerOwner, ledgerName } = await this.getClient(
       ledgerId,
       identity,
@@ -513,27 +554,38 @@ export class LedgerJournalService
     assertEntryHashFormat(entryHash);
     assertSha256Format(sha256sum);
 
-    const data = await unwrapFavaResponse(
-      favaApiClient.journal.deleteSourceSlice(ledgerOwner, ledgerName, {
-        entry_hash: entryHash,
-        sha256sum,
-        ...((allowInvalid || dryRun) && { allowInvalid: true }),
-        ...(dryRun && { dryRun: true }),
-      }),
-      "delete source slice",
-    );
-    return {
-      message: data.message,
-      dryRun: dryRun ?? false,
-      entryHash: data.entry_hash,
-      files: dryRun ? [] : (data.files ?? []),
-      ...(data.commit && { commit: data.commit }),
-      preview: (data.preview ?? []).map((file) => ({
-        path: file.path,
-        text: file.text,
-      })),
-      validation: toReportedProjection(data),
-    };
+    return runIdempotentSliceWrite<DeleteSliceResult>({
+      client: favaApiClient,
+      ledgerOwner,
+      ledgerName,
+      userId: identity.userId,
+      operation: "deleteEntry",
+      requestId,
+      request: { entryHash, sha256sum, allowInvalid },
+      dryRun,
+      send: async (how) => {
+        const data = await unwrapFavaResponse(
+          favaApiClient.journal.deleteSourceSlice(ledgerOwner, ledgerName, {
+            entry_hash: entryHash,
+            sha256sum,
+            ...sliceWriteFlags(params, how),
+          }),
+          "delete source slice",
+        );
+        return {
+          message: data.message,
+          dryRun: dryRun ?? false,
+          entryHash: data.entry_hash,
+          files: dryRun ? [] : (data.files ?? []),
+          ...(data.commit && { commit: data.commit }),
+          preview: (data.preview ?? []).map((file) => ({
+            path: file.path,
+            text: file.text,
+          })),
+          validation: toReportedProjection(data),
+        };
+      },
+    });
   }
 
   async deleteMultiSourceSlices(params: {
@@ -542,8 +594,10 @@ export class LedgerJournalService
     entries: { entryHash: string; sha256sum: string }[];
     allowInvalid?: boolean;
     dryRun?: boolean;
+    requestId?: string | null;
   }): Promise<DeleteMultiSlicesResult> {
-    const { ledgerId, identity, entries, allowInvalid, dryRun } = params;
+    const { ledgerId, identity, entries, allowInvalid, dryRun, requestId } =
+      params;
     const { favaApiClient, ledgerOwner, ledgerName } = await this.getClient(
       ledgerId,
       identity,
@@ -564,29 +618,48 @@ export class LedgerJournalService
       assertSha256Format(entry.sha256sum);
     }
 
-    const data = await unwrapFavaResponse(
-      favaApiClient.journal.deleteMultiSourceSlices(ledgerOwner, ledgerName, {
-        entries: entries.map((e) => ({
-          entry_hash: e.entryHash,
-          sha256sum: e.sha256sum,
-        })),
-        ...((allowInvalid || dryRun) && { allowInvalid: true }),
-        ...(dryRun && { dryRun: true }),
-      }),
-      "delete source slices",
-    );
-    return {
-      message: data.message,
-      dryRun: dryRun ?? false,
-      deletedCount: data.deleted_hashes.length,
-      files: dryRun ? [] : (data.files ?? []),
-      ...(data.commit && { commit: data.commit }),
-      preview: (data.preview ?? []).map((file) => ({
-        path: file.path,
-        text: file.text,
-      })),
-      validation: toReportedProjection(data),
-    };
+    const refs = entries.map(({ entryHash, sha256sum }) => ({
+      entryHash,
+      sha256sum,
+    }));
+    return runIdempotentSliceWrite<DeleteMultiSlicesResult>({
+      client: favaApiClient,
+      ledgerOwner,
+      ledgerName,
+      userId: identity.userId,
+      operation: "deleteEntries",
+      requestId,
+      request: { entries: refs, allowInvalid },
+      dryRun,
+      send: async (how) => {
+        const data = await unwrapFavaResponse(
+          favaApiClient.journal.deleteMultiSourceSlices(
+            ledgerOwner,
+            ledgerName,
+            {
+              entries: refs.map((e) => ({
+                entry_hash: e.entryHash,
+                sha256sum: e.sha256sum,
+              })),
+              ...sliceWriteFlags(params, how),
+            },
+          ),
+          "delete source slices",
+        );
+        return {
+          message: data.message,
+          dryRun: dryRun ?? false,
+          deletedCount: data.deleted_hashes.length,
+          files: dryRun ? [] : (data.files ?? []),
+          ...(data.commit && { commit: data.commit }),
+          preview: (data.preview ?? []).map((file) => ({
+            path: file.path,
+            text: file.text,
+          })),
+          validation: toReportedProjection(data),
+        };
+      },
+    });
   }
 
   async moveSourceSlices(params: {
@@ -679,6 +752,7 @@ export class LedgerJournalService
     platform?: "web" | "mobile";
     allowInvalid?: boolean;
     dryRun?: boolean;
+    requestId?: string | null;
   }): Promise<UpdateSliceResult> {
     const {
       ledgerId,
@@ -689,6 +763,7 @@ export class LedgerJournalService
       platform = "web",
       allowInvalid,
       dryRun,
+      requestId,
     } = params;
     const { favaApiClient, ledgerOwner, ledgerName } = await this.getClient(
       ledgerId,
@@ -729,67 +804,81 @@ export class LedgerJournalService
             itemLabel: "entry",
           });
 
-    // On a commit that refuses errors with an invalid budget, probe with
-    // `dryRun: true` (without `allowInvalid`) first so missing entryHash
-    // (NOT_FOUND), stale sha256sum (CONFLICT), malformed/multi-directive text
-    // (BAD_USER_INPUT), bean-check errors, and unchanged no-ops keep their
-    // exact precedence without mutating the repository.
-    const commitBudgetIssues = dryRun ? [] : await checkBudget();
-    const probingForBudgetRefusal =
-      !dryRun && !allowInvalid && commitBudgetIssues.length > 0;
+    return runIdempotentSliceWrite<UpdateSliceResult>({
+      client: favaApiClient,
+      ledgerOwner,
+      ledgerName,
+      userId: identity.userId,
+      operation: "updateEntry",
+      requestId,
+      request: { entryHash, sha256sum, newContent, allowInvalid },
+      dryRun,
+      send: async (how) => {
+        // On a commit that refuses errors with an invalid budget, probe with
+        // `dryRun: true` (without `allowInvalid`) first so missing entryHash
+        // (NOT_FOUND), stale sha256sum (CONFLICT), malformed/multi-directive text
+        // (BAD_USER_INPUT), bean-check errors, and unchanged no-ops keep their
+        // exact precedence without mutating the repository.
+        const commitBudgetIssues = dryRun ? [] : await checkBudget();
+        const probingForBudgetRefusal =
+          !dryRun && !allowInvalid && commitBudgetIssues.length > 0;
 
-    const data = await unwrapFavaResponse(
-      favaApiClient.journal.updateSourceSlice(
-        ledgerOwner,
-        ledgerName,
-        {
-          entry_hash: entryHash,
-          sha256sum,
-          new_content: newContent,
-          ...((allowInvalid || dryRun) && { allowInvalid: true }),
-          ...((dryRun || probingForBudgetRefusal) && { dryRun: true }),
-        },
-        directiveLimitExemptParams(platform),
-      ),
-      "update source slice",
-    );
-    // The ledger service compares the file before and after; one that predates
-    // the field reported every edit as a change.
-    const unchanged = data.unchanged === true;
-    if (probingForBudgetRefusal && !unchanged) {
-      throw commitBudgetIssues[0];
-    }
-    const reportedBudgetIssues = unchanged
-      ? []
-      : dryRun
-        ? await checkBudget()
-        : commitBudgetIssues;
-    const validation = withBudgetIssues(
-      toReportedProjection(data),
-      reportedBudgetIssues,
-    );
-    return {
-      message: unchanged
-        ? dryRun
-          ? "Would change nothing: the entry already holds this text"
-          : "No change: the entry already holds this text; nothing was written"
-        : data.message,
-      dryRun: dryRun ?? false,
-      // The entry's NEW content-derived hash (the ledger service resolves it
-      // from the committed content), not an echo of the request.
-      entryHash: data.entry_hash,
-      newSha256sum: data.new_sha256sum,
-      newEntryHash: data.new_entry_hash,
-      unchanged,
-      files: dryRun || unchanged ? [] : (data.files ?? []),
-      ...(data.commit && { commit: data.commit }),
-      preview: dryRun
-        ? (data.preview ?? []).map((file) => ({
-            path: file.path,
-            text: file.text,
-          }))
-        : [],
-      validation,
-    };
+        const data = await unwrapFavaResponse(
+          favaApiClient.journal.updateSourceSlice(
+            ledgerOwner,
+            ledgerName,
+            {
+              entry_hash: entryHash,
+              sha256sum,
+              new_content: newContent,
+              ...sliceWriteFlags(params, how),
+              ...(probingForBudgetRefusal && { dryRun: true }),
+            },
+            directiveLimitExemptParams(platform),
+          ),
+          "update source slice",
+        );
+        // The ledger service compares the file before and after; one that predates
+        // the field reported every edit as a change.
+        const unchanged = data.unchanged === true;
+        // A write already made is answered with its commit, whatever became of
+        // the budget's account since.
+        if (probingForBudgetRefusal && !unchanged && !data.commit) {
+          throw commitBudgetIssues[0];
+        }
+        const reportedBudgetIssues = unchanged
+          ? []
+          : dryRun
+            ? await checkBudget()
+            : commitBudgetIssues;
+        const validation = withBudgetIssues(
+          toReportedProjection(data),
+          reportedBudgetIssues,
+        );
+        return {
+          message: unchanged
+            ? dryRun
+              ? "Would change nothing: the entry already holds this text"
+              : "No change: the entry already holds this text; nothing was written"
+            : data.message,
+          dryRun: dryRun ?? false,
+          // The entry's NEW content-derived hash (the ledger service resolves it
+          // from the committed content), not an echo of the request.
+          entryHash: data.entry_hash,
+          newSha256sum: data.new_sha256sum,
+          newEntryHash: data.new_entry_hash,
+          unchanged,
+          files: dryRun || unchanged ? [] : (data.files ?? []),
+          ...(data.commit && { commit: data.commit }),
+          preview: dryRun
+            ? (data.preview ?? []).map((file) => ({
+                path: file.path,
+                text: file.text,
+              }))
+            : [],
+          validation,
+        };
+      },
+    });
   }
 }

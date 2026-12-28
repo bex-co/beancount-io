@@ -15,7 +15,8 @@ import type {
  * A mapping names an account of this ledger, so a rename has to carry each
  * one along whoever connected the bank, or that member's next sync posts to
  * an account that no longer exists. The caller sees their own mappings by
- * name; another member's only as a mapping, never by its bank account name.
+ * name, without its last digits; another member's only as a mapping, never by
+ * its bank account name.
  */
 export class PlaidLedgerBankMappings implements ILedgerBankMappings {
   constructor(
@@ -57,9 +58,7 @@ export class PlaidLedgerBankMappings implements ILedgerBankMappings {
           id: account.id,
           plaidItemId: item.id,
           ledgerAccount: account.ledgerAccount,
-          name: own
-            ? `${item.institutionName} ${account.accountName}${account.mask ? ` ••${account.mask}` : ""}`
-            : null,
+          name: own ? `${item.institutionName} ${account.accountName}` : null,
         });
       }
     }

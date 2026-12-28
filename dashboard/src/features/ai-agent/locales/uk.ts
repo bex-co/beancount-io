@@ -185,6 +185,35 @@ const ukAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "Файли цього типу не вдається прочитати. Прикріпіть файл PDF, CSV, OFX, JPEG, PNG, GIF або WebP. Таблицю спершу збережіть як CSV, а зображення в іншому форматі — як JPEG або PNG.",
+    description:
+      "Reason a file is refused, before upload or once sent, because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentTooLarge": {
+    message:
+      "Вкладення можуть бути не більше {limit}. Експортуйте коротший період або збережіть скан чи фото з нижчою роздільною здатністю.",
+    description:
+      "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentGone": {
+    message: "Завантажений файл більше не доступний. Прикріпіть файл ще раз.",
+    description:
+      "Reason a sent file is refused because its upload was deleted or belongs to another account, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentsTooLarge": {
+    message:
+      "Файли CSV, OFX та інші текстові файли в одному повідомленні можуть займати разом не більше {limit}. Прикріпіть менше файлів або експортуйте коротший період.",
+    description:
+      "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentUndecodable": {
+    message:
+      "Не вдається прочитати кодування тексту у файлі. Збережіть файл у UTF-8 і прикріпіть його ще раз.",
+    description:
+      "Reason a sent text file, such as a CSV saved as Shift_JIS, is refused because its encoding cannot be decoded, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.scrollToBottom": {
     message: "Прокрутити вниз",
     description: "Aria label for the scroll to bottom button in the chat",
@@ -360,6 +389,22 @@ const ukAiAgent: Record<string, TranslationEntry> = {
     message: "Генерація…",
     description:
       "Short status label beside the stop button while a response is generating",
+  },
+  "aiAgent.replyCutOff": {
+    message:
+      "Ця відповідь зупинилася, не завершившись. Попросіть продовжити або поставте конкретніше запитання.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
+  "aiAgent.tokensUsedUp": {
+    message: "Ви витратили ШІ-токени цього місяця. Вони оновляться {date}.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply between two steps, or refused the next message - interpolation: {date} is when they renew, a date and time formatted in the app language",
+  },
+  "aiAgent.tokensUsedUpNoDate": {
+    message: "Ви витратили ШІ-токени цього місяця.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply or refused the next message, and when they renew is unknown",
   },
   "aiAgent.restorePrompt": {
     message: "Відновити запит",

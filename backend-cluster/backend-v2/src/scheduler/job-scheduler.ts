@@ -2,6 +2,7 @@ import cron, { type ScheduledTask } from "node-cron";
 import type { AppLayers } from "@/foundation/composition";
 import type { AppConfig } from "@/config/config";
 import { logger } from "@/shared/logger";
+import { stackFrames, summarizeHttpError } from "@/shared/http-error-summary";
 import { createJwtCleanupJob } from "./jobs/jwt-cleanup-job";
 import { createAuditRetentionJob } from "./jobs/audit-retention-job";
 import { createOauthAdapterCleanupJob } from "./jobs/oauth-adapter-cleanup-job";
@@ -50,7 +51,13 @@ export class JobScheduler {
           try {
             await jobConfig.task();
           } catch (error) {
-            jobLogger.error(`Job failed: ${jobConfig.name}`, error);
+            // A summary and the call sites, never the error: a failed HTTP
+            // call's error holds the request it sent, credentials included.
+            jobLogger.error(`Job failed: ${jobConfig.name}`, {
+              job: jobConfig.name,
+              error: summarizeHttpError(error),
+              stack: stackFrames(error),
+            });
           }
         },
         { noOverlap: jobConfig.noOverlap ?? false },

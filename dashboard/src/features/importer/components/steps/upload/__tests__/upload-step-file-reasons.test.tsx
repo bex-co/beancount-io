@@ -65,6 +65,11 @@ describe("the AI offer says why the free reading refused the CSV (w5/1446)", () 
       "importer.aiOffer.reason.directionColumn(Type)",
     ],
     [
+      "an S/H column under a blank header",
+      ["Date;Payee;Description;Amount; ", "2026-08-02;qa;Lunch;12,50;S"],
+      "importer.aiOffer.reason.unnamedDirectionColumn(5)",
+    ],
+    [
       "a Withdrawals column",
       [
         "Date,Payee,Description,Amount,Withdrawals",

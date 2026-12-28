@@ -79,12 +79,15 @@ export function sanitizeFilenamePart(value: string): string {
     .replace(/\s+/g, "-")
     .replace(/\.{2,}/g, ".")
     .replace(/-+/g, "-")
-    .replace(/^[-.]+|[-.]+$/g, "")
-    .slice(0, 64);
+    .replace(/^[-.]+|[-.]+$/g, "");
+  // 64 characters (code points), as the spread above counts them: a UTF-16
+  // cut could halve an astral character at the boundary.
+  const bounded =
+    sanitized.length <= 64 ? sanitized : [...sanitized].slice(0, 64).join("");
 
-  return /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(sanitized)
-    ? `${sanitized}-file`
-    : sanitized;
+  return /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(bounded)
+    ? `${bounded}-file`
+    : bounded;
 }
 
 export function buildStatementFilename(

@@ -1,4 +1,12 @@
-import { buildSnapshotCacheKey, CoalescingLruCache } from "../snapshot-cache";
+import type { DirectiveJson } from "@rustledger/wasm";
+import {
+  buildSnapshotCacheKey,
+  CoalescingLruCache,
+  MAX_SNAPSHOT_CACHE_WEIGHT,
+  RequestSnapshotCache,
+  snapshotWeight,
+} from "../snapshot-cache";
+import { asyncContext } from "@/shared/async-context";
 
 describe("CoalescingLruCache", () => {
   it("coalesces concurrent loads for the same key into one loader run", async () => {
@@ -69,6 +77,120 @@ describe("CoalescingLruCache", () => {
   });
 });
 
+/** A snapshot of `transactions` two-posting transactions. */
+function snapshotOf(transactions: number, narration = "Groceries") {
+  const directive = {
+    type: "transaction",
+    date: "2026-01-02",
+    flag: "*",
+    narration,
+    postings: [{ account: "Assets:Cash" }, { account: "Expenses:Food" }],
+  } as unknown as DirectiveJson;
+  return {
+    directives: Array.from({ length: transactions }, () => directive),
+    directiveCount: transactions,
+    errors: [],
+  };
+}
+
+describe("CoalescingLruCache bounded by snapshot weight", () => {
+  type Snapshot = ReturnType<typeof snapshotOf>;
+  const newCache = () =>
+    new CoalescingLruCache<Snapshot>(8, {
+      max: MAX_SNAPSHOT_CACHE_WEIGHT,
+      of: snapshotWeight,
+    });
+  const loaderOf = (snapshot: Snapshot) =>
+    jest.fn(() => Promise.resolve(snapshot));
+  // Three of these fit the total, four do not.
+  const LARGE = Math.floor(MAX_SNAPSHOT_CACHE_WEIGHT / 3 / 3.1);
+
+  it("keeps several large ledgers under the total, dropping the oldest", async () => {
+    const cache = newCache();
+    const large = snapshotOf(LARGE);
+    for (const key of ["a", "b", "c", "d", "e"]) {
+      await cache.getOrLoad(key, loaderOf(large));
+      expect(cache.size * snapshotWeight(large)).toBeLessThanOrEqual(
+        MAX_SNAPSHOT_CACHE_WEIGHT,
+      );
+    }
+    expect(cache.size).toBe(3);
+
+    const again = loaderOf(large);
+    await cache.getOrLoad("c", again);
+    expect(again).not.toHaveBeenCalled();
+    await cache.getOrLoad("b", again);
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
+  it("still serves small ledgers from the cache, up to its count", async () => {
+    const cache = newCache();
+    const keys = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    for (const key of keys) await cache.getOrLoad(key, loaderOf(snapshotOf(9)));
+
+    const again = loaderOf(snapshotOf(9));
+    for (const key of keys) await cache.getOrLoad(key, again);
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  it("serves a ledger over the total without keeping it or dropping others", async () => {
+    const cache = newCache();
+    await cache.getOrLoad("small", loaderOf(snapshotOf(9)));
+    const huge = snapshotOf(MAX_SNAPSHOT_CACHE_WEIGHT / 2);
+    const load = loaderOf(huge);
+
+    // Concurrent requests share its one load.
+    const served = await Promise.all([
+      cache.getOrLoad("huge", load),
+      cache.getOrLoad("huge", load),
+    ]);
+    expect(served[0]).toBe(huge);
+    expect(served[1]).toBe(huge);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(cache.size).toBe(1);
+
+    await cache.getOrLoad("huge", load);
+    expect(load).toHaveBeenCalledTimes(2);
+    const small = loaderOf(snapshotOf(9));
+    await cache.getOrLoad("small", small);
+    expect(small).not.toHaveBeenCalled();
+  });
+
+  it("counts a key once when a load that `clear` overtook settles late", async () => {
+    const cache = newCache();
+    const large = snapshotOf(LARGE);
+    let settle!: (snapshot: Snapshot) => void;
+    const overtaken = cache.getOrLoad(
+      "a",
+      () => new Promise<Snapshot>((resolve) => (settle = resolve)),
+    );
+    cache.clear();
+    await cache.getOrLoad("a", loaderOf(large));
+    settle(large);
+    await overtaken;
+
+    await cache.getOrLoad("b", loaderOf(large));
+    await cache.getOrLoad("c", loaderOf(large));
+    expect(cache.size).toBe(3);
+  });
+});
+
+describe("snapshotWeight", () => {
+  it("counts directives, postings, errors and source details", () => {
+    const snapshot = snapshotOf(10, "");
+    expect(snapshotWeight(snapshot)).toBe(30);
+    const error = { message: "x", severity: "error" } as never;
+    expect(snapshotWeight({ ...snapshot, errors: [error, error] })).toBe(32);
+    expect(snapshotWeight({ ...snapshot, sourceDetails: {} })).toBe(40);
+  });
+
+  it("counts long narrations, which generated copies repeat", () => {
+    expect(
+      snapshotWeight(snapshotOf(600, "n".repeat(500_000))),
+    ).toBeGreaterThan(MAX_SNAPSHOT_CACHE_WEIGHT);
+  });
+});
+
 describe("buildSnapshotCacheKey", () => {
   const base = {
     files: { "main.bean": "2024-01-01 open Assets:Cash\n" },
@@ -119,5 +241,42 @@ describe("buildSnapshotCacheKey", () => {
       files: { "a.bean": "x", "b.bean": "y" },
     });
     expect(oneFile).not.toBe(twoFiles);
+  });
+});
+
+describe("RequestSnapshotCache", () => {
+  const anonymously = <T>(run: () => T): T =>
+    asyncContext.run({ requestId: "crawler", anonymous: true }, run);
+
+  it("keeps a signed-in reader's ledger through any crawl", async () => {
+    const cache = new RequestSnapshotCache<string>({ max: 400, of: () => 10 });
+    const load = jest.fn(async () => "own");
+    await cache.getOrLoad("own", load);
+    for (let page = 0; page < 200; page += 1) {
+      await anonymously(() => cache.getOrLoad(`page-${page}`, async () => ""));
+    }
+    await cache.getOrLoad("own", load);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives anonymous readers a quarter of the weight", async () => {
+    const cache = new RequestSnapshotCache<string>({ max: 400, of: () => 10 });
+    const loads = async () => {
+      const load = jest.fn(async () => "");
+      // Newest first, so a page that was kept is read before it is evicted.
+      for (let page = 39; page >= 0; page -= 1) {
+        await cache.getOrLoad(`page-${page}`, load);
+      }
+      return load.mock.calls.length;
+    };
+    const fill = async () => {
+      for (let page = 0; page < 40; page += 1) {
+        await cache.getOrLoad(`page-${page}`, async () => "");
+      }
+    };
+    await fill();
+    expect(await loads()).toBe(40 - 30);
+    await anonymously(fill);
+    expect(await anonymously(loads)).toBe(40 - 10);
   });
 });

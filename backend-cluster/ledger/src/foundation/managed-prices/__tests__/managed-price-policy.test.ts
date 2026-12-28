@@ -1,4 +1,5 @@
 import {
+  isGatedManagedPriceUrl,
   managedPriceCookieFor,
   parseManagedPriceUrl,
 } from "../managed-price-policy";
@@ -27,18 +28,54 @@ describe("parseManagedPriceUrl", () => {
   });
 
   it.each([
-    ["https://example.com/prices/BTC-USD", "origin https://example.com is not an allowed managed price source"],
-    ["http://beancount.io/prices/BTC-USD", "origin http://beancount.io is not an allowed managed price source"],
-    ["s3://bucket/prices.bean", "origin s3://bucket is not an allowed managed price source"],
-    ["https://beancount.io/prices/BTC-USD?from=2026-01-01", "a managed price URL must not carry a query string or fragment"],
-    ["https://beancount.io/prices/BTC-USD#latest", "a managed price URL must not carry a query string or fragment"],
-    ["https://user:pw@beancount.io/prices/BTC-USD", "a managed price URL must not carry credentials"],
-    ["https://beancount.io/prices/BTC-USD/", "the path must be /prices/<ALIAS> (letters, digits, . _ -)"],
-    ["https://beancount.io/prices/", "the path must be /prices/<ALIAS> (letters, digits, . _ -)"],
-    ["https://beancount.io/prices/../catalog", "the path must be /prices/<ALIAS> (letters, digits, . _ -)"],
-    ["https://beancount.io/catalog/BTC-USD", "the path must be /prices/<ALIAS> (letters, digits, . _ -)"],
-    [`https://beancount.io/prices/${"A".repeat(65)}`, "the path must be /prices/<ALIAS> (letters, digits, . _ -)"],
-    ["https://beancount.io/prices/BTC USD", "the path must be /prices/<ALIAS> (letters, digits, . _ -)"],
+    [
+      "https://example.com/prices/BTC-USD",
+      "origin https://example.com is not an allowed managed price source",
+    ],
+    [
+      "http://beancount.io/prices/BTC-USD",
+      "origin http://beancount.io is not an allowed managed price source",
+    ],
+    [
+      "s3://bucket/prices.bean",
+      "origin s3://bucket is not an allowed managed price source",
+    ],
+    [
+      "https://beancount.io/prices/BTC-USD?from=2026-01-01",
+      "a managed price URL must not carry a query string or fragment",
+    ],
+    [
+      "https://beancount.io/prices/BTC-USD#latest",
+      "a managed price URL must not carry a query string or fragment",
+    ],
+    [
+      "https://user:pw@beancount.io/prices/BTC-USD",
+      "a managed price URL must not carry credentials",
+    ],
+    [
+      "https://beancount.io/prices/BTC-USD/",
+      "the path must be /prices/<ALIAS> (letters, digits, . _ -)",
+    ],
+    [
+      "https://beancount.io/prices/",
+      "the path must be /prices/<ALIAS> (letters, digits, . _ -)",
+    ],
+    [
+      "https://beancount.io/prices/../catalog",
+      "the path must be /prices/<ALIAS> (letters, digits, . _ -)",
+    ],
+    [
+      "https://beancount.io/catalog/BTC-USD",
+      "the path must be /prices/<ALIAS> (letters, digits, . _ -)",
+    ],
+    [
+      `https://beancount.io/prices/${"A".repeat(65)}`,
+      "the path must be /prices/<ALIAS> (letters, digits, . _ -)",
+    ],
+    [
+      "https://beancount.io/prices/BTC USD",
+      "the path must be /prices/<ALIAS> (letters, digits, . _ -)",
+    ],
     ["not a url", "not a valid URL"],
   ])("rejects %s", (target, detail) => {
     expect(parseManagedPriceUrl(target, ORIGINS)).toEqual({
@@ -65,6 +102,18 @@ describe("parseManagedPriceUrl", () => {
   });
 });
 
+describe("isGatedManagedPriceUrl", () => {
+  it.each([
+    "https://beancount.io/prices/BTC-USD",
+    "http://beancount.io/prices/BTC-USD",
+    "https://beancount.io:8443/prices/BTC-USD",
+  ])("gates %s whatever its scheme or port", (url) => {
+    // Wider than the cookie rule below: a load with no credential must not
+    // fetch any of these and record the login redirect as a failed feed.
+    expect(isGatedManagedPriceUrl(url, "beancount.io")).toBe(true);
+  });
+});
+
 describe("managedPriceCookieFor", () => {
   const TOKEN = "header.payload.signature";
   const GATE = { host: "beancount.io", cookieName: "authSess:beancount.io" };
@@ -75,18 +124,16 @@ describe("managedPriceCookieFor", () => {
     ).toBe(`authSess:beancount.io=${TOKEN}`);
   });
 
-  it("covers both schemes, because the gate redirects https to http", () => {
-    expect(
-      managedPriceCookieFor("http://beancount.io/prices/BTC-USD", TOKEN, GATE),
-    ).toBe(`authSess:beancount.io=${TOKEN}`);
-  });
-
   it("passes any credential kind through unchanged", () => {
     // beancount.io resolves OAuth tokens, bcio_ keys, and session JWTs from
     // this one cookie alike, so narrowing by shape would break working cases.
     for (const token of ["bcio_AAAABBBBCCCC", "oauth-access-token", TOKEN]) {
       expect(
-        managedPriceCookieFor("https://beancount.io/prices/BTC-USD", token, GATE),
+        managedPriceCookieFor(
+          "https://beancount.io/prices/BTC-USD",
+          token,
+          GATE,
+        ),
       ).toBe(`authSess:beancount.io=${token}`);
     }
   });
@@ -97,19 +144,29 @@ describe("managedPriceCookieFor", () => {
     ["a non-price path", "https://beancount.io/auth/login"],
     ["the bare prices path", "https://beancount.io/prices"],
     ["a target that is not a URL", "prices/BTC-USD"],
+    ["the gated host over http", "http://beancount.io/prices/BTC-USD"],
+    ["another port", "https://beancount.io:8443/prices/BTC-USD"],
+    ["http on the https port", "http://beancount.io:443/prices/BTC-USD"],
   ])("sends nothing to %s", (_label, url) => {
     expect(managedPriceCookieFor(url, TOKEN, GATE)).toBeNull();
   });
 
   it("sends nothing when the request carried no credential", () => {
     expect(
-      managedPriceCookieFor("https://beancount.io/prices/BTC-USD", undefined, GATE),
+      managedPriceCookieFor(
+        "https://beancount.io/prices/BTC-USD",
+        undefined,
+        GATE,
+      ),
     ).toBeNull();
   });
 
   it.each([
     ["a non-http(s) scheme", "ftp://beancount.io/prices/BTC-USD"],
-    ["userinfo spoofing the host", "https://beancount.io@evil.example/prices/BTC-USD"],
+    [
+      "userinfo spoofing the host",
+      "https://beancount.io@evil.example/prices/BTC-USD",
+    ],
     ["embedded credentials", "https://u:p@beancount.io/prices/BTC-USD"],
     ["a query string", "https://beancount.io/prices/BTC-USD?raw=1"],
     ["a fragment", "https://beancount.io/prices/BTC-USD#latest"],
@@ -132,7 +189,11 @@ describe("managedPriceCookieFor", () => {
   it("follows the configured host, so a staging deployment still relays", () => {
     const gate = { host: "staging.beancount.io", cookieName: "authSess:stg" };
     expect(
-      managedPriceCookieFor("https://staging.beancount.io/prices/BTC-USD", TOKEN, gate),
+      managedPriceCookieFor(
+        "https://staging.beancount.io/prices/BTC-USD",
+        TOKEN,
+        gate,
+      ),
     ).toBe(`authSess:stg=${TOKEN}`);
     expect(
       managedPriceCookieFor("https://beancount.io/prices/BTC-USD", TOKEN, gate),
@@ -158,22 +219,27 @@ describe("managedPriceCookieFor", () => {
     ).toBeNull();
   });
 
-  it("matches on hostname alone, so a non-default port still relays", () => {
-    // Deliberately looser than the origin allowlist: the gate answers on a
-    // development port, and it is still the same host.
+  it("relays when the include spells out the default port", () => {
     expect(
-      managedPriceCookieFor("http://beancount.io:8080/prices/BTC-USD", TOKEN, GATE),
-    ).toBe(`authSess:beancount.io=${TOKEN}`);
-    expect(
-      managedPriceCookieFor("https://beancount.io:443/prices/BTC-USD", TOKEN, GATE),
+      managedPriceCookieFor(
+        "https://beancount.io:443/prices/BTC-USD",
+        TOKEN,
+        GATE,
+      ),
     ).toBe(`authSess:beancount.io=${TOKEN}`);
   });
 
   it.each([
     ["a parent domain", "https://io/prices/BTC-USD"],
     ["a sibling subdomain", "https://www.beancount.io/prices/BTC-USD"],
-    ["a host that merely ends with the gate", "https://notbeancount.io/prices/BTC-USD"],
-    ["a userinfo-spoofed host", "https://beancount.io@evil.example/prices/BTC-USD"],
+    [
+      "a host that merely ends with the gate",
+      "https://notbeancount.io/prices/BTC-USD",
+    ],
+    [
+      "a userinfo-spoofed host",
+      "https://beancount.io@evil.example/prices/BTC-USD",
+    ],
   ])("sends nothing to %s", (_label, url) => {
     expect(managedPriceCookieFor(url, TOKEN, GATE)).toBeNull();
   });
@@ -187,7 +253,11 @@ describe("managedPriceCookieFor", () => {
   it("accepts the alias shapes the grammar allows", () => {
     for (const alias of ["spy.us", "BTC_USD", "a", "A".repeat(64)]) {
       expect(
-        managedPriceCookieFor(`https://beancount.io/prices/${alias}`, TOKEN, GATE),
+        managedPriceCookieFor(
+          `https://beancount.io/prices/${alias}`,
+          TOKEN,
+          GATE,
+        ),
       ).toBe(`authSess:beancount.io=${TOKEN}`);
     }
   });

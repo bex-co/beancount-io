@@ -192,11 +192,11 @@ const ruBql: Record<string, TranslationEntry> = {
     description:
       "Query error when the pattern after ~ is not a valid regular expression",
   },
-  "bql.errors.dateArithmetic": {
+  "bql.errors.unsupportedRegex": {
     message:
-      "Этот движок запросов не умеет прибавлять или вычитать дни с помощью + или -. Используйте {dateAdd}, чтобы сдвинуть дату, и {dateDiff}, чтобы посчитать дни между двумя датами.",
+      "Этот движок запросов не поддерживает часть этого регулярного выражения, например опережающую проверку или обратную ссылку. Напишите более простой шаблон.",
     description:
-      "Query error for date arithmetic with + or -; {dateAdd} and {dateDiff} are BQL functions left untranslated",
+      "Query error when a valid regular expression uses syntax this query engine does not support",
   },
   "bql.errors.stringConcat": {
     message:
@@ -253,47 +253,11 @@ const ruBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
-  "bql.errors.nullFunctionArgument": {
+  "bql.errors.atValuePrice": {
     message:
-      "Эта функция выдаёт ошибку при значениях {nullValue}. Сначала исключите их, например с помощью {where}, или примените функцию после агрегирования.",
+      "Для {atValue} нужна цена {commodities}. Добавьте директиву цены или используйте {units} либо {cost}.",
     description:
-      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
-  },
-  "bql.errors.negateInventory": {
-    message:
-      "Чтобы поменять знак позиций, сложите количества с обратным знаком с помощью {units}. Для чисел используйте {numbers} и сгруппируйте их по валюте.",
-    description:
-      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
-  },
-  "bql.errors.filterPositionCurrency": {
-    message:
-      "Эта функция фильтрует совокупность позиций. Сначала сложите позиции с помощью {inventory}.",
-    description:
-      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
-  },
-  "bql.errors.balancesWindowLots": {
-    message:
-      "При продаже в этом периоде используется лот, купленный до начала периода. Чтобы суммировать проводки за этот период, замените {balances} на {postings} и сохраните тот же фильтр.",
-    description:
-      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
-  },
-  "bql.errors.printFrom": {
-    message:
-      "Этот движок запросов не умеет фильтровать с помощью {printFrom}. Используйте {select} для отфильтрованных строк или просто {print} для всей книги в синтаксисе Beancount.",
-    description:
-      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
-  },
-  "bql.errors.clearScope": {
-    message:
-      "Этот движок запросов игнорирует {clear}: остатки доходов и расходов останутся как есть, а строки с прибылью не будет. Уберите {clear} и посмотрите прибыль за период с помощью {earnings}.",
-    description:
-      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
-  },
-  "bql.errors.atValue": {
-    message:
-      "Этот движок запросов не умеет применять {atValue}: {statement} вернёт количество единиц, а не рыночную стоимость. Используйте вместо этого {replacement}.",
-    description:
-      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+      "Query error for BALANCES or JOURNAL … AT value over a commodity with no price directive; {commodities} lists its currency codes, and {atValue}, {units} and {cost} are BQL left untranslated",
   },
   "bql.errors.mixedComparison": {
     message:
@@ -301,11 +265,23 @@ const ruBql: Record<string, TranslationEntry> = {
     description:
       "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
   },
-  "bql.errors.quotedColumn": {
+  "bql.errors.fromColumn": {
     message:
-      "Двойные кавычки делают {quoted} здесь текстом, а не столбцом {column}. Напишите имя столбца без кавычек: {column}.",
+      "{from} не может фильтровать этот запрос. Используйте вместо этого условие, например {example}.",
     description:
-      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+      "Query error for a FROM units or FROM balance filter; {from} is the clause from the query and {example} a BQL condition to use instead, both left untranslated",
+  },
+  "bql.errors.quotedFromColumn": {
+    message:
+      "После {from} имя {quoted} читается как таблица, а не как столбец {column}. Напишите имя столбца без кавычек: {column}.",
+    description:
+      "Query error for a column name in double quotes after FROM; {from} is the BQL keyword, {quoted} the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.locationColumns": {
+    message:
+      "{filename} и {lineno} недоступны для этой книги, потому что pad, плагин или нечитаемая строка меняет записи, которые читает запрос. Уберите эти столбцы из запроса.",
+    description:
+      "Query error for the filename and lineno columns on a ledger queried over a copy of its entries; {filename} and {lineno} are BQL column names, and pad is a Beancount directive",
   },
   "bql.errors.starAlias": {
     message:

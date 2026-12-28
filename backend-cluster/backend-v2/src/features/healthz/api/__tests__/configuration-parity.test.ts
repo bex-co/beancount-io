@@ -23,6 +23,18 @@ const identity = {
   ledgerScope: "ada/personal",
 };
 
+/**
+ * MCP serves the three flags docs/mcp.md lists. The store purchase switches
+ * stay on REST and GraphQL for the apps: whether an app may sell a plan stays
+ * off MCP by directory policy (ADR 019, 2026-10-09; w31-routine/649).
+ */
+const MCP_FLAGS = ["emailDelivery", "selfHost", "spendingReportSubscription"];
+const onMcp = ({
+  appStorePurchase: _appStorePurchase,
+  googlePlayPurchase: _googlePlayPurchase,
+  ...flags
+}: Record<string, boolean>) => flags;
+
 describe("public configuration across real adapters", () => {
   let rest: Awaited<ReturnType<typeof startV1TestServer>>;
   let schema: Awaited<ReturnType<typeof buildSchema>>;
@@ -132,8 +144,6 @@ describe("public configuration across real adapters", () => {
             spendingReportSubscription: false,
             emailDelivery: false,
             selfHost: false,
-            appStorePurchase: false,
-            googlePlayPurchase: false,
           },
         ],
       ] as const) {
@@ -165,8 +175,6 @@ describe("public configuration across real adapters", () => {
       spendingReportSubscription: false,
       emailDelivery: false,
       selfHost: false,
-      appStorePurchase: false,
-      googlePlayPurchase: false,
     });
     const g = await graphql({
       schema,
@@ -211,7 +219,9 @@ describe("public configuration across real adapters", () => {
         googlePlayPurchase: false,
       };
       expect(await flags.json()).toEqual(expected);
-      expect("text" in content && JSON.parse(content.text)).toEqual(expected);
+      expect("text" in content && JSON.parse(content.text)).toEqual(
+        onMcp(expected),
+      );
       expect(g.data).toEqual({ featureFlags: expected });
     } finally {
       appConfig.env = saved.env;
@@ -244,16 +254,19 @@ describe("public configuration across real adapters", () => {
         googlePlayPurchase: false,
       };
       expect(await flags.json()).toEqual(expected);
-      expect("text" in content && JSON.parse(content.text)).toEqual(expected);
+      expect("text" in content && JSON.parse(content.text)).toEqual(
+        onMcp(expected),
+      );
       expect(g.data).toEqual({ featureFlags: expected });
     } finally {
       appConfig.selfHost = saved;
     }
   });
 
-  it("reports each store's purchase switch on every surface", async () => {
+  it("reports each store's purchase switch on REST and GraphQL only", async () => {
     // The apps hide new purchases when their store's switch is off (ADR 001
-    // D14); every surface must give the same answer.
+    // D14), so REST and GraphQL must give the same answer; MCP serves neither
+    // switch (ADR 019, 2026-10-09; w31-routine/649).
     const saved = { ...appConfig.storePurchase };
     appConfig.storePurchase = { appStore: true, googlePlay: false };
     try {
@@ -276,8 +289,10 @@ describe("public configuration across real adapters", () => {
         googlePlayPurchase: false,
       };
       expect(await flags.json()).toEqual(expected);
-      expect("text" in content && JSON.parse(content.text)).toEqual(expected);
       expect(g.data).toEqual({ featureFlags: expected });
+      const served = "text" in content && JSON.parse(content.text);
+      expect(Object.keys(served).sort()).toEqual(MCP_FLAGS);
+      expect(served).toEqual(onMcp(expected));
     } finally {
       appConfig.storePurchase = saved;
     }

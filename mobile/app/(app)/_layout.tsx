@@ -7,6 +7,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { LedgerDirectoryProvider } from "@/common/ledger-directory/ledger-directory-provider";
 import { StackBackButton } from "@/components/stack-back-button";
 import { useForegroundRefresh } from "@/common/hooks/use-foreground-refresh";
+import { UnconfirmedWriteRefresh } from "@/common/apollo/unconfirmed-write-refresh";
 import { isOfficialServerUrl } from "@/common/server-url-validation";
 import { useStorePurchases } from "@/common/store-purchase/store-purchases";
 import { getServerUrl } from "@/common/vars/server-url";
@@ -50,6 +51,7 @@ export default function AppLayout() {
     <LedgerDirectoryProvider
       key={JSON.stringify([session.serverUrl, session.userId])}
     >
+      <UnconfirmedWriteRefresh />
       <Stack
         initialRouteName="(tabs)"
         screenOptions={{
@@ -73,8 +75,6 @@ export default function AppLayout() {
         <Stack.Screen name="settings" />
         <Stack.Screen name="profile" />
         <Stack.Screen name="notifications" />
-        {/* The screen supplies its own title and New-chat action. */}
-        <Stack.Screen name="agent" />
         {/* The screen supplies its own header actions (Cancel / Reset). */}
         <Stack.Screen
           name="transaction-filters"

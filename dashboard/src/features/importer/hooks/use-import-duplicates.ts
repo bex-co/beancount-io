@@ -5,7 +5,7 @@ import {
   type GetLedgerJournalQuery,
 } from "@/graphql/definitions";
 import { useDebounce } from "@/common/hooks/use-debounce";
-import { isCompleteAccountToken } from "@/common/lib/beancount/account-token";
+import { isLedgerAccountName } from "@/common/lib/beancount/account-token";
 import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
 import {
   DirectiveType,
@@ -45,7 +45,7 @@ export function useImportDuplicates(
   const last = days.at(-1);
   const ready =
     Boolean(first && last) &&
-    isCompleteAccountToken(account) &&
+    isLedgerAccountName(account) &&
     isCurrencyToken(unit);
 
   const time = first === last ? first : `${first} - ${last}`;

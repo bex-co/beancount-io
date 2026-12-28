@@ -1,6 +1,7 @@
 import { incrementInWindow } from "@/foundation/redis/redis-counter";
 import { RateLimitedError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
+import { rateLimitAddress } from "@/server/client-address";
 import { classifyOp, type OpClass, type OpClassification } from "./op-class";
 import type { Identity } from "./identity";
 
@@ -43,6 +44,10 @@ const ARCHIVE_VERBS = new Set([
   "ledger.downloadArchive.mcp",
 ]);
 const ARCHIVE_DOWNLOAD_BUCKET = "REST archive-download";
+
+/** The verb whose budget and bucket a classified op spends: `budgetOf`, else its own. */
+const budgetVerb = ({ found, verb, budgetOf }: OpClassification) =>
+  found ? (budgetOf ?? verb) : undefined;
 
 /**
  * The MCP endpoint's transport op id, and the op its handshake spends instead.
@@ -244,6 +249,10 @@ export const ANONYMOUS_BUDGETS: Record<string, Budget> = {
   oauth: { windowMs: MINUTE, max: 60 },
   webhook: { windowMs: MINUTE, max: 120 },
   "device-poll": { windowMs: MINUTE, max: 120 },
+  // Introspection runs no resolver, so the per-field limiter never sees it
+  // (see `consumeIntrospection`). A codegen run, a GraphiQL load or the mobile
+  // server probe each send one document.
+  introspection: { windowMs: MINUTE, max: 30 },
   default: { windowMs: MINUTE, max: 120 },
 };
 
@@ -252,7 +261,11 @@ export function anonymousFamily(path: string): keyof typeof ANONYMOUS_BUDGETS {
   // @koa/router accepts static path case variants and one trailing slash.
   // Family classification must agree or those aliases earn another budget.
   path = path.toLowerCase().replace(/\/$/, "");
-  if (/^\/api-gateway\/v1\/cli-sessions\/[^/]+$/.test(path))
+  // The status poll in both spellings: `POST …/poll` with the code in the
+  // body, and the deprecated `GET …/{deviceCode}`. Redeeming is not polling:
+  // `…/consume` in either spelling stays in the default family, so a login
+  // that polled up to its allowance can still collect its token.
+  if (/^\/api-gateway\/v1\/cli-sessions\/(?!consume$)[^/]+$/.test(path))
     return "device-poll";
   if (
     /^\/api-gateway\/(?:v1\/ledgers\/[^/]+\/[^/]+|ledgers\/[^/]+)\/archive\/[^/]+$/.test(
@@ -277,9 +290,10 @@ export function anonymousFamily(path: string): keyof typeof ANONYMOUS_BUDGETS {
  * Every authenticated caller spends the user's total, plus a credential
  * sub-budget when it has one. Revocation and successful authentication never
  * clear request volume; replacing a credential cannot buy a fresh allowance.
+ * An anonymous caller spends its source's budget ({@link rateLimitAddress}).
  */
 function subjectKeys(identity: Identity | undefined, ip: string): string[] {
-  if (!identity) return [`ip:${ip}`];
+  if (!identity) return [`ip:${rateLimitAddress(ip)}`];
   const keys = [`usr:${identity.userId}`];
   if (identity.tokenId) keys.push(`tok:${identity.tokenId}`);
   return keys;
@@ -297,8 +311,8 @@ function subjectKeys(identity: Identity | undefined, ip: string): string[] {
 const VERB_BUDGETS: ReadonlyMap<string, Budget> = (() => {
   const map = new Map<string, Budget>();
   for (const [opId, budget] of Object.entries(OP_BUDGETS)) {
-    const { found, verb } = classifyOp(opId);
-    if (!found || !verb) continue;
+    const verb = budgetVerb(classifyOp(opId));
+    if (!verb) continue;
     const existing = map.get(verb);
     if (
       existing &&
@@ -319,10 +333,10 @@ export function budgetFor(
 ): Budget {
   const explicit = OP_BUDGETS[opId];
   if (explicit) return explicit;
-  const { found, verb } = classification;
   // Archive aliases inherit the 30/minute budget here too: the two REST
   // spellings sit in OP_BUDGETS, so VERB_BUDGETS carries both archive verbs.
-  const inherited = found && verb ? VERB_BUDGETS.get(verb) : undefined;
+  const verb = budgetVerb(classification);
+  const inherited = verb ? VERB_BUDGETS.get(verb) : undefined;
   return inherited ?? CLASS_BUDGETS[classification.class];
 }
 
@@ -331,16 +345,18 @@ export function budgetFor(
  * over GraphQL, REST, and MCP is still one operation, so its aliases share the
  * classified verb's counter rather than earning one budget per surface. The
  * archive family goes further: two verbs — canonical and compatibility — share
- * one deliberately expensive bucket. An unclassified op falls back to its own
- * id; the coverage test already makes that state a bug.
+ * one deliberately expensive bucket, and a deprecated spelling spends its
+ * canonical verb's (`VerbEntry.budgetOf`). An unclassified op falls back to
+ * its own id; the coverage test already makes that state a bug.
  */
 function operationBucket(
   opId: string,
   classification: OpClassification,
 ): string {
-  const { found, verb } = classification;
-  if (verb && ARCHIVE_VERBS.has(verb)) return ARCHIVE_DOWNLOAD_BUCKET;
-  return found && verb ? `verb:${verb}` : opId;
+  if (classification.verb && ARCHIVE_VERBS.has(classification.verb))
+    return ARCHIVE_DOWNLOAD_BUCKET;
+  const verb = budgetVerb(classification);
+  return verb ? `verb:${verb}` : opId;
 }
 
 export interface RateLimitDecision {
@@ -387,18 +403,21 @@ function precharge(
   const attempts = [];
   for (const key of keys) {
     let shadow = shadows.get(key);
-    if (!shadow) {
-      if (shadows.size >= MAX_SHADOWS) return undefined;
+    // A full map leaves a new key without local history, so Redis alone
+    // decides it: anybody can fill the map with fresh subjects, and that must
+    // not refuse everyone Redis could still count.
+    if (!shadow && shadows.size < MAX_SHADOWS) {
       shadow = { count: 0, remoteCount: 0, expiresAt: now + budget.windowMs };
       shadows.set(key, shadow);
       earliestExpiry = Math.min(earliestExpiry, shadow.expiresAt);
     }
     // Saturate numeric state too; rejected traffic cannot grow it forever.
-    shadow.count = Math.min(budget.max + 1, shadow.count + units);
-    attempts.push({ key, shadow, count: shadow.count });
+    const count = Math.min(budget.max + 1, (shadow?.count ?? 0) + units);
+    if (shadow) shadow.count = count;
+    attempts.push({ key, shadow, count });
     // The user total is first. Once spent, rotating credentials must not
     // allocate thousands of fresh sub-budgets or evict other users from RAM.
-    if (shadow.count > budget.max) break;
+    if (count > budget.max) break;
   }
   return attempts;
 }
@@ -412,23 +431,22 @@ async function charge(
   // This is synchronous before the first Redis await. Concurrent requests and
   // an outage/recovery transition cannot all start with an empty local quota.
   const attempts = precharge(keys, budget, now, units);
-  if (!attempts) {
-    return {
-      allowed: false,
-      count: budget.max + 1,
-      budget,
-      retryAfterSeconds: Math.max(
-        1,
-        Math.ceil(Math.min(budget.windowMs, earliestExpiry - now) / 1000),
-      ),
-    };
-  }
   const results = await Promise.all(
     attempts.map(async ({ key, shadow, count }) => {
       const result =
         count > budget.max
           ? undefined
           : await incrementInWindow(key, budget.windowMs, units);
+      if (!shadow) {
+        // Untracked: no answer from Redis is a refusal, retried once the
+        // first local entry expires and makes room.
+        return (
+          result ?? {
+            count: budget.max + 1,
+            resetInMs: Math.min(budget.windowMs, earliestExpiry - Date.now()),
+          }
+        );
+      }
       // A delayed reply belongs only to the generation it charged. Never extend
       // that generation's fixed deadline: ordinary traffic must eventually reset
       // it even when Redis's windows and this process's first request differ.
@@ -505,7 +523,24 @@ export async function consumeAnonymous(args: {
 }): Promise<RateLimitDecision> {
   const family = anonymousFamily(args.path);
   const budget = ANONYMOUS_BUDGETS[family];
-  return charge([`ratelimit:anon:${family}:${args.ip}`], budget);
+  return charge(
+    [`ratelimit:anon:${family}:${rateLimitAddress(args.ip)}`],
+    budget,
+  );
+}
+
+/**
+ * Charge one introspection document to the `introspection` family. Keyed by
+ * IP whoever sends it, signed in or not: the document reads only the schema,
+ * which is the same for everyone, so there is no user budget to charge.
+ */
+export async function consumeIntrospection(
+  ip: string,
+): Promise<RateLimitDecision> {
+  return charge(
+    [`ratelimit:anon:introspection:${rateLimitAddress(ip)}`],
+    ANONYMOUS_BUDGETS.introspection,
+  );
 }
 
 /**

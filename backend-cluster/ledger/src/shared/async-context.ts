@@ -27,6 +27,12 @@ export interface RequestContext {
   sessionToken?: string;
 
   /**
+   * The request carries no credential (`Authorization: Anonymous`). Only
+   * schedules its engine work; it never decides access or a limit.
+   */
+  anonymous?: boolean;
+
+  /**
    * Additional contextual data that can be added during request processing
    */
   [key: string]: unknown;
@@ -70,4 +76,9 @@ export function getRequestContext(): RequestContext | undefined {
  */
 export function getSessionToken(): string | undefined {
   return asyncContext.getStore()?.sessionToken;
+}
+
+/** Whether this work is for a reader without a credential; false outside a request. */
+export function isAnonymousRequest(): boolean {
+  return asyncContext.getStore()?.anonymous === true;
 }

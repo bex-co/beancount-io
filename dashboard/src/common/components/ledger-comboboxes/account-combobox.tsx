@@ -14,7 +14,10 @@ import {
 } from "@/graphql/definitions";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { scoreAccountCompletion } from "@/common/lib/beancount/account-search";
-import { accountAvailabilityOnDate } from "@/common/lib/beancount/account-availability";
+import {
+  accountAvailabilityOnDate,
+  opensOn,
+} from "@/common/lib/beancount/account-availability";
 import { sortAccountPaths } from "@/common/lib/utils/account-utils";
 import { useLedgerAccountRootOrder } from "@/common/hooks/use-ledger-account-root-order";
 import { useSuggestionsFallback } from "./use-suggestions-fallback";
@@ -82,8 +85,9 @@ export function AccountCombobox({
   // Convert accounts to ComboboxOption format, optionally filtering by root
   const options: ComboboxOption[] = useMemo(() => {
     const names = date
-      ? directory
-          ?.filter(
+      ? directory &&
+        [...opensOn(directory, date).values()]
+          .filter(
             (item) => accountAvailabilityOnDate(item, date).kind === "open",
           )
           .map((item) => item.account)

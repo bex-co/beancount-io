@@ -58,8 +58,9 @@ function createService() {
     deleteByUserId: jest.fn(async () => undefined),
   };
   const oauthGrant = { revokeAllForUser: jest.fn(async () => undefined) };
+  const magicLinkToken = { deleteByUserId: jest.fn(async () => undefined) };
   const service = new AuthService(
-    { user, jwt, emailToken, oauthGrant } as never,
+    { user, jwt, emailToken, oauthGrant, magicLinkToken } as never,
     { transaction: (run: (tx: unknown) => unknown) => run({}) } as never,
     {} as never,
     {} as never,

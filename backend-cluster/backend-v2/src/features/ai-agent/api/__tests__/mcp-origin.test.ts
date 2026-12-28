@@ -16,21 +16,28 @@ jest.mock("@/server/api/rate-limit", () => ({
   setRouteRateLimitPolicy: jest.fn(),
 }));
 
-const config = { oauth: { issuer: "https://beancount.io" } } as AppConfig;
+// A self-hosted stack whose dashboard lives outside beancount.io.
+const config = {
+  oauth: { issuer: "https://books.example.com" },
+  dashboard: { url: "https://books.example.com" },
+} as AppConfig;
 
 describe("isAllowedOrigin", () => {
   it.each([
-    "https://beancount.io",
-    "https://sub.beancount.io",
-    "https://git.beancount.io",
+    "https://books.example.com",
     "http://localhost:3000",
     "https://localhost:3000",
     "http://127.0.0.1:42601",
-  ])("trusts %s", (origin) => expect(isAllowedOrigin(origin)).toBe(true));
+  ])("trusts %s", (origin) =>
+    expect(isAllowedOrigin(origin, config)).toBe(true),
+  );
 
   it.each([
     "https://evil.example",
     "https://beancount.io.evil.example",
+    "https://beancount.io",
+    "https://sub.beancount.io",
+    "https://git.beancount.io",
     "http://beancount.io",
     "http://sub.beancount.io",
     "javascript://beancount.io/%0aalert(1)",
@@ -39,7 +46,9 @@ describe("isAllowedOrigin", () => {
     "https://beancount.io/",
     "null",
     "not a url",
-  ])("refuses %s", (origin) => expect(isAllowedOrigin(origin)).toBe(false));
+  ])("refuses %s", (origin) =>
+    expect(isAllowedOrigin(origin, config)).toBe(false),
+  );
 });
 
 describe("MCP route Origin validation", () => {
@@ -53,7 +62,7 @@ describe("MCP route Origin validation", () => {
     const app = new Koa();
     app.use(router.routes());
     server = http.createServer(app.callback());
-    await new Promise<void>((r) => server.listen(0, r));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api-gateway/mcp`;
   });
   afterAll(() => new Promise((r) => server.close(r)));
@@ -71,12 +80,16 @@ describe("MCP route Origin validation", () => {
   it.each([
     "https://evil.example",
     "null",
+    "https://beancount.io",
+    "https://sub.beancount.io",
     "http://beancount.io",
     "http://sub.beancount.io",
     "javascript://beancount.io/%0aalert(1)",
     "https://evil@beancount.io",
     "https://beancount.io/evil?a=1",
     "https://beancount.io/",
+    "http://books.example.com",
+    "https://x.books.example.com",
   ])("answers 403 for Origin %s before any server is built", async (origin) => {
     const res = await post(origin);
     expect(res.status).toBe(403);
@@ -90,13 +103,35 @@ describe("MCP route Origin validation", () => {
 
   it.each([
     undefined,
-    "https://beancount.io",
-    "https://sub.beancount.io",
     "http://localhost:3000",
     "https://localhost:3000",
     "http://127.0.0.1:42601",
+    // The operator's own dashboard, which is outside beancount.io here.
+    "https://books.example.com",
   ])("does not refuse Origin %s", async (origin) => {
     expect((await post(origin)).status).not.toBe(403);
+  });
+
+  it("does not refuse a beancount.io Origin that EXTRA_ALLOWED_ORIGINS lists", async () => {
+    const original = process.env.EXTRA_ALLOWED_ORIGINS;
+    process.env.EXTRA_ALLOWED_ORIGINS = "https://sub.beancount.io";
+    try {
+      expect((await post("https://sub.beancount.io")).status).not.toBe(403);
+      expect((await post("https://beancount.io")).status).toBe(403);
+    } finally {
+      if (original === undefined) delete process.env.EXTRA_ALLOWED_ORIGINS;
+      else process.env.EXTRA_ALLOWED_ORIGINS = original;
+    }
+  });
+
+  it("does not refuse a beancount.io Origin when DASHBOARD_URL is on beancount.io", async () => {
+    const original = config.dashboard;
+    config.dashboard = { ...original, url: "https://beancount.io" };
+    try {
+      expect((await post("https://sub.beancount.io")).status).not.toBe(403);
+    } finally {
+      config.dashboard = original;
+    }
   });
 
   it("keeps the 401 discovery hint for an anonymous foreign Origin", async () => {

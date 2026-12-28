@@ -25,12 +25,31 @@ describe("typeOfSelectExpression literals", () => {
     ["'a'", "str"],
     ['"a"', "str"],
     ["'2024-01-01'", "str"],
+    ["2024-01-01", "date"],
     ["TRUE", "bool"],
     ["false", "bool"],
     ["NULL", "str"],
   ])("types %p as %p", (text, dtype) => {
     expect(typeOf(text)).toBe(dtype);
   });
+
+  it.each([
+    ['"number"', "Decimal"],
+    ['"date"', "date"],
+    ['"number" * 2', "Decimal"],
+    ['"date" + 1', "date"],
+    ['sum("number")', "Decimal"],
+    // As written: stock and the engine read these as strings.
+    ['"NUMBER"', "str"],
+    ['"Date"', "str"],
+    ['"hello"', "str"],
+    ["'number'", "str"],
+  ])(
+    "types the double-quoted column name %p as the column (w6/m14)",
+    (text, dtype) => {
+      expect(typeOf(text)).toBe(dtype);
+    },
+  );
 
   it("leaves exponent form untyped (both engines refuse it)", () => {
     expect(typeOf("1e3")).toBeUndefined();
@@ -116,6 +135,13 @@ describe("typeOfSelectExpression operators", () => {
     ["1 + date", "date"],
     ["date - 1", "date"],
     ["date - date", "int"],
+    // A date literal's hyphens are not minus signs (w6/017).
+    ["2026-02-08 - 2026-01-09", "int"],
+    ["2026-02-08-2026-01-09", "int"],
+    ["date - 2026-01-09", "int"],
+    ["2026-06-01 - min(date)", "int"],
+    ["2026-02-08 - 7", "date"],
+    ["2026 - 2", "Decimal"],
     ["1 = 1", "bool"],
     ["1 < 2", "bool"],
     ["'a' = 'b'", "bool"],
@@ -141,6 +167,7 @@ describe("typeOfSelectExpression operators", () => {
     "1 + 'a'",
     "1 + TRUE",
     "date + date",
+    "2026-02-08 + 2026-01-09",
     "1 / payee",
     "number * payee",
   ])("leaves %p untyped", (text) => {

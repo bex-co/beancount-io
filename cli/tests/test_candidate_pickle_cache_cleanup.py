@@ -149,13 +149,13 @@ def test_a_real_load_leaves_nothing_behind(tmp_path: Path, apply_write: bool) ->
             loader.PICKLE_CACHE_THRESHOLD = 0.0
             loader.initialize(use_cache=True)
 
-            from bea_engine.ledger import write
+            from bea_engine.ledger import commit
 
             ledger = Path({str(ledger)!r})
             if {apply_write!r}:
-                write.append(ledger, [{ENTRY!r}])
+                commit.append(ledger, [{ENTRY!r}])
             else:
-                write.validate_append(ledger, [{ENTRY!r}])
+                commit.validate_append(ledger, [{ENTRY!r}])
             print(json.dumps(sorted(p.name for p in ledger.parent.iterdir())))
         """).lstrip(),
         encoding="utf-8",

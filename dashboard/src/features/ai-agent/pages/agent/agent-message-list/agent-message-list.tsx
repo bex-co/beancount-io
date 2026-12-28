@@ -13,15 +13,21 @@ import { TypingIndicator } from "../../../components/typing-indicator";
 import { FileEditApproval } from "../file-edit-approval";
 import { ReceiptInsertApproval } from "../receipt-insert-approval";
 import type { AgentUITools } from "../../../types/agent-tool-types";
-import { Bot, Check, Copy } from "lucide-react";
+import { Bot, Check, Copy, Gauge } from "lucide-react";
 import { toast } from "sonner";
 import { ToolActivityGroup, type ReadToolPart } from "./tool-activity-group";
 import { DynamicToolActivityGroup } from "./dynamic-tool-activity-group";
 import { SentFileParts } from "./sent-file-parts";
 import { UnknownBlock } from "./unknown-block";
+import {
+  ALLOWANCE_USED_UP_PART,
+  useAllowanceUsedUpMessage,
+  type AllowanceUsedUp,
+} from "../allowance-used-up";
 
 type AgentDataTypes = {
   "file-upload": { objectKey: string; filename: string };
+  "allowance-used-up": AllowanceUsedUp;
 };
 export type AgentUIMessage = UIMessage<unknown, AgentDataTypes, AgentUITools>;
 export type AgentToolPart = ToolUIPart<AgentUITools>;
@@ -31,7 +37,8 @@ type MessageDisplayBlock =
   | { type: "activity"; key: string; parts: ReadToolPart[] }
   | { type: "edit"; key: string; part: AgentToolPart }
   | { type: "receipt-insert"; key: string; part: AgentToolPart }
-  | { type: "dynamic-activity"; key: string; parts: DynamicToolUIPart[] };
+  | { type: "dynamic-activity"; key: string; parts: DynamicToolUIPart[] }
+  | { type: "allowance-used-up"; key: string; usedUp: AllowanceUsedUp };
 
 function buildMessageDisplayBlocks(
   parts: AgentUIMessage["parts"],
@@ -44,6 +51,15 @@ function buildMessageDisplayBlocks(
         type: "text",
         key: `text-${partIndex}`,
         text: part.text,
+      });
+      return;
+    }
+
+    if (part.type === ALLOWANCE_USED_UP_PART) {
+      blocks.push({
+        type: "allowance-used-up",
+        key: `allowance-used-up-${partIndex}`,
+        usedUp: part.data,
       });
       return;
     }
@@ -98,6 +114,23 @@ function buildMessageDisplayBlocks(
   });
 
   return blocks;
+}
+
+/** Ends a turn the month's AI tokens stopped between two of its steps. */
+function AllowanceUsedUpNotice({ usedUp }: { usedUp: AllowanceUsedUp }) {
+  const allowanceUsedUp = useAllowanceUsedUpMessage();
+  return (
+    <p
+      role="status"
+      className="mt-2 flex items-start gap-2 rounded-lg border border-border/80 bg-muted/50 px-3 py-2 text-sm leading-snug text-foreground dark:border-white/12"
+    >
+      <Gauge
+        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+        aria-hidden="true"
+      />
+      <span>{allowanceUsedUp(usedUp)}</span>
+    </p>
+  );
 }
 
 function CopyReplyButton({ text }: { text: string }) {
@@ -199,6 +232,9 @@ export function AgentMessageList({
                 <SentFileParts parts={message.parts} />
               )}
 
+              {/* The model thinks before it writes, and sends no text for it. */}
+              {isStreaming && displayBlocks.length === 0 && <TypingIndicator />}
+
               {displayBlocks.map((block, blockIndex, blocks) => {
                 if (block.type === "text") {
                   // Only the trailing text block of the streaming message still
@@ -224,6 +260,15 @@ export function AgentMessageList({
                       key={block.key}
                       parts={block.parts}
                       isStreaming={isStreaming}
+                    />
+                  );
+                }
+
+                if (block.type === "allowance-used-up") {
+                  return (
+                    <AllowanceUsedUpNotice
+                      key={block.key}
+                      usedUp={block.usedUp}
                     />
                   );
                 }

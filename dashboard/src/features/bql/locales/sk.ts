@@ -188,11 +188,11 @@ const skBql: Record<string, TranslationEntry> = {
     description:
       "Query error when the pattern after ~ is not a valid regular expression",
   },
-  "bql.errors.dateArithmetic": {
+  "bql.errors.unsupportedRegex": {
     message:
-      "Tento dotazovací nástroj nedokáže pripočítať ani odpočítať dni pomocou + alebo -. Na posun dátumu použite {dateAdd} a na spočítanie dní medzi dvoma dátumami {dateDiff}.",
+      "Tento dotazovací nástroj nepodporuje časť tohto regulárneho výrazu, napríklad dopredný pohľad alebo spätný odkaz. Napíšte jednoduchší vzor.",
     description:
-      "Query error for date arithmetic with + or -; {dateAdd} and {dateDiff} are BQL functions left untranslated",
+      "Query error when a valid regular expression uses syntax this query engine does not support",
   },
   "bql.errors.stringConcat": {
     message:
@@ -249,47 +249,11 @@ const skBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
-  "bql.errors.nullFunctionArgument": {
+  "bql.errors.atValuePrice": {
     message:
-      "Táto funkcia zlyhá pri hodnotách {nullValue}. Najprv ich odfiltrujte, napríklad pomocou {where}, alebo funkciu použite až po agregácii.",
+      "{atValue} potrebuje cenu pre {commodities}. Pridajte direktívu ceny alebo použite {units} či {cost}.",
     description:
-      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
-  },
-  "bql.errors.negateInventory": {
-    message:
-      "Ak chcete obrátiť znamienko pozícií, sčítajte jednotky s opačným znamienkom pomocou {units}. Pri číslach použite {numbers} a zoskupte ich podľa meny.",
-    description:
-      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
-  },
-  "bql.errors.filterPositionCurrency": {
-    message:
-      "Táto funkcia filtruje súbor pozícií. Najprv pozície sčítajte pomocou {inventory}.",
-    description:
-      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
-  },
-  "bql.errors.balancesWindowLots": {
-    message:
-      "Pri predaji v tomto období sa používa lot kúpený pred jeho začiatkom. Ak chcete sčítať účtovné riadky za dané obdobie, nahraďte {balances} výrazom {postings} a ponechajte rovnaký filter.",
-    description:
-      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
-  },
-  "bql.errors.printFrom": {
-    message:
-      "Tento dotazovací nástroj nedokáže filtrovať pomocou {printFrom}. Na filtrované riadky použite {select}, na celú účtovnú knihu v syntaxi Beancount samotné {print}.",
-    description:
-      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
-  },
-  "bql.errors.clearScope": {
-    message:
-      "Tento dotazovací nástroj ignoruje {clear}: zostatky výnosov a nákladov by zostali tak, ako sú, bez riadka so ziskom. Odstráňte {clear} a zisk za obdobie zistite pomocou {earnings}.",
-    description:
-      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
-  },
-  "bql.errors.atValue": {
-    message:
-      "Tento dotazovací nástroj nedokáže použiť {atValue}: {statement} by vrátil počty jednotiek, nie trhové hodnoty. Namiesto toho použite {replacement}.",
-    description:
-      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+      "Query error for BALANCES or JOURNAL … AT value over a commodity with no price directive; {commodities} lists its currency codes, and {atValue}, {units} and {cost} are BQL left untranslated",
   },
   "bql.errors.mixedComparison": {
     message:
@@ -297,11 +261,23 @@ const skBql: Record<string, TranslationEntry> = {
     description:
       "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
   },
-  "bql.errors.quotedColumn": {
+  "bql.errors.fromColumn": {
     message:
-      "Dvojité úvodzovky tu z {quoted} robia text, nie stĺpec {column}. Napíšte názov stĺpca bez úvodzoviek: {column}.",
+      "{from} nemôže filtrovať tento dotaz. Použite namiesto toho podmienku, napríklad {example}.",
     description:
-      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+      "Query error for a FROM units or FROM balance filter; {from} is the clause from the query and {example} a BQL condition to use instead, both left untranslated",
+  },
+  "bql.errors.quotedFromColumn": {
+    message:
+      "Po {from} sa {quoted} číta ako tabuľka, nie ako stĺpec {column}. Napíšte názov stĺpca bez úvodzoviek: {column}.",
+    description:
+      "Query error for a column name in double quotes after FROM; {from} is the BQL keyword, {quoted} the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.locationColumns": {
+    message:
+      "{filename} a {lineno} nie sú pre túto účtovnú knihu dostupné, pretože pad, doplnok alebo nečitateľný riadok mení záznamy, ktoré dotaz číta. Odstráňte tieto stĺpce z dotazu.",
+    description:
+      "Query error for the filename and lineno columns on a ledger queried over a copy of its entries; {filename} and {lineno} are BQL column names, and pad is a Beancount directive",
   },
   "bql.errors.starAlias": {
     message:

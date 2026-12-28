@@ -5,10 +5,12 @@ import {
   formatIncludeLine,
   formatOptionLine,
   globMatches,
+  includedPath,
   includeTargetFor,
   movedDocumentTarget,
   parseIncludeLine,
   refileDocuments,
+  resolveDocumentTarget,
   resolveIncludeTarget,
   scanIncludeLines,
   stripIncludeFromLine,
@@ -342,12 +344,12 @@ describe("option lines", () => {
     });
   });
 
-  it('decodes option string escapes like decodeStringLiteral (\\n, \\t, \\r, \\\\, \\", and identity)', () => {
+  it('decodes option string escapes like decodeStringLiteral (\\n, \\t, \\r, \\b, \\f, \\\\, \\", and identity)', () => {
     expect(
-      optionOf('option "docu\\ments" "a\\tb\\nc\\rd\\\\e\\"f"'),
+      optionOf('option "docu\\ments" "a\\tb\\nc\\rd\\be\\ff\\\\g\\"h"'),
     ).toMatchObject({
       name: "documents",
-      value: 'a\tb\nc\rd\\e"f',
+      value: 'a\tb\nc\rd\be\ff\\g"h',
     });
     expect(optionOf('option "docume\\nts" "docs"')?.name).toBe("docume\nts");
   });
@@ -498,8 +500,29 @@ describe("include targets", () => {
     ["inc.bean", "./b.bean", "b.bean"],
     ["d/inc.bean", "/b.bean", "b.bean"],
     ["d/inc.bean", "*.bean", "d/*.bean"],
+    // w23-routine/533: the ledger service's rows for its own rule.
+    ["main.bean", "txns\\2026.bean", "txns/2026.bean"],
+    ["main.bean", ".\\x.bean", "x.bean"],
+    ["d/inc.bean", "..\\x.bean", "x.bean"],
+    ["d/inc.bean", "\\x.bean", "d/x.bean"],
+    ["main.bean", "a\\b/../c.bean", "a/c.bean"],
+    ["main.bean", "C:\\books\\x.bean", "C:/books/x.bean"],
+    ["main.bean", "x.bean\\", "x.bean"],
+    ["main.bean", "x.bean/", "x.bean"],
+    ["main.bean", "..\\..\\x.bean", "../../x.bean"],
+    ["main.bean", "/../x.bean", "../x.bean"],
+    ["d/inc.bean", "..\\txns\\*.bean", "txns/*.bean"],
   ])("resolves %p's %p to %p", (including, target, resolved) => {
     expect(resolveIncludeTarget(including, target)).toBe(resolved);
+  });
+
+  it("leaves a `\\` in a document's filename, as the ledger does", () => {
+    expect(resolveDocumentTarget("d/inc.bean", "..\\s\\jan.pdf")).toBe(
+      "d/..\\s\\jan.pdf",
+    );
+    expect(resolveDocumentTarget("d/inc.bean", "../s/jan.pdf")).toBe(
+      "s/jan.pdf",
+    );
   });
 
   it.each([
@@ -509,6 +532,9 @@ describe("include targets", () => {
     ["d/inc.bean", "d/y.bean", "./x.bean", "./y.bean"],
     ["d/inc.bean", "c.bean", "./x.bean", "../c.bean"],
     ["d/inc.bean", "e/c.bean", "/b.bean", "/e/c.bean"],
+    ["main.bean", "e/c.bean", "txns\\b.bean", "e/c.bean"],
+    ["main.bean", "e/c.bean", ".\\b.bean", "./e/c.bean"],
+    ["d/inc.bean", "e/c.bean", "..\\b.bean", "../e/c.bean"],
   ])(
     "names %p's new target %p in the style of %p",
     (including, path, previous, target) => {
@@ -557,6 +583,36 @@ describe("include globs", () => {
     ["d/[📒.bean", "d/[📒.bean", true],
   ])("%p matching %p is %p", (pattern, path, matches) => {
     expect(globMatches(pattern, path)).toBe(matches);
+  });
+
+  // w23-routine/483: an escaped name is one file; anything else with a glob
+  // character left in it is a pattern.
+  it.each([
+    ["main.bean", "a.bean", "a.bean"],
+    ["main.bean", "a[[]1].bean", "a[1].bean"],
+    ["d/inc.bean", "../e[[]1]/a[[]b].bean", "e[1]/a[b].bean"],
+    ["main.bean", "[*][?][[].bean", "*?[.bean"],
+  ])("%p's %p names the one file %p", (including, target, path) => {
+    expect(includedPath(including, target)).toBe(path);
+    expect(globMatches(resolveIncludeTarget(including, target), path)).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ["main.bean", "*.bean"],
+    ["main.bean", "**/*.bean"],
+    ["main.bean", "[ab].bean"],
+    ["main.bean", "a[1].bean"],
+    ["main.bean", "a[[1].bean"],
+    ["main.bean", "a[![].bean"],
+    ["main.bean", "a[][*].bean"],
+    ["main.bean", "a[[]1]*.bean"],
+    // The declaring folder is part of the pattern Beancount expands.
+    ["d[1]/inc.bean", "a[[]1].bean"],
+    ["main.bean", "https://example.com/a.bean"],
+  ])("%p's %p names no single file", (including, target) => {
+    expect(includedPath(including, target)).toBeNull();
   });
 
   it("matches a long name against many stars without backtracking", () => {

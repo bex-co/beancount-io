@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from cli.amounts import SYMBOL_CURRENCIES
+from cli.csv_money import Money, MoneyColumns, reads_as_amount
 from cli.errors import UsageError
 from cli.utils import regex_reads_otherwise
 
@@ -499,12 +500,15 @@ def _header_name(header: str) -> str:
     """A header cell as the synonym tables compare it, folded as Smart Import's `headerName` folds it.
 
     Case, Latin accents (`Descripcion` is `Descripción`), full-width letters,
-    Arabic letter forms and invisible characters fold away, runs of white
-    space are one space, and a gender star reads as the plain name: DKB's
+    and Arabic letter forms fold away, runs of white space are one space,
+    and a gender star reads as the plain name: DKB's
     `Zahlungsempfänger*in` is `Zahlungsempfänger`, its `Zahlungspflichtige*r`
-    `Zahlungspflichtiger` (`csv-validator.ts`, w1/568, w1/605).
+    `Zahlungspflichtiger` (`csv-validator.ts`, w1/568, w1/605). The Persian
+    zero-width non-joiner reads as a space, as Smart Import folds it, so
+    `دریافت‌کننده` and `دریافت کننده` name one column; dropping it folded
+    the alias to `دریافتکننده`, which a space-spelled header never matched.
     """
-    text = unicodedata.normalize("NFKC", header).casefold().replace("ı", "i")
+    text = unicodedata.normalize("NFKC", header).casefold().replace("ı", "i").replace("\u200c", " ")
     text = _ARABIC_MARKS.sub("", text.translate(_ARABIC_LETTERS))
     kept: list[str] = []
     latin = False
@@ -566,6 +570,9 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "거래일자",
         "дата операции",
         "дата операції",
+        # Revolut's transaction date, beside its booking date `Completed
+        # Date` (w1/617).
+        "started date",
         # The day the bank booked the row: a transaction date beside one is
         # still ambiguous, with the transaction date in its example.
         "posting date",
@@ -577,12 +584,18 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "buchungsdatum",
         "boekdatum",
         "记账日期",
+        "completed date",
+        # Up's only date column, `2026-01-15T10:23:45+11:00` (w1/617).
+        "time",
     ),
     # NatWest, RBS and Ulster Bank head their money `Value` (w1/577).
     "amount": _names(
         "amount",
         "transaction amount",
         "betrag",
+        # The cooperative banks' (Volksbank, Raiffeisenbank) unsigned money,
+        # beside its `Soll/Haben` direction (w1/624).
+        "umsatz",
         "importe",
         "monto",
         "montant",
@@ -602,6 +615,8 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "сума операції",
         "مبلغ",
         "value",
+        # Up's `Total (AUD)`, beside its `Subtotal (AUD)` and `Round Up (AUD)` (w1/617).
+        "total",
     ),
     # Lloyds heads its money out and in `Debit Amount` and `Credit Amount` (w1/572).
     "debit": _names("debit", "withdrawal", "withdrawals", "money out", "paid out", "debit amount"),
@@ -651,6 +666,8 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "narration",
         "beschreibung",
         "verwendungszweck",
+        # The cooperative banks' free text (w1/624).
+        "vorgang/verwendungszweck",
         "descripción",
         "concepto",
         "libellé",
@@ -671,6 +688,11 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "призначення платежу",
         "شرح",
         "توضیحات",
+        # NAB's description, beside a `Merchant Name` it fills for card
+        # purchases only (w1/616).
+        "transaction details",
+        # Westpac's description (w1/617).
+        "narrative",
         "memo",
         "details",
         "particulars",
@@ -705,7 +727,8 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
     ),
     "id": _names("id", "transaction id", "transaction_id", "reference number", "fitid", "txn id", "txnid", "bank id"),
     "category": _names("category"),
-    "status": _names("status", "transaction status"),
+    # Revolut heads its status `State` (`COMPLETED`, `PENDING`, `REVERTED`, w1/617).
+    "status": _names("status", "transaction status", "state"),
 }
 
 # Synonyms that claim their role only when no other column does. N26 writes
@@ -715,10 +738,14 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
 # Sparkasse's `Buchungstext` says what kind of booking a row is
 # (`KARTENZAHLUNG`), so beside `Verwendungszweck` the narration is
 # `Verwendungszweck`; Smart Import ranks these names after the description
-# the same way (w1/605).
+# the same way (w1/605). Up's `Time` and `Total (AUD)` are its date and
+# amount, but Monzo's `Time` sits beside its `Date`; Revolut's `State` is its
+# status (w1/617).
 _FALLBACK_SYNONYMS: dict[str, frozenset[str]] = {
+    "date": frozenset(_names("time")),
     "narration": frozenset(_names("payment reference", "buchungstext", "内容", "mededelingen", "lançamento")),
-    "amount": frozenset(_names("value")),
+    "amount": frozenset(_names("value", "total")),
+    "status": frozenset(_names("state")),
 }
 
 # Ordered so the unambiguous ISO form wins before the day/month forms it could
@@ -737,14 +764,23 @@ _DATE_FORMATS = (
     # the same `%y` pivot (`csv-validator.ts` `readDateCell`).
     "%d.%m.%y",
     "%d %b %Y",
+    # NAB's `15 Jan 26` (w1/617), read by Smart Import the same way.
+    "%d %b %y",
     "%b %d, %Y",
     "%Y%m%d",
 )
 
 
 #: The engine's direction words (`bea_engine.csv_mapper._DIRECTION_WORDS`):
-#: DEBIT/CREDIT and their abbreviations. A test pins that the two agree.
-DIRECTION_WORDS = frozenset({"debit", "d", "dr", "af", "credit", "c", "cr", "bij"})
+#: DEBIT/CREDIT and their abbreviations, Af/Bij, OUT/IN, 支出/收入, and
+#: Soll/Haben with S/H. A test pins that the two agree.
+DIRECTION_WORDS = frozenset(
+    {"debit", "d", "dr", "af", "out", "支出", "soll", "s", "credit", "c", "cr", "bij", "in", "收入", "haben", "h"}
+)
+
+#: The engine's words for a row that moved no money (`bea_engine.csv_mapper._NO_MONEY_WORDS`),
+#: here so date inference skips the rows `direction=` leaves out (w1/759). A test pins that the two agree.
+NO_MONEY_WORDS = frozenset({"memo"})
 
 # Roles whose column holds a row's text: never one of only direction words.
 _TEXT_ROLES = frozenset({"payee", "narration"})
@@ -753,7 +789,7 @@ _TEXT_ROLES = frozenset({"payee", "narration"})
 def direction_word_columns(
     source: Path, *, delimiter: str | None = None, encoding: str = "utf-8", skip: int = 0, headerless: bool = False
 ) -> frozenset[str]:
-    """Headers whose cells hold a value, and only DEBIT/CREDIT words.
+    """Headers whose cells hold a value, and only direction words (`DIRECTION_WORDS`).
 
     Such a column says each row's direction, so `infer_mapping` never takes
     it for the narration: Chase's checking export heads its DEBIT/CREDIT
@@ -780,12 +816,69 @@ def direction_word_columns(
 
 
 @dataclass(frozen=True)
+class TextlessRows:
+    """The data rows a mapping gives no payee and no narration, and the unmapped columns holding their text."""
+
+    count: int
+    rows: int
+    columns: list[str]
+
+    @property
+    def narration(self) -> str:
+        """The `--csv` part that maps their text: the one column holding it, or `COLUMN` to choose among several."""
+        return f"narration={_spec_column(self.columns[0])}" if len(self.columns) == 1 else "narration=COLUMN"
+
+
+def textless_rows(
+    source: Path,
+    columns: dict[str, str],
+    *,
+    ignore: Collection[str] = (),
+    delimiter: str | None = None,
+    encoding: str = "utf-8",
+    skip: int = 0,
+) -> TextlessRows:
+    """Count the rows whose mapped text cells are all blank, and name the unmapped columns with text on them.
+
+    `columns` is a mapping's role → column. Rows blank in every mapped column
+    and repeated headers are skipped, as the import skips them. Text is a
+    cell with a letter, so an account number or a balance is none, and
+    `ignore` (`direction_word_columns`) is never offered. An unreadable file
+    counts none; the import refuses it on its own terms.
+    """
+    text = [columns[role] for role in ("payee", "payer", "narration") if role in columns]
+    mapped = set(columns.values())
+    count = total = 0
+    holding: set[str] = set()
+    try:
+        with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip) as (headers, rows):
+            for _line, row in rows:
+                if _is_header_repeat(row, headers) or not any((row.get(column) or "").strip() for column in mapped):
+                    continue
+                total += 1
+                if any((row.get(column) or "").strip() for column in text):
+                    continue
+                count += 1
+                holding.update(
+                    header
+                    for header in headers
+                    if header not in mapped and header not in ignore and any(map(str.isalpha, row.get(header) or ""))
+                )
+    except (OSError, UsageError):
+        return TextlessRows(0, 0, [])
+    return TextlessRows(count, total, [header for header in headers if header in holding])
+
+
+@dataclass(frozen=True)
 class InferredMapping:
     """A `--csv` spec read off the header row, with what stayed uncertain."""
 
     spec: str | None
     ambiguities: list[str]
     example: str
+    #: Each role a column claims: the one column claiming it, or None where
+    #: several tie. Debit and credit are left out beside an amount.
+    roles: dict[str, str | None]
 
 
 #: The symbols that name a commodity, read as the engine reads them; a test
@@ -841,33 +934,6 @@ def names_amount(headers: Sequence[str] | None) -> bool:
     return any(_claimed_synonym("amount", header) is not None for header in headers or ())
 
 
-def currency_column(headers: Sequence[str] | None) -> str | None:
-    """The one column a header names each row's currency in (`Currency`, `Waehrung`) as a `--csv` value, or None.
-
-    A refusal's `--csv` line keeps it: filled in without it, a Sparkasse
-    export's euro rows were written in the ledger's operating currency (w1/605).
-    """
-    claims = [header for header in headers or () if _claimed_synonym("currency", header) is not None]
-    return _spec_column(claims[0]) if len(claims) == 1 else None
-
-
-def split_money_columns(headers: Sequence[str] | None) -> str | None:
-    """`debit=…,credit=…` for a header that splits money out from money in, for a refusal to name.
-
-    Only when no column claims the amount and exactly one column names each
-    side (`_money_side`). Refusals offered `amount=COLUMN` alone, and a
-    Lloyds export's `Debit Amount` filled it in: every purchase booked as
-    money in (w1/572).
-    """
-    if not headers or names_amount(headers):
-        return None
-    debits = [header for header in headers if _money_side(header) == "debit"]
-    credits = [header for header in headers if _money_side(header) == "credit"]
-    if len(debits) == 1 and len(credits) == 1:
-        return f"debit={_spec_column(debits[0])},credit={_spec_column(credits[0])}"
-    return None
-
-
 def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] = ()) -> InferredMapping | None:
     """Recognized columns and ambiguities, or None for an unrecognized header.
 
@@ -881,10 +947,14 @@ def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] 
     `_HEADER_SYNONYMS` lists first, so the ambiguity note can show the
     `--csv` line that resolves it. `direction_columns`
     (`direction_word_columns`) never claim payee or narration. Who paid is
-    read only beside a payee column, as `payer=` needs one.
+    read only beside a payee column, as `payer=` needs one. A fallback amount
+    (`Value`, `Total`) claims nothing beside columns naming money out and in
+    (`_money_side`) either: it would replace the pair, and a running total
+    would be booked as every row's amount.
     """
     if not headers:
         return None
+    paired = {"debit", "credit"} <= {_money_side(header) for header in headers}
     columns: dict[str, str] = {}
     ambiguities: list[str] = []
     first_claimant: dict[str, str] = {}
@@ -900,6 +970,8 @@ def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] 
         fallback = _FALLBACK_SYNONYMS.get(role, frozenset())
         if any(synonym not in fallback for _header, synonym in claims):
             claims = [claim for claim in claims if claim[1] not in fallback]
+        elif role == "amount" and paired:
+            claims = []
         matches = [header for header, _synonym in claims]
         if len(matches) == 1:
             columns[role] = matches[0]
@@ -909,25 +981,74 @@ def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] 
     if not columns and not ambiguities:
         return None
     example_columns = {**columns, **first_claimant}
+    roles: dict[str, str | None] = {role: columns.get(role) for role in _HEADER_SYNONYMS if role in example_columns}
     if "amount" in example_columns:
-        example_columns.pop("debit", None)
-        example_columns.pop("credit", None)
+        for side in ("debit", "credit"):
+            example_columns.pop(side, None)
+            roles.pop(side, None)
     example = ",".join(
         f"{role}={_spec_column(example_columns[role])}" for role in _HEADER_SYNONYMS if role in example_columns
     )
+    incomplete = InferredMapping(spec=None, ambiguities=ambiguities, example=example, roles=roles)
     if "amount" in columns:
         columns.pop("debit", None)
         columns.pop("credit", None)
     elif "debit" not in columns or "credit" not in columns:
-        return InferredMapping(spec=None, ambiguities=ambiguities, example=example)
+        return incomplete
     if "date" not in columns or not _TEXT_ROLES & columns.keys() or _TEXT_ROLES & first_claimant.keys():
-        return InferredMapping(spec=None, ambiguities=ambiguities, example=example)
+        return incomplete
     order = [role for role in _HEADER_SYNONYMS if role in columns]
     return InferredMapping(
         spec=",".join(f"{role}={_spec_column(columns[role])}" for role in order),
         ambiguities=ambiguities,
         example=example,
+        roles=roles,
     )
+
+
+#: The roles a refusal's `--csv` line always names, read or not.
+_NEEDED_ROLES = frozenset({"date", "amount", "debit", "credit", *_TEXT_ROLES})
+
+
+def refusal_roles(headers: Sequence[str] | None, direction_columns: Collection[str] = ()) -> dict[str, str]:
+    """The `--csv` line a header refusal offers, role by role: the column the header names, or `COLUMN` to fill in.
+
+    Date, money and text are always named: a role no column claims, or two
+    tie on, reads `COLUMN` (the ambiguity note names the tied ones). A fixed
+    `date=COLUMN,amount=COLUMN,narration=COLUMN` asked for `date=COLUMN`
+    beside Westpac's `Date` (w1/617). Any other role is named where one
+    column claims it: filled in without its currency column, a Sparkasse
+    export's euro rows were written in the operating currency (w1/605).
+
+    Money is `amount=`, or the `debit=`/`credit=` pair when no column claims
+    the amount and exactly one column names each side (`_money_side`, wider
+    than the synonyms: `Debit Amt`); two money-out columns make no pair.
+    Refusals offered `amount=COLUMN` alone, and a Lloyds export's
+    `Debit Amount` filled it in: every purchase booked as money in (w1/572).
+    """
+    inferred = infer_mapping(list(headers) if headers else None, direction_columns)
+    roles = {
+        role: column
+        for role, column in (inferred.roles if inferred is not None else {}).items()
+        if column is not None or role in _NEEDED_ROLES
+    }
+    roles.setdefault("date", None)
+    if "amount" not in roles and not (roles.get("debit") and roles.get("credit")):
+        roles.pop("debit", None)
+        roles.pop("credit", None)
+        debits = [header for header in headers or () if _money_side(header) == "debit"]
+        credits = [header for header in headers or () if _money_side(header) == "credit"]
+        if len(debits) == 1 and len(credits) == 1:
+            roles.update(debit=debits[0], credit=credits[0])
+        else:
+            roles["amount"] = None
+    if not _TEXT_ROLES & roles.keys():
+        roles["narration"] = None
+    return {
+        role: "COLUMN" if (column := roles[role]) is None else _spec_column(column)
+        for role in _HEADER_SYNONYMS
+        if role in roles
+    }
 
 
 def _malformed(source: Path, line: int, exc: csv.Error) -> UsageError:
@@ -1036,12 +1157,31 @@ def _absolute_offset(source: Path, exc: UnicodeDecodeError, encoding: str) -> in
     return exc.start
 
 
-def _decode_usage_error(source: Path, exc: UnicodeDecodeError, encoding: str) -> UsageError:
+def refuse_undecodable(source: Path, encoding: str, spelled: Callable[[str], str]) -> None:
+    """Refuse a file `encoding` does not decode to its end, before anything else about it is judged.
+
+    ``spelled`` writes the `--csv` value for an `encoding=` part, with what was
+    typed beside it: `encoding=cp1252` alone previewed a `sign=ledger` or
+    `decimal=comma` file with the wrong amounts, exit 0 (w1/648). The whole
+    file is read, so neither a later reader nor the engine, which do not know
+    what was typed, is left to give the advice.
+    """
+    _refuse_utf16(source)
+    try:
+        source.read_bytes().decode(_read_codec(encoding))
+    except UnicodeDecodeError as exc:
+        raise _decode_usage_error(source, exc, encoding, spelled) from None
+
+
+def _decode_usage_error(
+    source: Path, exc: UnicodeDecodeError, encoding: str, spelled: Callable[[str], str] = str
+) -> UsageError:
     """Name a decode failure instead of pretending the CSV had no columns.
 
     Under default UTF-8 the fallback chain identifies which codecs can read
     the bytes, not the export's actual encoding. Legacy-codec advice stays
     conditional; an explicitly chosen codec reports its own failure.
+    ``spelled`` is `refuse_undecodable`'s.
     """
     offset = _absolute_offset(source, exc, encoding)
     if encoding != "utf-8":
@@ -1065,14 +1205,14 @@ def _decode_usage_error(source: Path, exc: UnicodeDecodeError, encoding: str) ->
         # reliably distinguished from Western text by its letter patterns.
         return UsageError(
             f"{source.name} is not valid UTF-8 ({exc.reason} at byte {offset}). "
-            "Re-save the export as UTF-8 and import it again, or pass --csv encoding=cp1252 only if the export "
-            "really uses Western European Windows-1252 (cp1252)."
+            f"Re-save the export as UTF-8 and import it again, or pass --csv {spelled('encoding=cp1252')} only if "
+            "the export really uses Western European Windows-1252 (cp1252)."
         )
     # latin-1 reads every byte, so it cannot have failed: saying it was tried
     # sent a Shift_JIS export to the one decoding that garbles it (w5/332).
     return UsageError(
         f"Cannot decode {source.name} as UTF-8 or cp1252 ({exc.reason} at byte {offset}); only latin-1, "
-        "which reads any byte, accepts it. Pass --csv encoding=latin-1 if that is the export's encoding."
+        f"which reads any byte, accepts it. Pass --csv {spelled('encoding=latin-1')} if that is the export's encoding."
     )
 
 
@@ -1488,10 +1628,13 @@ def _date_cells(
             counted.update(header for header in headers if header.casefold() == "category")
         row_number = 0
         status = (mapped_columns or {}).get("status")
+        direction = (mapped_columns or {}).get("direction")
         for line, row in rows:
             if _is_header_repeat(row, headers):
                 continue
-            if status is not None and is_unposted(row.get(status)):
+            if (status is not None and is_unposted(row.get(status))) or (
+                direction is not None and (row.get(direction) or "").strip().casefold() in NO_MONEY_WORDS
+            ):
                 # Left out by the import, numbered by none of its rows: a
                 # pending charge's `Pending` date cell refused the export (w5/831).
                 continue
@@ -1892,13 +2035,17 @@ class HeaderRecord(NamedTuple):
 
     ``reads`` says whether the header inference reads a full mapping off it.
     When it does not, a bare `skip=` would only be refused again, so the
-    refusal lists ``cells`` for a mapping to name instead.
+    refusal lists ``cells`` for a mapping to name instead. ``delimiter`` is
+    the separator it was found with, and ``detected`` whether a run with that
+    `skip=` alone reads the file with it: when not, the refusal names it too.
     """
 
     line: int
     skip: int
     cells: list[str]
     reads: bool
+    delimiter: str
+    detected: bool = True
 
 
 def _heads(candidate: list[str], transaction: list[str]) -> bool:
@@ -1916,30 +2063,61 @@ def _heads(candidate: list[str], transaction: list[str]) -> bool:
     return (
         len(named) >= 2
         and width(candidate) == width(transaction)
-        and not any(_reads_as_date(cell) or _reads_as_amount(cell) for cell in named)
+        and not any(_reads_as_date(cell) or reads_as_amount(cell) for cell in named)
     )
 
 
-def find_header_record(source: Path, *, delimiter: str | None, encoding: str) -> HeaderRecord | None:
+def find_header_record(source: Path, *, delimiter: str | None, encoding: str, skip: int = 0) -> HeaderRecord | None:
     """The head record that looks like the file's header row, or None.
 
-    Only the unread-header refusals call this: when a preamble pushed the
-    header down, its record index is the `--csv skip=` value that starts the
-    header there. The first record that infers a complete mapping wins,
-    judged the way the import judges it: a column of direction words never
-    claims the narration or payee, so a header the guard leaves incomplete is
-    not one, and one it completes still is. Failing that, the first record
-    directly above a transaction (`_transaction_date`) that names that
-    transaction's columns (`_heads`) is the header, marked as reading none:
-    ING's `Buchung` is no date name, so its header line was missed and a
-    preamble line listed as the file's columns (w1/609). Anything unreadable
-    misses, and the refusal stands without its hint.
+    Only the unread-header refusals and the memory of what an importer read
+    call this: when a preamble pushed the header down, its record index is
+    the `--csv skip=` value that starts the header there. A typed `delimiter`
+    is the only one tried. Otherwise the separator the run with `skip` detects
+    goes first, and when it shows no header row the others are tried: above a
+    `;` header a title of one cell has no separator to agree on, so the file
+    was searched as one column and only the title was named (w1/747). Several
+    of those showing one, a header that reads a full mapping goes first, then
+    the separator detected at that header's own skip, which the next run uses,
+    then the first in the file. Anything unreadable misses, and the refusal
+    stands without its hint.
+    """
+    if delimiter is not None:
+        return _header_record_under(source, delimiter, encoding)
+    try:
+        used = detect_delimiter(source, encoding=encoding, skip=skip)
+        found = _header_record_under(source, used, encoding)
+        searched = (
+            [found]
+            if found is not None
+            else [_header_record_under(source, other, encoding) for other in CANDIDATE_DELIMITERS if other != used]
+        )
+        records = [
+            record._replace(detected=detect_delimiter(source, encoding=encoding, skip=record.skip) == record.delimiter)
+            for record in searched
+            if record is not None
+        ]
+    except (OSError, UsageError):
+        return None
+    return max(records, key=lambda record: (record.reads, record.detected, -record.skip), default=None)
+
+
+def _header_record_under(source: Path, delimiter: str, encoding: str) -> HeaderRecord | None:
+    """The head record that looks like the header row of a file split on `delimiter`, or None.
+
+    The first record that infers a complete mapping wins, judged the way the
+    import judges it: a column of direction words never claims the narration
+    or payee, so a header the guard leaves incomplete is not one, and one it
+    completes still is. Failing that, the first record directly above a
+    transaction (`_transaction_date`) that names that transaction's columns
+    (`_heads`) is the header, marked as reading none: ING's `Buchung` is no
+    date name, so its header line was missed and a preamble line listed as the
+    file's columns (w1/609).
     """
     fallback: HeaderRecord | None = None
     try:
-        delim = delimiter if delimiter is not None else detect_delimiter(source, encoding=encoding)
         with open(source, encoding=_read_codec(encoding), newline="") as stream:
-            reader = csv.reader(stream, delimiter=delim, strict=True)
+            reader = csv.reader(stream, delimiter=delimiter, strict=True)
             start = 1
             above: HeaderRecord | None = None
             for index in range(_HEADER_SEARCH_RECORDS):
@@ -1948,13 +2126,19 @@ def find_header_record(source: Path, *, delimiter: str | None, encoding: str) ->
                     break
                 cells = [_normalize_header(cell) for cell in record]
                 if any(cells):
-                    if any(_header_name(cell) in _TEXT_SYNONYMS for cell in cells):
-                        directions = direction_word_columns(source, delimiter=delim, encoding=encoding, skip=index)
+                    inferred = infer_mapping(cells)
+                    # Finding the direction words reads the whole file, and
+                    # they only change which column holds the text: without a
+                    # date column there is no full mapping to complete.
+                    if (
+                        inferred is not None
+                        and inferred.roles.get("date") is not None
+                        and any(_header_name(cell) in _TEXT_SYNONYMS for cell in cells)
+                    ):
+                        directions = direction_word_columns(source, delimiter=delimiter, encoding=encoding, skip=index)
                         inferred = infer_mapping(cells, directions)
-                    else:
-                        inferred = infer_mapping(cells)
                     if inferred is not None and inferred.spec is not None:
-                        return HeaderRecord(start, index, cells, reads=True)
+                        return HeaderRecord(start, index, cells, reads=True, delimiter=delimiter)
                     if (
                         fallback is None
                         and above is not None
@@ -1962,17 +2146,11 @@ def find_header_record(source: Path, *, delimiter: str | None, encoding: str) ->
                         and _heads(above.cells, cells)
                     ):
                         fallback = above
-                    above = HeaderRecord(start, index, cells, reads=False)
+                    above = HeaderRecord(start, index, cells, reads=False, delimiter=delimiter)
                 start = reader.line_num + 1
     except (OSError, UnicodeDecodeError, csv.Error, UsageError):
         return None
     return fallback
-
-
-#: An amount cell once its currency symbols, sign, accounting parentheses and
-#: padding are off: digits, grouped or not, with an optional decimal part. Loose
-#: on purpose: it only tells a transaction's value from a column's name.
-_AMOUNT_CORE = re.compile(r"\d+(?:[.,'\u00a0 ]\d+)*")
 
 
 def _reads_as_date(cell: str) -> bool:
@@ -1982,28 +2160,6 @@ def _reads_as_date(cell: str) -> bool:
     if clock is not None:
         text = text[: clock.start()]
     return any(_parses(text, candidate) for candidate in _DATE_FORMATS)
-
-
-def _signed_amount(cell: str) -> str:
-    return "".join(char for char in cell if unicodedata.category(char) != "Sc").strip()
-
-
-def _amount_core(cell: str) -> str:
-    return _signed_amount(cell).strip("+-\u2212()").strip()
-
-
-def _reads_as_amount(cell: str) -> bool:
-    return _AMOUNT_CORE.fullmatch(_amount_core(cell)) is not None
-
-
-def _reads_negative(cell: str) -> bool:
-    """Whether an amount cell carries a minus: a sign before or after it, or accounting parentheses."""
-    signed = _signed_amount(cell)
-    return signed.startswith(("-", "\u2212", "(")) or signed.endswith("-")
-
-
-#: A decimal part: one or two digits after the last separator (three read as grouping, `1,234`).
-_DECIMAL_PART = re.compile(r"[.,]\d{1,2}$")
 
 
 #: How many records past the first `first_transaction` reads to tell its
@@ -2018,8 +2174,10 @@ class FirstTransaction:
     ``example`` is the positional `--csv` spec read off it, as
     `header=none,date=1,amount=2,narration=5`; ``narration`` is None when no
     cell holds text, and the example then says `narration=N`. ``amounts`` is
-    empty when the example names the amount; otherwise it says `amount=N`,
+    empty when the example names the money; otherwise it says `amount=N`,
     and these are the positions, counting from 1, that hold numbers (w1/581).
+    ``check`` is what the file leaves for the preview to show, as sentences:
+    which way the money goes, mostly (w1/719).
     """
 
     line: int
@@ -2027,80 +2185,81 @@ class FirstTransaction:
     example: str
     narration: int | None
     amounts: tuple[int, ...] = ()
+    check: str = ""
 
 
-def _amount_column(records: list[list[str]], date: int) -> tuple[int | None, list[int]]:
-    """Which of the first record's number cells is the amount, or None, with the positions it could be.
-
-    The first number on the line was the amount, and an ABN AMRO export leads
-    with its account number: the line pasted, every row read 123456789 EUR
-    (w1/581). A column holding the same value on every record read (an
-    account number, a sort code) is no amount, nor are bare digits beside a
-    column with a decimal part (a row or reference number). Of several left,
-    the amount is the one whose cells carry a minus on some records and not on
-    others, as a balance's do not. When none stands out, none is named.
-    """
-    first = records[0]
-    candidates = [index for index, cell in enumerate(first) if index != date and _reads_as_amount(cell)]
-    # `12.03.2024` reads as both; a cell that is no date is the likelier amount.
-    candidates = [index for index in candidates if not _reads_as_date(first[index])] or candidates
-
-    def column(index: int) -> list[str]:
-        return [cell for record in records if (cell := record[index].strip())]
-
-    if len(records) > 1:
-        varying = [index for index in candidates if len(set(column(index))) > 1]
-        if not varying:
-            return None, candidates
-        candidates = varying
-    if any(_DECIMAL_PART.search(_amount_core(cell)) for index in candidates for cell in column(index)):
-        candidates = [
-            index for index in candidates if not all(cell.isascii() and cell.isdigit() for cell in column(index))
-        ]
-    if len(candidates) > 1:
-        changing = [index for index in candidates if len({_reads_negative(cell) for cell in column(index)}) > 1]
-        if len(changing) == 1:
-            candidates = changing
-    return (candidates[0] if len(candidates) == 1 else None), candidates
+def _record_orders(dates: Sequence[str]) -> set[int]:
+    """Which way the records may run by their dates: 1 oldest first, -1 newest first, both when they cannot tell."""
+    orders: set[int] = set()
+    cells = [cell[: clock.start()] if (clock := _TIME_OF_DAY.search(cell)) else cell for cell in dates]
+    for candidate in _DATE_FORMATS:
+        try:
+            days = [datetime.strptime(cell, candidate) for cell in cells]
+        except ValueError:
+            continue
+        rising, falling = days == sorted(days), days == sorted(days, reverse=True)
+        orders |= {1, -1} if rising == falling else {1 if rising else -1}
+    return orders or {1, -1}
 
 
 def _transaction_date(cells: list[str]) -> int | None:
     """The position of a record's date cell when the record reads as a transaction: a date and another amount cell."""
     date = next((index for index, cell in enumerate(cells) if _reads_as_date(cell)), None)
-    if date is None or not any(index != date and _reads_as_amount(cell) for index, cell in enumerate(cells)):
+    if date is None or not any(index != date and reads_as_amount(cell) for index, cell in enumerate(cells)):
         return None
     return date
 
 
-def _transaction_example(records: list[list[str]]) -> tuple[str, int | None, tuple[int, ...]] | None:
+def _transaction_example(
+    records: list[list[str]], *, account: str | None, ledger_sign: bool
+) -> tuple[str, int | None, Money] | None:
     """The positional spec for a first record with a date cell and another amount cell.
 
     The date and the amount are values, and a header row holds no date, so
     they decide it. Its words do not: a description such as `DEPOSIT` or
     `Memo` is spelled like a column name, and judging by the words read that
     first transaction as the header again (w1/553). The records after it
-    whose cell under that date reads as one too tell which number is the
-    amount (`_amount_column`).
+    whose cell under that date reads as one too tell which of the numbers are
+    the money (`MoneyColumns`).
     """
     cells = records[0]
     date = _transaction_date(cells)
     if date is None:
         return None
     dated = [cells, *(record for record in records[1:] if _reads_as_date(record[date]))]
-    amount, candidates = _amount_column(dated, date)
+    columns = {index: [record[index] for record in dated] for index in range(len(cells)) if index != date}
+    money = MoneyColumns(
+        columns,
+        dates={index for index, column in columns.items() if all(_reads_as_date(cell) for cell in column if cell)},
+        direction=next(
+            (index for index, column in columns.items() if all(cell.casefold() in DIRECTION_WORDS for cell in column)),
+            None,
+        ),
+        orders=_record_orders([record[date] for record in dated]),
+        account=account,
+        ledger_sign=ledger_sign,
+    ).money()
     texts = [
         index
         for index, cell in enumerate(cells)
-        if index not in (date, amount) and cell.casefold() not in DIRECTION_WORDS and any(c.isalpha() for c in cell)
+        if index not in (date, *money.columns)
+        and cell.casefold() not in DIRECTION_WORDS
+        and any(c.isalpha() for c in cell)
     ]
     narration = max(texts, key=lambda index: sum(c.isalpha() for c in cells[index]), default=None)
     shown = "N" if narration is None else str(narration + 1)
-    amounts = () if amount is not None else tuple(index + 1 for index in candidates)
-    example = f"header=none,date={date + 1},amount={'N' if amount is None else amount + 1},narration={shown}"
-    return example, narration, amounts
+    return f"header=none,date={date + 1},{money.spec},narration={shown}", narration, money
 
 
-def first_transaction(source: Path, *, delimiter: str | None, encoding: str, skip: int = 0) -> FirstTransaction | None:
+def first_transaction(
+    source: Path,
+    *,
+    delimiter: str | None,
+    encoding: str,
+    skip: int = 0,
+    account: str | None = None,
+    ledger_sign: bool = False,
+) -> FirstTransaction | None:
     """The first record after `skip`, when it reads as a transaction rather than a header row.
 
     Some banks (Wells Fargo's account activity) export no header row at all.
@@ -2112,7 +2271,8 @@ def first_transaction(source: Path, *, delimiter: str | None, encoding: str, ski
     header is the `skip=` hint's (`find_header_record`), which the refusals
     ask first. Anything unreadable is None: the refusal stands on its own terms.
     The records after it are read too, up to a malformed one, to tell the
-    amount among the line's numbers (w1/581).
+    money among the line's numbers (w1/581), and with `account` and a typed
+    `sign=ledger`, which way it goes (w1/719).
     """
     try:
         with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip, headerless=True) as (
@@ -2132,11 +2292,18 @@ def first_transaction(source: Path, *, delimiter: str | None, encoding: str, ski
                 pass  # The import refuses a malformed record itself; the ones above it still tell the amount.
     except (OSError, UnicodeDecodeError, UsageError):
         return None
-    found = _transaction_example(records)
+    found = _transaction_example(records, account=account, ledger_sign=ledger_sign)
     if found is None:
         return None
-    example, narration, amounts = found
-    return FirstTransaction(line=first[0], cells=records[0], example=example, narration=narration, amounts=amounts)
+    example, narration, money = found
+    return FirstTransaction(
+        line=first[0],
+        cells=records[0],
+        example=example,
+        narration=narration,
+        amounts=tuple(index + 1 for index in money.candidates),
+        check=money.check,
+    )
 
 
 @dataclass(frozen=True)

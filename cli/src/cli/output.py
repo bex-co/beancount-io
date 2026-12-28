@@ -262,24 +262,6 @@ def silence_broken_streams() -> None:
             continue
 
 
-def failure(exc: BaseException | str) -> None:
-    """Report a failure that costs one step, not the run — `ask`'s per-turn errors.
-
-    An interactive session has to outlive a failed turn: the same words `error`
-    would have printed, on the same stream, without the `typer.Exit` that would
-    take the conversation with it. Text only, because the surfaces that recover
-    this way have no JSON mode.
-    """
-    _use_utf8_for_errors()
-    err = to_bea_error(exc)
-    trace = None
-    if context.current().debug and isinstance(exc, BaseException):
-        import traceback
-
-        trace = err.traceback or "".join(traceback.format_exception(exc))
-    _print_failure(err, trace)
-
-
 DEBUG_HINT = "Pass --debug before the command for a traceback."
 
 
@@ -577,15 +559,16 @@ def is_encrypted(path: Path) -> bool:
     was "not UTF-8" to `format`, which advised re-saving the secrets as
     plaintext, and a syntax error to doctor (w5/495).
     """
-    if path.suffix == ".gpg":
-        return True
-    if path.suffix == ".asc":
-        try:
-            with path.open(encoding="ascii") as handle:
-                return "--BEGIN PGP MESSAGE--" in handle.read(1024)
-        except (OSError, UnicodeDecodeError):
-            return False
-    return False
+    return path.suffix == ".gpg" or (path.suffix == ".asc" and _is_armored(path))
+
+
+def _is_armored(path: Path) -> bool:
+    """Whether the file's first KiB holds an armored PGP message, which a detached signature is not."""
+    try:
+        with path.open(encoding="ascii") as handle:
+            return "--BEGIN PGP MESSAGE--" in handle.read(1024)
+    except (OSError, UnicodeDecodeError):
+        return False
 
 
 _UNDECRYPTABLE = re.compile(
@@ -872,8 +855,37 @@ def ledger_candidates(directory: Path) -> list[Path]:
     return [path for suffix in _LEDGER_SUFFIXES for path in entries if path.suffix.lower() == suffix]
 
 
-def ledger_roots(directory: Path) -> list[Path]:
-    """The ledger files in a directory that no other one there includes, `.bean` first.
+def is_encrypted_ledger(path: Path) -> bool:
+    """Whether a file is an encrypted ledger by its name: `main.bean.gpg`, or an armored `2025.beancount.asc`.
+
+    Any case, as for a plaintext suffix. `is_encrypted` answers for a member
+    an include names, whatever its name.
+    """
+    if Path(path.stem).suffix.lower() not in _LEDGER_SUFFIXES:
+        return False
+    suffix = path.suffix.lower()
+    return suffix == ".gpg" or (suffix == ".asc" and _is_armored(path))
+
+
+def encrypted_ledgers(directory: Path) -> list[Path]:
+    """The encrypted ledger files in a directory, one named `main` first: nothing here reads what they include.
+
+    Only gpg could, and it can open a passphrase prompt: a hint must not
+    (w1/700). An unreadable directory has none, and a hidden file is none.
+    """
+    try:
+        found = [
+            entry
+            for entry in sorted(directory.iterdir())
+            if not entry.name.startswith(".") and entry.is_file() and is_encrypted_ledger(entry)
+        ]
+    except OSError:
+        return []
+    return sorted(found, key=lambda path: Path(path.stem).stem.lower() != "main")
+
+
+def ledger_roots(directory: Path, *, encrypted: bool = True) -> list[Path]:
+    """The ledger files in a directory that no other one there is seen to include: encrypted, then `.bean` first.
 
     The rule `bea init --existing` finds an existing ledger's root by when the
     folder has no main.bean, read from the include lines rather than guessed.
@@ -881,6 +893,11 @@ def ledger_roots(directory: Path) -> list[Path]:
     cycle), all of them are. Never raises, so a refusal can name what it finds:
     an unreadable directory or file counts as none (w1/361). Only the folder
     is read: `folder_roots` asks whether a ledger above includes them.
+
+    An encrypted file that a plaintext one there does not include is always
+    among them, and may include the others (`FolderRoots.unread`): named as
+    "the one ledger file nothing else includes", its plaintext include was
+    described as the whole ledger (w1/700).
     """
     try:
         found = [entry for entry in ledger_candidates(directory) if entry.is_file() and not entry.name.startswith(".")]
@@ -892,7 +909,10 @@ def ledger_roots(directory: Path) -> list[Path]:
         for member in ledger_closure(entry)
         if os.path.abspath(member) != os.path.abspath(entry)
     }
-    return [entry for entry in found if os.path.abspath(entry) not in included] or found
+    unread = encrypted_ledgers(directory) if encrypted else []
+    return [entry for entry in unread if os.path.abspath(entry) not in included] + (
+        [entry for entry in found if os.path.abspath(entry) not in included] or found
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -909,13 +929,19 @@ class FolderRoots:
     roots: list[Path]
     where: Literal["here", "including", "above"]
 
+    @property
+    def unread(self) -> bool:
+        """Whether one of the roots is encrypted, so what it includes, the other roots perhaps, was not read."""
+        return any(is_encrypted_ledger(root) for root in self.roots)
 
-def folder_roots(directory: Path) -> FolderRoots | None:
+
+def folder_roots(directory: Path, *, encrypted: bool = True) -> FolderRoots | None:
     """The root ledgers for a folder, by the rule `init --existing` uses, or None when it holds no ledger file.
 
     `main.bean` or `main.beancount` when present; else the ledger files that
     no other file in the folder includes (w1/361), unless a ledger nearby
-    includes them, which is then the root (w1/486). Never raises.
+    includes them, which is then the root (w1/486). Encrypted ledger files
+    count, named and never decrypted, unless `encrypted` is false. Never raises.
     """
     from cli.config import DEFAULT_ENTRY_FILE_FALLBACKS
 
@@ -925,7 +951,7 @@ def folder_roots(directory: Path) -> FolderRoots | None:
         named = None
     if named is not None:
         return FolderRoots([named], "here")
-    roots = ledger_roots(directory)
+    roots = ledger_roots(directory, encrypted=encrypted)
     if not roots:
         return None
     above = including_ledgers(roots)
@@ -934,21 +960,33 @@ def folder_roots(directory: Path) -> FolderRoots | None:
     return FolderRoots(roots, "here")
 
 
-def ledger_above(directory: Path) -> FolderRoots | None:
+def ledger_above(directory: Path, *, encrypted: bool = True) -> FolderRoots | None:
     """The roots of the nearest folder above `directory` that holds a ledger, for a folder that holds none.
 
     A `documents` folder or an empty year folder inside the books suggested
     `bea init books`, which nests a second ledger in the first (w1/486).
     Searches three folders up, and stops at one holding `.git`.
     """
-    start = directory.absolute()
-    for level, folder in enumerate([start, *start.parents][:4]):
-        found = folder_roots(folder) if level else None
+    for folder in _folders_up(directory.absolute())[1:]:
+        found = folder_roots(folder, encrypted=encrypted)
         if found is not None:
             return FolderRoots([_spelled_like(directory, path) for path in found.roots], "above")
-        if (folder / ".git").exists():
-            return None
     return None
+
+
+def _folders_up(folder: Path) -> list[Path]:
+    """The folder and the three above it, stopping at one that holds `.git`: how far bea looks for a root."""
+    folders: list[Path] = []
+    for directory in [folder, *folder.parents][:4]:
+        folders.append(directory)
+        if (directory / ".git").exists():
+            break
+    return folders
+
+
+def encrypted_ledger_around(folder: Path) -> bool:
+    """Whether the folder or one above it holds an encrypted ledger file, which may include the ones in the folder."""
+    return any(encrypted_ledgers(directory) for directory in _folders_up(folder.absolute()))
 
 
 def _spelled_like(directory: Path, path: Path) -> Path:
@@ -978,7 +1016,7 @@ def directory_root_hint(directory: Path) -> tuple[Path, str]:
     The folder's root as `folder_roots` finds it, else the root of the books
     a folder above holds (w1/486). With several roots the first is the
     example and the clause names them all; with none anywhere, `main.bean`
-    is the example's shape (w1/361).
+    is the example's shape (w1/361). An encrypted one is the first (w1/700).
     """
     from cli.config import DEFAULT_ENTRY_FILE_FALLBACKS
 
@@ -991,6 +1029,12 @@ def directory_root_hint(directory: Path) -> tuple[Path, str]:
             f"one of those that include the ledger files there ({listed_roots(roots, whole=True)}), "
             if several
             else "the one that includes the ledger files there, "
+        )
+    elif several and found.unread:
+        there = "in a folder above it" if found.where == "above" else "there"
+        among = (
+            f"one of the ledger files {there} ({listed_roots(roots, whole=found.where == 'above')}; an encrypted one "
+            "may include the others, and bea has not looked inside), "
         )
     elif found.where == "above":
         among = (
@@ -1014,10 +1058,12 @@ def nearby_ledgers(folder: Path) -> list[Path]:
     `main.bean` discovery finds no ledger in a year folder or beside a root
     with its own name, so `init`, `example -o` and stdin `format -o` wrote
     into an include glob there with exit 0. Absolute paths; never raises.
+    An encrypted ledger is left out: its include patterns cannot be read here.
     """
     folder = Path(os.path.abspath(folder))
     try:
-        found = [result for result in (folder_roots(folder), ledger_above(folder)) if result is not None]
+        nearby = (folder_roots(folder, encrypted=False), ledger_above(folder, encrypted=False))
+        found = [result for result in nearby if result is not None]
     except OSError:
         return []
     return [root for result in found for root in result.roots]
@@ -1026,7 +1072,7 @@ def nearby_ledgers(folder: Path) -> list[Path]:
 def _nearby_ledger_directories(folder: Path) -> list[Path]:
     """The write-side search area: the folder, three above it, and each one's immediate children."""
     directories: list[Path] = []
-    for directory in [folder, *folder.parents][:4]:
+    for directory in _folders_up(folder):
         directories.append(directory)
         try:
             directories.extend(
@@ -1034,8 +1080,6 @@ def _nearby_ledger_directories(folder: Path) -> list[Path]:
             )
         except OSError:
             pass
-        if (directory / ".git").exists():
-            break
     return directories
 
 
@@ -1176,8 +1220,12 @@ def refuse_nearby_include_claim(destination: Path, selected: Sequence[Path] = ()
 
 
 def include_claim(destination: Path, ledger: Path) -> tuple[str, Path] | None:
-    """The include, as written, and the file holding it, that would load a new `destination` into the ledger."""
-    return _include_claim(destination, _output_ledger_members(ledger))
+    """The include, as written, and the file holding it, that would load a new `destination` into the ledger.
+
+    For a command that also creates the folders above `destination`, as
+    `init` does: they count as if they were already there (w1/689).
+    """
+    return _include_claim(destination, _output_ledger_members(ledger), new_folders=True)
 
 
 def _refuse_include_claim(destination: Path, members: Sequence[Path]) -> None:
@@ -1204,7 +1252,7 @@ def _refuse_encrypted_destination(destination: Path, members: Sequence[Path], pu
             )
 
 
-def _include_claim(destination: Path, members: Sequence[Path]) -> tuple[str, Path] | None:
+def _include_claim(destination: Path, members: Sequence[Path], *, new_folders: bool = False) -> tuple[str, Path] | None:
     """The include, as written, and the file holding it, whose pattern would match `destination`."""
     try:
         target = expand_path(destination, "--output").resolve()
@@ -1222,16 +1270,19 @@ def _include_claim(destination: Path, members: Sequence[Path]) -> tuple[str, Pat
             if _REMOTE_INCLUDE.match(raw):
                 continue
             pattern = raw if Path(raw).is_absolute() else str(member.parent / raw)
-            if _glob_would_match(target, pattern):
+            if _glob_would_match(target, pattern, new_folders=new_folders):
                 return match.group(1), member
     return None
 
 
-def _glob_would_match(target: Path, pattern: str) -> bool:
+def _glob_would_match(target: Path, pattern: str, *, new_folders: bool = False) -> bool:
     """Whether `glob` would return `target` for `pattern` once the file exists.
 
     The directory part is expanded as it stands today; the leaf follows glob's
-    own name and hidden-file rules, including a trailing `**`.
+    own name and hidden-file rules, including a trailing `**`. `new_folders`
+    also matches a directory that is not there yet. Only a command that creates
+    it asks for that: the others refuse a missing directory by name, and a load
+    cache in one is never written.
     """
     parent, name = os.path.split(pattern)
     if target.name.startswith(".") and not name.startswith("."):
@@ -1240,13 +1291,56 @@ def _glob_would_match(target: Path, pattern: str) -> bool:
         return False
     if name == "**":
         parent = os.path.join(parent, "**")
-    for directory in glob.glob(parent or ".", recursive=True):
+    return _glob_lists(parent, target.parent) or (new_folders and _glob_would_list(parent, target.parent))
+
+
+def _glob_lists(pattern: str, directory: Path) -> bool:
+    """Whether `glob` lists the resolved `directory` for `pattern` today."""
+    for found in glob.glob(pattern or ".", recursive=True):
         try:
-            if _same_directory(Path(os.path.normpath(directory)).resolve(), target.parent):
+            if _same_directory(Path(os.path.normpath(found)).resolve(), directory):
                 return True
         except OSError:
             continue
     return False
+
+
+def _glob_would_list(pattern: str, directory: Path) -> bool:
+    """Whether `glob` would list the resolved `directory`, not on disk yet, for `pattern` once it is created.
+
+    `bea init 2027` under `include "20*/*.bean"` wrote a second ledger into
+    the books while `2027/` was missing (w1/689). The nearest directory that
+    exists is matched as `glob` lists it, through links too, and the names
+    below it by glob's component rules.
+    """
+    missing: list[str] = []
+    while not os.path.isdir(directory) and directory != directory.parent:
+        missing.insert(0, directory.name)
+        directory = directory.parent
+    if not missing:
+        return False
+    parts = Path(pattern).parts
+    for split in range(len(parts) + 1):
+        above, below = parts[:split], parts[split:]
+        if above[-1:] == ("**",):
+            below = ("**", *below)  # It can span both sides.
+        if _names_match(missing, below) and _glob_lists(os.path.join("", *above), directory):
+            return True
+    return False
+
+
+def _names_match(names: Sequence[str], patterns: Sequence[str]) -> bool:
+    """Glob's component rules: `**` spans any depth, and wildcards skip hidden names."""
+    if not patterns:
+        return not names
+    head, rest = patterns[0], patterns[1:]
+    if head == "**" and _names_match(names, rest):
+        return True
+    if not names or (names[0].startswith(".") and not head.startswith(".")):
+        return False
+    if head == "**":
+        return _names_match(names[1:], patterns)
+    return fnmatch.fnmatch(names[0], head) and _names_match(names[1:], rest)
 
 
 def _same_directory(found: Path, wanted: Path) -> bool:

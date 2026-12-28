@@ -3,7 +3,6 @@ import type { SerializableTreeNodePublic } from "@/foundation/ledger-api-types";
 import { loadCachedFileMapForRepo } from "@/foundation/clients/load-cached-ledger-file-map";
 import {
   buildEntryIdMap,
-  markUncategorizedDirective,
   markUnbookedDirective,
   parseLedgerFiles,
 } from "@/foundation/rustledger";
@@ -79,7 +78,6 @@ function fixture({ fee = false, lunch = false } = {}): DirectiveJson[] {
     { account: "Assets:BrCash" },
   ]);
   markUnbookedDirective(refused);
-  markUncategorizedDirective(refused);
   return [
     ...[
       "Assets:Broker",
@@ -395,11 +393,6 @@ describe("the account and statistics reads of a ledger with a sale that failed b
     ]);
   });
 
-  it("still counts the sale as a transaction", async () => {
-    const counts = await data().getEntriesCountPerType(params);
-    expect(counts.find((row) => row.type === "Transaction")?.number).toBe(3);
-  });
-
   it("gives account directives the booked balances and posting counts", async () => {
     const items = await accounts().getAccountDirectives("synthetic", "qa");
     const row = (account: string) =>
@@ -434,9 +427,9 @@ describe("a ledger with a transaction stock refuses before booking", () => {
   beforeEach(() => configure(fixture({ lunch: true })));
   const data = () => new LedgerDataService(factory as never, {} as never);
 
-  it("counts it as no entry, as stock keeps none", async () => {
+  it("counts it among the entries, as the engine lists it", async () => {
     const counts = await data().getEntriesCountPerType(params);
-    expect(counts.find((row) => row.type === "Transaction")?.number).toBe(3);
+    expect(counts.find((row) => row.type === "Transaction")?.number).toBe(4);
   });
 
   it("dates no last entry by it", async () => {

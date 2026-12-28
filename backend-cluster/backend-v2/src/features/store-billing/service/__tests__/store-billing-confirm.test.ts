@@ -135,8 +135,8 @@ describe("confirmStorePurchase for the App Store (ADR 001 D7, D8, D9)", () => {
     expect(store.rows).toEqual([]);
   });
 
-  it("refuses a purchase whose token names another account, with nothing written", async () => {
-    const { store, confirm } = setup();
+  it("refuses a purchase whose token names another account, and records it for that account", async () => {
+    const { store, service, confirm } = setup();
     store.identify("usr_alice", TOKEN);
 
     await expect(confirm(bob)).rejects.toMatchObject({
@@ -147,6 +147,94 @@ describe("confirmStorePurchase for the App Store (ADR 001 D7, D8, D9)", () => {
         ownerEmail: "a***@e***.com",
       },
     });
+    expect(store.rows).toHaveLength(1);
+    expect(store.rows[0]).toMatchObject({
+      userId: "usr_alice",
+      externalId: aTransaction().originalTransactionId,
+      status: StoreSubscriptionStatus.ACTIVE,
+    });
+    await expect(service.grantedStoreTiers("usr_alice")).resolves.toEqual([
+      SubscriptionTier.PREMIUM,
+    ]);
+    await expect(service.grantedStoreTiers("usr_bob")).resolves.toEqual([]);
+
+    // Presented again, it is refused again and changes nothing.
+    const before = structuredClone(store.rows);
+    await expect(confirm(bob)).rejects.toMatchObject({
+      category: ErrorCategory.CONFLICT,
+    });
+    expect(store.rows).toEqual(before);
+  });
+
+  it("asks for a retry when the purchase cannot be recorded for its buyer", async () => {
+    const { store, confirm } = setup();
+    store.identify("usr_alice", TOKEN);
+    jest
+      .spyOn(store.models.storeSubscription, "upsert")
+      .mockRejectedValueOnce(new Error("connection terminated"));
+
+    const refused = await confirm(bob).catch((error: unknown) => error);
+
+    expect(refused).toMatchObject({
+      category: ErrorCategory.SERVICE_UNAVAILABLE,
+      metadata: { retryAfter: 60 },
+    });
+    expect(refused).not.toHaveProperty("metadata.ownerEmail");
+    expect(store.rows).toEqual([]);
+
+    // The app retries: the purchase is recorded then.
+    await expect(confirm(bob)).rejects.toMatchObject({
+      category: ErrorCategory.CONFLICT,
+    });
+    expect(store.rows[0].userId).toBe("usr_alice");
+  });
+
+  it("claims a purchase stored unclaimed in newer state for its buyer", async () => {
+    const { store, confirm } = setup();
+    // The token was unknown when the newer state was stored.
+    await confirm(
+      alice,
+      aTransaction({ signedDate: aTransaction().signedDate + 60_000 }),
+    );
+    store.rows[0].userId = null;
+    store.identify("usr_alice", TOKEN);
+    const before = structuredClone(store.rows[0]);
+
+    await expect(confirm(bob)).rejects.toMatchObject({
+      category: ErrorCategory.CONFLICT,
+    });
+
+    expect(store.rows).toEqual([{ ...before, userId: "usr_alice" }]);
+  });
+
+  it("keeps a refunded purchase refunded when another account presents it", async () => {
+    const { store, confirm } = setup();
+    store.identify("usr_alice", TOKEN);
+    await confirm(
+      alice,
+      aTransaction({
+        revocationDate: aTransaction().purchaseDate + 60 * 60 * 1000,
+        revocationReason: 0,
+        signedDate: aTransaction().signedDate + 60_000,
+      }),
+    );
+    const before = structuredClone(store.rows);
+
+    await expect(confirm(bob)).rejects.toMatchObject({
+      category: ErrorCategory.CONFLICT,
+    });
+
+    expect(store.rows).toEqual(before);
+    expect(store.rows[0].status).toBe(StoreSubscriptionStatus.REVOKED);
+  });
+
+  it("answers another account's purchase outside the catalog with the conflict, with nothing written", async () => {
+    const { store, confirm } = setup();
+    store.identify("usr_alice", TOKEN);
+
+    await expect(
+      confirm(bob, aTransaction({ productId: "io.beancount.lifetime" })),
+    ).rejects.toMatchObject({ category: ErrorCategory.CONFLICT });
     expect(store.rows).toEqual([]);
   });
 
@@ -297,6 +385,53 @@ describe("confirmStorePurchase for the App Store (ADR 001 D7, D8, D9)", () => {
       providerStatus: "1",
       willRenew: true,
       pendingProductId: "io.beancount.premium.yearly",
+    });
+  });
+
+  describe("when only Apple's current transaction carries a token", () => {
+    const untokened = aTransaction({ appAccountToken: undefined });
+    const readerOfCurrent = (): IAppStoreSubscriptionReader => ({
+      read: async () => ({
+        status: 1,
+        signedTransactionInfo: chain.sign(
+          aTransaction({ signedDate: aTransaction().signedDate + 1000 }),
+        ),
+        signedRenewalInfo: null,
+      }),
+    });
+
+    it("records the purchase for the account it names and refuses another", async () => {
+      const { store, service, confirm } = setup({ reader: readerOfCurrent() });
+      store.identify("usr_alice", TOKEN);
+
+      await expect(confirm(bob, untokened)).rejects.toMatchObject({
+        category: ErrorCategory.CONFLICT,
+        metadata: {
+          reason: "PURCHASE_OWNED_ELSEWHERE",
+          ownerEmail: "a***@e***.com",
+        },
+      });
+
+      expect(store.rows.map((row) => row.userId)).toEqual(["usr_alice"]);
+      await expect(service.grantedStoreTiers("usr_alice")).resolves.toEqual([
+        SubscriptionTier.PREMIUM,
+      ]);
+      await expect(confirm(alice, untokened)).resolves.toMatchObject({
+        grantsPlan: true,
+      });
+    });
+
+    it("leaves a purchase with the owner already stored", async () => {
+      const { store, confirm } = setup({ reader: readerOfCurrent() });
+      // Nobody had the token when Bob claimed the purchase.
+      await confirm(bob, untokened);
+      store.identify("usr_alice", TOKEN);
+
+      await expect(confirm(bob, untokened)).resolves.toMatchObject({
+        grantsPlan: true,
+      });
+
+      expect(store.rows.map((row) => row.userId)).toEqual(["usr_bob"]);
     });
   });
 

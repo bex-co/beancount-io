@@ -61,5 +61,5 @@ def test_an_unread_header_names_its_own_columns(books: Path, args: list[str], ac
     message = _refusal(books, str(books / "partial.csv"), *args)
 
     assert "Its columns are: Date, What, HowMuch." in message
-    assert f"Name them with --csv date=COLUMN,amount=COLUMN,narration=COLUMN --account {account}." in message
+    assert f"Name them with --csv date=Date,amount=COLUMN,narration=COLUMN --account {account}." in message
     assert "amount=Amount" not in message

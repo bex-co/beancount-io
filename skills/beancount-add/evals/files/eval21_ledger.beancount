@@ -1,0 +1,33 @@
+;; Personal beancount ledger
+;; Test fixture for beancount-add — receipts; no documents option, no document yet
+
+option "title" "Household"
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Bank:Checking USD
+2026-01-01 open Assets:Bank:Savings USD
+2026-01-01 open Assets:Bank:OldSavings USD
+2026-01-01 open Liabilities:CreditCard:Amex USD
+2026-01-01 open Expenses:Food:Dining USD
+2026-01-01 open Expenses:Food:Groceries USD
+2026-01-01 open Expenses:Household USD
+2026-01-01 open Expenses:Housing:Rent USD
+2026-01-01 open Expenses:Utilities USD
+2026-01-01 open Income:Salary USD
+2026-01-01 open Equity:OpeningBalances USD
+
+2026-01-01 * "Opening balances"
+  Assets:Bank:Checking     4200.00 USD
+  Equity:OpeningBalances
+
+2026-08-22 * "BLUE HERON BISTRO" "Dinner"
+  Liabilities:CreditCard:Amex  -52.40 USD
+  Expenses:Food:Dining          52.40 USD
+
+2026-09-05 * "GREENWAY MARKET" "Groceries"
+  Liabilities:CreditCard:Amex  -63.75 USD
+  Expenses:Food:Groceries       63.75 USD
+
+2026-09-12 * "LANTERN CAFE" "Breakfast"
+  Liabilities:CreditCard:Amex  -14.90 USD
+  Expenses:Food:Dining          14.90 USD

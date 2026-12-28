@@ -1,12 +1,13 @@
-import { createCache } from "cache-manager";
 import type { ManagedPricesConfig } from "@/config";
-import { createCacheHelper, type CacheHelper } from "@/shared/cache";
+import { asyncContext } from "@/shared/async-context";
+import { createLedgerCache } from "@/foundation/clients/build-cache";
+import type { CacheHelper } from "@/shared/cache";
 import type { GiteaCommitClient } from "@/foundation/clients/load-cached-ledger-file-map";
 import type { ManagedPriceFeedDeps } from "../managed-price-cache";
 
-/** The same in-memory store production uses by default (`build-cache.ts`). */
+/** The in-memory cache production uses, fresh for each test. */
 export function memoryCache(): CacheHelper {
-  return createCacheHelper(createCache());
+  return createLedgerCache();
 }
 
 export const TEST_CONFIG: ManagedPricesConfig = {
@@ -19,6 +20,18 @@ export const TEST_CONFIG: ManagedPricesConfig = {
   gatedPriceHost: "beancount.io",
   gatedPriceCookieName: "authSess:beancount.io",
 };
+
+/**
+ * Run `fn` as a signed-in caller: the request carries a relayed credential, as
+ * backend-v2 forwards one for a signed-in user. Under `TEST_CONFIG`, as on the
+ * hosted service, only such a load refreshes a beancount.io feed.
+ */
+export function asSignedIn<T>(
+  fn: () => Promise<T>,
+  sessionToken = "tok-signed-in",
+): Promise<T> {
+  return asyncContext.run({ requestId: "req-signed-in", sessionToken }, fn);
+}
 
 /** A controllable clock starting at a fixed instant. */
 export function fakeClock(start = Date.parse("2026-09-15T08:30:00Z")) {
@@ -34,9 +47,15 @@ export function fakeClock(start = Date.parse("2026-09-15T08:30:00Z")) {
 /** A scripted fetch: each call shifts the next response (or throws). */
 export function scriptedFetch(
   responses: Array<Response | Error | (() => Response)>,
-): { fetchImpl: typeof fetch; calls: Array<{ url: string; init: RequestInit }> } {
+): {
+  fetchImpl: typeof fetch;
+  calls: Array<{ url: string; init: RequestInit }>;
+} {
   const calls: Array<{ url: string; init: RequestInit }> = [];
-  const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+  const fetchImpl = (async (
+    url: string | URL | Request,
+    init?: RequestInit,
+  ) => {
     calls.push({ url: String(url), init: init ?? {} });
     const next = responses.shift();
     if (next === undefined) throw new Error("unexpected fetch");

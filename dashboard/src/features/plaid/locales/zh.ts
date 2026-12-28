@@ -213,6 +213,11 @@ const zhPlaid: Record<string, TranslationEntry> = {
     message: "同步交易失败，请重试。",
     description: "Toast description when Sync All fails",
   },
+  "plaid.management.toast.syncLoginRequiredDescription": {
+    message: "有银行需要你重新登录。请在“管理银行”中重新连接。",
+    description:
+      "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

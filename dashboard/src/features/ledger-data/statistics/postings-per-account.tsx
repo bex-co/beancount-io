@@ -14,7 +14,7 @@ import {
   type GetLedgerPostingsPerAccountQueryVariables,
 } from "@/graphql/definitions";
 import { Link, useParams } from "@tanstack/react-router";
-import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";

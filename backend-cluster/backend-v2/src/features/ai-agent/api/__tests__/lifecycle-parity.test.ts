@@ -21,6 +21,7 @@ import {
   defaultLedgerTemplate,
   ledgerWithMultipleFilesTemplate,
 } from "@/features/ledger/utils/ledger-template";
+import { gitBlobSha } from "@/features/ledger/utils/unanswered-commit";
 import {
   AuthorizationService,
   SourceBackedRelationshipEvaluator,
@@ -38,6 +39,12 @@ import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
+import {
+  APP_CALLERS,
+  NON_APP_CALLERS,
+  sendingAppIds,
+  viaApp,
+} from "@/server/api/__tests__/helpers/plan-exemption-callers";
 
 /**
  * The MCP tool for one manageLedgers operation (ADR 019, 2026-10-18; w1/m38):
@@ -93,7 +100,7 @@ beforeEach(() => {
 });
 async function fixture(caller = identity, appId?: string, rateLimited = false) {
   const headers: Record<string, string> = appId ? { "x-app-id": appId } : {};
-  const platform = requestPlatform(headers, config);
+  const platform = requestPlatform(headers, caller, config);
   const records = new Map<string, typeof seed>([["alice/main", { ...seed }]]);
   const existingContent =
     '2026-01-01 * "Existing entry"\n  Assets:Cash  25 USD\n  Equity:Initial  -25 USD\n';
@@ -234,7 +241,19 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
   };
   const getApiContext = jest.fn(async () => ({
     favaApiClient: { ledgers, reports },
+    favaUser: { username: "alice" },
   }));
+  // The Git host itself, for a creation nobody answered: one commit a ledger.
+  const gitea = {
+    repos: {
+      repoGetAllCommits: async () => ({ data: [{ sha: "first" }] }),
+      repoGetContents: async (owner: string, name: string, path: string) => {
+        const file = readFile(owner, name, path);
+        const text = Buffer.from(file.content, "base64").toString("utf8");
+        return { data: { ...file, sha: gitBlobSha(text) } };
+      },
+    },
+  };
   const getPublicApiClient = jest.fn(async () => ({ ledgers }));
   const subscriptions = jest.fn(async () => [
     {
@@ -251,6 +270,9 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
   });
   const removeItem = jest.fn(async () => {
     events.push("bank-revoke");
+  });
+  const revokePinnedGrants = jest.fn(async (_db: unknown, repoId: number) => {
+    events.push(`oauth-revoke:${repoId}`);
   });
   const db = {
     transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
@@ -273,6 +295,7 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
       getByLedgerRepoId: async () => bankRows,
       deleteByLedgerRepoId: deleteBankRows,
     },
+    oauthGrant: { revokePinnedToLedger: revokePinnedGrants },
   };
   // The strict store creation idempotency records live in (ADR026).
   const idempotencyRecords = new Map<string, unknown>();
@@ -287,7 +310,7 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
   };
   const workflow = new LedgerWorkflow(
     { getApiContext, getPublicApiClient } as never,
-    {} as never,
+    { getUserApiClient: async () => gitea } as never,
     { removeItem } as never,
     {
       stripe: { listSubscriptions: subscriptions },
@@ -1061,6 +1084,80 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
       }
     },
   );
+  // w31-routine/645: REST and MCP counted UTF-16 units, so they refused 1,025
+  // emoji as "at most 2048 characters" while GraphQL and Gitea accepted them.
+  it.each(surfaces)(
+    "counts a description in characters, not UTF-16 units, via %s",
+    async (surface) => {
+      const f = await fixture();
+      const preview = surface === "mcp" ? { dry_run: true } : { dryRun: true };
+      try {
+        for (const description of [
+          "💰".repeat(1100),
+          "a".repeat(1024) + "💰".repeat(1024),
+        ]) {
+          const r = await f.call(surface, "update", {
+            description,
+            ...preview,
+          });
+          expect(r.error).toBeUndefined();
+          expect(r.failed).toBe(false);
+        }
+        expect(f.records.get("alice/main")!.description).toBe("books");
+        for (const description of [
+          "💰".repeat(2049),
+          "a".repeat(2048) + "💰",
+        ]) {
+          const r = await f.call(surface, "update", {
+            description,
+            ...preview,
+          });
+          expect(r.failed).toBe(true);
+          expect(r.error?.message).toContain("at most 2048");
+        }
+        const atLimit = await f.call(surface, "update", {
+          description: "💰".repeat(2048),
+        });
+        expect(atLimit.failed).toBe(false);
+        expect(f.records.get("alice/main")!.description).toBe(
+          "💰".repeat(2048),
+        );
+        const created = await f.call(surface, "create", {
+          name: "emoji",
+          description: "💰".repeat(2048),
+        });
+        expect(created.failed).toBe(false);
+        expect(f.records.get("alice/emoji")!.description).toBe(
+          "💰".repeat(2048),
+        );
+      } finally {
+        await f.close();
+      }
+    },
+  );
+  // The requestId bound names characters on every surface (its refusal and
+  // its published description), so 200 emoji fit and 201 do not, as the
+  // description counts above.
+  it.each(surfaces)(
+    "counts a create requestId in characters, not UTF-16 units, via %s",
+    async (surface) => {
+      const f = await fixture();
+      try {
+        const over = await f.call(surface, "create", {
+          name: "emoji-over",
+          requestId: "💰".repeat(201),
+        });
+        expect(over.failed).toBe(true);
+        const atLimit = await f.call(surface, "create", {
+          name: "emoji",
+          requestId: "💰".repeat(200),
+        });
+        expect(atLimit.failed).toBe(false);
+      } finally {
+        await f.close();
+      }
+    },
+  );
   // w23-routine/064: the service slugified `x-` into `x` and `a--b` into `a-b`, so
   // the next call by the name sent found nothing.
   it.each(surfaces)(
@@ -1156,10 +1253,13 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
         );
         expect(f.records.size).toBe(0);
         expect(f.bankRows()).toEqual([]);
+        // w41 w1/m3/010: OAuth grants pinned to the repository go once it
+        // is gone.
         expect(f.events).toEqual([
           "bank-revoke",
           "local-bank-delete",
           "repository-delete",
+          "oauth-revoke:42",
         ]);
         expect(f.removeItem).toHaveBeenCalledWith("fixture-bank-token");
       } finally {
@@ -1234,6 +1334,37 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
         const replayed = await f.call(surface, "create", input);
         expect(replayed.failed).toBe(false);
         expect(replayed.data).toMatchObject({ fullName: "alice/retried" });
+        expect(f.create).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+  it.each(surfaces)(
+    "returns the ledger of a creation whose answer was lost to the same requestId via %s",
+    async (surface) => {
+      // w23-routine/567: the lost answer freed the requestId, so the documented
+      // retry met its own ledger, as the plan's limit or as a taken name.
+      const f = await fixture();
+      f.subscriptions.mockResolvedValue([]);
+      f.records.clear();
+      const make = f.create.getMockImplementation()!;
+      f.create.mockImplementationOnce(async (input) => {
+        const { data } = await make(input);
+        const made = data.data as typeof seed;
+        made.created_at = new Date().toISOString();
+        throw new FavaApiError("fetch failed");
+      });
+      const input = { name: "lost", requestId: "req-lost" };
+      try {
+        const first = await f.call(surface, "create", input);
+        expect(first.failed).toBe(true);
+        expect(first.error?.code).toBe("SERVICE_UNAVAILABLE");
+        const repeated = await f.call(surface, "create", input);
+        expect(repeated.failed).toBe(false);
+        expect(repeated.data).toMatchObject({ fullName: "alice/lost" });
+        const plain = await f.call(surface, "create", { name: "lost" });
+        expect(plain.error?.code).toBe("RESOURCE_LIMIT_REACHED");
         expect(f.create).toHaveBeenCalledTimes(1);
       } finally {
         await f.close();
@@ -1586,9 +1717,15 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
   });
 });
 
-it.each(surfaces)(
-  "mobile creates beyond the free ledger cap via %s without changing web limits",
-  async (surface) => {
+// ADR 001 D2: the app signs in through GraphQL and REST, never MCP, which
+// refuses sessions and is not the app OAuth client's audience.
+it.each(
+  (["rest", "gql"] as const).flatMap((surface) =>
+    APP_CALLERS.map(([name, caller]) => ({ surface, name, caller })),
+  ),
+)(
+  "$name creates beyond the free ledger cap via $surface only with the app's header",
+  async ({ surface, caller }) => {
     for (const [appId, mobile] of [
       [undefined, false],
       ["unknown-app", false],
@@ -1597,7 +1734,7 @@ it.each(surfaces)(
       ["beancount-mobile", true],
       ["mobile-beancount", true],
     ] as const) {
-      const f = await fixture(identity, appId);
+      const f = await fixture(caller, appId);
       f.subscriptions.mockResolvedValue([]);
       try {
         const result = await f.call(surface, "create", { name: "second" });
@@ -1616,11 +1753,34 @@ it.each(surfaces)(
     }
   },
 );
+it.each(
+  surfaces.flatMap((surface) =>
+    sendingAppIds(NON_APP_CALLERS).map((c) => ({ surface, ...c })),
+  ),
+)(
+  "holds $name sending $appId to the free ledger cap via $surface",
+  async ({ surface, caller, appId }) => {
+    const f = await fixture(caller, appId);
+    f.subscriptions.mockResolvedValue([]);
+    try {
+      const result = await f.call(surface, "create", { name: "second" });
+      expect(result.failed).toBe(true);
+      expect(result.error?.code).toBe("RESOURCE_LIMIT_REACHED");
+      expect(f.records.has("alice/second")).toBe(false);
+      expect(f.create).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  },
+);
 it.each(surfaces)(
   "mobile cannot create without administrative scope via %s",
   async (surface) => {
     const f = await fixture(
-      { ...identity, scopes: new Set(["ledger.read"]) },
+      viaApp(
+        { ...identity, scopes: new Set(["ledger.read"]) },
+        "beancount-mobile",
+      ),
       "beancount-mobile",
     );
     try {
