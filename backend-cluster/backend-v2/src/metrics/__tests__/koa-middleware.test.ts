@@ -1,7 +1,9 @@
 import "reflect-metadata";
-import { Context, Next } from "koa";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import Router from "@koa/router";
+import Koa, { Context, Next } from "koa";
 import { restMetricsMiddleware } from "../koa-middleware";
-import { defaultCardinalityConfig } from "../cardinality-control";
 import {
   httpRequestDuration,
   httpRequestTotal,
@@ -35,7 +37,7 @@ describe("restMetricsMiddleware", () => {
       method: "GET",
       path: "/api/users",
       status: 200,
-      route: { path: "/api/users" },
+      matched: [{ path: "/api/users", methods: ["GET", "POST"] }],
     };
   });
 
@@ -57,19 +59,6 @@ describe("restMetricsMiddleware", () => {
       status_code: "200",
     });
     expect(httpRequestInProgress.dec).toHaveBeenCalledWith();
-  });
-
-  it("should use path when route.path is not available", async () => {
-    mockContext.route = undefined;
-
-    await middleware(mockContext as Context, mockNext as Next);
-
-    expect(httpRequestDuration.observe).toHaveBeenCalledWith(
-      expect.objectContaining({
-        route: "/api/users",
-      }),
-      expect.any(Number),
-    );
   });
 
   it("should record error metrics when next throws error", async () => {
@@ -245,25 +234,37 @@ describe("restMetricsMiddleware", () => {
     });
   });
 
-  it("records routes past the distinct-route cap as Other", async () => {
-    const cap = defaultCardinalityConfig.maxUniqueRoutes;
-    const request = (path: string) =>
-      middleware(
-        { method: "GET", path, status: 404 } as Context,
-        mockNext as Next,
+  it("labels a request by its route's template, never by its own path", async () => {
+    const router = new Router();
+    router.use(async (_ctx, next) => next());
+    router.all("/git{/*path}", (ctx) => {
+      ctx.status = 200;
+    });
+    router.get("/limits/:username", (ctx) => {
+      ctx.status = 200;
+    });
+    const app = new Koa();
+    app.use(restMetricsMiddleware());
+    app.use(router.routes());
+    const server = http.createServer(app.callback());
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const { port } = server.address() as AddressInfo;
+    const routeOf = async (path: string, method = "GET") => {
+      await fetch(`http://127.0.0.1:${port}${path}`, { method });
+      return (httpRequestTotal.inc as jest.Mock).mock.lastCall[0].route;
+    };
+
+    try {
+      expect(await routeOf("/git/alice/books.git/info/refs")).toBe(
+        "/git{/*path}",
       );
-    const lastRoute = () =>
-      (httpRequestTotal.inc as jest.Mock).mock.lastCall[0].route;
-
-    for (let i = 0; i < cap; i++) {
-      await request(`/page-${i}`);
+      expect(await routeOf("/limits/alice")).toBe("/limits/:username");
+      expect(await routeOf("/alice/books")).toBe("unmatched");
+      expect(await routeOf("/limits/alice", "DELETE")).toBe("unmatched");
+    } finally {
+      server.close();
     }
-    expect(lastRoute()).toBe(`/page-${cap - 1}`);
-
-    await request("/page-new");
-    expect(lastRoute()).toBe("Other");
-
-    await request("/page-0");
-    expect(lastRoute()).toBe("/page-0");
   });
 });

@@ -1,5 +1,4 @@
 import {
-  normalizeRoutePath,
   getStatusCodeClass,
   boundedLabel,
   OVERFLOW_LABEL,
@@ -7,68 +6,6 @@ import {
   shouldSampleRequest,
   cardinalityTracker,
 } from "../cardinality-control";
-
-describe("normalizeRoutePath", () => {
-  it("should normalize numeric IDs", () => {
-    expect(normalizeRoutePath("/users/123")).toBe("/users/:id");
-    expect(normalizeRoutePath("/api/ledgers/456/files")).toBe(
-      "/api/ledgers/:id/files",
-    );
-    expect(normalizeRoutePath("/posts/789/comments/101")).toBe(
-      "/posts/:id/comments/:id",
-    );
-  });
-
-  it("should normalize UUIDs", () => {
-    expect(
-      normalizeRoutePath("/users/550e8400-e29b-41d4-a716-446655440000"),
-    ).toBe("/users/:id");
-    expect(
-      normalizeRoutePath(
-        "/api/ledgers/550e8400-e29b-41d4-a716-446655440000/files",
-      ),
-    ).toBe("/api/ledgers/:id/files");
-  });
-
-  it("should normalize MongoDB ObjectIds", () => {
-    expect(normalizeRoutePath("/users/507f1f77bcf86cd799439011")).toBe(
-      "/users/:id",
-    );
-    expect(normalizeRoutePath("/api/posts/507f191e810c19729de860ea/edit")).toBe(
-      "/api/posts/:id/edit",
-    );
-  });
-
-  it("should normalize email addresses", () => {
-    expect(normalizeRoutePath("/users/john@example.com")).toBe("/users/:email");
-    expect(normalizeRoutePath("/api/verify/user@test.com/send")).toBe(
-      "/api/verify/:email/send",
-    );
-  });
-
-  it("should normalize long alphanumeric strings", () => {
-    expect(normalizeRoutePath("/sessions/abc123def456")).toBe("/sessions/:id");
-    expect(normalizeRoutePath("/tokens/a1b2c3d4e5f6g7h8")).toBe("/tokens/:id");
-  });
-
-  it("should preserve static routes", () => {
-    expect(normalizeRoutePath("/api/users")).toBe("/api/users");
-    expect(normalizeRoutePath("/health")).toBe("/health");
-    expect(normalizeRoutePath("/api/v1/status")).toBe("/api/v1/status");
-  });
-
-  it("should handle complex paths", () => {
-    expect(
-      normalizeRoutePath("/api/users/123/ledgers/456/transactions/789"),
-    ).toBe("/api/users/:id/ledgers/:id/transactions/:id");
-  });
-
-  it("should handle edge cases", () => {
-    expect(normalizeRoutePath("/")).toBe("/");
-    expect(normalizeRoutePath("")).toBe("");
-    expect(normalizeRoutePath("/api")).toBe("/api");
-  });
-});
 
 describe("getStatusCodeClass", () => {
   it("should group 2xx status codes", () => {
