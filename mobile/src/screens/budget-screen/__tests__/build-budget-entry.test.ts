@@ -1,9 +1,31 @@
+import { currencyMinorUnits } from "../../../common/currency-util";
 import { buildBudgetEntry, readBudgetAmount } from "../build-budget-entry";
 import { budgetDirection } from "../selectors/budget-selectors";
 
 /** Whether Add Budget reads the text as one amount, in English. */
 const isBudgetAmount = (text: string) =>
   readBudgetAmount(text).kind === "decimal";
+
+/** The amount sent for typed text, read in English as Add Budget reads it. */
+const sentFor = (
+  text: string,
+  {
+    account = "Expenses:Food",
+    currency = "USD",
+    incomeRoot,
+  }: { account?: string; currency?: string; incomeRoot?: string } = {},
+) => {
+  const reading = readBudgetAmount(text, currencyMinorUnits(currency));
+  if (reading.kind !== "decimal") throw new Error(`not one amount: ${text}`);
+  return buildBudgetEntry({
+    account,
+    interval: "MONTHLY",
+    number: reading.decimal,
+    currency,
+    date: new Date(2026, 9, 21),
+    incomeRoot,
+  }).budget?.amount.number;
+};
 
 describe("buildBudgetEntry", () => {
   const base = {
@@ -45,14 +67,17 @@ describe("buildBudgetEntry", () => {
 
   // w21/697: Add Budget turned "30,000" JPY into 30.000.
   it("reads a lone group of three as thousands in a zero-decimal currency", () => {
-    const jpy = (number: string, currency = "JPY") =>
-      buildBudgetEntry({ ...base, number, currency }).budget?.amount.number;
-    expect(jpy("30,000")).toBe("30000");
-    expect(jpy("30.000")).toBe("30000");
-    expect(jpy("30,000", " jpy ")).toBe("30000");
+    expect(sentFor("30,000", { currency: "JPY" })).toBe("30000");
+    expect(sentFor("30.000", { currency: "JPY" })).toBe("30000");
     // In USD the English comma groups too (w23-routine/384); the point does not.
-    expect(jpy("30,000", "USD")).toBe("30000");
-    expect(jpy("30.000", "USD")).toBe("30.000");
+    expect(sentFor("30,000")).toBe("30000");
+    expect(sentFor("30.000")).toBe("30.000");
+  });
+
+  // #410: read again as if typed, a read 1.500 yen was sent as 1500.
+  it("does not read the decimal it is given again", () => {
+    const yen = { ...base, number: "1.500", currency: "JPY" };
+    expect(buildBudgetEntry(yen).budget?.amount.number).toBe("1.500");
   });
 
   it("passes decimals through verbatim rather than coercing to a number", () => {
@@ -66,7 +91,6 @@ describe("buildBudgetEntry", () => {
       ...base,
       account: "  Expenses:Food  ",
       currency: " usd ",
-      number: " 500 ",
       interval: "monthly",
     });
 
@@ -91,7 +115,7 @@ describe("buildBudgetEntry", () => {
         buildBudgetEntry({ ...income, number: "-5000" }).budget?.amount.number,
       ).toBe("-5000");
       expect(
-        buildBudgetEntry({ ...income, number: "+1234.50" }).budget?.amount
+        buildBudgetEntry({ ...income, number: "1234.50" }).budget?.amount
           .number,
       ).toBe("-1234.50");
     });
@@ -104,9 +128,7 @@ describe("buildBudgetEntry", () => {
         ["+0", "0"],
         ["0", "0"],
       ] as const) {
-        expect(
-          buildBudgetEntry({ ...income, number: typed }).budget?.amount.number,
-        ).toBe(stored);
+        expect(sentFor(typed, income)).toBe(stored);
       }
     });
 
@@ -133,8 +155,7 @@ describe("buildBudgetEntry", () => {
     it("stores a spending cap positive whatever sign was typed", () => {
       const expense = { ...base, incomeRoot: "Income" };
       for (const typed of ["-500", "+500", "500"]) {
-        const number = buildBudgetEntry({ ...expense, number: typed }).budget
-          ?.amount.number;
+        const number = sentFor(typed, expense);
         expect(number).toBe("500");
         expect(budgetDirection(Number(number))).toBe(1);
       }
@@ -186,14 +207,7 @@ describe("isBudgetAmount", () => {
 
   // w21/514: a German "49,99" was refused although New Transaction accepts it.
   it("reads the decimal comma and the grouping New Transaction reads", () => {
-    const written = (number: string) =>
-      buildBudgetEntry({
-        account: "Expenses:Food",
-        interval: "MONTHLY",
-        number,
-        currency: "EUR",
-        date: new Date(2026, 9, 22),
-      }).budget?.amount.number;
+    const written = (text: string) => sentFor(text, { currency: "EUR" });
     expect(written("49,99")).toBe("49.99");
     expect(written("1,234.56")).toBe("1234.56");
     expect(written("1.234,56")).toBe("1234.56");
@@ -249,15 +263,8 @@ describe("a budget amount typed with other keyboards' digits", () => {
   });
 
   it("is written to the ledger as ASCII, with the sign rules unchanged", () => {
-    const entry = (number: string, account: string) =>
-      buildBudgetEntry({
-        account,
-        interval: "monthly",
-        number,
-        currency: "usd",
-        date: new Date(2026, 9, 21),
-        incomeRoot: "Income",
-      }).budget?.amount.number;
+    const entry = (text: string, account: string) =>
+      sentFor(text, { account, incomeRoot: "Income" });
     expect(entry("۵۰۰", "Expenses:Food")).toBe("500");
     expect(entry("٥٠٠٫٥", "Expenses:Food")).toBe("500.5");
     expect(entry("-۵۰۰", "Expenses:Food")).toBe("500");
@@ -277,15 +284,8 @@ describe("a budget amount typed with a fullwidth sign", () => {
   });
 
   it("is written under the sign rules for spending caps and income targets", () => {
-    const entry = (number: string, account: string, incomeRoot?: string) =>
-      buildBudgetEntry({
-        account,
-        interval: "monthly",
-        number,
-        currency: "usd",
-        date: new Date(2026, 11, 10),
-        incomeRoot,
-      }).budget?.amount.number;
+    const entry = (text: string, account: string, incomeRoot?: string) =>
+      sentFor(text, { account, incomeRoot });
     expect(entry("－５００", "Expenses:Food", "Income")).toBe("500");
     expect(entry("＋５００", "Expenses:Food", "Income")).toBe("500");
     expect(entry("－５００", "Income:Salary", "Income")).toBe("-500");

@@ -202,9 +202,14 @@ export function readTypedAmount(
   // The ledger's exponent form (`1e3`, `1.5e-2`): expanded to plain digits
   // by `parseDecimal`, as the dashboard expands it. A comma or grouping
   // mark left beside the exponent is not a plain decimal and stays refused.
+  // Where a currency has no decimals, one yen is `1`: `1000e-3` expands to
+  // `1.000`, which this reader takes for a thousand (#410).
   if (/[eE]/.test(trimmed)) {
     const expanded = parseDecimal(trimmed);
-    return expanded === null ? invalid : finishAmount(expanded);
+    if (expanded === null) return invalid;
+    return finishAmount(
+      minorUnits === 0 ? expanded.replace(/\.0+$/, "") : expanded,
+    );
   }
 
   // A decimal mark with no digits after it is the amount so far, mid-typing, and

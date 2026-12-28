@@ -1,5 +1,4 @@
 import { getFormatDate } from "../../common/format-util";
-import { currencyMinorUnits } from "../../common/currency-util";
 import {
   asciiAmountSigns,
   readTypedAmount,
@@ -17,11 +16,13 @@ export type BudgetEntryInput = {
   /** Uppercase schema cadence, e.g. "MONTHLY" or "FISCAL_YEAR". */
   interval: string;
   /**
-   * Amount as typed. Kept a string all the way to the server so the ledger
-   * records exactly what the user entered, and because a negative amount is
-   * meaningful: it declares an income target rather than a spending cap. The
-   * one change is the sign: an income target is stored negative and any other
-   * budget positive (see `incomeRoot`).
+   * The plain decimal `readBudgetAmount` read, or the reader picked. It is not
+   * read again: typed, a yen amount's `1.500` is 1500, so a read 1.500 went out
+   * a thousand times too large (#410). Kept a string all the way to the server
+   * so the ledger records exactly what the user entered, and because a negative
+   * amount is meaningful: it declares an income target rather than a spending
+   * cap. The one change is the sign: an income target is stored negative and
+   * any other budget positive (see `incomeRoot`).
    */
   number: string;
   currency: string;
@@ -62,16 +63,6 @@ export function readBudgetAmount(
     minorUnits,
     commaDecimal,
   );
-}
-
-/**
- * The amount typed, as the plain decimal the ledger parses, or null when it is
- * not one. Read as English reads it, which the ledger's own notation reads as
- * too: Add Budget hands over the decimal a German reader picked (`1.250`).
- */
-function parseBudgetAmount(text: string, minorUnits?: number): string | null {
-  const reading = readBudgetAmount(text, minorUnits);
-  return reading.kind === "decimal" ? reading.decimal : null;
 }
 
 /** GraphQL's refusal of a `BudgetInterval` value the server's schema lacks. */
@@ -123,9 +114,6 @@ export function buildBudgetEntry({
   incomeRoot,
 }: BudgetEntryInput): AddEntryInput {
   const trimmedAccount = account.trim();
-  const code = currency.trim().toUpperCase();
-  const amount =
-    parseBudgetAmount(number, currencyMinorUnits(code)) ?? number.trim();
   return {
     type: "BUDGET" as LedgerEntryType,
     budget: {
@@ -134,11 +122,11 @@ export function buildBudgetEntry({
       date: getFormatDate(date),
       amount: {
         number: !incomeRoot
-          ? amount
+          ? number
           : isUnderRoot(trimmedAccount, incomeRoot)
-            ? asIncomeTarget(amount)
-            : asSpendingCap(amount),
-        currency: code,
+            ? asIncomeTarget(number)
+            : asSpendingCap(number),
+        currency: currency.trim().toUpperCase(),
       },
     },
   };

@@ -19,10 +19,7 @@ import {
   type AmountReading,
   type Posting,
 } from "../postings-utils";
-import {
-  buildBudgetEntry,
-  readBudgetAmount,
-} from "../../budget-screen/build-budget-entry";
+import { readBudgetAmount } from "../../budget-screen/build-budget-entry";
 
 /**
  * w23-routine/384: a pasted English "1,250" was booked as 1.250 USD, where the
@@ -143,6 +140,10 @@ describe("a typed amount, read in the app language", () => {
       expect(readTypedAmount("0,500", 0, comma)).toEqual(decimal("0.500"));
       expect(readTypedAmount("1,500.", 0, comma)).toEqual(decimal("1500"));
       expect(readTypedAmount("1.500,", 0, comma)).toEqual(decimal("1500"));
+      // One yen, never the `1.000` read above as a thousand (#410).
+      expect(readTypedAmount("1000e-3", 0, comma)).toEqual(decimal("1"));
+      expect(readTypedAmount("1500e-3", 0, comma)).toEqual(decimal("1.500"));
+      expect(readTypedAmount("1000e-3", 3, comma)).toEqual(decimal("1.000"));
     }
   });
 
@@ -317,40 +318,12 @@ describe("New Transaction with a lone group of three", () => {
 });
 
 describe("Add Budget with a lone group of three", () => {
-  const written = (number: string) =>
-    buildBudgetEntry({
-      account: "Expenses:Food",
-      interval: "MONTHLY",
-      number,
-      currency: "USD",
-      date: new Date(2026, 11, 12),
-    }).budget?.amount.number;
-
   it("reads it by the app language, as New Transaction does", () => {
     expect(readBudgetAmount("1,250", 2, false)).toEqual(decimal("1250"));
     expect(readBudgetAmount("+1.250", 2, true)).toEqual(
       ambiguous("1250", "1.250"),
     );
     expect(readBudgetAmount("49,99", 2, true)).toEqual(decimal("49.99"));
-  });
-
-  it("writes the decimal read or picked", () => {
-    expect(written("1,250")).toBe("1250");
-    // The screen hands over a German pick as the ledger decimal.
-    expect(written("1.250")).toBe("1.250");
-    expect(written("1250")).toBe("1250");
-    const source = fs.readFileSync(
-      path.join(
-        __dirname,
-        "..",
-        "..",
-        "add-budget-screen",
-        "add-budget-screen.tsx",
-      ),
-      "utf8",
-    );
-    expect(source.includes("number: amountNumber ?? amount,")).toBe(true);
-    expect(source.includes("setAmountPick(null);")).toBe(true);
   });
 });
 

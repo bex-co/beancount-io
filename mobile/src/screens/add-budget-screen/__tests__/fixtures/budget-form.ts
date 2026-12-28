@@ -5,7 +5,9 @@ import {
 } from "../../../../common/__tests__/fixtures/render-screen";
 import type { RootNames } from "../../../../common/account-root";
 import { getFormatDate } from "../../../../common/format-util";
+import type { AmountReadings } from "../../../multi-postings-transaction/postings-utils";
 import type { BudgetGroup } from "../../../budget-screen/selectors/budget-selectors";
+import type { AddEntryInput } from "../../../../generated-graphql/types";
 
 /** A budget in effect since `date`. */
 export const budgetSince = (account: string, date: string, currency = "USD") =>
@@ -23,6 +25,8 @@ export function openForm({
   metaWaiting = false,
   budgets = [],
   onlyCurrency = () => undefined,
+  currency,
+  locale = "en",
 }: {
   roots?: RootNames;
   /** Whether the ledger's currencies are still being read. */
@@ -31,10 +35,16 @@ export function openForm({
   budgets?: BudgetGroup[];
   /** The one currency the account holds, once the balances are read. */
   onlyCurrency?: () => string | undefined;
+  /** The currency the form opens on, as an Update of a budget gives it. */
+  currency?: string;
+  /** The app language. */
+  locale?: string;
 } = {}) {
   const write = heldWrite<{ ok: boolean; message?: string }>();
   /** The date of each budget sent. */
   const sent: string[] = [];
+  /** The amount of each budget sent, as the request carries it. */
+  const sentAmounts: (string | undefined)[] = [];
   const guard: { writing?: boolean } = {};
   let pick: ((account: string) => void) | undefined;
   const screen = loadScreen({
@@ -48,12 +58,15 @@ export function openForm({
       "./update-date",
       "./amount-placeholder",
       "@/common/account-root",
+      "@/common/currency-util",
       "@/common/draft-dirty",
       "@/common/format-util",
+      "@/common/number-locale",
       "@/screens/open-account-screen/account-name",
       "@/screens/budget-screen/build-budget-entry",
       "@/screens/budget-screen/selectors/budget-labels",
       "@/screens/budget-screen/selectors/budget-selectors",
+      "@/screens/multi-postings-transaction/postings-utils",
     ],
     modules: {
       "react-native": {
@@ -85,9 +98,13 @@ export function openForm({
         },
       },
       "@/common/hooks/use-single-entry-write": {
-        useSingleEntryWrite: () => ({
+        useSingleEntryWrite: (
+          _ledgerId: string,
+          buildEntry: (input: { date: Date }) => AddEntryInput,
+        ) => ({
           writeEntry: (input: { date: Date }) => {
             sent.push(getFormatDate(input.date));
+            sentAmounts.push(buildEntry(input).budget?.amount.number);
             return write.run();
           },
           loading: write.writing,
@@ -114,10 +131,12 @@ export function openForm({
         LedgerGuard: "LedgerGuard",
         useLedgerGuard: () => "ledger-1",
       },
-      "@/common/hooks/use-route-params": { useRouteParams: () => ({}) },
+      "@/common/hooks/use-route-params": {
+        useRouteParams: () => ({ currency }),
+      },
       "@/common/hooks/use-is-here": { useIsHere: () => () => true },
       "@/common/hooks/use-translations": {
-        useTranslations: () => ({ t: (key: string) => key, locale: "en" }),
+        useTranslations: () => ({ t: (key: string) => key, locale }),
       },
       "@/common/hooks/use-theme-style": { useThemeStyle: () => ({}) },
       "@/common/rtl": {
@@ -127,6 +146,9 @@ export function openForm({
       },
       "@/common/bidi": { isolateAccountPath: (name: string) => name },
       "@/components/inline-error": { InlineError: "InlineError" },
+      "@/screens/multi-postings-transaction/amount-reading-note": {
+        AmountReadingNote: "AmountReadingNote",
+      },
       "@/components/loading-tile": { LoadingTile: "LoadingTile" },
       "@/components/date-picker-modal": { DatePickerModal: "DatePickerModal" },
       "@/screens/account-picker-screen/push-account-picker": {
@@ -172,12 +194,14 @@ export function openForm({
     );
   const amount = () =>
     screen.find((el) => el.props.testID === "add-budget-amount-input");
+  const note = () => screen.find((el) => el.type === "AmountReadingNote");
   const done = (): Node =>
     screen.find((el) => el.type === "Stack.Screen").props.options.headerRight();
 
   return {
     write,
     sent,
+    sentAmounts,
     guard,
     render: screen.render,
     /** The account the form shows, or its prompt. */
@@ -210,6 +234,12 @@ export function openForm({
         .length > 0,
     typeAmount: (text: string) => {
       amount().props.onChangeText(text);
+      screen.render();
+    },
+    /** The two amounts the form asks the reader to pick from, if it asks. */
+    readings: () => note().props.readings as AmountReadings | undefined,
+    pickReading: (decimal: string) => {
+      note().props.onChoose(decimal);
       screen.render();
     },
     pressDone: () => done().props.onPress() as Promise<void>,

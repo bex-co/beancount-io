@@ -545,8 +545,7 @@ function AddBudgetScreenImpl(): JSX.Element {
     const result = await saveBudget({
       account,
       interval,
-      // The decimal read or picked: re-read in German, "1.250" would ask again.
-      number: amountNumber ?? amount,
+      number: amountNumber,
       currency,
       date,
       // Settings that failed to load leave the default root, not none: with
