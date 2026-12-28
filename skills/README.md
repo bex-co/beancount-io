@@ -24,7 +24,7 @@ The suite shares [command recipes](beancount-init/references/bea-cli.md) that se
 | [beancount-invoices](beancount-invoices/SKILL.md) | Record invoices you issue and bills you receive, apply payments to them, and see who owes what and how overdue. |
 | [beancount-report-pack](beancount-report-pack/SKILL.md) | Package a period's statements into CSV files with a summary whose tie-outs between them must pass. |
 | [beancount-business-metrics](beancount-business-metrics/SKILL.md) | Answer net burn, cash and runway questions from the ledger's cash movements, and decline ARR/CAC/LTV-style figures it cannot support. |
-| [beancount-close](beancount-close/SKILL.md) | Reconcile and close an accounting period, with each account's evidence and state: tied, partial, partly covered, unverified or blocked. |
+| [beancount-close](beancount-close/SKILL.md) | Reconcile and close an accounting period, with each account's evidence and state: tied, partial, partly covered, unverified or blocked. A ledger with business accounts also gets receivable and payable aging, tax and payroll owed, and owner contributions and draws. |
 | [beancount-options](beancount-options/SKILL.md) | Record options trades and lifecycle events. |
 
 ## Install

@@ -1,6 +1,7 @@
 # ADR025: Business books in the customer skill suite
 
-- Status: Proposed
+- Status: Done
+- Status notes: Closed 2026-12-27, when `beancount-close` gained its business section ([w2/m59](../../.pm/w2/done/m59/README.md)), the last capability in section 5. The `business@2` preset ([w2/097](../../.pm/w2/blocked/097.md)) and the two proposed `DO_NOT_DO.md` lines still wait on the owner.
 - Date: 2026-10-26
 - Decision owners: Customer-facing skills (`skills/`); the `bea` CLI for the import-rule key in [w2/m55](../../.pm/w2/done/m55/README.md)
 - Scope: The names, identities, and boundaries every business-books procedure in the suite shares: receivables and payables, invoice and bill identity, the client/project dimension, collected tax, payroll liabilities, processor clearing, owner equity, where each procedure lives, and what the suite will not do. This record implements nothing; [w2/m55–m59](../../.pm/w2/README.md) build on it.
@@ -79,7 +80,7 @@ Placement follows [ADR020](./ADR020-skills-accounting-workflow-candidates.md)'s 
 | Invoices, bills, collected tax, payment application, aging | A new skill, `beancount-invoices` | [w2/m56](../../.pm/w2/done/m56/README.md) |
 | Payroll runs and remittances | Decided by the milestone's routing probe: a procedure in an existing skill unless its trigger and evals stand apart | [w2/m57](../../.pm/w2/done/m57/README.md) |
 | Processor payout exports | `beancount-import` reference, in the broker-activity mapper pattern | [w2/m58](../../.pm/w2/done/m58/README.md) |
-| The accountant's page at month end | A section of `beancount-close`, shown only when business accounts exist | [w2/m59](../../.pm/w2/m59/README.md) |
+| The accountant's page at month end | A section of `beancount-close`, shown only when business accounts exist | [w2/m59](../../.pm/w2/done/m59/README.md) |
 
 Rejected: one `beancount-business` skill for every business event, because its trigger would overlap `beancount-add`, `beancount-import`, and `beancount-close` on every request and its evals would mix unrelated deliverables; and folding invoices into `beancount-accruals`, whose input is a stated schedule, not a document.
 

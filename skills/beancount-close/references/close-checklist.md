@@ -20,6 +20,23 @@ Balances are in units, as a statement prints them. Never total an account at cos
 
 Equity/Income/Expenses accounts are never "reconciled" — they're outputs of the P&L, not statements.
 
+## Business accounts
+
+One query finds the receivable, payable, collected-tax, payroll-liability and owner-equity accounts by name and gives their figures:
+
+<!-- recipe: business-balances -->
+```sql
+SELECT account, currency, sum(number * int(date < <start>)) AS opening,
+  sum(number * int(date >= <start> AND number > 0)) AS debits,
+  sum(number * int(date >= <start> AND number < 0)) AS credits, sum(number) AS closing
+WHERE account ~ '^Assets:(.+:)?(Accounts?-?)?Receivable|^Liabilities:(.+:)?((Accounts?-?)?Payable|SalesTax|VAT|GST|Payroll)|^Equity:(.+:)?(Owner|Capital|Draw)'
+  AND date < <period-end+1>
+GROUP BY account, currency HAVING sum(number) != 0 OR max(date) >= <start>
+ORDER BY account, currency
+```
+
+The pattern covers the names in beancount-init's `references/business-books.md` and their common spellings. Also look through the accounts already enumerated for one that fills a role under another name (`Assets:Debtors`, where the `invoice:` entries post), and add it to the pattern. A card, a loan, a personal tax account or an opening-balances account fills none of them.
+
 ## Reconciliation delegation
 
 Per account with a statement: run the **beancount-reconcile** skill's full flow (Discover → Normalize → Coverage → Match → Propose → Verify), one account and currency per pass, its confirm gate intact. For every active account, record the **evidence** — statement file or files, statement period, coverage counts (source / included / excluded), residual — and one state:
@@ -30,7 +47,7 @@ Per account with a statement: run the **beancount-reconcile** skill's full flow 
 - **unverified** — no statement available for any of the account's commodities. Listed, never silently passed. (Cash accounts are perpetually unverified — note "cash, no statement source" so the line doesn't read as an error.)
 - **blocked** — the step could not run (reconcile not installed, the user stopped); the reason travels with the state.
 
-An owner or due date is recorded only when the user supplies one; otherwise the fields do not exist in the report. The close is never called verified, complete, or clean while any active account is not tied, and the `check` line is labeled ledger validity — a green check alone is never proof of a verified close.
+An owner or due date for a step or an account is recorded only when the user supplies one; otherwise the fields do not exist in the report. The close is never called verified, complete, or clean while any active account is not tied, and the `check` line is labeled ledger validity — a green check alone is never proof of a verified close.
 
 ### Several commodities in one account
 

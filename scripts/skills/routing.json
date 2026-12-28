@@ -1302,6 +1302,17 @@
       "why": "Reconciling accounts to statements and committing is the close ritual."
     },
     {
+      "id": "close-business-month-for-accountant",
+      "prompt": "Close June for my LLC. My accountant wants who owes us, what we owe in bills, sales tax and payroll, and what I put in and took out.",
+      "expected": "beancount-close",
+      "confusable": [
+        "beancount-invoices",
+        "beancount-report-pack",
+        "beancount-ask"
+      ],
+      "why": "Agings and liability balances asked for as part of a month-end close are the close's Business section, not a separate question or a pack of files."
+    },
+    {
       "id": "metrics-burn-runway",
       "prompt": "What's our monthly burn and how many months of runway do we have left as of June 2026?",
       "expected": "beancount-business-metrics",

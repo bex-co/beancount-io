@@ -1,0 +1,39 @@
+;; fixture — beancount-close eval17 (own account names, two currencies, a receivable no invoice explains, an overpaid tax account)
+option "title" "Synthetic studio"
+option "operating_currency" "EUR"
+
+2026-01-01 open Assets:Bank:Business
+2026-01-01 open Assets:Debtors
+2026-01-01 open Liabilities:VAT
+2026-01-01 open Income:Design
+2026-01-01 open Equity:Capital
+
+2026-04-01 * "Owner" "Starting capital"
+  Assets:Bank:Business              8000.00 EUR
+  Equity:Capital                   -8000.00 EUR
+
+2026-05-04 * "Initech" "Invoice 1001"
+  invoice: "1001"
+  client: "initech"
+  due: 2026-06-03
+  Assets:Debtors                    1210.00 EUR
+  Income:Design                    -1000.00 EUR
+  Liabilities:VAT                   -210.00 EUR
+
+2026-05-20 * "Hooli" "Invoice 1002"
+  invoice: "1002"
+  client: "hooli"
+  Assets:Debtors                     800.00 USD
+  Income:Design                     -800.00 USD
+
+2026-06-08 * "Initech" "Extra design round, to be invoiced"
+  Assets:Debtors                     300.00 EUR
+  Income:Design                     -300.00 EUR
+
+2026-06-15 * "Tax office" "VAT payment"
+  Liabilities:VAT                    250.00 EUR
+  Assets:Bank:Business              -250.00 EUR
+
+2026-06-20 * "Owner" "Withdrawal"
+  Equity:Capital                     600.00 EUR
+  Assets:Bank:Business              -600.00 EUR

@@ -3434,6 +3434,10 @@ class TestBeaRecipes(unittest.TestCase):
         aging = {r[0]: r[1:] for r in self.recipe("invoice-aging")["rows"]}
         self.assertEqual({invoice: row[-2] for invoice, row in aging.items()}, dict(expected))
         self.assertEqual(aging["1044"], ["acme", "2026-01-12", "2026-02-09", 78, 50, "60.00", "USD"])
+        march = {"<period-end>": "2026-03-31", "<period-end+1>": "2026-04-01"}
+        closing = {row[0]: row[1:] for row in self.close_aging("invoice", receivable, **march)}
+        self.assertEqual({invoice: row[-2] for invoice, row in closing.items()}, dict(expected))
+        self.assertEqual(closing["1044"], aging["1044"])
         self.assertEqual([(r[0], r[2]) for r in self.recipe("bill-open")["rows"]], [("7782", "-50.00")])
         self.assertEqual([(r[0], r[-2]) for r in self.recipe("bill-aging")["rows"]], [("7782", "-50.00")])
         # The read of one invoice finds the same postings as the read of them all.
@@ -3631,6 +3635,10 @@ class TestBeaRecipes(unittest.TestCase):
                                ("bill-open", bills), ("bill-aging", bills)):
             with self.subTest(recipe=name):
                 self.assertEqual([(r[0], *r[-2:]) for r in self.recipe(name)["rows"]], expected)
+        october = {"<period-end>": "2026-10-31", "<period-end+1>": "2026-11-01"}
+        for key, account, expected in (("invoice", receivable, invoices), ("bill", payable, bills)):
+            with self.subTest(recipe="close-aging", key=key):
+                self.assertEqual([(r[0], *r[-2:]) for r in self.close_aging(key, account, **october)], expected)
         for account, expected in ((receivable, [["1050.00", "EUR"], ["90000", "JPY"], ["450.00", "USD"]]),
                                   (payable, [["-70.00", "EUR"], ["-10.00", "USD"]])):
             with self.subTest(balance=account):
@@ -3948,11 +3956,12 @@ class TestBeaRecipes(unittest.TestCase):
             "2026-07-01 balance Assets:Wise 1000.00 USD\n"
         )
 
+    JUNE = {"<start>": "2026-06-01", "<period-end+1>": "2026-07-01", "<period-end>": "2026-06-30"}
+
     def test_close_checks_each_commodity_an_account_holds(self):
         self.commodity_ledger()
-        period = {"<start>": "2026-06-01", "<period-end+1>": "2026-07-01"}
 
-        held = [tuple(row[:3]) for row in self.query_recipe("period-end-balances", **period)]
+        held = [tuple(row[:3]) for row in self.query_recipe("period-end-balances", **self.JUNE)]
 
         # Lots and the cash that paid for them do not cancel, a zero-cost lot is
         # held, and a fund sold out in the period is still checked, against 0.
@@ -3967,6 +3976,78 @@ class TestBeaRecipes(unittest.TestCase):
         # The USD assertion pins USD alone; EUR's is dated the period's last day.
         asserted = self.query_recipe("period-end-assertions", **{"<period-end+1>": "2026-07-01"})
         self.assertEqual(asserted, [["Assets:Wise", "USD", "2026-07-01"]])
+
+    CLOSE_FIXTURES = SUITE / "beancount-close" / "evals" / "files"
+
+    def close_fixture(self, number: int):
+        fixture = self.CLOSE_FIXTURES / f"eval{number}_ledger.beancount"
+        self.ledger.write_text(fixture.read_text(encoding="utf-8"))
+
+    def test_close_tells_business_accounts_from_household_ones(self):
+        business = ("Assets:AccountsReceivable", "Assets:Accounts-Receivable-A-R", "Assets:Current:Receivables",
+                    "Liabilities:AccountsPayable", "Liabilities:Payable", "Liabilities:SalesTax:Ohio",
+                    "Liabilities:VAT", "Liabilities:Payroll:IncomeTax", "Equity:OwnerContributions",
+                    "Equity:Owner:Draws", "Equity:Drawings", "Equity:Capital:Partner-A")
+        # Near misses a household or a group of friends uses, then every account the
+        # household close fixtures open.
+        household = {
+            "Assets:MemberReceivables", "Liabilities:MemberPayables", "Liabilities:IncomeTax", "Liabilities:Mortgage",
+            "Expenses:Payroll:Wages", "Expenses:SalesTax", "Equity:OpeningBalances", "Equity:RetainedEarnings",
+        }
+        for fixture in self.CLOSE_FIXTURES.glob("eval*_ledger.beancount"):
+            if fixture.name.split("_")[0] not in ("eval16", "eval17", "eval18"):
+                household.update(re.findall(r"^\S+ open (\S+)", fixture.read_text(encoding="utf-8"), re.M))
+        self.assertIn("Liabilities:CreditCard:Amex", household)
+        accounts = (*business, *sorted(household))
+        self.open_ledger("Income:Other", *accounts, include=False, body="".join(
+            f'2026-06-05 * "Entry"\n  {account}  10.00 USD\n  Income:Other\n' for account in accounts))
+        self.assertEqual([row[0] for row in self.query_recipe("business-balances", **self.JUNE)], sorted(business))
+
+    def test_close_business_figures_agree_with_the_period_end_balances(self):
+        self.close_fixture(16)
+        rows = {row[0]: row[2:] for row in self.query_recipe("business-balances", **self.JUNE)}
+        # Opening, debits, credits, closing. July's payment and draw are in none of them.
+        self.assertEqual(rows, {
+            "Assets:AccountsReceivable": ["3240.00", "540.00", "-1400.00", "2380.00"],
+            "Equity:OwnerContributions": ["-10000.00", "0.00", "-5000.00", "-15000.00"],
+            "Equity:OwnerDrawings": ["1000.00", "1500.00", "0.00", "2500.00"],
+            "Liabilities:AccountsPayable": ["0.00", "200.00", "-450.00", "-250.00"],
+            "Liabilities:Payroll:IncomeTax": ["-440.00", "440.00", "-440.00", "-440.00"],
+            "Liabilities:Payroll:SocialSecurity": ["-496.00", "496.00", "-496.00", "-496.00"],
+            "Liabilities:SalesTax": ["-400.00", "160.00", "-40.00", "-280.00"],
+        })
+        # The same balances the close enumerates for every account.
+        held = {row[0]: row[2] for row in self.query_recipe("period-end-balances", **self.JUNE)}
+        for account, row in rows.items():
+            if not account.startswith("Equity:"):
+                self.assertEqual(held[account], row[-1], account)
+        owners = "'Equity:OwnerContributions', 'Equity:OwnerDrawings'"
+        entries = self.query_recipe("owner-entries", **self.JUNE, **{"<accounts>": owners})
+        self.assertEqual([(row[0], row[1], row[4]) for row in entries], [
+            ("2026-06-05", "Equity:OwnerContributions", "-5000.00"), ("2026-06-28", "Equity:OwnerDrawings", "1500.00")])
+
+    def close_aging(self, key: str, account: str, **period: str):
+        """The close's aging rows for one account, without the account column."""
+        rows = self.query_recipe("close-aging", **(period or self.JUNE), **{"<key>": key, "<accounts>": f"'{account}'"})
+        return [row[1:] for row in rows]
+
+    def test_close_aging_is_as_of_the_period_end(self):
+        self.close_fixture(16)
+        # INV-031 was paid in July and INV-020 in May: only the first was open on June 30.
+        self.assertEqual(self.close_aging("invoice", "Assets:AccountsReceivable"), [
+            ["INV-031", "acme", "2026-05-12", "2026-06-11", 49, 19, "1840.00", "USD"],
+            ["INV-032", "globex", "2026-06-20", "2026-07-20", 10, -20, "540.00", "USD"]])
+        # A bill has no client, so its supplier comes from the payee.
+        self.assertEqual(self.close_aging("bill", "Liabilities:AccountsPayable"), [
+            ["bolt-printing:7781", "Bolt Printing", "2026-06-02", "2026-07-02", 28, -2, "-250.00", "USD"]])
+
+        # An account under the ledger's own name, two currencies, no stated terms, and money no invoice explains.
+        self.close_fixture(17)
+        rows = self.close_aging("invoice", "Assets:Debtors")
+        self.assertEqual([(row[0], *row[4:]) for row in rows], [
+            ("1001", 57, 27, "1210.00", "EUR"), ("1002", 41, None, "800.00", "USD"), (None, 22, None, "300.00", "EUR")])
+        held = {row[1]: row[2] for row in self.query_recipe("period-end-balances", **self.JUNE) if row[0] == "Assets:Debtors"}
+        self.assertEqual({c: str(sum(Decimal(row[-2]) for row in rows if row[-1] == c)) for c in held}, held)
 
     def test_account_balances_show_every_commodity_an_account_holds(self):
         self.commodity_ledger()

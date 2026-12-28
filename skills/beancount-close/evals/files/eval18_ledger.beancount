@@ -1,0 +1,28 @@
+;; fixture — beancount-close eval18 (the one business account carries a name the suite does not use)
+option "title" "Synthetic freelancer"
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Bank:Checking USD
+2026-01-01 open Assets:Debtors USD
+2026-01-01 open Income:Writing USD
+2026-01-01 open Expenses:Groceries USD
+2026-01-01 open Equity:Opening-Balances USD
+
+2026-05-01 * "Opening balance"
+  Assets:Bank:Checking              2000.00 USD
+  Equity:Opening-Balances
+
+2026-05-11 * "Umbrella Press" "Invoice 88"
+  invoice: "88"
+  due: 2026-06-10
+  Assets:Debtors                     950.00 USD
+  Income:Writing                    -950.00 USD
+
+2026-06-09 * "TRADER JOES" "Groceries"
+  Expenses:Groceries                  61.40 USD
+  Assets:Bank:Checking               -61.40 USD
+
+2026-06-18 * "Umbrella Press" "Part payment invoice 88"
+  invoice: "88"
+  Assets:Bank:Checking               350.00 USD
+  Assets:Debtors                    -350.00 USD
