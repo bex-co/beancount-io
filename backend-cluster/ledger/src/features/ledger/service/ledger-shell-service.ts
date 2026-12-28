@@ -333,6 +333,13 @@ const ENGINE_GAPS: ReadonlyArray<{ match: RegExp; supported: string }> = [
     supported:
       "A minus takes only a number here, and refuses the whole query where one row reads NULL (cost_number without a cost, number(price) without a price) or holds an amount, position or inventory. neg(x) answers all of these, NULL as NULL: write neg(cost_number) for -cost_number.",
   },
+  {
+    // Not convert(…, 'USD'): it answers an inventory where a currency has no
+    // price, so the outer sum() is refused again (w31-routine/668).
+    match: /SUM requires numeric or position value/,
+    supported:
+      "sum() takes a number, an amount or a position here, and refuses an inventory, such as balance or a subquery's own sum(weight), where stock adds it up. Sum one row per currency: in the subquery, select currency(weight) AS currency, sum(number(weight)) AS total and add currency to its GROUP BY, then group by currency outside too. For one currency alone, select only('USD', sum(weight)) AS total in the subquery, which leaves the others out.",
+  },
 ];
 
 /** Each failing balance assertion's difference, by its discrepancy key. */

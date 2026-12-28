@@ -8466,6 +8466,73 @@ async function verifyRefusedMinus(): Promise<void> {
   }
 }
 
+/**
+ * The engine's `sum()` refuses an inventory; the refusal names a row per
+ * currency and `only()` (`ENGINE_GAPS`, w31-routine/668). Red once it adds
+ * inventories up, as stock does: drop that entry. No EUR price here, so
+ * `convert(…, 'USD')` in the subquery is refused too, and is not suggested.
+ */
+async function verifyRefusedInventorySum(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2026-01-01 open Assets:Cash",
+      "2026-01-01 open Expenses:Food",
+      "2026-01-01 open Expenses:Tax",
+      '2026-01-02 * "Hotel" "Paris"',
+      "  Expenses:Food  100.00 EUR",
+      "  Expenses:Tax  5.00 USD",
+      "  Assets:Cash",
+      '2026-02-02 * "Hotel" "Boston"',
+      "  Expenses:Food  50.00 USD",
+      "  Expenses:Tax  4.00 USD",
+      "  Assets:Cash",
+      "",
+    ].join("\n"),
+  };
+  const ask = async (query: string) => {
+    const answer = await queryLedgerFilesResult(files, "main.bean", query);
+    return answer.errors.length > 0
+      ? answer.errors.map(({ message }) => message)
+      : (JSON.parse(JSON.stringify(answer.rows)) as unknown);
+  };
+  const charges = (total: string, currency = "") =>
+    `SELECT payee${currency}, count(id) AS n, sum(total) AS total
+     FROM (SELECT payee, id, ${total} AS total
+           WHERE account ~ '^Expenses:' GROUP BY payee, id${currency})
+     GROUP BY payee${currency} ORDER BY payee${currency}`;
+  for (const query of [
+    charges("sum(weight)"),
+    charges("convert(sum(position), 'USD')"),
+    "SELECT sum(balance)",
+  ]) {
+    deepStrictEqual(
+      await ask(query),
+      [
+        "Query execution error: type error: SUM requires numeric or position value",
+      ],
+      `the engine no longer refuses "${query}" in the words ENGINE_GAPS matches, so that entry may be removable`,
+    );
+  }
+  deepStrictEqual(
+    await ask(
+      charges(
+        "currency(weight) AS currency, sum(number(weight))",
+        ", currency",
+      ),
+    ),
+    [
+      ["Hotel", "EUR", 1, "100.00"],
+      ["Hotel", "USD", 2, "59.00"],
+    ],
+    "a row per currency sums over a subquery, as stock",
+  );
+  deepStrictEqual(
+    await ask(charges("only('USD', sum(weight))")),
+    [["Hotel", 2, { positions: [{ units: { number: "59.00", currency: "USD" } }] }]],
+    "only() in the subquery sums one currency, as stock",
+  );
+}
+
 async function verifyEntryTolerances(): Promise<void> {
   // w21/648: the entries precheck balances a transaction as the engine does,
   // on the cases where Beancount and rustledger agree.
@@ -8857,6 +8924,7 @@ const CHECKS: Check[] = [
   verifyQualifiedPluginNames,
   verifyStrictNullArguments,
   verifyRefusedMinus,
+  verifyRefusedInventorySum,
   verifyEntryTolerances,
   verifyRoutedToleranceDefaults,
   verifyHeadingQuotes,

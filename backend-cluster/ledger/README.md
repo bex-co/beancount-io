@@ -946,6 +946,12 @@ These are refused, where stock answers:
   `repr(x)`: write `str(x)`.
 - `entry_meta('due') < '2026-10-01'` over a date: compare it with a date,
   `< 2026-10-01`.
+- `sum()` of an inventory, such as `sum(balance)` or `sum(total)` over a
+  subquery's `sum(weight) AS total` (w31-routine/668): sum one row per currency.
+  Select `currency(weight) AS currency, sum(number(weight)) AS total` in the
+  subquery and group by `currency` in both. `only('USD', sum(weight)) AS total`
+  answers for one currency and leaves the others out. `convert(…, 'USD')` in
+  the subquery is refused too where a currency has no price.
 
 A table of postings lists a transaction's postings as written, with a blank leg's
 first currency in its place and the others after every written posting. Stock

@@ -2588,6 +2588,23 @@ These are refused with `BAD_USER_INPUT`, where stock answers: string `+`,
 other than year, quarter, month, week, day and, for `date_part()`, the weekday
 and the day of the year.
 
+`sum()` of an inventory is refused too, where stock adds it up: `sum(balance)`,
+or `sum(total)` over a subquery's `sum(weight) AS total`, as in the
+[cookbook](../../../docs/skills/bql-cookbook.md)'s recurring-charge recipe,
+which is written for `bea`. Sum one row per currency instead. This counts each
+merchant's charges, and answers the same in `bea`:
+
+```sql
+SELECT merchant, currency, count(id) AS n, sum(total) AS total
+FROM (SELECT coalesce(payee, narration) AS merchant, id,
+             currency(weight) AS currency, sum(number(weight)) AS total
+      WHERE account ~ '^Expenses:' GROUP BY merchant, id, currency)
+GROUP BY merchant, currency ORDER BY n DESC
+```
+
+`only('USD', sum(weight)) AS total` in the subquery answers for one currency and
+leaves the others out.
+
 The `cost` column, which stock lacks, reads a sale's cost without its minus sign
 (`-2 VTI {100.00 USD}` reads `200.00 USD`), so `sum(cost)` adds sales to the cost
 basis. Use `cost(position)`, which keeps the sign (`-200.00 USD`), or

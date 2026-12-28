@@ -77,6 +77,17 @@ describe("refusals for BQL forms this engine does not accept", () => {
     expect(message).toContain("write neg(cost_number) for -cost_number");
   });
 
+  it("names the row per currency for a sum() of an inventory", async () => {
+    const engineMessage =
+      "Query execution error: type error: SUM requires numeric or position value";
+    const message = await refusal(engineMessage);
+    expect(message).toContain(engineMessage);
+    expect(message).toContain(
+      "select currency(weight) AS currency, sum(number(weight)) AS total and add currency to its GROUP BY",
+    );
+    expect(message).toContain("only('USD', sum(weight)) AS total");
+  });
+
   it("leaves any other refusal as the engine wrote it", async () => {
     expect(await refusal("syntax error at SELEKT")).toBe(
       "Invalid BQL query: syntax error at SELEKT",
