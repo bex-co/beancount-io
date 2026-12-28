@@ -71,10 +71,13 @@ function extractClaims({
       [...text.matchAll(/`([a-z_]+\([^`]*\))`/g)].map((span) => span[1]),
     ),
   );
-  // Every whole `SELECT ...` code span, without the filter the prose adds.
+  // Every whole `SELECT ...` code span on one line, without the filter the
+  // prose adds. The replay binds its `<placeholders>`.
   const queries = new Set(
     texts.flatMap((text) =>
-      [...text.matchAll(/`(SELECT [^`]+)`/g)].map((span) => span[1]),
+      [...text.matchAll(/`(SELECT [^`]+)`/g)].map((span) =>
+        span[1].replace(/\s+/g, " "),
+      ),
     ),
   );
   return {
@@ -97,6 +100,13 @@ describe("the BQL claims in the served text", () => {
     expect(claims.queries).toContainEqual(
       expect.stringContaining("entry_meta('import-id')"),
     );
+    // The close's business figures (w2/144), one line each.
+    for (const column of [
+      "AS closing",
+      "AS days_past_due",
+      "other_accounts WHERE",
+    ])
+      expect(claims.queries).toContainEqual(expect.stringContaining(column));
   });
 
   it("matches the list the ledger package replays against its engine (regenerate with UPDATE_SERVED_BQL=1)", () => {

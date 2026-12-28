@@ -23,7 +23,7 @@
 - **Not called verified:** no statement checks these accounts, so they are listed as `unverified (no statement source)` and the headline does not change.
 - **Evals:** all 18 pass on both clients, one run each. The 15 personal closes are unchanged.
 
-[ADR025](../../../../docs/adrs/ADR025-skills-business-books.md) is `Done` with this milestone. One gap remains outside it: the hosted `close-month` prompt does not report these figures yet ([144](../../144.md)).
+[ADR025](../../../../docs/adrs/ADR025-skills-business-books.md) is `Done` with this milestone. The hosted `close-month` prompt reports these figures too since [144](../144.md).
 
 ## Blocked (cleared)
 

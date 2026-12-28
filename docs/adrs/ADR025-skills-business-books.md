@@ -103,4 +103,4 @@ Proposed for `.pm/DO_NOT_DO.md`, pending the owner's decision:
 - Every business procedure shares one set of names and identities, so receivables, aging, collected tax, and the close page compose without a translation layer. A ledger that already uses other names keeps them: procedures read the ledger's accounts before proposing any of these.
 - A payment that spans several documents must go through the batch recipe, because only batch postings carry their own metadata. A future native posting-metadata option would lift that without changing the convention.
 - The catalog needs a new preset version to open collected-tax and payroll liabilities and a draws account for `business@1` users ([w2/097](../../.pm/w2/blocked/097.md)). Until then, procedures propose those opens at first use.
-- Aging works on local `bea` only until hosted queries support date subtraction ([w6/017](../../.pm/w6/blocked/017.md)).
+- The skills' aging queries work on local `bea` only until hosted queries support date subtraction ([w6/017](../../.pm/w6/blocked/017.md)). The hosted `close-month` prompt counts the days with `DATE_DIFF` instead.

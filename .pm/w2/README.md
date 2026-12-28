@@ -80,7 +80,6 @@
 
 - [146](./146.md) — The hosted import never refuses a bank row the ledger already holds: its check reads `import-id` from the posting, and the id is on the transaction (A1; found closing 142)
 - [145](./145.md) — `bea add --allow-errors` refuses a write that the plain command makes, where the ledger loads only with that write (A1; pinned as it is by m61)
-- [144](./144.md) — The hosted close-month prompt asks for statements for receivables, payables, tax and payroll accounts, and leaves out the business figures the close skill now reports (A1; from m59's surface walk)
 - [141](./blocked/141.md) — Claude sometimes writes a placeholder instead of an instruction-shaped statement line; owner decides whether the suite keeps requiring it verbatim (A1; from the m48 cohort) — **blocked:** the owner picks a verbatim or a neutral narration
 - [135 — Signed in, a Gallery search for a common term takes 4–5 s per request (under 1.2 s signed out)](./blocked/135.md) — ledger service read every Gitea page of an owner search in turn — **blocked:** fix shipped in `7355c52f1`; the operator redeploys `beancount-ledger`, then the search is re-measured
 
