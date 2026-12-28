@@ -285,12 +285,12 @@ cd cli && uv sync --all-groups && uv run bea --help
 
 | Package | Check |
 | --- | --- |
-| Dashboard | `cd dashboard && yarn format:check && yarn lint && yarn test && yarn build` |
+| Dashboard | `cd dashboard && yarn format:check && yarn lint && python3 ../scripts/test-changed.py dashboard && yarn build` |
 | Mobile | `cd mobile && yarn format:check && yarn lint && yarn typecheck && yarn test:unit` |
-| CLI | `cd cli && make check-all` |
+| CLI | `cd cli && make check-changed` |
 | Skills | `python3 scripts/skills/ci-check.py` |
 
-Every active package has path-filtered CI, and a repository-wide secret scan gates every push and pull request. Run `scripts/lint-deadcode.sh` from the repository root to check for unused files and symbols (`scripts/fix-deadcode.sh` applies removals; review the diff and rerun full checks).
+The dashboard and CLI rows run the tests your change can affect; CI runs those suites in full on a schedule. Every active package has path-filtered CI, and a repository-wide secret scan gates every push and pull request. Run `scripts/lint-deadcode.sh` from the repository root to check for unused files and symbols (`scripts/fix-deadcode.sh` applies removals; review the diff and rerun full checks).
 
 </details>
 

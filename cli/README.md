@@ -203,7 +203,7 @@ git clone https://github.com/bex-co/beancount-io.git
 cd beancount-io/cli
 uv sync --all-groups
 uv run bea --help
-make check-all
+make check-changed
 ```
 
 Python 3.12+, Typer, and Pydantic for the `beancount-io` frontend. The frontend
@@ -212,10 +212,12 @@ bundles helper/Fava sources as resources; a child process runs them with
 automatically managed upstream dependencies. Retain `NOTICE.fava` and `LICENSE.engine`.
 `src/cli/` holds command UX; `src/bea_engine/` and `src/fava/` are engine-side;
 `tests/` the pytest suite; `docs/` the guides above; `openapi/v1.json` the
-pinned contract for hosted commands. `make check-all` is the handoff gate:
-lint, deadcode, format-check, typecheck, test, spec-check, and docs-check. Do
-not hand-edit generated API clients, command stubs, `docs/REFERENCE.md`, or
-lockfiles; keep scratch files under `tmp/`.
+pinned contract for hosted commands. `make check-changed` is the gate for a
+change: lint, deadcode, format-check, typecheck, spec-check, docs-check, and the
+tests the change can affect. `make check-all` runs every test instead, as a
+release does; CI runs them all on a schedule. Do not hand-edit generated API
+clients, command stubs, `docs/REFERENCE.md`, or lockfiles; keep scratch files
+under `tmp/`.
 See the [package guide](https://github.com/bex-co/beancount-io/blob/main/cli/AGENTS.md)
 for architecture boundaries and contribution rules.
 Optional Beangulp/Beanprice are enabled with `bea engine enable` (see Usage);

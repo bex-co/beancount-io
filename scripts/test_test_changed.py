@@ -197,6 +197,16 @@ class PlanTest(unittest.TestCase):
             self.assertEqual(changed.plan("cli", "HEAD"), (None, "TEST_SELECTION=full"))
 
 
+class MakefileTest(unittest.TestCase):
+    def test_the_whole_cli_suite_runs_through_here_and_so_under_the_lock(self) -> None:
+        for target in ("test", "check-all"):
+            with self.subTest(target):
+                done = subprocess.run(["make", "-n", "-C", "cli", target], cwd=changed.ROOT, capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn("scripts/test-changed.py cli --full", done.stdout)
+                self.assertNotIn("pytest", done.stdout)
+
+
 class FullNeededTest(unittest.TestCase):
     def needed(self, sha: str, code: int = 0, **env: str) -> bool:
         real = subprocess.run

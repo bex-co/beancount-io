@@ -16,7 +16,7 @@ help:
 	@echo "  make format           - Format code with ruff"
 	@echo "  make format-check     - Check formatting without modifying files"
 	@echo "  make typecheck        - Run mypy type checks"
-	@echo "  make test             - Run tests with pytest across all cores"
+	@echo "  make test             - Run the whole test suite, once no other test run holds this machine"
 	@echo "  make live-prices      - Verify authenticated hosted price workflows; record successful evidence"
 	@echo "  make codegen          - Regenerate the REST client and cloud command stubs from openapi/v1.json"
 	@echo "  make spec-check       - Fail if openapi/v1.json drifted from backend-cluster/idl's canonical spec"
@@ -66,8 +66,9 @@ format-check:
 typecheck:
 	uv run mypy src/cli src/bea_engine
 
+# Every test, under the machine-wide lock: two suites at once time each other's tests out.
 test:
-	uv run pytest tests/ -n auto
+	python3 ../scripts/test-changed.py cli --full
 
 # Only the tests the change since origin/main can affect.
 test-changed:
