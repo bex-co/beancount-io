@@ -1,4 +1,4 @@
-"""The checks that a write must pass before it is made, as far as they have left `write.validate_candidate`.
+"""The checks that a write must pass before it is made, and what one that passes is warned of.
 
 A check takes the loaded `Proposal` and raises what refuses the write, or returns. `CHECKS` is their order, and so the
 one place that says which refusal wins where a write has earned several.
@@ -7,10 +7,13 @@ one place that says which refusal wins where a write has earned several.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from dataclasses import replace
+from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
 
-from bea_engine.ledger import own_units
+from bea_engine.ledger import own_units, rewrites, unheld_lots
+from bea_engine.ledger.error_report import ErrorReport
 from bea_engine.ledger.lot_advice import (
     empty_cost_sale,
     filled_leg,
@@ -24,32 +27,54 @@ from bea_engine.ledger.lot_advice import (
     uncosted_sale,
 )
 from bea_engine.ledger.proposal import Proposal
+from bea_engine.ledger.text import bea_command
 from bea_engine.ledger.write import (
+    _BALANCE_DATE_HINT,
     _EMPTY_COST_SHORT,
     _FILLED_COST_SHORT,
     _UNCOSTED_PURCHASE,
     _UNCOSTED_SALE,
+    CandidateRejected,
     CurrencyLessCostRejected,
     EarlySaleRejected,
     LateLotRejected,
+    LotCurrencyRejected,
     SelfCostRejected,
     UncostedLeg,
     UncostedLegRejected,
     UndatedMoveRejected,
+    _average_inheritance_warnings,
     _booked_self_costs,
+    _collapse_repeats,
     _early_sales,
     _empty_cost,
+    _ErrorRecord,
     _gives_at_filled_cost,
+    _held_back_warnings,
+    _in_line_order,
     _meta_location,
     _posting_order,
+    _preexisting_headline,
     _with_lot_currencies,
+    is_invalid_pad_account,
+    is_syntax_error,
     late_lots,
 )
+from bea_engine.query import format_error, unlocated_occurrences
+
+
+class Judged(Proposal):
+    """A write with its errors worded: once, for the refusals and the warnings that quote them."""
+
+    @cached_property
+    def report(self) -> ErrorReport:
+        return ErrorReport(self)
+
 
 # The costs the write adds.
 
 
-def refuse_self_costs(proposal: Proposal) -> None:
+def refuse_self_costs(proposal: Judged) -> None:
     """A posting that booked at a cost in its own commodity (w1/355)."""
     if not proposal.appended_costs:
         return
@@ -58,7 +83,7 @@ def refuse_self_costs(proposal: Proposal) -> None:
         raise SelfCostRejected(refused)
 
 
-def refuse_undated_moves(proposal: Proposal) -> None:
+def refuse_undated_moves(proposal: Judged) -> None:
     """A transaction moving lots without a price that adds them back with no date, so booking re-dates them to the move
     (w1/555).
 
@@ -68,7 +93,7 @@ def refuse_undated_moves(proposal: Proposal) -> None:
         raise UndatedMoveRejected(_with_lot_currencies(moved, proposal.lot_costs))
 
 
-def refuse_late_lots(proposal: Proposal) -> None:
+def refuse_late_lots(proposal: Judged) -> None:
     """A transaction opening or adding to a lot dated after itself (w1/549)."""
     if not proposal.appended_costs:
         return
@@ -76,7 +101,7 @@ def refuse_late_lots(proposal: Proposal) -> None:
         raise LateLotRejected(late)
 
 
-def refuse_early_sales(proposal: Proposal) -> None:
+def refuse_early_sales(proposal: Judged) -> None:
     """A sale booked ahead of the purchase of its lot (w1/402).
 
     Judged before the load's errors are read: such a sale broke the purchase, or failed to infer its own cost, and
@@ -95,7 +120,7 @@ def refuse_early_sales(proposal: Proposal) -> None:
         raise EarlySaleRejected(early, proposal.ledger)
 
 
-def refuse_currency_less_costs(proposal: Proposal) -> None:
+def refuse_currency_less_costs(proposal: Judged) -> None:
     """A posting at a cost whose currency booking found nowhere (w1/637).
 
     One that reduces lots is told their currency instead, among the load's errors and by its line (w1/698).
@@ -111,7 +136,7 @@ def refuse_currency_less_costs(proposal: Proposal) -> None:
 # The legs the write adds that book beside their account's lots.
 
 
-def refuse_uncosted_legs(proposal: Proposal) -> None:
+def refuse_uncosted_legs(proposal: Judged) -> None:
     """The legs that give up, take in or move units their account holds at cost, naming no lot, all at once (w1/437,
     w1/457, w1/473, w1/696, w1/770)."""
     uncosted = [*_legs_beside_lots(proposal)]
@@ -273,13 +298,214 @@ def _filled_cost_shorts(proposal: Proposal) -> Iterator[UncostedLeg]:
             yield UncostedLeg(leg, tail, hint, number, proposal.filenames.get(path, path), at, True, False, more=more)
 
 
+# What is wrong with the ledger with the write in it.
+
+
+def refuse_wrong_types_it_had(proposal: Judged) -> None:
+    """A ledger that holds a value of the wrong type already, whatever the write adds beside it."""
+    if proposal.allow_errors or not proposal.type_errors or proposal.syntax_errors or proposal.pad_invalid:
+        return
+    if not proposal.standing(proposal.type_errors):
+        return
+    report = proposal.report
+    described = report.on_disk(proposal.preexisting)
+    raise CandidateRejected(
+        f"The ledger already has {len(proposal.before_errors)} error(s); nothing was written. "
+        "Pass --allow-errors to tolerate existing errors; new errors are still refused.",
+        details=_collapse_repeats(described),
+        locations=report.locations,
+        records=described,
+        preexisting_only=True,
+    )
+
+
+def refuse_errors_it_had(proposal: Judged) -> None:
+    """A ledger with errors that the write adds nothing to, which is the case `--allow-errors` exists for, unless a
+    syntax error or an inactive pad is among them (w1/282)."""
+    # An error on an appended line is the write's own; only books whose
+    # every error sits elsewhere are worth a load of the version before.
+    if proposal.allow_errors or not proposal.errors or any(proposal.on_appended):
+        return
+    if len(proposal.preexisting) != len(proposal.errors):
+        return
+    report = proposal.report
+    # The repair hints for those errors stand; advice on dating a new
+    # assertion does not (w5/396).
+    plain = [
+        replace(record, hints=[hint for hint in record.hints if hint != _BALANCE_DATE_HINT])
+        for record in report.on_disk(proposal.preexisting)
+    ]
+    raise CandidateRejected(
+        _preexisting_headline(proposal.errors, len(proposal.errors)),
+        details=_collapse_repeats(plain),
+        locations=report.locations,
+        records=plain,
+        preexisting_only=True,
+    )
+
+
+def refuse_invalid_ledger(proposal: Judged) -> None:
+    """Any error, without `--allow-errors`."""
+    if proposal.allow_errors or not proposal.errors:
+        return
+    report = proposal.report
+    raise _rejection(proposal)(
+        unheld_lots.HEADLINE
+        if _only_unheld(report.records)
+        else "The change would leave the ledger invalid; nothing was written.",
+        details=report.messages,
+        locations=report.locations,
+        records=report.records,
+        every_error=True,
+    )
+
+
+def refuse_new_errors(proposal: Judged) -> None:
+    """With `--allow-errors`, an error that the write itself makes, and any syntax error or inactive pad.
+
+    The flag tolerates errors the ledger already had: a failing balance assertion stays failing. A new unknown account,
+    currency violation or balance failure refuses the write even so, and an exit-0 write never leaves a ledger `check`
+    rejects for reasons absent before it.
+
+    A syntax error is text the lexer or grammar could not read. Upstream's `ParserError` is not one: it is what a
+    grammar action says about text that did parse (an invalid option, a duplicate metadata key, an unbalanced pushtag),
+    so an existing one is tolerated like any other and only a new one refuses (w5/200).
+    """
+    if not proposal.allow_errors or not proposal.is_refused:
+        return
+    report, new_records = proposal.report, proposal.report.new_records
+    # It names what forced the refusal and not the errors the flag tolerates.
+    blocking = [
+        index
+        for index, (error, is_new) in enumerate(zip(proposal.errors, proposal.introduced, strict=True))
+        if is_new or is_syntax_error(error) or is_invalid_pad_account(error)
+    ]
+    if new_records and _only_unheld(new_records):
+        message = unheld_lots.HEADLINE
+    elif new_records:
+        message = f"The change would introduce {len(new_records)} new ledger error(s); nothing was written."
+    else:
+        # Nothing the write adds is wrong: every blocking error is a syntax
+        # error or an inactive pad the flag tolerated as already there, and
+        # no flag writes past either (w1/282).
+        message = _preexisting_headline([proposal.errors[index] for index in blocking], len(proposal.tolerated))
+    # The errors the flag tolerated travel with the refusal, so a `--json`
+    # caller still learns the ledger was already broken (w5/461). Nothing
+    # was written, so they are the ledger's as it stands: read from the
+    # proposal, an assertion the rejected row would have moved said 92
+    # where the books hold 100, or vanished (w5/1058).
+    standing = _in_line_order(proposal.before_errors)
+    current = [
+        _ErrorRecord(
+            getattr(error, "message", str(error)),
+            format_error(error, ledger_file=proposal.ledger, occurrence=occurrence),
+            (error.source or {}).get("lineno"),
+            [],
+            Path((error.source or {}).get("filename", str(proposal.file))),
+        )
+        for error, occurrence in zip(standing, unlocated_occurrences(standing), strict=True)
+    ]
+    raise _rejection(proposal)(
+        message,
+        details=_collapse_repeats([report.records[index] for index in blocking]),
+        locations=[report.locations[index] for index in blocking],
+        records=[report.records[index] for index in blocking],
+        ledger_errors=_collapse_repeats(current),
+        preexisting_only=not new_records,
+        every_error=True,
+    )
+
+
+def _rejection(proposal: Proposal) -> Callable[..., CandidateRejected]:
+    return partial(LotCurrencyRejected, proposal.lot_costs) if proposal.lot_costs else CandidateRejected
+
+
+def _only_unheld(records: list[_ErrorRecord]) -> bool:
+    """Beancount calls that ledger valid, so the headline does not call it anything else (w1/735)."""
+    return all(record.kind == unheld_lots.NO_LOT_HELD for record in records)
+
+
 #: Every refusal of a loaded write, first the one that wins. Each reads only what its own flags of the request ask for,
 #: so a write that cannot trip a rule pays for no walk of the entries.
-CHECKS: tuple[Callable[[Proposal], None], ...] = (
+CHECKS: tuple[Callable[[Judged], None], ...] = (
     refuse_self_costs,
     refuse_undated_moves,
     refuse_late_lots,
     refuse_early_sales,
     refuse_currency_less_costs,
     refuse_uncosted_legs,
+    refuse_wrong_types_it_had,
+    refuse_errors_it_had,
+    refuse_invalid_ledger,
+    refuse_new_errors,
 )
+
+
+# What a write that passes is warned of.
+
+
+def warnings(proposal: Judged) -> list[str]:
+    """What is still wrong with the ledger, and what the write leaves that Beancount says nothing of."""
+    return [
+        *proposal.report.messages,
+        *_average_inheritance_warnings(proposal.entries, proposal.options, proposal.filenames, proposal.original_lines),
+        *_held_back_warnings(proposal.options, proposal.filenames, proposal.original_lines),
+        *unheld_lots.stranded_warnings(
+            proposal.stranded,
+            proposal.entries,
+            proposal.options,
+            proposal.own,
+            bea_command(proposal.ledger),
+            proposal.filenames,
+        ),
+    ]
+
+
+def refigured_gains(proposal: Judged, written: bool) -> list[str]:
+    """What the write does to the gains of the sales the ledger had, and the lines that keep them (w1/772)."""
+    try:
+        if proposal.before is not None:
+            if list(rewrites.costed(proposal.before.entries)) == list(rewrites.costed(proposal.entries)):
+                return []
+        elif not proposal.appended_costs or not rewrites.reaches(
+            proposal.entries, proposal.own, proposal.written_line, proposal.options.get("booking_method")
+        ):
+            return []
+        update = proposal.rewriting or rewrites.Update(proposal.loaded())
+        told = {id(entry) for entry, *_ in proposal.stranded}  # said by `warnings`, as left with no lot
+        return rewrites.Refigured(update, proposal.tried, proposal.row_at, written=written, stranded=told).warning()
+    except Exception:  # noqa: BLE001 - the write is valid, whatever cannot be said of it
+        return []
+
+
+def swap_notes(proposal: Judged) -> list[tuple[int, str]]:
+    """The line of each transaction giving lots up for units of another commodity with no date (w1/708), or taking an
+    older lot for units that it brings in itself (w1/762), and what to say of it."""
+    from beancount.core.data import Transaction
+
+    noted = [(swap.entry, swap.note) for swap in proposal.swaps]
+    for entry in proposal.entries if proposal.appended_costs else ():
+        if (
+            isinstance(entry, Transaction)
+            and proposal.own(entry)
+            and (own := own_units_of(proposal, entry, "postings")) is not None
+        ):
+            noted += [(entry.meta["lineno"], note) for note in own_units.took_others(entry, own, proposal.written_line)]
+    return noted
+
+
+def rounded_notes(proposal: Judged) -> list[tuple[int, str]]:
+    """The line of each transaction with a filled-in amount Beancount rounded too coarsely, and what to say about it
+    (w1/657)."""
+    from beancount.core.data import Transaction
+
+    from bea_engine.ledger.rounded_legs import rounded_leg_notes
+
+    if not proposal.appended_fills:
+        return []
+    return [
+        (entry.meta["lineno"], note)
+        for entry in proposal.entries
+        if isinstance(entry, Transaction) and proposal.own(entry)
+        for note in rounded_leg_notes(entry, proposal.options)
+    ]
