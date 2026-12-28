@@ -583,6 +583,23 @@ const skImporter: Record<string, TranslationEntry> = {
     message: "Bankový účet, z ktorého pochádzajú tieto transakcie",
     description: "Hint text for source account field",
   },
+  "importer.configure.purchasesPositive": {
+    message: "Tento súbor uvádza nákupy ako kladné sumy",
+    description:
+      "Label of a switch under Source Account, shown for a credit card or other liability account: the uploaded file writes a purchase as 40.00 instead of -40.00",
+  },
+  "importer.configure.purchasesPositiveHint": {
+    message:
+      "Zapnutím sa zmení znamienko každej sumy, takže nákup zvýši to, čo dlhujete.",
+    description:
+      "Hint under the switch 'This file lists purchases as positive amounts'",
+  },
+  "importer.configure.looksReversed": {
+    message:
+      "Znamienka vyzerajú opačne. Sú nižšie nákupy kladné alebo platby záporné? Ak áno, zapnite túto možnosť.",
+    description:
+      "Question under the switch 'This file lists purchases as positive amounts' when the rows look signed the other way round; 'below' is the table of rows",
+  },
   "importer.configure.currency": {
     message: "Mena",
     description: "Label for currency field",

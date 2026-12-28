@@ -40,35 +40,17 @@ import { AccountCombobox } from "@/common/components/ledger-comboboxes";
 import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
 import { AccountCurrencyNotice } from "@/common/components/account-currency-notice";
 import { refusesCurrency } from "@/common/lib/beancount/account-currency";
+import { negateDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import type { AccountAvailabilityCheck } from "@/common/hooks/use-account-availability";
 import { toast } from "sonner";
 import { formatImportDateForDisplay } from "../../../utils/format-import-date";
 import type { ImportAccountAvailability } from "../../../lib/import-account-availability";
+import type { ImportConfigFormValues } from "../../../lib/import-config-draft";
 import { clampPage, ROWS_PER_PAGE } from "../../../lib/row-pages";
 import { RowPagination } from "../../row-pagination";
 
-interface TransactionFormData {
-  sourceAccount: string;
-  defaultCurrency: string;
-  transactions: {
-    id: string;
-    rowIndex: number;
-    /** Canonical `YYYY-MM-DD` calendar day. */
-    date: string;
-    payee: string;
-    description: string;
-    amount: number;
-    /** Original CSV amount token, kept for display and re-validation. */
-    amountInput: string;
-    /** The exact normalized decimal that is submitted. */
-    amountDecimal: string;
-    targetAccount: string;
-    selected: boolean;
-  }[];
-}
-
 interface AccountMappingTableProps {
-  control: Control<TransactionFormData>;
+  control: Control<ImportConfigFormValues>;
   ledgerId: string;
   /** Resolves with the number of target accounts its suggestions filled. */
   onAICategorize?: () => Promise<number>;
@@ -86,6 +68,8 @@ interface AccountMappingTableProps {
   accounts?: AccountAvailabilityCheck;
   /** The selected rows it would refuse, and when a new name would open. */
   availability?: ImportAccountAvailability;
+  /** Every amount is booked with the opposite of the file's sign (w32/003). */
+  reversed?: boolean;
 }
 
 type AmountFilter = "all" | "positive" | "negative";
@@ -102,10 +86,11 @@ export function AccountMappingTable({
   duplicateIds,
   accounts,
   availability,
+  reversed = false,
 }: AccountMappingTableProps) {
   const { t, i18n } = useTranslations();
   const formatError = useErrorMessage();
-  const { setValue } = useFormContext<TransactionFormData>();
+  const { setValue } = useFormContext<ImportConfigFormValues>();
   const { fields } = useFieldArray({
     control,
     name: "transactions",
@@ -191,14 +176,15 @@ export function AccountMappingTable({
           txn.payee?.toLowerCase().includes(searchQuery.toLowerCase());
 
         // Amount filter
+        const amount = reversed ? -txn.amount : txn.amount;
         const matchesAmount =
           amountFilter === "all" ||
-          (amountFilter === "positive" && txn.amount >= 0) ||
-          (amountFilter === "negative" && txn.amount < 0);
+          (amountFilter === "positive" && amount >= 0) ||
+          (amountFilter === "negative" && amount < 0);
 
         return matchesSearch && matchesAmount;
       });
-  }, [fields, searchQuery, amountFilter, transactions]);
+  }, [fields, searchQuery, amountFilter, transactions, reversed]);
 
   // Calculate stats
   const filteredCount = filteredIndices.length;
@@ -445,7 +431,11 @@ export function AccountMappingTable({
                     </TableCell>
                     <TableCell className="text-sm text-end font-medium">
                       {/* Sign before digits on a right-to-left page (w4/1047). */}
-                      <Amount>{txn.amountDecimal}</Amount>
+                      <Amount>
+                        {reversed
+                          ? negateDecimalNumber(txn.amountDecimal)
+                          : txn.amountDecimal}
+                      </Amount>
                     </TableCell>
                     <TableCell>
                       <FormField

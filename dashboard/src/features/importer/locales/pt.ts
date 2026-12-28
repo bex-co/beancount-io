@@ -552,6 +552,23 @@ const ptImporter: Record<string, TranslationEntry> = {
     message: "A conta bancária de onde vieram essas transações",
     description: "Hint text for source account field",
   },
+  "importer.configure.purchasesPositive": {
+    message: "Este arquivo mostra as compras como valores positivos",
+    description:
+      "Label of a switch under Source Account, shown for a credit card or other liability account: the uploaded file writes a purchase as 40.00 instead of -40.00",
+  },
+  "importer.configure.purchasesPositiveHint": {
+    message:
+      "Ativar esta opção inverte o sinal de cada valor, de modo que uma compra aumenta o que você deve.",
+    description:
+      "Hint under the switch 'This file lists purchases as positive amounts'",
+  },
+  "importer.configure.looksReversed": {
+    message:
+      "Os sinais parecem invertidos. Há abaixo compras positivas ou pagamentos negativos? Se sim, ative esta opção.",
+    description:
+      "Question under the switch 'This file lists purchases as positive amounts' when the rows look signed the other way round; 'below' is the table of rows",
+  },
   "importer.configure.currency": {
     message: "Moeda",
     description: "Label for currency field",

@@ -21,7 +21,7 @@ vi.mock("@apollo/client/react", () => ({
   useQuery: () => ({ data: undefined, loading: false }),
 }));
 vi.mock("@/common/providers/ledger-provider", () => ({
-  useLedger: () => ({ primaryCurrency: "USD" }),
+  useLedger: () => ({ primaryCurrency: "USD", ledgerData: { options: {} } }),
 }));
 vi.mock("@/common/components/ledger-comboboxes", () => ({
   AccountCombobox: ({ value }: { value: string }) => (

@@ -521,6 +521,23 @@ const faImporter: Record<string, TranslationEntry> = {
     message: "حساب بانکی که این تراکنش‌ها از آن آمده‌اند",
     description: "Hint text for source account field",
   },
+  "importer.configure.purchasesPositive": {
+    message: "این فایل خریدها را با مبلغ مثبت نشان می‌دهد",
+    description:
+      "Label of a switch under Source Account, shown for a credit card or other liability account: the uploaded file writes a purchase as 40.00 instead of -40.00",
+  },
+  "importer.configure.purchasesPositiveHint": {
+    message:
+      "با روشن کردن این گزینه علامت همهٔ مبلغ‌ها برعکس می‌شود تا هر خرید به بدهی شما اضافه شود.",
+    description:
+      "Hint under the switch 'This file lists purchases as positive amounts'",
+  },
+  "importer.configure.looksReversed": {
+    message:
+      "به نظر می‌رسد علامت‌ها برعکس هستند. آیا در زیر خریدها مثبت یا پرداخت‌ها منفی هستند؟ اگر چنین است، این گزینه را روشن کنید.",
+    description:
+      "Question under the switch 'This file lists purchases as positive amounts' when the rows look signed the other way round; 'below' is the table of rows",
+  },
   "importer.configure.currency": {
     message: "ارز",
     description: "Label for currency field",

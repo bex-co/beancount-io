@@ -56,7 +56,7 @@ vi.mock("../../../../hooks/use-import-duplicates", () => ({
 }));
 
 vi.mock("@/common/providers/ledger-provider", () => ({
-  useLedger: () => ({ primaryCurrency: "USD" }),
+  useLedger: () => ({ primaryCurrency: "USD", ledgerData: { options: {} } }),
 }));
 
 vi.mock("@/common/components/ledger-comboboxes", () => ({

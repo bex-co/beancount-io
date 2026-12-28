@@ -22,6 +22,8 @@ export type ImportConfigDraft = {
    * while it is the ledger's currency.
    */
   currencySetBy?: CurrencySetBy;
+  /** The reader said the file lists a card's purchases as positive. */
+  purchasesPositive?: boolean;
   rows: Record<string, ImportConfigRowDraft>;
 };
 
@@ -44,6 +46,8 @@ export type ImportConfigTransactionValues = {
 export type ImportConfigFormValues = {
   sourceAccount: string;
   defaultCurrency: string;
+  /** Rows keep the file's signs; what reads them turns the signs when set. */
+  purchasesPositive: boolean;
   transactions: ImportConfigTransactionValues[];
 };
 
@@ -71,6 +75,7 @@ export function buildImportConfigFormValues(
   return {
     sourceAccount: draft?.sourceAccount ?? "",
     defaultCurrency: draft?.defaultCurrency || primaryCurrency,
+    purchasesPositive: draft?.purchasesPositive ?? false,
     transactions: validRows.map((row, index) => {
       const dateResult = parseDate(row.date);
       const amountResult = parseAmount(row.amountInput, {
@@ -133,6 +138,7 @@ export function toImportConfigDraft(
     sourceAccount: values.sourceAccount,
     defaultCurrency: values.defaultCurrency,
     ...(currencySetBy && { currencySetBy }),
+    ...(values.purchasesPositive && { purchasesPositive: true }),
     rows,
   };
 }

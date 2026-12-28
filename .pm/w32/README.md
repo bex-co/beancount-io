@@ -10,7 +10,6 @@ None yet.
 
 From `/pm-brainstorm simplification and correctness and quality improvement`, 2026-12-28, after an independent review of each proposal; user request via /pmx, 2026-12-28; user routed to w32. The notes are independent, except that 004 follows 002 in the same code.
 
-- [003](./003.md) — Smart Import can flip the signs of a card's file
 - [004](./004.md) — `bea import` names a fee that the file's own balance proves was left out
 - [005](./005.md) — Mobile's Add Budget sends `1000e-3` JPY as 1000 (GitHub #410)
 - [006](./006.md) — A test catches a one-sided edit to the rules `bea` keeps in two places

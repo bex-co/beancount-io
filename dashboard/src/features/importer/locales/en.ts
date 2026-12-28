@@ -522,6 +522,23 @@ const enImporter: Record<string, TranslationEntry> = {
     message: "The bank account these transactions came from",
     description: "Hint text for source account field",
   },
+  "importer.configure.purchasesPositive": {
+    message: "This file lists purchases as positive amounts",
+    description:
+      "Label of a switch under Source Account, shown for a credit card or other liability account: the uploaded file writes a purchase as 40.00 instead of -40.00",
+  },
+  "importer.configure.purchasesPositiveHint": {
+    message:
+      "Turning this on changes the sign of every amount, so a purchase adds to what you owe.",
+    description:
+      "Hint under the switch 'This file lists purchases as positive amounts'",
+  },
+  "importer.configure.looksReversed": {
+    message:
+      "The signs look reversed. Are purchases positive below, or payments negative? If so, turn this on.",
+    description:
+      "Question under the switch 'This file lists purchases as positive amounts' when the rows look signed the other way round; 'below' is the table of rows",
+  },
   "importer.configure.currency": {
     message: "Currency",
     description: "Label for currency field",

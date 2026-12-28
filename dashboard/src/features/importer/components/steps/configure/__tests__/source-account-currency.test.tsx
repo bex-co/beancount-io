@@ -37,7 +37,7 @@ vi.mock("../../../../hooks/use-import-duplicates", () => ({
 }));
 
 vi.mock("@/common/providers/ledger-provider", () => ({
-  useLedger: () => ({ primaryCurrency: "USD" }),
+  useLedger: () => ({ primaryCurrency: "USD", ledgerData: { options: {} } }),
 }));
 
 // A plain input per combobox; Currency shows the currencies it lists first.

@@ -31,7 +31,7 @@ vi.mock("@/common/hooks/use-translations", () => ({
   }),
 }));
 vi.mock("@/common/providers/ledger-provider", () => ({
-  useLedger: () => ({ primaryCurrency: "USD" }),
+  useLedger: () => ({ primaryCurrency: "USD", ledgerData: { options: {} } }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/common/components/ledger-comboboxes", () => {

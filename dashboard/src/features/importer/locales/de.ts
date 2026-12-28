@@ -524,6 +524,23 @@ const deImporter: Record<string, TranslationEntry> = {
     message: "Das Bankkonto, von dem diese Transaktionen stammen",
     description: "Hint text for source account field",
   },
+  "importer.configure.purchasesPositive": {
+    message: "Diese Datei führt Käufe als positive Beträge auf",
+    description:
+      "Label of a switch under Source Account, shown for a credit card or other liability account: the uploaded file writes a purchase as 40.00 instead of -40.00",
+  },
+  "importer.configure.purchasesPositiveHint": {
+    message:
+      "Wenn Sie dies einschalten, kehrt sich das Vorzeichen jedes Betrags um, sodass ein Kauf Ihre Schuld erhöht.",
+    description:
+      "Hint under the switch 'This file lists purchases as positive amounts'",
+  },
+  "importer.configure.looksReversed": {
+    message:
+      "Die Vorzeichen wirken vertauscht. Sind unten die Käufe positiv oder die Zahlungen negativ? Dann schalten Sie dies ein.",
+    description:
+      "Question under the switch 'This file lists purchases as positive amounts' when the rows look signed the other way round; 'below' is the table of rows",
+  },
   "importer.configure.currency": {
     message: "Währung",
     description: "Label for currency field",

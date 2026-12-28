@@ -29,6 +29,7 @@ import {
   resolveDecimalConvention,
   type ImportColumnField,
 } from "../utils/csv-validator";
+import { isCardPayment, isKindHeader } from "../utils/card-sign";
 
 const UNSUPPORTED_LAYOUT_ERROR =
   "Unsupported CSV columns. Expected Date, Description (or Narration) and Amount once each, and at most one Payee — in any order.";
@@ -467,6 +468,11 @@ export function parseCSVContent(
     fallbackDateOrder,
   );
   const columnDates = dateColumn.dates.values();
+  const kindColumns = hasHeader
+    ? records[0].flatMap((column, index) =>
+        isKindHeader(column) ? [index] : [],
+      )
+    : [];
 
   const rows: ParsedRow[] = read.map(({ columns, wellFormed, fields }, idx) => {
     if (!wellFormed) {
@@ -486,7 +492,13 @@ export function parseCSVContent(
     const { dateMixedOrder, ...date } = columnDates.next().value!;
     return buildParsedRow(
       { ...fields, ...date },
-      { ...columnConvention, dateMixedOrder },
+      {
+        ...columnConvention,
+        dateMixedOrder,
+        paymentKind: kindColumns.some((index) =>
+          isCardPayment(columns[index] ?? ""),
+        ),
+      },
     );
   });
 

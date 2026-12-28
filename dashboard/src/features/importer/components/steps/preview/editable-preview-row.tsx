@@ -123,6 +123,7 @@ export function EditablePreviewRow({
         decimalMixed: field === "amount" ? false : row.decimalMixed,
         dateMixedOrder: field === "date" ? undefined : row.dateMixedOrder,
         payeeOptional: row.payeeOptional,
+        paymentKind: row.paymentKind,
       },
     );
 

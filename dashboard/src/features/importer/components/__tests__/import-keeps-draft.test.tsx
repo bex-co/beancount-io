@@ -69,7 +69,7 @@ vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: () => ({ canWrite: true }),
 }));
 vi.mock("@/common/providers/ledger-provider", () => ({
-  useLedger: () => ({ primaryCurrency: "USD" }),
+  useLedger: () => ({ primaryCurrency: "USD", ledgerData: { options: {} } }),
 }));
 // Like the real Combobox, `disabled` reaches the input.
 vi.mock("@/common/components/ledger-comboboxes", () => {

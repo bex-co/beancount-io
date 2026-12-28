@@ -72,6 +72,11 @@ export type ParsedRow = {
    */
   payeeOptional?: boolean;
   description: string;
+  /**
+   * The file's `Type` or `Category` cell, which no import field keeps, calls
+   * this row a payment made to the card (`isCardPayment`).
+   */
+  paymentKind?: boolean;
   /** Numeric amount when the row is valid; placeholder 0 when invalid. */
   amount: number;
   /** Raw amount token kept for editing and distinguishing invalid input from 0. */

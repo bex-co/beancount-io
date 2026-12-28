@@ -583,6 +583,23 @@ const ukImporter: Record<string, TranslationEntry> = {
     message: "Банківський рахунок, з якого надійшли ці транзакції",
     description: "Hint text for source account field",
   },
+  "importer.configure.purchasesPositive": {
+    message: "У цьому файлі покупки записані додатними сумами",
+    description:
+      "Label of a switch under Source Account, shown for a credit card or other liability account: the uploaded file writes a purchase as 40.00 instead of -40.00",
+  },
+  "importer.configure.purchasesPositiveHint": {
+    message:
+      "Якщо ввімкнути, знак кожної суми зміниться, і покупка збільшуватиме ваш борг.",
+    description:
+      "Hint under the switch 'This file lists purchases as positive amounts'",
+  },
+  "importer.configure.looksReversed": {
+    message:
+      "Схоже, знаки обернені. Чи є нижче покупки з додатною сумою або платежі з від’ємною? Якщо так, увімкніть цей параметр.",
+    description:
+      "Question under the switch 'This file lists purchases as positive amounts' when the rows look signed the other way round; 'below' is the table of rows",
+  },
   "importer.configure.currency": {
     message: "Валюта",
     description: "Label for currency field",

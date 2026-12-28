@@ -25,7 +25,7 @@ vi.mock("@/common/hooks/use-translations", () => ({
   }),
 }));
 vi.mock("@/common/providers/ledger-provider", () => ({
-  useLedger: () => ({ primaryCurrency: "USD" }),
+  useLedger: () => ({ primaryCurrency: "USD", ledgerData: { options: {} } }),
 }));
 // Like the real Combobox, `disabled` reaches the input (and hides Clear).
 vi.mock("@/common/components/ledger-comboboxes", () => {

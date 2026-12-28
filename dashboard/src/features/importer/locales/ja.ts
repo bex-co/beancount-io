@@ -487,6 +487,23 @@ const jaImporter: Record<string, TranslationEntry> = {
     message: "これらのトランザクションが発生した銀行口座",
     description: "Hint text for source account field",
   },
+  "importer.configure.purchasesPositive": {
+    message: "このファイルでは購入がプラスの金額で記載されています",
+    description:
+      "Label of a switch under Source Account, shown for a credit card or other liability account: the uploaded file writes a purchase as 40.00 instead of -40.00",
+  },
+  "importer.configure.purchasesPositiveHint": {
+    message:
+      "オンにすると、すべての金額の符号が反転し、購入が負債の増加として記帳されます。",
+    description:
+      "Hint under the switch 'This file lists purchases as positive amounts'",
+  },
+  "importer.configure.looksReversed": {
+    message:
+      "符号が逆のようです。下の表で購入がプラス、または支払いがマイナスになっていませんか？その場合はオンにしてください。",
+    description:
+      "Question under the switch 'This file lists purchases as positive amounts' when the rows look signed the other way round; 'below' is the table of rows",
+  },
   "importer.configure.currency": {
     message: "通貨",
     description: "Label for currency field",

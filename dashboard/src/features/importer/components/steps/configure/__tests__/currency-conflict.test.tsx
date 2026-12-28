@@ -37,7 +37,7 @@ vi.mock("@/common/hooks/use-translations", () => ({
 }));
 
 vi.mock("@/common/providers/ledger-provider", () => ({
-  useLedger: () => ({ primaryCurrency: "USD" }),
+  useLedger: () => ({ primaryCurrency: "USD", ledgerData: { options: {} } }),
 }));
 
 vi.mock("@/common/components/ledger-comboboxes", () => ({

@@ -556,6 +556,23 @@ const caImporter: Record<string, TranslationEntry> = {
     message: "El compte bancari del qual provenen aquestes transaccions",
     description: "Hint text for source account field",
   },
+  "importer.configure.purchasesPositive": {
+    message: "Aquest fitxer mostra les compres com a imports positius",
+    description:
+      "Label of a switch under Source Account, shown for a credit card or other liability account: the uploaded file writes a purchase as 40.00 instead of -40.00",
+  },
+  "importer.configure.purchasesPositiveHint": {
+    message:
+      "En activar aquesta opció canvia el signe de cada import, de manera que una compra augmenta el que deveu.",
+    description:
+      "Hint under the switch 'This file lists purchases as positive amounts'",
+  },
+  "importer.configure.looksReversed": {
+    message:
+      "Els signes semblen invertits. Veieu a sota compres positives o pagaments negatius? Si és així, activeu aquesta opció.",
+    description:
+      "Question under the switch 'This file lists purchases as positive amounts' when the rows look signed the other way round; 'below' is the table of rows",
+  },
   "importer.configure.currency": {
     message: "Moneda",
     description: "Label for currency field",

@@ -479,6 +479,22 @@ const zhImporter: Record<string, TranslationEntry> = {
     message: "这些交易来自的银行账户",
     description: "Hint text for source account field",
   },
+  "importer.configure.purchasesPositive": {
+    message: "此文件将购买记为正数金额",
+    description:
+      "Label of a switch under Source Account, shown for a credit card or other liability account: the uploaded file writes a purchase as 40.00 instead of -40.00",
+  },
+  "importer.configure.purchasesPositiveHint": {
+    message: "开启后，每笔金额的正负号都会反转，这样购买会增加你的欠款。",
+    description:
+      "Hint under the switch 'This file lists purchases as positive amounts'",
+  },
+  "importer.configure.looksReversed": {
+    message:
+      "金额的正负号似乎是反的。下方的购买是正数，或者还款是负数吗？如果是，请开启此选项。",
+    description:
+      "Question under the switch 'This file lists purchases as positive amounts' when the rows look signed the other way round; 'below' is the table of rows",
+  },
   "importer.configure.currency": {
     message: "货币",
     description: "Label for currency field",

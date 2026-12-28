@@ -791,6 +791,7 @@ export function withDateOrder(
             decimalComma: row.decimalComma,
             decimalMixed: row.decimalMixed,
             payeeOptional: row.payeeOptional,
+            paymentKind: row.paymentKind,
           },
         );
   });
@@ -830,11 +831,13 @@ export function buildParsedRow(
     decimalMixed = false,
     dateMixedOrder,
     payeeOptional = false,
+    paymentKind = false,
   }: {
     decimalComma?: boolean;
     decimalMixed?: boolean;
     dateMixedOrder?: MixedDateOrder;
     payeeOptional?: boolean;
+    paymentKind?: boolean;
   } = {},
 ): ParsedRow {
   const errors: string[] = [];
@@ -872,6 +875,7 @@ export function buildParsedRow(
     payee: fields.payee,
     ...(payeeOptional ? { payeeOptional } : {}),
     description: fields.description,
+    ...(paymentKind ? { paymentKind } : {}),
     amountInput: fields.amountInput,
     amount: amountValid ? amountResult.amount! : 0,
     amountFailureReason: amountValid

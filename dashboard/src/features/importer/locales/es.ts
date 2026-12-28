@@ -553,6 +553,23 @@ const esImporter: Record<string, TranslationEntry> = {
     message: "La cuenta bancaria de la que provienen estas transacciones",
     description: "Hint text for source account field",
   },
+  "importer.configure.purchasesPositive": {
+    message: "Este archivo muestra las compras como montos positivos",
+    description:
+      "Label of a switch under Source Account, shown for a credit card or other liability account: the uploaded file writes a purchase as 40.00 instead of -40.00",
+  },
+  "importer.configure.purchasesPositiveHint": {
+    message:
+      "Al activar esta opción cambia el signo de cada monto, de modo que una compra aumenta lo que debes.",
+    description:
+      "Hint under the switch 'This file lists purchases as positive amounts'",
+  },
+  "importer.configure.looksReversed": {
+    message:
+      "Los signos parecen invertidos. ¿Ves abajo compras positivas o pagos negativos? Si es así, activa esta opción.",
+    description:
+      "Question under the switch 'This file lists purchases as positive amounts' when the rows look signed the other way round; 'below' is the table of rows",
+  },
   "importer.configure.currency": {
     message: "Moneda",
     description: "Label for currency field",

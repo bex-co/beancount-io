@@ -484,6 +484,22 @@ const koImporter: Record<string, TranslationEntry> = {
     message: "이 거래가 발생한 은행 계좌",
     description: "Hint text for source account field",
   },
+  "importer.configure.purchasesPositive": {
+    message: "이 파일은 구매를 양수 금액으로 표시합니다",
+    description:
+      "Label of a switch under Source Account, shown for a credit card or other liability account: the uploaded file writes a purchase as 40.00 instead of -40.00",
+  },
+  "importer.configure.purchasesPositiveHint": {
+    message: "켜면 모든 금액의 부호가 바뀌어 구매가 갚을 금액을 늘립니다.",
+    description:
+      "Hint under the switch 'This file lists purchases as positive amounts'",
+  },
+  "importer.configure.looksReversed": {
+    message:
+      "부호가 반대로 보입니다. 아래에서 구매가 양수이거나 결제 대금 납부가 음수인가요? 그렇다면 이 옵션을 켜세요.",
+    description:
+      "Question under the switch 'This file lists purchases as positive amounts' when the rows look signed the other way round; 'below' is the table of rows",
+  },
   "importer.configure.currency": {
     message: "통화",
     description: "Label for currency field",

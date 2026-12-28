@@ -521,6 +521,23 @@ const nlImporter: Record<string, TranslationEntry> = {
     message: "De bankrekening waar deze transacties vandaan komen",
     description: "Hint text for source account field",
   },
+  "importer.configure.purchasesPositive": {
+    message: "Dit bestand toont aankopen als positieve bedragen",
+    description:
+      "Label of a switch under Source Account, shown for a credit card or other liability account: the uploaded file writes a purchase as 40.00 instead of -40.00",
+  },
+  "importer.configure.purchasesPositiveHint": {
+    message:
+      "Als je dit inschakelt, keert het teken van elk bedrag om, zodat een aankoop je schuld verhoogt.",
+    description:
+      "Hint under the switch 'This file lists purchases as positive amounts'",
+  },
+  "importer.configure.looksReversed": {
+    message:
+      "De tekens lijken omgekeerd. Zie je hieronder positieve aankopen of negatieve betalingen? Schakel dit dan in.",
+    description:
+      "Question under the switch 'This file lists purchases as positive amounts' when the rows look signed the other way round; 'below' is the table of rows",
+  },
   "importer.configure.currency": {
     message: "Valuta",
     description: "Label for currency field",

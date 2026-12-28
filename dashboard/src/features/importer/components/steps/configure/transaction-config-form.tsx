@@ -12,12 +12,14 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
   FormMessage,
 } from "@/common/components/ui/form";
 import { Button } from "@/common/components/ui/button";
+import { Switch } from "@/common/components/ui/switch";
 import {
   Alert,
   AlertDescription,
@@ -60,10 +62,12 @@ import { useAccountAvailability } from "@/common/hooks/use-account-availability"
 import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
 import { AccountCurrencyNotice } from "@/common/components/account-currency-notice";
 import { refusesCurrency } from "@/common/lib/beancount/account-currency";
+import { negateDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import { useAccountCurrency } from "@/common/hooks/use-account-currency";
 import type { AddEntryInput } from "@/graphql/definitions";
 import { useImportDuplicates } from "../../../hooks/use-import-duplicates";
 import { importAccountAvailability } from "../../../lib/import-account-availability";
+import { looksReversed } from "../../../utils/card-sign";
 
 /** Row numbers a currency conflict names before eliding the rest. */
 const CONFLICT_ROWS_SHOWN = 5;
@@ -102,7 +106,8 @@ export function TransactionConfigForm({
   const targetsHeadingId = useId();
   const refusalId = useId();
   const currencyNoticeId = useId();
-  const { primaryCurrency } = useLedger();
+  const reversedHintId = useId();
+  const { primaryCurrency, ledgerData } = useLedger();
   const validRows = useMemo(() => getValidImportRows(rows), [rows]);
 
   // Which accounts the ledger can post to on a row's date, and which
@@ -134,6 +139,7 @@ export function TransactionConfigForm({
               (val) => isCurrencyToken(val.trim()),
               t("common.currencyFormat"),
             ),
+          purchasesPositive: z.boolean(),
           transactions: z
             .array(
               z.object({
@@ -220,6 +226,7 @@ export function TransactionConfigForm({
           {
             sourceAccount: values.sourceAccount ?? "",
             defaultCurrency: values.defaultCurrency ?? primaryCurrency,
+            purchasesPositive: values.purchasesPositive ?? false,
             transactions: (values.transactions ?? []).flatMap((txn) =>
               txn?.id
                 ? [
@@ -272,7 +279,11 @@ export function TransactionConfigForm({
     let suggestions: Map<number, AISuggestion>;
     let failure: { cause: unknown } | undefined;
     try {
-      suggestions = await categorizeTransactions(validRows);
+      suggestions = await categorizeTransactions(
+        reversed
+          ? validRows.map((row) => ({ ...row, amount: -row.amount }))
+          : validRows,
+      );
     } catch (err) {
       if (!(err instanceof AICategorizationIncompleteError)) throw err;
       suggestions = err.suggestions;
@@ -335,7 +346,9 @@ export function TransactionConfigForm({
         description: txn.description,
         // Never the raw cell: `(12.50)` or comma-decimal `-1.000` would be
         // refused or written as a different number.
-        amount: txn.amountDecimal,
+        amount: reversed
+          ? negateDecimalNumber(txn.amountDecimal)
+          : txn.amountDecimal,
         sourceAccount: data.sourceAccount,
         targetAccount: txn.targetAccount,
         currency: data.defaultCurrency,
@@ -383,6 +396,29 @@ export function TransactionConfigForm({
   const watchedTransactions = form.watch("transactions");
   const watchedCurrency = form.watch("defaultCurrency");
   const watchedSource = form.watch("sourceAccount");
+
+  // A card's file may list purchases as positive (Amex, Discover, Apple
+  // Card), and booked as written each one lowers what the card owes. The
+  // rows keep the file's signs; everything that books, checks or shows an
+  // amount turns them while the switch is on (w32/003).
+  const isCard = watchedSource
+    .trim()
+    .startsWith(`${ledgerData.options.nameLiabilities || "Liabilities"}:`);
+  const reversed = isCard && form.watch("purchasesPositive");
+  const seemsReversed = useMemo(() => looksReversed(validRows), [validRows]);
+  const asksToReverse = seemsReversed && !reversed;
+  const bookedRows = useMemo(
+    () =>
+      reversed
+        ? watchedTransactions.map(({ id, date, amountDecimal }) => ({
+            id,
+            date,
+            amountDecimal: negateDecimalNumber(amountDecimal),
+          }))
+        : watchedTransactions,
+    [reversed, watchedTransactions],
+  );
+
   const selectedCount = watchedTransactions.filter(
     (txn) => txn.selected,
   ).length;
@@ -447,7 +483,7 @@ export function TransactionConfigForm({
   // choice the reader makes afterwards stands.
   const duplicateIds = useImportDuplicates(
     ledgerId,
-    watchedTransactions,
+    bookedRows,
     watchedSource,
     watchedCurrency,
   );
@@ -599,6 +635,51 @@ export function TransactionConfigForm({
               />
             </div>
 
+            {isCard && (
+              <FormField
+                control={form.control}
+                name="purchasesPositive"
+                render={({ field }) => (
+                  <FormItem
+                    className={cn(
+                      "flex items-start justify-between gap-4 rounded-lg border p-4",
+                      asksToReverse && "border-primary",
+                    )}
+                  >
+                    <div className="space-y-1">
+                      <FormLabel className="leading-snug">
+                        {t("importer.configure.purchasesPositive")}
+                      </FormLabel>
+                      <FormDescription>
+                        {t("importer.configure.purchasesPositiveHint")}
+                      </FormDescription>
+                      {asksToReverse && (
+                        <p
+                          id={reversedHintId}
+                          role="status"
+                          className="text-sm font-medium"
+                        >
+                          {t("importer.configure.looksReversed")}
+                        </p>
+                      )}
+                    </div>
+                    {/* AI Fill reads the signs, so they hold while it runs. */}
+                    <FormControl
+                      aria-describedby={
+                        asksToReverse ? reversedHintId : undefined
+                      }
+                    >
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                        disabled={pending || aiLoading}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+            )}
+
             {hasCurrencyConflict && (
               <Alert variant="destructive" ref={conflictAlertRef} tabIndex={-1}>
                 <AlertCircle className="h-4 w-4" />
@@ -660,6 +741,7 @@ export function TransactionConfigForm({
                 disabled={pending}
                 accounts={accounts}
                 availability={availability}
+                reversed={reversed}
               />
             </div>
 

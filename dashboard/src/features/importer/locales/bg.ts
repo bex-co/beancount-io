@@ -521,6 +521,23 @@ const bgImporter: Record<string, TranslationEntry> = {
     message: "Банковата сметка, от която са тези транзакции",
     description: "Hint text for source account field",
   },
+  "importer.configure.purchasesPositive": {
+    message: "В този файл покупките са записани като положителни суми",
+    description:
+      "Label of a switch under Source Account, shown for a credit card or other liability account: the uploaded file writes a purchase as 40.00 instead of -40.00",
+  },
+  "importer.configure.purchasesPositiveHint": {
+    message:
+      "Ако включите това, знакът на всяка сума се обръща и покупката увеличава дълга ви.",
+    description:
+      "Hint under the switch 'This file lists purchases as positive amounts'",
+  },
+  "importer.configure.looksReversed": {
+    message:
+      "Знаците изглеждат обърнати. Има ли по-долу положителни покупки или отрицателни плащания? Ако да, включете това.",
+    description:
+      "Question under the switch 'This file lists purchases as positive amounts' when the rows look signed the other way round; 'below' is the table of rows",
+  },
   "importer.configure.currency": {
     message: "Валута",
     description: "Label for currency field",
