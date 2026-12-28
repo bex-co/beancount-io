@@ -4422,6 +4422,8 @@ describe("oidc-route: unified MCP + identity provider", () => {
       token_endpoint_auth_signing_alg: "ES256",
       jwks_uri: "https://claude.ai/v1/mcp/jwks",
     },
+    // VS Code added the device grant, which this server does not offer (fetched
+    // 2026-12-27). It must not stop the sign-in.
     "https://insiders.vscode.dev/oauth/client-metadata.json": {
       client_id: "https://insiders.vscode.dev/oauth/client-metadata.json",
       client_name: "Visual Studio Code",
@@ -4430,7 +4432,11 @@ describe("oidc-route: unified MCP + identity provider", () => {
         "http://127.0.0.1:33418/",
         "https://insiders.vscode.dev/redirect",
       ],
-      grant_types: ["authorization_code", "refresh_token"],
+      grant_types: [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:device_code",
+      ],
       response_types: ["code"],
       token_endpoint_auth_method: "none",
     },
@@ -4439,7 +4445,11 @@ describe("oidc-route: unified MCP + identity provider", () => {
       client_name: "Visual Studio Code",
       application_type: "native",
       redirect_uris: ["http://127.0.0.1:33418/", "https://vscode.dev/redirect"],
-      grant_types: ["authorization_code", "refresh_token"],
+      grant_types: [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:device_code",
+      ],
       response_types: ["code"],
       token_endpoint_auth_method: "none",
     },
