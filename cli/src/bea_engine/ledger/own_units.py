@@ -40,7 +40,7 @@ from decimal import Decimal, InvalidOperation
 from functools import cached_property
 from typing import Any, Literal, NamedTuple
 
-from bea_engine.ledger import write
+from bea_engine.ledger import lot_specs
 from bea_engine.ledger.text import BANK_ID_KEYS, IMPORT_ID_KEYS
 
 _ZERO = Decimal(0)
@@ -211,7 +211,7 @@ def took_others(entry: Any, own: OwnUnits, line: Callable[[Any], str | None]) ->
     notes = []
     for postings in taken.values():
         lots = " and ".join(
-            f"{_plain(-leg.units.number)} {leg.units.currency} {write._lot_spec(leg.cost)}"
+            f"{_plain(-leg.units.number)} {leg.units.currency} {lot_specs._lot_spec(leg.cost)}"
             for leg in postings
             if leg.cost
         )
@@ -224,7 +224,7 @@ def took_others(entry: Any, own: OwnUnits, line: Callable[[Any], str | None]) ->
 
 def about(cost: Any) -> str:
     """The cost booking worked out for units given up, short enough to read."""
-    short = write._exponent(cost.number) >= -6
+    short = lot_specs._exponent(cost.number) >= -6
     number = _plain(cost.number) if short else f"about {_plain(cost.number.quantize(_READ))}"
     label = f', "{cost.label}"' if cost.label else ""
     return f"{number} {cost.currency}, {cost.date}{label}"
@@ -270,7 +270,7 @@ def _astray(entry: Any, books: Books) -> frozenset[int]:
         if leg.cost is None or not isinstance(getattr(leg.units, "number", None), Decimal):
             continue
         cost = books.costs.get(leg.meta["lineno"])
-        if write._open_cost(leg):
+        if lot_specs._open_cost(leg):
             if books.holding(leg.account, leg.units.currency).is_empty():
                 given.append((leg, cost))
         elif cost is not None:
@@ -285,7 +285,7 @@ def _astray(entry: Any, books: Books) -> frozenset[int]:
 
 def _half(number: Decimal, most: int = 0) -> Decimal:
     """Half the last place a number is written to, or of the `most`th power of ten where that is less."""
-    return Decimal(5).scaleb(min(write._exponent(number), most) - 1)
+    return Decimal(5).scaleb(min(lot_specs._exponent(number), most) - 1)
 
 
 def _plain(number: Decimal) -> str:
@@ -298,12 +298,12 @@ def _root(posting: Any) -> str:
 
 def _says_no_lot(cost: Any) -> bool:
     """Whether a cost as written leaves its lot open: none, `{}`, or a currency alone."""
-    return cost is None or all(part is None for at, part in enumerate(write._cost_terms(cost, None)) if at != 1)
+    return cost is None or all(part is None for at, part in enumerate(lot_specs._cost_terms(cost, None)) if at != 1)
 
 
 def _names(posting: Any, cost: Any) -> bool:
     """Whether a posting's cost as written can be a lot's, whose number it may round."""
-    number, *rest = write._cost_terms(posting.cost, posting.units)
+    number, *rest = lot_specs._cost_terms(posting.cost, posting.units)
     if number is not None:
         try:
             if cost.number != number and cost.number.quantize(number) != number:
@@ -336,7 +336,7 @@ def _reading(entry: Any, books: Books) -> _Reading | None:
         if number < 0:
             given.append(leg)
         elif number and leg.cost is not None and not leg.cost.merge:
-            terms = write._cost_terms(leg.cost, leg.units, entry.date)
+            terms = lot_specs._cost_terms(leg.cost, leg.units, entry.date)
             if isinstance(terms[0], Decimal) and isinstance(terms[1], str):
                 added.append((leg, _Lot(leg.account, commodity, Cost(*terms))))
     astray = _astray(entry, books)
@@ -376,7 +376,7 @@ def _reading(entry: Any, books: Books) -> _Reading | None:
             return None
     if all(
         books.is_none(one.lot.account)
-        and write._cost_terms(one.posting.cost, one.posting.units)[0] == one.lot.cost.number
+        and lot_specs._cost_terms(one.posting.cost, one.posting.units)[0] == one.lot.cost.number
         for one in taken
     ):
         return None  # None, or one transaction books them: NONE keys both postings by their cost and the day.
@@ -464,7 +464,7 @@ class _Reading:
 
     def _is_open(self, posting: Any) -> bool:
         # Whether a posting's cost has no number and stands for no lot held before, so that it is as good as none.
-        return self.alone and write._open_cost(posting)
+        return self.alone and lot_specs._open_cost(posting)
 
     @property
     def priced(self) -> bool:
@@ -545,7 +545,7 @@ class _Reading:
     @cached_property
     def _basis(self) -> Decimal:
         # What the units given up cost, those of a lot named included.
-        kept = [-leg.units.number * write._cost_terms(leg.cost, leg.units)[0] for leg in self.kept]
+        kept = [-leg.units.number * lot_specs._cost_terms(leg.cost, leg.units)[0] for leg in self.kept]
         return sum(kept, sum((taken.units * taken.lot.cost.number for taken in self.taken), _ZERO))
 
     @cached_property
@@ -585,7 +585,7 @@ class _Reading:
                     return None
                 blank = posting
                 continue
-            if (left := write._left_over([posting])) is None:
+            if (left := lot_specs._left_over([posting])) is None:
                 return None
             currency, weight = next(iter(left.items()), (self.currency, _ZERO))
             if posting.price is not None and posting.cost is None and self.books.price(posting)[0] == "@@":
@@ -609,7 +609,7 @@ class _Reading:
     def _near(self) -> Decimal:
         # How far a rounded amount may be from units times a price: half the last place written, as Beancount has it.
         legs = self._others[0] if self._others is not None else []
-        places = [write._exponent(leg.posting.units.number) for leg in legs if leg.posting.cost is None]
+        places = [lot_specs._exponent(leg.posting.units.number) for leg in legs if leg.posting.cost is None]
         return Decimal(5).scaleb(max([-2, *(place for place in places if place < 0)]) - 1)
 
     @cached_property
@@ -622,7 +622,7 @@ class _Reading:
             if posting.price is None:
                 fetched += sum((one.units * one.lot.cost.number for one in self.taken if one.posting is posting), _ZERO)
                 if any(posting is leg for leg in self.kept):
-                    fetched += -posting.units.number * write._cost_terms(posting.cost, posting.units)[0]
+                    fetched += -posting.units.number * lot_specs._cost_terms(posting.cost, posting.units)[0]
             elif posting.price.currency != self.currency or not isinstance(posting.price.number, Decimal):
                 return None
             else:
@@ -667,7 +667,7 @@ class _Reading:
     @cached_property
     def split(self) -> _Split | None:
         """The other postings shared out between the two transactions, or None where they cannot be."""
-        if any(not isinstance(write._cost_terms(leg.cost, leg.units)[0], Decimal) for leg in self.kept):
+        if any(not isinstance(lot_specs._cost_terms(leg.cost, leg.units)[0], Decimal) for leg in self.kept):
             return None
         if self._others is None or self._fetched is None or self._fetched <= 0:
             return None
@@ -779,9 +779,9 @@ class _Reading:
             cost = cost._replace(label=self._labels[lot][0])
         held = self.books.holding(lot.account, lot.commodity)
         days = [one.cost.date for one in held] + [own.cost.date for own in {own for _, own in self.added} - {lot}]
-        if write._exponent(cost.number) < -12 and cost.date not in days and not self.books.is_none(lot.account):
+        if lot_specs._exponent(cost.number) < -12 and cost.date not in days and not self.books.is_none(lot.account):
             return f"{{{cost.date}}}"
-        return write._lot_spec(cost)
+        return lot_specs._lot_spec(cost)
 
     @cached_property
     def sales(self) -> list[str]:
@@ -801,10 +801,10 @@ class _Reading:
         if posting.price is not None and self._elsewhere is None:
             sign, number, currency = self.books.price(posting)
             if sign == "@@" and len(parts) > 1:
-                return write._sale_prices(units, number, currency)
+                return lot_specs._sale_prices(units, number, currency)
             return [f"{sign} {_plain(number)} {currency}"] * len(parts)
         if self._derived is not None and self._gained:
-            return write._sale_prices(units, self._derived, self.currency)
+            return lot_specs._sale_prices(units, self._derived, self.currency)
         if posting.price is None and not _says_no_lot(posting.cost):
             return [""] * len(parts)
         return [f"@ {_plain(taken.lot.cost.number)} {self.currency}" for taken in parts]

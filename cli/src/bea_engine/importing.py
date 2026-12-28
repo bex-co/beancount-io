@@ -30,6 +30,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal
 
+from bea_engine.ledger import commit, entry_places, error_hints, held_units, proposal, refusals
 from bea_engine.ledger import write as ledger_write
 from bea_engine.ledger.prices import quote_refusal, reciprocal_agrees
 from bea_engine.ledger.text import (
@@ -290,10 +291,10 @@ def answer(
     # Appended rows cannot repair unreadable existing text. Refuse it before
     # extracting rows or calling any ready, even under --allow-errors.
     # An account staged under nounused can still be cleared by this import.
-    if any(ledger_write.is_syntax_error(error) for error in errors) or (
-        not allow_errors and not all(ledger_write.is_unused_open(error) for error in errors)
+    if any(refusals.is_syntax_error(error) for error in errors) or (
+        not allow_errors and not all(refusals.is_unused_open(error) for error in errors)
     ):
-        raise ledger_write.preexisting_refusal(errors, format_errors(errors, file), ledger=snapshot, target=target)
+        raise refusals.preexisting_refusal(errors, format_errors(errors, file), ledger=snapshot, target=target)
 
     logs = io.StringIO()
     notes: list[str] = []
@@ -593,7 +594,7 @@ def answer(
     # duplicate" cited at the template's line, and `--duplicates skip` then
     # dropped them all (w5/325).
     forget_source_lines()
-    lifecycles = ledger_write._lifecycles(existing, snapshot.contents)
+    lifecycles = entry_places._lifecycles(existing, snapshot.contents)
     shared = shared_locations(existing)
     # A stable ID on a transaction the ledger writes is that transaction's,
     # whatever a plugin did to its header: requiring the plugin-free payee and
@@ -710,7 +711,7 @@ def answer(
             return f"a plugin reading row {row} of this import"
         if stated is not None:
             return f"a plugin reading the {type(stated).__name__.lower()} {_where(opened)}"
-        return ledger_write._plugin_origin(opened, "open", {}, {}) or "a plugin"
+        return entry_places._plugin_origin(opened, "open", {}, {}) or "a plugin"
 
     # Each transfer another account's import wrote has one other side here, and
     # each row is the other side of at most one transfer (w5/821, w5/882).
@@ -1376,7 +1377,7 @@ def answer(
         after = {**open_currencies, **_open_currencies(entries_after, Open)}
         after = {name: allowed for name, allowed in after.items() if name not in gone}
         windows_after = {**windows, **_active_windows(entries_after)}
-        lifecycles_after = ledger_write._lifecycles(entries_after, snapshot.contents)
+        lifecycles_after = entry_places._lifecycles(entries_after, snapshot.contents)
         opened_after = after
         for row_dict, entry, was, why, currency_column in unsettled:
             still = _blocked_reason(
@@ -1466,12 +1467,12 @@ def answer(
 
     swapped: list[tuple[int, str]] = []
     # Told by the preview too, before anything is written (w1/772).
-    gains = ledger_write.Gains(written=apply)
+    gains = proposal.Gains(written=apply)
     try:
-        validation_warnings = ledger_write.validate_append(
+        validation_warnings = commit.validate_append(
             file,
             [
-                ledger_write.RowText(row["entry"], f"row {row['row']} of this import", "description", "chained")
+                refusals.RowText(row["entry"], f"row {row['row']} of this import", "description", "chained")
                 for row in rows
                 if row["include"]
             ],
@@ -1503,7 +1504,7 @@ def answer(
         validation_errors = exc.details or [str(exc)]
         # What `--allow-errors` tolerated still travels with the failure (w5/461).
         validation_warnings = list(exc.ledger_errors)
-        if isinstance(exc, ledger_write.CandidateRejected) and exc.preexisting_only:
+        if isinstance(exc, refusals.CandidateRejected) and exc.preexisting_only:
             ledger_refusal = str(exc)
         # Errors the appended rows carry are those rows', as bulk add names
         # them: an unbalanced row previewed as `new`, counted ready, and
@@ -1680,7 +1681,7 @@ def answer(
         snapshot.verify()
         # The preview's validation was of these texts against this snapshot,
         # which `append` verifies unchanged under the lock (w5/577).
-        ledger_write.append(
+        commit.append(
             file,
             texts,
             allow_errors=allow_errors,
@@ -3958,7 +3959,7 @@ def _padded_balance_reason(
     cover = _covering_pad(entries, account, date, currency)
     if cover is None:
         return None
-    held = ledger_write.book_units(entries, account, currency, date)
+    held = held_units.book_units(entries, account, currency, date)
     staged = _reported_unused(cover, errors) and not any(
         isinstance(other, Balance) and other is not balance and other.account == account and other.date > cover.date
         for other in included
@@ -4064,7 +4065,7 @@ def _misstated_balances(
     def suspect(balance: Any) -> bool:
         currency = balance.amount.currency
         return (
-            ledger_write.unsigned_credit_note(
+            held_units.unsigned_credit_note(
                 balance.account, balance.amount.number, Decimal(0), currency, balance.tolerance, options
             )
             is not None
@@ -4691,7 +4692,7 @@ def _inactive_reason(
         if closed is not None and entry.date > closed.date:
             # close_tree's child close has no editable ledger line. Share
             # add's attribution and point to the written parent's close.
-            if hint := ledger_write._plugin_close_hint(closed, lifecycles or {}, {}, {}):
+            if hint := error_hints._plugin_close_hint(closed, lifecycles or {}, {}, {}):
                 description, edit = hint
                 reasons.append(
                     f"Account '{name}' was {description}, before this row's {entry.date}. "

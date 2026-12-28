@@ -24,7 +24,7 @@ import pytest
 from beancount.core.data import Transaction
 
 from bea_engine import managed_load, protocol
-from bea_engine.ledger import adding, appending, rewrites, updating, write
+from bea_engine.ledger import adding, appending, checks, rewrites, updating
 from tests.test_backdated_lot_names_the_old_sale import (
     BOUGHT,
     FIFO,
@@ -528,7 +528,7 @@ def test_a_batch_whose_second_file_is_refused_after_all(tmp_path: Path, monkeypa
     """The gains were worked out for the batch as a whole, so nothing is known of what the part does."""
     parts = {"buys": _buy("2024-01-20", "5", "{150.00 USD}", "Assets:Other"), "sales": _sell("2024-11-15", "10")}
     ledger = _write(tmp_path, FIFO + BOUGHT.removeprefix(OPENS), **parts)
-    planned, validate = updating._validate_plans, write.validate_candidate
+    planned, validate = updating._validate_plans, checks.validate_candidate
 
     def validates(candidate: Path, file: Path, **kw: Any) -> list[str]:
         if file.name == "sales.bean" and "also" not in kw:  # as it is written, not as it was planned
@@ -536,7 +536,7 @@ def test_a_batch_whose_second_file_is_refused_after_all(tmp_path: Path, monkeypa
         return validate(candidate, file, **kw)
 
     monkeypatch.setattr(updating, "_validate_plans", lambda *args, **kw: (planned(*args, **kw)[0], set()))
-    monkeypatch.setattr(write, "validate_candidate", validates)
+    monkeypatch.setattr(checks, "validate_candidate", validates)
     asked = [
         {"id": "buys.bean:1", "account": MOVES[1]},
         {"id": "sales.bean:1", "account": "Income:Gains=Income:Dividends"},

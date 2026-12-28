@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from bea_engine import initiating, protocol
-from bea_engine.ledger import write
+from bea_engine.ledger import commit, write
 
 
 def _refusing(code: int):  # type: ignore[no-untyped-def]
@@ -51,7 +51,7 @@ def test_a_write_into_a_new_included_file_creates_it(tmp_path: Path, no_hard_lin
     main = tmp_path / "main.bean"
     main.write_text('option "operating_currency" "USD"\n2026-01-01 open Assets:Checking USD\ninclude "txns/*.bean"\n')
 
-    write.append(main, ['2026-02-02 note Assets:Checking "hi"\n'], into=tmp_path / "txns" / "2026.bean")
+    commit.append(main, ['2026-02-02 note Assets:Checking "hi"\n'], into=tmp_path / "txns" / "2026.bean")
 
     assert '2026-02-02 note Assets:Checking "hi"' in (tmp_path / "txns" / "2026.bean").read_text()
     assert _staging_left(tmp_path / "txns") == []

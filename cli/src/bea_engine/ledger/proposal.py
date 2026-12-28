@@ -1,6 +1,6 @@
 """A write as it is judged before it is made: the ledger loaded with it, and what its checks look up there.
 
-`write.validate_candidate` builds one `Proposal` and hands it to every check, so the ledger is loaded once whatever
+`checks.validate_candidate` builds one `Proposal` and hands it to every check, so the ledger is loaded once whatever
 refuses the write.
 """
 
@@ -16,46 +16,42 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 from bea_engine import managed_load
 from bea_engine.ledger import rewrites, unheld_lots
+from bea_engine.ledger.added_costs import CurrencyLessCost, LotCurrency, currency_less_costs, lot_currencies
+from bea_engine.ledger.assertion_hints import _appended_transactions, _assertion_key
+from bea_engine.ledger.entry_places import _lifecycles, _meta_location, _proposed_entry, _rewritten_in_place
+from bea_engine.ledger.held_units import LedgerHoldings
+from bea_engine.ledger.lot_moves import UndatedMove, UndatedSwap, undated_moves
+from bea_engine.ledger.lot_specs import _positive_lots
+from bea_engine.ledger.refusals import _exit_refusal, is_invalid_pad_account, is_syntax_error, is_unused_open
+from bea_engine.ledger.sale_forms import SaleLots, _Holding, _lots_to_sell
+from bea_engine.ledger.standing import _in_line_order, _on_the_writes_copy, _preexisting_errors
 from bea_engine.ledger.text import lexer_lines
-from bea_engine.ledger.write import (
-    CurrencyLessCost,
-    LedgerHoldings,
-    LedgerSnapshot,
-    LotCurrency,
-    SaleLots,
-    UndatedMove,
-    UndatedSwap,
-    _appended_transactions,
-    _assertion_key,
-    _exit_refusal,
-    _filled_with,
-    _Holding,
-    _in_line_order,
-    _lifecycles,
-    _lots_to_sell,
-    _meta_location,
-    _on_the_writes_copy,
-    _positive_lots,
-    _preexisting_errors,
-    _proposed_entry,
-    _rewritten_in_place,
-    _uncosted_legs,
-    _uncosted_moves,
-    _UncostedMove,
-    currency_less_costs,
-    is_invalid_pad_account,
-    is_syntax_error,
-    is_unused_open,
-    lot_currencies,
-    member_lines,
-    refuse_cache_over_ledger,
-    undated_moves,
+from bea_engine.ledger.uncosted_legs import _filled_with, _uncosted_legs, _uncosted_moves, _UncostedMove
+from bea_engine.ledger.write import LedgerSnapshot, member_lines, refuse_cache_over_ledger
+from bea_engine.protocol import (
+    EngineError,
+    PluginExited,
+    UsageError,
 )
-from bea_engine.protocol import EngineError, PluginExited, UsageError
 from bea_engine.query import padding_locations
 
 if TYPE_CHECKING:
     from bea_engine.ledger import own_units
+
+
+#: What a validation shows its caller of the load it makes: the entries, the file each staged copy stands for, and
+#: the options.
+type Inspect = Callable[[list[Any], dict[Path, Path], dict[str, Any]], None]
+
+
+@dataclass
+class Gains:
+    """Asks a validation what the write does to the gains of the sales the ledger has, and holds the answer (w1/772)."""
+
+    #: Whether the write follows, or this is a preview of it.
+    written: bool
+    #: What to warn of, and the lines that keep each gain, one item each; empty where none changes.
+    said: list[str] = field(default_factory=list)
 
 
 class _CostIndex(NamedTuple):

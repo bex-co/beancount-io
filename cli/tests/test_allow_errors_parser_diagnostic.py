@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from bea_engine.ledger import write as ledger_write
+from bea_engine.ledger import commit, refusals
 from bea_engine.query import readable_parser_message
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -214,8 +214,8 @@ def test_a_parser_diagnostic_the_write_introduces_is_still_refused(tmp_path: Pat
     """Only the new diagnostic blocks; the one already in the books is not named."""
     ledger = _ledger(tmp_path, INVALID_OPTION)
 
-    with pytest.raises(ledger_write.CandidateRejected) as refused:
-        ledger_write.append(ledger, ["poptag #absent"], allow_errors=True, one_entry_each=False)
+    with pytest.raises(refusals.CandidateRejected) as refused:
+        commit.append(ledger, ["poptag #absent"], allow_errors=True, one_entry_each=False)
 
     assert str(refused.value) == "The change would introduce 1 new ledger error(s); nothing was written."
     assert len(refused.value.details) == 1

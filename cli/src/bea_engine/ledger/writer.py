@@ -1,4 +1,4 @@
-"""Write beancount directives to local .bean files."""
+"""Beancount directives as the text a ledger holds them in."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ from collections.abc import Callable, Iterable
 from contextlib import contextmanager
 from contextvars import ContextVar
 from decimal import Context, Decimal
-from pathlib import Path
 from typing import Any, NamedTuple, cast
 
 from beancount.core import account as beancount_account
@@ -37,7 +36,6 @@ from beancount.utils import misc_utils
 
 from bea_engine.ledger import write as ledger_write
 from bea_engine.ledger.models import (
-    BalanceDirective,
     CloseDirective,
     CommodityDirective,
     CustomDirective,
@@ -52,8 +50,6 @@ from bea_engine.ledger.models import (
     NoteDirective,
     OpenDirective,
     PadDirective,
-    PriceDirective,
-    TransactionDirective,
     TransactionHeader,
 )
 from bea_engine.ledger.text import single_line
@@ -532,29 +528,6 @@ def format_entry(entry: Any) -> str:
     return first + separator + rest
 
 
-def _append(
-    file_path: Path,
-    *texts: str,
-    allow_errors: bool = False,
-    into: Path | None = None,
-    snapshot: ledger_write.LedgerSnapshot | None = None,
-    stages_pad: bool = False,
-    validated: list[str] | None = None,
-    noted: list[tuple[int, str]] | None = None,
-) -> list[str]:
-    return ledger_write.append(
-        file_path,
-        list(texts),
-        allow_errors=allow_errors,
-        into=into,
-        snapshot=snapshot,
-        stages_pad=stages_pad,
-        validated=validated,
-        rounded=noted,
-        swapped=noted,
-    )
-
-
 def format_transaction(directive: TransactionHeader, *, loaded: bool = False) -> str:
     """A transaction model as Beancount text.
 
@@ -628,27 +601,6 @@ def format_transaction(directive: TransactionHeader, *, loaded: bool = False) ->
     return str(format_entry(entry))
 
 
-def write_transaction(
-    file_path: Path, directive: TransactionDirective, *, allow_errors: bool = False, into: Path | None = None
-) -> list[str]:
-    return _append(file_path, format_transaction(directive), allow_errors=allow_errors, into=into)
-
-
-def write_transactions(
-    file_path: Path,
-    texts: list[str],
-    *,
-    allow_errors: bool = False,
-    into: Path | None = None,
-    noted: list[tuple[int, str]] | None = None,
-) -> list[str]:
-    """Append a batch, each as `format_transaction` gives it. Byte-identical to writing them one at a time.
-
-    `noted` collects what `append` says of one of them, by its line: its `rounded` and `swapped`.
-    """
-    return _append(file_path, *texts, allow_errors=allow_errors, into=into, noted=noted)
-
-
 def _open_entry(directive: OpenDirective) -> Open:
     """An open model as the entry `write_open` appends, its booking method refused if Beancount cannot use it."""
     booking = None
@@ -673,68 +625,6 @@ def _open_entry(directive: OpenDirective) -> Open:
         account=directive.account,
         currencies=directive.currencies if directive.currencies else [],
         booking=booking,
-    )
-
-
-def write_open(
-    file_path: Path,
-    directive: OpenDirective,
-    *,
-    allow_errors: bool = False,
-    into: Path | None = None,
-    snapshot: ledger_write.LedgerSnapshot | None = None,
-) -> list[str]:
-    return _append(file_path, retry_safe_text(directive), allow_errors=allow_errors, into=into, snapshot=snapshot)
-
-
-def write_close(
-    file_path: Path,
-    directive: CloseDirective,
-    *,
-    allow_errors: bool = False,
-    into: Path | None = None,
-    snapshot: ledger_write.LedgerSnapshot | None = None,
-    validated: list[str] | None = None,
-) -> list[str]:
-    return _append(
-        file_path,
-        retry_safe_text(directive),
-        allow_errors=allow_errors,
-        into=into,
-        snapshot=snapshot,
-        validated=validated,
-    )
-
-
-def write_balance(
-    file_path: Path,
-    directive: BalanceDirective,
-    *,
-    allow_errors: bool = False,
-    into: Path | None = None,
-    snapshot: ledger_write.LedgerSnapshot | None = None,
-) -> list[str]:
-    entry = Balance(
-        meta={},
-        date=directive.date,
-        account=directive.account,
-        amount=BcAmount(directive.amount.number, directive.amount.currency),
-        tolerance=directive.tolerance,
-        diff_amount=None,
-    )
-    return _append(file_path, format_entry(entry), allow_errors=allow_errors, into=into, snapshot=snapshot)
-
-
-def write_pad(
-    file_path: Path,
-    directive: PadDirective,
-    *,
-    allow_errors: bool = False,
-    into: Path | None = None,
-    snapshot: ledger_write.LedgerSnapshot | None = None,
-) -> list[str]:
-    return _append(
-        file_path, retry_safe_text(directive), allow_errors=allow_errors, into=into, snapshot=snapshot, stages_pad=True
     )
 
 
@@ -783,81 +673,6 @@ def retry_safe_text(
             links=frozenset(directive.links) if directive.links else None,
         )
     return format_entry(entry)
-
-
-def write_note(
-    file_path: Path,
-    directive: NoteDirective,
-    *,
-    allow_errors: bool = False,
-    into: Path | None = None,
-    snapshot: ledger_write.LedgerSnapshot | None = None,
-) -> list[str]:
-    return _append(file_path, retry_safe_text(directive), allow_errors=allow_errors, into=into, snapshot=snapshot)
-
-
-def write_event(
-    file_path: Path,
-    directive: EventDirective,
-    *,
-    allow_errors: bool = False,
-    into: Path | None = None,
-    snapshot: ledger_write.LedgerSnapshot | None = None,
-) -> list[str]:
-    return _append(file_path, retry_safe_text(directive), allow_errors=allow_errors, into=into, snapshot=snapshot)
-
-
-def write_price(
-    file_path: Path, directive: PriceDirective, *, allow_errors: bool = False, into: Path | None = None
-) -> list[str]:
-    entry = Price(
-        meta={},
-        date=directive.date,
-        currency=directive.currency,
-        amount=BcAmount(directive.amount.number, directive.amount.currency),
-    )
-    return _append(file_path, format_entry(entry), allow_errors=allow_errors, into=into)
-
-
-def write_commodity(
-    file_path: Path,
-    directive: CommodityDirective,
-    *,
-    allow_errors: bool = False,
-    into: Path | None = None,
-    snapshot: ledger_write.LedgerSnapshot | None = None,
-) -> list[str]:
-    return _append(file_path, retry_safe_text(directive), allow_errors=allow_errors, into=into, snapshot=snapshot)
-
-
-def write_document(
-    file_path: Path,
-    directive: DocumentDirective,
-    *,
-    allow_errors: bool = False,
-    into: Path | None = None,
-    snapshot: ledger_write.LedgerSnapshot | None = None,
-) -> list[str]:
-    return _append(file_path, retry_safe_text(directive), allow_errors=allow_errors, into=into, snapshot=snapshot)
-
-
-def write_custom(
-    file_path: Path,
-    directive: CustomDirective,
-    *,
-    allow_errors: bool = False,
-    into: Path | None = None,
-    snapshot: ledger_write.LedgerSnapshot | None = None,
-    validated: list[str] | None = None,
-) -> list[str]:
-    return _append(
-        file_path,
-        retry_safe_text(directive),
-        allow_errors=allow_errors,
-        into=into,
-        snapshot=snapshot,
-        validated=validated,
-    )
 
 
 def custom_text(entry: Custom) -> str:

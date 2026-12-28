@@ -17,6 +17,7 @@ from typing import Any
 
 from bea_engine import stopping
 from bea_engine.amounts import parse_decimal_number
+from bea_engine.ledger import checks
 from bea_engine.ledger import write as ledger_write
 from bea_engine.paths import expand_path
 from bea_engine.protocol import AuthError, ConflictError, LedgerError, UsageError
@@ -120,7 +121,7 @@ def _write_new_ledger(file: Path, content: str) -> None:
     created = _make_parent(file)
     try:
         with ledger_write.candidate_file(file, content) as candidate:
-            ledger_write.validate_candidate(candidate, file)
+            checks.validate_candidate(candidate, file)
             stopping.check()
             try:
                 # Atomic creation without replacing a file another process created.

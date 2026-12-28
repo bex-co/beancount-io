@@ -31,14 +31,14 @@ pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="a directory can
 WRITER = """\
 import os, sys, threading
 from pathlib import Path
-from bea_engine.ledger import formatting, write
+from bea_engine.ledger import commit, formatting, write
 
 action, file = sys.argv[1], Path(sys.argv[2])
 done = threading.Event()
 
 def work():
     if action == "append":
-        write.append(file, ['2024-03-01 * "waited"\\n  Expenses:Food 1.00 USD\\n  Assets:Cash\\n'])
+        commit.append(file, ['2024-03-01 * "waited"\\n  Expenses:Food 1.00 USD\\n  Assets:Cash\\n'])
     elif action == "format":
         formatting.format_files([file], in_place=True, prefix_width=None, num_width=None, currency_column=None)
     else:

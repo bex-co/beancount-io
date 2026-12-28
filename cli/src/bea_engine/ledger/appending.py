@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from bea_engine import protocol
+from bea_engine.ledger import added_costs, commit, lot_moves, proposal, refusals, sale_forms, uncosted_legs
 from bea_engine.ledger import write as ledger_write
 from bea_engine.ledger.text import (
     folder_document_refusal,
@@ -50,9 +51,9 @@ def answer(
     _refuse_invisible_new_accounts(entries, file, snapshot)
     target = ledger_write.destination(file, into)
     padded = _PaddedBalances(text, entries, snapshot, target, into)
-    gains = ledger_write.Gains(written=not dry_run)
+    gains = proposal.Gains(written=not dry_run)
     try:
-        warnings = ledger_write.validate_append(
+        warnings = commit.validate_append(
             file,
             [text],
             allow_errors=allow_errors,
@@ -62,33 +63,33 @@ def answer(
             inspect=padded.inspect if padded.lines else None,
             gains=gains,
         )
-    except ledger_write.SelfCostRejected as refused:
+    except added_costs.SelfCostRejected as refused:
         # `{}` that booking costs in the units' own commodity, refused as a typed `{USD}` is above (w1/355).
         first = refused.refused[0]
         raise protocol.UsageError(f"Write rejected: {first.account} {first.tail}") from None
-    except ledger_write.LateLotRejected as refused:
+    except added_costs.LateLotRejected as refused:
         # A lot dated after the purchase that opens it reports a negative holding period (w1/549).
         late = refused.late[0]
         raise protocol.UsageError(f"Write rejected: {late.account} {late.tail} {late.hint}") from None
-    except ledger_write.UndatedMoveRejected as refused:
+    except lot_moves.UndatedMoveRejected as refused:
         # A move whose lot names no date is dated the move's day by booking (w1/555).
         raise protocol.UsageError(f"Write rejected: {refused.moves[0].account} {refused.advice}") from None
-    except ledger_write.UncostedLegRejected as refused:
+    except uncosted_legs.UncostedLegRejected as refused:
         if padded.explain(refused):
             raise padded.refusal() from None
         # A sale priced without its lot books a new short beside the lot (w1/437),
         # and a purchase priced without its cost units with no cost basis (w1/440).
         leg = refused.legs[0]
         raise protocol.UsageError(f"Write rejected: {leg.leg} {leg.tail} {' '.join([leg.hint, *leg.more])}") from None
-    except ledger_write.CurrencyLessCostRejected as refused:
+    except added_costs.CurrencyLessCostRejected as refused:
         # A cost with no currency that neither the other legs nor the account's lots give one (w1/637).
         bare = refused.costs[0]
         raise protocol.UsageError(f"Write rejected: {bare.account}: {bare.tail}") from None
-    except ledger_write.LotCurrencyRejected as refused:
+    except added_costs.LotCurrencyRejected as refused:
         # Lots selected at a cost with no currency, in an account whose lots are in more than one (w1/698).
         lot = refused.transactions[0][0]
         raise protocol.UsageError(f"Write rejected: posting {lot.number}, {lot.account}: {refused.advice}") from None
-    except ledger_write.CandidateRejected as refused:
+    except refusals.CandidateRejected as refused:
         if padded.explain(refused):
             raise padded.refusal() from None
         raise
@@ -111,7 +112,7 @@ def answer(
             "seed": seed.decode("utf-8"),
             "created": not (target.exists() or target.is_symlink()),
         }
-    ledger_write.append(
+    commit.append(
         file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot, one_entry_each=False, gains=False
     )
     return {"written": len(entries), "target": str(target), "warnings": warnings}
@@ -192,7 +193,7 @@ class _PaddedBalances:
         path = Path(str(entry.meta.get("filename")))
         return self._staged.get(path, path), entry.meta.get("lineno")
 
-    def explain(self, rejected: ledger_write.CandidateRejected) -> bool:
+    def explain(self, rejected: refusals.CandidateRejected) -> bool:
         """Whether every failure of the text is a misstated balance's: one its padding moved, or its pad.
 
         A pad that hides the first figure's wrong sign makes the next, right
@@ -322,7 +323,7 @@ def _explained(error: Any, entries: list[Any], file: Path) -> str:
     from bea_engine import managed_load
 
     message = format_error(error)
-    if ledger_write.COST_AND_PRICE_CURRENCIES not in message:
+    if uncosted_legs.COST_AND_PRICE_CURRENCIES not in message:
         return message
     line = (error.source or {}).get("lineno")
     for entry in entries:
@@ -332,7 +333,7 @@ def _explained(error: Any, entries: list[Any], file: Path) -> str:
                     existing, _, options = managed_load.load_file(file)
                 except (OSError, protocol.EngineError):
                     return message
-                advice = ledger_write.foreign_price_advice(existing, options, posting, entry.date)
+                advice = sale_forms.foreign_price_advice(existing, options, posting, entry.date)
                 return f"{message}. {advice}" if advice is not None else message
     return message
 

@@ -239,7 +239,7 @@ def test_a_bulk_row_and_ask_text_carry_the_two_lots(tmp_path: Path) -> None:
 def test_the_lots_sum_to_the_total_exactly(units: str, total: str, legs: list[tuple[str, str]] | None) -> None:
     from beancount.core.position import Cost
 
-    from bea_engine.ledger.write import _total_cost_legs
+    from bea_engine.ledger.lot_specs import _total_cost_legs
 
     cost = Cost(None, "USD", None, None)
     written = _total_cost_legs("Assets:Broker", Decimal(units), "VTI", cost, Decimal(total))

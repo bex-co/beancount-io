@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from bea_engine import protocol
-from bea_engine.ledger import write
+from bea_engine.ledger import commit
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = """option "operating_currency" "USD"
@@ -161,9 +161,9 @@ def test_single_token_spellings_still_write(ledger: Path) -> None:
 def test_an_append_reads_back_as_one_directive_per_text(ledger: Path, text: str) -> None:
     """The writer's last line of defence: whatever a field let through, one text is one directive."""
     with pytest.raises(protocol.UsageError, match="Nothing was written"):
-        write.append(ledger, [text])
+        commit.append(ledger, [text])
     assert ledger.read_text() == LEDGER
-    write.append(ledger, ["2026-02-01 open Assets:New USD\n", '2026-02-01 note Assets:Cash "a\nb"\n'])
+    commit.append(ledger, ["2026-02-01 open Assets:New USD\n", '2026-02-01 note Assets:Cash "a\nb"\n'])
     assert ledger.read_text().count("2026-02-01") == 2
 
 

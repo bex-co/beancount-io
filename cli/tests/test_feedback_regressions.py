@@ -11,7 +11,7 @@ from beancount import loader
 from beancount.core.data import Transaction
 from typer.testing import CliRunner
 
-from bea_engine.ledger import write as ledger_write
+from bea_engine.ledger import checks, commit
 from bea_engine.protocol import ConflictError
 from bea_engine.query import build_shell
 from cli.main import app
@@ -236,7 +236,7 @@ def test_included_file_changes_during_validation_abort_the_write(
 ) -> None:
     root, target = split
     original = target.read_bytes()
-    validate = ledger_write.validate_candidate
+    validate = checks.validate_candidate
     accounts = target.parent / "accounts.bean"
 
     def changed(*args, **kwargs):
@@ -249,9 +249,9 @@ def test_included_file_changes_during_validation_abort_the_write(
             accounts.unlink()
         return warnings
 
-    monkeypatch.setattr(ledger_write, "validate_candidate", changed)
+    monkeypatch.setattr(checks, "validate_candidate", changed)
     with pytest.raises(ConflictError):
-        ledger_write.append(root, ['2026-01-01 event "test" "value"'], into=target)
+        commit.append(root, ['2026-01-01 event "test" "value"'], into=target)
     assert target.read_bytes() == original
 
 

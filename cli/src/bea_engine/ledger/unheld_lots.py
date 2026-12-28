@@ -27,7 +27,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from bea_engine.ledger import write
+from bea_engine.ledger import entry_places, lot_moves, lot_specs, refusals, sale_forms, uncosted_legs
 from bea_engine.query import padding_locations
 
 if TYPE_CHECKING:
@@ -202,7 +202,7 @@ def _units_text(leg: Any) -> str:
 
 def _states_cost(leg: Any) -> bool:
     """Whether a posting's cost has a number, which Beancount works out otherwise."""
-    return isinstance(write._cost_terms(leg.cost, leg.units)[0], Decimal)
+    return isinstance(lot_specs._cost_terms(leg.cost, leg.units)[0], Decimal)
 
 
 def _line(leg: Any) -> Any:
@@ -325,7 +325,7 @@ def _replaces_units(
     others = [leg for leg in entry.postings if leg.units.currency != posting.units.currency]
     if (
         not priced
-        and not write._left_over(others)
+        and not lot_specs._left_over(others)
         and all(
             leg.price is None and leg.cost is not None
             for leg in entry.postings
@@ -381,7 +381,7 @@ def appended_unheld(
     for entry in entries:
         if not isinstance(entry, Transaction) or not own(entry):
             continue
-        loaded.setdefault(write._meta_location(entry), entry)
+        loaded.setdefault(entry_places._meta_location(entry), entry)
         legs: list[Any] = entry.postings
         costed = [leg for leg in legs if isinstance(leg.cost, Cost) and leg.units is not None]
         if any(_units(leg) < 0 for leg in costed):
@@ -431,7 +431,7 @@ def appended_unheld(
         return others_hold(entry, posting, same)
 
     def judge(entry: Any, posting: Any, short: bool, covers: bool) -> bool:
-        copied = loaded.get(write._meta_location(entry), entry) is not entry
+        copied = loaded.get(entry_places._meta_location(entry), entry) is not entry
         if covers or copied:
             return False
         if not _judged_account(posting.account, booking, options):
@@ -513,11 +513,11 @@ def as_errors(
     named: dict[tuple[Any, Any], list[Any]] = defaultdict(list)
     for error in errors:
         if isinstance(getattr(error, "entry", None), Transaction):
-            named[write._meta_location(error.entry)].append(error)
+            named[entry_places._meta_location(error.entry)].append(error)
     found, answered = [], set()
     for entry, unheld in refused:
         account, commodity = unheld[0].account, unheld[0].units.currency
-        others = named.get(write._meta_location(entry), [])
+        others = named.get(entry_places._meta_location(entry), [])
         if others:
             unlisted = f"Invalid currency {commodity} for account '{account}'"
             before: Iterable[Any] = (
@@ -631,10 +631,10 @@ def _deed(entry: Any, legs: Sequence[Any], options: Mapping[str, Any]) -> tuple[
         leg for leg in entry.postings if leg.account != giver and _units(leg) > 0 and leg.units.currency == commodity
     ]
     given, taken = (
-        {write._cost_terms(leg.cost, leg.units)[0] for leg in own if leg.cost is not None} for own in (legs, takers)
+        {lot_specs._cost_terms(leg.cost, leg.units)[0] for leg in own if leg.cost is not None} for own in (legs, takers)
     )
     if _added(entry, legs[0]) and not given & taken - {None}:
-        return _SPLIT if all(map(_states_units, others)) and write._left_over(others) == {} else _GIFT
+        return _SPLIT if all(map(_states_units, others)) and lot_specs._left_over(others) == {} else _GIFT
     if _received(entry, commodity, giver):
         # At another cost than the lot's it is split or restated on its way.
         return _MOVE if not taken or None in given | taken or given & taken else _GIFT
@@ -653,13 +653,13 @@ def spec_text(spec: Any) -> str:
     """A posting's cost as typed: `{60000.00 USD, 2026-01-10}`, `{"cold"}` or `{{3000.00 USD}}`."""
     total = getattr(spec, "number_total", None)
     if not isinstance(total, Decimal):
-        return write._cost_spec_text(spec)
+        return lot_specs._cost_spec_text(spec)
     each = spec.number_per
     if isinstance(each, Decimal) and each:
-        return write._cost_spec_text(spec._replace(number_total=None)).replace(
+        return lot_specs._cost_spec_text(spec._replace(number_total=None)).replace(
             format(each, "f"), f"{format(each, 'f')} # {format(total, 'f')}", 1
         )
-    return "{" + write._cost_spec_text(spec._replace(number_per=total, number_total=None)) + "}"
+    return "{" + lot_specs._cost_spec_text(spec._replace(number_per=total, number_total=None)) + "}"
 
 
 def _and(items: Sequence[str]) -> str:
@@ -710,7 +710,7 @@ class _Cover:
     """How one account can give up what an entry asks for: the postings to write, and the lots they take."""
 
     legs: list[str]
-    lots: list[write.MovedLot]
+    lots: list[lot_specs.MovedLot]
     left: list[Any]  # what the account holds of the commodity after them
 
 
@@ -774,7 +774,7 @@ class NoLot:
 
     def _lots(self, account: str) -> list[Any]:
         # The lots of the commodity `account` holds before the entry in the currency asked for, oldest first.
-        lots = write._positive_lots(self.books.holding(self.entry, account, self.commodity))
+        lots = lot_specs._positive_lots(self.books.holding(self.entry, account, self.commodity))
         return [lot for lot in lots if self.costed_in in (None, lot.cost.currency)]
 
     def _later(self, account: str) -> Iterable[tuple[Any, Any]]:
@@ -802,7 +802,7 @@ class NoLot:
         least = dict(held)
         later = [leg for _, leg in sorted(self._later(account), key=lambda item: item[0].date)]
         for leg in [*self._beside(account), *later]:
-            taken = next((cost for cost in held if leg.cost is not None and write._spec_matches(leg, cost)), None)
+            taken = next((cost for cost in held if leg.cost is not None and lot_specs._spec_matches(leg, cost)), None)
             if taken is not None:
                 held[taken] += leg.units.number
                 least[taken] = min(least[taken], held[taken])
@@ -830,7 +830,7 @@ class NoLot:
         costs = {_line(leg): leg.cost for leg in self.booked.postings if leg.cost is not None}
         return [
             leg._replace(cost=leg.cost._replace(number_per=cost.number, currency=cost.currency))
-            if write._open_cost(leg) and (cost := costs.get(_line(leg))) is not None
+            if lot_specs._open_cost(leg) and (cost := costs.get(_line(leg))) is not None
             else leg
             for leg in self.legs
         ]
@@ -839,10 +839,10 @@ class NoLot:
     def _dated_alike(self) -> Sequence[Any]:
         # The same, those still open naming the one date that the units added back carry, which is their lot's.
         days = {leg.cost.date for leg in _added(self.entry, self.legs[0]) if leg.cost.date}
-        if self.deed is _SALE or len(days) != 1 or not any(map(write._empty_cost, self._asked)):
+        if self.deed is _SALE or len(days) != 1 or not any(map(lot_specs._empty_cost, self._asked)):
             return []
         return [
-            leg._replace(cost=leg.cost._replace(date=min(days))) if write._empty_cost(leg) else leg
+            leg._replace(cost=leg.cost._replace(date=min(days))) if lot_specs._empty_cost(leg) else leg
             for leg in self._asked
         ]
 
@@ -888,27 +888,31 @@ class NoLot:
             notes.insert(1, f"Name that lot's date in the other new units as well: {_and(beside)}.")
             kept = [leg for leg in kept if _line(leg) not in dated]
         if kept:
-            notes.append(write._keep_others(next((leg.account for leg in kept if not _states_units(leg)), None)))
+            notes.append(
+                uncosted_legs._keep_others(next((leg.account for leg in kept if not _states_units(leg)), None))
+            )
         return " ".join(notes) + self._unbooked(account)
 
     def _price_text(self, leg: Any) -> tuple[str, str, str]:
         sign, number, currency = self.books.price(leg)
         return sign, format(number, "f"), currency
 
-    def _off(self, lots: Sequence[write.MovedLot], dated: Mapping[Any, list[str]]) -> bool:
+    def _off(self, lots: Sequence[lot_specs.MovedLot], dated: Mapping[Any, list[str]]) -> bool:
         # Whether the entry, which balanced as it loaded, no longer does with these lots and new units.
         given = {_line(leg) for leg in self.legs}
-        was = write._left_over(
+        was = lot_specs._left_over(
             [leg for leg in (self.booked or self.entry).postings if _line(leg) in given | dated.keys()]
         )
-        now = write._left_over(
-            [*write._reductions(lots), *write._booked_legs([text for own in dated.values() for text in own])]
+        now = lot_specs._left_over(
+            [*lot_specs._reductions(lots), *lot_moves._booked_legs([text for own in dated.values() for text in own])]
             if dated
-            else write._reductions(lots)
+            else lot_specs._reductions(lots)
         )
         return was != now
 
-    def _dated(self, back: list[Any], lots: Sequence[write.MovedLot]) -> tuple[dict[Any, list[str]] | None, list[str]]:
+    def _dated(
+        self, back: list[Any], lots: Sequence[lot_specs.MovedLot]
+    ) -> tuple[dict[Any, list[str]] | None, list[str]]:
         # The units added back, by line, that take the date of the `lots` given up: those written with none, where the
         # units given up were not sold (w1/555).
         options = self.books.options
@@ -922,18 +926,18 @@ class NoLot:
             units = f"{format(back[0].units.number, 'f')} {self.commodity}"
             cost = spec_text(back[0].cost._replace(date=min(days)))
             return {_line(back[0]): [f"{back[0].account} {units} {cost}"]}, []
-        bought = write._bought_beside(back, list(lots))
+        bought = lot_moves._bought_beside(back, list(lots))
         moved = [leg for leg in back if not any(leg is other for other in bought)]
         if not moved:
             return {}, []  # All of them are bought, so none takes the date of a lot given up (w1/770).
-        recosted = write._recosted(moved, list(lots))
+        recosted = lot_moves._recosted(moved, list(lots))
         given = {_line(leg) for leg in self.legs}
         others = self.entry._replace(postings=[leg for leg in self.entry.postings if _line(leg) not in given])
-        booked = [*write._reductions(lots), *(leg for leg in others.postings if leg.cost is not None)]
-        if recosted and write._books_difference(others, booked, moved, list(lots), bought, income, expenses):
+        booked = [*lot_specs._reductions(lots), *(leg for leg in others.postings if leg.cost is not None)]
+        if recosted and lot_moves._books_difference(others, booked, moved, list(lots), bought, income, expenses):
             return {}, []
-        written = write._dated_legs(moved, list(lots), recosted=recosted)
-        notes = write._rewritten_costs(
+        written = lot_moves._dated_legs(moved, list(lots), recosted=recosted)
+        notes = lot_moves._rewritten_costs(
             [text for _, uneven, _ in written for text in uneven], [text for _, _, missed in written for text in missed]
         )
         return {_line(leg): legs for leg, (legs, _, _) in zip(moved, written, strict=True)}, notes
@@ -945,13 +949,13 @@ class NoLot:
             if sign == "@" or count == 1:
                 return f" {sign} {format(number, 'f')} {paid}"
             currency: str | None = paid
-            each = write._exact_quotient(number, -leg.units.number)
+            each = lot_specs._exact_quotient(number, -leg.units.number)
         elif self.deed is _SALE and self._income is not None:
             income = self.books.options.get("name_income", "Income")
-            currency, fetched = write._sale_proceeds(self.entry, self.legs, income, self.costed_in)
+            currency, fetched = sale_forms._sale_proceeds(self.entry, self.legs, income, self.costed_in)
             sold = -sum(leg.units.number for leg in self.legs)
             priced = any(leg.price is not None for leg in self.legs)
-            each = None if fetched is None or priced else write._exact_quotient(fetched, sold)
+            each = None if fetched is None or priced else lot_specs._exact_quotient(fetched, sold)
         else:
             return ""
         return f" @ {'PRICE' if each is None else format(each, 'f')} {currency or 'CURRENCY'}"
@@ -961,20 +965,20 @@ class NoLot:
         # `left` there are not enough.
         booking = self.books.booking(account)
         written: list[str] = []
-        taken: list[write.MovedLot] = []
+        taken: list[lot_specs.MovedLot] = []
         for leg in legs:
             need = -leg.units.number
-            named = [lot for lot in left if lot.units.number > 0 and write._spec_matches(leg, lot.cost)]
+            named = [lot for lot in left if lot.units.number > 0 and lot_specs._spec_matches(leg, lot.cost)]
             if sum(lot.units.number for lot in named) < need:
                 return None
-            parts, _ = write._lots_to_sell(named, need, booking)
+            parts, _ = sale_forms._lots_to_sell(named, need, booking)
             price = self._priced(leg, len(parts))
             for units, spec in parts:
-                own = [lot for lot in named if write._lot_spec(lot.cost) == spec] or named
-                drawn = write._lots_taken(account, own, units, booking)
+                own = [lot for lot in named if lot_specs._lot_spec(lot.cost) == spec] or named
+                drawn = lot_specs._lots_taken(account, own, units, booking)
                 taken += drawn
                 # `{}` stands for the lots matched, which the cost as typed names already, unless it matches one more.
-                every = [lot for lot in self._lots(account) if write._spec_matches(leg, lot.cost)]
+                every = [lot for lot in self._lots(account) if lot_specs._spec_matches(leg, lot.cost)]
                 if spec != "{}":
                     costs = [(units, spec)]
                 elif len(every) == len(named) and any(leg is own for own in self.legs):
@@ -996,7 +1000,7 @@ class NoLot:
         into = _received(self.entry, self.commodity, self.account)
         unbooked = self._unbooked(account)
         if self.deed is _MOVE and sum(units for _, units in into) == sum(lot.units for lot in cover.lots):
-            return write._transfer_form(write._move_legs(cover.lots, into), f" from {account}") + unbooked
+            return lot_specs._transfer_form(lot_specs._move_legs(cover.lots, into), f" from {account}") + unbooked
         each = "the leg" if len(self.legs) == 1 else "each leg"
         text = f"{self._to_do} from {account}, name it in {each}: {_and(cover.legs)}"
         return f"{text}{self._balancing(cover.lots)}.{unbooked}"
@@ -1007,7 +1011,7 @@ class NoLot:
         told = [(name, self.books.unbooked(self.entry, leg._replace(account=name))) for name in dict.fromkeys(accounts)]
         return "".join(f" For {name}: {first}" if len(accounts) > 1 else f" {first}" for name, first in told if first)
 
-    def _balancing(self, lots: Sequence[write.MovedLot]) -> str:
+    def _balancing(self, lots: Sequence[lot_specs.MovedLot]) -> str:
         # What the other legs need so that the entry balances once its lots are `lots`: nothing where one has no
         # amount, or where these cost what was typed.
         given = {_line(leg) for leg in self.legs}
@@ -1021,11 +1025,11 @@ class NoLot:
         if blank and len(income) > 1:
             # It takes what the gain stated beside it leaves, which may be nothing (w1/743).
             stated = [leg for leg in others if leg is not blank[0]]
-            if write._left_over([*write._reductions(lots), *stated]) != {}:
+            if lot_specs._left_over([*lot_specs._reductions(lots), *stated]) != {}:
                 return ""
             return f", and leave out the {blank[0].account} with no amount, since nothing is left for it"
         cost = sum((lot.units * lot.cost.number for lot in lots), Decimal(0))
-        fetched = write._sale_proceeds(self.entry, self.legs, root, None)[1]
+        fetched = sale_forms._sale_proceeds(self.entry, self.legs, root, None)[1]
         if gains is None:
             if fetched == cost:
                 return ""
@@ -1052,7 +1056,7 @@ class NoLot:
         }
 
         def named(lot: Any) -> bool:
-            return any(write._spec_matches(leg, lot.cost) for leg in self.legs)
+            return any(lot_specs._spec_matches(leg, lot.cost) for leg in self.legs)
 
         holders = {
             account: sorted(lots, key=lambda lot: not named(lot))
@@ -1158,8 +1162,10 @@ class NoLot:
             return " ".join([*forms, f"If {self.account} had it by then, record first how it got there."])
         if covers and self.deed is _MOVE and self.books.allows(self.account, self.commodity):
             source, cover = next(iter(covers.items()))
-            back = write._move_legs(cover.lots, [(self.account, sum((lot.units for lot in cover.lots), Decimal(0)))])
-            return write._transfer_form(back, f" the other way, out of {source}") + self._unbooked(source)
+            back = lot_specs._move_legs(
+                cover.lots, [(self.account, sum((lot.units for lot in cover.lots), Decimal(0)))]
+            )
+            return lot_specs._transfer_form(back, f" the other way, out of {source}") + self._unbooked(source)
         need = -sum(leg.units.number for leg in self.legs)
         enough = [
             account
@@ -1198,7 +1204,9 @@ class NoLot:
         days = [
             entry.date
             for entry, leg in self._later(account)
-            if leg.units.number < 0 and leg.cost is not None and any(write._spec_matches(leg, cost) for cost in costs)
+            if leg.units.number < 0
+            and leg.cost is not None
+            and any(lot_specs._spec_matches(leg, cost) for cost in costs)
         ]
         if not days and self._beside(account):
             return f"{account} gives it up in this transaction already: correct the units."
@@ -1212,17 +1220,17 @@ class NoLot:
         unbooked = self._unbooked(account)
         if self._whole:
             each = "the posting that gives it up" if len(self.legs) == 1 else "each posting that gives it up"
-            worth = write._left_over([leg for leg in self._asked]) or {}
+            worth = lot_specs._left_over([leg for leg in self._asked]) or {}
             total = "".join(f", which put it at {format(-cost, 'f')} {currency}" for currency, cost in worth.items())
             return (
                 f"To record it in {account}, name that account and a lot it holds in {each}, and correct the other "
                 f"postings{total}, to what that lot cost.{unbooked}"
             )
         if self.deed is _MOVE:
-            lots = write._lots_taken(account, self._free(account), need, self.books.booking(account))
+            lots = lot_specs._lots_taken(account, self._free(account), need, self.books.booking(account))
             if sum(units for _, units in into) != need:
                 into = [(name, units) for name, units in into if units <= need]
-            return write._transfer_form(write._move_legs(lots, into), f" from {account}") + unbooked
+            return lot_specs._transfer_form(lot_specs._move_legs(lots, into), f" from {account}") + unbooked
         postings = [leg if _line(own) == _line(leg) else own for own in self.typed.postings]
         entry = self.typed._replace(postings=postings)
         gains = self._income
@@ -1264,7 +1272,9 @@ def taken_text(
 
 def _lots_given(legs: Sequence[Any]) -> str:
     """The lots booked postings give up, each as a posting names it."""
-    return _and([f"{format(leg.units.number, 'f')} {leg.units.currency} {write._lot_spec(leg.cost)}" for leg in legs])
+    return _and(
+        [f"{format(leg.units.number, 'f')} {leg.units.currency} {lot_specs._lot_spec(leg.cost)}" for leg in legs]
+    )
 
 
 def _grouped(found: Iterable[Found], account: Callable[[Any], str]) -> list[tuple[Any, list[Any], str, str]]:
@@ -1295,7 +1305,7 @@ def stranded_warnings(
         causes = [
             cause
             for cause in mine
-            if cause.date <= entry.date and write._posts_to(cause, account=account, commodity=commodity)
+            if cause.date <= entry.date and entry_places._posts_to(cause, account=account, commodity=commodity)
         ]
         titles = ["".join(f' "{text}"' for text in (cause.payee, cause.narration) if text) for cause in causes]
         shown = "; ".join(
@@ -1303,7 +1313,7 @@ def stranded_warnings(
             for cause, title in zip(causes[:3], titles[:3], strict=True)
         )
         gone = sorted({name for cause in causes for name, _ in _received(cause, commodity, account)})
-        where = write._location(entry, filenames)
+        where = entry_places._location(entry, filenames)
         deed = _deed(entry, legs, options)
         text = taken_text(entry, _lots_given(legs), account, commodity, shown, where, deed)
         assets = options.get("name_assets", "Assets")
@@ -1333,17 +1343,19 @@ class Stranded:
     causes: frozenset[_Place]  # the retargeted lines that do it
 
 
-class StrandedLotRejected(write.CandidateRejected):
+class StrandedLotRejected(refusals.CandidateRejected):
     """An update that takes the lot out from under a sale or a transfer, which books on as a new short (w1/735)."""
 
     def __init__(self, stranded: Sequence[Stranded]) -> None:
         records = [
-            write._ErrorRecord(NO_LOT_HELD, f"{item.source}:{item.lineno}: {item.text}", item.lineno, [], item.source)
+            refusals._ErrorRecord(
+                NO_LOT_HELD, f"{item.source}:{item.lineno}: {item.text}", item.lineno, [], item.source
+            )
             for item in stranded
         ]
         super().__init__(
             "The change would leave a posting with no lot to give up; nothing was written.",
-            details=write._collapse_repeats(records),
+            details=refusals._collapse_repeats(records),
             locations=[(item.source, item.lineno) for item in stranded],
             records=records,
         )
@@ -1456,8 +1468,8 @@ def _left_behind(
     deed = _deed(entry, legs, options)
     noun = deed[0]
     rewritten = list({id(cause): cause for cause, _, _ in causes}.values())
-    shown = "; ".join(write._described_change(cause, False, {}, pads) for cause in rewritten[:3])
-    text = taken_text(entry, _lots_given(legs), account, commodity, shown, write._location(entry, {}), deed)
+    shown = "; ".join(entry_places._described_change(cause, False, {}, pads) for cause in rewritten[:3])
+    text = taken_text(entry, _lots_given(legs), account, commodity, shown, entry_places._location(entry, {}), deed)
     meta = legs[0].meta or {}
     at = Path(str(meta.get("filename"))).resolve(), meta.get("lineno", 0)
     remedy = update.remedy(at, noun, account, len(rewritten))

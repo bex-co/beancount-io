@@ -1,6 +1,6 @@
 """What `bea-engine add` answers: a validated directive appended to a ledger.
 
-Every type ends in the same place — `write.append`, which stages a candidate,
+Every type ends in the same place — `commit.append`, which stages a candidate,
 loads it, and replaces the destination only if the whole ledger still loads. So
 a rejected directive leaves the file byte-identical, and the answer says what
 was written rather than what was attempted.
@@ -58,7 +58,23 @@ from bea_engine.amounts import (
     written_example,
 )
 from bea_engine.include_glob import typed_backslash
-from bea_engine.ledger import rewrites, unheld_lots, write, writer
+from bea_engine.ledger import (
+    added_costs,
+    commit,
+    entry_places,
+    held_units,
+    lot_moves,
+    lot_specs,
+    proposal,
+    refusals,
+    rewrites,
+    sale_forms,
+    standing,
+    uncosted_legs,
+    unheld_lots,
+    write,
+    writer,
+)
 from bea_engine.ledger.text import (
     bea_command,
     checked_operating_currencies,
@@ -589,7 +605,7 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
         repeat = _recorded(file, directive, into=into, snapshot=snapshot)
         if repeat is not None:
             return repeat | {"warnings": [*repeat["warnings"], *resigned]}
-        validated = write.validate_append(
+        validated = commit.validate_append(
             file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot, inspect=judge
         )
         # Write against the ledger this decision read, without loading it again.
@@ -709,11 +725,11 @@ def _closed_budget_account(
     if len(ended) == 1 and ended[0].account == account:
         (closed,) = ended
         reason = (
-            f"Budget account {account} is closed on {closed.date} at {write._location(closed, staged)}, on or "
+            f"Budget account {account} is closed on {closed.date} at {entry_places._location(closed, staged)}, on or "
             f"before the budget's date {day}, {why}"
         )
     else:
-        named = [f"{entry.account} on {entry.date} at {write._location(entry, staged)}" for entry in ended]
+        named = [f"{entry.account} on {entry.date} at {entry_places._location(entry, staged)}" for entry in ended]
         more = f"; and {len(named) - 3} more" if len(named) > 3 else ""
         reason = (
             f"Every account opened at or under {account} is closed on or before the budget's date {day} "
@@ -743,13 +759,16 @@ def _unmatched_budget_currency(
     instead = allowed[0] if len(allowed) == 1 else f"{', '.join(allowed[:-1])} or {allowed[-1]}"
     if len(bounds) == 1 and bounds[0].account == account:
         (opened,) = bounds
-        where = f"{account} is opened at {write._location(opened, staged)} for {', '.join(opened.currencies)} only"
+        where = (
+            f"{account} is opened at {entry_places._location(opened, staged)} for {', '.join(opened.currencies)} only"
+        )
         return (
             f"{where}, so a {currency} budget on {account} would match no spending: bea report budget never converts.",
             f"Budget in {instead}, or widen that open",
         )
     named = [
-        f"{entry.account} at {write._location(entry, staged)} for {', '.join(entry.currencies)}" for entry in bounds
+        f"{entry.account} at {entry_places._location(entry, staged)} for {', '.join(entry.currencies)}"
+        for entry in bounds
     ]
     more = f"; and {len(named) - 3} more" if len(named) > 3 else ""
     return (
@@ -814,7 +833,7 @@ def _appended(
     decided: dict[str, Any] = {} if snapshot is None else {"snapshot": snapshot}
     if validated is not None:
         decided["validated"] = validated
-    warnings = getattr(writer, f"write_{name}")(file, directive, allow_errors=allow_errors, into=into, **decided)
+    warnings = getattr(commit, f"write_{name}")(file, directive, allow_errors=allow_errors, into=into, **decided)
     return {
         "written": 1,
         "directive": _written(directive),
@@ -1145,7 +1164,7 @@ def _ended_budgets(before: list[Any], after: list[Any], staged: dict[Path, Path]
         dated = [entry for entry in lines[account] if entry.date < end]
         if not dated:
             continue
-        where = ", ".join(write._location(entry, staged) for entry in dated[:3])
+        where = ", ".join(entry_places._location(entry, staged) for entry in dated[:3])
         if len(dated) > 3:
             where += f" and {len(dated) - 3} more"
         one = len(dated) == 1
@@ -1230,7 +1249,7 @@ def _close(
         ended[:] = _ended_budgets(entries, candidate, staged, options)
 
     text = writer.retry_safe_text(directive)
-    validated = write.validate_append(
+    validated = commit.validate_append(
         file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot, inspect=inspect
     )
     # Write against the ledger this decision read (w5/115), without loading it again.
@@ -1349,7 +1368,7 @@ def _balance(
             return
         texts = [writer.format_entry(entry) for entry in entries]
         try:
-            write.validate_append(file, texts, allow_errors=allow_errors, into=into, snapshot=snapshot)
+            commit.validate_append(file, texts, allow_errors=allow_errors, into=into, snapshot=snapshot)
         except protocol.EngineError:
             return
         raise refusal
@@ -1360,14 +1379,14 @@ def _balance(
         and strict_read
         and not all(
             "Unused Pad" in getattr(error, "message", "")
-            or (write.is_unused_open(error) and error.entry.account == account)
+            or (refusals.is_unused_open(error) and error.entry.account == account)
             for error in errors
         )
     ):
         # The balance can complete a staged pad or be this account's first
         # use under nounused. Other errors still gate strict callers; final
         # validation must clear the transient error (w5/664).
-        raise write.preexisting_refusal(errors, ledger_errors, ledger=snapshot, target=target)
+        raise refusals.preexisting_refusal(errors, ledger_errors, ledger=snapshot, target=target)
     # A pad can make validation succeed even when the assertion is a
     # duplicate or conflicts. Decide before either write path (w5/659).
     # Judged by what the files declare, not the plugin's view of them (w5/993).
@@ -1378,7 +1397,7 @@ def _balance(
         source = {"filename": match.meta.get("filename"), "lineno": match.meta.get("lineno")}
         warnings = list(ledger_errors)
         if pad_from is not None:
-            held = write.book_units(before, account, currency, date)
+            held = held_units.book_units(before, account, currency, date)
             if abs(number - held) <= _balance_tolerance(match, before_options):
                 warnings.append(_recorded_warning(held, source))
         return _duplicate_answer(warnings, source)
@@ -1394,7 +1413,7 @@ def _balance(
         flipped: str | None = None
         asserted = Balance({}, date, account, BcAmount(number, currency), tolerance, None)
         if cover is not None:
-            held = write.book_units(before, account, currency, date)
+            held = held_units.book_units(before, account, currency, date)
             staged_pad = _reported_unused(cover, errors)
             at_cost = _pad_at_cost_refusal(
                 before,
@@ -1451,7 +1470,7 @@ def _balance(
     padded = _date(request, "pad_date")
     # Read first, as the plain path does: the answer names what the pad
     # inserts, and a sign a statement prints is caught before it is padded (w5/611).
-    held = write.book_units(before, account, currency, date)
+    held = held_units.book_units(before, account, currency, date)
     source_account = parse_account(str(pad_from))
     entries = [
         Pad({}, padded, account, source_account),
@@ -1470,7 +1489,7 @@ def _balance(
     )
     if at_cost is not None:
         raise at_cost
-    sign = write.negated_credit_hint(account, number, held, currency, before_options)
+    sign = held_units.negated_credit_hint(account, number, held, currency, before_options)
     if sign is not None and not request.get("force"):
         amount = _balance_amount(number, currency, tolerance)
         if pads_fill_assertions(before_options):
@@ -1496,7 +1515,7 @@ def _balance(
     if alone is not None:
         return _wrote_assertion_alone(*alone)
     try:
-        warnings = write.append(
+        warnings = commit.append(
             file,
             [writer.format_entry(e) for e in entries],
             allow_errors=allow_errors,
@@ -1544,9 +1563,9 @@ def _balance(
         match = _balance_match(authored, date, account, number, currency, tolerance)
         if match is not None:
             source = {"filename": match.meta.get("filename"), "lineno": match.meta.get("lineno")}
-            held = write.book_units(loaded, account, currency, date)
+            held = held_units.book_units(loaded, account, currency, date)
             return _duplicate_answer([_recorded_warning(held, source)], source, write.destination(file, into))
-        book = write.book_units(loaded, account, currency, date)
+        book = held_units.book_units(loaded, account, currency, date)
         difference = number - book
         if abs(difference) <= _balance_tolerance(entries[1], options):
             return _wrote_assertion_alone(
@@ -1723,7 +1742,7 @@ class WriteTo:
     def refusal(self, texts: list[str], pad: Any | None) -> protocol.LedgerError | None:
         """What the ledger answers to `texts`, or None where it takes them. `pad` is one to be deleted before."""
         try:
-            write.validate_append(
+            commit.validate_append(
                 self.file,
                 texts,
                 allow_errors=self.allow_errors or pad is not None,
@@ -1795,7 +1814,7 @@ def _pad_at_cost_advice(
 
     def lot_text(lot: Any) -> str:
         cost = lot.cost._replace(number=shown(lot.cost.number, lot.cost.currency))
-        return f"{_plain(shown(lot.units.number, currency))} {currency} {write._lot_spec(cost)}"
+        return f"{_plain(shown(lot.units.number, currency))} {currency} {lot_specs._lot_spec(cost)}"
 
     listed = "; ".join(
         ("" if holder == account else f"in {holder}: ") + ", ".join(map(lot_text, held_lots))
@@ -1902,14 +1921,14 @@ class _LotHolder:
         sized = self.booking is Booking.STRICT_WITH_SIZE and any(lot.units.number == units for lot in self.spare)
         if empty and (self.picks or (sized and whole)):
             return [(units, None)]
-        costs = {write._lot_spec(lot.cost): lot.cost for lot in self.lots}
+        costs = {lot_specs._lot_spec(lot.cost): lot.cost for lot in self.lots}
         if not self.picks:
-            legs = write._lots_to_sell(self.spare, units, self.booking)[0]
+            legs = sale_forms._lots_to_sell(self.spare, units, self.booking)[0]
             if legs[0][1] != "{}":
                 return [(taken, costs[spec]) for taken, spec in legs]
             if empty and whole:
                 return [(units, None)]
-        return [(lot.units, lot.cost) for lot in write._lots_taken(self.account, self.spare, units, self.booking)]
+        return [(lot.units, lot.cost) for lot in lot_specs._lots_taken(self.account, self.spare, units, self.booking)]
 
 
 # What a transaction takes from one lot: how many units, and the lot's cost, None for the `{}` that booking fills.
@@ -2171,7 +2190,7 @@ class _LotGap:
         return f"{name}:".startswith(f"{self._account}:")
 
     def _leg(self, account: str, units: Decimal, cost: Any) -> str:
-        return f"{account} {_plain(units)} {self._currency} {'{}' if cost is None else write._lot_spec(cost)}"
+        return f"{account} {_plain(units)} {self._currency} {'{}' if cost is None else lot_specs._lot_spec(cost)}"
 
     def _receiver(self) -> tuple[str, Any]:
         """The account to add units to, the one with the newest lot, and that lot's cost."""
@@ -2212,11 +2231,11 @@ class _LotGap:
         picked = first.picks and cost is None
         whole = cost is None and units == sum(lot.units.number for lot in first.lots)
         # One `{}` reduces as many lots as the units take, except where the booking takes the lot of that size.
-        spans = (picked or whole) and len(write._lots_taken("", first.lots, units, first.booking)) > 1
+        spans = (picked or whole) and len(lot_specs._lots_taken("", first.lots, units, first.booking)) > 1
         what = f"the {kind}lots" if several or spans else f"a {kind}lot"
         if len(lots) == 1 or sum(lot.units.number for lot in lots) <= self._units or (picked and len(holding) == 1):
             return what
-        order = write._first_taken(first.booking)
+        order = lot_specs._first_taken(first.booking)
         needed = any(holder.kept or holder.spare != holder.lots for holder in holding)
         if picked:
             how = ""
@@ -2323,7 +2342,7 @@ class MetAssertion:
     why: str
     balance: Any
     postings: list[str]
-    beside: write.HoldingsBeside | None = None
+    beside: held_units.HoldingsBeside | None = None
 
     @property
     def amount(self) -> str:
@@ -2356,7 +2375,7 @@ def closing_figure(entries: list[Any], balance: Any, held: Decimal, options: dic
     allowed = _balance_tolerance(balance, options)
     following = date + datetime.timedelta(days=1)
     entries = _without_pads_of(entries, account, date)
-    closing = write.book_units(entries, account, currency, following)
+    closing = held_units.book_units(entries, account, currency, following)
     if abs(number - closing) > allowed or abs(number - held) <= allowed:
         return None
     why = (
@@ -2429,24 +2448,24 @@ def unsigned_figure(entries: list[Any], balance: Any, held: Decimal, options: di
     account, date, tolerance = balance.account, balance.date, balance.tolerance
     number, currency = balance.amount.number, balance.amount.currency
     # Judged as if nothing were held: a card in credit when the day starts can owe the figure when it ends.
-    if write.unsigned_credit_note(account, number, Decimal(0), currency, tolerance, options) is None:
+    if held_units.unsigned_credit_note(account, number, Decimal(0), currency, tolerance, options) is None:
         return None
     if abs(number - held) <= _balance_tolerance(balance, options):
         return None
     signed = balance._replace(amount=balance.amount._replace(number=number.copy_negate()))
-    sign = write.negated_credit_hint(account, number, held, currency, options)
+    sign = held_units.negated_credit_hint(account, number, held, currency, options)
     if sign is not None:
         return MetAssertion(sign, signed, [])
     if date == datetime.date.max:
         return None
     following = date + datetime.timedelta(days=1)
     entries = _without_pads_of(entries, account, date)
-    closing = write.book_units(entries, account, currency, following)
+    closing = held_units.book_units(entries, account, currency, following)
     if number != closing.copy_negate():
         return None
     sign = (
         f"{account} holds {_plain(held)} {currency} at the start of {date.isoformat()} and {_plain(closing)} "
-        f"{currency} at its end: {write.credit_root(account, options)} balances are negative in Beancount, so a "
+        f"{currency} at its end: {held_units.credit_root(account, options)} balances are negative in Beancount, so a "
         f"statement's {_plain(number)} {currency} is {_plain(closing)} {currency}, which that day's own postings "
         "reach. Balance assertions run at the start of the day, before that day's transactions."
     )
@@ -2503,7 +2522,7 @@ def holdings_figure(entries: list[Any], balance: Any, held: Decimal, options: di
     """
     if abs(balance.amount.number - held) <= _balance_tolerance(balance, options):
         return None
-    beside = write.LedgerHoldings(entries, options).beside(balance)
+    beside = held_units.LedgerHoldings(entries, options).beside(balance)
     if beside is None or beside.worth is None:
         return None
     return MetAssertion(beside.why, beside.balances()[0], [], beside)
@@ -2557,7 +2576,7 @@ def _padded_beside_warning(
     ordinary brokerage account and is told nothing. `bea` leads the commands;
     without it the assertions are given as directives, as an importer returns them.
     """
-    beside = write.LedgerHoldings(entries, options).beside(balance)
+    beside = held_units.LedgerHoldings(entries, options).beside(balance)
     if beside is None or beside.cash_before:
         return None
     currency = balance.amount.currency
@@ -2586,7 +2605,7 @@ def _padded_sign_warning(
     """
 
     account, number, currency = balance.account, balance.amount.number, balance.amount.currency
-    note = write.unsigned_credit_note(
+    note = held_units.unsigned_credit_note(
         account, number, held, currency, balance.tolerance, options, empty_equity=empty_equity
     )
     if note is None or not padded:
@@ -2699,7 +2718,7 @@ def misstated_balances(
         if pad is None:
             continue
         unpadded = without(pad, currency)
-        held = write.book_units(unpadded, account, currency, balance.date)
+        held = held_units.book_units(unpadded, account, currency, balance.date)
         gap = balance.amount.number - held
         if abs(gap) <= _balance_tolerance(balance, options):
             entries = unpadded
@@ -2758,7 +2777,7 @@ def _ledger_needs_pad(
     )
     if later is None or _covering_pad(marks, account, later.date, currency) is not pad:
         return False
-    held = write.book_units(entries, account, currency, later.date)
+    held = held_units.book_units(entries, account, currency, later.date)
     return bool(abs(later.amount.number - held) <= _balance_tolerance(later, options))
 
 
@@ -2916,7 +2935,7 @@ def _refuse_used_pad_fill(
 
     if cover is None or not pads_fill_assertions(options):
         return
-    held = write.book_units(entries, account, currency, date)
+    held = held_units.book_units(entries, account, currency, date)
     candidate = Balance({}, date, account, BcAmount(number, currency), tolerance, None)
     if abs(number - held) <= _balance_tolerance(candidate, options):
         return
@@ -2972,7 +2991,7 @@ def _unchecked_assertion_warning(
     if not raw_skips(options, "beancount.ops.balance"):
         return None
     account, number, currency = balance.account, balance.amount.number, balance.amount.currency
-    held = write.book_units(entries, account, currency, balance.date)
+    held = held_units.book_units(entries, account, currency, balance.date)
     if abs(number - held) <= _balance_tolerance(balance, options):
         return None
     if cover is not None:
@@ -3064,7 +3083,7 @@ def _refuse_unpadded_check(balance: Any, held: Decimal, options: dict[str, Any])
         'List plugin "beancount.ops.pad" before plugin "beancount.ops.balance", or drop the raw mode, to pad '
         "balances; or record the missing transactions."
     ]
-    owed = write.unsigned_credit_note(balance.account, number, held, currency, None, options, empty_equity=True)
+    owed = held_units.unsigned_credit_note(balance.account, number, held, currency, None, options, empty_equity=True)
     if owed is not None:
         details.append(f"{owed}.")
     if raw_skips(options, "beancount.ops.pad"):
@@ -3310,7 +3329,7 @@ def _price(
     entries, errors, options = managed_load.load_file(file, snapshot=snapshot, check_types=True)
     ledger_errors = format_errors(errors, file)
     if ledger_errors and strict_read:
-        raise write.preexisting_refusal(errors, ledger_errors, ledger=snapshot, target=target)
+        raise refusals.preexisting_refusal(errors, ledger_errors, ledger=snapshot, target=target)
     local_prices: list[Price] = []
     reciprocal_prices: list[Price] = []
     managed_sources: set[str] = set()
@@ -3392,7 +3411,7 @@ def _price(
     entry = Price({}, directive.date, currency, BcAmount(number, amount_currency))
     text = writer.format_entry(entry)
     advisories: list[str] = []
-    write.validate_append(
+    commit.validate_append(
         file,
         [text],
         allow_errors=allow_errors,
@@ -3402,7 +3421,7 @@ def _price(
             unused_quote_advisories(candidate, entries, [(directive.date, currency, amount_currency, number)])
         ),
     )
-    warnings = write.append(file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot)
+    warnings = commit.append(file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot)
     warnings.extend(advisories)
     warnings.extend(f"Ledger price shadows the managed quote from {source}." for source in sorted(managed_sources))
     return {
@@ -3471,7 +3490,7 @@ class _LedgerCurrencies:
     def foreign_price(self, sale: Any, date: datetime.date) -> str | None:
         """What a sale dated `date`, its cost in one currency and its price in another, is told of its lot (w1/707)."""
         self._load()
-        return write.foreign_price_advice(self._entries, self._options, sale, date)
+        return sale_forms.foreign_price_advice(self._entries, self._options, sale, date)
 
     def row_foreign_price(self, row: Any, location: Sequence[Any]) -> str | None:
         """The same for a bulk row whose `amount` at `location` the grammar refused for that (w1/707)."""
@@ -3606,7 +3625,7 @@ def _transaction(
             if readable.startswith(STRAY_COMMA):
                 # `-p 'Expenses:Food 10 USD, Assets:Checking'` is two postings in one flag (w1/370).
                 readable += " Give each posting its own --posting."
-            if readable.startswith(write.COST_AND_PRICE_CURRENCIES) and blamed and len(entries) == 1:
+            if readable.startswith(uncosted_legs.COST_AND_PRICE_CURRENCIES) and blamed and len(entries) == 1:
                 # A sale's cost is its lot's, so the price is the one to change (w1/707).
                 sold = next((leg for leg in entries[0].postings if (leg.meta or {}).get("lineno") == line), None)
                 if sold is not None and (advice := ledger.foreign_price(sold, entries[0].date)) is not None:
@@ -3756,8 +3775,8 @@ def _transaction(
             posting["price"] = None
     if zero_net:
         try:
-            write.validate_append(file, [rendered], allow_errors=allow_errors, into=into, snapshot=snapshot)
-        except write.UncostedLegRejected as refused:
+            commit.validate_append(file, [rendered], allow_errors=allow_errors, into=into, snapshot=snapshot)
+        except uncosted_legs.UncostedLegRejected as refused:
             if any(_outranks_zero_net(leg) for leg in refused.legs):
                 raise _uncosted_refusal(refused) from None
         except protocol.LedgerError:
@@ -3765,7 +3784,7 @@ def _transaction(
         raise protocol.UsageError(f"{_ZERO_NET_INFERRED} Nothing was written.")
     rounded: list[tuple[int, str]] = []
     try:
-        warnings = write.append(
+        warnings = commit.append(
             file,
             [rendered],
             allow_errors=allow_errors,
@@ -3774,12 +3793,12 @@ def _transaction(
             operating_defaults=operating_defaults,
             rounded=rounded,
         )
-    except write.SelfCostRejected as refused:
+    except added_costs.SelfCostRejected as refused:
         # `{}` on a deposit books as a lot costed in the units' own commodity,
         # the posting the typed `{USD}` above is refused for (w1/355).
         first = refused.refused[0]
         raise protocol.UsageError(f"--posting {first.number} {first.tail} Nothing was written.") from None
-    except write.LateLotRejected as refused:
+    except added_costs.LateLotRejected as refused:
         # `{100 USD, 2026-06-01}` on a 2025 purchase: a sale before that day
         # reported a negative holding period (w1/549).
         late = refused.late[0]
@@ -3787,20 +3806,20 @@ def _transaction(
         raise protocol.UsageError(
             f"--posting {late.number} {typed!r} {late.tail} {late.hint} Nothing was written."
         ) from None
-    except write.UndatedMoveRejected as refused:
+    except lot_moves.UndatedMoveRejected as refused:
         # `-10 VTI {}` beside `10 VTI {}`: booking dated the moved lot the
         # transfer's day, and a later sale's holding period with it (w1/555).
         move = refused.moves[0]
         typed = postings[move.number - 1] if move.number <= len(postings) else move.account
         raise protocol.UsageError(f"--posting {move.number} {typed!r} {refused.advice} Nothing was written.") from None
-    except write.UncostedLegRejected as refused:
+    except uncosted_legs.UncostedLegRejected as refused:
         raise _uncosted_refusal(refused) from None
-    except write.CurrencyLessCostRejected as refused:
+    except added_costs.CurrencyLessCostRejected as refused:
         # `{250.00}` on a first purchase beside a leg with no amount: booking
         # found no currency and upstream said only "Failed to categorize" (w1/637).
         bare = refused.costs[0]
         raise protocol.UsageError(f"--posting {bare.number}: {bare.tail} Nothing was written.") from None
-    except write.LotCurrencyRejected as refused:
+    except added_costs.LotCurrencyRejected as refused:
         # `-10 VTI {2025-01-10}` beside another such lot, in an account that also holds a fund bought in
         # another currency: booking found no currency and upstream said only "Failed to categorize" (w1/698).
         number = refused.transactions[0][0].number
@@ -3847,7 +3866,7 @@ def _pays_in_kind(postings: Iterable[Any]) -> bool:
     )
 
 
-def _outranks_zero_net(leg: write.UncostedLeg) -> bool:
+def _outranks_zero_net(leg: uncosted_legs.UncostedLeg) -> bool:
     """Whether a zero-net entry is told of `leg` instead: a lot given up, whose gain it lacks, or a price alone.
 
     A purchase quoted in the units received has no gain to balance, so it
@@ -3856,7 +3875,7 @@ def _outranks_zero_net(leg: write.UncostedLeg) -> bool:
     return leg.sale or leg.priced
 
 
-def _uncosted_refusal(refused: write.UncostedLegRejected) -> protocol.UsageError:
+def _uncosted_refusal(refused: uncosted_legs.UncostedLegRejected) -> protocol.UsageError:
     """A single add's refusal of a sale priced without its lot (w1/437) or a purchase without its cost (w1/440).
 
     It names the posting and the form that books against the lot.
@@ -4361,7 +4380,7 @@ def _transactions(
             for error in exc.errors(include_url=False, include_input=False):
                 location = ".".join(str(part) for part in error["loc"]) or "transaction"
                 message = error["msg"]
-                if write.COST_AND_PRICE_CURRENCIES in message and (
+                if uncosted_legs.COST_AND_PRICE_CURRENCIES in message and (
                     advice := ledger.row_foreign_price(item, error["loc"])
                 ):
                     message += f" {advice}"
@@ -4451,7 +4470,7 @@ def _transactions(
     valid = _booking_order(valid, file=file, allow_errors=allow_errors, into=into)
     trials = _Trials(file, _row_texts(valid), allow_errors=allow_errors, into=into)
     batch_error = trials.batch()
-    if isinstance(batch_error, write.UncostedLegRejected):
+    if isinstance(batch_error, uncosted_legs.UncostedLegRejected):
         # A leg with neither a cost nor a price that a leg left without an
         # amount balanced shows only in the loaded ledger, so the batch's own
         # load finds it; its row is named by posting as a priced one is
@@ -4532,7 +4551,7 @@ def _transactions(
         valid = [row for number, row in enumerate(valid) if number not in out]
 
     noted: list[tuple[int, str]] = []
-    warnings = writer.write_transactions(file, _row_texts(valid), allow_errors=allow_errors, into=into, noted=noted)
+    warnings = commit.write_transactions(file, _row_texts(valid), allow_errors=allow_errors, into=into, noted=noted)
     target = str(write.destination(file, into))
     if noted:
         warnings = [*warnings, *_noted_rows(Path(target), valid, noted)]
@@ -4573,17 +4592,17 @@ def _refuse_rows(rejected: list[str], rejected_rows: list[int], total: int, vali
 def _row_texts(rows: list[tuple[int, Any]]) -> list[str]:
     """Each row's text to append, which a row repeating it is told by its number (w1/716)."""
     return [
-        write.RowText(writer.format_transaction(directive), f"row {index + 1} of this batch", "narration", "rows")
+        refusals.RowText(writer.format_transaction(directive), f"row {index + 1} of this batch", "narration", "rows")
         for index, directive in rows
     ]
 
 
 def _batch_refusal(
-    file: Path, texts: list[str], *, allow_errors: bool, into: Path | None, inspect: write.Inspect | None = None
+    file: Path, texts: list[str], *, allow_errors: bool, into: Path | None, inspect: proposal.Inspect | None = None
 ) -> protocol.LedgerError | None:
     """What the ledger refuses the batch for, or None when it validates; `inspect` is handed the load."""
     try:
-        write.validate_append(file, texts, allow_errors=allow_errors, into=into, inspect=inspect)
+        commit.validate_append(file, texts, allow_errors=allow_errors, into=into, inspect=inspect)
     except protocol.LedgerError as error:
         return error
     return None
@@ -4674,7 +4693,7 @@ def _booking_order(
 _UNSETTLED = ("Balance failed", "Unused Pad")
 
 
-def _only_unsettled(refused: write.CandidateRejected, positions: Iterable[int]) -> bool:
+def _only_unsettled(refused: refusals.CandidateRejected, positions: Iterable[int]) -> bool:
     """Whether a refusal is nothing but assertions and pads a part of the batch has not yet settled.
 
     A prefix of the rows can sit before an assertion that the whole batch
@@ -4721,7 +4740,7 @@ def _order_judge(
             texts = [writer.format_transaction(directive) for _, directive in rows]
             refused = _batch_refusal(file, texts, allow_errors=allow_errors, into=into)
             first, books, named = None, refused is None, dict[int, list[int]]()
-            if isinstance(refused, write.CandidateRejected):
+            if isinstance(refused, refusals.CandidateRejected):
                 named, unplaced = _partitioned_rows(file, texts, refused, into=into)
                 hopeless.update(
                     rows[number][0]
@@ -5036,7 +5055,7 @@ def _suppliers_first(
 
 def _only_preexisting(batch_error: protocol.LedgerError) -> bool:
     """Whether the refused batch adds nothing wrong: the books were already broken (w5/725)."""
-    return isinstance(batch_error, write.CandidateRejected) and batch_error.preexisting_only
+    return isinstance(batch_error, refusals.CandidateRejected) and batch_error.preexisting_only
 
 
 #: Loads `told_apart` spends on the rows left over: each finds the next link of a chain of rows that build on another.
@@ -5163,7 +5182,7 @@ class _Trials:
         self, error: protocol.LedgerError | None, rows: Sequence[int] | None = None
     ) -> tuple[dict[int, list[int]], list[int]]:
         """`_partitioned_rows` of a refusal of these rows, or of the whole batch."""
-        if not isinstance(error, write.CandidateRejected):
+        if not isinstance(error, refusals.CandidateRejected):
             return {}, []
         if error not in self._placed:
             texts = self.texts if rows is None else [self.texts[number] for number in rows]
@@ -5234,7 +5253,7 @@ def _told_apart(trials: _Trials, batch_error: protocol.LedgerError) -> RefusedRo
     # because it would take another lot.
     recoverable = len(left) if error is None and not judged.again and not judged.hanging(left) else None
     for load in range(1, _LOADS_FOR_THE_REST + 1):
-        if not failing or not isinstance(error, write.CandidateRejected):
+        if not failing or not isinstance(error, refusals.CandidateRejected):
             break
         judged.rest(error, failing, left)
         left = [number for number in left if number not in failing]
@@ -5284,7 +5303,7 @@ def _left_out(trials: _Trials, batch_error: protocol.LedgerError | None, unread:
             out = judged.hold_back(left)
             if not out:
                 break
-        elif failing and isinstance(error, write.CandidateRejected):
+        elif failing and isinstance(error, refusals.CandidateRejected):
             out = judged.rest(error, failing, left)
         elif not (out := judged.offset(error, left)):
             counted, last = judged.counted(error, left), judged.counted_out(error, left)
@@ -5333,7 +5352,7 @@ class _JudgedRows:
         self._unbooked = set(self._unread)
         self._every_error = error is None
         self._broken: set[tuple[Path, int | None]] = set()
-        if isinstance(error, write.CandidateRejected):
+        if isinstance(error, refusals.CandidateRejected):
             self._elsewhere = error.details_at(unplaced)
             self._every_error, self._broken = error.every_error, error.entries_failed()
             self.named = {number: error.details_at(placed[number]) for number in sorted(placed)}
@@ -5355,7 +5374,7 @@ class _JudgedRows:
             without = {other for others in tried.values() for other in others} - tried.keys()
             error, still = trials([number for number in range(len(trials.texts)) if number not in without])
             proven = error is None or getattr(error, "every_error", False)
-            if isinstance(error, write.CandidateRejected):
+            if isinstance(error, refusals.CandidateRejected):
                 lots.add_hidden(error, {number: errors for number, errors in still.items() if number not in named})
         for number in [number for number in named if number not in needs]:
             others = tried.get(number, [])
@@ -5375,7 +5394,7 @@ class _JudgedRows:
             elif others := lots.unsettled_by(number) or lots.hidden_givers(number):
                 needs[number] = others
                 unsure.add(number)
-            elif beside_shorts and number in still and isinstance(error, write.CandidateRejected):
+            elif beside_shorts and number in still and isinstance(error, refusals.CandidateRejected):
                 # Its own, and what it is shows without them: beside one, the ledger says that nothing is held.
                 named[number] = error.details_at(still[number])
         self._at_fault = {number: lines for number, lines in named.items() if number not in needs}
@@ -5388,14 +5407,16 @@ class _JudgedRows:
                 self.again.add(number)
 
     def rest(
-        self, error: write.CandidateRejected, failing: Mapping[int, list[int]], asked: Collection[int]
+        self, error: refusals.CandidateRejected, failing: Mapping[int, list[int]], asked: Collection[int]
     ) -> set[int]:
         """Judge those of the rows `asked` for that fail, and return them."""
         self._judge(error, failing, asked)
         self._every_error = self._every_error or error.every_error
         return set(failing)
 
-    def _judge(self, error: write.CandidateRejected, failing: Mapping[int, list[int]], asked: Collection[int]) -> None:
+    def _judge(
+        self, error: refusals.CandidateRejected, failing: Mapping[int, list[int]], asked: Collection[int]
+    ) -> None:
         lots, needs = self._lots, self._needs
         lots.add(error, failing)
         tried = self._settle(asked)
@@ -5423,7 +5444,7 @@ class _JudgedRows:
             else:
                 needs[number] = lots.alike(number, roots)
                 if not lots.explained(number):
-                    self._said[number] = [line.removeprefix(write._NOT_WRITTEN) for line in error.details_at(errors)]
+                    self._said[number] = [line.removeprefix(refusals._NOT_WRITTEN) for line in error.details_at(errors)]
         self._along(failing.keys() & needs.keys())
         for number, (others, unsure) in tried.items():
             # What was said of it first still holds where those rows are left out.
@@ -5445,7 +5466,7 @@ class _JudgedRows:
     def searched(self, number: int, error: protocol.LedgerError, errors: list[int], tried: Collection[int]) -> None:
         """Judge a row that `_InOrder` found, by the refusal of the rows it `tried` and this one's own errors there."""
         said = error.details
-        if isinstance(error, write.CandidateRejected):
+        if isinstance(error, refusals.CandidateRejected):
             if errors:
                 self._judge(error, {number: errors}, [number])
                 return
@@ -5454,7 +5475,7 @@ class _JudgedRows:
             self._lots.add(error, {number: unplaced})
             if others := self._missed(error, tried):
                 self._needs[number] = others
-                self._said[number] = [line.removeprefix(write._NOT_WRITTEN) for line in said]
+                self._said[number] = [line.removeprefix(refusals._NOT_WRITTEN) for line in said]
                 return
         self._at_fault[number] = said or [str(error)]
 
@@ -5465,7 +5486,7 @@ class _JudgedRows:
         is left out, and then holds only without the purchase of its lot, or
         without as much. No rows are given where one fails for another reason.
         """
-        if not isinstance(error, write.CandidateRejected) or not (others := self._missed(error, tried)):
+        if not isinstance(error, refusals.CandidateRejected) or not (others := self._missed(error, tried)):
             return set()
         if not (out := self.counted_out(error, tried, others)):
             if self._trials.ledger_loads:
@@ -5475,7 +5496,7 @@ class _JudgedRows:
         for number in out:
             self._lots.leave_out(number)
             self._needs[number] = others
-            self._said[number] = [line.removeprefix(write._NOT_WRITTEN) for line in error.details]
+            self._said[number] = [line.removeprefix(refusals._NOT_WRITTEN) for line in error.details]
         return out
 
     def counted_out(
@@ -5516,7 +5537,7 @@ class _JudgedRows:
             out.update(order[start:end])
         return out
 
-    def _missed(self, error: write.CandidateRejected, tried: Collection[int]) -> list[int]:
+    def _missed(self, error: refusals.CandidateRejected, tried: Collection[int]) -> list[int]:
         """The rows left out without which the ledger's assertions fail, where those hold with the whole batch there.
 
         They do where the batch was not refused for them, or where the rows
@@ -5585,7 +5606,7 @@ class _JudgedRows:
         """The assertions of the ledger that fail, or none where anything else does but the rows `tried`."""
         from beancount.core.data import Balance
 
-        if not isinstance(error, write.CandidateRejected):
+        if not isinstance(error, refusals.CandidateRejected):
             return []
         found = []
         unplaced = self._trials.placed(error, sorted(tried))[1]
@@ -5704,7 +5725,7 @@ def _lots_moved(entry: Any | None) -> dict[tuple[str, str], dict[tuple[Any, ...]
     for leg in getattr(entry, "postings", None) or ():
         if leg.cost is not None and isinstance(getattr(leg.units, "number", None), Decimal):
             of = moved.setdefault((leg.account, leg.units.currency), {})
-            lot = write._cost_terms(leg.cost, leg.units)
+            lot = lot_specs._cost_terms(leg.cost, leg.units)
             of[lot] = of.get(lot, Decimal(0)) + leg.units.number
     return moved
 
@@ -5835,7 +5856,7 @@ class _RefusedRow:
             and all(
                 any(lot[0] is None for _, lot in self.takes)
                 if kind.startswith(_UNBALANCED)
-                else kind == unheld_lots.NO_LOT_HELD or write._UNBOOKED.search(kind) is not None
+                else kind == unheld_lots.NO_LOT_HELD or standing._UNBOOKED.search(kind) is not None
                 for kind in self.kinds
             )
         )
@@ -5870,7 +5891,7 @@ class _RefusedRow:
     def booked(self) -> bool:
         """Whether its lots move although it is refused."""
         return self.load > 0 and all(
-            kind.startswith(_UNBALANCED) or not write._UNBOOKED.search(kind) for kind in self.kinds
+            kind.startswith(_UNBALANCED) or not standing._UNBOOKED.search(kind) for kind in self.kinds
         )
 
     def chooses(self) -> bool:
@@ -5918,7 +5939,7 @@ class _RefusedLots:
         brought = (posting.commodity for row in rows for posting in row.unread if not posting.takes)
         return held.union(brought, (leg.units.currency for row in rows for leg, _ in row.brings))
 
-    def add(self, error: write.CandidateRejected, named: Mapping[int, list[int]]) -> None:
+    def add(self, error: refusals.CandidateRejected, named: Mapping[int, list[int]]) -> None:
         """Take in the rows `error` names, each with the positions of its errors."""
         from beancount.parser import parser
 
@@ -5971,7 +5992,7 @@ class _RefusedLots:
     def left_out(self, taken: Collection[int]) -> set[int]:
         return self._rows.keys() - set(taken)
 
-    def add_hidden(self, error: write.CandidateRejected, named: Mapping[int, list[int]]) -> None:
+    def add_hidden(self, error: refusals.CandidateRejected, named: Mapping[int, list[int]]) -> None:
         """Take in those of the rows only this later load names that a short position kept an error of unsaid before.
 
         The others were accepted with every row in the ledger, so nothing failed for them.
@@ -6038,7 +6059,7 @@ class _RefusedLots:
             return False
         if misnamed[1] and bought.units.currency not in giver.currencies:
             return False
-        if not write._lot_matches(wanted[1:], lot[1:]):
+        if not lot_specs._lot_matches(wanted[1:], lot[1:]):
             return False
         missed = row.off.get(lot[1], Decimal(0))
         if bought.cost is None:
@@ -6063,7 +6084,7 @@ class _RefusedLots:
         """Whether a row brings in a lot that one of `others` names."""
         return any(
             (bought.account, bought.units.currency) == (sold.account, sold.units.currency)
-            and write._lot_matches(wanted, lot)
+            and lot_specs._lot_matches(wanted, lot)
             for bought, lot in self.row(number).brings
             for other in others
             for sold, wanted in self.row(other).takes
@@ -6122,7 +6143,7 @@ class _RefusedLots:
         return any(
             (bought.account, bought.units.currency) == (sold.account, sold.units.currency)
             and lot[0] is not None
-            and write._lot_matches(wanted, lot)
+            and lot_specs._lot_matches(wanted, lot)
             and purchase.off.get(lot[1], Decimal(0)) - (sale.held + sold.units.number) * lot[0] < Decimal("0.01")
             for bought, lot in purchase.brings
             for sold, wanted in sale.takes
@@ -6166,7 +6187,7 @@ class _RefusedLots:
     def explained(self, number: int) -> bool:
         """Whether its errors are what a row left out causes: no lot, too few units, or another balance."""
         return all(
-            kind == unheld_lots.NO_LOT_HELD or kind.startswith(_UNSETTLED) or write._UNBOOKED.search(kind)
+            kind == unheld_lots.NO_LOT_HELD or kind.startswith(_UNSETTLED) or standing._UNBOOKED.search(kind)
             for kind in self._rows[number].kinds
         )
 
@@ -6278,7 +6299,7 @@ class _RefusedLots:
         """Whether a sale would take units of a lot that the row brings in before the last of those it took."""
 
         def first(lot: tuple[Any, ...]) -> bool:
-            return write._lot_matches(wanted, lot) and left.comes_before(sold.account, lot, taken)
+            return lot_specs._lot_matches(wanted, lot) and left.comes_before(sold.account, lot, taken)
 
         for bought, lot in row.brings:
             if row.on(bought, sold.account, sold.units.currency):
@@ -6352,7 +6373,7 @@ def _lots_named(
         if isinstance(getattr(posting.units, "number", None), Decimal)
     ]
     at_cost = [(leg, cost, units) for leg, cost, units in legs if cost is not None]
-    bought = [(leg, write._cost_terms(cost, units, entry.date)) for leg, cost, units in at_cost if units.number > 0]
+    bought = [(leg, lot_specs._cost_terms(cost, units, entry.date)) for leg, cost, units in at_cost if units.number > 0]
     forgot = [
         (leg, (-paid / off[units.currency], currency, entry.date, None))
         for leg, cost, units in legs
@@ -6360,7 +6381,9 @@ def _lots_named(
         for currency, paid in off.items()
         if currency != units.currency
     ]
-    return bought + forgot, [(leg, write._cost_terms(cost, units)) for leg, cost, units in at_cost if units.number < 0]
+    return bought + forgot, [
+        (leg, lot_specs._cost_terms(cost, units)) for leg, cost, units in at_cost if units.number < 0
+    ]
 
 
 #: A commodity, as it stands before a cost.
@@ -6521,7 +6544,7 @@ class _InOrder:
     def _loads(error: protocol.LedgerError | None, named: Mapping[int, list[int]], others: Collection[int]) -> bool:
         """Whether rows load, or are refused only for some of `others`, which then wait for one that is not tried."""
         return error is None or (
-            isinstance(error, write.CandidateRejected)
+            isinstance(error, refusals.CandidateRejected)
             and error.every_error
             and named.keys() <= set(others)
             and {position for errors in named.values() for position in errors} >= set(range(len(error.locations)))
@@ -6529,7 +6552,7 @@ class _InOrder:
 
 
 def _partitioned_rows(
-    file: Path, texts: list[str], batch_error: write.CandidateRejected, *, into: Path | None
+    file: Path, texts: list[str], batch_error: refusals.CandidateRejected, *, into: Path | None
 ) -> tuple[dict[int, list[int]], list[int]]:
     """Positions in `texts` whose appended lines carry an error, and the errors that went unplaced.
 
@@ -6639,13 +6662,13 @@ def _misbooked_rows(
     except (OSError, UnicodeDecodeError):
         return {}  # The batch validation names what is wrong with the file.
     booked: dict[int, Any] = {}
-    late: list[write.LateLot] = []
+    late: list[added_costs.LateLot] = []
 
     def collect(entries: list[Any], staged: dict[Path, Path], _options: dict[str, Any]) -> None:
         # Read from the load itself, so a row the ledger refuses for another
         # reason first still has its lot date named (w1/549).
         if spans:
-            late.extend(write.late_lots(entries, staged, target.resolve(), spans[0][0] - 1))
+            late.extend(added_costs.late_lots(entries, staged, target.resolve(), spans[0][0] - 1))
         for entry in entries:
             if not isinstance(entry, Transaction):
                 continue
@@ -6657,19 +6680,19 @@ def _misbooked_rows(
                 if isinstance(line, int) and posting.units is not None:
                     booked[line] = posting.units
 
-    self_costs: list[write.SelfCost] = []
-    uncosted: list[write.UncostedLeg] = []
-    moves: list[write.UndatedMove] = []
-    bare: list[write.CurrencyLessCost] = []
+    self_costs: list[added_costs.SelfCost] = []
+    uncosted: list[uncosted_legs.UncostedLeg] = []
+    moves: list[lot_moves.UndatedMove] = []
+    bare: list[added_costs.CurrencyLessCost] = []
     try:
-        write.validate_append(file, texts, allow_errors=allow_errors, into=into, inspect=collect)
-    except write.SelfCostRejected as refused:
+        commit.validate_append(file, texts, allow_errors=allow_errors, into=into, inspect=collect)
+    except added_costs.SelfCostRejected as refused:
         self_costs = refused.refused
-    except write.UndatedMoveRejected as refused:
+    except lot_moves.UndatedMoveRejected as refused:
         moves = refused.moves
-    except write.CurrencyLessCostRejected as refused:
+    except added_costs.CurrencyLessCostRejected as refused:
         bare = refused.costs
-    except write.UncostedLegRejected as refused:
+    except uncosted_legs.UncostedLegRejected as refused:
         uncosted = refused.legs
     except protocol.LedgerError:
         pass  # Judged again, and reported, by the batch validation.
@@ -6717,7 +6740,7 @@ def _misbooked_rows(
 def _placed_uncosted(
     rows: list[tuple[int, Any]],
     spans: list[tuple[int, int]],
-    legs: list[write.UncostedLeg],
+    legs: list[uncosted_legs.UncostedLeg],
     zero_net: Container[int] = (),
 ) -> dict[int, list[str]]:
     """Each row's legs with no cost its account holds lots against, named by posting (w1/437, w1/440, w1/457).
@@ -6742,7 +6765,7 @@ def _lot_currency_rows(
     file: Path, rows: list[tuple[int, Any]], error: protocol.LedgerError, *, into: Path | None
 ) -> dict[int, list[str]]:
     """Each position in `rows` that `error` refuses for costs with no currency, with what to write in each (w1/698)."""
-    if not isinstance(error, write.LotCurrencyRejected):
+    if not isinstance(error, added_costs.LotCurrencyRejected):
         return {}
     texts = [writer.format_transaction(directive) for _, directive in rows]
     target = write.destination(file, into)
@@ -6781,7 +6804,7 @@ def rows_noted(content: str, rows: list[tuple[int, str]], noted: list[tuple[int,
 
 
 def _uncosted_rows(
-    file: Path, rows: list[tuple[int, Any]], legs: list[write.UncostedLeg], *, into: Path | None
+    file: Path, rows: list[tuple[int, Any]], legs: list[uncosted_legs.UncostedLeg], *, into: Path | None
 ) -> dict[int, list[str]]:
     """`_placed_uncosted` for a batch of `rows` that the ledger refused for `legs`; empty when unplaceable."""
     texts = [writer.format_transaction(directive) for _, directive in rows]

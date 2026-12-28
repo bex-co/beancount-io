@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 
 from bea_engine import managed_load, protocol
-from bea_engine.ledger import adding, write
+from bea_engine.ledger import adding, commit
 
 ROOT = Path(__file__).resolve().parents[1]
 OPENS = "".join(
@@ -131,13 +131,13 @@ def _lot_sold(ledger: Path, narration: str) -> str:
 @pytest.fixture
 def loads(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     seen: list[int] = []
-    real = write.validate_append
+    real = commit.validate_append
 
     def counting(*args: Any, **kwargs: Any) -> Any:
         seen.append(1)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(write, "validate_append", counting)
+    monkeypatch.setattr(commit, "validate_append", counting)
     return seen
 
 

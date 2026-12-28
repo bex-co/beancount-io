@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from bea_engine import managed_load, protocol
-from bea_engine.ledger import updating
+from bea_engine.ledger import checks, updating
 from bea_engine.ledger import write as ledger_write
 
 CLI_ROOT = Path(__file__).parent.parent
@@ -485,14 +485,14 @@ class TestBytesPreserved:
 
 class TestSafety:
     def test_concurrent_edit_is_a_conflict(self, ledger: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        real_validate = ledger_write.validate_candidate
+        real_validate = checks.validate_candidate
 
         def racing(candidate: Path, target: Path, **kwargs: Any) -> list[str]:
             with open(target, "a") as handle:
                 handle.write("\n; a foreign edit\n")
             return real_validate(candidate, target, **kwargs)
 
-        monkeypatch.setattr(ledger_write, "validate_candidate", racing)
+        monkeypatch.setattr(checks, "validate_candidate", racing)
         with pytest.raises(protocol.ConflictError, match="Nothing was written"):
             updating.answer(ledger, "transaction", {"id": "abc123", "flag": "*"}, apply=True)
         content = ledger.read_text()

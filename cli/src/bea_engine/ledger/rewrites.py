@@ -39,7 +39,7 @@ from itertools import groupby, zip_longest
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from bea_engine.ledger import unheld_lots, write
+from bea_engine.ledger import entry_places, lot_specs, refusals, standing, unheld_lots
 from bea_engine.query import _quantized, is_padding, padding_locations
 from bea_engine.undone_sales import long_held
 
@@ -664,9 +664,9 @@ class Update:
                                 (lot.units.currency, lot.cost)
                                 for lot in balances[account]
                                 if leg.typed is None
-                                or write._lot_matches(
-                                    write._cost_terms(leg.typed.cost, leg.typed.units),
-                                    write._cost_terms(lot.cost, lot.units),
+                                or lot_specs._lot_matches(
+                                    lot_specs._cost_terms(leg.typed.cost, leg.typed.units),
+                                    lot_specs._cost_terms(lot.cost, lot.units),
                                 )
                             }
                         if leg.at in way.gone_to or leg.at in way.along.get(step.key, ()):
@@ -910,12 +910,14 @@ class Update:
     def _where(self, key: _Place, line: int | None = None) -> str:
         """The place of a transaction in the file as it stands, or of one of its lines."""
         entry = self._was[key][0]
-        return write._location(entry._replace(meta={**entry.meta, "lineno": line or key[1]}), self._load.filenames)
+        return entry_places._location(
+            entry._replace(meta={**entry.meta, "lineno": line or key[1]}), self._load.filenames
+        )
 
     def _named(self, change: Change) -> str:
         """`the transfer at <place> "<title>" dated <date>`, for a transaction the write does not book."""
         noun = self._deed(change.replaced)[0] + (" rewritten" if change.rewritten else "")
-        where = write._location(change.entry, self._load.filenames)
+        where = entry_places._location(change.entry, self._load.filenames)
         return f"the {noun} at {where}{_title(change.entry)} dated {change.entry.date}"
 
     def _deed(self, entry: Any) -> tuple[str, str, str]:
@@ -1094,7 +1096,8 @@ class Update:
             took = self._took(account, commodity, now)
             causes.update({id(change): change for change in took})
             shown = "; ".join(
-                write._described_change(change.entry, False, load.filenames, self._pads) for change in took[:_DESCRIBED]
+                entry_places._described_change(change.entry, False, load.filenames, self._pads)
+                for change in took[:_DESCRIBED]
             )
             quoted = " and ".join(
                 f'"{format(leg.typed.units.number, "f")} {commodity} {unheld_lots.spec_text(leg.typed.cost)}"'
@@ -1105,17 +1108,24 @@ class Update:
             lacks = None
             if not lack.empty:
                 lost = "that lot" if len(lack.lots) == 1 else "those lots"
-                if lack.part or any(leg.typed is None or write._empty_cost(leg.typed) for leg in legs):
+                if lack.part or any(leg.typed is None or lot_specs._empty_cost(leg.typed) for leg in legs):
                     lost = unheld_lots._and(
                         [
-                            f"{format(units, 'f')} {commodity} {write._lot_spec(cost)}"
+                            f"{format(units, 'f')} {commodity} {lot_specs._lot_spec(cost)}"
                             for cost, units in lack.lots.items()
                         ]
                     )
                 lacks = f"no longer holds {lost} on {entry.date}, so that {deed[0]} has no such lot"
             said.append(
                 unheld_lots.taken_text(
-                    now, quoted, account, commodity, shown, write._location(now, load.filenames), deed, lacks=lacks
+                    now,
+                    quoted,
+                    account,
+                    commodity,
+                    shown,
+                    entry_places._location(now, load.filenames),
+                    deed,
+                    lacks=lacks,
                 )
             )
         return " ".join(
@@ -1321,8 +1331,10 @@ class _Failing:
 
 def _can_take(failing: _Failing) -> bool:
     """Whether a posting as typed can take a lot the write adds."""
-    typed = [write._cost_terms(leg.typed.cost, leg.typed.units) for leg in failing.legs if leg.typed is not None]
-    return any(write._lot_matches(wanted, write._cost_terms(lot[2], None)) for wanted in typed for lot in failing.adds)
+    typed = [lot_specs._cost_terms(leg.typed.cost, leg.typed.units) for leg in failing.legs if leg.typed is not None]
+    return any(
+        lot_specs._lot_matches(wanted, lot_specs._cost_terms(lot[2], None)) for wanted in typed for lot in failing.adds
+    )
 
 
 class _Figure(NamedTuple):
@@ -1411,7 +1423,7 @@ class Rebooked:
         dropped = False
         for error in self._now.errors:
             message = str(getattr(error, "message", ""))
-            key = self._holds(self._now.place(error.source or {})) if write._UNBOOKED.search(message) else None
+            key = self._holds(self._now.place(error.source or {})) if standing._UNBOOKED.search(message) else None
             if key is not None:
                 if (failing := self._judged(key, message, self._now, dropped=dropped)) is not None:
                     found[key] = failing
@@ -1465,7 +1477,7 @@ class Rebooked:
             asked: dict[_AccountLot, Decimal] = defaultdict(Decimal)
             for leg in legs:
                 asked[leg.account, leg.units.currency, leg.cost] += leg.units.number
-            wanted, gives = write._cost_terms(line.cost, line.units), legs[0].units.number < 0
+            wanted, gives = lot_specs._cost_terms(line.cost, line.units), legs[0].units.number < 0
             place = next(iter(asked))[:2]
             near = {lot: units for lot, units in changed.items() if units and lot[:2] == place}
             takes = {lot: units for lot, units in near.items() if (units < 0) == gives}
@@ -1473,7 +1485,7 @@ class Rebooked:
                 lot: units
                 for lot, units in near.items()
                 if (units < 0) != gives
-                and (unbalanced or (ambiguous and write._lot_matches(wanted, write._cost_terms(lot[2], None))))
+                and (unbalanced or (ambiguous and lot_specs._lot_matches(wanted, lot_specs._cost_terms(lot[2], None))))
             }
             if any(self._before.held(lot, failing.entry) * units >= 0 for lot, units in asked.items()):
                 # It brought its units in, which no lot changes, or it opened a short where it now can take a lot.
@@ -1587,22 +1599,25 @@ class Rebooked:
         """What to write for the posting lines that leave their lots open, by line; empty where nothing would do."""
         lines: dict[int, list[str]] = {}
         for leg in failing.legs if not failing.lacks else ():
-            terms = write._cost_terms(leg.typed.cost, leg.typed.units) if leg.typed is not None else ()
-            if [terms] == [write._cost_terms(own.cost, own.units) for own in leg.booked]:
+            terms = lot_specs._cost_terms(leg.typed.cost, leg.typed.units) if leg.typed is not None else ()
+            if [terms] == [lot_specs._cost_terms(own.cost, own.units) for own in leg.booked]:
                 continue
             found = _COSTED.fullmatch(self._text(leg.at))
             if found is None:
                 return {}
             if len(leg.booked) == 1:
                 at = found.start("cost"), found.end("cost")
-                lines[leg.at[1]] = [found.string[: at[0]] + write._lot_spec(leg.booked[0].cost) + found.string[at[1] :]]
+                lines[leg.at[1]] = [
+                    found.string[: at[0]] + lot_specs._lot_spec(leg.booked[0].cost) + found.string[at[1] :]
+                ]
                 continue
             # Labeled lots first: sold whole, they leave the unlabeled one all that its cost and date match (w1/463).
             alike: dict[Any, list[Any]] = defaultdict(list)
             for own in leg.booked:
                 alike[own.cost._replace(label=None)].append(own)
             lines[leg.at[1]] = [
-                f"{found['account']}{format(own.units.number, 'f')} {own.units.currency} {write._lot_spec(own.cost)}"
+                f"{found['account']}{format(own.units.number, 'f')} {own.units.currency} "
+                f"{lot_specs._lot_spec(own.cost)}"
                 + (f" @ {format(own.price.number, 'f')} {own.price.currency}" if own.price is not None else "")
                 for lots in alike.values()
                 for own in sorted(lots, key=lambda own: own.cost.label is None)
@@ -1884,7 +1899,7 @@ class Rebooked:
         """
         if self._has_flag or all(one.short for one in stated):
             return False
-        imported = any(isinstance(text, write.RowText) and text.form == "chained" for text in self._rows)
+        imported = any(isinstance(text, refusals.RowText) and text.form == "chained" for text in self._rows)
         return imported or any(change.rewritten for change in self._update.changes)
 
     @cached_property
@@ -1896,7 +1911,7 @@ class Rebooked:
         """The step after the edits. Of a batch, the rows that are not refused may be written by then."""
         given = []
         if self._load.before.rows or any(
-            isinstance(text, write.RowText) and text.form == "rows" for text in self._rows
+            isinstance(text, refusals.RowText) and text.form == "rows" for text in self._rows
         ):
             given.append("the rows that were not written")
         if self._needs_flag:
@@ -1955,7 +1970,7 @@ class Rebooked:
                 shown = "; ".join(self._described(entry) for entry in failing.causes[:_DESCRIBED])
                 lost = unheld_lots._and(
                     [
-                        f"{format(units, 'f')} {lot[1]} {write._lot_spec(lot[2])}"
+                        f"{format(units, 'f')} {lot[1]} {lot_specs._lot_spec(lot[2])}"
                         for lot, units in failing.lacks.items()
                         if lot[:2] == held
                     ]
@@ -1970,7 +1985,7 @@ class Rebooked:
             return " ".join([*said, match])
         lead = self._lead([failing], costing=True)
         if failing.short and not failing.unbalanced:
-            one, what = write._lot_spec(next(iter(failing.adds))[2]), self._figure(failing.entry).what or "gain"
+            one, what = lot_specs._lot_spec(next(iter(failing.adds))[2]), self._figure(failing.entry).what or "gain"
             name = f"Name it there, as {one}, and the {what}, then {self._again()}."
             return f"{lead} It had none to take until now. {name}"
         bare = {lot[:2] + (lot[2]._replace(label=None),) for lot in failing.adds if lot[2].label}
@@ -2005,7 +2020,7 @@ class Rebooked:
     def _described(self, entry: Any) -> str:
         """A transaction of the write, as a hint names it."""
         added = self._update._key(entry) not in self._was
-        return write._described_change(entry, added, self._load.filenames, self._update._pads)
+        return entry_places._described_change(entry, added, self._load.filenames, self._update._pads)
 
     def _who(self, causes: Sequence[Any]) -> tuple[str, bool]:
         """What the write is to who made it, and whether that is several."""
@@ -2015,7 +2030,7 @@ class Rebooked:
             text = unheld_lots._and([*named, *more])
             return text[0].upper() + text[1:], len(causes) > 1
         rows = [self._row_at(entry.meta["lineno"]) for entry in causes] if self._row_at is not None else []
-        names = [text.row.split(maxsplit=2) for text in rows if isinstance(text, write.RowText)]
+        names = [text.row.split(maxsplit=2) for text in rows if isinstance(text, refusals.RowText)]
         if not names or len(names) < len(causes):
             return "This write", False
         numbers = sorted((number for _, number, _ in names), key=int)
@@ -2034,7 +2049,7 @@ class Rebooked:
         ):
             for account in dict.fromkeys(lot[0] for lot in lots):
                 shown = [
-                    f"{format(n, 'f')} {lot[1]} {write._lot_spec(lot[2])}"
+                    f"{format(n, 'f')} {lot[1]} {lot_specs._lot_spec(lot[2])}"
                     for lot, n in lots.items()
                     if lot[0] == account
                 ]
@@ -2123,7 +2138,7 @@ def reaches(
             takes = held[lot] * units.number < 0
             if mine:
                 if takes:
-                    taken[place][write._cost_terms(leg.cost, None)] = None
+                    taken[place][lot_specs._cost_terms(leg.cost, None)] = None
                 else:
                     added.add(lot)
             elif (lot in added or place in taken) and (methods.get(leg.account) or booking) != Booking.NONE:
@@ -2131,8 +2146,8 @@ def reaches(
                     return True
                 # One that brings units in as well: it may have taken the lot that the write now takes.
                 typed = _typed_leg(line_of(leg)) if place in taken else None
-                wanted = write._cost_terms(typed.cost, typed.units) if typed is not None else (None,) * 4
-                if any(write._lot_matches(wanted, own_lot) for own_lot in taken.get(place, ())):
+                wanted = lot_specs._cost_terms(typed.cost, typed.units) if typed is not None else (None,) * 4
+                if any(lot_specs._lot_matches(wanted, own_lot) for own_lot in taken.get(place, ())):
                     return True
             held[lot] += units.number
     return False
@@ -2386,7 +2401,7 @@ class Refigured(Rebooked):
             lacks |= {(account, commodity, cost): units for cost, units in lack.lots.items()}
         if not lacks:
             return "No line to write there is known to bring that back."
-        lots = unheld_lots._and([f"{units:f} {lot[1]} {write._lot_spec(lot[2])}" for lot, units in lacks.items()])
+        lots = unheld_lots._and([f"{units:f} {lot[1]} {lot_specs._lot_spec(lot[2])}" for lot, units in lacks.items()])
         if one is not None and not self._figure(one.entry).what and (costs := self._costing(one)):
             return f"The write no longer leaves it {lots}, and those it takes cost {costs[0]}, not {costs[1]}."
         return f"The write no longer leaves it {lots}, so no line there brings that back."

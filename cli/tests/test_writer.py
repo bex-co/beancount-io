@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from bea_engine.ledger import writer
+from bea_engine.ledger import commit
 from bea_engine.ledger.models import (
     Amount,
     BalanceDirective,
@@ -48,7 +48,7 @@ def tmp_bean_file(tmp_path: Path) -> Path:
 
 class TestWriteTransaction:
     def test_basic(self, tmp_bean_file: Path) -> None:
-        writer.write_transaction(
+        commit.write_transaction(
             tmp_bean_file,
             TransactionDirective(
                 date=datetime.date(2026, 4, 30),
@@ -66,7 +66,7 @@ class TestWriteTransaction:
         assert "12.50 USD" in content
 
     def test_with_payee_and_tags(self, tmp_bean_file: Path) -> None:
-        writer.write_transaction(
+        commit.write_transaction(
             tmp_bean_file,
             TransactionDirective(
                 date=datetime.date(2026, 1, 1),
@@ -88,7 +88,7 @@ class TestWriteTransaction:
 
     def test_multiple_appended(self, tmp_bean_file: Path) -> None:
         for i in range(3):
-            writer.write_transaction(
+            commit.write_transaction(
                 tmp_bean_file,
                 TransactionDirective(
                     date=datetime.date(2026, 1, i + 1),
@@ -106,7 +106,7 @@ class TestWriteTransaction:
 class TestWriteOpen:
     def test_with_currencies(self, tmp_bean_file: Path) -> None:
         tmp_bean_file.write_text("")
-        writer.write_open(
+        commit.write_open(
             tmp_bean_file,
             OpenDirective(
                 date=datetime.date(2026, 1, 1),
@@ -120,7 +120,7 @@ class TestWriteOpen:
 
     def test_without_currencies(self, tmp_bean_file: Path) -> None:
         tmp_bean_file.write_text("")
-        writer.write_open(
+        commit.write_open(
             tmp_bean_file,
             OpenDirective(
                 date=datetime.date(2026, 1, 1),
@@ -133,7 +133,7 @@ class TestWriteOpen:
 
 class TestWriteClose:
     def test_basic(self, tmp_bean_file: Path) -> None:
-        writer.write_close(
+        commit.write_close(
             tmp_bean_file,
             CloseDirective(
                 date=datetime.date(2026, 12, 31),
@@ -145,7 +145,7 @@ class TestWriteClose:
 
 class TestWriteBalance:
     def test_basic(self, tmp_bean_file: Path) -> None:
-        writer.write_balance(
+        commit.write_balance(
             tmp_bean_file,
             BalanceDirective(
                 date=datetime.date(2026, 4, 30),
@@ -162,7 +162,7 @@ class TestWritePad:
     def test_basic(self, tmp_bean_file: Path) -> None:
         with tmp_bean_file.open("a") as stream:
             stream.write("2026-01-02 balance Assets:Cash 2000 USD\n")
-        writer.write_pad(
+        commit.write_pad(
             tmp_bean_file,
             PadDirective(
                 date=datetime.date(2026, 1, 1),
@@ -175,7 +175,7 @@ class TestWritePad:
 
 class TestWriteNote:
     def test_basic(self, tmp_bean_file: Path) -> None:
-        writer.write_note(
+        commit.write_note(
             tmp_bean_file,
             NoteDirective(
                 date=datetime.date(2026, 4, 30),
@@ -190,7 +190,7 @@ class TestWriteNote:
 
 class TestWriteEvent:
     def test_basic(self, tmp_bean_file: Path) -> None:
-        writer.write_event(
+        commit.write_event(
             tmp_bean_file,
             EventDirective(
                 date=datetime.date(2026, 4, 30),
@@ -205,7 +205,7 @@ class TestWriteEvent:
 
 class TestWritePrice:
     def test_basic(self, tmp_bean_file: Path) -> None:
-        writer.write_price(
+        commit.write_price(
             tmp_bean_file,
             PriceDirective(
                 date=datetime.date(2026, 4, 30),
@@ -220,7 +220,7 @@ class TestWritePrice:
 
 class TestWriteCommodity:
     def test_basic(self, tmp_bean_file: Path) -> None:
-        writer.write_commodity(
+        commit.write_commodity(
             tmp_bean_file,
             CommodityDirective(
                 date=datetime.date(2026, 1, 1),
@@ -234,7 +234,7 @@ class TestWriteDocument:
     def test_basic(self, tmp_bean_file: Path) -> None:
         (tmp_bean_file.parent / "receipts").mkdir()
         (tmp_bean_file.parent / "receipts/april.pdf").write_bytes(b"receipt")
-        writer.write_document(
+        commit.write_document(
             tmp_bean_file,
             DocumentDirective(
                 date=datetime.date(2026, 4, 30),
@@ -249,7 +249,7 @@ class TestWriteDocument:
 
 class TestWriteCustom:
     def test_various_value_types(self, tmp_bean_file: Path) -> None:
-        writer.write_custom(
+        commit.write_custom(
             tmp_bean_file,
             CustomDirective(
                 date=datetime.date(2026, 4, 30),
@@ -299,7 +299,7 @@ class TestCostLabelEscaping:
                 Posting(account="Assets:Cash", units=Units(number=Decimal("-100"), currency="USD")),
             ],
         )
-        writer.write_transaction(file, directive)
+        commit.write_transaction(file, directive)
 
         assert directive.postings[0].cost is not None and directive.postings[0].cost.label == label
         entries, errors, _ = loader.load_file(str(file))
@@ -346,7 +346,7 @@ class TestScalarFixedPoint:
         from beancount import loader
         from beancount.core.data import Custom
 
-        writer.write_custom(
+        commit.write_custom(
             tmp_bean_file,
             CustomDirective(
                 date=datetime.date(2026, 2, 1),
@@ -372,7 +372,7 @@ class TestScalarFixedPoint:
         from beancount import loader
         from beancount.core.data import Transaction
 
-        writer.write_transaction(
+        commit.write_transaction(
             tmp_bean_file,
             TransactionDirective(
                 date=datetime.date(2026, 2, 1),

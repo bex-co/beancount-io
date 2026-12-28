@@ -19,6 +19,7 @@ import pytest
 from typer.testing import CliRunner
 
 from bea_engine import protocol
+from bea_engine.ledger import checks
 from bea_engine.ledger import write as ledger_write
 from cli.main import app
 
@@ -353,7 +354,7 @@ def test_a_rewrite_is_paired_with_its_entry_after_lines_move(tmp_path: Path) -> 
     )
     with ledger_write.candidate_file(ledger, candidate_text) as candidate:
         with pytest.raises(protocol.LedgerError) as raised:
-            ledger_write.validate_candidate(candidate, ledger)
+            checks.validate_candidate(candidate, ledger)
     hints = [line for line in raised.value.details if line.startswith("The existing assertion")]
     assert hints == [
         f"The existing assertion at {ledger}:6 held at 3500.00 USD before this write; the transaction rewritten "
@@ -413,7 +414,7 @@ def test_a_rewrite_growing_an_entry_keeps_the_assertion_below_it_written(tmp_pat
     candidate_text = WRAPPED.replace("Expenses:Uncategorized  500.00", "Assets:Checking  500.00") + later
     with ledger_write.candidate_file(ledger, candidate_text) as candidate:
         with pytest.raises(protocol.LedgerError) as raised:
-            ledger_write.validate_candidate(candidate, ledger)
+            checks.validate_candidate(candidate, ledger)
     details = [_flat(line) for line in raised.value.details]
     assert f"{ledger}:14: Balance failed for 'Assets:Checking'" in details[0]
     assert [line for line in details if line.startswith("The existing assertion")] == [

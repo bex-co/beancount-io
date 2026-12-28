@@ -39,7 +39,7 @@ from typing import Any, NamedTuple
 from bea_engine import protocol
 from bea_engine.amounts import JsonFloat
 from bea_engine.include_glob import typed_backslash
-from bea_engine.ledger import reader, rewrites, unheld_lots
+from bea_engine.ledger import checks, proposal, reader, refusals, rewrites, unheld_lots
 from bea_engine.ledger import write as ledger_write
 from bea_engine.ledger.formatting import PostingColumns
 from bea_engine.ledger.text import (
@@ -600,7 +600,7 @@ def _gate_load_errors(errors: list[Any], file: Path, *, allow_errors: bool) -> N
     """
     if errors and not allow_errors:
         ledger = ledger_write.LedgerSnapshot.capture(file)
-        raise ledger_write.preexisting_refusal(errors, format_errors(errors, file), ledger=ledger)
+        raise refusals.preexisting_refusal(errors, format_errors(errors, file), ledger=ledger)
 
 
 def _generated(entry: Any, shared: frozenset[tuple[str, int]]) -> bool:
@@ -1217,7 +1217,7 @@ class _Reread:
                     wanted[(target, number + 1 - removed)] = (number, account)
         return wanted
 
-    def watch(self, edited: Iterable[_Edited]) -> ledger_write.Inspect | None:
+    def watch(self, edited: Iterable[_Edited]) -> proposal.Inspect | None:
         """A validation `inspect` that records what the plugins read the retargeted lines of `edited` as."""
         if self.reads is None:
             return None
@@ -1591,9 +1591,9 @@ def _validate_text(
     *,
     allow_errors: bool,
     earlier: Mapping[Path, str] | None = None,
-    inspect: ledger_write.Inspect | None = None,
+    inspect: proposal.Inspect | None = None,
     before: rewrites.Before | None = None,
-    gains: ledger_write.Gains | None = None,
+    gains: proposal.Gains | None = None,
 ) -> list[str]:
     """The warnings for a candidate file content, raising what it would break.
 
@@ -1601,14 +1601,14 @@ def _validate_text(
     beside them as the sequential apply sees it (w5/1081). `inspect` is handed
     the candidate's loaded entries, `before` is the ledger as loaded before any
     of it, and `gains` asks what it does to older sales
-    (`ledger_write.validate_candidate`).
+    (`checks.validate_candidate`).
     """
     with ExitStack() as stack:
         stood = {
             path: stack.enter_context(ledger_write.candidate_file(path, text)) for path, text in (earlier or {}).items()
         }
         candidate = stack.enter_context(ledger_write.candidate_file(target, new_text))
-        return ledger_write.validate_candidate(
+        return checks.validate_candidate(
             candidate,
             target,
             allow_errors=allow_errors,
@@ -1891,7 +1891,7 @@ def _gains_told(
     }
     last = max(texts)
     loaded = loaded._replace(rows=_moved_by_row(plan for group in valid.values() for plan in group))
-    gains = ledger_write.Gains(written=written)
+    gains = proposal.Gains(written=written)
     with suppress(protocol.EngineError):  # each file is judged by itself, and refused there
         _validate_text(
             last, snapshot, texts.pop(last), allow_errors=allow_errors, earlier=texts, before=loaded, gains=gains
@@ -2131,7 +2131,7 @@ def _named_plans(error: protocol.LedgerError, plans: list[_RowPlan], lines: list
     The refusal numbers the lines of the candidate the plans wrote, where a
     narration that dropped its continuation lines moved every later line up.
     """
-    if not isinstance(error, ledger_write.CandidateRejected):
+    if not isinstance(error, refusals.CandidateRejected):
         return []
     edits = _merge_edits(plans)
     written = [number for number in range(len(lines)) if edits.get(number, "") is not None]
@@ -2512,7 +2512,7 @@ def _transactions(
                         # doubled what an apply costs (w1/661).
                         if frozenset({**landed, target: new_text}.items()) not in accepted:
                             warnings.extend(
-                                ledger_write.validate_candidate(
+                                checks.validate_candidate(
                                     candidate, target, allow_errors=allow_errors, snapshot=snapshot
                                 )
                             )
@@ -2645,7 +2645,7 @@ def answer(
         # --apply" (w1/259). The refusal still carries the diff it judged.
         reread = _Reread(options)
         loaded = rewrites.Before(entries, errors, options)
-        gains = ledger_write.Gains(written=False)
+        gains = proposal.Gains(written=False)
         try:
             warnings = _validate_text(
                 target,
@@ -2702,9 +2702,9 @@ def answer(
         ledger_write.require_writable(target)
         reread = _Reread(options)
         loaded = rewrites.Before(entries, errors, options)
-        gains = ledger_write.Gains(written=True)
+        gains = proposal.Gains(written=True)
         with ledger_write.candidate_file(target, new_text) as candidate:
-            warnings = ledger_write.validate_candidate(
+            warnings = checks.validate_candidate(
                 candidate,
                 target,
                 allow_errors=allow_errors,

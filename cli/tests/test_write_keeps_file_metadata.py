@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from bea_engine.ledger import formatting, write
+from bea_engine.ledger import commit, formatting, write
 from bea_engine.protocol import EXIT_AUTH, AuthError
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX ownership and attributes")
@@ -29,7 +29,7 @@ NOTE = '2026-01-05 note Assets:Checking "hello"\n'
 
 
 def _add(file: Path) -> None:
-    write.append(file, [NOTE])
+    commit.append(file, [NOTE])
 
 
 def _format(file: Path) -> None:

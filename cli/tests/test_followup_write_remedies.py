@@ -201,7 +201,7 @@ def test_partial_postings_do_not_crash_the_inferred_currency_advice(missing_amou
     from beancount.core.data import Posting
     from beancount.core.number import MISSING
 
-    from bea_engine.ledger.write import _interpolated_leg_hint
+    from bea_engine.ledger.sale_forms import _interpolated_leg_hint
 
     entry = SimpleNamespace(
         postings=[

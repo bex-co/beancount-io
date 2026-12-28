@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from bea_engine.ledger import commit, refusals
 from bea_engine.ledger import write as ledger_write
 
 ERRORS = 40
@@ -42,8 +43,8 @@ def test_many_unknown_accounts_look_for_the_root_once(tmp_path: Path, lookups: l
     (tmp_path / "big.bean").write_text(_unopened(ERRORS))
     before = main.read_bytes()
 
-    with pytest.raises(ledger_write.CandidateRejected) as refused:
-        ledger_write.append(main, [NOTE])
+    with pytest.raises(refusals.CandidateRejected) as refused:
+        commit.append(main, [NOTE])
 
     assert lookups == [main]
     # The note adds nothing wrong: big.bean was already broken (w5/396).
@@ -61,8 +62,8 @@ def test_an_included_leaf_still_gets_the_root_hint_once(tmp_path: Path, lookups:
     leaf = tmp_path / "big.bean"
     leaf.write_text(_unopened(ERRORS))
 
-    with pytest.raises(ledger_write.CandidateRejected) as refused:
-        ledger_write.append(leaf, ['2021-03-01 note Expenses:Food "hi"'])
+    with pytest.raises(refusals.CandidateRejected) as refused:
+        commit.append(leaf, ['2021-03-01 note Expenses:Food "hi"'])
 
     # One climb for the whole write: the leaf's includer, then whether anything includes that root (w1/375).
     assert lookups == [leaf, tmp_path / "main.bean"]
@@ -77,7 +78,7 @@ def test_a_write_without_unknown_accounts_never_looks(tmp_path: Path, lookups: l
     main = tmp_path / "main.bean"
     main.write_text("2000-01-01 open Assets:Bank USD\n")
 
-    ledger_write.append(main, [NOTE])
+    commit.append(main, [NOTE])
 
     assert lookups == []
     assert NOTE in main.read_text()

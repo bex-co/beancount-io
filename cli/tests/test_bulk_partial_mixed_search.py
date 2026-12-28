@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 
 from bea_engine import protocol
-from bea_engine.ledger import adding, write
+from bea_engine.ledger import adding, commit
 
 LEDGER = (
     "2026-01-01 open Assets:Checking USD\n"
@@ -40,15 +40,15 @@ BALANCED = (
 
 @pytest.fixture
 def validates(monkeypatch: pytest.MonkeyPatch) -> list[int]:
-    """Ledger loads (`write.validate_append` calls), the unit w5/720 counts in."""
+    """Ledger loads (`commit.validate_append` calls), the unit w5/720 counts in."""
     seen: list[int] = []
-    real = write.validate_append
+    real = commit.validate_append
 
     def counting(*args: Any, **kwargs: Any) -> Any:
         seen.append(1)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(write, "validate_append", counting)
+    monkeypatch.setattr(commit, "validate_append", counting)
     return seen
 
 

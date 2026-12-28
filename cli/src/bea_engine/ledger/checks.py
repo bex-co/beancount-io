@@ -6,13 +6,26 @@ one place that says which refusal wins where a write has earned several.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import replace
 from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
 
 from bea_engine.ledger import own_units, rewrites, unheld_lots
+from bea_engine.ledger.added_costs import (
+    CurrencyLessCostRejected,
+    EarlySaleRejected,
+    LateLotRejected,
+    LotCurrencyRejected,
+    SelfCostRejected,
+    _booked_self_costs,
+    _early_sales,
+    late_lots,
+)
+from bea_engine.ledger.assertion_hints import _BALANCE_DATE_HINT
+from bea_engine.ledger.entry_places import _meta_location, _posting_order
+from bea_engine.ledger.error_hints import _average_inheritance_warnings, _held_back_warnings
 from bea_engine.ledger.error_report import ErrorReport
 from bea_engine.ledger.lot_advice import (
     empty_cost_sale,
@@ -26,41 +39,32 @@ from bea_engine.ledger.lot_advice import (
     uncosted_purchase,
     uncosted_sale,
 )
-from bea_engine.ledger.proposal import Proposal
+from bea_engine.ledger.lot_moves import UndatedMoveRejected, _with_lot_currencies
+from bea_engine.ledger.lot_specs import _empty_cost, _gives_at_filled_cost
+from bea_engine.ledger.proposal import Gains, Inspect, Proposal
+from bea_engine.ledger.refusals import (
+    CandidateRejected,
+    _collapse_repeats,
+    _ErrorRecord,
+    _preexisting_headline,
+    is_invalid_pad_account,
+    is_syntax_error,
+)
+from bea_engine.ledger.standing import _in_line_order
 from bea_engine.ledger.text import bea_command
-from bea_engine.ledger.write import (
-    _BALANCE_DATE_HINT,
+from bea_engine.ledger.uncosted_legs import (
     _EMPTY_COST_SHORT,
     _FILLED_COST_SHORT,
     _UNCOSTED_PURCHASE,
     _UNCOSTED_SALE,
-    CandidateRejected,
-    CurrencyLessCostRejected,
-    EarlySaleRejected,
-    LateLotRejected,
-    LotCurrencyRejected,
-    SelfCostRejected,
     UncostedLeg,
     UncostedLegRejected,
-    UndatedMoveRejected,
-    _average_inheritance_warnings,
-    _booked_self_costs,
-    _collapse_repeats,
-    _early_sales,
-    _empty_cost,
-    _ErrorRecord,
-    _gives_at_filled_cost,
-    _held_back_warnings,
-    _in_line_order,
-    _meta_location,
-    _posting_order,
-    _preexisting_headline,
-    _with_lot_currencies,
-    is_invalid_pad_account,
-    is_syntax_error,
-    late_lots,
 )
-from bea_engine.query import format_error, unlocated_occurrences
+from bea_engine.ledger.write import LedgerSnapshot
+from bea_engine.query import (
+    format_error,
+    unlocated_occurrences,
+)
 
 
 class Judged(Proposal):
@@ -509,3 +513,83 @@ def rounded_notes(proposal: Judged) -> list[tuple[int, str]]:
         if isinstance(entry, Transaction) and proposal.own(entry)
         for note in rounded_leg_notes(entry, proposal.options)
     ]
+
+
+def validate_candidate(
+    candidate: Path,
+    file: Path,
+    *,
+    allow_errors: bool = False,
+    snapshot: LedgerSnapshot | None = None,
+    stages_pad: bool = False,
+    stages_open: bool = False,
+    pad_from: bool = False,
+    pad_date_explicit: bool = False,
+    operating_defaults: dict[int, list[str] | None] | None = None,
+    inspect: Inspect | None = None,
+    also: Mapping[Path, Path] | None = None,
+    appended_costs: bool = False,
+    appended_prices: bool = False,
+    appended_fills: bool = False,
+    appended_moves: bool = False,
+    rounded: list[tuple[int, str]] | None = None,
+    swapped: list[tuple[int, str]] | None = None,
+    row_at: Callable[[int], str] | None = None,
+    raw_text: bool = False,
+    before: rewrites.Before | None = None,
+    gains: Gains | None = None,
+) -> list[str]:
+    """Refuse a candidate that fails validation, naming what it would break, or say what it leaves to warn of.
+
+    `Proposal` says what the other arguments mean, and loads the
+    ledger once with the write in it; `CHECKS` is what refuses it, and
+    in what order.
+
+    `inspect` is handed the candidate's loaded entries, in the order every
+    read sees them, so a caller can judge the write against the ledger as it
+    would stand (which price wins a day) without loading it a second time,
+    with each staged copy's path mapped to the file it stands for, and the
+    load's options.
+
+    `rounded` collects, for an append that passes, the line of each of its
+    transactions with a filled-in amount Beancount rounded too coarsely, and
+    what to say about it (w1/657). `swapped` does the same for those that
+    `appended_costs` finds giving lots up for units of another commodity with
+    no date (`UndatedSwap`, w1/708), or taking an older lot for units that
+    they bring in themselves (w1/762); without it, that is in the answer.
+    `gains` is given what a write that passes does to older sales, for the
+    last validation of a write alone: where a lot can reach one, it costs a
+    load of the ledger before the write, and more to try the lines (w1/772).
+    """
+    proposal = Judged(
+        candidate,
+        file,
+        allow_errors=allow_errors,
+        snapshot=snapshot,
+        also=also,
+        before=before,
+        appended_costs=appended_costs,
+        appended_prices=appended_prices,
+        appended_fills=appended_fills,
+        appended_moves=appended_moves,
+        stages_pad=stages_pad,
+        stages_open=stages_open,
+        pad_from=pad_from,
+        pad_date_explicit=pad_date_explicit,
+        operating_defaults=operating_defaults,
+        row_at=row_at,
+        raw_text=raw_text,
+    )
+    if inspect is not None:
+        inspect(proposal.entries, proposal.filenames, proposal.options)
+    for check in CHECKS:
+        check(proposal)
+    messages, noted = warnings(proposal), swap_notes(proposal)
+    if gains is not None:
+        gains.said.extend(refigured_gains(proposal, gains.written))
+    if rounded is not None:
+        rounded.extend(rounded_notes(proposal))
+    if swapped is None:
+        return [*messages, *(note for _, note in noted)]
+    swapped.extend(noted)
+    return messages

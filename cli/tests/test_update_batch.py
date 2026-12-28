@@ -139,7 +139,7 @@ class TestEngineBatch:
         assert ledger.read_text() == LEDGER
 
     def test_in_loop_revalidation_rejects_late(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from bea_engine.ledger import write as ledger_write
+        from bea_engine.ledger import checks
 
         root = tmp_path / "main.bean"
         root.write_text(
@@ -164,7 +164,7 @@ class TestEngineBatch:
             "  Expenses:Uncategorized 5.00 USD\n"
             "  Assets:Checking\n"
         )
-        real_validate = ledger_write.validate_candidate
+        real_validate = checks.validate_candidate
         calls = 0
 
         def fail_fourth(candidate: Path, target: Path, **kwargs: Any) -> list[str]:
@@ -176,7 +176,7 @@ class TestEngineBatch:
                 raise protocol.LedgerError("the second file no longer validates")
             return real_validate(candidate, target, **kwargs)
 
-        monkeypatch.setattr(ledger_write, "validate_candidate", fail_fourth)
+        monkeypatch.setattr(checks, "validate_candidate", fail_fourth)
         with pytest.raises(protocol.LedgerError, match="Updated 1 of 2 transactions"):
             updating.answer(root, "transactions", {"rows": ROWS}, apply=True, allow_errors=True)
         assert "Expenses:Groceries  9.99 USD" in first.read_text()

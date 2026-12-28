@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from bea_engine.ledger import write as ledger_write
+from bea_engine.ledger import refusals
 from bea_engine.ledger.writer import normalize_entry_strings
 
 #: The generated ids an entry can carry: its own, and a transfer's second leg's.
@@ -82,7 +82,7 @@ def unread_part(errors: Sequence[Any]) -> Any:
     """
     from beancount.loader import LoadError
 
-    return next((e for e in errors if isinstance(e, LoadError) or ledger_write.is_syntax_error(e)), None)
+    return next((e for e in errors if isinstance(e, LoadError) or refusals.is_syntax_error(e)), None)
 
 
 def windows(entries: Iterable[Any]) -> dict[str, tuple[Any, Any]]:

@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from bea_engine import managed_load, protocol
-from bea_engine.ledger import reader, updating
+from bea_engine.ledger import checks, reader, updating
 from bea_engine.ledger import write as ledger_write
 
 OPENS = (
@@ -81,7 +81,7 @@ def _next_run(root: Path, rows: list[dict[str, str]]) -> dict[str, Any]:
     ("owner", "name", "nth"),
     [
         pytest.param(managed_load, "load_file", 1, id="planning"),
-        pytest.param(ledger_write, "validate_candidate", 1, id="judging"),
+        pytest.param(checks, "validate_candidate", 1, id="judging"),
         # The write loop's first call past its re-read; it loads nothing the rows' judging already loaded (w1/661).
         pytest.param(ledger_write, "require_writable", 1, id="writing"),
     ],
