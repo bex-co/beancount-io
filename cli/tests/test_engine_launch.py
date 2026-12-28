@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -31,6 +32,12 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 VALID = (FIXTURES / "valid.bean").read_text()
 INVALID = (FIXTURES / "invalid.bean").read_text()
+
+# Packages that call a model or run an agent loop, by the start of their name.
+AI_SDK = re.compile(
+    r"openai|anthropic|claude-|pydantic-ai|langchain|langgraph|llama-|litellm|google-(genai|generativeai|adk)"
+    r"|mistralai|cohere|groq|ollama|huggingface|transformers|smolagents|crewai"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -586,7 +593,24 @@ class TestFrontendPackaging:
 
         for name in ("beancount", "beanquery", "ply", "pyexcel", "python-dateutil", "beangulp", "beanprice"):
             assert name not in required, f"{name} must stay off the customer frontend graph"
-        assert "openai" not in required
+
+    def test_no_install_of_bea_brings_an_ai_sdk(self) -> None:
+        """bea never calls a model (.pm/DO_NOT_DO.md): not by default, through an extra, or in its engine."""
+        project = tomllib.loads((CLI_ROOT / "pyproject.toml").read_text())["project"]
+        manifest = json.loads((SOURCE_ROOT / "cli/engine/manifest.json").read_text())
+        groups = {
+            "dependencies": project["dependencies"],
+            **project.get("optional-dependencies", {}),
+            "engine": manifest["requirements"],
+            **{f"engine {name}": feature["requirements"] for name, feature in manifest["optional"].items()},
+        }
+
+        found = {
+            group: [requirement for requirement in requirements if AI_SDK.match(requirement.replace("_", "-").lower())]
+            for group, requirements in groups.items()
+        }
+
+        assert {group: names for group, names in found.items() if names} == {}
 
     def test_frontend_wheel_packages_only_cli(self) -> None:
         project = tomllib.loads((CLI_ROOT / "pyproject.toml").read_text())
