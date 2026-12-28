@@ -8,6 +8,7 @@ Rules for the `beancount-*` suite (`skills/`, `docs/skills/`, `scripts/skills/`)
 - Keep `SKILL.md` under ~500 lines; move depth into `references/`. A new skill also gets a row in `skills/README.md`'s catalog.
 - Reference a supporting file as `references/<name>.md` or a bare lowercase `<name>.md`, naming the owning sibling on the same line; `beancount-skills.py verify` sees no other form.
 - Apply each shared convention only where a skill uses it, and point to its canonical file instead of restating it.
+- `beancount-close`, `beancount-reconcile`, `beancount-import` and `beancount-ask` are rewritten as hosted prompts in `backend-cluster/backend-v2/src/features/ai-agent/api/mcp-prompts.ts`. When you change a rule in one, in `SKILL.md` or `references/`, change its prompt too; no check notices when they differ (w1/230, w2/142, w1/670).
 - Mutating skills propose, get confirmation, then write through `bea`; read-only skills have no write or confirmation phase.
 - A one-entry skill opens its workflow with the approval paragraph ("Every write in this skill needs…"), in its own `SKILL.md`. On `beancount-trade` eval 5, Codex wrote before the yes in 16 of 30 runs without it and 8 of 48 with it. The paragraph in the shared reference (10 of 20), a dry-run preview (15 of 20) and the write step in its own file (15 of 20) did not help (w2/143).
 - Categories come only from accounts already opened; with no confident match use `Expenses:Uncategorized`, visibly flagged. Never invent an account.
