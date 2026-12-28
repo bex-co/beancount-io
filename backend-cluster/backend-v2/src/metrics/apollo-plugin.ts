@@ -134,10 +134,11 @@ export const apolloMetricsPlugin: ApolloServerPlugin = {
             operation_name: operationName,
             status: status,
           });
-        }
 
-        // Decrement in-progress queries
-        graphqlQueryInProgress.dec();
+          // A request refused before its operation resolved (a parse or
+          // validation error) was never counted as in progress.
+          graphqlQueryInProgress.dec();
+        }
       },
 
       async didEncounterErrors(_requestContext) {
