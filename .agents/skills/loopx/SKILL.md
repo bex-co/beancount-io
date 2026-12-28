@@ -232,6 +232,7 @@ When one of the three exits genuinely holds, clear the guard with `python3 scrip
 - **The board is public.** Nothing written into `.pm/`, a commit, or a dispatch prompt may contain secrets, user data, or references to private repositories. Private-board work also follows [The private board](#the-private-board).
 - **Stay in `<wN>`.** Only pick items from the requested workstream.
 - **Report honestly.** Relay what workers flagged (skipped steps, mocks, flakes) in the drained and final reports. Do not present a close-by-triage as implemented work, or a fallback block as the worker's.
+- **Ask the owner in plain words.** Whatever a report leaves to the owner says what it is, why only they can do it, and what happens until they do, for a reader who has not followed the run. "The Cline comment waits on you" is not a request.
 
 ## Arguments
 

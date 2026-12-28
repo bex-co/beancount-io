@@ -6,7 +6,7 @@ metadata: {"internal": true}
 
 # Task: Help the reader unblock a worker
 
-Usage: `/unblock <wN>` (for example, `/unblock w4`).
+Usage: `/unblock <wN>` (for example, `/unblock w4`). `<wN>` may also be a path on the private board, such as `.internal/.pm/w1`: see [Private workstreams](#private-workstreams).
 
 Help the reader answer **“我现在做什么，能让 worker 继续？”** in plain Chinese, even when the board is in English. The deliverable is a practical way forward and a conversation that helps the reader take it. Success means the reader can make an informed choice, perform a concrete action, or hand a specific request to the right person. Investigating and cleaning stale records supports that outcome; a blocker inventory or status survey alone does not fulfill the command.
 
@@ -15,7 +15,7 @@ Investigate discoverable facts yourself, batch easy decisions, and give complex 
 ## 1. Prepare in the background
 
 - Read [the `/pm` canon](../pm/SKILL.md) and `.pm/DO_NOT_DO.md`. `/pm` owns board conventions and is the **only** workflow that writes `.pm/`; use it for every board update below rather than introducing another writer or format.
-- Parse `$ARGUMENTS` as one workstream. Accept `w4`, literal `<w4>`, and `.pm/w4` (optionally with a trailing slash), all resolving to `.pm/w4`. Do not interpolate unvalidated arguments into shell commands. If absent, ask which queue; if malformed or nonexistent, explain briefly and show available workstreams. Do not create one, guess a substitute, or scan all queues' contents.
+- Parse `$ARGUMENTS` as one workstream. Accept `w4`, literal `<w4>`, and `.pm/w4` (optionally with a trailing slash), all resolving to `.pm/w4`, or a private path. Do not interpolate unvalidated arguments into shell commands. If absent, ask which queue; if malformed or nonexistent, explain briefly and show available workstreams; when only the private board has that `<wN>`, name its path, but never switch to it yourself. Do not create one, guess a substitute, or scan all queues' contents.
 - Read that workstream's README, its `blocked/` notes and milestone READMEs, and blocked task files. Also scan open milestones for task frontmatter `status: blocked` and milestone `**Status:** blocked` or a current `## Blocked` section. A task can be blocked outside `blocked/`. Exclude every nested `done/` from discovery; read completed history only to verify a specific dependency or stale blocker.
 - Use README links as context, not as the inventory: find unlisted blocked files too. Distinguish current blocking conditions from historical resolved sections; report conflicting status/path records instead of silently trusting one source. Include pending children of a parked milestone when interpreting what can resume, without counting every child as another independent blocker.
 - For each blocked item, establish its stable ID and actual path, intended outcome, exact blocker, who can clear it, written **Unblock:** condition, remaining work, and relevant evidence. Follow only the linked dependencies needed to understand it, including other queues when necessary; do not turn this into a repository-wide audit.
@@ -90,6 +90,15 @@ Invocation authorizes the `/pm` board updates needed to record explicit answers 
 Re-read affected records after `/pm` updates to verify the applicable move/status/link exit conditions. Preserve public-board privacy: write only non-sensitive decisions and evidence, not raw conversation, credentials, private URLs, or private-repository details. Do not commit or push as part of this command.
 
 After an answer, help the reader take the next step or move to the next useful decision. While a choice is pending, keep the conversation centered on that choice; do not replace it with a final audit summary saying nothing was unblocked. End a completed or explicitly deferred pass with a concise Chinese handoff: what the reader chose or can do next, **已解除／已完成**, **仍在等待什么、由谁处理**, and **worker 接下来可以做什么** with item IDs. Distinguish decisions merely recorded from blockers actually cleared. Choose the suggested next command by re-reading the workstream after the pass: if any blocked item remains (anything left under `wN/blocked/`, or any task still `status: blocked`), name `/unblock wN` as the next step and say what it would take to clear what is left, even when other work was released; run `/unblock` again until the blocked set is empty or the reader explicitly defers it. Only when nothing is blocked any more and actionable work exists, provide the `/loopx wN` invocation as the next step. Never launch either command.
+
+## Private workstreams
+
+A worker given as a path on the [private board](../loopx/SKILL.md#the-private-board), in the form `/loopx` takes, is read and updated there. A bare `<wN>` is always public. Read `<wN>` and `.pm/<wN>/` in the steps as that path, with these changes:
+
+- **Step 1:** also read the private board's own `DO_NOT_DO.md`, if it has one.
+- **Step 4:** give `/pm` the item's private path (`/pm unblock .internal/.pm/w1/m3`). Its board is never committed, and a decision on an unfixed security hole may be recorded there in full. Credentials, raw conversation and user data still stay out.
+- **Nothing public names it.** No public board entry, commit or message to anyone else names the path, the item or the weakness. What you tell the reader in this chat may.
+- **Next command:** name `/unblock` and `/loopx` with the same path.
 
 ## Arguments
 
