@@ -6,11 +6,11 @@
 
 **Blocked 2026-12-28 at t005.** The release commit is on `main` and validated. Nothing is tagged or published.
 
-- **Blocker:** publishing needs three answers from the owner:
-  1. Is the version 0.6.0? It is the proposed number, chosen because `bea ask` is removed. The release commit already carries it; another number means doing t003 and t004 again.
-  2. Is the `BEA_TAP_PUSH_KEY` secret still valid? `gh secret list` shows it neither for the repository nor for the `production` environment (checked twice on 2026-12-28). Without it a tag run stops before PyPI.
+- **Blocker:** the release cannot reach PyPI without a secret that is missing, and the tag needs the owner's yes:
+  1. **Decided 2026-12-28:** the owner confirmed the version is 0.6.0. The release commit already carries it.
+  2. The `BEA_TAP_PUSH_KEY` secret is missing: checked 2026-12-28, it is not among the repository, `production` or organization secrets. Without it a tag run stops before PyPI. It has to be the private half of a write deploy key on `bex-co/homebrew-tap`.
   3. May the worker push the tag, and will the owner approve the `production` publish job?
-- **Unblock:** the owner confirms the number, `BEA_TAP_PUSH_KEY` is confirmed or restored, and the owner says yes to the tag and to approving the publish job.
+- **Unblock:** `gh secret list --env production` (or the repository list) shows `BEA_TAP_PUSH_KEY`, and the owner says yes to the tag and to approving the publish job.
 - **Who can clear it:** the owner.
 - **Next step once cleared:** `/pm unblock w5/m18`, then t005. The validated commit is `7dbcac58ec15f721ce4336bd3bb834728123ec65`: tag exactly that one. To ship `cli/` changes that landed after it, look through them for upgrade steps and do t004 again on the newer commit.
 - **Until then:** the ledger-check action and its example on `main` name 0.6.0, which PyPI does not have, so someone who copies the example from `main` gets a failed install.
