@@ -1447,6 +1447,25 @@
    "wrote": []
   }
  },
+ "old errors of no load allowed": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: <ledger>/main.bean: 1 plugin(s) terminated while loading.",
+    "  <ledger>/main.bean:2: Plugin \"local\" failed while running: SystemExit: stopped."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"<ledger>/main.bean: 1 plugin(s) terminated while loading.\", \"exit_code\": 1, \"details\": [\"<ledger>/main.bean:2: Plugin \\\"local\\\" failed while running: SystemExit: stopped.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
  "update to an unknown account": {
   "text": {
    "exit": 1,
@@ -1881,6 +1900,30 @@
     "+ 2024-06-01 * \"One\"",
     "+   Expenses:Fees   7 USD",
     "+   Assets:Cash    -7 USD"
+   ]
+  }
+ },
+ "clean where the ledger did not load": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 open to <ledger>/main.bean."
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 open Assets:New"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"0.5.0\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"date\": \"2024-06-01\", \"account\": \"Assets:New\", \"currencies\": [], \"booking\": null, \"meta\": {}}, \"duplicate\": false, \"source\": null, \"warnings\": []}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 open Assets:New"
    ]
   }
  },

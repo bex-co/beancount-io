@@ -111,6 +111,12 @@ def script(body: str, books: str = LOTS) -> dict[str, Any]:
 NO_TAGS = """\
     return [e._replace(tags=None) if getattr(e, 'narration', '') == {} else e for e in entries], []
 """
+STOPS = """\
+    import sys
+    if not any(getattr(e, "account", "") == "Assets:New" for e in entries):
+        sys.exit("stopped")
+    return entries, []
+"""
 PROBLEM = """\
     from collections import namedtuple
     Problem = namedtuple("Problem", "source message entry")
@@ -317,6 +323,10 @@ REFUSED = {
     "new error allowed for old ones": one(*UNKNOWN, ledger=BROKEN, flags=("--allow-errors",)),
     "nothing held allowed for old ones": one(*UNHELD, ledger=BROKEN, flags=("--allow-errors",)),
     "unreadable text allowed": one(*LUNCH, ledger=UNREADABLE, flags=("--allow-errors",)),
+    # The ledger loads with the write, and does not load without it.
+    "old errors of no load allowed": Case(
+        args=("open", "--account", "Assets:New", "--date", "2024-06-01"), flags=("--allow-errors",), **script(STOPS)
+    ),
 }
 
 # A change to an entry the ledger has: the coins it buys, which a later sale gives up.
@@ -371,6 +381,9 @@ ORDERED = {
 WARNED = {
     "update": update(COINS, "--narration", "Tokens"),
     "clean": one(*LUNCH),
+    "clean where the ledger did not load": Case(
+        args=("open", "--account", "Assets:New", "--date", "2024-06-01"), **script(STOPS)
+    ),
     "errors tolerated": one(*LUNCH, ledger=BROKEN, flags=("--allow-errors",)),
     "gain of an old sale changed": one(
         "Assets:Broker 5 VTI {90.00 USD}",
