@@ -78,7 +78,6 @@
 
 ## Inbox
 
-- [146](./146.md) — The hosted import never refuses a bank row the ledger already holds: its check reads `import-id` from the posting, and the id is on the transaction (A1; found closing 142)
 - [141](./blocked/141.md) — Claude sometimes writes a placeholder instead of an instruction-shaped statement line; owner decides whether the suite keeps requiring it verbatim (A1; from the m48 cohort) — **blocked:** the owner picks a verbatim or a neutral narration
 - [135 — Signed in, a Gallery search for a common term takes 4–5 s per request (under 1.2 s signed out)](./blocked/135.md) — ledger service read every Gitea page of an owner search in turn — **blocked:** fix shipped in `7355c52f1`; the operator redeploys `beancount-ledger`, then the search is re-measured
 

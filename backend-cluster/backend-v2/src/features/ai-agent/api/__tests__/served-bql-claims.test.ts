@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { importedTransactionsQuery } from "@/features/plaid/utils/plaid-constants";
 import type { Identity } from "@/server/api/identity";
 import { MCP_PROMPTS } from "../mcp-prompts";
 import { MCP_TOOLS } from "../mcp-tools";
@@ -23,6 +24,10 @@ import { MCP_TOOLS } from "../mcp-tools";
  * in the ledger package), so the list is that package's input and this test is
  * the proof it matches the served text. CI (backend parity) also runs when the
  * list changes, so a hand edit of it cannot skip the comparison.
+ *
+ * The list also carries the bank import's own query for what the ledger already
+ * holds. No client reads that one, but its unit tests mock the answer, and it
+ * found nothing on a real ledger for two months (w2/146).
  */
 const identity: Identity = {
   userId: "usr_1",
@@ -89,7 +94,10 @@ function extractClaims({
 }
 
 describe("the BQL claims in the served text", () => {
-  const claims = extractClaims(servedBqlText());
+  const claims = {
+    ...extractClaims(servedBqlText()),
+    bankImportLookup: importedTransactionsQuery(["held", "new"]),
+  };
 
   it("finds the columns, the statement forms, the expressions and the queries the text names", () => {
     expect(claims.columns).toEqual(

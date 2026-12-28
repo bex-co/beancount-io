@@ -47,7 +47,10 @@ import {
   assertBankLedgerAccount,
   assertValidBankTransactionSubmission,
 } from "../utils/assert-bank-account";
-import { plaidImportId } from "../utils/plaid-constants";
+import {
+  importedTransactionsQuery,
+  plaidImportId,
+} from "../utils/plaid-constants";
 import type { PlaidAccount } from "../data/plaid-account-model";
 import type { PlaidTransaction } from "../data/plaid-transaction-model";
 import type { CreatePlaidSyncLogInput } from "../data/plaid-sync-log-model";
@@ -1001,11 +1004,10 @@ export class PlaidSyncService implements IPlaidSyncService {
       return;
     }
     const wanted = new Map(known.map((id) => [plaidImportId(id), id]));
-    const list = [...wanted.keys()].map((id) => `'${id}'`).join(", ");
     let rows: unknown[][] = [];
     try {
       const response = await client.shell.queryShellPost(owner, repo, {
-        query: `SELECT DISTINCT meta('import-id') WHERE meta('import-id') IN (${list})`,
+        query: importedTransactionsQuery(known),
       });
       const result = response.data?.data?.result;
       if (result && "rows" in result) {

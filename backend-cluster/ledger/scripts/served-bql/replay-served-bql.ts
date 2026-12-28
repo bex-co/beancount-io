@@ -14,6 +14,10 @@
  * It also checks the figures a playbook promises: the spending total over an
  * `@`-priced charge is one currency (w1/230), and the close's business queries
  * give the period-end balances, movements and days open (w2/144).
+ *
+ * The list's `bankImportLookup` is not served: it is the query a hosted bank
+ * import asks before it writes, and it has to find the entry an earlier import
+ * wrote (w2/146).
  */
 import { deepStrictEqual } from "node:assert";
 import { readFileSync } from "node:fs";
@@ -26,6 +30,7 @@ type Claims = {
   expressions: string[];
   forms: string[];
   queries: string[];
+  bankImportLookup: string;
 };
 
 /** A ledger with a charge in a second currency, priced with `@`. */
@@ -96,6 +101,21 @@ const BUSINESS_LEDGER = `option "operating_currency" "USD"
   invoice: "INV-7"
   Assets:Checking            1150.00 USD
   Assets:Debtors
+`;
+
+/** What a hosted bank import wrote: its `import-id` is on the transaction. */
+const BANK_IMPORT_LEDGER = `2026-01-01 open Assets:Bank:Checking USD
+2026-01-01 open Expenses:Food USD
+
+2026-06-03 * "Coffee Shop"
+  import-id: "plaid:held"
+  Assets:Bank:Checking  -12.40 USD
+  Expenses:Food          12.40 USD
+
+2026-06-04 * "Bakery"
+  import-id: "plaid:other"
+  Assets:Bank:Checking   -3.10 USD
+  Expenses:Food           3.10 USD
 `;
 
 /** What the agent puts in place of a served query's `<placeholders>`. */
@@ -229,7 +249,14 @@ export async function verifyServedBql(): Promise<void> {
 
   await verifyBusinessClose(claims);
 
+  // Asked about `held` and `new`, the ledger names the one it holds, once.
+  const imported = await run(
+    claims.bankImportLookup,
+    shellOver(BANK_IMPORT_LEDGER),
+  );
+  deepStrictEqual(imported.rows, [["plaid:held"]]);
+
   console.log(
-    `✓ the engine runs all ${statements.length} BQL claims the MCP surface serves, the spending total is one currency, and the close's business figures hold`,
+    `✓ the engine runs all ${statements.length} BQL claims the MCP surface serves, the spending total is one currency, the close's business figures hold, and a bank import finds what the ledger holds`,
   );
 }

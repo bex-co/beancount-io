@@ -3,6 +3,7 @@ import { PlaidSyncService } from "../plaid-sync-service";
 import { systemIdentity } from "@/server/api/identity";
 import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check";
 import { buildBeancountTransaction } from "../../utils/plaid-mapper";
+import { importedTransactionsQuery } from "../../utils/plaid-constants";
 import { BankLoginRequiredError } from "../../utils/plaid-error";
 import {
   BadUserInputError,
@@ -767,7 +768,7 @@ describe("PlaidSyncService", () => {
         expect(mockFavaApiClient.shell.queryShellPost).toHaveBeenCalledWith(
           ledgerOwner,
           ledgerName,
-          { query: expect.stringContaining("'plaid:tx_1'") },
+          { query: importedTransactionsQuery(["tx_1"]) },
         );
         expect(mockFavaApiClient.entries.addBulkEntries).not.toHaveBeenCalled();
       });
