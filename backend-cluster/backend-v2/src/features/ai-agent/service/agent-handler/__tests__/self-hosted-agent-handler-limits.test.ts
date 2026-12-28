@@ -266,6 +266,7 @@ async function setup({
 
   const refusals: unknown[] = [];
   let messages = CONVERSATION;
+  let turnsAsked = 0;
   let turnsClosed = 0;
   const server = http.createServer((_req, res) => {
     res.once("close", () => turnsClosed++);
@@ -298,6 +299,7 @@ async function setup({
     leaveAt?: string,
   ): Promise<string> => {
     messages = conversation;
+    turnsAsked++;
     const request = http.request({
       port: (server.address() as AddressInfo).port,
       host: "127.0.0.1",
@@ -313,6 +315,9 @@ async function setup({
       if (leaveAt && text.includes(leaveAt)) break;
     }
     if (leaveAt) request.destroy();
+    // The server sees the turn close only after the client does, and a stalled
+    // process can run out a fixed wait before that.
+    await until(() => turnsClosed === turnsAsked);
     await settle();
     return text;
   };
