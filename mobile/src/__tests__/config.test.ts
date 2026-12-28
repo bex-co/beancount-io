@@ -1,45 +1,17 @@
 describe("config", () => {
   describe("config object", () => {
-    it("exports config object", () => {
-      const { config } = require("../config");
-      expect(config).toBeTruthy();
-      expect(typeof config).toBe("object");
-    });
-
     it("has project property", () => {
       const { config } = require("../config");
       expect(config.project).toBe("mobile-beancount");
-    });
-
-    it("has serverUrl property", () => {
-      const { config } = require("../config");
-      expect(typeof config.serverUrl).toBe("string");
     });
 
     it("serverUrl defaults to beancount.io", () => {
       const { config } = require("../config");
       expect(config.serverUrl).toBe("https://beancount.io/");
     });
-
-    it("serverUrl ends with trailing slash", () => {
-      const { config } = require("../config");
-      expect(config.serverUrl.endsWith("/")).toBe(true);
-    });
-
-    it("serverUrl is a valid URL", () => {
-      const { config } = require("../config");
-      expect(config.serverUrl.startsWith("https://")).toBe(true);
-    });
   });
 
   describe("config structure", () => {
-    it("has all required top-level keys", () => {
-      const { config } = require("../config");
-      const keys = Object.keys(config);
-      expect(keys.includes("project")).toBe(true);
-      expect(keys.includes("serverUrl")).toBe(true);
-    });
-
     it("carries no sentry configuration", () => {
       // Sentry was removed (.pm w4/028): it was never initialised, so every
       // captured error was silently dropped. A DSN reappearing here means
