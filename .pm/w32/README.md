@@ -10,7 +10,6 @@ None yet.
 
 From `/pm-brainstorm simplification and correctness and quality improvement`, 2026-12-28, after an independent review of each proposal; user request via /pmx, 2026-12-28; user routed to w32. The notes are independent, except that 004 follows 002 in the same code.
 
-- [001](./001.md) — `bea add` writes `0,250 BTC` as 250 BTC
 - [002](./002.md) — `bea import` says when a card's CSV looks signed the other way round
 - [003](./003.md) — Smart Import can flip the signs of a card's file
 - [004](./004.md) — `bea import` names a fee that the file's own balance proves was left out

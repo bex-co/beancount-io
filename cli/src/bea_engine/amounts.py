@@ -71,6 +71,19 @@ _GROUPED_BEFORE_A_DECIMAL_COMMA = re.compile(
 #: sign or code (`€1 250,50`, `EUR 1<U+202F>250.50`). Never the start of a
 #: longer number (`1 234.567,50`). Advice names it whole (w1/607).
 _ANY_GROUPED = rf"[0-9]{{1,3}}(?:[ {GROUP_SEPARATORS}][0-9]{{3}})+(?:\.[0-9]*|,[0-9]+)?(?![.,]?[0-9])"
+#: Zeros alone before one comma and three digits (`0,250`): nobody groups
+#: thousands behind a lone zero, so the comma is a decimal comma, as `bea
+#: import` reads it. Beancount's grammar reads 250, a thousandfold (w32/001).
+_LONE_ZERO = r"0{1,3},[0-9]{3}"
+_GROUPED_BY_COMMAS = re.compile(rf"[+-]?(?!{_LONE_ZERO}\Z)[0-9]{{1,3}}(?:,[0-9]{{3}})+(?:\.[0-9]*)?")
+#: Such a number in typed text, with its sign, as `number`. Strings, comments,
+#: dates, names and other numbers are matched whole and skipped, as
+#: Beancount's lexer reads them: `{2025-01-10,250 EUR}` costs 250.
+_LONE_ZERO_OR_TEXT = re.compile(
+    r'"(?:[^"\\]|\\.)*"|;[^\r\n]*|[0-9]{4,}[-/][0-9]+[-/][0-9]+|[^\W\d][\w:.\'-]*'
+    rf"|(?P<number>(?:(?<![\w.)])[+\-\u2212])?{_LONE_ZERO}(?![0-9.]|,[0-9]))"
+    r"|[0-9](?:,?[0-9])*(?:\.[0-9]*)?"
+)
 #: Digits after spaces or a group separator: the number before them goes on.
 _MORE_DIGITS = re.compile(rf"[ \t{GROUP_SEPARATORS}]+[0-9]")
 #: Digits and spaces or a group separator before a position: a number ends there.
@@ -340,7 +353,7 @@ def parse_decimal_number(value: str, *, grouping: bool = True) -> Decimal:
     require_decimal_notation(typed)
     # `−250` is the `-250` it looks like, as `bea import` reads it (w1/397).
     text = with_ascii_sign(typed)
-    if grouping and re.fullmatch(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", text):
+    if grouping and _GROUPED_BY_COMMAS.fullmatch(text):
         return Decimal(text.replace(",", ""))
     if grouping:
         # `1<U+202F>250.00` or `1'250.00`, grouped with a no-break or thin
@@ -468,17 +481,19 @@ def _number_bea_reads(number: str) -> str:
     """
     # `1 250,50` and `1<U+202F>250,50` are 1250.50, as `bea import` reads them (w1/607).
     number = "".join(character for character in number if character not in " " + GROUP_SEPARATORS)
-    grouped = re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", number)
-    if not grouped and re.fullmatch(rf"[0-9]+,[0-9]+|{_POINT_GROUPED_DECIMAL_COMMA}", number):
+    if not _GROUPED_BY_COMMAS.fullmatch(number) and re.fullmatch(
+        rf"[0-9]+,[0-9]+|{_POINT_GROUPED_DECIMAL_COMMA}", number
+    ):
         return number.replace(".", "").replace(",", ".")
     return number
 
 
 #: A number, with the sign typed before it, whose comma can only be a decimal
-#: comma: points group its thousands in threes before it (`1.234,50`), or one
-#: or two digits follow it (`12,50`, `0,9`) (w1/606).
+#: comma: points group its thousands in threes before it (`1.234,50`), one or
+#: two digits follow it (`12,50`, `0,9`) (w1/606), or a lone zero does not
+#: group the three that do (`0,250`, w32/001).
 _DECIMAL_COMMA_ONLY = re.compile(
-    rf"(?P<sign>[+\-\u2212]?)(?P<digits>{_POINT_GROUPED_DECIMAL_COMMA}|[0-9]+,[0-9]{{1,2}})"
+    rf"(?P<sign>[+\-\u2212]?)(?P<digits>{_POINT_GROUPED_DECIMAL_COMMA}|[0-9]+,[0-9]{{1,2}}|{_LONE_ZERO})"
 )
 
 
@@ -905,7 +920,7 @@ def group_separator_indexes(text: str) -> frozenset[int]:
 
 def misgrouped(text: str) -> tuple[int, str] | None:
     """The first group separator between digits that does not group them in threes (`12<U+202F>50`, `12'50`),
-    or the decimal comma after one that does (`1<U+202F>250,50`, `1'250,50`).
+    or the decimal comma after one that does (`1<U+202F>250,50`, `1'250,50`) or after a lone zero (`0,250`).
 
     Returns its index in `text` and the number it sits in, written without
     the separators, for a refusal that names the character (w1/399, w1/411).
@@ -916,7 +931,8 @@ def misgrouped(text: str) -> tuple[int, str] | None:
     suggestion booked the amount the other way (w1/414). A number grouped in
     threes beside a currency sign is left to the sign's advice, which names
     the whole amount, the minus before the sign included: `-€1<U+00A0>250,50`
-    was told to write 1250.50 (w1/607).
+    was told to write 1250.50 (w1/607). So is a `0,250` in text the grammar
+    refuses for a sign, a code or a space, with the amount named whole.
     """
     signed = [(found.start, found.start + len(found.typed)) for found in _signed_amounts(text)]
     for found, grouped in _spaced_numbers(text):
@@ -930,6 +946,11 @@ def misgrouped(text: str) -> tuple[int, str] | None:
             offset = next(index for index, character in enumerate(token) if character in GROUP_SEPARATORS)
             # `1<U+202F>2,50` is told 12.50: `12,50` was refused next (w1/607).
             return found.start() + offset, decimal_comma_reading(number) or number
+    if signed or code_first_amounts(text) or space_joined_numbers(text):
+        return None
+    for lone in _LONE_ZERO_OR_TEXT.finditer(text):
+        if lone["number"] is not None:
+            return lone.start() + lone[0].index(","), with_ascii_sign(lone[0]).replace(",", ".")
     return None
 
 

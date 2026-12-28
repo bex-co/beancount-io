@@ -87,6 +87,10 @@ _GROUPED_BEFORE_A_DECIMAL_COMMA = re.compile(
 _ANY_GROUPED = rf"[0-9]{{1,3}}(?:[ {GROUP_SEPARATORS}][0-9]{{3}})+(?:\.[0-9]*|,[0-9]+)?(?![.,]?[0-9])"
 _MORE_DIGITS = re.compile(rf"[ \t{GROUP_SEPARATORS}]+[0-9]")
 _DIGITS_BEFORE = re.compile(rf"[0-9][ \t{GROUP_SEPARATORS}]+\Z")
+#: Zeros alone before one comma and three digits (`0,250`) group no thousands:
+#: the comma is a decimal comma. Twins of `bea_engine.amounts` (w32/001).
+_LONE_ZERO = r"0{1,3},[0-9]{3}"
+_GROUPED_BY_COMMAS = re.compile(rf"[+-]?(?!{_LONE_ZERO}\Z)[0-9]{{1,3}}(?:,[0-9]{{3}})+(?:\.[0-9]*)?")
 #: Twin of `bea_engine.amounts._DECIMAL_COMMA_RULE`.
 _DECIMAL_COMMA_RULE = (
     "A comma is read only as a thousands separator between groups of three digits, such as '1,538.25', "
@@ -189,7 +193,7 @@ def parse_decimal_number(value: str) -> Decimal:
     if re.fullmatch(r"[+\u2212-]?(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+", typed.replace("_", "")):
         raise UsageError(_SCIENTIFIC_NOTATION_MESSAGE.format(typed))
     text = "-" + typed[1:] if typed.startswith(TYPOGRAPHIC_MINUS) else typed
-    if re.fullmatch(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", text):
+    if _GROUPED_BY_COMMAS.fullmatch(text):
         return Decimal(text.replace(",", ""))
     # `1<U+202F>250.00` or `1'250.00`, grouped with a no-break or thin space
     # or an apostrophe, as `bea import` reads it (w1/399, w1/411).
@@ -310,16 +314,17 @@ def _number_bea_reads(number: str) -> str:
     is 1250.50, w1/607). Twin of `bea_engine.amounts`.
     """
     number = "".join(character for character in number if character not in " " + GROUP_SEPARATORS)
-    grouped = re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", number)
-    if not grouped and re.fullmatch(rf"[0-9]+,[0-9]+|{_POINT_GROUPED_DECIMAL_COMMA}", number):
+    if not _GROUPED_BY_COMMAS.fullmatch(number) and re.fullmatch(
+        rf"[0-9]+,[0-9]+|{_POINT_GROUPED_DECIMAL_COMMA}", number
+    ):
         return number.replace(".", "").replace(",", ".")
     return number
 
 
-#: A number whose comma can only be a decimal comma (`1.234,50`, `12,50`).
+#: A number whose comma can only be a decimal comma (`1.234,50`, `12,50`, `0,250`).
 #: Twin of `bea_engine.amounts._DECIMAL_COMMA_ONLY` (w1/606).
 _DECIMAL_COMMA_ONLY = re.compile(
-    rf"(?P<sign>[+\-\u2212]?)(?P<digits>{_POINT_GROUPED_DECIMAL_COMMA}|[0-9]+,[0-9]{{1,2}})"
+    rf"(?P<sign>[+\-\u2212]?)(?P<digits>{_POINT_GROUPED_DECIMAL_COMMA}|[0-9]+,[0-9]{{1,2}}|{_LONE_ZERO})"
 )
 
 

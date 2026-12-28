@@ -719,9 +719,10 @@ decimal point. A leading typographic minus (U+2212, `−250`), which looks the
 same as `-`, is read as `-`. Comma grouping in threes (`1,000.00`, `65,432.10`) is accepted
 for these values, as it is for `add balance` and `--posting`; numbers are
 written without the commas. Other comma placements (`1,50`, `12,34,567`) are
-refused naming the thousands separators. Grouping in threes with a no-break
-space (U+00A0), narrow no-break space (U+202F, the French group separator),
-thin space (U+2009) or an apostrophe (`1'250.00`, the Swiss separator, also as
+refused naming the thousands separators, and so is a lone zero before the
+comma (`0,250`), which groups no thousands: write `0.250`. Grouping in threes
+with a no-break space (U+00A0), narrow no-break space (U+202F, the French
+group separator), thin space (U+2009) or an apostrophe (`1'250.00`, the Swiss separator, also as
 U+2019 `’` after smart punctuation) is read the same way, as `bea import`
 reads it; the rules are under amount notation below. A well-grouped number refused for
 something else (`$1,500.00`, `1,500.5.5`) gets the general notation message,
@@ -2035,10 +2036,12 @@ write is the same amount with a decimal point and no point grouping (`write
 '1234.50 EUR'`), as `bea import` reads such a cell; a comma that groups in
 threes (`€1,000`, `$1,500.00`) is kept, because `bea` reads it that way.
 Without a sign, a number whose comma can only be a decimal comma, because
-points group its thousands in threes before it (`1.234,50`, `-1.234.567,50`)
-or one or two digits follow it (`12,50`, `12,5`, `0,99`), is refused the same
-way in `--posting` (units, `{…}` and `{{…}}` costs with or without a lot date,
-`@` prices), `add balance --amount` (tolerance included), a bulk `amount`,
+points group its thousands in threes before it (`1.234,50`, `-1.234.567,50`),
+one or two digits follow it (`12,50`, `12,5`, `0,99`), or only a zero stands
+before it and three digits follow (`0,250`, which Beancount itself reads as
+250), is refused the same way in `--posting` (units, `{…}` and `{{…}}` costs
+with or without a lot date, `@` prices, arithmetic), `add balance --amount`
+(tolerance included), a bulk `amount`,
 `add price --amount`, `add custom --value number:…`/`amount:…` and `init
 --opening-balance`, with its usual exit code: once per amount, quoting it as
 typed and naming the number `bea import` reads from the same text (`write

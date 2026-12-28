@@ -58,6 +58,10 @@ def _price(ledger: Path, amount: str) -> object:
         ("-1,234,567.", "-1234567"),
         ("+999,000.5", "999000.5"),
         ("  1,000.00  ", "1000.00"),
+        # Only a lone zero before one group is a decimal comma (w32/001).
+        ("0,250,000", "250000"),
+        ("0,250.00", "250.00"),
+        ("01,500", "1500"),
     ],
 )
 def test_grouping_in_threes_is_dropped_on_both_sides_of_the_engine_boundary(text: str, expected: str) -> None:

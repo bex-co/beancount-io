@@ -32,6 +32,7 @@ from beancount import loader
 from beancount.core.data import Transaction
 from typer.testing import CliRunner
 
+from bea_engine.amounts import misgrouped
 from bea_engine.amounts import parse_decimal_number as engine_parse_decimal_number
 from cli.amounts import parse_decimal_number as frontend_parse_decimal_number
 from cli.errors import UsageError
@@ -216,7 +217,54 @@ def test_a_real_duplicate_cost_keeps_its_own_refusal(tmp_path: Path) -> None:
     assert "decimal comma" not in run.stderr
 
 
-@pytest.mark.parametrize(("typed", "number"), [(form, number) for form, number in FORMS.items()])
+@pytest.mark.parametrize("surface", list(SURFACES))
+def test_a_lone_zero_groups_no_thousands(tmp_path: Path, surface: str) -> None:
+    """`0,250` was written as 250, a thousand times too much, with exit 0 (w32/001)."""
+    kind, _, signed = SURFACES[surface]
+    typed, number = ("-0,250", "-0.250") if signed else ("0,250", "0.250")
+
+    run = _run(tmp_path / "typed", surface, typed)
+
+    assert run.returncode == (1 if kind == "bulk" else 2), run.stderr
+    assert run.stderr.count("holds a decimal comma") == 1, run.stderr
+    assert RULE.format(number) in run.stderr
+    assert _written(tmp_path / "typed", surface) == ""
+
+
+@pytest.mark.parametrize(
+    ("text", "number"),
+    [
+        ("5-0,250 BTC", "0.250"),
+        ("5 -0,250 BTC", "-0.250"),
+        ("(\u22120,250+1) BTC", "-0.250"),
+        ("1/000,250 BTC", "000.250"),
+        ("Assets:Bank1 0,250BTC", "0.250"),
+        ("2 BTC @@ 0,250 EUR", "0.250"),
+        ("1 BTC {1 # 0,250 EUR}", "0.250"),
+        ('1 BTC {"a 0,125",0,250 EUR}', "0.250"),
+        ("1 BTC {2026-01-10,0,250 EUR}", "0.250"),
+        # Read as Beancount reads them: no lone zero stands before the comma.
+        ("1 BTC {2026-01-10,250 EUR}", None),
+        ('1 BTC {5 EUR, "0,250"}', None),
+        ("0,250,000 BTC", None),
+        ("0,250.00 BTC", None),
+        ("01,500 BTC", None),
+        ("100,250 BTC", None),
+        ("1,000,250 BTC", None),
+    ],
+)
+def test_a_lone_zero_is_found_where_the_grammar_reads_a_number(text: str, number: str | None) -> None:
+    found = misgrouped(text)
+    if number is None:
+        assert found is None
+    else:
+        assert found is not None
+        assert (text[found[0] : found[0] + 4], found[1]) == (",250", number)
+
+
+@pytest.mark.parametrize(
+    ("typed", "number"), [*FORMS.items(), ("0,250", "0.250"), ("+0,250", "+0.250"), ("-000,250", "-000.250")]
+)
 def test_both_sides_of_the_engine_boundary_name_the_same_number(typed: str, number: str) -> None:
     with pytest.raises(UsageError) as frontend:
         frontend_parse_decimal_number(typed)
@@ -254,6 +302,10 @@ def test_a_comma_grouping_in_threes_still_writes(tmp_path: Path, typed: str, num
         ("Expenses:Food 1'234,50 EUR", "--posting 1 holds a decimal comma at character 20"),
         ("Expenses:Food €1.234,50", "write '1234.50 EUR', or '1234.50' alone"),
         ("Expenses:Food EUR 1.234,50", "'EUR 1.234,50': Beancount writes the commodity after the number"),
+        # A lone zero beside a sign or code, and a space's last group, keep theirs too (w32/001).
+        ("Expenses:Food -€0,250", "write '-0.250 EUR', or '-0.250' alone"),
+        ("Expenses:Food EUR 0,250", "write '0.250 EUR'"),
+        ("Expenses:Food 1 000,250 EUR", "write this number as 1000.250."),
     ],
 )
 def test_the_neighbouring_spellings_keep_their_own_refusals(tmp_path: Path, posting: str, message: str) -> None:
