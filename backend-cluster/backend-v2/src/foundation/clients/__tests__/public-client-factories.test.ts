@@ -1,6 +1,7 @@
 const mockCreateFavaApi = jest.fn();
 const mockCreateAnonymousFavaApi = jest.fn();
 jest.mock("@/foundation/fava", () => ({
+  ...jest.requireActual("@/foundation/fava"),
   createFavaApi: (...args: unknown[]) => mockCreateFavaApi(...args),
   createAnonymousFavaApi: (...args: unknown[]) =>
     mockCreateAnonymousFavaApi(...args),
@@ -16,7 +17,8 @@ jest.mock("@/features/gitea/service/gitea-client-factory", () => ({
 
 import { FavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import { GiteaClientFactory } from "@/foundation/clients/gitea-client-factory";
-import { ForbiddenError } from "@/shared/errors";
+import { FavaApiError } from "@/foundation/fava";
+import { ErrorCategory, ForbiddenError } from "@/shared/errors";
 
 const config = {
   favaApi: {
@@ -57,6 +59,20 @@ describe("anonymous public client selection", () => {
       expect(mockCreateAnonymousFavaApi).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    ["is down", new FavaApiError("Unknown API error")],
+    ["answers 502", new FavaApiError("Unknown API error", 502)],
+  ])("asks to retry when the ledger service %s", async (_case, failure) => {
+    mockCreateFavaApi.mockReturnValue({
+      ledgers: { getLedger: jest.fn().mockRejectedValue(failure) },
+    });
+    const factory = new FavaClientFactory(models(), {} as any, config);
+
+    await expect(
+      factory.getPublicApiClient("alice/public-ledger"),
+    ).rejects.toMatchObject({ category: ErrorCategory.SERVICE_UNAVAILABLE });
+  });
 
   it("denies anonymous ledger-v2 access when the successful body has no repo", async () => {
     mockCreateFavaApi.mockReturnValue({

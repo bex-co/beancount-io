@@ -5,6 +5,7 @@ import type { Identity } from "@/server/api/identity";
 import { AuthorizationService } from "@/server/api/authorization";
 
 jest.mock("@/foundation/fava", () => ({
+  ...jest.requireActual("@/foundation/fava"),
   unwrapFavaResponse: jest.fn(async (promise: Promise<unknown>) => promise),
 }));
 

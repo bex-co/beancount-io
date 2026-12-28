@@ -31,6 +31,7 @@ import {
   LedgerChangeFilesOptions,
   LedgerChangeFileOperation,
   LedgerUpdate,
+  rethrowFavaError,
   unwrapFavaResponse,
   FavaApiClient,
   ledgerNameExistsConflict,
@@ -811,11 +812,9 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       group_by: args.groupBy,
     };
 
-    const resp = await favaApiClient.legacy.getLegacyJournal(
-      ledgerOwner,
-      repoName,
-      query,
-    );
+    const resp = await favaApiClient.legacy
+      .getLegacyJournal(ledgerOwner, repoName, query)
+      .catch(rethrowFavaError("get the legacy journal"));
 
     await unwrapFavaResponse(resp, "get the legacy journal");
     const result = resp.data as {

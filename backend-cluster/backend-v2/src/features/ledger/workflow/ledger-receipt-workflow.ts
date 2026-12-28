@@ -23,7 +23,11 @@ import { receiptExtensionOf } from "@/shared/media-type";
 import { parseLedgerId } from "@/shared/str";
 import { nanoidBase58, seededBase58 } from "@/shared/nanoid-base58";
 import { fetchAssetAsBase64 } from "@/shared/fetch-asset-base64";
-import { type BcioOptionsPublic, unwrapFavaResponse } from "@/foundation/fava";
+import {
+  type BcioOptionsPublic,
+  rethrowFavaError,
+  unwrapFavaResponse,
+} from "@/foundation/fava";
 import { NotFoundError, withoutAllowInvalidOffer } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
@@ -261,10 +265,9 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       userId,
     );
 
-    const bcioResponse = await favaApiClient.reports.getLedgerBcioOptions(
-      ledgerOwner,
-      ledgerName,
-    );
+    const bcioResponse = await favaApiClient.reports
+      .getLedgerBcioOptions(ledgerOwner, ledgerName)
+      .catch(rethrowFavaError("get the ledger's Beancount.io options"));
     const bcioData = bcioResponse.data.success
       ? bcioResponse.data.data
       : undefined;

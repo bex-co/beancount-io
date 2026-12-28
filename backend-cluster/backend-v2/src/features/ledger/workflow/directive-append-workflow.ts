@@ -1,4 +1,8 @@
-import { type BcioOptionsPublic, unwrapFavaResponse } from "@/foundation/fava";
+import {
+  type BcioOptionsPublic,
+  rethrowFavaError,
+  unwrapFavaResponse,
+} from "@/foundation/fava";
 import { logger } from "@/shared/logger";
 import { parseLedgerId } from "@/shared/str";
 import type { DirectiveLimitPreview } from "@/features/ledger/operations/directive-limit-preview";
@@ -725,10 +729,9 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
       ledgerId,
       identity.userId,
     );
-    const response = await favaApiClient.reports.getLedgerBcioOptions(
-      ledgerOwner,
-      ledgerName,
-    );
+    const response = await favaApiClient.reports
+      .getLedgerBcioOptions(ledgerOwner, ledgerName)
+      .catch(rethrowFavaError("get the ledger's Beancount.io options"));
     return response.data.success ? response.data.data : undefined;
   }
 }

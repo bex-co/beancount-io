@@ -25,6 +25,7 @@ import type { IModels } from "@/foundation/models";
 import { readGiteaPages } from "@/shared/gitea-pages";
 import {
   FavaApiError,
+  rethrowFavaError,
   UserPublic,
   unwrapFavaResponse,
 } from "@/foundation/fava";
@@ -608,11 +609,9 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     );
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
 
-    const response = await favaApiClient.collaborators.listLedgerCollaborators(
-      ledgerOwner,
-      ledgerName,
-      { page, limit },
-    );
+    const response = await favaApiClient.collaborators
+      .listLedgerCollaborators(ledgerOwner, ledgerName, { page, limit })
+      .catch(rethrowFavaError("list collaborators"));
 
     if (!response.data?.success || !response.data.data) {
       throw new InternalServerError("Failed to fetch collaborators");

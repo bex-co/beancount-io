@@ -1,3 +1,4 @@
+import { ErrorCategory } from "@/shared/errors";
 import { LedgerAccountService } from "../ledger-account-service";
 import { authorizeLedger } from "@/features/ledger/utils/authorize-ledger";
 import type { Identity } from "@/server/api/identity";
@@ -393,9 +394,9 @@ describe("LedgerAccountService", () => {
 
     it("fails when the ledger service does", async () => {
       mockQueryShell.mockRejectedValueOnce(new FavaApiError("down", 503));
-      await expect(service.getAccountDirectives(OWNER, LEDGER)).rejects.toThrow(
-        "down",
-      );
+      await expect(
+        service.getAccountDirectives(OWNER, LEDGER),
+      ).rejects.toMatchObject({ category: ErrorCategory.SERVICE_UNAVAILABLE });
     });
 
     it("passes the open directive's metadata through", async () => {

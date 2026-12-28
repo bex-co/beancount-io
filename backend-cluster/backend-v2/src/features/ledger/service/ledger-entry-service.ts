@@ -23,6 +23,7 @@ import {
   Pad,
   type BcioOptionsPublic,
   TOKEN_RULE_HINT,
+  rethrowFavaError,
   unwrapFavaResponse,
 } from "@/foundation/fava";
 import { logger } from "@/shared/logger";
@@ -1208,10 +1209,9 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
     ledgerOwner: string,
     ledgerName: string,
   ): Promise<BcioOptionsPublic | undefined> {
-    const bcioResponse = await favaApiClient.reports.getLedgerBcioOptions(
-      ledgerOwner,
-      ledgerName,
-    );
+    const bcioResponse = await favaApiClient.reports
+      .getLedgerBcioOptions(ledgerOwner, ledgerName)
+      .catch(rethrowFavaError("get the ledger's Beancount.io options"));
     return bcioResponse.data.success ? bcioResponse.data.data : undefined;
   }
 
@@ -1221,11 +1221,9 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
     ledgerName: string,
     filename: string,
   ): Promise<boolean> {
-    const existsResponse = await favaApiClient.ledgers.getLedgerFile(
-      ledgerOwner,
-      ledgerName,
-      { path: filename },
-    );
+    const existsResponse = await favaApiClient.ledgers
+      .getLedgerFile(ledgerOwner, ledgerName, { path: filename })
+      .catch(rethrowFavaError("check for the ledger file"));
     return Boolean(existsResponse.data.success && existsResponse.data.data);
   }
 

@@ -4,6 +4,7 @@ import {
   JournalClosePublic,
   FavaApiClient,
   FavaApiError,
+  rethrowFavaError,
   unwrapFavaResponse,
 } from "@/foundation/fava";
 
@@ -113,7 +114,7 @@ export async function getAccountEntryCounts(
     })
     .catch((error: unknown) => {
       if (error instanceof FavaApiError && error.status === 400) return null;
-      throw error;
+      return rethrowFavaError("count account entries")(error);
     });
 
   const result = response?.data?.data?.result;
@@ -135,7 +136,7 @@ export async function getAccountReferenceCounts(
     .getLedgerAccountReferenceCounts(owner, repoName)
     .catch((error: unknown) => {
       if (error instanceof FavaApiError && error.status === 404) return null;
-      throw error;
+      return rethrowFavaError("get account reference counts")(error);
     });
   // A gateway ahead of its ledger service can still list accounts. Keep the
   // count unknown so the dashboard doesn't mistake it for no references.

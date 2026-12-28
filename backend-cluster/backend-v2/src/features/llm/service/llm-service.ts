@@ -44,7 +44,7 @@ import {
   uploadedMediaType,
 } from "../utils/media-type-utils";
 import { parseLedgerId } from "@/shared/str";
-import { DirectiveType } from "@/foundation/fava";
+import { DirectiveType, rethrowFavaError } from "@/foundation/fava";
 import { BadUserInputError, ConfigurationError } from "@/shared/errors";
 import { assertAssistedQuota, withAssistedQuota } from "./assisted-ai-quota";
 import type { RecentTransactionExample, TokenUsage } from "../types";
@@ -503,11 +503,12 @@ export class LLMService implements ILLMService {
       identity,
     );
 
-    const journalResponse = await favaApiClient.journal.getJournal(
-      ledgerOwner,
-      ledgerName,
-      { limit: 50, directive_types: [DirectiveType.Transaction] },
-    );
+    const journalResponse = await favaApiClient.journal
+      .getJournal(ledgerOwner, ledgerName, {
+        limit: 50,
+        directive_types: [DirectiveType.Transaction],
+      })
+      .catch(rethrowFavaError("get recent transactions"));
 
     const recentExamples: RecentTransactionExample[] = [];
     if (journalResponse.data?.data?.items) {
@@ -531,10 +532,9 @@ export class LLMService implements ILLMService {
       }
     }
 
-    const ledgerPluginsResponse = await favaApiClient.reports.getLedgerPlugins(
-      ledgerOwner,
-      ledgerName,
-    );
+    const ledgerPluginsResponse = await favaApiClient.reports
+      .getLedgerPlugins(ledgerOwner, ledgerName)
+      .catch(rethrowFavaError("get ledger plugins"));
     const ledgerPlugins = ledgerPluginsResponse.data?.data || [];
     const supportAutoAccountsPlugins = [
       "beancount.plugins.auto_accounts",
