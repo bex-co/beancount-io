@@ -24,6 +24,8 @@ export interface AttachmentRefusal {
   reasonCode: keyof typeof REASON_KEYS;
   /** The refused file's name as the user gave it, cut short when long. */
   filename?: string;
+  /** Of a size refusal, the limit: how much text the model can hold. */
+  limitBytes?: number;
 }
 
 /**
@@ -35,12 +37,13 @@ export function getAttachmentRefusal(error: unknown): AttachmentRefusal | null {
   const metadata =
     error instanceof Error ? readErrorEnvelope(error.message)?.metadata : null;
   if (!isRecord(metadata)) return null;
-  const { reasonCode, filename } = metadata;
+  const { reasonCode, filename, limitBytes } = metadata;
   if (typeof reasonCode !== "string" || !Object.hasOwn(REASON_KEYS, reasonCode))
     return null;
   return {
     reasonCode: reasonCode as AttachmentRefusal["reasonCode"],
     ...(typeof filename === "string" && { filename }),
+    ...(typeof limitBytes === "number" && { limitBytes }),
   };
 }
 
@@ -49,11 +52,11 @@ export function useAttachmentRefusalMessage(): (
   refusal: AttachmentRefusal,
 ) => string {
   const { t, i18n } = useTranslations();
-  return ({ reasonCode, filename }) =>
+  return ({ reasonCode, filename, limitBytes = MAX_ATTACHMENT_BYTES }) =>
     t("aiAgent.attachmentUploadFailure", {
       fileName: `\u2068${filename ?? t("aiAgent.attachment")}\u2069`,
       reason: t(REASON_KEYS[reasonCode], {
-        limit: formatFileSize(MAX_ATTACHMENT_BYTES, i18n.language),
+        limit: formatFileSize(limitBytes, i18n.language),
       }),
     });
 }

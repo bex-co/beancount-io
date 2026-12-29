@@ -118,7 +118,7 @@ function expired(link: string): string {
   return url.toString();
 }
 
-async function setup() {
+async function setup({ maxBytes = MAX_BYTES } = {}) {
   const store = await startObjectStore();
   const authorization = new AuthorizationService(
     { check: async () => true },
@@ -135,7 +135,7 @@ async function setup() {
       downloadUrlExpiration: 600,
     },
     authorization,
-    { tempAssetMaxBytes: MAX_BYTES },
+    { tempAssetMaxBytes: maxBytes },
   );
   const signedKeys: string[] = [];
   const sign = assetStorage.generateTempDownloadUrl.bind(assetStorage);
@@ -172,7 +172,7 @@ async function setup() {
         return { success: true };
       },
     } as never,
-    { dashboard: { url: "https://dash.test" }, tempAssetMaxBytes: MAX_BYTES },
+    { dashboard: { url: "https://dash.test" }, tempAssetMaxBytes: maxBytes },
     authorization,
   );
 
@@ -246,7 +246,7 @@ async function setup() {
       },
       workflows: { ledgerReceipt: receipts },
     } as unknown as AppLayers,
-    { tempAssetMaxBytes: MAX_BYTES } as AppConfig,
+    { tempAssetMaxBytes: maxBytes } as AppConfig,
   );
   app.use(router.routes());
   const server = http.createServer(app.callback());
@@ -528,6 +528,9 @@ describe("a file that is refused when it is sent", () => {
         field: "messages",
         reasonCode,
         filename: "bad.csv",
+        ...(reasonCode === "ATTACHMENTS_TOO_LARGE" && {
+          limitBytes: MAX_BYTES,
+        }),
         hint: expect.any(String),
       });
       // The next turn below is answered in this same conversation.
@@ -634,6 +637,64 @@ describe("the byte budget of a turn", () => {
     expect(f.store.reads).toEqual(["tmp/usr_alice/2026-11-04-statemnt.csv"]);
     for (const day of ["01", "02", "03", "04"])
       expect(promptOf(f.provider[0])).toContain(`"${day}.csv" was not read: `);
+  });
+});
+
+describe("the text the model can hold", () => {
+  /** What `claude-sonnet-5`, the model here, is given at most. */
+  const TEXT_LIMIT = 1024 * 1024;
+  const LARGE = { maxBytes: 20 * TEXT_LIMIT };
+
+  it("refuses a statement over it, though its upload is allowed, and keeps the older files", async () => {
+    const f = await setup(LARGE);
+    f.store.put(CSV_KEY, Buffer.from("Coffee 4.50"));
+    f.store.put(OTHER_CSV_KEY, Buffer.alloc(TEXT_LIMIT + 1, "b"));
+    const conversation = [
+      user(file(await f.link(CSV_KEY), "text/csv", "small.csv")),
+      assistant(text("Read.")),
+      user(file(await f.link(OTHER_CSV_KEY), "text/csv", "years.csv")),
+    ];
+
+    const refusal = refusalOf(await f.ask(...conversation));
+    expect(refusal).toMatchObject({
+      status: 400,
+      reasonCode: "ATTACHMENTS_TOO_LARGE",
+      filename: "years.csv",
+      limitBytes: TEXT_LIMIT,
+      hint: expect.stringContaining("at most 1 MiB (1,048,576 bytes)"),
+    });
+    expect(f.provider).toEqual([]);
+
+    expect(await f.ask(...conversation, user(text("Hello?")))).toEqual(
+      answered,
+    );
+    const prompt = promptOf(f.provider[0]);
+    expect(prompt).toContain('"years.csv" was not read: ');
+    expect(prompt).toContain("Coffee 4.50");
+    expect(prompt).not.toContain("bbb");
+  });
+
+  it("reads a statement that just fits", async () => {
+    const f = await setup(LARGE);
+    f.store.put(CSV_KEY, Buffer.alloc(TEXT_LIMIT, "b"));
+
+    expect(
+      await f.ask(user(file(await f.link(CSV_KEY), "text/csv", "year.csv"))),
+    ).toEqual(answered);
+    expect(promptOf(f.provider[0])).toContain("b".repeat(TEXT_LIMIT));
+  });
+
+  it("counts a file each time the conversation attaches it", async () => {
+    const f = await setup();
+    f.store.put(CSV_KEY, Buffer.from("b".repeat(600)));
+    const attached = file(await f.link(CSV_KEY), "text/csv", "bank.csv");
+
+    expect(await f.ask(user(attached), user(attached))).toEqual(answered);
+
+    expect(f.store.reads).toEqual([CSV_KEY]);
+    const prompt = promptOf(f.provider[0]);
+    expect(prompt.match(/b{600}/g)).toHaveLength(1);
+    expect(prompt).toContain('"bank.csv" was not read: ');
   });
 });
 

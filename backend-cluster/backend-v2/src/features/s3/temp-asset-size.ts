@@ -1,13 +1,16 @@
 import { BadUserInputError } from "@/shared/errors";
 
-const MIB = 1024 * 1024;
+const KIB = 1024;
+const MIB = 1024 * KIB;
 
 /**
  * The cap as the refusal's hint and the upload-URL descriptions both spell it:
  * `20 MiB (20,971,520 bytes)`.
  */
 export function formatTempAssetLimit(maxBytes: number): string {
-  return `${maxBytes / MIB} MiB (${maxBytes.toLocaleString("en-US")} bytes)`;
+  const size =
+    maxBytes < MIB ? `${maxBytes / KIB} KiB` : `${maxBytes / MIB} MiB`;
+  return `${size} (${maxBytes.toLocaleString("en-US")} bytes)`;
 }
 
 /**

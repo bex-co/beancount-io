@@ -577,10 +577,14 @@ the caller's own temporary upload; any other URL is refused with
 because the model provider fetches them. Text files (CSV, OFX, QIF, plain
 text) reach the model as text; any other type, such as a spreadsheet workbook,
 is refused with `BAD_USER_INPUT` too. One turn reads at most 20 MiB of
-uploads, all its files together. A turn refused for a file it sends names it in
-`error.metadata.filename` and says why in `reasonCode`: `ATTACHMENT_NOT_OWNED`,
-`ATTACHMENT_GONE`, `ATTACHMENTS_TOO_LARGE`, `ATTACHMENT_UNDECODABLE` or
-`ATTACHMENT_UNREADABLE` (a type the assistant does not read). The conversation
+uploads, all its files together, and gives the model at most as much text from
+them as it can hold beside the conversation: 1 MiB for a Claude model that takes
+1M tokens, such as the default, 200 KiB for any other Claude model, and 128 KiB
+when `LLM_FALLBACK_MODEL` is the only one with a key. A turn refused for a file
+it sends names it in `error.metadata.filename` and says why in `reasonCode`:
+`ATTACHMENT_NOT_OWNED`, `ATTACHMENT_GONE`, `ATTACHMENTS_TOO_LARGE` (its limit is
+in `limitBytes`), `ATTACHMENT_UNDECODABLE` or `ATTACHMENT_UNREADABLE` (a type
+the assistant does not read). The conversation
 can go on: in later turns a note to the model takes that file's place. Each
 model call of a turn is checked against the monthly AI allowance: the first
 holds the conversation with its attachments (a text file's text, a photo per

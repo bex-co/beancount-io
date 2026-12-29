@@ -40,6 +40,8 @@ export interface AgentUploads {
    * `tempAssetMaxBytes` storage also refuses to sign one upload over.
    */
   maxBytes: number;
+  /** The most text the model is given from files, all together, in bytes. */
+  maxTextBytes: number;
 }
 
 /** How long a turn's downloads may take, all its files together. */
@@ -87,6 +89,7 @@ class UnreadFileError extends Error {
     readonly reason: UnreadReason,
     message: string,
     readonly hint: string,
+    readonly limitBytes?: number,
   ) {
     super(message);
   }
@@ -95,18 +98,19 @@ class UnreadFileError extends Error {
 /**
  * The answer to a turn that sends a file the model is not given (400
  * `BAD_USER_INPUT`). A client tells its user which file and why from
- * `filename` and `reasonCode`. The message is logged, so it leaves the name
- * out.
+ * `filename` and `reasonCode`, and of a size refusal the limit from
+ * `limitBytes`. The message is logged, so it leaves the name out.
  */
 class AttachmentRefusedError extends DomainError {
   constructor(
-    { reason, message, hint }: UnreadFileError,
+    { reason, message, hint, limitBytes }: UnreadFileError,
     { filename }: Pick<FilePart, "filename"> = {},
   ) {
     super(ErrorCategory.BAD_USER_INPUT, message, {
       field: "messages",
       reasonCode: UNREAD[reason].reasonCode,
       ...(filename && { filename: echoValue(String(filename)) }),
+      ...(limitBytes !== undefined && { limitBytes }),
       hint,
     });
   }
@@ -145,12 +149,13 @@ function undecodableFileError(why: string): UnreadFileError {
 }
 
 /** The budget is the turn's, so no one file need be over it. */
-function tooLargeFilesError(maxBytes: number): UnreadFileError {
-  const limit = formatTempAssetLimit(maxBytes);
+function tooLargeFilesError(maxTextBytes: number): UnreadFileError {
+  const limit = formatTempAssetLimit(maxTextBytes);
   return new UnreadFileError(
     "tooLarge",
     `messages has text files that are together larger than ${limit}`,
     `Attach at most ${limit} of text files to one message: send fewer, or export a long statement as shorter date ranges.`,
+    maxTextBytes,
   );
 }
 
@@ -161,6 +166,7 @@ function oversizedFileError(maxBytes: number): UnreadFileError {
     "oversized",
     `messages has a file larger than ${limit}`,
     `Attach a file of at most ${limit}: export a long statement as shorter date ranges, or save a scan or photo at a lower resolution.`,
+    maxBytes,
   );
 }
 
@@ -339,19 +345,25 @@ async function locateFile(
 
 /**
  * One turn's downloads of the caller's uploads, within one byte budget and
- * one deadline. A store that does not answer, or answers with a failure of
- * its own, is a 503: the file may well be readable on the next try.
+ * one deadline, and the text they give the model, within what it can hold. A
+ * file that does not fit leaves that room to the others. A store that does not
+ * answer, or answers with a failure of its own, is a 503: the file may well be
+ * readable on the next try.
  */
 class TurnDownloads {
   private readonly texts = new Map<string, Promise<string>>();
   private readonly signal: AbortSignal;
+  private readonly maxTextBytes: number;
   private remainingBytes: number;
+  private remainingTextBytes: number;
 
   constructor(
-    private readonly maxBytes: number,
+    { maxBytes, maxTextBytes }: AgentUploads,
     abortSignal: AbortSignal,
   ) {
+    this.maxTextBytes = Math.min(maxTextBytes, maxBytes);
     this.remainingBytes = maxBytes;
+    this.remainingTextBytes = this.maxTextBytes;
     this.signal = AbortSignal.any([
       abortSignal,
       AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
@@ -363,16 +375,24 @@ class TurnDownloads {
     return this.download(url, async ({ body }) => body?.cancel());
   }
 
-  /** A text file's content, downloaded once however often it is attached. */
-  text(url: string): Promise<string> {
+  /**
+   * A text file's content. It is downloaded once however often it is
+   * attached, but the model is given it each time.
+   */
+  async text(url: string): Promise<string> {
     const file = url.startsWith("data:") ? url : new URL(url).pathname;
-    const text = this.texts.get(file) ?? this.readText(url);
-    this.texts.set(file, text);
+    const reading = this.texts.get(file) ?? this.readText(url);
+    this.texts.set(file, reading);
+    const text = await reading;
+    const bytes = Buffer.byteLength(text);
+    if (bytes > this.remainingTextBytes)
+      throw tooLargeFilesError(this.maxTextBytes);
+    this.remainingTextBytes -= bytes;
     return text;
   }
 
   private async readText(url: string): Promise<string> {
-    if (this.remainingBytes < 0) throw tooLargeFilesError(this.maxBytes);
+    if (this.remainingBytes < 0) throw tooLargeFilesError(this.maxTextBytes);
     return this.download(url, async (response) => {
       const bytes = await this.readWithinBudget(response);
       const charset = mediaTypeCharset(
@@ -391,13 +411,16 @@ class TurnDownloads {
   /** The budget pays for what was downloaded, of a refused file too. */
   private async readWithinBudget(response: Response): Promise<Uint8Array> {
     try {
-      const bytes = await readCappedBody(response, this.remainingBytes);
+      const bytes = await readCappedBody(
+        response,
+        Math.min(this.remainingBytes, this.maxTextBytes),
+      );
       this.remainingBytes -= bytes.byteLength;
       return bytes;
     } catch (error) {
       if (!(error instanceof BodyTooLargeError)) throw error;
       this.remainingBytes -= error.readBytes;
-      throw tooLargeFilesError(this.maxBytes);
+      throw tooLargeFilesError(this.maxTextBytes);
     }
   }
 
@@ -486,7 +509,7 @@ export async function resolveFileParts(
       located.set(part, file);
     });
 
-  const downloads = new TurnDownloads(uploads.maxBytes, abortSignal);
+  const downloads = new TurnDownloads(uploads, abortSignal);
   for (const [part, { isText, downloadUrl }] of located)
     await resolve(part, async () => {
       if (!downloadUrl) return;

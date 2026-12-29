@@ -150,6 +150,18 @@ describe("a file the agent refuses", () => {
     expect(tryAgain()).toBeNull();
   });
 
+  it("is told the server's own limit, when the refusal has it", async () => {
+    refuse(400, "BAD_USER_INPUT", {
+      reasonCode: "ATTACHMENTS_TOO_LARGE",
+      filename: "bank.csv",
+      limitBytes: 1024 * 1024,
+    });
+
+    const { alert } = await send("bank.csv", "Import this");
+
+    expect(alert).toHaveTextContent("can be up to 1 MB together.");
+  });
+
   it("has its name shown as text, whatever it holds", async () => {
     const name = "<b>x</b> $t(common.cancel) \u05d0.csv";
     refuseFile("ATTACHMENT_GONE", name);

@@ -11,6 +11,7 @@ import {
   type IAgentHandler,
 } from "../service/agent-handler";
 import { createFallbackLanguageModel } from "@/features/llm/utils/fallback-language-model";
+import { inlinedTextBytes } from "@/features/llm/utils/inlined-text-bytes";
 
 const agentLogger = logger.child({ module: "agent-routes" });
 
@@ -19,8 +20,9 @@ export function setAgentRoute(
   layers: AppLayers,
   config: AppConfig,
 ): void {
+  const model = createFallbackLanguageModel();
   const handler: IAgentHandler = new SelfHostedAgentHandler(
-    createFallbackLanguageModel(),
+    model,
     layers.services.aiCfoUsage,
     layers.services.llm,
     layers.workflows.ledgerReceipt,
@@ -28,6 +30,7 @@ export function setAgentRoute(
     {
       assetStorage: layers.services.assetStorage,
       maxBytes: config.tempAssetMaxBytes,
+      maxTextBytes: inlinedTextBytes(model.modelId),
     },
   );
 
@@ -35,7 +38,7 @@ export function setAgentRoute(
   // upload, expired or not, except images and PDFs, which may be hosted
   // elsewhere. Any other URL in the message being sent is a 400; in an earlier
   // message a note to the model takes its place. One turn reads at most
-  // `tempAssetMaxBytes`.
+  // `tempAssetMaxBytes`, and gives the model at most `inlinedTextBytes` of text.
   router.post("/api-gateway/agent", async (ctx) => {
     agentLogger.debug("Received agent request");
 

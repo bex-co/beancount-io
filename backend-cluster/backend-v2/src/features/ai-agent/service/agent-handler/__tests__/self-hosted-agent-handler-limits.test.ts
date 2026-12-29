@@ -261,7 +261,7 @@ async function setup({
       authorizeOrThrow: jest.fn().mockResolvedValue({ allowed: true }),
       authorize: jest.fn().mockResolvedValue({ allowed: true }),
     },
-    { assetStorage, maxBytes },
+    { assetStorage, maxBytes, maxTextBytes: maxBytes },
   );
 
   const refusals: unknown[] = [];
