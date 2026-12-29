@@ -475,8 +475,8 @@ export class StoreBillingService implements IStoreBillingService {
 
   /**
    * Store a verified purchase for the account confirming it (D9): a purchase
-   * nobody owns yet goes to that account, and one another account owns is
-   * refused with that account's masked email.
+   * nobody owns yet goes to that account. One another account owns is stored
+   * for that account, then refused with its masked email.
    */
   private async recordForCaller(
     identity: Identity,
@@ -484,8 +484,17 @@ export class StoreBillingService implements IStoreBillingService {
     stored: StoreSubscription | null,
   ): Promise<StoreSubscription> {
     const key = purchaseKey(state);
-    if (stored?.userId && stored.userId !== identity.userId) {
-      throw await this.ownedElsewhere(state.provider, stored.userId);
+    const owner = stored?.userId;
+    if (owner && owner !== identity.userId) {
+      await this.recordForBuyer(key, owner, async () => {
+        const row = await this.models.storeSubscription.upsert(this.db, {
+          ...state,
+          userId: owner,
+        });
+        countRefund(stored, row);
+        return row;
+      });
+      throw await this.ownedElsewhere(state.provider, owner);
     }
 
     let row = await this.models.storeSubscription.upsert(this.db, {
@@ -512,12 +521,13 @@ export class StoreBillingService implements IStoreBillingService {
 
   /**
    * Before a purchase is refused to the account presenting it, `record` it
-   * for the `buyer` the store's evidence names, as a notification would: the
-   * app finishes a purchase refused as another account's, so that account
-   * must have it by then. A failure that leaves it without the plan asks for
-   * a retry instead, which leaves the purchase unfinished. One after the row
-   * is stored, such as Google refusing the acknowledgement, does not: the
-   * hourly reconciliation acknowledges it.
+   * for its `buyer`, the account the store's evidence names or the one that
+   * already owns it, as a notification would: the app finishes a purchase
+   * refused as another account's, so that account must have it by then. A
+   * failure that leaves it without the plan asks for a retry instead, which
+   * leaves the purchase unfinished. One after the row is stored, such as
+   * Google refusing the acknowledgement, does not: the hourly reconciliation
+   * acknowledges it.
    */
   private async recordForBuyer(
     key: StorePurchaseKey,

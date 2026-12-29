@@ -482,6 +482,41 @@ describe("App Store", () => {
     expect(await counted(billingPurchasesTotal)).toBe(0);
   });
 
+  it("counts a refund first seen when another account presents the purchase, once", async () => {
+    const { store, service } = setup();
+    const confirm = (userId: string, transaction: object) =>
+      service.confirmStorePurchase(
+        { ...alice, userId },
+        {
+          provider: StoreProvider.APP_STORE,
+          signedTransaction: chain.sign(transaction),
+        },
+      );
+    const bought = aTransaction({
+      environment: "Production",
+      appAccountToken: undefined,
+    });
+    const refunded = {
+      ...bought,
+      revocationDate: SIGNED + MINUTE,
+      revocationReason: 0,
+      signedDate: SIGNED + MINUTE,
+    };
+    await confirm("usr_alice", bought);
+
+    await expect(confirm("usr_bob", refunded)).rejects.toThrow();
+    await expect(confirm("usr_bob", refunded)).rejects.toThrow();
+
+    expect(store.rows).toHaveLength(1);
+    expect(store.rows[0]).toMatchObject({
+      userId: "usr_alice",
+      status: StoreSubscriptionStatus.REVOKED,
+    });
+    expect(
+      await counted(billingRefundsTotal, { source: StoreProvider.APP_STORE }),
+    ).toBe(1);
+  });
+
   it("counts a purchase of a product outside the catalog", async () => {
     const { service } = setup();
 

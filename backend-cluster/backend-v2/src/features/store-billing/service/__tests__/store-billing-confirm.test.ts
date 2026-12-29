@@ -263,20 +263,72 @@ describe("confirmStorePurchase for the App Store (ADR 001 D7, D8, D9)", () => {
     expect(store.rows[0].userId).toBe("usr_alice");
   });
 
-  it("writes nothing to another account's purchase, even newer state", async () => {
-    const { store, confirm } = setup();
-    const untokened = aTransaction({ appAccountToken: undefined });
-    await confirm(alice, untokened);
-    const before = structuredClone(store.rows);
+  describe("when an untokened purchase renews after its owner's plan lapsed", () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const renewed = aTransaction({ appAccountToken: undefined });
+    const lapsed = {
+      ...renewed,
+      purchaseDate: renewed.purchaseDate - 40 * DAY,
+      expiresDate: renewed.purchaseDate - 10 * DAY,
+      signedDate: renewed.signedDate - 40 * DAY,
+    };
 
-    await expect(
-      confirm(bob, {
-        ...untokened,
-        expiresDate: untokened.expiresDate + 24 * 60 * 60 * 1000,
-        signedDate: untokened.signedDate + 60_000,
-      }),
-    ).rejects.toMatchObject({ category: ErrorCategory.CONFLICT });
-    expect(store.rows).toEqual(before);
+    it("stores the newer state for its owner before refusing another account", async () => {
+      const { store, service, confirm } = setup();
+      await confirm(alice, lapsed);
+      expect(store.rows[0].status).toBe(StoreSubscriptionStatus.EXPIRED);
+
+      await expect(confirm(bob, renewed)).rejects.toMatchObject({
+        category: ErrorCategory.CONFLICT,
+        metadata: {
+          reason: "PURCHASE_OWNED_ELSEWHERE",
+          ownerEmail: "a***@e***.com",
+        },
+      });
+
+      expect(store.rows).toHaveLength(1);
+      expect(store.rows[0]).toMatchObject({
+        userId: "usr_alice",
+        status: StoreSubscriptionStatus.ACTIVE,
+        accessEndsAt: new Date(renewed.expiresDate),
+      });
+      await expect(service.grantedStoreTiers("usr_alice")).resolves.toEqual([
+        SubscriptionTier.PREMIUM,
+      ]);
+      await expect(service.grantedStoreTiers("usr_bob")).resolves.toEqual([]);
+    });
+
+    it("asks for a retry when the newer state cannot be stored", async () => {
+      const { store, confirm } = setup();
+      await confirm(alice, lapsed);
+      const before = structuredClone(store.rows);
+      jest
+        .spyOn(store.models.storeSubscription, "upsert")
+        .mockRejectedValueOnce(new Error("connection terminated"));
+
+      const refused = await confirm(bob, renewed).catch(
+        (error: unknown) => error,
+      );
+
+      expect(refused).toMatchObject({
+        category: ErrorCategory.SERVICE_UNAVAILABLE,
+        metadata: { retryAfter: 60 },
+      });
+      expect(refused).not.toHaveProperty("metadata.ownerEmail");
+      expect(store.rows).toEqual(before);
+    });
+
+    it("keeps the owner's newer state when another account presents older evidence", async () => {
+      const { store, confirm } = setup();
+      await confirm(alice, renewed);
+      const before = structuredClone(store.rows);
+
+      await expect(confirm(bob, lapsed)).rejects.toMatchObject({
+        category: ErrorCategory.CONFLICT,
+      });
+
+      expect(store.rows).toEqual(before);
+    });
   });
 
   it("refuses when another account took the purchase between the check and the write", async () => {

@@ -308,6 +308,26 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
     expect(store.rows[0].userId).toBe("usr_alice");
   });
 
+  it("stores newer state for the account that already claimed a purchase before refusing another", async () => {
+    const { store, google, confirm } = confirmed({ accountId: null });
+    await confirm(alice);
+    google.purchases[PLAY_TOKEN] = aPlaySubscription({
+      accountId: null,
+      state: "SUBSCRIPTION_STATE_IN_GRACE_PERIOD",
+    });
+
+    await expect(confirm(bob)).rejects.toMatchObject({
+      category: ErrorCategory.CONFLICT,
+      metadata: { ownerEmail: "a***@e***.com" },
+    });
+
+    expect(store.rows).toHaveLength(1);
+    expect(store.rows[0]).toMatchObject({
+      userId: "usr_alice",
+      status: StoreSubscriptionStatus.GRACE,
+    });
+  });
+
   it("acknowledges the purchase only after its row is stored", async () => {
     const { store, google, confirm } = confirmed({ acknowledged: false });
     const storedWhenAcknowledged: unknown[] = [];
