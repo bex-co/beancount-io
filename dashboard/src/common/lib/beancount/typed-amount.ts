@@ -120,12 +120,24 @@ export function parseTypedAmount(
     .replace(/\uff0c/g, ",")
     .replace(/\uff0b/g, "+")
     .replace(/\uff0d/g, "-")
-    // Grouping marks (spaces, apostrophes, the Arabic thousands separator)
-    // come out only where they group three digits, as mobile strips them:
-    // a mark anywhere else stays and fails the grammar below, instead of
-    // silently renumbering `1'23.45` to 123.45.
-    .replace(/(\d)[\u066c\s'\u2019\u02bc](?=\d{3}(?!\d))/g, "$1")
+    // Grouping marks (spaces, apostrophes) come out only where they group
+    // three digits, as mobile strips them: a mark anywhere else stays and
+    // fails the grammar below, instead of silently renumbering `1'23.45`
+    // to 123.45. The Arabic thousands separator is not stripped here: it
+    // groups in threes only, checked below.
+    .replace(/(\d)[\s'\u2019\u02bc](?=\d{3}(?!\d))/g, "$1")
     .replace(/^\u2212/, "-");
+  // The Arabic thousands separator (U+066C) is grouping only, never a
+  // decimal mark, and only in threes, as mobile reads it (w21/386): a lead
+  // of four digits, a separator inside the fraction, an ASCII comma after
+  // it, or an exponent beside it is refused instead of stripped and
+  // guessed — stripping it wherever three digits followed booked
+  // `0.5٬500` as 0.5500.
+  if (value.includes("\u066c")) {
+    if (!/^[+-]?\d{1,3}(\u066c\d{3})+(\.\d*)?$/.test(value))
+      return { kind: "invalid" };
+    value = value.replace(/\u066c/g, "");
+  }
   const decimal = (candidate: string): TypedAmount => {
     const parsed = parseDecimalNumber(candidate);
     return parsed === null
