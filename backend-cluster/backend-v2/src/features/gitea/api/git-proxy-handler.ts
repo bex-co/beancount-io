@@ -15,10 +15,10 @@ import {
   HookResponseScanner,
 } from "@/features/gitea/policy/directive-limit-gate";
 import {
-  checkPushLimits,
+  checkPush,
   type PushMeter,
-  type PushRefusal,
 } from "@/features/gitea/policy/push-allowance";
+import type { PushRefusalText } from "@/features/gitea/policy/push-permission";
 import fetch, { type RequestInit } from "node-fetch";
 import { logger } from "@/shared/logger";
 import { createRateLimiter } from "@/shared/rate-limiter";
@@ -302,6 +302,19 @@ export function buildRejectionReport(
   return Buffer.from(progress + pktLine("\x01" + report) + "0000", "utf8");
 }
 
+/** The report that refuses every ref of a push for the same reason. */
+export function buildRefusalReport(
+  scan: CommandListScan,
+  { reason, explanation }: PushRefusalText,
+): Buffer {
+  return buildRejectionReport(
+    scan.refs.map((r) => r.ref),
+    scan.capabilities,
+    reason,
+    explanation,
+  );
+}
+
 /** Refs the main-only policy rejects. Empty means the push is allowed. */
 export function disallowedRefs(refs: RefUpdate[]): string[] {
   return refs.filter((r) => r.ref !== ALLOWED_REF).map((r) => r.ref);
@@ -389,31 +402,19 @@ async function rejectNonMainPush(
     path,
     refs: rejected,
   });
-  // HTTP 200 carrying a protocol-level rejection: git then prints the reason
-  // beside each ref instead of a bare "RPC failed; HTTP 403".
-  ctx.status = 200;
-  ctx.set("Content-Type", "application/x-git-receive-pack-result");
-  ctx.body = buildRejectionReport(rejected, scan.capabilities);
+  refusePush(ctx, buildRejectionReport(rejected, scan.capabilities));
   return { handled: true, scan };
 }
 
 /**
- * Answers a push with a refusal in the protocol, so git prints `reason`
- * beside each ref and `explanation` above them, as `remote:` lines.
+ * Answers a push with a report that refuses it. HTTP 200 carrying a
+ * protocol-level rejection: git then prints the reason beside each ref
+ * instead of a bare "RPC failed; HTTP 403".
  */
-function refusePush(
-  ctx: Router.RouterContext,
-  scan: CommandListScan,
-  refusal: PushRefusal,
-): void {
+function refusePush(ctx: Router.RouterContext, report: Buffer): void {
   ctx.status = 200;
   ctx.set("Content-Type", "application/x-git-receive-pack-result");
-  ctx.body = buildRejectionReport(
-    scan.refs.map((r) => r.ref),
-    scan.capabilities,
-    refusal.reason,
-    refusal.explanation,
-  );
+  ctx.body = report;
 }
 
 /**
@@ -557,6 +558,13 @@ function gitCredentialKind(
   return username.includes("@") ? "email" : "gitea";
 }
 
+/** Why a request is turned away, as the plain-text answer it gets. */
+interface GitRefusal {
+  ok: false;
+  status: 401 | 403 | 404;
+  message: string;
+}
+
 /** What a request authenticated as, or why it did not. */
 type GitAuthentication =
   | {
@@ -566,13 +574,23 @@ type GitAuthentication =
       /** The app user the request signed in as. */
       appUserId: string;
     }
-  | { ok: false; status: 401 | 403; message: string };
+  | GitRefusal;
 
-const invalidCredentials: GitAuthentication = {
+const invalidCredentials: GitRefusal = {
   ok: false,
   status: 401,
   message: "Invalid credentials",
 };
+
+/** A push that Gitea turned away without a reason for git to print. */
+const pushTurnedAway = (status: GitRefusal["status"]): GitRefusal =>
+  status === 401
+    ? invalidCredentials
+    : {
+        ok: false,
+        status,
+        message: "This ledger does not exist, or you may not push to it.\n",
+      };
 
 /**
  * A blocked account whose credential was verified: told why, in dashboard
@@ -584,6 +602,13 @@ const accountBlocked = (): GitAuthentication => ({
   status: 403,
   message: `${bannedUserMessage()}\n`,
 });
+
+/** Answers a request with why it was turned away. */
+function turnAway(ctx: Router.RouterContext, refusal: GitRefusal): void {
+  ctx.status = refusal.status;
+  if (refusal.status === 401) ctx.set("WWW-Authenticate", 'Basic realm="Git"');
+  ctx.body = refusal.message;
+}
 
 /** Where a user mints the token that replaces their Git password. */
 function gitTokenSettingsUrl(config: Pick<AppConfig, "dashboard">) {
@@ -895,10 +920,10 @@ export function setGitProxyHandler(
 
     // Git requires authentication - send WWW-Authenticate header if missing
     if (!credentials) {
-      ctx.status = 401;
-      ctx.set("WWW-Authenticate", 'Basic realm="Git"');
-      ctx.body = "Authentication required";
-      return;
+      return turnAway(ctx, {
+        ...invalidCredentials,
+        message: "Authentication required",
+      });
     }
 
     const [username, password] = credentials;
@@ -928,14 +953,7 @@ export function setGitProxyHandler(
         password,
         authHeader,
       );
-      if (!auth.ok) {
-        ctx.status = auth.status;
-        if (auth.status === 401) {
-          ctx.set("WWW-Authenticate", 'Basic realm="Git"');
-        }
-        ctx.body = auth.message;
-        return;
-      }
+      if (!auth.ok) return turnAway(ctx, auth);
       // Who the push is by, for the feed cache.
       const appUserId = auth.appUserId;
       forwardHeaders["Authorization"] = auth.authorization;
@@ -955,14 +973,15 @@ export function setGitProxyHandler(
       const refPolicy = await rejectNonMainPush(ctx, path);
       if (refPolicy.handled) return;
 
-      // A push to main is held to its limits before anything is forwarded.
-      // `forwardHeaders.Authorization` is the header just built for Gitea,
-      // so ledger-v2 sees the same identity Gitea will (ADR 0004).
+      // A push to main is checked before anything is forwarded: whether the
+      // caller may push at all, then the ledger owner's limits.
+      // `auth.authorization` is the header just built for Gitea, so ledger-v2
+      // sees the same identity Gitea will (ADR 0004).
       const scan = refPolicy.scan;
       const push = scan ? parseGitRepoPath(path) : null;
-      const limits =
+      const checked =
         scan && push
-          ? await checkPushLimits(
+          ? await checkPush(
               {
                 models: layers.database.models,
                 db: layers.database.db,
@@ -970,17 +989,21 @@ export function setGitProxyHandler(
                 stores: layers.services.storeBilling,
                 cacheHelper: layers.clients.cacheHelper,
               },
+              {
+                baseUrl: config.gitea.internalBaseUrl,
+                authorization: auth.authorization,
+              },
               () =>
                 createFavaApiWithAuthorization(
                   config.favaApi.baseUrl,
-                  forwardHeaders["Authorization"],
+                  auth.authorization,
                   GATE_TIMEOUT_MS,
                 ),
               { ...push, transport: "https" },
             )
           : null;
-      const verdict = limits?.verdict ?? null;
-      const meter = limits?.meter ?? null;
+      const verdict = checked?.verdict ?? null;
+      const meter = checked?.meter ?? null;
 
       // Refusing here, before forwarding, is what makes the proxy the first
       // enforcement point: an already-over-limit push never reaches Gitea, so
@@ -990,11 +1013,12 @@ export function setGitProxyHandler(
       // `http.postBuffer`), and streams a larger one chunked.
       const declared = Number.parseInt(ctx.get("Content-Length"), 10);
       const refusal =
-        limits?.refusal ??
+        checked?.refusal ??
         (Number.isSafeInteger(declared) ? meter?.declare(declared) : null);
       if (scan && refusal) {
-        refusePush(ctx, scan, refusal);
-        return;
+        return "status" in refusal
+          ? turnAway(ctx, pushTurnedAway(refusal.status))
+          : refusePush(ctx, buildRefusalReport(scan, refusal));
       }
 
       // Construct the Gitea URL (include query string for git smart HTTP protocol)
@@ -1034,7 +1058,7 @@ export function setGitProxyHandler(
         // keeps what reached Gitea.
         await meter?.close();
         if (scan && meter?.refusal) {
-          refusePush(ctx, scan, meter.refusal);
+          refusePush(ctx, buildRefusalReport(scan, meter.refusal));
           return;
         }
         throw error;
@@ -1042,6 +1066,14 @@ export function setGitProxyHandler(
       // node-fetch reports that abort as an `error` on a body the client is no
       // longer reading, which may have no listener left.
       response.body.on("error", () => {});
+
+      // Gitea checks a Gitea username and password itself, and words its 401
+      // its own way: only an active account's username gets that far. The
+      // answer is the proxy's instead, the same as for any other username.
+      if (response.status === 401) {
+        response.body.resume();
+        return turnAway(ctx, invalidCredentials);
+      }
 
       // Gitea may start answering a push, with progress lines, before it has
       // all of it. That answer is held back until the push is counted to its
@@ -1053,7 +1085,7 @@ export function setGitProxyHandler(
         if (meter.refusal) {
           (answer as Readable).destroy();
           await meter.close();
-          refusePush(ctx, scan, meter.refusal);
+          refusePush(ctx, buildRefusalReport(scan, meter.refusal));
           return;
         }
       }

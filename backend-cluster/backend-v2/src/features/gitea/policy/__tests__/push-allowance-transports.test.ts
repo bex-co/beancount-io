@@ -25,15 +25,21 @@ jest.mock("@/features/stripe/operations/get-user-tier", () => ({
 import { once } from "node:events";
 import { randomBytes } from "node:crypto";
 import http from "node:http";
-import type { ClientChannel } from "ssh2";
+import { getBasicAuthHeader } from "@/features/auth/utils/auth";
 import { formatLedgerBytes, KB } from "@/foundation/fava";
 import { getUserTierLimits } from "@/features/stripe/operations/get-user-tier";
 import { CACHE_KEYS, TTL } from "@/shared/cache";
 import { clearRateLimitStores } from "@/shared/rate-limiter";
 import { pktLine as pkt } from "../../api/git-proxy-handler";
+import {
+  answerRepositoryRead,
+  MAY_PUSH,
+  MAY_READ,
+} from "../../api/__tests__/gitea-repository-api";
 import { startHttpsProxy } from "../../api/__tests__/https-proxy-harness";
 import {
   connectClient,
+  openExec,
   startProxy,
   type Harness,
 } from "../../ssh/__tests__/proxy-harness";
@@ -67,6 +73,10 @@ const posts: Post[] = [];
  * when it reports progress while unpacking.
  */
 let answerEarly = false;
+/** How Gitea answers whether the caller may push. */
+let onPermissionRead: http.RequestListener;
+/** Every GET Gitea got, by path and query. */
+const reads: string[] = [];
 let gitea: http.Server;
 let ssh: Harness;
 let httpsProxy: http.Server;
@@ -85,6 +95,8 @@ async function listen(server: http.Server) {
 
 beforeAll(async () => {
   gitea = http.createServer((req, res) => {
+    if (req.method === "GET") reads.push(req.url ?? "");
+    if (req.url?.startsWith("/api/")) return onPermissionRead(req, res);
     if (req.method === "GET") {
       res.end(ADVERT);
       return;
@@ -131,6 +143,9 @@ afterAll(async () => {
 
 beforeEach(() => {
   answerEarly = false;
+  onPermissionRead = answerRepository(MAY_PUSH);
+  reads.length = 0;
+  tier.mockClear();
   clearRateLimitStores();
   fakeRedisCounterState.reset();
   tier.mockResolvedValue({ maxDirectives: -1, maxRepoSizeKb: LIMIT_KB });
@@ -189,10 +204,9 @@ async function overSsh(
 ): Promise<Outcome> {
   const repo = nextLedger();
   const client = await connectClient(ssh);
-  const channel = await new Promise<ClientChannel>((resolve, reject) =>
-    client.exec(`git-receive-pack '/alice/${repo}.git'`, (err, stream) =>
-      err ? reject(err) : resolve(stream),
-    ),
+  const channel = await openExec(
+    client,
+    `git-receive-pack '/alice/${repo}.git'`,
   );
   const stdout: Buffer[] = [];
   let stderr = "";
@@ -375,7 +389,133 @@ describe("the owner's day, across transports", () => {
   );
 });
 
+const answerStatus =
+  (status: number, headers = {}): http.RequestListener =>
+  (_req, res) => {
+    res.writeHead(status, headers);
+    res.end("{}");
+  };
+const answerRepository =
+  (repository: object): http.RequestListener =>
+  (req, res) =>
+    void answerRepositoryRead(req, res, repository);
+
+describe.each(transports)(
+  "a push over %s by someone who may not push",
+  (transport, push) => {
+    jest.setTimeout(20_000);
+    // More than the sockets hold, so the client only finishes if the proxy
+    // reads on after it has refused.
+    const body = pushBody(4 * 1024 * KB);
+
+    afterEach(() => jest.restoreAllMocks());
+
+    /** The owner's allowance and plan are out of it, and so is Gitea. */
+    function expectNothingSpentOrTold(result: Outcome) {
+      expect(posts.filter((p) => p.repo === result.repo)).toEqual([]);
+      // Not even read, which would leave an empty window.
+      expect(fakeRedisCounterState.windows.size).toBe(0);
+      expect(tier).not.toHaveBeenCalled();
+      expect(result.answer + result.stderr).not.toContain("MB");
+    }
+
+    it("is refused with the reason when they may only read the ledger", async () => {
+      onPermissionRead = answerRepository(MAY_READ);
+      const result = await push(body);
+      expect(result.answer).toContain(
+        "ng refs/heads/main you can read this ledger but not push to it",
+      );
+      expectNothingSpentOrTold(result);
+    });
+
+    it.each([
+      ["does not know them", 401, answerStatus(401)],
+      ["forbids it", 403, answerStatus(403)],
+      ["shows them no such ledger", 404, answerStatus(404)],
+      [
+        "says the ledger is archived",
+        403,
+        answerRepository({ ...MAY_PUSH, archived: true }),
+      ],
+      [
+        "says the ledger has another name now",
+        404,
+        answerStatus(307, { Location: "/api/v1/repositories/7" }),
+      ],
+    ])("is refused when Gitea %s", async (_why, status, answer) => {
+      onPermissionRead = answer;
+      const result = await push(body);
+      if (transport === "HTTPS") expect(result.code).toBe(status);
+      else expect(result.stderr).toContain(`(${status})`);
+      expectNothingSpentOrTold(result);
+      expect(reads).not.toContain("/api/v1/repositories/7");
+    });
+
+    it.each([
+      ["answers with an error", answerStatus(500)],
+      ["leaves out the permissions", answerStatus(200)],
+      ["never answers", () => undefined],
+    ])("is told to try again when Gitea %s", async (_why, answer) => {
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      jest
+        .spyOn(AbortSignal, "timeout")
+        .mockImplementation((ms) => timeout(Math.min(ms, 200)));
+      onPermissionRead = answer;
+      const result = await push(body);
+      expect(result.answer).toContain("ng refs/heads/main could not check");
+      expect(result.answer).toContain("try again");
+      expectNothingSpentOrTold(result);
+    });
+  },
+);
+
+describe("asking Gitea whether the caller may push", () => {
+  it.each(transports)("happens once for a push over %s", async (_n, push) => {
+    const { repo } = await push(DELETE_ONLY);
+    expect(reads.filter((url) => url.startsWith("/api/"))).toEqual([
+      `/api/v1/repos/alice/${repo}`,
+    ]);
+  });
+
+  it("never happens for a clone or fetch", async () => {
+    const client = await connectClient(ssh);
+    const channel = await openExec(client, "git-upload-pack '/alice/book.git'");
+    channel.resume();
+    channel.end("0000");
+    await once(channel, "close");
+    client.end();
+    const headers = getBasicAuthHeader("alice", "pw");
+    const ledger = `${httpsUrl}/git/alice/book.git`;
+    for (const response of [
+      await fetch(`${ledger}/info/refs?service=git-upload-pack`, { headers }),
+      await fetch(`${ledger}/git-upload-pack`, {
+        method: "POST",
+        headers,
+        body: "0000",
+      }),
+    ]) {
+      expect(response.status).toBe(200);
+      await response.text();
+    }
+    // One ref advertisement for each transport, and nothing else.
+    expect(reads).toEqual(
+      Array(2).fill("/alice/book.git/info/refs?service=git-upload-pack"),
+    );
+  });
+});
+
 describe("a push over HTTPS that declares its length", () => {
+  it("over the owner's limit gets a wrong password's 401, not the limit, when Gitea does not know the caller", async () => {
+    onPermissionRead = answerStatus(401);
+    const result = await overHttps(pushBody(CAP + 1 * KB), {
+      declareLength: true,
+    });
+    expect(result.code).toBe(401);
+    expect(result.answer).toBe("Invalid credentials");
+    expect(tier).not.toHaveBeenCalled();
+    expect(posts.filter((p) => p.repo === result.repo)).toEqual([]);
+  });
+
   it("is refused before a byte is forwarded when that length is past the cap", async () => {
     const result = await overHttps(pushBody(CAP + 1 * KB), {
       declareLength: true,

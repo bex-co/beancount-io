@@ -10,8 +10,14 @@ import { Client } from "ssh2";
 import type { ClientChannel, Connection } from "ssh2";
 import { TTL } from "@/shared/cache";
 import { RequestSplitter } from "../git-http-bridge";
-import { connectClient, startProxy, type Harness } from "./proxy-harness";
+import {
+  connectClient,
+  openExec,
+  startProxy,
+  type Harness,
+} from "./proxy-harness";
 import { buildRejectionReport } from "@/features/gitea/api/git-proxy-handler";
+import { answerRepositoryRead } from "@/features/gitea/api/__tests__/gitea-repository-api";
 
 jest.mock("@/shared/logger", () => ({
   logger: {
@@ -72,6 +78,7 @@ async function startFakeGitea(): Promise<FakeGitea> {
     state.protocols!.push(req.headers["git-protocol"] as string | undefined);
     state.auth!.push(req.headers.authorization as string | undefined);
 
+    if (answerRepositoryRead(req, res)) return;
     if (req.method === "GET") {
       const service =
         new URL(req.url ?? "", "http://x").searchParams.get("service") ?? "";
@@ -95,21 +102,7 @@ async function startFakeGitea(): Promise<FakeGitea> {
   return state as FakeGitea;
 }
 
-const UPLOAD = "git-upload-pack '/alice/ledger.git'";
 const RECEIVE = "git-receive-pack '/alice/ledger.git'";
-
-/** Opens an exec channel, or rejects with the error ssh2 reports for a refusal. */
-function openExec(
-  client: Client,
-  command = UPLOAD,
-  env?: Record<string, string>,
-): Promise<ClientChannel> {
-  return new Promise((resolve, reject) =>
-    client.exec(command, { env }, (err, stream) =>
-      err ? reject(err) : resolve(stream),
-    ),
-  );
-}
 
 /** Whether the server refused to open another channel on `client`. */
 async function refused(client: Client): Promise<boolean> {

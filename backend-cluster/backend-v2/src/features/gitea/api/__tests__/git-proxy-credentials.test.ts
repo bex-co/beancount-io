@@ -33,6 +33,7 @@ import {
   setGitProxyHandler,
   SidebandMessageInjector,
 } from "../git-proxy-handler";
+import { mockRepositoryRead } from "./gitea-repository-api";
 
 /**
  * How the Git HTTPS proxy signs a request in (w3-routine/m68): a personal access token
@@ -255,6 +256,7 @@ async function passwordCount(path: string): Promise<number> {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockRepositoryRead();
   clearRateLimitStores();
   fakeRedisCounterState.reset();
   fakeRedisAdmissionState.reset();
@@ -514,6 +516,45 @@ describe("a Gitea username and password", () => {
       expect(init.headers.Authorization).toBe(header);
     }
   });
+});
+
+describe("a wrong password for an active account's Gitea username", () => {
+  // Gitea says so in its own words and headers.
+  beforeEach(() => {
+    mockRepositoryRead().mockImplementation(
+      async () => new Response("Failed to authenticate user", { status: 401 }),
+    );
+    mockFetch.mockImplementation(async () => ({
+      ok: false,
+      status: 401,
+      headers: {
+        forEach: (cb: (value: string, key: string) => void) =>
+          cb("SAMEORIGIN", "x-frame-options"),
+      },
+      body: Readable.from(["Failed to authenticate user"]),
+    }));
+  });
+
+  for (const endpoint of ENDPOINTS) {
+    it(`${endpoint.name} gets the answer an unknown username gets`, async () => {
+      const answers = [];
+      for (const username of ["a", "nobody"]) {
+        const ctx = request(endpoint, username, "wrong");
+        await handlerFor("warn")(ctx);
+        answers.push({
+          status: ctx.status,
+          body: ctx.body,
+          headers: [...ctx.responseHeaders],
+        });
+      }
+      expect(answers[0]).toEqual({
+        status: 401,
+        body: "Invalid credentials",
+        headers: [["WWW-Authenticate", 'Basic realm="Git"']],
+      });
+      expect(answers[1]).toEqual(answers[0]);
+    });
+  }
 });
 
 describe("SidebandMessageInjector", () => {

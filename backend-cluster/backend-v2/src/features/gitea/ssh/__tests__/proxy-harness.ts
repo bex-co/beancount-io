@@ -1,7 +1,7 @@
 import { chmod, writeFile } from "node:fs/promises";
 import type { Server as NetServer, Socket } from "node:net";
 import path from "node:path";
-import { Client, type Server } from "ssh2";
+import { Client, type ClientChannel, type Server } from "ssh2";
 import { clearRateLimitStores } from "@/shared/rate-limiter";
 import { SshAuthenticator, sshFingerprint } from "../ssh-authenticator";
 import { SshProxyServer, type SshConnectionLimits } from "../ssh-proxy-server";
@@ -135,6 +135,19 @@ export async function connectClient(harness: Harness): Promise<Client> {
     });
   });
   return client;
+}
+
+/** Opens an exec channel, or rejects with the error ssh2 reports for a refusal. */
+export function openExec(
+  client: Client,
+  command = "git-upload-pack '/alice/ledger.git'",
+  env?: Record<string, string>,
+): Promise<ClientChannel> {
+  return new Promise((resolve, reject) =>
+    client.exec(command, { env }, (err, stream) =>
+      err ? reject(err) : resolve(stream),
+    ),
+  );
 }
 
 /**

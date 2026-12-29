@@ -42,6 +42,7 @@ import {
 } from "../git-proxy-handler";
 import { clearRateLimitStores } from "@/shared/rate-limiter";
 import { BadUserInputError } from "@/shared/errors";
+import { mockRepositoryRead } from "./gitea-repository-api";
 
 describe("setGitProxyHandler", () => {
   let router: Router;
@@ -60,6 +61,7 @@ describe("setGitProxyHandler", () => {
   beforeEach(() => {
     // Reset mocks
     jest.clearAllMocks();
+    mockRepositoryRead();
     registeredRoute = null;
     // Clear rate limit stores between tests
     clearRateLimitStores();
@@ -471,7 +473,7 @@ describe("setGitProxyHandler", () => {
         expect(ctx.body).toBe("Bad Gateway");
       });
 
-      it("should forward Gitea 401 when Gitea credentials are invalid", async () => {
+      it("should answer Gitea's 401 in its own words when Gitea credentials are invalid", async () => {
         setGitProxyHandler(router, mockServices, mockConfig);
 
         const basicAuth = Buffer.from("gitea-user:wrong-pass").toString(
@@ -488,6 +490,7 @@ describe("setGitProxyHandler", () => {
         await registeredRoute!.handler(ctx);
 
         expect(ctx.status).toBe(401);
+        expect(ctx.body).toBe("Invalid credentials");
         expect(
           mockServices.database.models.user.getByMail,
         ).not.toHaveBeenCalled();

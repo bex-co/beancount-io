@@ -802,6 +802,12 @@ all), and over SSH on the channel's stderr. A failed limits lookup lets the push
 through uncounted, and an unreachable Redis lets the daily limit fail open
 while each push stays held to its own.
 
+Before either limit is looked up, the proxy asks Gitea whether the caller may
+push to that ledger (`src/features/gitea/policy/push-permission.ts`), so only
+people with write access spend or see the owner's allowance. Someone who can
+only read the ledger is told so, and when Gitea does not answer within five
+seconds the push is refused with a request to try again.
+
 `SSH_PROXY_HOST_KEY` should hold **Gitea's existing** host private key.
 Presenting a new one on a port clients have used before produces
 `REMOTE HOST IDENTIFICATION HAS CHANGED` — indistinguishable from an attack —

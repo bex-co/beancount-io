@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import type http from "node:http";
 import path from "node:path";
 import { promisify } from "node:util";
+import { answerRepositoryRead, MAY_PUSH } from "./gitea-repository-api";
 
 const run = promisify(execFile);
 
@@ -45,11 +46,14 @@ export async function seedRepos(root: string, repos: string[]): Promise<void> {
  * `git http-backend` as a CGI behind a plain HTTP server: a stand-in for
  * Gitea's smart HTTP that a real git client accepts, serving the bare
  * repositories under `root` (`<root>/<owner>/<repo>.git`) as user `alice`.
+ * `repository` is what its API says of any of them.
  */
 export function gitHttpBackend(
   root: string,
+  repository: () => object = () => MAY_PUSH,
 ): (req: http.IncomingMessage, res: http.ServerResponse) => void {
   return (req, res) => {
+    if (answerRepositoryRead(req, res, repository())) return;
     const url = new URL(req.url ?? "/", "http://gitea");
     const header = (name: string) => {
       const value = req.headers[name];

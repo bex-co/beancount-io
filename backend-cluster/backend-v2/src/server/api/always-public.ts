@@ -196,7 +196,7 @@ export const ALWAYS_PUBLIC: readonly AlwaysPublicEntry[] = [
   {
     opId: "REST GET /api-gateway/sitemap.xml",
     reason:
-      "SEO artefact served to anonymous crawlers; it lists only ledgers already public.",
+      "SEO artefact served to anonymous crawlers; it lists active users' profiles and public ledgers, which anyone can already read.",
   },
   {
     opId: "REST GET /ledger/editor/",

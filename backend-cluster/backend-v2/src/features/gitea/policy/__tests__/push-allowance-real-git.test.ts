@@ -32,6 +32,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { clearRateLimitStores } from "@/shared/rate-limiter";
+import { MAY_PUSH, MAY_READ } from "../../api/__tests__/gitea-repository-api";
 import { startHttpsProxy } from "../../api/__tests__/https-proxy-harness";
 import {
   gitHttpBackend,
@@ -55,6 +56,8 @@ const run = promisify(execFile);
 const ONE_PUSH = 768 * 1024;
 
 let root: string;
+/** What Gitea says the pusher may do. */
+let repository: object;
 let gitea: http.Server;
 let httpsProxy: http.Server;
 let ssh: Harness;
@@ -64,7 +67,7 @@ const remotes = {} as Record<"https" | "ssh", string>;
 beforeAll(async () => {
   root = await mkdtemp(path.join(tmpdir(), "push-allowance-real-git-"));
   await seedRepos(root, ["book"]);
-  gitea = http.createServer(gitHttpBackend(root));
+  gitea = http.createServer(gitHttpBackend(root, () => repository));
   await new Promise<void>((resolve) => gitea.listen(0, "127.0.0.1", resolve));
   const giteaPort = (gitea.address() as { port: number }).port;
 
@@ -89,6 +92,7 @@ afterAll(async () => {
 beforeEach(() => {
   clearRateLimitStores();
   fakeRedisCounterState.reset();
+  repository = MAY_PUSH;
 });
 
 async function git(args: string[]) {
@@ -166,6 +170,36 @@ describeWithSsh("the push limits, as real git prints them", () => {
       expect(
         await attempt(["-C", dir, "push", "-q", "origin", "main"]),
       ).toMatchObject({ ok: true });
+    },
+  );
+
+  it.each([
+    ["HTTPS, streamed chunked", "https", ["-c", "http.postBuffer=65536"]],
+    ["SSH", "ssh", []],
+  ] as const)(
+    "refuses a reader's push over %s, saying why, and lands nothing",
+    async (_how, transport, config) => {
+      const dir = await clone(transport);
+      const before = await upstreamMain();
+      await addFile(dir, "scans.bin", ONE_PUSH / 2);
+      const push = () =>
+        attempt(["-C", dir, ...config, "push", "origin", "main"]);
+
+      repository = MAY_READ;
+      const reader = await push();
+      expect(reader.ok).toBe(false);
+      expect(reader.stderr).toContain("you can read this ledger but not push");
+      expect(reader.stderr).toContain("Ask its owner to make you a collabor");
+
+      // An answer without permissions, as from a Gitea that is failing.
+      repository = {};
+      const unchecked = await push();
+      expect(unchecked.ok).toBe(false);
+      expect(unchecked.stderr).toContain("could not check your access");
+      expect(unchecked.stderr).toContain("Nothing was pushed. Try again");
+
+      expect(await upstreamMain()).toBe(before);
+      expect(fakeRedisCounterState.windows.size).toBe(0);
     },
   );
 

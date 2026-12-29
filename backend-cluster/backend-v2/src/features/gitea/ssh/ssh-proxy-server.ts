@@ -32,11 +32,12 @@ import {
   HookResponseScanner,
   type DirectiveLimitVerdict,
 } from "@/features/gitea/policy/directive-limit-gate";
-import { checkPushLimits } from "@/features/gitea/policy/push-allowance";
+import { checkPush } from "@/features/gitea/policy/push-allowance";
 import {
   advanceCommandListScan,
   disallowedRefs,
   emptyScan,
+  buildRefusalReport,
   buildRejectionReport,
   // Shared with the HTTP path on purpose: two transports enforcing the same
   // policy must not be able to drift apart in what they accept.
@@ -880,7 +881,7 @@ export class SshProxyServer {
       stream,
       input,
       request,
-      base: `http://${this.options.gitea.host}:${this.options.gitea.port}/${request.owner}/${request.repo}.git`,
+      base: `${this.giteaUrl}/${request.owner}/${request.repo}.git`,
       headers,
       signal,
     };
@@ -891,12 +892,10 @@ export class SshProxyServer {
         { headers, signal },
       );
       if (!advert.ok) {
-        // 401/403 here is Gitea's answer about this user and this repository —
-        // the authorization we deliberately did not reimplement.
-        this.fail(
-          stream,
-          `Git backend refused the request (${advert.status}).`,
-        );
+        // Gitea's answer on whether this user may read this repository, which
+        // we deliberately did not reimplement. It says nothing about writing:
+        // a push gets a 200 here too, and `forwardPush` asks.
+        this.fail(stream, refusedByGitea(advert.status));
         return;
       }
       stream.write(
@@ -930,6 +929,11 @@ export class SshProxyServer {
     stream.write(report);
     stream.exit(0);
     stream.end();
+  }
+
+  /** Where Gitea answers HTTP, for both git and its API. */
+  private get giteaUrl(): string {
+    return `http://${this.options.gitea.host}:${this.options.gitea.port}`;
   }
 
   /** Ends the channel with a failure. */
@@ -1059,10 +1063,14 @@ export class SshProxyServer {
     // path checks from, so a push that breaks both rules is reported
     // identically on either transport. The client sends its pack straight
     // after the command list without waiting; nothing reads the input while
-    // this runs, so the stream holds it back at its high-water mark, and
-    // `GATE_TIMEOUT_MS` bounds how long that lasts.
-    const { verdict, meter, refusal } = await checkPushLimits(
+    // these checks run, so the stream holds it back at its high-water mark,
+    // and `GATE_TIMEOUT_MS` bounds how long each one takes.
+    const { verdict, meter, refusal } = await checkPush(
       this.limitDeps,
+      {
+        baseUrl: this.giteaUrl,
+        authorization: exchange.headers.Authorization,
+      },
       () =>
         createFavaApiWithAuthorization(
           this.options.ledgerApiBaseUrl,
@@ -1076,15 +1084,9 @@ export class SshProxyServer {
     // hook never sees it — which is why the user reads our wording. Same
     // position as the HTTP path, using the same report builder.
     if (refusal) {
-      return this.rejectPush(
-        stream,
-        buildRejectionReport(
-          scan.refs.map((r) => r.ref),
-          scan.capabilities,
-          refusal.reason,
-          refusal.explanation,
-        ),
-      );
+      return "status" in refusal
+        ? this.fail(stream, refusedByGitea(refusal.status))
+        : this.rejectPush(stream, buildRefusalReport(scan, refusal));
     }
 
     // A push carries its pack after the command list, so the rest of the
@@ -1140,10 +1142,7 @@ export class SshProxyServer {
     } as RequestInit);
 
     if (!response.ok || !response.body) {
-      this.fail(
-        stream,
-        `Git backend refused the request (${response.status}).`,
-      );
+      this.fail(stream, refusedByGitea(response.status));
       return;
     }
 
@@ -1169,6 +1168,11 @@ export class SshProxyServer {
       });
     }
   }
+}
+
+/** What a client is told when Gitea answers with an error status. */
+function refusedByGitea(status: number): string {
+  return `Git backend refused the request (${status}).`;
 }
 
 /** The rate-limit key for refusals from one source ({@link rateLimitAddress}). */

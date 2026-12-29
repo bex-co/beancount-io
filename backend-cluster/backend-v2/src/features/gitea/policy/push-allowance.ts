@@ -13,8 +13,13 @@ import {
   directiveLimitRefusal,
   evaluateDirectiveLimit,
   type DirectiveLimitVerdict,
-  type GitTransport,
 } from "./directive-limit-gate";
+import {
+  checkPushPermission,
+  type PushDenial,
+  type PushPlace,
+  type PushRefusalText,
+} from "./push-permission";
 
 const log = logger.child({ module: "push-allowance" });
 
@@ -47,52 +52,53 @@ const SPARE_SHARE = 1 / 100;
  */
 const OVERDRAFT_SHARE = 1 / 10;
 
-/** Where a push is going, for the log. */
-export interface PushPlace {
-  owner: string;
-  repo: string;
-  transport: GitTransport;
-}
-
-/** Why a push was refused, as git shows it. */
-export interface PushRefusal {
+/** Which of the owner's limits refused a push, and why. */
+export interface PushRefusal extends PushRefusalText {
   /**
    * Which limit refused it: the ledger's directive limit, the push's own
    * byte cap, or the owner's day.
    */
   limit: "directives" | "push" | "day";
-  /** One line, for beside the ref in the report git prints. */
-  reason: string;
-  /** What happened and what to do, a line per line git prints. */
-  explanation: string;
 }
 
 /** What holds a push to main, worked out before any of it is forwarded. */
-export interface PushLimits {
+export interface PushCheck {
   /**
    * The directive-limit verdict, logged beside what Gitea's hook then did;
-   * null when the check threw.
+   * null when the check threw or never ran.
    */
   verdict: DirectiveLimitVerdict | null;
   /** Counts the push as it is forwarded; null when nothing limits its bytes. */
   meter: PushMeter | null;
   /** Why the push is refused before a byte of it is forwarded, if it is. */
-  refusal: PushRefusal | null;
+  refusal: PushDenial | null;
 }
 
 /**
- * Every limit a push to main is held to, as both transports apply them, from
- * one lookup of the ledger owner: the directive limit (refused when the ledger
- * is already over), and the push's byte limits (refused at once when the
- * owner's day is past what small pushes may take it to). Each fails open on
- * its own; `ledgerClient` is built inside the directive check, so a client
- * that cannot be built fails open with it.
+ * Everything a push to main is held to, as both transports apply it. Whether
+ * the caller may push comes first, and settles it if not: the limits are the
+ * ledger owner's, and only people with write access may spend or learn them.
+ *
+ * Then every limit, from one lookup of the owner: the directive limit (refused
+ * when the ledger is already over), and the push's byte limits (refused at
+ * once when the owner's day is past what small pushes may take it to). Each
+ * fails open on its own; `ledgerClient` is built inside the directive check,
+ * so a client that cannot be built fails open with it.
  */
-export async function checkPushLimits(
+export async function checkPush(
   deps: LedgerLimitsLookupDeps,
+  /** Gitea, and the credential the push will be forwarded with. */
+  gitea: { baseUrl: string; authorization: string },
   ledgerClient: () => FavaApiClient,
   place: PushPlace,
-): Promise<PushLimits> {
+): Promise<PushCheck> {
+  const denial = await checkPushPermission(
+    gitea.baseUrl,
+    gitea.authorization,
+    place,
+  );
+  if (denial) return { verdict: null, meter: null, refusal: denial };
+
   const owner = lookupLedgerOwner(deps, place.owner);
   const [verdict, meter] = await Promise.all([
     Promise.resolve()
