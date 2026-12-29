@@ -6,6 +6,7 @@ one place that says which refusal wins where a write has earned several.
 
 from __future__ import annotations
 
+import shlex
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from functools import cached_property, partial
@@ -29,6 +30,8 @@ from bea_engine.ledger.error_hints import _average_inheritance_warnings, _held_b
 from bea_engine.ledger.error_report import ErrorReport
 from bea_engine.ledger.lot_advice import (
     LotsTold,
+    all_misplaced,
+    at_no_currency,
     corporate_action,
     empty_cost_sale,
     empty_cost_shorts,
@@ -133,12 +136,13 @@ def refuse_early_sales(proposal: Judged) -> None:
 def refuse_currency_less_costs(proposal: Judged) -> None:
     """A posting at a cost whose currency booking found nowhere (w1/637).
 
-    One that reduces lots is told their currency instead, among the load's errors and by its line (w1/698).
+    One that reduces lots is told their currency instead, among the load's errors and by its line (w1/698), and one that
+    takes goods back the lot that they left (w1/780).
     """
     if not proposal.appended_costs:
         return
     if bare := [
-        replace(item, made=" ".join(or_made(proposal, item.entry, [])))
+        replace(item, made=at_no_currency(proposal, item.entry, item.entry.postings[item.number - 1]))
         for item in proposal.currency_less
         if item.lineno not in proposal.unfound and item.lineno not in proposal.lot_costs_at
     ]:
@@ -150,9 +154,9 @@ def refuse_currency_less_costs(proposal: Judged) -> None:
 
 def refuse_uncosted_legs(proposal: Judged) -> None:
     """The legs that give up, take in or move units their account holds at cost, naming no lot, all at once (w1/437,
-    w1/457, w1/473, w1/696, w1/770)."""
+    w1/457, w1/473, w1/696, w1/770), and those that take goods back into no lot they left (w1/780)."""
     told: set[Any] = set()  # the entries whose own two transactions stand for all their legs (`own_once`)
-    uncosted = [*_legs_beside_lots(proposal, told), *_moves_of_no_lot(proposal)]
+    uncosted = [*_legs_beside_lots(proposal, told), *_moves_of_no_lot(proposal), *_goods_misplaced(proposal)]
     if proposal.appended_costs:
         uncosted += _empty_cost_shorts(proposal, told)
         uncosted += _filled_cost_shorts(proposal, told)
@@ -182,7 +186,7 @@ def _legs_beside_lots(proposal: Proposal, told: set[Any]) -> Iterator[UncostedLe
             continue  # No lot is there to name, neither one held nor one it brings in.
         sale = posting.units.number < 0
         if priced:
-            leg, hint = uncosted_sale(proposal, entry, posting) if sale else uncosted_purchase(proposal, posting)
+            leg, hint = uncosted_sale(proposal, entry, posting) if sale else uncosted_purchase(proposal, entry, posting)
             tail = (_UNCOSTED_SALE if sale else _UNCOSTED_PURCHASE).format(
                 currency=posting.units.currency, account=posting.account, held=held_by(proposal, entry, posting)
             )
@@ -211,6 +215,16 @@ def _moves_of_no_lot(proposal: Proposal) -> Iterator[UncostedLeg]:
         sale = move.sale if move.given else move.posting.units.number < 0
         moves = move.posting.units.currency not in move.bought and bool(move.into or not move.given)
         yield UncostedLeg(leg, tail, hint, *_place(proposal, move.entry, move.posting), sale, False, moves)
+
+
+def _goods_misplaced(proposal: Proposal) -> Iterator[UncostedLeg]:
+    """Those that take goods back with no cost, or at one Beancount worked out that no lot of the sales had, whether or
+    not the account still holds some (w1/780)."""
+    for entry, goods in all_misplaced(proposal):
+        for posting, tail, hint in goods.told if goods.refused else ():
+            leg = own_units.closed_up(proposal.written_line(posting))
+            place = _place(proposal, entry, posting)
+            yield UncostedLeg(leg, tail, hint, *place, False, posting.cost is None and posting.price is not None)
 
 
 def _place(proposal: Proposal, entry: Any, posting: Any) -> tuple[int, Path, int]:
@@ -476,6 +490,16 @@ def swap_notes(proposal: Judged) -> list[tuple[int, str]]:
     return noted
 
 
+def return_notes(proposal: Judged) -> list[tuple[int, str]]:
+    """The line of each transaction that takes goods back and is written, though not in the lot they left, and that lot:
+    they may be new, or only the date is another one (w1/780)."""
+    return [
+        (entry.meta["lineno"], f"{shlex.quote(own_units.closed_up(proposal.written_line(posting)))} {does} {hint}")
+        for entry, goods in all_misplaced(proposal)
+        for posting, does, hint in goods.told
+    ]
+
+
 def rounded_notes(proposal: Judged) -> list[tuple[int, str]]:
     """The line of each transaction with a filled-in amount Beancount rounded too coarsely, and what to say about it
     (w1/657)."""
@@ -532,7 +556,8 @@ def validate_candidate(
     what to say about it (w1/657). `swapped` does the same for those that
     `appended_costs` finds giving lots up for units of another commodity with
     no date (`UndatedSwap`, w1/708), or taking an older lot for units that
-    they bring in themselves (w1/762); without it, that is in the answer.
+    they bring in themselves (w1/762), and for those that take goods back into
+    another lot than they left (w1/780); without it, that is in the answer.
     `gains` is given what a write that passes does to older sales, for the
     last validation of a write alone: where a lot can reach one, it costs a
     load of the ledger before the write, and more to try the lines (w1/772).
@@ -569,7 +594,7 @@ def validate_candidate(
     except CandidateRejected as refusal:
         refusal.told = proposal.told.rows()
         raise
-    messages, noted = warnings(proposal), swap_notes(proposal)
+    messages, noted = warnings(proposal), [*swap_notes(proposal), *return_notes(proposal)]
     if gains is not None:
         gains.said.extend(refigured_gains(proposal, gains.written))
     if rounded is not None:

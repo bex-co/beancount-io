@@ -3426,6 +3426,19 @@ are still out are said to be so. Goods moved to another account, sent back to th
 supplier or made into others are not sold, and stock written off comes back only
 where the entry gives back no income or the sales do not cover it.
 
+The answer is the same once the article is sold out, though Beancount would book
+such an entry then: `Assets:Stock 2 MUG @ 10.00 GBP` as two mugs with no cost,
+which no later sale at cost can reduce, and `Assets:Stock 2 MUG {}` with every
+other amount typed at what those leave over, 0.00 GBP where no posting takes the
+cost. It is refused (exit **2**) where it can only be a return: it gives income
+back or other goods go out, and nothing in it pays for what comes in. So are units
+typed with neither a cost nor a price that an expense gives back, unless the ledger
+has a price for them. Where the units may be new, as for a price beside
+`Expenses:COGS -7.00 GBP` and no income, or only their date would be another one,
+as for `{}` beside that amount and the 20.00 GBP given back, the entry is written
+with a warning that names the lot. A purchase, a reinvested dividend and an entry
+that the ledger already has are told nothing.
+
 Where the customer takes other goods for them and pays the difference, the expense
 is what those cost less the cost of what came back. `Assets:Stock -2 MUG` beside
 `'Assets:Stock 1 PLATE {4.00 GBP, 2023-10-10}'`, `Expenses:COGS`, `Assets:Bank 8.00

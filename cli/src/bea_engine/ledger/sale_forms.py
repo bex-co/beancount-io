@@ -81,20 +81,23 @@ def _purchase_legs(postings: Iterable[Any], options: Mapping[str, Any]) -> list[
     ]
 
 
-def _purchase_hint(purchases: Sequence[Any], residual: Any, *, currency: str | None = None) -> str:
+def _purchase_hint(
+    purchases: Sequence[Any], residual: Any, *, currency: str | None = None, goods: Collection[str] = ()
+) -> str:
     """Name the cost a purchase should carry, worked out from the cash when it can be.
 
     A price alone leaves shares with no cost basis, so a later sale of them
     cannot reduce a lot (w1/396). One purchase against one cash currency gets
     the cash stated divided by its units, when that divides exactly. Anything
     else gets a placeholder: a rounded cost would not balance either. With no
-    cash stated, the cost is in `currency` when given (w1/457).
+    cash stated, the cost is in `currency` when given (w1/457). `goods` given
+    up are no cash: they have a cost themselves (w1/780).
     """
     bought = {posting.units.currency for posting in purchases}
     paid = {
         name: -number
         for name in residual.currencies()
-        if name not in bought and (number := residual.get_currency_units(name).number) < 0
+        if name not in bought and name not in goods and (number := residual.get_currency_units(name).number) < 0
     }
     cash = next(iter(paid)) if len(paid) == 1 else (currency if currency and not paid else "CURRENCY")
     legs = [f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency}" for posting in purchases]

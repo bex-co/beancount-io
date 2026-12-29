@@ -51,6 +51,7 @@ class ToldRow(NamedTuple):
     row: int  # what its user counts it by, or 0 where the write has no rows
     line: int  # its line in the write, or 0 where the load leaves it out
     lots: tuple[MovedLot, ...]  # what it takes, and below zero what it brings in
+    entry: Any  # the transaction as written, for a load that leaves it out
 
 
 def _lot_spec(cost: Any, total: Decimal | str | None = None) -> str:

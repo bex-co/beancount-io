@@ -157,6 +157,16 @@ _FILLED_COST_SHORT = (
     "beside the lot that this transaction brings into {account}: the lot stays whole and no gain or loss is booked "
     "on it."
 )
+# Goods that a customer brings back, or that are found again, where booking
+# puts them in no lot that they left (w1/780).
+_BACK_WITH_NO_COST = (
+    "takes back {currency} {how}, which Beancount books as {currency} with no cost basis: a sale at cost cannot reduce "
+    "those units."
+)
+_BACK_AT_WHAT_IS_LEFT = (
+    "takes back {currency} and names no cost, so Beancount opens a new lot at what the other postings leave for it, "
+    "{{{cost}}}."
+)
 # A reduction the lots it matches cannot cover, as Beancount words it.
 _NOT_ENOUGH_LOTS = re.compile(r'Not enough lots to reduce "-?[\d.,]+ (?P<currency>[^\s{"]+)')
 # A `{}` reduction strict booking cannot place among several lots, as Beancount words it.
@@ -170,7 +180,7 @@ class UncostedLeg:
 
     Or one that takes units in beside a leg quoted in them (w1/706), a leg quoted in units another takes in or gives up
     at a cost (w1/710, w1/711), or a new `{}` sale that the other legs filled the cost of: under NONE booking (w1/473),
-    or of units the transaction brings in (w1/770).
+    or of units the transaction brings in (w1/770). Or one that takes goods back into no lot that they left (w1/780).
     """
 
     leg: str  # as written, `Assets:Broker -5 HOOL @ 120 USD`

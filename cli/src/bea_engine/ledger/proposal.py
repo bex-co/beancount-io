@@ -252,6 +252,12 @@ class Proposal:
                     )
         return self._as_written
 
+    @property
+    def own_written(self) -> dict[int, Any]:
+        """The same, where no loaded entry is at hand to say that path."""
+        staged = next((path for path, real in self.filenames.items() if real.resolve() == self.target), self.target)
+        return self.as_written(str(staged))
+
     def typed_entry(self, entry: Any) -> Any | None:
         """One of the write's own loaded transactions, as written."""
         return self.as_written(str(entry.meta["filename"])).get(entry.meta["lineno"])
@@ -405,7 +411,6 @@ class Proposal:
             if _filled_with(entry, leg).account.split(":", 1)[0] == self.income
         }
         sold -= {_meta_location(entry) for entry, leg in self.filled_legs if leg.units.number > 0}
-        staged = next((path for path, real in self.filenames.items() if real.resolve() == self.target), self.target)
         return _uncosted_moves(
             self.entries,
             self.own if self.appended_moves else lambda entry: False,
@@ -414,7 +419,7 @@ class Proposal:
             income=self.income,
             expenses=self.expenses,
             operating=self.operating,
-            written={_meta_location(entry): entry for entry in self.as_written(str(staged)).values()}
+            written={_meta_location(entry): entry for entry in self.own_written.values()}
             if self.appended_costs
             else {},
             failed={_meta_location(error.entry) for error in self.load_errors if isinstance(error.entry, Transaction)},
@@ -463,6 +468,17 @@ class Proposal:
         Another one of the batch is judged as if each named its lot (w1/769).
         """
         return {_meta_location(leg) for _, leg in (*self.priced_legs, *self.filled_legs) if leg.units.number < 0}
+
+    @cached_property
+    def taken_in(self) -> set[tuple[Any, Any]]:
+        """The postings the write adds that are refused for the units they take in with no cost."""
+        return {_meta_location(leg) for _, leg in (*self.priced_legs, *self.filled_legs) if leg.units.number > 0}
+
+    @cached_property
+    def failed(self) -> set[int]:
+        """The lines of the transactions the write adds that the load has an error on."""
+        found = (self.typed_at(error.source) for error in self.load_errors if self.appended(error.source or {}))
+        return {entry.meta["lineno"] for entry in found if entry is not None}
 
     # The costs the write adds.
 

@@ -474,12 +474,6 @@ SHARES = _posted("2023-12-20", '"sold"', f"Assets:Stock  -10 MUG {OLD} @ 5 GBP",
             "Too many missing numbers for currency group 'GBP'",
             id="a-refund-with-no-amount",
         ),
-        pytest.param(
-            [_posted("2023-12-20", '"net"', f"Assets:Stock  -10 MUG {OLD}", "Assets:Bank  100 GBP", "Income:Sales")],
-            [MUGS, *_refund("20.00")],
-            "Transaction does not balance: (2 MUG)",
-            id="a-sale-that-books-the-margin",
-        ),
         *(
             pytest.param([TEN, USED][at : at + 1], legs, "for currency group 'GBP'", id=name)
             for name, at, legs in (
