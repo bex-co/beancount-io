@@ -23,8 +23,8 @@ export const oauthAdapterStorage = pgTable(
     grantId: text("grant_id"),
     userCode: text("user_code"),
     uid: text("uid"),
-    // NULL = no TTL (e.g. dynamically-registered Client, RegistrationAccessToken,
-    // InitialAccessToken) — must never be swept by the cleanup job.
+    // NULL = no TTL (a registered Client that someone approved, or one stored
+    // before registrations expired) — must never be swept by the cleanup job.
     expiresAt: timestamp("expires_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),

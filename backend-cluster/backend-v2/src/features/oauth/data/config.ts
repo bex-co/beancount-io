@@ -135,6 +135,9 @@ export const OAUTH_CONFIG = {
     // (`scopes_supported`) and names in its 401 challenge, so a host that
     // asks for exactly that set also gets a refresh token.
     scopePrefix: ["openid", "offline_access"],
+    // How long a registration waits for someone to approve it. Approval keeps
+    // it for good.
+    unapprovedTtlSeconds: 7 * DAY_SECONDS,
   },
   // Every client that is not one of the first-party `clients` above: the
   // `agentClients`, and DCR and CIMD hosts (Claude, ChatGPT, VS Code, …). ADR 019 D5: a connector's
@@ -153,6 +156,9 @@ export const OAUTH_CONFIG = {
     authorizationCodeSeconds: 10 * 60,
     interactionSeconds: 10 * 60,
     authorizationServerSessionSeconds: 14 * DAY_SECONDS,
+    // The same session before anyone signs in, as a signed-out logout leaves
+    // one: it only has to last as long as the request it belongs to.
+    signedOutSessionSeconds: 10 * 60,
     defaultRefreshTokenSeconds: 30 * DAY_SECONDS,
     defaultGrantSeconds: 14 * DAY_SECONDS,
   },

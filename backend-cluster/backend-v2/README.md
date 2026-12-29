@@ -691,6 +691,8 @@ document is fetched only when its publisher is listed in
 | Grant (MCP hosts)            | 46 days, ≤ 1 year      | Slid on refresh; never past one year after consent. |
 | Grant (Discourse)            | 14 days                | Not slid.                                           |
 | Authorization-server session | 14 days                | The browser SSO cookie, not an app session.         |
+| The same, nobody signed in   | 10 minutes             | Left by a signed-out logout, for example.           |
+| Registered client (DCR)      | 7 days until approved  | Kept with no expiry once someone approves it.       |
 
 A native-app session is an **idle window, not a fixed term**. Its refresh token
 rotates on every refresh and the grant behind it is re-saved with a full fresh

@@ -126,7 +126,7 @@ export class JobScheduler {
         name: "oauth-adapter-cleanup",
         schedule: oauthAdapterCleanup.schedule,
         task: oauthAdapterCleanup.task,
-        enabled: true, // Sweeps expired OAuth sessions/tokens/codes daily
+        enabled: true, // Sweeps expired OAuth rows every 10 minutes
       },
       {
         name: "plaid-sync",

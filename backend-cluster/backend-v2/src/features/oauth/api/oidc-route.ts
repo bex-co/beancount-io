@@ -14,9 +14,7 @@ import {
   type ClientFactoryLayer,
 } from "@/foundation/composition";
 import type { AppConfig } from "@/config/config";
-import { MemoryAdapter } from "../data/memory-adapter";
-import { withRefreshReuseGrace } from "../data/refresh-reuse-grace";
-import { createPostgresAdapterFactory } from "../data/oauth-adapter-model";
+import { createOAuthStorage } from "../service/oauth-storage";
 import { resolveAuthUser } from "@/features/ai-agent/utils/route-guards";
 import { whileSessionStands } from "@/features/auth/service/session-standing";
 import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check";
@@ -172,6 +170,29 @@ export const CLIENT_FETCH_BODY_LIMITS = {
   jwks_uri: 64 * 1024,
   sector_identifier_uri: 16 * 1024,
 } as const;
+
+/**
+ * The most a client may have this server store about itself, or about one
+ * authorization request, in bytes of JSON. Known clients register with under
+ * 500 bytes, and their authorization requests are as small. It is measured on
+ * what is stored rather than on the request body, because an authorization
+ * request also arrives as a URL and a registration carries fields that are
+ * dropped.
+ */
+const MAX_STORED_INPUT_BYTES = 8 * 1024;
+
+function exceedsStoredInputLimit(input: unknown): boolean {
+  return Buffer.byteLength(JSON.stringify(input)) > MAX_STORED_INPUT_BYTES;
+}
+
+/** Refuse an authorization request, direct or pushed, too large to store. */
+function requireStorableParameters(ctx: KoaContextWithOIDC): void {
+  if (exceedsStoredInputLimit(ctx.oidc.params)) {
+    throw new errors.InvalidRequest(
+      "authorization request parameters must not exceed 8 KB in total",
+    );
+  }
+}
 
 /** The refresh token a request presents to be exchanged or revoked, if any. */
 function presentedRefreshToken(ctx: KoaContextWithOIDC): unknown {
@@ -333,14 +354,9 @@ export function setOidcRoutes(
     return resources[resource];
   };
 
-  // Postgres in every environment except automated tests — dev/staging both have
-  // a real Postgres available (docker-compose), and this app's Environment type
-  // has no "staging" value, so a production-only gate would silently leave a
-  // staging deploy on in-memory storage, losing all OAuth state on every restart.
-  const adapter = withRefreshReuseGrace(
-    config.env === "test"
-      ? (name: string) => new MemoryAdapter(name)
-      : createPostgresAdapterFactory(layers.database.db),
+  const { adapter, keepClient } = createOAuthStorage(
+    config.env,
+    layers.database.db,
   );
   // The repository each single-ledger grant was approved for, in the same
   // storage as the grant (consent writes it, every token mint replays it).
@@ -400,10 +416,14 @@ export function setOidcRoutes(
     // the values it understands.
     //
     // `scope` is a standard parameter: listing it adds no parameter, only
-    // the check that a third-party request names a ledger scope.
+    // the checks that the whole request is small enough to store and that a
+    // third-party one names a ledger scope. Both run before anything is stored.
     extraParams: {
       screen_hint: null,
-      scope: requireLedgerScope,
+      scope: (ctx, scope, client) => {
+        requireStorableParameters(ctx);
+        requireLedgerScope(ctx, scope, client);
+      },
     },
 
     features: {
@@ -636,11 +656,22 @@ export function setOidcRoutes(
     // oidc-provider's web rules allow a plain `http` redirect to any host; the
     // MCP authorization spec, OAuth 2.1 and the security BCP allow only https
     // or loopback, as native rules already enforce (w23-routine/040).
+    //
+    // `metadata` is what a registration would store, with the fields
+    // oidc-provider does not know already dropped. Only registration stores it.
     extraClientMetadata: {
       properties: ["redirect_uris"],
-      validator: (_ctx, key, value, metadata) => {
-        if (key !== "redirect_uris" || metadata.application_type !== "web")
-          return;
+      validator: (ctx, key, value, metadata) => {
+        if (key !== "redirect_uris") return;
+        if (
+          ctx?.oidc?.route === "registration" &&
+          exceedsStoredInputLimit(metadata)
+        ) {
+          throw new errors.InvalidClientMetadata(
+            "client metadata must not exceed 8 KB",
+          );
+        }
+        if (metadata.application_type !== "web") return;
         for (const uri of (value as string[] | undefined) ?? []) {
           if (!isHttpsOrLoopback(uri)) {
             throw new errors.InvalidClientMetadata(
@@ -682,7 +713,10 @@ export function setOidcRoutes(
       // The authorization server's own browser SSO cookie — deliberately short
       // and unrelated to how long an app stays signed in. It only decides
       // whether a *new* authorization has to re-enter credentials.
-      Session: OAUTH_CONFIG.ttl.authorizationServerSessionSeconds,
+      Session: (_ctx, session) =>
+        session.accountId
+          ? OAUTH_CONFIG.ttl.authorizationServerSessionSeconds
+          : OAUTH_CONFIG.ttl.signedOutSessionSeconds,
       Grant: (_ctx, grant) => lifetimes.grant(grant.clientId, grant.iat),
     },
 
@@ -1033,6 +1067,7 @@ export function setOidcRoutes(
               .of({ grantId: saved, accountId })
               .bind(pinnedRepoId);
           }
+          await keepClient(String(params.client_id));
           return saved;
         },
       );

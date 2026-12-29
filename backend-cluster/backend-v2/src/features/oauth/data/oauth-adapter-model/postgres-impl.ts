@@ -124,8 +124,8 @@ export function createPostgresAdapterFactory(db: DbExecutor): AdapterFactory {
   return (name: string) => new PostgresAdapter(db, name);
 }
 
-// NULL expiresAt (e.g. dynamically-registered Client, RegistrationAccessToken,
-// InitialAccessToken) is never swept: SQL `lt(NULL, x)` never matches.
+// NULL expiresAt (a registered Client that someone approved, or one stored
+// before registrations expired) is never swept: SQL `lt(NULL, x)` never matches.
 export async function deleteExpiredOauthAdapterRecords(
   db: DbExecutor,
 ): Promise<void> {

@@ -17,6 +17,7 @@ interface OAuthErrorPageInput {
 function advice({
   out,
   error,
+  clientId,
   clientIsListed,
   apiKeysUrl,
 }: OAuthErrorPageInput): { heading: string; body: string } {
@@ -29,9 +30,18 @@ function advice({
   // `invalid_client` for a listed app means its document could not be read this
   // time, so the person is told to start again.
   if (out.error === "invalid_client" && !clientIsListed) {
+    // An id that is no document's address may be a registration that expired
+    // before anyone approved it. The app registers again when it is re-added.
+    const isDocument =
+      typeof clientId === "string" &&
+      URL.parse(clientId)?.protocol === "https:";
+    const addAgain = isDocument
+      ? ""
+      : `<p>If you added Beancount.io to this app earlier, remove it there and add it again.</p>
+      `;
     return {
       heading: "This app can't sign in to Beancount.io this way",
-      body: `<p>Beancount.io does not accept the way this app identifies itself. If the app can send an API key, create a personal access token and use that instead.</p>
+      body: `${addAgain}<p>Beancount.io does not accept the way this app identifies itself. If the app can send an API key, create a personal access token and use that instead.</p>
       <p><a href="${escapeHtml(apiKeysUrl)}">Create a personal access token</a></p>`,
     };
   }

@@ -997,17 +997,23 @@ describe("oidc-route: unified MCP + identity provider", () => {
         "a metadata document that is not listed",
         "https://example.com/client.json",
         "client_id metadata document fetch not allowed",
+        false,
       ],
-      ["an unknown client", "nope", "client is invalid"],
-    ])("offers an API key to %s", async (_case, clientId, errorDescription) => {
-      const page = await errorPage(authUrlFor(clientId, LOOPBACK));
-      expect(page).toContain("can't sign in to Beancount.io this way");
-      expect(page).toContain(API_KEYS_LINK);
-      expect(page).toContain("error: invalid_client");
-      expect(page).toContain(`error_description: ${errorDescription}`);
-      expect(page).toContain(`client_id: ${clientId}`);
-      expectLoadsNothing(page);
-    });
+      // The id may be a registration that expired, which adding again renews.
+      ["an unknown client", "nope", "client is invalid", true],
+    ])(
+      "offers an API key to %s",
+      async (_case, clientId, errorDescription, addAgain) => {
+        const page = await errorPage(authUrlFor(clientId, LOOPBACK));
+        expect(page).toContain("can't sign in to Beancount.io this way");
+        expect(page.includes("add it again")).toBe(addAgain);
+        expect(page).toContain(API_KEYS_LINK);
+        expect(page).toContain("error: invalid_client");
+        expect(page).toContain(`error_description: ${errorDescription}`);
+        expect(page).toContain(`client_id: ${clientId}`);
+        expectLoadsNothing(page);
+      },
+    );
 
     it("sends the person back to the app for a redirect it did not register", async () => {
       const page = await errorPage(
@@ -2444,7 +2450,12 @@ describe("oidc-route: unified MCP + identity provider", () => {
   async function registerHost(
     redirectUris: readonly string[],
     overrides: Record<string, unknown> = {},
-  ): Promise<{ status: number; clientId?: string; error?: string }> {
+  ): Promise<{
+    status: number;
+    clientId?: string;
+    code?: string;
+    error?: string;
+  }> {
     const res = await fetch(`${ISSUER}/api-gateway/oauth/reg`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -2459,11 +2470,13 @@ describe("oidc-route: unified MCP + identity provider", () => {
     });
     const body = (await res.json()) as {
       client_id?: string;
+      error?: string;
       error_description?: string;
     };
     return {
       status: res.status,
       clientId: body.client_id,
+      code: body.error,
       error: body.error_description,
     };
   }
@@ -2603,6 +2616,152 @@ describe("oidc-route: unified MCP + identity provider", () => {
       grant_types: ["authorization_code"],
     });
     expect(reg.status).toBe(400);
+  });
+
+  // ── What a client may leave in storage (ADR 019 D6) ───────────────────────
+
+  describe("what a client leaves in storage", () => {
+    const KB = 1024;
+    const REDIRECT = "http://localhost:51999/callback";
+
+    /** The model and lifetime in seconds of each row written while `act` runs. */
+    async function rowsStoredBy(act: () => Promise<unknown>) {
+      const upsert = jest.spyOn(MemoryAdapter.prototype, "upsert");
+      try {
+        await act();
+        return upsert.mock.calls.map(([, , expiresIn], call) => ({
+          model: (upsert.mock.contexts[call] as MemoryAdapter).model,
+          expiresIn,
+        }));
+      } finally {
+        upsert.mockRestore();
+      }
+    }
+
+    it.each<[string, string[], Record<string, unknown>]>([
+      ["a long name", [REDIRECT], { client_name: "n".repeat(9 * KB) }],
+      [
+        "many redirect URIs",
+        Array.from({ length: 90 }, (_, i) =>
+          `${REDIRECT}/${i}`.padEnd(120, "p"),
+        ),
+        {},
+      ],
+    ])(
+      "refuses a registration with %s and stores nothing",
+      async (_case, redirectUris, metadata) => {
+        let reg: Awaited<ReturnType<typeof registerHost>> | undefined;
+        const rows = await rowsStoredBy(async () => {
+          reg = await registerHost(redirectUris, metadata);
+        });
+        expect(reg).toMatchObject({
+          status: 400,
+          code: "invalid_client_metadata",
+        });
+        expect(rows).toEqual([]);
+      },
+    );
+
+    it("measures the metadata it stores, not what it drops", async () => {
+      const large = await registerHost([REDIRECT], {
+        client_name: "n".repeat(7 * KB),
+      });
+      expect(large.status).toBe(201);
+      const dropped = await registerHost([REDIRECT], {
+        software_statement: "s".repeat(9 * KB),
+      });
+      expect(dropped.status).toBe(201);
+    });
+
+    /** Sends an authorization request; returns the error it was refused with. */
+    const authorizeBy = {
+      async direct(state: string) {
+        const url = authUrlFor("claude", REDIRECT);
+        url.searchParams.set("state", state);
+        const { params } = await authorizationOutcome(url);
+        return params.error;
+      },
+      async pushed(state: string) {
+        const body = authUrlFor("claude", REDIRECT).searchParams;
+        body.set("state", state);
+        const res = await fetch(`${ISSUER}/api-gateway/oauth/request`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body,
+        });
+        return ((await res.json()) as { error?: string }).error;
+      },
+    };
+
+    it.each([
+      ["direct", "Interaction", 10 * 60],
+      ["pushed", "PushedAuthorizationRequest", 60],
+    ] as const)(
+      "refuses a %s authorization request over 8 KB and stores nothing",
+      async (route, model, expiresIn) => {
+        let error: string | undefined;
+        const send = (size: number) =>
+          rowsStoredBy(async () => {
+            error = await authorizeBy[route]("s".repeat(size));
+          });
+
+        expect(await send(9 * KB)).toEqual([]);
+        expect(error).toBe("invalid_request");
+
+        expect(await send(7 * KB)).toEqual([{ model, expiresIn }]);
+        expect(error).toBeUndefined();
+      },
+    );
+
+    it("keeps a provider session 10 minutes until someone signs in", async () => {
+      const signedOut = await rowsStoredBy(() =>
+        fetch(`${ISSUER}/api-gateway/oauth/logout?state=s`),
+      );
+      expect(signedOut).toEqual([{ model: "Session", expiresIn: 10 * 60 }]);
+
+      const signedIn = await rowsStoredBy(() => connectThirdParty());
+      expect(signedIn).toContainEqual({
+        model: "Session",
+        expiresIn: 14 * DAY_SECONDS,
+      });
+    });
+
+    it("gives a registration and its token 7 days", async () => {
+      const week = 7 * DAY_SECONDS;
+      expect(await rowsStoredBy(() => registerMcpClient())).toEqual([
+        { model: "Client", expiresIn: week },
+        { model: "RegistrationAccessToken", expiresIn: week },
+      ]);
+    });
+
+    it("drops a registration nobody approved in 7 days, and keeps an approved one", async () => {
+      const start = Date.now();
+      let day = 0;
+      const clock = jest
+        .spyOn(Date, "now")
+        .mockImplementation(() => start + day * DAY_SECONDS * 1000);
+      try {
+        const approved = await connectThirdParty();
+        const waiting = await registerMcpClient();
+        const signIn = (clientId: string) =>
+          authorizeHost(clientId, waiting.redirectUri);
+        const consent = { status: 303, path: "/oauth/consent" };
+
+        day = 6;
+        expect(await signIn(waiting.clientId)).toEqual(consent);
+
+        day = 8;
+        expect((await signIn(waiting.clientId)).status).toBe(400);
+        expect(await signIn(approved.clientId)).toEqual(consent);
+        const refreshed = await refresh(
+          approved.clientId,
+          approved.refreshToken,
+        );
+        expect(refreshed.status).toBe(200);
+      } finally {
+        clock.mockRestore();
+      }
+    });
   });
 
   // ── Consent names who is asking (ADR 019 D4) ──────────────────────────────

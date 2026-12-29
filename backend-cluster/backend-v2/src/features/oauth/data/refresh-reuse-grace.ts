@@ -1,5 +1,6 @@
-import type { Adapter, AdapterFactory, AdapterPayload } from "oidc-provider";
+import type { AdapterFactory, AdapterPayload } from "oidc-provider";
 import { OAUTH_CONFIG, isMobileOAuthClient } from "./config";
+import { DelegatingAdapter } from "./delegating-adapter";
 
 const nowSeconds = (): number => Math.floor(Date.now() / 1000);
 
@@ -19,18 +20,12 @@ function isWithinRefreshReuseGrace(
   );
 }
 
-class RefreshReuseGraceAdapter implements Adapter {
-  constructor(private readonly inner: Adapter) {}
-
-  upsert(id: string, payload: AdapterPayload, expiresIn: number) {
-    return this.inner.upsert(id, payload, expiresIn);
-  }
-
+class RefreshReuseGraceAdapter extends DelegatingAdapter {
   // oidc-provider revokes the grant when it finds `consumed` on a presented
   // refresh token. Inside the window the token reads as unconsumed, so the
   // exchange rotates again and hands the app a fresh successor; after the
   // window the stored `consumed` stands and reuse revokes the grant as before.
-  async find(id: string): Promise<AdapterPayload | undefined> {
+  override async find(id: string): Promise<AdapterPayload | undefined> {
     const payload = await this.inner.find(id);
     if (!payload) return undefined;
     if (!isWithinRefreshReuseGrace(payload)) return payload;
@@ -38,28 +33,12 @@ class RefreshReuseGraceAdapter implements Adapter {
     return unconsumed;
   }
 
-  findByUserCode(userCode: string) {
-    return this.inner.findByUserCode(userCode);
-  }
-
-  findByUid(uid: string) {
-    return this.inner.findByUid(uid);
-  }
-
   // The first consumption fixes the window's start: a replay inside it must
   // not move `consumed` forward, or repeated replays would extend the window.
-  async consume(id: string): Promise<void> {
+  override async consume(id: string): Promise<void> {
     const stored = await this.inner.find(id);
     if (stored?.consumed !== undefined) return;
     await this.inner.consume(id);
-  }
-
-  destroy(id: string) {
-    return this.inner.destroy(id);
-  }
-
-  revokeByGrantId(grantId: string) {
-    return this.inner.revokeByGrantId(grantId);
   }
 }
 
