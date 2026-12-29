@@ -76,13 +76,15 @@ _ANY_GROUPED = rf"[0-9]{{1,3}}(?:[ {GROUP_SEPARATORS}][0-9]{{3}})+(?:\.[0-9]*|,[
 #: import` reads it. Beancount's grammar reads 250, a thousandfold (w32/001).
 _LONE_ZERO = r"0{1,3},[0-9]{3}"
 _GROUPED_BY_COMMAS = re.compile(rf"[+-]?(?!{_LONE_ZERO}\Z)[0-9]{{1,3}}(?:,[0-9]{{3}})+(?:\.[0-9]*)?")
+#: A number as Beancount's lexer reads one, without a sign.
+_NUMBER_TOKEN = re.compile(r"[0-9](?:,?[0-9])*(?:\.[0-9]*)?")
 #: Such a number in typed text, with its sign, as `number`. Strings, comments,
 #: dates, names and other numbers are matched whole and skipped, as
 #: Beancount's lexer reads them: `{2025-01-10,250 EUR}` costs 250.
 _LONE_ZERO_OR_TEXT = re.compile(
     r'"(?:[^"\\]|\\.)*"|;[^\r\n]*|[0-9]{4,}[-/][0-9]+[-/][0-9]+|[^\W\d][\w:.\'-]*'
     rf"|(?P<number>(?:(?<![\w.)])[+\-\u2212])?{_LONE_ZERO}(?![0-9.]|,[0-9]))"
-    r"|[0-9](?:,?[0-9])*(?:\.[0-9]*)?"
+    rf"|{_NUMBER_TOKEN.pattern}"
 )
 #: Digits after spaces or a group separator: the number before them goes on.
 _MORE_DIGITS = re.compile(rf"[ \t{GROUP_SEPARATORS}]+[0-9]")
@@ -948,9 +950,14 @@ def misgrouped(text: str) -> tuple[int, str] | None:
             return found.start() + offset, decimal_comma_reading(number) or number
     if signed or code_first_amounts(text) or space_joined_numbers(text):
         return None
-    for lone in _LONE_ZERO_OR_TEXT.finditer(text):
-        if lone["number"] is not None:
-            return lone.start() + lone[0].index(","), with_ascii_sign(lone[0]).replace(",", ".")
+    before = None
+    for found in _LONE_ZERO_OR_TEXT.finditer(text):
+        lone = found["number"]
+        # An unsigned one that only a space parts from the number before it is
+        # that number's last group: alone, `1<U+2007>000,500` was told 000.500.
+        if lone and not (lone[0] == "0" and before and text[before.end() : found.start()].isspace()):
+            return found.start() + lone.index(","), with_ascii_sign(lone).replace(",", ".")
+        before = found if _NUMBER_TOKEN.fullmatch(found[0]) else None
     return None
 
 
