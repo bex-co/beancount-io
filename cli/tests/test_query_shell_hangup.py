@@ -150,13 +150,12 @@ def _naming(ledger: Path) -> list[str]:
     listing = subprocess.run(
         ["ps", "-axww", "-o", "pid=", "-o", "stat=", "-o", "command="],
         capture_output=True,
-        text=True,
         check=True,
         timeout=30,
     ).stdout
-    return [
-        line.strip() for line in listing.splitlines() if str(ledger) in line and not line.split()[1].startswith("Z")
-    ]
+    # Any process of the machine is listed, and its arguments may be in another encoding.
+    lines = os.fsdecode(listing).splitlines()
+    return [line.strip() for line in lines if str(ledger) in line and not line.split()[1].startswith("Z")]
 
 
 def _frontend(mode: str, ledger: Path) -> list[str]:
