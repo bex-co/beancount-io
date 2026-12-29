@@ -396,13 +396,13 @@ are unchanged; no identical native policy/search repro is repeated.
 
 | Items | Verified state | Action that clears the blocker |
 | --- | --- | --- |
-| [016](./done/016.md), [017](./done/017.md), [018](./done/018.md), [022](./done/022.md), [023](./done/023.md), [024](./done/024.md), [025](./done/025.md), [029](./done/029.md), [034](./done/034.md), [037](./blocked/037.md), [035](./blocked/035.md) | Eleven retained merged source candidates still lack a suitable published WASM artifact. | Rustledger maintainer publishes a compatible artifact; repository worker adopts it with the owning package manager and verifies each exact native/API case. |
+| [016](./done/016.md), [017](./done/017.md), [018](./done/018.md), [022](./done/022.md), [023](./done/023.md), [024](./done/024.md), [025](./done/025.md), [029](./done/029.md), [034](./done/034.md), [037](./blocked/037.md), [035](./done/035.md) | Eleven retained merged source candidates still lack a suitable published WASM artifact. | Rustledger maintainer publishes a compatible artifact; repository worker adopts it with the owning package manager and verifies each exact native/API case. |
 | [m2](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m2/README.md), [026](./done/026.md), [027](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/027.md), [028](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/028.md), [031](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/031.md), [032](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/032.md), [033](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/033.md), [036](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/036.md), [038](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/038.md) | The exact contract/semantic requirements remain unmet; a version increase alone is insufficient. Static table metadata does not clear m2's expression/WASM schema requirement. | Rustledger maintainers implement and publish the required contracts; repository worker adopts and verifies. Any outward upstream request still needs explicit authorization. |
 | [039](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/039.md) | Current init1.0.4 native control is DANGEROUS/18findings with no installed directory; host scanner unchanged. | Hermes maintainers provide a compatible policy/install path; worker rehearses no-force consent/validation/existing-file preservation. |
 | [040](https://github.com/bex-co/beancount-io/blob/a8fc3a8ee42b9166957cd7bff7d60f57bdf8bf77/.pm/w6/blocked/040.md) | The m6 closeout's fresh default search now finds all13suite names among16results. The previously observed explicit-source failure remains independently tracked and is not retested by this closeout. | Hermes host/index correction or genuinely changed relevant input; worker verifies bounded source-filter controls and an actually returned listing install without force. |
 
 
-**Source/publication follow-through — 2026-10-23T21:01:46Z:** [035](./blocked/035.md)
+**Source/publication follow-through — 2026-10-23T21:01:46Z:** [035](./done/035.md)
 now has merged Rustledger source candidate [330e70e / #2708](https://github.com/rustledger/rustledger/commit/330e70e6213e87e87ab400bda2d70e5f5dd1c783)
 for FILTER_CURRENCY(Position, currency). The canonical npm metadata still has
 0.24.0 / 58 versions and identical artifact integrity. The current split is
@@ -522,8 +522,6 @@ linked under Dropped.
 
 
 
-
-- [035](./blocked/035.md) — Adopt FILTER_CURRENCY Position overload (minor; ledger; 35–50m after upstream support) — **blocked:** native and local API acceptance pass; the hosted check waits for the owner to deploy the 0.25.0 ledger service.
 
 - [037](./blocked/037.md) — Adopt short-circuit BQL logical guards (minor; ledger; 45–60m after upstream support) — **blocked:** native and local API acceptance pass; the hosted check waits for the owner to deploy the 0.25.0 ledger service.
 
