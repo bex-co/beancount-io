@@ -246,6 +246,10 @@ def test_a_lone_zero_groups_no_thousands(tmp_path: Path, surface: str) -> None:
         # Read as Beancount reads them: no lone zero stands before the comma.
         ("1 BTC {2026-01-10,250 EUR}", None),
         ('1 BTC {5 EUR, "0,250"}', None),
+        # The last group of the number before it, wherever that number stands.
+        ("1 BTC {1\u2007000,500 EUR}", None),
+        ("1 BTC {2026-01-10,1 000,500 EUR}", None),
+        ("(1\u2007000,500) EUR", None),
         ("0,250,000 BTC", None),
         ("0,250.00 BTC", None),
         ("01,500 BTC", None),
@@ -281,6 +285,7 @@ def test_both_sides_of_the_engine_boundary_name_the_same_number(typed: str, numb
         "-1\u2003000,500",
         "1\u3000000,500",
         "1 \u2007000,500",
+        "1'234\u2007000,500",
     ],
 )
 def test_a_number_behind_an_unlisted_space_keeps_its_leading_digits(typed: str) -> None:
