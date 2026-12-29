@@ -6,6 +6,8 @@
  * - render*Text() - Returns plain text version
  */
 
+export { longDate, longInstant } from "./utils/mail-dates";
+
 export {
   renderWelcomeHtml,
   renderWelcomeText,
@@ -21,6 +23,14 @@ export {
   renderPasswordChangedText,
   type PasswordChangedParams,
 } from "./templates/password-changed.template";
+
+export {
+  accessAddedEmailSubject,
+  renderAccessAddedHtml,
+  renderAccessAddedText,
+  type AccessAddedParams,
+  type AddedAccess,
+} from "./templates/access-added.template";
 
 export {
   renderSignupOtpHtml,

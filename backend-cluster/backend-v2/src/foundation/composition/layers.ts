@@ -41,6 +41,7 @@ import { type IAiCfoUsageService } from "@/features/feature-usage/service/ai-cfo
 import { type IAccountService } from "@/features/auth/service/account-service";
 import { type IAuthService } from "@/features/auth/service/auth-service";
 import { type IOidcLoginService } from "@/features/auth/service/oidc-login-service";
+import type { NotifyAccessAdded } from "@/features/auth/operations/access-added-mail";
 import type { IAuthMailService } from "@/features/auth/service/auth-mail-service";
 import { type IAuthSessionWorkflow } from "@/features/auth/workflow/auth-session-workflow";
 import { type ICliAuthService } from "@/features/auth/service/cli-auth-service";
@@ -114,6 +115,8 @@ export interface ServiceLayer {
   auth: IAuthService;
   oidcLogin: IOidcLoginService;
   authMail: IAuthMailService;
+  /** Tells an account's owner by mail that lasting access was added. */
+  notifyAccessAdded: NotifyAccessAdded;
   cliAuth: ICliAuthService;
   userProfile: IUserProfileService;
   pullRequest: IPullRequestService;

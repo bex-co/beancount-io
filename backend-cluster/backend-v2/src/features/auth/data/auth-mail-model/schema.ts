@@ -7,7 +7,9 @@ export const authMail = pgTable(
   {
     id: text("id").primaryKey(), // aem_ + Base58 nanoid
     kind: text("kind")
-      .$type<"reset" | "sign-in-recovery" | "password-changed">()
+      .$type<
+        "reset" | "sign-in-recovery" | "password-changed" | "access-added"
+      >()
       .notNull(),
     payload: text("payload").notNull(),
     attempts: integer("attempts").notNull().default(0),

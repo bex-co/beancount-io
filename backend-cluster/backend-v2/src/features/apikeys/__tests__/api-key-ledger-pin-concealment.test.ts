@@ -154,6 +154,7 @@ function fixture(world: World) {
     } as never,
     authorization,
     isPremium: async () => true,
+    notifyAccessAdded: jest.fn(),
     // A rename shows only once the resolver's cache lapses; each step of a
     // test moves the clock past it.
     pins: createLedgerPinResolver(fava as never, () => clock),

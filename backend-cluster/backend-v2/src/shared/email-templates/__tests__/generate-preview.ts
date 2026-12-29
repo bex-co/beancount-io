@@ -4,6 +4,10 @@ import fs from "fs";
 import path from "path";
 import { EMAIL_THEME } from "../components/email-theme";
 import {
+  renderAccessAddedHtml,
+  type AccessAddedParams,
+} from "../templates/access-added.template";
+import {
   renderCheckoutRecoveryHtml,
   type CheckoutRecoveryEmailParams,
 } from "../templates/checkout-recovery.template";
@@ -69,9 +73,63 @@ export function buildTemplatePreviews(): TemplatePreview[] {
       ],
       truncated: false,
     },
+    collaborators: {
+      ledgers: [
+        {
+          ledgerId: "alice/household",
+          collaborators: [
+            { username: "bob", permission: "write" },
+            { username: "carol", permission: "read" },
+          ],
+          settingsUrl: "https://beancount.io/ledger/alice/household/settings",
+        },
+      ],
+      unlisted: 0,
+    },
     apiKeysUrl: "https://beancount.io/settings/api-keys",
     sshKeysUrl: "https://beancount.io/settings/ssh-keys",
     forgotPasswordUrl: "https://beancount.io/auth/forgot-password",
+  };
+  const added = {
+    addedAt: Date.parse("2026-12-21T14:03:00Z"),
+    apiKeysUrl: passwordChangedParams.apiKeysUrl,
+    sshKeysUrl: passwordChangedParams.sshKeysUrl,
+    forgotPasswordUrl: passwordChangedParams.forgotPasswordUrl,
+  };
+  const sshKeyAddedParams: AccessAddedParams = {
+    ...added,
+    access: {
+      kind: "ssh-key",
+      title: "Work laptop",
+      fingerprint: "SHA256:public-preview-fingerprint-value",
+    },
+    addedWith: "an API key",
+    last: true,
+    reviewUrl: added.sshKeysUrl,
+  };
+  const apiKeyAddedParams: AccessAddedParams = {
+    ...added,
+    access: {
+      kind: "api-key",
+      name: "Nightly bank import",
+      scopes: ["ledger.read", "ledger.write"],
+      expiresAt: Date.parse("2027-03-21T14:03:00Z"),
+    },
+    addedWith: "a CLI sign-in (bea)",
+    reviewUrl: added.apiKeysUrl,
+  };
+  const collaboratorAddedParams: AccessAddedParams = {
+    ...added,
+    access: {
+      kind: "collaborator",
+      ledgerId: "alice/household",
+      collaborator: "bob",
+      permission: "admin",
+      previousPermission: "read",
+    },
+    addedWith: "a browser sign-in",
+    addedBy: "carol",
+    reviewUrl: "https://beancount.io/ledger/alice/household/settings",
   };
   const planChangeParams: PlanChangeEmailParams = {
     kind: "scheduled",
@@ -136,6 +194,21 @@ export function buildTemplatePreviews(): TemplatePreview[] {
       title: "Password Changed Email",
       params: passwordChangedParams,
       html: renderPasswordChangedHtml(passwordChangedParams),
+    },
+    {
+      title: "SSH Key Added Email",
+      params: sshKeyAddedParams,
+      html: renderAccessAddedHtml(sshKeyAddedParams),
+    },
+    {
+      title: "API Key Created Email",
+      params: apiKeyAddedParams,
+      html: renderAccessAddedHtml(apiKeyAddedParams),
+    },
+    {
+      title: "Collaborator Access Email",
+      params: collaboratorAddedParams,
+      html: renderAccessAddedHtml(collaboratorAddedParams),
     },
     {
       title: "Plan Change Scheduled Email",

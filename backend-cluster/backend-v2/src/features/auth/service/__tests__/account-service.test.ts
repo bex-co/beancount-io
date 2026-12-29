@@ -543,10 +543,11 @@ describe("AccountService", () => {
 
       expect(result!.limits.ledgersUsed).toBe(145);
       expect(listUserLedgers).toHaveBeenCalledTimes(3);
-      expect(listUserLedgers).toHaveBeenCalledWith("johndoe", {
-        page: 3,
-        limit: 50,
-      });
+      expect(listUserLedgers).toHaveBeenCalledWith(
+        "johndoe",
+        { page: 3, limit: 50 },
+        {},
+      );
     });
   });
 

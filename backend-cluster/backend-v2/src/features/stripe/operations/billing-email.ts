@@ -28,11 +28,6 @@ export function planName(plan: PlanConfig): string {
   return `${TIER_DISPLAY_NAMES[plan.tier]} · ${plan.interval === "year" ? "Yearly" : "Monthly"}`;
 }
 
-/** "October 17, 2027"; billing dates are UTC instants. */
-export function longDate(at: Date): string {
-  return at.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
-}
-
 /** A Stripe amount, in the currency's minor unit, as "$143.88". */
 export function money(amount: number, currency: string): string {
   return new Intl.NumberFormat("en-US", {

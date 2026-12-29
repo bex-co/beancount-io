@@ -115,6 +115,7 @@ function makeService(
     models: { apiKey: model } as never,
     authorization,
     isPremium: async () => opts.premium ?? true,
+    notifyAccessAdded: jest.fn(),
     pins: opts.pins && { nameOf: async () => undefined, ...opts.pins },
   });
   return { service, model, authorization, created };

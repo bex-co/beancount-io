@@ -349,11 +349,22 @@ authentication-mail scheduler automatically; an API process without that
 scheduler can accept jobs without delivering them.
 
 A completed password reset queues one more kind on the same outbox: the
-password-changed notice, listing the account's API keys and SSH keys. It is
-enqueued after the reset commits and not awaited, so it never delays or fails
-the reset. The worker sends it without charging delivery admission (the reset
-link may have just spent it) and retries it like any other job. A self-hosted
-stack that cannot deliver mail does not queue it.
+password-changed notice, listing the account's API keys, SSH keys and the
+collaborators on its ledgers. It is enqueued after the reset commits and not
+awaited, so it never delays or fails the reset. The worker sends it without
+charging delivery admission (the reset link may have just spent it) and retries
+it like any other job. The lists share a three-second deadline: keys that cannot
+be read in time are replaced by a link, collaborators by a sentence.
+
+Adding lasting access queues the access-added notice in the same way: an SSH key
+or an API key mails its account, and a new collaborator, or a higher permission
+for one, mails the ledger's owner, whoever made the change and on whichever
+surface. A lowered permission, a preview and a refused request send nothing. The
+job names accounts by ID, so the mail goes to the address the account has when it
+is sent. An account is mailed at most 20 of these an hour, plus one that says no
+more will follow for now; when Redis is unavailable the limit is not applied.
+
+A self-hosted stack that cannot deliver mail queues neither notice.
 
 Reset/recovery jobs store an AES-256-GCM encrypted payload in PostgreSQL using
 a key derived from `AUTH_SECRET`, bound to the job ID/kind. All API/worker
@@ -361,8 +372,10 @@ instances need the same non-empty deployment secret and correct public
 `DASHBOARD_URL`. Changing the secret prevents old jobs from being decrypted and
 changes session/proof verification; plan secret changes accordingly.
 
-Jobs expire five minutes after enqueue. Every five seconds, a worker batch
-claims up to five jobs and skips overlapping batches within that process.
+Jobs expire five minutes after enqueue, access-added notices after an hour.
+Every five seconds, a worker batch claims up to five jobs, the soonest to expire
+first, and skips overlapping batches within that process. A run of access-added
+notices therefore never holds up a reset link.
 PostgreSQL row claims use a 60-second lease and distinct lease token; saving
 prepared contents renews the lease, and stale workers cannot save/complete
 another claim. A job has at most five claims, with retry delays of 5, 10, 20 and

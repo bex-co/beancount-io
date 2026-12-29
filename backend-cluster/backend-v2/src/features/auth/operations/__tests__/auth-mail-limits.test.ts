@@ -3,6 +3,7 @@ import {
   fakeRedisAdmissionState,
 } from "@/foundation/redis/__tests__/fake-redis-counter";
 import {
+  admitAccessNotice,
   consumeMailDelivery,
   enforceMailRequestLimits,
   enforceRecoveryProofLimits,
@@ -109,4 +110,19 @@ test("verified-account allowance is normalized, independent and rolls over after
   await expect(
     enforceVerifiedRecoveryAccountLimit("person@example.com"),
   ).resolves.toBeUndefined();
+});
+
+test("an account is mailed twenty access notices an hour, then a last one, then none", async () => {
+  const admitted: string[] = [];
+  for (let n = 0; n < 23; n++) admitted.push(await admitAccessNotice("usr_a"));
+  expect(admitted).toEqual([...Array(20).fill("send"), "last", "drop", "drop"]);
+  expect(await admitAccessNotice("usr_b")).toBe("send");
+  now += 60 * 60_000;
+  expect(await admitAccessNotice("usr_a")).toBe("send");
+});
+
+test("access notices are sent while the shared state is unavailable", async () => {
+  fakeRedisAdmissionState.down = true;
+  for (let n = 0; n < 25; n++)
+    expect(await admitAccessNotice("usr_a")).toBe("send");
 });

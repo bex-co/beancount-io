@@ -9,7 +9,14 @@ import type { DbExecutor } from "@/drizzle/drizzle";
 import type { ISendGrid } from "@/foundation/sendgrid";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import type { AuthMail, AuthMailKind } from "../data/auth-mail-model";
-import { consumeMailDelivery } from "../operations/auth-mail-limits";
+import {
+  composeAccessAddedMail,
+  type AccessNotice,
+} from "../operations/access-added-mail";
+import {
+  admitAccessNotice,
+  consumeMailDelivery,
+} from "../operations/auth-mail-limits";
 import { composePasswordChangedMail } from "../operations/password-changed-mail";
 import { issueSignInRecoveryProof } from "../operations/sign-in-recovery-proof";
 import { validateAuthReturnPath } from "../utils/auth-return-path";
@@ -38,7 +45,10 @@ type Payload = {
 };
 
 /** The mails someone asks for by address; the worker looks the account up. */
-export type RequestedAuthMailKind = Exclude<AuthMailKind, "password-changed">;
+export type RequestedAuthMailKind = Extract<
+  AuthMailKind,
+  "reset" | "sign-in-recovery"
+>;
 
 export interface IAuthMailService {
   enqueue(
@@ -51,6 +61,8 @@ export interface IAuthMailService {
     user: { id: string; email: string },
     changedAt: Date,
   ): Promise<void>;
+  /** Queue the notice that lasting access was added to an account. */
+  enqueueAccessAdded(notice: AccessNotice): Promise<void>;
   processBatch(): Promise<void>;
 }
 
@@ -77,30 +89,48 @@ export class AuthMailService implements IAuthMailService {
     kind: RequestedAuthMailKind,
     returnTo?: string,
   ): Promise<string> => {
-    const id = prefixedNanoidBase58("aem_");
-    await this.persist(id, kind, {
+    return this.persist(kind, {
       email: email.trim().toLowerCase(),
       returnTo: validateAuthReturnPath(returnTo),
     });
-    return id;
   };
 
   public enqueuePasswordChanged = async (
     user: { id: string; email: string },
     changedAt: Date,
   ): Promise<void> => {
-    await this.persist(prefixedNanoidBase58("aem_"), "password-changed", {
+    await this.persist("password-changed", {
       email: user.email,
       changedAt: changedAt.getTime(),
       prepared: { userId: user.id },
     });
   };
 
+  public enqueueAccessAdded = async (notice: AccessNotice): Promise<void> => {
+    const admission = await admitAccessNotice(notice.userId);
+    if (admission === "drop") {
+      mailLogger.warn("Access notice over the hourly allowance not queued", {
+        userId: notice.userId,
+      });
+      return;
+    }
+    await this.persist(
+      "access-added",
+      { ...notice, last: admission === "last" },
+      // Nobody is waiting for this one. The queue sends what expires soonest
+      // first, so the hour lets reset links pass and keeps a busy queue from
+      // losing the notice.
+      TTL.HOUR_1,
+    );
+  };
+
+  /** Queues a job and returns its ID. */
   private async persist(
-    id: string,
     kind: AuthMailKind,
-    payload: Payload,
-  ): Promise<void> {
+    payload: Payload | AccessNotice,
+    ttlMs: number = TTL.MIN_5,
+  ): Promise<string> {
+    const id = prefixedNanoidBase58("aem_");
     const encrypted = this.encrypt(id, kind, payload);
     try {
       // No account lookup, challenge creation or provider work on this path.
@@ -108,8 +138,9 @@ export class AuthMailService implements IAuthMailService {
         id,
         kind,
         payload: encrypted,
-        expiresAt: new Date(Date.now() + TTL.MIN_5),
+        expiresAt: new Date(Date.now() + ttlMs),
       });
+      return id;
     } catch {
       throw new ServiceUnavailableError("Authentication mail", 5);
     }
@@ -144,7 +175,9 @@ export class AuthMailService implements IAuthMailService {
       await this.models.authMail.complete(this.db, mail);
       return;
     }
-    const payload = this.decrypt(mail);
+    if (mail.kind === "access-added")
+      return this.deliverAccessAdded(mail, this.decrypt<AccessNotice>(mail));
+    const payload = this.decrypt<Payload>(mail);
     if (mail.kind === "password-changed")
       return this.deliverPasswordChanged(mail, payload);
     payload.returnTo = validateAuthReturnPath(payload.returnTo);
@@ -250,7 +283,7 @@ export class AuthMailService implements IAuthMailService {
         models: this.models,
         db: this.db,
         favaClientFactory: this.favaClientFactory,
-        dashboardUrl: this.dashboardUrl.replace(/\/+$/, ""),
+        dashboardUrl: this.dashboardUrl,
       },
       { id: userId, email: payload.email },
       new Date(payload.changedAt),
@@ -258,6 +291,19 @@ export class AuthMailService implements IAuthMailService {
     // Listing the keys takes time: send only while the lease is still ours.
     if (!(await this.save(mail, payload))) return;
     await this.sendgrid.sendMail(message);
+    await this.models.authMail.complete(this.db, mail);
+  }
+
+  /** Sent to the address the account has now; the job keeps none. */
+  private async deliverAccessAdded(
+    mail: AuthMail,
+    notice: AccessNotice,
+  ): Promise<void> {
+    const message = await composeAccessAddedMail(
+      { models: this.models, db: this.db, dashboardUrl: this.dashboardUrl },
+      notice,
+    );
+    if (message) await this.sendgrid.sendMail(message);
     await this.models.authMail.complete(this.db, mail);
   }
 
@@ -283,7 +329,11 @@ export class AuthMailService implements IAuthMailService {
     );
   }
 
-  private encrypt(id: string, kind: AuthMailKind, payload: Payload): string {
+  private encrypt(
+    id: string,
+    kind: AuthMailKind,
+    payload: Payload | AccessNotice,
+  ): string {
     const iv = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", this.key(), iv);
     cipher.setAAD(Buffer.from(`${id}:${kind}:v1`));
@@ -299,7 +349,7 @@ export class AuthMailService implements IAuthMailService {
     ].join(".");
   }
 
-  private decrypt(mail: AuthMail): Payload {
+  private decrypt<T extends Payload | AccessNotice>(mail: AuthMail): T {
     const [version, iv, tag, data] = mail.payload.split(".");
     if (version !== "v1" || !iv || !tag || !data)
       throw new Error("Invalid authentication mail payload");
@@ -315,6 +365,6 @@ export class AuthMailService implements IAuthMailService {
         decipher.update(Buffer.from(data, "base64")),
         decipher.final(),
       ]).toString("utf8"),
-    ) as Payload;
+    ) as T;
   }
 }

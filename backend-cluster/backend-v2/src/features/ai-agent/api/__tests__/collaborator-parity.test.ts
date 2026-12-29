@@ -251,6 +251,7 @@ async function fixture(
   );
   const authorization = new AuthorizationService(evaluator, jest.fn());
   const authorize = jest.spyOn(authorization, "authorizeOrThrow");
+  const notifyAccessAdded = jest.fn();
   const workflow = new LedgerCollaboratorsWorkflow(
     fava as never,
     {
@@ -282,6 +283,7 @@ async function fixture(
       },
     } as never,
     {} as never,
+    notifyAccessAdded,
   );
   resolvers = new Map<unknown, object>([
     [
@@ -349,6 +351,7 @@ async function fixture(
     update,
     remove,
     authorize,
+    notifyAccessAdded,
     client,
     gql,
     request,
@@ -926,6 +929,38 @@ describe("collaborators through actual adapters, workflow, PDP, and relationship
         expect(f.update).not.toHaveBeenCalled();
         expect(f.remove).not.toHaveBeenCalled();
         expect(f.members.size).toBe(2);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+  it.each(surfaces)(
+    "tells the ledger's owner of a raised permission, not of a lowered one, via %s",
+    async (surface) => {
+      const f = await fixture(token("bob"), { ownerOnFree: true });
+      try {
+        for (const permission of ["write", "read"]) {
+          const result = await f.write(
+            surface,
+            "update",
+            "ops.team-1",
+            permission,
+          );
+          expect(result.failed).toBe(false);
+        }
+        expect(f.notifyAccessAdded.mock.calls).toEqual([
+          [
+            expect.objectContaining({ userId: "usr_bob" }),
+            "usr_alice",
+            {
+              kind: "collaborator",
+              ledgerId: "alice/main",
+              collaborator: "ops.team-1",
+              permission: "write",
+              previousPermission: "read",
+            },
+          ],
+        ]);
       } finally {
         await f.close();
       }

@@ -28,6 +28,7 @@ const params: PasswordChangedParams = {
     ],
     truncated: false,
   },
+  collaborators: { ledgers: [], unlisted: 0 },
   apiKeysUrl: "https://books.example.com/settings/api-keys",
   sshKeysUrl: "https://books.example.com/settings/ssh-keys",
   forgotPasswordUrl: "https://books.example.com/auth/forgot-password",
@@ -129,6 +130,74 @@ describe("password changed email", () => {
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
     expect(html).toContain("SHA256:a&amp;b");
+  });
+
+  it("keeps a key name with line breaks to its own line", () => {
+    const text = renderPasswordChangedText({
+      ...params,
+      apiKeys: {
+        keys: [
+          {
+            name: "x\n\nSSH keys\nYou have no active SSH keys.",
+            createdAt: "today",
+          },
+        ],
+        truncated: false,
+      },
+    });
+    expect(text).toContain(
+      "- x SSH keys You have no active SSH keys.: created today, never used",
+    );
+    expect(text.match(/^SSH keys$/gm)).toHaveLength(1);
+  });
+
+  const books = {
+    ledgerId: "alice/books",
+    collaborators: [
+      { username: "bob", permission: "admin" },
+      { username: "carol" },
+    ],
+    settingsUrl: "https://books.example.com/ledger/alice/books/settings",
+  };
+
+  it("lists who else can open the reader's ledgers, and links to where each is removed", () => {
+    const shared = {
+      ...params,
+      collaborators: { ledgers: [books], unlisted: 0 },
+    };
+    const html = renderPasswordChangedHtml(shared);
+    const text = renderPasswordChangedText(shared);
+    expect(html).toContain(`href="${books.settingsUrl}"`);
+    expect(html).toContain("alice/books</strong></a>: bob (admin), carol");
+    expect(text).toContain(`Collaborators
+- alice/books: bob (admin), carol
+  ${books.settingsUrl}
+Open a ledger to review or remove its collaborators.`);
+    for (const body of [html, text]) {
+      expect(body).toContain("the people you share ledgers with keep their");
+      expect(body).toContain("remove any API key, SSH key or collaborator");
+    }
+  });
+
+  it("says how many collaborators a long list leaves out", () => {
+    const text = renderPasswordChangedText({
+      ...params,
+      collaborators: { ledgers: [books], unlisted: 13 },
+    });
+    expect(text).toContain("13 more not shown.");
+  });
+
+  it("leaves the section out when nobody shares a ledger, or the list could not be read", () => {
+    const without = renderPasswordChangedText(params);
+    expect(without).not.toMatch(/collaborator|share/i);
+    const unread = renderPasswordChangedText({
+      ...params,
+      collaborators: null,
+    });
+    expect(unread).not.toContain("Collaborators");
+    expect(unread).toContain(
+      "People you share a ledger with keep their access too",
+    );
   });
 
   it("refuses a link that is not a safe web address", () => {

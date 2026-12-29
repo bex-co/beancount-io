@@ -7,7 +7,6 @@ import { type AppConfig } from "@/config/config";
 import { isSelfHost } from "@/config/self-host";
 import {
   bannedUserMessage,
-  sendsPasswordChangedMail,
   welcomeMailLinks,
 } from "@/features/auth/utils/deployment-copy";
 import { z } from "zod";
@@ -27,6 +26,7 @@ import {
   PasswordPolicyError,
   passwordPolicyViolation,
 } from "@/features/auth/utils/password-policy";
+import { queueAccountNotice } from "@/features/auth/operations/account-notice";
 import type { IsPwnedPassword } from "@/features/auth/operations/is-pwned-password";
 import {
   assertValidUsername,
@@ -663,23 +663,19 @@ export class AuthService implements IAuthService {
 
   /**
    * Queue the password-changed notice once the reset has committed. The
-   * auth-mail worker lists the keys, sends it and retries a failed send. The
-   * enqueue is not awaited, so neither it nor the mail delays or fails the
-   * reset; an enqueue that fails is logged and the notice is lost.
+   * auth-mail worker lists what survives the reset, sends the mail and retries
+   * a failed send.
    */
   private notifyPasswordChanged = (user: User, changedAt: Date): void => {
     const enqueue = this.enqueuePasswordChanged;
-    if (!enqueue || !sendsPasswordChangedMail(this.config)) return;
-    void delayRun(
+    if (!enqueue) return;
+    queueAccountNotice(
+      this.config,
       () => enqueue({ id: user.id, email: user.email }, changedAt),
-      {
-        // A database error can carry the recipient; never log it.
-        logError: false,
-        onError: () =>
-          authLogger.warn("Password-changed notice not queued", {
-            userId: user.id,
-          }),
-      },
+      () =>
+        authLogger.warn("Password-changed notice not queued", {
+          userId: user.id,
+        }),
     );
   };
 

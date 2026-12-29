@@ -313,6 +313,7 @@ describe("createLedger operation", () => {
       expect(mockFavaApiClient.ledgers.listUserLedgers).toHaveBeenCalledWith(
         "testuser",
         { page: 1, limit: 50 },
+        {},
       );
       expect(mockFavaApiClient.ledgers.createLedger).toHaveBeenCalled();
     });
@@ -418,6 +419,7 @@ describe("createLedger operation", () => {
       expect(mockFavaApiClient.ledgers.listUserLedgers).toHaveBeenCalledWith(
         "testuser",
         { page: 2, limit: 50 },
+        {},
       );
     });
 

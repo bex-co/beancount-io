@@ -138,9 +138,11 @@ async function fixture(caller = identity) {
   );
   const authorization = new AuthorizationService(evaluator, jest.fn());
   const authorize = jest.spyOn(authorization, "authorizeOrThrow");
+  const notifyAccessAdded = jest.fn();
   const service = new LedgerPublicKeyService(
     { getApiContext } as never,
     authorization,
+    notifyAccessAdded,
   );
   resolvers = new Map<unknown, object>([
     [LedgerPublicKeyQueryResolver, new LedgerPublicKeyQueryResolver(service)],
@@ -184,6 +186,7 @@ async function fixture(caller = identity) {
     create,
     remove,
     authorize,
+    notifyAccessAdded,
     request,
     gql,
     write: async (
@@ -318,6 +321,18 @@ describe("SSH public keys through actual adapters and exact-self authorization",
           ]),
         );
         expect(f.create).toHaveBeenCalledTimes(6);
+        // Its owner is told of each key made, not of a refused one.
+        expect(f.notifyAccessAdded.mock.calls).toEqual(
+          Array(3).fill([
+            accountWideKey,
+            "usr_alice",
+            {
+              kind: "ssh-key",
+              title: "CI café",
+              fingerprint: key.fingerprint,
+            },
+          ]),
+        );
         expect(
           f.create.mock.calls.every(([, input]) => input.read_only !== true),
         ).toBe(true);

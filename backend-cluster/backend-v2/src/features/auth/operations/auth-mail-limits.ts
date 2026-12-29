@@ -78,6 +78,25 @@ export async function consumeMailDelivery(email: string): Promise<boolean> {
   ).allowed;
 }
 
+/** The most access notices an account is mailed in an hour. */
+const ACCESS_NOTICES_PER_HOUR = 20;
+
+/**
+ * Whether an account is mailed one more access notice. The allowance keeps one
+ * account from filling the queue others wait in. The first notice over it is
+ * the "last": it says that more follow without a mail. Without the shared
+ * state each is sent, as a lost notice is worse than one too many.
+ */
+export async function admitAccessNotice(
+  userId: string,
+): Promise<"send" | "last" | "drop"> {
+  const admits = async (purpose: string, max: number) =>
+    (await consumeSlidingWindows([bucket(purpose, userId, max, TTL.HOUR_1)]))
+      ?.allowed ?? true;
+  if (await admits("access-notice", ACCESS_NOTICES_PER_HOUR)) return "send";
+  return (await admits("access-notice-last", 1)) ? "last" : "drop";
+}
+
 export async function enforceSignupOtpIpLimits(ip: string): Promise<void> {
   await enforce([sourceBucket("signup-otp-ip", ip, 30, TTL.MIN_10)]);
 }

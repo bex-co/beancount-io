@@ -3,7 +3,10 @@ import type { IModels } from "@/foundation/models";
 import type { IGiteaClientFactory } from "@/foundation/clients/gitea-client-factory";
 import { parseLedgerId } from "@/shared/str";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
-import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check";
+import {
+  assertLedgerAccess,
+  PERMISSION_RANK,
+} from "@/features/ledger/utils/ledger-access-check";
 import { isTempAssetOwnedBy } from "@/features/s3/temp-asset-key";
 import { DomainError, ErrorCategory } from "@/shared/errors";
 import {
@@ -45,7 +48,6 @@ const LEDGER_RELATIONSHIP_RANK: Readonly<
   [LEDGER_RELATIONSHIPS.WRITE]: 1,
   [LEDGER_RELATIONSHIPS.ADMIN]: 2,
 };
-const PERMISSION_RANK = { read: 0, write: 1, admin: 2 } as const;
 
 const LEDGER_SOURCE_RELATIONSHIP_SET = new Set<AuthorizationRelationship>([
   LEDGER_RELATIONSHIPS.READ_CONTENTS,

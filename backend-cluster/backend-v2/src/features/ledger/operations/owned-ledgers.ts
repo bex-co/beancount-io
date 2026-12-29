@@ -4,6 +4,8 @@ import { readGiteaPages } from "@/shared/gitea-pages";
 type OwnedLedgersRead = {
   stopAt?: number;
   makeError?: (cause?: unknown) => Error;
+  /** Ends the read, and the request it is waiting for. */
+  signal?: AbortSignal;
 };
 
 /**
@@ -15,12 +17,12 @@ type OwnedLedgersRead = {
 function readOwnedLedgers(
   favaApiClient: FavaApiClient,
   username: string,
-  { stopAt = Infinity, makeError }: OwnedLedgersRead = {},
+  { stopAt = Infinity, makeError, signal }: OwnedLedgersRead = {},
 ) {
   return readGiteaPages(
     (query) =>
       unwrapFavaResponse(
-        favaApiClient.ledgers.listUserLedgers(username, query),
+        favaApiClient.ledgers.listUserLedgers(username, query, { signal }),
         "list ledgers",
         makeError,
       ),
@@ -48,8 +50,9 @@ export interface LedgerRef {
 export async function ownedLedgerRefs(
   favaApiClient: FavaApiClient,
   username: string,
+  options: Pick<OwnedLedgersRead, "signal"> = {},
 ): Promise<LedgerRef[]> {
-  const owned = await readOwnedLedgers(favaApiClient, username);
+  const owned = await readOwnedLedgers(favaApiClient, username, options);
   return owned.map((ledger) => ({
     ledgerRepoId: ledger.id,
     ledgerId: ledger.full_name,

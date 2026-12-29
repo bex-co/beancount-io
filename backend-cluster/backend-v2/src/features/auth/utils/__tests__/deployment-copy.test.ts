@@ -1,6 +1,6 @@
 import {
   bannedUserMessage,
-  sendsPasswordChangedMail,
+  sendsAccountMail,
   welcomeMailLinks,
 } from "../deployment-copy";
 
@@ -54,15 +54,15 @@ describe("welcomeMailLinks", () => {
   });
 });
 
-describe("sendsPasswordChangedMail", () => {
+describe("sendsAccountMail", () => {
   it("sends it from the managed service whatever its mail setup", () => {
-    expect(sendsPasswordChangedMail({ dashboard }, false)).toBe(true);
+    expect(sendsAccountMail({ dashboard }, false)).toBe(true);
   });
 
   it("sends none from a self-hosted stack that cannot deliver mail", () => {
-    expect(sendsPasswordChangedMail({ dashboard }, true)).toBe(false);
+    expect(sendsAccountMail({ dashboard }, true)).toBe(false);
     expect(
-      sendsPasswordChangedMail(
+      sendsAccountMail(
         { ...withMail, sendGrid: { apiKey: "" } as never },
         true,
       ),
@@ -70,6 +70,6 @@ describe("sendsPasswordChangedMail", () => {
   });
 
   it("sends it from a self-hosted stack that delivers mail", () => {
-    expect(sendsPasswordChangedMail(withMail, true)).toBe(true);
+    expect(sendsAccountMail(withMail, true)).toBe(true);
   });
 });

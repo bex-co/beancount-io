@@ -1,5 +1,6 @@
 import { unwrapFavaResponse } from "@/foundation/fava";
 import { assertHostPage, HOST_DEFAULT_LIMIT } from "@/shared/host-page";
+import type { NotifyAccessAdded } from "@/features/auth/operations/access-added-mail";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import type { Identity } from "@/server/api/identity";
 import {
@@ -59,6 +60,7 @@ export class LedgerPublicKeyService implements ILedgerPublicKeyService {
   constructor(
     private readonly favaClientFactory: IFavaClientFactory,
     private readonly authorization: IAuthorizationService,
+    private readonly notifyAccessAdded: NotifyAccessAdded,
   ) {}
 
   async listPublicKeys(
@@ -140,6 +142,11 @@ export class LedgerPublicKeyService implements ILedgerPublicKeyService {
       }),
       "create public key",
     );
+    this.notifyAccessAdded(identity, identity.userId, {
+      kind: "ssh-key",
+      title: data.title,
+      fingerprint: data.fingerprint,
+    });
 
     return {
       id: data.id,

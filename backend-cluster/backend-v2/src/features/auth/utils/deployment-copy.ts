@@ -26,13 +26,13 @@ type AccountMailConfig = Pick<AppConfig, "dashboard"> &
   Partial<Pick<AppConfig, "env" | "sendGrid">>;
 
 /**
- * Whether this deployment sends account mail nobody asked for (the welcome
- * and the password-changed notice): the managed service always does; a
- * self-hosted stack only when it can deliver mail.
+ * Whether this deployment sends account mail nobody asked for (the welcome,
+ * the password-changed and the access-added notices): the managed service
+ * always does; a self-hosted stack only when it can deliver mail.
  */
-function sendsAccountMail(
+export function sendsAccountMail(
   config: AccountMailConfig,
-  selfHost: boolean,
+  selfHost = isSelfHost(),
 ): boolean {
   if (!selfHost) return true;
   return (
@@ -68,13 +68,17 @@ export function welcomeMailLinks(
 }
 
 /**
- * Whether a completed password reset queues the password-changed notice. Its
- * links lead to the deployment's own settings pages, where a key is revoked,
- * so the auth-mail worker builds them from the configured dashboard.
+ * Where the owner of an account reviews who and what can open it. A deployment
+ * links to its own dashboard, so these are built from the configured address.
  */
-export function sendsPasswordChangedMail(
-  config: AccountMailConfig,
-  selfHost = isSelfHost(),
-): boolean {
-  return sendsAccountMail(config, selfHost);
+export function accessPages(dashboardUrl: string) {
+  const dashboard = dashboardUrl.replace(/\/+$/, "");
+  return {
+    apiKeysUrl: `${dashboard}/settings/api-keys`,
+    sshKeysUrl: `${dashboard}/settings/ssh-keys`,
+    forgotPasswordUrl: `${dashboard}/auth/forgot-password`,
+    /** Where a ledger's collaborators are removed. */
+    ledgerSettingsUrl: (ledgerId: string) =>
+      `${dashboard}/ledger/${ledgerId}/settings`,
+  };
 }

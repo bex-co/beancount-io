@@ -1,7 +1,11 @@
 import { AuthMailService } from "../auth-mail-service";
 import type { AuthMail } from "../../data/auth-mail-model";
 import type { ApiKey } from "@/features/apikeys/data/api-key-model";
-import { consumeMailDelivery } from "../../operations/auth-mail-limits";
+import {
+  admitAccessNotice,
+  consumeMailDelivery,
+} from "../../operations/auth-mail-limits";
+import type { AccessNotice } from "../../operations/access-added-mail";
 import { issueSignInRecoveryProof } from "../../operations/sign-in-recovery-proof";
 import { ServiceUnavailableError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
@@ -15,6 +19,7 @@ import { BadUserInputError } from "@/shared/errors";
 import { TTL } from "@/shared/cache";
 
 jest.mock("../../operations/auth-mail-limits", () => ({
+  admitAccessNotice: jest.fn(),
   consumeMailDelivery: jest.fn(),
 }));
 jest.mock("../../operations/sign-in-recovery-proof", () => ({
@@ -108,6 +113,13 @@ function fixture(
       id: "user_mail",
       email: "person@example.com",
     })),
+    getById: jest.fn(
+      async (_db: unknown, id: string): Promise<object | null> => ({
+        id,
+        email: "person@example.com",
+        ledger_username: "person",
+      }),
+    ),
   };
   const emailToken = {
     issueToken: jest.fn(
@@ -168,9 +180,55 @@ function fixture(
       },
     }),
   );
+  // The account's ledgers and who shares each; by default nobody does.
+  const shared: Record<string, [login: string, permission: string][]> = {
+    "person/books": [],
+  };
+  const paged = <T>(
+    all: T[],
+    { page, limit }: { page: number; limit: number },
+  ) => envelope(all.slice((page - 1) * limit, page * limit));
+  const envelope = (data: unknown) => ({ data: { success: true, data } });
+  const listLedgerCollaborators = jest.fn(
+    async (
+      owner: string,
+      name: string,
+      query: { page: number; limit: number },
+      _params?: { signal?: AbortSignal },
+    ) =>
+      paged(
+        shared[`${owner}/${name}`].map(([login]) => ({ login })),
+        query,
+      ),
+  );
+  const getLedgerCollaboratorPermission = jest.fn(
+    async (owner: string, name: string, username: string) =>
+      envelope({
+        permission: shared[`${owner}/${name}`].find(
+          ([login]) => login === username,
+        )?.[1],
+      }),
+  );
   const favaClientFactory = {
     getApiContext: jest.fn(async () => ({
-      favaApiClient: { keys: { listPublicKeys } },
+      favaUser: { username: "person" },
+      favaApiClient: {
+        keys: { listPublicKeys },
+        ledgers: {
+          listUserLedgers: async (
+            _username: string,
+            query: { page: number; limit: number },
+          ) =>
+            paged(
+              Object.keys(shared).map((full_name, id) => ({ id, full_name })),
+              query,
+            ),
+        },
+        collaborators: {
+          listLedgerCollaborators,
+          getLedgerCollaboratorPermission,
+        },
+      },
     })),
   };
   const service = () =>
@@ -190,6 +248,9 @@ function fixture(
     sendgrid,
     apiKey,
     listPublicKeys,
+    shared,
+    listLedgerCollaborators,
+    getLedgerCollaboratorPermission,
     favaClientFactory,
     service,
     readPayload: (id: string) => {
@@ -223,6 +284,7 @@ function fixture(
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(consumeMailDelivery).mockResolvedValue(true);
+  jest.mocked(admitAccessNotice).mockResolvedValue("send");
   jest.mocked(issueSignInRecoveryProof).mockResolvedValue({
     code: "123456",
     challengeId: "rcv_private-challenge",
@@ -723,6 +785,132 @@ describe("password-changed notice", () => {
     },
   );
 
+  it("lists who shares the account's ledgers, with a link to remove each", async () => {
+    const f = fixture(undefined, "https://books.example.com/");
+    f.shared["person/books"] = [
+      ["bob", "admin"],
+      ["carol", "read"],
+    ];
+    f.shared["person/private"] = [];
+    f.shared["person/travel"] = [["bob", "write"]];
+    await f.service().enqueuePasswordChanged(owner, changedAt);
+
+    await f.service().processBatch();
+
+    const mail = f.sendgrid.sendMail.mock.calls[0][0];
+    expect(mail.text).toContain(`Collaborators
+- person/books: bob (admin), carol (read)
+  https://books.example.com/ledger/person/books/settings
+- person/travel: bob (write)
+  https://books.example.com/ledger/person/travel/settings
+`);
+    expect(mail.html).toContain(
+      'href="https://books.example.com/ledger/person/books/settings"',
+    );
+    expect(mail.html).toContain("bob (admin), carol (read)");
+    expect(mail.text).not.toContain("person/private");
+    expect(f.rows.size).toBe(0);
+  });
+
+  it("names a collaborator whose permission cannot be read", async () => {
+    const f = fixture();
+    f.shared["person/books"] = [
+      ["bob", "admin"],
+      ["carol", "read"],
+    ];
+    f.getLedgerCollaboratorPermission.mockRejectedValueOnce(
+      new Error("ledger service down"),
+    );
+    await f.service().enqueuePasswordChanged(owner, changedAt);
+
+    await f.service().processBatch();
+
+    expect(f.sendgrid.sendMail.mock.calls[0][0].text).toContain(
+      "- person/books: bob, carol (read)\n",
+    );
+  });
+
+  it("lists fifty collaborators across every ledger and page, and says how many more there are", async () => {
+    const f = fixture();
+    f.shared["person/books"] = Array.from({ length: 53 }, (_, n) => [
+      `member-${n}`,
+      "read",
+    ]);
+    f.shared["person/travel"] = [["bob", "admin"]];
+    await f.service().enqueuePasswordChanged(owner, changedAt);
+
+    await f.service().processBatch();
+
+    const { text } = f.sendgrid.sendMail.mock.calls[0][0];
+    expect(text).toContain("member-49 (read)");
+    expect(text).not.toContain("member-50");
+    expect(text).toContain("4 more not shown.");
+    expect(f.getLedgerCollaboratorPermission).toHaveBeenCalledTimes(50);
+  });
+
+  it("does not mention sharing to an account that shares nothing", async () => {
+    const f = fixture();
+    await f.service().enqueuePasswordChanged(owner, changedAt);
+
+    await f.service().processBatch();
+
+    const mail = f.sendgrid.sendMail.mock.calls[0][0];
+    expect(mail.text).not.toMatch(/collaborator|share/i);
+    expect(mail.text).toContain("API keys and SSH keys keep working");
+  });
+
+  it("leaves the collaborators out, not the mail, when one ledger's cannot be read", async () => {
+    const f = fixture();
+    f.shared["person/books"] = [["bob", "admin"]];
+    f.shared["person/travel"] = [["carol", "read"]];
+    f.listLedgerCollaborators.mockRejectedValueOnce(
+      new Error("ledger service down"),
+    );
+    await f.service().enqueuePasswordChanged(owner, changedAt);
+
+    await f.service().processBatch();
+
+    const { text } = f.sendgrid.sendMail.mock.calls[0][0];
+    expect(text).not.toContain("Collaborators");
+    expect(text).not.toContain("carol");
+    expect(text).toContain("nightly import");
+    expect(text).toContain("People you share a ledger with keep their access");
+    expect(
+      jest.mocked(logger.child({ module: "test" }).warn),
+    ).toHaveBeenCalledWith(
+      "Password-changed notice sent without collaborators",
+      { userId: "user_mail" },
+    );
+  });
+
+  it("leaves the collaborators out after three seconds when their listing never answers", async () => {
+    jest.useFakeTimers({ now: Date.now() });
+    try {
+      const f = fixture();
+      f.shared["person/books"] = [["bob", "admin"]];
+      f.listLedgerCollaborators.mockImplementationOnce(
+        () => new Promise<never>(() => undefined),
+      );
+      await f.service().enqueuePasswordChanged(owner, changedAt);
+
+      const batch = f.service().processBatch();
+      await jest.advanceTimersByTimeAsync(2_999);
+      expect(f.sendgrid.sendMail).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(1);
+      await batch;
+
+      const { text } = f.sendgrid.sendMail.mock.calls[0][0];
+      expect(text).not.toContain("Collaborators");
+      expect(text).toContain("nightly import");
+      expect(text).toContain("work laptop");
+      expect(f.listLedgerCollaborators.mock.calls[0][3]?.signal?.aborted).toBe(
+        true,
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("does not send a notice whose lease was lost while listing keys", async () => {
     const f = fixture();
     await f.service().enqueuePasswordChanged(owner, changedAt);
@@ -740,5 +928,79 @@ describe("password-changed notice", () => {
     await expect(
       f.service().enqueuePasswordChanged(owner, changedAt),
     ).rejects.toBeInstanceOf(ServiceUnavailableError);
+  });
+});
+
+describe("access-added notice", () => {
+  const notice: AccessNotice = {
+    userId: "user_mail",
+    addedByUserId: "user_mail",
+    access: {
+      kind: "ssh-key",
+      title: "work laptop",
+      fingerprint: "SHA256:synthetic-fingerprint",
+    },
+    addedAt: Date.parse("2026-12-29T03:12:00Z"),
+    addedWith: "an API key",
+  };
+
+  it("waits an hour in the queue, encrypted, and goes to the address the account has when it is sent", async () => {
+    const f = fixture();
+    await f.service().enqueueAccessAdded(notice);
+    const [row] = [...f.rows.values()];
+    expect(row.kind).toBe("access-added");
+    expect(row.payload).not.toContain("laptop");
+    expect(row.expiresAt.getTime() - Date.now()).toBeGreaterThan(59 * 60_000);
+    f.user.getById.mockResolvedValueOnce({
+      id: "user_mail",
+      email: "moved@example.com",
+    });
+
+    await f.service().processBatch();
+
+    expect(f.sendgrid.sendMail).toHaveBeenCalledTimes(1);
+    expect(f.sendgrid.sendMail.mock.calls[0][0]).toMatchObject({
+      to: "moved@example.com",
+      subject: "An SSH key was added to your Beancount.io account",
+      text: expect.stringContaining("https://example.com/settings/ssh-keys"),
+    });
+    expect(f.rows.size).toBe(0);
+    // It is not a mail someone asked for by address.
+    expect(consumeMailDelivery).not.toHaveBeenCalled();
+    expect(issueSignInRecoveryProof).not.toHaveBeenCalled();
+  });
+
+  it("is retried when the mail provider refuses it", async () => {
+    const f = fixture();
+    await f.service().enqueueAccessAdded(notice);
+    f.sendgrid.sendMail.mockRejectedValueOnce(new Error("unavailable"));
+
+    await f.service().processBatch();
+    expect(f.rows.size).toBe(1);
+    f.retryNow();
+    await f.service().processBatch();
+
+    expect(f.sendgrid.sendMail).toHaveBeenCalledTimes(2);
+    expect(f.rows.size).toBe(0);
+  });
+
+  it("is dropped with its account", async () => {
+    const f = fixture();
+    await f.service().enqueueAccessAdded(notice);
+    f.user.getById.mockResolvedValueOnce(null);
+
+    await f.service().processBatch();
+
+    expect(f.sendgrid.sendMail).not.toHaveBeenCalled();
+    expect(f.rows.size).toBe(0);
+  });
+
+  it("is charged to the account it is mailed to", async () => {
+    const f = fixture();
+    jest.mocked(admitAccessNotice).mockResolvedValueOnce("drop");
+    await f.service().enqueueAccessAdded({ ...notice, addedByUserId: "other" });
+
+    expect(admitAccessNotice).toHaveBeenCalledWith("user_mail");
+    expect(f.rows.size).toBe(0);
   });
 });

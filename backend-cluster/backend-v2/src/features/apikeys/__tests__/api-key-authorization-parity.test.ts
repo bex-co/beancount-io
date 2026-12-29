@@ -84,12 +84,15 @@ const model = {
   deleteByUserId: jest.fn(),
 } as unknown as jest.Mocked<IApiKeyModel>;
 
+const notifyAccessAdded = jest.fn();
+
 const makeService = (authorization: AuthorizationService) =>
   new ApiKeyService({
     db: {} as never,
     models: { apiKey: model } as never,
     authorization,
     isPremium: async () => true,
+    notifyAccessAdded,
   });
 
 const service = makeService(new AuthorizationService(relationships));
@@ -343,6 +346,7 @@ describe("API-key authorization parity", () => {
       });
     }
     expect(model.create).not.toHaveBeenCalled();
+    expect(notifyAccessAdded).not.toHaveBeenCalled();
 
     expect(
       await mint({
@@ -352,6 +356,19 @@ describe("API-key authorization parity", () => {
       }),
     ).toEqual({ rest: 200, gql: undefined });
     expect(model.create).toHaveBeenCalledTimes(2);
+    // The account's owner is told of each key made.
+    expect(notifyAccessAdded.mock.calls).toEqual(
+      Array(2).fill([
+        cliSession,
+        "usr_alice",
+        {
+          kind: "api-key",
+          name: "bea git",
+          scopes: ["ledger.read", "ledger.write"],
+          expiresAt: Date.parse(expiresAt),
+        },
+      ]),
+    );
   });
 
   it("allows the same admin list decision on both surfaces", async () => {

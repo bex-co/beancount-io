@@ -21,8 +21,8 @@ import {
   ResourceLimitReachedError,
 } from "@/shared/errors";
 import type { DbExecutor } from "@/drizzle/drizzle";
+import type { NotifyAccessAdded } from "@/features/auth/operations/access-added-mail";
 import type { IModels } from "@/foundation/models";
-import { readGiteaPages } from "@/shared/gitea-pages";
 import {
   FavaApiError,
   rethrowFavaError,
@@ -31,6 +31,11 @@ import {
 } from "@/foundation/fava";
 import { logger } from "@/shared/logger";
 import type { Identity } from "@/server/api/identity";
+import {
+  readCurrentPermission,
+  readLedgerCollaborators,
+} from "@/features/ledger/operations/ledger-collaborators";
+import { PERMISSION_RANK } from "@/features/ledger/utils/ledger-access-check";
 import { revokePinnedCredentials } from "@/features/ledger/operations/revoke-pinned-credentials";
 import {
   AUTHORIZATION_ACTIONS,
@@ -90,6 +95,9 @@ function collaboratorNotFound(
 
 const COLLABORATOR_PERMISSIONS = ["read", "write", "admin"] as const;
 type CollaboratorPermission = (typeof COLLABORATOR_PERMISSIONS)[number];
+
+/** What the host grants when no permission is named, to a member too. */
+const HOST_DEFAULT_PERMISSION: CollaboratorPermission = "write";
 
 function isCollaboratorPermission(
   value: unknown,
@@ -241,10 +249,6 @@ export interface ILedgerCollaboratorsWorkflow {
   }): Promise<CollaboratorMutationResult>;
 }
 
-type FavaPublicClient = Awaited<
-  ReturnType<IFavaClientFactory["getPublicApiClient"]>
->;
-
 export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow {
   constructor(
     private readonly favaClientFactory: IFavaClientFactory,
@@ -252,6 +256,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     private readonly authorization: IAuthorizationService,
     private readonly models: Pick<IModels, "user" | "apiKey" | "oauthGrant">,
     private readonly db: DbExecutor,
+    private readonly notifyAccessAdded: NotifyAccessAdded,
   ) {}
 
   /**
@@ -296,59 +301,6 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
   }
 
   /**
-   * Every collaborator on the ledger, for the limit check and for previews
-   * to tell a new grant from a permission change. A list that cannot be
-   * read refuses the change or the preview, rather than skipping the limit
-   * or guessing.
-   */
-  private async listAllMembers(
-    favaApiClient: FavaPublicClient,
-    ledgerOwner: string,
-    ledgerName: string,
-  ) {
-    return readGiteaPages((query) =>
-      unwrapFavaResponse(
-        favaApiClient.collaborators.listLedgerCollaborators(
-          ledgerOwner,
-          ledgerName,
-          query,
-        ),
-        "list collaborators",
-      ),
-    );
-  }
-
-  /**
-   * Best-effort current permission for a preview (w23-routine/m13/t004): the value
-   * when the host answers with one, null when it cannot say — an unknown
-   * user, a non-collaborator, or an unreadable grant all read as "no
-   * confirmed access", and the preview's warnings say so. A preview never
-   * fails on this read; the commit's own checks still apply when it runs.
-   */
-  private async readCurrentPermission(
-    favaApiClient: FavaPublicClient,
-    ledgerOwner: string,
-    ledgerName: string,
-    collaborator: string,
-  ): Promise<CollaboratorPermission | null> {
-    let response;
-    try {
-      response =
-        await favaApiClient.collaborators.getLedgerCollaboratorPermission(
-          ledgerOwner,
-          ledgerName,
-          collaborator,
-        );
-    } catch {
-      return null;
-    }
-    const value = response.data?.success
-      ? response.data.data?.permission
-      : undefined;
-    return isCollaboratorPermission(value) ? value : null;
-  }
-
-  /**
    * The leave authorization with its concealed-denial translation, shared
    * by the commit and the preview: previewing a leave requires leave
    * authority, and gets the same real reason when it is missing.
@@ -377,9 +329,10 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
   /**
    * The collaborator limit is the ledger owner's plan, whoever adds the
    * collaborator (PRFAQ005). A ledger owned by an organization with no
-   * account behind it falls back to the acting user's plan.
+   * account behind it falls back to the acting user's plan, and has no
+   * `ownerId`.
    */
-  private async ownerTier(ledgerOwner: string, actingUserId: string) {
+  private async ownerPlan(ledgerOwner: string, actingUserId: string) {
     const owner = await this.models.user.getUserByUsername(
       this.db,
       ledgerOwner,
@@ -389,10 +342,11 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
         ledgerOwner,
       });
     }
-    return getUserTier({
+    const ownerTier = await getUserTier({
       ...this.tiers,
       userId: owner?.id ?? actingUserId,
     });
+    return { ownerId: owner?.id, ownerTier };
   }
 
   async addOrUpdateCollaborator(params: {
@@ -413,9 +367,9 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     const userId = identity.userId;
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     assertNotOwner("setLedgerCollaborator", collaborator, ledgerOwner);
-    const [favaApiClient, ownerTier] = await Promise.all([
+    const [favaApiClient, { ownerId, ownerTier }] = await Promise.all([
       this.favaClientFactory.getPublicApiClient(ledgerId, userId),
-      this.ownerTier(ledgerOwner, userId),
+      this.ownerPlan(ledgerOwner, userId),
     ]);
     const { maxCollaboratorsPerLedger: max } = getTierLimits(ownerTier);
 
@@ -425,26 +379,30 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     // The limit check needs the members only on a limited plan, so an
     // unlimited commit never lists them. A preview lists them on every plan:
     // without the list it cannot tell a permission change from a new grant
-    // (w31-routine/415).
-    const existing =
-      max !== -1 || input?.dryRun === true
-        ? await this.listAllMembers(favaApiClient, ledgerOwner, ledgerName)
-        : [];
+    // (w31-routine/415). A list that cannot be read refuses the change or the
+    // preview, rather than skipping the limit or guessing.
+    const listed = max !== -1 || input?.dryRun === true;
+    const existing = listed
+      ? await readLedgerCollaborators(favaApiClient, ledgerOwner, ledgerName)
+      : [];
     const isNew = !existing.some((c) => is(c.login, collaborator));
+    // Read before the grant replaces it: the preview shows it, and the commit
+    // mails the owner only about more access than this.
+    const current =
+      listed && isNew
+        ? null
+        : await readCurrentPermission(
+            favaApiClient,
+            ledgerOwner,
+            ledgerName,
+            collaborator,
+          );
 
     // The preview renders the would-be grant — new or changed — under the
     // commit's authority, and runs the same limit check, so "would grant"
     // never promises what the commit would refuse (w23-routine/m13/t004). Nothing
     // below the preview branch runs: no grant, no write of any kind.
     if (input?.dryRun === true) {
-      const current = isNew
-        ? null
-        : await this.readCurrentPermission(
-            favaApiClient,
-            ledgerOwner,
-            ledgerName,
-            collaborator,
-          );
       const requested = permission ?? null;
       const warnings = isNew
         ? [
@@ -482,6 +440,18 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     }
 
     if (response.data?.success) {
+      const granted = permission ?? HOST_DEFAULT_PERMISSION;
+      const raised =
+        current === null || PERMISSION_RANK[granted] > PERMISSION_RANK[current];
+      if (ownerId !== undefined && raised) {
+        this.notifyAccessAdded(identity, ownerId, {
+          kind: "collaborator",
+          ledgerId,
+          collaborator,
+          permission: granted,
+          previousPermission: current ?? undefined,
+        });
+      }
       return {
         success: true,
         message: "Collaborator added/updated successfully",
@@ -544,7 +514,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     // authority; nothing below the preview branch runs — no revocation,
     // no write of any kind (w23-routine/m13/t004).
     if (input?.dryRun === true) {
-      const current = await this.readCurrentPermission(
+      const current = await readCurrentPermission(
         favaApiClient,
         ledgerOwner,
         ledgerName,
@@ -707,7 +677,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
         this.favaClientFactory.getApiContext(userId),
         this.favaClientFactory.getPublicApiClient(ledgerId, userId),
       ]);
-      const current = await this.readCurrentPermission(
+      const current = await readCurrentPermission(
         favaApiClient,
         ledgerOwner,
         ledgerName,

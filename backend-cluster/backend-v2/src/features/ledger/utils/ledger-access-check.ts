@@ -24,6 +24,9 @@ export type LedgerPermission = "read" | "write" | "admin";
 
 const LEDGER_PERMISSIONS: readonly string[] = ["read", "write", "admin"];
 
+/** How much each permission allows, to compare two. */
+export const PERMISSION_RANK = { read: 0, write: 1, admin: 2 } as const;
+
 /**
  * The ledger service hands Gitea's permission string back verbatim (typed
  * `string | null`), and Gitea's vocabulary is wider than ours: a caller with no
@@ -32,7 +35,7 @@ const LEDGER_PERMISSIONS: readonly string[] = ["read", "write", "admin"];
  * outside the three levels we understand is treated as no collaborator grant
  * at all and falls through to the public-visibility check.
  */
-function asLedgerPermission(
+export function asLedgerPermission(
   value: string | null | undefined,
 ): LedgerPermission | null {
   return typeof value === "string" && LEDGER_PERMISSIONS.includes(value)

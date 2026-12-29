@@ -64,6 +64,7 @@ import { DirectiveAppendWorkflow } from "@/features/ledger/workflow/directive-ap
 import { AccountService } from "@/features/auth/service/account-service";
 import { AuthService } from "@/features/auth/service/auth-service";
 import { OidcLoginService } from "@/features/auth/service/oidc-login-service";
+import { accessAddedNotifier } from "@/features/auth/operations/access-added-mail";
 import { AuthMailService } from "@/features/auth/service/auth-mail-service";
 import { isPwnedPassword } from "@/features/auth/operations/is-pwned-password";
 import { AuthSessionWorkflow } from "@/features/auth/workflow/auth-session-workflow";
@@ -162,11 +163,25 @@ export function buildServiceLayer(input: {
   // follow a rename only for a holder who can still read the ledger.
   const pins = createLedgerPinResolver(input.clients.favaClientFactory);
   configureLedgerPinResolver(pins, authorization);
+  const authMail = new AuthMailService(
+    input.database.models,
+    input.database.db,
+    input.clients.sendgrid,
+    input.config.jwt.secret,
+    input.config.dashboard.url,
+    input.clients.favaClientFactory,
+  );
+  const notifyAccessAdded = accessAddedNotifier({
+    config: input.config,
+    jwt: input.database.models.jwt,
+    enqueue: authMail.enqueueAccessAdded,
+  });
   const apiKey = new ApiKeyService({
     pins,
     db: input.database.db,
     models: input.database.models,
     authorization,
+    notifyAccessAdded,
     // Minting is a paid feature (w1/m22). Injected as a predicate rather than
     // reached for inside the service, so the key service depends on a question
     // rather than on billing.
@@ -214,14 +229,6 @@ export function buildServiceLayer(input: {
     input.clients.giteaClientFactory,
     directiveLimitPreview,
   );
-  const authMail = new AuthMailService(
-    input.database.models,
-    input.database.db,
-    input.clients.sendgrid,
-    input.config.jwt.secret,
-    input.config.dashboard.url,
-    input.clients.favaClientFactory,
-  );
   const auth = new AuthService(
     input.database.models,
     input.database.db,
@@ -235,6 +242,7 @@ export function buildServiceLayer(input: {
   );
   return {
     authMail,
+    notifyAccessAdded,
     authorization,
     stripe,
     subscriptions,
@@ -303,6 +311,7 @@ export function buildServiceLayer(input: {
     ledgerPublicKey: new LedgerPublicKeyService(
       input.clients.favaClientFactory,
       authorization,
+      notifyAccessAdded,
     ),
     ledgerRepo,
     plaidItem: new PlaidItemService(
@@ -411,6 +420,7 @@ export function buildWorkflowLayer(input: {
     input.services.authorization,
     input.database.models,
     input.database.db,
+    input.services.notifyAccessAdded,
   );
   const ledgerReceipt = new LedgerReceiptWorkflow(
     input.clients.favaClientFactory,

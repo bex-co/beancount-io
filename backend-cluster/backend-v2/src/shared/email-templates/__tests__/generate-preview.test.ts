@@ -8,6 +8,9 @@ describe("Email template preview", () => {
       "Signup OTP Email",
       "Password Reset Email",
       "Password Changed Email",
+      "SSH Key Added Email",
+      "API Key Created Email",
+      "Collaborator Access Email",
       "Plan Change Scheduled Email",
       "Plan Change Reminder Email",
       "Renewal Failed Email",
@@ -23,8 +26,8 @@ describe("Email template preview", () => {
 
   it("renders desktop and mobile frames plus dark-mode review guidance", () => {
     const html = renderPreviewPage();
-    expect(html.match(/Desktop · 640px/g)).toHaveLength(20);
-    expect(html.match(/Mobile · 375px/g)).toHaveLength(20);
+    expect(html.match(/Desktop · 640px/g)).toHaveLength(26);
+    expect(html.match(/Mobile · 375px/g)).toHaveLength(26);
     expect(html).toContain("@media (prefers-color-scheme: dark)");
     expect(html).toContain(
       "Generated deterministically from public fixture values",

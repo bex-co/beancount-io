@@ -77,6 +77,7 @@ describe("collaborator limit (PRFAQ005 question 21 item 6)", () => {
       } as never,
       { user: { getUserByUsername } } as never,
       {} as never,
+      jest.fn(),
     );
   });
 
@@ -162,10 +163,12 @@ describe("collaborator limit (PRFAQ005 question 21 item 6)", () => {
     await expect(add("newcomer")).rejects.toMatchObject({
       metadata: { resource: "Collaborator", limit: 50, current: 50 },
     });
-    expect(listLedgerCollaborators).toHaveBeenCalledWith("owner", "main", {
-      page: 2,
-      limit: 50,
-    });
+    expect(listLedgerCollaborators).toHaveBeenCalledWith(
+      "owner",
+      "main",
+      { page: 2, limit: 50 },
+      {},
+    );
   });
 
   it("never limits an unlimited Enterprise owner, and does not list to find out", async () => {

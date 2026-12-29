@@ -53,6 +53,7 @@ describe("LedgerPublicKeyService authorization", () => {
     service = new LedgerPublicKeyService(
       { getApiContext } as never,
       { authorizeOrThrow } as never,
+      jest.fn(),
     );
   });
 

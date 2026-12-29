@@ -36,7 +36,9 @@ export class AuthMailPostgresModel implements IAuthMailModel {
             or(isNull(authMail.leaseUntil), lte(authMail.leaseUntil, now)),
           ),
         )
-        .orderBy(authMail.availableAt, authMail.id)
+        // What expires soonest goes first, so a mail that can wait an hour
+        // never holds up a five-minute reset link.
+        .orderBy(authMail.expiresAt, authMail.id)
         .limit(1)
         .for("update", { skipLocked: true });
       if (!mail) return null;

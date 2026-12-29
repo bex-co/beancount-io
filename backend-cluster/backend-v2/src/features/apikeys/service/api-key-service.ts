@@ -1,6 +1,7 @@
 import type { LedgerPinResolver } from "@/features/ledger/utils/ledger-pin-resolver";
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { DbExecutor } from "@/drizzle/drizzle";
+import type { NotifyAccessAdded } from "@/features/auth/operations/access-added-mail";
 import type { IModels } from "@/foundation/models";
 import type { ApiKey } from "../data/api-key-model";
 import {
@@ -81,6 +82,7 @@ export interface ApiKeyServiceDeps {
   authorization: IAuthorizationService;
   /** Whether this user's plan may mint keys. Injected so the service does not reach into billing. */
   isPremium: (userId: string) => Promise<boolean>;
+  notifyAccessAdded: NotifyAccessAdded;
   /** Binds a ledger pin to its repository. Absent, a pin stays the name it was minted with. */
   pins?: LedgerPinResolver;
 }
@@ -288,6 +290,13 @@ export class ApiKeyService implements IApiKeyService {
       keyId: key.id,
       userId: identity.userId,
       scopes,
+    });
+    this.deps.notifyAccessAdded(identity, identity.userId, {
+      kind: "api-key",
+      name: key.name,
+      scopes,
+      ledgerId: ledgerScope,
+      expiresAt: input.expiresAt?.getTime(),
     });
 
     return { key, plaintext };

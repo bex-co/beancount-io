@@ -1,3 +1,9 @@
+import {
+  renderFactHtml,
+  renderFactText,
+  type EmailFact,
+} from "../components/email-fact";
+import { renderEmailLink } from "../components/email-link";
 import { renderEmailWrapper } from "../components/email-wrapper";
 import { EMAIL_STYLES } from "../components/email-theme";
 import { escapeHtml, validateEmailUrl } from "../utils/url-validator";
@@ -20,6 +26,16 @@ interface PasswordChangedSshKey {
   createdAt?: string;
 }
 
+/** A ledger the reader owns, and who else can open it. */
+interface PasswordChangedLedger {
+  /** "alice/books" */
+  ledgerId: string;
+  /** The permission is absent when the Git host did not say. */
+  collaborators: { username: string; permission?: string }[];
+  /** Dashboard page where its collaborators are removed. */
+  settingsUrl: string;
+}
+
 /** The keys of one kind that still work, or null when they could not be listed. */
 type KeyList<T> = {
   keys: T[];
@@ -32,6 +48,11 @@ export interface PasswordChangedParams {
   changedAt: string;
   apiKeys: KeyList<PasswordChangedApiKey>;
   sshKeys: KeyList<PasswordChangedSshKey>;
+  /**
+   * The reader's ledgers that have collaborators, or null when they could not
+   * be read. `unlisted` counts the collaborators left out of a long list.
+   */
+  collaborators: { ledgers: PasswordChangedLedger[]; unlisted: number } | null;
   /** Dashboard page where API keys are revoked. */
   apiKeysUrl: string;
   /** Dashboard page where SSH keys are removed. */
@@ -42,11 +63,30 @@ export interface PasswordChangedParams {
 
 const LEAD =
   "Every browser, app and connection that was signed in to your account has been signed out.";
-const KEYS_NOTE =
-  "API keys and SSH keys keep working after a password change. Check that you recognize each one below.";
 const NOT_YOU_TITLE = "Didn't change your password?";
-const NOT_YOU =
-  "Reset it again right away, then revoke any API key or SSH key you don't recognize.";
+
+/** What survives the change, and what to do about it if someone else made it. */
+function accessCopy({ collaborators }: PasswordChangedParams): {
+  note: string;
+  notYou: string;
+} {
+  if (collaborators?.ledgers.length) {
+    return {
+      note: "API keys, SSH keys and the people you share ledgers with keep their access after a password change. Check that you recognize each one below.",
+      notYou:
+        "Reset it again right away, then remove any API key, SSH key or collaborator you don't recognize.",
+    };
+  }
+  const note =
+    "API keys and SSH keys keep working after a password change. Check that you recognize each one below.";
+  return {
+    note: collaborators
+      ? note
+      : `${note} People you share a ledger with keep their access too: check them in that ledger's settings.`,
+    notYou:
+      "Reset it again right away, then revoke any API key or SSH key you don't recognize.",
+  };
+}
 
 function changedLine(changedAt: string): string {
   return `The password for your Beancount.io account was changed on ${changedAt}.`;
@@ -77,58 +117,72 @@ function listNote(
 }
 
 interface Section {
-  title: "API keys" | "SSH keys";
-  list: KeyList<unknown>;
-  lines: { label: string; detail: string }[];
-  url: string;
-  action: string;
+  title: string;
+  lines: EmailFact[];
+  note: string | null;
+  /** The page that lists them all; absent when each line has its own. */
+  page?: { url: string; action: string };
 }
 
 function sections(params: PasswordChangedParams): Section[] {
-  return [
+  const keys: Section[] = [
     {
       title: "API keys",
-      list: params.apiKeys,
       lines: (params.apiKeys?.keys ?? []).map((key) => ({
         label: key.name,
-        detail: apiKeyLine(key),
+        value: apiKeyLine(key),
       })),
-      url: params.apiKeysUrl,
-      action: "Review or revoke API keys",
+      note: listNote(params.apiKeys, "API keys"),
+      page: { url: params.apiKeysUrl, action: "Review or revoke API keys" },
     },
     {
       title: "SSH keys",
-      list: params.sshKeys,
       lines: (params.sshKeys?.keys ?? []).map((key) => ({
         label: key.title,
-        detail: sshKeyLine(key),
+        value: sshKeyLine(key),
       })),
-      url: params.sshKeysUrl,
-      action: "Review or remove SSH keys",
+      note: listNote(params.sshKeys, "SSH keys"),
+      page: { url: params.sshKeysUrl, action: "Review or remove SSH keys" },
+    },
+  ];
+  const { ledgers = [], unlisted = 0 } = params.collaborators ?? {};
+  if (ledgers.length === 0) return keys;
+  return [
+    ...keys,
+    {
+      title: "Collaborators",
+      lines: ledgers.map((ledger) => ({
+        label: ledger.ledgerId,
+        value: ledger.collaborators
+          .map(({ username, permission }) =>
+            permission ? `${username} (${permission})` : username,
+          )
+          .join(", "),
+        url: ledger.settingsUrl,
+      })),
+      note:
+        unlisted > 0
+          ? `${unlisted} more not shown. Check the settings of every ledger you share, including any not listed here.`
+          : "Open a ledger to review or remove its collaborators.",
     },
   ];
 }
 
-function renderSectionHtml(section: Section): string {
-  const note = listNote(section.list, section.title);
-  const url = escapeHtml(validateEmailUrl(section.url));
+function renderSectionHtml({ title, lines, note, page }: Section): string {
   return `
     <div class="email-callout" style="${EMAIL_STYLES.callout}">
       <p class="email-callout-title" style="${EMAIL_STYLES.calloutTitle}">
-        ${section.title}
+        ${title}
       </p>
-      ${section.lines
-        .map(
-          (line) => `
-      <p class="email-muted" style="margin: 0 0 6px; ${EMAIL_STYLES.mutedText} overflow-wrap: anywhere;">
-        <strong>${escapeHtml(line.label)}</strong>: ${escapeHtml(line.detail)}
-      </p>`,
-        )
-        .join("")}
+      ${lines.map(renderFactHtml).join("")}
       ${note ? `<p class="email-muted" style="margin: 0 0 6px; ${EMAIL_STYLES.mutedText}">${escapeHtml(note)}</p>` : ""}
-      <p class="email-muted" style="margin: 8px 0 0; ${EMAIL_STYLES.mutedText}">
-        <a class="email-link" href="${url}" style="${EMAIL_STYLES.link}">${section.action}</a>
-      </p>
+      ${
+        page
+          ? `<p class="email-muted" style="margin: 8px 0 0; ${EMAIL_STYLES.mutedText}">
+        ${renderEmailLink(page.url, page.action)}
+      </p>`
+          : ""
+      }
     </div>`;
 }
 
@@ -138,6 +192,7 @@ export function renderPasswordChangedHtml(
   const forgotPasswordUrl = escapeHtml(
     validateEmailUrl(params.forgotPasswordUrl),
   );
+  const { note, notYou } = accessCopy(params);
 
   const content = `
     <h2 class="email-heading" style="${EMAIL_STYLES.heading}">Your password was changed</h2>
@@ -147,14 +202,14 @@ export function renderPasswordChangedHtml(
     </p>
 
     <p class="email-body-copy" style="${EMAIL_STYLES.paragraph}">
-      ${KEYS_NOTE}
+      ${note}
     </p>
     ${sections(params).map(renderSectionHtml).join("")}
 
     <h2 class="email-heading" style="${EMAIL_STYLES.heading} font-size: 20px;">${NOT_YOU_TITLE}</h2>
 
     <p class="email-body-copy" style="${EMAIL_STYLES.paragraph}">
-      ${NOT_YOU}
+      ${notYou}
     </p>
 
     <table role="presentation" class="email-action-row" width="100%" cellpadding="0" cellspacing="0" border="0" style="${EMAIL_STYLES.actionRow}">
@@ -173,16 +228,19 @@ export function renderPasswordChangedHtml(
   });
 }
 
-function renderSectionText(section: Section): string {
-  const note = listNote(section.list, section.title);
-  const lines = section.lines.map((line) => `- ${line.label}: ${line.detail}`);
-  if (note) lines.push(note);
-  return `${section.title}\n${lines.join("\n")}\n${section.action}: ${validateEmailUrl(section.url)}`;
+function renderSectionText({ title, lines, note, page }: Section): string {
+  return [
+    title,
+    ...lines.map(renderFactText),
+    ...(note ? [note] : []),
+    ...(page ? [`${page.action}: ${validateEmailUrl(page.url)}`] : []),
+  ].join("\n");
 }
 
 export function renderPasswordChangedText(
   params: PasswordChangedParams,
 ): string {
+  const { note, notYou } = accessCopy(params);
   return `
 Beancount.io
 ================
@@ -191,12 +249,12 @@ Your password was changed
 
 ${changedLine(params.changedAt)} ${LEAD}
 
-${KEYS_NOTE}
+${note}
 
 ${sections(params).map(renderSectionText).join("\n\n")}
 
 ${NOT_YOU_TITLE}
-${NOT_YOU}
+${notYou}
 ${validateEmailUrl(params.forgotPasswordUrl)}
 
 --

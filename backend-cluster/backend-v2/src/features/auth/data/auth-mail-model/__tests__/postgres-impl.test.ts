@@ -58,6 +58,10 @@ it("claims with SKIP LOCKED and commits a counted, time-bounded lease in the sam
   expect(statements[1]).toContain('"expires_at" > now()');
   expect(statements[1]).toContain('"lease_until" is null');
   expect(statements[1]).toMatch(/for update skip locked$/);
+  // A five-minute reset link is claimed before a run of one-hour notices.
+  expect(statements[1]).toContain(
+    'order by "auth_mail"."expires_at", "auth_mail"."id" limit',
+  );
   expect(statements[2]).toContain('"attempts" = "auth_mail"."attempts" + 1');
   expect(statements[2]).toContain("interval '1 millisecond'");
   expect(query.mock.calls[2][1]).toContain(60_000);

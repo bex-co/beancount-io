@@ -223,6 +223,12 @@ mail without contacting a provider. See the
 [operator guide](docs/authentication-rate-limits.md#deployment-and-development)
 for the worker, Redis and recovery prerequisites.
 
+Besides the mails someone asks for, an account gets a welcome mail, a notice
+when its password is reset, and a notice each time lasting access is added to it:
+an SSH key, an API key, or a collaborator who is new on one of its ledgers or is
+given a higher permission. A self-hosted server without `SEND_GRID_API_KEY` sends
+none of them.
+
 `SELF_HOST=true` is for a deployment its operator runs for their own users. It
 is read forgivingly: `true`, `1`, `yes`, `y` and `on` turn it on, in any case and
 with stray spaces or one pair of quotes; unset, empty, `false`, `0`, `no`, `n` and
@@ -744,7 +750,9 @@ revoke them fails and leaves the old password in place. Access tokens already
 issued are refused on their next request, since the grant each names is gone. Personal API
 keys (`bcio_`) and SSH keys are not revoked: they are long-lived credentials the
 user created on purpose, and each is listed and revocable in the dashboard
-under Settings → Personal access tokens and Settings → SSH Keys.
+under Settings → Personal access tokens and Settings → SSH Keys. Collaborators
+keep their access too, until they are removed in a ledger's settings. The mail
+sent after a reset lists all three.
 
 Credentials issued before these lifetimes shipped keep working on their own
 terms: an existing refresh token is honored until its original expiry and the

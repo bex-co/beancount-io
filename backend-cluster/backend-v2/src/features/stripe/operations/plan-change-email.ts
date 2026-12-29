@@ -1,6 +1,7 @@
 import type Stripe from "stripe";
 import { formatLedgerBytes, KB } from "@/foundation/fava/ledger-size";
 import {
+  longDate,
   planChangeEmailSubject,
   renderPlanChangeHtml,
   renderPlanChangeText,
@@ -13,7 +14,6 @@ import {
 } from "../service/stripe";
 import { planItem } from "../service/subscription-plan";
 import {
-  longDate,
   planName,
   sendBillingEmailOnce,
   type BillingEmailDeps,

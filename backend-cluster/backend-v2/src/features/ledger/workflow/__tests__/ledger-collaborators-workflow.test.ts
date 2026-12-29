@@ -64,6 +64,7 @@ describe("LedgerCollaboratorsWorkflow authorization", () => {
         user: { getUserByUsername: jest.fn().mockResolvedValue(null) },
       } as never,
       {} as never,
+      jest.fn(),
     );
   });
 
@@ -683,6 +684,7 @@ describe("LedgerCollaboratorsWorkflow pinned-credential revocation", () => {
         },
       } as never,
       {} as never,
+      jest.fn(),
     );
   });
 

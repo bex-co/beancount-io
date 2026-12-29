@@ -115,6 +115,7 @@ async function fixture() {
     authorization as never,
     models as never,
     {} as never,
+    jest.fn(),
   );
   resolver = new LedgerCollaboratorsMutationResolver(workflow);
   const rest = await startV1TestServer(
