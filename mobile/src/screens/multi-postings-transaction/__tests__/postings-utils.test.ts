@@ -11,7 +11,6 @@ import {
   formatExactAmount,
   formatRemainderAmount,
   hasUnparsedAmount,
-  isZeroExact,
   lastPostingAutoToggle,
   makePosting,
   parseExactAmount,
@@ -26,6 +25,7 @@ import {
   updatePostingAmount,
   validatePostings,
 } from "../postings-utils";
+import { isZeroDecimal } from "../../../common/decimal-number";
 import { en } from "../../../translations/en";
 import { getAccountRoot } from "../../../common/account-root";
 import { getAccountsAndCurrency } from "../../../common/ledger-meta-utils";
@@ -227,7 +227,7 @@ test("remainder sums exact decimals without float drift", () => {
     posting("Expenses:Food", "10.10", "10.10"),
   ];
   expect(remainder(postings)).toBe("0.00");
-  expect(isZeroExact(remainder(postings))).toBe(true);
+  expect(isZeroDecimal(remainder(postings))).toBe(true);
 });
 
 test("remainder handles classic 0.10 + 0.20 without float drift", () => {
@@ -236,7 +236,7 @@ test("remainder handles classic 0.10 + 0.20 without float drift", () => {
     posting("Expenses:Coffee", "0.10", "0.10"),
     posting("Expenses:Snack", "0.20", "0.20", true),
   ];
-  expect(isZeroExact(remainder(postings))).toBe(true);
+  expect(isZeroDecimal(remainder(postings))).toBe(true);
 });
 
 test("remainder returns non-zero for unbalanced postings", () => {
@@ -256,7 +256,7 @@ test("1.005 auto-balances to exact -1.005 with zero remainder", () => {
   expect(updated[0].amount).toBe("1.005");
   expect(updated[1].amount).toBe("-1.005");
   expect(updated[1].amountInput).toBe("-1.005");
-  expect(isZeroExact(remainder(updated))).toBe(true);
+  expect(isZeroDecimal(remainder(updated))).toBe(true);
   expect(validatePostings(updated)).toBe(null);
   const entry = buildEntryInput(updated, {
     date: "2026-09-11",
@@ -581,7 +581,7 @@ test("buildEntryInput postings sum to zero (balanced)", () => {
     const amount = parseExactAmount(p.amount.split(" ")[0]);
     return posting(p.account, p.amount.split(" ")[0], amount);
   });
-  expect(isZeroExact(remainder(reconstructed))).toBe(true);
+  expect(isZeroDecimal(remainder(reconstructed))).toBe(true);
 });
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -599,7 +599,7 @@ test("createPrefilledPostings opens balanced with the payment leg negative", () 
   expect(postings[0].amount).toBe("-27.35");
   expect(postings[1].account).toBe("Expenses:Groceries");
   expect(postings[1].amount).toBe("27.35");
-  expect(isZeroExact(remainder(postings))).toBe(true);
+  expect(isZeroDecimal(remainder(postings))).toBe(true);
   expect(validatePostings(postings)).toBe(null);
 });
 
@@ -614,7 +614,7 @@ test("createPrefilledPostings leaves the expense leg auto so later edits refill 
 
   const edited = updatePostingAmount(postings, 0, "-42.50");
   expect(edited[1].amount).toBe("42.50");
-  expect(isZeroExact(remainder(edited))).toBe(true);
+  expect(isZeroDecimal(remainder(edited))).toBe(true);
 });
 
 test("createPrefilledPostings formats whole and fractional totals", () => {
@@ -748,7 +748,7 @@ describe("leading decimal points and sub-cent remainders", () => {
       posting("Expenses:Food", "10.004", "10.004"),
       posting("Assets:Cash", "-10", "-10"),
     ]);
-    expect(isZeroExact(rem)).toBe(false);
+    expect(isZeroDecimal(rem)).toBe(false);
     expect(formatRemainderAmount(rem, "USD")).toBe("+$0.004");
     expect(formatRemainderAmount("-12.5", "USD")).toBe("-$12.50");
   });
@@ -1627,7 +1627,7 @@ describe("a fullwidth sign", () => {
     expect(hasUnparsedAmount(bank)).toBe(false);
     expect(bank.amount).toBe("-12.50");
     expect(groceries.amount).toBe("12.50");
-    expect(isZeroExact(remainder([bank, groceries]))).toBe(true);
+    expect(isZeroDecimal(remainder([bank, groceries]))).toBe(true);
     const [refund] = paste("＋１２．５０");
     expect(refund.amount).toBe("12.50");
   });
