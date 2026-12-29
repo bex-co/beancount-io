@@ -288,8 +288,12 @@ export const serverFor = (who: string) => (url: string, body: string) => {
 };
 
 /** Come back from the browser signed in as `who`. */
-export async function signInAs(app: LaunchedApp, who: string) {
-  device.network = serverFor(who);
+export async function signInAs(
+  app: LaunchedApp,
+  who: string,
+  network: typeof device.network = serverFor(who),
+) {
+  device.network = network;
   const redirectUri = "io.beancount.ios:/oauth/callback";
   keychain.set(
     "oauth-pending-authorization",

@@ -10,16 +10,8 @@ import { clearGuestVisit } from "@/common/guest/guest-state";
 import { clearPendingAppLink } from "@/common/app-links/pending-app-link";
 import { resetTransactionFilters } from "@/screens/transactions-screen/filters/var";
 import { invalidateAuthorization } from "@/common/oauth/authorization-context";
-import {
-  accountUsageVar,
-  flushAccountUsage,
-  flushLedger,
-  flushMerchantRecurringOverrides,
-  flushSession,
-  ledgerVar,
-  merchantRecurringOverridesVar,
-  sessionVar,
-} from "@/common/vars";
+import { flushSession, sessionVar } from "@/common/vars";
+import { forgetAccountVars } from "@/common/vars/forget-account";
 import {
   flushServerUrl,
   getServerUrl,
@@ -44,9 +36,9 @@ export async function clearServerScopedState(
   // Best effort: a Keychain that will not delete this must not leave the
   // session in place after the server has revoked it (w21/967).
   await clearPendingAuthorization().catch(() => undefined);
-  ledgerVar(null);
-  accountUsageVar({});
-  merchantRecurringOverridesVar({});
+  // Awaited only after the session is cleared: signed in with no ledger
+  // selected, the app selects the account's first one again.
+  const forgotten = forgetAccountVars();
   resetTransactionFilters();
   unconfirmedWritesVar([]);
   await teardownSessionCaches({
@@ -56,9 +48,7 @@ export async function clearServerScopedState(
     clearInMemoryStore: () => apolloClient.clearStore(),
   });
   await Promise.all([
-    flushLedger(),
-    flushAccountUsage(),
-    flushMerchantRecurringOverrides(),
+    forgotten,
     // Receipt photos the camera and the picker left in the cache (w21/585).
     sweepReceiptCaches(),
   ]);

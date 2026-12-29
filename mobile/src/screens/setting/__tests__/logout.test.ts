@@ -171,7 +171,7 @@ describe("performLogout when the local wipe fails", () => {
     const actions = read("common", "server-url-actions.ts");
     expect(
       actions.includes(
-        "awaitclearPendingAuthorization().catch(()=>undefined);ledgerVar(null);",
+        "awaitclearPendingAuthorization().catch(()=>undefined);",
       ),
     ).toBe(true);
     const content = read("screens", "setting", "main-content.tsx");

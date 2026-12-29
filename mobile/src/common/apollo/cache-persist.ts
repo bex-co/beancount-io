@@ -21,13 +21,15 @@ const APOLLO_CACHE_MAX_SIZE = 1024 * 1024;
 
 type ScopedCacheEnvelope = {
   serverUrl: string;
+  userId: string;
   cache: string;
 };
 
 /**
- * Apollo uses one fixed persistence key. Wrap its payload with the server that
- * created it so a stale cache is never restored after the user selects another
- * deployment. Older unscoped payloads are intentionally ignored once.
+ * Apollo uses one fixed persistence key. Wrap its payload with the server and
+ * the account that created it, so a stale cache is never restored after the user
+ * selects another deployment, nor for another account when deleting it failed.
+ * Older payloads that lack either are intentionally ignored once.
  *
  * What is saved is the signed-in account's, so nothing is saved while nobody is
  * signed in. Checked per save rather than by pausing the persistor, which would
@@ -36,12 +38,14 @@ type ScopedCacheEnvelope = {
 class ServerScopedAsyncStorage extends AsyncStorageWrapper {
   async getItem(key: string): Promise<string | null> {
     const stored = await super.getItem(key);
-    if (!stored) {
+    const userId = sessionVar()?.userId;
+    if (!stored || !userId) {
       return null;
     }
     try {
       const parsed = JSON.parse(stored) as Partial<ScopedCacheEnvelope>;
       return parsed.serverUrl === getServerUrl() &&
+        parsed.userId === userId &&
         typeof parsed.cache === "string"
         ? parsed.cache
         : null;
@@ -55,11 +59,14 @@ class ServerScopedAsyncStorage extends AsyncStorageWrapper {
       await super.setItem(key, null);
       return;
     }
-    if (!sessionVar()) return;
-    await super.setItem(
-      key,
-      JSON.stringify({ serverUrl: getServerUrl(), cache: value }),
-    );
+    const userId = sessionVar()?.userId;
+    if (!userId) return;
+    const envelope: ScopedCacheEnvelope = {
+      serverUrl: getServerUrl(),
+      userId,
+      cache: value,
+    };
+    await super.setItem(key, JSON.stringify(envelope));
   }
 }
 

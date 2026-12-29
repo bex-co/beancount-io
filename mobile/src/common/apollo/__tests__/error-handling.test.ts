@@ -30,9 +30,7 @@ describe("the auth-error sign-out", () => {
   it("clears usage, overrides and the selected ledger in that cleanup", () => {
     const cleanup = read("..", "server-url-actions.ts");
     for (const step of [
-      "ledgerVar(null);",
-      "accountUsageVar({});",
-      "merchantRecurringOverridesVar({});",
+      "const forgotten = forgetAccountVars();",
       // w21/115: Transactions' filters, which outlived the session.
       "resetTransactionFilters();",
       "await clearPendingAuthorization().catch(() => undefined);",

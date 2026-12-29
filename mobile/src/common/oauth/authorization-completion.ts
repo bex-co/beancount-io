@@ -4,6 +4,7 @@ import {
 } from "../app-links/pending-app-link";
 import { purgeApolloCache } from "../apollo/cache-persist";
 import { apolloClient } from "../apollo/client";
+import { forgetAccountVars } from "../vars/forget-account";
 import { persistSession } from "../vars/session";
 import { clearAccountChoiceNeeded } from "./account-choice";
 import { createAuthorizationCompleter } from "./authorization-completer";
@@ -34,6 +35,9 @@ export const completeOAuthAuthorization = createAuthorizationCompleter({
       // The saved copy too, which a signed-out launch leaves in place. After the
       // clear, so a save already due cannot put the old data back.
       await purgeApolloCache().catch(() => undefined);
+      // And the last account's ledger, picks and marks, still here when its
+      // session was lost rather than signed out.
+      await forgetAccountVars();
       await persistSession(session, isCurrent);
       if (isCurrent()) await clearAccountChoiceNeeded().catch(() => undefined);
     } catch (error) {

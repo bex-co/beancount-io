@@ -44,6 +44,11 @@ const RENAME = gql`
   }
 `;
 const saved = () => sandbox.get(CACHE_KEY) ?? null;
+/** Which stored values, on either storage, hold `text`. */
+const storedWith = (text: string) =>
+  [...sandbox, ...keychain]
+    .filter(([, value]) => value.includes(text))
+    .map(([key]) => key);
 /** Wait for a save that holds `text`; a busy machine may take a while. */
 async function savedWith(text: string) {
   for (let i = 0; i < 100 && !saved()?.includes(text); i++) await sleep(20);
@@ -64,6 +69,40 @@ async function aliceUsedTheApp() {
 }
 
 const aliceProfile = { userProfile: profile("alice") };
+
+/** Run `during` while no save of the cache succeeds, until one has failed. */
+async function whileCacheSavesFail(during: () => Promise<void>) {
+  device.unwritableKey = CACHE_KEY;
+  // The persistor rethrows a failed save where nothing can catch it.
+  const failedSaves: unknown[] = [];
+  const onFailedSave = (reason: unknown) => void failedSaves.push(reason);
+  process.on("unhandledRejection", onFailedSave);
+  try {
+    await during();
+    for (let i = 0; i < 100 && !failedSaves.length; i++) await sleep(20);
+    await settle();
+  } finally {
+    process.off("unhandledRejection", onFailedSave);
+    device.unwritableKey = "";
+  }
+  expect(failedSaves.length > 0).toBe(true);
+}
+
+/** Run `during` while the saved cache cannot be deleted; counts the attempts. */
+async function whileCacheDeletesFail(during: () => Promise<void>) {
+  let refused = 0;
+  sandbox.delete = (key) => {
+    if (key !== CACHE_KEY) return Map.prototype.delete.call(sandbox, key);
+    refused++;
+    throw new Error("Storage is busy");
+  };
+  try {
+    await during();
+  } finally {
+    Reflect.deleteProperty(sandbox, "delete");
+  }
+  return refused;
+}
 
 describe("the saved Apollo cache and the session", () => {
   const { warn } = console;
@@ -145,21 +184,8 @@ describe("the saved Apollo cache and the session", () => {
 
   it("starts the next account from an empty saved cache, even if its first save fails", async () => {
     const app = await launchWithoutAlicesSession();
-    device.unwritableKey = CACHE_KEY;
-    // The persistor rethrows a failed save where nothing can catch it.
-    const failedSaves: unknown[] = [];
-    const onFailedSave = (reason: unknown) => void failedSaves.push(reason);
-    process.on("unhandledRejection", onFailedSave);
-    try {
-      await signInAs(app, "bob");
-      for (let i = 0; i < 100 && !failedSaves.length; i++) await sleep(20);
-      await settle();
-    } finally {
-      process.off("unhandledRejection", onFailedSave);
-    }
-    expect(failedSaves.length > 0).toBe(true);
+    await whileCacheSavesFail(() => signInAs(app, "bob"));
 
-    device.unwritableKey = "";
     device.network = offline;
     const next = await launch();
     expect(next.session()?.userId).toBe("bob");
@@ -169,21 +195,87 @@ describe("the saved Apollo cache and the session", () => {
 
   it("signs in and saves the new account's cache when the old one cannot be deleted", async () => {
     const app = await launchWithoutAlicesSession();
-    let refused = 0;
-    sandbox.delete = (key) => {
-      if (key !== CACHE_KEY) return Map.prototype.delete.call(sandbox, key);
-      refused++;
-      throw new Error("Storage is busy");
-    };
-    try {
-      await signInAs(app, "bob");
-    } finally {
-      Reflect.deleteProperty(sandbox, "delete");
-    }
+    const refused = await whileCacheDeletesFail(() => signInAs(app, "bob"));
     expect(refused).toBe(1);
     expect(app.session()?.userId).toBe("bob");
     await savedWith("bob/books");
     expect(saved()?.includes("alice")).toBe(false);
+  });
+
+  it("does not restore a cache left by another account when nothing could replace it", async () => {
+    const app = await launchWithoutAlicesSession();
+    const refused = await whileCacheDeletesFail(() =>
+      whileCacheSavesFail(() => signInAs(app, "bob")),
+    );
+    expect(refused).toBe(1);
+    expect(saved()?.includes("alice@example.test")).toBe(true);
+
+    device.network = offline;
+    const next = await launch();
+    expect(next.session()?.userId).toBe("bob");
+    expect(next.inMemory().includes("alice")).toBe(false);
+  });
+
+  it("does not restore a cache that does not say whose it is", async () => {
+    await aliceUsedTheApp();
+    const { userId: _, ...unnamed } = JSON.parse(saved()!);
+    sandbox.set(CACHE_KEY, JSON.stringify(unnamed));
+    device.network = offline;
+    const app = await launch();
+    expect(app.session()?.userId).toBe("alice");
+    expect(app.client.extract()).toEqual({});
+  });
+
+  /** Alice's picks and marks, in her ledger. */
+  function aliceHasPreferences() {
+    sandbox.set(
+      "accountUsage",
+      JSON.stringify({
+        "alice/books": { "Assets:Bank": { count: 3, lastUsedAt: Date.now() } },
+      }),
+    );
+    sandbox.set(
+      "merchantRecurringOverrides",
+      JSON.stringify({ "alice/books": { clinic: "recurring" } }),
+    );
+  }
+
+  it("starts the next account without the last one's ledger, picks and marks", async () => {
+    aliceHasPreferences();
+    const app = await launchWithoutAlicesSession();
+    const bobsServer = serverFor("bob");
+    // The list is what would otherwise replace a selection Bob cannot read.
+    const { error } = console;
+    console.error = () => undefined;
+    await signInAs(app, "bob", (url, body) =>
+      body.includes("ListLedgers") ? offline() : bobsServer(url, body),
+    );
+    console.error = error;
+    await settle();
+
+    device.network = offline;
+    const next = await launch();
+    await settle();
+    expect(next.session()?.userId).toBe("bob");
+    expect(storedWith("alice")).toEqual([]);
+  });
+
+  it("signs out before the ledger selection is stored as empty", async () => {
+    // Signed in with no ledger, the app selects the account's first one again.
+    aliceHasPreferences();
+    const app = await aliceUsedTheApp();
+    const sessions: unknown[] = [];
+    sandbox.set = (key, value) => {
+      if (key === "ledgerId") sessions.push(app.session());
+      return Map.prototype.set.call(sandbox, key, value);
+    };
+    try {
+      await app.signOut();
+    } finally {
+      Reflect.deleteProperty(sandbox, "set");
+    }
+    expect(sessions).toEqual([null]);
+    expect(storedWith("alice")).toEqual([]);
   });
 
   it("keeps the cache and saves new reads when launch refreshes the token", async () => {
