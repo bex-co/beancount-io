@@ -69,7 +69,7 @@ FROM (SELECT coalesce(payee, narration) as merchant, id, sum(weight) as total
 GROUP BY merchant ORDER BY n DESC
 ```
 
-BQL returns one row per posting, so the inner query first folds each transaction (its `id`) into one row: `n` counts charges, not postings — a monthly charge with a sales-tax line is still one charge a month, and a split purchase is one.
+BQL returns one row per posting, so the inner query first folds each transaction (its `id`) into one row: `n` counts charges, not postings — a monthly charge with a sales-tax line is still one charge a month, and a split purchase is one. A refund counts as one more.
 
 A merchant with n ≈ months-in-ledger and steady amounts is a subscription; groceries/gas also recur — distinguish by *amount regularity*, and say which you excluded and why. Then per-merchant history to spot creep, using the `merchant` value from the candidates:
 
@@ -146,7 +146,7 @@ GROUP BY account, commodity, cost_date, cost_currency
 HAVING sum(number) != 0 ORDER BY account, commodity, cost_date
 ```
 
-`value()` reads the latest `price` on or before today, so also quote which price each figure rests on — the last row per commodity:
+`value(position)` reads the latest `price` in the ledger, one dated after today included (`value(position, today())` stops at today), so also quote which price each figure rests on — the last row per commodity:
 
 <!-- recipe: holdings-prices -->
 ```sql
@@ -188,11 +188,11 @@ Run the same totals query for the current period and the comparator period (half
 SELECT sum(weight) AS total WHERE account ~ '<account-re>' AND date >= <start> AND date < <end>
 ```
 
-Then, when the threshold trips, the contributing postings behind the delta — every driver claim in the answer must trace to rows from this query, in both periods:
+Then, when the threshold trips, the contributing postings behind the delta — every driver claim in the answer must trace to rows from this query, in both periods. `amount` is the posting's `weight`, as in the total, so each period's rows add up to its total:
 
 <!-- recipe: variance-drivers -->
 ```sql
-SELECT date, payee, narration, cost(position) AS amount WHERE account ~ '<account-re>' AND date >= <start> AND date < <end> ORDER BY date
+SELECT date, payee, narration, weight AS amount WHERE account ~ '<account-re>' AND date >= <start> AND date < <end> ORDER BY date
 ```
 
 Rules the prose must obey:

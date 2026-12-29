@@ -1728,12 +1728,16 @@ class TestBeaRecipes(unittest.TestCase):
         for placeholder, value in placeholders.items():
             query = query.replace(placeholder, value)
         self.assertNotIn("<", query.replace("< ", ""), f"unfilled placeholder in {query}")
+        return self.run_query(query)["rows"]
+
+    def run_query(self, query: str) -> dict:
+        """The `data` bea answers a BQL query with, on the ledger as it stands."""
         result = subprocess.run(
             [*self.bea, "--file", self.values["ledger"], "--json", "--no-input", "query", query],
             cwd=self.root, env=self.env, capture_output=True, text=True, timeout=90,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads(result.stdout)["data"]["rows"]
+        return json.loads(result.stdout)["data"]
 
     def open_ledger(self, *accounts, body="", include=True):
         """Write the root ledger: these accounts, then `body`, then the destination's include."""
@@ -4229,6 +4233,82 @@ class TestBeaRecipes(unittest.TestCase):
                 )
         self.assertEqual(self.ledger.read_bytes(), before)
 
+    def test_printed_drivers_add_up_to_their_total_and_top_payees_count_charges(self):
+        cookbook = load("verify_bql_cookbook", "verify-bql-cookbook.py")
+        page = cookbook.DEFAULT_COOKBOOK.read_text(encoding="utf-8")
+        printed = {recipe.name: recipe.query for recipe in cookbook.parse_recipes(page)}
+        self.ledger.write_text(
+            'option "operating_currency" "USD"\n'
+            "2026-01-01 open Assets:Checking USD\n"
+            "2026-01-01 open Assets:Euro EUR\n"
+            "2026-01-01 open Expenses:Travel\n"
+            "2026-01-01 open Expenses:Subscriptions\n"
+            "2026-01-01 open Expenses:SalesTax\n"
+            + "".join(
+                f'2026-{month}-05 * "Netflix"\n  Expenses:Subscriptions 15.49 USD\n'
+                "  Expenses:SalesTax 1.36 USD\n  Assets:Checking -16.85 USD\n"
+                for month in ("03", "04")
+            )
+            + '2026-03-14 * "Hotel Adler" "One night"\n  Expenses:Travel 100.00 EUR @ 1.10 USD\n  Assets:Checking -110.00 USD\n'
+            '2026-04-10 * "Amtrak" "Return ticket"\n  Expenses:Travel 215.00 USD\n  Assets:Checking -215.00 USD\n'
+            '2026-04-17 * "Hotel Adler" "Two nights"\n  Expenses:Travel 200.00 EUR @ 1.20 USD\n  Assets:Checking -240.00 USD\n'
+            '2026-05-02 * "Amtrak" "Refund"\n  Expenses:Travel -15.00 USD\n  Assets:Checking 15.00 USD\n'
+            '2026-05-03 * "Hotel Adler" "Bar, euro account"\n  Expenses:Travel 30.00 EUR\n  Assets:Euro -30.00 EUR\n'
+        )
+
+        def ask_page(name, start, end):
+            return self.query_recipe(name, **{"<account-re>": "^Expenses:Travel", "<start>": start, "<end>": end})
+
+        def cookbook_page(name, start, end):  # which prints its own account and dates
+            query = printed[name].replace("^Expenses:Supplies", "^Expenses:Travel")
+            return self.run_query(re.sub(r"date >= \S+ AND date < \S+", f"date >= {start} AND date < {end}", query))["rows"]
+
+        # What each trip cost in the currency paid: the 200 EUR hotel took 240 USD off
+        # the card, a refund is negative, and the euro account's charge stays in EUR.
+        for start, end, expected in (
+            ("2026-03-01", "2026-04-01", [("Hotel Adler", "110.00", "USD")]),
+            ("2026-04-01", "2026-05-01", [("Amtrak", "215.00", "USD"), ("Hotel Adler", "240.00", "USD")]),
+            ("2026-05-01", "2026-06-01", [("Amtrak", "-15.00", "USD"), ("Hotel Adler", "30.00", "EUR")]),
+        ):
+            for rows_of in (ask_page, cookbook_page):
+                with self.subTest(start=start, page=rows_of.__name__):
+                    drivers = [(payee, Decimal(amount["number"]), amount["currency"])
+                               for _, payee, _, amount in rows_of("variance-drivers", start, end)]
+                    self.assertEqual(drivers, [(payee, Decimal(number), code) for payee, number, code in expected])
+                    ((total,),) = rows_of("variance-total", start, end)
+                    added = Counter()
+                    for _, number, code in drivers:
+                        added[code] += number
+                    self.assertEqual({lot["units"]["currency"]: Decimal(lot["units"]["number"]) for lot in total}, added)
+
+        payees = self.run_query(printed["top-payees"])["rows"]
+        # Netflix's tax line is no charge of its own; Amtrak's refund counts as one.
+        self.assertEqual([tuple(row[:2]) for row in payees],
+                         [("Hotel Adler", 1), ("Hotel Adler", 2), ("Amtrak", 2), ("Netflix", 2)])
+        self.assertEqual([(Decimal(total), code) for _, _, total, code in payees],
+                         [(Decimal(total), code) for total, code in
+                          (("30", "EUR"), ("350", "USD"), ("200", "USD"), ("33.70", "USD"))])
+
+    def test_every_ask_recipe_answers_the_same_for_a_split_and_partly_foreign_charge(self):
+        # The cookbook's verifier asks its recipes the same (`split_charges`). A new recipe
+        # that counts postings, or leaves a priced charge in its own currency, fails here.
+        cookbook = load("verify_bql_cookbook", "verify-bql-cookbook.py")
+        page = (SUITE / "beancount-ask/references/bql-recipes.md").read_text(encoding="utf-8")
+        books = FIXTURE.read_text(encoding="utf-8")
+        slots = {"<account-re>": "^Expenses:", "<start>": "2026-06-01", "<end>": "2026-07-01"}
+        for name in RECIPE_MARK.findall(page):
+            if name.startswith(("holdings-", "payroll-")):
+                continue  # these books hold no lots and no payroll
+            with self.subTest(recipe=name):
+                query = " ".join(self.block(name, "sql").split())
+                for slot, value in slots.items():
+                    query = query.replace(slot, value)
+                self.ledger.write_text(books)
+                before = cookbook.figures(query, self.run_query(query))
+                self.assertTrue(before, "no rows, so nothing was compared")
+                self.ledger.write_text(cookbook.split_charges(books))
+                self.assertEqual(cookbook.figures(query, self.run_query(query)), before)
+
     def test_variance_bridge_fixture_exposes_invoice_inputs_and_matching_totals(self):
         fixture = SUITE / "beancount-ask" / "evals" / "files" / "eval18_ledger.beancount"
         self.ledger.write_text(fixture.read_text(encoding="utf-8"))
@@ -4433,6 +4513,21 @@ class TestBeaRecipes(unittest.TestCase):
         # Book value still reads the at-cost lot at cost.
         net_worth = self.query_recipe("net-worth")
         self.assertEqual(usd(net_worth[0][0]), Decimal("-391.00"))
+
+    def test_value_reads_a_later_dated_price_until_today_bounds_it(self):
+        # What the ask reference and the cookbook say of `value(position)` (w1/786).
+        self.ledger.write_text(
+            'option "operating_currency" "USD"\n'
+            "2026-01-01 open Assets:Brokerage\n"
+            "2026-01-01 open Assets:Checking USD\n"
+            '2026-02-02 * "Buy"\n  Assets:Brokerage 10 VTI {300.00 USD}\n  Assets:Checking -3000.00 USD\n'
+            "2026-02-03 price VTI 350.00 USD\n"
+            "9999-01-01 price VTI 999.00 USD\n"
+        )
+        ((latest, by_today),) = self.run_query(
+            "SELECT sum(number(value(position))), sum(number(value(position, today()))) WHERE account = 'Assets:Brokerage'"
+        )["rows"]
+        self.assertEqual((Decimal(latest), Decimal(by_today)), (Decimal("9990"), Decimal("3500")))
 
     def test_holdings_recipes_value_priced_lots_and_name_unpriced_ones(self):
         self.ledger.write_text(

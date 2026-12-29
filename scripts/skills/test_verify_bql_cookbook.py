@@ -69,6 +69,21 @@ class ParseTests(unittest.TestCase):
             verify.parse_recipes(page)
 
 
+class SplitChargesTests(unittest.TestCase):
+    def test_a_usd_charge_becomes_two_lines_at_the_same_cost(self):
+        self.assertEqual(
+            verify.split_charges(
+                "2026-01-01 open Expenses:Food USD\n2026-01-01 open Assets:Cash USD\n"
+                '2026-02-01 * "Refund and a euro charge"\n'
+                "  Expenses:Food  -12.30 USD\n  Expenses:Food  5.00 EUR\n  Expenses:Food\n  Assets:Cash  7.00 USD\n"
+            ),
+            "2026-01-01 open Expenses:Food\n2026-01-01 open Assets:Cash USD\n"
+            '2026-02-01 * "Refund and a euro charge"\n'
+            "  Expenses:Food  -6.150 USD\n  Expenses:Food  -4.920 EUR @ 1.25 USD\n"
+            "  Expenses:Food  5.00 EUR\n  Expenses:Food\n  Assets:Cash  7.00 USD\n",
+        )
+
+
 class MalformedDeclarationTests(unittest.TestCase):
     """Markers that do not match the strict `cookbook: name | fixture: path` shape
     are not recipes; a page of only-malformed markers has no recipes at all."""
@@ -185,6 +200,18 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(result.ok)
         self.assertEqual(result.detail, "1 rows, but its expected shape says 2")
         self.assertTrue(verify.run_recipe([BEA], recipe._replace(rows=1), timeout=90).ok)
+
+    def test_a_recipe_that_counts_postings_or_keeps_a_priced_charge_in_its_currency_fails(self):
+        # The two recipes this page once printed (w1/786).
+        for query in (
+            "SELECT coalesce(payee, narration) AS merchant, count(id) AS n, sum(weight) AS total "
+            "WHERE account ~ '^Expenses:' GROUP BY merchant ORDER BY total DESC",
+            "SELECT date, payee, narration, cost(position) AS amount WHERE account ~ '^Expenses:' ORDER BY date",
+        ):
+            with self.subTest(query=query):
+                result = self.run_recipe(query)
+                self.assertFalse(result.ok)
+                self.assertIn("when each charge is two lines, one in euros at a price", result.detail)
 
     def test_missing_fixture_fails(self):
         result = self.run_recipe("SELECT 1", fixture="docs/skills/examples/no-such-dir/nope.beancount")

@@ -4,8 +4,9 @@ Twenty-two copy-paste recipes for the questions newcomers ask first: where the
 money went, what recurs, what is uncategorized, what the lot is worth. Every
 marked query on this page is executed by CI against its declared fixture
 ledger (`scripts/skills/verify-bql-cookbook.py`); a recipe that errors, returns
-zero rows or another row count than its expected shape states, or names a
-missing fixture fails the build.
+zero rows or another row count than its expected shape states, names a missing
+fixture, or gives other figures once each charge is split over two lines, one of
+them in euros at a price, fails the build.
 
 Run any recipe with:
 
@@ -68,12 +69,14 @@ GROUP BY year, month ORDER BY year, month
 
 <!-- cookbook: top-payees | fixture: skills/beancount-ask/evals/files/eval1_ledger.beancount -->
 ```sql
-SELECT coalesce(payee, narration) AS merchant, count(id) AS n, sum(weight) AS total
-WHERE account ~ '^Expenses:'
-GROUP BY merchant ORDER BY total DESC
+SELECT merchant, count(id) AS n, sum(total) AS total, currency
+FROM (SELECT coalesce(payee, narration) AS merchant, id,
+        sum(number(weight)) AS total, currency(weight) AS currency
+      WHERE account ~ '^Expenses:' GROUP BY merchant, id, currency)
+GROUP BY merchant, currency ORDER BY currency, total DESC
 ```
 
-*Expected shape: 5 rows — BEST BUY 500.00 down to NETFLIX 48.97. Imported one-description rows have an empty payee, hence `coalesce`.*
+*Expected shape: 5 rows — BEST BUY 500.00 down to NETFLIX 48.97. `n` counts charges, not postings: one split over two accounts is still one, and a refund counts as one more. A merchant paid in two currencies gets a row for each. Imported one-description rows have an empty payee, hence `coalesce`.*
 
 ### Net saved per month (savings rate input)
 
@@ -96,7 +99,7 @@ FROM (SELECT coalesce(payee, narration) as merchant, id, sum(weight) as total
 GROUP BY merchant ORDER BY n DESC
 ```
 
-*Expected shape: 5 rows — four merchants at n = 3, BEST BUY at n = 1. The inner query folds each transaction id to one row so `n` counts charges, not postings.*
+*Expected shape: 5 rows — four merchants at n = 3, BEST BUY at n = 1. The inner query folds each transaction id to one row so `n` counts charges, not postings; a refund counts as one more.*
 
 ### One merchant's history (price creep)
 
@@ -245,7 +248,7 @@ GROUP BY account, commodity, cost_date, cost_currency
 HAVING sum(number) != 0 ORDER BY account, commodity, cost_date
 ```
 
-*Expected shape: 3 rows — VTI 1000.00 → 3000.00 (+2000.00), VTI 1200.00 → 3000.00 (+1800.00), BTC 20000.00 → 30000.00 (+10000.00). `value()` reads the latest price on or before today.*
+*Expected shape: 3 rows — VTI 1000.00 → 3000.00 (+2000.00), VTI 1200.00 → 3000.00 (+1800.00), BTC 20000.00 → 30000.00 (+10000.00). `value(position)` reads the latest price in the ledger, one dated after today included; `value(position, today())` stops at today.*
 
 ### Market total per cost currency
 
@@ -292,7 +295,7 @@ SELECT sum(weight) AS total WHERE account ~ '^Expenses:Supplies' AND date >= 202
 
 <!-- cookbook: variance-drivers | fixture: skills/beancount-ask/evals/files/eval17_ledger.beancount -->
 ```sql
-SELECT date, payee, narration, cost(position) AS amount WHERE account ~ '^Expenses:Supplies' AND date >= 2026-05-01 AND date < 2026-07-01 ORDER BY date
+SELECT date, payee, narration, weight AS amount WHERE account ~ '^Expenses:Supplies' AND date >= 2026-05-01 AND date < 2026-07-01 ORDER BY date
 ```
 
-*Expected shape: 2 rows — the -100.00 May refund and the 200.00 June purchase. Every driver claim in an answer must trace to rows from this query; anything without posting evidence is a hypothesis.*
+*Expected shape: 2 rows — the -100.00 May refund and the 200.00 June purchase. `amount` is `weight`, as in the total, so the rows of a period add up to its total. Every driver claim in an answer must trace to rows from this query; anything without posting evidence is a hypothesis.*
