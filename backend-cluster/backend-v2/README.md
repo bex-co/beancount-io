@@ -612,7 +612,9 @@ it into a tuple store.
 Existing credential contracts are preserved. `Mutation.deleteAccount` remains
 argument-free and accepts browser sessions and OAuth user credentials, so the
 mobile deletion fix needs no client change or step-up flow. API keys cannot
-delete the user or mint successor keys. User profile search/update remain
+delete the user or mint successor keys. A CLI sign-in cannot delete the user,
+add an SSH key, act on billing or change the profile, and it mints only
+short-lived read and write keys. User profile search/update remain
 session-only; profile reads and API-key management keep their prior scope
 ceilings. Paid-plan, scope/pin narrowing, expiry, and one-time-secret handling
 remain enforced after authorization. Since 2026-10-09, API-key and SSH-key

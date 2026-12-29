@@ -1,5 +1,6 @@
 import {
   ApiKeyService,
+  CLI_API_KEY_MAX_DAYS,
   normalizeScopes,
   toPublicApiKey,
   apiKeyDigest,
@@ -211,6 +212,72 @@ describe("minting", () => {
     await expect(
       service.mint(session, { name: "CI", scopes: ["ledger.admin"] }),
     ).resolves.toBeTruthy();
+  });
+
+  describe("from a CLI sign-in", () => {
+    const cliSession: Identity = { ...session, cli: true };
+    const MINUTE_MS = 60_000;
+    const DAY_MS = 24 * 60 * MINUTE_MS;
+    const inDays = (days: number, extraMs = 0) =>
+      new Date(Date.now() + days * DAY_MS + extraMs);
+
+    const BEYOND_THE_LIMITS = [
+      ["ledger.admin", ["ledger.read", "ledger.admin"], () => inDays(90)],
+      ["no expiry", ["ledger.read"], () => undefined],
+      ["a year", ["ledger.read"], () => inDays(365)],
+      [
+        "a minute past the limit",
+        ["ledger.read", "ledger.write"],
+        () => inDays(CLI_API_KEY_MAX_DAYS, MINUTE_MS),
+      ],
+    ] as const;
+
+    it.each(BEYOND_THE_LIMITS)(
+      "refuses a key with %s, naming a browser, and stores nothing",
+      async (_label, scopes, expiresAt) => {
+        const { service, created } = makeService();
+        const refused = service.mint(cliSession, {
+          name: "CI",
+          scopes: [...scopes],
+          expiresAt: expiresAt(),
+        });
+        await expect(refused).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(refused).rejects.toMatchObject({
+          metadata: { hint: expect.stringContaining("browser") },
+        });
+        expect(created).toHaveLength(0);
+      },
+    );
+
+    it.each(BEYOND_THE_LIMITS)(
+      "leaves a key with %s to a browser session",
+      async (_label, scopes, expiresAt) => {
+        const { service, created } = makeService();
+        await service.mint(
+          { ...session, cli: false },
+          { name: "CI", scopes: [...scopes], expiresAt: expiresAt() },
+        );
+        expect(created).toHaveLength(1);
+      },
+    );
+
+    // What `bea cloud git setup` sends, and `bea cloud logout` revokes.
+    it("mints and revokes bea's 90-day key, its clock ten minutes fast", async () => {
+      const { service, created } = makeService();
+      const expiresAt = inDays(90, 10 * MINUTE_MS);
+      await service.mint(cliSession, {
+        name: "bea git",
+        scopes: ["ledger.read", "ledger.write"],
+        expiresAt,
+      });
+      expect(created[0]).toMatchObject({
+        scopes: ["ledger.read", "ledger.write"],
+        expiresAt,
+      });
+      await expect(service.revoke(cliSession, "akey_1")).resolves.toMatchObject(
+        { id: "akey_1", revokedAt: expect.any(Date) },
+      );
+    });
   });
 
   it("refuses an expiry in the past", async () => {

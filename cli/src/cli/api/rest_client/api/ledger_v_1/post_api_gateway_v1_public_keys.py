@@ -108,10 +108,10 @@ def sync_detailed(
 ) -> Response[PostApiGatewayV1PublicKeysResponse200 | V1Error]:
     """Create an SSH public key for the caller
 
-     Administrative account operation; a credential pinned to one ledger gets 403. Key format and
-    uniqueness are checked by the repository service. Every SSH key can push to the ledgers its owner
-    can write: readOnly defaults to false, and readOnly: true is refused with 400 BAD_USER_INPUT. For
-    read-only access, use a ledger.read API key over HTTPS.
+     Administrative account operation; a credential pinned to one ledger, or a CLI sign-in, gets 403: add
+    keys from a browser. Key format and uniqueness are checked by the repository service. Every SSH key
+    can push to the ledgers its owner can write: readOnly defaults to false, and readOnly: true is
+    refused with 400 BAD_USER_INPUT. For read-only access, use a ledger.read API key over HTTPS.
 
     Args:
         body (PostApiGatewayV1PublicKeysBody | Unset):
@@ -142,10 +142,10 @@ def sync(
 ) -> PostApiGatewayV1PublicKeysResponse200 | V1Error | None:
     """Create an SSH public key for the caller
 
-     Administrative account operation; a credential pinned to one ledger gets 403. Key format and
-    uniqueness are checked by the repository service. Every SSH key can push to the ledgers its owner
-    can write: readOnly defaults to false, and readOnly: true is refused with 400 BAD_USER_INPUT. For
-    read-only access, use a ledger.read API key over HTTPS.
+     Administrative account operation; a credential pinned to one ledger, or a CLI sign-in, gets 403: add
+    keys from a browser. Key format and uniqueness are checked by the repository service. Every SSH key
+    can push to the ledgers its owner can write: readOnly defaults to false, and readOnly: true is
+    refused with 400 BAD_USER_INPUT. For read-only access, use a ledger.read API key over HTTPS.
 
     Args:
         body (PostApiGatewayV1PublicKeysBody | Unset):
@@ -171,10 +171,10 @@ async def asyncio_detailed(
 ) -> Response[PostApiGatewayV1PublicKeysResponse200 | V1Error]:
     """Create an SSH public key for the caller
 
-     Administrative account operation; a credential pinned to one ledger gets 403. Key format and
-    uniqueness are checked by the repository service. Every SSH key can push to the ledgers its owner
-    can write: readOnly defaults to false, and readOnly: true is refused with 400 BAD_USER_INPUT. For
-    read-only access, use a ledger.read API key over HTTPS.
+     Administrative account operation; a credential pinned to one ledger, or a CLI sign-in, gets 403: add
+    keys from a browser. Key format and uniqueness are checked by the repository service. Every SSH key
+    can push to the ledgers its owner can write: readOnly defaults to false, and readOnly: true is
+    refused with 400 BAD_USER_INPUT. For read-only access, use a ledger.read API key over HTTPS.
 
     Args:
         body (PostApiGatewayV1PublicKeysBody | Unset):
@@ -203,10 +203,10 @@ async def asyncio(
 ) -> PostApiGatewayV1PublicKeysResponse200 | V1Error | None:
     """Create an SSH public key for the caller
 
-     Administrative account operation; a credential pinned to one ledger gets 403. Key format and
-    uniqueness are checked by the repository service. Every SSH key can push to the ledgers its owner
-    can write: readOnly defaults to false, and readOnly: true is refused with 400 BAD_USER_INPUT. For
-    read-only access, use a ledger.read API key over HTTPS.
+     Administrative account operation; a credential pinned to one ledger, or a CLI sign-in, gets 403: add
+    keys from a browser. Key format and uniqueness are checked by the repository service. Every SSH key
+    can push to the ledgers its owner can write: readOnly defaults to false, and readOnly: true is
+    refused with 400 BAD_USER_INPUT. For read-only access, use a ledger.read API key over HTTPS.
 
     Args:
         body (PostApiGatewayV1PublicKeysBody | Unset):

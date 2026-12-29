@@ -59,6 +59,8 @@ const session: Identity = {
   scopes: new Set(),
 };
 
+const cliSession: Identity = { ...session, cli: true };
+
 const relationships: IRelationshipEvaluator = {
   check: jest.fn(async () => true),
 };
@@ -285,6 +287,7 @@ describe("API-key authorization parity", () => {
   it.each([
     ["an unpinned API key", adminApiKey],
     ["a session", session],
+    ["a CLI sign-in", cliSession],
   ] as const)(
     "lets %s list and revoke on GraphQL and REST",
     async (_label, caller) => {
@@ -310,6 +313,46 @@ describe("API-key authorization parity", () => {
       expect(model.revoke).toHaveBeenCalledTimes(2);
     },
   );
+
+  it("holds a CLI sign-in to short-lived read and write keys on GraphQL and REST", async () => {
+    server.setIdentity(cliSession);
+    const expiresAt = new Date(Date.now() + 90 * 86_400_000).toISOString();
+    const mint = async (input: Record<string, unknown>) => {
+      const gql = await graphql({
+        schema,
+        source: `mutation($input: CreateApiKeyInputType!){createApiKey(input:$input){plaintext}}`,
+        variableValues: { input },
+        contextValue: gqlContext(cliSession),
+      });
+      const rest = await restCall(
+        server,
+        "POST",
+        "/api-gateway/v1/api-keys",
+        input,
+      );
+      return { rest, gql: gql.errors?.[0]?.originalError };
+    };
+
+    for (const input of [
+      { name: "bea git", scopes: ["ledger.admin"], expiresAt },
+      { name: "bea git", scopes: ["ledger.write"] },
+    ]) {
+      expect(await mint(input)).toEqual({
+        rest: 403,
+        gql: expect.objectContaining({ category: ErrorCategory.FORBIDDEN }),
+      });
+    }
+    expect(model.create).not.toHaveBeenCalled();
+
+    expect(
+      await mint({
+        name: "bea git",
+        scopes: ["ledger.read", "ledger.write"],
+        expiresAt,
+      }),
+    ).toEqual({ rest: 200, gql: undefined });
+    expect(model.create).toHaveBeenCalledTimes(2);
+  });
 
   it("allows the same admin list decision on both surfaces", async () => {
     server.setIdentity(adminOAuth);

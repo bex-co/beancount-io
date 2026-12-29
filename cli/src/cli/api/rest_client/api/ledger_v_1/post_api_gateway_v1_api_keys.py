@@ -107,7 +107,8 @@ def sync_detailed(
     """Mint an API key
 
      Creates a key and returns its plaintext, which is shown here and never again. Requires a paid plan,
-    and cannot be called with an API key — sign in, or use an OAuth grant.
+    and cannot be called with an API key — sign in, or use an OAuth grant. A CLI sign-in can create only
+    a key with ledger.read or ledger.write that expires within 91 days; any other key gets 403.
 
     Args:
         body (CreateApiKey | Unset): A new API key to mint
@@ -139,7 +140,8 @@ def sync(
     """Mint an API key
 
      Creates a key and returns its plaintext, which is shown here and never again. Requires a paid plan,
-    and cannot be called with an API key — sign in, or use an OAuth grant.
+    and cannot be called with an API key — sign in, or use an OAuth grant. A CLI sign-in can create only
+    a key with ledger.read or ledger.write that expires within 91 days; any other key gets 403.
 
     Args:
         body (CreateApiKey | Unset): A new API key to mint
@@ -166,7 +168,8 @@ async def asyncio_detailed(
     """Mint an API key
 
      Creates a key and returns its plaintext, which is shown here and never again. Requires a paid plan,
-    and cannot be called with an API key — sign in, or use an OAuth grant.
+    and cannot be called with an API key — sign in, or use an OAuth grant. A CLI sign-in can create only
+    a key with ledger.read or ledger.write that expires within 91 days; any other key gets 403.
 
     Args:
         body (CreateApiKey | Unset): A new API key to mint
@@ -196,7 +199,8 @@ async def asyncio(
     """Mint an API key
 
      Creates a key and returns its plaintext, which is shown here and never again. Requires a paid plan,
-    and cannot be called with an API key — sign in, or use an OAuth grant.
+    and cannot be called with an API key — sign in, or use an OAuth grant. A CLI sign-in can create only
+    a key with ledger.read or ledger.write that expires within 91 days; any other key gets 403.
 
     Args:
         body (CreateApiKey | Unset): A new API key to mint

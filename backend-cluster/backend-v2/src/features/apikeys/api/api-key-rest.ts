@@ -42,7 +42,7 @@ export const API_KEY_V1_ROUTES: readonly V1Route<never, never, never>[] = [
     path: "/api-gateway/v1/api-keys",
     summary: "Mint an API key",
     description:
-      "Creates a key and returns its plaintext, which is shown here and never again. Requires a paid plan, and cannot be called with an API key — sign in, or use an OAuth grant.",
+      "Creates a key and returns its plaintext, which is shown here and never again. Requires a paid plan, and cannot be called with an API key — sign in, or use an OAuth grant. A CLI sign-in can create only a key with ledger.read or ledger.write that expires within 91 days; any other key gets 403.",
     body: createApiKeySchema,
     responses: {
       200: json("The new key, with its one-time plaintext", mintedApiKeySchema),

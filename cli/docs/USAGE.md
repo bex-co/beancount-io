@@ -4950,6 +4950,13 @@ the server it is for (`server` under `--json`), its expiry, and the account it
 belongs to. For CI, set `BEA_TOKEN` instead of logging in — it is never written
 to disk, and `cloud status` reports `source: environment`.
 
+A login from `cloud login` works on your ledgers, not on the account itself.
+The server refuses it with **403** when a script uses it to add an SSH key,
+delete the account, change billing or change the profile: do those in the
+dashboard. An API key created with it can hold only `ledger.read` and
+`ledger.write` and must expire within 91 days, as the one `cloud git setup`
+creates does. No `bea` command is affected.
+
 A stored login belongs to the server that issued it, and bea sends it to no
 other. `credentials.json` records that server (`apiUrl`) at login. When
 `BEA_API_URL` names a different one, hosted commands send

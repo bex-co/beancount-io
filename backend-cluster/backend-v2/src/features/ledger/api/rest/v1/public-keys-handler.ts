@@ -62,7 +62,7 @@ export const PUBLIC_KEY_ROUTES = [
     path: "/api-gateway/v1/public-keys",
     summary: "Create an SSH public key for the caller",
     description:
-      "Administrative account operation; a credential pinned to one ledger gets 403. Key format and uniqueness are checked by the repository service. Every SSH key can push to the ledgers its owner can write: readOnly defaults to false, and readOnly: true is refused with 400 BAD_USER_INPUT. For read-only access, use a ledger.read API key over HTTPS.",
+      "Administrative account operation; a credential pinned to one ledger, or a CLI sign-in, gets 403: add keys from a browser. Key format and uniqueness are checked by the repository service. Every SSH key can push to the ledgers its owner can write: readOnly defaults to false, and readOnly: true is refused with 400 BAD_USER_INPUT. For read-only access, use a ledger.read API key over HTTPS.",
     body: publicKeyCreateInput,
     responses: { 200: json("Created SSH public key", publicKeySchema) },
     handler: async ({ layers }, { identity, body }) =>

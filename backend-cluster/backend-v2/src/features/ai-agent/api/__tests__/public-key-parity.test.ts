@@ -38,6 +38,7 @@ const session: Identity = {
   method: "session",
   scopes: new Set(),
 };
+const cliSession: Identity = { ...session, cli: true };
 // An SSH key reaches every ledger on the account, so a credential pinned to
 // one ledger may not manage them.
 const pin = { ledgerScope: "alice/books", ledgerScopeRepoId: 7 };
@@ -482,6 +483,38 @@ describe("SSH public keys through actual adapters and exact-self authorization",
       }
     },
   );
+  it("refuses a CLI sign-in a new key with 403 on REST and GraphQL, and lets it list and delete", async () => {
+    const f = await fixture(cliSession);
+    try {
+      const refusal = {
+        reason: "credential_not_permitted",
+        hint: expect.stringContaining("browser"),
+      };
+      const rest = await f.request("", "POST", {
+        key: "ssh-ed25519 fixture-new",
+        title: "new",
+      });
+      expect(rest.status).toBe(403);
+      expect(await rest.json()).toMatchObject({
+        error: { code: ErrorCategory.FORBIDDEN, metadata: refusal },
+      });
+      const g = await f.gql(
+        `mutation{createPublicKey(key:"ssh-ed25519 fixture-new",title:"new"){id}}`,
+      );
+      expect(g.errors?.[0]?.originalError).toMatchObject({
+        category: ErrorCategory.FORBIDDEN,
+        metadata: refusal,
+      });
+      expect(f.getApiContext).not.toHaveBeenCalled();
+      expect(f.records.size).toBe(2);
+
+      expect(await (await f.request()).json()).toEqual([expected]);
+      expect((await f.write("gql", "delete", { keyId: 1 })).failed).toBe(false);
+      expect(f.records.has(1)).toBe(false);
+    } finally {
+      await f.close();
+    }
+  });
   it.each(surfaces)(
     "refuses a non-integer or non-positive key id before upstream work via %s",
     async (surface) => {

@@ -38,6 +38,12 @@ const KEY_ENTROPY_CHARS = 32;
 const DISPLAY_PREFIX_LENGTH = KEY_PREFIX.length + 8;
 /** The most characters a key's name can hold, on every surface. */
 export const API_KEY_NAME_MAX = 200;
+/**
+ * The longest life of a key a CLI sign-in creates. `bea cloud git setup` asks
+ * for 90 days counted on its own machine's clock, so a day is added for a clock
+ * that runs ahead of this one.
+ */
+export const CLI_API_KEY_MAX_DAYS = 91;
 
 const OPERATION_FOR_SCOPE: Record<ApiScope, OperationClass> = {
   "ledger.read": "read",
@@ -165,6 +171,9 @@ export const isApiKeyLive = (key: ApiKey, now: Date): boolean =>
  * 4. **A pin names only a ledger its minter can read.** Any other ledger,
  *    private to someone else or missing, refuses as reads do ("Ledger not
  *    found"), so minting never tells the two apart.
+ * 5. **A CLI sign-in mints only what Git needs:** `ledger.read` and
+ *    `ledger.write`, for at most `CLI_API_KEY_MAX_DAYS`. Any other key is
+ *    created in a browser.
  */
 export class ApiKeyService implements IApiKeyService {
   constructor(private readonly deps: ApiKeyServiceDeps) {}
@@ -207,6 +216,8 @@ export class ApiKeyService implements IApiKeyService {
         `A key cannot be granted scopes its creator does not hold: ${widened.join(", ")}`,
       );
     }
+
+    if (identity.cli === true) assertCliMayMint(scopes, input.expiresAt);
 
     const requestedLedgerScope = normalizeLedgerScope(input.ledgerScope);
     if (
@@ -359,6 +370,25 @@ export class ApiKeyService implements IApiKeyService {
 
   async stampLastUsed(keyId: string, now: Date = new Date()): Promise<void> {
     await this.deps.models.apiKey.touchLastUsedAt(this.deps.db, keyId, now);
+  }
+}
+
+/** Refuse a CLI sign-in any key beyond the limits rule 5 states. */
+function assertCliMayMint(
+  scopes: readonly ApiScope[],
+  expiresAt: Date | undefined,
+): void {
+  const latest = Date.now() + CLI_API_KEY_MAX_DAYS * 24 * 60 * 60 * 1000;
+  if (
+    scopes.includes("ledger.admin") ||
+    !expiresAt ||
+    expiresAt.getTime() > latest
+  ) {
+    throw new ForbiddenError(
+      `A CLI sign-in can create only a key with ledger.read or ledger.write that expires within ${CLI_API_KEY_MAX_DAYS} days`,
+      undefined,
+      "Create any other key in a browser, in the dashboard under Settings → Personal access tokens.",
+    );
   }
 }
 

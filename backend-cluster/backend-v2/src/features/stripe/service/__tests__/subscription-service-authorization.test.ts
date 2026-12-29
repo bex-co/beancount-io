@@ -218,6 +218,27 @@ describe("SubscriptionService authorization boundary", () => {
     },
   );
 
+  it.each(
+    BILLING_CASES.filter(
+      ({ action }) => action !== AUTHORIZATION_ACTIONS.USER_BILLING_STATUS_READ,
+    ),
+  )(
+    "performs no billing work when $action is denied to a CLI sign-in",
+    async ({ call }) => {
+      const { service, deps } = makeService(
+        new AuthorizationService({ check: async () => true }),
+      );
+
+      await expect(
+        call(service, { ...session, cli: true }),
+      ).rejects.toMatchObject({
+        category: ErrorCategory.FORBIDDEN,
+        metadata: { hint: expect.stringContaining("browser") },
+      });
+      expectNoBillingWork(deps);
+    },
+  );
+
   it("fails closed before Stripe when the relationship source is unavailable", async () => {
     const events: AuditEvent[] = [];
     setAuditSink(async (event) => {

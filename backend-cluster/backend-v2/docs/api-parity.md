@@ -20,10 +20,11 @@ of complete behavioral parity.
 The current `AuthorizationService` action catalog is the authority, rather than
 old exemption prose or the operation's rate-limit class. In particular:
 
-- `user.delete` accepts a session, or an OAuth credential holding `ledger.admin`
-  with no ledger pin (what the Beancount app's sign-in always holds), and checks
-  the exact-self user lifecycle relationship. It does not require a native OAuth
-  client ID; API keys remain forbidden. MCP withholds it by directory policy.
+- `user.delete` accepts a browser session, or an OAuth credential holding
+  `ledger.admin` with no ledger pin (what the Beancount app's sign-in always
+  holds), and checks the exact-self user lifecycle relationship. It does not
+  require a native OAuth client ID; API keys and CLI sign-ins are refused. MCP
+  withholds it by directory policy.
   No credential-policy expansion is required to close this row.
 - User profile updates/search, follow/unfollow, billing, and authentication
   ceremonies retain their existing credential exclusions, apart from the app's
@@ -36,6 +37,13 @@ old exemption prose or the operation's rate-limit class. In particular:
   (w31-routine/444). Listing and revoking keys need an account-wide
   credential: a ledger-pinned one is refused 403 on REST and GraphQL. API-key
   management is not on MCP at all (exception 9).
+- A CLI sign-in (`bea cloud login`) is a session for ledger work, not for the
+  account. On REST and GraphQL alike it is refused 403 when it adds an SSH key,
+  deletes the account, acts on billing or changes the profile, and the refusal
+  points to a browser. A key it creates may hold only `ledger.read` and
+  `ledger.write` and must expire within 91 days: `bea cloud git setup` asks for
+  90 on its own clock. Listing and removing keys stay open to it, because
+  `bea cloud logout` revokes the key `bea` made.
 - Ledger and bank calls select a target, then the protected service checks current
   relationships and the credential pin. Target selection never grants authority.
 - The public social reads `getUserProfile`, `getUserRepositories` and
@@ -97,9 +105,10 @@ none can dissolve into stale exemption prose:
    temp-upload creation permit read-capability credentials by existing policy,
    despite their write-class transport budgets; the operation class is
    rate-limit metadata, not a credential grant.
-6. **`user.delete` needs an account-wide admin credential.** Sessions, and
-   OAuth credentials holding `ledger.admin` with no ledger pin, may delete the
-   exact-self account; API keys may not. No native-client requirement exists.
+6. **`user.delete` needs an account-wide admin credential.** Browser sessions,
+   and OAuth credentials holding `ledger.admin` with no ledger pin, may delete
+   the exact-self account; API keys and CLI sign-ins may not. No native-client
+   requirement exists.
 7. **Raw-byte and browser-ceremony exclusions.** Archive bytes have no GraphQL
    twin (bytes, not fields); login/OTP/billing/Plaid-Link ceremonies stay on
    their browser surfaces with written reasons in the op-class table.
@@ -698,8 +707,8 @@ behavior is preserved rather than replaced by a transport-specific fallback.
 SSH public-key list/get/create/delete now have REST and MCP bindings through
 `LedgerPublicKeyService`. They preserve exact-self administrative authorization
 and need an account-wide credential: an SSH key reaches every ledger on the
-account, so a ledger-pinned credential is refused 403. The `managePublicKeys`
-create/delete branches retain separate canonical actions and validate their
+account, so a ledger-pinned credential is refused 403, as is a CLI sign-in that
+adds one. The `managePublicKeys` create/delete branches retain separate canonical actions and validate their
 own inputs. `public-key-parity.test.ts` runs the actual adapters, service, PDP,
 and exact-self relationship evaluator with controlled per-user key storage;
 it checks ownership refusals, pagination, creation/deletion effects, duplicate
@@ -791,9 +800,9 @@ retain the shared read capability and exact-self checks. MCP defaults an omitted
 userId to its authenticated caller and keeps the same protected service boundary.
 
 Account deletion now has REST and MCP bindings that retain the canonical
-USER_DELETE policy: interactive sessions and account-wide OAuth with
-`ledger.admin` are eligible, API keys are not, and no target selector is
-introduced. Real adapter tests run the account service against controlled
+USER_DELETE policy: browser sessions and account-wide OAuth with
+`ledger.admin` are eligible, API keys and CLI sign-ins are not, and no target
+selector is introduced. Real adapter tests run the account service against controlled
 external dependencies and local transaction state, checking cleanup order and
 its existing partial-failure boundaries. This is not live Stripe/Plaid/Gitea
 deletion evidence.

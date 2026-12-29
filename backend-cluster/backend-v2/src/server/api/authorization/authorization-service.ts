@@ -64,6 +64,13 @@ type CredentialRequirement = {
   readonly accountWideMessage?: string;
   /** An OAuth credential must belong to the Beancount app. */
   readonly oauthFromAppOnly?: boolean;
+  /**
+   * A `bea` sign-in is refused, though it is a session: it works on ledgers,
+   * and the account itself changes in a browser. Told by the token's signed
+   * mark alone (`Identity.cli`), since judging an unmarked token by its
+   * lifetime can refuse a browser session (`IJwtModel.isCliSession`).
+   */
+  readonly refuseCliSession?: boolean;
 };
 
 type AuditClass = "read" | "write" | "admin";
@@ -132,6 +139,7 @@ const SESSION_ONLY = ["session"] as const;
 
 const BILLING_CREDENTIAL: CredentialRequirement = {
   methods: SESSION_ONLY,
+  refuseCliSession: true,
   denyMessageByMethod: {
     oauth: "Managing billing requires a full signed-in session",
     apikey: "Managing billing requires a full signed-in session",
@@ -147,6 +155,12 @@ const APP_BILLING_CREDENTIAL: CredentialRequirement = {
   ...BILLING_CREDENTIAL,
   methods: INTERACTIVE_OR_OAUTH,
   oauthFromAppOnly: true,
+};
+
+/** A CLI sign-in may read the plan and store identifiers, not confirm a purchase. */
+const APP_BILLING_READ_CREDENTIAL: CredentialRequirement = {
+  ...APP_BILLING_CREDENTIAL,
+  refuseCliSession: false,
 };
 
 const LEDGER_SOCIAL_READ_CREDENTIAL: CredentialRequirement = {
@@ -206,14 +220,16 @@ const ACCOUNT_CREDENTIAL_ADMIN: CredentialRequirement = {
 };
 
 /**
- * Deleting the account: a browser session, or an OAuth token holding
- * `ledger.admin` on an account-wide grant — what the Beancount app's sign-in
- * always holds (Apple 5.1.1(v) in-app deletion). A narrower scope or a ledger
- * pin carries no authority over the whole account, and API keys never did.
+ * Deleting the account: a browser session, not a CLI one, or an OAuth token
+ * holding `ledger.admin` on an account-wide grant — what the Beancount app's
+ * sign-in always holds (Apple 5.1.1(v) in-app deletion). A narrower scope or a
+ * ledger pin carries no authority over the whole account, and API keys never
+ * did.
  */
 const ACCOUNT_DELETION_CREDENTIAL: CredentialRequirement = {
   methods: INTERACTIVE_OR_OAUTH,
   capability: "admin",
+  refuseCliSession: true,
   requireAccountWideCredential: true,
   accountWideMessage:
     "A credential pinned to one ledger cannot delete the account",
@@ -324,7 +340,7 @@ const ACTION_REQUIREMENTS: Readonly<
   },
   [AUTHORIZATION_ACTIONS.USER_PROFILE_UPDATE]: {
     relationships: userRelationship(USER_RELATIONSHIPS.WRITE_PROFILE),
-    credential: { methods: SESSION_ONLY },
+    credential: { methods: SESSION_ONLY, refuseCliSession: true },
     auditClass: "write",
   },
   [AUTHORIZATION_ACTIONS.USER_DELETE]: {
@@ -375,12 +391,12 @@ const ACTION_REQUIREMENTS: Readonly<
   },
   [AUTHORIZATION_ACTIONS.USER_BILLING_STATUS_READ]: {
     relationships: userRelationship(USER_RELATIONSHIPS.READ_BILLING),
-    credential: APP_BILLING_CREDENTIAL,
+    credential: APP_BILLING_READ_CREDENTIAL,
     auditClass: "read",
   },
   [AUTHORIZATION_ACTIONS.USER_BILLING_STORE_IDENTITY_READ]: {
     relationships: userRelationship(USER_RELATIONSHIPS.READ_BILLING),
-    credential: APP_BILLING_CREDENTIAL,
+    credential: APP_BILLING_READ_CREDENTIAL,
     auditClass: "read",
   },
   [AUTHORIZATION_ACTIONS.USER_BILLING_STORE_PURCHASE_CONFIRM]: {
@@ -580,7 +596,7 @@ const ACTION_REQUIREMENTS: Readonly<
   },
   [AUTHORIZATION_ACTIONS.USER_PUBLIC_KEYS_CREATE]: {
     relationships: userRelationship(USER_RELATIONSHIPS.WRITE_PUBLIC_KEYS),
-    credential: ACCOUNT_CREDENTIAL_ADMIN,
+    credential: { ...ACCOUNT_CREDENTIAL_ADMIN, refuseCliSession: true },
     auditClass: "admin",
   },
   [AUTHORIZATION_ACTIONS.USER_PUBLIC_KEYS_DELETE]: {
@@ -986,6 +1002,16 @@ const credentialDenial = (
     return {
       message: "This credential type cannot perform this operation",
       hint,
+    };
+  }
+  if (
+    requirement.refuseCliSession &&
+    identity.method === "session" &&
+    identity.cli === true
+  ) {
+    return {
+      message: "This operation requires a browser sign-in, not a CLI one",
+      hint: "Sign in to the dashboard in a browser and do this there.",
     };
   }
   if (

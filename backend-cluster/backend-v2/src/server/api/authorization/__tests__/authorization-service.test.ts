@@ -1846,6 +1846,85 @@ describe("AuthorizationService", () => {
     ).resolves.toMatchObject({ allowed: true });
   });
 
+  describe("a CLI sign-in", () => {
+    const cliSession: Identity = { ...identity("session"), cli: true };
+    const browserSession: Identity = { ...identity("session"), cli: false };
+    const ACCOUNT_ACTIONS = Object.values(AUTHORIZATION_ACTIONS).filter(
+      (action) => action.startsWith("user."),
+    );
+    const targetOf = (action: AuthorizationAction) =>
+      action === AUTHORIZATION_ACTIONS.USER_CREDENTIALS_REVOKE
+        ? apiKeyResource("akey_1")
+        : userResource("usr_alice");
+    const allowed = async (principal: Identity, action: AuthorizationAction) =>
+      (
+        await new AuthorizationService({ check: async () => true }).authorize({
+          principal,
+          action,
+          resource: targetOf(action),
+        })
+      ).allowed;
+
+    // The whole list, so an account action added later is decided here.
+    it("is refused exactly the account actions that belong to a browser", async () => {
+      const refused: AuthorizationAction[] = [];
+      for (const action of ACCOUNT_ACTIONS) {
+        expect([action, await allowed(browserSession, action)]).toEqual([
+          action,
+          true,
+        ]);
+        if (!(await allowed(cliSession, action))) refused.push(action);
+      }
+      expect(refused.sort()).toEqual(
+        [
+          AUTHORIZATION_ACTIONS.USER_PROFILE_UPDATE,
+          AUTHORIZATION_ACTIONS.USER_DELETE,
+          AUTHORIZATION_ACTIONS.USER_PUBLIC_KEYS_CREATE,
+          AUTHORIZATION_ACTIONS.USER_BILLING_STORE_PURCHASE_CONFIRM,
+          AUTHORIZATION_ACTIONS.USER_BILLING_CHECKOUT_CREATE,
+          AUTHORIZATION_ACTIONS.USER_BILLING_PORTAL_CREATE,
+          AUTHORIZATION_ACTIONS.USER_BILLING_SUBSCRIPTION_CANCEL,
+          AUTHORIZATION_ACTIONS.USER_BILLING_SUBSCRIPTION_RESUME,
+          AUTHORIZATION_ACTIONS.USER_BILLING_SUBSCRIPTION_UPGRADE,
+          AUTHORIZATION_ACTIONS.USER_BILLING_PLAN_CHANGE_PREVIEW,
+          AUTHORIZATION_ACTIONS.USER_BILLING_PLAN_CHANGE_APPLY,
+          AUTHORIZATION_ACTIONS.USER_BILLING_PLAN_CHANGE_CANCEL,
+        ].sort(),
+      );
+    });
+
+    it("is told to use a browser, before any relationship read", async () => {
+      const relationships = { check: jest.fn(async () => true) };
+      await expect(
+        new AuthorizationService(relationships).authorizeOrThrow({
+          principal: cliSession,
+          action: AUTHORIZATION_ACTIONS.USER_PUBLIC_KEYS_CREATE,
+          resource: userResource("usr_alice"),
+        }),
+      ).rejects.toMatchObject({
+        category: ErrorCategory.FORBIDDEN,
+        metadata: {
+          reason: "credential_not_permitted",
+          hint: expect.stringContaining("browser"),
+        },
+      });
+      expect(relationships.check).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      AUTHORIZATION_ACTIONS.LEDGER_FILES_WRITE,
+      ...LEDGER_ADMIN_ACTIONS.map(([action]) => action),
+    ])("keeps %s on a ledger", async (action) => {
+      await expect(
+        new AuthorizationService({ check: async () => true }).authorize({
+          principal: cliSession,
+          action,
+          resource: ledgerResource("alice/main"),
+        }),
+      ).resolves.toMatchObject({ allowed: true });
+    });
+  });
+
   it("returns actionable credential denial messages", async () => {
     const service = new AuthorizationService({ check: async () => true });
     await expect(

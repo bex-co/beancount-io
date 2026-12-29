@@ -311,6 +311,27 @@ describe("account deletion through real transports and the existing cleanup serv
       }
     },
   );
+  it.each(surfaces)(
+    "%s deletes for a browser session and refuses a CLI sign-in before any account lookup or cleanup",
+    async (surface) => {
+      const session = { ...caller, method: "session", scopes: new Set() };
+      const cli = await fixture({ ...session, cli: true } as Identity);
+      try {
+        expect((await cli.delete(surface)).success).toBe(false);
+        expect(cli.effects).toEqual([]);
+        expect(cli.getById).not.toHaveBeenCalled();
+      } finally {
+        await cli.close();
+      }
+      const browser = await fixture({ ...session, cli: false } as Identity);
+      try {
+        expect((await browser.delete(surface)).success).toBe(true);
+        expect([...browser.rows]).toEqual(["other-user"]);
+      } finally {
+        await browser.close();
+      }
+    },
+  );
   it.each(
     surfaces.flatMap((surface) =>
       (

@@ -69,7 +69,8 @@ authorized browser session or an API-audience OAuth credential with admin
 capability. The request body includes `name`, `scopes`, and
 `ledgerScope: "alice/books"`; `expiresAt` is optional. See the
 [key schemas](../src/features/apikeys/api/api-key-schemas.ts). An API key cannot
-create another API key.
+create another API key, and a CLI sign-in can create only one with
+`ledger.read` or `ledger.write` that expires within 91 days.
 
 MCP itself has no key-management tool. Creating, listing, and revoking keys
 happens in the dashboard, the CLI, REST, or GraphQL. The connector directories

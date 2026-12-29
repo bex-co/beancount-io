@@ -178,9 +178,9 @@ beside `AuthorizationService`:
 | Canonical action                       | Transport aliases                              | Preserved credential ceiling                         | Relationship requirement                         |
 | -------------------------------------- | ---------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------ |
 | `user.profile.read`                    | `GQL Query.userProfile`                        | session, or OAuth/API key with `ledger.read`         | `user#can_read_profile`                          |
-| `user.profile.search`                  | `GQL Query.getUserByExactMatch`                | browser session only                                 | exact-self `user#can_read_profile`               |
+| `user.profile.search`                  | `GQL Query.getUserByExactMatch`                | session only                                         | exact-self `user#can_read_profile`               |
 | `user.profile.update`                  | `GQL Mutation.updateUsername`, `updateProfile` | browser session only                                 | exact-self `user#can_write_profile`              |
-| `user.delete`                          | `GQL Mutation.deleteAccount`                   | session; account-wide OAuth, `ledger.admin`          | exact-self `user#can_write_lifecycle`            |
+| `user.delete`                          | `GQL Mutation.deleteAccount`                   | browser session; account-wide OAuth, `ledger.admin`  | exact-self `user#can_write_lifecycle`            |
 | `user.credentials.list`                | GraphQL/REST/MCP API-key list                  | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_read_credentials`           |
 | `user.credentials.create`              | GraphQL/REST/MCP API-key create                | session, or OAuth with `ledger.admin`; never API key | exact-self `user#can_write_credentials`          |
 | `user.credentials.revoke`              | GraphQL/REST/MCP API-key revoke                | session; account-wide OAuth/API key, `ledger.admin`  | key owner has `user#can_write_credentials`       |
@@ -194,11 +194,11 @@ beside `AuthorizationService`:
 | `user.billing.plan_change.apply`       | `GQL Mutation.changePlan`                      | browser session only                                 | exact-self `user#can_write_billing`              |
 | `user.billing.plan_change.cancel`      | `GQL Mutation.cancelScheduledPlanChange`       | browser session only                                 | exact-self `user#can_write_billing`              |
 | `user.billing.store_identity.read`     | `GQL Query.storeBillingIdentity`               | session, or the Beancount app's OAuth client         | exact-self `user#can_read_billing`               |
-| `user.billing.store_purchase.confirm`  | `GQL Mutation.confirmStorePurchase`            | session, or the Beancount app's OAuth client         | exact-self `user#can_write_billing`              |
+| `user.billing.store_purchase.confirm`  | `GQL Mutation.confirmStorePurchase`            | browser session, or the Beancount app's OAuth client | exact-self `user#can_write_billing`              |
 | `user.ai_usage.read`                   | `GQL Query.aiCfoUsage`                         | session, or OAuth/API key with `ledger.read`         | exact-self `user#owner`                          |
 | `user.social.feed.read`                | `GQL Query.getFeed`                            | session, or account-wide OAuth with `ledger.read`    | exact-self `user#can_read_social`                |
-| `user.social.follow.create`            | `GQL Mutation.followUser`                      | browser session only                                 | exact-self `user#can_write_social`               |
-| `user.social.follow.delete`            | `GQL Mutation.unfollowUser`                    | browser session only                                 | exact-self `user#can_write_social`               |
+| `user.social.follow.create`            | `GQL Mutation.followUser`                      | session only                                         | exact-self `user#can_write_social`               |
+| `user.social.follow.delete`            | `GQL Mutation.unfollowUser`                    | session only                                         | exact-self `user#can_write_social`               |
 | `ledger.social.star.status.read`       | authenticated `Ledger.isStarred`               | session, or OAuth/API key with `ledger.read`         | current `ledger#can_read_contents`               |
 | `ledger.social.star.create`            | `GQL Mutation.starLedger`                      | session, or OAuth/API key with `ledger.write`        | current `ledger#can_read_contents`               |
 | `ledger.social.star.delete`            | `GQL Mutation.unstarLedger`                    | session, or OAuth/API key with `ledger.write`        | current `ledger#can_read_contents`               |
@@ -227,7 +227,7 @@ beside `AuthorizationService`:
 | `ledger.collaborators.leave`           | `GQL Mutation.leaveLedger`                     | session, or OAuth/API key with `ledger.admin`        | current explicit collaborator `ledger#can_leave` |
 | `user.public_keys.list`                | `GQL Query.listPublicKeys`                     | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_read_public_keys`           |
 | `user.public_keys.read`                | `GQL Query.getPublicKey`                       | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_read_public_keys`           |
-| `user.public_keys.create`              | `GQL Mutation.createPublicKey`                 | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_write_public_keys`          |
+| `user.public_keys.create`              | `GQL Mutation.createPublicKey`                 | browser; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_write_public_keys`          |
 | `user.public_keys.delete`              | `GQL Mutation.deletePublicKey`                 | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_write_public_keys`          |
 
 These actions are permissions; the `read`/`write` operational class in
@@ -455,6 +455,15 @@ reach. Minting stays open to a pinned OAuth grant, because the minted key
 inherits the pin, and introspection reports only on a token the caller already
 holds. Ledger creation refuses a pin in `LedgerWorkflow.createLedger`.
 
+"Session" in the tables above includes a CLI sign-in, one from
+`bea cloud login`; "browser" does not (`refuseCliSession`). A CLI sign-in works
+on ledgers and not on the account: it is refused with `credential_not_permitted`
+when it adds an SSH key, deletes the account, acts on billing or changes the
+profile, and still lists and removes SSH keys and API keys. `ApiKeyService.mint`
+lets it create only a key with `ledger.read` or `ledger.write` that expires
+within 91 days, which is what `bea cloud git setup` needs. It is told by the
+`cli` claim signed into the session token.
+
 ### Ledgers
 
 A ledger has durable owner, collaborator, and public-access relationships:
@@ -510,7 +519,7 @@ The complete executed decision is intentionally small:
 
 ```text
 allow user.delete when
-  credential is a browser session,
+  credential is a browser session (not a CLI sign-in),
     or an OAuth user token that holds ledger.admin and has no ledger pin
   AND resource == user:<subject>
   AND RelationshipCheck(user:<subject>, can_write_lifecycle, user:<subject>) is true
@@ -521,9 +530,9 @@ cannot select another user. The existing argument-free GraphQL mutation works
 unchanged for both dashboard sessions and the mobile OAuth session: the
 Beancount app's sign-in always holds every scope on an account-wide grant. An
 OAuth token without `ledger.admin`, or one pinned to a ledger, is refused with
-`credential_not_permitted`, as is every API key. This slice does not add step-up
-login, a deletion grant, Redis state, a new OAuth scope, or a mobile/dashboard
-contract change.
+`credential_not_permitted`, as is every API key and CLI sign-in. This slice does
+not add step-up login, a deletion grant, Redis state, a new OAuth scope, or a
+mobile/dashboard contract change.
 
 ## Self-service billing
 

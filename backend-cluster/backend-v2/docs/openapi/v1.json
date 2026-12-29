@@ -8345,7 +8345,7 @@
       },
       "post": {
         "summary": "Create an SSH public key for the caller",
-        "description": "Administrative account operation; a credential pinned to one ledger gets 403. Key format and uniqueness are checked by the repository service. Every SSH key can push to the ledgers its owner can write: readOnly defaults to false, and readOnly: true is refused with 400 BAD_USER_INPUT. For read-only access, use a ledger.read API key over HTTPS.",
+        "description": "Administrative account operation; a credential pinned to one ledger, or a CLI sign-in, gets 403: add keys from a browser. Key format and uniqueness are checked by the repository service. Every SSH key can push to the ledgers its owner can write: readOnly defaults to false, and readOnly: true is refused with 400 BAD_USER_INPUT. For read-only access, use a ledger.read API key over HTTPS.",
         "tags": [
           "Ledger v1"
         ],
@@ -22665,7 +22665,7 @@
     "/api-gateway/v1/account": {
       "delete": {
         "summary": "Delete the authenticated account",
-        "description": "Permanently deletes the caller's account using the existing subscription, bank, credential, and ledger-user cleanup. Requires a session, or an OAuth token that holds ledger.admin and is not pinned to a ledger; any other credential (an OAuth token without ledger.admin, one pinned to a ledger, or an API key) gets 403 before the account is looked up or anything is cleaned up. No user or ledger selector and no preview.",
+        "description": "Permanently deletes the caller's account using the existing subscription, bank, credential, and ledger-user cleanup. Requires a browser session, or an OAuth token that holds ledger.admin and is not pinned to a ledger; any other credential (a CLI sign-in, an OAuth token without ledger.admin, one pinned to a ledger, or an API key) gets 403 before the account is looked up or anything is cleaned up. No user or ledger selector and no preview.",
         "tags": [
           "Ledger v1"
         ],
@@ -25415,7 +25415,7 @@
       },
       "post": {
         "summary": "Mint an API key",
-        "description": "Creates a key and returns its plaintext, which is shown here and never again. Requires a paid plan, and cannot be called with an API key — sign in, or use an OAuth grant.",
+        "description": "Creates a key and returns its plaintext, which is shown here and never again. Requires a paid plan, and cannot be called with an API key — sign in, or use an OAuth grant. A CLI sign-in can create only a key with ledger.read or ledger.write that expires within 91 days; any other key gets 403.",
         "tags": [
           "Ledger v1"
         ],

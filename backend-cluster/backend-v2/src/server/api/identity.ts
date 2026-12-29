@@ -367,11 +367,18 @@ export function assertSessionIdentity(
  * a CLI one.
  *
  * A `bea` sign-in resolves as a session too, told apart by its token's signed
- * claim (`IJwtModel.isCliSession`). It may do what a session does except the
- * ceremonies a person performs in a browser: approving an OAuth grant or
- * another CLI sign-in, vouching for a provider sign-on, linking or unlinking a
- * sign-in provider. Approving and linking would turn a token that ends within
- * a month, or at logout, into access that does not.
+ * claim (`IJwtModel.isCliSession`). It reads and writes ledgers as a session
+ * does, but leaves to a browser:
+ *
+ * - the ceremonies a person performs there: approving an OAuth grant or another
+ *   CLI sign-in, vouching for a provider sign-on, linking or unlinking a
+ *   sign-in provider;
+ * - adding an SSH key, deleting the account, acting on billing and changing the
+ *   profile, which the authorization policy refuses it (`refuseCliSession`);
+ * - an API key beyond the limits `ApiKeyService.mint` sets for it.
+ *
+ * Approving, linking, an SSH key or an unlimited API key would turn a token
+ * that ends within a month, or at logout, into access that does not.
  */
 export function isBrowserSession(
   identity: Identity | undefined,

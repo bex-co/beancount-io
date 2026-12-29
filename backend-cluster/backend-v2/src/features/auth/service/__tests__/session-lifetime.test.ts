@@ -11,6 +11,11 @@ import {
 import { MagicLinkTokenRedisModel } from "@/features/auth/data/magic-link-token-model";
 import { signJwt } from "@/features/auth/utils/jwt-crypto-utils";
 import { resolveSessionIdentity, type Identity } from "@/server/api/identity";
+import {
+  AUTHORIZATION_ACTIONS,
+  AuthorizationService,
+  userResource,
+} from "@/server/api/authorization";
 import { ForbiddenError } from "@/shared/errors";
 
 jest.mock("@/foundation/redis/redis-counter", () => ({
@@ -204,6 +209,25 @@ describe.each([YEAR_MINS, 30 * DAY_MINS, 7 * DAY_MINS, 5])(
     });
   },
 );
+
+it("a CLI sign-in stays refused an SSH key through a refresh, a browser one does not", async () => {
+  const { auth, identify, signInBrowser, signInCli } = fixture();
+  const mayAddKey = async (token: string) =>
+    (
+      await new AuthorizationService({ check: async () => true }).authorize({
+        principal: await identify(token),
+        action: AUTHORIZATION_ACTIONS.USER_PUBLIC_KEYS_CREATE,
+        resource: userResource("user-1"),
+      })
+    ).allowed;
+
+  const cli = await signInCli();
+  expect(await mayAddKey(cli)).toBe(false);
+  const refreshed = await auth.refreshToken(await identify(cli), cli);
+  expect(await mayAddKey(refreshed.token)).toBe(false);
+
+  expect(await mayAddKey(await signInBrowser())).toBe(true);
+});
 
 // The last two are deployments that set AUTH_JWT_EXP_MINUTES: a browser session
 // no longer than a CLI sign-in must not be mistaken for one.
