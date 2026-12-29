@@ -39,7 +39,7 @@ const unmarked = () =>
           !argument.startsWith("withAppMarker(") &&
           // A value marked just above the call.
           !(
-            /^browserUrl\)/.test(argument) &&
+            /^browserUrl[,)]/.test(argument) &&
             text.includes("browserUrl = withAppMarker(")
           ) &&
           !NOT_OUR_PAGES.some(

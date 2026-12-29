@@ -7,6 +7,7 @@ import * as pending from "../pending-app-link";
 import * as resolve from "../resolve-app-link";
 import * as rewrite from "../rewrite-system-path";
 import * as serverLink from "../server-link";
+import * as siteUrl from "../../site-url";
 
 /**
  * A link reaches both `+native-intent` and `useAppLinkHandler`, at a cold start
@@ -18,8 +19,12 @@ const PREFIXED = "https://host.example/bc/";
 const JOURNAL = "beancount://ledger/org/books/journal";
 const NO_SCREEN = "ledger/org/books/files/blob/dev/payroll.bean";
 
+const { withAppMarker } = siteUrl;
+
 let browsed: string[];
 let opened: string[];
+/** How often a link closed the sheets that were up. */
+let closed: number;
 
 function load(file: string, modules: Record<string, unknown>) {
   const exports: Record<string, any> = {};
@@ -60,7 +65,9 @@ function startApp(
         if (!before || deps.some((dep, i) => dep !== before[i])) effect();
       },
     },
+    "expo-web-browser": {},
     "react-native": {
+      Platform: { OS: "ios" },
       Linking: {
         getInitialURL: async () => launchUrl,
         openURL: async (url: string) => void browsed.push(url),
@@ -98,13 +105,18 @@ function startApp(
     "@/common/app-links/modal-routes": modalRoutes,
     "./pending-app-link": pending,
     "./server-link": serverLink,
+    "@/common/app-links/server-link": serverLink,
     "./rewrite-system-path": rewrite,
     "@/common/app-links/rewrite-system-path": rewrite,
     "@/common/app-links/resolve-app-link": resolve,
-    "@/common/site-url": { withAppMarker: (url: string) => url },
+    "@/common/site-url": siteUrl,
     "@/common/unsaved-edits-guard": { hasUnsavedEdits: () => false },
-    "@/common/hooks/use-close-on-link": { closeOpenOverlays: () => undefined },
+    "@/common/hooks/use-close-on-link": {
+      closeOpenOverlays: () => void (closed += 1),
+    },
   };
+  modules["./open-in-browser"] = load("../open-in-browser.ts", modules);
+  modules["@/common/app-links/open-in-browser"] = modules["./open-in-browser"];
   const { redirectSystemPath } = load(
     "../../../../app/+native-intent.tsx",
     modules,
@@ -117,9 +129,11 @@ function startApp(
   if (launchUrl) redirectSystemPath({ path: launchUrl, initial: true });
   render();
   return {
+    /** Returns what `+native-intent` tells Expo Router to open. */
     receive: (url: string) => {
-      redirectSystemPath({ path: url, initial: false });
+      const path = redirectSystemPath({ path: url, initial: false });
       listener({ url });
+      return path;
     },
     /** A sign-in or a token refresh: both publish a new session object. */
     newSession: () => {
@@ -140,6 +154,7 @@ async function deliver(
 ) {
   browsed = [];
   opened = [];
+  closed = 0;
   pending.clearPendingAppLink();
   const app = startApp(server, signedIn, cold ? url : null);
   if (!cold) app.receive(url);
@@ -183,7 +198,7 @@ describe("a link on the selected server", () => {
     for (const server of [HOSTED, SELF, PREFIXED]) {
       for (const [signedIn, cold] of STATES) {
         await deliver(`beancount://${NO_SCREEN}`, server, signedIn, cold);
-        expect(browsed).toEqual([`${server}${NO_SCREEN}`]);
+        expect(browsed).toEqual([withAppMarker(`${server}${NO_SCREEN}`)]);
         expect(opened).toEqual([]);
       }
     }
@@ -193,7 +208,7 @@ describe("a link on the selected server", () => {
     for (const server of [HOSTED, SELF, PREFIXED]) {
       for (const [signedIn, cold] of STATES) {
         await deliver(`${HOSTED}${NO_SCREEN}`, server, signedIn, cold);
-        expect(browsed).toEqual([`${HOSTED}${NO_SCREEN}`]);
+        expect(browsed).toEqual([withAppMarker(`${HOSTED}${NO_SCREEN}`)]);
         expect(opened).toEqual([]);
       }
     }
@@ -203,9 +218,54 @@ describe("a link on the selected server", () => {
     const url = `${HOSTED}ledger/org/books/journal`;
     for (const [signedIn, cold] of STATES) {
       await deliver(url, SELF, signedIn, cold);
-      expect(browsed).toEqual([url]);
+      expect(browsed).toEqual([withAppMarker(url)]);
       expect(opened).toEqual([]);
       expect(pending.peekPendingAppLink()).toBe(null);
+    }
+  });
+
+  it("leaves a running app where it is for another server's ledger", async () => {
+    for (const page of ["", "/journal", "/budget", "/account/Assets:Cash"]) {
+      const url = `${HOSTED}ledger/org/books${page}`;
+      for (const signedIn of [true, false]) {
+        const app = await deliver(url, SELF, signedIn, false);
+        expect(await app.receive(url)).toBe(null);
+        expect(closed).toBe(0);
+      }
+    }
+    // The selected server's own link, and one that names no ledger, as before.
+    for (const [url, server, page] of [
+      [`${SELF}ledger/org/books/journal`, SELF, "/transactions"],
+      [`${HOSTED}ledger/org/books/journal`, HOSTED, "/transactions"],
+      [`${HOSTED}docs`, SELF, `${HOSTED}docs`],
+      ["beancount://plan", SELF, "beancount://plan"],
+    ]) {
+      const app = await deliver(url, server, true, false);
+      expect(await app.receive(url)).toBe(page);
+      expect(closed).toBe(2);
+    }
+  });
+
+  it("opens the browser once when Android hands the link back", async () => {
+    for (const [url, server] of [
+      [`${HOSTED}ledger/org/books/journal`, SELF],
+      [`${HOSTED}${NO_SCREEN}`, HOSTED],
+      [`${HOSTED}${NO_SCREEN}`, SELF],
+      [`beancount://${NO_SCREEN}`, HOSTED],
+    ]) {
+      for (const [signedIn, cold] of STATES) {
+        const app = await deliver(url, server, signedIn, cold);
+        const [handedOver] = browsed;
+        for (const again of [handedOver, handedOver, url]) {
+          app.receive(again);
+          await settle();
+        }
+        expect(browsed).toEqual([handedOver]);
+        // Another link still opens.
+        app.receive(`${HOSTED}ledger/open_ledger`);
+        await settle();
+        expect(browsed.length).toBe(2);
+      }
     }
   });
 

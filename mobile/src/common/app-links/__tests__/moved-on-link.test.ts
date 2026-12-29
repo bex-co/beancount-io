@@ -302,7 +302,9 @@ function mount() {
         if (!before || deps.some((dep, i) => dep !== before[i])) effect();
       },
     },
+    "expo-web-browser": {},
     "react-native": {
+      Platform: { OS: "ios" },
       InteractionManager: { runAfterInteractions: (fn: () => void) => fn() },
       Linking: {
         getInitialURL: async () => null,
@@ -412,6 +414,7 @@ function mount() {
       },
     },
   };
+  modules["./open-in-browser"] = load("open-in-browser.ts", modules);
   modules["./open-app-link"] = load("open-app-link.ts", modules);
   const handler = load("use-app-link-handler.ts", modules);
   render = () => {
@@ -434,11 +437,14 @@ const receive = (url: string) => {
  * page that reaches the navigator while its screens are changing is lost.
  */
 const { redirectSystemPath } = load("../../../app/+native-intent.tsx", {
-  "react-native": { Linking: { openURL: async () => undefined } },
   "@/common/app-links/rewrite-system-path": rewrite,
   "@/common/app-links/resolve-app-link": { HOSTED_APP_ORIGIN: ORIGIN },
   "@/common/app-links/modal-routes": modalRoutes,
-  "@/common/site-url": { withAppMarker: (url: string) => url },
+  "@/common/app-links/open-in-browser": {},
+  "@/common/app-links/server-link": {
+    resolveServerLink: () => ({ kind: "open" }),
+  },
+  "@/common/vars/server-url": { getServerUrl: () => ORIGIN },
 });
 const openInRouter = async (url: string) => {
   emit(url);

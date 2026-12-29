@@ -1,21 +1,22 @@
-import { Linking } from "react-native";
 import {
   browserFallbackUrl,
   rewriteSystemPath,
 } from "@/common/app-links/rewrite-system-path";
 import { HOSTED_APP_ORIGIN } from "@/common/app-links/resolve-app-link";
 import { closeModalRoutes } from "@/common/app-links/modal-routes";
-import { withAppMarker } from "@/common/site-url";
+import { openLinkInBrowser } from "@/common/app-links/open-in-browser";
+import { resolveServerLink } from "@/common/app-links/server-link";
+import { getServerUrl } from "@/common/vars/server-url";
 
 /**
  * Rewrite incoming Universal / App Link paths before Expo Router matches them.
  * Without this, `https://beancount.io/ledger/...` is treated as an in-app route
  * and lands on +not-found.
  *
- * Uses the hosted origin as the server hint here: +native-intent runs before
- * app providers, so reactive server-url overrides are not reliably available.
- * Self-hosted https hosts still resolve when the incoming URL's host matches
- * (resolveAppLink always accepts the URL's own host when passed as serverUrl).
+ * At a cold start the saved server is not loaded yet, so a link is read against
+ * its own origin and the link handler decides once the server is known. In a
+ * running app it is loaded, and a link to another server leaves the app where
+ * it is: the link handler opens that one in the browser.
  */
 export function redirectSystemPath({
   path,
@@ -34,8 +35,14 @@ export function redirectSystemPath({
     const browserUrl = browserFallbackUrl(path);
     if (browserUrl) {
       if (/^https?:\/\//i.test(path)) {
-        void Linking.openURL(withAppMarker(browserUrl)).catch(() => undefined);
+        void openLinkInBrowser(browserUrl).catch(() => undefined);
       }
+      return null;
+    }
+    if (
+      !initial &&
+      resolveServerLink(path, getServerUrl()).kind === "browser"
+    ) {
       return null;
     }
     // Prefer the URL's own origin when the system hands us an absolute link so

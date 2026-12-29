@@ -111,7 +111,7 @@ function mount() {
       updateGuestVisit: () => undefined,
     },
     "@/screens/examples/example-routes": { exampleRoutes: {} },
-    "@/common/site-url": { withAppMarker: (url: string) => url },
+    "./open-in-browser": {},
     "./guest-link-visit": { guestLinkVisit: () => null },
     "./server-link": {
       resolveServerLink: (url: string) =>

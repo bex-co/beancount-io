@@ -184,6 +184,7 @@ function openHome() {
       ActivityIndicator: "ActivityIndicator",
       useWindowDimensions: () => ({ fontScale: 1 }),
       InteractionManager: { runAfterInteractions: (fn: () => void) => fn() },
+      Platform: { OS: "ios" },
       Linking: {
         openURL: async (url: string) => {
           state.browsed.push(url);
@@ -260,6 +261,10 @@ function openHome() {
   modules["@/common/hooks/use-close-on-link"] = overlays;
   modules["@/common/hooks/use-debounced-value"] = load(
     "common/hooks/use-debounced-value.ts",
+    modules,
+  );
+  modules["./open-in-browser"] = load(
+    "common/app-links/open-in-browser.ts",
     modules,
   );
   const opener = load("common/app-links/open-app-link.ts", modules);

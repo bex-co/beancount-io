@@ -33,7 +33,7 @@ import {
 } from "./pending-app-link";
 import { setLinkNavigation } from "./modal-routes";
 import type { AppLinkTarget } from "./resolve-app-link";
-import { withAppMarker } from "@/common/site-url";
+import { openLinkInBrowser } from "./open-in-browser";
 import { resolveServerLink } from "./server-link";
 import {
   browserFallbackUrl,
@@ -163,18 +163,20 @@ export function useAppLinkHandler(): void {
       if (!url || cancelled) return;
       if (isOAuthCallbackUrl(url)) return;
 
+      const link = resolveServerLink(url, getServerUrl());
       // Expo Router is opening the link's page, which a sheet, a dialog or the
       // drawer would cover (w23-routine/457). It stays where it is for a link
       // that only opens the browser, and so do they.
-      if (opened && !browserFallbackUrl(url)) void closeOpenOverlays();
+      if (opened && link.kind !== "browser" && !browserFallbackUrl(url)) {
+        void closeOpenOverlays();
+      }
 
-      const link = resolveServerLink(url, getServerUrl());
       // Another server's link goes to the browser; nothing to replay either. A
       // link the app has no screen for was never stashed, and leaves the one
       // waiting for sign-in alone.
       if (link.kind === "browser") {
         if (!browserFallbackUrl(url)) clearPendingAppLink();
-        await RnLinking.openURL(withAppMarker(link.url)).catch(() => undefined);
+        await openLinkInBrowser(link.url).catch(() => undefined);
         return;
       }
       if (link.kind === "ignore") {

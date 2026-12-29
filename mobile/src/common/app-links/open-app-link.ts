@@ -1,11 +1,10 @@
 import type { ApolloClient, ApolloError } from "@apollo/client";
 import { router, type Href } from "expo-router";
-import { InteractionManager, Linking } from "react-native";
+import { InteractionManager } from "react-native";
 import {
   GetLedgerDocument,
   type GetLedgerQuery,
 } from "@/generated-graphql/graphql";
-import { withAppMarker } from "@/common/site-url";
 import { ledgerVar } from "@/common/vars";
 import { closeOpenOverlays } from "@/common/hooks/use-close-on-link";
 import { setTransactionFiltersForLedger } from "@/screens/transactions-screen/filters/var";
@@ -15,6 +14,7 @@ import {
   navigateDiscardingUnsavedEdits,
 } from "@/common/unsaved-edits-guard";
 import type { AppLinkTarget } from "./resolve-app-link";
+import { openLinkInBrowser, recentlyHandedToBrowser } from "./open-in-browser";
 export { isOAuthCallbackUrl } from "./oauth-callback-url";
 
 export type OpenAppLinkResult =
@@ -56,21 +56,6 @@ function canonicalAppLinkTarget(
         : href,
   };
 }
-
-/**
- * Links just handed to the browser. On Android an `https` link the app claims
- * (`app.json` verifies `/ledger/…`) opens the app again, which handled it,
- * failed the same probe and handed it to the browser again, so a ledger the
- * user cannot read looped without reaching one (w21/980). A URL handed over
- * recently is not probed or handed over a second time.
- */
-const HANDED_TO_BROWSER_MS = 15_000;
-const handedToBrowser = new Map<string, number>();
-
-const recentlyHandedToBrowser = (url: string): boolean => {
-  const at = handedToBrowser.get(url);
-  return at !== undefined && Date.now() - at < HANDED_TO_BROWSER_MS;
-};
 
 /**
  * Notes the screens open now, before a navigation. The function it returns
@@ -170,6 +155,7 @@ export async function openAppLinkTarget(args: {
   // late replace took them back to the link's page (w23-routine/456).
   const hasMovedOn = () =>
     !!isLinkPageShowing && (!isLinkPageShowing() || hasUnsavedEdits());
+  // Back from the browser on Android: not checked a second time.
   if (recentlyHandedToBrowser(sourceUrl)) {
     return { ok: false, reason: "unreadable" };
   }
@@ -185,12 +171,7 @@ export async function openAppLinkTarget(args: {
     if ((error as ApolloError).networkError && (!incoming || hasMovedOn())) {
       return { ok: false, reason: "unreachable" };
     }
-    if (handedToBrowser.size > 50) handedToBrowser.clear();
-    // The marked URL is the one Android hands back, so both are remembered.
-    const browserUrl = withAppMarker(sourceUrl);
-    handedToBrowser.set(sourceUrl, Date.now());
-    handedToBrowser.set(browserUrl, Date.now());
-    await Linking.openURL(browserUrl);
+    await openLinkInBrowser(sourceUrl);
     return { ok: false, reason: "unreadable" };
   }
 

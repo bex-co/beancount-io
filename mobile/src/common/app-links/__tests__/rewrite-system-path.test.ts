@@ -310,7 +310,7 @@ describe("browserFallbackUrl", () => {
       .replace(/\s+/g, "");
     expect(
       intent.includes(
-        "constbrowserUrl=browserFallbackUrl(path);if(browserUrl){if(/^https?:\\/\\//i.test(path)){voidLinking.openURL(withAppMarker(browserUrl)).catch(()=>undefined);}returnnull;}",
+        "constbrowserUrl=browserFallbackUrl(path);if(browserUrl){if(/^https?:\\/\\//i.test(path)){voidopenLinkInBrowser(browserUrl).catch(()=>undefined);}returnnull;}",
       ),
     ).toBe(true);
     const config = JSON.parse(

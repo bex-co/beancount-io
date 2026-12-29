@@ -17,11 +17,6 @@ const discarding: boolean[] = [];
 const pushed: unknown[] = [];
 const opened: string[] = [];
 function load() {
-  const exports: Record<string, any> = {};
-  const source = ts.transpileModule(
-    fs.readFileSync(path.join(__dirname, "..", "open-app-link.ts"), "utf8"),
-    { compilerOptions: { module: ts.ModuleKind.CommonJS } },
-  ).outputText;
   const modules: Record<string, unknown> = {
     "@apollo/client": {},
     "expo-router": {
@@ -37,7 +32,9 @@ function load() {
         push: (href: unknown) => pushed.push(href),
       },
     },
+    "expo-web-browser": {},
     "react-native": {
+      Platform: { OS: "ios" },
       InteractionManager: { runAfterInteractions: (fn: () => void) => fn() },
       Linking: {
         openURL: async (url: string) => {
@@ -62,15 +59,24 @@ function load() {
       setTransactionFiltersForLedger: () => undefined,
     },
   };
-  vm.runInNewContext(source, {
-    exports,
-    setTimeout,
-    require: (id: string) => {
-      if (!(id in modules)) throw new Error(`Unexpected dependency ${id}`);
-      return modules[id];
-    },
-  });
-  return exports;
+  const run = (file: string) => {
+    const exports: Record<string, any> = {};
+    const source = ts.transpileModule(
+      fs.readFileSync(path.join(__dirname, "..", file), "utf8"),
+      { compilerOptions: { module: ts.ModuleKind.CommonJS } },
+    ).outputText;
+    vm.runInNewContext(source, {
+      exports,
+      setTimeout,
+      require: (id: string) => {
+        if (!(id in modules)) throw new Error(`Unexpected dependency ${id}`);
+        return modules[id];
+      },
+    });
+    return exports;
+  };
+  modules["./open-in-browser"] = run("open-in-browser.ts");
+  return run("open-app-link.ts");
 }
 
 const { openAppLinkTarget, openScreenLink } = load();
