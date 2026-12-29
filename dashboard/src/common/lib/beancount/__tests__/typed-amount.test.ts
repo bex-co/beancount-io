@@ -40,6 +40,11 @@ describe("parseTypedAmount", () => {
     ["4.500", false, "4.500"],
     // Persian digits and separators, a typographic minus, the ledger's form.
     ["۴٫۵۰", false, "4.50"],
+    // The Arabic thousands separator groups in threes, as mobile reads it
+    // (w21/386): never a decimal mark.
+    ["۱٬۲۳۴", false, "1234"],
+    ["۱٬۲۳۴٫۵۰", false, "1234.50"],
+    ["-۱٬۲۳۴", false, "-1234"],
     ["−5", false, "-5"],
     ["1e3", false, "1000"],
     // Digits from other keyboards count, as mobile reads them: a Hindi,
@@ -121,6 +126,20 @@ describe("parseTypedAmount", () => {
     "refuses misgrouped %j",
     (text) => {
       expect(parseTypedAmount(text, false)).toEqual({ kind: "invalid" });
+    },
+  );
+
+  // The Arabic thousands separator is grouping only, in threes, as mobile
+  // refuses it (w21/386): a lead of four digits, a separator inside the
+  // fraction, an ASCII comma decimal after it, or an exponent beside it is
+  // refused instead of stripped and guessed. Stripping it wherever three
+  // digits followed booked `0.5٬500` as 0.5500 and `1٬234,56` past the
+  // refusal mobile pins for that mixed spelling.
+  it.each(["1234٬500", "0.5٬500", "1٬234,56", "1٬234e2", "12٬34٬567"])(
+    "refuses a misgrouped Arabic separator in %j",
+    (text) => {
+      expect(parseTypedAmount(text, false)).toEqual({ kind: "invalid" });
+      expect(parseTypedAmount(text, true)).toEqual({ kind: "invalid" });
     },
   );
 
