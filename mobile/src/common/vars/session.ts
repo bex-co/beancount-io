@@ -3,6 +3,7 @@ import { createPersistentVar } from "@/common/apollo/persistent-var";
 import { secureSessionStorage } from "@/common/apollo/secure-session-storage";
 import { OAuthAuthorizationError } from "@/common/oauth/authorization-result";
 import { markAccountChoiceNeeded } from "@/common/oauth/account-choice";
+import { clearPendingAuthorization } from "@/common/oauth/pending-authorization-storage";
 import { revokeOAuthSession } from "@/common/oauth/token-manager";
 import {
   deserializeSession,
@@ -62,4 +63,6 @@ export async function forgetSessionFromPreviousInstall(): Promise<void> {
   // As a sign-out does: iOS does not report a failed delete, so the entry is
   // overwritten first and reads as signed out even if it stays.
   await secureSessionStorage.setItem("session", JSON.stringify(null));
+  // A sign-in the previous install never finished goes with it.
+  await clearPendingAuthorization().catch(() => undefined);
 }

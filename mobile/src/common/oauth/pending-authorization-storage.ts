@@ -14,6 +14,8 @@ export async function savePendingAuthorization(
   await SecureStore.setItemAsync(
     PENDING_AUTHORIZATION_KEY,
     JSON.stringify(pending),
+    // As the session is stored: a backup does not move it to another device.
+    { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY },
   );
 }
 

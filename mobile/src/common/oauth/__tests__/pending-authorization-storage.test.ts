@@ -4,6 +4,7 @@ describe("pending authorization secure storage", () => {
   const secureStorePath = require.resolve("expo-secure-store");
   let originalSecureStoreModule: NodeModule | undefined;
   let stored: string | null;
+  let saveOptions: unknown;
   let storage: typeof import("../pending-authorization-storage");
 
   const pending: PendingOAuthAuthorization = {
@@ -31,10 +32,17 @@ describe("pending authorization secure storage", () => {
   beforeEach(() => {
     originalSecureStoreModule = require.cache[secureStorePath];
     stored = null;
+    saveOptions = undefined;
     require.cache[secureStorePath] = {
       exports: {
-        setItemAsync: async (_key: string, value: string) => {
+        WHEN_UNLOCKED_THIS_DEVICE_ONLY: "this-device-only",
+        setItemAsync: async (
+          _key: string,
+          value: string,
+          options?: unknown,
+        ) => {
           stored = value;
+          saveOptions = options;
         },
         getItemAsync: async () => stored,
         deleteItemAsync: async () => {
@@ -61,5 +69,10 @@ describe("pending authorization secure storage", () => {
     expect(await storage.loadPendingAuthorization()).toEqual(pending);
     await storage.clearPendingAuthorization();
     expect(await storage.loadPendingAuthorization()).toBe(null);
+  });
+
+  it("keeps the record on this device, as the session is", async () => {
+    await storage.savePendingAuthorization(pending);
+    expect(saveOptions).toEqual({ keychainAccessible: "this-device-only" });
   });
 });

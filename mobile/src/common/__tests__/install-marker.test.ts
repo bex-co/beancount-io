@@ -147,6 +147,7 @@ describe("the first launch of an install", () => {
   describe("after a reinstall", () => {
     it("opens signed out, and records the install last", async () => {
       storeSession("alice");
+      keychain.set("oauth-pending-authorization", "{}");
       const revoked: string[] = [];
       device.network = (url, body) => {
         if (url === endpoints.revocationEndpoint) revoked.push(body);
@@ -158,8 +159,10 @@ describe("the first launch of an install", () => {
         "keychain set oauth-account-choice-next",
         "keychain set session",
         "keychain delete session",
+        "keychain delete oauth-pending-authorization",
         "sandbox set install-marker",
       ]);
+      expect(keychain.has("oauth-pending-authorization")).toBe(false);
       expect(revoked.length).toBe(1);
       expect(revoked[0].includes("token=alice-refresh&")).toBe(true);
       expect((await launch()).session()).toBe(null);
