@@ -747,6 +747,18 @@ export function globMatches(pattern: string, path: string): boolean {
     if (known !== undefined) return known;
     let result: boolean;
     if (p === patterns.length) result = n === names.length;
+    else if (
+      patterns[p] === "**" &&
+      p === patterns.length - 1 &&
+      patterns.length > 1
+    )
+      // A trailing `**` spans what is under the folder before it, as Python's
+      // glob and the ledger's matcher read it: it takes at least one segment,
+      // so neither the folder itself nor a file the segment before it took
+      // is matched. A lone `**` still takes root files, below.
+      result =
+        n < names.length &&
+        names.slice(n).every((name) => !name.startsWith("."));
     else if (patterns[p] === "**")
       result =
         match(p + 1, n) ||

@@ -562,6 +562,16 @@ describe("include globs", () => {
     ["**/*.bean", "a/.git2/x.bean", false],
     ["d/**", "d/a/x.bean", true],
     ["d/**/x.bean", "d/x.bean", true],
+    // A trailing `**` spans what is under the folder before it, as Python's
+    // glob and the ledger's matcher read it: neither the folder's own path
+    // nor a file the segment before it took is under it.
+    ["d/**", "d", false],
+    ["d/**", "d/a.bean", true],
+    ["*/**", "a.bean", false],
+    ["*/**", "d/a.bean", true],
+    ["a/*/**", "a/b.bean", false],
+    ["**", "a.bean", true],
+    ["**", ".hidden.bean", false],
     // w31-routine/588: astral Unicode code points (emoji, CJK Ext B) in
     // literal segments, wildcards, `?`, and `[...]` classes / ranges.
     ["📒/*.bean", "📒/2026.bean", true],
