@@ -73,7 +73,11 @@ import {
 import { buildResolverContainer } from "@/server/graphql/resolver-registry";
 
 import { setOidcRoutes } from "@/features/oauth/api/oidc-route";
-import { OAUTH_CONFIG, type OAuthResource } from "@/features/oauth/data/config";
+import {
+  ISSUED_OAUTH_RESOURCES,
+  OAUTH_CONFIG,
+  type OAuthResource,
+} from "@/features/oauth/data/config";
 import { setHealthzHandler } from "@/features/healthz/api/healthz-handler";
 import { setMetricHandler } from "@/metrics";
 import { setAdminApiRoute } from "@/features/admin/api/admin-api-handler";
@@ -196,11 +200,12 @@ interface RestFragment {
   readonly feature: string;
   readonly gate: ApiGate;
   /**
-   * The OAuth resource whose tokens these routes accept, when it is not the
-   * application API. The shared identity middleware resolves bearers on them
-   * against it, so the limiter charges the credential rather than the IP.
+   * The OAuth resources whose tokens these routes accept, tried in order, when
+   * it is not the application API alone. The shared identity middleware
+   * resolves bearers on them against these, so the limiter charges the
+   * credential rather than the IP.
    */
-  readonly oauthResource?: OAuthResource;
+  readonly oauthResources?: readonly OAuthResource[];
   register(router: Router, deps: ApiDeps): void;
 }
 
@@ -214,6 +219,8 @@ export interface RestMount {
   readonly path: string;
   /** `REST <METHOD> <path>` (ADR 0006 D3). */
   readonly opId: string;
+  /** The OAuth audiences its bearer tokens resolve against, when not the API's alone. */
+  readonly oauthResources?: readonly OAuthResource[];
 }
 
 /**
@@ -347,8 +354,14 @@ const REST_FRAGMENTS: readonly RestFragment[] = [
     // deliberately mounted here rather than under `/api-gateway/oauth/`, whose
     // blanket always-public entry would make it anonymous without the census
     // test noticing — the catch-all would already cover the path.
+    //
+    // It admits an OAuth token of every audience, because a gateway asks about
+    // a credential with that credential itself: beancount.io's price gate does
+    // so for every token backend-v2 relays to the ledger, MCP ones included
+    // (ADR 0017, 2026-12-29 amendment).
     feature: "token-introspection",
     gate: "enforced",
+    oauthResources: ISSUED_OAUTH_RESOURCES,
     register: (router, { layers, config }) =>
       setTokenIntrospectionRoutes(router, layers, config),
   },
@@ -371,7 +384,7 @@ const REST_FRAGMENTS: readonly RestFragment[] = [
     // every route here — must sit downstream of it, not upstream.
     feature: "ai-agent-mcp",
     gate: "outside",
-    oauthResource: OAUTH_CONFIG.resourceBindings.mcp,
+    oauthResources: [OAUTH_CONFIG.resourceBindings.mcp],
     register: (router, { layers, config }) =>
       setMcpRoute(router, layers, config, (toolCtx) =>
         assembleMcpRegistry(toolCtx, config),
@@ -386,7 +399,7 @@ const REST_FRAGMENTS: readonly RestFragment[] = [
     // budget once, against the credential (w31-routine/112).
     feature: "ai-agent-mcp-archive",
     gate: "outside",
-    oauthResource: OAUTH_CONFIG.resourceBindings.mcp,
+    oauthResources: [OAUTH_CONFIG.resourceBindings.mcp],
     register: (router, { layers, config }) =>
       setMcpArchiveRoute(router, layers, config),
   },
@@ -443,7 +456,7 @@ function assembleRestRouter(router: Router, deps: ApiDeps): RestMount[] {
   // half-built.
   const gates = new Map<string, ApiGate>();
   // The audience index the identity middleware reads, filled the same way.
-  const oauthResources = new Map<string, OAuthResource>();
+  const oauthResources = new Map<string, readonly OAuthResource[]>();
 
   // Outermost: the error adapter, so it wraps every route below. Then the
   // identity resolver (non-blocking — public routes simply see no caller), then
@@ -461,8 +474,8 @@ function assembleRestRouter(router: Router, deps: ApiDeps): RestMount[] {
     for (const mount of collectMounts(router, before, fragment)) {
       mounts.push(mount);
       gates.set(mount.opId, mount.gate);
-      if (fragment.oauthResource)
-        oauthResources.set(mount.opId, fragment.oauthResource);
+      if (mount.oauthResources)
+        oauthResources.set(mount.opId, mount.oauthResources);
     }
   }
   return mounts;
@@ -471,7 +484,7 @@ function assembleRestRouter(router: Router, deps: ApiDeps): RestMount[] {
 function collectMounts(
   router: Router,
   fromIndex: number,
-  fragment: Pick<RestFragment, "feature" | "gate">,
+  fragment: Pick<RestFragment, "feature" | "gate" | "oauthResources">,
 ): RestMount[] {
   const mounts: RestMount[] = [];
   for (const layer of router.stack.slice(fromIndex)) {
@@ -485,6 +498,9 @@ function collectMounts(
         method,
         path,
         opId: restOpId(method, path),
+        ...(fragment.oauthResources
+          ? { oauthResources: fragment.oauthResources }
+          : {}),
       });
     }
   }
