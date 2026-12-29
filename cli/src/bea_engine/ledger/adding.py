@@ -4646,8 +4646,9 @@ def _booking_order(
     booking infers, and a short opened and covered the same day each defeat
     it (w5/884). So when its order does not validate, the input order and the
     order that puts every same-day sale after its purchases are tried against
-    the ledger, and the first that books wins. When none does, the rule's
-    order stands and its refusal is the one reported.
+    the ledger, then one built row by row, then the input turned around, and
+    the first that books wins. When none does, the refusal reported is that of
+    the order which refuses the fewest rows, the rule's own where they tie.
     """
     ordered = _same_day_purchases_first(valid, file=file, into=into)
     if file is None:
@@ -4655,7 +4656,7 @@ def _booking_order(
     # Only a batch whose same-day rows could book another way is tried at all.
     eager = _same_day_purchases_first(valid, file=file, into=into, eager=True)
 
-    judge = _order_judge(file, allow_errors=allow_errors, into=into)
+    judge = _order_judge(valid, file, allow_errors=allow_errors, into=into)
 
     def distinct(candidates: list[list[tuple[int, Any]]], alternative: list[tuple[int, Any]]) -> bool:
         return all([i for i, _ in alternative] != [i for i, _ in seen] for seen in candidates)
@@ -4675,16 +4676,17 @@ def _booking_order(
         ]
         if len(set(costed_dates)) == len(costed_dates) or judge(ordered).validates:
             return ordered
+    orders = [ordered, eager]
     for candidate in candidates:
         verdict = judge(candidate)
         if verdict.settles:
             return candidate
-        if verdict.hopeless:
-            # Refused in every order, so none is worth a search row by row. But in the wrong one, other rows read as
-            # mistakes too: a sale of a named lot after one of the same day that took units of it with `{}` (w1/773).
-            orders = (ordered, eager, _named_lots_first(ordered), _named_lots_first(eager))
-            settled = next((order for order in orders if judge(order).settles), None)
-            return settled or min(orders, key=lambda order: judge(order).refused)
+        if verdict.hopeless or verdict.unheld:
+            # A row is refused in every order, or only in this one (w1/788). In a wrong one, other rows read as mistakes
+            # too: a sale of a named lot after one of the same day that took units of it with `{}` (w1/773).
+            orders = [ordered, eager, _named_lots_first(ordered), _named_lots_first(eager)]
+            if settled := next((order for order in orders if judge(order).settles), None):
+                return settled
     # The eager order books anything with a same-day purchase of its lot first,
     # which also moves a sale that already books past its purchase and picks a
     # different LIFO/HIFO lot (w5/1002). So build the order row by row first,
@@ -4692,11 +4694,16 @@ def _booking_order(
     # for a batch that the builder cannot place, or whose own assertions only
     # the eager order's lots meet: a gain asserted as the broker booked it (w1/662).
     built = _built_booking_order(valid, file=file, judge=judge)
-    if built is not None and (not eager_differs or judge(built).validates):
+    if built is not None and (not eager_differs or judge(built).settles):
         return built
-    if eager_differs and judge(eager).validates:
+    if eager_differs and judge(eager).settles:
         return eager
-    return built or min((ordered, eager), key=lambda order: judge(order).refused)
+    # A broker's file lists the newest row first, so turned around it is the order of the day, which a search of a
+    # long one can miss (w1/788).
+    turned = valid[::-1]
+    if judge(turned).settles:
+        return turned
+    return built or min(orders, key=lambda order: judge(order).refused)
 
 
 #: What the loader says of a balance assertion, or the pad that fills one, that later rows can still settle.
@@ -4727,9 +4734,11 @@ class _OrderVerdict:
     first: int | None = None
     # How many rows it names, but for the hopeless ones.
     refused: int = 0
-    # A row is refused for what it says, so no order of the batch validates. The other rows still have one, and
-    # refused in another they read as mistakes too, so what is said of such a row counts nowhere above (w1/773).
+    # A row is refused in every order for what it says or the units it lacks, so none validates. The other rows still
+    # have one, and refused in another they read as mistakes too, so such a row counts nowhere above (w1/773).
     hopeless: bool = False
+    # A row names a lot that its account does not hold where the row stands in this order.
+    unheld: bool = False
 
     @property
     def settles(self) -> bool:
@@ -4738,26 +4747,33 @@ class _OrderVerdict:
 
 
 def _order_judge(
-    file: Path, *, allow_errors: bool, into: Path | None
+    valid: list[tuple[int, Any]], file: Path, *, allow_errors: bool, into: Path | None
 ) -> Callable[[list[tuple[int, Any]]], _OrderVerdict]:
-    """A judge of row orders that loads the ledger once per distinct order."""
+    """A judge of orders of the `valid` rows, or of some of them, that loads the ledger once per distinct order."""
     seen: dict[tuple[int, ...], _OrderVerdict] = {}
     hopeless: set[int] = set()
+    lots = _LotsNamed(valid, *_append_start(file, into))
 
     def judge(rows: list[tuple[int, Any]]) -> _OrderVerdict:
         key = tuple(index for index, _ in rows)
         if key not in seen:
             texts = [writer.format_transaction(directive) for _, directive in rows]
-            refused = _batch_refusal(file, texts, allow_errors=allow_errors, into=into)
-            first, books, named = None, refused is None, dict[int, list[int]]()
+            refused = _batch_refusal(file, texts, allow_errors=allow_errors, into=into, inspect=lots.loaded)
+            first, books, named, lacking = None, refused is None, dict[int, list[int]](), set[int]()
+            kinds: dict[int, list[str]] = {}
             if isinstance(refused, refusals.CandidateRejected):
                 named, unplaced = _partitioned_rows(file, texts, refused, into=into)
+                kinds = {rows[number][0]: refused.kinds_at(errors) for number, errors in named.items()}
+                found_none = {index for index, said in kinds.items() if any(map(_NO_LOT_FOUND.match, said))}
                 hopeless.update(
-                    rows[number][0]
-                    for number, errors in named.items()
-                    if _refused_in_any_order(rows[number][1], refused.kinds_at(errors))
+                    index for index, row in rows if index in kinds and _refused_in_any_order(row, kinds[index])
                 )
-                named = {number: errors for number, errors in named.items() if rows[number][0] not in hopeless}
+                hopeless.update(lots.never(found_none))
+                # Which one of two that sell the same lot is refused is up to the order.
+                lacking = {index for index in found_none - hopeless if lots.taken(index, key)}
+                named = {
+                    number: errors for number, errors in named.items() if rows[number][0] not in hopeless | lacking
+                }
                 # Books already broken refuse the first row like any other.
                 first = 0 if refused.preexisting_only else min(named, default=None)
                 books = _only_unsettled(refused, [*unplaced, *(error for errors in named.values() for error in errors)])
@@ -4766,25 +4782,217 @@ def _order_judge(
                 books=books,
                 first=first,
                 refused=len(named),
-                hopeless=not hopeless.isdisjoint(key),
+                hopeless=not (hopeless | lacking).isdisjoint(key),
+                unheld=any(unheld_lots.NO_LOT_HELD in said for said in kinds.values()),
             )
         return seen[key]
 
     return judge
 
 
+class _Moved(NamedTuple):
+    """Units that a posting at cost of a row brings in, or gives up where they are below zero."""
+
+    row: int
+    date: datetime.date
+    units: Decimal
+    lot: tuple[Any, ...]
+    #: Whether the units it gives up have to be held: it is no short sold on purpose.
+    must: bool
+
+
+def _implies(lot: tuple[Any, ...], wanted: tuple[Any, ...]) -> bool:
+    """Whether what a cost names of its lot leaves no other than a `wanted` one."""
+    return all(part is None or part == own for own, part in zip(lot, wanted, strict=True))
+
+
+class _LotsNamed:
+    """Whether a row that finds no lot in one order of a batch can find it in another (w1/788).
+
+    A `{}` sale listed above a split takes the lot that the split names, and a
+    row brings in no lot where it does not book itself. In the right order the
+    lot is there. It is there in none where the ledger and the batch bring in
+    too few units of it: a lot that never was, or one that two rows sell. That
+    takes counting, and no load of the ledger, however many rows trade the
+    commodity that day. What cannot be counted, such as units left to booking,
+    is taken to be there.
+    """
+
+    def __init__(self, rows: Iterable[tuple[int, Any]], target: Path, start: int) -> None:
+        self._rows = dict(rows)
+        self._target, self._start = target, start
+        self._load: tuple[list[Any], Mapping[Path, Path], Mapping[str, Any]] = [], {}, {}
+        self._ledger: dict[tuple[str, str], list[tuple[datetime.date, Decimal, tuple[Any, ...]]]] | None = None
+        #: The rows that found no lot in the last order, and those of them that find none in any.
+        self._lotless: Collection[int] = ()
+        self._never: set[int] = set()
+
+    def loaded(self, entries: list[Any], staged: Mapping[Path, Path], options: Mapping[str, Any]) -> None:
+        """Take in the load of an order, which the next rows asked about are refused in."""
+        self._load, self._ledger = (entries, staged, options), None
+
+    def never(self, lotless: Collection[int]) -> set[int]:
+        """Which of the rows that found no lot in that order find none in any."""
+        self._lotless, self._never = lotless, set()
+        # What a row would bring in that never books is there for no other.
+        while found := {row for row in lotless if row not in self._never and (self._alone(row) or self._lacks(row))}:
+            self._never |= found
+        return self._never
+
+    def _alone(self, row: int) -> bool:
+        """Whether no other row trades by its date what a row gives up, so that the order changes nothing for it."""
+        given = self._given.get(row, [])
+        return bool(given) and all(
+            other.row == row for key, move in given for other in self._moves[key] if other.date <= move.date
+        )
+
+    def _lacks(self, row: int) -> bool:
+        """Whether too few units come in of a lot that a row gives up."""
+        return any(
+            move.must and self._brought(key, move.date, move.lot) + move.units < 0
+            for key, move in self._given.get(row, [])
+        )
+
+    def taken(self, row: int, order: Collection[int]) -> bool:
+        """Whether a row that found no lot lost it to those that did book in an order: they take more units with it than
+        there are, of the lot it names or of all lots. So one of them is refused in every order."""
+        beside = {row, *order} - {other for other in self._lotless if other != row}
+        for key, move in self._given.get(row, []):
+            for lot in (move.lot, (None,) * len(move.lot)) if move.must else ():
+                taking = [
+                    other
+                    for other in self._moves[key]
+                    if other.must and other.row in beside and other.date <= move.date and _implies(other.lot, lot)
+                ]
+                if self._brought(key, move.date, lot) + sum(other.units for other in taking) < 0:
+                    return True
+        return False
+
+    @functools.cached_property
+    def _given(self) -> dict[int, list[tuple[tuple[str, str], _Moved]]]:
+        """What each row gives up."""
+        given: dict[int, list[tuple[tuple[str, str], _Moved]]] = {}
+        for key, all_ in self._moves.items():
+            for move in all_:
+                if move.units < 0:
+                    given.setdefault(move.row, []).append((key, move))
+        return given
+
+    def _brought(self, key: tuple[str, str], date: datetime.date, lot: tuple[Any, ...]) -> Decimal:
+        """How many units of a lot come in by a date, at most."""
+        there = [units for units, held in self._held(key, date) if units > 0 and lot_specs._lot_matches(lot, held)]
+        there += [
+            other.units
+            for other in self._moves[key]
+            if other.units > 0 and other.date <= date and other.row not in self._never
+            if lot_specs._lot_matches(lot, other.lot)
+        ]
+        return sum(there, Decimal(0))
+
+    @functools.cached_property
+    def _moves(self) -> dict[tuple[str, str], list[_Moved]]:
+        """What the rows move at cost, by account and commodity."""
+        moves: dict[tuple[str, str], list[_Moved]] = {}
+        for row, directive in self._rows.items():
+            for leg in directive.postings:
+                if leg.cost is None or leg.units is None:
+                    continue
+                units = leg.units.number
+                if units is None or leg.units.inferred:
+                    units = Decimal("Infinity")
+                lot = lot_specs._cost_terms(leg.cost, leg.units, directive.date if units > 0 else None)
+                must = units < 0 and self._has_to_be_held(directive, leg, lot)
+                moved = _Moved(row, directive.date, units, lot, must)
+                moves.setdefault((leg.account, leg.units.currency), []).append(moved)
+        # What a row gives up beside units that cover a short is that short, split or moved to another account.
+        shorts = {
+            key
+            for key, all_ in moves.items()
+            if any(units < 0 for date in {move.date for move in all_} for units, _ in self._held(key, date))
+        }
+        covers: set[int] = set()
+        while found := {
+            move.row
+            for key, all_ in moves.items()
+            if key in shorts or any(other.units < 0 and not other.must for other in all_)
+            for move in all_
+            if move.units > 0 and move.row not in covers
+        }:
+            covers |= found
+            moves = {
+                key: [move._replace(must=move.must and move.row not in covers) for move in all_]
+                for key, all_ in moves.items()
+            }
+        return moves
+
+    def _has_to_be_held(self, directive: Any, leg: Any, lot: tuple[Any, ...]) -> bool:
+        """Whether what a posting gives up is no short, as `unheld_lots` judges: a short is sold for money on its own
+        day, at the price it fetches, and books no gain."""
+        options = self._load[2]
+        if lot[0] is None:
+            return True
+        if not unheld_lots._judged_account(leg.account, lambda _: None, options):
+            return False
+        if unheld_lots._through_equity(directive, options):
+            return False
+        if lot[2] is not None and lot[2] < directive.date:
+            return True
+        if leg.price is None and leg.price_total is None:
+            # Units for units, or a move at one cost, a fee beside it or not.
+            costed = [
+                posting for posting in directive.postings if posting.cost is not None and posting.units is not None
+            ]
+            return len(costed) == len(directive.postings) or any(
+                unheld_lots._units(other) > 0
+                and other.units.currency == leg.units.currency
+                and lot_specs._cost_terms(other.cost, other.units)[0] == lot[0]
+                for other in costed
+            )
+        price = leg.price.number if leg.price_total is None else leg.price_total.number / abs(leg.units.number)
+        income = options.get("name_income", "Income")
+        gains = any(unheld_lots._root(posting.account) == income for posting in directive.postings)
+        return gains and not unheld_lots._same_rate(lot[0], price)
+
+    def _held(self, key: tuple[str, str], date: datetime.date) -> list[tuple[Decimal, tuple[Any, ...]]]:
+        """The lots that the ledger's own entries leave there on a day, short ones too."""
+        from beancount.core.data import Transaction
+
+        if self._ledger is None:
+            entries, staged, _ = self._load
+            self._ledger = {}
+            names: dict[str, bool] = {}
+            for entry in entries:
+                if not isinstance(entry, Transaction):
+                    continue
+                name, line = str(entry.meta.get("filename", "")), entry.meta.get("lineno") or 0
+                if line >= self._start:
+                    if name not in names:
+                        names[name] = staged.get(Path(name), Path(name)).resolve() == self._target
+                    if names[name]:
+                        continue  # a row of the batch
+                for lot_key, lots in _lots_moved(entry).items():
+                    of = self._ledger.setdefault(lot_key, [])
+                    of += [(entry.date, units, lot) for lot, units in lots.items()]
+        held: dict[tuple[Any, ...], Decimal] = {}
+        for day, units, lot in self._ledger.get(key, ()):
+            if day <= date:
+                held[lot] = held.get(lot, Decimal(0)) + units
+        return [(units, lot) for lot, units in held.items() if units]
+
+
 def _refused_in_any_order(directive: Any, kinds: list[str]) -> bool:
     """Whether a row's errors hold wherever it books.
 
-    A bad account, a lot its account does not hold on any reading of the day
-    (w1/735), or amounts that do not balance by themselves.
+    A bad account, or amounts that do not balance by themselves. A lot its
+    account does not hold on any reading of the day (w1/735) can be there in
+    another order, which `_LotsNamed` tells.
 
     A cost that leaves its number to the lot it selects weighs what that lot
     does, and a sale that finds no lot can fail to balance for that, so an
     imbalance counts only when it is the row's one kind of error and every
     cost is stated.
     """
-    if any(kind == unheld_lots.NO_LOT_HELD or kind.startswith("Invalid reference to ") for kind in kinds):
+    if any(kind.startswith("Invalid reference to ") for kind in kinds):
         return True
     return all(kind.startswith(("Transaction does not balance", "Invalid currency ")) for kind in kinds) and all(
         posting.cost is None
@@ -4805,7 +5013,9 @@ def _built_booking_order(
 
     Rows book chronologically, so a run that loads whole books row by row
     too: only the date of the first row that does not book in input order is
-    searched, and the dates before and after it cost no trial each (w1/660).
+    searched, and the dates before and after it cost no trial each (w1/660). Nor
+    do the rows of that date that trade no commodity of its (`_related`), which
+    stay where they are.
 
     A row that books first can still strand the rest: a transfer B→C ahead of
     its purchase opens an unlabelled short in B that the A→B transfer then
@@ -4816,8 +5026,6 @@ def _built_booking_order(
     from beancount.core.data import Transaction
 
     rows = sorted(valid, key=lambda item: item[1].date)
-    if judge(rows).hopeless:
-        return None
     # The whole batch can load where a part of it does not: a lot the ledger
     # itself trades later misses units until a later row returns them. A row
     # posting to such an account is judged itself.
@@ -4832,9 +5040,17 @@ def _built_booking_order(
         for posting in entry.postings
         if posting.cost is not None
     }
-    watched = [number for number, (_, row) in enumerate(rows) if any(leg.account in traded for leg in row.postings)]
+    watched = {index for index, row in rows if any(leg.account in traded for leg in row.postings)}
+    # Where an account has lots in two currencies, a cost that names none is read by all that it holds (w1/698).
+    currencies: dict[str, set[str]] = {}
+    for posting in (leg for entry in [*held, *(row for _, row in rows)] for leg in getattr(entry, "postings", ())):
+        if posting.cost is not None and (named := posting.cost.currency or getattr(posting.price, "currency", None)):
+            currencies.setdefault(posting.account, set()).add(named)
+    mixed = {account for account, named in currencies.items() if len(named) > 1}
+    places = {index: place for place, (index, _) in enumerate(rows)}
 
     booked: set[tuple[int, ...]] = set()
+    searched: set[int] = set()
     budget = 0
 
     def books(trial: list[tuple[int, Any]]) -> bool:
@@ -4856,20 +5072,53 @@ def _built_booking_order(
 
     start = 0
     while start < len(rows):
-        stuck = _first_unbooked(rows, start, watched, judge)
+        if judge(rows).hopeless:
+            return None  # Beside a row that no order books, an order decides only which others are named with it.
+        stuck = _first_unbooked(rows, start, [at for at, (index, _) in enumerate(rows) if index in watched], judge)
         if stuck is None:
             return rows
         date = rows[stuck][1].date
-        first = next(number for number, (_, row) in enumerate(rows) if row.date == date)
-        start = next((number for number in range(stuck, len(rows)) if rows[number][1].date != date), len(rows))
-        booked = {tuple(index for index, _ in rows[:end]) for end in range(first + 1, stuck + 1)}
+        start = next(number for number, (_, row) in enumerate(rows) if row.date == date)
+        end = next((number for number in range(stuck, len(rows)) if rows[number][1].date != date), len(rows))
+        related = _related(rows[start:end], rows[stuck][0], mixed)
+        if not searched.isdisjoint(related):
+            return None
+        searched |= related
+        before, day = rows[:start], [row for row in rows[start:end] if row[0] in related]
+        ahead = [index for index, _ in rows[:stuck] if index in related]
+        booked = {(*(index for index, _ in before), *ahead[: size + 1]) for size in range(len(ahead))}
         # Enough for the row-by-row pass, n(n+1)/2 validations, with room to back up.
-        budget = (start - first) ** 2 + 64
-        found = extend(rows[:first], rows[first:start])
+        budget = len(day) ** 2 + 64
+        found = extend(before, day)
         if found is None:
             return None
-        rows = [*found, *rows[start:]]
+        # A row that waits holds up no other: of the first ones left on either side, the one listed first goes next.
+        moved, others = found[start:], [row for row in rows[start:end] if row[0] not in related]
+        merged: list[tuple[int, Any]] = []
+        while moved and others:
+            merged.append((moved if places[moved[0][0]] < places[others[0][0]] else others).pop(0))
+        rows = [*before, *merged, *moved, *others, *rows[end:]]
     return rows
+
+
+def _related(day: list[tuple[int, Any]], stuck: int, mixed: Collection[str]) -> set[int]:
+    """The rows of a date that can decide whether the row `stuck` books, itself included.
+
+    Those are linked to it by a commodity that a row of the date moves at cost,
+    or by a `mixed` account. What the others move, no lot of these depends on
+    (w1/788).
+    """
+    at_cost = {leg.units.currency for _, row in day for leg in row.postings if leg.cost is not None and leg.units}
+    links = at_cost.union(mixed)
+    moved = {
+        index: {name for leg in row.postings if leg.units for name in (leg.units.currency, leg.account)} & links
+        for index, row in day
+    }
+    related, linked = {stuck}, set(moved.pop(stuck))
+    while found := {index for index, names in moved.items() if not linked.isdisjoint(names)}:
+        related |= found
+        linked.update(*(moved.pop(index) for index in found))
+    return related
 
 
 def _first_unbooked(
@@ -5906,6 +6155,12 @@ _MISSING = (
     "No position matches ",
     "Not enough lots to reduce ",
     "Too many missing numbers for currency group ",
+)
+#: What Beancount says of a posting that gives units up and finds no lot for them, or cannot tell which.
+_NO_LOT_FOUND = re.compile(
+    rf"{unheld_lots.NO_LOT_HELD}$"
+    r'|(No position matches|Ambiguous matches for|Not enough lots to reduce) "?(-|Posting\(.*?units=-)'
+    r"|Too many missing numbers for currency group "
 )
 #: What Beancount says of a sale that leaves its lot open, where the lots held are not the ones it was written for.
 _CHOOSING = ("Ambiguous matches for ", "Too many missing numbers for currency group ", _UNBALANCED)

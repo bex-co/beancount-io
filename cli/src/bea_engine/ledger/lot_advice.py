@@ -911,11 +911,19 @@ def no_lot(proposal: Proposal, entry: Any, typed: Any, legs: Sequence[Any], book
         alone = SimpleNamespace(entry=entry._replace(postings=[sale]))
         return _average_booking_suffix(alone, proposal.options, proposal.lifecycles).removeprefix(". ")
 
+    def called(entry: Any) -> str:
+        title = "".join(f' "{text}"' for text in (entry.payee, entry.narration) if text)
+        if not proposal.own(entry):
+            return f"the transaction at {_location(entry, proposal.filenames)}{title} dated {entry.date}"
+        row = proposal.row(entry.meta["lineno"])
+        return f"{row.row if row is not None else 'the proposed transaction'}{title}"
+
     books = unheld_lots.Books(
         options=proposal.options,
         holding=proposal.holding,
         lots=proposal.lot_postings,
         settled=lambda entry: not proposal.own(entry),
+        called=called,
         unbooked_entries=proposal.unbooked_entries,
         booking=proposal.booking,
         allows=lambda account, currency: currency in (proposal.listed_currencies.get(account) or (currency,)),

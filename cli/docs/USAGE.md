@@ -2999,8 +2999,12 @@ sale only it could fill is refused, naming it (see split ledgers above). When
 that order does not book, a same-day order is built row by row,
 backing up when an early row (a transfer or sale that opens a short) would
 strand the rest, so a newest-first custody chain or a split listed after its
-sale still books whole. Beside a row that no order can book, the order that
-refuses the fewest rows is used.
+sale still books whole. Last, the rows are tried in the reverse of the file's
+order. A row that finds no lot is refused only where no order has one for it:
+where nothing else in the batch trades what it gives up, or the ledger and the
+batch bring in fewer units of the lot than the rows naming it take, as when a
+sale is sent twice. Beside a row that no order can book, the order that refuses
+the fewest rows is used.
 
 `--partial` leaves rows out in rounds: those the ledger refuses, then those it
 refuses without them, until it takes the rest. A file that lists the newest row
@@ -3300,7 +3304,10 @@ refused (exit **1**, nothing written, `--allow-errors` or not) with
 `Assets:Kraken holds no BTC on 2026-08-01, so "-0.05 BTC {60000.00 USD, 2026-01-10}" has no lot to sell`,
 then the accounts that hold the commodity, the lot named first, and the sale or
 the transfer to write from there. Where no account holds it, the advice is the
-entry that records how it came. It is refused where the cost is dated before the
+entry that records how it came, or, where an earlier transaction gave the lot
+up, which one: `Assets:Kraken had 0.05 BTC {60000.00 USD, 2026-01-10}, which row
+1 of this batch "Sell" takes. Leave this transaction out if it repeats that, or
+correct the lot it names.` It is refused where the cost is dated before the
 transaction; where the cost, `{}` included, comes to another price than the
 posting sells at and an income account takes the difference; and where a posting
 with no price only moves the units to another account at the same cost. An

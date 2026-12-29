@@ -24,6 +24,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import cached_property
+from itertools import takewhile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -33,7 +34,7 @@ from bea_engine.query import padding_locations
 if TYPE_CHECKING:
     from bea_engine.ledger.rewrites import Update
 
-#: What a refused posting is recorded as, for a batch: no order of its rows can mend it, since a day counts as a whole.
+#: What a refused posting is recorded as, for a batch.
 NO_LOT_HELD = "no lot held"
 
 #: The refusal of a write that is wrong in nothing else: Beancount takes it, so it leaves no invalid ledger.
@@ -666,6 +667,12 @@ def _and(items: Sequence[str]) -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
+def _some(items: Sequence[str]) -> str:
+    """The first few of them, and how many more there are."""
+    more = len(items) - _LISTED
+    return _and(items if more <= 0 else [*items[:_LISTED], f"{more} more"])
+
+
 def lead_text(entry: Any, legs: Sequence[Any], options: Mapping[str, Any]) -> str:
     """What is wrong: `<account> holds no <commodity> on <date>, so "<posting>" has no lot to sell`."""
     commodity = legs[0].units.currency
@@ -690,6 +697,8 @@ class Books:
     lots: Mapping[_Key, Sequence[tuple[Any, Any]]]
     #: Whether a transaction was in the ledger before the write.
     settled: Callable[[Any], bool]
+    #: What a transaction is called: `row 2 of this batch "Sell"`, or by its place in the ledger.
+    called: Callable[[Any], str]
     #: The transactions with an error that booking gave up on, which `lots` lacks.
     unbooked_entries: Sequence[Any]
     booking: Callable[[str], Any]
@@ -1115,27 +1124,65 @@ class NoLot:
             f"{shlex.quote(f'{self.account} {sold} {cost}{price}')}."
         )
 
+    @cached_property
+    def _taken(self) -> tuple[str, list[Any]]:
+        # Which transactions ahead of the entry took the lots it names, which its account did hold, and the postings
+        # that name those. Recorded once more, such a lot would be there twice (w1/788).
+        def place(entry: Any) -> tuple[Any, Any]:
+            return entry.date, entry.meta.get("lineno") or 0
+
+        every = self.books.lots.get((self.account, self.commodity), ())
+        before = list(takewhile(lambda item: place(item[0]) < place(self.entry), every))
+        lots: dict[str, Decimal] = defaultdict(Decimal)
+        takers: dict[str, None] = {}
+        had = []
+        for leg in filter(_states_cost, self.legs):
+            held: dict[Any, Decimal] = defaultdict(Decimal)
+            for entry, moved in before:
+                if not _states_units(moved) or not lot_specs._spec_matches(leg, moved.cost):
+                    continue
+                if moved.units.number < 0 < held[moved.cost]:
+                    lots[lot_specs._lot_spec(moved.cost)] -= moved.units.number
+                    takers[self.books.called(entry)] = None
+                    had.append(leg)
+                held[moved.cost] += moved.units.number
+        if not had:
+            return "", []
+        units = _some([f"{format(number, 'f')} {self.commodity} {spec}" for spec, number in lots.items()])
+        takes = "takes" if len(takers) == 1 else "take"
+        return f"{self.account} had {units}, which {_some(list(takers))} {takes}.", had
+
+    @property
+    def _had_it(self) -> str:
+        # What to do first where the account did have what another one holds.
+        return self._taken[0] or f"If {self.account} had it by then, record first how it got there."
+
     def _brought_in(self) -> str:
         # What brings into the account a lot the ledger never recorded.
+        taken, had = self._taken
+        never = [leg for leg in self.legs if not any(leg is other for other in had)]
+        if not never:
+            lots = "lot it names" if len(self.legs) == 1 else "lots it names"
+            return f"{taken} Leave this transaction out if it repeats that, or correct the {lots}."
         # A lot does not book into an account that is short of the commodity, nor would a later short beside it.
         shorted = any(
             leg.units.number < 0 and self.books.settled(entry) for entry, leg in self._later(self.account)
         ) or any(lot.units.number < 0 for lot in self.books.holding(self.entry, self.account, self.commodity))
-        if not self._alone or shorted or any(not isinstance(leg.cost.number_per, Decimal) for leg in self.legs):
-            return f"Record what brought it into {self.account} first."
+        if not self._alone or shorted or any(not isinstance(leg.cost.number_per, Decimal) for leg in never):
+            return f"{taken} Record what brought it into {self.account} first.".lstrip()
         equity = self.books.options.get("name_equity", "Equity")
         legs = [
             shlex.quote(
                 f"{self.account} {format(-leg.units.number, 'f')} {self.commodity} "
                 f"{spec_text(leg.cost if leg.cost.date else leg.cost._replace(date=self.entry.date))}"
             )
-            for leg in self.legs
+            for leg in never
         ]
         return (
-            f"If {self.account} did hold it, record first what brought it there, on {self.entry.date} or before: "
-            f"{', '.join(legs)} and an equity account such as '{equity}:Opening-Balances' with no amount."
-            f"{self._unbooked(self.account)}"
-        )
+            f"{taken} If {self.account} did hold {'the other' if had else 'it'}, record first what brought it "
+            f"there, on {self.entry.date} or before: {', '.join(legs)} and an equity account such as "
+            f"'{equity}:Opening-Balances' with no amount.{self._unbooked(self.account)}"
+        ).lstrip()
 
     def _from_holders(self, holders: Mapping[str, list[Any]]) -> str:
         # What to write to give the units up from an account that holds them.
@@ -1153,13 +1200,13 @@ class NoLot:
         if self._whole:
             forms = [form for account, cover in covers.items() if (form := self._there(account, cover)) is not None]
             if forms:
-                return " ".join([*forms[:_FORMS], f"If {self.account} had it by then, record first how it got there."])
+                return " ".join([*forms[:_FORMS], self._had_it])
             if covers:
                 return self._any_lot(next(iter(covers)), into)
         givers = [account for account in covers if account not in arrivals]
         if givers:
             forms = [self._form(account, covers[account]) for account in givers[:_FORMS]]
-            return " ".join([*forms, f"If {self.account} had it by then, record first how it got there."])
+            return " ".join([*forms, self._had_it])
         if covers and self.deed is _MOVE and self.books.allows(self.account, self.commodity):
             source, cover = next(iter(covers.items()))
             back = lot_specs._move_legs(

@@ -91,7 +91,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [788](./788.md) — `bea add transactions` refuses a split and a sale of the same stock on one day, listed newest first, with "has no lot to split", and the advice it gives books the shares twice; new since 0.5.0, so it would go out with 0.6.0 (A1; routine cli-qa, 2026-12-29)
 - [789](./789.md) — A split written with `{}` is refused in a newest-first batch that also buys the stock that day, because the row is judged before the batch is put in order; new since 0.5.0, so it would go out with 0.6.0 (A1; routine cli-qa, 2026-12-29)
 - [790](./790.md) — A right batch that sells an option to open and buys it back the same day is written with the cover first: the gain is missing from `report capital-gains`, and a LIFO or HIFO account closes the wrong lot (A1; routine cli-qa, 2026-12-29)
 - [791](./791.md) — A cover, expiry or assignment that names a short its account does not hold (another strike, the other broker) is written as a new long contract with a gain, while the short stays open; the same slip with a long is refused (A1; routine cli-qa, 2026-12-29)
