@@ -1,0 +1,13 @@
+# Settings for .github/workflows/plumber.yml: only what differs from the built-in
+# defaults (https://github.com/getplumber/plumber/blob/main/defaultConfig/.plumber.yaml).
+extends: plumber:default
+version: "2.0"
+
+github:
+  controls:
+    # No tag ruleset covers the release tags yet, and only a repository admin can
+    # add one (Settings > Rules > Rulesets, a tag ruleset on `cli-v*`). Once it
+    # exists, replace `enabled: false` with `namePatterns: ["cli-v*"]`. The
+    # mobile-v* tags stay out: deploy.yml creates them with the job token.
+    tagMustBeProtected:
+      enabled: false

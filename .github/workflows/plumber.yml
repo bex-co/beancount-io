@@ -1,0 +1,32 @@
+name: Plumber
+
+# Whole-workflow check on every push to main and every pull request: checkouts
+# that keep the job token, wider token scopes, untrusted or unpinned actions,
+# script injection. Settings are in .plumber.yaml.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  plumber:
+    name: workflow check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # reads the workflow states and one run log to prove the token scope
+      security-events: write # uploads the findings to Code Scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: getplumber/plumber@f2818a49b87f65b0b8f73c6bd5d255a4ac6f194d # v0.7.40
+        with:
+          min-points: 85
+          # A pull request from a fork gets a read-only token, so the upload is skipped there.
+          upload-sarif: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
