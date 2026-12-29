@@ -170,9 +170,8 @@ export function readTypedAmount(
   // The Arabic thousands separator groups three digits and is never a decimal
   // mark: `۱٬۲۳۴` is 1,234, where the ASCII comma it was mapped to read as a
   // decimal comma and saved 1.234 (w21/386). A grouping that is not threes is
-  // refused, not guessed — and a comma after it is refused with it: the
-  // dashboard reads the comma as its decimal, but w21/386 pinned the refusal
-  // for this mixed spelling, so it stays.
+  // refused, not guessed — and a comma after it is refused with it, as the
+  // dashboard refuses both.
   if (trimmed.includes("\u066c")) {
     if (!/^-?\d{1,3}(\u066c\d{3})+(\.\d*)?$/.test(trimmed)) return invalid;
     trimmed = trimmed.replace(/\u066c/g, "");
