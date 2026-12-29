@@ -589,15 +589,44 @@ type SeparatorVote = "us" | "eu" | "eu-weak" | null;
 /**
  * A complete supported monetary spelling under either convention, ignoring
  * numeric precision: `oops.1,00` has EU-shaped separators but is not a
- * number under any convention, so it must not vote (w4/1068).
+ * number under any convention, so it must not vote (w4/1068). Judged on the
+ * split core as written, as the CLI's `_is_amount_spelling` judges it:
+ * re-splitting here would strip a currency symbol or code the parentheses
+ * exposed inside the core (`(1.234,56 €)-` leaves `1.234,56 €`), and a cell
+ * parseAmount refuses would vote by a spelling it never had.
  */
-function isCompleteMonetarySpelling(value: string): boolean {
-  return [false, true].some((decimalComma) => {
-    const normalized = normalizeBankAmount(value, decimalComma);
-    return (
-      normalized !== null && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)
-    );
-  });
+function isCompleteMonetarySpelling(core: string): boolean {
+  // One leading sign is a second sign the split left on the core (`-$-5`),
+  // never convention evidence, as the CLI strips it before judging.
+  const text = core.replace(/^[+-]/, "");
+  // A cell of only a sign, symbol or code (`-`, `$`) leaves nothing to read:
+  // it is a placeholder, so a Notes column of dashes is text, not amounts.
+  if (text === "") return false;
+  // Comma-decimal, as `_comma_decimal_to_point` reads the core: one comma at
+  // most, a dot-grouped or plain-digit whole, a digit fraction.
+  const [whole, ...rest] = text.split(",");
+  if (rest.length === 1 && /^\d+$/.test(rest[0])) {
+    if (whole.includes(".")) {
+      if (EU_GROUPING.test(whole)) return true;
+    } else if (whole === "" || /^\d+$/.test(whole)) {
+      return true;
+    }
+  } else if (
+    rest.length === 0 &&
+    (whole === "" ||
+      /^\d+$/.test(whole) ||
+      (whole.includes(".") && EU_GROUPING.test(whole)))
+  ) {
+    return true;
+  }
+  // Point-decimal: a comma only as proven grouping before the dot, none
+  // after it, and the comma-free text a plain decimal — the grammar excludes
+  // the exponents and Python-only spellings the CLI refuses here too.
+  const dot = text.indexOf(".");
+  const beforeDot = dot === -1 ? text : text.slice(0, dot);
+  if (beforeDot.includes(",") && !COMMA_GROUPING.test(beforeDot)) return false;
+  if (dot !== -1 && text.slice(dot + 1).includes(",")) return false;
+  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text.replace(/,/g, ""));
 }
 
 function separatorVote(rawCore: string): SeparatorVote {
@@ -1408,7 +1437,10 @@ function holdsOnlyAmounts(records: readonly string[][], index: number) {
   for (const record of records) {
     const cell = record[index]?.trim();
     if (!cell) continue;
-    if (!isCompleteMonetarySpelling(cell)) return false;
+    // The split core, filler gone: the same spelling the vote judges, so a
+    // wrapped bank amount (`$1,234.56`, `(12.50)`) holds an amount here too.
+    const core = splitAmountSign(cell).core.replace(THOUSAND_FILLER, "");
+    if (!isCompleteMonetarySpelling(core)) return false;
     found = true;
   }
   return found;

@@ -939,6 +939,22 @@ describe("useCSVParser", () => {
       },
     );
 
+    // A cell refused for marking its amount negative twice is not complete
+    // evidence either: its parentheses strip after the sign loop, exposing
+    // the currency symbol or code inside the core, and `bea import` reads
+    // that core as the incomplete spelling it is and does not vote.
+    it.each(["(1.234,56 €)-", "(PLN 1 234,56)-"])(
+      "does not let the refused %s vote the column comma-decimal",
+      (malformed) => {
+        const parsed = parse(["-1,250", malformed]);
+        expect(parsed.rows[0].amount).toBe(-1250);
+        expect(parsed.rows[0].decimalComma).not.toBe(true);
+        expect(exact(parsed)[0]).toBe("-1250");
+        expect(parsed.rows[1].errors?.length).toBeGreaterThan(0);
+        expect(parsed.errorCount).toBe(1);
+      },
+    );
+
     it("reads a dot-grouped column whole, single-dot companions too", () => {
       const parsed = parse(["-1.234.567", "-1.250"]);
       expect(parsed.errorCount).toBe(0);
