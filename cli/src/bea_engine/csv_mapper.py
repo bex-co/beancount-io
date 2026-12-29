@@ -17,6 +17,7 @@ import re
 import shlex
 import time as host_time
 import unicodedata
+import warnings
 from collections import Counter
 from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
@@ -723,8 +724,111 @@ _EXPLICIT_CATCH_ALL = frozenset({".*", "^.*", ".*$", "^.*$"})
 RULE_META_KEYS = ("client", "project")
 
 
+#: A pattern part by part, each with the count that follows a `.`, which belongs to it.
+_PATTERN_PART = re.compile(
+    r"""\\.                                              # a backslash and what it changes
+      | \[ \^? \]? (?: \\. | [^\]\\] )* \]                  # a set
+      | \. (?: (?: [*+?] | \{\d*,?\d*\} ) [+?]? )?          # any character
+      | (?: [*+?] | \{ (?: \d+ (?:,\d*)? | ,\d* ) \} ) [+?]?   # a count
+      | \(\? | .""",
+    re.VERBOSE | re.DOTALL,
+)
+
+#: What a rule reads in a character that a name holds as itself, for a person who knows no regular expressions.
+_READ_AS = {
+    "*": "`*` repeats the character before it or leaves it out",
+    "+": "`+` repeats the character before it",
+    "?": "`?` makes the character before it optional",
+    "^": "`^` stands for the start of the text",
+    "$": "`$` stands for the end of the text",
+    "|": "`|` separates alternatives",
+    "(": "`(` and `)` only group what is between them",
+    "\\": "`\\` changes what the character after it means",
+}
+
+#: How many rules get a note of their own; the rest of a file written without backslashes share one.
+_MISREAD_NOTES = 5
+
+
 def _control_character(text: str) -> str | None:
     return next((character for character in text if character < " " or character == "\x7f"), None)
+
+
+def _special(part: str) -> str | None:
+    """The character that gives a pattern part a meaning of its own, or None for plain text."""
+    if part == "{":
+        return None
+    return "(" if part[0] == ")" else part[0] if part[0] in "\\.[{(*+?^$|" else None
+
+
+def _misreadable(text: str) -> list[tuple[str, str]]:
+    """The special characters of a text that may keep it from matching itself, each with its part of the pattern.
+
+    `.` is none of them: it matches any character, its own included.
+    """
+    parts = ((_special(part), part) for part in _PATTERN_PART.findall(text))
+    return [(special, part) for special, part in parts if special is not None and special != "."]
+
+
+def _as_text(text: str, kept: str = "") -> str:
+    """The pattern that matches `text` itself, but for the parts whose special character is in `kept`.
+
+    `re.escape` puts a backslash before a space, `&`, `#` and `-` too, which no rule needs.
+    """
+    written = []
+    for part in _PATTERN_PART.findall(text):
+        special = _special(part)
+        if special is None or special not in kept:
+            part = re.sub(r"[\\.^$*+?{\[()|]", r"\\\g<0>", part)
+        written.append(part)
+    return "".join(written)
+
+
+def _like(name: str) -> str:
+    """The pattern for a name and what a person takes for it: any character for a `.`, and ETRADE for `E*TRADE`."""
+    return re.sub(r"(?<=\w)( *)\\[*+?|](?= *\w)", r"\1\\W*", _as_text(name, "."))
+
+
+def _toml_string(text: str) -> str:
+    """`text` as TOML reads it back: in single quotes, where a backslash is one, unless they cannot hold it."""
+    if "'" not in text and text.isprintable():
+        return f"'{text}'"
+    return '"' + "".join(map(_toml_character, text)) + '"'
+
+
+def _toml_character(character: str) -> str:
+    if character in '"\\':
+        return "\\" + character
+    if character.isprintable():
+        return character
+    return f"\\u{ord(character):04x}" if ord(character) < 0x10000 else f"\\U{ord(character):08x}"
+
+
+def label_hint(labels: Sequence[str], notes: Sequence[str]) -> str:
+    """How a rule spells the first label that it would read otherwise as it stands, unless a note says so already.
+
+    A rule of just `Health (Fitness)`, the label a note told people to write
+    a rule for, never matched it (w1/784).
+    """
+    for label in labels:
+        if _misreadable(label) and _control_character(label) is None:
+            match = f"match = {_toml_string(_as_text(label))}"
+            return "" if any(match in note for note in notes) else f" (a rule for {label!r} needs {match})"
+    return ""
+
+
+def _name_hint(match: str, error: re.error) -> str:
+    """What to write if an invalid pattern was a name; of a list, only the alternatives that are no pattern change.
+
+    Nothing for one with a backslash that means something: its author writes patterns.
+    """
+    if "\\" in match and not error.msg.startswith("bad escape"):
+        return ""
+    spelled = "|".join(text if _pattern(text) is not None else _as_text(text) for text in match.split("|"))
+    expression = _pattern(spelled)
+    if spelled == match or expression is None or expression.search("") is not None:
+        return ""
+    return f" For a name with such characters in it, write match = {_toml_string(spelled)}."
 
 
 def _rule_meta(index: int, raw: dict[str, Any]) -> tuple[tuple[str, str], ...]:
@@ -745,8 +849,9 @@ def _rule_meta(index: int, raw: dict[str, Any]) -> tuple[tuple[str, str], ...]:
 
 @dataclass(frozen=True)
 class CsvRule:
-    """One categorization rule: the first matching pattern wins."""
+    """One categorization rule: the first matching pattern wins. `number` is its place in the file, from 1."""
 
+    number: int
     pattern: str
     account: str
     expression: re.Pattern[str] = field(compare=False)
@@ -775,11 +880,11 @@ class CsvRule:
         if otherwise is not None:
             raise UsageError(f"Rule {index + 1} match {match!r}: {otherwise}.")
         try:
-            # Compiled NFC, like the cell text it searches: `café` typed
-            # composed must match a bank's decomposed `café`, and vice versa.
-            expression = re.compile(unicodedata.normalize("NFC", match), re.IGNORECASE)
+            expression = _compiled(match)
         except re.error as exc:
-            raise UsageError(f"Rule {index + 1} has an invalid regex {match!r}: {exc}.") from exc
+            raise UsageError(
+                f"Rule {index + 1} has an invalid regex {match!r}: {exc}.{_name_hint(match, exc)}"
+            ) from exc
         # A pattern that matches empty text (`a|b|`, `(x)?`, `y*`) matches every
         # row, so a typo would silently categorize all of them. Only the
         # documented spelling of a catch-all may do that.
@@ -797,7 +902,30 @@ class CsvRule:
             account = parse_account(account, roots)
         except UsageError as exc:
             raise UsageError(f"Rule {index + 1}: {exc}") from None
-        return CsvRule(pattern=match, account=account, expression=expression, meta=_rule_meta(index, raw))
+        return CsvRule(
+            number=index + 1, pattern=match, account=account, expression=expression, meta=_rule_meta(index, raw)
+        )
+
+    def writes_as(self, other: CsvRule) -> bool:
+        """Whether a row either rule takes is written the same."""
+        return (self.account, self.meta) == (other.account, other.meta)
+
+
+@dataclass(frozen=True)
+class RuledRow:
+    """A row as the rules met it: its number in the preview, the texts they read, which took it, and where it goes."""
+
+    number: int
+    texts: tuple[str, ...]
+    rule: CsvRule | None
+    account: str
+    flag: str
+
+    def goes_as(self, rule: CsvRule) -> bool:
+        """Whether the row is written as `rule` would write it already."""
+        if self.rule is not None:
+            return self.rule.writes_as(rule)
+        return (self.account, self.flag, ()) == (rule.account, "*", rule.meta)
 
 
 def split_spec(spec: str) -> list[str]:
@@ -945,8 +1073,8 @@ def load_rules(path: Path, roots: Collection[str] | None = None) -> list[CsvRule
         raise UsageError(f"Rules file {path}: {exc}") from exc
 
 
-def match_rule(rules: list[CsvRule], *texts: str) -> CsvRule | None:
-    """The first rule whose pattern searches any of the given texts.
+def rule_texts(*texts: str) -> tuple[str, ...]:
+    """A row's texts as rules read them.
 
     Bank exports mix Unicode normalization forms; rules compare NFC text,
     as `list --search` does, so equal-looking text matches. A quoted
@@ -954,10 +1082,198 @@ def match_rule(rules: list[CsvRule], *texts: str) -> CsvRule | None:
     space, so rules see that text too: it is the only text a user can read
     a pattern off.
     """
-    normalized = [unicodedata.normalize("NFC", re.sub(r"[\r\n]+", " ", text)) for text in texts]
-    for rule in rules:
-        if any(rule.expression.search(text) for text in normalized):
-            return rule
+    return tuple(unicodedata.normalize("NFC", re.sub(r"[\r\n]+", " ", text)) for text in texts)
+
+
+def match_rule(rules: Sequence[CsvRule], texts: tuple[str, ...]) -> CsvRule | None:
+    """The first rule whose pattern searches any of a row's `rule_texts`."""
+    return next((rule for rule in rules if _finds(rule.expression, texts)), None)
+
+
+def _finds(expression: re.Pattern[str], texts: tuple[str, ...]) -> bool:
+    return any(expression.search(text) for text in texts)
+
+
+def _alternatives(pattern: str) -> list[str]:
+    """What the `|` of a pattern separate, inside a group too: a name there is spelled as anywhere."""
+    listed = [""]
+    for part in _PATTERN_PART.findall(pattern):
+        if part == "|":
+            listed.append("")
+        else:
+            listed[-1] += part
+    return listed
+
+
+def _compiled(match: str) -> re.Pattern[str]:
+    """A rule's pattern, NFC like the cell text it searches.
+
+    `café` typed composed must match a bank's decomposed `café`, and vice versa.
+    `regex_reads_otherwise` has told of what Python would only warn of.
+    """
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", FutureWarning)
+        return re.compile(unicodedata.normalize("NFC", match), re.IGNORECASE)
+
+
+def _pattern(text: str) -> re.Pattern[str] | None:
+    """A part of a rule's pattern, or None where it is no pattern by itself."""
+    try:
+        return _compiled(text)
+    except re.error:
+        return None
+
+
+def _spells_out(rule: CsvRule | None, name: re.Pattern[str]) -> bool:
+    """Whether a rule holds a name with its special characters escaped."""
+    return rule is not None and any(
+        "\\" in listed and _finds(name, rule_texts(re.sub(r"\\(\W)", r"\1", listed)))
+        for listed in _alternatives(rule.pattern)
+    )
+
+
+def _written(listed: Sequence[str], names: Collection[str], spell: Callable[[str], str]) -> str:
+    """A pattern of the alternatives `listed`, those that are `names` spelled anew."""
+    return "|".join(spell(text) if text in names else text for text in listed)
+
+
+def _misses(rule: CsvRule, row: RuledRow, name: re.Pattern[str], corrected: Sequence[re.Pattern[str]]) -> bool:
+    """Whether a row that holds a name of `rule` would be written otherwise if the rule matched that name.
+
+    Not one that a rule before it takes, or would once `corrected`; nor one whose rule says the name as it should be.
+    """
+    return (
+        (row.rule is None or row.rule.number > rule.number)
+        and not row.goes_as(rule)
+        and not any(_finds(other, row.texts) for other in corrected)
+        and not _spells_out(row.rule, name)
+    )
+
+
+def misread_rules(rules: Sequence[CsvRule], rows: Sequence[RuledRow]) -> list[str]:
+    """A note for each rule written as a name that its pattern does not mean (w1/784).
+
+    `UBER *EATS` copied from the statement is spaces between UBER and EATS, so
+    it never matched its own row, and `TST*` is TS, so it booked PetSmart to
+    dining. Told by the rows only: the text of the `match`, or of one of its
+    `|` alternatives, has to stand in a row. Such a rule gets a note when it
+
+    - does not match such a row, though no rule before it took the row and the
+      row is not written the same way already; or
+    - matches the text, but takes a row too that holds nothing like it and
+      that no later rule would write the same way.
+    """
+    with_character: dict[str, list[tuple[RuledRow, str]]] = {}
+    taken_by: dict[int, list[RuledRow]] = {}
+    for row in rows:
+        if row.rule is not None:
+            taken_by.setdefault(row.rule.number, []).append(row)
+
+    def standing(names: list[str]) -> dict[str, tuple[re.Pattern[str], list[RuledRow]]]:
+        """The names that a rule may misread and that stand in a row, each with the pattern for it and those rows."""
+        found = {name: (itself, holding(name, itself)) for name in names if (itself := _pattern(_as_text(name)))}
+        return {name: (itself, there) for name, (itself, there) in found.items() if there}
+
+    def holding(name: str, itself: re.Pattern[str]) -> list[RuledRow]:
+        special = _misreadable(name)
+        if not special:
+            return []
+        # Few rows hold a `*`, and none the `.*` of a pattern that is meant as one. No name holds a line break.
+        character = special[0][0]
+        if character not in with_character:
+            joined = ((row, "\n".join(row.texts)) for row in rows)
+            with_character[character] = [(row, text) for row, text in joined if character in text]
+        return [row for row, text in with_character[character] if itself.search(text)]
+
+    notes: list[str] = []
+    unsaid: list[int] = []
+    corrected: list[re.Pattern[str]] = []
+    for position, rule in enumerate(rules):
+        # A name may hold a `|` itself, so the whole text comes first.
+        listed = [rule.pattern]
+        held = standing(listed)
+        if not held and len(listed := _alternatives(rule.pattern)) > 1:
+            held = standing(listed)
+        if not held:
+            continue
+        missed = min(
+            (
+                (row.number, name)
+                for name, (itself, there) in held.items()
+                for row in there
+                if _misses(rule, row, itself, corrected)
+            ),
+            default=None,
+        )
+        names = list(held)
+        expected = [_pattern(_written(listed, names, _as_text))]
+        if missed is None:
+            # A row it takes tells only of a name that it does match, as `TST*` does. One that it does not has its rows
+            # from another rule, so ` *` stands for spaces here: `UBER \*EATS` and `UBER *EATS` side by side.
+            names = [name for name in names if (read := _pattern(name)) and _finds(read, rule_texts(name))]
+            expected.append(_pattern(_written(listed, names, _like)))
+        # A copy of the rule further down takes the same rows for the same reason.
+        later = [other for other in rules[position + 1 :] if other.pattern.casefold() != rule.pattern.casefold()]
+        taken = next(
+            (
+                row
+                for row in taken_by.get(rule.number, [])
+                if not any(pattern is None or _finds(pattern, row.texts) for pattern in expected)
+                and ((then := match_rule(later, row.texts)) is None or not then.writes_as(rule))
+            ),
+            None,
+        )
+        spelled = _written(listed, names, _as_text)
+        pattern = _pattern(spelled)
+        if (missed is None and taken is None) or pattern is None:
+            continue
+        corrected.append(pattern)
+        if len(notes) < _MISREAD_NOTES:
+            said = _misreading(rule, names, missed, taken)
+            notes.append(f"{said}. For the text itself, write match = {_toml_string(spelled)}.")
+        else:
+            unsaid.append(rule.number)
+    if unsaid:
+        numbers = ", ".join(map(str, unsaid[:20])) + (", …" if len(unsaid) > 20 else "")
+        notes.append(
+            f"{len(unsaid)} more rule(s) misread a name in the same way: {numbers}. In single quotes, put a "
+            "backslash before every \\ . * + ? ^ $ | ( ) [ { that is part of a name."
+        )
+    return notes
+
+
+def _misreading(rule: CsvRule, names: list[str], missed: tuple[int, str] | None, taken: RuledRow | None) -> str:
+    """Which row shows that a rule misreads a name, and the character it reads otherwise."""
+    if missed is not None:
+        number, name = missed
+        itself = rule_texts(name)
+        reason = _reason(name, lambda alone: not _finds(alone, itself))
+        said = f"does not match row {number}, which holds that text"
+        if taken is not None:
+            said += f", and takes row {taken.number}, which does not"
+    else:
+        assert taken is not None
+        reasons = ((name, _reason(name, lambda alone: _finds(alone, taken.texts))) for name in names)
+        name, reason = next((found for found in reasons if found[1] is not None), (names[0], None))
+        said = f"takes row {taken.number}, which does not hold that text"
+    named = f"match {_toml_string(name)}" if name == rule.pattern else f"{_toml_string(name)} in its match"
+    return (
+        f"Rule {rule.number} ({named}) {said}: in a rule, "
+        f"{reason or 'some of its characters have a meaning of their own'}"
+    )
+
+
+def _reason(name: str, shows: Callable[[re.Pattern[str]], bool]) -> str | None:
+    """What a rule reads in the first special character of a name that by itself `shows` the misreading."""
+    for special, part in _misreadable(name):
+        alone = _pattern(_as_text(name, "." + special))
+        if alone is None or not shows(alone) or (special == "(" and "(?" in name):
+            continue
+        if special == "[":
+            return f"`{part}` stands for a single character"
+        if special == "{":
+            return f"`{part}` says how often the character before it comes"
+        return _READ_AS[special]
     return None
 
 
@@ -2063,6 +2379,8 @@ class CsvImporter:
         # Rows written with no payee and no narration, by number, for the
         # caller to count once (w1/616).
         self.textless_rows: list[int] = []
+        # Each row as the rules met it, for `misread_rules`.
+        self.ruled_rows: list[RuledRow] = []
 
     def identify(self, filepath: str) -> bool:
         return True
@@ -3002,7 +3320,9 @@ class CsvImporter:
                 if "amount" in columns and "direction" not in columns:
                     texts = [payee or "", narration, *(row.get(header) or "" for header in kind_headers)]
                     self.signed_rows.append((number, any(map(is_card_payment, texts))))
-                counter, flag, rule, attribution = self._categorize(row, where, payee, narration, category_header)
+                counter, flag, rule, attribution = self._categorize(
+                    row_number, row, where, payee, narration, category_header
+                )
                 meta = new_metadata(filepath, line)
                 meta["_csv_rule"] = rule
                 if paid_in:
@@ -3102,6 +3422,7 @@ class CsvImporter:
 
     def _categorize(
         self,
+        row_number: int,
         row: dict[str, str],
         where: str,
         payee: str | None,
@@ -3115,9 +3436,18 @@ class CsvImporter:
         """
 
         category_text = row.get(category_header, "").strip() if category_header is not None else ""
-        matched = match_rule(self._rules, payee or "", narration, category_text)
+        texts = rule_texts(payee or "", narration, category_text)
+        matched = match_rule(self._rules, texts)
         if matched is not None:
-            return matched.account, "*", matched.pattern, matched.meta
+            account, flag, named, attribution = matched.account, "*", matched.pattern, matched.meta
+        else:
+            account, flag, named = self._by_category(row, where, category_header)
+            attribution = ()
+        self.ruled_rows.append(RuledRow(row_number, texts, matched, account, flag))
+        return account, flag, named, attribution
+
+    def _by_category(self, row: dict[str, str], where: str, category_header: str | None) -> tuple[str, str, str]:
+        """Counter account, flag and category name of a row no rule takes."""
         if category_header is not None:
             if category_header not in row:
                 raise UsageError(f"{where}: the CSV lacks category column {category_header!r}.")
@@ -3128,12 +3458,12 @@ class CsvImporter:
                 # Posted against itself the row cancels out, so it queues for
                 # review like a label that is no account (w5/468).
                 self.source_categories += 1
-                return self._default_account, "!", "unmatched", ()
+                return self._default_account, "!", "unmatched"
             if category and self._names_account(category):
-                return category, "*", category, ()
+                return category, "*", category
             if category:
                 # A card export's own label ("Groceries", "Food & Drink") is
                 # not an account, and written verbatim it is a syntax error on
                 # every row. The row queues for review instead.
                 self.rejected_categories[category] += 1
-        return self._default_account, "!", "unmatched", ()
+        return self._default_account, "!", "unmatched"

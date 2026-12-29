@@ -547,6 +547,11 @@ suite's minimum version no longer needs it.
   earlier import without any rule, exit 0 with a note, and forget the path, so
   later runs have no rules either once the file is corrected: there, pass
   `--rules` on every run.
+- **A name that a rule misreads (after 0.5.0).** Where a row holds the text of
+  a rule's `match` (`UBER *EATS`) and the rule does not match that row, or also
+  takes a row without the text, `bea import` says so in `notes` with the
+  escaped `match` to write. 0.5.0 and earlier book such rows by the next rule
+  or to `Expenses:Uncategorized` without a word.
 - **CSV time of day (after 0.5.0).** With `--date-format` unset, `bea import`
   reads a date column that also gives the time of day, each row's time on its
   own, so a fraction or hours-only offset that varies by row reads too, and a

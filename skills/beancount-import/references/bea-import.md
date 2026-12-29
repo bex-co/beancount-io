@@ -30,7 +30,11 @@ fine; show the durable file's proposed contents and create it only after
 confirmation, then re-preview using that final path before applying.
 
 Rules are ordered regular expressions, matched against payee, narration and
-category. Escape literal merchant names and use anchors where needed. A rule
+category. Escape literal merchant names (in single quotes, a backslash before
+each `\ . * + ? ^ $ | ( ) [ {`: `'UBER \*EATS'`) and use anchors where needed.
+Releases after 0.5.0 name a rule that reads its own text otherwise in `notes`, with
+the `match` to write instead; 0.5.0 and earlier say nothing, so compare each row's
+`rule` with its text there. A rule
 must reproduce the **reviewed per-row categories**; a repeated merchant with
 different categories needs the normalized batch path. Matched rows receive
 `*`; unmatched rows receive `!` and `Expenses:Uncategorized`. If the source

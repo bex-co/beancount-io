@@ -237,7 +237,9 @@ def answer(
     from bea_engine import managed_load, replaced
     from bea_engine.csv_mapper import (
         CsvImporter,
+        label_hint,
         listed_lines,
+        misread_rules,
         parse_decimal,
         parse_delimiter,
         parse_encoding,
@@ -430,13 +432,15 @@ def answer(
                 lines += "; …"
             count = len(importer.skipped_repeated_headers)
             notes.append(f"Skipped {count} repeated header line(s) ({lines}); they are page breaks, not data.")
+        misread = misread_rules(rules or [], importer.ruled_rows)
         if importer.rejected_categories:
-            examples = ", ".join(repr(name) for name in list(importer.rejected_categories)[:3])
+            labels = list(importer.rejected_categories)[:3]
+            examples = ", ".join(map(repr, labels))
             count = sum(importer.rejected_categories.values())
             notes.append(
                 f"{count} row(s) carry a category that is not an account name ({examples}); they post to "
-                f"{default_account} with flag '!'. Categorize them with --rules, or map a column of full "
-                "account names with --csv category=Column."
+                f"{default_account} with flag '!'. Categorize them with --rules{label_hint(labels, misread)}, or map "
+                "a column of full account names with --csv category=Column."
             )
         if importer.source_categories:
             notes.append(
@@ -458,6 +462,7 @@ def answer(
                 f"{count} row(s) have no payee and no narration ({'row' if count == 1 else 'rows'} {sampled}), so "
                 f"they are written with no text and only their date and amount tell them apart.{advice}"
             )
+        notes += misread
     elif ofx_mode:
         if csv_account is None:
             raise UsageError("--ofx needs --account ACCOUNT, naming the account the export belongs to.")
@@ -475,6 +480,7 @@ def answer(
                 f"{len(importer.missing_fitids)} OFX row(s) carry no FITID ({sampled}), so their import-ids are "
                 "content hashes: a reworded memo re-imports them as new rows."
             )
+        notes += misread_rules(rules or [], importer.ruled_rows)
     else:
         if config is None:
             raise UsageError(
@@ -1914,9 +1920,7 @@ def _nocode_settings(
     # imported can never categorize a row of its export, so it sits this
     # import out instead of refusing the file (w1/619).
     own = [
-        f"rule {number} (match {listed.pattern!r})"
-        for number, listed in enumerate(rules or [], start=1)
-        if listed.account == csv_account
+        f"rule {listed.number} (match {listed.pattern!r})" for listed in rules or [] if listed.account == csv_account
     ]
     if own:
         one = len(own) == 1

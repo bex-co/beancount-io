@@ -597,7 +597,44 @@ so is any pattern that matches empty text (a trailing `|` as in
 `match = ".*"` for an explicit catch-all. A regex that uses a backslash goes
 in single quotes, `match = '\bshell\b'` (or doubled, `"\\bshell\\b"`): TOML
 reads `"\b"` as a backspace, and a `match` holding a control character is
-refused. Rules beat a `category`
+refused.
+
+A name copied from the statement often holds a character that a regex reads
+otherwise. In `UBER *EATS` the `*` repeats the space before it, so a rule of
+just that text never matches the row it was copied from. In a name, put a
+backslash before each `\`, `*`, `+`, `?`, `^`, `$`, `|`, `(`, `)`, `[` and `{`,
+in single quotes:
+
+```toml
+[[rule]]
+match = 'UBER \*EATS'
+account = "Expenses:Dining"
+```
+
+A `.` matches any character, the point included, so `HELP.UBER.COM` works as it
+is, and `HELP\.UBER\.COM` is exact. Single quotes cannot hold an apostrophe: such
+a name goes in double quotes, with each backslash doubled,
+`match = "TST\\* JOE'S PIZZA"`.
+
+The preview and `--apply` tell you of a rule that reads its own text otherwise, on
+stderr and in the JSON `notes`, with a row that shows it and the line to paste
+into the rules file:
+
+```
+Rule 1 (match 'UBER *EATS') does not match row 1, which holds that text: in a rule, `*` repeats the character before it or leaves it out. For the text itself, write match = 'UBER \*EATS'.
+Rule 3 (match 'TST*') takes row 4, which does not hold that text: in a rule, `*` repeats the character before it or leaves it out. For the text itself, write match = 'TST\*'.
+```
+
+They go by the rows of the file: the text of the `match`, or of one of the names
+it lists with `|`, has to stand in one of them. So a pattern such as `colou*r`
+is not questioned, and a `TST*` that takes `PETSMART` is told only in a file
+that also has a `TST*` row. A row that an earlier rule takes, or that a later
+one books the same way, does not count. The first five rules get a note each,
+and one more note numbers the others. The notes change nothing in the import.
+A name that is no regex at all, such as `*STAR CAFE`, is refused like any bad
+regex, and the refusal prints the line to write.
+
+Rules beat a `category`
 column, and also match its labels: a rule pattern matching a bank's own
 label categorizes the row before the category column is considered. An
 explicit `category=Column` mapping, or a `Category` header when unmapped,

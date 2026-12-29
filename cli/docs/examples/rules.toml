@@ -4,6 +4,11 @@
 # category label (case-insensitive); the first matching rule wins. Rows no
 # rule matches post to Expenses:Uncategorized with flag `!` — the
 # categorization queue you list with `bea list transaction --flag '!'`.
+#
+# A match is a regular expression. In a name copied from the statement, put a
+# backslash before each \ * + ? ^ $ | ( ) [ and {, in single quotes:
+# match = 'UBER \*EATS' for UBER *EATS. With an apostrophe in the name, use
+# double quotes and two backslashes: match = "TST\\* JOE'S PIZZA".
 
 [[rule]]
 match = "whole foods|trader joe|corner market"

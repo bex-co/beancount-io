@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from bea_engine.amounts import require_decimal_notation
-from bea_engine.csv_mapper import CsvRule, _has_python_only_spelling, match_rule
+from bea_engine.csv_mapper import CsvRule, RuledRow, _has_python_only_spelling, match_rule, rule_texts
 from bea_engine.ledger.text import require_commodity
 from bea_engine.protocol import UsageError
 
@@ -302,6 +302,8 @@ class OfxImporter:
         self._default_account = default_account
         # 1-based OFX row numbers without a FITID, for the import-id note.
         self.missing_fitids: list[int] = []
+        # Each row as the rules met it, for `csv_mapper.misread_rules`.
+        self.ruled_rows: list[RuledRow] = []
 
     def identify(self, filepath: str) -> bool:
         return filepath.lower().endswith(OFX_SUFFIXES)
@@ -400,11 +402,13 @@ class OfxImporter:
                     self.missing_fitids.append(row)
                 base = self._build_row(source, row, upstream, stmttrn, currency, radix)
                 source_posting = base.postings[0]
-                matched = match_rule(self._rules, base.narration)
+                texts = rule_texts(base.narration)
+                matched = match_rule(self._rules, texts)
                 if matched is not None:
                     counter_account, flag = matched.account, "*"
                 else:
                     counter_account, flag = self._default_account, "!"
+                self.ruled_rows.append(RuledRow(row, texts, matched, counter_account, flag))
                 # `copy_negate` flips the sign without touching the
                 # coefficient; unary minus would round through the decimal
                 # context (see `csv_mapper._negated`).
