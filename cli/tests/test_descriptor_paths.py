@@ -215,6 +215,23 @@ def test_descriptor_run_keeps_the_prior_rules_memory(books: Path) -> None:
     assert _csv_record(books)["sources"][0]["rules"] is not None
 
 
+def test_descriptor_run_beside_a_remembered_file_with_a_mistake(books: Path) -> None:
+    """The remembered file is not read by a run that types its own rules, and is not forgotten either (w1/785)."""
+    first = _bea(books, "-f", "main.bean", "import", "s.csv", *CSV_FLAGS, "--rules", "r.toml")
+    assert first.returncode == 0, first.stderr
+    (books / "r.toml").write_text(RULES + "[[rule")
+
+    second = _bea(books, "-f", "main.bean", "import", "s.csv", "--rules", "/dev/stdin", stdin_data=OTHER_RULES)
+    assert second.returncode == 0, second.stderr
+    assert "nero" in second.stdout
+    assert "without rules" not in second.stderr
+    assert _csv_record(books)["sources"][0]["rules"] == str((books / "r.toml").resolve())
+
+    third = _bea(books, "-f", "main.bean", "import", "s.csv")
+    assert third.returncode == 2, third.stdout
+    assert "Cannot parse rules file" in third.stderr
+
+
 def test_remembered_config_descriptor_is_ignored(books: Path) -> None:
     (books / "cfg.py").write_text(
         "import datetime\n"

@@ -1873,7 +1873,7 @@ def _nocode_settings(
     is left out of this import with a note in ``notes``.
     """
     from bea_engine.csv_mapper import load_rules
-    from bea_engine.remembered import renamed_advice
+    from bea_engine.remembered import renamed_advice, rules_advice
 
     # Before the preview, not after: an invalid name would otherwise block
     # every row with the wrong diagnosis instead of failing on the typo.
@@ -1902,7 +1902,12 @@ def _nocode_settings(
             f"{fallback} is the --account being imported; an uncategorized row would post against its "
             "own source and cancel out. Name the account its money goes to or comes from."
         )
-    rules = load_rules(Path(rules_file), roots) if rules_file is not None else None
+    try:
+        rules = load_rules(Path(rules_file), roots) if rules_file is not None else None
+    except UsageError as exc:
+        if memory.rules is None:
+            raise
+        raise UsageError(f"{exc} {rules_advice(memory)}") from None
     # One rules file serves a whole ledger: the card export's rule for its
     # payment names the checking account, and the checking export's rule for
     # the same payment names the card. A rule naming the account being

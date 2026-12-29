@@ -45,6 +45,8 @@ class Remembered:
     accounts: tuple[tuple[str, str], ...] = ()
     #: The remembered rules file, None when the run typed one or has none.
     rules: str | None = None
+    #: The flags that import with every one of these settings but the rules file.
+    without_rules: str = ""
     #: The other accounts this header row was read for.
     others: tuple[str, ...] = ()
     #: Of all these names, the ones no run has seen the ledger open: a preview that `auto_accounts` would open.
@@ -61,6 +63,7 @@ class Remembered:
             source=given.get("source"),
             accounts=tuple((_nfc(name), option) for name, option in (given.get("accounts") or {}).items()),
             rules=given.get("rules"),
+            without_rules=given.get("without_rules") or "",
             others=tuple(dict.fromkeys(_nfc(name) for name in given.get("others") or ())),
             unseen=frozenset(_nfc(name) for name in given.get("unseen") or ()),
             chose=bool(given.get("chose")),
@@ -191,6 +194,20 @@ def closed_source(memory: Remembered, name: str, source: Path, closed: datetime.
         f"{memory.settings} are for {name}, which was closed {closed}, before the first row of {source.name} "
         f"({first}). Pass --account with the account that replaced it, which takes these settings over. "
         "Nothing was written."
+    )
+
+
+def rules_advice(memory: Remembered) -> str:
+    """The way on from a remembered rules file that cannot be read: nobody typed its path on this run.
+
+    The import stops, as it does for a typed one. Going on without the rules
+    booked the month uncategorized and dropped the path from memory, so the
+    next runs had no rules either after the file was corrected (w1/785).
+    """
+    return (
+        f"{memory.settings} name this rules file. Fix it, then run the same command again: bea still remembers it. "
+        f"To import without rules, pass {memory.without_rules}; bea then forgets the file until you pass --rules "
+        "again. Nothing was written."
     )
 
 

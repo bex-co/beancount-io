@@ -30,6 +30,7 @@ from bea_engine.amounts import SYMBOL_CURRENCIES as _SYMBOL_CURRENCIES
 from bea_engine.amounts import require_decimal_notation
 from bea_engine.ledger.text import (
     bea_command,
+    decode_error_message,
     is_commodity,
     parse_account,
     regex_reads_otherwise,
@@ -928,6 +929,8 @@ def load_rules(path: Path, roots: Collection[str] | None = None) -> list[CsvRule
         raw = tomllib.loads(path.read_text(encoding="utf-8-sig"))
     except OSError as exc:
         raise UsageError(f"Cannot read rules file {path}: {exc}.") from exc
+    except UnicodeDecodeError as exc:
+        raise UsageError(decode_error_message(path, exc, path.read_bytes())) from exc
     except ValueError as exc:
         hint = f" {_LITERAL_STRING_HINT}" if "Unescaped '\\'" in str(exc) else ""
         raise UsageError(f"Cannot parse rules file {path} as TOML: {exc}.{hint}") from exc

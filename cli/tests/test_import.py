@@ -1383,9 +1383,7 @@ class TestCsvRulesMatching:
     @pytest.mark.parametrize("pattern", [".*", "^.*$", " .* "])
     def test_explicit_catch_all_spellings_still_load(self, pattern: str) -> None:
         from bea_engine.csv_mapper import CsvRule as EngineCsvRule
-        from cli.csv_mapper import CsvRule
 
-        assert CsvRule.compile(0, {"match": pattern, "account": "Expenses:Food"}).pattern == pattern
         assert EngineCsvRule.compile(0, {"match": pattern, "account": "Expenses:Food"}).pattern == pattern
 
     def test_explicit_catch_all_categorizes_everything(self, book: Path, isolated_config: Path) -> None:
@@ -1549,7 +1547,7 @@ class TestStickyRecall:
         assert record.read_bytes() == remembered
         assert book.read_bytes() == before
 
-    @pytest.mark.parametrize("stale_setting", ["missing-rules", "corrupt-rules", "legacy-sign"])
+    @pytest.mark.parametrize("stale_setting", ["missing-rules", "legacy-sign"])
     def test_failed_extraction_does_not_persist_stale_memory_repairs(
         self, book: Path, isolated_config: Path, stale_setting: str
     ) -> None:
@@ -1557,8 +1555,6 @@ class TestStickyRecall:
         record = self._record(book, isolated_config)
         if stale_setting == "missing-rules":
             rules.unlink()
-        elif stale_setting == "corrupt-rules":
-            rules.write_text("NOT TOML {{{")
         else:
             payload = json.loads(record.read_text())
             payload["sources"][0]["mapping"] += ",sign=ledger"
@@ -1718,7 +1714,7 @@ class TestStickyRecall:
         assert again.exit_code == 0, again.output
         assert "without rules" not in again.stderr
 
-    def test_corrupt_remembered_rules_warns_and_continues(self, book: Path, isolated_config: Path) -> None:
+    def test_corrupt_remembered_rules_stop_the_import(self, book: Path, isolated_config: Path) -> None:
         rules = rules_file(book, '[[rule]]\nmatch = "Coffee"\naccount = "Expenses:Food"\n')
         source = book.parent / "bank.csv"
         source.write_text("Date,Description,Amount\n2026-08-02,Coffee,-5.25\n")
@@ -1726,10 +1722,10 @@ class TestStickyRecall:
         assert seed.exit_code == 0, seed.output
         rules.write_text("NOT TOML {{{")
         result = runner.invoke(app, ["--file", str(book), "import", str(source), "--account", "Assets:Checking"])
-        assert result.exit_code == 0, result.output
-        assert "rules.toml" in result.stderr
-        assert "without rules" in result.stderr
-        assert "unmatched" in result.stdout
+        assert result.exit_code == 2, result.output
+        assert "Cannot parse rules file" in result.stderr
+        assert "importing without rules" not in result.stderr
+        assert result.stdout == ""
 
     def test_explicit_rules_failure_still_hard(self, book: Path, isolated_config: Path) -> None:
         source = book.parent / "bank.csv"

@@ -22,7 +22,10 @@ establish which account a file belongs to.
 Set `rules` to the source's durable TOML file under the ledger repository,
 for example `import-rules/chase-checking.toml`. `bea` remembers its **path**,
 not its contents; if that path disappears, it warns and imports without those
-rules. Read it before reuse. For a first preview, a scratch rules file is
+rules. A mistake in the file stops the import (exit 2, nothing written), but
+`bea` 0.5.0 and earlier skip a remembered file with a mistake as if it had
+disappeared (beancount-init's `references/bea-cli.md`, Version notes), so pass
+`rules` on every run. Read it before reuse. For a first preview, a scratch rules file is
 fine; show the durable file's proposed contents and create it only after
 confirmation, then re-preview using that final path before applying.
 

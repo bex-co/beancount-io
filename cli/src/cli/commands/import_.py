@@ -7,11 +7,13 @@ and apply/duplicate decisions that the customer types on the command line.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
 import re
 import shlex
+import stat
 import unicodedata
 from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
@@ -1474,10 +1476,14 @@ def _entry_headerless(entry: dict[str, Any]) -> bool:
         return False
 
 
-def _usable_rules(entry: dict[str, Any], notes: list[str]) -> None:
-    """Drop a remembered `--rules` path that cannot be used, announcing it."""
-    from cli.csv_mapper import load_rules
+def _drop_lost_rules(entry: dict[str, Any], notes: list[str]) -> None:
+    """Forget a remembered `--rules` path that no longer names a file, announcing it.
 
+    A file that is there stays: the engine reads it as it reads a typed one,
+    and a mistake in it stops the import (`remembered.rules_advice`). Treated
+    as lost, one missing quote imported the month without any rule and forgot
+    the path (w1/785).
+    """
     rules_path = entry.get("rules")
     if not isinstance(rules_path, str):
         return
@@ -1491,19 +1497,33 @@ def _usable_rules(entry: dict[str, Any], notes: list[str]) -> None:
         )
         entry["rules"] = None
         return
-    try:
-        remembered = Path(rules_path)
-        # Opening a pipe nobody feeds waits forever, so it is judged
-        # before `load_rules` reads it (w5/893).
-        if remembered.exists() and not remembered.is_file() and not remembered.is_dir():
-            raise UsageError(output.not_a_file(remembered))
-        load_rules(remembered)
-    except UsageError as exc:
+    if (lost := _lost_file(Path(rules_path))) is not None:
         notes.append(
-            f"Remembered --rules {shlex.quote(rules_path)} cannot be used ({exc}); importing without rules. "
+            f"Remembered --rules {shlex.quote(rules_path)} cannot be used ({lost}); importing without rules. "
             "Re-pass --rules to restore it."
         )
         entry["rules"] = None
+
+
+def _lost_file(path: Path) -> str | None:
+    """Why no file is at a remembered path, or None for one that is there, readable or not.
+
+    Never opens it: a pipe nobody feeds would wait forever (w5/893). A path
+    that cannot be looked at, as in a folder without permission or on a server
+    that does not answer, may still hold the file, so it is not lost.
+    """
+    try:
+        if stat.S_ISREG(path.stat().st_mode):
+            return None
+    except (FileNotFoundError, NotADirectoryError):
+        if not path.is_symlink():
+            return f"{path} does not exist"
+    except ValueError as exc:
+        return str(exc)  # A NUL in a damaged record, which no path can hold.
+    except OSError as exc:
+        if exc.errno != errno.ELOOP:
+            return None
+    return output.not_a_file(path)
 
 
 def _remembered_rules(
@@ -1836,10 +1856,9 @@ def _recall_csv(
     one importer reads them all and so tells them apart itself, or the ledger
     has only one of them left (`_standing_in`). An account typed for the first
     time can take over the entry of one that is gone (`_taken_over`).
-    Stale assumptions are repaired loudly: a remembered `sign=ledger` is
-    dropped (sign is never re-applied across files) and an unreadable
-    remembered `--rules` path degrades to an unruled import, each announced
-    in `notes`. The caller persists the repaired entry only after success.
+    A stale assumption is repaired loudly: a remembered `sign=ledger` is
+    dropped (sign is never re-applied across files) and announced in `notes`.
+    The caller persists the repaired entry only after success.
 
     A `header=none` mapping is known by the file's shape, not its first row:
     no header row and the same width (w1/540). Its first line must still read
@@ -1903,7 +1922,6 @@ def _recall_csv(
                 f"Dropped remembered sign=ledger for {source.name}; sign is never re-applied across files. "
                 "Pass sign=ledger explicitly for a ledger-signed export."
             )
-    _usable_rules(entry, notes)
     return reading
 
 
@@ -1920,9 +1938,7 @@ def _recall_ofx(
     closed the remembered one, it takes that one's settings over (w1/748).
     An entry for the same account number at
     another bank, or a legacy one that cannot prove its bank, recalls
-    nothing and is named in `notes` (w5/1031). An unreadable remembered
-    `--rules` path degrades to an unruled import, announced in `notes`, as
-    the CSV recall does.
+    nothing and is named in `notes` (w5/1031).
     """
     identities = _ofx_identities(source)
     if len(identities) != 1:
@@ -1952,7 +1968,6 @@ def _recall_ofx(
         if taken is entry:
             return None
         entry = taken
-    _usable_rules(entry, notes)
     return entry
 
 
@@ -2524,25 +2539,23 @@ def import_entries(
         typed = "" if csv_mapping is None or csv_mapping.strip().casefold() == "auto" else csv_mapping
         return _keyed_spec(_strip_spec_keys(typed, {part.partition("=")[0]}), part, None)
 
-    def recalled_flags(date_format: str | None) -> list[str]:
+    def recalled_flags(date_format: str | None, *, rules: bool = True) -> list[str]:
         """A remembered run's flags beside `--csv` and `--account`, which a pasted `--csv` does not replay."""
         flags = []
         # One read from this file is not a remembered setting: its own
         # note states it (w1/379).
         if date_format is not None and not date_format_inferred:
             flags.append(shlex.join(["--date-format", date_format]))
-        if csv_rules_arg is not None and not rules_is_descriptor:
+        if rules and csv_rules_arg is not None and not rules_is_descriptor:
             flags.append(shlex.join(["--rules", str(csv_rules_arg)]))
         if default_account is not None:
             flags.append(f"--default-account {default_account}")
         return flags
 
-    def settings_notes(date_format: str | None, *, refusal: bool = False) -> list[str]:
-        """Resolved settings for output; only recalled or inferred settings enrich refusals."""
-        if refusal and csv_origin == "--csv":
-            return []
-        frontend_notes: list[str] = [*config_notes]
-        if remembered_run:
+    def recalled_line(date_format: str | None, *, rules: bool = True) -> str:
+        """Every setting of a remembered run as the flags that paste back; `rules=False` leaves out `--rules`."""
+        settings = ["--ofx"]
+        if not ofx_mode:
             columns_only = _strip_spec_keys(csv_request or "", {"delimiter", "encoding", "decimal", "skip", "sign"})
             if recalled_sign_ledger:
                 columns_only = f"{columns_only},sign=ledger"
@@ -2554,17 +2567,27 @@ def import_entries(
             if csv_skip is not None:
                 columns_only = f"{columns_only},skip={csv_skip}"
             settings = [f"--csv {_shell_spec(columns_only)}"]
-            if csv_run_account is not None:
-                settings.append(shlex.join(["--account", csv_run_account]))
-            settings += recalled_flags(date_format)
-            if carried_delimiter is not None:
-                settings.append(f"--delimiter {_display_delimiter(carried_delimiter)}")
-            if recalled_source is not None and recalled_source != source.name:
-                frontend_notes.append(
-                    f"Using settings remembered from {recalled_source} for {source.name}: {' '.join(settings)}."
-                )
-            else:
-                frontend_notes.append(f"Using remembered settings for {source.name}: {' '.join(settings)}.")
+        if csv_run_account is not None:
+            settings.append(shlex.join(["--account", csv_run_account]))
+        settings += recalled_flags(date_format, rules=rules)
+        if not ofx_mode and carried_delimiter is not None:
+            settings.append(f"--delimiter {_display_delimiter(carried_delimiter)}")
+        return " ".join(settings)
+
+    def recalled_note(date_format: str | None) -> str:
+        """Which settings memory supplied, and the export they were saved from when it was another one."""
+        settings = recalled_line(date_format)
+        if recalled_source is not None and recalled_source != source.name:
+            return f"Using settings remembered from {recalled_source} for {source.name}: {settings}."
+        return f"Using remembered settings for {source.name}: {settings}."
+
+    def settings_notes(date_format: str | None, *, refusal: bool = False) -> list[str]:
+        """Resolved settings for output; only recalled or inferred settings enrich refusals."""
+        if refusal and csv_origin == "--csv":
+            return []
+        frontend_notes: list[str] = [*config_notes]
+        if remembered_run:
+            frontend_notes.append(recalled_note(date_format))
         elif csv_origin == "inferred --csv":
             frontend_notes.append(
                 f"Read the column mapping from the header row: --csv {_shell_spec(csv_request or '')}"
@@ -2608,19 +2631,7 @@ def import_entries(
             return []
         notes = [*config_notes]
         if remembered_run:
-            settings = ["--ofx"]
-            if csv_run_account is not None:
-                settings.append(shlex.join(["--account", csv_run_account]))
-            if csv_rules_arg is not None and not rules_is_descriptor:
-                settings.append(shlex.join(["--rules", str(csv_rules_arg)]))
-            if default_account is not None:
-                settings.append(f"--default-account {default_account}")
-            if recalled_source is not None and recalled_source != source.name:
-                notes.append(
-                    f"Using settings remembered from {recalled_source} for {source.name}: {' '.join(settings)}."
-                )
-            else:
-                notes.append(f"Using remembered settings for {source.name}: {' '.join(settings)}.")
+            notes.append(recalled_note(None))
         elif ofx_origin == "detected --ofx":
             notes.append(f"Detected {source.name} as an OFX export; parsed with beangulp's OFX importer.")
         else:
@@ -2731,6 +2742,8 @@ def import_entries(
         if not ofx:
             ofx_recalled = _recall_ofx(file, source, csv_account, notes=recall_notes, ask=ask_ledger)
             if ofx_recalled is not None:
+                if rules_file is None:
+                    _drop_lost_rules(ofx_recalled, recall_notes)
                 if recall_notes:
                     ofx_to_remember = ofx_recalled
                 csv_run_account = csv_account or ofx_recalled["account"]
@@ -2787,6 +2800,8 @@ def import_entries(
         elif recalled is not None and remembered is not None:
             if typed_keys is None and (undecided := _undecided_note(file, remembered)) is not None:
                 inferred_notes.append(undecided)
+            if rules_file is None:
+                _drop_lost_rules(remembered, recall_notes)
             if recall_notes:
                 csv_to_remember = remembered
             # Keys typed alone are read, and remembered, as part of the mapping.
@@ -3513,11 +3528,13 @@ def import_entries(
                 supplied[entry["account"]] = str(config_path)
     imported_to = "" if csv_run_account is None else _nfc(csv_run_account)
     former = [name for name in _accounts_held(file) if name != imported_to]
-    if supplied or rivals or former:
+    recalled_rules = str(csv_rules_arg) if remembered_run and rules_file is None and csv_rules_arg else None
+    if supplied or rivals or former or recalled_rules:
         given = {
             "source": recalled_source,
             "accounts": supplied,
-            "rules": str(csv_rules_arg) if remembered_run and rules_file is None and csv_rules_arg else None,
+            "rules": recalled_rules,
+            "without_rules": recalled_line(date_format, rules=False) if recalled_rules else None,
             "others": [entry["account"] for entry in rivals],
             "unseen": [*unseen, *(name for entry in rivals for name in _names(entry, "unopened"))],
             "chose": bool(chosen_over),

@@ -542,6 +542,11 @@ suite's minimum version no longer needs it.
   themselves need it.
 - **CSV import memory (0.3.1).** `bea import` remembers column mappings and
   the rules path for a source, but not the sign convention.
+- **A mistake in a remembered rules file (after 0.5.0).** `bea import` without
+  `--rules` stops with exit 2, writes nothing and keeps the path. 0.5.0 and
+  earlier import without any rule, exit 0 with a note, and forget the path, so
+  later runs have no rules either once the file is corrected: there, pass
+  `--rules` on every run.
 - **CSV time of day (after 0.5.0).** With `--date-format` unset, `bea import`
   reads a date column that also gives the time of day, each row's time on its
   own, so a fraction or hours-only offset that varies by row reads too, and a

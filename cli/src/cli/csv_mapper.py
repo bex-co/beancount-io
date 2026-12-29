@@ -15,7 +15,7 @@ import shlex
 import unicodedata
 from collections.abc import Callable, Collection, Generator, Iterator, Sequence
 from contextlib import closing, contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -23,7 +23,6 @@ from typing import Any, NamedTuple
 from cli.amounts import SYMBOL_CURRENCIES
 from cli.csv_money import Money, MoneyColumns, reads_as_amount
 from cli.errors import UsageError
-from cli.utils import regex_reads_otherwise
 
 _MAPPING_FIELDS = frozenset(
     {
@@ -67,85 +66,6 @@ class CsvMapping:
 
     def column(self, name: str) -> str | None:
         return self.columns.get(name)
-
-
-# In a double-quoted TOML string a backslash starts a TOML escape, so the regex
-# `\b` arrives as a backspace. Both rule errors that this causes name the way out.
-_LITERAL_STRING_HINT = (
-    "TOML reads a backslash in a double-quoted string as its own escape; write the regex in single quotes "
-    "(match = '\\bshell\\b') or double each backslash (\"\\\\bshell\\\\b\")."
-)
-
-# The spellings of "match every row" a rules file may use on purpose.
-_EXPLICIT_CATCH_ALL = frozenset({".*", "^.*", ".*$", "^.*$"})
-
-# Optional attribution a rule copies onto the rows it matches: the suite's
-# client/project keys (docs/adrs/ADR025-skills-business-books.md).
-RULE_META_KEYS = ("client", "project")
-
-
-def _control_character(text: str) -> str | None:
-    return next((character for character in text if character < " " or character == "\x7f"), None)
-
-
-def _check_rule_meta(index: int, raw: dict[str, Any]) -> None:
-    """Refuse a rule's unusable `client`/`project`; the engine applies the values."""
-    for key in RULE_META_KEYS:
-        if key not in raw:
-            continue
-        value = raw[key]
-        if not isinstance(value, str) or not value.strip():
-            raise UsageError(f"Rule {index + 1} {key} must be a non-empty string; got {value!r}.")
-        control = _control_character(value)
-        if control is not None:
-            raise UsageError(f"Rule {index + 1} {key} {value!r} contains the control character {control!r}.")
-
-
-@dataclass(frozen=True)
-class CsvRule:
-    """One categorization rule: the first matching pattern wins."""
-
-    pattern: str
-    account: str
-    expression: re.Pattern[str] = field(compare=False)
-
-    @staticmethod
-    def compile(index: int, raw: Any) -> CsvRule:
-        match = raw.get("match") if isinstance(raw, dict) else None
-        account = raw.get("account") if isinstance(raw, dict) else None
-        if not isinstance(match, str) or not isinstance(account, str):
-            raise UsageError(f'Rule {index + 1} must be {{ match = "<regex>", account = "..." }}; got {raw!r}.')
-        # `"\bshell\b"` parses to backspaces and `"\t"` to a tab: a pattern no
-        # bank text can match, so every row would fall through to the default
-        # account with nothing said.
-        control = _control_character(match)
-        if control is not None:
-            raise UsageError(
-                f"Rule {index + 1} match {match!r} contains the control character {control!r}, "
-                f"so it can never match. {_LITERAL_STRING_HINT}"
-            )
-        if not match.strip():
-            raise UsageError(f"Rule {index + 1} has an empty match; write a regex, or .* for a catch-all.")
-        # Before the compile, which would only warn and then match something
-        # else: Python reads `[[:alpha:]]` as a set of characters (w5/427).
-        otherwise = regex_reads_otherwise(unicodedata.normalize("NFC", match), re.IGNORECASE)
-        if otherwise is not None:
-            raise UsageError(f"Rule {index + 1} match {match!r}: {otherwise}.")
-        try:
-            # NFC like the engine's copy, which matches NFC-normalized cells.
-            expression = re.compile(unicodedata.normalize("NFC", match), re.IGNORECASE)
-        except re.error as exc:
-            raise UsageError(f"Rule {index + 1} has an invalid regex {match!r}: {exc}.") from exc
-        # A pattern that matches empty text (`a|b|`, `(x)?`, `y*`) matches every
-        # row, so a typo would silently categorize all of them. Only the
-        # documented spelling of a catch-all may do that.
-        if expression.search("") is not None and match.strip() not in _EXPLICIT_CATCH_ALL:
-            raise UsageError(
-                f"Rule {index + 1} pattern {match!r} matches empty text, so it would categorize every row; "
-                "drop the empty alternative (such as a trailing |), or write .* for an explicit catch-all."
-            )
-        _check_rule_meta(index, raw)
-        return CsvRule(pattern=match, account=account, expression=expression)
 
 
 def split_spec(spec: str) -> list[str]:
@@ -426,53 +346,6 @@ def _parse_header_value(column: str) -> bool:
         f"Bad --csv header {column!r}: write header=none for a file with no header row, whose first line is "
         "already a transaction."
     )
-
-
-def load_rules(path: Path) -> list[CsvRule]:
-    """Load `--rules` TOML into ordered, compiled rules (exit 2 on misuse)."""
-    import tomllib
-
-    try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8-sig"))
-    except OSError as exc:
-        raise UsageError(f"Cannot read rules file {path}: {exc}.") from exc
-    except ValueError as exc:
-        hint = f" {_LITERAL_STRING_HINT}" if "Unescaped '\\'" in str(exc) else ""
-        raise UsageError(f"Cannot parse rules file {path} as TOML: {exc}.{hint}") from exc
-    if isinstance(raw, dict):
-        _refuse_unknown_rule_keys(path, raw)
-    entries = raw.get("rule")
-    if not isinstance(entries, list) or not entries:
-        raise UsageError(f"Rules file {path} must hold a [[rule]] list with match and account each.")
-    try:
-        return [CsvRule.compile(index, entry) for index, entry in enumerate(entries)]
-    except UsageError as exc:
-        raise UsageError(f"Rules file {path}: {exc}") from exc
-
-
-def _refuse_unknown_rule_keys(path: Path, raw: dict[str, Any]) -> None:
-    """Refuse a table or key a rules file does not define, rather than ignore it.
-
-    A misspelled `[[rules]]` block dropped every rule under it and booked those
-    rows to the default account with exit 0, and a rule's `field`, `flag` or
-    `narration` read like restrictions but did nothing (w5/338).
-    """
-    for name, value in raw.items():
-        if name == "rule":
-            continue
-        shown = f"[[{name}]]" if isinstance(value, list) else f"[{name}]" if isinstance(value, dict) else name
-        kind = "key" if shown == name else "table"
-        near = " — did you mean [[rule]]?" if name.casefold().rstrip("s") == "rule" else "."
-        raise UsageError(f"Rules file {path}: unknown {kind} {shown}; a rules file holds only [[rule]] entries{near}")
-    for index, entry in enumerate(raw.get("rule") or []):
-        if not isinstance(entry, dict):
-            continue
-        extra = sorted(set(entry) - {"match", "account", *RULE_META_KEYS})
-        if extra:
-            raise UsageError(
-                f"Rules file {path}: rule {index + 1} has unknown key {extra[0]!r}; each rule holds only "
-                "match and account, and optionally client and project."
-            )
 
 
 #: Arabic letters a Persian keyboard types another way, and alef with hamza

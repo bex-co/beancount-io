@@ -43,8 +43,6 @@ PAIRS: dict[tuple[str, str], dict[str, str]] = {
         "parse_mapping": FRAMING,
         "read_header": "the front end also reads a file with no header row",
         "_missing_pair": "only the front end is given --csv auto",
-        "CsvRule": "the engine checks the rule's account against the ledger's root names, and keeps its metadata",
-        "load_rules": "the engine passes the ledger's root names to each rule",
         "_decode_usage_error": "the front end's advice repeats the rest of the --csv value that was typed",
         "detect_delimiter": "the front end's rule is `detect_text_delimiter`, which it also gives text from stdin",
     },

@@ -590,7 +590,8 @@ strings that every row the rule matches carries as transaction metadata
 (`client: "acme"`), for reports by client or project. A bad regex, a file
 without a `[[rule]]` list, any other table (a misspelled `[[rules]]`), any other
 key in a rule (`field`, `flag`), or an empty `client` or `project` fails with
-exit 2 naming the rule or the table, and nothing is written or remembered. An empty or whitespace-only `match` is refused, and
+exit 2 naming the rule or the table, and nothing is written or remembered,
+whether you typed `--rules` or bea remembered the file. An empty or whitespace-only `match` is refused, and
 so is any pattern that matches empty text (a trailing `|` as in
 `"whole foods|"`, `(cafe)?`), since it would match every row — write
 `match = ".*"` for an explicit catch-all. A regex that uses a backslash goes
@@ -770,11 +771,20 @@ saved for files that are not UTF-8. Reusing either legacy codec for non-UTF-8
 text emits an uncertainty note before importing, also included in JSON
 `notes`: confirm the export's encoding explicitly or re-save it as UTF-8.
 The stored mapping stays unchanged. An explicit encoding for the current
-run remains authoritative, and ASCII needs no uncertainty note. A
-remembered `--rules` path that is missing or unreadable degrades to a warning
-and an unruled import rather than failing; that repair is saved only after a
-successful preview or apply. A changed header row matches
-nothing remembered, and bea falls back to reading that header directly.
+run remains authoritative, and ASCII needs no uncertainty note. A changed
+header row matches nothing remembered, and bea falls back to reading that
+header directly.
+
+A mistake in the remembered `--rules` file (a missing quote, a bad regex, an
+unknown key, text that is not UTF-8) stops the import with exit **2**, as it does
+for a file you type, and so does a file you may not read. Nothing is written and
+the path stays remembered: fix the file and run the same command again. The
+message says where the mistake is and gives the flags that import without the
+rules; that run forgets the file, and says so, until you pass `--rules` again.
+A remembered path with no file left (deleted, moved, on a drive that is not
+connected, or a folder or a pipe by now) does not stop the import. It runs
+without rules, a note names the path, and a successful preview or apply forgets
+it: pass `--rules` once to use the file again.
 
 Remembered settings live in `importers/` under the config directory. When
 that directory cannot be read (wrong modes after a restore, or left
