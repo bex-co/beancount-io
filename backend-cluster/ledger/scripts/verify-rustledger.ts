@@ -5752,6 +5752,157 @@ async function verifyHiddenOrderKeys(): Promise<void> {
   );
 }
 
+/**
+ * A double-quoted name reads as the column when the rows have one of that
+ * name, in every clause (w6/025). 0.24 read every one as its own text. The
+ * answers are stock beanquery 0.2.0's, on {@link HIDDEN_KEYS_LEDGER}, except
+ * where noted.
+ */
+async function verifyQuotedColumns(): Promise<void> {
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(HIDDEN_KEYS_LEDGER) as never,
+    {} as never,
+  );
+  const tableOf = async (query: string) => {
+    const { table } = await shell.queryShell({
+      ledgerId: "synthetic/quoted-columns",
+      userId: undefined,
+      query,
+    });
+    assert(table !== undefined, `${query} answers a table`);
+    return table;
+  };
+  const [bank, food] = ["Assets:Bank", "Expenses:Food"];
+  const [ada, bob, cy] = ["Assets:Due:Ada", "Assets:Due:Bob", "Assets:Due:Cy"];
+  const opening = "Equity:Opening";
+  for (const [query, columns, rows] of [
+    [
+      'SELECT "account" AS qa, account AS pa, "number" AS qn, number AS pn LIMIT 3',
+      ["qa:str", "pa:str", "qn:Decimal", "pn:Decimal"],
+      [
+        [bank, bank, "100.00", "100.00"],
+        [opening, opening, "-100.00", "-100.00"],
+        [ada, ada, "300.00", "300.00"],
+      ],
+    ],
+    [
+      'SELECT "account", "number" * 2, abs("number"), year("date") AS y LIMIT 2',
+      [
+        '"account":str',
+        '"number" * 2:Decimal',
+        'abs("number"):Decimal',
+        "y:int",
+      ],
+      [
+        [bank, "200.00", "100.00", 2024],
+        [opening, "-200.00", "100.00", 2024],
+      ],
+    ],
+    // Strings: single quotes, another case, and names the rows do not have.
+    [
+      "SELECT 'account' AS a, 'number' AS n LIMIT 1",
+      ["a:str", "n:str"],
+      [["account", "number"]],
+    ],
+    [
+      'SELECT "hello" AS h, "Account" AS a, "NUMBER" AS n LIMIT 1',
+      ["h:str", "a:str", "n:str"],
+      [["hello", "Account", "NUMBER"]],
+    ],
+    [
+      'SELECT "number" AS n, "date" AS d FROM #entries LIMIT 1',
+      ["n:str", "d:date"],
+      [["number", "2024-01-01"]],
+    ],
+    [
+      'SELECT "account" FROM (SELECT "account") LIMIT 1',
+      ['"account":str'],
+      [["account"]],
+    ],
+    // Only `unquoteBqlColumns` drops these headers' quotes, which stock keeps.
+    [
+      'SELECT * FROM (SELECT "account", "number") LIMIT 1',
+      ["account:str", "number:Decimal"],
+      [[bank, "100.00"]],
+    ],
+    // The other clauses.
+    [
+      `SELECT account, number WHERE "account" = '${bank}' ORDER BY "number" DESC LIMIT 2`,
+      ["account:str", "number:Decimal"],
+      [
+        [bank, "200.00"],
+        [bank, "100.00"],
+      ],
+    ],
+    [
+      'SELECT account WHERE "number" BETWEEN 300 AND 900 ORDER BY "number" DESC',
+      ["account:str"],
+      [[bob], [cy], [ada]],
+    ],
+    [
+      'SELECT account, sum(number) AS s GROUP BY "account" ORDER BY s DESC LIMIT 2',
+      ["account:str", "s:Decimal"],
+      [
+        [bob, "900.00"],
+        [cy, "500.00"],
+      ],
+    ],
+    [
+      'SELECT "payee", count(*) AS n WHERE "payee" IS NOT NULL GROUP BY "payee" ORDER BY "payee"',
+      ['"payee":str', "n:int"],
+      [
+        ["Ada", 4],
+        ["Bob", 2],
+        ["Cafe", 4],
+        ["Cy", 2],
+      ],
+    ],
+    [
+      'SELECT q FROM (SELECT "account" AS q, "number" AS n) ORDER BY "n" DESC LIMIT 2',
+      ["q:str"],
+      [[bob], [cy]],
+    ],
+    [
+      'SELECT account FROM ("year" = 2026)',
+      ["account:str"],
+      [[food], [bank]],
+    ],
+  ] as const) {
+    const table = await tableOf(query);
+    deepStrictEqual(
+      {
+        columns: table.types.map(({ name, dtype }) => `${name}:${dtype}`),
+        rows: table.rows,
+      },
+      { columns, rows },
+      `${query} (w6/025)`,
+    );
+  }
+  // BALANCES and JOURNAL read the quoted column in FROM and WHERE, and
+  // JOURNAL's quoted account stays a pattern.
+  for (const query of [
+    'BALANCES FROM "year" = 2026',
+    `BALANCES WHERE "account" ~ 'Food'`,
+    'JOURNAL "Food" FROM "year" = 2025',
+  ]) {
+    const { rows } = await tableOf(query);
+    assert(rows.length > 0, `${query} answers rows (w6/025)`);
+    deepStrictEqual(
+      rows,
+      (await tableOf(query.replace(/"(year|account)"/, "$1"))).rows,
+      `${query} answers as the bare column (w6/025)`,
+    );
+  }
+  deepStrictEqual(
+    (await tableOf('JOURNAL "account"')).rows,
+    [],
+    'JOURNAL "account" matches the text, not the column (w6/025)',
+  );
+  console.log(
+    "✓ double-quoted columns read as the columns in every clause, as stock (w6/025)",
+  );
+}
+
 /** Two included files, one nested; both entry headers sit above metadata. */
 const SOURCE_PLACES: Record<string, string> = {
   "main.bean": `2025-01-01 open Assets:Bank
@@ -9224,6 +9375,7 @@ const CHECKS: Check[] = [
   verifyDateWindows,
   verifyFromPredicates,
   verifyHiddenOrderKeys,
+  verifyQuotedColumns,
   verifySourceLocations,
   verifySubst,
   verifyStrArguments,
