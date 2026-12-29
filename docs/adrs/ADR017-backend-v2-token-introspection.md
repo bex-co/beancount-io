@@ -148,12 +148,6 @@ A pin names a repository, so `resolveIdentity` reports the ledger's current name
 
 **Decision.** A ledger-pinned credential follows its ledger through a rename only while its holder can still read the ledger; once they cannot, it is refused and never shown the new name. `resolveIdentity` asks the PDP for `ledger.metadata.read` on the current name, as the credential, only when the current name differs from the one the credential was granted with, so an unrenamed pin costs nothing extra. A refused credential gets `401` on REST and GraphQL, MCP's credential refusal, and `{"active": false}` here (D7); its OAuth refresh is told `invalid_grant`. Removing a collaborator, or their leaving, revokes the API keys and OAuth grants they hold pinned to that ledger; adding them back restores none of them. Deleting a ledger revokes every credential pinned to it, whoever holds it.
 
-### 2026-12-29 — A caller holding an MCP token
-
-The 2026-12-10 amendment made the *submitted* token resolve on every audience, but the *caller* still resolved against the application API audience alone. beancount.io's price gate asks about a credential with that credential itself, and backend-v2 relays whatever credential a request resolved to the ledger for login-gated price feeds (ADR 016 §7). A caller working over MCP holds an MCP-audience token, so introspection refused the gate with a `401`, the gate answered every feed fetch with a redirect to sign-in, and a ledger read only over MCP never refreshed its managed prices.
-
-**Decision.** This route resolves its caller against every audience this server issues tokens for (`ISSUED_OAUTH_RESOURCES`: the application API, then MCP), declared on its REST fragment as `oauthResources`. It is the only REST route that admits more than one audience; every other route still refuses an MCP token with the 401 that names it. D2 is unchanged: the caller needs `admin` capability on either audience, so an MCP token granted only `ledger.read` or `ledger.write` is refused with a `403`, never `{"active": false}`. `introspection-caller-audience.test.ts` proves both through the production middleware chain, with the audience index read off the assembled router.
-
 ## See also
 
 - `docs/adrs/ADR009-backend-v2-well-known-paths.md` — the discovery documents a validator reads first.

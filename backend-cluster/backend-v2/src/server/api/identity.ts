@@ -534,44 +534,14 @@ export async function resolveIdentity(
   // beancount.io's login-gated price routes (ADR 016 §7). A credential that
   // resolves no caller is never relayed: an expired cookie on a public-ledger
   // visit would make the ledger fetch a gated feed that can only fail, and
-  // that failure is cached for every caller. The kind is not narrowed: the
-  // gate asks token introspection about the credential with the credential
-  // itself, and introspection admits a key, a session or an OAuth token of
-  // either audience that holds admin capability (ADR 0017 D2 and its
-  // 2026-12-29 amendment); a narrower one is refused there, and the feed
-  // records that failure. A credential only being asked about
-  // (`recordUsage: false`) is not this request's and is never relayed.
+  // that failure is cached for every caller. The kind is not narrowed — the
+  // far end resolves keys, OAuth tokens and sessions alike. A credential only
+  // being asked about (`recordUsage: false`) is not this request's and is
+  // never relayed.
   if (options.recordUsage ?? true) {
     updateRequestContext({ sessionToken: token });
   }
   return identity;
-}
-
-/**
- * `resolveIdentity` against each OAuth audience in turn, for the rare route a
- * token issued for any of them may call. Returns the caller and, for an OAuth
- * token, the audience that admitted it. A key or a session resolves on the
- * first pass, so it is looked up, and its use recorded, once.
- */
-export async function resolveIdentityForResources(
-  ctx: RequestLike,
-  database: DatabaseLayer,
-  config: AppConfig,
-  resources: readonly OAuthResource[],
-  options: Omit<ResolveIdentityOptions, "oauthResource"> = {},
-): Promise<{ identity: Identity; oauthResource?: OAuthResource } | undefined> {
-  for (const oauthResource of resources) {
-    const identity = await resolveIdentity(ctx, database, config, {
-      ...options,
-      oauthResource,
-    });
-    if (identity) {
-      return identity.method === "oauth"
-        ? { identity, oauthResource }
-        : { identity };
-    }
-  }
-  return undefined;
 }
 
 /**

@@ -19,17 +19,6 @@ const OAUTH_RESOURCE_BINDINGS = {
 } as const satisfies Record<string, OAuthResource>;
 
 /**
- * Every audience this server issues access tokens for, in the order a token is
- * tried against them: the application API, then the MCP endpoint. Only a route
- * that must admit a token from either surface takes them all; every other
- * route admits its own audience alone.
- */
-export const ISSUED_OAUTH_RESOURCES: readonly OAuthResource[] = [
-  OAUTH_RESOURCE_BINDINGS.applicationApi,
-  OAUTH_RESOURCE_BINDINGS.mcp,
-];
-
-/**
  * OAuth client, audience, and lifetime policy.
  *
  * Deployment-specific inputs (issuer, interaction origin, signing keys, and

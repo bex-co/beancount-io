@@ -4,7 +4,7 @@ import {
   type Identity,
   identityAssurance,
   identityCapabilityScopes,
-  resolveIdentityForResources,
+  resolveIdentity,
 } from "@/server/api/identity";
 import {
   AUTHORIZATION_ACTIONS,
@@ -12,9 +12,21 @@ import {
   userResource,
 } from "@/server/api/authorization";
 import {
-  ISSUED_OAUTH_RESOURCES,
+  OAUTH_CONFIG,
+  type OAuthResource,
   oauthResource,
 } from "@/features/oauth/data/config";
+
+/**
+ * Every audience this server issues OAuth access tokens for, in the order they
+ * are tried: the application API (REST and GraphQL), then the MCP endpoint.
+ * A token is live if the surface it was issued for would admit it, and every
+ * DCR and CIMD host holds an MCP token (w31-routine/445).
+ */
+const OAUTH_AUDIENCES: readonly OAuthResource[] = [
+  OAUTH_CONFIG.resourceBindings.applicationApi,
+  OAUTH_CONFIG.resourceBindings.mcp,
+];
 
 /**
  * RFC 7662 token introspection over all three of our credential kinds
@@ -129,26 +141,22 @@ export class TokenIntrospectionService implements ITokenIntrospectionService {
   private async resolveSubject(
     token: string,
   ): Promise<{ subject: Identity; audience?: string } | undefined> {
-    // Every audience this server issues tokens for: a token is live if the
-    // surface it was issued for would admit it, and every DCR and CIMD host
-    // holds an MCP token (w31-routine/445).
-    const resolved = await resolveIdentityForResources(
-      { headers: { authorization: `Bearer ${token}` } },
-      this.deps.database,
-      this.deps.config,
-      ISSUED_OAUTH_RESOURCES,
-      // Asking about a key is not that key doing work (ADR 0017 D8).
-      { recordUsage: false },
-    );
-    if (!resolved) return undefined;
-    return resolved.oauthResource
-      ? {
-          subject: resolved.identity,
-          audience: oauthResource(
-            this.deps.config.oauth.issuer,
-            resolved.oauthResource,
-          ),
-        }
-      : { subject: resolved.identity };
+    for (const resource of OAUTH_AUDIENCES) {
+      const subject = await resolveIdentity(
+        { headers: { authorization: `Bearer ${token}` } },
+        this.deps.database,
+        this.deps.config,
+        // Asking about a key is not that key doing work (ADR 0017 D8).
+        { recordUsage: false, oauthResource: resource },
+      );
+      if (!subject) continue;
+      return subject.method === "oauth"
+        ? {
+            subject,
+            audience: oauthResource(this.deps.config.oauth.issuer, resource),
+          }
+        : { subject };
+    }
+    return undefined;
   }
 }
