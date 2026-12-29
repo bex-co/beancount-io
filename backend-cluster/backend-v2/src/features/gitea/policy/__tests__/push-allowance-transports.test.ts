@@ -136,12 +136,11 @@ beforeEach(() => {
   tier.mockResolvedValue({ maxDirectives: -1, maxRepoSizeKb: LIMIT_KB });
 });
 
-/** A push to main whose pack is `packBytes` of incompressible data. */
-function pushBody(packBytes: number): Buffer {
+/** A push to `ref` whose pack is `packBytes` of incompressible data. */
+function pushBody(packBytes: number, ref = "refs/heads/main"): Buffer {
   return Buffer.concat([
     Buffer.from(
-      pkt("old new refs/heads/main\0report-status side-band-64k\n") +
-        "0000PACK",
+      pkt(`old new ${ref}\0report-status side-band-64k\n`) + "0000PACK",
     ),
     randomBytes(packBytes),
   ]);
@@ -252,10 +251,16 @@ async function overHttps(
       );
     });
   });
+  // Node reports no `drain` once the whole response is in.
+  let answered = false;
+  const answer = response.then(() => (answered = true));
   for (let at = 0; at < body.length; at += chunk) {
-    if (!req.write(body.subarray(at, at + chunk))) await once(req, "drain");
+    if (!req.write(body.subarray(at, at + chunk)) && !answered) {
+      await Promise.race([once(req, "drain"), answer]);
+    }
   }
-  req.end();
+  // Git reads the answer only once the proxy has taken the whole push.
+  await new Promise<void>((resolve) => req.end(resolve));
   return response;
 }
 
@@ -314,6 +319,18 @@ describe.each(transports)("one push over %s", (_name, push) => {
     );
   });
 });
+
+it.each(transports)(
+  "a large push to another branch over %s is refused with the reason, and Gitea gets none of it",
+  async (_name, push) => {
+    // More than the sockets hold: the proxy has to read on after refusing.
+    const result = await push(pushBody(4 * 1024 * KB, "refs/heads/draft"));
+    expect(result.answer).toContain(
+      "ng refs/heads/draft only refs/heads/main may be pushed",
+    );
+    expect(posts.filter((p) => p.repo === result.repo)).toEqual([]);
+  },
+);
 
 describe("the owner's day, across transports", () => {
   jest.setTimeout(20_000);

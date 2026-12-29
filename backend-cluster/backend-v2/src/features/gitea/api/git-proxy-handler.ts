@@ -1,6 +1,6 @@
 import Router from "@koa/router";
 import { once } from "node:events";
-import { PassThrough, Transform, type Readable } from "node:stream";
+import { PassThrough, Readable, Transform } from "node:stream";
 import { finished } from "node:stream/promises";
 import { type AppLayers } from "@/foundation/composition";
 import { AppConfig } from "@/config/config";
@@ -400,10 +400,6 @@ async function rejectNonMainPush(
 /**
  * Answers a push with a refusal in the protocol, so git prints `reason`
  * beside each ref and `explanation` above them, as `remote:` lines.
- *
- * Git reads the answer only once it has sent the whole push, so what is left
- * of the body is read and dropped rather than left unread, which would hold
- * the client mid-upload until a timeout.
  */
 function refusePush(
   ctx: Router.RouterContext,
@@ -418,9 +414,6 @@ function refusePush(
     refusal.reason,
     refusal.explanation,
   );
-  // Unpiped first: a pipe the body still feeds would pause it again.
-  ctx.req.unpipe();
-  ctx.req.resume();
 }
 
 /**
@@ -1191,5 +1184,18 @@ export function setGitProxyHandler(
     const pathParam = ctx.params.path || "";
     const gitPath = "/" + pathParam;
     await handleGitProxy(ctx, gitPath);
+
+    // A push the proxy answers itself, for whatever reason, is still being
+    // sent, and git reads the answer only once it has sent all of it. Node
+    // drops a request body nobody has read, but the proxy has read the start
+    // of this one: left there, it would hold the client until a timeout.
+    if (
+      gitPath.endsWith("/git-receive-pack") &&
+      !(ctx.body instanceof Readable)
+    ) {
+      // Unpiped first: a pipe the body still feeds would pause it again.
+      ctx.req.unpipe();
+      ctx.req.resume();
+    }
   });
 }
