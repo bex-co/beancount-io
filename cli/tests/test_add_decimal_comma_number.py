@@ -273,6 +273,33 @@ def test_both_sides_of_the_engine_boundary_name_the_same_number(typed: str, numb
     assert str(frontend.value) == str(engine.value) == _refusal(typed, number)
 
 
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "1\u2007000,500",
+        "12\u2007000,500",
+        "-1\u2003000,500",
+        "1\u3000000,500",
+        "1 \u2007000,500",
+    ],
+)
+def test_a_number_behind_an_unlisted_space_keeps_its_leading_digits(typed: str) -> None:
+    """U+2007 and the other spaces `bea` does not read as grouping are not separators.
+
+    The engine's lone-zero scan found `000,500` behind one and advised writing
+    `000.500`, dropping the leading group: the advice changed the amount. The
+    front end refuses the same text without naming a number, and the two sides
+    of the boundary keep the same diagnostic.
+    """
+    assert misgrouped(typed) is None
+    with pytest.raises(UsageError) as frontend:
+        frontend_parse_decimal_number(typed)
+    with pytest.raises(ValueError) as engine:
+        engine_parse_decimal_number(typed)
+    assert str(frontend.value) == str(engine.value)
+    assert "000.500" not in str(engine.value)
+
+
 @pytest.mark.parametrize("typed", ["1,5000", "1,00,000.00", "1234,567", "12,34,567", "1.23,50"])
 def test_a_number_either_reading_fits_keeps_the_two_remedies(tmp_path: Path, typed: str) -> None:
     with pytest.raises(UsageError) as frontend:

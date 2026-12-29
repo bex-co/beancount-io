@@ -950,6 +950,19 @@ def misgrouped(text: str) -> tuple[int, str] | None:
         return None
     for lone in _LONE_ZERO_OR_TEXT.finditer(text):
         if lone["number"] is not None:
+            # An unsigned lone zero behind whitespace after digits is the last
+            # group of the number before it (`1<U+2007>000,500`): naming it
+            # alone would advise `000.500` for a number typed as 1000.500. A
+            # signed one is an operand (`5 -0,250`), and an ordinary space
+            # already returns above through `space_joined_numbers`.
+            before = text[: lone.start()].rstrip()
+            token = before.rsplit(maxsplit=1)[-1] if before else ""
+            if (
+                len(before) != lone.start()
+                and re.fullmatch(r"[+\-\u2212]?[0-9][0-9.,]*", token)
+                and lone[0][:1] not in "+-" + TYPOGRAPHIC_MINUS
+            ):
+                continue
             return lone.start() + lone[0].index(","), with_ascii_sign(lone[0]).replace(",", ".")
     return None
 
