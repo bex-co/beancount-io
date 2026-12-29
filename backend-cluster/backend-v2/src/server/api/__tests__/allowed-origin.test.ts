@@ -1,6 +1,7 @@
 import {
   isAllowedOrigin,
   isCredentialedOrigin,
+  isForeignPageRequest,
   type AllowedOriginConfig,
   type CredentialedOriginConfig,
 } from "../allowed-origin";
@@ -302,5 +303,84 @@ describe("isCredentialedOrigin", () => {
       expect(isCredentialedOrigin("https://git.beancount.io", cfg)).toBe(false);
       expect(isCredentialedOrigin("https://x.beancount.io", cfg)).toBe(true);
     });
+  });
+});
+
+describe("isForeignPageRequest", () => {
+  const selfHosted: CredentialedOriginConfig = {
+    dashboard: { url: "https://books.example.com" },
+    gitea: { hostname: "git.example.com" },
+  };
+  const isForeign = (sent: Record<string, string>) =>
+    isForeignPageRequest({ get: (name) => sent[name] ?? "" }, selfHosted);
+
+  it.each<[string, Record<string, string>]>([
+    ["neither header", { Host: "api.example.com" }],
+    ["Origin: null alone", { Origin: "null", Host: "api.example.com" }],
+    [
+      "a same-origin page, whatever the proxy made of Host",
+      {
+        "Sec-Fetch-Site": "same-origin",
+        Origin: "https://ledger.lan",
+        Host: "backend-v2:4104",
+      },
+    ],
+    [
+      "the DASHBOARD_URL origin calling a separate API host",
+      {
+        "Sec-Fetch-Site": "same-site",
+        Origin: "https://books.example.com",
+        Host: "api.example.com",
+      },
+    ],
+    [
+      "the address the request was sent to",
+      { Origin: "http://ledger.lan:3000", Host: "ledger.lan:3000" },
+    ],
+    [
+      "that address when the proxy spells out the default port",
+      { Origin: "https://ledger.lan", Host: "ledger.lan:443" },
+    ],
+    [
+      "any host of an X-Forwarded-Host list",
+      {
+        Origin: "https://ledger.lan",
+        Host: "backend-v2:4104",
+        "X-Forwarded-Host": "Ledger.lan, edge.internal",
+      },
+    ],
+  ])("passes a request with %s", (_name, sent) => {
+    expect(isForeign(sent)).toBe(false);
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ["a cross-site page", { "Sec-Fetch-Site": "cross-site" }],
+    [
+      "a cross-site page that reports no origin",
+      { "Sec-Fetch-Site": "cross-site", Origin: "null" },
+    ],
+    [
+      "a same-site page that reports no origin",
+      { "Sec-Fetch-Site": "same-site", Origin: "null" },
+    ],
+    [
+      "a sibling host",
+      {
+        "Sec-Fetch-Site": "same-site",
+        Origin: "https://git.example.com",
+        Host: "api.example.com",
+      },
+    ],
+    [
+      "the same host on another port",
+      { Origin: "http://ledger.lan:8080", Host: "ledger.lan:3000" },
+    ],
+    [
+      "an Origin that is no address",
+      { Origin: "ledger.lan", Host: "ledger.lan" },
+    ],
+    ["a sibling host when Host is missing", { Origin: "https://x.lan" }],
+  ])("reports %s", (_name, sent) => {
+    expect(isForeign(sent)).toBe(true);
   });
 });

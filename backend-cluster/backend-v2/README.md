@@ -199,9 +199,10 @@ optional `EXTRA_ALLOWED_ORIGINS` (comma-separated exact origins such as
 wherever it is served; list any other page there (on a self-hosted server that
 includes `beancount.io` pages), or, under `NODE_ENV=production`, a local one
 other than `DASHBOARD_URL`.
-Other trusted origins still
-read responses but authenticate with a token; see
-[Failure codes](docs/mcp.md#failure-codes).
+A page opened at the address it calls also may, even when that is not
+`DASHBOARD_URL`. A v1 REST write that carries the cookie from any other page
+gets `403`. Other trusted origins still read responses but authenticate with a
+token; see [Failure codes](docs/mcp.md#failure-codes).
 
 4. Apply the database migrations before starting the server:
 

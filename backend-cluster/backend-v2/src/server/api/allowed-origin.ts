@@ -141,3 +141,48 @@ export function isCredentialedOrigin(
   ];
   return isBeancountHost(hostname) && !gitHosts.includes(hostname);
 }
+
+/** Whether `host`, a `Host` or `X-Forwarded-Host` value, names `origin`'s host. */
+function namesHostOf(origin: URL, host: string): boolean {
+  try {
+    // Parsed under the origin's scheme, so a proxy's explicit `:443` matches.
+    return new URL(`${origin.protocol}//${host.trim()}`).host === origin.host;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether the browser reports that a page of another site sent this request,
+ * one `isCredentialedOrigin` does not trust with the sign-in cookie. Asked of
+ * writes the cookie authenticates; the dashboard asks the same of its consent
+ * form (`isForeignConsentPost` in its `forward-to-backend.ts`).
+ *
+ * `Sec-Fetch-Site` decides when it can: the browser computes it against the
+ * address it really sent the request to, and no page can set it. Browsers omit
+ * it over plain HTTP, so `Origin` is then compared with the address the
+ * request was sent to. Do not compare it with `DASHBOARD_URL` alone: browsers
+ * send `Origin` on same-origin writes too, and a self-hosted stack may be
+ * opened at another address. A proxy may rewrite `Host`, so `X-Forwarded-Host`
+ * counts as well: a page can add it to a cookie request only if CORS lets it.
+ * Schemes are not compared, as a proxy that ends TLS may not report one. A
+ * request with neither header (native and server-side clients), or with
+ * `Origin: null` alone, is not foreign.
+ */
+export function isForeignPageRequest(
+  request: { get(header: string): string },
+  cfg: CredentialedOriginConfig,
+): boolean {
+  const site = request.get("Sec-Fetch-Site").toLowerCase();
+  const origin = request.get("Origin");
+  if (site === "same-origin" || isCredentialedOrigin(origin, cfg)) return false;
+  if (site === "cross-site") return true;
+  if (!origin) return false;
+  if (origin === "null") return site !== "";
+  if (!URL.canParse(origin)) return true;
+  const parsed = new URL(origin);
+  return ![
+    request.get("Host"),
+    ...request.get("X-Forwarded-Host").split(","),
+  ].some((host) => namesHostOf(parsed, host));
+}

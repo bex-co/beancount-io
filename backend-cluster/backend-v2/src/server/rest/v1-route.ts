@@ -8,6 +8,8 @@ import { z } from "@/shared/zod-openapi-setup";
 
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
+import { isCookieCredential } from "@/features/auth/utils/auth";
+import { isForeignPageRequest } from "@/server/api/allowed-origin";
 import { credentialRejection, type Identity } from "@/server/api/identity";
 import { restOpId } from "@/server/api/op-class";
 import { normalizeRestPath } from "@/server/api/rest-op-id";
@@ -19,7 +21,11 @@ import {
   validatedFromState,
   type RequestSchemas,
 } from "./validation-middleware";
-import { ErrorCategory, UnauthenticatedError } from "@/shared/errors";
+import {
+  ErrorCategory,
+  ForbiddenError,
+  UnauthenticatedError,
+} from "@/shared/errors";
 import { updateRequestContext } from "@/shared/async-context";
 import { V1_PREFIX, writeV1Error } from "./v1-envelope";
 import { errorSchema, json } from "./v1-schemas";
@@ -232,6 +238,25 @@ const requireJsonBody: Router.Middleware = async (ctx, next) => {
   await next();
 };
 
+/**
+ * Accept a write signed in by the cookie only from a page that may use it. A
+ * bearer token or API key is sent by whoever holds it, so it passes anywhere.
+ */
+function requireOwnPage(config: AppConfig): Router.Middleware {
+  return async (ctx, next) => {
+    if (
+      identityFromState(ctx) &&
+      isCookieCredential(ctx) &&
+      isForeignPageRequest(ctx, config)
+    ) {
+      throw new ForbiddenError(
+        "A page on another site sent this request with your sign-in cookie. Make the change from the dashboard, or authenticate with `x-api-key: <personal-access-token>` or `Authorization: Bearer <token>`.",
+      );
+    }
+    await next();
+  };
+}
+
 /** The schemas a route's request is validated against. */
 export function v1RequestSchemas(
   route: Pick<
@@ -253,6 +278,8 @@ function registerV1Route<P, Q, B>(
   route: RouteDeclaration<P, Q, B>,
 ): void {
   const middlewares: Router.Middleware[] = [
+    // The router answers HEAD from a GET route, so GET stands for both.
+    ...(route.method === "get" ? [] : [requireOwnPage(deps.config)]),
     // A declared body is JSON. Sent as a form or text it was parsed anyway
     // and refused as a missing field, never naming the content type (w1/222).
     ...(route.body ? [requireJsonBody] : []),

@@ -32,6 +32,12 @@ export const getTokenFromCtx = (ctx: RouterContext): string | undefined => {
   return undefined;
 };
 
+/** Whether the credential `getTokenFromCtx` picks is the browser's cookie. */
+export const isCookieCredential = (ctx: RouterContext): boolean =>
+  !ctx.headers.authorization &&
+  !ctx.headers["x-api-key"] &&
+  Boolean(getAuthCookieFromCtx(ctx as any));
+
 export const getBasicAuthHeader = (user: string, password: string) => {
   const credentials = Buffer.from(`${user}:${password}`).toString("base64");
 
