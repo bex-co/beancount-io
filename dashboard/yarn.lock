@@ -4148,28 +4148,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/eslint-plugin-query@npm:^5.86.0":
-  version: 5.91.2
-  resolution: "@tanstack/eslint-plugin-query@npm:5.91.2"
-  dependencies:
-    "@typescript-eslint/utils": "npm:^8.44.1"
-  peerDependencies:
-    eslint: ^8.57.0 || ^9.0.0
-  checksum: 10c0/d839f37ae99ea776a2d1c03514d0e57a73890f449046e53b9497e919365bb14a13277f152cdb532f6714d60399b280daeedcaf55559d23b90b6beaa352fe15c8
-  languageName: node
-  linkType: hard
-
 "@tanstack/history@npm:1.161.4":
   version: 1.161.4
   resolution: "@tanstack/history@npm:1.161.4"
   checksum: 10c0/adfcaab72831dbecb35dbbcfaa75f032efb6e8b4ef7397f21bdccb08fa35234a44372b5f85e2f3c376e9370412e823f70ef94178f714cdabfb79d1f770eaa971
-  languageName: node
-  linkType: hard
-
-"@tanstack/query-core@npm:5.90.16":
-  version: 5.90.16
-  resolution: "@tanstack/query-core@npm:5.90.16"
-  checksum: 10c0/f6a4827feeed2b4118323056bbda8d5099823202d1f29b538204ae2591be4e80f2946f3311eed30fefe866643f431c04b560457f03415d40caf2f353ba1efac0
   languageName: node
   linkType: hard
 
@@ -4187,17 +4169,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/react-query@npm:^5.90.12":
-  version: 5.90.16
-  resolution: "@tanstack/react-query@npm:5.90.16"
-  dependencies:
-    "@tanstack/query-core": "npm:5.90.16"
-  peerDependencies:
-    react: ^18 || ^19
-  checksum: 10c0/03bd2aa23187003b45dc3d4b465a68f19806369283487a004acd6dd2ad8ba1fa0ec343da616cb1c43c342609202d0776fee68867246caa5ad6915f090539c168
-  languageName: node
-  linkType: hard
-
 "@tanstack/react-router-devtools@npm:^1.166.7":
   version: 1.166.7
   resolution: "@tanstack/react-router-devtools@npm:1.166.7"
@@ -4212,21 +4183,6 @@ __metadata:
     "@tanstack/router-core":
       optional: true
   checksum: 10c0/520d2a70e7db84212f0de3b5d1a258e3f2f8875fdc6c1ce3cbafdf2994f8f3b5d5a880c9afe459b3ed9c2ba00e9aa93dea99d033e653ac4cea04bcc9a72ea0ba
-  languageName: node
-  linkType: hard
-
-"@tanstack/react-router-ssr-query@npm:^1.166.7":
-  version: 1.166.7
-  resolution: "@tanstack/react-router-ssr-query@npm:1.166.7"
-  dependencies:
-    "@tanstack/router-ssr-query-core": "npm:1.166.7"
-  peerDependencies:
-    "@tanstack/query-core": ">=5.90.0"
-    "@tanstack/react-query": ">=5.90.0"
-    "@tanstack/react-router": ">=1.127.0"
-    react: ">=18.0.0 || >=19.0.0"
-    react-dom: ">=18.0.0 || >=19.0.0"
-  checksum: 10c0/5957858ae82897de3f1cb5d54361dc39da498c51d9d7c4f8634845092d8e064c56be361b7f6f744a57467424590fc494392849a5657d9e6d866d837dda844495
   languageName: node
   linkType: hard
 
@@ -4408,16 +4364,6 @@ __metadata:
     webpack:
       optional: true
   checksum: 10c0/1924cd92af5291c5b3d46be3b5a85cc2fbd3d182a484451f9fca9cc0ab22ff329be5548f37f6a483070a61c602e334d6b0e9fb6e7519df6218c2b6d99ad01522
-  languageName: node
-  linkType: hard
-
-"@tanstack/router-ssr-query-core@npm:1.166.7":
-  version: 1.166.7
-  resolution: "@tanstack/router-ssr-query-core@npm:1.166.7"
-  peerDependencies:
-    "@tanstack/query-core": ">=5.90.0"
-    "@tanstack/router-core": ">=1.127.0"
-  checksum: 10c0/054572d929b5026023269b7ba84b96aa2ac476824cec135cede1a07a3421c8a9c635a6795700770566a2829b64e059385b6c155116aa2f94542a2f74cf212c84
   languageName: node
   linkType: hard
 
@@ -4803,15 +4749,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/react-window@npm:^2.0.0":
-  version: 2.0.0
-  resolution: "@types/react-window@npm:2.0.0"
-  dependencies:
-    react-window: "npm:*"
-  checksum: 10c0/4de05bf54c3947a68878f1ddcc019db27811d2390aae2e4eb1ab83bff134d6a2f20318555e06b891234df946528470d7c01e43dff759209ec75c54cbda034acf
-  languageName: node
-  linkType: hard
-
 "@types/react@npm:^19.2.7":
   version: 19.2.8
   resolution: "@types/react@npm:19.2.8"
@@ -4961,7 +4898,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript-eslint/utils@npm:8.53.0, @typescript-eslint/utils@npm:^8.44.1":
+"@typescript-eslint/utils@npm:8.53.0":
   version: 8.53.0
   resolution: "@typescript-eslint/utils@npm:8.53.0"
   dependencies:
@@ -5248,15 +5185,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ai-elements@npm:^1.9.0":
-  version: 1.9.0
-  resolution: "ai-elements@npm:1.9.0"
-  bin:
-    elements: index.js
-  checksum: 10c0/a2f31f13d76be1f4066d1b5638acd90b6a76bdd5d86680436a74105a3c7b82652fc6453875a8461665ad04cce2669bdc2329cfc207ecfda4ff64746527c5286f
-  languageName: node
-  linkType: hard
-
 "ai@npm:7.0.70, ai@npm:^7.0.70":
   version: 7.0.70
   resolution: "ai@npm:7.0.70"
@@ -5492,12 +5420,9 @@ __metadata:
     "@stripe/stripe-js": "npm:^10.1.0"
     "@tailwindcss/vite": "npm:^4.1.18"
     "@tanstack/devtools-vite": "npm:^0.5.3"
-    "@tanstack/eslint-plugin-query": "npm:^5.86.0"
     "@tanstack/react-devtools": "npm:^0.9.10"
-    "@tanstack/react-query": "npm:^5.90.12"
     "@tanstack/react-router": "npm:^1.167.0"
     "@tanstack/react-router-devtools": "npm:^1.166.7"
-    "@tanstack/react-router-ssr-query": "npm:^1.166.7"
     "@tanstack/react-start": "npm:^1.166.11"
     "@tanstack/router-cli": "npm:^1.166.8"
     "@tanstack/router-plugin": "npm:^1.166.9"
@@ -5512,12 +5437,10 @@ __metadata:
     "@types/node": "npm:^25.0.3"
     "@types/react": "npm:^19.2.7"
     "@types/react-dom": "npm:^19.1.7"
-    "@types/react-window": "npm:^2.0.0"
     "@vitejs/plugin-react": "npm:^5.1.4"
     "@vitejs/plugin-react-swc": "npm:^4.0.0"
     "@vitest/coverage-v8": "npm:^4.0.16"
     ai: "npm:^7.0.70"
-    ai-elements: "npm:^1.9.0"
     canvas-confetti: "npm:^1.9.4"
     class-variance-authority: "npm:^0.7.1"
     clsx: "npm:^2.1.1"
@@ -5538,7 +5461,6 @@ __metadata:
     knip: "npm:6.34.0"
     lucide-react: "npm:^0.562.0"
     monaco-editor: "npm:^0.55.1"
-    monaco-textmate: "npm:^3.0.1"
     nanoid: "npm:5.1.6"
     nitro: "npm:nitro-nightly@latest"
     numbro: "npm:^2.5.0"
@@ -5547,7 +5469,6 @@ __metadata:
     react-day-picker: "npm:^9.13.0"
     react-diff-view: "npm:3.1.0"
     react-dom: "npm:^19.2.3"
-    react-error-boundary: "npm:^6.1.0"
     react-hook-form: "npm:^7.69.0"
     react-i18next: "npm:^16.5.0"
     react-markdown: "npm:^10.1.0"
@@ -5568,7 +5489,6 @@ __metadata:
     vite: "npm:^7.3.0"
     vite-tsconfig-paths: "npm:^6.1.1"
     vitest: "npm:^4.0.16"
-    vscode-oniguruma: "npm:^2.0.1"
     zod: "npm:^4.2.1"
   languageName: unknown
   linkType: soft
@@ -6887,13 +6807,6 @@ __metadata:
   version: 2.0.6
   resolution: "fast-levenshtein@npm:2.0.6"
   checksum: 10c0/111972b37338bcb88f7d9e2c5907862c280ebf4234433b95bc611e518d192ccb2d38119c4ac86e26b668d75f7f3894f4ff5c4982899afced7ca78633b08287c4
-  languageName: node
-  linkType: hard
-
-"fast-plist@npm:^0.1.2":
-  version: 0.1.3
-  resolution: "fast-plist@npm:0.1.3"
-  checksum: 10c0/440421e09ef94497a94fa3babdd49d17ad968728823e62b7e055e79a38b38e3b84d7561e893ef2414c99572e107a41ae393b78fb9db1908a65e21432829d8289
   languageName: node
   linkType: hard
 
@@ -9009,17 +8922,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"monaco-textmate@npm:^3.0.1":
-  version: 3.0.1
-  resolution: "monaco-textmate@npm:3.0.1"
-  dependencies:
-    fast-plist: "npm:^0.1.2"
-  peerDependencies:
-    onigasm: ^2.0.0
-  checksum: 10c0/72ff5f66ae0d0ce76418be6f0d7e65afe9ea4044f781b60a1e1c3b898e42f57fb2d7516e0d1db6b77ff7e6795c61c74b423f70e41e947d75df20e257e25a4785
-  languageName: node
-  linkType: hard
-
 "ms@npm:^2.1.3":
   version: 2.1.3
   resolution: "ms@npm:2.1.3"
@@ -9813,15 +9715,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-error-boundary@npm:^6.1.0":
-  version: 6.1.0
-  resolution: "react-error-boundary@npm:6.1.0"
-  peerDependencies:
-    react: ^18.0.0 || ^19.0.0
-  checksum: 10c0/943eda25fef9bb70400861506be679d3025fa291ac1665b789d6af886cfb8d8af6c155d1fa6649b19ff45aa40ec9fd88592f169da07beeb74e08e674452932a9
-  languageName: node
-  linkType: hard
-
 "react-hook-form@npm:^7.69.0":
   version: 7.71.0
   resolution: "react-hook-form@npm:7.71.0"
@@ -9959,7 +9852,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-window@npm:*, react-window@npm:^2.2.4":
+"react-window@npm:^2.2.4":
   version: 2.2.5
   resolution: "react-window@npm:2.2.5"
   peerDependencies:
@@ -11578,13 +11471,6 @@ __metadata:
   version: 3.1.0
   resolution: "void-elements@npm:3.1.0"
   checksum: 10c0/0b8686f9f9aa44012e9bd5eabf287ae0cde409b9a2854c5a2335cb83920c957668ac5876e3f0d158dd424744ac411a7270e64128556b451ed3bec875ef18534d
-  languageName: node
-  linkType: hard
-
-"vscode-oniguruma@npm:^2.0.1":
-  version: 2.0.1
-  resolution: "vscode-oniguruma@npm:2.0.1"
-  checksum: 10c0/8d44354ad038f5ba10edf6fc3e3fd6dbacf0db6ecbe924a632b8c0a2929dbdad451c619164e48539b5a80ff112fc51d368b4637db2ed202a4fd5504621275289
   languageName: node
   linkType: hard
 
