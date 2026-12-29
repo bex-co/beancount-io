@@ -8,6 +8,7 @@
 import path from "path";
 import { closeDatesOf } from "../../../common/account-close-dates";
 import { openCurrenciesOf } from "../../../common/account-currencies";
+import { getFormatDate } from "../../../common/format-util";
 import { getAccountsAndCurrency } from "../../../common/ledger-meta-utils";
 import {
   SRC,
@@ -28,6 +29,8 @@ type Account = {
 type Params = Partial<
   Record<
     | "prefillDate"
+    | "prefillPayee"
+    | "prefillNarration"
     | "prefillAmount"
     | "prefillCurrency"
     | "prefillSourceAccount"
@@ -89,7 +92,12 @@ async function openForm(
   });
   let reads = read(ledger);
   const none = openCurrenciesOf([]);
-  const sent: { postings: { account: string; amount: string }[] }[] = [];
+  const sent: {
+    date: string;
+    payee: string;
+    narration: string;
+    postings: { account: string; amount: string }[];
+  }[] = [];
   const toasts: string[] = [];
   let pick: ((account: string) => void) | undefined;
 
@@ -138,10 +146,7 @@ async function openForm(
       "@/common/theme/spacing": require("../../../common/theme/spacing"),
       "@/common/format-util": require("../../../common/format-util"),
       "@/common/account-close-dates": require("../../../common/account-close-dates"),
-      "@/common/number-utils": {
-        formatMoneyWithCurrency: (amount: number, currency: string) =>
-          `${amount} ${currency}`,
-      },
+      "@/common/clean-free-text": require("../../../common/clean-free-text"),
       "@/common/number-locale": { writesDecimalComma: () => false },
       "@/common/currency-util": require("../../../common/currency-util"),
       "@/components/ledger-guard": {
@@ -191,12 +196,7 @@ async function openForm(
           world.focused = false;
         },
       },
-      "@/screens/receipt-capture-screen/receipt-utils": {
-        prefilledCurrency: (
-          { currency }: { currency?: string },
-          ledgerCurrency: string,
-        ) => ({ currency: currency ?? ledgerCurrency, unread: false }),
-      },
+      "@/screens/receipt-capture-screen/receipt-utils": require("../../receipt-capture-screen/receipt-utils"),
       "@/screens/add-transaction-screen/hooks/use-two-posting-suggestions": {
         useTwoPostingSuggestions: () => ({ loading: false }),
       },
@@ -285,6 +285,11 @@ async function openForm(
     },
     /** Placeholders where the rows will be. */
     tiles: () => count("LoadingTile"),
+    /** What the date, payee and narration rows show. */
+    fields: () =>
+      withProp("content")
+        .filter(({ props }) => "title" in props)
+        .map(({ props }) => props.content),
     /** What the balanced remainder reads. */
     remainder: () => /✓\s+([^"]*)"/.exec(JSON.stringify(tree))?.[1],
     arrives: async (read: "accounts" | "closeDates") => {
@@ -412,10 +417,10 @@ describe("New Transaction opened right after a save", () => {
 
   it("reads its remainder in the ledger's currency from the start", async () => {
     const form = await openForm([CHECKING, FOOD], { waiting: ["accounts"] });
-    expect(form.remainder()).toBe("0 EUR");
+    expect(form.remainder()).toBe("€0.00");
     // The accounts' own read then decides, as it did before.
     await form.arrives("accounts");
-    expect(form.remainder()).toBe("0 USD");
+    expect(form.remainder()).toBe("$0.00");
   });
 });
 
@@ -604,4 +609,52 @@ it("a date before the accounts opened keeps them, never one twice", async () => 
   const one = await openForm([CASH]);
   await one.changeDate("2019-06-01");
   expect(one.rows()).toEqual(["Assets:Cash", ""]);
+});
+
+describe("New Transaction opened with values already in it", () => {
+  const today = () => getFormatDate(new Date());
+
+  it("shows today, the text without unseen characters, and a foreign currency's code", async () => {
+    const form = await openForm([CHECKING, FOOD], {
+      params: {
+        prefillDate: "someday",
+        prefillPayee: "Corner \u202eShop\u202c",
+        prefillNarration: "\u200bLunch ",
+        prefillAmount: "12.50",
+        prefillCurrency: "CAD",
+      },
+    });
+    expect(form.fields()).toEqual([today(), "Corner Shop", "Lunch"]);
+    expect(form.amounts()).toEqual(["-12.50", "12.50"]);
+    expect(form.remainder()).toBe("0.00 CAD");
+    // What is saved is what was shown.
+    await form.pressDone();
+    expect(form.sent.length).toBe(1);
+    const { date, payee, narration, postings } = form.sent[0]!;
+    expect([date, payee, narration]).toEqual(form.fields());
+    expect(postings.map(({ amount }) => amount)).toEqual([
+      "-12.50 CAD",
+      "12.50 CAD",
+    ]);
+  });
+
+  it("keeps a receipt in the ledger's own currency as it was read", async () => {
+    const form = await openForm([CHECKING, FOOD], {
+      params: {
+        prefillDate: "2026-03-01",
+        prefillPayee: "Café “Zoë” & Co.",
+        prefillNarration: "Lunch",
+        prefillAmount: "12.50",
+        prefillCurrency: "USD",
+      },
+    });
+    expect(form.fields()).toEqual(["2026-03-01", "Café “Zoë” & Co.", "Lunch"]);
+    expect(form.remainder()).toBe("$0.00");
+  });
+
+  it("opens a plain new transaction on today with nothing filled in", async () => {
+    const form = await openForm([CHECKING, FOOD]);
+    expect(form.fields()).toEqual([today(), "", ""]);
+    expect(form.remainder()).toBe("$0.00");
+  });
 });

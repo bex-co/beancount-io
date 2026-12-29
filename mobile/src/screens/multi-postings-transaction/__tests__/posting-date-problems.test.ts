@@ -88,6 +88,8 @@ function openForm() {
       "@/common/format-util",
       "@/common/number-locale",
       "@/common/theme/spacing",
+      "@/common/clean-free-text",
+      "@/screens/receipt-capture-screen/receipt-utils",
     ],
     modules: {
       "react-native": {
@@ -140,9 +142,6 @@ function openForm() {
         currencyMinorUnits: () => 2,
         ledgerPrimaryCurrency: () => "USD",
       },
-      "@/screens/receipt-capture-screen/receipt-utils": {
-        prefilledCurrency: () => ({ currency: "USD", unread: false }),
-      },
       "@/screens/account-picker-screen/push-account-picker": {
         pushAccountPicker: (
           _router: unknown,
@@ -174,9 +173,6 @@ function openForm() {
       "@/common/date-format": { formatLedgerDate: (iso: string) => iso },
       "@/components/inline-error": { InlineError: "InlineError" },
       "@/common/bidi": { isolateAccountPath: (name: string) => name },
-      "@/common/number-utils": {
-        formatMoneyWithCurrency: (amount: number) => String(amount),
-      },
       "@/common/rtl": {
         LEADING_TEXT_ALIGN: "left",
         isRtlLayout: () => false,

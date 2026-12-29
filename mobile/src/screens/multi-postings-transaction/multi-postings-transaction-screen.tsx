@@ -56,8 +56,11 @@ import { useFocusedFieldInView } from "@/common/hooks/use-focused-field-in-view"
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
 import { getFormatDate, parseFormatDate } from "@/common/format-util";
-import { formatMoneyWithCurrency } from "@/common/number-utils";
-import { prefilledCurrency } from "@/screens/receipt-capture-screen/receipt-utils";
+import { cleanFreeText } from "@/common/clean-free-text";
+import {
+  prefilledCurrency,
+  receiptDate,
+} from "@/screens/receipt-capture-screen/receipt-utils";
 import { ColorTheme } from "@/types/theme-props";
 import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
 import { FormLedgerName } from "@/components/form-ledger-name";
@@ -756,10 +759,14 @@ const MultiPostingsTransactionScreenComponent = () => {
   ]);
   const [seeded, setSeeded] = useState(false);
   // Params are available on first render, so seeding these through the state
-  // initializers avoids a visible flash of the empty form.
-  const [date, setDate] = useState(prefillDate || getFormatDate(new Date()));
-  const [payee, setPayee] = useState(prefillPayee ?? "");
-  const [narration, setNarration] = useState(prefillNarration ?? "");
+  // initializers avoids a visible flash of the empty form. A date that is no
+  // day opens on today, and unseen characters go, as the payee and narration
+  // editors drop them.
+  const [date, setDate] = useState(() => receiptDate(prefillDate));
+  const [payee, setPayee] = useState(() => cleanFreeText(prefillPayee ?? ""));
+  const [narration, setNarration] = useState(() =>
+    cleanFreeText(prefillNarration ?? ""),
+  );
   // How the form opened, for the discard guard. Seeding replaces the postings
   // once accounts load, so the snapshot's postings follow it (below).
   const [initialDraft, setInitialDraft] = useState<TransactionDraft>(() => ({
@@ -1243,8 +1250,8 @@ const MultiPostingsTransactionScreenComponent = () => {
             {amountUnsettled
               ? "—"
               : isBalanced
-                ? `✓  ${formatMoneyWithCurrency(0, currency)}`
-                : formatRemainderAmount(rem, currency)}
+                ? `✓  ${formatRemainderAmount("0", currency, ledgerCurrency)}`
+                : formatRemainderAmount(rem, currency, ledgerCurrency)}
           </AmountText>
         </View>
         {receiptCurrencyUnread ? (

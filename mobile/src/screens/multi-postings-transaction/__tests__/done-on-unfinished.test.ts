@@ -55,7 +55,7 @@ it("Done on an unfinished entry says why and leaves the form where it is", async
       "@/common/single-flight": require("../../../common/single-flight"),
       "@/common/theme/spacing": require("../../../common/theme/spacing"),
       "@/common/format-util": require("../../../common/format-util"),
-      "@/common/number-utils": { formatMoneyWithCurrency: String },
+      "@/common/clean-free-text": require("../../../common/clean-free-text"),
       "@/common/currency-util": {
         currencyMinorUnits: () => 2,
         ledgerPrimaryCurrency: () => "USD",
@@ -79,9 +79,7 @@ it("Done on an unfinished entry says why and leaves the form where it is", async
           settled: true,
         }),
       },
-      "@/screens/receipt-capture-screen/receipt-utils": {
-        prefilledCurrency: () => ({ currency: "USD", unread: false }),
-      },
+      "@/screens/receipt-capture-screen/receipt-utils": require("../../receipt-capture-screen/receipt-utils"),
       "@/common/hooks/use-route-params": { useRouteParams: () => ({}) },
       "@/common/hooks": {
         useThemeStyle: () => ({}),

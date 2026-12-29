@@ -1220,6 +1220,14 @@ describe("amounts at the currency's own minor unit", () => {
     expect(formatRemainderAmount("-500", "USD")).toBe("-$500.00");
   });
 
+  it("names a currency that is not the ledger's by its code", () => {
+    expect(formatRemainderAmount("-12.5", "CAD", "USD")).toBe("-12.50 CAD");
+    expect(formatRemainderAmount("0.004", "CAD", "USD")).toBe("+0.004 CAD");
+    expect(formatRemainderAmount("0", "JPY", "USD")).toBe("0 JPY");
+    expect(formatRemainderAmount("0", "USD", "EUR")).toBe("0.00 USD");
+    expect(formatRemainderAmount("0", "CAD", "CAD")).toBe("$0.00");
+  });
+
   it("opens a receipt's prefilled legs at the currency's minor unit", () => {
     const legs = createPrefilledPostings(
       "Assets:Cash",

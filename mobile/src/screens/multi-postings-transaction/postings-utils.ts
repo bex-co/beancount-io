@@ -1,5 +1,6 @@
 import {
   amountScale,
+  formatSignedMoneyWithCode,
   formatSignedMoneyWithCurrency,
 } from "../../common/number-utils";
 import { currencyMinorUnits } from "../../common/currency-util";
@@ -799,13 +800,25 @@ export function hasNonZeroAmount(posting: Posting): boolean {
  * The Remainder row's label, at the remainder's own scale: 10.004 against -10
  * leaves "+$0.004". Rounded to cents it read "+$0.00" in red while Done
  * refused the entry as unbalanced (w21/075).
+ *
+ * The form names its currency nowhere else, so an entry in another currency
+ * than the ledger's reads by code: many share "$", and a CAD receipt on a USD
+ * ledger read "$0.00" and saved CAD.
  */
-export function formatRemainderAmount(rem: string, currency: string): string {
+export function formatRemainderAmount(
+  rem: string,
+  currency: string,
+  ledgerCurrency = currency,
+): string {
   const exact = formatExactAmount(rem, currencyMinorUnits(currency));
-  return formatSignedMoneyWithCurrency(
+  const format =
+    currency === ledgerCurrency
+      ? formatSignedMoneyWithCurrency
+      : formatSignedMoneyWithCode;
+  return format(
     Number(exact),
     currency,
-    true,
+    !isZeroDecimal(exact),
     amountScale(exact),
   );
 }
