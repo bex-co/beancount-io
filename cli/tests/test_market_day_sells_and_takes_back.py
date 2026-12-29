@@ -630,14 +630,9 @@ MOVES: dict[str, tuple[list[str], list[str], str]] = {
         [OUT, "Assets:Stock 8 MUG {}", "Expenses:Fees"],
         "8 MUG {{38.00 GBP, 2023-10-10}}",
     ),
-    "a-reverse-split-with-cash-for-a-fraction": (
+    "a-reverse-split-that-divides-evenly-and-cash": (
         [ACME, SOLD_ACME],
         ["Assets:Stock -21 ACME {}", "Assets:Stock 7 ACME {}", "Assets:Bank 4.00 GBP", "Income:Gains"],
-        "7 ACME {{79.80 GBP, 2023-10-10}}",
-    ),
-    "the-same-and-its-gain-typed": (
-        [ACME, SOLD_ACME],
-        ["Assets:Stock -21 ACME {}", "Assets:Stock 7 ACME {}", "Assets:Bank 4.00 GBP", "Income:Gains -0.20 GBP"],
         "7 ACME {{79.80 GBP, 2023-10-10}}",
     ),
     "shares-with-a-price-in-the-ledger": (
@@ -718,6 +713,14 @@ def test_a_lot_that_moves_or_splits_keeps_its_answer(
     account = typed[1].split()[0]
     assert "A move would date its lot" not in refusal and " moves " in refusal
     assert refusal.endswith(f"{KEPT}'{account} {keeps}'.{ON_PURPOSE}")
+
+
+def test_a_reverse_split_whose_gain_is_off_is_no_market_day(tmp_path: Path) -> None:
+    """It moves a lot, and is told no cost that would leave it unbalanced (w1/782)."""
+    typed = ["Assets:Stock -21 ACME {}", "Assets:Stock 7 ACME {}", "Assets:Bank 4.00 GBP", "Income:Gains -0.20 GBP"]
+    refusal = _refused(_ledger(tmp_path, ACME, SOLD_ACME), *typed)
+    assert " moves " in refusal and "the transaction would be 3.80 GBP off" in refusal
+    assert refusal.endswith(f"with the lot's date: 'Assets:Stock 7 ACME {{{{TOTAL GBP, 2023-10-10}}}}'.{ON_PURPOSE}")
 
 
 @pytest.mark.parametrize(

@@ -2642,7 +2642,20 @@ names every posting to rewrite. Units bought in the same transaction, or given
 up as a fee, are no part of the move: a purchase keeps the transaction's own day
 and is not named. A shop's entry that sells goods and takes others back moves
 nothing either, and is told the lots those left (see
-[Investment postings](#investment-postings-and-metadata)). A return of capital and
+[Investment postings](#investment-postings-and-metadata)). A split with cash for a
+fraction of a share is refused with two entries to write, since the fraction is a
+sale and the new shares do not carry its cost. `Assets:Broker -21 ACME {}` and
+`Assets:Broker 10 ACME {}` beside `Assets:Cash 40.00 USD` and
+`Income:Gains -2.00 USD` are told the split whole
+(`10.5 ACME {76.00 USD, 2023-10-10}`), then the half share sold
+(`-0.5 ACME {76.00 USD, 2023-10-10} @ 80.00 USD`), which is what
+`report capital-gains` lists. The typed gain says how large the fraction is. With
+the gain left open nothing does, so the refusal says `If the split was 1 for 2`
+where one usual ratio leaves that many whole shares, and leaves `UNITS` and
+`FRACTION` to fill in where several do, or none. Where the whole shares are what a
+usual ratio gives with nothing over, or all the money is typed as income, it may
+be a dividend, so the posting that carries the whole cost is given first. Amounts
+that fit no fraction are told the lot's date and no cost. A return of capital and
 a spin-off put the lot back at another cost and keep its date too, so with the
 date left out they are refused the same way, and the posting to write has the cost
 typed and the lot's date
@@ -3452,9 +3465,10 @@ entry may be of those that this one sells. It is read so where an earlier sale o
 such goods booked to one of its accounts and had their cost in an expense, or where
 its own amounts say so: an expense or the income has just that cost in it. A shop
 that books only its margin has nothing that tells such an entry from a lot
-rewritten at another cost, so it is told both. A split, a reverse split, also one
-with cash for a fraction, a move to another account and a fee in units are answered
-as moves, with the date and the whole cost of the lot.
+rewritten at another cost, so it is told both. A split, a reverse split, a move to
+another account and a fee in units are answered as moves, with the date and the
+whole cost of the lot, and a split with cash for a fraction of a share with the two
+entries to write.
 
 Where the customer takes other goods for them and pays the difference, the expense
 is what those cost less the cost of what came back. `Assets:Stock -2 MUG` beside
@@ -4213,6 +4227,9 @@ So a 3-for-2 split of 15 shares with 35.00 USD for the half share is:
   Assets:Bank   35.00 USD
   Income:Gains
 ```
+
+`add` and `import` refuse such a split typed as one entry with no date on the new
+shares, and give the two entries to write.
 
 Two entries that book a gain look the same as one that carries the basis along,
 so the report does not name them: as many units back in the same lot at a lower

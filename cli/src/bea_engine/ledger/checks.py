@@ -57,6 +57,7 @@ from bea_engine.ledger.refusals import (
     _ErrorRecord,
     _preexisting_headline,
 )
+from bea_engine.ledger.split_cash import with_payouts
 from bea_engine.ledger.standing import _in_line_order
 from bea_engine.ledger.text import bea_command
 from bea_engine.ledger.uncosted_legs import (
@@ -100,11 +101,12 @@ def refuse_self_costs(proposal: Judged) -> None:
 
 def refuse_undated_moves(proposal: Judged) -> None:
     """A transaction moving lots without a price that adds them back with no date, so booking re-dates them to the move
-    (w1/555). One that sells goods and takes others back is told the lots that those left (w1/781)."""
+    (w1/555). One that sells goods and takes others back is told the lots that those left (w1/781), and a split with
+    money for a fraction of a share the two transactions to write (w1/782)."""
     if not proposal.appended_costs:
         return
     if moved := proposal.told.undated():
-        raise UndatedMoveRejected(_with_lot_currencies(moved, proposal.lot_costs))
+        raise UndatedMoveRejected(_with_lot_currencies(with_payouts(proposal, moved), proposal.lot_costs))
 
 
 def refuse_late_lots(proposal: Judged) -> None:

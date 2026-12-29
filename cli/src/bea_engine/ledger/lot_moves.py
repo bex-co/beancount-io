@@ -57,6 +57,7 @@ class UndatedMove:
     # What it is told where that is so and it takes other units back, or `either` that or a lot moved (w1/781).
     back: str = ""
     either: bool = False
+    payout: str = ""  # the same where money pays for a fraction of a share, or `either` may (w1/782)
 
     def taken_back(self, said: str, either: bool) -> UndatedMove:
         """The same told that its units came back."""
@@ -98,9 +99,10 @@ class UndatedMove:
     def advice(self, others: Sequence[UndatedMove] = ()) -> str:
         """`hint`, with what to write for the `others` its transaction holds, so none is left half advised (w1/701)."""
         moves = [self, *others]
-        said = [self.back] if self.returns else self._kept(moves)
+        other = self.back or self.payout
+        said = [other] if other and not self.either else self._kept(moves)
         said += dict.fromkeys(line for move in moves if not move.unmatched for line in move.sources)
-        said += [self.back] if self.either else []
+        said += [other] if self.either else []
         return " ".join([*said, f"To date the lot {self.date} on purpose, write that date in its cost."])
 
     def _kept(self, moves: Sequence[UndatedMove]) -> list[str]:
