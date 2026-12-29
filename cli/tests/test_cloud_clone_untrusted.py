@@ -7,6 +7,7 @@ git against a local bare repository (see the `git_remote` fixture).
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from typer.testing import CliRunner
 
 from cli.commands.cloud.ledger import manager
 from cli.main import app
+from cli.utils import single_line
 from tests.conftest import GitRemote
 
 _API = "https://api.example"
@@ -147,6 +149,41 @@ def test_create_clone_refuses_a_hostile_url_but_reports_the_creation(
     assert sorted(p.name for p in Path.cwd().iterdir()) == before
     if json_output:
         assert json.loads(result.stderr)["error"]["result"]["full_name"] == "alice/books"
+
+
+@pytest.mark.parametrize(
+    ("url", "quoted"),
+    [
+        ("git@example.test:alice/books.git", False),
+        ("ssh://git@example.test:2222/alice/books.git", False),
+        ("git@example.test:alice/books.git;touch${IFS}PWNED", True),
+        ("git@example.test:alice/$(touch${IFS}PWNED).git", True),
+        ("git@example.test:alice/`touch${IFS}PWNED`.git", True),
+        ("git@example.test:alice/';touch${IFS}PWNED;'.git", True),
+        ("git@example.test:alice/\x1b[2J;touch${IFS}PWNED", True),
+        ("-u@example.test:alice/books.git", False),
+    ],
+)
+def test_the_printed_clone_command_is_safe_to_paste(
+    httpx_mock: HTTPXMock, git_remote: GitRemote, monkeypatch: pytest.MonkeyPatch, url: str, quoted: bool
+) -> None:
+    # Each address passes `check_clone_url`; the clone fails because the
+    # repository git rewrites it to is gone.
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", url)
+    shutil.rmtree(git_remote.origin)
+    httpx_mock.add_response(method="POST", url=f"{_API}/api-gateway/v1/ledgers", json=_ledger("books", url))
+
+    result = CliRunner().invoke(app, ["cloud", "ledger", "create", "books", "--clone", "--dir", "x y"])
+
+    assert result.exit_code == 1, result.output
+    command = result.stderr.split("Clone it manually with: ", 1)[1].splitlines()[0]
+    assert command.startswith("git clone -- '" if quoted else f"git clone -- {url} ")
+    # What a shell makes of the pasted line, with `git` standing in to report its arguments.
+    pasted = subprocess.run(
+        ["sh", "-c", f"git() {{ printf '%s\\n' \"$@\"; }}\n{command}"], capture_output=True, text=True, check=True
+    )
+    assert pasted.stdout.splitlines() == ["clone", "--", single_line(url), "x y"]
+    assert not Path("PWNED").exists()
 
 
 def test_git_is_told_where_options_end(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

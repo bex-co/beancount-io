@@ -78,7 +78,7 @@ def test_create_result_survives_the_clone_step(
         assert "private:  yes" in result.stdout
     if failed:
         assert "was created but could not be cloned" in result.stderr
-        assert f"git clone {origin} {target}" in result.stderr
+        assert f"git clone -- {origin} {target}" in result.stderr
         assert not target.exists()
     elif clone == "success":
         assert (target / ".git").is_dir()

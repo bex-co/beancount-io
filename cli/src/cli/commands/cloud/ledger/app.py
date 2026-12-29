@@ -32,11 +32,13 @@ def _clone_failure_message(ledger_name: str | None, error: object, target: Path 
     detail = f" ({single_line(error.diagnostic)})" if error.diagnostic else ""
     remote = single_line(error.git_remote_url)
     if ledger_name:
+        # One shell word after `--`, as `clone_ledger` passes it: the line is there to be pasted.
+        address = single_line(shlex.quote(error.git_remote_url)) if error.git_remote_url else "<remote>"
         return (
             f"Ledger '{single_line(ledger_name)}' was created but could not be cloned{detail}. "
             # The target the clone was aimed at: without it the printed command
             # cloned into `./<repo>`, not the `--dir` asked for (w5/371).
-            f"Clone it manually with: git clone {remote or '<remote>'}"
+            f"Clone it manually with: git clone -- {address}"
             f"{f' {single_line(shlex.quote(str(target)))}' if target is not None else ''}"
         )
     if error.diagnostic:

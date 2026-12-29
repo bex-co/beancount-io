@@ -95,4 +95,4 @@ def test_the_manual_remedy_repeats_the_dir_target(httpx_mock: HTTPXMock, git_rem
     result = CliRunner().invoke(app, ["cloud", "ledger", "create", "qa-q", "--clone", "--dir", "x y/q"])
 
     assert result.exit_code == 1, result.output
-    assert f"Clone it manually with: git clone {git_remote.url} 'x y/q'" in result.stderr
+    assert f"Clone it manually with: git clone -- {git_remote.url} 'x y/q'" in result.stderr
