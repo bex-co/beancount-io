@@ -66,7 +66,7 @@ Usage: bea balance [OPTIONS] [accounts]...
 | Option | Type | Default | Help |
 | --- | --- | --- | --- |
 | `--conversion, -x` | str |  | Currency or units/at_cost/at_value; defaults to the single operating currency, otherwise units |
-| `--time, -t` | str |  | Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06" |
+| `--time, -t` | str |  | Time filter: 2026, 2026-Q3, 2026-08, month, month-1 (last month), or "2026-01 - 2026-06" |
 | `--allow-errors` | flag |  | Show partial data with errors on stderr; opts strict reads into partial answers |
 
 ### `bea init`
@@ -892,7 +892,7 @@ Usage: bea report overview [OPTIONS]
 | Option | Type | Default | Help |
 | --- | --- | --- | --- |
 | `--conversion, -x` | str |  | Currency or units/at_cost/at_value; defaults to the single operating currency, otherwise units |
-| `--time, -t` | str |  | Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06" |
+| `--time, -t` | str |  | Time filter: 2026, 2026-Q3, 2026-08, month, month-1 (last month), or "2026-01 - 2026-06" |
 | `--account, -a` | str |  | Account filter: a parent account or a regular expression |
 | `--interval, -i` | choice: monthly \| quarterly \| yearly \| weekly \| daily \| fiscal_year \| fiscal_quarter | monthly | Reporting interval; fiscal_year and fiscal_quarter follow the ledger's fiscal-year-end option |
 | `--format` | choice: text \| csv |  | Output format: text (default) or csv. csv prints the figures --json carries. |
@@ -911,7 +911,7 @@ Usage: bea report income-statement [OPTIONS]
 | Option | Type | Default | Help |
 | --- | --- | --- | --- |
 | `--conversion, -x` | str |  | Currency or units/at_cost/at_value; defaults to the single operating currency, otherwise units |
-| `--time, -t` | str |  | Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06" |
+| `--time, -t` | str |  | Time filter: 2026, 2026-Q3, 2026-08, month, month-1 (last month), or "2026-01 - 2026-06" |
 | `--account, -a` | str |  | Account filter: a parent account or a regular expression |
 | `--interval, -i` | choice: monthly \| quarterly \| yearly \| weekly \| daily \| fiscal_year \| fiscal_quarter | monthly | Reporting interval; fiscal_year and fiscal_quarter follow the ledger's fiscal-year-end option |
 | `--format` | choice: text \| csv |  | Output format: text (default) or csv. csv prints the figures --json carries. |
@@ -930,7 +930,7 @@ Usage: bea report balance-sheet [OPTIONS]
 | Option | Type | Default | Help |
 | --- | --- | --- | --- |
 | `--conversion, -x` | str |  | Currency or units/at_cost/at_value; defaults to the single operating currency, otherwise units |
-| `--time, -t` | str |  | Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06" |
+| `--time, -t` | str |  | Time filter: 2026, 2026-Q3, 2026-08, month, month-1 (last month), or "2026-01 - 2026-06" |
 | `--account, -a` | str |  | Account filter: a parent account or a regular expression |
 | `--interval, -i` | choice: monthly \| quarterly \| yearly \| weekly \| daily \| fiscal_year \| fiscal_quarter | monthly | Reporting interval; fiscal_year and fiscal_quarter follow the ledger's fiscal-year-end option |
 | `--format` | choice: text \| csv |  | Output format: text (default) or csv. csv prints the figures --json carries. |
@@ -949,7 +949,7 @@ Usage: bea report trial-balance [OPTIONS]
 | Option | Type | Default | Help |
 | --- | --- | --- | --- |
 | `--conversion, -x` | str |  | Currency or units/at_cost/at_value; defaults to the single operating currency, otherwise units |
-| `--time, -t` | str |  | Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06" |
+| `--time, -t` | str |  | Time filter: 2026, 2026-Q3, 2026-08, month, month-1 (last month), or "2026-01 - 2026-06" |
 | `--account, -a` | str |  | Account filter: a parent account or a regular expression |
 | `--format` | choice: text \| csv |  | Output format: text (default) or csv. csv prints the figures --json carries. |
 | `--output, -o` | path |  | With csv, write the table to this file, not stdout |
@@ -967,7 +967,7 @@ Usage: bea report holdings [OPTIONS]
 | Option | Type | Default | Help |
 | --- | --- | --- | --- |
 | `--conversion, -x` | str |  | Currency or units/at_cost/at_value; defaults to the single operating currency, otherwise units |
-| `--time, -t` | str |  | Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06" |
+| `--time, -t` | str |  | Time filter: 2026, 2026-Q3, 2026-08, month, month-1 (last month), or "2026-01 - 2026-06" |
 | `--account, -a` | str |  | Account filter: a parent account or a regular expression |
 | `--group-by` | choice: account \| commodity | account | Holdings grouping: account or commodity |
 | `--format` | choice: text \| csv |  | Output format: text (default) or csv. csv prints the figures --json carries. |
@@ -990,7 +990,7 @@ Usage: bea report register [OPTIONS] {account}
 | Option | Type | Default | Help |
 | --- | --- | --- | --- |
 | `--conversion, -x` | str |  | Currency or units/at_cost/at_value; defaults to the single operating currency, otherwise units |
-| `--time, -t` | str |  | Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06" |
+| `--time, -t` | str |  | Time filter: 2026, 2026-Q3, 2026-08, month, month-1 (last month), or "2026-01 - 2026-06" |
 | `--format` | choice: text \| csv |  | Output format: text (default) or csv. csv prints the figures --json carries. |
 | `--output, -o` | path |  | With csv, write the table to this file, not stdout |
 | `--spreadsheet-safe` | flag |  | With csv, prefix text cells starting with = + - @ tab or CR with ' so spreadsheets do not run them as formulas |
@@ -1006,7 +1006,7 @@ Usage: bea report capital-gains [OPTIONS]
 
 | Option | Type | Default | Help |
 | --- | --- | --- | --- |
-| `--time, -t` | str |  | Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06" |
+| `--time, -t` | str |  | Time filter: 2026, 2026-Q3, 2026-08, month, month-1 (last month), or "2026-01 - 2026-06" |
 | `--account, -a` | str |  | Account filter: a parent account or a regular expression. Selects the account that held what was sold, not the one that took the gain or the cash. |
 | `--from-date` | str |  | Capital-gains sales on or after YYYY-MM-DD. |
 | `--to-date` | str |  | Capital-gains sales on or before YYYY-MM-DD. |
@@ -1025,7 +1025,7 @@ Usage: bea report cash-flow [OPTIONS]
 
 | Option | Type | Default | Help |
 | --- | --- | --- | --- |
-| `--time, -t` | str |  | Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06" |
+| `--time, -t` | str |  | Time filter: 2026, 2026-Q3, 2026-08, month, month-1 (last month), or "2026-01 - 2026-06" |
 | `--account, -a` | str |  | Account filter: a parent account or a regular expression. Refused (exit 2) when it keeps only some legs of a transaction in the period, since the cash it moved would no longer match the rows. |
 | `--from-date` | str |  | Cash-flow entries on or after YYYY-MM-DD. |
 | `--to-date` | str |  | Cash-flow entries on or before YYYY-MM-DD. |
@@ -1044,7 +1044,7 @@ Usage: bea report budget [OPTIONS]
 
 | Option | Type | Default | Help |
 | --- | --- | --- | --- |
-| `--time, -t` | str |  | Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06" |
+| `--time, -t` | str |  | Time filter: 2026, 2026-Q3, 2026-08, month, month-1 (last month), or "2026-01 - 2026-06" |
 | `--account, -a` | str |  | Account filter: a parent account or a regular expression |
 | `--interval, -i` | choice: monthly \| quarterly \| yearly \| weekly \| daily \| fiscal_year \| fiscal_quarter | monthly | Reporting interval; fiscal_year and fiscal_quarter follow the ledger's fiscal-year-end option |
 | `--format` | choice: text \| csv |  | Output format: text (default) or csv. csv prints the figures --json carries. |

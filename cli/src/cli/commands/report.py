@@ -75,7 +75,12 @@ ConversionOpt = Annotated[
     ),
 ]
 TimeOpt = Annotated[
-    str | None, typer.Option("--time", "-t", help='Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06"')
+    str | None,
+    typer.Option(
+        "--time",
+        "-t",
+        help='Time filter: 2026, 2026-Q3, 2026-08, month, month-1 (last month), or "2026-01 - 2026-06"',
+    ),
 ]
 AccountOpt = Annotated[
     str | None, typer.Option("--account", "-a", help="Account filter: a parent account or a regular expression")

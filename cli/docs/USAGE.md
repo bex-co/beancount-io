@@ -4497,6 +4497,34 @@ balance` argument — is refused (exit 2) naming the flag, or the position of
 the empty `ACCOUNT` argument, rather than silently
 falling back to the unfiltered default.
 
+`--time` takes a period, one relative to today, or a range of two. On Tuesday
+2026-12-29:
+
+| Period | `--time` | Covers |
+| --- | --- | --- |
+| A year | `2025` | 2025-01-01 through 2025-12-31 |
+| A quarter | `2025-Q3` | 2025-07-01 through 2025-09-30 |
+| A month | `2025-01` | 2025-01-01 through 2025-01-31 |
+| A week | `2025-W01` | 2024-12-30 through 2025-01-05 |
+| This month | `month` | 2026-12-01 through 2026-12-31 |
+| Last month | `month-1` | 2026-11-01 through 2026-11-30 |
+| Last week | `week-1` | 2026-12-21 through 2026-12-27 |
+| Last quarter | `quarter-1` | 2026-07-01 through 2026-09-30 |
+| Last year | `year-1` | 2025-01-01 through 2025-12-31 |
+| This year to date | `'year - day'` | 2026-01-01 through 2026-12-29 |
+| The last 30 days, today included | `'day-29 - day'` | 2026-11-30 through 2026-12-29 |
+| Several months | `'2025-01 - 2025-03'` | 2025-01-01 through 2025-03-31 |
+
+`month`, `quarter` and `year` run to the end of the period, not to today, and
+are calendar periods whatever the ledger's fiscal year. A week starts on Monday.
+An offset (`month-1`, `year+1`) has at most three digits. A range includes both
+its ends, so `'day-30 - day'` is 31 days, and needs quotes. A filter `--time`
+cannot read exits **2**. For a period said another way (`last month`,
+`Q3 2025`, `2025/01`) the error names the spelling to pass; for anything else,
+such as `Q3` or `01/2025`, it lists the forms. `bea list` and `bea query` have
+no `--time`: for November 2026 use `--from-date 2026-11-01 --to-date 2026-11-30`,
+or in BQL `WHERE date >= 2026-11-01 AND date <= 2026-11-30`.
+
 A fiscal period (`--time FY2026`, `FY2026-Q1`, `fiscal_year`, `fiscal_quarter`)
 follows the ledger's `custom "fava-option" "fiscal-year-end" "MM-DD"`, and the
 calendar year when none is declared. As in Fava, a month from 13 to 24 is a

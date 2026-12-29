@@ -507,7 +507,12 @@ def report(
         str | None, typer.Option("--conversion", "-x", help="Currency; defaults to the single operating currency.")
     ] = None,
     time: Annotated[
-        str | None, typer.Option("--time", "-t", help='Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06"')
+        str | None,
+        typer.Option(
+            "--time",
+            "-t",
+            help='Time filter: 2026, 2026-Q3, 2026-08, month, month-1 (last month), or "2026-01 - 2026-06"',
+        ),
     ] = None,
     account: Annotated[
         str | None, typer.Option("--account", "-a", help="Account filter: a parent account or a regular expression")
@@ -557,7 +562,12 @@ def balance(
         str | None, typer.Option("--conversion", "-x", help="Currency; defaults to the single operating currency.")
     ] = None,
     time: Annotated[
-        str | None, typer.Option("--time", "-t", help='Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06"')
+        str | None,
+        typer.Option(
+            "--time",
+            "-t",
+            help='Time filter: 2026, 2026-Q3, 2026-08, month, month-1 (last month), or "2026-01 - 2026-06"',
+        ),
     ] = None,
     allow_errors: Annotated[
         bool, typer.Option("--allow-errors", help="Answer even when the ledger has load errors or missing prices.")

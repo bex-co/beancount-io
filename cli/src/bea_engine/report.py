@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+import shlex
 import unicodedata
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import date, timedelta
@@ -2649,7 +2650,7 @@ def _jsonable_role_value(value: Any) -> Any:
 def _load(
     file: Path, account: str | None, time: str | None, conversion: str | None, allow_errors: bool
 ) -> tuple[Any, str, list[str]]:
-    from fava.core.filters import FilterError
+    from fava.core.filters import FilterError, TimeFilterParseError
     from fava.core.loader import load_file
     from fava.ledger import FavaLedger
 
@@ -2710,9 +2711,19 @@ def _load(
 
         if time is not None and isinstance(exc.__cause__, FyeHasNoQuartersError):
             _refuse_quarter_without_quarters(ledger, entries, time, ledger_errors)
+        cause = f": {str(exc).rstrip('.')}"
+        if time is not None and isinstance(exc, TimeFilterParseError):
+            spelled = _period_spelled(time, ledger.fava_options.fiscal_year_end)
+            if spelled is not None:
+                raise protocol.UsageError(
+                    f"Invalid time filter {time!r}. For that period, pass --time {shlex.quote(spelled)}",
+                    ledger_errors=ledger_errors,
+                ) from exc
+            cause = ""  # It is "Failed to parse date" and the filter again.
         raise protocol.UsageError(
-            f"Invalid time filter {time!r}. Use month, year, YYYY, YYYY-MM, "
-            f"or a date range such as '2026-01 - 2026-06'. {exc}",
+            f"Invalid time filter {time!r}{cause}. Use a period such as 2026, 2026-Q3, 2026-08, 2026-W31 or "
+            "2026-08-15, one relative to today such as month or month-1 (last month), or a range such as "
+            "'2026-01 - 2026-06' or 'day-29 - day' (the last 30 days).",
             ledger_errors=ledger_errors,
         ) from exc
     if time is not None and _FISCAL_FILTER_RE.search(time):
@@ -2734,16 +2745,68 @@ def _load(
 _FISCAL_FILTER_RE = re.compile(r"\bfy\d{4}|fiscal_(?:year|quarter)", re.IGNORECASE)
 
 
-def _period_terms(terms: Iterable[str], fiscal_year_end: Any) -> list[str]:
+_UNIT = "((?:fiscal )?(?:year|quarter)|month|week)"
+_MONTH = (
+    "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    "|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+)
+_MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+#: What people type for a period, and how `--time` spells it. A space stands for spaces, `-`, `_` or nothing
+#: (`last_month`, `2025Q3`). Only what has one reading belongs here: `Q3`, `Jan` and `01/2025` have several.
+_PERIOD_PHRASES: tuple[tuple[str, str | Callable[[re.Match[str]], str]], ...] = (
+    ("(.+)", r"\1"),  # Only a dash, dots or slashes were in the way.
+    (f"(?:last|previous) {_UNIT}", r"\1-1"),
+    (f"(?:this|current) {_UNIT}", r"\1"),
+    (f"{_UNIT} to date", r"\1 - day"),
+    ("ytd", "year - day"),
+    # Today is one of the days; an offset has at most three digits.
+    (r"(?:last|past) (\d{1,3}) days", lambda found: f"day-{int(found[1]) - 1} - day"),
+    ("today", "day"),
+    ("yesterday", "day-1"),
+    (r"((?:fy)?\d{4}) (q[1-4])", r"\1-\2"),
+    (r"(q[1-4]) ((?:fy)?\d{4})", r"\2-\1"),
+    (rf"{_MONTH} (\d{{4}})", lambda found: f"{found[2]}-{_MONTHS.index(found[1][:3]) + 1:02}"),
+)
+
+
+def _period_spelled(typed: str, fiscal_year_end: Any) -> str | None:
+    """How `--time` spells a period typed as people say it, `month-1` for `last month`; None if it has no one reading.
+
+    The grammar stays Fava's (w31-routine/221): the refusal names the
+    spelling instead of `bea` alone reading more than the hosted service.
+    """
+    from fava.util.date_parser import parse_date
+
+    typed = " ".join(typed.lower().split())
+    typed = re.sub(r"\b(\d{4})[/.](\d\d?)(?:[/.](\d\d?))?\b", lambda day: "-".join(filter(None, day.groups())), typed)
+    typed = re.sub(r" ?(?:[\u2010-\u2015\u2212]|\.\.+|through) ?", " - ", typed)
+    for phrase, spelling in _PERIOD_PHRASES:
+        found = re.fullmatch(phrase.replace(" ", "[ _-]*"), typed)
+        if found is None:
+            continue
+        spelled = found.expand(spelling) if isinstance(spelling, str) else spelling(found)
+        spelled = spelled.replace("fiscal ", "fiscal_")
+        try:
+            parse_date(spelled, fiscal_year_end)
+        except (ValueError, OverflowError):
+            continue
+        return re.sub(r"(?:fy|q|w)(?=\d)", lambda letters: letters[0].upper(), spelled)
+    return None
+
+
+def _period_terms(terms: Collection[str], fiscal_year_end: Any) -> list[str]:
     """The account filter terms `--time` reads as a period.
 
     `bea balance 2026-01` matched no account and said only so, with exit 0,
     to a user used to another tool's period argument (w5/445). Read with the
     ledger's fiscal year end, as `--time` reads them: a fiscal quarter of a
-    year without quarters was suggested, then refused (w5/808).
+    year without quarters was suggested, then refused (w5/808). Together the
+    terms can name one period: `last month` pointed at this `month` (w1/787).
     """
     from fava.util.date_parser import parse_date
 
+    if (spelled := _period_spelled(" ".join(terms), fiscal_year_end)) is not None:
+        return [spelled]
     periods = []
     for term in terms:
         try:
