@@ -82,7 +82,8 @@ it("consumes a reset token once under concurrency and refuses resurrection on a 
     await model.issueToken(
       "user_test",
       "already-expired",
-      new Date(Date.now() - 1),
+      // Redis judges by its own clock, which may trail this one a little.
+      new Date(Date.now() - 60_000),
     ),
   ).toBeNull();
 });
