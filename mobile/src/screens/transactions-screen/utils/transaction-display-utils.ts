@@ -9,7 +9,7 @@ import {
 } from "../../../common/currency-util";
 import { amountScale } from "../../../common/number-utils";
 import { isEquityConversion } from "../../../common/tx-category";
-import { addExact } from "../../multi-postings-transaction/postings-utils";
+import { sumDecimals } from "../../../common/decimal-number";
 import { makeAccountMatcher } from "../filters/account-matcher";
 import {
   JournalDirectiveType,
@@ -72,7 +72,7 @@ export const formatAmount = (
   return labelRowAmount(formatted, currency, operatingCurrency);
 };
 
-/** A plain decimal, which `addExact` can add without a float. */
+/** A plain decimal, which `sumDecimals` can add without a float. */
 const PLAIN_DECIMAL = /^[+-]?\d+(\.\d+)?$/;
 
 /**
@@ -93,13 +93,9 @@ const groupedExact = (exact: string, minimumFractionDigits: number): string => {
 
 /** The exact sum of legs given as decimal strings, or undefined if one is not plain. */
 const exactSum = (numbers: readonly string[]): string | undefined => {
-  let sum = "0";
-  for (const number of numbers) {
-    const trimmed = number.trim();
-    if (!PLAIN_DECIMAL.test(trimmed)) return undefined;
-    sum = addExact(sum, trimmed);
-  }
-  return sum;
+  const trimmed = numbers.map((number) => number.trim());
+  if (!trimmed.every((number) => PLAIN_DECIMAL.test(number))) return undefined;
+  return sumDecimals(trimmed);
 };
 
 /** A transaction's headline amount: one currency, never a cross-currency sum. */

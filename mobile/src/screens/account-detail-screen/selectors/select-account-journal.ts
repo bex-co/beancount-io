@@ -12,7 +12,7 @@ import {
   keepAmountWhole,
   type LedgerAmount,
 } from "../../../common/number-utils";
-import { addExact } from "../../multi-postings-transaction/postings-utils";
+import { sumDecimals } from "../../../common/decimal-number";
 import {
   currencyMinorUnits,
   isFiatCurrency,
@@ -427,7 +427,7 @@ function exactSum(
   amounts: readonly { number: number; scale: number; exact?: string }[],
 ): string | undefined {
   if (!amounts.some((amount) => amount.exact !== undefined)) return undefined;
-  return amounts.reduce((sum, amount) => addExact(sum, decimalOf(amount)), "0");
+  return sumDecimals(amounts.map((amount) => decimalOf(amount)));
 }
 
 /** Each currency's sum over the rows' other-currency changes. */

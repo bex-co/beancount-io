@@ -14,7 +14,7 @@ import {
   type BalanceMap,
 } from "../../../common/balance-display";
 import { utcDate } from "../../../common/calendar-date";
-import { addExact } from "../../multi-postings-transaction/postings-utils";
+import { negateDecimal, sumDecimals } from "../../../common/decimal-number";
 import {
   selectValuation,
   valueBasisOf,
@@ -137,8 +137,6 @@ export function selectAccountUnitsSeries(
 /** More significant digits than a double holds (see `amountIn`). */
 const needsExact = (text: string) =>
   text.replace(/\D/g, "").replace(/^0+/, "").length > 15;
-const negated = (text: string) =>
-  text.startsWith("-") ? text.slice(1) : `-${text}`;
 
 /**
  * The ledger's own digits for each figure a units chart shows at rest that a
@@ -163,7 +161,10 @@ export function selectAccountUnitsExactFigures(
   const latest = amounts[amounts.length - 1]!;
   for (const amount of amounts) {
     if (amount.exact !== undefined) figures.set(amount.number, amount.exact);
-    const change = addExact(decimal(latest), negated(decimal(amount)));
+    const change = sumDecimals([
+      decimal(latest),
+      negateDecimal(decimal(amount)),
+    ]);
     if (needsExact(change)) figures.set(latest.number - amount.number, change);
   }
   // The latest point's own figure wins a collision.

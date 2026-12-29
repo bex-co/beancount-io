@@ -20,6 +20,7 @@ import { ledgerVar } from "@/common/vars";
 import { createSingleFlight, type SingleFlight } from "@/common/single-flight";
 import { useAccountCloseDatesState } from "@/common/hooks/use-account-close-dates";
 import { isOpenOn, isSeedableOn } from "@/common/account-close-dates";
+import { isZeroDecimal } from "@/common/decimal-number";
 import {
   AccessibilityInfo,
   Platform,
@@ -85,7 +86,6 @@ import {
   hasNonZeroAmount,
   hasUnparsedAmount,
   hasUnsettledAmount,
-  isZeroExact,
   lastPostingAutoToggle,
   makePosting,
   postingAmountAccessibility,
@@ -903,7 +903,7 @@ const MultiPostingsTransactionScreenComponent = () => {
   ]);
 
   const rem = remainder(postings);
-  const isBalanced = isZeroExact(rem);
+  const isBalanced = isZeroDecimal(rem);
   const validationError = validatePostings(postings);
   // Any row's, not the first problem's: a row with no account before it hid
   // an unreadable amount behind a green "✓ $0.00" (w21/793).

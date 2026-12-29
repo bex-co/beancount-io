@@ -4,7 +4,12 @@ import {
 } from "../../common/number-utils";
 import { currencyMinorUnits } from "../../common/currency-util";
 import { toAsciiNumerals } from "../../common/ascii-numerals";
-import { parseDecimal } from "../../common/decimal-number";
+import {
+  isZeroDecimal,
+  negateDecimal,
+  parseDecimal,
+  sumDecimals,
+} from "../../common/decimal-number";
 import {
   datesOn,
   isOpenOn,
@@ -55,8 +60,6 @@ export type AmountReading =
   | { kind: "decimal"; decimal: string }
   | ({ kind: "ambiguous" } & AmountReadings)
   | { kind: "invalid" };
-
-type Scaled = { coeff: bigint; scale: number };
 
 /**
  * An amount's signs as ASCII `-` and `+`, without the direction marks a
@@ -324,48 +327,6 @@ export function recordedAmountNote(
   return shown === text ? null : shown;
 }
 
-function toScaled(amount: string): Scaled {
-  const neg = amount.startsWith("-");
-  const body = neg ? amount.slice(1) : amount;
-  const [whole, frac = ""] = body.split(".");
-  return {
-    coeff: BigInt(`${neg ? "-" : ""}${whole}${frac}` || "0"),
-    scale: frac.length,
-  };
-}
-
-function fromScaled(coeff: bigint, scale: number): string {
-  if (coeff === 0n) {
-    return scale > 0 ? `0.${"0".repeat(scale)}` : "0";
-  }
-  const neg = coeff < 0n;
-  let digits = (neg ? -coeff : coeff).toString();
-  if (scale === 0) return `${neg ? "-" : ""}${digits}`;
-  while (digits.length <= scale) digits = `0${digits}`;
-  const split = digits.length - scale;
-  return `${neg ? "-" : ""}${digits.slice(0, split)}.${digits.slice(split)}`;
-}
-
-/** The exact sum of two plain decimal strings, at the wider scale. */
-export function addExact(a: string, b: string): string {
-  const A = toScaled(a);
-  const B = toScaled(b);
-  const scale = Math.max(A.scale, B.scale);
-  const ca = A.coeff * 10n ** BigInt(scale - A.scale);
-  const cb = B.coeff * 10n ** BigInt(scale - B.scale);
-  return fromScaled(ca + cb, scale);
-}
-
-function negateExact(a: string): string {
-  if (a === "0" || /^0\.0+$/.test(a)) return a;
-  return a.startsWith("-") ? a.slice(1) : `-${a}`;
-}
-
-export function isZeroExact(a: string | null): boolean {
-  if (a === null) return true;
-  return a === "0" || /^0\.0+$/.test(a) || /^-0(\.0+)?$/.test(a);
-}
-
 /**
  * Format an exact amount for the amount field / auto-fill display and the
  * entry payload, padded to the currency's minor unit (`minorUnits`: 2 for USD,
@@ -374,7 +335,7 @@ export function isZeroExact(a: string | null): boolean {
  * the ledger as "1500.00 JPY" (w21/231).
  */
 export function formatExactAmount(amount: string, minorUnits = 2): string {
-  if (isZeroExact(amount)) {
+  if (isZeroDecimal(amount)) {
     const scale = amount.includes(".")
       ? amount.split(".")[1].length
       : minorUnits;
@@ -389,7 +350,7 @@ export function formatExactAmount(amount: string, minorUnits = 2): string {
 }
 
 function amountOrZero(amount: string | null): string {
-  return amount === null || isZeroExact(amount) ? "0" : amount;
+  return amount === null || isZeroDecimal(amount) ? "0" : amount;
 }
 
 /**
@@ -407,19 +368,18 @@ function applyAutoFill(
   const last = postings[lastIdx];
   if (!last.isAuto) return postings;
 
-  let sumOfOthers = "0";
-  for (const p of postings.slice(0, lastIdx)) {
-    sumOfOthers = addExact(sumOfOthers, amountOrZero(p.amount));
-  }
-  const autoAmount = isZeroExact(sumOfOthers)
+  const sumOfOthers = sumDecimals(
+    postings.slice(0, lastIdx).map((p) => amountOrZero(p.amount)),
+  );
+  const autoAmount = isZeroDecimal(sumOfOthers)
     ? formatExactAmount("0", minorUnits)
-    : formatExactAmount(negateExact(sumOfOthers), minorUnits);
+    : formatExactAmount(negateDecimal(sumOfOthers), minorUnits);
   const parsed = parseExactAmount(autoAmount);
 
   // A zero auto leg shows no text, so the "0.00" placeholder does: shown as
   // text, a tap placed the caret after it and "12.50" became "0.0012.50"
   // (w21/321).
-  const shown = isZeroExact(sumOfOthers)
+  const shown = isZeroDecimal(sumOfOthers)
     ? ""
     : writtenAmount(autoAmount, commaDecimal);
   return postings.map((p, i) =>
@@ -501,9 +461,9 @@ export function createPrefilledPostings(
   // A total that is zero or unreadable seeds nothing: an empty field shows the
   // placeholder and the first digit starts the value, where a seeded "0.00"
   // was typed onto (w21/321).
-  const hasTotal = parsed !== null && !isZeroExact(parsed);
+  const hasTotal = parsed !== null && !isZeroDecimal(parsed);
   const paidAmount = hasTotal
-    ? parseExactAmount(formatExactAmount(negateExact(parsed), minorUnits))
+    ? parseExactAmount(formatExactAmount(negateDecimal(parsed), minorUnits))
     : null;
   const paidInput = hasTotal
     ? writtenAmount(
@@ -586,10 +546,7 @@ export function lastPostingAutoToggle({
 
 /** Sum of exact posting amounts; "0" when balanced. */
 export function remainder(postings: Posting[]): string {
-  return postings.reduce(
-    (sum, p) => addExact(sum, amountOrZero(p.amount)),
-    "0",
-  );
+  return sumDecimals(postings.map((p) => amountOrZero(p.amount)));
 }
 
 export function updatePostingAccount(
@@ -680,7 +637,7 @@ export function choosePostingReading(
  * "0.00" the next digits would be typed onto (w21/159).
  */
 function asTyped(posting: Posting): Posting {
-  return isZeroExact(posting.amount)
+  return posting.amount === null || isZeroDecimal(posting.amount)
     ? { ...posting, isAuto: false, amountInput: "", amount: null }
     : { ...posting, isAuto: false };
 }
@@ -728,7 +685,9 @@ export function removePosting(
     const last = newPostings[newPostings.length - 1]!;
     const typed =
       last.readings !== undefined ||
-      (last.amountInput.trim() !== "" && !isZeroExact(last.amount));
+      (last.amountInput.trim() !== "" &&
+        last.amount !== null &&
+        !isZeroDecimal(last.amount));
     const withAuto = typed
       ? newPostings
       : newPostings.map((p, i) =>
@@ -746,9 +705,10 @@ export function validatePostings(postings: Posting[]): ValidationError | null {
     if (trimmed && posting.amount === null) {
       return posting.readings ? "ambiguousAmount" : "invalidAmount";
     }
-    if (isZeroExact(posting.amount)) return "zeroAmount";
+    if (posting.amount === null || isZeroDecimal(posting.amount))
+      return "zeroAmount";
   }
-  if (!isZeroExact(remainder(postings))) return "unbalanced";
+  if (!isZeroDecimal(remainder(postings))) return "unbalanced";
   return null;
 }
 
@@ -832,7 +792,7 @@ export function hasUnsettledAmount(posting: Posting): boolean {
 }
 
 export function hasNonZeroAmount(posting: Posting): boolean {
-  return !isZeroExact(posting.amount);
+  return posting.amount !== null && !isZeroDecimal(posting.amount);
 }
 
 /**
@@ -988,7 +948,7 @@ export function createRootForPosting(
   index: number,
 ): "Assets" | "Expenses" {
   const amount = postings[index]?.amount;
-  if (amount != null && !isZeroExact(amount)) {
+  if (amount != null && !isZeroDecimal(amount)) {
     return amount.startsWith("-") ? "Assets" : "Expenses";
   }
   return index === 0 ? "Assets" : "Expenses";
