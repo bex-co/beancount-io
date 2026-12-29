@@ -205,7 +205,6 @@ from .get_api_gateway_v1_ledgers_owner_name_statements_statement_shape import (
 from .get_api_gateway_v1_ledgers_owner_name_statements_statement_statement import (
     GetApiGatewayV1LedgersOwnerNameStatementsStatementStatement,
 )
-from .get_api_gateway_v1_legacy_journal_entries_detailed import GetApiGatewayV1LegacyJournalEntriesDetailed
 from .get_api_gateway_v1_public_keys_key_id_response_200 import GetApiGatewayV1PublicKeysKeyIdResponse200
 from .get_api_gateway_v1_public_keys_response_200_item import GetApiGatewayV1PublicKeysResponse200Item
 from .get_api_gateway_v1_social_followers_response_200 import GetApiGatewayV1SocialFollowersResponse200
@@ -463,17 +462,6 @@ from .post_api_gateway_v1_ledgers_owner_name_revert_commit_response_200_files_it
 from .post_api_gateway_v1_ledgers_owner_name_revert_commit_response_200_new_errors_item import (
     PostApiGatewayV1LedgersOwnerNameRevertCommitResponse200NewErrorsItem,
 )
-from .post_api_gateway_v1_legacy_entries_body import PostApiGatewayV1LegacyEntriesBody
-from .post_api_gateway_v1_legacy_entries_body_entries_input_item import (
-    PostApiGatewayV1LegacyEntriesBodyEntriesInputItem,
-)
-from .post_api_gateway_v1_legacy_entries_body_entries_input_item_meta import (
-    PostApiGatewayV1LegacyEntriesBodyEntriesInputItemMeta,
-)
-from .post_api_gateway_v1_legacy_entries_body_entries_input_item_postings_item import (
-    PostApiGatewayV1LegacyEntriesBodyEntriesInputItemPostingsItem,
-)
-from .post_api_gateway_v1_legacy_entries_response_200 import PostApiGatewayV1LegacyEntriesResponse200
 from .post_api_gateway_v1_public_keys_body import PostApiGatewayV1PublicKeysBody
 from .post_api_gateway_v1_public_keys_response_200 import PostApiGatewayV1PublicKeysResponse200
 from .post_api_gateway_v1_temp_assets_upload_url_body import PostApiGatewayV1TempAssetsUploadUrlBody
@@ -689,7 +677,6 @@ __all__ = (
     "GetApiGatewayV1LedgersOwnerNamePullRequestsPrNumberResponse200FilesItem",
     "GetApiGatewayV1LedgersOwnerNameStatementsStatementShape",
     "GetApiGatewayV1LedgersOwnerNameStatementsStatementStatement",
-    "GetApiGatewayV1LegacyJournalEntriesDetailed",
     "GetApiGatewayV1PublicKeysKeyIdResponse200",
     "GetApiGatewayV1PublicKeysResponse200Item",
     "GetApiGatewayV1SocialFollowersResponse200",
@@ -805,11 +792,6 @@ __all__ = (
     "PostApiGatewayV1LedgersOwnerNameRevertCommitResponse200FilesItem",
     "PostApiGatewayV1LedgersOwnerNameRevertCommitResponse200FilesItemChange",
     "PostApiGatewayV1LedgersOwnerNameRevertCommitResponse200NewErrorsItem",
-    "PostApiGatewayV1LegacyEntriesBody",
-    "PostApiGatewayV1LegacyEntriesBodyEntriesInputItem",
-    "PostApiGatewayV1LegacyEntriesBodyEntriesInputItemMeta",
-    "PostApiGatewayV1LegacyEntriesBodyEntriesInputItemPostingsItem",
-    "PostApiGatewayV1LegacyEntriesResponse200",
     "PostApiGatewayV1PublicKeysBody",
     "PostApiGatewayV1PublicKeysResponse200",
     "PostApiGatewayV1TempAssetsUploadUrlBody",

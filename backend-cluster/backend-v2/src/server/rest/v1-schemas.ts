@@ -7,7 +7,6 @@ import { z } from "@/shared/zod-openapi-setup";
  */
 
 const STRICT_INT_RE = /^-?\d+$/;
-const STRICT_DECIMAL_RE = /^-?(?:\d+\.?\d*|\.\d+)$/;
 
 interface IntQueryBounds {
   readonly min?: number;
@@ -40,27 +39,6 @@ export function intQuery(bounds?: IntQueryBounds) {
         ? Number(value) || 0
         : value,
     schema,
-  );
-}
-
-/**
- * A finite base-10 decimal number carried as a URL query string (w31-routine/071).
- *
- * Refuses `""`, whitespace, hex/binary/octal, scientific notation, and
- * `Infinity`/`NaN` while preserving OpenAPI `number` metadata.
- */
-export function decimalQuery() {
-  return z.preprocess(
-    (value) =>
-      typeof value === "string" && STRICT_DECIMAL_RE.test(value)
-        ? Number(value) || 0
-        : value,
-    z.number({
-      error: (iss) =>
-        iss.input === undefined
-          ? undefined
-          : "Invalid number: expected a base-10 decimal number",
-    }),
   );
 }
 

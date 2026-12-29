@@ -6,13 +6,11 @@ import { LedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
 import { AuthorizationService } from "@/server/api/authorization";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import {
-  startV1TestServer,
   readOnlyToken,
   pinnedReadToken,
 } from "@/server/rest/__tests__/v1-test-server";
 import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
-import type { AppLayers } from "@/foundation/composition";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const options = {
@@ -50,16 +48,6 @@ const legacyEntry = {
 };
 const journalSelection =
   "success data { type date flag payee narration meta { filename lineno } links tags postings { account cost flag price meta { filename lineno } units { currency number } } netAmount primaryAccount searchableText } pageInfo { hasNextPage hasPreviousPage startCursor endCursor totalCount }";
-const queryString = (args: Record<string, unknown>) =>
-  new URLSearchParams(
-    Object.fromEntries(
-      Object.entries(args).map(([key, value]) => [
-        key,
-        Array.isArray(value) ? JSON.stringify(value) : String(value),
-      ]),
-    ),
-  );
-
 async function fixture(identity: Identity) {
   const check = jest.fn().mockResolvedValue(true);
   const authorization = new AuthorizationService({ check }, jest.fn());
@@ -112,25 +100,8 @@ async function fixture(identity: Identity) {
     validate: true,
   });
   const schema = await schemaPromise;
-  const rest = await startV1TestServer(
-    { workflows: { ledger: workflow } } as unknown as AppLayers,
-    config,
-    { apiKeys: false },
-  );
-  rest.setIdentity(identity);
-  // No MCP leg: the legacy compat resources left the agent surface in w2/m27
-  // (compat-only exemption, REST twins kept).
-  const params = (ledgerId?: string) =>
-    new URLSearchParams({
-      userId: "someone-else",
-      ...(ledgerId ? { ledgerId } : {}),
-    });
   return {
     legacy,
-    restJournal: (args: Record<string, unknown>) =>
-      fetch(
-        `${rest.url}/api-gateway/v1/legacy/journal-entries?${queryString(args)}`,
-      ),
     gqlJournal: (args: Record<string, unknown>) => {
       const argumentsText = Object.entries(args)
         .map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
@@ -145,10 +116,6 @@ async function fixture(identity: Identity) {
     reports,
     factory,
     listLedgers,
-    rest: (ledgerId?: string) =>
-      fetch(
-        `${rest.url}/api-gateway/v1/legacy/ledger-meta?${params(ledgerId)}`,
-      ),
     gql: (ledgerId?: string) =>
       graphql({
         schema,
@@ -156,10 +123,6 @@ async function fixture(identity: Identity) {
         variableValues: { ledgerId },
         contextValue: { identity, getCurrentIdentity: () => identity },
       }),
-    restNoUser: (ledgerId?: string) =>
-      fetch(
-        `${rest.url}/api-gateway/v1/legacy/ledger-meta${ledgerId ? `?ledgerId=${ledgerId}` : ""}`,
-      ),
     gqlNoUser: (ledgerId?: string) =>
       graphql({
         schema,
@@ -167,13 +130,10 @@ async function fixture(identity: Identity) {
         variableValues: ledgerId ? { ledgerId } : {},
         contextValue: { identity, getCurrentIdentity: () => identity },
       }),
-    close: async () => {
-      await rest.close();
-    },
   };
 }
 
-describe("legacy metadata parity", () => {
+describe("legacy metadata via GraphQL", () => {
   it.each([
     {
       identity: readOnlyToken,
@@ -186,66 +146,42 @@ describe("legacy metadata parity", () => {
     "preserves legacy selection for $target",
     async ({ identity, requested, target }) => {
       const f = await fixture(identity);
-      try {
-        const response = await f.rest(requested);
-        expect(response.status).toBe(200);
-        expect(await response.json()).toEqual(expected);
-        const gql = await f.gql(requested);
-        expect(gql.errors).toBeUndefined();
-        expect(gql.data?.ledgerMeta).toEqual(expected);
-        expect(f.factory.getPublicApiClient).toHaveBeenCalledTimes(2);
-        for (const call of f.factory.getPublicApiClient.mock.calls)
-          expect(call).toEqual([target, identity.userId]);
-        if (!requested && !identity.ledgerScope) {
-          expect(f.factory.getApiContext).toHaveBeenCalledTimes(2);
-          expect(f.factory.getApiContext).toHaveBeenCalledWith(identity.userId);
-        } else expect(f.listLedgers).not.toHaveBeenCalled();
-      } finally {
-        await f.close();
-      }
+      const gql = await f.gql(requested);
+      expect(gql.errors).toBeUndefined();
+      expect(gql.data?.ledgerMeta).toEqual(expected);
+      expect(f.factory.getPublicApiClient).toHaveBeenCalledTimes(1);
+      for (const call of f.factory.getPublicApiClient.mock.calls)
+        expect(call).toEqual([target, identity.userId]);
+      if (!requested && !identity.ledgerScope) {
+        expect(f.factory.getApiContext).toHaveBeenCalledTimes(1);
+        expect(f.factory.getApiContext).toHaveBeenCalledWith(identity.userId);
+      } else expect(f.listLedgers).not.toHaveBeenCalled();
     },
   );
 
-  it("reads metadata without the ignored userId on REST and GraphQL", async () => {
+  it("reads metadata without the ignored userId", async () => {
     const f = await fixture(pinnedReadToken);
-    try {
-      const response = await f.restNoUser();
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual(expected);
-      const gql = await f.gqlNoUser();
-      expect(gql.errors).toBeUndefined();
-      expect(gql.data?.ledgerMeta).toEqual(expected);
-    } finally {
-      await f.close();
-    }
+    const gql = await f.gqlNoUser();
+    expect(gql.errors).toBeUndefined();
+    expect(gql.data?.ledgerMeta).toEqual(expected);
   });
 
-  it("refuses an explicit ledger outside the pin on REST and GraphQL", async () => {
+  it("refuses an explicit ledger outside the pin", async () => {
     const f = await fixture(pinnedReadToken);
-    try {
-      expect((await f.rest("alice/other")).status).toBe(403);
-      expect((await f.gql("alice/other")).errors).toHaveLength(1);
-      expect(f.factory.getPublicApiClient).not.toHaveBeenCalled();
-      expect(f.check).not.toHaveBeenCalled();
-    } finally {
-      await f.close();
-    }
+    expect((await f.gql("alice/other")).errors).toHaveLength(1);
+    expect(f.factory.getPublicApiClient).not.toHaveBeenCalled();
+    expect(f.check).not.toHaveBeenCalled();
   });
 
   it("refuses revoked relationships before reading metadata", async () => {
     const f = await fixture(pinnedReadToken);
     f.check.mockResolvedValue(false);
-    try {
-      expect((await f.rest()).status).toBe(404);
-      expect((await f.gql()).errors).toHaveLength(1);
-      expect(f.reports.getLedgerOptions).not.toHaveBeenCalled();
-    } finally {
-      await f.close();
-    }
+    expect((await f.gql()).errors).toHaveLength(1);
+    expect(f.reports.getLedgerOptions).not.toHaveBeenCalled();
   });
 });
 
-describe("legacy journal parity", () => {
+describe("legacy journal via GraphQL", () => {
   it.each([pinnedReadToken, readOnlyToken])(
     "preserves journal transformations and filters (pin=$ledgerScope)",
     async (identity) => {
@@ -302,37 +238,30 @@ describe("legacy journal parity", () => {
           totalCount: 0,
         },
       };
-      try {
-        const rest = await f.restJournal(args);
-        expect(rest.status).toBe(200);
-        expect(await rest.json()).toEqual(expectedResult);
-        const gql = await f.gqlJournal(args);
-        expect(gql.errors).toBeUndefined();
-        expect(gql.data?.journalEntries).toEqual(expectedResult);
-        expect(f.legacy.getLegacyJournal).toHaveBeenCalledTimes(2);
-        for (const call of f.legacy.getLegacyJournal.mock.calls)
-          expect(call).toEqual([
-            "alice",
-            identity.ledgerScope ? "main" : "default",
-            {
-              first: 1,
-              after: "2026-01-01",
-              last: 3,
-              before: "2026-03-01",
-              detailed: false,
-              search_query: "café",
-              account_filter: "Assets:*",
-              amount_min: 0,
-              amount_max: 2500.5,
-              entry_types: "Transaction,Open",
-              sort_by: "date",
-              sort_order: "desc",
-              group_by: "account",
-            },
-          ]);
-      } finally {
-        await f.close();
-      }
+      const gql = await f.gqlJournal(args);
+      expect(gql.errors).toBeUndefined();
+      expect(gql.data?.journalEntries).toEqual(expectedResult);
+      expect(f.legacy.getLegacyJournal).toHaveBeenCalledTimes(1);
+      for (const call of f.legacy.getLegacyJournal.mock.calls)
+        expect(call).toEqual([
+          "alice",
+          identity.ledgerScope ? "main" : "default",
+          {
+            first: 1,
+            after: "2026-01-01",
+            last: 3,
+            before: "2026-03-01",
+            detailed: false,
+            search_query: "café",
+            account_filter: "Assets:*",
+            amount_min: 0,
+            amount_max: 2500.5,
+            entry_types: "Transaction,Open",
+            sort_by: "date",
+            sort_order: "desc",
+            group_by: "account",
+          },
+        ]);
     },
   );
 
@@ -350,27 +279,15 @@ describe("legacy journal parity", () => {
         totalCount: 0,
       },
     };
-    try {
-      expect(await (await f.restJournal({ first: 10 })).json()).toEqual(
-        expected,
-      );
-      const gql = await f.gqlJournal({ first: 10 });
-      expect(gql.errors).toBeUndefined();
-      expect(gql.data?.journalEntries).toEqual(expected);
-    } finally {
-      await f.close();
-    }
+    const gql = await f.gqlJournal({ first: 10 });
+    expect(gql.errors).toBeUndefined();
+    expect(gql.data?.journalEntries).toEqual(expected);
   });
 
   it("refuses revoked journal access before reading", async () => {
     const f = await fixture(pinnedReadToken);
     f.check.mockResolvedValue(false);
-    try {
-      expect((await f.restJournal({})).status).toBe(404);
-      expect((await f.gqlJournal({})).errors).toHaveLength(1);
-      expect(f.legacy.getLegacyJournal).not.toHaveBeenCalled();
-    } finally {
-      await f.close();
-    }
+    expect((await f.gqlJournal({})).errors).toHaveLength(1);
+    expect(f.legacy.getLegacyJournal).not.toHaveBeenCalled();
   });
 });

@@ -77,7 +77,9 @@ none can dissolve into stale exemption prose:
 
 1. **Legacy first-ledger fallback.** `Mutation.addEntries`, `Query.ledgerMeta`,
    and `Query.journalEntries` preserve their historical explicit-target →
-   credential-pin → first-accessible-ledger resolution on every surface. This
+   credential-pin → first-accessible-ledger resolution on GraphQL, the one
+   surface that still carries them (their REST routes were withdrawn on
+   2026-12-28, w5/m20, and their MCP twins in w2/m27). This
    fallback is a compatibility contract only; modern MCP tools never guess a
    ledger — an unpinned credential must select one.
 2. **Anonymous denials say "authenticate."** A denied anonymous principal
@@ -435,14 +437,14 @@ Every entry append, edit and delete accepts an optional `requestId` with one
 contract on every surface. It is enforced in the services they converge on, not
 in the adapters:
 
-| Service                                          | REST                                     | GraphQL                                 | MCP                        |
-| ------------------------------------------------ | ---------------------------------------- | --------------------------------------- | -------------------------- |
-| `LedgerEntryService.addBulkEntries`              | `POST …/entries`, `POST /legacy/entries` | `bulkEntries`, `addEntries`             | `addLedgerEntries`         |
-| `LedgerEntryService.appendDirectiveText`         | `POST …/directives/text`                 | `appendLedgerText`                      | `appendLedgerText`         |
-| `LedgerReceiptWorkflow.insertReceiptTransaction` | `POST …/import/insert-receipt`           | `insertReceiptTransaction`              | `insertReceiptTransaction` |
-| `LedgerJournalService.updateSourceSlice`         | `PUT …/entry-source`                     | `updateLedgerEntrySourceSlice`          | `updateEntrySource`        |
-| `LedgerJournalService.deleteSourceSlice`         | `POST …/entry-source/delete`             | `deleteLedgerEntrySourceSlice`          | `deleteEntrySource`        |
-| `LedgerJournalService.deleteMultiSourceSlices`   | `POST …/entry-source/delete-many`        | `deleteMultipleLedgerEntrySourceSlices` | `deleteEntrySources`       |
+| Service                                          | REST                              | GraphQL                                 | MCP                        |
+| ------------------------------------------------ | --------------------------------- | --------------------------------------- | -------------------------- |
+| `LedgerEntryService.addBulkEntries`              | `POST …/entries`                  | `bulkEntries`, `addEntries`             | `addLedgerEntries`         |
+| `LedgerEntryService.appendDirectiveText`         | `POST …/directives/text`          | `appendLedgerText`                      | `appendLedgerText`         |
+| `LedgerReceiptWorkflow.insertReceiptTransaction` | `POST …/import/insert-receipt`    | `insertReceiptTransaction`              | `insertReceiptTransaction` |
+| `LedgerJournalService.updateSourceSlice`         | `PUT …/entry-source`              | `updateLedgerEntrySourceSlice`          | `updateEntrySource`        |
+| `LedgerJournalService.deleteSourceSlice`         | `POST …/entry-source/delete`      | `deleteLedgerEntrySourceSlice`          | `deleteEntrySource`        |
+| `LedgerJournalService.deleteMultiSourceSlices`   | `POST …/entry-source/delete-many` | `deleteMultipleLedgerEntrySourceSlices` | `deleteEntrySources`       |
 
 The contract (`features/ledger/utils/entry-write-idempotency.ts`):
 
@@ -647,8 +649,9 @@ search operations return the same one-ledger catalog: page one holds the pin
 when the caller owns it (owned) or the upstream filters match it (search),
 wherever it sorts among other ledgers, and later pages are empty, so neither
 the rows nor the page signal depends on other ledgers (w31-routine/448).
-Unpinned callers retain the existing catalog workflow. Legacy `ledgerMeta` now
-delegates to the same workflow from all three adapters. Its compatibility
+Unpinned callers retain the existing catalog workflow. Legacy `ledgerMeta`
+delegates to the same workflow and is on GraphQL only (ADR 0008 amendment
+2026-12-28). Its compatibility
 `userId` argument does not select the caller;
 only the authenticated identity does. The named legacy operation preserves its
 historical explicit-target → credential-pin → first-ledger resolution order.
@@ -667,11 +670,10 @@ resources; plaintext/account journals and source files also have REST routes.
 The structured REST journal now accepts all four subtype arrays as JSON-encoded
 query parameters. `journal-parity.test.ts` exercises the real services/PDP via
 all adapters. Source-file reads now use the registry's canonical file-read
-action. Legacy `journalEntries` now has separate REST/MCP bindings over
-`LedgerWorkflow.getLegacyJournal`; posting conversions, computed fields,
-filter mappings, and pagination metadata are shared with GraphQL. Its legacy
-pin/first-ledger selection is preserved. The legacy adapter tests exercise
-both default choices, empty pages, all query arguments, and revoked access.
+action. Legacy `journalEntries` is on GraphQL only (ADR 0008 amendment
+2026-12-28), over `LedgerWorkflow.getLegacyJournal`, with its pin/first-ledger
+selection preserved. `legacy-reads-graphql.test.ts` exercises both default
+choices, empty pages, all query arguments, and revoked access.
 
 Latest commit, paginated commit history, and commit details now have REST and
 MCP bindings backed by the existing repository services. Branch defaults and
@@ -924,14 +926,14 @@ override declared for any alias follows the verb to the others (conflicting
 alias overrides fail at module load). The archive family keeps its shared
 cross-verb bucket. Rotating surfaces can no longer multiply a budget.
 
-Legacy `addEntries` is now available at `POST /api-gateway/v1/legacy/entries`
-(and, until w2/m27, as the `addLegacyEntries` MCP tool). GraphQL now delegates to the same
+Legacy `addEntries` is on GraphQL only: its MCP tool left in w2/m27 and its REST
+route on 2026-12-28 (ADR 0008 amendment, w5/m20). It delegates to
 `LegacyEntryWorkflow`, which preserves explicit/pin/first-ledger resolution,
 legacy amount-string conversion, ignored metadata, Transaction-only acceptance,
-and the `{data:"",success:true}` response. Cross-adapter tests exercise the real
-workflow, entry service/writer, and source-backed PDP with controlled ledger
-clients; existing GraphQL compatibility tests remain green. The legacy fallback
-is explicit and does not change modern MCP target selection.
+and the `{data:"",success:true}` response. `legacy-entries-graphql.test.ts`
+exercises the real workflow, entry service/writer, and source-backed PDP with
+controlled ledger clients. The legacy fallback is explicit and does not change
+modern MCP target selection.
 
 Category suggestion now has
 `POST /api-gateway/v1/ledgers/{owner}/{name}/import/suggest-categories` and the

@@ -1,4 +1,3 @@
-import { legacyEntryRoute } from "./legacy-entry-handler";
 import { SOURCE_SLICE_ROUTES } from "./source-slice-handler";
 import { renameAccountRoute } from "./rename-account-handler";
 import { renameFileRoute } from "./rename-handler";
@@ -16,8 +15,6 @@ import { LEDGER_LIFECYCLE_ROUTES } from "./lifecycle-handler";
 import { PUBLIC_KEY_ROUTES } from "./public-keys-handler";
 import { COLLABORATOR_ROUTES } from "./collaborators-handler";
 import { COMMIT_ROUTES } from "@/features/gitea/commits/api/commit-reads";
-import { LEGACY_JOURNAL_ROUTES } from "./legacy-journal-handler";
-import { LEGACY_METADATA_ROUTES } from "./legacy-metadata-handler";
 import Router from "@koa/router";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
@@ -59,8 +56,6 @@ const V1_SCOPED_ROUTES: Parameters<typeof registerV1Routes>[2] = [
   ...COMMIT_ROUTES,
   ...COLLABORATOR_ROUTES,
   ...PUBLIC_KEY_ROUTES,
-  ...LEGACY_METADATA_ROUTES,
-  ...LEGACY_JOURNAL_ROUTES,
   ...QUERY_ROUTES,
   ...REPORT_ROUTES,
   ...FILE_ROUTES,
@@ -68,7 +63,6 @@ const V1_SCOPED_ROUTES: Parameters<typeof registerV1Routes>[2] = [
   renameAccountRoute,
   revertCommitRoute,
   ...ENTRY_ROUTES,
-  legacyEntryRoute,
   ...SOURCE_SLICE_ROUTES,
   ...VOCABULARY_ROUTES,
   ...LEDGER_OPTIONS_ROUTES,

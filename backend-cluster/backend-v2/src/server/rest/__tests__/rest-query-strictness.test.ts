@@ -74,11 +74,6 @@ const routes: [string, string][] = [
   ],
   ["account/feed", "/api-gateway/v1/account/feed?bogus_param=1"],
   ["user-profile", "/api-gateway/v1/user-profile?bogus_param=1"],
-  ["legacy/ledger-meta", "/api-gateway/v1/legacy/ledger-meta?bogus_param=1"],
-  [
-    "legacy/journal-entries",
-    "/api-gateway/v1/legacy/journal-entries?bogus_param=1",
-  ],
   // Already strict before the milestone — pinned against regressions.
   ["collaborators", `${LEDGER}/collaborators?bogus_param=1`],
   [
@@ -278,18 +273,6 @@ describe("strict numeric query and path parameters (w31-routine/071)", () => {
     ["float string", "1.0"],
   ] as const;
 
-  const invalidDecimals = [
-    ["empty string", ""],
-    ["whitespace", "%20%20"],
-    ["padded decimal", "%202.5%20"],
-    ["hex literal", "0x2"],
-    ["binary literal", "0b10"],
-    ["octal literal", "0o10"],
-    ["scientific notation", "1e1"],
-    ["Infinity", "Infinity"],
-    ["NaN", "NaN"],
-  ] as const;
-
   const integerRoutes: readonly [string, (value: string) => string][] = [
     ["journal offset", (v) => `${LEDGER}/journal?limit=2&offset=${v}`],
     ["journal limit", (v) => `${LEDGER}/journal?limit=${v}`],
@@ -318,14 +301,6 @@ describe("strict numeric query and path parameters (w31-routine/071)", () => {
       (v) => `/api-gateway/v1/asset-download-url?ledgerRepoId=${v}&filename=x`,
     ],
     ["public-keys page", (v) => `/api-gateway/v1/public-keys?page=${v}`],
-    [
-      "legacy/journal-entries first",
-      (v) => `/api-gateway/v1/legacy/journal-entries?first=${v}`,
-    ],
-    [
-      "legacy/journal-entries last",
-      (v) => `/api-gateway/v1/legacy/journal-entries?last=${v}`,
-    ],
   ];
 
   it.each(integerRoutes)(
@@ -366,27 +341,6 @@ describe("strict numeric query and path parameters (w31-routine/071)", () => {
       expect(body.error.message).toMatch(/invalid integer/i);
     }
   });
-
-  it.each(["amountMin", "amountMax"])(
-    "refuses non-base-10 decimal literals on legacy/journal-entries %s",
-    async (param) => {
-      for (const [, raw] of invalidDecimals) {
-        const response = await fetch(
-          `${server.url}/api-gateway/v1/legacy/journal-entries?${param}=${raw}`,
-        );
-        expect(response.status).toBe(400);
-        const body = (await response.json()) as {
-          ok: boolean;
-          error: { code: string; message: string };
-        };
-        expect(body).toMatchObject({
-          ok: false,
-          error: { code: "VALIDATION_FAILED" },
-        });
-        expect(body.error.message).toMatch(/invalid number/i);
-      }
-    },
-  );
 
   it("preserves missing-required and out-of-range error messages", async () => {
     const missing = await fetch(
@@ -440,10 +394,6 @@ describe("strict numeric query and path parameters (w31-routine/071)", () => {
       data: [],
       is_empty: true,
     }));
-    const getLegacyJournal = jest.fn(async () => ({
-      edges: [],
-      pageInfo: { hasNextPage: false, hasPreviousPage: false },
-    }));
     const getFeed = jest.fn(async () => ({
       items: [],
       total: 0,
@@ -468,7 +418,6 @@ describe("strict numeric query and path parameters (w31-routine/071)", () => {
             feed: { getFeed },
           },
           workflows: {
-            ledger: { getLegacyJournal },
             pullRequest: { getPullRequestDetails },
           },
         } as unknown as AppLayers,
@@ -479,12 +428,11 @@ describe("strict numeric query and path parameters (w31-routine/071)", () => {
     afterAll(async () => validServer.close());
     beforeEach(() => {
       getJournal.mockClear();
-      getLegacyJournal.mockClear();
       getFeed.mockClear();
       getPullRequestDetails.mockClear();
     });
 
-    it("accepts canonical base-10 integers, decimals, and omitted defaults", async () => {
+    it("accepts canonical base-10 integers and omitted defaults", async () => {
       const journalRes = await fetch(
         `${validServer.url}${LEDGER}/journal?limit=2&offset=0`,
       );
@@ -492,20 +440,6 @@ describe("strict numeric query and path parameters (w31-routine/071)", () => {
       expect(getJournal).toHaveBeenCalledWith(
         expect.objectContaining({
           query: expect.objectContaining({ limit: 2, offset: 0 }),
-        }),
-      );
-
-      const legacyRes = await fetch(
-        `${validServer.url}/api-gateway/v1/legacy/journal-entries?first=5&amountMin=-12.5&amountMax=.5`,
-      );
-      expect(legacyRes.status).toBe(200);
-      expect(getLegacyJournal).toHaveBeenCalledWith(
-        expect.objectContaining({
-          args: expect.objectContaining({
-            first: 5,
-            amountMin: -12.5,
-            amountMax: 0.5,
-          }),
         }),
       );
 

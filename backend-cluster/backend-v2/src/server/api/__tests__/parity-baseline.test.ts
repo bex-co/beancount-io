@@ -1,5 +1,10 @@
 import baseline from "./fixtures/parity-baseline.json";
-import { VERB_TABLE, isReachableOn, isWithheldFromMcp } from "../op-class";
+import {
+  VERB_TABLE,
+  isReachableOn,
+  isWithdrawnFromRest,
+  isWithheldFromMcp,
+} from "../op-class";
 
 /**
  * The completion denominator is independent of today's mutable exemption
@@ -13,8 +18,7 @@ import { VERB_TABLE, isReachableOn, isWithheldFromMcp } from "../op-class";
  * (ADR 019, 2026-10-09 amendment, w1/m36): access credentials (API and SSH
  * keys), irreversible account deletion, and plan tiers or usage, which the
  * Claude and ChatGPT directories' published rules refuse. GraphQL and REST
- * keep them. This is the only list that may narrow a baseline row, and only
- * on MCP. It is written out rather than derived, so that op-class withholding
+ * keep them. This is the only list that may narrow a baseline row on MCP. It is written out rather than derived, so that op-class withholding
  * one more verb fails here until this contract names it too.
  */
 const WITHDRAWN_FROM_MCP = new Set([
@@ -28,6 +32,18 @@ const WITHDRAWN_FROM_MCP = new Set([
   "Mutation.deleteAccount",
   "Query.allTierQuotas",
   "Query.aiCfoUsage",
+]);
+
+/**
+ * Legacy operations withdrawn from REST on purpose (ADR 0008, 2026-12-28
+ * amendment, w5/m20). When this baseline was frozen they had a GraphQL binding
+ * only; the REST routes came a day later, and GraphQL keeps them for older
+ * mobile builds. This is the only list that may narrow a baseline row on REST.
+ */
+const WITHDRAWN_FROM_REST = new Set([
+  "Query.ledgerMeta",
+  "Query.journalEntries",
+  "Mutation.addEntries",
 ]);
 
 /**
@@ -60,6 +76,14 @@ describe("the accepted parity baseline", () => {
     ).toEqual(WITHDRAWN_FROM_MCP);
   });
 
+  it("names exactly the verbs op-class withdraws from REST", () => {
+    expect(
+      new Set(
+        VERB_TABLE.filter(isWithdrawnFromRest).map((entry) => entry.verb),
+      ),
+    ).toEqual(WITHDRAWN_FROM_REST);
+  });
+
   it.each(baseline.operations)("preserves $verb and its authority", (entry) => {
     const current = live.get(entry.verb);
     expect(current).toBeDefined();
@@ -82,7 +106,8 @@ describe("the accepted parity baseline", () => {
         eligible:
           entry.verb === "Query.getFeed" ||
           (entry.eligible.includes(surface) &&
-            !(surface === "mcp" && WITHDRAWN_FROM_MCP.has(entry.verb))),
+            !(surface === "mcp" && WITHDRAWN_FROM_MCP.has(entry.verb)) &&
+            !(surface === "rest" && WITHDRAWN_FROM_REST.has(entry.verb))),
       });
     }
   });

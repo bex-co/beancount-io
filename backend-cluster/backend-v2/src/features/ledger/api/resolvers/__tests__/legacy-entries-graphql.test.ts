@@ -5,7 +5,7 @@ import {
 import "reflect-metadata";
 import { buildSchema } from "type-graphql";
 import { graphql } from "graphql";
-import { LedgerLegacyMutationResolver } from "../../../resolvers/ledger-legacy-resolver.mutation";
+import { LedgerLegacyMutationResolver } from "../ledger-legacy-resolver.mutation";
 import { HealthResolver } from "@/features/healthz/api/health-resolver";
 import {
   LedgerEntryService,
@@ -18,10 +18,7 @@ import {
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { formatError } from "@/server/graphql/format-error";
 import { FavaApiError } from "@/foundation/fava/api-client";
-import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import type { Identity } from "@/server/api/identity";
-import type { AppConfig } from "@/config/config";
-import type { AppLayers } from "@/foundation/composition";
 import { fakeRedisIdempotencyState } from "@/foundation/redis/__tests__/fake-redis-idempotency";
 
 jest.mock(
@@ -31,7 +28,6 @@ jest.mock(
       .fakeRedisIdempotency,
 );
 
-const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const identity: Identity = {
   userId: "usr_alice",
   method: "oauth",
@@ -162,55 +158,30 @@ async function fixture(caller = identity, ledgerId?: string | null) {
     ),
   );
   resolver = new LedgerLegacyMutationResolver(workflow);
-  const rest = await startV1TestServer(
-    { workflows: { legacyEntry: workflow } } as unknown as AppLayers,
-    config,
-  );
-  rest.setIdentity(caller);
   return {
     committed,
     state,
     write,
     createFile,
-    call: async (surface: string, batch = entries, requestId?: string) => {
-      if (surface === "rest") {
-        const response = await fetch(
-          `${rest.url}/api-gateway/v1/legacy/entries`,
-          {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ entriesInput: batch, ledgerId, requestId }),
-          },
-        );
-        return {
-          success: response.status === 200,
-          result: await response.json(),
-        };
-      }
-      if (surface === "gql") {
-        const response = await graphql({
-          schema,
-          source:
-            "mutation($entries:[EntryInput!]!,$ledgerId:String,$requestId:String) { addEntries(ledgerId:$ledgerId,entriesInput:$entries,requestId:$requestId) { success data } }",
-          variableValues: { entries: batch, ledgerId, requestId },
-          contextValue: {
-            identity: caller,
-            getCurrentIdentity: () => caller,
-            platform: "web",
-          },
-        });
-        const error = response.errors?.[0];
-        return {
-          success: !response.errors,
-          result: error
-            ? formatError(error.toJSON(), error)
-            : response.data?.addEntries,
-        };
-      }
-      throw new Error(`unknown surface: ${surface}`);
-    },
-    close: async () => {
-      await rest.close();
+    call: async (batch = entries, requestId?: string) => {
+      const response = await graphql({
+        schema,
+        source:
+          "mutation($entries:[EntryInput!]!,$ledgerId:String,$requestId:String) { addEntries(ledgerId:$ledgerId,entriesInput:$entries,requestId:$requestId) { success data } }",
+        variableValues: { entries: batch, ledgerId, requestId },
+        contextValue: {
+          identity: caller,
+          getCurrentIdentity: () => caller,
+          platform: "web",
+        },
+      });
+      const error = response.errors?.[0];
+      return {
+        success: !response.errors,
+        result: error
+          ? formatError(error.toJSON(), error)
+          : response.data?.addEntries,
+      };
     },
   };
 }
@@ -222,129 +193,89 @@ it.each([
 ])(
   "preserves legacy mapping and ledger selection for %j",
   async ({ caller, ledgerId }) => {
-    const batches: unknown[][] = [];
-    // REST and GraphQL only: the MCP compat tool left the agent surface in
-    // w2/m27 (compat-only exemption, REST twin kept).
-    for (const surface of ["rest", "gql"]) {
-      const f = await fixture(caller, ledgerId);
-      try {
-        const { success, result } = await f.call(surface);
-        expect({ success, result }).toEqual({
-          success: true,
-          result: { data: "", success: true },
-        });
-        expect(f.committed).toHaveLength(1);
-        expect(f.committed[0]).toMatchObject({
-          type: "transaction",
-          filename: "main.bean",
-          item: {
-            narration: "Legacy Café",
-            postings: [
-              {
-                account: "Assets:Cash",
-                units: { number: "1000.25", currency: "EUR" },
-              },
-              {
-                account: "Equity:Opening",
-                units: { number: "-1000.25", currency: "EUR" },
-              },
-            ],
+    const f = await fixture(caller, ledgerId);
+    const { success, result } = await f.call();
+    expect({ success, result }).toEqual({
+      success: true,
+      result: { data: "", success: true },
+    });
+    expect(f.committed).toHaveLength(1);
+    expect(f.committed[0]).toMatchObject({
+      type: "transaction",
+      filename: "main.bean",
+      item: {
+        narration: "Legacy Café",
+        postings: [
+          {
+            account: "Assets:Cash",
+            units: { number: "1000.25", currency: "EUR" },
           },
-        });
-        expect(
-          (f.committed[0] as { item: { meta?: unknown } }).item.meta,
-        ).toBeUndefined();
-        expect(f.write.mock.calls[0]?.slice(0, 2)).toEqual(["alice", "main"]);
-        expect(f.createFile).not.toHaveBeenCalled();
-        batches.push(f.committed);
-      } finally {
-        await f.close();
-      }
-    }
-    expect(batches[1]).toEqual(batches[0]);
+          {
+            account: "Equity:Opening",
+            units: { number: "-1000.25", currency: "EUR" },
+          },
+        ],
+      },
+    });
+    expect(
+      (f.committed[0] as { item: { meta?: unknown } }).item.meta,
+    ).toBeUndefined();
+    expect(f.write.mock.calls[0]?.slice(0, 2)).toEqual(["alice", "main"]);
+    expect(f.createFile).not.toHaveBeenCalled();
   },
 );
 
-describe.each(["rest", "gql"])("legacy entries via %s", (surface) => {
+describe("legacy entries via GraphQL", () => {
   it("rejects unsupported legacy directives before a commit", async () => {
     const f = await fixture();
-    try {
-      expect(
-        (await f.call(surface, [{ ...entries[0]!, type: "Note" }])).success,
-      ).toBe(false);
-      expect(f.write).not.toHaveBeenCalled();
-    } finally {
-      await f.close();
-    }
+    expect((await f.call([{ ...entries[0]!, type: "Note" }])).success).toBe(
+      false,
+    );
+    expect(f.write).not.toHaveBeenCalled();
   });
   it("refuses a target outside the credential pin", async () => {
     const f = await fixture(identity, "other/books");
-    try {
-      expect((await f.call(surface)).success).toBe(false);
-      expect(f.write).not.toHaveBeenCalled();
-    } finally {
-      await f.close();
-    }
+    expect((await f.call()).success).toBe(false);
+    expect(f.write).not.toHaveBeenCalled();
   });
   it("refuses revoked write access", async () => {
     const f = await fixture();
     f.state.writable = false;
-    try {
-      expect((await f.call(surface)).success).toBe(false);
-      expect(f.write).not.toHaveBeenCalled();
-    } finally {
-      await f.close();
-    }
+    expect((await f.call()).success).toBe(false);
+    expect(f.write).not.toHaveBeenCalled();
   });
 });
 
 // Every mobile transaction saves through this legacy path (w3-routine/m61).
-describe.each(["rest", "gql"])("legacy entries requestId via %s", (surface) => {
+describe("legacy entries requestId via GraphQL", () => {
   beforeEach(() => fakeRedisIdempotencyState.reset());
 
   it("commits once when a retry repeats the id, and again for a new id", async () => {
     const f = await fixture();
-    try {
-      const first = await f.call(surface, entries, "tx-1");
-      const retry = await f.call(surface, entries, "tx-1");
-      expect(first.success).toBe(true);
-      expect(retry).toEqual(first);
-      expect(f.write).toHaveBeenCalledTimes(1);
+    const first = await f.call(entries, "tx-1");
+    const retry = await f.call(entries, "tx-1");
+    expect(first.success).toBe(true);
+    expect(retry).toEqual(first);
+    expect(f.write).toHaveBeenCalledTimes(1);
 
-      await f.call(surface, entries, "tx-2");
-      expect(f.write).toHaveBeenCalledTimes(2);
-    } finally {
-      await f.close();
-    }
+    await f.call(entries, "tx-2");
+    expect(f.write).toHaveBeenCalledTimes(2);
   });
 
   it("refuses a whitespace-only requestId without touching Redis (w31-routine/044)", async () => {
     const f = await fixture();
-    try {
-      for (const requestId of ["   ", "\t\n"]) {
-        const outcome = await f.call(surface, entries, requestId);
-        expect(outcome.success).toBe(false);
-        if (surface === "rest") {
-          expect(outcome.result).toMatchObject({
-            error: {
-              code: "VALIDATION_FAILED",
-              metadata: { field: "requestId" },
-            },
-          });
-        } else {
-          expect(outcome.result).toMatchObject({
-            extensions: {
-              code: "VALIDATION_FAILED",
-              field: "requestId",
-            },
-          });
-        }
-      }
-      expect(f.write).not.toHaveBeenCalled();
-      expect(fakeRedisIdempotencyState.records.size).toBe(0);
-    } finally {
-      await f.close();
+    for (const requestId of ["   ", "\t\n"]) {
+      const outcome = await f.call(entries, requestId);
+      expect(outcome.success).toBe(false);
+      expect(outcome.result).toMatchObject({
+        extensions: {
+          code: "VALIDATION_FAILED",
+          field: "requestId",
+        },
+      });
     }
+    expect(f.write).not.toHaveBeenCalled();
+    expect(fakeRedisIdempotencyState.records.size).toBe(0);
   });
 });
 
@@ -353,7 +284,7 @@ describe.each(["rest", "gql"])("legacy entries requestId via %s", (surface) => {
  * UNBALANCED and new-error refusals reached it saying "pass allowInvalid:
  * true".
  */
-describe.each(["rest", "gql"])("legacy entries refusals via %s", (surface) => {
+describe("legacy entries refusals via GraphQL", () => {
   it.each([
     [
       "UNBALANCED",
@@ -374,45 +305,26 @@ describe.each(["rest", "gql"])("legacy entries refusals via %s", (surface) => {
   ])("refuses %s without offering allowInvalid", async (code, refusal) => {
     const f = await fixture();
     f.state.refuse = refusal;
-    try {
-      const outcome = await f.call(surface);
-      expect(outcome.success).toBe(false);
-      const text = JSON.stringify(outcome.result);
-      expect(text).toContain(code);
-      expect(text).not.toContain("allowInvalid");
-    } finally {
-      await f.close();
-    }
+    const outcome = await f.call();
+    expect(outcome.success).toBe(false);
+    const text = JSON.stringify(outcome.result);
+    expect(text).toContain(code);
+    expect(text).not.toContain("allowInvalid");
   });
 
   it("refuses empty entriesInput with BAD_USER_INPUT without touching Redis or writing (w31-routine/048)", async () => {
     fakeRedisIdempotencyState.reset();
     const f = await fixture();
-    try {
-      const outcome = await f.call(surface, [], "legacy-empty-1");
-      expect(outcome.success).toBe(false);
-      expect(f.write).not.toHaveBeenCalled();
-      expect(fakeRedisIdempotencyState.records.size).toBe(0);
-      if (surface === "rest") {
-        expect(outcome.result).toMatchObject({
-          ok: false,
-          error: {
-            code: "BAD_USER_INPUT",
-            message: "entries must contain at least one entry",
-            metadata: { field: "entries" },
-          },
-        });
-      } else {
-        expect(outcome.result).toMatchObject({
-          message: "entries must contain at least one entry",
-          extensions: {
-            code: "BAD_USER_INPUT",
-            field: "entries",
-          },
-        });
-      }
-    } finally {
-      await f.close();
-    }
+    const outcome = await f.call([], "legacy-empty-1");
+    expect(outcome.success).toBe(false);
+    expect(f.write).not.toHaveBeenCalled();
+    expect(fakeRedisIdempotencyState.records.size).toBe(0);
+    expect(outcome.result).toMatchObject({
+      message: "entries must contain at least one entry",
+      extensions: {
+        code: "BAD_USER_INPUT",
+        field: "entries",
+      },
+    });
   });
 });

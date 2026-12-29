@@ -82,7 +82,7 @@ export function jsonQuery<Schema extends z.ZodTypeAny>(
     .pipe(schema);
 }
 
-export function jsonStringArrayQuery(field = "") {
+function jsonStringArrayQuery(field = "") {
   return jsonQuery(
     z.array(z.string()),
     "JSON-encoded string array, including [] for an empty filter list",

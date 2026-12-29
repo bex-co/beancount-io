@@ -196,6 +196,8 @@ const R = {
     "Pre-signed S3 URL minting is an implementation detail of the dashboard's upload widget, not a ledger resource.",
   legacy:
     "Legacy resolver retained for older mobile clients and on the removal path; a public REST twin would extend its life rather than end it.",
+  legacyRetired:
+    "Withdrawn from REST on purpose (w5/m20, ADR 0008 amendment 2026-12-28): the route was added after every client that needs this legacy contract, and it offered REST callers a second spelling of a canonical operation. GraphQL keeps it for older mobile builds.",
   internalProbe:
     "Already reachable over REST in its own right — `GET /healthz` for liveness, the dashboard bootstrap for flags — so a second spelling would only be another thing to keep in step.",
   streamingOnly:
@@ -255,7 +257,7 @@ const M = {
   singleLedgerPin:
     "Depends-on ADR-0007-D3 — MCP pins every credential to one ledger, so a tool that enumerates ledgers can only return the one the agent already has. ADR 0007 D11 relaxes the pin and inverts this: an unpinned credential must call it first. Reverse when D11 lands.",
   compatOnly:
-    "GraphQL/REST compatibility shim kept off the agent surface on purpose (w2/m27): agents should never choose the legacy spelling when the canonical verb serves the same capability on MCP, while older clients keep their REST twin. Documented as a deliberate contract change in ADR 0008.",
+    "GraphQL/REST compatibility shim kept off the agent surface on purpose (w2/m27): agents should never choose the legacy spelling when the canonical verb serves the same capability on MCP, while older clients keep the spelling they already call. Documented as a deliberate contract change in ADR 0008.",
 } as const;
 
 /** Why a verb has no GraphQL field. */
@@ -363,6 +365,15 @@ export function isWithheldFromMcp(entry: VerbEntry): boolean {
   );
 }
 
+/**
+ * Whether a legacy operation was withdrawn from REST on purpose. REST could
+ * carry it, and did until 2026-12-28 (ADR 0008 amendment, w5/m20); GraphQL
+ * keeps it. Giving a row this reason is a contract change, made deliberately.
+ */
+export function isWithdrawnFromRest(entry: VerbEntry): boolean {
+  return entry.restExempt === R.legacyRetired;
+}
+
 /** Whether `surface` could carry this verb if someone did the work. */
 export function isReachableOn(
   entry: VerbEntry,
@@ -371,7 +382,8 @@ export function isReachableOn(
   return (
     isInParityScope(entry) &&
     !SURFACE_IMPOSSIBLE[surface].has(entry.verb) &&
-    !(surface === "mcp" && isWithheldFromMcp(entry))
+    !(surface === "mcp" && isWithheldFromMcp(entry)) &&
+    !(surface === "rest" && isWithdrawnFromRest(entry))
   );
 }
 
@@ -1359,7 +1371,7 @@ const LEDGER_READ_VERBS: readonly VerbEntry[] = (
       verb: "Query.ledgerMeta",
       class: "read",
       gql: "Query.ledgerMeta",
-      rest: "GET /api-gateway/v1/legacy/ledger-meta",
+      restExempt: R.legacyRetired,
       mcpExempt: M.compatOnly,
     },
     gqlOnly("Query.accountHierarchy", "read", R.legacy, M.dashboardShaped),
@@ -1368,7 +1380,7 @@ const LEDGER_READ_VERBS: readonly VerbEntry[] = (
       verb: "Query.journalEntries",
       class: "read",
       gql: "Query.journalEntries",
-      rest: "GET /api-gateway/v1/legacy/journal-entries",
+      restExempt: R.legacyRetired,
       mcpExempt: M.compatOnly,
     },
   ] satisfies readonly VerbEntry[]
@@ -1480,7 +1492,7 @@ const LEDGER_WRITE_VERBS: readonly VerbEntry[] = [
     verb: "Mutation.addEntries",
     class: "write" as const,
     gql: "Mutation.addEntries",
-    rest: "POST /api-gateway/v1/legacy/entries",
+    restExempt: R.legacyRetired,
     mcpExempt: M.compatOnly,
   },
   {
