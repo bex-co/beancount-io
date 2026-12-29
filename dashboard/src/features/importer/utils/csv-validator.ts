@@ -599,6 +599,9 @@ function isCompleteMonetarySpelling(core: string): boolean {
   // One leading sign is a second sign the split left on the core (`-$-5`),
   // never convention evidence, as the CLI strips it before judging.
   const text = core.replace(/^[+-]/, "");
+  // A cell of only a sign, symbol or code (`-`, `$`) leaves nothing to read:
+  // it is a placeholder, so a Notes column of dashes is text, not amounts.
+  if (text === "") return false;
   // Comma-decimal, as `_comma_decimal_to_point` reads the core: one comma at
   // most, a dot-grouped or plain-digit whole, a digit fraction.
   const [whole, ...rest] = text.split(",");

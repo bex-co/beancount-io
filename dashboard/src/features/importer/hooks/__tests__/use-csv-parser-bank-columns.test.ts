@@ -366,6 +366,24 @@ describe("bank column names (w0/m11)", () => {
     ]);
   });
 
+  // Some banks write a placeholder where a row has no note.
+  it.each(["-", "--", "$"])(
+    "keeps a Notes column holding only the placeholder %s",
+    (placeholder) => {
+      const parsed = parseLines([
+        "Date,Payee,Notes,Amount",
+        `2026-08-01,Example Shop,${placeholder},-4.50`,
+        `2026-08-03,Example Employer,${placeholder},1234.56`,
+      ]);
+      expect(parsed.fileFailure).toBeUndefined();
+      expect(parsed.validCount).toBe(2);
+      expect(parsed.rows.map((row) => row.description)).toEqual([
+        placeholder,
+        placeholder,
+      ]);
+    },
+  );
+
   it("honors a named Memo column containing only numeric descriptions", () => {
     const parsed = parseLines([
       "Date,Payee,Memo,Amount",
