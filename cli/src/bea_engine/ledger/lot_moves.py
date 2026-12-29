@@ -5,11 +5,13 @@ from __future__ import annotations
 import datetime
 import itertools
 import shlex
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections import Counter
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from fractions import Fraction
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -493,11 +495,13 @@ def undated_moves(
             swaps.append(swap)
 
     def judge(entry: Any) -> None:
-        # Booking skips a posting with no number, so only the costed ones with one go in.
+        # Booking skips a posting with no number, so only the costed ones with one go in; one of 0 units moves none.
         group = [
             posting
             for posting in entry.postings
-            if posting.cost is not None and isinstance(getattr(posting.units, "number", None), Decimal)
+            if posting.cost is not None
+            and isinstance(getattr(posting.units, "number", None), Decimal)
+            and posting.units.number
         ]
         accounts = {posting.account for posting in group}
         try:
@@ -672,13 +676,14 @@ def _stated_cost(posting: Any) -> tuple[Decimal, Decimal] | None:
     )
 
 
-def _recosted(added: list[Any], lots: list[MovedLot]) -> bool:
+def _recosted(added: list[Any], lots: list[MovedLot], off: Decimal = Decimal(0)) -> bool:
     """Whether the postings adding the moved commodity back state another total cost than the lots carried.
 
     A transfer or a split keeps the total; one bought back at another cost
     realizes the difference, as a sale with a price and a repurchase does.
     A cost left for booking to fill takes it from the other legs, so only
-    stated numbers count, each within half its last digit.
+    stated numbers count, each within half its last digit, and all within what
+    the units that a split's were rounded from may put them `off` (w1/783).
     """
     moved: dict[str, Decimal] = {}
     for lot in lots:
@@ -690,7 +695,7 @@ def _recosted(added: list[Any], lots: list[MovedLot]) -> bool:
         if (cost := _stated_cost(posting)) is None:
             return False
         stated[currency] = stated.get(currency, Decimal(0)) + cost[0]
-        slack[currency] = slack.get(currency, Decimal(0)) + cost[1]
+        slack[currency] = slack.get(currency, off) + cost[1]
     return any(
         abs(stated.get(currency, Decimal(0)) - moved.get(currency, Decimal(0))) > slack.get(currency, Decimal(0))
         for currency in {*moved, *stated}
@@ -790,6 +795,42 @@ def _whole_lots(added: list[Any]) -> list[Any]:
     return whole
 
 
+def _rounded_off(added: Sequence[Any], moved: Decimal | Fraction) -> list[Fraction]:
+    """How far each posting's share of the old units `moved` may be from the ones it stands for in a split (w1/783).
+
+    `9.333333` and `34.666667` for 7 and 26 at 4 for 3 are 6.99999975 and
+    26.00000025 of the 33: a broker rounds every posting's units, or cuts them
+    all, so each is less than a last digit off, and its share by what the
+    others are off as well.
+    """
+    units = [Fraction(abs(posting.units.number)) for posting in added]
+    whole = sum(units, Fraction(0))
+    digit = Fraction(10) ** min(_exponent(posting.units.number) for posting in added) * Fraction(moved) / whole
+    return [digit * max(1 - number / whole, number / whole * (len(units) - 1)) for number in units]
+
+
+def _slivers(
+    added: Sequence[Any], parts: Sequence[Mapping[Any, Decimal | Fraction]], held: Mapping[Any, Decimal] | None = None
+) -> int:
+    """How many parts of a lot that a split cuts up are finer than the units its postings give (w1/783).
+
+    `parts` is the old units each posting takes of a lot. One cut in two on
+    purpose has parts that the new units tell; 0.00000025 of it is what those
+    were rounded by. A lot is cut by several postings that take of it, or by
+    one that leaves some of what is `held`.
+    """
+    units = [abs(posting.units.number) for posting in added]
+    whole, moved = Fraction(sum(units, Decimal(0))), sum((Fraction(sum(part.values())) for part in parts), Fraction(0))
+    digits = whole / moved / Fraction(10) ** min(map(_exponent, units))
+    takers = Counter(lot for part in parts for lot in part)
+    return sum(
+        (Fraction(taken) * digits).denominator != 1
+        for part in parts
+        for lot, taken in part.items()
+        if takers[lot] > 1 or (held and held[lot] != taken)
+    )
+
+
 #: How many mixes of lots are tried for the one a posting's cost averages.
 _LOT_MIXES = 1000
 
@@ -804,6 +845,8 @@ class _LotShares:
     parts: list[dict[int, Fraction]]  # the units each posting takes, by lot
     transfer: bool  # each unit that arrives is one that left, as in a split it is not
     stated: list[tuple[Decimal, Decimal] | None]  # each posting's `_stated_cost`
+    near: Fraction = Fraction(0)  # how near a lot is to the units a posting stands for, as a part of those, to be them
+    off: Sequence[Fraction] = ()  # the same in units, by posting: how far the rounding of new units may put it off
 
     @classmethod
     def of(cls, added: list[Any], lots: list[MovedLot], transfer: bool | None = None) -> _LotShares:
@@ -812,6 +855,28 @@ class _LotShares:
             transfer = sum(lot.units for lot in lots) == sum(abs(posting.units.number) for posting in added)
         left = [Fraction(lot.units) for lot in lots]
         return cls(added, lots, left, [{} for _ in added], transfer, [_stated_cost(posting) for posting in added])
+
+    def readings(self) -> list[_LotShares]:
+        """A transfer as it is; a split with its new units as typed, and as rounded in their last digit (w1/783).
+
+        A share of those that does not end is rounded either way, so a lot
+        all but used up is.
+        """
+        ways: list[dict[str, Any]] = [{}]
+        if not self.transfer:
+            off = _rounded_off(self.added, sum(self.left, Fraction(0)))
+            ways = [{"near": Fraction(1, 100_000)}, {"off": off}]
+        return [replace(self, left=list(self.left), parts=[{} for _ in self.added], **way) for way in ways]
+
+    def whole(self) -> _LotShares:
+        """These shares, for a split with the parts of a lot that leave in several postings put together (w1/783)."""
+        if self.transfer:
+            return self
+        lots: dict[tuple[str, Any], MovedLot] = {}
+        for lot in self.lots:
+            place = (lot.account, lot.cost)
+            lots[place] = replace(lot, units=lots[place].units + lot.units) if place in lots else lot
+        return replace(self, lots=list(lots.values()), left=[Fraction(lot.units) for lot in lots.values()])
 
     def needs(self) -> dict[int, Fraction]:
         """The old units each posting with no lot yet stands for: its own units, or in a split its share of the rest."""
@@ -849,10 +914,18 @@ class _LotShares:
         spec, held = self.added[at].cost, self.lots[lot].cost
         return (not spec.date or spec.date == held.date) and (not spec.label or spec.label == held.label)
 
-    def draw(self, need: Fraction, order: Iterable[int]) -> dict[int, Fraction]:
-        """`need` units from the lots in `order`, by lot; none when they hold too few."""
-        # A split's new units are rounded where a share of them does not end, so a lot all but used up is.
-        close = 0 if self.transfer else need / 100_000
+    def close(self, at: int, need: Fraction) -> Fraction:
+        """How near a lot is to the `need` of a posting that stands for all of it."""
+        return need * self.near + (self.off[at] if self.off else 0)
+
+    def is_all(self, at: int, need: Fraction, lot: int) -> bool:
+        """Whether the `need` of a split's posting is all that is left of a lot, by units that were rounded (w1/783)."""
+        left = self.left[lot]
+        return bool(self.off) and left > 0 and abs(left - need) <= self.close(at, need)
+
+    def draw(self, at: int, need: Fraction, order: Iterable[int]) -> dict[int, Fraction]:
+        """`need` units for a posting from the lots in `order`, by lot; none when they hold too few."""
+        close = self.close(at, need)
         part: dict[int, Fraction] = {}
         for lot in order:
             if units := self.left[lot]:
@@ -885,10 +958,14 @@ class _LotShares:
             }
             # A date tells more than a cost, and the posting with the fewest lots to choose from goes first.
             for at in sorted(found, key=lambda at: (at not in dated, len(found[at]), at)):
-                # Lots the cost cannot tell apart within its last digit stay in order, but for one it is exactly.
+                # Lots the cost cannot tell apart within its last digit stay in order, but for one it is exactly, and
+                # one that the units are.
                 missed = {lot: self.missed(at, {lot: needs[at]}) for lot in found[at]}
-                nearest = sorted(missed, key=lambda lot: bool(missed[lot]) if by_cost else missed[lot])
-                self.give(at, self.draw(needs[at], nearest))
+                apart = {
+                    lot: (bool(off) if by_cost else off, not self.is_all(at, needs[at], lot))
+                    for lot, off in missed.items()
+                }
+                self.give(at, self.draw(at, needs[at], sorted(apart, key=apart.__getitem__)))
         # A broker rounds a split's new units, so a total may be a whole lot's where the units are not its share.
         for at in self.needs():
             whole = [lot for lot in every if self.left[lot] == self.lots[lot].units]
@@ -901,13 +978,35 @@ class _LotShares:
                 continue
             mixes = itertools.chain.from_iterable(itertools.combinations(every, size) for size in every[2:])
             orders = itertools.chain((every[start:] for start in every), itertools.islice(mixes, _LOT_MIXES))
-            parts = (self.draw(need, order) for order in orders)
+            parts = (self.draw(at, need, order) for order in orders)
             self.give(at, next((part for part in parts if part and self.costs(at, part)), {}))
+
+    def give_sized(self) -> None:
+        """Hand each posting with no lot yet the one that its rounded units are at the ratio of them all (w1/783)."""
+        for at, need in self.needs().items():
+            if fits := [lot for lot in range(len(self.lots)) if self.is_all(at, need, lot)]:
+                lot = min(fits, key=lambda lot: abs(self.left[lot] - need))
+                self.give(at, {lot: self.left[lot]})
 
     def give_rest(self) -> None:
         """Hand out what is left in the order it leaves."""
         for at, need in self.needs().items():
-            self.give(at, self.draw(need, range(len(self.lots))))
+            self.give(at, self.draw(at, need, range(len(self.lots))))
+        self.give_spare()
+
+    def give_spare(self) -> None:
+        """Hand a split's posting that is most short the lots too small for units of their own (w1/783).
+
+        A dividend's 0.0012 shares are none of the 1.50 and 1.00 typed for 30 and 20 at 1 for 20.
+        """
+        if self.transfer or not any(self.left) or not all(self.parts):
+            return
+        units = [Fraction(abs(posting.units.number)) for posting in self.added]
+        ratio = sum(Fraction(lot.units) for lot in self.lots) / sum(units)
+        short = [number * ratio - sum(part.values()) for number, part in zip(units, self.parts, strict=True)]
+        at = short.index(max(short))
+        self.parts[at] |= {lot: self.parts[at].get(lot, 0) + units for lot, units in enumerate(self.left) if units}
+        self.left = [Fraction(0)] * len(self.left)
 
     def give_ranked(self, whole_first: bool) -> None:
         """Hand out the lots postings name by date or label, then the cheapest to the posting at the least per unit.
@@ -919,12 +1018,14 @@ class _LotShares:
         ranked = sorted(range(len(self.lots)), key=lambda lot: self.lots[lot].cost.number)
         for at, need in self.needs().items():
             if self.added[at].cost.date or self.added[at].cost.label:
-                self.give(at, self.draw(need, [lot for lot in ranked if self.named(at, lot)]))
+                self.give(at, self.draw(at, need, [lot for lot in ranked if self.named(at, lot)]))
         needs = self.needs()
-        for at in sorted(needs, key=lambda at: Fraction((self.stated[at] or (0,))[0]) / needs[at]):
+        # Per unit that arrives: the old units a posting stands for are none once a dated one took them all (w1/783).
+        units = [Fraction(abs(posting.units.number)) for posting in self.added]
+        for at in sorted(needs, key=lambda at: Fraction((self.stated[at] or (0,))[0]) / units[at]):
             need = needs[at]
             order = sorted(ranked, key=lambda lot: self.left[lot] != need) if whole_first else ranked
-            self.give(at, self.draw(need, order))
+            self.give(at, self.draw(at, need, order))
 
     @property
     def strain(self) -> Fraction:
@@ -946,6 +1047,18 @@ class _LotShares:
         return pieces
 
     @property
+    def slivers(self) -> int:
+        """How many of a split's parts of a lot are what its new units were rounded by."""
+        if self.transfer or not any(self.parts):
+            return 0
+        parts: list[dict[Any, Fraction]] = [{} for _ in self.parts]
+        for part, taken in zip(parts, self.parts, strict=True):
+            for lot, units in taken.items():
+                place = self.lots[lot].account, self.lots[lot].cost
+                part[place] = part.get(place, Fraction(0)) + units
+        return _slivers(self.added, parts)
+
+    @property
     def agreement(self) -> tuple[bool, int, int, int]:
         """How well the shares fit what the postings state: each takes a lot, at its cost, of its date, to the digit."""
         places = list(enumerate(self.parts))
@@ -963,13 +1076,20 @@ def _best_shares(added: list[Any], lots: list[MovedLot], transfer: bool | None =
     They go out in that order unless another way agrees better with the
     costs, dates and labels the postings state. That way, a posting takes the
     lot it names, or those its cost averages, and the ones that name none
-    share the rest in order.
+    share the rest in order. Either way, a split's new units are read as they
+    leave the fewest `_slivers` of a lot and no posting without one, whatever
+    costs were worked out from the rounded units (w1/783).
     """
-    in_order, by_name = _LotShares.of(added, lots, transfer), _LotShares.of(added, lots, transfer)
-    in_order.give_rest()
-    by_name.give_named()
-    by_name.give_rest()
-    return max(in_order, by_name, key=lambda shares: shares.agreement)
+    start = _LotShares.of(added, lots, transfer)
+    in_order, by_name = start.readings(), start.whole().readings()
+    for shares in in_order:
+        shares.give_rest()
+    for shares in by_name:
+        shares.give_named()
+        shares.give_sized()
+        shares.give_rest()
+    ways = [max(read, key=lambda shares: (all(shares.parts), -shares.slivers)) for read in (in_order, by_name)]
+    return max(ways, key=lambda shares: (shares.agreement, -shares.slivers))
 
 
 def _not_spent(entry: Any, leaving: list[tuple[int, MovedLot]], expenses: str) -> list[tuple[int, MovedLot]]:
@@ -1001,10 +1121,17 @@ def _nearest_shares(added: list[Any], lots: list[MovedLot]) -> _LotShares:
     They go out in the order they leave unless a posting names its lot's date
     or label, or the lots taken by cost come nearer the costs stated.
     """
-    ways = [_LotShares.of(added, lots) for _ in range(3)]
-    ways[0].give_rest()
-    ways[1].give_ranked(whole_first=True)
-    ways[2].give_ranked(whole_first=False)
+    start = _LotShares.of(added, lots)
+    ways: list[_LotShares] = []
+    for hand_out in (
+        _LotShares.give_rest,
+        partial(_LotShares.give_ranked, whole_first=True),
+        partial(_LotShares.give_ranked, whole_first=False),
+    ):
+        read = start.readings()
+        for shares in read:
+            hand_out(shares)
+        ways.append(max(read, key=lambda shares: (all(shares.parts), shares.agreement[2], -shares.slivers)))
     return max(ways, key=lambda shares: (all(shares.parts), shares.agreement[2], -shares.strain))
 
 
@@ -1091,7 +1218,7 @@ def _without_trades(entry: Any, added: list[Any], lots: list[MovedLot]) -> tuple
         if shares.stated[at] is not None
         and not shares.costs(at, shares.parts[at])
         and posting.cost.date not in {lot.cost.date for lot in lots}
-        and not any(shares.costs(at, {lot: Fraction(abs(posting.units.number))}) for lot in range(len(lots)))
+        and not any(shares.costs(at, {lot: Fraction(abs(posting.units.number))}) for lot in range(len(shares.lots)))
     ]
     undated = [posting for posting in strange if not posting.cost.date]
     for bought in ([posting for posting in strange if posting.cost.date], undated):
@@ -1170,14 +1297,24 @@ def _shared_costs(added: list[Any], lots: list[MovedLot], pieces: list[list[Move
     return costs
 
 
-def _shared_units(posting: Any, taken: list[MovedLot]) -> list[Decimal]:
-    """A posting's units shared out over the lots it takes, in proportion to what it takes of each."""
-    units, old = abs(posting.units.number), sum((lot.units for lot in taken), Decimal(0))
-    short = Decimal(1).scaleb(min(_exponent(units), 0) - 6)
-    shares = [
-        _exact_quotient(units * lot.units, old) or (units * lot.units / old).quantize(short) for lot in taken[:-1]
-    ]
-    return [*shares, units - sum(shares, Decimal(0))]
+def _shared_units(posting: Any, taken: list[MovedLot], places: int | None = None) -> list[Decimal]:
+    """A posting's units shared out over the lots it takes, in proportion to what it takes of each.
+
+    A share that does not end is rounded to `places`, by default six past the
+    units' own or the 18 decimals that a token has, but to no more digits than
+    Beancount counts with and no fewer than three of the smallest share:
+    0.00000088 of 3.36 is not nothing (w1/783).
+    """
+    units = abs(posting.units.number)
+    with localcontext(prec=100):  # Of coins with 18 decimals, the products are longer than what is told of them.
+        old, parts = sum((lot.units for lot in taken), Decimal(0)), [units * lot.units for lot in taken]
+        own = min(_exponent(units), 0)
+        places = min(own, max(own - 6, -18)) if places is None else places
+        shares, last = [part / old for part in parts], units.adjusted() - 27
+        digit = Decimal(1).scaleb(min(max(places, last), min(share.adjusted() for share in shares) - 2))
+        # One that does not end is 100 digits long.
+        ended = [share if _exponent(share) >= last else share.quantize(digit) for share in shares[:-1]]
+        return [*ended, units - sum(ended, Decimal(0))]
 
 
 def _dated_legs(
@@ -1482,16 +1619,31 @@ def _carrying_legs(leg: Any, shares: list[_LotShare]) -> tuple[list[str], list[s
 
 @dataclass(frozen=True)
 class _SharedLots:
-    """Which lots each posting of a move takes, `given` and `into` in step as `_move_legs` reads them (w1/697)."""
+    """Which lots each posting of a move takes (w1/697)."""
 
     given: list[MovedLot]
-    into: list[tuple[str, Decimal]]
+    parts: list[dict[Any, Decimal]]  # the units of each that the postings take, by account
     ordered: set[str]  # the accounts whose lots were picked in their booking's order, no posting naming them
     strayed: bool  # a posting names a lot that holds too few of the units it takes
 
+    @property
+    def into(self) -> list[tuple[Any, Decimal]]:
+        """What each account takes, lot by lot, as `_move_legs` reads it."""
+        return [taker for part in self.parts for taker in part.items()]
+
+    def pieces(self, count: int) -> list[list[MovedLot]]:
+        """What each of `count` postings takes of the lots, where the accounts are their places in order (w1/783)."""
+        lots = list(zip(self.given, self.parts, strict=True))
+        return [[replace(lot, units=part[at]) for lot, part in lots if at in part] for at in range(count)]
+
 
 def _share_lots(
-    gives: list[Any], takes: list[Any], lots: list[MovedLot], *, opened_first: bool = True
+    gives: list[Any],
+    takes: list[Any],
+    lots: list[MovedLot],
+    *,
+    opened_first: bool = True,
+    off: Mapping[Any, Fraction] | None = None,
 ) -> _SharedLots | None:
     """Share the `lots` held out to the postings that take a move's units in; None when they do not cover it.
 
@@ -1500,14 +1652,21 @@ def _share_lots(
     transfer moved, and then in the order given (`opened_first` False leaves
     only that order). A posting that names a cost no lot is held at buys the
     units back rather than moving them, and gets None.
+
+    `off` is how far rounding may put the units asked for off, by the posting's
+    account: one that is nearer to all that is left of a lot, or of the units
+    given up, takes that. What no posting reaches then goes to the one most
+    short (w1/783).
     """
     left = [lot.units for lot in lots]
     owed = [-posting.units.number for posting in gives]
     parts: list[dict[str, Decimal]] = [{} for _ in lots]
+    near = off or {}
+    short: dict[str, Decimal] = {}
     sources = sorted(range(len(gives)), key=lambda at: _names_no_lot(gives[at].cost))
     ordered: set[str] = set()
 
-    def draw(taker: Any, need: Decimal, allowed: Callable[[MovedLot], bool]) -> Decimal:
+    def draw(taker: Any, need: Decimal, allowed: Callable[[MovedLot], bool], close: Fraction | int = 0) -> Decimal:
         # Takes up to `need` units for `taker` from the allowed lots; what is still missing.
         for source in sources:
             posting = gives[source]
@@ -1517,9 +1676,12 @@ def _share_lots(
                 if left[at] and lot.account == posting.account and _spec_matches(posting, lot.cost) and allowed(lot)
             ]
             for at in sorted(fit, key=lambda at: opened_first and not parts[at]):
-                count = min(need, owed[source], left[at])
-                if count <= 0:
+                whole = min(owed[source], left[at])
+                if need <= 0 or whole <= 0:
                     break
+                if abs(need - whole) < close:
+                    short[taker.account], need = need - whole, whole
+                count = min(need, whole)
                 if len(fit) > 1 and not parts[at]:
                     ordered.add(posting.account)
                 parts[at][taker.account] = parts[at].get(taker.account, Decimal(0)) + count
@@ -1535,11 +1697,16 @@ def _share_lots(
         if not _names_no_lot(posting.cost):
             if not any(_spec_matches(posting, lot.cost) for lot in lots):
                 return None
-            need = draw(posting, need, lambda lot, posting=posting: _spec_matches(posting, lot.cost))  # type: ignore[misc]
+            close = near.get(posting.account, 0)
+            need = draw(posting, need, lambda lot, posting=posting: _spec_matches(posting, lot.cost), close)  # type: ignore[misc]
             strayed |= need > 0
         rest.append((posting, need))
-    if any(draw(posting, need, lambda lot: True) for posting, need in rest if need):
+    if any(draw(posting, need, lambda lot: True, near.get(posting.account, 0)) for posting, need in rest if need):
         return None
+    if short and (spare := sum(owed, Decimal(0))):
+        most = max(rest, key=lambda taker: short.get(taker[0].account, Decimal(0)))[0]
+        if draw(most, spare, lambda lot: True):
+            return None
     shared = _SharedLots([], [], ordered, strayed)
     for lot, taken in zip(lots, parts, strict=True):
         if taken:
@@ -1547,7 +1714,7 @@ def _share_lots(
             # As typed where it can be: `4`, not the `4.0` that 3.9 and a fee of 0.1 add up to.
             typed = (-posting.units.number for posting in gives)
             shared.given.append(replace(lot, units=next((number for number in typed if number == units), units)))
-            shared.into.extend(taken.items())
+            shared.parts.append(taken)
     return shared
 
 
@@ -1558,58 +1725,73 @@ def _split_lots(
 
     A split gives up old units and takes new ones for the same total cost, so
     the old units behind each new posting are its share of them all. Where a
-    broker rounded the new units, that is the share to the old units' last
-    digit, or the old posting of the same rank. None when no lots cost what
-    the new units do: units bought back at another cost, which is a sale
-    beside a purchase.
+    broker rounded the new units, that is the lot, or what is given up of it,
+    that is as near as the rounding allows (w1/783), else the share to the old
+    units' last digit, or the old posting of the same rank. None when no lots
+    cost what the new units do: units bought back at another cost, which is a
+    sale beside a purchase.
     """
+    if not lots:
+        return None  # A commodity that the account does not hold.
     out, back = [-leg.units.number for leg in gives], [leg.units.number for leg in takes]
     moved, adding = sum(out, Decimal(0)), sum(back, Decimal(0))
+
+    def slivers(found: tuple[_SharedLots, list[str], list[str]]) -> int:
+        parts = [{lot.cost: lot.units for lot in piece} for piece in found[0].pieces(len(takes))]
+        return _slivers(takes, parts, {lot.cost: lot.units for lot in lots})
+
+    exact = [_exact_quotient(units * moved, adding) for units in back]
+    typed = _split_by(gives, takes, [units for units in exact if units], lots) if all(exact) else None
+    if any(off := _rounded_off(takes, moved)):
+        # Rounded units may end as a share of the old ones, and are no more exact for it: 6.99999975 is 7.
+        parts = [Fraction(units) * Fraction(moved) / Fraction(adding) for units in back]
+        rounded = _split_by(gives, takes, [Decimal(part.numerator) / part.denominator for part in parts], lots, off)
+        if rounded and (typed is None or slivers(rounded) < slivers(typed)):
+            return rounded
+    if typed:
+        return typed
     digit = Decimal(1).scaleb(max(-12, min(_exponent(units) for units in (*out, *(lot.units for lot in lots)))))
-    ways: list[list[Decimal | None]] = [
-        [_exact_quotient(units * moved, adding) for units in back],
-        [(units * moved / adding).quantize(digit) for units in back],
-    ]
+    ways = [[(units * moved / adding).quantize(digit) for units in back]]
     if len(out) == len(back):
         ranks = {at: rank for rank, at in enumerate(sorted(range(len(back)), key=back.__getitem__))}
         ways.append([sorted(out)[ranks[at]] for at in range(len(back))])
     for shares in ways:
-        olds = [units for units in shares if units]
-        if len(olds) == len(takes) and sum(olds) == moved and (found := _split_by(gives, takes, olds, lots)):
+        if all(shares) and sum(shares) == moved and (found := _split_by(gives, takes, shares, lots)):
             return found
     return None
 
 
 def _split_by(
-    gives: list[Any], takes: list[Any], olds: list[Decimal], lots: list[MovedLot]
+    gives: list[Any], takes: list[Any], olds: list[Decimal], lots: list[MovedLot], off: Sequence[Fraction] = ()
 ) -> tuple[_SharedLots, list[str], list[str]] | None:
-    """`_split_lots` with the old units behind each new posting given.
+    """`_split_lots` with the old units behind each new posting given, each `off` by less than that.
 
     Each new posting is read as a transfer of its old units, at the cost of
     the lot its own cost and date name, so `_share_lots` picks the lots. It
     keeps the cost typed, dated as its lot is; one that averages several lots
-    becomes one posting per lot, each at its own lot's cost.
+    becomes one posting per lot, each at its own lot's cost. Of units that are
+    `off`, none may leave a part of a lot finer than the old units are.
     """
     from beancount.core.amount import Amount
     from beancount.core.interpolate import compute_residual
 
+    near = [Decimal(part.numerator) / part.denominator for part in off] or [Decimal(0)] * len(takes)
     asked = [
-        leg._replace(account=at, units=Amount(units, leg.units.currency), cost=_split_source(leg, units, lots))
+        leg._replace(
+            account=at, units=Amount(units, leg.units.currency), cost=_split_source(leg, units, lots, near[at])
+        )
         for at, (leg, units) in enumerate(zip(takes, olds, strict=True))
     ]
     asked.sort(key=lambda leg: sum(part is None for part in _cost_terms(leg.cost, None)))
-    shared = _share_lots(gives, asked, lots, opened_first=False)
+    shared = _share_lots(gives, asked, lots, opened_first=False, off=dict(enumerate(off)))
     if shared is None:
         return None
-    pieces: list[list[MovedLot]] = [[] for _ in takes]
-    parts: Iterator[tuple[Any, Decimal]] = iter(shared.into)
-    for lot in shared.given:
-        left = lot.units
-        while left > 0:
-            at, units = next(parts)
-            pieces[at].append(replace(lot, units=units))
-            left -= units
-    if any(_recosted([leg], taken) for leg, taken in zip(takes, pieces, strict=True)):
+    finest = min(_exponent(units) for units in (*(leg.units.number for leg in gives), *(lot.units for lot in lots)))
+    if off and any(_exponent(units) < finest for _, units in shared.into):
+        return None
+    pieces = shared.pieces(len(takes))
+    dearest = max(lot.cost.number for lot in lots)
+    if any(_recosted([leg], taken, part * dearest) for leg, taken, part in zip(takes, pieces, near, strict=True)):
         return None
     legs: list[str] = []
     notes: list[str] = []
@@ -1644,13 +1826,8 @@ def _new_units(leg: Any, taken: list[MovedLot]) -> tuple[list[str], list[str], l
     uneven: list[str] = []
     restated: list[str] = []
     per, total, commodity = leg.cost.number_per, leg.cost.number_total, leg.units.currency
-    left, old = leg.units.number, sum((lot.units for lot in taken), Decimal(0))
-    for lot in taken:
-        units, cost = left, lot.cost
-        if lot is not taken[-1]:
-            share = leg.units.number * lot.units
-            units = _exact_quotient(share, old) or (share / old).quantize(Decimal("1e-6"))
-            left -= units
+    for lot, units in zip(taken, _shared_units(leg, taken, places=-6), strict=True):
+        cost = lot.cost
         part = leg._replace(units=Amount(units, commodity))
         owed = _trimmed(lot.units * cost.number)
         stated, how = (
@@ -1659,7 +1836,7 @@ def _new_units(leg: Any, taken: list[MovedLot]) -> tuple[list[str], list[str], l
         if isinstance(total, Decimal):
             stated, how = None if per or len(taken) > 1 else total, ""
         if stated != owed:
-            if stated is not None and not _recosted([part], [lot]):
+            if stated is not None and (len(taken) == 1 or not _recosted([part], [lot])):
                 restated.append(
                     f"{format(units, 'f')} {commodity}{how} come to {format(stated, 'f')} {cost.currency}, not the "
                     f"{format(owed, 'f')} {cost.currency} the old units cost"
@@ -1677,18 +1854,29 @@ def _new_units(leg: Any, taken: list[MovedLot]) -> tuple[list[str], list[str], l
     return legs, uneven, restated
 
 
-def _split_source(leg: Any, units: Decimal, lots: list[MovedLot]) -> Any:
+def _split_source(leg: Any, units: Decimal, lots: list[MovedLot], off: Decimal) -> Any:
     """The cost that names the lot behind a split's new posting, `units` being the old units it stands for.
 
     The posting's total cost, to its last digit, says what those cost. Of the
     lots at such a cost, its date and label name one that has them, and then
-    one that holds the units goes before one that does not. None when it
-    names no lot: no cost is stated, nor a lot's date, or it averages several.
+    one that holds the units goes before one that does not. The units are `off`
+    by less than that, so those of a lot as near are all of it, and a total
+    worked out from the new ones is as far off. None when it names no lot: no
+    cost is stated, nor a lot's date, or it averages several.
     """
     from beancount.core.position import CostSpec
 
+    def stands_for(lot: MovedLot) -> Decimal:
+        return lot.units if abs(lot.units - units) < off else units
+
+    if _names_no_lot(leg.cost):
+        # Units say which lot it is where rounding leaves no other.
+        alike = [lot.cost for lot in lots if abs(lot.units - units) < off]
+        if len(alike) == 1:
+            return CostSpec(alike[0].number, None, alike[0].currency, alike[0].date, alike[0].label, False)
     number, _, day, label = _cost_terms(leg.cost, leg.units)
-    fits = [lot for lot in lots if not _recosted([leg], [replace(lot, units=units)])]
+    slack = off * max(lot.cost.number for lot in lots)
+    fits = [lot for lot in lots if not _recosted([leg], [replace(lot, units=stands_for(lot))], slack)]
     if not fits:
         return None
     if dated := [lot for lot in fits if lot.cost.date == day]:
@@ -1702,7 +1890,9 @@ def _split_source(leg: Any, units: Decimal, lots: list[MovedLot]) -> Any:
     currency = None
     if number is not None:
         total = number * leg.units.number
-        near = min(fits, key=lambda lot: (lot.units < units, abs(total - units * lot.cost.number))).cost
+        near = min(
+            fits, key=lambda lot: (lot.units < stands_for(lot), abs(total - stands_for(lot) * lot.cost.number))
+        ).cost
         number, currency = near.number, near.currency
     return CostSpec(number, None, currency, day, label, False)
 

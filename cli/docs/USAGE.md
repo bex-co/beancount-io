@@ -3056,7 +3056,10 @@ That refusal (exit **1**, nothing written) names the posting, the cost per unit
 and the amount it misses by, and gives two lots on the same date whose costs
 sum to the total exactly: all but one unit at the cost per unit rounded down to
 the total's decimal places, and one unit carrying the rest
-(`29 VTI {33.33 USD, 2025-02-03}` and `1 VTI {33.43 USD, 2025-02-03}`).
+(`29 VTI {33.33 USD, 2025-02-03}` and `1 VTI {33.43 USD, 2025-02-03}`). A cost
+that has no digit in those places keeps three. Units with 18 decimals, by the
+ten thousand or more, make three lots: the whole units, their fraction at a
+shorter cost, and the one that carries the rest.
 
 A statement prints exact dollars beside rounded shares, so shares times price
 miss what was paid by some cents: `2.190 VFIFX {45.6567 USD}` is 99.988173 USD,
@@ -3620,11 +3623,13 @@ whose cost, or date, the new units carry; where neither tells lots apart they ar
 taken in the order of the account's booking, and the refusal says so. New units
 keep the cost as typed, take the lot's date over any other, and are given the
 lot's own cost where a rounded one (`30 VTI {33.3333 USD}` for 1000.00 USD) would
-not balance; one posting for several lots becomes one for each. Bulk input
-and `bea import` are refused the same way. A split has no price
-and brings in no money: a transaction with either or with an income account is a
-sale beside a purchase, and keeps the sale form above, unless it is a return of
-capital or a spin-off, next.
+not balance; one posting for several lots becomes one for each. New units may be
+rounded, or cut, as a statement prints them: of a 4-for-3 split, `9.333333` and
+`34.666667` are the lots of 7 and 26, and what the rounding leaves over is given
+no posting of its own. Bulk input and `bea import` are refused the same way. A
+split has no price and brings in no money: a transaction with either or with an
+income account is a sale beside a purchase, and keeps the sale form above, unless
+it is a return of capital or a spin-off, next.
 
 A return of capital takes the units back at a lower cost beside the cash it paid,
 a spin-off beside the new company's shares, and a ticker change or a

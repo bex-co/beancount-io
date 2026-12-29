@@ -80,21 +80,35 @@ def _total_cost_legs(
     two lots whose costs sum to the total exactly: all but one unit at the
     cost per unit rounded down to the total's decimal places, `places` of them
     at most, and one unit carrying the rest (the last digit's worth, for a
-    holding of one unit or less).
+    holding of one unit or less). A cost that has none in those places keeps
+    three digits: a coin for 0.0000086 USD is not free. What the units cost has
+    fewer where it would be longer than Beancount counts, as at a coin's 18
+    decimals, and where that leaves a cost less than five, the fraction of a
+    coin is a lot apart from the thousands of whole ones (w1/783).
     """
     count = abs(units)
     sign = "-" if units < 0 else ""
     if _exact_quotient(total, count) is not None:
         return [f"{account} {sign}{format(count, 'f')} {commodity} {_lot_spec(cost, total)}"]
-    rest = Decimal(1) if count > 1 else Decimal(1).scaleb(_exponent(count))
-    # A lot's own 28-digit cost gives a total as long, which a cost per unit of that many places would overflow.
-    per = (total / count).quantize(Decimal(1).scaleb(max(_exponent(total), -places)), rounding=ROUND_DOWN)
+    rest, each = Decimal(1) if count > 1 else Decimal(1).scaleb(_exponent(count)), total / count
+    digit = max(_exponent(total), -places)
+    digit = each.adjusted() - 2 if each.adjusted() < digit else digit
+
+    def finest(number: Decimal) -> int:
+        """The last place of a cost that comes to no more digits than Beancount counts with."""
+        last = total.adjusted() - 27 - _exponent(number)
+        return digit if digit >= last else last + 2  # What several lots cost has more before the point.
+
     with localcontext() as wide:
         wide.prec = 100
-        last = (total - (count - rest) * per) / rest
+        body = count - rest
+        apart = finest(count) > max(digit, each.adjusted() - 4)
+        numbers = [number for number in ((body // 1, body % 1) if apart else (body,)) if number]
+        lots = [(number, each.quantize(Decimal(1).scaleb(finest(number)), ROUND_DOWN)) for number in numbers]
+        lots.append((rest, (total - sum(number * price for number, price in lots)) / rest))
     return [
         f"{account} {sign}{format(number, 'f')} {commodity} {_lot_spec(cost._replace(number=price))}"
-        for number, price in ((count - rest, per), (rest, last))
+        for number, price in lots
     ]
 
 
@@ -127,6 +141,16 @@ def _exponent(number: Decimal) -> int:
 def _to_cents(number: Decimal) -> Decimal:
     """`number` without the zeros past its cents that multiplying leaves: `45.67`, not `45.67000`."""
     return number.quantize(Decimal(1).scaleb(min(_exponent(number.normalize()), max(_exponent(number), -2))))
+
+
+def _to_places(number: Decimal, places: int) -> Decimal:
+    """`number` rounded to that power of ten, or to as many digits as Beancount counts with where those are fewer.
+
+    A coin's 18 or 24 decimals beside 15000000000 IDR ask for more (w1/783).
+    """
+    with localcontext() as wide:
+        wide.prec = 100
+        return number.quantize(Decimal(1).scaleb(max(places, number.adjusted() - 27)))
 
 
 def _lots_taken(account: str, held: Iterable[Any], units: Decimal, booking: Any) -> list[MovedLot]:

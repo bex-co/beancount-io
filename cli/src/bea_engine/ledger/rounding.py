@@ -21,9 +21,11 @@ def _total_cost_dust(entry: Any, residual: Any, written: Callable[[Any], str | N
     misses a total that does not divide evenly by 1e-25. Only a posting whose
     units are in the cost currency sets a tolerance, and a split has none,
     so stock bean-check refuses the entry for that dust. The explanation is
-    given only for an imbalance in one currency below 1e-20 that the
-    postings' written totals cancel exactly; any other keeps upstream's words
-    alone. `written` reads a posting's line as written, where its total stands.
+    given only for an imbalance in one currency below 1e-20, or as small a part
+    of what the postings cost (1500000000 IDR has ten digits before the point,
+    w1/783), that the postings' written totals cancel exactly; any other keeps
+    upstream's words alone. `written` reads a posting's line as written, where
+    its total stands.
     """
     from beancount.core import convert
     from beancount.core.position import Cost
@@ -32,7 +34,9 @@ def _total_cost_dust(entry: Any, residual: Any, written: Callable[[Any], str | N
         return []
     currency = next(iter(residual.currencies()))
     off = residual.get_currency_units(currency).number
-    if not off or abs(off) >= _DUST:
+    weights = {id(posting): convert.get_weight(posting) for posting in entry.postings}  # type: ignore[no-untyped-call]
+    most = max((abs(weight.number) for weight in weights.values() if weight.currency == currency), default=Decimal(0))
+    if not off or abs(off) >= max(_DUST, most * Decimal("1e-25")):
         return []
     dusty: dict[int, tuple[Any, Any, Decimal]] = {}
     for posting in entry.postings:
@@ -51,7 +55,6 @@ def _total_cost_dust(entry: Any, residual: Any, written: Callable[[Any], str | N
                 dusty[id(posting)] = (posting, spec, total if units > 0 else -total)
     if not dusty:
         return []
-    weights = {id(posting): convert.get_weight(posting) for posting in entry.postings}  # type: ignore[no-untyped-call]
     with localcontext() as wide:
         wide.prec = 100
         exact = sum(
@@ -70,12 +73,13 @@ def _total_cost_dust(entry: Any, residual: Any, written: Callable[[Any], str | N
         units, commodity, total = posting.units.number, posting.units.currency, abs(signed)
         cost = Cost(posting.cost.number, currency, spec.date, spec.label)
         typed = f"{posting.account} {format(units, 'f')} {commodity} {_lot_spec(cost, total)}"
-        legs = ", ".join(shlex.quote(leg) for leg in _total_cost_legs(posting.account, units, commodity, cost, total))
+        legs = _total_cost_legs(posting.account, units, commodity, cost, total)
         hints.append(
             f"The posting {shlex.quote(typed)} costs {format(total, 'f')} {currency} for {format(abs(units), 'f')} "
             f"{commodity}, and {format(total, 'f')} / {format(abs(units), 'f')} does not end, so Beancount's cost "
             f"per unit, kept to 28 digits ({format(posting.cost.number, 'f')} {currency}), misses the total by "
-            f"{format(missed[key], 'f')} {currency}. Write it as two lots whose costs sum to the total: {legs}."
+            f"{format(missed[key], 'f')} {currency}. Write it as {'two' if len(legs) == 2 else 'three'} lots "
+            f"whose costs sum to the total: {', '.join(map(shlex.quote, legs))}."
         )
     return hints
 

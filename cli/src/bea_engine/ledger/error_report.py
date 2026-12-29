@@ -61,6 +61,7 @@ from bea_engine.ledger.lot_advice import (
     own_units_of,
     priced_in_another_currency,
     rounded_purchase,
+    rounded_split,
     short_origins,
     sold_for,
     taken_back,
@@ -991,7 +992,7 @@ def _unbalanced(report: ErrorReport, said: Words) -> None:
         # A split's `{{1000.00 USD}}` over 30 units: dust no tolerance covers (w1/556).
         dust = _total_cost_dust(error.entry, residual, proposal.written_line)
         rounded = dust or rounded_purchase(proposal, error.entry, residual, said.metadata)
-        said.hints.extend(rounded or made_at_cost(proposal, error.entry))
+        said.hints.extend(rounded or made_at_cost(proposal, error.entry) or rounded_split(proposal, error.entry))
         return
     if said.appended and proposal.operating_defaults:
         redirect = _operating_default_balance_hint(error.entry, residual, proposal.operating_defaults)

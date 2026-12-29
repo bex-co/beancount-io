@@ -28,7 +28,7 @@ from bea_engine.ledger.lot_advice import (
     _rounds_to,
 )
 from bea_engine.ledger.lot_moves import UndatedMove, _stated_cost
-from bea_engine.ledger.lot_specs import MovedLot, _exponent
+from bea_engine.ledger.lot_specs import MovedLot, _exponent, _to_places
 from bea_engine.ledger.proposal import Proposal
 
 
@@ -166,7 +166,7 @@ class _Day:
         if not self.known or self.found.short or self.found.currencies != {self.currency}:
             return None
         cents = min([-2, *(_exponent(number) for leg in self.back.entry.postings if (number := _number(leg)))])
-        return (self.sold - self.found.cost).quantize(Decimal(1).scaleb(cents))
+        return _to_places(self.sold - self.found.cost, cents)
 
     @cached_property
     def paid(self) -> Decimal | None:
@@ -262,7 +262,9 @@ class _Day:
         if self.blank:
             if not self.spent or self.back.expenses.get(self.spent) == self.net is not None:
                 return ""
-            return _LESS_THESE.format(self.spent) if self.net is None else f"'{self.spent} {self.net} {self.currency}'"
+            if self.net is None:
+                return _LESS_THESE.format(self.spent)
+            return f"'{self.spent} {format(self.net, 'f')} {self.currency}'"
         if self.net is not None and _rounds_to(self.net, self.beside):
             return ""
         account = self.spent or next(iter(self._earned), "")

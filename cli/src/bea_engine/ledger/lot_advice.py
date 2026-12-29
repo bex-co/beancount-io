@@ -20,7 +20,7 @@ from bea_engine.ledger import own_units, unheld_lots
 from bea_engine.ledger.assemblies import Assembly, assembly
 from bea_engine.ledger.entry_places import _described_change, _location, _meta_location, _posts_to
 from bea_engine.ledger.error_hints import _average_booking_suffix
-from bea_engine.ledger.lot_moves import UndatedMove, _stated_cost
+from bea_engine.ledger.lot_moves import UndatedMove, _merged_lots, _split_form, _split_lots, _stated_cost
 from bea_engine.ledger.lot_specs import (
     MovedLot,
     ToldRow,
@@ -37,6 +37,7 @@ from bea_engine.ledger.lot_specs import (
     _positive_lots,
     _reductions,
     _spec_matches,
+    _to_places,
     _transfer_form,
 )
 from bea_engine.ledger.proposal import Proposal
@@ -75,11 +76,13 @@ from bea_engine.ledger.uncosted_legs import (
     _CarriedCost,
     _empty_cost_matches,
     _filled_with,
+    _keep_others,
     _Lots,
     _uncosted_legs,
     _UncostedMove,
     _with_costs,
     _with_open_purchase,
+    _written_splits,
 )
 from bea_engine.query import unmatched_posting
 
@@ -175,6 +178,40 @@ def rounded_purchase(proposal: Proposal, entry: Any, residual: Any, metadata: Ma
         by_date=by_date,
         row=row is not None and row.form == "rows",
     )
+
+
+def rounded_split(proposal: Proposal, entry: Any) -> list[str]:
+    """What a split of several lots that booked is told where the costs of the new units, rounded, leave it unbalanced:
+    each lot with what it cost (w1/783). The other postings come to nothing, or one with no amount takes the rest."""
+    if not proposal.own(entry) or (typed := proposal.typed_entry(entry)) is None:
+        return []
+    splits = _written_splits(typed)
+    own = {id(leg) for sides in splits for side in sides for leg in side}
+    others = [leg for leg in typed.postings if id(leg) not in own]
+    found = [_with_booked_lots(entry, gives, takes) for gives, takes in splits]
+    told = [split for split in found if split]
+    if len(told) < len(found) or (count := sum(lots for lots, _, _ in told)) < 2:
+        return []
+    if all(_number(leg) is not None for leg in others) and _left_over(others) != {}:
+        return []
+    form = _split_form([leg for _, legs, _ in told for leg in legs], count, new="its date and cost")
+    return [
+        " ".join([form, *(note for *_, notes in told for note in notes), *([_keep_others(None)] if others else [])])
+    ]
+
+
+def _with_booked_lots(entry: Any, gives: list[Any], takes: list[Any]) -> tuple[int, list[str], list[str]] | None:
+    """How many lots a split of the booked `entry` gives up, and the postings and notes that name each of them."""
+    from beancount.core.position import Cost, CostSpec
+
+    place = gives[0].account, gives[0].units.currency
+    out = [leg for leg in entry.postings if (leg.account, leg.units.currency) == place and leg.units.number < 0]
+    if not all(isinstance(leg.cost, Cost) and leg.cost.date != entry.date for leg in out):
+        return None  # Under NONE booking, one that names no lot takes the day of the split.
+    specs = [CostSpec(at.number, None, at.currency, at.date, at.label, False) for at in (leg.cost for leg in out)]
+    named, lots = [leg._replace(cost=spec) for leg, spec in zip(out, specs, strict=True)], _merged_lots(out)
+    found = _split_lots(named, takes, lots)
+    return None if found is None else (len(lots), found[1], found[2])
 
 
 def own_units_of(proposal: Proposal, entry: Any, how: Literal["postings"] | None = None) -> own_units.OwnUnits | None:
@@ -1074,7 +1111,8 @@ class _Reversal:
         leaves is booked, the price is that of the units it leaves."""
         given, earned = self.given or (), [number for number in self.earned.values() if number]
         back = sum((leg.units.number for leg in self.goods), Decimal(0))
-        apart = self.refund and min(earned) < 0
+        # A sale and a return at one price, in one account, come to nothing there: booked apart as well (w1/783).
+        apart = self.refund and min(earned, default=-1) < 0
         if apart or not given or {lot.currency for lot in given} != {leg.units.currency for leg in self.goods}:
             return self.refund, back
         return -sum(earned, Decimal(0)), sum((lot.units for lot in given), -back)
@@ -1311,7 +1349,7 @@ def _worth(entry: Any, goods: Collection[int]) -> tuple[Decimal, str]:
             worth[weight.currency] = worth.get(weight.currency, Decimal(0)) - weight.number
     digits = [_exponent(leg.units.number) for leg in others if leg.cost is None and leg.price is None]
     currency = max(worth, key=lambda currency: abs(worth[currency]), default="")
-    return worth.get(currency, Decimal(0)).quantize(Decimal(1).scaleb(min([-2, *digits]))), currency
+    return _to_places(worth.get(currency, Decimal(0)), min([-2, *digits])), currency
 
 
 def _had_lots(proposal: Proposal, entry: Any, leg: Any) -> bool:
@@ -1380,7 +1418,7 @@ def _to_fill_in(proposal: Proposal, back: _Reversal, found: _Found) -> str | Non
         return None
     worth, _ = cast(tuple[Decimal, str], back.worth)
     before = back.expenses.get(account) or back.income.get(account) or Decimal(0)
-    left = (before + worth - found.cost).quantize(Decimal(1).scaleb(min(_exponent(worth), -2)))
+    left = _to_places(before + worth - found.cost, min(_exponent(worth), -2))
     return _taking_the_rest(proposal, back, found, account, left)
 
 

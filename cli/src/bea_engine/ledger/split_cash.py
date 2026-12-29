@@ -367,9 +367,11 @@ def _shortest(low: Fraction, high: Fraction) -> Decimal:
 
 def _as_units(units: Fraction, each: Decimal) -> Decimal:
     """New shares that cost about `each`: exact where that takes few decimals, or rounded so far that what they cost
-    keeps its cents."""
+    keeps its cents. A lot so small that this leaves none of it keeps three digits (w1/783)."""
     exact = round(units, 8)
-    return _decimal(exact if exact == units else round(units, min(max(3, each.adjusted() + 4), 10)))
+    if exact == units:
+        return _decimal(exact)
+    return _decimal(round(units, min(max(3, each.adjusted() + 4), 10)) or round(units, 2 - _decimal(units).adjusted()))
 
 
 def _decimal(number: Fraction) -> Decimal:
@@ -480,7 +482,7 @@ def _to_fill_in(split: _Split) -> str:
     ]
     counts = _listed([_plain(lot.units) for lot in split.lots])
     booking = split.proposal.booking(split.account)
-    lots = _booked_legs(f"{split.account} {lot.units} {split.share} {lot.spec}" for lot in split.lots)
+    lots = _booked_legs(f"{split.account} {_plain(lot.units)} {split.share} {lot.spec}" for lot in split.lots)
     spec = _lot_spec(_lots_taken(split.account, lots, Decimal(1), booking)[0].cost, "COST")[1:-1]
     if booking is not Booking.NONE:
         spec = spec.replace(f"COST {split.currency}, ", "")  # The date finds the lot.
@@ -571,10 +573,14 @@ def _new_lots(split: _Split, total: Decimal) -> tuple[list[list[str]], list[str]
 
 def _lots_at(split: _Split, total: Decimal, costs: Sequence[Decimal]) -> tuple[list[list[str]], list[str]]:
     """The postings that add the `total` new shares at the `costs` of the lots."""
-    of_each = [Fraction(total) * Fraction(lot.units) / Fraction(split.old) for lot in split.lots[:-1]]
+    of_each = [Fraction(total) * Fraction(lot.units) / Fraction(split.old) for lot in split.lots]
     shares = [_as_units(units, split.cost / total) for units in of_each]
+    # The last lot takes what rounding leaves, or the largest where that is no small part of the last (w1/783).
+    rest = Fraction(total - sum(shares[:-1], Decimal(0)))
+    at = -1 if abs(rest - of_each[-1]) * 100 <= of_each[-1] else of_each.index(max(of_each))
+    shares[at] = total - (sum(shares, Decimal(0)) - shares[at])
     legs, uneven = [], []
-    for lot, units, owed in zip(split.lots, [*shares, total - sum(shares, Decimal(0))], costs, strict=True):
+    for lot, units, owed in zip(split.lots, shares, costs, strict=True):
         if (each := _exact_quotient(owed, units)) is not None:
             cost = _lot_spec(lot.cost._replace(number=split.money(each)))
             legs.append([f"{split.account} {_plain(units)} {split.share} {cost}"])

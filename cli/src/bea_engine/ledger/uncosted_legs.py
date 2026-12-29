@@ -1296,7 +1296,7 @@ def _recosted_exchange(exchange: _Exchange) -> _CarriedCost | None:
     entry reads as a sale beside a purchase as well. When no lot balances it,
     the answer goes beside the sale form too, with the lot that comes nearest.
     """
-    back = [leg for leg in exchange.kept if leg.units.currency == exchange.commodity]
+    back = [leg for leg in exchange.kept if leg.units.currency == exchange.commodity and leg.units.number]
     left = _left_over(exchange.kept)
     if left is None or not back or any(leg.cost is None or _stated_cost(leg) is None for leg in back):
         return None
