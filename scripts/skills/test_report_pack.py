@@ -423,6 +423,8 @@ class ReportPack(unittest.TestCase):
             "lot-at-cost": ((self.LOT,), "", ("--conversion", "at_cost"), exchange),
             "lot-units": ((self.LOT,), "", ("--conversion", "units"), "5 ACME, 1000.00 EUR, -1580.00 USD is left by"),
             "lot-at-value": ((self.LOT,), self.TWO_CURRENCIES, ("--conversion", "at_value"), "1000.00 EUR, -980.00 USD is left by"),
+            # An apostrophe is legal in a commodity; the lot must still be read at its market price.
+            "apostrophe-at-value": ((self.LOT.replace("ACME", "O'NEIL"),), self.TWO_CURRENCIES, ("--conversion", "at_value"), "1000.00 EUR, -980.00 USD is left by"),
         }
         for name, (entries, options, extra, left) in cases.items():
             with self.subTest(name):

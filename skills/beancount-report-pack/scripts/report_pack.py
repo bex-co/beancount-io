@@ -167,6 +167,15 @@ def less(left: Amounts, right: Amounts) -> Amounts:
     return out
 
 
+def literal(name: str) -> str:
+    """A commodity or account name as a BQL string.
+
+    Double quotes, because a commodity may hold an apostrophe (O'NEIL) and BQL has
+    no escape for one: a backslash is a syntax error, and a doubled one stays doubled.
+    """
+    return f'"{name}"'
+
+
 class Postings:
     """What the ledger's postings leave unbalanced through the period's end, in the pack's valuation.
 
@@ -229,7 +238,7 @@ class Postings:
     def read_rates(self, wanted: list[tuple[str, str, str]]) -> None:
         for at in range(0, len(wanted), 100):
             some = wanted[at : at + 100]
-            columns = ", ".join(f"getprice('{base}', '{quote}', {when}) AS r{n}" for n, (base, quote, when) in enumerate(some))
+            columns = ", ".join(f"getprice({literal(base)}, {literal(quote)}, {when}) AS r{n}" for n, (base, quote, when) in enumerate(some))
             rows = self.bea.data("query", "--", f"SELECT {columns} LIMIT 1")["rows"]
             self.rates.update((key, None if rate is None else Decimal(rate)) for key, rate in zip(some, rows[0] if rows else []))
 
@@ -397,7 +406,7 @@ def cash_postings(flow: dict[str, Any]) -> str | None:
     end = flow["period"]["end_exclusive"]
     if not accounts or end is None:
         return None
-    names = " OR ".join("account = '" + a.replace("'", "\\'") + "'" for a in accounts)
+    names = " OR ".join(f"account = {literal(a)}" for a in accounts)
     return f"({names}) AND date < {end}"
 
 
