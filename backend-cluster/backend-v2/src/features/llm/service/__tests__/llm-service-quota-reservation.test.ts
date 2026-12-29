@@ -39,6 +39,7 @@ import { estimateReceiptParseTokens } from "../../utils/extract-receipt-from-fil
 import { recommendAccounts } from "../../utils/recommend-accounts";
 import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import { MAX_SUGGEST_TRANSACTIONS } from "../../utils/suggest-categories-cap";
+import { EXEMPT_MONTHLY_TOKENS } from "../assisted-ai-quota";
 import { LLMService } from "../llm-service";
 import { config } from "@/config/config";
 import { AiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
@@ -564,6 +565,196 @@ describe("concurrent receipt parses on a free plan", () => {
       "fixture provider unavailable",
     );
     expect(usage.total()).toBe(0);
+  });
+});
+
+describe("an app call exempt from the plan's allowance", () => {
+  const RECEIPT = {
+    date: "2026-08-01",
+    payee: "Coffee shop",
+    description: "Latte",
+    amount: -4.5,
+  };
+  const RECOMMENDATION = {
+    sourceAccount: "Assets:Cash",
+    targetAccount: "Expenses:Coffee",
+    confidence: 0.9,
+    reasoning: "A coffee purchase paid in cash.",
+  };
+  const operations: {
+    name: string;
+    upload: unknown;
+    /** What its model calls report using, together. */
+    used: number;
+    call: (service: LLMService) => Promise<unknown>;
+  }[] = [
+    {
+      name: "parseFile",
+      upload: storedUpload("text/csv", 2_048),
+      used: 1_200,
+      call: (service: LLMService) =>
+        service.parseFile(
+          identity,
+          "tmp/usr_alice/statement.csv",
+          "csv",
+          "mobile",
+        ),
+    },
+    {
+      name: "parseReceipt",
+      upload: storedUpload("image/jpeg", 50_000),
+      used: 1_300,
+      call: (service: LLMService) =>
+        service.parseReceipt(
+          identity,
+          "tmp/usr_alice/receipt.jpg",
+          "alice/main",
+          "mobile",
+        ),
+    },
+    {
+      name: "suggestCategories",
+      upload: {},
+      used: 700,
+      call: (service: LLMService) =>
+        service.suggestCategories(
+          identity,
+          "alice/main",
+          batchOf(10),
+          "mobile",
+        ),
+    },
+  ];
+  const modelCalls = () =>
+    [
+      extractTransactionsFromFile,
+      extractReceiptFromFile,
+      recommendAccounts,
+      categorizeTransactions,
+    ].reduce((n, model) => n + jest.mocked(model).mock.calls.length, 0);
+
+  /** The service for an account that has used `tokens` this month. */
+  async function serviceAt(tokens: number, upload: unknown) {
+    const usage = memoryUsageModel();
+    const { service, usage: aiCfoUsage } = makeServiceWithSpies(
+      usage.model,
+      upload,
+    );
+    await aiCfoUsage.addTokenUsage(identity.userId, tokens);
+    return { service, usage };
+  }
+
+  beforeEach(() => {
+    jest
+      .spyOn(LedgerAccountService.prototype, "getAccountDirectives")
+      .mockResolvedValue(
+        ACCOUNTS.map((account) => ({ account, closedAt: null })) as never,
+      );
+    jest
+      .mocked(extractTransactionsFromFile)
+      .mockReset()
+      .mockImplementation(async () => {
+        await roundTrip();
+        return {
+          transactions: [],
+          tokenUsage: { inputTokens: 1_000, outputTokens: 200 },
+        };
+      });
+    jest
+      .mocked(extractReceiptFromFile)
+      .mockReset()
+      .mockImplementation(async () => {
+        await roundTrip();
+        return {
+          transaction: RECEIPT,
+          tokenUsage: { inputTokens: 900, outputTokens: 60 },
+        };
+      });
+    jest
+      .mocked(recommendAccounts)
+      .mockReset()
+      .mockResolvedValue({
+        recommendation: RECOMMENDATION,
+        tokenUsage: { inputTokens: 300, outputTokens: 40 },
+      });
+    modelUses(700);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each(operations)(
+    "$name is served past the plan's allowance and charged",
+    async ({ call, upload, used }) => {
+      const { service, usage } = await serviceAt(25_000, upload);
+
+      await call(service);
+
+      expect(usage.total()).toBe(25_000 + used);
+    },
+  );
+
+  it.each(operations)(
+    "$name is refused at the monthly ceiling before any model call",
+    async ({ call, upload }) => {
+      const { service, usage } = await serviceAt(EXEMPT_MONTHLY_TOKENS, upload);
+
+      await expect(call(service)).rejects.toMatchObject({
+        category: "RESOURCE_LIMIT_REACHED",
+        message: expect.stringMatching(
+          /^This account's monthly AI quota is used up \(2000000 of 2000000 tokens in \d{4}-\d\d\)\. It resets at /,
+        ),
+        metadata: {
+          limit: EXEMPT_MONTHLY_TOKENS,
+          current: EXEMPT_MONTHLY_TOKENS,
+          limitOwner: "REQUESTER",
+        },
+      });
+      expect(modelCalls()).toBe(0);
+      expect(usage.total()).toBe(EXEMPT_MONTHLY_TOKENS);
+    },
+  );
+
+  it("reaches the model once when calls arrive together just below the ceiling", async () => {
+    const { call, upload, used } = operations[0];
+    const { service, usage } = await serviceAt(
+      EXEMPT_MONTHLY_TOKENS - 1,
+      upload,
+    );
+
+    const { admitted, refused } = await startTogether(10, () => call(service));
+
+    expect(admitted).toBe(1);
+    expect(modelCalls()).toBe(1);
+    expect(refused).toHaveLength(9);
+    for (const reason of refused)
+      expect(reason).toMatchObject({
+        category: "RESOURCE_LIMIT_REACHED",
+        message: expect.stringContaining("monthly AI quota is used up"),
+      });
+    expect(usage.total()).toBe(EXEMPT_MONTHLY_TOKENS - 1 + used);
+  });
+
+  it("releases the hold of a call that fails", async () => {
+    const { call, upload } = operations[0];
+    const { service, usage } = await serviceAt(25_000, upload);
+    jest
+      .mocked(extractTransactionsFromFile)
+      .mockRejectedValue(new Error("fixture provider unavailable"));
+
+    await expect(call(service)).rejects.toThrow("fixture provider unavailable");
+    expect(usage.total()).toBe(25_000);
+  });
+
+  it.each([
+    [SubscriptionTier.ORGANIZATION, "larger"],
+    [SubscriptionTier.ENTERPRISE, "unlimited"],
+  ])("keeps %s's %s allowance past the ceiling", async (tier) => {
+    jest.mocked(getUserTier).mockResolvedValue(tier);
+    const { call, upload, used } = operations[0];
+    const { service, usage } = await serviceAt(EXEMPT_MONTHLY_TOKENS, upload);
+
+    await call(service);
+
+    expect(usage.total()).toBe(EXEMPT_MONTHLY_TOKENS + used);
   });
 });
 

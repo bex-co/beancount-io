@@ -953,6 +953,7 @@ describe("PlaidItemService", () => {
             existingAccounts: ["Assets:Cash"],
             autoAccounts: false,
           }),
+          undefined,
         );
         expect(mockAiAllowance.settle).toHaveBeenCalledWith(
           "user_owner",
@@ -1546,6 +1547,7 @@ describe("PlaidItemService", () => {
             existingAccounts: LEDGER_ACCOUNTS,
             autoAccounts: false,
           }),
+          undefined,
         );
         expect(mockAiAllowance.settle).toHaveBeenCalledWith(
           "user_owner",
@@ -1829,6 +1831,7 @@ describe("PlaidItemService", () => {
             existingAccounts: ["Assets:Cash"],
             autoAccounts: false,
           }),
+          undefined,
         );
         expect(mockAiAllowance.settle).toHaveBeenCalledWith(
           "user_owner",

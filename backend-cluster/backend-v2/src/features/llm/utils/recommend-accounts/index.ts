@@ -1,5 +1,6 @@
 import { Output } from "ai";
 import { z } from "zod";
+import { suggestionOutputCap } from "../estimate-model-call-tokens";
 import { type LLMClient } from "../llm-client";
 import {
   type TokenUsage,
@@ -51,6 +52,7 @@ export async function recommendAccounts(
         ),
       },
     ],
+    maxOutputTokens: suggestionOutputCap(1),
     output: Output.object({ schema: accountRecommendationSchema }),
   });
 

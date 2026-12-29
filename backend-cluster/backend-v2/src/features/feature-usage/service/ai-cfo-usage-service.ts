@@ -75,7 +75,11 @@ export type AiCfoUsageInfo = {
 export interface IAiCfoUsageService {
   check(userId: string): Promise<UsageCheckResult>;
   addTokenUsage(userId: string, totalTokens: number): Promise<void>;
-  reserve(userId: string, estimatedTokens: number): Promise<UsageReservation>;
+  reserve(
+    userId: string,
+    estimatedTokens: number,
+    maxAllowed?: number,
+  ): Promise<UsageReservation>;
   reserveOrRefuse(
     userId: string,
     estimatedTokens: number,
@@ -118,6 +122,15 @@ function recordSettledHold(
   }
 }
 
+/** A spent monthly allowance in words: how much was used, and when it resets. */
+export function monthlyQuotaUsedUp({
+  currentCount,
+  maxAllowed,
+  billingMonth,
+}: UsageCheckResult): string {
+  return `This account's monthly AI quota is used up (${currentCount} of ${maxAllowed} tokens in ${billingMonth}). It resets at ${billingMonthReset(billingMonth)}.`;
+}
+
 /** The account's spent monthly allowance, with when it resets. */
 function monthlyQuotaRefusal(
   userId: string,
@@ -129,19 +142,14 @@ function monthlyQuotaRefusal(
     maxAllowed: usage.maxAllowed,
     billingMonth: usage.billingMonth,
   });
-  const blockedUntil = billingMonthReset(usage.billingMonth);
-  return new RateLimitedError(
-    undefined,
-    `This account's monthly AI quota is used up (${usage.currentCount} of ${usage.maxAllowed} tokens in ${usage.billingMonth}). It resets at ${blockedUntil}.`,
-    {
-      quotaScope: "account_monthly" satisfies QuotaScope,
-      blockedUntil,
-      currentCount: usage.currentCount,
-      maxAllowed: usage.maxAllowed,
-      billingMonth: usage.billingMonth,
-      limitOwner: "REQUESTER" satisfies LimitOwner,
-    },
-  );
+  return new RateLimitedError(undefined, monthlyQuotaUsedUp(usage), {
+    quotaScope: "account_monthly" satisfies QuotaScope,
+    blockedUntil: billingMonthReset(usage.billingMonth),
+    currentCount: usage.currentCount,
+    maxAllowed: usage.maxAllowed,
+    billingMonth: usage.billingMonth,
+    limitOwner: "REQUESTER" satisfies LimitOwner,
+  });
 }
 
 export class AiCfoUsageService implements IAiCfoUsageService {
@@ -216,8 +224,8 @@ export class AiCfoUsageService implements IAiCfoUsageService {
    * Admits an LLM request against the user's tier quota and holds its
    * estimated tokens until `settle`. Call it right before the model call;
    * `allowed: false` means the quota is spent. With `maxAllowed`, the limit
-   * an earlier reservation of the same work returned, the tier is not looked
-   * up again: for a paying user that is a call to Stripe.
+   * an earlier check or reservation of the same work returned, the tier is not
+   * looked up again: for a paying user that is a call to Stripe.
    */
   async reserve(
     userId: string,

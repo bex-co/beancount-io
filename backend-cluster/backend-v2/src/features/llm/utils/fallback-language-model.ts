@@ -1,6 +1,6 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
-import { APICallError } from "ai";
+import { APICallError, wrapLanguageModel } from "ai";
 import {
   type LanguageModelV4,
   type LanguageModelV4CallOptions,
@@ -14,6 +14,42 @@ const fallbackLogger = logger.child({ module: "fallback-language-model" });
 
 function isNonRetriableError(err: unknown): boolean {
   return APICallError.isInstance(err) && !err.isRetryable;
+}
+
+/** OpenAI's reasoning models, which write 100,000 tokens or more. */
+const OPENAI_REASONING = /^(?:gpt-[5-9](?!.*-chat)|o\d)/;
+
+/**
+ * The most an OpenAI model writes in one reply. A model this does not know is
+ * taken to write as little as GPT-4o.
+ */
+function openAiOutputLimit(modelId: string): number {
+  if (OPENAI_REASONING.test(modelId)) return 100_000;
+  return modelId.startsWith("gpt-4.1") ? 32_768 : 16_384;
+}
+
+/**
+ * An OpenAI model that lowers a call's output cap to what it can write, as the
+ * Anthropic provider does for its own. OpenAI refuses a higher one, which
+ * would leave a large batch with no fallback.
+ */
+function withinOutputLimit(model: LanguageModelV4): LanguageModelV4 {
+  return wrapLanguageModel({
+    model,
+    middleware: {
+      specificationVersion: "v4",
+      transformParams: async ({ params }) =>
+        params.maxOutputTokens === undefined
+          ? params
+          : {
+              ...params,
+              maxOutputTokens: Math.min(
+                params.maxOutputTokens,
+                openAiOutputLimit(model.modelId),
+              ),
+            },
+    },
+  });
 }
 
 /**
@@ -79,7 +115,9 @@ export function createFallbackLanguageModel(): LanguageModelV4 {
   }
   if (openaiKey) {
     providers.push(
-      createOpenAI({ apiKey: openaiKey })(config.llm.fallbackModel),
+      withinOutputLimit(
+        createOpenAI({ apiKey: openaiKey })(config.llm.fallbackModel),
+      ),
     );
   }
 

@@ -25,6 +25,10 @@ import { config as processConfig, type AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 import {
+  allowanceDouble,
+  freeMonth,
+} from "../../service/__tests__/helpers/allowance-double";
+import {
   APP_CALLERS,
   NON_APP_CALLERS,
   sendingAppIds,
@@ -101,14 +105,7 @@ async function fixture(
     maxAllowed: 1000,
   }));
   const charge = jest.fn(async () => undefined);
-  const reserve = jest.fn(async (_userId: string, tokens: number) => ({
-    allowed: true,
-    currentCount: 10 + tokens,
-    maxAllowed: 1000,
-    billingMonth: "2026-11",
-    reservedTokens: tokens,
-  }));
-  const settle = jest.fn(async () => undefined);
+  const allowance = allowanceDouble({ check, charge });
   const state = { permission: "write", plugins: [] as string[] };
   const models = {
     user: {
@@ -187,7 +184,7 @@ async function fixture(
   const service = new LLMService(
     fava as never,
     {} as never,
-    { check, addTokenUsage: charge, reserve, settle } as never,
+    allowance as never,
     {
       openai: { apiKey: accessKey, baseUrl: "https://api.openai.com/v1" },
     } as never,
@@ -219,8 +216,8 @@ async function fixture(
     authorizeOrThrow,
     check,
     charge,
-    reserve,
-    settle,
+    reserve: allowance.reserve,
+    settle: allowance.settle,
     getLedgerAccounts,
     getJournal,
     getLedgerPlugins,
@@ -309,7 +306,7 @@ it.each([identity, { ...identity, ledgerScope: undefined }])(
         autoAccounts: false,
       });
       expect(f.reserve).toHaveBeenCalledTimes(3);
-      expect(f.reserve).toHaveBeenCalledWith("usr_alice", estimate);
+      expect(f.reserve).toHaveBeenCalledWith("usr_alice", estimate, undefined);
       expect(f.reserve.mock.invocationCallOrder[0]).toBeLessThan(
         jest.mocked(categorizeTransactions).mock.invocationCallOrder[0],
       );
@@ -319,7 +316,7 @@ it.each([identity, { ...identity, ledgerScope: undefined }])(
         expect.objectContaining({ reservedTokens: estimate }),
         140,
       );
-      expect(f.charge).not.toHaveBeenCalled();
+      expect(f.charge).toHaveBeenCalledTimes(3);
     } finally {
       await f.close();
     }
@@ -557,18 +554,12 @@ it.each([undefined, "beancount-mobile"])(
         data: { code: "INTERNAL_SERVER_ERROR" },
       });
       expect(f.charge).not.toHaveBeenCalled();
-      if (appId) {
-        // Mobile is not gated, so it holds nothing to release.
-        expect(f.reserve).not.toHaveBeenCalled();
-        expect(f.settle).not.toHaveBeenCalled();
-      } else {
-        expect(f.settle).toHaveBeenCalledTimes(3);
-        expect(f.settle).toHaveBeenCalledWith(
-          "usr_alice",
-          expect.objectContaining({ reservedTokens: expect.any(Number) }),
-          0,
-        );
-      }
+      expect(f.settle).toHaveBeenCalledTimes(3);
+      expect(f.settle).toHaveBeenCalledWith(
+        "usr_alice",
+        expect.objectContaining({ reservedTokens: expect.any(Number) }),
+        0,
+      );
     } finally {
       await f.close();
     }
@@ -609,11 +600,7 @@ it.each(sendingAppIds(APP_CALLERS))(
   "$name sending $appId bypasses exhausted plan quota while recording actual usage",
   async ({ caller, appId }) => {
     const f = await fixture(caller, "fixture", appId);
-    f.check.mockResolvedValue({
-      allowed: false,
-      currentCount: 1000,
-      maxAllowed: 1000,
-    });
+    f.check.mockResolvedValue(freeMonth(25_000));
     try {
       const r = await f.rest();
       const g = await f.gql();
@@ -625,10 +612,43 @@ it.each(sendingAppIds(APP_CALLERS))(
       ]) {
         expect(result).toEqual(expected);
       }
-      expect(f.check).not.toHaveBeenCalled();
-      expect(f.reserve).not.toHaveBeenCalled();
+      expect(f.reserve).toHaveBeenCalledTimes(2);
+      expect(f.reserve).toHaveBeenCalledWith(
+        "usr_alice",
+        expect.any(Number),
+        2_000_000,
+      );
       expect(f.charge).toHaveBeenCalledTimes(2);
       expect(f.charge).toHaveBeenCalledWith("usr_alice", 140);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+it.each(sendingAppIds(APP_CALLERS))(
+  "refuses $name sending $appId once the account's month reaches the app's own limit",
+  async ({ caller, appId }) => {
+    const f = await fixture(caller, "fixture", appId);
+    f.check.mockResolvedValue(freeMonth(2_000_000));
+    const message =
+      "This account's monthly AI quota is used up (2000000 of 2000000 tokens in 2026-12). It resets at 2027-01-01T00:00:00.000Z.";
+    try {
+      const r = await f.rest();
+      const g = await f.gql();
+      expect(r.status).toBe(403);
+      expect((await r.json()).error).toMatchObject({
+        code: "RESOURCE_LIMIT_REACHED",
+        message,
+        metadata: { limitOwner: "REQUESTER" },
+      });
+      expect(g.errors?.[0].originalError).toMatchObject({
+        category: "RESOURCE_LIMIT_REACHED",
+        message,
+      });
+      expect(f.reserve).not.toHaveBeenCalled();
+      expect(categorizeTransactions).not.toHaveBeenCalled();
+      expect(f.charge).not.toHaveBeenCalled();
     } finally {
       await f.close();
     }

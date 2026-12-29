@@ -1,5 +1,6 @@
 import { Output } from "ai";
 import { z } from "zod";
+import { suggestionOutputCap } from "../estimate-model-call-tokens";
 import { type LLMClient } from "../llm-client";
 import {
   type TokenUsage,
@@ -57,6 +58,7 @@ export async function suggestAccountMapping(
   const result = await llmClient.generate({
     system: ACCOUNT_MAPPING_SYSTEM_PROMPT,
     messages: [{ role: "user", content: prompt }],
+    maxOutputTokens: suggestionOutputCap(accounts.length),
     output: Output.object({
       schema: accountMappingResponseSchema,
     }),

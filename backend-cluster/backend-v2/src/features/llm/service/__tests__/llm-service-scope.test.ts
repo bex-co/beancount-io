@@ -52,7 +52,7 @@ describe("LLMService authorizes as the caller", () => {
     return new LLMService(
       { getApiContext: jest.fn() } as never,
       { getObjectMetadata, generateDownloadUrl: jest.fn() } as never,
-      { check: usageCheck, addTokenUsage: jest.fn() } as never,
+      { check: usageCheck } as never,
       {
         openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
       } as never,

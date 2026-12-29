@@ -4,6 +4,11 @@ import { classifyFile, type FileCategory } from "./media-type-utils";
 const PROMPT_CHARS_PER_TOKEN = 3;
 /** One answered item: a suggestion object with its one-sentence reasoning. */
 const OUTPUT_TOKENS_PER_ITEM = 60;
+/**
+ * Room to think before a reply: thinking counts toward a call's output cap on
+ * current Claude models.
+ */
+const THINKING_TOKENS = 16_384;
 /** The structured-output schema and the reply's framing. */
 const FIXED_OVERHEAD_TOKENS = 200;
 /**
@@ -29,6 +34,15 @@ export function estimateModelCallTokens(
     FIXED_OVERHEAD_TOKENS +
     items * OUTPUT_TOKENS_PER_ITEM
   );
+}
+
+/**
+ * The most a call that answers `items` items may write (`maxOutputTokens`):
+ * the allowance per item its hold counts, and room to think. A full batch of
+ * 500 rows is about 20,000 tokens of the 46,384 this gives it.
+ */
+export function suggestionOutputCap(items: number): number {
+  return THINKING_TOKENS + items * OUTPUT_TOKENS_PER_ITEM;
 }
 
 /**

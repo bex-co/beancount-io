@@ -123,7 +123,7 @@ function fixture({ ownsUpload = true }: { ownsUpload?: boolean } = {}) {
         contentLength: 10,
       }),
     } as never,
-    {} as never,
+    { check: async () => ({ allowed: true }) } as never,
     { openai: {} } as never,
     authorization,
   );
@@ -149,7 +149,6 @@ function fixture({ ownsUpload = true }: { ownsUpload?: boolean } = {}) {
       services: services as never,
       identity,
       ledgerId: "alice/main",
-      platform: "mobile",
       llmService,
       ledgerReceiptWorkflow,
     },

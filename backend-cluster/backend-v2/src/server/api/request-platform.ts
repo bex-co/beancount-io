@@ -6,8 +6,10 @@ import type { Identity } from "@/server/api/identity";
  * Which plan limits a request gets: "mobile" for the app while its exemptions
  * last, "web" for everything else (ADR 001 D2). Until the store release that
  * sells the plans is live, the app skips the ledger, entry, ledger size and
- * assisted-AI limits. `MOBILE_PLAN_LIMITS=true` ends that for every request at
- * once (`config.mobilePlanLimits`), with no grace period (owner's decision).
+ * assisted-AI limits; its AI calls have a higher monthly limit of their own
+ * (`EXEMPT_MONTHLY_TOKENS`). `MOBILE_PLAN_LIMITS=true` ends that for every
+ * request at once (`config.mobilePlanLimits`), with no grace period (owner's
+ * decision).
  *
  * x-app-id is a client-supplied product hint, not proof of a native client.
  * Use it only for these plan exemptions, never for authorization, credential

@@ -55,11 +55,13 @@ confirm and restore purchases (ADR 001 D14).
 Until `MOBILE_PLAN_LIMITS=true`, requests that carry the app's `x-app-id`
 header and are signed in with a session or the app's own OAuth client
 (`beancount-mobile`) skip the ledger, entry, ledger size and assisted-AI
-limits (ADR 001 D2). API keys, MCP connections and other OAuth clients get the
-web limits whatever header they send. Set it only after the app release that
-sells the plans is live in both stores, and never before: a Free app user who
-has no way to buy would otherwise lose the waiver. There is no grace period.
-Unsetting it brings the exemptions back.
+limits (ADR 001 D2). Their assisted-AI calls stop at 2,000,000 tokens a month
+per account instead, or at the plan's allowance when that is more. API keys,
+MCP connections and other OAuth clients get the web limits whatever header they
+send. Set it only after the app release that sells the plans is live in both
+stores, and never before: a Free app user who has no way to buy would otherwise
+lose the waiver. There is no grace period. Unsetting it brings the exemptions
+back.
 
 `confirmStorePurchase` records an App Store purchase from the transaction
 StoreKit signed: the backend checks Apple's signature against Apple Root CA -

@@ -46,7 +46,11 @@ import {
 import { parseLedgerId } from "@/shared/str";
 import { DirectiveType, rethrowFavaError } from "@/foundation/fava";
 import { BadUserInputError, ConfigurationError } from "@/shared/errors";
-import { assertAssistedQuota, withAssistedQuota } from "./assisted-ai-quota";
+import {
+  assertAssistedQuota,
+  assertExemptQuota,
+  withAssistedQuota,
+} from "./assisted-ai-quota";
 import type { RecentTransactionExample, TokenUsage } from "../types";
 import { logger } from "@/shared/logger";
 
@@ -214,40 +218,44 @@ export class LLMService implements ILLMService {
     if (!isLlmConfigured()) throw llmNotConfiguredError();
   }
 
+  /**
+   * Refuse before any work when the caller's month is spent: the plan's
+   * allowance on the web, the exempt calls' own limit on mobile. Returns that
+   * limit, which the call's hold is then taken against, for mobile only.
+   */
   private async assertAssistedQuotaAvailable(
     userId: string,
     platform: "web" | "mobile",
-  ): Promise<void> {
-    if (platform === "mobile") return;
+  ): Promise<number | undefined> {
+    if (platform === "mobile")
+      return assertExemptQuota(this.aiCfoUsageService, userId);
     await assertAssistedQuota(this.aiCfoUsageService, userId);
+    return undefined;
   }
 
   /**
    * One assisted model call, metered against the caller's AI allowance (ADR
-   * 0011 D4). The web holds `estimatedTokens` right before the call and
-   * settles the hold to what the call used, or 0 when it fails, so calls in
-   * flight together pass the allowance by at most one hold, recorded with the
-   * model that answered (`modelId`, when the call reports one). Mobile is not
-   * gated and is charged what a completed call used.
+   * 0011 D4), or `exemptLimit` for a mobile call. It holds `estimatedTokens`
+   * right before the call and settles the hold to what the call used, or 0
+   * when it fails, so calls in flight together pass the limit by at most one
+   * hold, recorded with the model that answered (`modelId`, when the call
+   * reports one).
    */
-  private async meterAssistedCall<T extends { tokenUsage: TokenUsage }>(
+  private meterAssistedCall<T extends { tokenUsage: TokenUsage }>(
     userId: string,
-    platform: "web" | "mobile",
-    metered: { surface: AiUsageSurface; estimatedTokens: number },
+    metered: {
+      surface: AiUsageSurface;
+      estimatedTokens: number;
+      exemptLimit: number | undefined;
+    },
     call: () => Promise<T>,
   ): Promise<T> {
-    if (platform !== "mobile") {
-      return withAssistedQuota(
-        this.aiCfoUsageService,
-        userId,
-        { ...metered, model: this.llmClient.modelId },
-        call,
-      );
-    }
-    const result = await call();
-    const { inputTokens, outputTokens } = result.tokenUsage;
-    await this.recordUsage(userId, inputTokens + outputTokens);
-    return result;
+    return withAssistedQuota(
+      this.aiCfoUsageService,
+      userId,
+      { ...metered, model: this.llmClient.modelId },
+      call,
+    );
   }
 
   private async readUpload(
@@ -295,7 +303,10 @@ export class LLMService implements ILLMService {
       resource: [userResource(userId), tempAssetResource(s3ObjectKey)],
     });
     this.assertLlmConfigured();
-    await this.assertAssistedQuotaAvailable(userId, platform);
+    const exemptLimit = await this.assertAssistedQuotaAvailable(
+      userId,
+      platform,
+    );
 
     const { stored, contentLength } = await this.readUpload(s3ObjectKey);
     const mediaType = statementMediaType(stored, s3ObjectKey, format);
@@ -325,9 +336,9 @@ export class LLMService implements ILLMService {
     const { transactions, removedDescriptionCount } =
       await this.meterAssistedCall(
         userId,
-        platform,
         {
           surface: "parseFile",
+          exemptLimit,
           estimatedTokens: estimateFileParseTokens({
             format,
             mediaType,
@@ -385,7 +396,10 @@ export class LLMService implements ILLMService {
       resource: [tempAssetResource(s3ObjectKey), ledgerResource(ledgerId)],
     });
     this.assertLlmConfigured();
-    await this.assertAssistedQuotaAvailable(userId, platform);
+    const exemptLimit = await this.assertAssistedQuotaAvailable(
+      userId,
+      platform,
+    );
 
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     const { stored } = await this.readUpload(s3ObjectKey);
@@ -412,9 +426,9 @@ export class LLMService implements ILLMService {
     // charged between its extraction and its recommendation.
     const { txn, recommendation } = await this.meterAssistedCall(
       userId,
-      platform,
       {
         surface: "parseReceipt",
+        exemptLimit,
         estimatedTokens: estimateReceiptParseTokens({ format, mediaType }),
       },
       async () => {
@@ -488,7 +502,10 @@ export class LLMService implements ILLMService {
       action: AUTHORIZATION_ACTIONS.ASSISTED_CATEGORIES_SUGGEST,
       resource: ledgerResource(ledgerId),
     });
-    await this.assertAssistedQuotaAvailable(userId, platform);
+    const exemptLimit = await this.assertAssistedQuotaAvailable(
+      userId,
+      platform,
+    );
 
     this.assertLlmConfigured();
 
@@ -552,9 +569,9 @@ export class LLMService implements ILLMService {
     };
     const { suggestions } = await this.meterAssistedCall(
       userId,
-      platform,
       {
         surface: "suggestCategories",
+        exemptLimit,
         estimatedTokens: estimateCategorizationTokens(request),
       },
       () => categorizeTransactions(this.llmClient, request),
@@ -647,16 +664,6 @@ export class LLMService implements ILLMService {
         },
         usedTokens,
       );
-    }
-  }
-
-  /** Charge what a completed, ungated call used, when it used anything. */
-  private async recordUsage(
-    userId: string,
-    totalTokens: number,
-  ): Promise<void> {
-    if (totalTokens > 0) {
-      await this.aiCfoUsageService.addTokenUsage(userId, totalTokens);
     }
   }
 }

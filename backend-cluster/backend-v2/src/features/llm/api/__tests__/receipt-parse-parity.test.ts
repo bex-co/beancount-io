@@ -32,7 +32,10 @@ import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
-import { allowanceDouble } from "../../service/__tests__/helpers/allowance-double";
+import {
+  allowanceDouble,
+  freeMonth,
+} from "../../service/__tests__/helpers/allowance-double";
 import {
   APP_CALLERS,
   NON_APP_CALLERS,
@@ -347,7 +350,7 @@ it.each([
         mediaType: "application/pdf",
       });
       expect(f.reserve).toHaveBeenCalledTimes(3);
-      expect(f.reserve).toHaveBeenCalledWith("usr_alice", estimate);
+      expect(f.reserve).toHaveBeenCalledWith("usr_alice", estimate, undefined);
       expect(f.reserve.mock.invocationCallOrder[0]).toBeLessThan(
         jest.mocked(extractReceiptFromFile).mock.invocationCallOrder[0],
       );
@@ -710,11 +713,7 @@ it.each(sendingAppIds(APP_CALLERS))(
   "$name sending $appId bypasses exhausted plan quota while recording actual usage",
   async ({ caller, appId }) => {
     const f = await fixture(caller, appId);
-    f.check.mockResolvedValue({
-      allowed: false,
-      currentCount: 1000,
-      maxAllowed: 1000,
-    });
+    f.check.mockResolvedValue(freeMonth(25_000));
     try {
       const r = await f.rest();
       const g = await f.gql();
@@ -727,9 +726,44 @@ it.each(sendingAppIds(APP_CALLERS))(
           ...recommendation,
         });
       }
-      expect(f.check).not.toHaveBeenCalled();
+      expect(f.reserve).toHaveBeenCalledTimes(2);
+      expect(f.reserve).toHaveBeenCalledWith(
+        "usr_alice",
+        expect.any(Number),
+        2_000_000,
+      );
       expect(f.charge).toHaveBeenCalledTimes(2);
       expect(f.charge).toHaveBeenCalledWith("usr_alice", 140);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+it.each(sendingAppIds(APP_CALLERS))(
+  "refuses $name sending $appId once the account's month reaches the app's own limit",
+  async ({ caller, appId }) => {
+    const f = await fixture(caller, appId);
+    f.check.mockResolvedValue(freeMonth(2_000_000));
+    const message =
+      "This account's monthly AI quota is used up (2000000 of 2000000 tokens in 2026-12). It resets at 2027-01-01T00:00:00.000Z.";
+    try {
+      const r = await f.rest();
+      const g = await f.gql();
+      expect(r.status).toBe(403);
+      expect((await r.json()).error).toMatchObject({
+        code: "RESOURCE_LIMIT_REACHED",
+        message,
+        metadata: { limitOwner: "REQUESTER" },
+      });
+      expect(g.errors?.[0].originalError).toMatchObject({
+        category: "RESOURCE_LIMIT_REACHED",
+        message,
+      });
+      expect(f.reserve).not.toHaveBeenCalled();
+      expect(f.metadata).not.toHaveBeenCalled();
+      expect(extractReceiptFromFile).not.toHaveBeenCalled();
+      expect(f.charge).not.toHaveBeenCalled();
     } finally {
       await f.close();
     }
@@ -774,11 +808,7 @@ it.each(sendingAppIds(NON_APP_CALLERS))(
 it("keeps concurrent and subsequent web requests subject to quota on the same account", async () => {
   // One app sign-in throughout, so only the header separates mobile from web.
   const f = await fixture(viaApp(identity, "beancount-mobile"));
-  f.check.mockResolvedValue({
-    allowed: false,
-    currentCount: 1000,
-    maxAllowed: 1000,
-  });
+  f.check.mockResolvedValue(freeMonth(25_000));
   let started!: () => void;
   let release!: () => void;
   const parsing = new Promise<void>((resolve) => {
@@ -827,7 +857,7 @@ it("keeps concurrent and subsequent web requests subject to quota on the same ac
     const later = await f.rest();
     expect(later.status).toBe(403);
     await later.text();
-    expect(f.check).toHaveBeenCalledTimes(3);
+    expect(f.check).toHaveBeenCalledTimes(4);
     expect(f.charge).toHaveBeenCalledTimes(1);
     expect(f.charge).toHaveBeenCalledWith("usr_alice", 140);
   } finally {

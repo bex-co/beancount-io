@@ -1,5 +1,6 @@
 import { Output } from "ai";
 import { z } from "zod";
+import { suggestionOutputCap } from "../estimate-model-call-tokens";
 import { type LLMClient } from "../llm-client";
 import {
   type TokenUsage,
@@ -64,6 +65,7 @@ export async function categorizeTransactions(
   const result = await llmClient.generate({
     system: CATEGORIZATION_SYSTEM_PROMPT,
     messages: [{ role: "user", content: prompt }],
+    maxOutputTokens: suggestionOutputCap(transactions.length),
     output: Output.object({
       schema: categorizationsResponseSchema,
     }),

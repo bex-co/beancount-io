@@ -1,8 +1,12 @@
-import type {
-  AiUsageCall,
-  IAiCfoUsageService,
+import {
+  type AiUsageCall,
+  type IAiCfoUsageService,
+  monthlyQuotaUsedUp,
 } from "@/features/feature-usage/service/ai-cfo-usage-service";
-import type { UsageReservation } from "@/features/feature-usage/service/feature-usage-service";
+import type {
+  UsageCheckResult,
+  UsageReservation,
+} from "@/features/feature-usage/service/feature-usage-service";
 import { ResourceLimitReachedError } from "@/shared/errors";
 import type { TokenUsage } from "../types";
 
@@ -17,19 +21,25 @@ export type AssistedAiAllowance = Pick<
   "check" | "reserve" | "settle"
 >;
 
-/** The refusal for a spent assisted-AI allowance, whether checked or reserved. */
-function assistedQuotaReached({
-  maxAllowed,
-  currentCount,
-}: {
-  maxAllowed: number;
-  currentCount: number;
-}): ResourceLimitReachedError {
+/**
+ * What an account may use in a month while the app is exempt from its plan's
+ * allowance (ADR 001 D2, ADR 0011 D4): about 450 receipts.
+ */
+export const EXEMPT_MONTHLY_TOKENS = 2_000_000;
+
+/**
+ * The refusal for a spent assisted-AI allowance, whether checked or reserved.
+ * An exempt call's says how much was used and when it resets.
+ */
+function assistedQuotaReached(
+  usage: UsageCheckResult,
+  exempt = false,
+): ResourceLimitReachedError {
   return new ResourceLimitReachedError(
     "AI CFO Token",
-    maxAllowed,
-    currentCount,
-    undefined,
+    usage.maxAllowed,
+    usage.currentCount,
+    exempt ? monthlyQuotaUsedUp(usage) : undefined,
     { limitOwner: "REQUESTER" },
   );
 }
@@ -44,17 +54,40 @@ export async function assertAssistedQuota(
 }
 
 /**
- * Hold a model call's estimated tokens, or refuse when the allowance is
- * spent. The hold is atomic, so calls in flight together pass the allowance
- * by at most one reservation.
+ * `assertAssistedQuota` for a call exempt from the plan's allowance: refuse
+ * when the account has used `EXEMPT_MONTHLY_TOKENS`, or its plan's allowance
+ * when that is more. Returns the limit, for the call's hold (-1: unlimited).
+ */
+export async function assertExemptQuota(
+  allowance: Pick<AssistedAiAllowance, "check">,
+  userId: string,
+): Promise<number> {
+  const usage = await allowance.check(userId);
+  if (usage.maxAllowed === -1) return -1;
+  const maxAllowed = Math.max(usage.maxAllowed, EXEMPT_MONTHLY_TOKENS);
+  if (usage.currentCount >= maxAllowed)
+    throw assistedQuotaReached({ ...usage, maxAllowed }, true);
+  return maxAllowed;
+}
+
+/**
+ * Hold a model call's estimated tokens, or refuse when the allowance, or an
+ * exempt call's own limit, is spent. The hold is atomic, so calls in flight
+ * together pass the allowance by at most one reservation.
  */
 async function reserveAssistedQuota(
   allowance: Pick<AssistedAiAllowance, "reserve">,
   userId: string,
   estimatedTokens: number,
+  exemptLimit: number | undefined,
 ): Promise<UsageReservation> {
-  const reservation = await allowance.reserve(userId, estimatedTokens);
-  if (!reservation.allowed) throw assistedQuotaReached(reservation);
+  const reservation = await allowance.reserve(
+    userId,
+    estimatedTokens,
+    exemptLimit,
+  );
+  if (!reservation.allowed)
+    throw assistedQuotaReached(reservation, exemptLimit !== undefined);
   return reservation;
 }
 
@@ -63,7 +96,8 @@ async function reserveAssistedQuota(
  * hold to the tokens it reports, tagged with its `surface` and the model that
  * answered: the `modelId` the call reports (a provider fallback's when the
  * primary failed), else the `model` it asked for. A call that fails settles
- * to 0, releasing its hold.
+ * to 0, releasing its hold. An exempt call passes the `exemptLimit` that
+ * `assertExemptQuota` returned.
  */
 export async function withAssistedQuota<
   T extends { tokenUsage: TokenUsage; modelId?: string },
@@ -72,15 +106,17 @@ export async function withAssistedQuota<
   userId: string,
   {
     estimatedTokens,
+    exemptLimit,
     surface,
     model,
-  }: AiUsageCall & { estimatedTokens: number },
+  }: AiUsageCall & { estimatedTokens: number; exemptLimit?: number },
   call: () => Promise<T>,
 ): Promise<T> {
   const reservation = await reserveAssistedQuota(
     allowance,
     userId,
     estimatedTokens,
+    exemptLimit,
   );
   let usedTokens = 0;
   let answeredBy = model;

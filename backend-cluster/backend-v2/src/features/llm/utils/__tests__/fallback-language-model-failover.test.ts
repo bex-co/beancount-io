@@ -19,11 +19,14 @@ jest.mock("@ai-sdk/openai", () => ({ createOpenAI: jest.fn() }));
 
 const options = {} as LanguageModelV4CallOptions;
 
-function stubProvider(doGenerate: jest.Mock): LanguageModelV4 {
+function stubProvider(
+  doGenerate: jest.Mock,
+  modelId = "stub-model",
+): LanguageModelV4 {
   return {
     specificationVersion: "v4",
     provider: "stub",
-    modelId: "stub-model",
+    modelId,
     supportedUrls: {},
     doGenerate,
     doStream: jest.fn(),
@@ -107,6 +110,41 @@ describe("createFallbackLanguageModel failover order", () => {
     expect(createAnthropic).not.toHaveBeenCalled();
     expect(createOpenAI).toHaveBeenCalledWith({ apiKey: "sk-oai-test" });
   });
+
+  // OpenAI refuses a call that asks for more output than the model writes, so a
+  // cap sized for Claude would leave a large batch with no fallback.
+  it.each([
+    ["gpt-4o", 16_384],
+    ["gpt-5-chat-latest", 16_384],
+    ["an-unknown-model", 16_384],
+    ["gpt-4.1-mini", 32_768],
+    ["gpt-5.2", 46_384],
+    ["o3", 46_384],
+  ])(
+    "asks %s for at most %d output tokens, and the primary for all of them",
+    async (modelId, asked) => {
+      const anthropicGen = jest
+        .fn()
+        .mockRejectedValue(new Error("primary down"));
+      const openaiGen = jest.fn().mockResolvedValue({ ok: true });
+      arrange(anthropicGen, openaiGen);
+      (createOpenAI as jest.Mock).mockReturnValue(() =>
+        stubProvider(openaiGen, modelId),
+      );
+
+      const model = createFallbackLanguageModel() as unknown as LanguageModelV4;
+      await model.doGenerate({ ...options, maxOutputTokens: 46_384 });
+      await model.doGenerate({ ...options, maxOutputTokens: 1_000 });
+      await model.doGenerate(options);
+
+      const caps = (generate: jest.Mock) =>
+        generate.mock.calls.map(
+          ([sent]: [LanguageModelV4CallOptions]) => sent.maxOutputTokens,
+        );
+      expect(caps(anthropicGen)).toEqual([46_384, 1_000, undefined]);
+      expect(caps(openaiGen)).toEqual([asked, 1_000, undefined]);
+    },
+  );
 
   it("calls the provider models in config.llm", () => {
     const anthropicModel = jest.fn().mockReturnValue(stubProvider(jest.fn()));
