@@ -52,10 +52,32 @@ class UndatedMove:
     # or the lots none of them names alone, each a sentence (w1/565).
     sources: tuple[str, ...] = ()
     unmatched: tuple[str, ...] = ()
+    given: tuple[MovedLot, ...] = ()  # all that its transaction takes out of lots
+    sales: tuple[str, ...] = ()  # `sources` and `unmatched`, where the transaction sells those lots
+    # What it is told where that is so and it takes other units back, or `either` that or a lot moved (w1/781).
+    back: str = ""
+    either: bool = False
+
+    def taken_back(self, said: str, either: bool) -> UndatedMove:
+        """The same told that its units came back."""
+        if either:
+            return replace(self, back=said, either=True)
+        return replace(self, back=said, sources=self.sales, unmatched=())
+
+    @property
+    def returns(self) -> bool:
+        """Whether its units came back, and are no lot that moves."""
+        return bool(self.back) and not self.either
 
     @property
     def tail(self) -> str:
         """What the posting does wrong, worded to follow the posting's name."""
+        if self.returns:
+            return (
+                f"takes {self.currency} in at a cost with no date while the same transaction sells goods. Beancount "
+                "takes a cost and its date from a lot only for units that leave it, so booking would open a new lot, "
+                f"dated {self.date}."
+            )
         said = (
             f"adds {self.currency} at a cost with no date while the same transaction moves {self.currency} out of "
             f"its lots without a price, so booking would date the new lot {self.date}, the transaction's own day, "
@@ -76,6 +98,14 @@ class UndatedMove:
     def advice(self, others: Sequence[UndatedMove] = ()) -> str:
         """`hint`, with what to write for the `others` its transaction holds, so none is left half advised (w1/701)."""
         moves = [self, *others]
+        said = [self.back] if self.returns else self._kept(moves)
+        said += dict.fromkeys(line for move in moves if not move.unmatched for line in move.sources)
+        said += [self.back] if self.either else []
+        return " ".join([*said, f"To date the lot {self.date} on purpose, write that date in its cost."])
+
+    def _kept(self, moves: Sequence[UndatedMove]) -> list[str]:
+        """The postings that keep the dates of the lots that `moves` do, this one first, and why they cost what they
+        do."""
         said = list(dict.fromkeys(line for move in moves for line in move.unmatched))
         for move in moves:
             legs = ", ".join(shlex.quote(leg) for leg in move.legs)
@@ -89,11 +119,9 @@ class UndatedMove:
                 said.append(f"Write the posting with the lot's date to keep it: {legs}.")
             elif legs:
                 said.append(f"Write it as {len(self.legs)} postings, one per lot, to keep their dates: {legs}.")
-        said += _rewritten_costs(
+        return said + _rewritten_costs(
             [total for move in moves for total in move.uneven], [cost for move in moves for cost in move.restated]
         )
-        said += dict.fromkeys(line for move in moves if not move.unmatched for line in move.sources)
-        return " ".join([*said, f"To date the lot {self.date} on purpose, write that date in its cost."])
 
 
 def _rewritten_costs(uneven: Sequence[str], restated: Sequence[str]) -> list[str]:
@@ -140,7 +168,7 @@ class UndatedMoveRejected(CandidateRejected):
     def __init__(self, moves: list[UndatedMove]) -> None:
         records = [
             _ErrorRecord(
-                "lot re-dated by a move",
+                "goods back in a new lot" if item.returns else "lot re-dated by a move",
                 f"Proposed append (not written): {item.account} {item.tail}",
                 item.lineno,
                 [item.hint],
@@ -149,7 +177,9 @@ class UndatedMoveRejected(CandidateRejected):
             for item in moves
         ]
         super().__init__(
-            "A move would date its lot on the transaction's day instead of the day the units were acquired; "
+            "Goods that come back would open a new lot, and not go back into the one they left; nothing was written."
+            if all(item.returns for item in moves)
+            else "A move would date its lot on the transaction's day instead of the day the units were acquired; "
             "nothing was written.",
             details=_collapse_repeats(records),
             locations=[(item.source, item.lineno) for item in moves],
@@ -401,27 +431,25 @@ def undated_moves(
             commodity = units.currency
             quoted = shlex.quote(" ".join(typed[line - 1].split()))
             count = f"{len(lots)} {commodity} lot{'' if len(lots) == 1 else 's'}"
-            lead = (
-                f"NONE booking never fills {{}} from a held lot, so a move names the lot it reduces, and {account} "
+            leads = [
+                f"NONE booking never fills {{}} from a held lot, so a {it} names the lot it reduces, and {account} "
                 f"holds {count}"
                 if empty
-                else f"{account} is booked NONE, which matches no lot, so a move names the lot it reduces by its "
+                else f"{account} is booked NONE, which matches no lot, so a {it} names the lot it reduces by its "
                 "cost and date"
-            )
+                for it in ("move", "sale")
+            ]
             if len(matches) == 1 and abs(matches[0].units.number) >= abs(units.number):
                 lot = matches[0].cost
                 inventory.add_amount(units, lot)
                 move.lots[line] = MovedLot(account, abs(units.number), commodity, lot)
                 if not spec.date or (number is None and len(blank) > 1):
                     dated = shlex.quote(f"{account} {format(units.number, 'f')} {commodity} {_lot_spec(lot)}")
-                    if empty:
-                        move.sources.append(f"{lead}: {dated}.")
-                    else:
-                        short = "short" if units.number < 0 else "position"
-                        move.sources.append(
-                            f"{lead}, and {quoted} opens a {commodity} {short} dated {entry.date} beside the lot "
-                            f"instead: {dated}."
-                        )
+                    short = "short" if units.number < 0 else "position"
+                    opens = f", and {quoted} opens a {commodity} {short} dated {entry.date} beside the lot instead"
+                    moves_it, sells_it = (f"{lead}{'' if empty else opens}: {dated}." for lead in leads)
+                    move.sources.append(moves_it)
+                    move.sales.append(sells_it)
                 continue
             if number is None:
                 move.unknown = True
@@ -431,15 +459,12 @@ def undated_moves(
             listing = ", ".join(
                 f"{format(position.units.number, 'f')} {commodity} {_lot_spec(position.cost)}" for position in lots
             )
-            write = "Write the cost and date of the lot it moves in {}, one posting per lot."
-            if empty:
-                move.unmatched.append(f"{lead}: {listing}. {write.format(f'{quoted} and in this posting')}")
-                continue
             how = "none of" if not matches else f"{len(matches)} of" if len(matches) > 1 else "only a smaller one of"
-            move.unmatched.append(
-                f"{lead}, and {quoted} matches {how} the {commodity} lots {account} holds: {listing}. "
-                f"{write.format('that posting and in this one')}"
-            )
+            holds = "" if empty else f", and {quoted} matches {how} the {commodity} lots {account} holds"
+            there, both = (quoted, f"{quoted} and in this posting") if empty else ("it", "that posting and in this one")
+            moves_it, sells_it = (f"{lead}{holds}: {listing}. Write the cost and date of the lot it" for lead in leads)
+            move.unmatched.append(f"{moves_it} moves in {both}, one posting per lot.")
+            move.sales.append(f"{sells_it} takes in {there}, one posting per lot.")
         return found
 
     def swapped(entry: Any, reductions: list[Any], unbooked: dict[str, _NoneMove], moving: set[int]) -> None:
@@ -493,6 +518,12 @@ def undated_moves(
                 reduced.setdefault(posting.units.currency, []).append(posting)
         ours = {entry.meta["lineno"], *(lines + line for line in order)}
         unbooked = none_moves(entry, group)
+        given = [lot for none in unbooked.values() for lot in none.lots.values()]
+        given += [
+            MovedLot(leg.account, -leg.units.number, leg.units.currency, leg.cost)
+            for leg in booked
+            if isinstance(leg.cost, Cost)
+        ]
         if swaps_at_cost(entry):
             taken = [leg for legs in reduced.values() for leg in legs]
             swapped(entry, taken, unbooked, reducing.union(*(none.lines for none in unbooked.values())))
@@ -570,6 +601,8 @@ def undated_moves(
                             tuple(restated),
                             tuple(none.sources),
                             tuple(none.unmatched),
+                            tuple(given),
+                            sales=tuple(none.sales),
                         )
                     )
 
@@ -599,6 +632,7 @@ class _NoneMove:
     lots: dict[int, MovedLot] = field(default_factory=dict)  # the one held lot each names, by line
     sources: list[str] = field(default_factory=list)  # each written with no date: the posting with the lot's
     unmatched: list[str] = field(default_factory=list)  # each naming no one lot that holds its units: the lots held
+    sales: list[str] = field(default_factory=list)  # the same of both, where the postings sell the units (w1/781)
     costs: list[MovedLot] = field(default_factory=list)  # those, at their own cost number, for `_recosted`
     unknown: bool = False  # one of those is a `{}` booking never filled
     filled: bool = False  # one of the postings is a `{}`, refused for taking its cost from the other legs (w1/473)

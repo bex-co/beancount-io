@@ -49,6 +49,7 @@ from bea_engine.ledger.lot_advice import (
 )
 from bea_engine.ledger.lot_moves import UndatedMoveRejected, _with_lot_currencies
 from bea_engine.ledger.lot_specs import ToldRow, _gives_at_filled_cost
+from bea_engine.ledger.market_days import market_day
 from bea_engine.ledger.proposal import Gains, Inspect, Proposal
 from bea_engine.ledger.refusals import (
     CandidateRejected,
@@ -78,7 +79,7 @@ class Judged(Proposal):
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        self.told = LotsTold(self)
+        self.told = LotsTold(self, market_day)
 
     @cached_property
     def report(self) -> ErrorReport:
@@ -99,10 +100,10 @@ def refuse_self_costs(proposal: Judged) -> None:
 
 def refuse_undated_moves(proposal: Judged) -> None:
     """A transaction moving lots without a price that adds them back with no date, so booking re-dates them to the move
-    (w1/555)."""
+    (w1/555). One that sells goods and takes others back is told the lots that those left (w1/781)."""
     if not proposal.appended_costs:
         return
-    if moved := proposal.undated[0]:
+    if moved := proposal.told.undated():
         raise UndatedMoveRejected(_with_lot_currencies(moved, proposal.lot_costs))
 
 

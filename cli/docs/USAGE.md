@@ -2640,9 +2640,12 @@ stands on; postings whose costs do not tell the lots apart (`{}`, or two lots
 at one cost) take them in the order the lots leave the transaction. One refusal
 names every posting to rewrite. Units bought in the same transaction, or given
 up as a fee, are no part of the move: a purchase keeps the transaction's own day
-and is not named. A return of capital and a spin-off put the lot back at another
-cost and keep its date too, so with the date left out they are refused the same
-way, and the posting to write has the cost typed and the lot's date
+and is not named. A shop's entry that sells goods and takes others back moves
+nothing either, and is told the lots those left (see
+[Investment postings](#investment-postings-and-metadata)). A return of capital and
+a spin-off put the lot back at another cost and keep its date too, so with the
+date left out they are refused the same way, and the posting to write has the cost
+typed and the lot's date
 (`Assets:Broker 10 VTI {95.00 USD, 2023-01-10}` beside `Assets:Cash 50.00 USD`).
 Units back at another cost are a sale and a repurchase, which writes, only when
 the transaction books the difference: an account under the ledger's income root
@@ -3438,6 +3441,20 @@ has a price for them. Where the units may be new, as for a price beside
 as for `{}` beside that amount and the 20.00 GBP given back, the entry is written
 with a warning that names the lot. A purchase, a reinvested dividend and an entry
 that the ledger already has are told nothing.
+
+One entry may do both, as a shop types its market day: five mugs sold, and two of
+an earlier day's brought back. `Assets:Stock -5 MUG {}` and `Assets:Stock 2 MUG {}`
+beside `Assets:Bank 30.00 GBP` and `Income:Sales -30.00 GBP` are refused (exit
+**2**), since Beancount would open a lot of that day at what is left over, and are
+told `'Assets:Stock 2 MUG {3.50 GBP, 2023-10-10}'` and `'Expenses:COGS'` with no
+amount, which then takes what five cost less the two. Goods sold in no earlier
+entry may be of those that this one sells. It is read so where an earlier sale of
+such goods booked to one of its accounts and had their cost in an expense, or where
+its own amounts say so: an expense or the income has just that cost in it. A shop
+that books only its margin has nothing that tells such an entry from a lot
+rewritten at another cost, so it is told both. A split, a reverse split, also one
+with cash for a fraction, a move to another account and a fee in units are answered
+as moves, with the date and the whole cost of the lot.
 
 Where the customer takes other goods for them and pays the difference, the expense
 is what those cost less the cost of what came back. `Assets:Stock -2 MUG` beside

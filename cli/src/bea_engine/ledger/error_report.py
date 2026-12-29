@@ -63,6 +63,7 @@ from bea_engine.ledger.lot_advice import (
     rounded_purchase,
     short_origins,
     sold_for,
+    taken_back,
     uncosted_origins,
     unfilled_return,
     unfilled_sale,
@@ -969,6 +970,14 @@ def _inactive_pad(report: ErrorReport, said: Words) -> None:
         said.hints.append(pad_hint)
 
 
+def _back_for_others(proposal: Proposal, entry: Any, purchases: Sequence[Any]) -> bool:
+    """Whether the goods that read as `purchases` came back in an entry that sells others, so that nothing pays for
+    them (w1/781)."""
+    back = taken_back(proposal, entry)
+    sells = any(leg.cost is not None and leg.units.number < 0 for leg in entry.postings)
+    return back is not None and sells and {leg.units.currency for leg in purchases} <= back.named.keys()
+
+
 def _unbalanced(report: ErrorReport, said: Words) -> None:
     """What a transaction that does not balance leaves out: a cost, a lot, a price, or a rounding."""
     from beancount.core import interpolate
@@ -999,6 +1008,8 @@ def _unbalanced(report: ErrorReport, said: Words) -> None:
         said.hints.extend(told)
         return
     purchases = _purchase_legs(error.entry.postings, proposal.options)
+    if said.appended and purchases and _back_for_others(proposal, error.entry, purchases):
+        return  # `_goods_taken_back` named their lots.
     if purchases:
         said.hints.append(_purchase_hint(purchases, residual))
     # A first purchase reads exactly like an exchange; more of a commodity
