@@ -3,8 +3,8 @@
 `bea` is the command-line interface for [Beancount.io](https://beancount.io).
 Create and edit plain-text Beancount ledgers, import bank exports, validate
 accounts, run BQL queries, and generate financial reports. Local bookkeeping
-needs no Beancount.io account. Optional AI assistance and hosted ledger
-management use your Beancount.io credentials.
+needs no Beancount.io account. Managing ledgers hosted on Beancount.io uses your
+Beancount.io login.
 
 The Python distribution is **`beancount-io`**; its executable is **`bea`**.
 Run `bea --version` and `bea COMMAND --help` to check the version and options

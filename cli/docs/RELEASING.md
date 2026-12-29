@@ -10,10 +10,9 @@ The workflow validates the tag, runs `make check-all`, exports a hash-pinned
 exact artifacts through clean uv-tool (wheel) and pip (sdist) installations on
 Linux, macOS, and Windows with Python 3.12 and 3.14. The same reusable
 `cli-install.yml` gate runs on ordinary CLI pull requests and main pushes,
-including the optional AI dependencies and temporary Homebrew taps on macOS
-and Linux. After
-the checks pass, it publishes to PyPI using trusted publishing, creates the
-GitHub Release, and pushes `Formula/bea.rb` to `bex-co/homebrew-tap`.
+including temporary Homebrew taps on macOS and Linux. After the checks pass, it
+publishes to PyPI using trusted publishing, creates the GitHub Release, and pushes
+`Formula/bea.rb` to `bex-co/homebrew-tap`.
 Publication is sequential across these services; a downstream failure may
 require rerunning the workflow to finish distributing an already-published
 version. Post-publication jobs install the pinned version from real PyPI and

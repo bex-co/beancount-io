@@ -155,7 +155,7 @@ Run arbitrary Python importers on the user's machine or their explicitly configu
 
 For general importer output, preserve Beancount source and metadata. Convenience JSON transaction input can coexist with this path, but must reject unsupported fields rather than drop them. An import of more than 100 directives must not be silently split into apparently atomic `/entries` calls. General import-to-hosting waits for an adequate source-change contract.
 
-Already linked bank accounts use the existing hosted bank workflow. Initial bank connection remains a browser step. Receipt extraction and optional AI categorization are explicit capabilities; they do not become prerequisites for deterministic CSV importing.
+Already linked bank accounts use the existing hosted bank workflow. Initial bank connection remains a browser step. Receipt extraction and categorization by a model are left to the external agent that drives `bea`; they do not become prerequisites for deterministic CSV importing.
 
 **8. What makes writing safe enough for unattended operation?**
 

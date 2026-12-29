@@ -39,6 +39,34 @@ Everything else that changed is in the
   the import adds the right ones, and correct older ones by hand. From a
   brokerage OFX file 0.5.0 took the deposits and left out the trades without
   saying so. bea now refuses the file: import it with a Python importer.
+- **PayPal files with `Memo` rows.** An authorization or an invoice you sent moves
+  no money, but 0.5.0 booked it as a payment of its own unless the mapping had
+  `direction=`. bea now stops on such a file, also with a mapping it remembers,
+  and prints the `--csv` line that leaves those rows out, with
+  `direction=Balance Impact` added. Run that line; after one successful import
+  bea remembers it. Then delete the entries that 0.5.0 made from `Memo` rows. The
+  real payments can stay: bea recognizes them.
+- **Amount columns that name a currency,** such as `Amount (EUR)`. Unless the
+  account was open for EUR alone, 0.5.0 could book those amounts in your
+  account's or ledger's own currency, such as USD. bea now stops on such a file,
+  also with a mapping it remembers, and prints the `--csv` line with
+  `currency=EUR` added. If your account is not open for EUR, first add EUR to its
+  `open` line, or import into an account that is open for it, as the message says.
+  Before you run the line with `--apply`, delete the entries that this file made
+  in the wrong currency, or both stay in the ledger.
+- **Card files that list purchases as positive,** as Amex, Discover and Apple Card
+  exports do. 0.5.0 booked each purchase as a payment, and each payment as a
+  purchase. bea still does, but now asks about it in a note. If the note is right,
+  delete the entries already made from the file and import it again with
+  `--csv sign=ledger`. bea remembers that for this file only, so pass it with each
+  new one, also in a scheduled import.
+- **Files with a fee column.** bea books the amounts without the fees, as 0.5.0
+  did. When the file's own balance shows that the fees come on top, as in a
+  Revolut export, a note now gives the total still to be booked. Add those fees,
+  and the ones from earlier files, by hand.
+- **Numbers such as `0,250`.** `bea add` in 0.5.0 read `0,250 BTC` as 250 BTC. It
+  now refuses the number and names the one to write, `0.250`. Change scripts that
+  pass such numbers, and look in your ledger for amounts 1,000 times too large.
 - **Imports with an `id=` column.** Two rows of one file whose IDs differ are now
   two transactions, even with the same date, text and amount, and also when your
   ledger already has one of them. bea used to stop and ask for `--duplicates`, and
@@ -61,8 +89,10 @@ Everything else that changed is in the
   states no cost, also with `--allow-errors`: Beancount would book it beside the
   lot, with no gain. Write a purchase as `10 AAPL {120 USD}`, and a sale as
   `-2 AAPL {} @ 120 USD` with a posting to an income account for the gain. The
-  message gives the form for your entry, transfers included. Entries already in
-  your ledger still load.
+  message gives the form for your entry, transfers included. The same goes for
+  goods that a customer returns, also after the last one was sold: write them with
+  the cost and date of the lot they left. Entries already in your ledger still
+  load.
 - **Scripts that read report output.** Read CSV columns by name, not by position:
   `bea report capital-gains` has a new `label` column after `acquired`, and
   `bea report register` has `cost_label` after `cost_date` and `checked` at the
