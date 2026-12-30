@@ -104,6 +104,12 @@ export default defineConfig({
           handler: "./server/public-url.ts",
         },
       ],
+      // Static files never reach src/server.ts, which sets this on every
+      // response it answers. A rule's headers are only added to a 2xx
+      // response, so neither place is enough alone.
+      routeRules: {
+        "/**": { headers: { "x-content-type-options": "nosniff" } },
+      },
       // Radix/sonner/cmdk ship "use client" for Next.js App Router. TanStack
       // Start is plain SSR, not RSC, so the directive Rollup drops while
       // bundling changes nothing at runtime — it only floods the server build
