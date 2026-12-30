@@ -64,10 +64,19 @@ def _hostile_urls(tmp_path: Path) -> list[str]:
         f"ssh://-oProxyCommand=touch {marker}/alice/books.git",
         "file:///etc",
         "/srv/alice/books.git",
+        "git@example.test:alice/\x1b[2J;touch${IFS}PWNED",
+        "-u@example.test:alice/books.git",
+        "git@example.test:alice/\x00books.git",
+        "ssh://git@example.test/alice/\x00books.git",
+        "ssh://git@example.test/alice/\x1b[2Jbooks.git",
+        "\x1bssh://git@example.test/alice/books.git",
+        "ssh://git@example.test/alice/books\n.git",
+        "ssh://-u@example.test/alice/books.git",
+        "https://-u@example.test/alice/books.git",
     ]
 
 
-@pytest.mark.parametrize("index", range(7))
+@pytest.mark.parametrize("index", range(16))
 @pytest.mark.parametrize("name", [".", "books"])
 def test_clone_refuses_a_hostile_url(httpx_mock: HTTPXMock, tmp_path: Path, index: int, name: str) -> None:
     url = _hostile_urls(tmp_path)[index]
@@ -81,6 +90,23 @@ def test_clone_refuses_a_hostile_url(httpx_mock: HTTPXMock, tmp_path: Path, inde
     assert "cloned to" not in result.output
     assert not _marker(tmp_path).exists()
     assert sorted(p.name for p in Path.cwd().iterdir()) == before
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "ssh://git@localhost:2222/a/b.git",
+        "ssh://git@my_host:2222/a/b.git",
+        "ssh://git@[::1]:2222/a/b.git",
+        "ssh://git@b\u00fccher.test/a/b.git",
+        "ssh://example.test/a/b.git",
+        "git@host:~a/b.git",
+        "git-user@host:a/-b.git",
+        "https://user:-token@example.test:8443/a/b.git",
+    ],
+)
+def test_an_ordinary_address_is_accepted(url: str) -> None:
+    assert manager.check_clone_url(url) == url
 
 
 @pytest.mark.parametrize("name", [".", "..", "../escaped", "../src", "/tmp/abs", "Books"])
@@ -160,8 +186,6 @@ def test_create_clone_refuses_a_hostile_url_but_reports_the_creation(
         ("git@example.test:alice/$(touch${IFS}PWNED).git", True),
         ("git@example.test:alice/`touch${IFS}PWNED`.git", True),
         ("git@example.test:alice/';touch${IFS}PWNED;'.git", True),
-        ("git@example.test:alice/\x1b[2J;touch${IFS}PWNED", True),
-        ("-u@example.test:alice/books.git", False),
     ],
 )
 def test_the_printed_clone_command_is_safe_to_paste(

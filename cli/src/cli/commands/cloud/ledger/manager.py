@@ -271,21 +271,24 @@ def require_ssh_url(ledger: LedgerInfo) -> str:
 
 # `git@host:owner/name.git`: the scp-like form the service hands out. The user
 # part is required so `ext::<command>`-style transports cannot match.
-_SCP_LIKE_URL = re.compile(r"[A-Za-z0-9._-]+@[A-Za-z0-9][A-Za-z0-9.-]*:[^\s-]\S*")
+_SCP_LIKE_URL = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[^\s-]\S*")
 _URL_SCHEMES = {"ssh", "https"}
+# Looked for in the address itself: `urlsplit` drops some of these from its parts.
+_SPACE_OR_CONTROL = re.compile(r"[\s\x00-\x1f\x7f-\x9f]")
 
 
 def check_clone_url(git_remote_url: str) -> str:
     """The server's clone URL, if it is an `ssh://`, `https://` or `user@host:path` remote."""
-    if _SCP_LIKE_URL.fullmatch(git_remote_url):
-        return git_remote_url
-    try:
-        parts = urlsplit(git_remote_url)
-        scheme, hostname = parts.scheme, parts.hostname
-    except ValueError:
-        scheme, hostname = "", None
-    if scheme in _URL_SCHEMES and hostname and not hostname.startswith("-") and not re.search(r"\s", git_remote_url):
-        return git_remote_url
+    if not _SPACE_OR_CONTROL.search(git_remote_url):
+        if _SCP_LIKE_URL.fullmatch(git_remote_url):
+            return git_remote_url
+        try:
+            parts = urlsplit(git_remote_url)
+            scheme, username, hostname = parts.scheme, parts.username or "", parts.hostname
+        except ValueError:
+            scheme, username, hostname = "", "", None
+        if scheme in _URL_SCHEMES and hostname and not username.startswith("-") and not hostname.startswith("-"):
+            return git_remote_url
     raise UnsafeCloneSource(
         f"Unexpected server response: the clone URL {single_line(git_remote_url)!r} is not an ssh://, "
         "https:// or user@host:path remote; refusing to pass it to git."
