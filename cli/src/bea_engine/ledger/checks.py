@@ -522,6 +522,7 @@ def warnings(proposal: Judged) -> list[str]:
         *unopened_shorts.early_warnings(proposal),
         # A write that is no import is refused for these.
         *uncosted_covers.warnings(proposal, proposal.beside_shorts),
+        *(uncosted_covers.said_of(move.entry, *moved_leg(proposal, move)) for move in proposal.misbooked),
     ]
 
 

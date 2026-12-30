@@ -291,14 +291,14 @@ def fetched(proposal: Proposal, entry: Any, sales: Collection[Any]) -> Fetched:
         return Fetched()
     may_take = [leg for leg in others if _may_take(proposal, leg)]
     income = [leg for leg in may_take if leg.units.number]
-    named = [leg for leg in income if _is_named_for_gains(proposal, leg)]
+    named = [leg for leg in income if is_named_for_gains(proposal, leg)]
     used = proposal.used_for_gains
     weigh = partial(_fetched, proposal, entry, typed, sales, others)
     # What is given no amount, or 0, is there to take what is left.
     empty = [leg for leg in (blank, *may_take) if leg is not None and not unheld_lots._units(leg)]
     if empty and _may_take(proposal, empty[0]):
         gains = empty[0].account
-        is_for_gains = _is_named_for_gains(proposal, empty[0]) or gains in used
+        is_for_gains = is_named_for_gains(proposal, empty[0]) or gains in used
         return Fetched(gains=gains) if named and not is_for_gains else weigh(named, gains)
     takers = named or [leg for leg in income if leg.account in used]
     if blank is not None:
@@ -430,10 +430,10 @@ def _may_take(proposal: Proposal, leg: Any) -> bool:
     if leg.cost is not None:
         return False
     is_income = unheld_lots._root(leg.account) == proposal.income and not is_named(leg.account, NO_GAINS)
-    return is_income or _is_named_for_gains(proposal, leg)
+    return is_income or is_named_for_gains(proposal, leg)
 
 
-def _is_named_for_gains(proposal: Proposal, leg: Any) -> bool:
+def is_named_for_gains(proposal: Proposal, leg: Any) -> bool:
     """`_is_gain`, without the fees and the taxes of trades and the capital of an owner."""
     if not _is_gain(proposal, leg):
         return False

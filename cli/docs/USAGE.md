@@ -3812,7 +3812,23 @@ date. When units come back and no lot balances, the refusal says what the lot wo
 have cost and which comes nearest. Bulk input and `bea import` are
 refused the same way. The sale form stands alone where money comes in and no units
 do, and wherever a posting has a price or an income account (record a dividend paid
-the same day on its own) or an expense takes the difference.
+the same day on its own) or an expense takes the difference, unless the new units
+have the date of a lot, next.
+
+An amortization, an accretion and a write-down give a lot another cost, and income
+or an expense takes the difference: a bond's premium for the year, or the interest
+that a savings bond or a CD keeps. As many units come back as are given up, with
+the date (or the label) of a lot the account holds, and that is the lot given up. So
+the old units name it, with no price and no posting for a gain:
+`'Assets:Broker -5 NOTE {1012.00 USD, 2025-02-05}'` beside
+`'Assets:Broker 5 NOTE {1009.00 USD, 2025-02-05}'` and `Income:Interest` with no
+amount, alone or beside the coupon. Where they name none, or have a `{}` that
+Beancount fills from another lot, the refusal names that lot (exit **2**, nothing
+written) and leaves the other postings as typed. `bea import` still writes the
+second kind, with a warning that says the same. Of two lots of that date the typed
+amounts say which. Where they do not, the sale form above stands, as it does for new
+units with no date or the transaction's own, which were bought that day, and where
+both cash and an income account for gains take a part.
 
 New shares of another commodity written with no lot date are dated the
 transaction's own day, as a purchase is. `'Assets:Broker -10 FB {}'` beside

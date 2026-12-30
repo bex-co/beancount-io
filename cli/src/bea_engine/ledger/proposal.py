@@ -12,7 +12,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
-from functools import cached_property
+from functools import cached_property, partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
@@ -252,7 +252,8 @@ class Proposal:
 
         if self._as_written is None:
             self._as_written = {}
-            tail = b"\n".join(self._candidate_lines[self.existing_lines :]).decode("utf-8", errors="replace")
+            # Beancount reads no commodity of one letter, as `-10 T`, at the very end of a text.
+            tail = b"\n".join([*self._candidate_lines[self.existing_lines :], b""]).decode("utf-8", errors="replace")
 
             def located(meta: Any) -> dict[str, Any]:
                 return {**(meta or {}), "filename": name, "lineno": self.existing_lines + int(meta["lineno"])}
@@ -426,7 +427,17 @@ class Proposal:
 
     @cached_property
     def moves(self) -> list[_UncostedMove]:
-        """The moves the write adds that keep no lot, refused with the postings that do.
+        """The moves the write adds that are refused with the postings that keep the lot."""
+        return [move for move in self._moves if not (self.imported and move.booked)]
+
+    @cached_property
+    def misbooked(self) -> list[_UncostedMove]:
+        """Those that an import writes as it did before, with another lot reduced than the one they name (w1/798)."""
+        return [move for move in self._moves if self.imported and move.booked]
+
+    @cached_property
+    def _moves(self) -> list[_UncostedMove]:
+        """The moves the write adds that keep no lot, with the postings that do.
 
         One the load could not book is left out of the checks that read its
         `{}` as a purchase's or a sale's (w1/696, w1/697).
@@ -457,6 +468,8 @@ class Proposal:
             failed={_meta_location(error.entry) for error in self.load_errors if isinstance(error.entry, Transaction)},
             refused=sold | {_meta_location(entry) for entry, _ in self.priced_legs},
             told=self.told.moved,
+            gains=partial(untaken_gains.is_named_for_gains, self),
+            imported=self.imported,
         )
 
     @cached_property

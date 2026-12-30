@@ -485,6 +485,7 @@ class _UncostedMove:
     # What is quoted in the units it takes in, for a purchase (w1/706), which may have a move beside it (w1/709).
     given: tuple[str, ...] = ()
     sale: bool = False  # what is stated twice gives the units up (w1/711)
+    booked: bool = False  # it loads, though not with the lot that it says, and was written so before w1/798
 
 
 # Where units go to no asset account: a donation, a fee, a purchase paid in kind (w1/696).
@@ -1115,14 +1116,12 @@ class _CarriedCost:
     hint: str
     certain: bool  # else it reads as a sale as well, and `hint` goes after the sale form
     price: str = ""  # what that sale would be priced at, where the new units' cost says it
+    dated: bool = False  # only the date of the new units says that these are the lots (w1/798)
 
 
 @dataclass(frozen=True)
 class _Exchange:
-    """A transaction, as written, that gives up units naming no lot and says nothing of a sale (w1/705).
-
-    No posting has a price or posts to an income account.
-    """
+    """A transaction, as written, that gives up units naming no lot and prices none (w1/705)."""
 
     entry: Any
     commodity: str
@@ -1133,6 +1132,7 @@ class _Exchange:
     booking: Any  # the first such account's
     income: str
     expenses: str
+    earns: bool  # whether a posting is to an income account
 
     @classmethod
     def of(
@@ -1152,7 +1152,6 @@ class _Exchange:
         blank = [leg for leg in entry.postings if leg.units is MISSING]
         if (
             len(blank) > 1
-            or any(leg.account.split(":", 1)[0] == income for leg in entry.postings)
             or any(leg.price is not None or (leg.cost is not None and leg.cost.merge) for leg in stated)
             or not all(isinstance(leg.units.number, Decimal) and isinstance(leg.units.currency, str) for leg in stated)
         ):
@@ -1187,7 +1186,9 @@ class _Exchange:
             if stated_cost and _cost_currency(leg) is None and len(costed_in) == 1:
                 leg = leg._replace(cost=leg.cost._replace(currency=next(iter(costed_in))))
             kept.append(leg)
-        return cls(entry, commodity, gives, kept, next(iter(blank), None), lots, booking(accounts[0]), income, expenses)
+        earns = any(leg.account.split(":", 1)[0] == income for leg in entry.postings)
+        own = booking(accounts[0])
+        return cls(entry, commodity, gives, kept, next(iter(blank), None), lots, own, income, expenses, earns)
 
     @property
     def units(self) -> Decimal:
@@ -1335,15 +1336,17 @@ def _recosted_exchange(exchange: _Exchange) -> _CarriedCost | None:
     if not fits:
         return None if settled else _unsettled(exchange, left)
 
-    def named(fit: tuple[_SharedLots, list[Any]]) -> tuple[bool, bool]:
-        # Whether the lots have the dates, and the labels, their new units carry.
-        costs = [lot.cost for lot in fit[0].given]
+    def named(fit: tuple[_SharedLots, list[Any]]) -> tuple[bool, bool, bool]:
+        # Whether the lots have the dates, and the labels, their new units carry, and none has another date.
+        costs, dates = [lot.cost for lot in fit[0].given], {leg.cost.date for leg in fit[1]}
         return (
-            {leg.cost.date for leg in fit[1] if leg.cost.date} <= {cost.date for cost in costs},
+            dates - {None} <= {cost.date for cost in costs},
             {leg.cost.label for leg in fit[1] if leg.cost.label} <= {cost.label for cost in costs},
+            dates >= {cost.date for cost in costs},
         )
 
     best = max(map(named, fits))
+    first = next(fit for fit in fits if named(fit)[:2] == best[:2])
     fits = [fit for fit in fits if named(fit) == best]
     certain = exchange.blank is None or (best[0] and any(leg.cost.date for leg in fits[0][1]))
     if not certain:  # Cash left to fill would pay for a higher cost: sold and bought back.
@@ -1374,6 +1377,7 @@ def _recosted_exchange(exchange: _Exchange) -> _CarriedCost | None:
         kept,
         [*_rewritten_costs(uneven, []), *notes, *exchange.fitting([fit[0] for fit in fits])],
         certain=certain,
+        dated=fits[0] is not first,
     )
 
 
@@ -1398,6 +1402,131 @@ def _unsettled(exchange: _Exchange, left: dict[str, Decimal]) -> _CarriedCost | 
     cash = any(leg.cost is None and leg.units.number > 0 for leg in exchange.kept)
     price = exchange.price(owed, currency) if cash else ""
     return _CarriedCost(exchange.gives, "", _SharedLots([near], [], set(), False), (), hint, certain=False, price=price)
+
+
+#: How long after a trade its transaction may be dated, as on the day it settles.
+_SETTLING = datetime.timedelta(days=7)
+
+
+def _units_back(exchange: _Exchange) -> list[tuple[Any, frozenset[Any]]] | None:
+    """The postings that take back the units an exchange gives up, each with the costs of the lots it may mean (w1/798).
+
+    They are those of its date, or of its label where one has that. New units
+    with neither, or with the day's own date, are bought beside them. None
+    when a posting names no lot there, or not as many units come back.
+    """
+    account, day = exchange.gives[0].account, exchange.entry.date
+    legs = [leg for leg in exchange.kept if leg.units.currency == exchange.commodity]
+    back = []
+    for leg in legs:
+        if leg.cost is None or _stated_cost(leg) is None or not leg.units.number:
+            return None
+        dated = [lot.cost for lot in exchange.lots if leg.cost.date in (lot.cost.date, None)]
+        labelled = [cost for cost in dated if leg.cost.label and cost.label == leg.cost.label]
+        if leg.cost.date == day or (leg.cost.date is None and len(labelled) != 1):
+            continue
+        costs = labelled or dated
+        if {cost.currency for cost in costs} != {_cost_currency(leg)}:
+            return None
+        back.append((leg, frozenset(costs)))
+    whole = sum(leg.units.number for leg, _ in back) == exchange.units
+    return back if whole and {leg.account for leg in (*exchange.gives, *legs)} == {account} else None
+
+
+def _restated_exchange(
+    exchange: _Exchange, gains: Callable[[Any], bool], was_held: Callable[[Any], bool], loaded: bool
+) -> _CarriedCost | None:
+    """The amortization, accretion or write-down an exchange is: a lot comes back at another cost (w1/798).
+
+    `-5 BOND` beside `5 BOND {1009.00 USD, 2025-02-05}` and 15.00 USD of
+    interest was told to sell the oldest lot, and `{}` took that one under
+    FIFO booking. As many units come back as are given up, dated as a lot that
+    is held: that one was given up, whatever takes the difference. Units sold
+    and bought back have the day's own date.
+
+    None where that does not say which lot: two have the date and the amounts
+    fit both, or the amounts fit another. None too where the units may not be
+    that lot's: `was_held` says that one had their cost before, as the lot has
+    that goods go back to. And where it may be a sale, by the postings that
+    take `gains`: beside money, or in the days in which a trade settles. One
+    that `loaded` may only give the lot it took another date.
+    """
+    from beancount.core.data import Booking
+
+    back = _units_back(exchange)
+    if back is None or _left_over(exchange.kept) is None:
+        return None
+    legs = [leg for leg, _ in back]
+    others = [leg for leg in exchange.kept if leg.units.currency != exchange.commodity and leg.units.number]
+    others += [] if exchange.blank is None else [exchange.blank]
+    roots = [leg.account.split(":", 1)[0] for leg in others]
+    money = any(
+        leg.cost is None and root not in (exchange.income, exchange.expenses)
+        for leg, root in zip(others, roots, strict=True)
+    )
+    taking = [root for leg, root in zip(others, roots, strict=True) if gains(leg)]
+    sold = exchange.income in taking
+    late = any(leg.cost.date is None or exchange.entry.date - leg.cost.date <= _SETTLING for leg in legs)
+    if (sold and money) or (late and taking):
+        return None
+    booked = loaded and exchange.gives[0].cost is not None
+    if booked and not _recosted(legs, _cut_lots(exchange.lots, exchange.units)[0]):
+        return None
+
+    def named(given: list[MovedLot]) -> bool:
+        # Whether the lots are those that the new units may mean, each with enough of them.
+        return all(
+            sum(lot.units for lot in given if lot.cost in costs)
+            >= sum(leg.units.number for leg, own in back if own <= costs)
+            for _, costs in back
+        )
+
+    notes: list[str] = []
+    ways = exchange.draws(legs, lambda given: named(given) and (exchange.blank is not None or exchange.settles(given)))
+    # The lots that the amounts fit, whatever the date says.
+    fits = exchange.draws([], exchange.settles) if exchange.blank is None else []
+    if not ways and not fits and not money:
+        ways = exchange.draws(legs, named)
+        apart = _left_over([*exchange.kept, *_reductions(ways[0].given)]) if len(ways) == 1 else None
+        if not apart or len(apart) > 1:
+            return None
+        ((currency, number),) = apart.items()
+        notes = [f"The postings are then {format(abs(number), 'f')} {currency} apart: correct an amount."]
+    if len(ways) != 1 or not _recosted(legs, ways[0].given) or (len(fits) != 1 and any(map(was_held, legs))):
+        return None
+    old = [_leg_at_cost(leg) for leg in _reductions(ways[0].given)]
+    picked = exchange.gives[0].cost is not None and exchange.booking not in (Booking.STRICT, Booking.STRICT_WITH_SIZE)
+    if len(fits) == len(old) == 1 and roots == [exchange.expenses] and not picked:
+        return None  # `_expense_hint` names the lot by that amount (w1/732).
+    if sold:
+        cost = sum(((_stated_cost(leg) or (Decimal(0),))[0] for leg in legs), Decimal(0))
+        price = exchange.price(cost, str(_cost_currency(legs[0])))
+        priced = " and ".join(shlex.quote(f"{leg} {price}") for leg in old)
+        notes.append(f"If the units were sold and bought back, price them: {priced}.")
+    # A label alone leaves the date of its lot to write.
+    undated = [leg for leg in legs if leg.cost.date is None]
+    lots = [
+        replace(lot, units=leg.units.number)
+        for leg, costs in back
+        for lot in exchange.lots
+        if leg.cost.date is None and lot.cost in costs
+    ]
+    written = _dated_legs(undated, lots, recosted=True) if undated else []
+    new = [posting for own, _, _ in written for posting in own]
+    kept = [leg for leg in exchange.kept if not any(leg is other for other in undated)]
+    return exchange.carried(
+        f"gives up {exchange.commodity} that {exchange.gives[0].account} takes back at another cost under the "
+        f"{'label' if new else 'date'} of a lot it holds, as an amortization does",
+        _split_form(
+            [*old, *new], len(old), "an amortization, an accretion or another new cost", "its date" if new else ""
+        ),
+        ways[0],
+        new,
+        kept,
+        [*_rewritten_costs([total for _, uneven, _ in written for total in uneven], []), *notes],
+        certain=True,
+        dated=True,
+    )
 
 
 def _renamed_exchange(exchange: _Exchange, money: Callable[[str], bool] | None) -> _CarriedCost | None:
@@ -1512,7 +1641,9 @@ def _carried_cost(
     beside it, or no units come back for the ones given up.
     """
     exchange = _Exchange.of(entry, held, short, booking, income, expenses)
-    return None if exchange is None else _recosted_exchange(exchange) or _renamed_exchange(exchange, money)
+    if exchange is None or exchange.earns:
+        return None
+    return _recosted_exchange(exchange) or _renamed_exchange(exchange, money)
 
 
 def _unfound_exchange(
@@ -1525,14 +1656,26 @@ def _unfound_exchange(
     *,
     income: str,
     expenses: str,
+    gains: Callable[[Any], bool],
+    was_held: Callable[[Any], bool],
+    loaded: bool,
+    stated: bool,
 ) -> _UncostedMove | None:
     """The return of capital, spin-off, ticker change or merger that `entry`, as written, was meant as (w1/705).
 
     As `_unfound_split` does for a split, where the load found no lot for the
     old units. None too when it may be a sale as well: `_carried_cost` is
-    asked again for what goes beside the sale form.
+    asked again for what goes beside the sale form. Else the new cost of a
+    lot (`_restated_exchange`, w1/798), which alone is asked of an entry
+    that `loaded` with every amount `stated`.
     """
-    read = _carried_cost(entry, remains, short, booking, income=income, expenses=expenses)
+    from beancount.core.data import Booking
+
+    read = None
+    if not stated:
+        read = _carried_cost(entry, remains, short, booking, income=income, expenses=expenses)
+    if read is None and (exchange := _Exchange.of(entry, remains, short, booking, income, expenses)):
+        read = _restated_exchange(exchange, gains, was_held, loaded)
     if read is None or not read.certain:
         return None
     accounts = dict.fromkeys(leg.account for leg in read.gives)
@@ -1543,7 +1686,10 @@ def _unfound_exchange(
     if found is None:
         return None
     posting, why = found
-    return _UncostedMove(entry, posting, (posting.account,), read.postings, read.hint, why)
+    # NONE booking takes units with no cost beside its lots, and the others a `{}` out of one.
+    bare = posting.cost is None
+    taken = loaded and read.dated and bare == (methods[posting.account] is Booking.NONE)
+    return _UncostedMove(entry, posting, (posting.account,), read.postings, read.hint, why, booked=taken)
 
 
 def _uncosted_moves(
@@ -1559,6 +1705,8 @@ def _uncosted_moves(
     failed: set[tuple[Any, Any]],
     refused: set[tuple[Any, Any]],
     told: Callable[[_UncostedMove, Callable[[_Lots], _UncostedMove | None]], _UncostedMove],
+    gains: Callable[[Any], bool],
+    imported: bool,
 ) -> list[_UncostedMove]:
     """The `own` transactions that move units held at cost to other accounts with neither a cost nor a price.
 
@@ -1624,7 +1772,9 @@ def _uncosted_moves(
     that takes the units back in the same account (`_unfound_split`, w1/699),
     and one that gives their cost to units at another cost, or of another
     commodity (`_unfound_exchange`, w1/705). A posting with no amount, filled
-    with old units that have no cost, asks that last question too.
+    with old units that have no cost, asks that last question too. One that
+    loads with another lot reduced than the date of its new units names is
+    `booked` (w1/798), and stays as it is where it was `imported`.
     """
     from beancount.core.amount import Amount
     from beancount.core.convert import get_weight
@@ -1712,12 +1862,18 @@ def _uncosted_moves(
     opened: dict[str, Any] = {}
     lots: _Lots = {}
     uncosted: dict[tuple[str, str], Decimal] = {}
+    costed: set[tuple[Any, ...]] = set()  # what each lot taken in so far cost, by account, commodity and day
 
     def booking(account: str) -> Any:
         return getattr(opened.get(account), "booking", None) or booking_method
 
     def matches(account: str) -> bool:
         return booking(account) not in (Booking.NONE, Booking.AVERAGE)
+
+    def was_held(leg: Any) -> bool:
+        cost, units = _stated_cost(leg), leg.units
+        each = cost and cost[0] / units.number
+        return (leg.account, units.currency, each, _cost_currency(leg), leg.cost.date) in costed
 
     def short(account: str, currency: str) -> bool:
         # Whether a posting at cost would have to match a short there.
@@ -2349,8 +2505,9 @@ def _uncosted_moves(
         place = _meta_location(entry)
         move = None
         unfound = unbooked(entry)
-        # A posting given no amount takes the old units too, where they have no cost (w1/705).
-        if unfound or (place in asked and _fills(entry)):
+        # A posting given no amount takes the old units too, where they have no cost (w1/705), and a `{}` may take
+        # another lot than the one whose date the new units have (w1/798).
+        if place in asked:
             booked = {(leg.meta or {}).get("lineno"): leg.cost for leg in entry.postings if isinstance(leg.cost, Cost)}
             written_as = (
                 asked[place],
@@ -2365,7 +2522,15 @@ def _uncosted_moves(
                 move = move or _unfound_split(
                     *written_as, income=income, expenses=expenses, operating=None if place in failed else operating
                 )
-            move = move or _unfound_exchange(*written_as, income=income, expenses=expenses)
+            move = move or _unfound_exchange(
+                *written_as,
+                income=income,
+                expenses=expenses,
+                gains=gains,
+                was_held=was_held,
+                loaded=place not in failed,
+                stated=not (unfound or _fills(entry)),
+            )
             if move is None and place in failed and (sale := as_loaded(asked[place])) is not None:
                 moves[id(sale)] = moving(sale)
                 refilled.append(sale)  # Kept, so that no later entry gets its id.
@@ -2396,7 +2561,9 @@ def _uncosted_moves(
         if not isinstance(entry, Transaction):
             continue
         postings: Iterable[Any] = entry.postings
-        if (move := find(entry, {})) is not None:
+        if (move := find(entry, {})) is not None and imported and move.booked:
+            found.append(move)
+        elif move is not None:
             found.append(told(move, partial(on_other_lots, entry)))
             postings = move.postings
         elif asked.get(_meta_location(entry)) is entry and (unbooked(entry) or _fills(entry)):
@@ -2407,6 +2574,8 @@ def _uncosted_moves(
                 continue
             if isinstance(leg.cost, Cost):
                 lots.setdefault(key, Inventory()).add_amount(leg.units, leg.cost)
+                if leg.units.number > 0:
+                    costed.add((*key, *leg.cost[:3]))
             elif leg.cost is None:
                 uncosted[key] = uncosted.get(key, Decimal(0)) + leg.units.number
     return found

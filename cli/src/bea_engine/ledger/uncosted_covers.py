@@ -365,12 +365,13 @@ def _postings(entry: Any) -> list[Any]:
 
 def warnings(proposal: Proposal, found: Iterable[Beside]) -> list[str]:
     """What is said of an import, which writes these as it did before."""
-    said = []
-    for advice in told(proposal, found):
-        entry = advice.item.entry
-        title = "".join(f' "{text}"' for text in (entry.payee, entry.narration) if text)
-        said.append(f"In the new transaction{title}, {shlex.quote(advice.leg)} {advice.tail} {advice.hint}")
-    return said
+    return [said_of(advice.item.entry, advice.leg, advice.tail, advice.hint) for advice in told(proposal, found)]
+
+
+def said_of(entry: Any, leg: str, tail: str, hint: str) -> str:
+    """What an import is warned of in a transaction that another write is refused for."""
+    title = "".join(f' "{text}"' for text in (entry.payee, entry.narration) if text)
+    return f"In the new transaction{title}, {shlex.quote(leg)} {tail} {hint}"
 
 
 class _Around(NamedTuple):
