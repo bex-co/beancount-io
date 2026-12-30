@@ -109,6 +109,18 @@ describe("closedAccountNamed", () => {
     ).toEqual({ account: "Liabilities:QaOldCard", closedAt: "2026-09-01" });
   });
 
+  // w21/912: search folds full-width Latin as its ordinary forms, so a
+  // full-width typing of the closed name is still that account, not a new one.
+  it("finds a closed account by its full-width name", () => {
+    expect(
+      closedAccountNamed(
+        "\uff4c\uff49\uff41\uff42\uff49\uff4c\uff49\uff54\uff49\uff45\uff53\uff1a\uff51\uff41\uff4f\uff4c\uff44\uff43\uff41\uff52\uff44",
+        "2026-10-21",
+        closeDates,
+      ),
+    ).toEqual({ account: "Liabilities:QaOldCard", closedAt: "2026-09-01" });
+  });
+
   it("finds nothing for a partial name or before the close", () => {
     expect(
       closedAccountNamed("Liabilities:QaOld", "2026-10-21", closeDates),
