@@ -1,5 +1,6 @@
 import { ApolloServerPlugin } from "@apollo/server";
 import { GraphQLError } from "graphql";
+import { queryFailureCause } from "@/shared/http-error-summary";
 import { logger } from "@/shared/logger";
 import { DomainError, ErrorCategory } from "@/shared/errors";
 
@@ -106,6 +107,7 @@ export const errorLoggingPlugin: ApolloServerPlugin = {
           // Add original error if available
           if (error.originalError) {
             metadata.originalError = error.originalError.message;
+            metadata.cause = queryFailureCause(error.originalError);
           }
 
           // Determine log level and message based on error classification

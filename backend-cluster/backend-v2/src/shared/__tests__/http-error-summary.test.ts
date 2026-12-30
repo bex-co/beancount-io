@@ -1,8 +1,14 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import axios, { AxiosError, AxiosHeaders } from "axios";
+import { DrizzleQueryError } from "drizzle-orm/errors";
+import { DatabaseError } from "pg";
 import { InternalServerError } from "@/shared/errors";
-import { stackFrames, summarizeHttpError } from "../http-error-summary";
+import {
+  queryFailureCause,
+  stackFrames,
+  summarizeHttpError,
+} from "../http-error-summary";
 
 /**
  * What a log line may say about a failed outbound call (w2/m2/008): the
@@ -210,6 +216,79 @@ describe("summarizeHttpError", () => {
     );
 
     expect(summary.message).toBe(`${"x".repeat(499)}${emoji}…`);
+  });
+});
+
+describe("a failed query", () => {
+  const VALUE = "fixture-value";
+  /** Postgres's error as `pg` reads it: every field set, absent ones undefined. */
+  const refusal = (message: string, fields: Record<string, unknown>) =>
+    Object.assign(new DatabaseError(message, 100, "error"), {
+      severity: "ERROR",
+      detail: undefined,
+      where: undefined,
+      routine: "fixture",
+      ...fields,
+    });
+  const failure = (cause: Error) =>
+    new DrizzleQueryError('insert into "t" values ($1)', [VALUE], cause);
+
+  it("keeps the statement and what Postgres names, and no value", () => {
+    const error = failure(
+      refusal('null value in column "c" violates not-null constraint', {
+        code: "23502",
+        detail: `Failing row contains (${VALUE}, null).`,
+        table: "t",
+        column: "c",
+      }),
+    );
+
+    expect(summarizeHttpError(error)).toEqual({
+      name: "Error",
+      message: 'Failed query: insert into "t" values ($1)',
+      cause: {
+        name: "error",
+        message: 'null value in column "c" violates not-null constraint',
+        code: "23502",
+        table: "t",
+        column: "c",
+      },
+    });
+  });
+
+  it("leaves out the value a data exception quotes", () => {
+    const error = failure(
+      refusal(`invalid input syntax for type uuid: "a "${VALUE}""`, {
+        code: "22P02",
+        where: `unnamed portal parameter $1 = '${VALUE}'`,
+      }),
+    );
+
+    expect(queryFailureCause(error)).toEqual({
+      name: "error",
+      message: 'invalid input syntax for type uuid: "…"',
+      code: "22P02",
+    });
+  });
+
+  it("is told from any other failure, and found behind a wrapper", () => {
+    const lost = Object.assign(new Error("read ECONNRESET"), {
+      code: "ECONNRESET",
+    });
+    const cause = { name: "Error", message: lost.message, code: lost.code };
+
+    expect(queryFailureCause(failure(lost))).toEqual(cause);
+    expect(
+      queryFailureCause(new Error("not saved", { cause: failure(lost) })),
+    ).toEqual({
+      name: "Error",
+      message: 'Failed query: insert into "t" values ($1)',
+      cause,
+    });
+    expect(
+      queryFailureCause(new Error("not sent", { cause: lost })),
+    ).toBeUndefined();
+    expect(queryFailureCause(undefined)).toBeUndefined();
   });
 });
 

@@ -15,9 +15,17 @@
  * type, code and request id, and a bounded message with no URL query. It
  * reads fields by name, so any error can be summarised: one that is not an
  * HTTP error keeps its name, code, status and message, and its `cause` is
- * summarised the same way.
+ * summarised the same way. A failed query keeps its statement without the
+ * values bound to it, and a Postgres error the constraint, table and column it
+ * names.
  */
 import { cutChars } from "./errors/bound-echoes";
+import {
+  isPostgresError,
+  isQueryError,
+  postgresMessage,
+  withoutBoundValues,
+} from "./query-error";
 
 export interface HttpErrorSummary {
   name: string;
@@ -33,6 +41,10 @@ export interface HttpErrorSummary {
   errorCode?: string;
   /** The provider's id for the request, for its support. */
   requestId?: string;
+  /** What a Postgres error names. */
+  constraint?: string;
+  table?: string;
+  column?: string;
   cause?: HttpErrorSummary;
 }
 
@@ -54,9 +66,12 @@ function token(value: unknown): string | undefined {
   return typeof value === "string" && TOKEN.test(value) ? value : undefined;
 }
 
-/** A message with each URL's credentials, query and fragment removed, cut at {@link MESSAGE_MAX}. */
+/**
+ * A message with each URL's credentials, query and fragment and a failed
+ * query's values removed, cut at {@link MESSAGE_MAX}.
+ */
 function safeMessage(message: string): string {
-  const text = message
+  const text = withoutBoundValues(message)
     .replace(/\b([a-z][a-z\d+.-]*:\/\/)[^\s/?#"'<>@]*@/gi, "$1")
     .replace(/\b([a-z][a-z\d+.-]*:\/\/[^\s?#"'<>]*)[?#][^\s"'<>]*/gi, "$1");
   return cutChars(text, MESSAGE_MAX);
@@ -87,10 +102,12 @@ function summarize(error: unknown, depth: number): HttpErrorSummary {
     return { name: typeof error, message: safeMessage(String(error)) };
   }
 
+  const postgres = isPostgresError(fields);
+  const message = typeof fields.message === "string" ? fields.message : "";
   const summary: HttpErrorSummary = {
     name: typeof fields.name === "string" ? fields.name : "Object",
     message: safeMessage(
-      typeof fields.message === "string" ? fields.message : "",
+      postgres ? postgresMessage(fields.code, message) : message,
     ),
   };
   const code = token(fields.code) ?? token(fields.category);
@@ -123,6 +140,13 @@ function summarize(error: unknown, depth: number): HttpErrorSummary {
   const requestId = token(body?.request_id) ?? token(metadata?.requestId);
   if (requestId) summary.requestId = requestId;
 
+  if (postgres) {
+    for (const key of ["constraint", "table", "column"] as const) {
+      const name = token(fields[key]);
+      if (name) summary[key] = name;
+    }
+  }
+
   if (depth < MAX_DEPTH && fields.cause !== undefined && fields.cause !== null)
     summary.cause = summarize(fields.cause, depth + 1);
   return summary;
@@ -137,12 +161,32 @@ export function summarizeHttpError(error: unknown): HttpErrorSummary {
 }
 
 /**
+ * The summary of `error`'s cause when a failed query is behind it, for a line
+ * that already writes the error's own message: the database's error, or for an
+ * error that wraps the query's, the statement and then the database's error.
+ * Undefined for any other failure.
+ */
+export function queryFailureCause(
+  error: unknown,
+): HttpErrorSummary | undefined {
+  let link = record(error);
+  for (let depth = 0; link && depth <= MAX_DEPTH; depth++) {
+    if (isQueryError(link) || isPostgresError(link))
+      return summarizeHttpError(error).cause;
+    link = record(link.cause);
+  }
+  return undefined;
+}
+
+/**
  * Where an error was thrown: its stack's call sites, without the first line,
  * which repeats the message unbounded.
  */
 export function stackFrames(error: unknown): string | undefined {
   const stack = record(error)?.stack;
   if (typeof stack !== "string") return undefined;
-  const frames = stack.split("\n").filter((line) => /^\s+at /.test(line));
+  const frames = withoutBoundValues(stack)
+    .split("\n")
+    .filter((line) => /^\s+at /.test(line));
   return frames.length > 0 ? frames.slice(0, FRAMES_MAX).join("\n") : undefined;
 }

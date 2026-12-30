@@ -2,12 +2,22 @@ import winston from "winston";
 import LokiTransport from "winston-loki";
 import { config } from "@/config/config";
 import { getRequestContext } from "@/shared/async-context";
+import { dropQueryValues } from "@/shared/query-error";
 
 /**
  * Request-context fields that may be written to a log line. Adding one is a
  * deliberate act — the context also carries the caller's credential.
  */
 const LOGGABLE_CONTEXT_KEYS = ["requestId", "userId", "operationId"] as const;
+
+/**
+ * Every line passes here before any transport reads it: `info` is winston's own
+ * object for the line, and Loki sends its fields beside the formatted text.
+ */
+const withoutQueryValues = winston.format((info) => {
+  dropQueryValues(info);
+  return info;
+});
 
 /**
  * Logger interface for abstracting logging implementation.
@@ -214,6 +224,7 @@ class ProductionLogger extends BaseLogger {
       format: combine(
         timestamp(),
         errors({ stack: true }),
+        withoutQueryValues(),
         format.json(), // Compact single-line JSON
       ),
       transports: productionTransports,
@@ -255,7 +266,7 @@ class DevelopmentLogger extends BaseLogger {
 
     return createLogger({
       level: "debug",
-      format: combine(timestamp(), textFormat),
+      format: combine(timestamp(), withoutQueryValues(), textFormat),
       transports: [
         new transports.Console({
           format: combine(format.colorize(), timestamp(), textFormat),

@@ -4,6 +4,7 @@ import {
   DomainError,
   ErrorCategory,
 } from "@/shared/errors";
+import { queryFailureCause } from "@/shared/http-error-summary";
 import { logger } from "@/shared/logger";
 import { config } from "@/config/config";
 import { matchedOpId } from "@/server/api/rest-op-id";
@@ -85,6 +86,7 @@ export function restErrorMiddleware(): Router.Middleware {
           message: error.message,
           method: ctx.method,
           opId: matchedOpId(ctx),
+          cause: queryFailureCause(error),
         });
 
         ctx.status =
@@ -113,6 +115,7 @@ export function restErrorMiddleware(): Router.Middleware {
         method: ctx.method,
         opId: matchedOpId(ctx),
         stack: error instanceof Error ? error.stack : undefined,
+        cause: queryFailureCause(error),
       });
 
       ctx.status = 500;

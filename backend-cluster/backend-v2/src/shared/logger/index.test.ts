@@ -1,3 +1,6 @@
+import { Writable } from "node:stream";
+import { DrizzleQueryError } from "drizzle-orm/errors";
+import winston from "winston";
 import { logger } from ".";
 import { asyncContext } from "@/shared/async-context";
 
@@ -44,6 +47,38 @@ describe("logger", () => {
   it("should have appropriate log level for test environment", () => {
     // In test environment, logger uses debug level (config.env resolves to "test")
     expect(logger.level).toBe("debug");
+  });
+
+  // Production's format is covered by query-error-log-lines.test.ts.
+  it("writes a failed query without its values in the development format", () => {
+    const { winstonInstance } = logger as unknown as {
+      winstonInstance: winston.Logger;
+    };
+    const written: string[] = [];
+    const transport = new winston.transports.Stream({
+      stream: new Writable({
+        write(chunk, _encoding, done) {
+          written.push(String(chunk));
+          done();
+        },
+      }),
+    });
+    winstonInstance.add(transport);
+    try {
+      const error = new DrizzleQueryError(
+        'select "id" from "users" where "email" = $1',
+        ["ada@example.com"],
+        new Error("timeout"),
+      );
+      logger.error(`Lookup failed: ${error.message}`, { error });
+    } finally {
+      winstonInstance.remove(transport);
+    }
+
+    expect(written).toHaveLength(1);
+    expect(written[0]).not.toContain("ada@example.com");
+    expect(written[0]).toContain('Lookup failed: Failed query: select "id"');
+    expect(written[0]).toContain('"query": "select');
   });
 
   describe("child logger", () => {
