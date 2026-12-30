@@ -23,9 +23,19 @@ from bea_engine.ledger.assertion_hints import _appended_transactions, _assertion
 from bea_engine.ledger.entry_places import _lifecycles, _meta_location, _proposed_entry, _rewritten_in_place
 from bea_engine.ledger.held_units import LedgerHoldings
 from bea_engine.ledger.lot_moves import UndatedMove, UndatedSwap, undated_moves
-from bea_engine.ledger.lot_specs import ToldRow, _lots_taken, _positive_lots
+from bea_engine.ledger.lot_specs import (
+    MovedLot,
+    ToldRow,
+    _cost_terms,
+    _lots_less,
+    _lots_named,
+    _lots_taken,
+    _names_no_lot,
+    _positive_lots,
+    _spec_matches,
+)
 from bea_engine.ledger.refusals import RowText, _exit_refusal, is_invalid_pad_account, is_syntax_error, is_unused_open
-from bea_engine.ledger.sale_forms import SaleLots, _Holding, _lots_to_sell, _too_few
+from bea_engine.ledger.sale_forms import Fetched, SaleLots, _after, _Holding, _lots_to_sell, _too_few
 from bea_engine.ledger.standing import _in_line_order, _on_the_writes_copy, _preexisting_errors
 from bea_engine.ledger.text import lexer_lines
 from bea_engine.ledger.uncosted_legs import _filled_with, _uncosted_legs, _uncosted_moves, _UncostedMove
@@ -481,6 +491,15 @@ class Proposal:
     def gains_taken(self) -> list[tuple[Any, set[str], str]]:
         """The transactions that close a lot or a short at a price, and where their gains went."""
         return uncosted_covers.gains_taken(self.entries, self.income)
+
+    @cached_property
+    def used_for_gains(self) -> set[str]:
+        """The income accounts that took the gain of a trade before this write, alone in their transactions (w1/797)."""
+
+        def income(entry: Any) -> set[str]:
+            return {leg.account for leg in entry.postings if unheld_lots._root(leg.account) == self.income}
+
+        return {taker for entry, _, taker in self.gains_taken if not self.own(entry) and income(entry) == {taker}}
 
     @cached_property
     def _by_day(self) -> dict[datetime.date, list[Any]]:
@@ -1038,9 +1057,9 @@ class Proposal:
 
         Only lots costed in the sale's `currency` count; where the account holds none, no lot is named, only the
         currencies its lots are costed in (w1/458). Nor is one that a refused row before the sale is told to take
-        (w1/775).
+        (w1/775), or that another posting of its own transaction takes (w1/797).
         """
-        key = "sale", posting.account, str(posting.units), currency
+        key = "sale", posting.account, str(posting.units), currency, unheld_lots._line(posting)
         if key not in self.read(entry):
             found = self._sale_lots(entry, posting, currency)
             self.read(entry)[key] = found
@@ -1052,16 +1071,89 @@ class Proposal:
             return SaleLots([], others)
         account, commodity, sold = posting.account, posting.units.currency, -posting.units.number
         legs, hidden = _lots_to_sell(lots, sold, booking)
-        if not (taken := self.told.taken(entry, {(account, commodity)})):
+        named, unnamed = self._lots_beside(entry, posting, lots)
+        taken, beside = self.told.taken(entry, {(account, commodity)}), [*named, *unnamed]
+        if not (taken or beside):
             return SaleLots(legs, hidden=hidden)
-        left = [lot for lot in self.told.left_lots(entry, posting) if currency in (None, lot.cost.currency)]
+        left = [lot for lot in self.free_lots(entry, posting) if currency in (None, lot.cost.currency)]
         if (holds := sum((lot.units.number for lot in left), Decimal(0))) < sold:
-            where = f"a cost in {currency}" if others else "cost"
-            return SaleLots([], short=_too_few(account, commodity, entry.date, sold, holds, where, f" after {taken}"))
-        found, hidden = _lots_to_sell(left, sold, booking)
-        if self.told.unnamed(booking, lots) and found[0][1] == "{}":
-            found = [(lot.units, lot.spec) for lot in _lots_taken(account, left, sold, booking)]
-        return SaleLots(found, hidden=hidden, allows="" if found == legs else f"This allows for {taken} first.")
+            where, after = f"a cost in {currency}" if others else "cost", _after(taken, commodity, beside)
+            return SaleLots([], short=_too_few(account, commodity, entry.date, sold, holds, where, after))
+        # `{}` was ambiguous among the lots, or may take the one that another posting names.
+        in_full = self.told.unnamed(booking, lots) or bool(named)
+
+        def to_sell(left: Sequence[Any]) -> tuple[list[tuple[Decimal, str]], bool]:
+            found, hidden = _lots_to_sell(left, sold, booking)
+            if in_full and found[0][1] == "{}":
+                lots = sorted(_lots_taken(account, left, sold, booking), key=lambda lot: lot.cost.date)
+                found = [(lot.units, lot.spec) for lot in lots]
+            return found, hidden
+
+        found, hidden = to_sell(left)
+        if taken and found != (to_sell(_lots_less(lots, beside))[0] if beside else legs):
+            return SaleLots(found, hidden=hidden, allows=f"This allows for {taken} first.")
+        return SaleLots(found, hidden=hidden)
+
+    def lots_told(self, entry: Any, posting: Any, currency: str | None) -> list[MovedLot]:
+        """The lots that `sale_lots` has a posting take, with the units of each."""
+        left = [lot for lot in self.free_lots(entry, posting) if currency in (None, lot.cost.currency)]
+        legs = self.sale_lots(entry, posting, currency).legs
+        return _lots_named(posting.account, left, legs, self.booking(posting.account))
+
+    def free_lots(self, entry: Any, posting: Any) -> list[Any]:
+        """The lots of a posting's commodity that its account has for it, oldest first: less what refused rows before
+        its transaction take (w1/775), and what the other postings of that do (w1/797)."""
+        lots = self.told.left_lots(entry, posting)
+        named, unnamed = self._lots_beside(entry, posting, lots)
+        return _lots_less(lots, [*named, *unnamed]) if named or unnamed else lots
+
+    def named_beside(self, entry: Any, posting: Any, lots: Sequence[Any]) -> list[MovedLot]:
+        """What the other postings of a posting's transaction take of the `lots` by name."""
+        return self._lots_beside(entry, posting, lots)[0]
+
+    def _lots_beside(self, entry: Any, posting: Any, lots: Sequence[Any]) -> tuple[list[MovedLot], list[MovedLot]]:
+        """What the other postings of its transaction take of the `lots` that a posting's account holds: those that name
+        a lot, wherever they stand, and those before it that name none."""
+        from beancount.core.data import Booking
+        from beancount.core.position import Cost
+
+        account, commodity, line = posting.account, posting.units.currency, unheld_lots._line(posting)
+        beside = [
+            leg
+            for leg in entry.postings
+            if leg is not posting
+            and leg.account == account
+            and unheld_lots._units(leg) < 0
+            and leg.units.currency == commodity
+            and unheld_lots._line(leg) != line
+        ]
+        if not beside or line is None:
+            return [], []
+        booking = self.booking(account)
+        left = list(lots)
+        named: list[MovedLot] = []
+        unnamed: list[MovedLot] = []
+        open_ = [leg for leg in beside if not isinstance(leg.cost, Cost) and _names_no_lot(leg.cost)]
+        for leg in beside:
+            if any(leg is other for other in open_):
+                continue
+            if isinstance(leg.cost, Cost):
+                fit = [lot for lot in left if lot.cost == leg.cost]
+            elif booking is Booking.NONE:
+                terms = _cost_terms(leg.cost, leg.units, entry.date)
+                fit = [lot for lot in left if _cost_terms(lot.cost, lot.units) == terms]
+            else:
+                fit = [lot for lot in left if _spec_matches(leg, lot.cost)]
+            taken = _lots_taken(account, fit, -leg.units.number, booking)
+            named += taken
+            left = _lots_less(left, taken)
+        for leg in open_:
+            if left and (unheld_lots._line(leg) or line) < line:
+                legs = _lots_to_sell(left, -leg.units.number, booking)[0]
+                taken = _lots_named(account, left, legs, booking)
+                unnamed += taken
+                left = _lots_less(left, taken)
+        return named, unnamed
 
     @cached_property
     def uncosted_postings(self) -> dict[tuple[str, str], list[tuple[Any, Any]]]:
@@ -1085,20 +1177,37 @@ class Proposal:
         ]
         return sum(loose, Decimal(0))
 
-    def all_held(self, entry: Any, posting: Any, *, left: bool = True) -> _Holding:
+    def all_held(self, entry: Any, posting: Any, *, left: bool = True, beside: bool = False) -> _Holding:
         """What a posting's account holds of its commodity before `entry`, at cost or else with none (w1/732), and with
-        `left` less what the refused rows before it are told to take (w1/775)."""
+        `left` less what the refused rows before it are told to take (w1/775). With `beside`, less the lots that the
+        other postings of `entry` name (w1/797)."""
         booking, lots, _ = self.held_lots(entry, posting, None)
         named, after = False, ""
         if left and (taken := self.told.taken(entry, {(posting.account, posting.units.currency)})):
             named, after = self.told.unnamed(booking, lots), f" after {taken}"
             lots = self.told.left_lots(entry, posting)
+        if beside and (own := self.named_beside(entry, posting, lots)):
+            named, after = True, _after(after.removeprefix(" after "), posting.units.currency, own)
+            lots = _lots_less(lots, own)
         currencies = {lot.cost.currency for lot in lots}
         for account, commodity in self.lot_postings:
             if account == posting.account and commodity != posting.units.currency:
                 currencies |= {lot.cost.currency for lot in self.holding(entry, account, commodity)}
         loose = Decimal(0) if lots else self.loose_held(entry, posting.account, posting.units.currency)
         return _Holding(booking, lots, loose, currencies, named, after)
+
+    def fetched(self, entry: Any, sales: Sequence[Any]) -> Fetched:
+        """What the other postings of `entry` say that its postings `sales` went for in all (w1/797)."""
+        key = "fetched", *((sale.account, str(sale.units), unheld_lots._line(sale)) for sale in sales)
+        if key not in self.read(entry):
+            found = untaken_gains.fetched(self, entry, sales)
+            self.read(entry)[key] = found
+        return cast(Fetched, self.read(entry)[key])
+
+    def paid_beside(self, entry: Any, sales: Sequence[Any], apart: Mapping[str, Decimal]) -> Sequence[str] | None:
+        """The posting given no amount with what it gets, or pays, once `sales` have their prices, less what is traded
+        `apart` from this entry; None where that is not known (w1/799)."""
+        return untaken_gains.blank_of(self, entry, sales, apart).paid
 
     def cost_flow(self, entry: Any, posting: Any) -> tuple[dict[Any, Decimal], Counter[Any]]:
         """What a posting's account holds of its commodity at cost before each entry, by the entry's place, and how

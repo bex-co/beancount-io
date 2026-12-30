@@ -26,12 +26,13 @@ from collections import defaultdict
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, localcontext
-from functools import cached_property
+from functools import cached_property, partial
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from bea_engine.ledger import unheld_lots
 from bea_engine.ledger.entry_places import _meta_location, _posting_order
 from bea_engine.ledger.held_units import LedgerHoldings
+from bea_engine.ledger.lot_moves import _stated_cost
 from bea_engine.ledger.lot_specs import (
     MovedLot,
     _cost_terms,
@@ -42,7 +43,8 @@ from bea_engine.ledger.lot_specs import (
     _transfer_form,
 )
 from bea_engine.ledger.own_units import closed_up
-from bea_engine.ledger.uncosted_covers import NO_GAINS, _gains_account, is_named
+from bea_engine.ledger.sale_forms import Fetched
+from bea_engine.ledger.uncosted_covers import NO_GAINS, _gains_account, is_named, lots_closed
 from bea_engine.ledger.uncosted_legs import _keep_others
 from bea_engine.ledger.unopened_shorts import _is_option
 
@@ -70,6 +72,7 @@ _NO_CASH = re.compile(r"receivable|owed|llc|partner|trust|venture|clearing|suspe
 #: Those of an account that takes gains, under any root, of one that holds them, and of one for what a sale costs.
 _TAKES_GAINS = re.compile(r"gain|loss|p&l|pnl|profit|capital|trading|invest|realized|write-?off|impair", re.IGNORECASE)
 _HOLDS_GAINS = re.compile(r"gain|unreal|deferred|revaluation|valuation|suspense", re.IGNORECASE)
+_BOOKS_GAINS = re.compile(r"gain|loss|p&l|pnl|profit|realized", re.IGNORECASE)
 _INTEREST = re.compile(r"interest|coupon|discount|accret|amorti[sz]", re.IGNORECASE)
 _FEES = re.compile(r"fee|commission|brokerage|charge|tax", re.IGNORECASE)
 
@@ -247,18 +250,195 @@ def _written_as(typed: Any, blank: Any, amounts: Mapping[str, Decimal]) -> list[
     return written
 
 
-def blank_of(proposal: Proposal, entry: Any, sales: Collection[Any]) -> Blank:
-    """The posting given no amount of an entry whose postings `sales` are told the form of a sale."""
+def blank_of(
+    proposal: Proposal, entry: Any, sales: Collection[Any], apart: Mapping[str, Decimal] | None = None
+) -> Blank:
+    """The posting given no amount of an entry whose postings `sales` are told the form of a sale. `apart` is what those
+    of their units bring that the form leaves to another transaction, by currency (w1/797)."""
     if (typed := _as_typed(proposal, entry)) is None or (blank := _blank(typed)) is None:
         return Blank()
-    if unheld_lots._root(blank.account) == proposal.income:
+    if takes_the_rest(proposal, blank):
         return Blank(gains=blank.account)
     # What takes the gain is left with no amount in its turn.
     taker = next((leg for leg in typed.postings if leg is not blank and _is_gain(proposal, leg)), None)
     others = [leg for leg in typed.postings if leg is not blank and leg is not taker]
     amounts = _at_prices(proposal, entry, others, {unheld_lots._line(sale) for sale in sales})
+    for currency, number in (apart or {}).items():
+        if amounts is not None:
+            amounts[currency] = amounts.get(currency, Decimal(0)) - number
     paid = None if amounts is None else _written_as(typed, blank, amounts)
     return Blank(gains=taker and taker.account, cash=blank.account, paid=paid)
+
+
+def fetched(proposal: Proposal, entry: Any, sales: Collection[Any]) -> Fetched:
+    """What the other postings of `entry` say that its postings `sales` went for: units that name no lot yet (w1/797).
+
+    That is the money that came in, less what came in for something else. An income posting is such other income, or it
+    takes the gain: the one with no amount does, or else one that is named for it or that the ledger books its gains to,
+    and what is named for a dividend, a coupon or the like never does. Of any other nothing says which it is:
+    `Income:Bank -225.00 USD` beside a CD may be the interest or the gain.
+
+    Nor is the price known where another posting gives up a lot and does not say for how much, or where the one with no
+    amount gets some of the money.
+    """
+    if (typed := _as_typed(proposal, entry)) is None:
+        return Fetched()
+    lines, blank = {unheld_lots._line(sale) for sale in sales}, _blank(typed)
+    beside = [leg for leg in typed.postings if unheld_lots._line(leg) not in lines]
+    others = [leg for leg in beside if unheld_lots._states_units(leg)]
+    blanks = [leg for leg in beside if not unheld_lots._states_units(leg)]
+    if len(blanks) > 1 and not all(_may_take(proposal, leg) for leg in blanks):
+        return Fetched()
+    may_take = [leg for leg in others if _may_take(proposal, leg)]
+    income = [leg for leg in may_take if leg.units.number]
+    named = [leg for leg in income if _is_named_for_gains(proposal, leg)]
+    used = proposal.used_for_gains
+    weigh = partial(_fetched, proposal, entry, typed, sales, others)
+    # What is given no amount, or 0, is there to take what is left.
+    empty = [leg for leg in (blank, *may_take) if leg is not None and not unheld_lots._units(leg)]
+    if empty and _may_take(proposal, empty[0]):
+        gains = empty[0].account
+        is_for_gains = _is_named_for_gains(proposal, empty[0]) or gains in used
+        return Fetched(gains=gains) if named and not is_for_gains else weigh(named, gains)
+    takers = named or [leg for leg in income if leg.account in used]
+    if blank is not None:
+        sold = weigh(income, None) if unheld_lots._root(blank.account) == proposal.expenses else Fetched()
+        if sold.total and _is_same(sold.total, -sum(leg.units.number for leg in income)):
+            return sold  # Goods, whose income is what they sold for and whose expense what they cost.
+        return Fetched(gains=next((leg.account for leg in (*empty[1:], *takers)), None))
+    if takers or not income:
+        return weigh(takers, takers[0].account if takers else None)
+    return Fetched(is_even=weigh([], None).is_even)
+
+
+def _fetched(
+    proposal: Proposal,
+    entry: Any,
+    typed: Any,
+    sales: Collection[Any],
+    others: Iterable[Any],
+    gain: Collection[Any],
+    gains: str | None,
+) -> Fetched:
+    """`fetched`, where of the `others` as written the postings `gain` are the gain, which the account `gains` takes."""
+    booked = _booked(entry)
+    came: dict[str, Decimal] = defaultdict(Decimal)
+    weighed: dict[str, Decimal] = defaultdict(Decimal)
+    is_shared = is_open = False
+    for leg in others:
+        worth, weight = _worth(proposal, entry, typed, leg, booked), _weighed(proposal, entry, leg, booked)
+        if worth is None:
+            return Fetched(gains=gains)
+        is_shared = is_shared or worth != weight
+        if weight is None:
+            is_open = True  # a lot that Beancount has yet to find
+        else:
+            weighed[weight[1]] += weight[0]
+        if not any(leg is own for own in gain):
+            came[worth[1]] += worth[0]
+    # The units themselves, all of them, are no money: a trading account takes them in.
+    left = {
+        currency: number
+        for currency, number in came.items()
+        if number and number != -sum(sale.units.number for sale in sales if sale.units.currency == currency)
+    }
+    if len(left) > 1:
+        return Fetched(gains=gains)
+    if not left:
+        return Fetched(Decimal(0), gains=gains, is_shared=is_shared)
+    ((currency, total),) = left.items()
+    # What other units went for may have more digits than the money that was paid.
+    paid = [leg for leg in others if leg.cost is None and leg.price is None]
+    finest = min((_exponent(leg.units.number) for leg in paid), default=0)
+    step = min(_step(currency), Decimal(1).scaleb(finest))
+    is_even = False
+    blanks = [leg.account for leg in typed.postings if not unheld_lots._states_units(leg)]
+    if not (gain or is_open) and len(sales) == 1 and blanks in ([], [gains]):
+        cost = _cost_of(proposal, entry, sales, currency)
+        off = any(number for name, number in weighed.items() if name != currency)
+        is_even = cost is not None and not off and _is_same(total, cost) and _is_same(weighed[currency], cost)
+    if _exponent(total) < _exponent(step):
+        total = total.quantize(step, rounding=ROUND_HALF_UP)
+    return Fetched(_to_cents(total), currency, gains, is_even, is_shared)
+
+
+def _is_same(one: Decimal, other: Decimal) -> bool:
+    """Whether two amounts are the same but for the 28 digits of a cost per unit."""
+    return abs(one - other) < Decimal("1e-9")
+
+
+def _worth(
+    proposal: Proposal, entry: Any, typed: Any, posting: Any, booked: Mapping[Any, Sequence[Any]]
+) -> tuple[Decimal, str] | None:
+    """What a posting as written is worth: units that close a lot, or a short, at their price, and any others at what
+    they cost, as those that only go on to another account. None where it leaves that open."""
+    if posting.cost is None or not _closes(proposal, entry, typed.postings, posting):
+        return _weighed(proposal, entry, posting, booked)
+    if (priced := _priced(proposal, posting)) is not None:
+        return priced[0], priced[1][2]
+    moved = [
+        leg
+        for leg in typed.postings
+        if leg.cost is not None and unheld_lots._states_units(leg) and leg.units.currency == posting.units.currency
+    ]
+    goes_on = not any(leg.price is not None for leg in moved) and not sum(map(unheld_lots._units, moved))
+    return _weighed(proposal, entry, posting, booked) if goes_on else None
+
+
+def _weighed(
+    proposal: Proposal, entry: Any, posting: Any, booked: Mapping[Any, Sequence[Any]]
+) -> tuple[Decimal, str] | None:
+    """What Beancount weighs a posting as written at: its cost, or its price where it has none."""
+    line, units = unheld_lots._line(posting), posting.units.number
+    if posting.cost is not None:
+        cost, currency = _stated_cost(posting), _cost_terms(posting.cost, posting.units)[1]
+        if cost is not None and currency is not None:
+            return cost[0].copy_sign(units), currency
+        lots = booked.get(line)
+        return (_weight(lots), lots[0].cost.currency) if lots else None
+    if posting.price is not None:
+        priced = _priced(proposal, posting)
+        return None if priced is None else (priced[0], priced[1][2])
+    # One typed with no currency has the one that Beancount gave it.
+    loaded = next((leg for leg in entry.postings if line is not None and unheld_lots._line(leg) == line), posting)
+    currency = getattr(loaded.units, "currency", None)
+    return (units, currency) if isinstance(currency, str) else None
+
+
+def _cost_of(proposal: Proposal, entry: Any, sales: Iterable[Any], currency: str) -> Decimal | None:
+    """What the units that `sales` give up cost, by the lots that they are told, and below zero what those cost that
+    they buy back; None where there are none to tell."""
+    cost = Decimal(0)
+    for sale in sales:
+        units = sale.units.number
+        lots = (proposal.lots_told if units < 0 else partial(lots_closed, proposal))(entry, sale, currency)
+        if sum((lot.units for lot in lots), Decimal(0)) != abs(units):
+            return None
+        cost += sum((lot.units * lot.cost.number for lot in lots), Decimal(0)).copy_sign(-units)
+    return cost
+
+
+def takes_the_rest(proposal: Proposal, leg: Any) -> bool:
+    """Whether a posting given no amount is one that takes what the others leave: income, or what is named for gains.
+    Any other is money that a form writes."""
+    return unheld_lots._root(leg.account) == proposal.income or _may_take(proposal, leg)
+
+
+def _may_take(proposal: Proposal, leg: Any) -> bool:
+    """Whether a posting as written may be there for the gain: any income but a dividend, a coupon and the like, or what
+    is named for gains, also in another currency at its rate."""
+    if leg.cost is not None:
+        return False
+    is_income = unheld_lots._root(leg.account) == proposal.income and not is_named(leg.account, NO_GAINS)
+    return is_income or _is_named_for_gains(proposal, leg)
+
+
+def _is_named_for_gains(proposal: Proposal, leg: Any) -> bool:
+    """`_is_gain`, without the fees and the taxes of trades and the capital of an owner."""
+    if not _is_gain(proposal, leg):
+        return False
+    is_income = unheld_lots._root(leg.account) == proposal.income
+    return is_income or (is_named(leg.account, _BOOKS_GAINS) and not is_named(leg.account, _FEES))
 
 
 def _is_gain(proposal: Proposal, leg: Any) -> bool:
@@ -282,6 +462,8 @@ def _at_prices(
             return None
         if priced is not None and (line in sales or leg.cost is None or _closes(proposal, entry, others, leg)):
             left[priced[1][2]] -= priced[0]
+        elif leg.cost is None and unheld_lots._units(leg) < 0 and proposal.held_lots(entry, leg, None)[1]:
+            return None  # Units that went for something the entry does not say (w1/797).
         elif leg.cost is None:
             left[leg.units.currency] -= leg.units.number
         elif line in booked:

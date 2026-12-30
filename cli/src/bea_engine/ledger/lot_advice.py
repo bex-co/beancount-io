@@ -30,6 +30,7 @@ from bea_engine.ledger.lot_specs import (
     _exponent,
     _gives_at_filled_cost,
     _left_over,
+    _lots_less,
     _lots_named,
     _lots_taken,
     _move_legs,
@@ -45,15 +46,17 @@ from bea_engine.ledger.rounding import _rounded_figures
 from bea_engine.ledger.sale_forms import (
     _LESS,
     _SALE_OF_HELD,
+    Fetched,
+    _bare_reductions,
     _expense_hint,
     _ExpenseForm,
     _foreign_price_advice,
     _Holding,
+    _paid_in,
     _priced_purchase_hint,
     _purchase_form,
     _purchase_hint,
     _sale_hint,
-    _sale_proceeds,
     _SaleTerms,
     _too_few,
 )
@@ -128,7 +131,7 @@ def _expense_form(proposal: Proposal, entry: Any, sales: Sequence[Any], left: bo
             and leg.price is None
             and (_empty_cost(leg) if leg.cost else not (leg.meta or {}).get("__automatic__"))
         ):
-            held = proposal.all_held(entry, leg, left=left)
+            held = proposal.all_held(entry, leg, left=left, beside=True)
             if sold or held.lots:
                 given.append(leg)
                 holdings.append(held)
@@ -319,9 +322,19 @@ def uncosted_sale(proposal: Proposal, entry: Any, posting: Any) -> tuple[str, st
         income=income,
         currency=currency,
         prices=[price],
+        fetched=_fetched_at(proposal, entry, posting, [price]),
         what=sold_for(proposal, entry, posting),
         **untaken_gains.blank_of(proposal, entry, [posting])._asdict(),
     )
+
+
+def _fetched_at(proposal: Proposal, entry: Any, posting: Any, prices: Sequence[str]) -> Fetched:
+    """What the other postings say that one fetched, where its own price, if it has one, says the same (w1/797)."""
+    fetched = proposal.fetched(entry, [posting])
+    if not prices:
+        return fetched
+    sign, number, _ = prices[0].split()
+    return fetched if fetched.total == Decimal(number) * (1 if sign == "@@" else -posting.units.number) else Fetched()
 
 
 def uncosted_purchase(proposal: Proposal, entry: Any, posting: Any) -> tuple[str, str]:
@@ -494,6 +507,7 @@ def bare_sale(proposal: Proposal, entry: Any, sales: Sequence[Any]) -> list[str]
         partial(proposal.sale_lots, entry),
         income=proposal.income,
         currency=proposal.operating,
+        fetched=proposal.fetched(entry, sales),
         what=sold_for(proposal, entry),
     )
     action = corporate_action(proposal, entry)
@@ -552,7 +566,9 @@ def corporate_action(proposal: Proposal, entry: Any) -> _CarriedCost | None:
 
 def filled_leg(proposal: Proposal, entry: Any, posting: Any) -> tuple[str, str, str]:
     """A leg with neither a cost nor a price whose units Beancount filled into a leg written without an amount,
-    as written, what that did, and the sale form worked from the cash or the purchase form (w1/457)."""
+    as written, what that did, and the sale form worked from the cash or the purchase form (w1/457).
+
+    Several of them in one entry share the money, so each has all of them in its sale form (w1/797)."""
     filled = _filled_with(entry, posting)
     units = posting.units
     leg = f"{posting.account} {format(units.number, 'f')} {units.currency}"
@@ -570,23 +586,26 @@ def filled_leg(proposal: Proposal, entry: Any, posting: Any) -> tuple[str, str, 
     currency = proposal.operating
     if units.number > 0:
         return leg, tail, bare_purchase(proposal, entry, posting)
-    # The leg Beancount filled is the gains leg when it is income, and
-    # otherwise the cash, which needs the proceeds written.
-    gains = filled.account.split(":", 1)[0] == income
+    # The leg Beancount filled is the gains leg when it is income or named for
+    # it, and otherwise the cash, which needs the proceeds written.
+    bare = _bare_reductions(entry.postings)
+    sales = [leg for leg in bare if leg is posting or _meta_location(leg) in proposal.given_up]
+    gains = untaken_gains.takes_the_rest(proposal, filled)
     hint = expense or _sale_hint(
         entry,
-        [posting],
+        sales,
         partial(proposal.sale_lots, entry),
         income=income,
         currency=currency,
         gains=filled.account if gains else None,
         cash=None if gains else filled.account,
+        fetched=proposal.fetched(entry, sales),
         what=sold_for(proposal, entry, posting),
     )
     fills = sum(bool((other.meta or {}).get("__automatic__")) for other in entry.postings)
     if fills == 1 and filled.account.split(":", 1)[0] == proposal.assets:
         # With no cash stated, it reads as a transfer just as well (w1/696).
-        lots = proposal.told.left_lots(entry, posting)
+        lots = proposal.free_lots(entry, posting)
         covered = sum(lot.units.number for lot in lots) >= -units.number
         # Where refused rows before it leave too few, the hint says so (w1/775).
         if covered or not proposal.told.taken(entry, {(posting.account, units.currency)}):
@@ -705,9 +724,7 @@ def sale_terms(proposal: Proposal, entry: Any, posting: Any, gains: str | None =
     `gains` is a gains leg the sale states an amount for, which the form leaves without one.
     """
     income = proposal.income
-    unfilled = [
-        other.account for other in entry.postings if not isinstance(getattr(other.units, "number", None), Decimal)
-    ]
+    unfilled = [other for other in entry.postings if not isinstance(getattr(other.units, "number", None), Decimal)]
     prices = []
     currency = proposal.operating
     if posting.price is not None:
@@ -715,16 +732,20 @@ def sale_terms(proposal: Proposal, entry: Any, posting: Any, gains: str | None =
         prices = [f"{sign} {format(total, 'f')} {currency}"]
     elif (action := corporate_action(proposal, entry)) is not None and action.price:
         prices, currency = [action.price], action.price.split()[-1]
-    costed_in = currency if prices else _sale_proceeds(entry, [posting], income, currency)[0]
+    if not prices:
+        costed_in = _paid_in(entry, [posting], income, currency, proposal.fetched(entry, [posting]))
+    else:
+        costed_in = currency
     if costed_in in proposal.held_at_cost(entry) and costed_in not in _tender(proposal):
         costed_in = proposal.operating  # Goods that come in are no currency that a lot costs in (w1/780).
+    takers = [other.account for other in unfilled if untaken_gains.takes_the_rest(proposal, other)]
     return _SaleTerms(
         income=income,
         prices=prices,
         currency=currency,
         costed_in=costed_in,
-        gains=next((account for account in unfilled if account.split(":", 1)[0] == income), gains),
-        cash=next((account for account in unfilled if account.split(":", 1)[0] != income), None),
+        gains=next(iter(takers), gains),
+        cash=next((other.account for other in unfilled if other.account not in takers), None),
     )
 
 
@@ -745,6 +766,7 @@ def sale_form(proposal: Proposal, entry: Any, posting: Any, terms: _SaleTerms) -
         cash=terms.cash,
         paid=blank.paid,
         prices=terms.prices,
+        fetched=_fetched_at(proposal, entry, posting, terms.prices),
         what=sold_for(proposal, entry, posting),
     )
 
@@ -880,17 +902,19 @@ def no_lot_sale(proposal: Proposal, entry: Any, posting: Any) -> list[str]:
             hints.append("To sell from one of them, name that account in the leg.")
     else:
         hints.append(f"No account holds {commodity} {costed} on {entry.date}.")
-    hints.append(short_form(proposal, entry, [posting], terms.gains))
+    hints.append(short_form(proposal, entry, [posting]))
     return [" ".join(hints)]
 
 
-def short_form(proposal: Proposal, entry: Any, sales: Sequence[Any], gains: str | None) -> str:
+def short_form(proposal: Proposal, entry: Any, sales: Sequence[Any]) -> str:
     """How to open the short on purpose that sales from an account holding none of the commodity would be.
 
     A short is opened at the price it sells for: its cost is that price, or the proceeds per unit, and it books no
-    gain.
+    gain. Other income of that day stays (w1/797).
     """
     legs = []
+    fetched = proposal.fetched(entry, sales)
+    gains = None if fetched.is_shared else fetched.gains
     sold = -sum(posting.units.number for posting in sales)
     priced = any(posting.price is not None for posting in sales)
     for posting in sales:
@@ -900,8 +924,8 @@ def short_form(proposal: Proposal, entry: Any, sales: Sequence[Any], gains: str 
             sign, number, currency = terms.prices[0].split()
             cost = f"{{{number} {currency}}}" if sign == "@@" else f"{number} {currency}"
         elif terms.costed_in and not priced:
-            proceeds, stated = _sale_proceeds(entry, sales, terms.income, terms.costed_in)
-            per_unit = None if stated is None or proceeds != terms.costed_in else _exact_quotient(stated, sold)
+            stated = fetched.total if fetched.currency == terms.costed_in else None
+            per_unit = _exact_quotient(stated, sold) if stated is not None and stated > 0 else None
             if per_unit is not None:
                 cost = f"{format(per_unit, 'f')} {terms.costed_in}"
         units = f"{format(posting.units.number, 'f')} {posting.units.currency}"
@@ -943,6 +967,7 @@ def no_lot(proposal: Proposal, entry: Any, typed: Any, legs: Sequence[Any], book
         price=proposal.written_price,
         sale_form=lambda entry, sale, gains: sale_form(proposal, entry, sale, sale_terms(proposal, entry, sale, gains)),
         short_form=partial(short_form, proposal),
+        fetched=proposal.fetched,
         unbooked=unbooked,
     )
     return unheld_lots.NoLot(books, entry, typed, legs, booked)
@@ -956,6 +981,7 @@ def no_short(proposal: Proposal, found: unopened_shorts.Unopened) -> str:
 def repriced(proposal: Proposal, entry: Any, posting: Any) -> str | None:
     """What a sale only its price's currency keeps from its lot is told (w1/707)."""
     booking, lots, _ = proposal.held_lots(entry, posting, None)
+    lots = _lots_less(lots, proposal.named_beside(entry, posting, lots))
     what = sold_for(proposal, entry, posting)
     advice = _foreign_price_advice(posting, lots, booking, what)
     if advice is None or not _empty_cost(posting):
@@ -963,7 +989,7 @@ def repriced(proposal: Proposal, entry: Any, posting: Any) -> str | None:
     found = proposal.sale_lots(entry, posting, None)  # what refused rows before it leave (w1/775)
     if not found.allows:
         return found.short or advice
-    return f"{_foreign_price_advice(posting, proposal.told.left_lots(entry, posting), booking, what)} {found.allows}"
+    return f"{_foreign_price_advice(posting, proposal.free_lots(entry, posting), booking, what)} {found.allows}"
 
 
 def priced_in_another_currency(proposal: Proposal, error: Any, message: str) -> tuple[str, str] | None:

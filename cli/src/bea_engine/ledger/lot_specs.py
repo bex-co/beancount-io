@@ -179,6 +179,15 @@ def _lots_taken(account: str, held: Iterable[Any], units: Decimal, booking: Any)
     return taken
 
 
+def _lots_less(held: Iterable[Any], taken: Iterable[MovedLot]) -> list[Any]:
+    """The positions `held` without the units `taken` of their lots."""
+    gone: dict[Any, Decimal] = {}
+    for lot in taken:
+        gone[lot.cost] = gone.get(lot.cost, Decimal(0)) + lot.units
+    left = [(lot, lot.units.number - gone.get(lot.cost, Decimal(0))) for lot in held]
+    return [lot._replace(units=lot.units._replace(number=units)) for lot, units in left if units > 0]
+
+
 def _lots_booked(lots: Iterable[Any], units: Decimal, booking: Any) -> list[tuple[Decimal, Any]]:
     """The lots, oldest first in `lots`, that Beancount takes `units` from for a `{}`, and how many from each.
 

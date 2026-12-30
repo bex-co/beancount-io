@@ -64,9 +64,9 @@ from bea_engine.ledger.sale_forms import (
     SaleLots,
     _drop_price,
     _lots_to_sell,
+    _paid_in,
     _purchase_form,
     _sale_hint,
-    _sale_proceeds,
 )
 
 if TYPE_CHECKING:
@@ -1074,7 +1074,7 @@ def _unfound_split(
         if found is None:
             return None
         shared, written, said = found
-        if operating and _sale_proceeds(entry, gives[:1], income, operating)[0] != shared.given[0].cost.currency:
+        if operating and _paid_in(entry, gives[:1], income, operating) != shared.given[0].cost.currency:
             return None
         blamed = blamed or _lot_not_found(entry, gives, takes, shared, {account: holding}, {account: method}, booked)
         legs += written

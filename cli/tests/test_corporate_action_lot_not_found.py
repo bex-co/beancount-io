@@ -326,6 +326,7 @@ AMBIGUOUS = (
     "STRICT booking matches {} only to an account's one lot or its whole holding, and Assets:Old holds 2 VTI lots. "
 )
 AT_COST = f"'{JAN} @ 100.00 USD' and an income account such as 'Income:Gains' with no amount."
+SALE_AT_COST = f"{SALE.replace('with a gains leg to balance', 'and leave the rest as it is')} '{JAN} @ 100.00 USD'."
 
 
 @pytest.mark.parametrize(
@@ -353,7 +354,7 @@ AT_COST = f"'{JAN} @ 100.00 USD' and an income account such as 'Income:Gains' wi
             [
                 "The 10 VTI given up cost 1000.00 USD, as much as the other postings add up to. If nothing was sold, "
                 f"name the lot, with no price, and leave the rest as it is: '{JAN}'.",
-                f"{AMBIGUOUS}{SALE} {AT_COST}",
+                f"{AMBIGUOUS}{SALE_AT_COST}",
             ],
             [JAN, RENAMED],
         ),
@@ -403,12 +404,12 @@ AT_180 = f"{AMBIGUOUS}{SALE} '{JAN} @ 180.00 USD' and {GAINS}"
         (
             _books(*TWO),
             [EMPTY, RETURNED, "Assets:Cash 850.00 USD", "Income:Gains -800.00 USD"],
-            f"{AMBIGUOUS}{SALE} '{JAN} @ 85.00 USD' and an income account such as {GAINS}",
+            f"{AMBIGUOUS}{SALE} '{JAN} @ 180.00 USD' and an income account such as {GAINS}",
         ),
         (
             _books(*TWO),
             [EMPTY, RETURNED, "Assets:Cash 60.00 USD", "Income:Gains -10.00 USD"],
-            f"{AMBIGUOUS}{SALE} '{JAN} @ 6.00 USD' and an income account such as {GAINS}",
+            f"{AMBIGUOUS}{SALE} '{JAN} @ 101.00 USD' and an income account such as {GAINS}",
         ),
         (
             _books(COINS, COINS.replace("2025-01-10", "2025-02-10")),
@@ -421,7 +422,7 @@ AT_180 = f"{AMBIGUOUS}{SALE} '{JAN} @ 180.00 USD' and {GAINS}"
         (
             _books(*TWO),
             [EMPTY, f"Assets:Old 5 VTI {LOT}", "Assets:Cash 500.00 USD"],
-            f"{AMBIGUOUS}{SALE} '{JAN} @ 50.00 USD' and an income account such as {GAINS}",
+            f"{AMBIGUOUS}{SALE_AT_COST}",
         ),
     ],
     ids=["two-lots", "wash-sale", "buy-back-with-a-gain", "a-gain-beside-the-cash", "crypto-swap", "half-back"],
@@ -450,7 +451,7 @@ def test_cash_to_fill_beside_new_units_with_no_date_is_told_both(tmp_path: Path)
 
     message = _refusal(ledger, BARE, "Assets:Old 10 VTI {95.00 USD}", "Assets:Cash")
 
-    assert f"{SALE} 'Assets:Old -10 VTI {{}} @ 95.00 USD', 'Assets:Cash PROCEEDS USD' and an income account" in message
+    assert f"{SALE} 'Assets:Old -10 VTI {{}} @ PRICE USD', 'Assets:Cash PROCEEDS USD' and an income account" in message
     assert f"{RETURN} and its date on the new ones: '{JAN}' and '{RETURNED}'." in message
     _write(ledger, *_advised(message), "Assets:Cash")
     assert _lots(ledger) == ["10 VTI {95.00 USD, 2025-01-10}"]

@@ -457,8 +457,7 @@ ELSEWHERE = (
             [
                 "The 10 MUG given up cost 35.00 GBP, as much as the other postings add up to. If nothing was sold, "
                 f"name the lot, with no price, and leave the rest as it is: '{MUG} {{}}'.",
-                f"{SALE} the lot and price it, with a gains leg to balance: '{MUG} {{}} @ 3.50 GBP' and an income "
-                "account such as 'Income:Gains' with no amount.",
+                f"{SALE} the lot and price it, and leave the rest as it is: '{MUG} {{}} @ 3.50 GBP'.",
                 CHANGE,
             ],
             id="the-same-cost",

@@ -299,10 +299,7 @@ def _empty_cost_shorts(proposal: Proposal, told: set[Any]) -> Iterator[UncostedL
     for entry, written, posting in empty_cost_shorts(proposal):
         if (at := posting.meta["lineno"]) in proposal.unfound:
             continue
-        gain_to = next(
-            (other.account for other in written.postings if other.account.split(":", 1)[0] == proposal.income), None
-        )
-        advice = empty_cost_sale(proposal, written, posting, gain_to)
+        advice = empty_cost_sale(proposal, written, posting, proposal.fetched(written, [posting]).gains)
         if not advice:
             continue
         advice = or_made(proposal, written, or_corporate_action(proposal, written, posting, advice))

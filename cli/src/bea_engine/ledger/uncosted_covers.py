@@ -37,9 +37,8 @@ from bea_engine.ledger.lot_specs import (
     _lot_spec,
     _lots_named,
     _sale_prices,
-    _to_cents,
 )
-from bea_engine.ledger.sale_forms import _by_lot, _lots_to_sell
+from bea_engine.ledger.sale_forms import Fetched, _by_lot, _lots_to_sell, _nothing_left
 from bea_engine.ledger.uncosted_legs import _filled_with
 from bea_engine.ledger.unopened_shorts import _is_option
 
@@ -183,11 +182,7 @@ def beside(
             into_open = opens.get(filled.account)
             if not held[into].is_empty() or loose.get(into) or (into_open and key[1] in (into_open.currencies or ())):
                 return None  # the other side of a transfer
-        now = Inventory(held[key])
-        for leg in entry.postings:  # What the entry itself closes with a lot named is no longer there to close.
-            if (leg.account, leg.units.currency) == key and isinstance(leg.cost, Cost) and leg.units.number > 0:
-                now.add_amount(leg.units, leg.cost)
-        lots = [lot for lot in now if lot.cost is not None]
+        lots = [lot for lot in _left_by(entry, key, held[key]) if lot.cost is not None]
         short = _oldest_first(lot for lot in lots if lot.units.number < 0)
         free = loose.get(key, Decimal(0))
         later = not lots and units > 0
@@ -231,6 +226,36 @@ def beside(
             elif posting.cost is None and id(posting) not in refused:
                 loose[key] = loose.get(key, Decimal(0)) + posting.units.number
     return found
+
+
+def _left_by(entry: Any, key: _Key, held: Any) -> Any:
+    """What an account `held` before an entry, less what the entry itself closes with a lot named: that is no longer
+    there to close."""
+    from beancount.core.inventory import Inventory
+    from beancount.core.position import Cost
+
+    now = Inventory(held)
+    for leg in entry.postings:
+        if (leg.account, leg.units.currency) == key and isinstance(leg.cost, Cost) and leg.units.number > 0:
+            now.add_amount(leg.units, leg.cost)
+    return now
+
+
+def lots_closed(proposal: Proposal, entry: Any, posting: Any, currency: str) -> list[MovedLot]:
+    """The lots, costed in `currency`, that units taken in close of what their account is short of."""
+    account, units, key = posting.account, posting.units.number, (posting.account, posting.units.currency)
+    held = _left_by(entry, key, proposal.holding(entry, *key))
+    short = _oldest_first(
+        lot._replace(units=-lot.units)
+        for lot in held
+        if lot.cost is not None and lot.cost.currency == currency and lot.units.number < 0
+    )
+    booking = proposal.booking(account)
+    return _lots_named(account, short, _lots_to_sell(short, units, booking)[0], booking)
+
+
+def _cost_of(lots: Iterable[MovedLot]) -> Decimal:
+    return sum((lot.units * lot.cost.number for lot in lots), Decimal(0))
 
 
 def opened_by(written: Iterable[Any]) -> Callable[[Any, _Key], list[Any]]:
@@ -284,7 +309,8 @@ def bare(proposal: Proposal, entry: Any) -> list[str]:
             continue
         if proposal.booking(account) in (Booking.NONE, Booking.AVERAGE):
             continue
-        lots = list(proposal.holding(entry, account, posting.units.currency))
+        key = account, posting.units.currency
+        lots = list(_left_by(entry, key, proposal.holding(entry, *key)))
         short = _oldest_first(lot for lot in lots if lot.units.number < 0)
         free = proposal.loose_held(entry, account, posting.units.currency)
         if _is_quoted_in(entry, posting.units.currency):
@@ -410,23 +436,24 @@ class _Form:
         return said if len(lots) == 1 else said.replace(" stays open", " stay open")
 
     @cached_property
+    def fetched(self) -> Fetched:
+        """What the other postings say that the units traded for (w1/797)."""
+        return self.proposal.fetched(self.item.entry, [self.item.posting])
+
+    @cached_property
     def around(self) -> _Around:
         from beancount.core.convert import get_weight
 
         proposal, entry, posting = self.proposal, self.item.entry, self.item.posting
-
-        def is_income(leg: Any) -> bool:
-            # A dividend or a coupon with its amount is not what takes the gain.
-            is_other = unheld_lots._units(leg) and is_named(leg.account, NO_GAINS)
-            return unheld_lots._root(leg.account) == proposal.income and not is_other
-
         typed: list[Any] = self.typed.postings
-        income = [leg for leg in typed if is_income(leg)]
-        # One with no amount, then one of 0, then the first.
-        taker = min(
-            income, key=lambda leg: (unheld_lots._states_units(leg), bool(unheld_lots._units(leg))), default=None
-        )
-        blank = next((leg for leg in typed if not unheld_lots._states_units(leg) and not is_income(leg)), None)
+        blank = next((leg for leg in typed if not unheld_lots._states_units(leg)), None)
+        # A dividend or a coupon with its amount is not what takes the gain.
+        gains = self.fetched.gains
+        if blank is not None and unheld_lots._root(blank.account) == proposal.income:
+            gains = blank.account
+        named = [leg for leg in typed if leg.account == gains]
+        taker = min(named, key=lambda leg: bool(unheld_lots._units(leg)), default=None)
+        blank = None if blank is taker else blank
         weighs: dict[str, Decimal] = defaultdict(Decimal)
         money: dict[str, Decimal] = defaultdict(Decimal)
         others = [
@@ -450,9 +477,22 @@ class _Form:
             weighs={currency: number for currency, number in weighs.items() if number},
             money={currency: number for currency, number in money.items() if number},
             paid=[leg for leg in others if leg.cost is None and leg.price is None],
-            is_traded=any(leg.cost is not None or leg.price is not None for leg in others),
+            is_traded=any(
+                leg.cost is not None
+                or leg.price is not None
+                or any(lot.cost is not None for lot in proposal.holding(entry, leg.account, leg.units.currency))
+                for leg in others
+            ),
             has_shares=any(leg.cost is not None and leg.units.currency != self.commodity for leg in others),
         )
+
+    @cached_property
+    def _is_named_beside(self) -> bool:
+        """Whether another posting of the entry closes a lot of the same units by name (w1/797)."""
+        held = self.proposal.holding(self.item.entry, *self.item.key)
+        short = {lot.cost for lot in held if lot.cost is not None and lot.units.number < 0}
+        legs = unheld_lots._costed(self.item.entry)
+        return any((leg.account, leg.units.currency) == self.item.key and leg.cost in short for leg in legs)
 
     @cached_property
     def lots(self) -> list[Any]:
@@ -514,7 +554,7 @@ class _Form:
         self.moved = _lots_named(self.account, lots, legs, booking)
         full = [(lot.units, lot.spec) for lot in self.moved]
         is_strict = booking in (Booking.STRICT, Booking.STRICT_WITH_SIZE)
-        if is_strict and (self.before or self.item.is_mixed):
+        if (is_strict and (self.before or self.item.is_mixed)) or self._is_named_beside:
             legs = full  # `{}` is ambiguous among them, or takes the others too.
         total = self._total(currency)
         if (at_cost := self._at_cost(currency, total, full)) is not None:
@@ -565,7 +605,14 @@ class _Form:
         how = "reduce the lot and price it"
         if len(legs) > 1 or hidden:
             how = f"reduce {_by_lot(hidden, 'bought back')}"
-        said.append(f"{goal}, {how}, with a gains leg to balance: {self._listed(written, self._gains())}.")
+        # Rows before it may leave other lots than those that the entry alone would close (w1/775).
+        alone = lots_closed(self.proposal, self.item.entry, self.item.posting, currency)
+        is_even = self.fetched.is_even and _cost_of(alone) == _cost_of(self.moved)
+        if is_even and (self.price is None or total == -(self.fetched.total or 0)):
+            rest = _nothing_left(around.gains if around.taken is None else None)
+            said.append(f"{goal}, {how}, and {rest}: {self._listed(written)}.")
+        else:
+            said.append(f"{goal}, {how}, with a gains leg to balance: {self._listed(written, self._gains())}.")
         if is_strict and len(lots) > 1 and len(legs) == 1 and legs[0][1] != "{}" and not new:
             said.append("If another of the lots was bought back, name that one.")
         return [*said, *apart, *self._or_moved(full), *self._or_in_the_shares(total, full)]
@@ -585,11 +632,9 @@ class _Form:
             if priced_in != currency:
                 return None
             return number if sign == "@@" else number * self.units
-        weighs = self.around.weighs
-        if self.around.blank is not None or {*weighs} - {currency}:
+        if self.fetched.total is None or self.fetched.currency not in (None, currency):
             return None
-        total = weighs.get(currency, Decimal(0))
-        total = -total if self.closes else total
+        total = -self.fetched.total if self.closes else self.fetched.total
         return total if total >= 0 else None
 
     def _prices(self, counts: Sequence[Decimal], total: Decimal | None, currency: str) -> list[str]:
@@ -610,7 +655,7 @@ class _Form:
                 f"To close the short at its cost, name the lot: {self._listed(named, f"'{around.blank}'")} with "
                 "no amount."
             ]
-        premium = sum(lot.units * lot.cost.number for lot in self.moved)
+        premium = _cost_of(self.moved)
         left = {**around.weighs}
         if (
             not around.has_shares
@@ -656,12 +701,14 @@ class _Form:
         around = self.around
         if (account := around.blank) is None:
             return []
-        if total is None or self.price is None:
+        paid = None
+        if total is not None and self.price is not None:
+            apart = total - (self._total(currency) or Decimal(0))  # below zero for units bought
+            paid = self.proposal.paid_beside(self.item.entry, [self.item.posting], {currency: apart})
+        if paid is None:
             what = "FEE" if unheld_lots._root(account) == self.proposal.expenses else "-PAID"
             return [f"{account} {what} {currency}"]
-        rest = {name: -number for name, number in around.weighs.items()}
-        rest[currency] = rest.get(currency, Decimal(0)) - total
-        return [f"{account} {_money(number)} {name}" for name, number in rest.items() if number]
+        return [*paid]
 
     def _gains(self) -> str:
         if (
@@ -682,7 +729,8 @@ class _Form:
             if total and (each := _exact_quotient(total, self.units)) is not None:
                 cost = f"{{{format(each, 'f')} {next(iter(self.around.weighs))}}}"
         leg = shlex.quote(f"{self.account} {format(self.units, 'f')} {self.commodity} {cost}")
-        dropped = f", and leave out '{self.around.gains}'" if self.around.gains else ""
+        is_dropped = self.around.gains and not self.fetched.is_shared
+        dropped = f", and leave out '{self.around.gains}'" if is_dropped else ""
         return f"{who} closes that short. If these units are new, record their cost: {leg}{dropped}."
 
     # Units that add to the short.
@@ -703,7 +751,7 @@ class _Form:
         written = [f"{self.account} -{format(self.units, 'f')} {self.commodity} {cost}"]
         what = "what it was sold for" if self.price is None else "the price"
         said = f"To add to the short, record {what} as the cost: {self._listed(written)}"
-        if around.gains is None or around.taken is not None:
+        if around.gains is None or around.taken is not None or self.fetched.is_shared:
             return [f"{said}."]
         over = None if total is None else total - around.weighs.get(currency, Decimal(0))
         gains = f"'{around.gains}'"
@@ -762,12 +810,6 @@ class _Form:
 
 def _price_text(sign: str, number: Decimal, currency: str) -> str:
     return f"{sign} {format(number, 'f')} {currency}"
-
-
-def _money(number: Decimal) -> str:
-    """An amount as cents. Beancount rounds an income posting given none to the one decimal place of `-117.4`."""
-    number = _to_cents(number)
-    return format(number.quantize(Decimal("0.01")) if number.as_tuple().exponent == -1 else number, "f")
 
 
 def _as_cost(price: str) -> str:

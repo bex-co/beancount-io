@@ -322,7 +322,6 @@ def test_each_refused_split_is_given_postings_that_write(
 
 
 SALE = "For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: "
-AT_PRICE = f"'Assets:Old -10 VTI {LOT} @ PRICE USD' and 'Income:Gains' with no amount."
 AT_180 = f"'Assets:Old -10 VTI {LOT} @ 180 USD' and 'Income:Gains' with no amount."
 
 
@@ -333,13 +332,13 @@ AT_180 = f"'Assets:Old -10 VTI {LOT} @ 180 USD' and 'Income:Gains' with no amoun
         # A wash sale: the fund sold and bought back in one transaction, at what a lot happens to have cost.
         ([f"{EMPTY} @ 180 USD", "Assets:Old 10 VTI {150.00 USD}", "Assets:Cash 300 USD", "Income:Gains"], AT_180),
         ([f"{EMPTY} @ 180 USD", JAN[1], "Assets:Cash 800 USD", "Income:Gains"], AT_180),
-        ([EMPTY, "Assets:Old 10 VTI {150.00 USD}", "Income:Gains"], AT_PRICE),
+        ([EMPTY, "Assets:Old 10 VTI {150.00 USD}", "Income:Gains"], AT_180.replace("180", "150.00")),
         ([EMPTY, "Assets:Old 5 VTI {180.00 USD}", "Assets:Cash 900 USD", "Income:Gains"], "'Income:Gains' with no"),
-        ([EMPTY, "Assets:Old 10 VTI {150.00 USD}", "Assets:Cash 300 USD", "Income:Gains -300 USD"], "@ 30 USD'"),
-        ([EMPTY, "Assets:Old 10 VTI {150.00 USD}", "Assets:Cash"], "'Assets:Cash PROCEEDS USD'"),
-        ([EMPTY, "Assets:Old 10 VTI {150.00 USD}", "Expenses:Fees 5 USD", "Income:Gains -5 USD"], "@ 0.5 USD'"),
+        ([EMPTY, "Assets:Old 10 VTI {150.00 USD}", "Assets:Cash 300 USD", "Income:Gains -300 USD"], "@ 180.00 USD'"),
+        ([EMPTY, "Assets:Old 10 VTI {150.00 USD}", "Assets:Cash"], "@ PRICE USD', 'Assets:Cash PROCEEDS USD'"),
+        ([EMPTY, "Assets:Old 10 VTI {150.00 USD}", "Expenses:Fees 5 USD", "Income:Gains -5 USD"], "@ 150.50 USD'"),
         # Bought back at another cost, which realizes the difference.
-        ([EMPTY, "Assets:Old 20 VTI {60.00 USD}"], f"'Assets:Old -10 VTI {LOT} @ PRICE USD' and an income account"),
+        ([EMPTY, "Assets:Old 20 VTI {60.00 USD}"], f"'Assets:Old -10 VTI {LOT} @ 120.00 USD' and an income account"),
     ],
     ids=[
         "priced",

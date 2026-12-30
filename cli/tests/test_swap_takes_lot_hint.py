@@ -408,7 +408,8 @@ def test_the_form_for_units_at_their_value_holds_beside_what_comes_in(tmp_path: 
         (["Expenses:Any 0.50 GBP"], "2.25"),
         (["Expenses:Any 0.50 GBP", "Assets:Bank 6.00 GBP"], "5.25"),
         (["Expenses:Any 0.50 GBP", "Assets:Bank -0.50 GBP", "Income:Gains -1.00 GBP"], "2.00"),
-        (["Expenses:Any 0.50 GBP", "Assets:Stock -1 MUG {3.50 GBP, 2023-10-10}"], "0.50"),
+        (["Expenses:Any 0.50 GBP", "Assets:Stock -1 MUG {3.50 GBP, 2023-10-10}"], "PRICE"),
+        (["Expenses:Any 0.50 GBP", "Assets:Stock -1 MUG {3.50 GBP, 2023-10-10} @ 2.50 GBP"], "1.00"),
         (["Expenses:Any 0.50 GBP", "Income:Gains -0.50 GBP"], "2.25"),
     ],
     ids=[
@@ -417,6 +418,7 @@ def test_the_form_for_units_at_their_value_holds_beside_what_comes_in(tmp_path: 
         "taken-from-the-proceeds",
         "beside-another-gain",
         "a-lot-named",
+        "a-lot-named-and-priced",
         "taken-from-the-gain",
     ],
 )
@@ -424,9 +426,10 @@ def test_units_sold_for_others_that_are_new_keep_the_form_of_a_sale(
     tmp_path: Path, beside: list[str], price: str
 ) -> None:
     refusal = _refused(_ledger(tmp_path), NEW_PLATE, MUGS, *beside)
+    lot = "{3.50 GBP, 2023-10-10}" if any("MUG" in posting for posting in beside) else "{}"
     assert (
         "For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: 'Assets:Stock "
-        f"-2 MUG {{}} @ {price} GBP' and an income account such as 'Income:Gains' with no amount."
+        f"-2 MUG {lot} @ {price} GBP' and an income account such as 'Income:Gains' with no amount."
     ) in refusal
     assert "the cost of what comes in" not in refusal
 

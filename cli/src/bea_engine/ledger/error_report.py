@@ -849,6 +849,7 @@ def _refused_currency(report: ErrorReport, said: Words) -> None:
                 held_at_cost=proposal.held_at_cost(error.entry),
                 sale_lots=proposal.sale_lots,
                 expensed=partial(_expensed_once, report),
+                fetched=proposal.fetched,
                 income=proposal.income,
                 what=sold_for(proposal, error.entry),
             )

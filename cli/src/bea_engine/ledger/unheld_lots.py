@@ -899,7 +899,9 @@ class Books:
     #: The sale form for the lots an account holds, whichever they are, with the gains leg it leaves blank (w1/398).
     sale_form: Callable[[Any, Any, str | None], str]
     #: How to open the short on purpose instead (w1/550).
-    short_form: Callable[[Any, Sequence[Any], str | None], str]
+    short_form: Callable[[Any, Sequence[Any]], str]
+    #: What the other postings of an entry say that some went for, and which of them takes the gain (w1/797).
+    fetched: Callable[[Any, Sequence[Any]], sale_forms.Fetched]
     #: The edit an account under AVERAGE booking needs first, which reduces no lot; empty for any other.
     unbooked: Callable[[Any, Any], str]
 
@@ -966,10 +968,19 @@ class NoLot:
         return "To give it up" if self.deed is _GIFT else f"To {self.deed[2]}"
 
     @property
-    def _income(self) -> Any | None:
-        # The gains posting, as typed.
+    def _has_income(self) -> bool:
         root = self.books.options.get("name_income", "Income")
-        return next((leg for leg in self.typed.postings if _root(leg.account) == root), None)
+        return any(_root(leg.account) == root for leg in self.typed.postings)
+
+    @cached_property
+    def _fetched(self) -> sale_forms.Fetched:
+        # What the other postings say that the units went for.
+        return self.books.fetched(self.entry, self.legs)
+
+    @property
+    def _gains(self) -> Any | None:
+        # The gains posting, as typed.
+        return next((leg for leg in self.typed.postings if leg.account == self._fetched.gains), None)
 
     def _lots(self, account: str) -> list[Any]:
         # The lots of the commodity `account` holds before the entry in the currency asked for, oldest first.
@@ -1149,12 +1160,12 @@ class NoLot:
                 return f" {sign} {format(number, 'f')} {paid}"
             currency: str | None = paid
             each = lot_specs._exact_quotient(number, -leg.units.number)
-        elif self.deed is _SALE and self._income is not None:
-            income = self.books.options.get("name_income", "Income")
-            currency, fetched = sale_forms._sale_proceeds(self.entry, self.legs, income, self.costed_in)
+        elif self.deed is _SALE and self._has_income:
+            income, fetched = self.books.options.get("name_income", "Income"), self._fetched
+            currency = sale_forms._paid_in(self.entry, self.legs, income, self.costed_in, fetched)
             sold = -sum(leg.units.number for leg in self.legs)
-            priced = any(leg.price is not None for leg in self.legs)
-            each = None if fetched is None or priced else lot_specs._exact_quotient(fetched, sold)
+            is_known = (fetched.total or 0) > 0 and all(leg.price is None for leg in self.legs)
+            each = lot_specs._exact_quotient(fetched.total or Decimal(0), sold) if is_known else None
         else:
             return ""
         return f" @ {'PRICE' if each is None else format(each, 'f')} {currency or 'CURRENCY'}"
@@ -1217,7 +1228,7 @@ class NoLot:
         others = [leg for leg in self.typed.postings if _line(leg) not in given]
         blank = [leg for leg in others if not _states_units(leg)]
         root = self.books.options.get("name_income", "Income")
-        gains = self._income
+        gains = self._gains
         income = [leg for leg in others if _root(leg.account) == root]
         if blank and (len(blank) > 1 or not any(leg is blank[0] for leg in income)):
             return ""
@@ -1228,9 +1239,9 @@ class NoLot:
                 return ""
             return f", and leave out the {blank[0].account} with no amount, since nothing is left for it"
         cost = sum((lot.units * lot.cost.number for lot in lots), Decimal(0))
-        fetched = sale_forms._sale_proceeds(self.entry, self.legs, root, None)[1]
+        fetched = total if (total := self._fetched.total or Decimal(0)) > 0 else None
         if gains is None:
-            if fetched == cost:
+            if blank or fetched == cost:
                 return ""
             if self.deed is _SALE:
                 return f", with a gains leg to balance: an income account such as '{root}:Gains' with no amount"
@@ -1287,8 +1298,7 @@ class NoLot:
             and self._alone
             and self.books.allows(self.account, commodity)
         ):
-            gains = self._income
-            hints.append(self.books.short_form(self.entry, self.legs, gains.account if gains is not None else None))
+            hints.append(self.books.short_form(self.entry, self.legs))
         return " ".join(filter(None, hints))
 
     @property
@@ -1325,6 +1335,7 @@ class NoLot:
         before = list(takewhile(lambda item: place(item[0]) < place(self.entry), every))
         lots: dict[str, Decimal] = defaultdict(Decimal)
         takers: dict[str, None] = {}
+        counted = set()  # A lot that several of its postings name was there once (w1/797).
         had = []
         for leg in filter(_states_cost, self.legs):
             held: dict[Any, Decimal] = defaultdict(Decimal)
@@ -1332,7 +1343,9 @@ class NoLot:
                 if not _states_units(moved) or not lot_specs._spec_matches(leg, moved.cost):
                     continue
                 if moved.units.number < 0 < held[moved.cost]:
-                    lots[lot_specs._lot_spec(moved.cost)] -= moved.units.number
+                    if id(moved) not in counted:
+                        lots[lot_specs._lot_spec(moved.cost)] -= moved.units.number
+                    counted.add(id(moved))
                     takers[self.books.called(entry)] = None
                     had.append(leg)
                 held[moved.cost] += moved.units.number
@@ -1470,8 +1483,7 @@ class NoLot:
             return lot_specs._transfer_form(lot_specs._move_legs(lots, into), f" from {account}") + unbooked
         postings = [leg if _line(own) == _line(leg) else own for own in self.typed.postings]
         entry = self.typed._replace(postings=postings)
-        gains = self._income
-        form = self.books.sale_form(entry, leg, gains.account if gains is not None else None)
+        form = self.books.sale_form(entry, leg, self._fetched.gains)
         return f"{self._to_do} from {account}, name it in the leg. {form}{unbooked}"
 
 

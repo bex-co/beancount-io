@@ -272,7 +272,7 @@ PROCEEDS = f"'Assets:Old -4 VTI {LOT} @ PRICE USD', 'Assets:Cash PROCEEDS USD' a
         # Bought back at another cost, or paid for: a gain, whatever the units do.
         (
             [EMPTY, "Assets:New 4 VTI {180.00 USD}", "Income:Gains"],
-            f"'Assets:Old -4 VTI {LOT} @ PRICE USD' and 'Income:Gains' with no amount.",
+            SOLD.replace("180", "180.00"),
         ),
         ([EMPTY, PAIR[1], "Assets:Cash 720 USD", "Income:Gains"], "and 'Income:Gains' with no amount."),
         ([f"{EMPTY} @ 180 USD", PAIR[1], "Income:Gains"], SOLD),

@@ -91,7 +91,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [797](./797.md) — A refused sale is told a price that takes all the money of the transaction: a bond with its last coupon, shares with a dividend, two bonds at once; followed, `report capital-gains` shows a gain that never was (A1; routine cli-qa, 2026-12-30; new since 0.5.0)
 - [798](./798.md) — A bond's amortization or a savings bond's interest booked to income is told the sale form with another lot; under `FIFO` it is written with that lot without a word (A1; routine cli-qa, 2026-12-30; the form is new since 0.5.0)
 - [634](./blocked/634.md) — Hosted capital gains (REST, GraphQL, MCP) share the same-commodity `offsetInEntry` rule; mirror whatever 633 settles (A1; routine cli-qa, 2026-12-21; hosted half of 633, read from code) — **blocked:** fixed in `ae8fa8bbd`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
 - [632](./blocked/632.md) — Hosted capital gains (REST, GraphQL, MCP) have the same whole-number fallback from `4e6ae3c48`; mirror whatever 631 settles (A1; routine cli-qa, 2026-12-21; hosted half of 631, read from code) — **blocked:** fixed in `cbe2d51be`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy

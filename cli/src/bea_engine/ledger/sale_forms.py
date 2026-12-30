@@ -10,9 +10,10 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import partial
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 from bea_engine.ledger.lot_specs import (
+    MovedLot,
     _cost_terms,
     _exact_quotient,
     _lot_spec,
@@ -152,17 +153,36 @@ class _SaleTerms:
     cash: str | None
 
 
-def _sale_proceeds(
-    entry: Any, sales: Sequence[Any], income: str, currency: str | None
-) -> tuple[str | None, Decimal | None]:
-    """The currency a sale's proceeds come in and, when it is the only one the other legs receive, their total.
+class Fetched(NamedTuple):
+    """What the other postings of a transaction say that the units it sells fetched in all (w1/797)."""
 
-    The legs counted are those other than the sales and the gains leg that
-    state an amount. Where they receive no one currency, `currency` (the
-    operating currency, or None) stands in, with no total (w1/398).
+    total: Decimal | None = None  # below zero for units bought back, and None where they do not say it
+    currency: str | None = None
+    gains: str | None = None  # the account that takes the gain, where one of the postings is for it
+    #: Whether the transaction balances once the units name their lots, with nothing left for a gain.
+    is_even: bool = False
+    is_shared: bool = False  # whether another posting has a gain too, at its own price
+
+
+def _nothing_left(gains: str | None) -> str:
+    """What to do with the rest of a transaction that balances once its lots are named: `gains` was given no amount."""
+    if gains is None:
+        return "leave the rest as it is"
+    return f"leave out the {gains} with no amount, since nothing is left for it"
+
+
+def _paid_in(
+    entry: Any, sales: Sequence[Any], income: str, currency: str | None, fetched: Fetched = Fetched()
+) -> str | None:
+    """The currency a sale's proceeds come in: that of what it `fetched`, the only one that the other legs receive, or
+    else `currency` (the operating currency, or None).
+
+    The legs counted are those other than the sales and the income that state an amount (w1/398).
     """
     from beancount.core.convert import get_weight
 
+    if (fetched.total or 0) > 0:
+        return fetched.currency
     sold = {posting.units.currency for posting in sales}
     received: dict[str, Decimal] = {}
     for posting in entry.postings:
@@ -181,10 +201,8 @@ def _sale_proceeds(
         # Units at a cost bring that in. Where the entry is read as written, booking has not weighed them by it.
         bought = [leg for leg in entry.postings if leg.cost and getattr(leg.units, "currency", None) == paid[0]]
         each, costed_in = _cost_terms(bought[0].cost, bought[0].units)[:2] if len(bought) == 1 else (None, None)
-        if each and costed_in:
-            return costed_in, received[paid[0]] * each
-        return paid[0], received[paid[0]]
-    return currency, None
+        return str(costed_in) if each and costed_in else paid[0]
+    return currency
 
 
 def _by_lot(hidden: bool, how: str = "sold") -> str:
@@ -378,6 +396,7 @@ def _sale_hint(
     cash: str | None = None,
     paid: Sequence[str] | None = None,
     prices: Sequence[str] = (),
+    fetched: Fetched = Fetched(),
     beside: Sequence[str] = (),
     what: str = _SALE_OF_HELD,
 ) -> str:
@@ -390,10 +409,11 @@ def _sale_hint(
     lot asked for more than it holds (w1/441). The currency is the sale's
     price's, or the proceeds', since a lot is reduced only at a price in its
     cost currency; a sale whose account holds no lot costed in it is told to
-    price the sale in the lots' currency instead (w1/458). One sale against
-    one proceeds currency gets the proceeds stated divided by its units, when
-    that divides exactly; anything else gets a placeholder, in `currency`
-    when no leg states the proceeds. `gains` is a gains leg already written
+    price the sale in the lots' currency instead (w1/458). One sale gets what
+    it `fetched` divided by its units, when that divides exactly; anything
+    else gets a placeholder, in `currency` when no leg states the proceeds.
+    One whose entry balances once the lot is named needs no gains leg
+    (w1/797). `gains` is a gains leg already written
     without an amount; `cash` is a leg Beancount filled in, which needs the
     proceeds written so the gains leg can take the rest, and `paid` is that leg
     with its amounts where the prices say them, none where it gets nothing
@@ -404,11 +424,11 @@ def _sale_hint(
     placeholder otherwise. `beside` are other legs the form writes with the
     sales, as a swap's (w1/703). `what` is what the form is for.
     """
-    paid_in, stated = _sale_proceeds(entry, sales, income, currency)
+    paid_in = _paid_in(entry, sales, income, currency, fetched)
     proceeds = paid_in or "CURRENCY"
     worked = [f"@ PRICE {proceeds}"] * len(sales)
-    if len(sales) == 1 and stated is not None:
-        per_unit = _exact_quotient(stated, -sales[0].units.number)
+    if len(sales) == 1 and (fetched.total or 0) > 0:
+        per_unit = _exact_quotient(cast(Decimal, fetched.total), -sales[0].units.number)
         if per_unit is not None:
             worked = [f"@ {format(per_unit, 'f')} {proceeds}"]
     legs = []
@@ -442,10 +462,13 @@ def _sale_hint(
         legs += map(shlex.quote, [f"{cash} PROCEEDS {proceeds}"] if paid is None else paid)
         if paid == []:
             allows.append(f"Leave out {cash}, which gets nothing.")
-    legs.append(f"'{gains}' with no amount" if gains else f"an income account such as '{income}:Gains' with no amount")
     remedy = "reduce each lot and price it" if beside and len(sales) > 1 else "reduce the lot and price it"
     if split or hidden:
         remedy = f"reduce {_by_lot(hidden)}"
+    if fetched.is_even:
+        listed = f"{', '.join(legs[:-1])} and {legs[-1]}" if len(legs) > 1 else legs[0]
+        return " ".join([f"For {what}, {remedy}, and {_nothing_left(gains)}: {listed}.", *dict.fromkeys(allows)])
+    legs.append(f"'{gains}' with no amount" if gains else f"an income account such as '{income}:Gains' with no amount")
     form = f"For {what}, {remedy}, with a gains leg to balance: {', '.join(legs[:-1])} and {legs[-1]}."
     return " ".join([form, *dict.fromkeys(allows)])
 
@@ -490,6 +513,15 @@ def _too_few(
         f"{account} holds {has} {commodity} at {where} on {day}{after}, not the {format(units, 'f')} given up: {fix}, "
         "or record the purchase that is missing first."
     )
+
+
+def _after(rows: str, commodity: str, beside: Iterable[MovedLot]) -> str:
+    """What is taken of a holding before a posting is: by `rows` that are refused, as `the 20 MUG that row 1 takes`, and
+    by the other postings of its own transaction (w1/797)."""
+    units = sum((lot.units for lot in beside), Decimal(0))
+    own = f"the {format(units, 'f')} {commodity} that this transaction's other postings give up" if units else ""
+    said = " and ".join(filter(None, (rows, own)))
+    return f" after {said}" if said else ""
 
 
 class _ExpenseForm(NamedTuple):
@@ -824,6 +856,7 @@ def _interpolated_leg_hint(
     held_at_cost: set[str] | frozenset[str] = frozenset(),
     sale_lots: Callable[[Any, Any, str | None], SaleLots] | None = None,
     expensed: Callable[[Any, Sequence[Any]], str | None] | None = None,
+    fetched: Callable[[Any, Sequence[Any]], Fetched] | None = None,
     income: str = "Income",
     what: str = _SALE_OF_HELD,
 ) -> str | None:
@@ -840,7 +873,8 @@ def _interpolated_leg_hint(
     `held_at_cost` is a sale, told to reduce the lots `sale_lots(entry, leg,
     currency)` names, priced, with a gains leg under `income`; a price alone
     would leave the lot whole (w1/398). Where an expense takes those units,
-    `expensed(entry, legs)` words them at their cost first (w1/732).
+    `expensed(entry, legs)` words them at their cost first (w1/732), and
+    `fetched(entry, legs)` says what they brought in.
     """
     from beancount.core.convert import get_weight
     from beancount.utils.misc_utils import escape_string
@@ -938,6 +972,7 @@ def _interpolated_leg_hint(
             currency=None if target == "CURRENCY" else target,
             gains=account if own_income else None,
             cash=None if own_income else account,
+            fetched=fetched(entry, sales) if fetched else Fetched(),
             what=what,
         )
         if not remedies:

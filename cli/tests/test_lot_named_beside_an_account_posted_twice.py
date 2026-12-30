@@ -132,7 +132,9 @@ def test_whichever_account_is_posted_twice_the_postings_kept_are_all_booked(
     assert LEAD in said
     [sale] = _forms(said, FROM_SCHWAB)
     assert f"'{sale}'.{HAD_IT}" in said
-    assert _add(ledger, sale, *others, date=DAY) == ""
+    # Money with no amount is some of what they went for, so the price is not known (w1/797).
+    assert ("PRICE" in sale) is (TYPED in others and GAINS not in others)
+    assert _add(ledger, sale.replace("PRICE", "120.00"), *others, date=DAY) == ""
     stated = [posting for posting in others if " " in posting]
     assert _booked(ledger) == sorted(["Assets:Schwab -10 HOOL", inferred, *stated])
 
