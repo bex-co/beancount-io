@@ -440,6 +440,20 @@ describe("showCreateBelowResults", () => {
     ).toBe(false);
   });
 
+  // w21/912: search folds full-width Latin as its ordinary forms, so the
+  // account it finds is a real hit here too, not a name to create again.
+  it("does not offer Create below the full-width account it finds", () => {
+    expect(below("\uff46\uff4f\uff4f\uff44")).toBe(false);
+    expect(
+      below("\uff46\uff4f\uff4f\uff44\uff1a\uff47\uff52\uff4f\uff43"),
+    ).toBe(false);
+    expect(
+      below(
+        "\uff25\uff58\uff50\uff45\uff4e\uff53\uff45\uff53\uff1a\uff26\uff4f\uff4f\uff44\uff1a\uff27\uff52\uff4f\uff43\uff45\uff52\uff49\uff45\uff53",
+      ),
+    ).toBe(false);
+  });
+
   it("folds dotless ı only for partial paths", () => {
     const names = ["Assets:Banka:Yapı"];
     const offersCreate = (query: string) => {

@@ -1,5 +1,6 @@
 import { foldArabicScript } from "./arabic-script-fold";
 import { foldCase } from "./case-fold";
+import { foldWidth } from "./width-fold";
 /**
  * Which accounts a new posting may use on a given date (w21/045).
  *
@@ -249,13 +250,16 @@ export function closedOnBy(
  */
 /**
  * An account name as the picker compares it: NFC, case-folded as search folds
- * it (`foldCase`), one Arabic-script spelling (w21/836). Accents stay:
- * `Expenses:Cafe` and `Expenses:Café` are two accounts, and this key decides
- * whether one is the other (w21/972). Search folds them separately
- * (`fuzzyMatch`, `showCreateBelowResults`).
+ * it (`foldCase`), one Arabic-script spelling (w21/836), and full-width Latin
+ * and half-width katakana as their ordinary forms, as search folds them
+ * (`foldWidth`, w21/912) — a name typed on a Japanese full-width input mode is
+ * the account search found, not a new one. Accents stay: `Expenses:Cafe` and
+ * `Expenses:Café` are two accounts, and this key decides whether one is the
+ * other (w21/972). Search folds them separately (`fuzzyMatch`,
+ * `showCreateBelowResults`).
  */
 export function nameKey(text: string): string {
-  return foldCase(foldArabicScript(text.normalize("NFC")));
+  return foldCase(foldArabicScript(foldWidth(text).normalize("NFC")));
 }
 
 export function closedAccountNamed(
