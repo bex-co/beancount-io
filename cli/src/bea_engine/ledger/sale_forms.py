@@ -187,13 +187,13 @@ def _sale_proceeds(
     return currency, None
 
 
-def _by_lot(hidden: bool) -> str:
-    """How a sale no one leg can take from its lots is written, and why (w1/441, w1/463)."""
-    why = "no single lot holds the units sold"
+def _by_lot(hidden: bool, how: str = "sold") -> str:
+    """How a sale, or a cover, no one leg can take from its lots is written, and why (w1/441, w1/463)."""
+    why = f"no single lot holds the units {how}"
     if hidden:
         why = (
-            "the lot that holds the units sold has no label and shares its cost and date with a labeled lot, so a leg "
-            "naming it alone is ambiguous"
+            f"the lot that holds the units {how} has no label and shares its cost and date with a labeled lot, so a "
+            "leg naming it alone is ambiguous"
         )
     return f"the lots oldest first, one priced leg each, since {why}"
 

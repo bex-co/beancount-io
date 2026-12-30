@@ -308,7 +308,9 @@ def unopened(
     ahead = [entry for entry in entries if isinstance(entry, Transaction)]
     for number, entry in enumerate(ahead):
         for item in asked.pop(id(entry), ()):
-            item.before = books.total(item.key)
+            # Beside units held, a lot that is below zero is closed by a posting that names it (w1/792).
+            if books.held[item.key].get(item.posting.cost, 0) >= 0:
+                item.before = books.total(item.key)
             today.append(item)
             left -= 1
         books.add(entry)

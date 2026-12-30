@@ -13,7 +13,7 @@ from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
 
-from bea_engine.ledger import own_units, rewrites, unheld_lots, unopened_shorts
+from bea_engine.ledger import own_units, rewrites, uncosted_covers, unheld_lots, unopened_shorts
 from bea_engine.ledger.added_costs import (
     CurrencyLessCostRejected,
     EarlySaleRejected,
@@ -158,9 +158,13 @@ def refuse_currency_less_costs(proposal: Judged) -> None:
 
 def refuse_uncosted_legs(proposal: Judged) -> None:
     """The legs that give up, take in or move units their account holds at cost, naming no lot, all at once (w1/437,
-    w1/457, w1/473, w1/696, w1/770), and those that take goods back into no lot they left (w1/780)."""
+    w1/457, w1/473, w1/696, w1/770), those that take goods back into no lot they left (w1/780), and those that trade
+    units their account is short of (w1/792)."""
     told: set[Any] = set()  # the entries whose own two transactions stand for all their legs (`own_once`)
     uncosted = [*_legs_beside_lots(proposal, told), *_moves_of_no_lot(proposal), *_goods_misplaced(proposal)]
+    if beside := list(_legs_beside_shorts(proposal)):
+        lines = {item.lineno for item in beside}
+        uncosted = [*beside, *(item for item in uncosted if item.lineno not in lines)]
     if proposal.appended_costs:
         uncosted += _empty_cost_shorts(proposal, told)
         uncosted += _filled_cost_shorts(proposal, told)
@@ -199,6 +203,21 @@ def _legs_beside_lots(proposal: Proposal, told: set[Any]) -> Iterator[UncostedLe
         hint = or_came_back(proposal, entry, posting.units.currency, hint)
         hint, more = own_first(proposal, told, entry, posting, hint)
         yield UncostedLeg(leg, tail, hint, *_place(proposal, entry, posting), sale, priced, more=more)
+
+
+def _legs_beside_shorts(proposal: Proposal) -> Iterator[UncostedLeg]:
+    """Those with neither a cost nor, or only, a price, in an account that is short of the units at a cost.
+
+    One that takes them in is refused with the cover that names the lot, and one that gives more of them up, with
+    the price as their cost (w1/792). An import is only warned of them (`warnings`).
+    """
+    if proposal.imported:
+        return
+    for told in uncosted_covers.told(proposal, proposal.beside_shorts):
+        entry, posting = told.item.entry, told.item.posting
+        sale, priced = posting.units.number < 0, posting.price is not None
+        place = _place(proposal, entry, posting)
+        yield UncostedLeg(told.leg, told.tail, told.hint, *place, sale, priced, short=True)
 
 
 def _moves_of_no_lot(proposal: Proposal) -> Iterator[UncostedLeg]:
@@ -469,6 +488,8 @@ def warnings(proposal: Judged) -> list[str]:
             proposal.filenames,
         ),
         *unopened_shorts.warnings(proposal.unopened, partial(called, proposal), proposal.written_price),
+        # A write that is no import is refused for these.
+        *uncosted_covers.warnings(proposal, proposal.beside_shorts),
     ]
 
 

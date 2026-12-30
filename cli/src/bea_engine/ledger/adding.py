@@ -3750,8 +3750,10 @@ def _transaction(
     # amount-less gains leg. Whether it sells a lot is the ledger's to say, so
     # with such a leg that refusal waits for the rendered text (w1/437), and
     # so does one typed beside units that pay for others quoted in them (w1/703).
+    # So does a purchase, which may close a short (w1/792).
     zero_net = elided == 1 and _inferred_leg_is_zero(normalized)
-    if zero_net and not (any(_sells_for_price(posting) for posting in normalized) or _pays_in_kind(normalized)):
+    gives_up = any(_sells_for_price(posting) for posting in normalized) or _pays_in_kind(normalized)
+    if zero_net and not (gives_up or any(_trades_at_price(posting) for posting in normalized)):
         raise protocol.UsageError(f"{_ZERO_NET_INFERRED} Nothing was written.")
     entry = entry._replace(postings=normalized, meta=write.metadata_for_write(entry.meta))
     # The answer below is built from this entry, so it is normalized first:
@@ -3780,7 +3782,7 @@ def _transaction(
         try:
             commit.validate_append(file, [rendered], allow_errors=allow_errors, into=into, snapshot=snapshot)
         except uncosted_legs.UncostedLegRejected as refused:
-            if any(_outranks_zero_net(leg) for leg in refused.legs):
+            if any(_outranks_zero_net(leg, gives_up) for leg in refused.legs):
                 raise _uncosted_refusal(refused) from None
         except protocol.LedgerError:
             pass
@@ -3844,10 +3846,15 @@ _ZERO_NET_INFERRED = (
 _ONE_ELIDED = "Only one posting may omit its amount; supply amounts for the other postings."
 
 
+def _trades_at_price(posting: Any) -> bool:
+    """Whether a parsed leg gives or takes units at a price with no cost."""
+    number = getattr(posting.units, "number", None)
+    return posting.cost is None and posting.price is not None and isinstance(number, Decimal)
+
+
 def _sells_for_price(posting: Any) -> bool:
     """Whether a parsed leg takes units away at a price with no cost: a sale, if its account holds lots (w1/437)."""
-    number = getattr(posting.units, "number", None)
-    return posting.cost is None and posting.price is not None and isinstance(number, Decimal) and number < 0
+    return _trades_at_price(posting) and posting.units.number < 0
 
 
 def _pays_in_kind(postings: Iterable[Any]) -> bool:
@@ -3869,26 +3876,34 @@ def _pays_in_kind(postings: Iterable[Any]) -> bool:
     )
 
 
-def _outranks_zero_net(leg: uncosted_legs.UncostedLeg) -> bool:
+def _outranks_zero_net(leg: uncosted_legs.UncostedLeg, gives_up: bool) -> bool:
     """Whether a zero-net entry is told of `leg` instead: a lot given up, whose gain it lacks, or a price alone.
 
     A purchase quoted in the units received has no gain to balance, so it
     keeps the zero-net refusal, as one priced the usual way does (w1/706).
+    `gives_up` says that the entry has a leg which may sell a lot. In any
+    other, only a short closed at a price has a gain to take (w1/792).
     """
-    return leg.sale or leg.priced
+    return leg.short or (gives_up and (leg.sale or leg.priced))
 
 
 def _uncosted_refusal(refused: uncosted_legs.UncostedLegRejected) -> protocol.UsageError:
     """A single add's refusal of a sale priced without its lot (w1/437) or a purchase without its cost (w1/440).
 
-    It names the posting and the form that books against the lot.
+    It names the posting and the form that books against the lot. The legs
+    of a spread closed in one entry are all named where one covers a short,
+    since what is left would be refused next (w1/792).
     """
     first = refused.legs[0]
     said = f"--posting {first.number} {shlex.quote(first.leg)} {first.tail}"
     if first.more:
         # Commands to paste follow, each on a line of its own (w1/762).
         return protocol.UsageError(f"{said} Nothing was written. {first.hint}", details=list(first.more))
-    return protocol.UsageError(f"{said} {first.hint} Nothing was written.")
+    others = refused.legs[1:] if any(leg.short for leg in refused.legs) else []
+    details = [
+        f"--posting {leg.number} {shlex.quote(leg.leg)} {leg.tail} {' '.join([leg.hint, *leg.more])}" for leg in others
+    ]
+    return protocol.UsageError(f"{said} {first.hint} Nothing was written.", details=details)
 
 
 def _amountless_postings(directive: Any) -> int:
@@ -4435,16 +4450,17 @@ def _transactions(
     # its one-elided-posting rule: two number-less legs each infer zero, a
     # ghost transaction the checks pass (w5/801).
     kept: list[tuple[int, Any]] = []
-    # A zero-net row with a leg sold for a price alone, or with units that pay
+    # A zero-net row with a leg traded at a price alone, or with units that pay
     # for others quoted in them, waits for the ledger, which says whether that
-    # leg gives up a lot, as the single add does (w1/437, w1/703).
+    # leg gives up a lot, as the single add does (w1/437, w1/703), or closes a
+    # short (w1/792).
     zero_net: set[int] = set()
     for index, directive in valid:
         if _amountless_postings(directive) > 1:
             rejected.append(f"Row {index + 1}: {_ONE_ELIDED}")
             rejected_rows.append(index)
         elif _directive_infers_zero(directive):
-            if not (_row_sells_for_price(directive) or _pays_in_kind(directive.postings)):
+            if not (_priced_without_cost(directive) or _pays_in_kind(directive.postings)):
                 rejected.append(f"Row {index + 1}: {_ZERO_NET_INFERRED}")
                 rejected_rows.append(index)
                 continue
@@ -7912,7 +7928,7 @@ def _placed_uncosted(
         placed = next((p for p, (first, last) in enumerate(spans) if first <= leg.lineno <= last), None)
         if placed is not None:
             index = rows[placed][0]
-            if index in zero_net and not _outranks_zero_net(leg):
+            if index in zero_net and not _outranks_zero_net(leg, _row_gives_up(rows[placed][1])):
                 continue
             problems.setdefault(index, []).append(
                 f"Row {index + 1}, postings.{leg.number - 1}: {shlex.quote(leg.leg)} {leg.tail} "
@@ -7989,9 +8005,11 @@ def _priced_without_cost(directive: Any) -> list[Any]:
     ]
 
 
-def _row_sells_for_price(directive: Any) -> bool:
-    """Whether a bulk row takes units away at a price with no cost: a sale, if its account holds lots (w1/437)."""
-    return any(posting.units.number < 0 for posting in _priced_without_cost(directive))
+def _row_gives_up(directive: Any) -> bool:
+    """Whether a bulk row takes units away at a price with no cost, a sale if its account holds lots (w1/437), or
+    pays with them for others quoted in them (w1/703)."""
+    sells = any(posting.units.number < 0 for posting in _priced_without_cost(directive))
+    return sells or _pays_in_kind(directive.postings)
 
 
 def _lot_after_row(directive: Any) -> bool:

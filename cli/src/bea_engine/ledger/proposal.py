@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from bea_engine import managed_load
-from bea_engine.ledger import rewrites, unheld_lots, unopened_shorts
+from bea_engine.ledger import rewrites, uncosted_covers, unheld_lots, unopened_shorts
 from bea_engine.ledger.added_costs import CurrencyLessCost, LotCurrency, currency_less_costs, lot_currencies
 from bea_engine.ledger.assertion_hints import _appended_transactions, _assertion_key
 from bea_engine.ledger.entry_places import _lifecycles, _meta_location, _proposed_entry, _rewritten_in_place
@@ -393,6 +393,17 @@ class Proposal:
             return []
         booking = self.options.get("booking_method")
         return _uncosted_legs(self.entries, self.own, booking, self.assets, filled=True, income=self.income)
+
+    @cached_property
+    def beside_shorts(self) -> list[uncosted_covers.Beside]:
+        """The legs the write adds at a price alone, or at none beside a leg Beancount filled with them, in an
+        account that is short of the units at a cost (w1/792)."""
+        if not (self.appended_prices or self.appended_fills):
+            return []
+        written = self.own_written.values() if self.appended_costs else ()
+        return uncosted_covers.beside(
+            self.entries, self.own_transactions, self.options, uncosted_covers.opened_by(written)
+        )
 
     @cached_property
     def moves(self) -> list[_UncostedMove]:

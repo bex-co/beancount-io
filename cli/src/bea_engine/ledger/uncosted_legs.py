@@ -193,6 +193,7 @@ class UncostedLeg:
     priced: bool = True  # a price alone; else neither a cost nor a price, balanced by a filled leg, or `{}`
     move: bool = False  # the transaction's other legs take the units in, so neither a sale nor a purchase
     more: tuple[str, ...] = ()  # what follows the hint, each on a line of its own: two transactions to paste (w1/762)
+    short: bool = False  # its account is short of the units: a cover, or more of the short (w1/792)
 
 
 class UncostedLegRejected(CandidateRejected):
@@ -223,12 +224,15 @@ class UncostedLegRejected(CandidateRejected):
     Units a transaction gives up of those it brings in itself leave the same
     short in an account that held none before (w1/769), and one at the price
     they went for where a leg names their cost with no number (w1/770).
+    An account that is short of the units at a cost has the same contract with
+    no cost booked beside the short, whether they close it or add to it
+    (`uncosted_covers`, w1/792).
     """
 
     def __init__(self, legs: list[UncostedLeg]) -> None:
         records = [
             _ErrorRecord(
-                "uncosted move" if item.move else "uncosted sale" if item.sale else "uncosted purchase",
+                "uncosted " + ("move" if item.move else "sale" if item.sale else "cover" if item.short else "purchase"),
                 f"Proposed append (not written): {shlex.quote(item.leg)} {item.tail}",
                 item.lineno,
                 [item.hint, *item.more],
@@ -242,6 +246,14 @@ class UncostedLegRejected(CandidateRejected):
             summary = "A move does not name the lot it takes"
         elif any(item.move for item in legs):
             summary = "A sale, purchase or move does not name its lot or cost"
+        elif all(item.short and not item.sale for item in legs):
+            summary = "A purchase names a price but not the short it closes"
+            summary = summary if priced else "A purchase does not name the short it closes"
+        elif all(item.short for item in legs) and sales == len(legs):
+            summary = "A sale adds to a short and names a price but not its cost"
+            summary = summary if priced else "A sale adds to a short and does not name its cost"
+        elif any(item.short for item in legs):
+            summary = "A sale or purchase does not name its lot or cost"
         elif sales == len(legs):
             summary = "A sale names a price but not the lot it sells" if priced else "A sale does not name its lot"
         elif not sales:
@@ -355,7 +367,9 @@ def _uncosted_legs(
     account under that root, which books them beside the lots with no cost
     basis (w1/440). A price-only leg in a commodity the account holds no lots
     of stays: a currency exchange, an uncosted holding, a deliberate short,
-    a foreign-currency expense. The transaction's own lots count for units it
+    a foreign-currency expense. One in a commodity that the account is short
+    of at a cost is `uncosted_covers`' to judge (w1/792). The transaction's
+    own lots count for units it
     takes away where the account holds none before it: a purchase, a vest or
     an exercise with a part given up at once (`own_units.leaves_short`, w1/769).
 

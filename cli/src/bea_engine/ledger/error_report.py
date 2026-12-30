@@ -14,7 +14,7 @@ from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
 
-from bea_engine.ledger import rewrites, unheld_lots, unopened_shorts
+from bea_engine.ledger import rewrites, uncosted_covers, unheld_lots, unopened_shorts
 from bea_engine.ledger.assertion_hints import (
     _assertion_key,
     _balance_recovery_hints,
@@ -96,7 +96,7 @@ from bea_engine.ledger.text import (
     reports_unused_accounts,
     unknown_root_message,
 )
-from bea_engine.ledger.uncosted_legs import COST_AND_PRICE_CURRENCIES
+from bea_engine.ledger.uncosted_legs import _NO_POSITION, _NOT_ENOUGH_LOTS, COST_AND_PRICE_CURRENCIES
 from bea_engine.query import (
     duplicate_message,
     format_error,
@@ -579,6 +579,8 @@ def _no_position(report: ErrorReport, said: Words) -> None:
         said.message, form = repriced
         said.hints.append(form)
     said.hints.extend(origins)
+    if (found := _NO_POSITION.search(said.message)) is not None:
+        said.hints.extend(uncosted_covers.origins(proposal, error.entry, found["currency"]))
 
 
 def _cost_and_price(report: ErrorReport, said: Words) -> None:
@@ -591,6 +593,8 @@ def _not_enough_lots(report: ErrorReport, said: Words) -> None:
     """The purchases that recorded units with no cost, which a sale at cost cannot reduce."""
     if "Not enough lots to reduce " in said.message and not said.their_own:
         said.hints.extend(uncosted_origins(report.proposal, said.error.entry, said.message))
+        if (found := _NOT_ENOUGH_LOTS.search(said.message)) is not None:
+            said.hints.extend(uncosted_covers.origins(report.proposal, said.error.entry, found["currency"]))
 
 
 def _ambiguous_lots(report: ErrorReport, said: Words) -> None:
@@ -991,6 +995,9 @@ def _unbalanced(report: ErrorReport, said: Words) -> None:
 
     proposal, error = report.proposal, said.error
     if not (isinstance(error.entry, Transaction) and "does not balance" in error.message and not said.their_own):
+        return
+    if beside := uncosted_covers.bare(proposal, error.entry):
+        said.hints.extend(beside)  # Neither a purchase nor a sale of units held (w1/792).
         return
     residual = interpolate.compute_residual(error.entry.postings)  # type: ignore[no-untyped-call]
     if len(residual.currencies()) <= 1:

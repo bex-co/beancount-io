@@ -3248,7 +3248,9 @@ a time, it gives the edit to make by hand; where no way is known to load, it
 says to leave the change out. An added sale that takes the lot from a
 later one is told the same way. A price-only leg in a commodity the
 account holds no lots of (a currency exchange, an uncosted holding, a
-deliberate short) and an account under `NONE` booking are written as before.
+deliberate short) and an account under `NONE` booking are written as before;
+one that is short of it at a cost is told how to cover or to add to that short
+(below).
 In a ledger that already holds such a short, the next purchase at cost is
 refused for want of a position to match, and that refusal names the line of
 the sale that opened the short and the form to rewrite it in.
@@ -3480,6 +3482,38 @@ the refusal gives the transfer form below as well. Bulk input and `bea import`
 are refused as above. A commodity the account holds no lots of
 and `NONE` booking are written as before; an open that lists only other
 currencies refuses the fill with its own message, as before.
+
+A short option or shares sold short are bought back with the lot named, too. The
+ticket of a cover shows the contract and its price, but
+`Assets:RH 1 PUT150 @ 40.00 USD` in an account with `-1 PUT150 {150.00 USD}`
+books a contract with no cost beside the short: the short stays open and no gain
+is booked. A leg like that is refused (exit **2**, nothing written) with the
+cover, `'Assets:RH 1 PUT150 {} @ 40.00 USD'`, and an income account with no
+amount to take the gain: the one typed, else the one that the last trade closed
+in the account used, else one named for gains or premiums. An expiry at
+`@ 0 USD` gets the same form, and so does a leg with neither a cost nor a price
+that another leg balances. Under `STRICT` booking with several lots it names the
+oldest, or one leg per lot, oldest first; where more is bought back than is
+short, the rest is a purchase at cost beside the cover. For a short in another
+currency than the price, it gives the price and the money with that currency to
+fill in. Where the shares of an assignment take the premium into their cost, the
+contract is named with no price and no income account.
+
+More of the same contract sold at a price alone, `-1 PUT150 @ 180.00 USD` beside
+that short, is one that no cover at cost can reduce, and is refused with the
+price as its cost, `'Assets:RH -1 PUT150 {180.00 USD}'`. The money decides where
+the sign says otherwise: cash paid for `-1 PUT150` is read as a cover. Every leg
+of a spread that lacks its lot is named in one refusal, and bulk input names
+every row, each allowing for what the rows before it close; a cover may stand
+before its sale in a batch. Written as before are a short with no cost, which a
+price alone does close, a contract that the account is not short of, units that
+take out one booked beside a short earlier, a currency that the account also
+holds with no cost, a liability such as a margin loan in coin, both legs of a
+transfer, and an account under `NONE` or `AVERAGE` booking. `bea import` writes
+such a transaction and gives the form under `validation_warnings`. In a ledger
+that already holds a contract with no cost beside its short, a cover or sale
+that Beancount refuses for it names the line it comes from and the form to
+rewrite that line in.
 
 Units held at cost that an expense takes are either goods used up or a payment in
 kind, and a refusal gives a form for each. `Assets:Inventory -20 MUG` beside
