@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { readTimeFilter, resolveRelativeTimeFilter } from "../time-filter";
+import {
+  parseConcreteTimeFilter,
+  readTimeFilter,
+  resolveRelativeTimeFilter,
+} from "../time-filter";
 
 /**
  * Each relative word, as the ledger service's date grammar reads it on a
@@ -102,6 +106,47 @@ describe("resolveRelativeTimeFilter", () => {
       startDate: "2029-03-03",
       endDate: "2029-03-03",
     });
+  });
+
+  // The ledger's lexer skips whitespace between tokens, so a refinement
+  // dash may carry spaces: `2026 - 03` is March, and `2026-03 - 15` is the
+  // 15th — the server reads both, so the mirror must not refuse them.
+  it("reads refinements whose dash carries spaces, as the server does", () => {
+    expect(parseConcreteTimeFilter("2026 - 03")).toEqual({
+      startDate: "2026-03-01",
+      endDate: "2026-03-31",
+    });
+    expect(parseConcreteTimeFilter("2026-03 - 15")).toEqual({
+      startDate: "2026-03-15",
+      endDate: "2026-03-15",
+    });
+    const now = new Date("2026-12-01T00:00:00.000Z");
+    expect(readTimeFilter("(month) - 10", undefined, now)).toEqual({
+      startDate: "2026-12-10",
+      endDate: "2026-12-10",
+    });
+    // A spaced range dash still separates the two ends.
+    expect(parseConcreteTimeFilter("2026-01 - 2026-03")).toEqual({
+      startDate: "2026-01-01",
+      endDate: "2026-03-31",
+    });
+  });
+
+  // Python's `\d` is Unicode-aware and the ledger reads a period typed with
+  // Arabic-Indic or Persian digits (`٢٠٢٦-٠٣`), as the date picker does
+  // (w4/325); the mirror read ASCII only and refused the whole filter.
+  it("reads a period typed with non-ASCII decimal digits, as the server does", () => {
+    expect(parseConcreteTimeFilter("٢٠٢٦-٠٣")).toEqual({
+      startDate: "2026-03-01",
+      endDate: "2026-03-31",
+    });
+    expect(parseConcreteTimeFilter("۲۰۲۶")).toEqual({
+      startDate: "2026-01-01",
+      endDate: "2026-12-31",
+    });
+    // The digits are read before a relative offset, or `month-١٢` would
+    // resolve the month and leave `-١٢` behind as a day refinement.
+    expect(resolveRelativeTimeFilter("month-١٢", TODAY)).toBe("2025-12");
   });
 
   it("leaves a filter without relative words unchanged", () => {

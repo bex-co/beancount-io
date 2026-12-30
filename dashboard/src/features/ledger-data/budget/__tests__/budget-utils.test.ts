@@ -493,6 +493,15 @@ describe("budgetPeriodStart and budgetSpanStart", () => {
     expect(budgetSpanStart("2026-01-01 - 2026-12-31")).toBe("2026-01-01");
     expect(budgetSpanStart(undefined)).toBeNull();
   });
+
+  // The server's lexer reads a range with the spaces at its dash closed up,
+  // one-digit fields, or non-ASCII decimal digits; the span is the same.
+  it("reads an explicit range however its days are spelled", () => {
+    expect(budgetSpanStart("2025-11-27-2026-11-27")).toBe("2025-11-27");
+    expect(budgetSpanStart("2025-11-27 -2026-11-27")).toBe("2025-11-27");
+    expect(budgetSpanStart("2025-1-1 - 2025-12-31")).toBe("2025-01-01");
+    expect(budgetSpanStart("٢٠٢٥-١١-٢٧ - ٢٠٢٦-١١-٢٧")).toBe("2025-11-27");
+  });
 });
 
 describe("readSparseBalanceAmount", () => {
@@ -649,6 +658,18 @@ describe("budgetSpanEnded", () => {
       "2025-12-04 - 2026-12-04",
       "2026-12-04",
       false,
+    ],
+    [
+      "Last year, its dash closed up",
+      "2025-01-01-2025-12-31",
+      "2026-01-01",
+      true,
+    ],
+    [
+      "Last year in Arabic-Indic digits",
+      "٢٠٢٥-٠١-٠١ - ٢٠٢٥-١٢-٣١",
+      "2026-01-01",
+      true,
     ],
     ["All time", undefined, "2026-12-04", false],
     ["a relative word", "year-1", "2026-12-04", false],

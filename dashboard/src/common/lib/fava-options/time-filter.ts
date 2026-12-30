@@ -25,6 +25,25 @@ interface DateRange {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const DECIMAL_DIGIT = /^\p{Nd}$/u;
+
+/**
+ * Every decimal digit in any script (`٢٠٢٦`, `۲۰۲۶`, …) as ASCII, as Python's
+ * `\d` reads them and the ledger's lexer does: Unicode encodes each script's
+ * 0–9 as one run, so a digit's value is its distance from the run's start.
+ * A period typed with such digits is the period the server filters by; read
+ * as ASCII only, this mirror refused the whole filter (and left an offset's
+ * digits behind as a stray refinement).
+ */
+export function asciiDigits(text: string): string {
+  return text.replace(/\p{Nd}/gu, (digit) => {
+    const code = digit.codePointAt(0) ?? 0;
+    let zero = code;
+    while (DECIMAL_DIGIT.test(String.fromCodePoint(zero - 1))) zero -= 1;
+    return String((code - zero) % 10);
+  });
+}
+
 /**
  * `Date.UTC` without its remap of years 0–99 to 1900–1999, which made a real
  * `0099-08` selection unresolvable (w4/283). Out-of-range months and days
@@ -181,7 +200,10 @@ export function parseConcreteTimeFilter(
   timeFilter: string,
   fiscalYearEnd: FiscalYearEnd = END_OF_YEAR,
 ): { startDate: string; endDate: string } | null {
-  const selection = timeFilter.trim();
+  // The ledger's lexer skips whitespace between tokens, so a dash may carry
+  // spaces on either side: `2026 - 03` refines, `2026-01 - 2026-03` ranges.
+  // Closing the spaces up front lets the token regexes below read both.
+  const selection = asciiDigits(timeFilter.trim()).replace(/\s*-\s*/g, "-");
   if (!selection) return null;
 
   const rangeMatch = /^(.*?)(?:-|to)(?=\s*(?:fy)*\d{4})(.*)$/i.exec(selection);
@@ -251,6 +273,9 @@ export function resolveRelativeTimeFilter(
 ): string {
   const day = isoDateToCalendar(today);
   if (!isValid(day)) return timeFilter;
+  // Digits first, as in `parseConcreteTimeFilter`: an offset typed with
+  // non-ASCII digits is still an offset, not a refinement left behind.
+  timeFilter = asciiDigits(timeFilter);
   // Fiscal quarters exist only for a year that starts on the first of a
   // month, as on the server.
   const hasFiscalQuarters = fiscalYearStart(fiscalYearEnd).day === 1;
