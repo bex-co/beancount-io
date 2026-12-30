@@ -22,6 +22,7 @@ import type { Identity } from "@/server/api/identity";
 import { RateLimitedError } from "@/shared/errors";
 import { estimateAgentStepTokens } from "../beancount-agent";
 import { SelfHostedAgentHandler } from "../self-hosted-agent-handler";
+import { answering } from "@/features/llm/service/__tests__/helpers/answering";
 
 // The tier lookup is Stripe I/O, and the receipt's two model calls are the
 // provider; the usage service, its tier limits and the parse run for real.
@@ -98,16 +99,15 @@ const turnHold = estimateAgentStepTokens([
 const STEP_TOKENS = 150;
 /** The receipt's extraction plus its recommendation. */
 const RECEIPT_TOKENS = 1_300;
-/** The receipt's extraction, as its model call returns it. */
-const EXTRACTION = {
+/** The receipt's extraction: its answer, for 960 tokens. */
+const extraction = answering(960, {
   transaction: {
     date: "2026-08-01",
     payee: "Coffee shop",
     description: "Latte",
     amount: -4.5,
   },
-  tokenUsage: { inputTokens: 900, outputTokens: 60 },
-};
+});
 /** What the receipt parse holds while it runs. */
 const RECEIPT_HOLD = estimateReceiptParseTokens({
   format: "jpg",
@@ -406,16 +406,17 @@ beforeEach(() => {
   mockLines.length = 0;
   mockParse.asks = false;
   jest.mocked(getUserTier).mockResolvedValue(SubscriptionTier.FREE);
-  jest.mocked(extractReceiptFromFile).mockResolvedValue(EXTRACTION);
-  jest.mocked(recommendAccounts).mockResolvedValue({
-    recommendation: {
-      sourceAccount: "Assets:Cash",
-      targetAccount: "Expenses:Coffee",
-      confidence: 0.9,
-      reasoning: "A coffee purchase paid in cash.",
-    },
-    tokenUsage: { inputTokens: 300, outputTokens: 40 },
-  });
+  jest.mocked(extractReceiptFromFile).mockImplementation(extraction);
+  jest.mocked(recommendAccounts).mockImplementation(
+    answering(340, {
+      recommendation: {
+        sourceAccount: "Assets:Cash",
+        targetAccount: "Expenses:Coffee",
+        confidence: 0.9,
+        reasoning: "A coffee purchase paid in cash.",
+      },
+    }),
+  );
   jest
     .spyOn(LedgerAccountService.prototype, "getAccountDirectives")
     .mockResolvedValue([
@@ -477,9 +478,9 @@ describe("the agent turn's AI allowance on a free plan", () => {
       reply(step(index === 0 ? "parseReceipt" : "text")),
     );
     let duringParse: number | undefined;
-    jest.mocked(extractReceiptFromFile).mockImplementation(async () => {
+    jest.mocked(extractReceiptFromFile).mockImplementation(async (call) => {
       duringParse = f.count();
-      return EXTRACTION;
+      return extraction(call);
     });
 
     const stream = await f.ask();

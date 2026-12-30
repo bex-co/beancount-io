@@ -149,6 +149,12 @@ export const CACHE_KEYS = {
       `ledger:owner_limits:${owner.toLowerCase()}`,
   },
 
+  /** AI work in progress: a Redis sorted set of slots (`takeSlot`), not a cache. */
+  ai: {
+    /** An account's PDF parses in progress, statements and receipts together. */
+    pdfParsesByUser: (userId: string) => `ai:pdf_parses:user:${userId}`,
+  },
+
   /**
    * Git push accounting: an atomic Redis rolling window (`addToRollingWindow`),
    * not a cache.

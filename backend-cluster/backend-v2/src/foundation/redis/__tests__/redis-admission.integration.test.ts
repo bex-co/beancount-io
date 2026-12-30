@@ -11,7 +11,9 @@ import {
   clearFailureBudget,
   completeFailureBudget,
   consumeSlidingWindows,
+  freeSlot,
   reserveFailureBudget,
+  takeSlot,
 } from "../redis-admission";
 import { startRedisContainer } from "./redis-container";
 
@@ -408,4 +410,31 @@ it("recovery proofs require the signing secret and available Redis", async () =>
       recoverySecret,
     ),
   ).rejects.toMatchObject({ category: "SERVICE_UNAVAILABLE" });
+});
+
+it("gives out exactly the slots there are under parallel requests, and one more for each given back", async () => {
+  const take = (id: string) => takeSlot("pdfs", id, 5, 60_000);
+  const ids = Array.from({ length: 25 }, (_, i) => `slot-${i}`);
+
+  const taken = await Promise.all(ids.map(take));
+  expect(taken.filter(Boolean)).toHaveLength(5);
+  expect(taken.filter((slot) => slot === false)).toHaveLength(20);
+
+  // One that was refused holds nothing to give back.
+  await freeSlot("pdfs", ids[taken.indexOf(false)]);
+  await expect(take("next")).resolves.toBe(false);
+  await freeSlot("pdfs", ids[taken.indexOf(true)]);
+  await expect(take("next")).resolves.toBe(true);
+  await expect(take("another")).resolves.toBe(false);
+  await expect(takeSlot("others", "next", 5, 60_000)).resolves.toBe(true);
+});
+
+it("frees a slot whose holder never gave it back once its lease ends", async () => {
+  await expect(takeSlot("pdfs", "died", 1, 60_000)).resolves.toBe(true);
+  expect(await client.pTTL("pdfs")).toBeGreaterThan(59_000);
+  await expect(takeSlot("pdfs", "next", 1, 60_000)).resolves.toBe(false);
+
+  await client.zAdd("pdfs", { value: "died", score: (await serverNow()) - 1 });
+  await expect(takeSlot("pdfs", "next", 1, 60_000)).resolves.toBe(true);
+  expect(await client.zRange("pdfs", 0, -1)).toEqual(["next"]);
 });

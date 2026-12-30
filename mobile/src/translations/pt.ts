@@ -692,6 +692,8 @@ export const pt: Translations = {
     "Nada foi salvo ainda — confira os detalhes na próxima tela.",
   total: "Total",
   receiptParseFailed: "Não foi possível ler o recibo. Tente novamente.",
+  receiptParseFailedCharged:
+    "Não foi possível ler o recibo. Esta tentativa usou parte da utilização de IA deste mês.",
   receiptNotAvailable:
     "A leitura de recibos não está configurada neste servidor.",
   receiptUploadFailed: "Falha no envio. Tente novamente.",

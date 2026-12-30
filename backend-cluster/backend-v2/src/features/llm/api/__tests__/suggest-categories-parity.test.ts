@@ -34,6 +34,7 @@ import {
   sendingAppIds,
   viaApp,
 } from "@/server/api/__tests__/helpers/plan-exemption-callers";
+import { answering } from "@/features/llm/service/__tests__/helpers/answering";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const identity: Identity = {
@@ -86,10 +87,11 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   jest.mocked(categorizeTransactions).mockReset();
-  jest.mocked(categorizeTransactions).mockResolvedValue({
-    suggestions,
-    tokenUsage: { inputTokens: 100, outputTokens: 40 },
-  });
+  jest.mocked(categorizeTransactions).mockImplementation(
+    answering(140, {
+      suggestions,
+    }),
+  );
 });
 
 async function fixture(

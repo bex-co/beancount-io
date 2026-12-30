@@ -686,6 +686,8 @@ export const nl: Translations = {
     "Nog niets opgeslagen — controleer de details op het volgende scherm.",
   total: "Totaal",
   receiptParseFailed: "Kon de bon niet lezen. Probeer het opnieuw.",
+  receiptParseFailedCharged:
+    "Kon de bon niet lezen. Deze poging heeft een deel van je AI-tegoed van deze maand verbruikt.",
   receiptNotAvailable: "Bonnen scannen is op deze server niet ingesteld.",
   receiptUploadFailed: "Uploaden mislukt. Probeer het opnieuw.",
   receiptCameraPermission:

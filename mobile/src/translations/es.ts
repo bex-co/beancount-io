@@ -693,6 +693,8 @@ export const es: Translations = {
     "Todavía no se ha guardado nada: revisa los detalles en la pantalla siguiente.",
   total: "Total",
   receiptParseFailed: "No se pudo leer el recibo. Inténtalo de nuevo.",
+  receiptParseFailedCharged:
+    "No se pudo leer el recibo. Este intento gastó parte del uso de IA de este mes.",
   receiptNotAvailable:
     "El escaneo de recibos no está configurado en este servidor.",
   receiptUploadFailed: "Error al subir. Inténtalo de nuevo.",

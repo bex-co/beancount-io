@@ -1154,6 +1154,11 @@ const faCommon: Record<string, TranslationEntry> = {
     description:
       "Error shown when a backing service is down (SERVICE_UNAVAILABLE)",
   },
+  "common.errors.aiTokensUsed": {
+    message: "این تلاش بخشی از توکن‌های هوش مصنوعی این ماه را مصرف کرد.",
+    description:
+      "Follows the message of a failed AI request, such as a parse or a category suggestion, that the AI had answered, so it counts in the month's AI tokens",
+  },
   "common.errors.resourceLimitReached": {
     message: "به سقف طرح خود رسیده‌اید. برای ادامه طرح خود را ارتقا دهید.",
     description:

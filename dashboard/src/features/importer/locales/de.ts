@@ -281,6 +281,12 @@ const deImporter: Record<string, TranslationEntry> = {
     description:
       "How to import a CSV past the row limit {count}, plural form other",
   },
+  "importer.error.tooManyRowsForAi": {
+    message:
+      "Die KI kann nicht alle Zeilen dieser Datei in einem Import auflisten. Teilen Sie den Kontoauszug in kleinere Dateien auf, etwa eine pro Monat, und laden Sie diese nacheinander hoch.",
+    description:
+      "How to import a PDF, OFX or image statement with more rows than AI parsing can return at once; the title is importer.error.tooManyRows",
+  },
   "importer.error.unreadableFile": {
     message: "Diese Datei kann nicht gelesen werden",
     description:

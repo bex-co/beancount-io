@@ -1189,6 +1189,11 @@ const ruCommon: Record<string, TranslationEntry> = {
     description:
       "Error shown when a backing service is down (SERVICE_UNAVAILABLE)",
   },
+  "common.errors.aiTokensUsed": {
+    message: "На эту попытку ушла часть ИИ-токенов этого месяца.",
+    description:
+      "Follows the message of a failed AI request, such as a parse or a category suggestion, that the AI had answered, so it counts in the month's AI tokens",
+  },
   "common.errors.resourceLimitReached": {
     message:
       "Вы достигли лимита вашего тарифа. Обновите тариф, чтобы продолжить.",

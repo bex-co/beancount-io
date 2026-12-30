@@ -1173,6 +1173,11 @@ const esCommon: Record<string, TranslationEntry> = {
     description:
       "Error shown when a backing service is down (SERVICE_UNAVAILABLE)",
   },
+  "common.errors.aiTokensUsed": {
+    message: "Este intento usó parte de los tokens de IA de este mes.",
+    description:
+      "Follows the message of a failed AI request, such as a parse or a category suggestion, that the AI had answered, so it counts in the month's AI tokens",
+  },
   "common.errors.resourceLimitReached": {
     message:
       "Has alcanzado el límite de tu plan. Mejora tu plan para continuar.",

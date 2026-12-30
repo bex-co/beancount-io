@@ -18,6 +18,7 @@ import { recommendAccounts } from "../../utils/recommend-accounts";
 import { BadUserInputError } from "@/shared/errors";
 import { startStreamingObjectServer } from "@/shared/__tests__/helpers/streaming-object-server";
 import { allowanceDouble } from "./helpers/allowance-double";
+import { answering } from "./helpers/answering";
 
 /**
  * The parse verbs turn a caller-supplied S3 key into object metadata plus a
@@ -208,7 +209,6 @@ describe("LLMService reads a signed type's format", () => {
     scopes: new Set(),
   };
   const downloadUrl = "https://storage.invalid/upload";
-  const tokenUsage = { inputTokens: 3, outputTokens: 2 };
   const receipt = {
     date: "2026-12-01",
     payee: "QA Synthetic Cafe",
@@ -237,19 +237,21 @@ describe("LLMService reads a signed type's format", () => {
     getObjectMetadata.mockReset();
     generateDownloadUrl.mockReset();
     generateDownloadUrl.mockResolvedValue({ downloadUrl, expiresIn: 600 });
-    jest.mocked(callLLM).mockResolvedValue({
-      transactions: [receipt],
-      tokenUsage,
-    });
-    jest.mocked(recommendAccounts).mockResolvedValue({
-      recommendation: {
-        sourceAccount: null,
-        targetAccount: null,
-        confidence: 0,
-        reasoning: "",
-      },
-      tokenUsage,
-    });
+    jest.mocked(callLLM).mockImplementation(
+      answering(5, {
+        transactions: [receipt],
+      }),
+    );
+    jest.mocked(recommendAccounts).mockImplementation(
+      answering(5, {
+        recommendation: {
+          sourceAccount: null,
+          targetAccount: null,
+          confidence: 0,
+          reasoning: "",
+        },
+      }),
+    );
     jest
       .spyOn(LedgerAccountService.prototype, "getAccountDirectives")
       .mockResolvedValue([]);
@@ -550,10 +552,11 @@ describe("LLMService decodes a text statement by what its bytes say", () => {
 
   beforeEach(() => {
     jest.mocked(callLLM).mockReset();
-    jest.mocked(callLLM).mockResolvedValue({
-      transactions: [faithfulRow],
-      tokenUsage: { inputTokens: 3, outputTokens: 2 },
-    });
+    jest.mocked(callLLM).mockImplementation(
+      answering(5, {
+        transactions: [faithfulRow],
+      }),
+    );
     addTokenUsage.mockReset();
   });
 
@@ -608,10 +611,11 @@ describe("LLMService decodes a text statement by what its bytes say", () => {
   it("keeps a literal U+FFFD that valid UTF-8 holds, and what a model copies of it", async () => {
     const text = `Date,Payee,Description,Amount\r\n2026-01-05,Café Müller,Cr${REPLACEMENT}me,-12.50\r\n`;
     const row = { ...faithfulRow, description: `Cr${REPLACEMENT}me` };
-    jest.mocked(callLLM).mockResolvedValue({
-      transactions: [row],
-      tokenUsage: { inputTokens: 3, outputTokens: 2 },
-    });
+    jest.mocked(callLLM).mockImplementation(
+      answering(5, {
+        transactions: [row],
+      }),
+    );
     await expect(parse(Buffer.from(text, "utf8"), "text/csv")).resolves.toEqual(
       { rows: [row] },
     );

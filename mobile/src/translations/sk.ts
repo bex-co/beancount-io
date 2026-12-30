@@ -688,6 +688,8 @@ export const sk: Translations = {
     "Zatiaľ nič nie je uložené — podrobnosti skontrolujte na ďalšej obrazovke.",
   total: "Spolu",
   receiptParseFailed: "Účtenku sa nepodarilo prečítať. Skúste to znova.",
+  receiptParseFailedCharged:
+    "Účtenku sa nepodarilo prečítať. Tento pokus spotreboval časť limitu AI na tento mesiac.",
   receiptNotAvailable:
     "Skenovanie pokladničných dokladov nie je na tomto serveri nastavené.",
   receiptUploadFailed: "Nahrávanie zlyhalo. Skúste to znova.",

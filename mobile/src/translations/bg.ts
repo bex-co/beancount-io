@@ -681,6 +681,8 @@ export const bg: Translations = {
     "Още нищо не е запазено — проверете подробностите на следващия екран.",
   total: "Общо",
   receiptParseFailed: "Бележката не можа да бъде разчетена. Опитайте отново.",
+  receiptParseFailedCharged:
+    "Бележката не можа да бъде разчетена. Този опит използва част от ИИ лимита за този месец.",
   receiptNotAvailable: "Сканирането на разписки не е настроено на този сървър.",
   receiptUploadFailed: "Качването е неуспешно. Опитайте отново.",
   receiptCameraPermission:

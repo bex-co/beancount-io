@@ -129,8 +129,8 @@ def sync_detailed(
 
      Suggest a target account for each supplied transaction using the ledger's open accounts and recent
     transaction history. At least 1 and at most 500 transactions per call; split a larger import into
-    several calls. Requires assisted-categorization authority on the ledger and consumes AI quota.
-    Returns suggestions without writing entries.
+    several calls. Requires assisted-categorization authority on the ledger and consumes AI quota, also
+    when the model's answer cannot be used. Returns suggestions without writing entries.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -169,8 +169,8 @@ def sync(
 
      Suggest a target account for each supplied transaction using the ledger's open accounts and recent
     transaction history. At least 1 and at most 500 transactions per call; split a larger import into
-    several calls. Requires assisted-categorization authority on the ledger and consumes AI quota.
-    Returns suggestions without writing entries.
+    several calls. Requires assisted-categorization authority on the ledger and consumes AI quota, also
+    when the model's answer cannot be used. Returns suggestions without writing entries.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -204,8 +204,8 @@ async def asyncio_detailed(
 
      Suggest a target account for each supplied transaction using the ledger's open accounts and recent
     transaction history. At least 1 and at most 500 transactions per call; split a larger import into
-    several calls. Requires assisted-categorization authority on the ledger and consumes AI quota.
-    Returns suggestions without writing entries.
+    several calls. Requires assisted-categorization authority on the ledger and consumes AI quota, also
+    when the model's answer cannot be used. Returns suggestions without writing entries.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -242,8 +242,8 @@ async def asyncio(
 
      Suggest a target account for each supplied transaction using the ledger's open accounts and recent
     transaction history. At least 1 and at most 500 transactions per call; split a larger import into
-    several calls. Requires assisted-categorization authority on the ledger and consumes AI quota.
-    Returns suggestions without writing entries.
+    several calls. Requires assisted-categorization authority on the ledger and consumes AI quota, also
+    when the model's answer cannot be used. Returns suggestions without writing entries.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

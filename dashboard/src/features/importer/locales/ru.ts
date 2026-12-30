@@ -301,6 +301,12 @@ const ruImporter: Record<string, TranslationEntry> = {
     description:
       "How to import a CSV past the row limit {count}, plural form other",
   },
+  "importer.error.tooManyRowsForAi": {
+    message:
+      "ИИ не может вывести все строки этого файла за один импорт. Разделите выписку на файлы поменьше, например по одному на месяц, и загрузите их по очереди.",
+    description:
+      "How to import a PDF, OFX or image statement with more rows than AI parsing can return at once; the title is importer.error.tooManyRows",
+  },
   "importer.error.unreadableFile": {
     message: "Не удаётся прочитать этот файл",
     description:

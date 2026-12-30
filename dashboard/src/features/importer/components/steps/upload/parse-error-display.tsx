@@ -16,6 +16,10 @@ import {
   type ConfigurationError,
 } from "@/common/lib/errors/configuration-error";
 import {
+  refusedFor,
+  withAiTokensUsed,
+} from "@/common/lib/errors/error-message";
+import {
   CsvEmptyError,
   CsvEncodingError,
   CsvTooManyRowsError,
@@ -178,7 +182,13 @@ function PremiumRequiredError({
  * Server error component
  * Displays server-side error with retry suggestion
  */
-function ServerError({ onReset }: { onReset: () => void }) {
+function ServerError({
+  description,
+  onReset,
+}: {
+  description: string;
+  onReset: () => void;
+}) {
   const { t } = useTranslations();
 
   return (
@@ -188,9 +198,7 @@ function ServerError({ onReset }: { onReset: () => void }) {
         <h3 className="text-lg font-semibold text-foreground">
           {t("importer.error.failedToParse")}
         </h3>
-        <p className="text-sm text-muted-foreground">
-          {t("importer.error.serverError")}
-        </p>
+        <p className="text-sm text-muted-foreground">{description}</p>
       </div>
     </ErrorLayout>
   );
@@ -228,9 +236,10 @@ function NotConfiguredError({
  * A refusal of the file itself, which another try would meet again: say
  * what to do with the file instead. A CSV whose bytes are not UTF-8 is
  * re-saved rather than imported as changed text (w4/278); an empty one is
- * exported again (w2/128); one past the row limit is split (w5/1532); a file
- * the server refused (BAD_USER_INPUT), such as an image format the AI cannot
- * read, is replaced, not retried (w5/1480).
+ * exported again (w2/128); one past the row limit is split (w5/1532), and so
+ * is one the AI cannot list in one answer (STATEMENT_TOO_LONG); a file the
+ * server refused (BAD_USER_INPUT), such as an image format the AI cannot read,
+ * is replaced, not retried (w5/1480).
  */
 function FileRefusalError({
   title,
@@ -303,6 +312,18 @@ export function ParseErrorDisplay({
     );
   }
 
+  const describe = (key: string) => withAiTokensUsed(t(key), error, t);
+
+  if (refusedFor(error, "STATEMENT_TOO_LONG")) {
+    return (
+      <FileRefusalError
+        title={t("importer.error.tooManyRows")}
+        description={describe("importer.error.tooManyRowsForAi")}
+        onReset={onReset}
+      />
+    );
+  }
+
   if (
     isGraphQLError(error) &&
     error.errors.some(
@@ -312,7 +333,7 @@ export function ParseErrorDisplay({
     return (
       <FileRefusalError
         title={t("importer.error.unreadableFile")}
-        description={t("importer.error.unreadableFileDescription")}
+        description={describe("importer.error.unreadableFileDescription")}
         onReset={onReset}
       />
     );
@@ -322,5 +343,10 @@ export function ParseErrorDisplay({
     return <PremiumRequiredError onReset={onReset} fileFormat={fileFormat} />;
   }
 
-  return <ServerError onReset={onReset} />;
+  return (
+    <ServerError
+      description={describe("importer.error.serverError")}
+      onReset={onReset}
+    />
+  );
 }

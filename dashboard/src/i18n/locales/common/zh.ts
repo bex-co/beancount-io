@@ -1110,6 +1110,11 @@ const zhCommon: Record<string, TranslationEntry> = {
     description:
       "Error shown when a backing service is down (SERVICE_UNAVAILABLE)",
   },
+  "common.errors.aiTokensUsed": {
+    message: "本次尝试已消耗本月的部分 AI 词元。",
+    description:
+      "Follows the message of a failed AI request, such as a parse or a category suggestion, that the AI had answered, so it counts in the month's AI tokens",
+  },
   "common.errors.resourceLimitReached": {
     message: "你已达到当前套餐的上限，升级后可继续使用。",
     description:

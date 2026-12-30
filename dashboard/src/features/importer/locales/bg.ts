@@ -280,6 +280,12 @@ const bgImporter: Record<string, TranslationEntry> = {
     description:
       "How to import a CSV past the row limit {count}, plural form other",
   },
+  "importer.error.tooManyRowsForAi": {
+    message:
+      "ИИ не може да изведе всички редове от този файл в един импорт. Разделете извлечението на по-малки файлове, например по един на месец, и ги качете един след друг.",
+    description:
+      "How to import a PDF, OFX or image statement with more rows than AI parsing can return at once; the title is importer.error.tooManyRows",
+  },
   "importer.error.unreadableFile": {
     message: "Този файл не може да бъде прочетен",
     description:

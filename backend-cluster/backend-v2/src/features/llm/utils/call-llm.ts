@@ -1,7 +1,7 @@
 import { Output, type ModelMessage } from "ai";
 import { z } from "zod";
 import type { LLMClient } from "./llm-client";
-import type { ExtractTransactionsResult } from "../types";
+import type { ParsedTransaction } from "../types";
 import { EXTRACTION_MAX_OUTPUT_TOKENS } from "./extraction-output-cap";
 
 const transactionSchema = z.object({
@@ -63,7 +63,7 @@ export async function callLLM({
   system: string;
   messages: ModelMessage[];
   dateOptional?: boolean;
-}): Promise<ExtractTransactionsResult> {
+}): Promise<{ transactions: ParsedTransaction[] }> {
   const schema: z.ZodType<ModelTransactions> = dateOptional
     ? receiptTransactionsResponseSchema
     : transactionsResponseSchema;
@@ -77,15 +77,9 @@ export async function callLLM({
   return {
     // Normalize a missing date to "" so ParsedTransaction.date stays a string;
     // the receipt service maps "" to null at its DTO boundary.
-    transactions: (result.output?.transactions ?? []).map((t) => ({
+    transactions: result.output.transactions.map((t) => ({
       ...t,
       date: t.date ?? "",
     })),
-    tokenUsage: {
-      inputTokens: result.usage.inputTokens || 0,
-      outputTokens: result.usage.outputTokens || 0,
-    },
-    // The provider that answered: the fallback one when the primary failed.
-    modelId: result.response.modelId,
   };
 }

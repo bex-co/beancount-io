@@ -671,6 +671,8 @@ export const fa: Translations = {
     "هنوز چیزی ذخیره نشده — جزئیات را در صفحهٔ بعد بررسی کنید.",
   total: "جمع کل",
   receiptParseFailed: "خواندن رسید ممکن نشد. دوباره تلاش کنید.",
+  receiptParseFailedCharged:
+    "خواندن رسید ممکن نشد. این تلاش بخشی از سهم هوش مصنوعی این ماه را مصرف کرد.",
   receiptNotAvailable: "اسکن رسید روی این سرور راه‌اندازی نشده است.",
   receiptUploadFailed: "بارگذاری ناموفق بود. دوباره تلاش کنید.",
   receiptCameraPermission:

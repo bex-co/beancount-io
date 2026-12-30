@@ -121,8 +121,10 @@ def sync_detailed(
     """Parse a receipt and recommend ledger accounts
 
      Parse a caller-owned temporary image or PDF and recommend accounts from the selected ledger.
-    Requires current content and asset read access; consumes extraction and recommendation tokens. No
-    ledger write or preview.
+    Requires current content and asset read access; consumes extraction and recommendation tokens, also
+    when the model's answer cannot be used. At most 5 PDFs of an account, statements and receipts
+    together, are read at once; one more is refused with 429 until another is done. No ledger write or
+    preview.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -160,8 +162,10 @@ def sync(
     """Parse a receipt and recommend ledger accounts
 
      Parse a caller-owned temporary image or PDF and recommend accounts from the selected ledger.
-    Requires current content and asset read access; consumes extraction and recommendation tokens. No
-    ledger write or preview.
+    Requires current content and asset read access; consumes extraction and recommendation tokens, also
+    when the model's answer cannot be used. At most 5 PDFs of an account, statements and receipts
+    together, are read at once; one more is refused with 429 until another is done. No ledger write or
+    preview.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -194,8 +198,10 @@ async def asyncio_detailed(
     """Parse a receipt and recommend ledger accounts
 
      Parse a caller-owned temporary image or PDF and recommend accounts from the selected ledger.
-    Requires current content and asset read access; consumes extraction and recommendation tokens. No
-    ledger write or preview.
+    Requires current content and asset read access; consumes extraction and recommendation tokens, also
+    when the model's answer cannot be used. At most 5 PDFs of an account, statements and receipts
+    together, are read at once; one more is refused with 429 until another is done. No ledger write or
+    preview.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -231,8 +237,10 @@ async def asyncio(
     """Parse a receipt and recommend ledger accounts
 
      Parse a caller-owned temporary image or PDF and recommend accounts from the selected ledger.
-    Requires current content and asset read access; consumes extraction and recommendation tokens. No
-    ledger write or preview.
+    Requires current content and asset read access; consumes extraction and recommendation tokens, also
+    when the model's answer cannot be used. At most 5 PDFs of an account, statements and receipts
+    together, are read at once; one more is refused with 429 until another is done. No ledger write or
+    preview.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

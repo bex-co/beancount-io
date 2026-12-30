@@ -6,6 +6,7 @@ import {
 } from "ai";
 import { logger } from "@/shared/logger";
 import { createFallbackLanguageModel } from "../utils/fallback-language-model";
+import type { ModelAnswer } from "../types";
 import { ModelCallError, summarizeAiError } from "./ai-error-summary";
 
 const llmLogger = logger.child({ module: "llm-client" });
@@ -22,26 +23,48 @@ type BaseParams = Omit<Parameters<typeof generateText>[0], "model" | "output">;
  * Fallback is handled inside the LanguageModel returned by createFallbackLanguageModel.
  */
 export class LLMClient {
-  private readonly model: ReturnType<typeof createFallbackLanguageModel>;
+  constructor(
+    private readonly model = createFallbackLanguageModel(),
+    readonly onAnswer?: (answer: ModelAnswer) => void,
+  ) {}
 
-  constructor() {
-    this.model = createFallbackLanguageModel();
+  /**
+   * This client, telling `onAnswer` of every answer it gets: the provider
+   * bills one whether or not it could be used. A call the provider refused or
+   * never answered tells nothing.
+   */
+  metered(onAnswer: (answer: ModelAnswer) => void): LLMClient {
+    return new LLMClient(this.model, onAnswer);
   }
 
   /** The model a call asks for first; the fallback provider may answer. */
   get modelId(): string {
-    return typeof this.model === "string" ? this.model : this.model.modelId;
+    return this.model.modelId;
   }
 
   async generate<OUTPUT extends OutputType>(
     params: BaseParams & { output?: OUTPUT },
   ): Promise<GenerateTextResult<ToolSet, Record<string, unknown>, OUTPUT>> {
     llmLogger.debug("Generating with LLM");
+    let finishReason: string | undefined;
     try {
-      return (await generateText({
+      const result = (await generateText({
         ...(params as GenerateTextParams),
         model: this.model,
+        // Called when the provider has answered, before its reply is read.
+        onLanguageModelCallEnd: (answer) => {
+          finishReason = answer.finishReason;
+          this.onAnswer?.({
+            tokens:
+              (answer.usage.inputTokens ?? 0) +
+              (answer.usage.outputTokens ?? 0),
+            modelId: answer.modelId,
+          });
+        },
       })) as GenerateTextResult<ToolSet, Record<string, unknown>, OUTPUT>;
+      // Reading the output throws when the reply had no text to read it from.
+      if (params.output) void result.output;
+      return result;
     } catch (err) {
       // An AI SDK error holds the request it sent and the provider's raw
       // reply; only its summary leaves this layer, for whichever boundary
@@ -49,6 +72,7 @@ export class LLMClient {
       // refusal, an abort) pass through as they are.
       if (!AISDKError.isInstance(err)) throw err;
       const summary = summarizeAiError(err);
+      summary.finishReason ??= finishReason;
       llmLogger.warn("Model call failed", {
         modelId: this.modelId,
         error: summary,

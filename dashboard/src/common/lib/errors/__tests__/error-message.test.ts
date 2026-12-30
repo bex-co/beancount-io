@@ -440,6 +440,27 @@ describe("would-break refusals", () => {
   });
 });
 
+describe("a failed AI request the AI had answered", () => {
+  const failed = (aiAllowanceUsed?: boolean) =>
+    new CombinedGraphQLErrors({
+      errors: [
+        {
+          message: "raw internal server message",
+          extensions: { code: "SERVICE_UNAVAILABLE", aiAllowanceUsed },
+        },
+      ],
+    });
+
+  it("says after its own message that it used AI tokens", () => {
+    const { result } = renderHook(() => useErrorMessage());
+    const plain = result.current(failed());
+    expect(plain).not.toContain("AI tokens");
+    expect(result.current(failed(true))).toBe(
+      `${plain} This attempt used some of this month's AI tokens.`,
+    );
+  });
+});
+
 /**
  * The ledger names a token it cannot write unquoted (w23-routine/033); the dialog
  * showed "information provided is invalid" instead (w2/114).

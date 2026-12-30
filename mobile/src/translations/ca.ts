@@ -696,6 +696,8 @@ export const ca: Translations = {
     "Encara no s'ha desat res: reviseu els detalls a la pantalla següent.",
   total: "Total",
   receiptParseFailed: "No s'ha pogut llegir el rebut. Torneu-ho a provar.",
+  receiptParseFailedCharged:
+    "No s'ha pogut llegir el rebut. Aquest intent ha gastat part de l'ús d'IA d'aquest mes.",
   receiptNotAvailable:
     "L'escaneig de rebuts no està configurat en aquest servidor.",
   receiptUploadFailed: "No s'ha pogut pujar. Torneu-ho a provar.",

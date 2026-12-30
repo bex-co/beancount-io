@@ -12,6 +12,13 @@ import type { FileFormat, CSVParseResult } from "../types";
 import { useTempAssetUpload } from "@/common/hooks/use-temp-asset-upload";
 import { createParsedRowId } from "../utils/csv-validator";
 
+/**
+ * Most files are read in 10-30 seconds, but a long statement's rows take
+ * minutes to write out, and only the finished answer can say that it has too
+ * many for one import. Giving up sooner loses that answer, not its cost.
+ */
+const PARSE_TIMEOUT_MS = 5 * 60_000;
+
 export function useLLMParser() {
   const [parseFileMutation] = useMutation(ParseFileDocument);
   const { uploadFile } = useTempAssetUpload();
@@ -23,8 +30,6 @@ export function useLLMParser() {
       const { objectKey } = await uploadFile(file);
 
       // Step 2: Call GraphQL mutation with temporary asset object key
-      // NOTE: LLM parsing can take 10-30 seconds for complex files (PDFs, images)
-      // Set generous timeout to prevent premature failures
       const result = await parseFileMutation({
         variables: {
           s3ObjectKey: objectKey,
@@ -32,7 +37,7 @@ export function useLLMParser() {
         },
         context: {
           fetchOptions: {
-            signal: AbortSignal.timeout(30000), // 30 second timeout for LLM parsing
+            signal: AbortSignal.timeout(PARSE_TIMEOUT_MS),
           },
         },
       });

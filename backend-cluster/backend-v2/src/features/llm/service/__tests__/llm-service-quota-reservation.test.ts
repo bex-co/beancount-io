@@ -43,7 +43,6 @@ import { EXEMPT_MONTHLY_TOKENS } from "../assisted-ai-quota";
 import { LLMService } from "../llm-service";
 import { config } from "@/config/config";
 import { AiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
-import { FeatureUsageService } from "@/features/feature-usage/service/feature-usage-service";
 import type { IFeatureUsageModel } from "@/features/feature-usage/data/feature-usage-model/types";
 import { getUserTier } from "@/features/stripe/operations/get-user-tier";
 import {
@@ -52,6 +51,13 @@ import {
 } from "@/features/stripe/service/stripe";
 import { BadUserInputError, ResourceLimitReachedError } from "@/shared/errors";
 import type { Identity } from "@/server/api/identity";
+import { answering } from "./helpers/answering";
+import {
+  ACCOUNTS,
+  makeServiceWithSpies,
+  memoryUsageModel,
+  storedUpload,
+} from "./helpers/llm-service-fixture";
 
 const FREE_QUOTA = getTierLimits(SubscriptionTier.FREE).aiCfoTokensMax;
 const identity: Identity = {
@@ -60,108 +66,6 @@ const identity: Identity = {
   scopes: new Set(["ledger.read", "ledger.write"]),
   ledgerScope: "alice/main",
 };
-const ACCOUNTS = ["Assets:Cash", "Expenses:Coffee"];
-
-/**
- * The usage table in memory. Every call yields before it touches the row,
- * as a database round trip would, so concurrent requests interleave; each
- * method then acts in one step, as its single SQL statement does.
- */
-function memoryUsageModel() {
-  const rows = new Map<string, number>();
-  const key = (userId: string, featureKey: string, month: string) =>
-    `${userId}/${featureKey}/${month}`;
-  const roundTrip = () => new Promise((resolve) => setImmediate(resolve));
-  const model: IFeatureUsageModel = {
-    async getCount(_db, userId, featureKey, month) {
-      await roundTrip();
-      return rows.get(key(userId, featureKey, month)) ?? 0;
-    },
-    async addAndGetCount(_db, userId, featureKey, month, tokens) {
-      await roundTrip();
-      const next = (rows.get(key(userId, featureKey, month)) ?? 0) + tokens;
-      rows.set(key(userId, featureKey, month), next);
-      return next;
-    },
-    async reserveAndGetCount(_db, userId, featureKey, month, tokens, max) {
-      await roundTrip();
-      const k = key(userId, featureKey, month);
-      if (!rows.has(k)) {
-        rows.set(k, tokens);
-        return tokens;
-      }
-      const current = rows.get(k)!;
-      if (current >= max) return null;
-      rows.set(k, current + tokens);
-      return current + tokens;
-    },
-    async releaseCount(_db, userId, featureKey, month, tokens) {
-      await roundTrip();
-      const k = key(userId, featureKey, month);
-      if (rows.has(k)) rows.set(k, Math.max(0, rows.get(k)! - tokens));
-    },
-  };
-  return { model, total: () => [...rows.values()].reduce((a, b) => a + b, 0) };
-}
-
-function makeServiceWithSpies(
-  model: IFeatureUsageModel,
-  assetStorage: unknown = {},
-  openai = { apiKey: "", baseUrl: "" },
-) {
-  const envelope = (data: unknown) => ({ data: { success: true, data } });
-  const getJournal = jest.fn(async () => envelope({ items: [] }));
-  const getLedgerPlugins = jest.fn(async () => envelope([]));
-  const getLedgerAccounts = jest.fn(async () =>
-    envelope(
-      Object.fromEntries(
-        ACCOUNTS.map((account) => [account, { close_date: null }]),
-      ),
-    ),
-  );
-  const fava = {
-    getApiContext: async () => ({
-      favaApiClient: {
-        journal: { getJournal },
-        reports: { getLedgerPlugins },
-      },
-    }),
-    getPublicApiClient: async () => ({
-      reports: {
-        getLedgerAccounts,
-      },
-    }),
-  };
-  const authorizeOrThrow = jest.fn(async () => ({ allowed: true }));
-  const allow = {
-    authorize: jest.fn(async () => ({ allowed: true })),
-    authorizeOrThrow,
-  };
-  const usage = new AiCfoUsageService(
-    new FeatureUsageService({ featureUsage: model }, {} as never),
-    {} as never,
-    allow as never,
-  );
-  const service = new LLMService(
-    fava as never,
-    assetStorage as never,
-    usage,
-    {
-      openai,
-      tempAssetMaxBytes: 20 * 1024 * 1024,
-    } as never,
-    allow as never,
-  );
-  return {
-    service,
-    usage,
-    authorizeOrThrow,
-    getJournal,
-    getLedgerPlugins,
-    getLedgerAccounts,
-  };
-}
-
 function makeService(model: IFeatureUsageModel) {
   return makeServiceWithSpies(model).service;
 }
@@ -199,12 +103,11 @@ beforeEach(() => {
 
 /** Every call uses exactly what it reserved: the most a reservation allows. */
 function modelUses(tokens: number) {
-  jest.mocked(categorizeTransactions).mockImplementation(async () => {
+  jest.mocked(categorizeTransactions).mockImplementation(async (call) => {
     await new Promise((resolve) => setImmediate(resolve));
-    return {
+    return answering(tokens, {
       suggestions: [],
-      tokenUsage: { inputTokens: tokens, outputTokens: 0 },
-    };
+    })(call);
   });
 }
 
@@ -252,7 +155,7 @@ describe("concurrent category suggestions on a free plan", () => {
     expect(total).toBeLessThanOrEqual(FREE_QUOTA + reservation);
   });
 
-  it("settle each call to its real usage and release a failed call's hold", async () => {
+  it("settle each call to its real usage and release the hold of one no model answered", async () => {
     const usage = memoryUsageModel();
     const service = makeService(usage.model);
     const transactions = batchOf(10);
@@ -306,17 +209,6 @@ describe("concurrent category suggestions on a free plan", () => {
     expect(usage.total()).toBe(0);
   });
 });
-
-/** A stored upload of this type and size, and its download URL. */
-function storedUpload(contentType: string, contentLength: number) {
-  return {
-    getObjectMetadata: async () => ({ contentType, contentLength }),
-    generateDownloadUrl: async () => ({
-      downloadUrl: "https://storage.invalid/upload",
-      expiresIn: 600,
-    }),
-  };
-}
 
 const roundTrip = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -377,14 +269,15 @@ describe("concurrent statement parses on a free plan", () => {
       storedUpload("text/csv", STATEMENT_BYTES),
     );
     const heldDuringCall: number[] = [];
-    jest.mocked(extractTransactionsFromFile).mockImplementation(async () => {
-      heldDuringCall.push(usage.total());
-      await roundTrip();
-      return {
-        transactions: [],
-        tokenUsage: { inputTokens: 1_000, outputTokens: 200 },
-      };
-    });
+    jest
+      .mocked(extractTransactionsFromFile)
+      .mockImplementation(async (call) => {
+        heldDuringCall.push(usage.total());
+        await roundTrip();
+        return answering(1_200, {
+          transactions: [],
+        })(call);
+      });
 
     const { admitted, refused } = await burstAtLimit(
       aiCfoUsage,
@@ -406,13 +299,14 @@ describe("concurrent statement parses on a free plan", () => {
       storedUpload("text/csv", STATEMENT_BYTES),
     );
     const holds = holdsInPlace(usage);
-    jest.mocked(extractTransactionsFromFile).mockImplementation(async () => {
-      await holds.wait();
-      return {
-        transactions: [],
-        tokenUsage: { inputTokens: 1_000, outputTokens: 200 },
-      };
-    });
+    jest
+      .mocked(extractTransactionsFromFile)
+      .mockImplementation(async (call) => {
+        await holds.wait();
+        return answering(1_200, {
+          transactions: [],
+        })(call);
+      });
 
     const { admitted, refused } = await startTogether(3, parse(service));
 
@@ -466,28 +360,28 @@ describe("concurrent receipt parses on a free plan", () => {
       storedUpload("image/jpeg", 50_000),
     );
     const heldDuringCall: number[] = [];
-    jest.mocked(extractReceiptFromFile).mockImplementation(async () => {
+    jest.mocked(extractReceiptFromFile).mockImplementation(async (call) => {
       heldDuringCall.push(usage.total());
       await roundTrip();
-      return {
+      return answering(960, {
         transaction: {
           date: "2026-08-01",
           payee: "Coffee shop",
           description: "Latte",
           amount: -4.5,
         },
-        tokenUsage: { inputTokens: 900, outputTokens: 60 },
-      };
+      })(call);
     });
-    jest.mocked(recommendAccounts).mockResolvedValue({
-      recommendation: {
-        sourceAccount: "Assets:Cash",
-        targetAccount: "Expenses:Coffee",
-        confidence: 0.9,
-        reasoning: "A coffee purchase paid in cash.",
-      },
-      tokenUsage: { inputTokens: 300, outputTokens: 40 },
-    });
+    jest.mocked(recommendAccounts).mockImplementation(
+      answering(340, {
+        recommendation: {
+          sourceAccount: "Assets:Cash",
+          targetAccount: "Expenses:Coffee",
+          confidence: 0.9,
+          reasoning: "A coffee purchase paid in cash.",
+        },
+      }),
+    );
 
     const { admitted, refused } = await burstAtLimit(
       aiCfoUsage,
@@ -510,27 +404,27 @@ describe("concurrent receipt parses on a free plan", () => {
       storedUpload("image/jpeg", 50_000),
     );
     const holds = holdsInPlace(usage);
-    jest.mocked(extractReceiptFromFile).mockImplementation(async () => {
+    jest.mocked(extractReceiptFromFile).mockImplementation(async (call) => {
       await holds.wait();
-      return {
+      return answering(960, {
         transaction: {
           date: "2026-08-01",
           payee: "Coffee shop",
           description: "Latte",
           amount: -4.5,
         },
-        tokenUsage: { inputTokens: 900, outputTokens: 60 },
-      };
+      })(call);
     });
-    jest.mocked(recommendAccounts).mockResolvedValue({
-      recommendation: {
-        sourceAccount: "Assets:Cash",
-        targetAccount: "Expenses:Coffee",
-        confidence: 0.9,
-        reasoning: "A coffee purchase paid in cash.",
-      },
-      tokenUsage: { inputTokens: 300, outputTokens: 40 },
-    });
+    jest.mocked(recommendAccounts).mockImplementation(
+      answering(340, {
+        recommendation: {
+          sourceAccount: "Assets:Cash",
+          targetAccount: "Expenses:Coffee",
+          confidence: 0.9,
+          reasoning: "A coffee purchase paid in cash.",
+        },
+      }),
+    );
 
     const { admitted, refused } = await startTogether(5, parse(service));
 
@@ -542,21 +436,22 @@ describe("concurrent receipt parses on a free plan", () => {
     expect(usage.total()).toBe(5 * 1_300);
   });
 
-  it("release the hold without charging when the recommendation fails after the extraction", async () => {
+  it("charge the extraction when the recommendation fails after it", async () => {
     const usage = memoryUsageModel();
     const { service } = makeServiceWithSpies(
       usage.model,
       storedUpload("image/jpeg", 50_000),
     );
-    jest.mocked(extractReceiptFromFile).mockResolvedValue({
-      transaction: {
-        date: "2026-08-01",
-        payee: "Coffee shop",
-        description: "Latte",
-        amount: -4.5,
-      },
-      tokenUsage: { inputTokens: 900, outputTokens: 60 },
-    });
+    jest.mocked(extractReceiptFromFile).mockImplementation(
+      answering(960, {
+        transaction: {
+          date: "2026-08-01",
+          payee: "Coffee shop",
+          description: "Latte",
+          amount: -4.5,
+        },
+      }),
+    );
     jest
       .mocked(recommendAccounts)
       .mockRejectedValue(new Error("fixture provider unavailable"));
@@ -564,7 +459,7 @@ describe("concurrent receipt parses on a free plan", () => {
     await expect(parse(service)()).rejects.toThrow(
       "fixture provider unavailable",
     );
-    expect(usage.total()).toBe(0);
+    expect(usage.total()).toBe(960);
   });
 });
 
@@ -653,30 +548,29 @@ describe("an app call exempt from the plan's allowance", () => {
     jest
       .mocked(extractTransactionsFromFile)
       .mockReset()
-      .mockImplementation(async () => {
+      .mockImplementation(async (call) => {
         await roundTrip();
-        return {
+        return answering(1_200, {
           transactions: [],
-          tokenUsage: { inputTokens: 1_000, outputTokens: 200 },
-        };
+        })(call);
       });
     jest
       .mocked(extractReceiptFromFile)
       .mockReset()
-      .mockImplementation(async () => {
+      .mockImplementation(async (call) => {
         await roundTrip();
-        return {
+        return answering(960, {
           transaction: RECEIPT,
-          tokenUsage: { inputTokens: 900, outputTokens: 60 },
-        };
+        })(call);
       });
     jest
       .mocked(recommendAccounts)
       .mockReset()
-      .mockResolvedValue({
-        recommendation: RECOMMENDATION,
-        tokenUsage: { inputTokens: 300, outputTokens: 40 },
-      });
+      .mockImplementation(
+        answering(340, {
+          recommendation: RECOMMENDATION,
+        }),
+      );
     modelUses(700);
   });
   afterEach(() => jest.restoreAllMocks());
@@ -785,19 +679,21 @@ describe("each settled hold is recorded", () => {
     mockLines.length = 0;
     register.resetMetrics();
     jest.mocked(extractTransactionsFromFile).mockReset();
-    jest.mocked(extractReceiptFromFile).mockResolvedValue({
-      transaction,
-      tokenUsage: { inputTokens: 900, outputTokens: 60 },
-    });
-    jest.mocked(recommendAccounts).mockResolvedValue({
-      recommendation: {
-        sourceAccount: "Assets:Cash",
-        targetAccount: "Expenses:Coffee",
-        confidence: 0.9,
-        reasoning: "A bakery purchase paid in cash.",
-      },
-      tokenUsage: { inputTokens: 300, outputTokens: 40 },
-    });
+    jest.mocked(extractReceiptFromFile).mockImplementation(
+      answering(960, {
+        transaction,
+      }),
+    );
+    jest.mocked(recommendAccounts).mockImplementation(
+      answering(340, {
+        recommendation: {
+          sourceAccount: "Assets:Cash",
+          targetAccount: "Expenses:Coffee",
+          confidence: 0.9,
+          reasoning: "A bakery purchase paid in cash.",
+        },
+      }),
+    );
     jest
       .spyOn(LedgerAccountService.prototype, "getAccountDirectives")
       .mockResolvedValue(
@@ -827,10 +723,11 @@ describe("each settled hold is recorded", () => {
       messages: [{ role: "user", content: PROMPT }],
       max_completion_tokens: 100,
     };
-    jest.mocked(extractTransactionsFromFile).mockResolvedValueOnce({
-      transactions: [transaction],
-      tokenUsage: { inputTokens: 1_000, outputTokens: 200 },
-    });
+    jest.mocked(extractTransactionsFromFile).mockImplementationOnce(
+      answering(1200, {
+        transactions: [transaction],
+      }),
+    );
 
     await service.invokeOpenAI(identity, proxyRequest);
     await service.parseFile(identity, STATEMENT_KEY, "csv");
@@ -883,7 +780,7 @@ describe("each settled hold is recorded", () => {
         }),
         actualTokens: 1_300,
       },
-      // A failed parse is released, not charged.
+      // A parse no model answered is released, not charged.
       {
         userId: identity.userId,
         surface: "parseFile",

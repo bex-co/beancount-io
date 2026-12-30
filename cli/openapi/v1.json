@@ -4323,7 +4323,7 @@
     "/api-gateway/v1/import/parse-file": {
       "post": {
         "summary": "Parse an uploaded file into transactions",
-        "description": "Parse a caller-owned temporary upload using the supplied fileFormat. Requires AI-use and temporary-asset authority and consumes AI quota. Returns rows without writing ledger entries. No preview or ledger selector.",
+        "description": "Parse a caller-owned temporary upload using the supplied fileFormat. Requires AI-use and temporary-asset authority and consumes AI quota, also when the model's answer cannot be used. A statement with too many rows for one import is refused; split it, for example by month. At most 5 PDFs of an account, statements and receipts together, are read at once; one more is refused with 429 until another is done. Returns rows without writing ledger entries. No preview or ledger selector.",
         "tags": [
           "Ledger v1"
         ],
@@ -4502,7 +4502,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/import/parse-receipt": {
       "post": {
         "summary": "Parse a receipt and recommend ledger accounts",
-        "description": "Parse a caller-owned temporary image or PDF and recommend accounts from the selected ledger. Requires current content and asset read access; consumes extraction and recommendation tokens. No ledger write or preview.",
+        "description": "Parse a caller-owned temporary image or PDF and recommend accounts from the selected ledger. Requires current content and asset read access; consumes extraction and recommendation tokens, also when the model's answer cannot be used. At most 5 PDFs of an account, statements and receipts together, are read at once; one more is refused with 429 until another is done. No ledger write or preview.",
         "tags": [
           "Ledger v1"
         ],
@@ -4701,7 +4701,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/import/suggest-categories": {
       "post": {
         "summary": "Suggest transaction categories from the ledger",
-        "description": "Suggest a target account for each supplied transaction using the ledger's open accounts and recent transaction history. At least 1 and at most 500 transactions per call; split a larger import into several calls. Requires assisted-categorization authority on the ledger and consumes AI quota. Returns suggestions without writing entries.",
+        "description": "Suggest a target account for each supplied transaction using the ledger's open accounts and recent transaction history. At least 1 and at most 500 transactions per call; split a larger import into several calls. Requires assisted-categorization authority on the ledger and consumes AI quota, also when the model's answer cannot be used. Returns suggestions without writing entries.",
         "tags": [
           "Ledger v1"
         ],

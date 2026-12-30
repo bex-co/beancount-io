@@ -340,6 +340,27 @@ export function mayHaveBeenWritten(error: unknown): boolean {
   return getErrorMessageKey(error) === "common.errors.network";
 }
 
+/** Whether the server refused with this `reasonCode`. */
+export const refusedFor = (error: unknown, reasonCode: string) =>
+  CombinedGraphQLErrors.is(error) &&
+  error.errors.some(({ extensions }) => extensions?.reasonCode === reasonCode);
+
+/**
+ * `message`, for an AI request that failed after the AI had answered it
+ * followed by a sentence saying so: a parse or suggestion whose answer could
+ * not be used counts in the month's AI tokens all the same.
+ */
+export function withAiTokensUsed(
+  message: string,
+  error: unknown,
+  t: (key: string) => string,
+): string {
+  const used =
+    CombinedGraphQLErrors.is(error) &&
+    error.errors.some(({ extensions }) => extensions?.aiAllowanceUsed === true);
+  return used ? `${message} ${t("common.errors.aiTokensUsed")}` : message;
+}
+
 /** Whether a refusal is a limit the ledger owner's plan sets. */
 export function isOwnerLimitError(error: unknown): boolean {
   return (
@@ -526,7 +547,11 @@ export function useErrorMessage(
           limit: formatLedgerSize(size.limitKb * KB, i18n.language),
         });
       }
-      return t(getErrorMessageKey(error, fallbackKey, context));
+      return withAiTokensUsed(
+        t(getErrorMessageKey(error, fallbackKey, context)),
+        error,
+        t,
+      );
     },
     [context],
   );

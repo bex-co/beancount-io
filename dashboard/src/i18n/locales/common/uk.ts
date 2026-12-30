@@ -1188,6 +1188,11 @@ const ukCommon: Record<string, TranslationEntry> = {
     description:
       "Error shown when a backing service is down (SERVICE_UNAVAILABLE)",
   },
+  "common.errors.aiTokensUsed": {
+    message: "На цю спробу пішла частина ШІ-токенів цього місяця.",
+    description:
+      "Follows the message of a failed AI request, such as a parse or a category suggestion, that the AI had answered, so it counts in the month's AI tokens",
+  },
   "common.errors.resourceLimitReached": {
     message: "Ви досягли ліміту вашого тарифу. Оновіть тариф, щоб продовжити.",
     description:

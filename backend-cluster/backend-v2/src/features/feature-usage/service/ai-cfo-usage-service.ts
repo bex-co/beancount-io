@@ -49,7 +49,7 @@ export type AiUsageCall = {
   /**
    * The model that answered the call, as its provider reports it (a
    * fallback provider's when the primary failed); the model it asked for
-   * when it reports none, failed or was cut off.
+   * when none is reported, as when no model answered.
    */
   model?: string;
 };
@@ -97,7 +97,8 @@ export interface IAiCfoUsageService {
  * What a settled hold held against what its call used, so hold estimates can
  * be tuned from real traffic: one log line and one ratio observation. Only
  * counts and fixed names, never the request, its reply or a ledger. A call
- * settled to 0 (failed, cut off, or reporting no usage) is `released`.
+ * settled to 0 (no model answered it, or none reported its usage) is
+ * `released`.
  */
 function recordSettledHold(
   userId: string,
@@ -244,8 +245,8 @@ export class AiCfoUsageService implements IAiCfoUsageService {
   }
 
   /**
-   * Settles a hold to the tokens its call actually used (0 when it failed),
-   * and records the hold against that usage.
+   * Settles a hold to the tokens its call actually used (0 when no model
+   * answered it), and records the hold against that usage.
    */
   async settle(
     userId: string,

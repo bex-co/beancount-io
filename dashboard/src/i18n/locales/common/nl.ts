@@ -1155,6 +1155,12 @@ const nlCommon: Record<string, TranslationEntry> = {
     description:
       "Error shown when a backing service is down (SERVICE_UNAVAILABLE)",
   },
+  "common.errors.aiTokensUsed": {
+    message:
+      "Deze poging heeft een deel van de AI-tokens van deze maand verbruikt.",
+    description:
+      "Follows the message of a failed AI request, such as a parse or a category suggestion, that the AI had answered, so it counts in the month's AI tokens",
+  },
   "common.errors.resourceLimitReached": {
     message:
       "Je hebt de limiet van je abonnement bereikt. Upgrade om door te gaan.",

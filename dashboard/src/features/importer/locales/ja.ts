@@ -264,6 +264,12 @@ const jaImporter: Record<string, TranslationEntry> = {
     description:
       "How to import a CSV past the row limit {count}, plural form other",
   },
+  "importer.error.tooManyRowsForAi": {
+    message:
+      "AI は 1 回のインポートでこのファイルのすべての行を読み取れません。明細を月ごとなどの小さなファイルに分割し、順番にアップロードしてください。",
+    description:
+      "How to import a PDF, OFX or image statement with more rows than AI parsing can return at once; the title is importer.error.tooManyRows",
+  },
   "importer.error.unreadableFile": {
     message: "このファイルは読み取れません",
     description:

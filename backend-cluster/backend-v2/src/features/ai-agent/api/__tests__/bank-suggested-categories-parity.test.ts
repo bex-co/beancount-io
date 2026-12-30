@@ -18,6 +18,7 @@ import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
+import { answering } from "@/features/llm/service/__tests__/helpers/answering";
 
 /**
  * w4/m62 (w5/1411, w5/1447). A Bank Sync category suggestion names the
@@ -71,29 +72,30 @@ beforeEach(() => {
   jest.mocked(categorizeTransactions).mockReset();
   // Row 1 is a low guess and row 2 gets none: the server passes on what the
   // model said, each named by its row, and leaves the choosing to the client.
-  jest.mocked(categorizeTransactions).mockResolvedValue({
-    suggestions: [
-      {
-        rowIndex: 0,
-        targetAccount: "Expenses:Food:Coffee",
-        confidence: 0.95,
-        reasoning: "coffee shop",
-      },
-      {
-        rowIndex: 1,
-        targetAccount: "Expenses:Food:Groceries",
-        confidence: 0.2,
-        reasoning: "maybe groceries",
-      },
-      {
-        rowIndex: 3,
-        targetAccount: "Income:Salary",
-        confidence: 0.9,
-        reasoning: "a row it was never sent",
-      },
-    ],
-    tokenUsage: { inputTokens: 300, outputTokens: 100 },
-  });
+  jest.mocked(categorizeTransactions).mockImplementation(
+    answering(400, {
+      suggestions: [
+        {
+          rowIndex: 0,
+          targetAccount: "Expenses:Food:Coffee",
+          confidence: 0.95,
+          reasoning: "coffee shop",
+        },
+        {
+          rowIndex: 1,
+          targetAccount: "Expenses:Food:Groceries",
+          confidence: 0.2,
+          reasoning: "maybe groceries",
+        },
+        {
+          rowIndex: 3,
+          targetAccount: "Income:Salary",
+          confidence: 0.9,
+          reasoning: "a row it was never sent",
+        },
+      ],
+    }),
+  );
 });
 
 async function fixture() {

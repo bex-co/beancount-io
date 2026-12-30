@@ -1,6 +1,10 @@
-export type TokenUsage = {
-  inputTokens: number;
-  outputTokens: number;
+/**
+ * One answer of the model, whether or not it could be used: the tokens its
+ * provider reports, input and output, and the model that gave it.
+ */
+export type ModelAnswer = {
+  tokens: number;
+  modelId?: string;
 };
 
 export type ParsedTransaction = {
@@ -10,13 +14,6 @@ export type ParsedTransaction = {
   amount: number;
   /** Only the receipt extraction schema returns a currency. */
   currency?: string | null;
-};
-
-export type ExtractTransactionsResult = {
-  transactions: ParsedTransaction[];
-  tokenUsage: TokenUsage;
-  /** The model that answered, as its provider reports it. */
-  modelId?: string;
 };
 
 export type AccountRecommendation = {

@@ -605,9 +605,9 @@ step that just ran; its last UI part, `data-allowance-used-up`, carries
 `blockedUntil`, when the allowance renews. A turn refused at the start gets HTTP
 429 with `error.metadata.quotaScope: "account_monthly"` and the same
 `blockedUntil`. A turn whose client disconnects stops, and uses the monthly AI
-allowance for what it had generated; a turn that fails uses it for the model
-calls that finished first. A receipt parse inside a turn holds its own share of
-the allowance.
+allowance for the prompt it had sent and what it had generated; a turn that
+fails uses it for the model calls that finished first. A receipt parse inside a
+turn holds its own share of the allowance.
 
 ### User-domain authorization
 

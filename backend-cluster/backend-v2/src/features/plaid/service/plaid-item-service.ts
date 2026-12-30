@@ -775,10 +775,10 @@ export class PlaidItemService implements IPlaidItemService {
         userId,
         {
           surface: "bankSuggestCategories",
-          model: this.llmClient.modelId,
+          llmClient: this.llmClient,
           estimatedTokens: estimateCategorizationTokens(request),
         },
-        () => categorizeTransactions(this.llmClient, request),
+        (llmClient) => categorizeTransactions(llmClient, request),
       );
       for (const suggestion of result.suggestions) {
         // `rowIndex` counts the rows read above, so the server pairs it with
@@ -1043,10 +1043,10 @@ export class PlaidItemService implements IPlaidItemService {
       userId,
       {
         surface: "bankAccountMapping",
-        model: this.llmClient.modelId,
+        llmClient: this.llmClient,
         estimatedTokens: estimateAccountMappingTokens(params),
       },
-      () => suggestAccountMappingWithLLM(this.llmClient, params),
+      (llmClient) => suggestAccountMappingWithLLM(llmClient, params),
     );
   }
 

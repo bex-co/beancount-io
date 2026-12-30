@@ -38,6 +38,7 @@ import { UndecodableTextError } from "../utils/decode-text-upload";
 import { mediaTypeCharset } from "@/shared/media-type";
 import { BodyTooLargeError } from "@/shared/read-capped-body";
 import {
+  classifyFile,
   isUnreadableFile,
   MODEL_IMAGE_TYPES,
   statementMediaType,
@@ -51,7 +52,9 @@ import {
   assertExemptQuota,
   withAssistedQuota,
 } from "./assisted-ai-quota";
-import type { RecentTransactionExample, TokenUsage } from "../types";
+import { withPdfParseSlot } from "./pdf-parse-slots";
+import { ModelCallError } from "../utils/ai-error-summary";
+import type { RecentTransactionExample } from "../types";
 import { logger } from "@/shared/logger";
 
 /** The output cap the raw proxy sends when a request names none (w3-routine/m52/t001). */
@@ -114,6 +117,32 @@ export const UNREADABLE_STATEMENT_HINT = `Save or export it in a format the mode
  * it names or in UTF-8 or Windows-1252 (w31-routine/412).
  */
 export const TEXT_ENCODING_HINT = `Export it as UTF-8 (in Excel, save as "CSV UTF-8"), or name its encoding in the upload's type (\`text/csv; charset=windows-1250\`), and upload that: ${REUPLOAD_HINT}`;
+
+/** What a statement parse that failed tells its caller. */
+function statementFailure(error: unknown): never {
+  // The object grew past the cap after its size was checked.
+  if (error instanceof BodyTooLargeError)
+    throw tempAssetTooLargeError("objectKey", error.maxBytes);
+  if (error instanceof UndecodableTextError)
+    throw new BadUserInputError(
+      `objectKey must name UTF-8 text, UTF-16 with a byte-order mark, or text in a charset its type or header names; ${error.message}`,
+      "objectKey",
+      TEXT_ENCODING_HINT,
+    );
+  // A reply cut at its output cap: the statement holds more rows than one
+  // reply can list, so the same file fails every time.
+  if (
+    error instanceof ModelCallError &&
+    error.summary.finishReason === "length"
+  )
+    throw new BadUserInputError(
+      "The file has too many rows for one import; split it, for example by month.",
+      "objectKey",
+      "Upload each part as its own file and parse them one by one.",
+      { reasonCode: "STATEMENT_TOO_LONG" },
+    );
+  throw error;
+}
 
 // Domain types (transport-agnostic, no TypeGraphQL decorators)
 type ParsedTransaction = {
@@ -236,26 +265,42 @@ export class LLMService implements ILLMService {
   /**
    * One assisted model call, metered against the caller's AI allowance (ADR
    * 0011 D4), or `exemptLimit` for a mobile call. It holds `estimatedTokens`
-   * right before the call and settles the hold to what the call used, or 0
-   * when it fails, so calls in flight together pass the limit by at most one
-   * hold, recorded with the model that answered (`modelId`, when the call
-   * reports one).
+   * right before the call and settles the hold to what the model's answers
+   * used, also when the call fails after one. `call` makes its model calls
+   * with the client it is given, which counts them.
    */
-  private meterAssistedCall<T extends { tokenUsage: TokenUsage }>(
+  private meterAssistedCall<T>(
     userId: string,
     metered: {
       surface: AiUsageSurface;
       estimatedTokens: number;
       exemptLimit: number | undefined;
     },
-    call: () => Promise<T>,
+    call: (llmClient: LLMClient) => Promise<T>,
   ): Promise<T> {
     return withAssistedQuota(
       this.aiCfoUsageService,
       userId,
-      { ...metered, model: this.llmClient.modelId },
+      { ...metered, llmClient: this.llmClient },
       call,
     );
+  }
+
+  /**
+   * A parse's metered call, for a PDF in one of the account's slots. The slot
+   * comes before the hold, so a PDF refused one holds no allowance.
+   */
+  private meterParse<T>(
+    userId: string,
+    upload: { format: string; mediaType: string | undefined },
+    metered: Parameters<typeof this.meterAssistedCall>[1],
+    call: (llmClient: LLMClient) => Promise<T>,
+  ): Promise<T> {
+    const parse = () => this.meterAssistedCall(userId, metered, call);
+    // A PDF is the one kind of file part a parse takes.
+    return classifyFile(upload.format, upload.mediaType) === "file"
+      ? withPdfParseSlot(userId, parse)
+      : parse();
   }
 
   private async readUpload(
@@ -333,38 +378,28 @@ export class LLMService implements ILLMService {
     // A text upload is decoded by its byte-order mark, the stored type's
     // charset, UTF-8, its own header's charset, or Windows-1252; bytes none
     // of those read are refused before the model and any charge (w31-routine/412).
-    const { transactions, removedDescriptionCount } =
-      await this.meterAssistedCall(
-        userId,
-        {
-          surface: "parseFile",
-          exemptLimit,
-          estimatedTokens: estimateFileParseTokens({
-            format,
-            mediaType,
-            contentLength,
-          }),
-        },
-        () =>
-          extractTransactionsFromFile({
-            llmClient: this.llmClient,
-            fileUrl: downloadUrl,
-            format,
-            mediaType,
-            charset: mediaTypeCharset(stored),
-            maxBytes: this.config.tempAssetMaxBytes,
-          }),
-      ).catch((error: unknown) => {
-        // The object grew past the cap after its size was checked.
-        if (error instanceof BodyTooLargeError)
-          throw tempAssetTooLargeError("objectKey", error.maxBytes);
-        if (!(error instanceof UndecodableTextError)) throw error;
-        throw new BadUserInputError(
-          `objectKey must name UTF-8 text, UTF-16 with a byte-order mark, or text in a charset its type or header names; ${error.message}`,
-          "objectKey",
-          TEXT_ENCODING_HINT,
-        );
-      });
+    const { transactions, removedDescriptionCount } = await this.meterParse(
+      userId,
+      { format, mediaType },
+      {
+        surface: "parseFile",
+        exemptLimit,
+        estimatedTokens: estimateFileParseTokens({
+          format,
+          mediaType,
+          contentLength,
+        }),
+      },
+      (llmClient) =>
+        extractTransactionsFromFile({
+          llmClient,
+          fileUrl: downloadUrl,
+          format,
+          mediaType,
+          charset: mediaTypeCharset(stored),
+          maxBytes: this.config.tempAssetMaxBytes,
+        }).catch(statementFailure),
+    );
 
     if (removedDescriptionCount) {
       llmServiceLogger.warn("Removed unsupported transaction descriptions", {
@@ -424,29 +459,33 @@ export class LLMService implements ILLMService {
 
     // One hold covers both model calls, so a parse is never refused or
     // charged between its extraction and its recommendation.
-    const { txn, recommendation } = await this.meterAssistedCall(
+    const { txn, recommendation } = await this.meterParse(
       userId,
+      { format, mediaType },
       {
         surface: "parseReceipt",
         exemptLimit,
         estimatedTokens: estimateReceiptParseTokens({ format, mediaType }),
       },
-      async () => {
-        const [{ transaction, tokenUsage: parseUsage, modelId }, accountItems] =
-          await Promise.all([
-            extractReceiptFromFile({
-              llmClient: this.llmClient,
-              fileUrl: downloadUrl,
-              format,
-              mediaType,
-              maxBytes: this.config.tempAssetMaxBytes,
-            }),
-            this.ledgerAccountService.getAccountDirectives(
-              ledgerOwner,
-              ledgerName,
-              identity,
-            ),
-          ]);
+      async (llmClient) => {
+        const reads = [
+          extractReceiptFromFile({
+            llmClient,
+            fileUrl: downloadUrl,
+            format,
+            mediaType,
+            maxBytes: this.config.tempAssetMaxBytes,
+          }),
+          this.ledgerAccountService.getAccountDirectives(
+            ledgerOwner,
+            ledgerName,
+            identity,
+          ),
+        ] as const;
+        // Both end before either's failure ends the call: the extraction may
+        // still be answered, and is charged when it is.
+        await Promise.allSettled(reads);
+        const [{ transaction }, accountItems] = await Promise.all(reads);
 
         const openAccounts = accountItems
           .filter((item) => !item.closedAt)
@@ -459,19 +498,12 @@ export class LLMService implements ILLMService {
           transaction.amount > 0
             ? { ...transaction, amount: -transaction.amount }
             : transaction;
-        const { recommendation, tokenUsage: recommendUsage } =
-          await recommendAccounts(this.llmClient, purchase, openAccounts);
-        return {
-          txn: transaction,
-          recommendation,
-          tokenUsage: {
-            inputTokens: parseUsage.inputTokens + recommendUsage.inputTokens,
-            outputTokens: parseUsage.outputTokens + recommendUsage.outputTokens,
-          },
-          // The extraction, which reads the receipt, holds most of the
-          // tokens, so the hold names the model that answered it.
-          modelId,
-        };
+        const { recommendation } = await recommendAccounts(
+          llmClient,
+          purchase,
+          openAccounts,
+        );
+        return { txn: transaction, recommendation };
       },
     );
 
@@ -574,7 +606,7 @@ export class LLMService implements ILLMService {
         exemptLimit,
         estimatedTokens: estimateCategorizationTokens(request),
       },
-      () => categorizeTransactions(this.llmClient, request),
+      (llmClient) => categorizeTransactions(llmClient, request),
     );
 
     return suggestions.map((s) => ({

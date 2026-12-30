@@ -1,6 +1,6 @@
 import type { LLMClient } from "../llm-client";
 import { callLLM } from "../call-llm";
-import type { ExtractTransactionsResult } from "../../types";
+import type { ParsedTransaction } from "../../types";
 import { prepareLlmMessage } from "../prepare-llm-message";
 import { groundTransactionDescriptions } from "./ground-descriptions";
 import {
@@ -25,7 +25,10 @@ export async function extractTransactionsFromFile({
   charset?: string;
   /** The most bytes of a text upload read; see `prepareLlmMessage`. */
   maxBytes: number;
-}): Promise<ExtractTransactionsResult & { removedDescriptionCount?: number }> {
+}): Promise<{
+  transactions: ParsedTransaction[];
+  removedDescriptionCount?: number;
+}> {
   const { system, messages, sourceText } = await prepareLlmMessage({
     fileUrl,
     format,
@@ -39,15 +42,12 @@ export async function extractTransactionsFromFile({
       file: buildTransactionFileAnalysisPrompt,
     },
   });
-  const result = await callLLM({ llmClient, system, messages });
-  if (sourceText === undefined) return result;
-  return {
-    ...result,
-    ...groundTransactionDescriptions(
-      result.transactions,
-      sourceText,
-      format,
-      mediaType,
-    ),
-  };
+  const { transactions } = await callLLM({ llmClient, system, messages });
+  if (sourceText === undefined) return { transactions };
+  return groundTransactionDescriptions(
+    transactions,
+    sourceText,
+    format,
+    mediaType,
+  );
 }

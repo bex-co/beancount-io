@@ -289,6 +289,12 @@ const esImporter: Record<string, TranslationEntry> = {
     description:
       "How to import a CSV past the row limit {count}, plural form other",
   },
+  "importer.error.tooManyRowsForAi": {
+    message:
+      "La IA no puede listar todas las filas de este archivo en una sola importación. Divide el extracto en archivos más pequeños, por ejemplo uno por mes, y súbelos uno tras otro.",
+    description:
+      "How to import a PDF, OFX or image statement with more rows than AI parsing can return at once; the title is importer.error.tooManyRows",
+  },
   "importer.error.unreadableFile": {
     message: "No se puede leer este archivo",
     description:

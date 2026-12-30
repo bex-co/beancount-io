@@ -7,14 +7,20 @@ import type {
   UsageCheckResult,
   UsageReservation,
 } from "@/features/feature-usage/service/feature-usage-service";
-import { ResourceLimitReachedError } from "@/shared/errors";
-import type { TokenUsage } from "../types";
+import {
+  DomainError,
+  ErrorCategory,
+  ResourceLimitReachedError,
+} from "@/shared/errors";
+import { ModelCallError } from "../utils/ai-error-summary";
+import type { LLMClient } from "../utils/llm-client";
 
 /**
  * The plan's AI allowance as an assisted model call meters it (ADR 0011 D4):
  * checked before the work starts, an estimate held right before the model
- * call, and the hold settled to the tokens the call really used. Smart
- * Import's `LLMService` and Bank Sync's `PlaidItemService` share it.
+ * call, and the hold settled to the tokens the model's answers used, whether
+ * or not they could be used. Smart Import's `LLMService` and Bank Sync's
+ * `PlaidItemService` share it.
  */
 export type AssistedAiAllowance = Pick<
   IAiCfoUsageService,
@@ -72,8 +78,8 @@ export async function assertExemptQuota(
 
 /**
  * Hold a model call's estimated tokens, or refuse when the allowance, or an
- * exempt call's own limit, is spent. The hold is atomic, so calls in flight
- * together pass the allowance by at most one reservation.
+ * exempt call's own limit, is spent. The hold is atomic, so the holds of calls
+ * in flight together pass the allowance by at most one of them.
  */
 async function reserveAssistedQuota(
   allowance: Pick<AssistedAiAllowance, "reserve">,
@@ -92,25 +98,50 @@ async function reserveAssistedQuota(
 }
 
 /**
- * One metered model call: hold `estimatedTokens`, run `call`, then settle the
- * hold to the tokens it reports, tagged with its `surface` and the model that
- * answered: the `modelId` the call reports (a provider fallback's when the
- * primary failed), else the `model` it asked for. A call that fails settles
- * to 0, releasing its hold. An exempt call passes the `exemptLimit` that
- * `assertExemptQuota` returned.
+ * A metered call that failed after the model had answered: the failure it
+ * was, saying that the attempt used part of the month's allowance, in words
+ * and as `aiAllowanceUsed` for a client that shows its own.
  */
-export async function withAssistedQuota<
-  T extends { tokenUsage: TokenUsage; modelId?: string },
->(
+class ChargedCallError extends DomainError {
+  constructor(readonly cause: DomainError | ModelCallError) {
+    const failure = cause instanceof DomainError ? cause : undefined;
+    const message = failure?.message ?? "The AI could not finish this request";
+    super(
+      failure?.category ?? ErrorCategory.SERVICE_UNAVAILABLE,
+      `${message.replace(/\.?$/, ".")} This attempt used part of this month's AI allowance.`,
+      {
+        hint: "Trying again uses more of this month's AI allowance.",
+        ...failure?.metadata,
+        aiAllowanceUsed: true,
+      },
+      failure?.httpStatusHint,
+    );
+  }
+}
+
+/**
+ * One metered model call: hold `estimatedTokens`, run `call` with a client
+ * that counts every answer it gets, then settle the hold to that count, tagged
+ * with its `surface` and the model that gave the first answer (a provider
+ * fallback's when the primary failed), or the one asked for when none did. A
+ * call that fails after an answer is charged for it, and its error says so;
+ * one the model never answered settles to 0, releasing its hold. An exempt
+ * call passes the `exemptLimit` that `assertExemptQuota` returned.
+ */
+export async function withAssistedQuota<T>(
   allowance: Pick<AssistedAiAllowance, "reserve" | "settle">,
   userId: string,
   {
     estimatedTokens,
     exemptLimit,
     surface,
-    model,
-  }: AiUsageCall & { estimatedTokens: number; exemptLimit?: number },
-  call: () => Promise<T>,
+    llmClient,
+  }: Pick<AiUsageCall, "surface"> & {
+    estimatedTokens: number;
+    exemptLimit?: number;
+    llmClient: LLMClient;
+  },
+  call: (llmClient: LLMClient) => Promise<T>,
 ): Promise<T> {
   const reservation = await reserveAssistedQuota(
     allowance,
@@ -119,16 +150,22 @@ export async function withAssistedQuota<
     exemptLimit,
   );
   let usedTokens = 0;
-  let answeredBy = model;
+  let answeredBy: string | undefined;
+  const counted = llmClient.metered(({ tokens, modelId }) => {
+    usedTokens += tokens;
+    answeredBy ??= modelId;
+  });
   try {
-    const result = await call();
-    usedTokens = result.tokenUsage.inputTokens + result.tokenUsage.outputTokens;
-    answeredBy = result.modelId ?? model;
-    return result;
+    return await call(counted);
+  } catch (error) {
+    // Anything else is a fault nobody shaped for a reader; it stays itself.
+    const shaped =
+      error instanceof DomainError || error instanceof ModelCallError;
+    throw usedTokens > 0 && shaped ? new ChargedCallError(error) : error;
   } finally {
     await allowance.settle(
       userId,
-      { ...reservation, surface, model: answeredBy },
+      { ...reservation, surface, model: answeredBy ?? llmClient.modelId },
       usedTokens,
     );
   }

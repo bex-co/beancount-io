@@ -685,6 +685,8 @@ export const ru: Translations = {
     "Пока ничего не сохранено — проверьте детали на следующем экране.",
   total: "Итого",
   receiptParseFailed: "Не удалось прочитать чек. Попробуйте ещё раз.",
+  receiptParseFailedCharged:
+    "Не удалось прочитать чек. На эту попытку ушла часть лимита ИИ на этот месяц.",
   receiptNotAvailable: "Сканирование чеков не настроено на этом сервере.",
   receiptUploadFailed: "Не удалось загрузить. Попробуйте ещё раз.",
   receiptCameraPermission:

@@ -130,8 +130,9 @@ export class FeatureUsageService implements IFeatureUsageService {
   /**
    * Admits metered work and holds `tokens` for it in one atomic step. The
    * work is admitted while the counter, other reservations included, is
-   * below `maxAllowed`, so concurrent callers together pass the limit by at
-   * most one reservation. Unlimited plans are admitted without a hold.
+   * below `maxAllowed`, so the reservations of concurrent callers pass the
+   * limit by at most one of them; what their work then uses is added when it
+   * settles. Unlimited plans are admitted without a hold.
    */
   async reserveUsage(
     userId: string,
@@ -192,7 +193,7 @@ export class FeatureUsageService implements IFeatureUsageService {
   /**
    * Replaces a reservation with the work's real usage, in the month the
    * reservation was taken: the difference is added or released. Pass 0
-   * when the work failed, which releases the whole reservation.
+   * when the work used nothing, which releases the whole reservation.
    */
   async settleUsage(
     userId: string,

@@ -3,6 +3,7 @@ import {
   receiptDate,
   receiptErrorKey,
   parseErrorCode,
+  receiptCanRetry,
   mimeToExt,
   prefilledCurrency,
   receiptCurrency,
@@ -65,6 +66,19 @@ test("parseErrorCode maps other GraphQL errors to parse_failed", () => {
     graphQLErrors: [{ extensions: { code: "INTERNAL_SERVER_ERROR" } }],
   };
   expect(parseErrorCode(err)).toBe("parse_failed");
+});
+
+test("a parse that failed after the AI answered says it used the allowance", () => {
+  const err = {
+    graphQLErrors: [
+      { extensions: { code: "SERVICE_UNAVAILABLE", aiAllowanceUsed: true } },
+    ],
+  };
+  expect(parseErrorCode(err)).toBe("parse_failed_charged");
+  expect(receiptErrorKey("parse_failed_charged")).toBe(
+    "receiptParseFailedCharged",
+  );
+  expect(receiptCanRetry("parse_failed_charged")).toBe(true);
 });
 
 test("parseErrorCode treats a network error (no GraphQL codes) as parse_failed", () => {

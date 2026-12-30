@@ -693,6 +693,8 @@ export const fr: Translations = {
     "Rien n'est encore enregistré — vérifiez les détails à l'écran suivant.",
   total: "Total",
   receiptParseFailed: "Impossible de lire le reçu. Veuillez réessayer.",
+  receiptParseFailedCharged:
+    "Impossible de lire le reçu. Cette tentative a utilisé une partie de votre quota d'IA du mois.",
   receiptNotAvailable:
     "La numérisation des reçus n'est pas configurée sur ce serveur.",
   receiptUploadFailed: "Échec de l'envoi. Veuillez réessayer.",

@@ -3,6 +3,7 @@ import { z } from "@/shared/zod-openapi-setup";
 import { v1Route } from "@/server/rest/v1-route";
 import { json } from "@/server/rest/v1-schemas";
 import { resolveObjectKey } from "@/features/ledger/utils/object-key-alias";
+import { PDFS_AT_ONCE_RULE } from "../service/pdf-parse-slots";
 import {
   ledgerPathSchema,
   ledgerIdOf,
@@ -22,8 +23,7 @@ export const receiptParseRoute = v1Route({
   method: "post",
   path: "/api-gateway/v1/ledgers/{owner}/{name}/import/parse-receipt",
   summary: "Parse a receipt and recommend ledger accounts",
-  description:
-    "Parse a caller-owned temporary image or PDF and recommend accounts from the selected ledger. Requires current content and asset read access; consumes extraction and recommendation tokens. No ledger write or preview.",
+  description: `Parse a caller-owned temporary image or PDF and recommend accounts from the selected ledger. Requires current content and asset read access; consumes extraction and recommendation tokens, also when the model's answer cannot be used. ${PDFS_AT_ONCE_RULE} No ledger write or preview.`,
   params: ledgerPathSchema,
   query: z.object({}).strict(),
   body: z

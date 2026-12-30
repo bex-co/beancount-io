@@ -854,7 +854,8 @@ File parsing is exposed through `POST /api-gateway/v1/import/parse-file` and the
 return its complete `rows` contract. Real LLM-service/PDP tests execute all three
 adapters with controlled storage, quota, and extraction boundaries, comparing
 Unicode text, signed amounts, per-actor charging, ownership and capability
-refusals, exhausted quota, and provider failure. These fixtures perform no paid
+refusals, exhausted quota, a statement too long for one import, the limit of
+five PDFs at once, and provider failure. These fixtures perform no paid
 model calls and do not prove live provider extraction quality.
 
 Receipt parsing now has `POST /api-gateway/v1/ledgers/{owner}/{name}/import/parse-receipt`

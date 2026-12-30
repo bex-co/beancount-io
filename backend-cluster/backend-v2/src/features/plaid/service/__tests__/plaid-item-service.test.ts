@@ -44,6 +44,8 @@ import {
   bankConnectionResource,
   parseBankConnectionResource,
 } from "@/server/api/authorization";
+import { answering } from "@/features/llm/service/__tests__/helpers/answering";
+import { ModelCallError } from "@/features/llm/utils/ai-error-summary";
 
 const mockAssertLedgerAccess = assertLedgerAccess as jest.Mock;
 
@@ -784,23 +786,24 @@ describe("PlaidItemService", () => {
           }),
         },
       });
-      (mockSuggestAccountMappingLLM as jest.Mock).mockResolvedValue({
-        suggestions: [
-          {
-            accountId: "pacc_1",
-            suggestedAccount: "Assets:Wise:USD",
-            confidence: 0.9,
-            reasoning: "r1",
-          },
-          {
-            accountId: "pacc_2",
-            suggestedAccount: "Assets:Wise:GBP",
-            confidence: 0.3,
-            reasoning: "r2",
-          },
-        ],
-        tokenUsage: { inputTokens: 0, outputTokens: 0 },
-      });
+      (mockSuggestAccountMappingLLM as jest.Mock).mockImplementation(
+        answering(0, {
+          suggestions: [
+            {
+              accountId: "pacc_1",
+              suggestedAccount: "Assets:Wise:USD",
+              confidence: 0.9,
+              reasoning: "r1",
+            },
+            {
+              accountId: "pacc_2",
+              suggestedAccount: "Assets:Wise:GBP",
+              confidence: 0.3,
+              reasoning: "r2",
+            },
+          ],
+        }),
+      );
 
       await service.exchangePublicToken(
         systemIdentity("user_owner"),
@@ -850,10 +853,11 @@ describe("PlaidItemService", () => {
           }),
         },
       });
-      (mockSuggestAccountMappingLLM as jest.Mock).mockResolvedValue({
-        suggestions: [],
-        tokenUsage: { inputTokens: 0, outputTokens: 0 },
-      });
+      (mockSuggestAccountMappingLLM as jest.Mock).mockImplementation(
+        answering(0, {
+          suggestions: [],
+        }),
+      );
 
       await service.exchangePublicToken(
         systemIdentity("user_owner"),
@@ -914,17 +918,18 @@ describe("PlaidItemService", () => {
             }),
           },
         });
-        (mockSuggestAccountMappingLLM as jest.Mock).mockResolvedValue({
-          suggestions: [
-            {
-              accountId: "pacc_1",
-              suggestedAccount: "Assets:Cash",
-              confidence: 0.9,
-              reasoning: "r",
-            },
-          ],
-          tokenUsage: { inputTokens: 250, outputTokens: 50 },
-        });
+        (mockSuggestAccountMappingLLM as jest.Mock).mockImplementation(
+          answering(300, {
+            suggestions: [
+              {
+                accountId: "pacc_1",
+                suggestedAccount: "Assets:Cash",
+                confidence: 0.9,
+                reasoning: "r",
+              },
+            ],
+          }),
+        );
       });
 
       it("holds the account-mapping call against the caller's allowance and settles what it used", async () => {
@@ -1446,15 +1451,16 @@ describe("PlaidItemService", () => {
       function modelAnswersEveryRow() {
         jest
           .mocked(categorizeTransactions)
-          .mockImplementation(async (_client, { transactions }) => ({
-            suggestions: transactions.map((t) => ({
-              rowIndex: t.rowIndex,
-              targetAccount: "Expenses:Food:Coffee",
-              confidence: 0.9,
-              reasoning: "r",
-            })),
-            tokenUsage: { inputTokens: 300, outputTokens: 100 },
-          }));
+          .mockImplementation(async (client, { transactions }) =>
+            answering(400, {
+              suggestions: transactions.map((t) => ({
+                rowIndex: t.rowIndex,
+                targetAccount: "Expenses:Food:Coffee",
+                confidence: 0.9,
+                reasoning: "r",
+              })),
+            })(client),
+          );
       }
 
       const suggest = () =>
@@ -1470,41 +1476,42 @@ describe("PlaidItemService", () => {
 
       it("names each suggestion's transaction and drops one for a row the model was not sent", async () => {
         stage(3);
-        jest.mocked(categorizeTransactions).mockResolvedValue({
-          suggestions: [
-            {
-              rowIndex: 2,
-              targetAccount: "Income:Salary",
-              confidence: 0.95,
-              reasoning: "payroll",
-            },
-            {
-              rowIndex: 7,
-              targetAccount: "Expenses:Food:Coffee",
-              confidence: 0.9,
-              reasoning: "made up",
-            },
-            {
-              rowIndex: -1,
-              targetAccount: "Expenses:Food:Coffee",
-              confidence: 0.9,
-              reasoning: "made up",
-            },
-            {
-              rowIndex: 0.5,
-              targetAccount: "Expenses:Food:Coffee",
-              confidence: 0.9,
-              reasoning: "made up",
-            },
-            {
-              rowIndex: 0,
-              targetAccount: "Expenses:Food:Coffee",
-              confidence: 0.2,
-              reasoning: "coffee",
-            },
-          ],
-          tokenUsage: { inputTokens: 300, outputTokens: 100 },
-        });
+        jest.mocked(categorizeTransactions).mockImplementation(
+          answering(400, {
+            suggestions: [
+              {
+                rowIndex: 2,
+                targetAccount: "Income:Salary",
+                confidence: 0.95,
+                reasoning: "payroll",
+              },
+              {
+                rowIndex: 7,
+                targetAccount: "Expenses:Food:Coffee",
+                confidence: 0.9,
+                reasoning: "made up",
+              },
+              {
+                rowIndex: -1,
+                targetAccount: "Expenses:Food:Coffee",
+                confidence: 0.9,
+                reasoning: "made up",
+              },
+              {
+                rowIndex: 0.5,
+                targetAccount: "Expenses:Food:Coffee",
+                confidence: 0.9,
+                reasoning: "made up",
+              },
+              {
+                rowIndex: 0,
+                targetAccount: "Expenses:Food:Coffee",
+                confidence: 0.2,
+                reasoning: "coffee",
+              },
+            ],
+          }),
+        );
 
         await expect(suggest()).resolves.toEqual([
           {
@@ -1598,6 +1605,35 @@ describe("PlaidItemService", () => {
           },
           0,
         );
+      });
+
+      it("charges a failed second batch once, and the first as it answered", async () => {
+        stage(1200);
+        jest
+          .mocked(categorizeTransactions)
+          .mockImplementationOnce(answering(400, { suggestions: [] }))
+          .mockImplementationOnce(async (client) => {
+            await answering(700, undefined)(client);
+            throw new ModelCallError({
+              name: "AI_NoObjectGeneratedError",
+              message: "No object generated.",
+            });
+          });
+
+        await expect(suggest()).rejects.toMatchObject({
+          category: "SERVICE_UNAVAILABLE",
+          message:
+            "The AI could not finish this request. This attempt used part of this month's AI allowance.",
+          metadata: expect.objectContaining({ aiAllowanceUsed: true }),
+        });
+
+        expect(categorizeTransactions).toHaveBeenCalledTimes(2);
+        expect(mockAiAllowance.reserve).toHaveBeenCalledTimes(2);
+        expect(
+          mockAiAllowance.settle.mock.calls.map(
+            (call: unknown[]) => call.at(-1) as number,
+          ),
+        ).toEqual([400, 700]);
       });
 
       it("sends 1,200 staged rows as prompts of at most 500, each held and settled, and answers every row by its transactionId", async () => {
@@ -1716,10 +1752,11 @@ describe("PlaidItemService", () => {
           reasoning: "r2",
         },
       ];
-      (mockSuggestAccountMappingLLM as jest.Mock).mockResolvedValue({
-        suggestions: expectedSuggestions,
-        tokenUsage: { inputTokens: 0, outputTokens: 0 },
-      });
+      (mockSuggestAccountMappingLLM as jest.Mock).mockImplementation(
+        answering(0, {
+          suggestions: expectedSuggestions,
+        }),
+      );
 
       const result = await service.suggestAccountMapping(
         systemIdentity("user_owner"),
@@ -1756,10 +1793,11 @@ describe("PlaidItemService", () => {
           }),
         },
       });
-      (mockSuggestAccountMappingLLM as jest.Mock).mockResolvedValue({
-        suggestions: [],
-        tokenUsage: { inputTokens: 0, outputTokens: 0 },
-      });
+      (mockSuggestAccountMappingLLM as jest.Mock).mockImplementation(
+        answering(0, {
+          suggestions: [],
+        }),
+      );
 
       await service.suggestAccountMapping(
         systemIdentity("user_owner"),
@@ -1797,10 +1835,11 @@ describe("PlaidItemService", () => {
             }),
           },
         });
-        (mockSuggestAccountMappingLLM as jest.Mock).mockResolvedValue({
-          suggestions: [],
-          tokenUsage: { inputTokens: 120, outputTokens: 30 },
-        });
+        (mockSuggestAccountMappingLLM as jest.Mock).mockImplementation(
+          answering(150, {
+            suggestions: [],
+          }),
+        );
       });
       const suggest = () =>
         service.suggestAccountMapping(
@@ -2127,12 +2166,13 @@ describe("PlaidItemService", () => {
       mockPlaidAccountModel.getByItemId.mockResolvedValue([
         localAccount("acc_1"),
       ]);
-      (mockSuggestAccountMappingLLM as jest.Mock).mockResolvedValue({
-        suggestions: [
-          { accountId: "pacc_acc_2", suggestedAccount: "Assets:New" },
-        ],
-        tokenUsage: { inputTokens: 0, outputTokens: 0 },
-      });
+      (mockSuggestAccountMappingLLM as jest.Mock).mockImplementation(
+        answering(0, {
+          suggestions: [
+            { accountId: "pacc_acc_2", suggestedAccount: "Assets:New" },
+          ],
+        }),
+      );
 
       await service.reconcileItemAccounts(
         systemIdentity("user_owner"),
@@ -2195,7 +2235,7 @@ describe("PlaidItemService", () => {
     /** The model the fallback provider reports it ran (config asks for `gpt-4o`). */
     const FALLBACK_MODEL = "gpt-4o-2024-08-06";
 
-    /** One OpenAI Responses API reply whose text is `output` as JSON. */
+    /** One OpenAI Responses API reply whose text is `output`, as JSON unless it is text. */
     const fallbackReply = (
       output: unknown,
       usage: { input_tokens: number; output_tokens: number },
@@ -2215,7 +2255,8 @@ describe("PlaidItemService", () => {
             content: [
               {
                 type: "output_text",
-                text: JSON.stringify(output),
+                text:
+                  typeof output === "string" ? output : JSON.stringify(output),
                 annotations: [],
               },
             ],
@@ -2404,6 +2445,111 @@ describe("PlaidItemService", () => {
         },
         230,
       );
+    });
+
+    describe("that cannot be used", () => {
+      /** The fallback answers every request with words, not suggestions. */
+      const answersProse = () => {
+        const answer = fetchSpy.getMockImplementation()!;
+        fetchSpy.mockImplementation(async (input, init) =>
+          String(input).endsWith("/responses")
+            ? fallbackReply("I cannot help with that.", {
+                input_tokens: 8_000,
+                output_tokens: 20,
+              })
+            : answer(input, init),
+        );
+      };
+      const CHARGED = {
+        category: "SERVICE_UNAVAILABLE",
+        message: expect.stringContaining(
+          "This attempt used part of this month's AI allowance.",
+        ),
+      };
+      const expectCharged = (surface: string) =>
+        expect(mockAiAllowance.settle.mock.calls).toEqual([
+          [
+            "user_owner",
+            { ...RESERVATION, surface, model: FALLBACK_MODEL },
+            8_020,
+          ],
+        ]);
+
+      beforeEach(() => {
+        mockAiAllowance.reserve.mockResolvedValueOnce(RESERVATION);
+        mockPlaidItemModel.getById.mockResolvedValue(makeItem());
+        mockPlaidAccountModel.getByItemId.mockResolvedValue([
+          {
+            id: "pacc_1",
+            accountName: "USD account",
+            accountType: "depository",
+          },
+        ]);
+        answersProse();
+      });
+
+      it("charges a category batch what the provider reported, and says so", async () => {
+        mockPlaidAccountModel.getEnabledByLedgerRepoIdAndUserId.mockResolvedValue(
+          [{ id: "pacc_1", accountName: "Checking", institutionName: "Bank" }],
+        );
+        mockPlaidTransactionModel.getUnsyncedByAccountIds.mockResolvedValue([
+          {
+            id: "ptxn_0",
+            plaidAccountId: "pacc_1",
+            transactionId: "plaid_tx_0",
+            date: new Date("2026-12-04T00:00:00Z"),
+            amount: "4.50",
+            merchantName: "Corner Cafe",
+            name: "CORNER CAFE",
+          },
+        ]);
+
+        await expect(
+          service.suggestCategories(
+            systemIdentity("user_owner"),
+            "owner/ledger",
+            undefined,
+          ),
+        ).rejects.toMatchObject(CHARGED);
+        expectCharged("bankSuggestCategories");
+      });
+
+      it("charges an account mapping what the provider reported, and says so", async () => {
+        await expect(
+          service.suggestAccountMapping(
+            systemIdentity("user_owner"),
+            "owner/ledger",
+            "pitm_1",
+          ),
+        ).rejects.toMatchObject(CHARGED);
+        expectCharged("bankAccountMapping");
+      });
+
+      it("still links the bank, its accounts unmapped and the mapping charged", async () => {
+        mockAssertLedgerAccess.mockResolvedValue({
+          ledgerRepoId: 42,
+          accessLevel: "owner",
+        });
+        mockPlaidClient.getAccounts.mockResolvedValue([
+          { accountId: "ext_acc_1", name: "USD account", type: "depository" },
+        ]);
+        mockPlaidItemModel.create.mockResolvedValue(makeItem());
+        mockPlaidAccountModel.create.mockResolvedValue({
+          id: "pacc_1",
+          accountName: "USD account",
+          accountType: "depository",
+        });
+
+        await expect(
+          service.exchangePublicToken(
+            systemIdentity("user_owner"),
+            "owner/ledger",
+            "public-token",
+          ),
+        ).resolves.toMatchObject({ id: "pitm_1" });
+        expect(mockPlaidAccountModel.update).not.toHaveBeenCalled();
+        expectCharged("bankAccountMapping");
+      });
     });
   });
 });

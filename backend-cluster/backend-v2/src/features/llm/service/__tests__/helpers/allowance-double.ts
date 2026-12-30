@@ -12,7 +12,7 @@ export function freeMonth(currentCount: number) {
  * The AI allowance as parse and suggestion tests see it. `check` admits unless
  * a test says otherwise, and a call's hold is always admitted. `charge`
  * records what the account is charged: the tokens a hold settled to. A hold
- * settled to 0, as a failed call's is, charges nothing.
+ * settled to 0, as that of a call no model answered is, charges nothing.
  */
 export function allowanceDouble({
   check = jest.fn().mockResolvedValue({ allowed: true }),

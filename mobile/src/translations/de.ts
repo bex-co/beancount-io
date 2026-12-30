@@ -701,6 +701,8 @@ export const de: Translations = {
   total: "Summe",
   receiptParseFailed:
     "Beleg konnte nicht gelesen werden. Bitte erneut versuchen.",
+  receiptParseFailedCharged:
+    "Beleg konnte nicht gelesen werden. Dieser Versuch hat einen Teil des KI-Kontingents dieses Monats verbraucht.",
   receiptNotAvailable:
     "Das Scannen von Belegen ist auf diesem Server nicht eingerichtet.",
   receiptUploadFailed: "Hochladen fehlgeschlagen. Bitte erneut versuchen.",

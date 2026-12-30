@@ -3,7 +3,6 @@ import { z } from "zod";
 import { suggestionOutputCap } from "../estimate-model-call-tokens";
 import { type LLMClient } from "../llm-client";
 import {
-  type TokenUsage,
   type BankAccountToMap,
   type BankAccountMappingSuggestion,
 } from "../../types";
@@ -42,12 +41,7 @@ export async function suggestAccountMapping(
     existingAccounts,
     autoAccounts = false,
   }: SuggestAccountMappingParams,
-): Promise<{
-  suggestions: BankAccountMappingSuggestion[];
-  tokenUsage: TokenUsage;
-  /** The model that answered, as its provider reports it. */
-  modelId?: string;
-}> {
+): Promise<{ suggestions: BankAccountMappingSuggestion[] }> {
   const prompt = buildAccountMappingPrompt({
     institutionName,
     accounts,
@@ -64,13 +58,5 @@ export async function suggestAccountMapping(
     }),
   });
 
-  return {
-    suggestions: result.output?.suggestions || [],
-    tokenUsage: {
-      inputTokens: result.usage.inputTokens || 0,
-      outputTokens: result.usage.outputTokens || 0,
-    },
-    // The provider that answered: the fallback one when the primary failed.
-    modelId: result.response.modelId,
-  };
+  return { suggestions: result.output.suggestions };
 }

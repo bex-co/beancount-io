@@ -1177,6 +1177,12 @@ const frCommon: Record<string, TranslationEntry> = {
     description:
       "Error shown when a backing service is down (SERVICE_UNAVAILABLE)",
   },
+  "common.errors.aiTokensUsed": {
+    message:
+      "Cette tentative a utilisé une partie des jetons d'IA de ce mois-ci.",
+    description:
+      "Follows the message of a failed AI request, such as a parse or a category suggestion, that the AI had answered, so it counts in the month's AI tokens",
+  },
   "common.errors.resourceLimitReached": {
     message:
       "Vous avez atteint la limite de votre forfait. Passez à un forfait supérieur pour continuer.",

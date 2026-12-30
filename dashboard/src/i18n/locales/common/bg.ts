@@ -1156,6 +1156,11 @@ const bgCommon: Record<string, TranslationEntry> = {
     description:
       "Error shown when a backing service is down (SERVICE_UNAVAILABLE)",
   },
+  "common.errors.aiTokensUsed": {
+    message: "Този опит използва част от ИИ токените ви за този месец.",
+    description:
+      "Follows the message of a failed AI request, such as a parse or a category suggestion, that the AI had answered, so it counts in the month's AI tokens",
+  },
   "common.errors.resourceLimitReached": {
     message: "Достигнахте лимита на вашия план. Надградете, за да продължите.",
     description:

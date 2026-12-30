@@ -264,6 +264,12 @@ const zhImporter: Record<string, TranslationEntry> = {
     description:
       "How to import a CSV past the row limit {count}, plural form other",
   },
+  "importer.error.tooManyRowsForAi": {
+    message:
+      "AI 无法在一次导入中列出此文件的所有行。请将对账单拆分为较小的文件（例如每月一个），然后依次上传。",
+    description:
+      "How to import a PDF, OFX or image statement with more rows than AI parsing can return at once; the title is importer.error.tooManyRows",
+  },
   "importer.error.unreadableFile": {
     message: "无法读取此文件",
     description:

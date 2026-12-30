@@ -3,6 +3,7 @@ import { once } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { createOpenAI } from "@ai-sdk/openai";
 import { S3Client } from "@aws-sdk/client-s3";
 import type { UIMessage } from "ai";
 import { createFakeLedger } from "@/features/ai-agent/api/__tests__/fake-ledger";
@@ -72,8 +73,8 @@ const end = (stopReason: string) =>
     usage: { output_tokens: 500 },
   }) +
   event({ type: "message_stop" });
-const textStart = (text: string) =>
-  START +
+const textStart = (text: string, opening = START) =>
+  opening +
   event({
     type: "content_block_start",
     index: 0,
@@ -177,11 +178,17 @@ async function setup({
   gate,
   admission,
   maxBytes = MAX_BYTES,
+  model: answering = (fetch) =>
+    createAnthropic({ apiKey: "test", fetch })("claude-sonnet-5"),
 }: {
   initial?: number;
   replies?: Reply[];
   /** The most bytes of uploads one turn reads. */
   maxBytes?: number;
+  /** The model that answers, its HTTP going through `fetch`. */
+  model?: (
+    fetch: typeof globalThis.fetch,
+  ) => ConstructorParameters<typeof SelfHostedAgentHandler>[0];
   /** Holds a ledger write open once it has started. */
   gate?: Promise<void>;
   /** Holds the `n`th reservation (from 1) open until it settles. */
@@ -247,9 +254,7 @@ async function setup({
     { tempAssetMaxBytes: maxBytes },
   );
   const handler = new SelfHostedAgentHandler(
-    createAnthropic({ apiKey: "test", fetch: providerFetch })(
-      "claude-sonnet-5",
-    ),
+    answering(providerFetch),
     new AiCfoUsageService(
       new FeatureUsageService({ featureUsage: model }, {} as never),
       {} as never,
@@ -384,6 +389,86 @@ describe("a turn whose client disconnects", () => {
     expect(long.count() - short.count()).toBeLessThan(1_100);
   });
 
+  it("is charged at least the input the provider stated as the reply opened", async () => {
+    const f = await setup({
+      replies: [{ body: textStart("word ", start(900_000)), hangs: true }],
+    });
+
+    await f.ask(CONVERSATION, "word ");
+
+    expect(f.provider.aborted).toBe(1);
+    expect(f.count()).toBeGreaterThanOrEqual(5_000 + 900_000);
+    expect(f.count()).toBeLessThan(5_000 + 901_000);
+  });
+
+  it("is charged its cached input too, and its prompt's estimate when that is more", async () => {
+    const stated = (usage: Record<string, number>) =>
+      event({
+        type: "message_start",
+        message: {
+          id: "msg_1",
+          model: "claude-sonnet-5",
+          role: "assistant",
+          content: [],
+          usage: { output_tokens: 1, ...usage },
+        },
+      });
+    const stopped = async (usage: Record<string, number>) => {
+      const f = await setup({
+        replies: [{ body: textStart("word ", stated(usage)), hangs: true }],
+      });
+      await f.ask(CONVERSATION, "word ");
+      return f.count() - 5_000;
+    };
+
+    const cached = await stopped({
+      input_tokens: 1_000,
+      cache_read_input_tokens: 70_000,
+      cache_creation_input_tokens: 9_000,
+    });
+    expect(cached).toBeGreaterThanOrEqual(80_000);
+    expect(cached).toBeLessThan(81_000);
+
+    // The instructions and tools alone are thousands of tokens.
+    expect(await stopped({ input_tokens: 1 })).toBeGreaterThan(1_000);
+  });
+
+  it("is charged its prompt's estimate when the provider states no input before it ends", async () => {
+    const f = await setup({
+      model: (fetch) => createOpenAI({ apiKey: "test", fetch })("gpt-4o"),
+      replies: [
+        {
+          body:
+            event({
+              type: "response.created",
+              response: {
+                id: "resp_1",
+                created_at: 0,
+                model: "gpt-4o",
+                usage: null,
+              },
+            }) +
+            event({
+              type: "response.output_item.added",
+              output_index: 0,
+              item: { type: "message", id: "msg_1" },
+            }) +
+            event({
+              type: "response.output_text.delta",
+              item_id: "msg_1",
+              delta: "word ",
+            }),
+          hangs: true,
+        },
+      ],
+    });
+
+    await f.ask(CONVERSATION, "word ");
+
+    expect(f.provider.aborted).toBe(1);
+    expect(f.count()).toBeGreaterThan(5_000 + 1_000);
+  });
+
   it("is charged a finished step as reported, plus the interrupted one", async () => {
     const f = await setup({
       replies: [{ body: LIST_FILES }, { body: textStart("Two"), hangs: true }],
@@ -476,9 +561,19 @@ describe("a turn that ends", () => {
   it("is charged its reported usage once", async () => {
     const f = await setup();
 
-    await f.ask();
+    const stream = await f.ask();
 
     expect(f.count()).toBe(5_000 + STEP_TOKENS);
+    // The provider's own chunks are read for their usage, never passed on.
+    expect(chunksOf(stream).map(({ type }) => type)).toEqual([
+      "start",
+      "start-step",
+      "text-start",
+      "text-delta",
+      "text-end",
+      "finish-step",
+      "finish",
+    ]);
   });
 
   it("is charged nothing when the provider refused it", async () => {

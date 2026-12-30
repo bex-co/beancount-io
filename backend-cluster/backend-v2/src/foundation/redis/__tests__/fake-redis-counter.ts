@@ -59,11 +59,14 @@ type FailureState = { failures: number[]; pending: Map<string, number> };
 export const fakeRedisAdmissionState = {
   windows: new Map<string, number[]>(),
   failures: new Map<string, FailureState>(),
+  /** When each taken slot's lease ends, by key and slot id. */
+  slots: new Map<string, Map<string, number>>(),
   down: false,
   next: 0,
   reset(): void {
     this.windows.clear();
     this.failures.clear();
+    this.slots.clear();
     this.down = false;
     this.next = 0;
   },
@@ -127,6 +130,26 @@ export const fakeRedisAdmission = {
     if (outcome === "failure") state.failures.push(Date.now());
     if (outcome === "success") state.failures = [];
     return true;
+  },
+  /** `takeSlot`, on `Date.now()`, so fake timers end a lease. */
+  takeSlot: async (
+    key: string,
+    slotId: string,
+    max: number,
+    leaseMs: number,
+  ) => {
+    if (fakeRedisAdmissionState.down) return undefined;
+    const now = Date.now();
+    const slots = fakeRedisAdmissionState.slots.get(key) ?? new Map();
+    fakeRedisAdmissionState.slots.set(key, slots);
+    for (const [id, end] of slots) if (end <= now) slots.delete(id);
+    if (slots.size >= max) return false;
+    slots.set(slotId, now + leaseMs);
+    return true;
+  },
+  freeSlot: async (key: string, slotId: string) => {
+    if (!fakeRedisAdmissionState.down)
+      fakeRedisAdmissionState.slots.get(key)?.delete(slotId);
   },
   clearFailureBudget: async (key: string) => {
     if (!fakeRedisAdmissionState.down)

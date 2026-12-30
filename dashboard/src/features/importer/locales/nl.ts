@@ -279,6 +279,12 @@ const nlImporter: Record<string, TranslationEntry> = {
     description:
       "How to import a CSV past the row limit {count}, plural form other",
   },
+  "importer.error.tooManyRowsForAi": {
+    message:
+      "AI kan niet alle rijen van dit bestand in één import uitlezen. Splits het afschrift in kleinere bestanden, bijvoorbeeld één per maand, en upload ze een voor een.",
+    description:
+      "How to import a PDF, OFX or image statement with more rows than AI parsing can return at once; the title is importer.error.tooManyRows",
+  },
   "importer.error.unreadableFile": {
     message: "Dit bestand kan niet worden gelezen",
     description:

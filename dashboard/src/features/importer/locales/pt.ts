@@ -290,6 +290,12 @@ const ptImporter: Record<string, TranslationEntry> = {
     description:
       "How to import a CSV past the row limit {count}, plural form other",
   },
+  "importer.error.tooManyRowsForAi": {
+    message:
+      "A IA não consegue listar todas as linhas deste arquivo em uma única importação. Divida o extrato em arquivos menores, por exemplo um por mês, e envie-os um de cada vez.",
+    description:
+      "How to import a PDF, OFX or image statement with more rows than AI parsing can return at once; the title is importer.error.tooManyRows",
+  },
   "importer.error.unreadableFile": {
     message: "Não é possível ler este arquivo",
     description:

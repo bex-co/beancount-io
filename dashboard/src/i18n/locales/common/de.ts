@@ -1162,6 +1162,12 @@ const deCommon: Record<string, TranslationEntry> = {
     description:
       "Error shown when a backing service is down (SERVICE_UNAVAILABLE)",
   },
+  "common.errors.aiTokensUsed": {
+    message:
+      "Dieser Versuch hat einen Teil der KI-Tokens dieses Monats verbraucht.",
+    description:
+      "Follows the message of a failed AI request, such as a parse or a category suggestion, that the AI had answered, so it counts in the month's AI tokens",
+  },
   "common.errors.resourceLimitReached": {
     message:
       "Sie haben das Limit Ihres Tarifs erreicht. Führen Sie ein Upgrade durch, um fortzufahren.",

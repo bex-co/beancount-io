@@ -109,8 +109,10 @@ def sync_detailed(
     """Parse an uploaded file into transactions
 
      Parse a caller-owned temporary upload using the supplied fileFormat. Requires AI-use and temporary-
-    asset authority and consumes AI quota. Returns rows without writing ledger entries. No preview or
-    ledger selector.
+    asset authority and consumes AI quota, also when the model's answer cannot be used. A statement with
+    too many rows for one import is refused; split it, for example by month. At most 5 PDFs of an
+    account, statements and receipts together, are read at once; one more is refused with 429 until
+    another is done. Returns rows without writing ledger entries. No preview or ledger selector.
 
     Args:
         body (PostApiGatewayV1ImportParseFileBody | Unset):
@@ -142,8 +144,10 @@ def sync(
     """Parse an uploaded file into transactions
 
      Parse a caller-owned temporary upload using the supplied fileFormat. Requires AI-use and temporary-
-    asset authority and consumes AI quota. Returns rows without writing ledger entries. No preview or
-    ledger selector.
+    asset authority and consumes AI quota, also when the model's answer cannot be used. A statement with
+    too many rows for one import is refused; split it, for example by month. At most 5 PDFs of an
+    account, statements and receipts together, are read at once; one more is refused with 429 until
+    another is done. Returns rows without writing ledger entries. No preview or ledger selector.
 
     Args:
         body (PostApiGatewayV1ImportParseFileBody | Unset):
@@ -170,8 +174,10 @@ async def asyncio_detailed(
     """Parse an uploaded file into transactions
 
      Parse a caller-owned temporary upload using the supplied fileFormat. Requires AI-use and temporary-
-    asset authority and consumes AI quota. Returns rows without writing ledger entries. No preview or
-    ledger selector.
+    asset authority and consumes AI quota, also when the model's answer cannot be used. A statement with
+    too many rows for one import is refused; split it, for example by month. At most 5 PDFs of an
+    account, statements and receipts together, are read at once; one more is refused with 429 until
+    another is done. Returns rows without writing ledger entries. No preview or ledger selector.
 
     Args:
         body (PostApiGatewayV1ImportParseFileBody | Unset):
@@ -201,8 +207,10 @@ async def asyncio(
     """Parse an uploaded file into transactions
 
      Parse a caller-owned temporary upload using the supplied fileFormat. Requires AI-use and temporary-
-    asset authority and consumes AI quota. Returns rows without writing ledger entries. No preview or
-    ledger selector.
+    asset authority and consumes AI quota, also when the model's answer cannot be used. A statement with
+    too many rows for one import is refused; split it, for example by month. At most 5 PDFs of an
+    account, statements and receipts together, are read at once; one more is refused with 429 until
+    another is done. Returns rows without writing ledger entries. No preview or ledger selector.
 
     Args:
         body (PostApiGatewayV1ImportParseFileBody | Unset):

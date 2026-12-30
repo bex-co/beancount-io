@@ -1133,6 +1133,11 @@ const koCommon: Record<string, TranslationEntry> = {
     description:
       "Error shown when a backing service is down (SERVICE_UNAVAILABLE)",
   },
+  "common.errors.aiTokensUsed": {
+    message: "이번 시도에 이번 달 AI 토큰의 일부가 사용되었습니다.",
+    description:
+      "Follows the message of a failed AI request, such as a parse or a category suggestion, that the AI had answered, so it counts in the month's AI tokens",
+  },
   "common.errors.resourceLimitReached": {
     message: "플랜 한도에 도달했습니다. 계속하려면 업그레이드하세요.",
     description:

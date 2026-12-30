@@ -3,7 +3,6 @@ import { z } from "zod";
 import { suggestionOutputCap } from "../estimate-model-call-tokens";
 import { type LLMClient } from "../llm-client";
 import {
-  type TokenUsage,
   type ParsedTransaction,
   type AccountRecommendation,
 } from "../../types";
@@ -37,7 +36,7 @@ export async function recommendAccounts(
   llmClient: LLMClient,
   transaction: ParsedTransaction,
   accounts: string[],
-): Promise<{ recommendation: AccountRecommendation; tokenUsage: TokenUsage }> {
+): Promise<{ recommendation: AccountRecommendation }> {
   const result = await llmClient.generate({
     system: buildAccountRecommendationSystemPrompt(),
     messages: [
@@ -56,17 +55,7 @@ export async function recommendAccounts(
     output: Output.object({ schema: accountRecommendationSchema }),
   });
 
-  const recommendation = result.output ?? {
-    confidence: 0,
-    reasoning: "LLM returned no output.",
-  };
-  return {
-    recommendation: restrictToAccounts(recommendation, accounts),
-    tokenUsage: {
-      inputTokens: result.usage.inputTokens || 0,
-      outputTokens: result.usage.outputTokens || 0,
-    },
-  };
+  return { recommendation: restrictToAccounts(result.output, accounts) };
 }
 
 /**

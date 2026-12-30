@@ -6,7 +6,7 @@ import {
   buildReceiptAnalysisPrompt,
 } from "./prompts";
 import { ServiceUnavailableError } from "@/shared/errors";
-import { type ParsedTransaction, type TokenUsage } from "../../types";
+import type { ParsedTransaction } from "../../types";
 
 export async function extractReceiptFromFile({
   llmClient,
@@ -21,12 +21,7 @@ export async function extractReceiptFromFile({
   mediaType?: string;
   /** The most bytes of a text upload read; see `prepareLlmMessage`. */
   maxBytes: number;
-}): Promise<{
-  transaction: ParsedTransaction;
-  tokenUsage: TokenUsage;
-  /** The model that answered, as its provider reports it. */
-  modelId?: string;
-}> {
+}): Promise<{ transaction: ParsedTransaction }> {
   const { system, messages } = await prepareLlmMessage({
     fileUrl,
     format,
@@ -44,21 +39,17 @@ export async function extractReceiptFromFile({
     },
   });
 
-  const result = await callLLM({
+  const { transactions } = await callLLM({
     llmClient,
     system,
     messages,
     dateOptional: true,
   });
-  const txn = result.transactions[0];
+  const txn = transactions[0];
   if (!txn) {
     throw new ServiceUnavailableError(
       "Receipt parsing (no transaction extracted)",
     );
   }
-  return {
-    transaction: txn,
-    tokenUsage: result.tokenUsage,
-    modelId: result.modelId,
-  };
+  return { transaction: txn };
 }

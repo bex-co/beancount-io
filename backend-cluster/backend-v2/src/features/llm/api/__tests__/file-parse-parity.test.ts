@@ -4,6 +4,14 @@ jest.mock("../../utils/extract-transactions-from-file", () => ({
   extractTransactionsFromFile: jest.fn(),
 }));
 jest.mock("../../utils/call-llm", () => ({ callLLM: jest.fn() }));
+import { fakeRedisAdmission } from "@/foundation/redis/__tests__/fake-redis-counter";
+jest.mock(
+  "@/foundation/redis/redis-admission",
+  () =>
+    jest.requireActual<
+      typeof import("@/foundation/redis/__tests__/fake-redis-counter")
+    >("@/foundation/redis/__tests__/fake-redis-counter").fakeRedisAdmission,
+);
 import { extractTransactionsFromFile } from "../../utils/extract-transactions-from-file";
 import { estimateFileParseTokens } from "../../utils/extract-transactions-from-file/estimate-tokens";
 import { callLLM } from "../../utils/call-llm";
@@ -43,6 +51,8 @@ import {
   sendingAppIds,
   viaApp,
 } from "@/server/api/__tests__/helpers/plan-exemption-callers";
+import { answering } from "@/features/llm/service/__tests__/helpers/answering";
+import { ModelCallError } from "@/features/llm/utils/ai-error-summary";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const identity: Identity = {
@@ -82,10 +92,11 @@ beforeAll(async () => {
 beforeEach(() => {
   jest.mocked(callLLM).mockReset();
   jest.mocked(extractTransactionsFromFile).mockReset();
-  jest.mocked(extractTransactionsFromFile).mockResolvedValue({
-    transactions: rows,
-    tokenUsage: { inputTokens: 80, outputTokens: 20 },
-  });
+  jest.mocked(extractTransactionsFromFile).mockImplementation(
+    answering(100, {
+      transactions: rows,
+    }),
+  );
 });
 
 it("grounds actual model descriptions identically through REST, GraphQL, and MCP without changing public rows or charges", async () => {
@@ -129,10 +140,11 @@ it("grounds actual model descriptions identically through REST, GraphQL, and MCP
     { ...modelRows[1], description: "" },
     { ...modelRows[2], description: "Café Frühstück" },
   ];
-  jest.mocked(callLLM).mockResolvedValue({
-    transactions: modelRows,
-    tokenUsage: { inputTokens: 80, outputTokens: 20 },
-  });
+  jest.mocked(callLLM).mockImplementation(
+    answering(100, {
+      transactions: modelRows,
+    }),
+  );
   const nativeFetch = global.fetch;
   const fetchFile = jest
     .spyOn(global, "fetch")
@@ -521,10 +533,11 @@ it.each([
       );
     const source =
       "Date,Payee,Description,Amount\r\n2026-09-01,Café,Breakfast,-12.34\r\n2026-09-02,Employer,Salary,4567.89\r\n";
-    jest.mocked(callLLM).mockResolvedValue({
-      transactions: rows,
-      tokenUsage: { inputTokens: 80, outputTokens: 20 },
-    });
+    jest.mocked(callLLM).mockImplementation(
+      answering(100, {
+        transactions: rows,
+      }),
+    );
     const nativeFetch = global.fetch;
     const fetchFile = jest
       .spyOn(global, "fetch")
@@ -598,10 +611,11 @@ describe("text upload encodings (w31-routine/412)", () => {
         >("../../utils/extract-transactions-from-file")
           .extractTransactionsFromFile,
       );
-    jest.mocked(callLLM).mockResolvedValue({
-      transactions: ofxRows,
-      tokenUsage: { inputTokens: 80, outputTokens: 20 },
-    });
+    jest.mocked(callLLM).mockImplementation(
+      answering(100, {
+        transactions: ofxRows,
+      }),
+    );
     const nativeFetch = global.fetch;
     return jest
       .spyOn(global, "fetch")
@@ -733,6 +747,86 @@ it("refuses exhausted quota before downloading or parsing", async () => {
     await f.close();
   }
 });
+
+it.each([
+  {
+    when: "the statement has more rows than one reply lists",
+    tokens: 900,
+    category: "BAD_USER_INPUT",
+    status: 400,
+    message:
+      "The file has too many rows for one import; split it, for example by month. This attempt used part of this month's AI allowance.",
+    reasonCode: "STATEMENT_TOO_LONG",
+    hint: "Upload each part as its own file and parse them one by one.",
+    fail: () => {
+      jest
+        .mocked(extractTransactionsFromFile)
+        .mockImplementation(async (given) => {
+          await answering(900, undefined)(given);
+          throw new ModelCallError({
+            name: "AI_NoObjectGeneratedError",
+            message: "No object generated.",
+            finishReason: "length",
+          });
+        });
+    },
+  },
+  {
+    when: "five other PDFs of the account are being read",
+    category: "RATE_LIMITED",
+    status: 429,
+    message:
+      "5 other PDFs of this account are still being read. Try again shortly.",
+    reasonCode: "PDF_PARSES_IN_PROGRESS",
+    hint: "Send this PDF again when one of them is done; an account has at most 5 read at once.",
+    fail: () => {
+      // Once for each surface.
+      jest
+        .spyOn(fakeRedisAdmission, "takeSlot")
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(false);
+    },
+  },
+])(
+  "refuses identically on every surface when $when",
+  async ({ fail, tokens, category, status, message, reasonCode, hint }) => {
+    fail();
+    const f = await fixture(identity, undefined, async () => ({
+      contentType: "application/pdf",
+      contentLength: 1,
+    }));
+    const args = { s3ObjectKey: "tmp/usr_alice/year.pdf", fileFormat: "pdf" };
+    try {
+      const r = await f.rest(args);
+      const g = await f.gql(args);
+      const m = await f.mcp(args);
+      expect(r.status).toBe(status);
+      expect((await r.json()).error).toMatchObject({
+        code: category,
+        message,
+        metadata: { reasonCode, hint },
+      });
+      expect(formatError(g.errors![0].toJSON(), g.errors![0])).toMatchObject({
+        message,
+        extensions: { code: category, reasonCode, hint },
+      });
+      expect(m.isError).toBe(true);
+      expect(m.structuredContent).toMatchObject({
+        error: { code: category, message, hint, reasonCode },
+      });
+      if (tokens) {
+        expect(f.charge).toHaveBeenCalledTimes(3);
+        expect(f.charge).toHaveBeenCalledWith("usr_alice", tokens);
+      } else {
+        expect(f.reserve).not.toHaveBeenCalled();
+        expect(extractTransactionsFromFile).not.toHaveBeenCalled();
+      }
+    } finally {
+      await f.close();
+    }
+  },
+);
 
 it.each([undefined, "beancount-mobile"])(
   "propagates provider failure without charging a successful parse (%s)",

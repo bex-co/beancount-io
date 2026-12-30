@@ -42,6 +42,7 @@ import {
   sendingAppIds,
   viaApp,
 } from "@/server/api/__tests__/helpers/plan-exemption-callers";
+import { answering } from "@/features/llm/service/__tests__/helpers/answering";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 /** Each surface's own upload-URL request, which the key hints name (w31-routine/410). */
@@ -86,19 +87,21 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   jest.mocked(recommendAccounts).mockReset();
-  jest.mocked(recommendAccounts).mockResolvedValue({
-    recommendation: {
-      ...recommendation,
-      confidence: 0.95,
-      reasoning: "Fixture",
-    },
-    tokenUsage: { inputTokens: 30, outputTokens: 10 },
-  });
+  jest.mocked(recommendAccounts).mockImplementation(
+    answering(40, {
+      recommendation: {
+        ...recommendation,
+        confidence: 0.95,
+        reasoning: "Fixture",
+      },
+    }),
+  );
   jest.mocked(extractReceiptFromFile).mockReset();
-  jest.mocked(extractReceiptFromFile).mockResolvedValue({
-    transaction: receipt,
-    tokenUsage: { inputTokens: 80, outputTokens: 20 },
-  });
+  jest.mocked(extractReceiptFromFile).mockImplementation(
+    answering(100, {
+      transaction: receipt,
+    }),
+  );
 });
 
 async function fixture(
@@ -569,10 +572,11 @@ it.each([
       amount: -3800,
       ...(currency !== undefined ? { currency } : {}),
     };
-    jest.mocked(extractReceiptFromFile).mockResolvedValue({
-      transaction,
-      tokenUsage: { inputTokens: 80, outputTokens: 20 },
-    });
+    jest.mocked(extractReceiptFromFile).mockImplementation(
+      answering(100, {
+        transaction,
+      }),
+    );
     try {
       const response = await f.rest();
       const result = await f.gql(
@@ -608,10 +612,11 @@ it("keeps a return receipt positive and recommends its payment and expense accou
     amount: 25,
     currency: "USD",
   };
-  jest.mocked(extractReceiptFromFile).mockResolvedValue({
-    transaction: returned,
-    tokenUsage: { inputTokens: 80, outputTokens: 20 },
-  });
+  jest.mocked(extractReceiptFromFile).mockImplementation(
+    answering(100, {
+      transaction: returned,
+    }),
+  );
   try {
     const response = await f.rest();
     const graphql = await f.gql();
@@ -638,19 +643,21 @@ it("keeps a return receipt positive and recommends its payment and expense accou
 
 it("preserves an unknown date and absent account recommendations", async () => {
   const f = await fixture();
-  jest.mocked(extractReceiptFromFile).mockResolvedValue({
-    transaction: { ...receipt, date: "" },
-    tokenUsage: { inputTokens: 1, outputTokens: 2 },
-  });
-  jest.mocked(recommendAccounts).mockResolvedValue({
-    recommendation: {
-      sourceAccount: null,
-      targetAccount: null,
-      confidence: 0,
-      reasoning: "No matching accounts",
-    },
-    tokenUsage: { inputTokens: 3, outputTokens: 4 },
-  });
+  jest.mocked(extractReceiptFromFile).mockImplementation(
+    answering(3, {
+      transaction: { ...receipt, date: "" },
+    }),
+  );
+  jest.mocked(recommendAccounts).mockImplementation(
+    answering(7, {
+      recommendation: {
+        sourceAccount: null,
+        targetAccount: null,
+        confidence: 0,
+        reasoning: "No matching accounts",
+      },
+    }),
+  );
   try {
     const r = await f.rest();
     const g = await f.gql();
@@ -817,13 +824,10 @@ it("keeps concurrent and subsequent web requests subject to quota on the same ac
   const finish = new Promise<void>((resolve) => {
     release = resolve;
   });
-  jest.mocked(extractReceiptFromFile).mockImplementationOnce(async () => {
+  jest.mocked(extractReceiptFromFile).mockImplementationOnce(async (call) => {
     started();
     await finish;
-    return {
-      transaction: receipt,
-      tokenUsage: { inputTokens: 80, outputTokens: 20 },
-    };
+    return answering(100, { transaction: receipt })(call);
   });
   const mobileRequest = f.rest(input, { "x-app-id": "beancount-mobile" });
   try {

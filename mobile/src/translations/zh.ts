@@ -615,6 +615,7 @@ export const zh: Translations = {
   receiptRevealHint: "尚未保存 — 请在下一屏核对详情。",
   total: "合计",
   receiptParseFailed: "无法识别小票，请重试。",
+  receiptParseFailedCharged: "无法识别小票。本次尝试已消耗本月的部分 AI 额度。",
   receiptNotAvailable: "此服务器未设置收据扫描。",
   receiptUploadFailed: "上传失败，请重试。",
   receiptCameraPermission: "拍摄小票需要相机权限，请在“设置”中开启。",

@@ -66,6 +66,17 @@ end
 return 1
 `;
 
+// Scores are expiration instants, so a holder that died frees its slot.
+const TAKE_SLOT = `
+local time = redis.call('TIME')
+local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[2]) then return 0 end
+redis.call('ZADD', KEYS[1], now + tonumber(ARGV[3]), ARGV[1])
+redis.call('PEXPIRE', KEYS[1], ARGV[3])
+return 1
+`;
+
 interface AdmissionResult {
   readonly allowed: boolean;
   readonly retryAfterMs: number;
@@ -135,6 +146,35 @@ export async function clearFailureBudget(key: string): Promise<void> {
     "return redis.call('DEL', KEYS[1], KEYS[2])",
     failureKeys(key),
     [],
+  );
+}
+
+/**
+ * Atomically take one of the `max` slots of `key` for `slotId`, a fresh id of
+ * the caller's, until `freeSlot` or, for a caller that died, `leaseMs` later.
+ * False when all are taken; undefined when Redis is unreachable.
+ */
+export async function takeSlot(
+  key: string,
+  slotId: string,
+  max: number,
+  leaseMs: number,
+): Promise<boolean | undefined> {
+  validateBudget(max, leaseMs);
+  const result = await evaluate(
+    TAKE_SLOT,
+    [key],
+    [slotId, String(max), String(leaseMs)],
+  );
+  return result === undefined ? undefined : result === 1;
+}
+
+/** Give back a slot of `takeSlot`'s. Best effort: its lease ends it anyway. */
+export async function freeSlot(key: string, slotId: string): Promise<void> {
+  await evaluate(
+    "return redis.call('ZREM', KEYS[1], ARGV[1])",
+    [key],
+    [slotId],
   );
 }
 

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { UploadStep } from "../index";
 
 /**
@@ -144,6 +145,58 @@ describe("UploadStep refusals", () => {
       "importer.upload.unsupportedFormatError",
     );
     expect(alert).not.toHaveBeenCalled();
+  });
+
+  describe("a statement the AI could not read", () => {
+    async function parseFailure(extensions: Record<string, unknown>) {
+      parseLLMFile.mockRejectedValue(
+        new CombinedGraphQLErrors({
+          errors: [{ message: "raw server message", extensions }],
+        }),
+      );
+      const { container } = render(<UploadStep onParseComplete={vi.fn()} />);
+      upload(
+        container,
+        new File(["%PDF-1.7"], "year.pdf", { type: "application/pdf" }),
+      );
+      await screen.findByText("importer.error.uploadDifferentFile");
+      return container;
+    }
+
+    it("is to be split when it has too many rows, and says what the try used", async () => {
+      const view = await parseFailure({
+        code: "BAD_USER_INPUT",
+        reasonCode: "STATEMENT_TOO_LONG",
+        aiAllowanceUsed: true,
+      });
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "importer.error.tooManyRows" +
+          "importer.error.tooManyRowsForAi common.errors.aiTokensUsed",
+      );
+      expect(view).not.toHaveTextContent("importer.error.serverError");
+      expect(view).not.toHaveTextContent("importer.error.unreadableFile");
+    });
+
+    it("says what the try used when the answer could not be read", async () => {
+      expect(
+        await parseFailure({
+          code: "SERVICE_UNAVAILABLE",
+          aiAllowanceUsed: true,
+        }),
+      ).toHaveTextContent(
+        "importer.error.serverError common.errors.aiTokensUsed",
+      );
+    });
+
+    it.each([
+      ["SERVICE_UNAVAILABLE", "importer.error.serverError"],
+      ["BAD_USER_INPUT", "importer.error.unreadableFileDescription"],
+    ])("keeps the message of an uncharged %s", async (code, message) => {
+      const view = await parseFailure({ code });
+      expect(view).toHaveTextContent(message);
+      expect(view).not.toHaveTextContent("common.errors.aiTokensUsed");
+    });
   });
 
   it("refuses an 11 MB file in the page, and clears once a file is accepted", async () => {

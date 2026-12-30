@@ -702,6 +702,8 @@ export const en = {
     "Nothing saved yet — check the details on the next screen.",
   total: "Total",
   receiptParseFailed: "Could not read receipt. Please try again.",
+  receiptParseFailedCharged:
+    "Could not read receipt. This attempt used some of this month's AI allowance.",
   receiptNotAvailable: "Receipt scanning isn't set up on this server.",
   receiptUploadFailed: "Upload failed. Please try again.",
   receiptCameraPermission:

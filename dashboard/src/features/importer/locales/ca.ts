@@ -292,6 +292,12 @@ const caImporter: Record<string, TranslationEntry> = {
     description:
       "How to import a CSV past the row limit {count}, plural form other",
   },
+  "importer.error.tooManyRowsForAi": {
+    message:
+      "La IA no pot llistar totes les files d’aquest fitxer en una sola importació. Dividiu l’extracte en fitxers més petits, per exemple un per mes, i pengeu-los un darrere l’altre.",
+    description:
+      "How to import a PDF, OFX or image statement with more rows than AI parsing can return at once; the title is importer.error.tooManyRows",
+  },
   "importer.error.unreadableFile": {
     message: "No es pot llegir aquest fitxer",
     description:

@@ -1,7 +1,10 @@
 import { formatLedgerDate } from "../../common/date-format";
 import { getFormatDate } from "../../common/format-util";
 import { formatMoneyWithCurrency } from "../../common/number-utils";
-import { graphQLErrorCodes } from "../../common/graphql-error-codes";
+import {
+  graphQLErrorCodes,
+  graphQLErrorExtensions,
+} from "../../common/graphql-error-codes";
 import { isCommodityCode } from "../open-account-screen/account-name";
 
 /**
@@ -85,10 +88,12 @@ export const receiptErrorKey = (
   | "agentQuotaBody"
   | "receiptNotAvailable"
   | "receiptParseFailed"
+  | "receiptParseFailedCharged"
   | "receiptUploadFailed" => {
   if (code === "quota_exhausted") return "agentQuotaBody";
   if (code === "not_available") return "receiptNotAvailable";
   if (code === "parse_failed") return "receiptParseFailed";
+  if (code === "parse_failed_charged") return "receiptParseFailedCharged";
   return "receiptUploadFailed";
 };
 
@@ -119,15 +124,23 @@ export const isPermanentReceiptRefusal = (err: unknown): boolean =>
  * raises `RESOURCE_LIMIT_REACHED` when the AI quota is spent (ADR 0011);
  * everything else on this leg is a parse failure. A network error carries no
  * GraphQL codes and falls through to `parse_failed` — the upload already
- * succeeded, so it is not an upload failure.
+ * succeeded, so it is not an upload failure. A parse that failed after the AI
+ * had answered counts in the month's allowance (`aiAllowanceUsed`), and its
+ * message says so.
  */
 export const parseErrorCode = (
   err: unknown,
-): "quota_exhausted" | "not_available" | "parse_failed" => {
+):
+  | "quota_exhausted"
+  | "not_available"
+  | "parse_failed"
+  | "parse_failed_charged" => {
   const codes = graphQLErrorCodes(err);
   if (codes.includes("RESOURCE_LIMIT_REACHED")) return "quota_exhausted";
   if (isPermanentReceiptRefusal(err)) return "not_available";
-  return "parse_failed";
+  return graphQLErrorExtensions(err).some((e) => e.aiAllowanceUsed === true)
+    ? "parse_failed_charged"
+    : "parse_failed";
 };
 
 /** Derive file extension from a MIME type, falling back to jpg. */

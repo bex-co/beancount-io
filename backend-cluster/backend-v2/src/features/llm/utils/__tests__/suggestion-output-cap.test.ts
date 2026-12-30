@@ -9,11 +9,7 @@ const FULL_BATCH_REPLY_TOKENS = 20_000;
 
 /** Runs one call and returns the output cap it asked the model for. */
 async function capOf(call: (client: LLMClient) => Promise<unknown>) {
-  const generate = jest.fn().mockResolvedValue({
-    output: null,
-    usage: { inputTokens: 1, outputTokens: 1 },
-    response: { modelId: "fixture" },
-  });
+  const generate = jest.fn().mockResolvedValue({ output: { suggestions: [] } });
   await call({ generate } as unknown as LLMClient);
   expect(generate).toHaveBeenCalledTimes(1);
   return generate.mock.calls[0][0].maxOutputTokens as number;

@@ -4,7 +4,9 @@ import {
   clearFailureBudget,
   completeFailureBudget,
   consumeSlidingWindows,
+  freeSlot,
   reserveFailureBudget,
+  takeSlot,
 } from "../redis-admission";
 
 jest.mock("../redis-utils", () => ({ getRedisClient: jest.fn() }));
@@ -33,6 +35,8 @@ async function checkUnavailable(): Promise<void> {
     completeFailureBudget("account", 1000, "reservation", "success"),
   ).resolves.toBeUndefined();
   await expect(clearFailureBudget("account")).resolves.toBeUndefined();
+  await expect(takeSlot("account", "slot", 5, 1000)).resolves.toBeUndefined();
+  await expect(freeSlot("account", "slot")).resolves.toBeUndefined();
 }
 
 it("reports unavailable rather than admitting an attempt before Redis initialization", async () => {
@@ -52,6 +56,8 @@ it("reports unavailable on Redis failure without logging command arguments or cr
   await checkUnavailable();
 
   expect(errorLog.mock.calls).toEqual([
+    ["Redis admission unavailable"],
+    ["Redis admission unavailable"],
     ["Redis admission unavailable"],
     ["Redis admission unavailable"],
     ["Redis admission unavailable"],

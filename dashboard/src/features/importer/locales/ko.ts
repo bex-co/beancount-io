@@ -263,6 +263,12 @@ const koImporter: Record<string, TranslationEntry> = {
     description:
       "How to import a CSV past the row limit {count}, plural form other",
   },
+  "importer.error.tooManyRowsForAi": {
+    message:
+      "AI가 이 파일의 모든 행을 한 번의 가져오기로 읽을 수 없습니다. 명세서를 월별 등 더 작은 파일로 나눈 뒤 하나씩 업로드하세요.",
+    description:
+      "How to import a PDF, OFX or image statement with more rows than AI parsing can return at once; the title is importer.error.tooManyRows",
+  },
   "importer.error.unreadableFile": {
     message: "이 파일을 읽을 수 없습니다",
     description:

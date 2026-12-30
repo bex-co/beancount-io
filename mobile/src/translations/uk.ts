@@ -684,6 +684,8 @@ export const uk: Translations = {
     "Ще нічого не збережено — перевірте подробиці на наступному екрані.",
   total: "Разом",
   receiptParseFailed: "Не вдалося прочитати чек. Спробуйте ще раз.",
+  receiptParseFailedCharged:
+    "Не вдалося прочитати чек. На цю спробу пішла частина ліміту ШІ на цей місяць.",
   receiptNotAvailable: "Сканування чеків не налаштовано на цьому сервері.",
   receiptUploadFailed: "Не вдалося завантажити. Спробуйте ще раз.",
   receiptCameraPermission:

@@ -40,7 +40,7 @@ export const suggestCategoriesRoute = v1Route({
   method: "post",
   path: "/api-gateway/v1/ledgers/{owner}/{name}/import/suggest-categories",
   summary: "Suggest transaction categories from the ledger",
-  description: `Suggest a target account for each supplied transaction using the ledger's open accounts and recent transaction history. At least 1 and at most ${MAX_SUGGEST_TRANSACTIONS} transactions per call; split a larger import into several calls. Requires assisted-categorization authority on the ledger and consumes AI quota. Returns suggestions without writing entries.`,
+  description: `Suggest a target account for each supplied transaction using the ledger's open accounts and recent transaction history. At least 1 and at most ${MAX_SUGGEST_TRANSACTIONS} transactions per call; split a larger import into several calls. Requires assisted-categorization authority on the ledger and consumes AI quota, also when the model's answer cannot be used. Returns suggestions without writing entries.`,
   params: ledgerPathSchema,
   query: z.object({}).strict(),
   body: z

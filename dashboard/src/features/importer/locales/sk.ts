@@ -300,6 +300,12 @@ const skImporter: Record<string, TranslationEntry> = {
     description:
       "How to import a CSV past the row limit {count}, plural form other",
   },
+  "importer.error.tooManyRowsForAi": {
+    message:
+      "AI nedokáže vypísať všetky riadky tohto súboru v jednom importe. Rozdeľte výpis na menšie súbory, napríklad jeden za mesiac, a nahrajte ich postupne.",
+    description:
+      "How to import a PDF, OFX or image statement with more rows than AI parsing can return at once; the title is importer.error.tooManyRows",
+  },
   "importer.error.unreadableFile": {
     message: "Tento súbor sa nedá prečítať",
     description:

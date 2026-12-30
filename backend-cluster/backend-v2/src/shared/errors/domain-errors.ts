@@ -125,10 +125,16 @@ export class NotFoundError extends DomainError {
  * throw new BadUserInputError("Name cannot be empty", "name");
  */
 export class BadUserInputError extends DomainError {
-  constructor(message: string, field?: string, hint?: string) {
+  constructor(
+    message: string,
+    field?: string,
+    hint?: string,
+    details?: Record<string, unknown>,
+  ) {
     super(ErrorCategory.BAD_USER_INPUT, message, {
       ...(field !== undefined && { field }),
       ...(hint !== undefined && { hint }),
+      ...details,
     });
   }
 }

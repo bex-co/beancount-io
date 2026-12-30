@@ -280,6 +280,12 @@ const faImporter: Record<string, TranslationEntry> = {
     description:
       "How to import a CSV past the row limit {count}, plural form other",
   },
+  "importer.error.tooManyRowsForAi": {
+    message:
+      "هوش مصنوعی نمی‌تواند همهٔ ردیف‌های این فایل را در یک ورود فهرست کند. صورت‌حساب را به فایل‌های کوچک‌تر، مثلاً یکی برای هر ماه، تقسیم کنید و آن‌ها را یکی‌یکی بارگذاری کنید.",
+    description:
+      "How to import a PDF, OFX or image statement with more rows than AI parsing can return at once; the title is importer.error.tooManyRows",
+  },
   "importer.error.unreadableFile": {
     message: "این فایل خوانده نمی‌شود",
     description:

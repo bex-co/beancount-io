@@ -21,6 +21,7 @@ import type { Identity } from "@/server/api/identity";
 import { logger } from "@/shared/logger";
 import { extractReceiptFromFile } from "../../utils/extract-receipt-from-file";
 import { allowanceDouble } from "./helpers/allowance-double";
+import { answering } from "./helpers/answering";
 
 const identity: Identity = {
   userId: "usr_alice",
@@ -28,7 +29,6 @@ const identity: Identity = {
   scopes: new Set(),
 };
 const downloadUrl = "https://storage.invalid/statement";
-const tokenUsage = { inputTokens: 12, outputTokens: 8 };
 const rows = [
   {
     date: "2026-10-01",
@@ -85,7 +85,9 @@ describe("grounding file descriptions in the actual downloaded source", () => {
     const fetchFile = jest
       .spyOn(global, "fetch")
       .mockResolvedValue(new Response(source));
-    jest.mocked(callLLM).mockResolvedValue({ transactions: rows, tokenUsage });
+    jest
+      .mocked(callLLM)
+      .mockImplementation(answering(20, { transactions: rows }));
     const f = fixture();
     const result = await f.service.parseFile(
       identity,
@@ -126,7 +128,7 @@ describe("grounding file descriptions in the actual downloaded source", () => {
     jest.spyOn(global, "fetch").mockResolvedValue(new Response(source));
     jest
       .mocked(callLLM)
-      .mockResolvedValue({ transactions: modelRows, tokenUsage });
+      .mockImplementation(answering(20, { transactions: modelRows }));
     const f = fixture();
     const result = await f.service.parseFile(
       identity,
@@ -240,7 +242,7 @@ describe("grounding file descriptions in the actual downloaded source", () => {
       ];
       jest
         .mocked(callLLM)
-        .mockResolvedValue({ transactions: extracted, tokenUsage });
+        .mockImplementation(answering(20, { transactions: extracted }));
       const f = fixture(mediaType);
       expect(
         await f.service.parseFile(
@@ -282,7 +284,7 @@ describe("grounding file descriptions in the actual downloaded source", () => {
     jest.spyOn(global, "fetch").mockResolvedValue(new Response(source));
     jest
       .mocked(callLLM)
-      .mockResolvedValue({ transactions: extracted, tokenUsage });
+      .mockImplementation(answering(20, { transactions: extracted }));
     const f = fixture("text/plain");
     expect(
       (
@@ -298,7 +300,7 @@ describe("grounding file descriptions in the actual downloaded source", () => {
     jest.spyOn(global, "fetch").mockResolvedValue(new Response(""));
     jest
       .mocked(callLLM)
-      .mockResolvedValue({ transactions: [rows[0]], tokenUsage });
+      .mockImplementation(answering(20, { transactions: [rows[0]] }));
     const f = fixture("text/plain");
     expect(
       await f.service.parseFile(identity, "tmp/usr_alice/empty.txt", "txt"),
@@ -310,7 +312,9 @@ describe("grounding file descriptions in the actual downloaded source", () => {
     jest
       .spyOn(global, "fetch")
       .mockResolvedValue(new Response("Date,Memo,Amount\n"));
-    jest.mocked(callLLM).mockResolvedValue({ transactions: [], tokenUsage });
+    jest
+      .mocked(callLLM)
+      .mockImplementation(answering(20, { transactions: [] }));
     const f = fixture();
     expect(
       await f.service.parseFile(identity, "tmp/usr_alice/empty.csv", "csv"),
@@ -328,7 +332,7 @@ describe("grounding file descriptions in the actual downloaded source", () => {
       const fetchFile = jest.spyOn(global, "fetch");
       jest
         .mocked(callLLM)
-        .mockResolvedValue({ transactions: [rows[0]], tokenUsage });
+        .mockImplementation(answering(20, { transactions: [rows[0]] }));
       const f = fixture(mediaType);
       expect(
         await f.service.parseFile(
@@ -340,7 +344,10 @@ describe("grounding file descriptions in the actual downloaded source", () => {
       expect(fetchFile).not.toHaveBeenCalled();
       expect(callLLM).toHaveBeenCalledTimes(1);
       expect(f.charge).toHaveBeenCalledWith("usr_alice", 20);
-      expect(logger.warn).not.toHaveBeenCalled();
+      expect(logger.warn).not.toHaveBeenCalledWith(
+        "Removed unsupported transaction descriptions",
+        expect.anything(),
+      );
     },
   );
 
@@ -348,7 +355,7 @@ describe("grounding file descriptions in the actual downloaded source", () => {
     const fetchFile = jest.spyOn(global, "fetch");
     jest
       .mocked(callLLM)
-      .mockResolvedValue({ transactions: [rows[0]], tokenUsage });
+      .mockImplementation(answering(20, { transactions: [rows[0]] }));
     expect(
       await extractReceiptFromFile({
         llmClient: {} as never,
@@ -357,7 +364,7 @@ describe("grounding file descriptions in the actual downloaded source", () => {
         mediaType: "application/pdf",
         maxBytes: 1024 * 1024,
       }),
-    ).toEqual({ transaction: rows[0], tokenUsage });
+    ).toEqual({ transaction: rows[0] });
     expect(callLLM).toHaveBeenCalledWith(
       expect.objectContaining({ dateOptional: true }),
     );

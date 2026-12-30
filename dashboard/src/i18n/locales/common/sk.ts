@@ -1186,6 +1186,11 @@ const skCommon: Record<string, TranslationEntry> = {
     description:
       "Error shown when a backing service is down (SERVICE_UNAVAILABLE)",
   },
+  "common.errors.aiTokensUsed": {
+    message: "Tento pokus spotreboval časť AI tokenov na tento mesiac.",
+    description:
+      "Follows the message of a failed AI request, such as a parse or a category suggestion, that the AI had answered, so it counts in the month's AI tokens",
+  },
   "common.errors.resourceLimitReached": {
     message:
       "Dosiahli ste limit svojho plánu. Ak chcete pokračovať, prejdite na vyšší plán.",

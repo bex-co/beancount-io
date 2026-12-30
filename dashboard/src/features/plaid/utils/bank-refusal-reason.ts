@@ -1,9 +1,4 @@
-import { CombinedGraphQLErrors } from "@apollo/client/errors";
-
-/** Whether the server refused with this `reasonCode`. */
-const refusedFor = (error: unknown, reasonCode: string) =>
-  CombinedGraphQLErrors.is(error) &&
-  error.errors.some(({ extensions }) => extensions?.reasonCode === reasonCode);
+import { refusedFor } from "@/common/lib/errors/error-message";
 
 /**
  * A sync refused because the bank needs its user to sign in again (w2/m3/012):

@@ -3,6 +3,7 @@ import { z } from "@/shared/zod-openapi-setup";
 import { v1Route } from "@/server/rest/v1-route";
 import { json } from "@/server/rest/v1-schemas";
 import { resolveObjectKey } from "@/features/ledger/utils/object-key-alias";
+import { PDFS_AT_ONCE_RULE } from "../service/pdf-parse-slots";
 
 export const fileParseInput = z
   .object({
@@ -33,8 +34,7 @@ export const fileParseRoute = v1Route({
   method: "post",
   path: "/api-gateway/v1/import/parse-file",
   summary: "Parse an uploaded file into transactions",
-  description:
-    "Parse a caller-owned temporary upload using the supplied fileFormat. Requires AI-use and temporary-asset authority and consumes AI quota. Returns rows without writing ledger entries. No preview or ledger selector.",
+  description: `Parse a caller-owned temporary upload using the supplied fileFormat. Requires AI-use and temporary-asset authority and consumes AI quota, also when the model's answer cannot be used. A statement with too many rows for one import is refused; split it, for example by month. ${PDFS_AT_ONCE_RULE} Returns rows without writing ledger entries. No preview or ledger selector.`,
   query: z.object({}).strict(),
   body: fileParseInput,
   responses: { 200: json("Parsed transaction rows", fileParseResult) },

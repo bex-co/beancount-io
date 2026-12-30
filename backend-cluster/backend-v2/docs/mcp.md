@@ -3445,8 +3445,17 @@ charge: export the file as UTF-8 (Excel's "CSV UTF-8") or name its charset in
 the `mimeType`. No ledger selector is needed, including for an unpinned
 credential. The existing policy allows read capability and requires
 ownership of the temporary upload.
-The operation checks quota first and charges the actor for completed extraction;
-it does not insert ledger entries and has no preview mode.
+The operation checks quota first and charges the actor the tokens the model's
+answer used, also when the answer cannot be used; that failure says the attempt
+used part of the month's AI allowance, and a call the model never answered costs
+nothing. A statement with more rows than one import can list fails with
+`BAD_USER_INPUT` and `reasonCode: "STATEMENT_TOO_LONG"`: the same file fails
+every time, so split it, for example by month. An account has at most 5 PDFs
+read at once, `parseFile` and `parseReceipt` together; another is refused with
+`RATE_LIMITED`, `reasonCode: "PDF_PARSES_IN_PROGRESS"` and `retryAfter` before
+the model and any charge, so parse PDFs a few at a time. Text exports and images
+have no such limit. The operation does not insert ledger entries and has no
+preview mode.
 
 ### Suggest transaction categories
 
@@ -3460,8 +3469,8 @@ array of `{rowIndex, targetAccount, confidence, source, reasoning?}`
 suggestions drawn from the ledger's open accounts and recent transaction
 history; ledgers using an auto-accounts plugin may receive accounts outside the
 current list. Requires read capability plus current content and AI-write access
-to the selected ledger, and consumes AI quota on completion. REST serves the
-same contract at
+to the selected ledger, and consumes AI quota for every answer the model gives,
+also one that cannot be used. REST serves the same contract at
 `POST /api-gateway/v1/ledgers/{owner}/{name}/import/suggest-categories`.
 
 ### Parse receipts and recommend accounts
@@ -3476,7 +3485,9 @@ The result contains `date`, `payee`, `description`, `amount`, and optional
 `sourceAccount`/`targetAccount`. An unknown date is null. Missing recommendations
 are omitted in REST/MCP and null in GraphQL. Closed accounts are excluded from
 the recommendation input. Extraction and recommendation token usage is charged
-together to the actor after successful completion. This operation does not
+together to the actor, also when one of them fails after the model answered. A
+PDF counts toward the 5 an account can have read at once, as in
+[Parse uploaded statements](#parse-uploaded-statements). This operation does not
 insert a transaction and offers no preview.
 
 ### Insert receipt transactions
