@@ -22,8 +22,10 @@ import { createCacheHelper } from "@/shared/cache";
  * A credential pinned to one ledger reads its own owner's profile, ledgers and
  * stars as an anonymous reader does (w31-routine/447): no private ledger,
  * private activity or private star, on REST, GraphQL or MCP. Those are
- * account-wide, like the account feed such a credential may not read. An
- * account-wide credential keeps its private self-view.
+ * account-wide, like the account feed such a credential may not read. So does
+ * a grant with no ledger scope, which only identifies its user. An
+ * account-wide credential that can read ledgers, or do more, keeps its private
+ * self-view.
  */
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const ALICE = { id: 7, login: "alice" };
@@ -88,6 +90,10 @@ const accountWideOAuth: Identity = { ...accountWideKey, method: "oauth" };
 const pin = { ledgerScope: "alice/books", ledgerScopeRepoId: books.id };
 const pinnedKey: Identity = { ...accountWideKey, ...pin };
 const pinnedOAuth: Identity = { ...accountWideOAuth, ...pin };
+const signInOnlyOAuth: Identity = {
+  ...accountWideOAuth,
+  scopes: new Set(["openid"]),
+};
 
 /** Gitea as each client sees it: private rows reach only alice's own client. */
 function fakeGitea() {
@@ -304,7 +310,7 @@ const asSignedIn = (anonymous: Reads, isFollowing: boolean): Reads => ({
   profile: { ...anonymous.profile, isFollowing },
 });
 
-describe("a ledger-pinned credential reading its owner's social profile", () => {
+describe("a credential reading its owner's social profile", () => {
   it("compares against an anonymous read that is the public view", async () => {
     expect(visible(await readRest(undefined))).toEqual(PUBLIC_VIEW);
     expect(visible(await readGraphql(undefined))).toEqual(PUBLIC_VIEW);
@@ -312,18 +318,19 @@ describe("a ledger-pinned credential reading its owner's social profile", () => 
   });
 
   it.each([
-    ["API key", pinnedKey],
-    ["OAuth grant", pinnedOAuth],
+    ["a pinned API key", pinnedKey],
+    ["a pinned OAuth grant", pinnedOAuth],
+    ["an OAuth grant with only openid", signInOnlyOAuth],
   ])(
-    "gets exactly the anonymous view with a pinned %s on REST, GraphQL and MCP",
-    async (_label, pinned) => {
+    "gets exactly the anonymous view with %s on REST, GraphQL and MCP",
+    async (_label, caller) => {
       const anonymousRest = await readRest(undefined);
       const anonymousGraphql = await readGraphql(undefined);
 
       const reads = {
-        rest: await readRest(pinned),
-        graphql: await readGraphql(pinned),
-        mcp: await readMcp(pinned),
+        rest: await readRest(caller),
+        graphql: await readGraphql(caller),
+        mcp: await readMcp(caller),
       };
 
       expect(reads.rest).toEqual(asSignedIn(anonymousRest, false));
@@ -335,7 +342,7 @@ describe("a ledger-pinned credential reading its owner's social profile", () => 
         const text = JSON.stringify(surface);
         for (const name of PRIVATE) expect(text).not.toContain(name);
       }
-      // Not even read: the owner's own client never serves a pinned caller.
+      // Not even read: the owner's own client never serves such a caller.
       expect(privateReads).not.toHaveBeenCalled();
     },
   );
@@ -343,6 +350,14 @@ describe("a ledger-pinned credential reading its owner's social profile", () => 
   it.each([
     ["unpinned API key", accountWideKey],
     ["account-wide OAuth grant", accountWideOAuth],
+    [
+      "API key with only ledger.write",
+      { ...accountWideKey, scopes: new Set(["ledger.write"]) },
+    ],
+    [
+      "API key with only ledger.admin",
+      { ...accountWideKey, scopes: new Set(["ledger.admin"]) },
+    ],
   ])(
     "keeps the private self-view for an %s on REST, GraphQL and MCP",
     async (_label, caller) => {

@@ -21,7 +21,7 @@ import {
   NotFoundError,
   ServiceUnavailableError,
 } from "@/shared/errors";
-import type { Identity } from "@/server/api/identity";
+import { identityHasCapability, type Identity } from "@/server/api/identity";
 import {
   AUTHORIZATION_ACTIONS,
   userResource,
@@ -39,17 +39,21 @@ export function isMissingUserLookupError(error: unknown): boolean {
 }
 
 /** The caller reading a profile; undefined for an anonymous read. */
-export type ProfileViewer = Pick<Identity, "userId" | "ledgerScope">;
+export type ProfileViewer = Pick<
+  Identity,
+  "userId" | "ledgerScope" | "method" | "scopes" | "capabilities"
+>;
 
 /**
  * The caller whose own profile reads may include what only they can see:
- * private ledgers, activity and stars. A credential pinned to one ledger
- * reads every profile, its owner's included, as the public view, because
- * those are account-wide, like the account feed it may not read
- * (w31-routine/447).
+ * private ledgers, activity and stars. That takes a credential that can read
+ * ledgers. One pinned to one ledger reads every profile, its owner's included,
+ * as the public view, because those are account-wide, like the account feed it
+ * may not read (w31-routine/447).
  */
 function selfViewerId(viewer?: ProfileViewer): string | undefined {
-  return viewer?.ledgerScope === undefined ? viewer?.userId : undefined;
+  if (!viewer || viewer.ledgerScope !== undefined) return undefined;
+  return identityHasCapability(viewer, "read") ? viewer.userId : undefined;
 }
 
 /** The profile shapes this service returns, field for field as the GraphQL classes declare them. */

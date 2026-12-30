@@ -1,5 +1,8 @@
 import { createCache } from "cache-manager";
-import { UserProfileService } from "../user-profile-service";
+import {
+  UserProfileService,
+  type ProfileViewer,
+} from "../user-profile-service";
 import { createCacheHelper } from "@/shared/cache";
 import {
   OWNER,
@@ -38,6 +41,13 @@ function setup(repos: FakeRepo[] = [...ledgers(), secret, elsewhere]) {
   );
   return { service, anonymous, own, getUserApiClient };
 }
+
+/** A signed-in browser session, which may read every ledger its user can. */
+const sessionOf = (userId: string): ProfileViewer => ({
+  userId,
+  method: "session",
+  scopes: new Set(),
+});
 
 const names = (page: { repositories: { name: string }[] }) =>
   page.repositories.map((r) => r.name);
@@ -282,12 +292,12 @@ describe("UserProfileService.getUserRepositories", () => {
     const mine = await service.getUserRepositories(
       "open",
       { limit: 1 },
-      { userId: "usr_owner" },
+      sessionOf("usr_owner"),
     );
     const theirs = await service.getUserRepositories(
       "open",
       { limit: 1 },
-      { userId: "usr_reader" },
+      sessionOf("usr_reader"),
     );
     const nobody = await service.getUserRepositories("open", { limit: 1 });
 

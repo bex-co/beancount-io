@@ -3,6 +3,7 @@ import { createCache } from "cache-manager";
 import {
   isMissingUserLookupError,
   UserProfileService,
+  type ProfileViewer,
 } from "../user-profile-service";
 import { InternalServerError, NotFoundError } from "@/shared/errors";
 import { IContext } from "@/server/graphql/context";
@@ -22,9 +23,15 @@ import type { Repository } from "@/features/gitea/client/gitea-api";
 import { HOST_PAGE_MAX } from "@/shared/host-page";
 import { createCacheHelper } from "@/shared/cache";
 
+/** A signed-in browser session, which may read every ledger its user can. */
+const sessionOf = (userId: string): ProfileViewer => ({
+  userId,
+  method: "session",
+  scopes: new Set(),
+});
 /** A context's caller as the service reads it: account-wide, so no pin. */
 const viewerOf = (ctx: IContext) =>
-  ctx.userId ? { userId: ctx.userId } : undefined;
+  ctx.userId ? sessionOf(ctx.userId) : undefined;
 const FIRST_HOST_PAGE = { page: 1, limit: HOST_PAGE_MAX };
 const HOST_READ = { format: "json", signal: expect.any(AbortSignal) };
 type HostWindow = { page: number; limit: number };
@@ -615,9 +622,10 @@ describe("UserProfileService", () => {
       });
       mockGetUserApiClient.mockResolvedValue(mockAuthClient);
 
-      const result = await service.getUserProfile("TestUser", {
-        userId: "user-123",
-      });
+      const result = await service.getUserProfile(
+        "TestUser",
+        sessionOf("user-123"),
+      );
 
       expect(mockModels.user.getById).toHaveBeenCalledTimes(1);
       expect(mockAuthClient.users.userListActivityFeeds).toHaveBeenCalledWith(
@@ -670,9 +678,10 @@ describe("UserProfileService", () => {
       } as any);
       mockGetUserApiClient.mockResolvedValue(mockAuthClient);
 
-      const result = await service.getUserProfile("TESTUSER", {
-        userId: "user-456",
-      });
+      const result = await service.getUserProfile(
+        "TESTUSER",
+        sessionOf("user-456"),
+      );
 
       expect(mockAuthClient.users.userListActivityFeeds).not.toHaveBeenCalled();
       expect(mockAuthClient.repos.repoSearch).not.toHaveBeenCalled();
@@ -811,9 +820,7 @@ describe("UserProfileService", () => {
           createMockUser({ ledger_username: "open" }),
         );
 
-        const own = await service.getUserProfile("open", {
-          userId: "user-123",
-        });
+        const own = await service.getUserProfile("open", sessionOf("user-123"));
         const anonymous = await service.getUserProfile("open");
 
         expect(own.repositories.map((r) => r.name)).toEqual(newestFirst(repos));
@@ -1431,9 +1438,12 @@ describe("UserProfileService", () => {
         const client = ownClient("TestUser");
         mockGetUserApiClient.mockResolvedValue(client);
 
-        const result = await service.getUserStarredRepos("testuser", 2, 30, {
-          userId: "viewer-1",
-        });
+        const result = await service.getUserStarredRepos(
+          "testuser",
+          2,
+          30,
+          sessionOf("viewer-1"),
+        );
 
         expect(mockGetUserApiClient).toHaveBeenCalledWith("viewer-1");
         expect(client.user.userCurrentListStarred).toHaveBeenCalledWith(
@@ -1453,9 +1463,12 @@ describe("UserProfileService", () => {
           data: [],
         } as any);
 
-        await service.getUserStarredRepos("testuser", 1, 20, {
-          userId: "viewer-1",
-        });
+        await service.getUserStarredRepos(
+          "testuser",
+          1,
+          20,
+          sessionOf("viewer-1"),
+        );
 
         expect(client.user.userCurrentListStarred).not.toHaveBeenCalled();
         expect(mockGiteaClient.users.userListStarred).toHaveBeenCalledWith(

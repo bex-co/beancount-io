@@ -48,10 +48,11 @@ old exemption prose or the operation's rate-limit class. In particular:
   relationships and the credential pin. Target selection never grants authority.
 - The public social reads `getUserProfile`, `getUserRepositories` and
   `getUserStarredRepos` add the caller's private ledgers, activity and stars to
-  their own profile only for an account-wide credential. A credential pinned to
-  one ledger reads every profile, its owner's included, as the public view on
-  REST, GraphQL and MCP, for the reason it may not read the account feed below
-  (w31-routine/447).
+  their own profile only for an account-wide credential with `ledger.read` (or a
+  scope that implies it). A credential pinned to one ledger reads every profile,
+  its owner's included, as the public view on REST, GraphQL and MCP, for the
+  reason it may not read the account feed below (w31-routine/447). So does one
+  with no ledger scope.
 
 OAuth audiences remain resource-specific: application API tokens target
 `{issuer}/v1`; MCP tokens target `{issuer}/api-gateway/mcp`. API keys can use both

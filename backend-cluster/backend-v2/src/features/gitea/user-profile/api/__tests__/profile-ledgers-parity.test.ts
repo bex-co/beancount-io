@@ -34,7 +34,7 @@ const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const owner: Identity = {
   userId: "usr_owner",
   method: "oauth",
-  scopes: new Set(),
+  scopes: new Set(["ledger.read"]),
 };
 /** The owner through a credential pinned to one of their public ledgers. */
 const pinnedOwner: Identity = { ...owner, ledgerScope: "open/a-ledger-0" };

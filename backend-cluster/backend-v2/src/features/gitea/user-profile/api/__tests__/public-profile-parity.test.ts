@@ -20,7 +20,7 @@ const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const identity: Identity = {
   userId: "usr_ada",
   method: "oauth",
-  scopes: new Set(),
+  scopes: new Set(["ledger.read"]),
 };
 /** Ada through a credential pinned to one ledger (w31-routine/447). */
 const pinnedIdentity: Identity = { ...identity, ledgerScope: "ada/public" };

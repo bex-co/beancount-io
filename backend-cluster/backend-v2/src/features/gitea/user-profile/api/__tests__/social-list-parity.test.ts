@@ -21,7 +21,7 @@ const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const identity: Identity = {
   userId: "usr_reader",
   method: "oauth" as const,
-  scopes: new Set<string>(),
+  scopes: new Set(["ledger.read"]),
 };
 /** The reader through a credential pinned to one ledger (w31-routine/447). */
 const pinnedIdentity: Identity = {
