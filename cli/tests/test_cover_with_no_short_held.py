@@ -947,14 +947,14 @@ def test_other_ledgers(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("copy", ["entry", "entry._replace(narration='Copy')"])
 def test_what_a_plugin_copies_is_told_of_once(tmp_path: Path, copy: str) -> None:
-    (tmp_path / "copies.py").write_text(
+    (tmp_path / "copies_covers.py").write_text(
         "from beancount.core.data import Transaction\n__plugins__ = ('copies',)\n"
         "def copies(entries, options):\n"
         f"    copied = [(entry, {copy}) if isinstance(entry, Transaction) else (entry,) for entry in entries]\n"
         "    return [entry for both in copied for entry in both], []\n"
     )
     ledger = tmp_path / "main.bean"
-    ledger.write_text('option "insert_pythonpath" "TRUE"\nplugin "copies"\n' + OPENS)
+    ledger.write_text('option "insert_pythonpath" "TRUE"\nplugin "copies_covers"\n' + OPENS)
 
     [warning] = _add(ledger, COVER)
 

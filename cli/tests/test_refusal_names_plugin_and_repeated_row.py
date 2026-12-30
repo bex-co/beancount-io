@@ -49,7 +49,7 @@ def _own_plugins() -> Iterator[None]:
     before = set(sys.modules)
     yield
     for name in set(sys.modules) - before:
-        if name in ("rules", "copies"):
+        if name in ("rules", "copies_repeats"):
             del sys.modules[name]
 
 
@@ -359,7 +359,7 @@ def test_a_plugin_that_fails_is_blamed_for_its_own_failure_alone(tmp_path: Path)
 
 
 def test_a_repeat_a_plugin_of_ones_own_reports_with_its_own_class(tmp_path: Path) -> None:
-    (tmp_path / "copies.py").write_text(
+    (tmp_path / "copies_repeats.py").write_text(
         "from beancount.core import compare\n"
         '__plugins__ = ["copies"]\n'
         "class Copied:\n"
@@ -370,7 +370,7 @@ def test_a_repeat_a_plugin_of_ones_own_reports_with_its_own_class(tmp_path: Path
     )
     include = 'include "sub.bean"\n'
     far = "; a line\n" * 40 + COFFEE.replace("BAR", "FAR")
-    ledger = _books(tmp_path, PATHED + 'plugin "copies"\n' + include + OPENS, sub=far)
+    ledger = _books(tmp_path, PATHED + 'plugin "copies_repeats"\n' + include + OPENS, sub=far)
     rows = [_row(), _row(), _row("COFFEE FAR")]
 
     lines = _refused(adding.answer, ledger, "transactions", {"rows": rows})
@@ -378,7 +378,7 @@ def test_a_repeat_a_plugin_of_ones_own_reports_with_its_own_class(tmp_path: Path
     assert [line.partition(": ")[0] for line in lines] == ["Row 2", "Row 3"]
     assert "; the same as row 1 of this batch. " in lines[0]
     assert "; first entered at sub.bean:41. " in lines[1]
-    assert all("The ledger's plugin copies refuses a second identical transaction" in line for line in lines)
+    assert all("The ledger's plugin copies_repeats refuses a second identical transaction" in line for line in lines)
 
 
 @pytest.mark.parametrize(

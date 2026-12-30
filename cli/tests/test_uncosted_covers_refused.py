@@ -737,14 +737,14 @@ def test_a_posting_with_no_amount_is_not_named(tmp_path: Path) -> None:
 
 
 def test_a_copy_that_a_plugin_makes_is_told_once(tmp_path: Path) -> None:
-    (tmp_path / "copies.py").write_text(
+    (tmp_path / "copies_shorts.py").write_text(
         "from beancount.core.data import Transaction\n__plugins__ = ('copies',)\n"
         "def copies(entries, options):\n"
         "    copied = [(e, e._replace(narration='Copy')) if isinstance(e, Transaction) else (e,) for e in entries]\n"
         "    return [entry for both in copied for entry in both], []\n"
     )
     ledger = tmp_path / "main.bean"
-    ledger.write_text('option "insert_pythonpath" "TRUE"\nplugin "copies"\n' + OPENS + STO)
+    ledger.write_text('option "insert_pythonpath" "TRUE"\nplugin "copies_shorts"\n' + OPENS + STO)
     assert _told(ledger, (PAID, COVER, GAINS)).count("buys back PUT150") == 1
 
 

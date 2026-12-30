@@ -230,8 +230,8 @@ def test_check_reports_a_reserved_key_in_the_root_once(tmp_path: Path, option: s
 
 
 def test_a_plugins_copy_in_an_encrypted_root_is_still_generated(tmp_path: Path) -> None:
-    root = _books(tmp_path, "gpg", f'option "insert_pythonpath" "TRUE"\nplugin "copies"\n{MAIN}')
-    (root.parent / "copies.py").write_text(COPIES)
+    root = _books(tmp_path, "gpg", f'option "insert_pythonpath" "TRUE"\nplugin "copies_encrypted"\n{MAIN}')
+    (root.parent / "copies_encrypted.py").write_text(COPIES)
 
     listed = _bea(root, "--json", "--file", str(root), "list", "transaction")
     on_disk = _bea(root, "--json", "--file", str(root), "list", "transaction", "--on-disk")
