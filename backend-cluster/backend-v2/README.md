@@ -820,7 +820,7 @@ while each push stays held to its own.
 Before either limit is looked up, the proxy asks Gitea whether the caller may
 push to that ledger (`src/features/gitea/policy/push-permission.ts`), so only
 people with write access spend or see the owner's allowance. Someone who can
-only read the ledger is told so, and when Gitea does not answer within five
+only read the ledger is told so, and when Gitea does not answer within 30
 seconds the push is refused with a request to try again.
 
 `SSH_PROXY_HOST_KEY` should hold **Gitea's existing** host private key.

@@ -1063,8 +1063,9 @@ export class SshProxyServer {
     // path checks from, so a push that breaks both rules is reported
     // identically on either transport. The client sends its pack straight
     // after the command list without waiting; nothing reads the input while
-    // these checks run, so the stream holds it back at its high-water mark,
-    // and `GATE_TIMEOUT_MS` bounds how long each one takes.
+    // these checks run, so the stream holds it back at its high-water mark.
+    // Asking Gitea who may push takes at most 30 s, and each limit after it
+    // at most `GATE_TIMEOUT_MS`.
     const { verdict, meter, refusal } = await checkPush(
       this.limitDeps,
       {

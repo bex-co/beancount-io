@@ -1,12 +1,15 @@
 import type { Repository } from "../client/gitea-api";
 import { logger } from "@/shared/logger";
-import {
-  describeFailure,
-  GATE_TIMEOUT_MS,
-  type GitTransport,
-} from "./directive-limit-gate";
+import { describeFailure, type GitTransport } from "./directive-limit-gate";
 
 const log = logger.child({ module: "push-permission" });
+
+/**
+ * How long Gitea may take to say whether the caller may push. Longer than
+ * `GATE_TIMEOUT_MS`: a gate that gives up lets the push through, this one
+ * refuses a push that a slow Gitea would have taken.
+ */
+const PUSH_CHECK_TIMEOUT_MS = 30_000;
 
 /** Where a push is going, for the log. */
 export interface PushPlace {
@@ -58,7 +61,9 @@ export async function checkPushPermission(
   authorization: string,
   place: PushPlace,
 ): Promise<PushDenial | null> {
-  const { owner, repo } = place;
+  const { owner } = place;
+  // A wiki has no API repository of its own: its ledger decides.
+  const repo = place.repo.replace(/\.wiki$/, "");
   try {
     const response = await fetch(
       `${giteaBaseUrl}/api/v1/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
@@ -66,7 +71,7 @@ export async function checkPushPermission(
         headers: { Authorization: authorization },
         // A renamed ledger's old name redirects, and a push cannot follow.
         redirect: "manual",
-        signal: AbortSignal.timeout(GATE_TIMEOUT_MS),
+        signal: AbortSignal.timeout(PUSH_CHECK_TIMEOUT_MS),
       },
     );
     // Read whatever the status, so the connection can be used again.

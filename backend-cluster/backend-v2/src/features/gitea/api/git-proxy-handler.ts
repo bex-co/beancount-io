@@ -1,5 +1,4 @@
 import Router from "@koa/router";
-import { once } from "node:events";
 import { PassThrough, Readable, Transform } from "node:stream";
 import { finished } from "node:stream/promises";
 import { type AppLayers } from "@/foundation/composition";
@@ -320,6 +319,18 @@ export function disallowedRefs(refs: RefUpdate[]): string[] {
   return refs.filter((r) => r.ref !== ALLOWED_REF).map((r) => r.ref);
 }
 
+/** Settles once `stream` has more to read, or never will. */
+function moreOrOver(stream: NodeJS.ReadableStream): Promise<void> {
+  const events = ["readable", "end", "error", "close"];
+  return new Promise((resolve) => {
+    const settle = () => {
+      for (const event of events) stream.off(event, settle);
+      resolve();
+    };
+    for (const event of events) stream.on(event, settle);
+  });
+}
+
 /**
  * Read just far enough into `stream` to cover the command list, then push the
  * bytes back so the stream can still be forwarded to Gitea untouched.
@@ -340,19 +351,18 @@ async function peekCommandList(
   while (!scan.complete && head.length < MAX_COMMAND_LIST_BYTES) {
     const chunk = stream.read() as Buffer | null;
     if (chunk === null) {
-      if ((stream as Readable).readableEnded) break;
-      // Resolves on data or end; a stream error also settles it, and the
-      // unreadable-body path below then rejects the push.
-      await once(stream, "readable").catch(() => undefined);
+      const { readableEnded, destroyed } = stream as Readable;
+      if (readableEnded || destroyed) break;
+      await moreOrOver(stream);
       continue;
     }
     head = head.length === 0 ? chunk : Buffer.concat([head, chunk]);
     advanceCommandListScan(head, scan);
   }
 
-  if (head.length > 0) {
-    stream.unshift(head);
-  }
+  // Only a whole command list is forwarded, and a stream that has ended takes
+  // nothing back.
+  if (scan.complete) stream.unshift(head);
   return scan;
 }
 

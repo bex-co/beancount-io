@@ -534,3 +534,55 @@ describe("a push over HTTPS that declares its length", () => {
     expect((await received(result.repo))[0].body.equals(body)).toBe(true);
   });
 });
+
+describe("asking Gitea who may push, at its edges", () => {
+  jest.setTimeout(20_000);
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each(transports)(
+    "a push over %s lands when Gitea takes 6 s to say the caller may push",
+    async (_n, push) => {
+      // Every time limit and the answer run 20 times faster.
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      jest
+        .spyOn(AbortSignal, "timeout")
+        .mockImplementation((ms) => timeout(ms / 20));
+      onPermissionRead = (req, res) =>
+        void setTimeout(() => answerRepositoryRead(req, res), 6_000 / 20);
+      expect((await push(DELETE_ONLY)).answer).toContain("ok refs/heads/main");
+    },
+  );
+
+  it("a wiki's ledger says who may push to it", async () => {
+    const url = `${httpsUrl}/git/alice/book.wiki.git/git-receive-pack`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: getBasicAuthHeader("alice", "pw"),
+      body: new Uint8Array(DELETE_ONLY),
+    });
+    expect(await res.text()).toContain("ok refs/heads/main");
+    expect(reads.filter((u) => u.startsWith("/api/"))).toEqual([
+      "/api/v1/repos/alice/book",
+    ]);
+  });
+
+  it.each([
+    ["is empty", 0],
+    ["ends inside the command list", 40],
+  ])("a push over HTTPS whose body %s is answered", async (_n, bytes) => {
+    const res = await fetch(`${httpsUrl}/git/alice/book.git/git-receive-pack`, {
+      method: "POST",
+      headers: getBasicAuthHeader("alice", "pw"),
+      body: new Uint8Array(DELETE_ONLY.subarray(0, bytes)),
+      signal: AbortSignal.timeout(3_000),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("a reader with nothing to push over SSH is not refused", async () => {
+    onPermissionRead = answerRepository(MAY_READ);
+    const result = await overSsh(Buffer.from("0000"));
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+  });
+});
