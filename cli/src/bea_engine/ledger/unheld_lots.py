@@ -435,6 +435,84 @@ class _Shorts:
             self._next = next(self._ahead)
 
 
+def _closing(
+    entries: Iterable[Any],
+    account: Callable[[Any], str],
+    unrecorded: Callable[[Any, Any], bool] = lambda entry, posting: False,
+) -> dict[int, bool]:
+    """Whether each posting at cost closes units its account holds before its entry, by the posting's `id`.
+
+    One that does not opens a lot or a short, but for one that closes what is
+    `unrecorded`. Beancount books a day in the order of `entries`, and an
+    account is never both long and short of a commodity, so the units tell,
+    whichever lot a write lets a posting take.
+    """
+    from beancount.core.data import Transaction
+
+    held: dict[_Key, Decimal] = defaultdict(Decimal)
+    closing: dict[int, bool] = {}
+    for entry in entries:
+        legs = _costed(entry) if isinstance(entry, Transaction) else []
+        closing |= {id(leg): held[account(leg), leg.units.currency] * _units(leg) < 0 for leg in legs}
+        for leg in legs:
+            if closing[id(leg)] or not unrecorded(entry, leg):
+                held[account(leg), leg.units.currency] += _units(leg)
+    return closing
+
+
+def _losing(
+    found: list[Found],
+    ledger: Iterable[Any],
+    written: Iterable[Any],
+    options: Mapping[str, Any],
+    booking: Callable[[str], Any],
+    account: Callable[[Any], str] = lambda posting: str(posting.account),
+) -> list[Found]:
+    """What of `found` loses its lot to a write, which makes `written` of the entries of `ledger` (w1/793).
+
+    `_without_lots` takes what a cover brings in for a lot, which another sale
+    of its day may use up. It then finds the sale that opened the short, which
+    never had a lot and still has its cover. One at a gain, a transfer or a
+    gift stays: a file may list it ahead of its purchase. Where none stays, a
+    sale that did have a lot, by the order of the file, is told of instead.
+    A cover whose short is only recorded by the write brought no lot either.
+    """
+    from beancount.core.data import Transaction
+
+    if not found:
+        return []
+    now = _closing(written, account)
+    was = _closing(
+        ledger,
+        lambda posting: str(posting.account),
+        lambda entry, posting: now[id(posting)] and _books_a_gain(entry, posting, options),
+    )
+    lost: list[Found] = []
+    opened: dict[tuple[Any, ...], list[Any]] = defaultdict(list)  # the sales that open a short, by day and lot
+    uncovered: set[tuple[datetime.date, str]] = set()  # the days a cover no longer closes the short it did
+    for entry in ledger:
+        for leg in _costed(entry) if isinstance(entry, Transaction) else ():
+            sold = opened[entry.date, leg.account, _dated_lot(leg)]
+            if _units(leg) < 0:
+                if not was[id(leg)]:
+                    sold.append(leg)
+                elif not now[id(leg)] and _judged_account(account(leg), booking, options):
+                    lost += [] if _through_equity(entry, options) else [Found(entry, leg, True)]
+            elif was[id(leg)] and (not now[id(leg)] or (sold and account(leg) not in map(account, sold))):
+                uncovered.add((entry.date, leg.units.currency))
+
+    def opens(entry: Any, posting: Any) -> bool:
+        covers = any(_units(leg) > 0 and was[id(leg)] for leg in _costed(entry))
+        return (
+            not was[id(posting)]
+            and (entry.date, posting.units.currency) not in uncovered
+            and _keeps_the_gain_out(entry, entry, posting, options)
+            and (covers or _for_money(entry, posting, options))
+        )
+
+    return [item for item in found if not opens(item.entry, item.posting)] or lost
+
+
 def _same_rate(cost: Decimal, price: Decimal) -> bool:
     """Whether a cost and a price are one rate, the coarser of them perhaps rounded to it, at most to the cent."""
     places = [min(int(number.as_tuple().exponent), 0) for number in (cost, price)]
@@ -570,20 +648,16 @@ def appended_unheld(
     if refused or not later:
         return Appended(refused, [])
     # The same walk without the write says which of them it took the lot from.
-    before = {
-        id(item.posting)
-        for item in _without_lots((entry for entry in entries if not own(entry)), keys, lambda *_: False)
-    }
-    return Appended(
-        [],
-        [
-            item
-            for item in later
-            if id(item.posting) not in before
-            and _judged_account(item.posting.account, booking, options)
-            and not _through_equity(item.entry, options)
-        ],
-    )
+    ledger = [entry for entry in entries if not own(entry)]
+    before = {id(item.posting) for item in _without_lots(ledger, keys, lambda *_: False)}
+    stranded = [
+        item
+        for item in later
+        if id(item.posting) not in before
+        and _judged_account(item.posting.account, booking, options)
+        and not _through_equity(item.entry, options)
+    ]
+    return Appended([], _losing(stranded, ledger, entries, options, booking))
 
 
 def unbooked_entries(errors: Iterable[Any]) -> list[Any]:
@@ -1565,10 +1639,11 @@ def stranded_by(
         ),
         moved,
     )
+    losing = _losing([item for item in found if item.judged], entries, entries, options, booking, moved)
     pads = padding_locations(list(entries))
     stranded: list[Stranded] = []
     following: Update | None = None
-    for entry, legs, account, commodity in _grouped((item for item in found if item.judged), moved):
+    for entry, legs, account, commodity in _grouped(losing, moved):
         own = [(posting, at) for posting in legs if moved(posting) != posting.account and (at := place(posting))]
         causes = [
             (cause, posting, new)

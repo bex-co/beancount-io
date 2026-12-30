@@ -3343,8 +3343,9 @@ the transfer that brought the lot in, or the sale itself, is refused like one
 that leaves a `{}` sale so; a `bea update transactions` batch that moves both is
 written. A new entry that takes the lot from a sale or transfer dated after it,
 such as a transfer recorded late, is written with a warning that names the later
-one. A ledger that already holds such a short loads, checks and takes other
-writes as before.
+one. A sale that opened a short has no lot to lose, so it is not named when the
+short is covered and sold again on that day. A ledger that already holds such a
+short loads, checks and takes other writes as before.
 
 The same holds for a transaction that puts units of the commodity back into the
 account: a stock split, a return of capital, an improvement added to a
