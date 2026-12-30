@@ -25,7 +25,7 @@ function message(found: readonly string[], refusing: boolean): string {
     ? "Refusing to start: NODE_ENV is production and"
     : "NODE_ENV is not production, so this server starts anyway, but";
   const rotation = found.includes("AUTH_SECRET")
-    ? " Changing AUTH_SECRET signs every user out once, and OAuth clients (the mobile app, MCP hosts) sign in again; Plaid bank links, if any, must be linked again."
+    ? " Changing AUTH_SECRET signs every user out once, and OAuth clients (the mobile app, MCP hosts) sign in again. Plaid bank links, if configured, must be disconnected and connected again afterwards; until then they do not sync. A bank disconnected after the change stays connected at Plaid, because removing it there needs the old value."
     : "";
   return (
     `${lead} ${found.join(", ")} still ${found.length === 1 ? "holds" : "hold"} a change-me placeholder from .env.example. ` +

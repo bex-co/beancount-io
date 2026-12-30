@@ -117,8 +117,10 @@ From this release, the one-shot `preflight` service checks `.env` for the
   (`openssl rand -hex 32`; `COOKIE_SECRETS` stays a JSON array, `["<value>"]`)
   and run `docker compose up -d`. Replacing `AUTH_SECRET` signs every user out
   once and rotates the derived OAuth key, so the app and MCP hosts sign in
-  again; Plaid bank links, if configured, must be linked again. `ledger` shares
-  `ADMIN_TOKEN` and is recreated with it.
+  again. Linked Plaid banks, if any, stop syncing until each is disconnected and
+  connected again: before the change if the stack still runs, afterwards if it
+  has already stopped. [Changing `AUTH_SECRET` when banks are linked](../../backend-cluster/backend-v2/README.md#changing-auth_secret-when-banks-are-linked)
+  has the steps for both. `ledger` shares `ADMIN_TOKEN` and is recreated with it.
 - **Values the stack has already stored** only warn, in
   `docker compose logs preflight`, and the stack starts:
   `FAVA_API_ADMIN_PASSWORD` (in Gitea), `POSTGRES_SUPERUSER_PASSWORD` (in

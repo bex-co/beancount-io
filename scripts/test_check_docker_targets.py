@@ -993,6 +993,8 @@ class PreflightScript(unittest.TestCase):
                     self.assertNotIn("new install", result.stdout)
                     self.assertIn(f"\n  {key}\n", result.stdout)
                     self.assertEqual("signs everyone out once" in result.stdout, key == "AUTH_SECRET")
+                    # The stack is stopped: banks can only be disconnected after the change.
+                    self.assertEqual("disconnected and connected again afterwards" in result.stdout, key == "AUTH_SECRET")
 
     def test_an_existing_install_with_only_stored_placeholders_starts_with_warnings(self) -> None:
         hints = {

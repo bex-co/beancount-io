@@ -159,7 +159,10 @@ Gitea's admin password into the API's `FAVA_API_ADMIN_PASSWORD`). The OAuth
 signing key is derived from `AUTH_SECRET` at start
 (`src/config/jwks`, switched on by `OAUTH_JWKS_FROM_AUTH_SECRET`; set `OAUTH_JWKS` yourself to use your own),
 so OAuth and MCP discovery work out of the box. Rotating `AUTH_SECRET`
-rotates that key and signs everyone out.
+rotates that key and signs everyone out. If you added Plaid, linked banks also
+stop syncing until each is disconnected and connected again, best done before
+the change: see
+[Changing `AUTH_SECRET` when banks are linked](../../backend-cluster/backend-v2/README.md#changing-auth_secret-when-banks-are-linked).
 
 Optional integrations are deliberately not declared, so they are not asked for.
 The server boots without them; add the ones you want in the dashboard's

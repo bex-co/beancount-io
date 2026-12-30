@@ -142,7 +142,10 @@ if [ -n "$env_only" ]; then
     case " $env_only " in
         *" AUTH_SECRET "*)
             say "Changing AUTH_SECRET signs everyone out once and rotates the OAuth key derived from it, so the app"
-            say "and MCP hosts sign in again; Plaid bank links, if configured, must be linked again."
+            say "and MCP hosts sign in again."
+            say "Plaid bank links, if configured, must be disconnected and connected again afterwards; until then they"
+            say "do not sync. A bank disconnected after the change stays connected at Plaid, because removing it there"
+            say "needs the old value."
             ;;
     esac
     exit 1

@@ -24,7 +24,9 @@ import {
 import { logger } from "@/shared/logger";
 import { summarizeHttpError } from "@/shared/http-error-summary";
 import { type IPlaidClient } from "./plaid-client";
-import { encryptToken, decryptToken } from "../utils/encryption";
+import { encryptToken } from "../utils/encryption";
+import { BankLinkUnreadableError } from "../utils/plaid-error";
+import { readBankToken } from "../utils/read-bank-token";
 import { mapToCategorizationFormat } from "../utils/plaid-mapper";
 import { reconcileAccounts } from "../utils/reconcile-accounts";
 import { LLMClient } from "@/features/llm/utils/llm-client";
@@ -883,6 +885,22 @@ export class PlaidItemService implements IPlaidItemService {
     return { linkToken };
   }
 
+  /**
+   * The token a bank action calls Plaid with. One that cannot be read is
+   * logged as an error: the caller gets a 400, but the server is at fault.
+   */
+  private bankToken(item: PlaidItem): string {
+    try {
+      return readBankToken(item);
+    } catch (err) {
+      itemServiceLogger.error("Stored bank token cannot be read", {
+        itemId: item.id,
+        error: summarizeHttpError(err),
+      });
+      throw err;
+    }
+  }
+
   async createUpdateModeLinkToken(
     identity: Identity,
     itemId: string,
@@ -904,7 +922,7 @@ export class PlaidItemService implements IPlaidItemService {
     ) {
       throw new BadUserInputError("Unauthorized access to Item");
     }
-    const accessToken = decryptToken(item.accessToken);
+    const accessToken = this.bankToken(item);
     const linkToken = await this.plaidClient.createUpdateModeLinkToken(
       userId,
       accessToken,
@@ -952,7 +970,7 @@ export class PlaidItemService implements IPlaidItemService {
       throw new BadUserInputError("Unauthorized access to Item");
     }
 
-    const accessToken = decryptToken(item.accessToken);
+    const accessToken = this.bankToken(item);
 
     let result;
     try {
@@ -1295,7 +1313,7 @@ export class PlaidItemService implements IPlaidItemService {
     ) {
       throw new BadUserInputError("Unauthorized access to Item");
     }
-    const accessToken = decryptToken(item.accessToken);
+    const accessToken = this.bankToken(item);
     const itemDetails = await this.plaidClient.getItem(accessToken);
 
     const updateData: {
@@ -1373,13 +1391,20 @@ export class PlaidItemService implements IPlaidItemService {
       };
     }
 
-    const accessToken = decryptToken(item.accessToken);
     try {
-      await this.plaidClient.removeItem(accessToken);
+      await this.plaidClient.removeItem(readBankToken(item));
     } catch (err) {
+      // Removing the Item at Plaid needs the token. Unlinking goes on without
+      // it: a bank whose token is lost could otherwise never be linked again.
       itemServiceLogger.warn(
-        "Failed to remove Item from Plaid (may already be removed)",
-        { itemId, error: summarizeHttpError(err) },
+        err instanceof BankLinkUnreadableError
+          ? "Unlinking a bank whose stored token cannot be read: it stays connected at Plaid"
+          : "Failed to remove Item from Plaid (may already be removed)",
+        {
+          itemId,
+          plaidItemId: item.itemId,
+          error: summarizeHttpError(err),
+        },
       );
     }
     const deleted = await this.models.plaidItem.deleteForBinding(

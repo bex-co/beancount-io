@@ -70,3 +70,31 @@ export class BankLoginRequiredError extends DomainError {
     );
   }
 }
+
+/** `reasonCode` of {@link BankLinkUnreadableError}. */
+const BANK_LINK_UNREADABLE = "BANK_LINK_UNREADABLE";
+
+/**
+ * What a bank action answers when the stored token cannot be decrypted: the
+ * running `AUTH_SECRET` is not the one that encrypted it, or the row is
+ * damaged. Putting the old secret back makes the token readable again, so
+ * nothing about the Item is changed or recorded as broken; the hint says that
+ * first, because unlinking the bank cannot be undone.
+ *
+ * Category: BAD_USER_INPUT (HTTP 400), like {@link BankLoginRequiredError}.
+ * It is the server's fault all the same, so whoever answers it logs it as an
+ * error.
+ */
+export class BankLinkUnreadableError extends DomainError {
+  constructor(cause: unknown) {
+    super(
+      ErrorCategory.BAD_USER_INPUT,
+      "This server can no longer read its saved connection to this bank.",
+      {
+        reasonCode: BANK_LINK_UNREADABLE,
+        hint: "If the server's AUTH_SECRET was changed by mistake, whoever runs it can restore the old value and nothing is lost. Otherwise disconnect the bank and connect it again in the web app. Disconnecting deletes its account mappings and the transactions still waiting for review.",
+      },
+    );
+    this.cause = cause;
+  }
+}

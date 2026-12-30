@@ -1150,3 +1150,19 @@ Plaid's ITEM `ERROR` webhook does (w2/m2/010); a preview writes nothing. Every
 other failure (a disabled bank, a Plaid outage, rate limit or server error)
 answers as before. `bank-login-required-parity.test.ts` runs the real Plaid
 SDK against a stand-in behind the real service, PDP and adapters.
+
+## A bank whose stored connection the server cannot read
+
+A bank's Plaid token is encrypted with a key derived from `AUTH_SECRET`. When the
+server cannot decrypt it (the secret changed, or the row is damaged), a sync, a
+status refresh and a reconcile, previews included, answer one `BAD_USER_INPUT`
+(REST 400) with `reasonCode: BANK_LINK_UNREADABLE` on REST, GraphQL and MCP;
+opening Plaid Link in update mode, which only GraphQL has
+(`createPlaidUpdateModeLinkToken`), answers the same. Each was a 500. The hint
+says to restore the old secret first and, failing that, to disconnect the bank
+and connect it again. Nothing about the bank is changed or recorded as broken,
+so putting the old secret back is enough; the server logs an error with the
+bank's id. Unlinking works on every surface: the bank is removed here and stays
+connected at Plaid, which the log says with Plaid's item id.
+`bank-link-unreadable-parity.test.ts` compares the surfaces with the real
+encryption.

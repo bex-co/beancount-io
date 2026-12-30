@@ -30,7 +30,7 @@ import { retryLostEntryWriteRace } from "@/features/ledger/utils/entry-write-rac
 import { createLedgerId, parseLedgerId } from "@/shared/str";
 import type { DirectiveLimitPreview } from "@/features/ledger/operations/directive-limit-preview";
 import type { IPlaidClient } from "./plaid-client";
-import { decryptToken } from "../utils/encryption";
+import { readBankToken } from "../utils/read-bank-token";
 import type { TransactionToCategorize } from "@/features/llm/types";
 import {
   mapToCategorizationFormat,
@@ -385,7 +385,7 @@ export class PlaidSyncService implements IPlaidSyncService {
         );
       }
 
-      const accessToken = decryptToken(item.accessToken);
+      const accessToken = readBankToken(item);
 
       // Pick up accounts the bank started sharing since the last sync. The
       // browser-side reconcile after a Plaid Link session is the only signal

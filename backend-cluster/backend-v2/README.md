@@ -186,8 +186,10 @@ only. With `NODE_ENV=production` the server refuses to start while
 contains `change-me`, or while `AUTH_SECRET` is empty; with any other or no
 `NODE_ENV` it starts, logging a warning for a placeholder. Give each its own
 random value (`openssl rand -hex 32`). Replacing `AUTH_SECRET` signs every user
-out once, OAuth clients sign in again, and Plaid bank links must be linked
-again.
+out once, and OAuth clients sign in again. Linked Plaid banks stop syncing until
+each is disconnected and connected again:
+[Changing `AUTH_SECRET` when banks are linked](#changing-auth_secret-when-banks-are-linked)
+says what to do before the change and after it.
 
 A browser page may call the API with the sign-in cookie only from the
 `DASHBOARD_URL` origin, a `beancount.io` host other than the Git host when
@@ -859,6 +861,36 @@ bucket keeps old versions.
 
 With the switch on, deleting an account also deletes its unfinished uploads
 under `tmp/<user ID>/` at once.
+
+#### Changing `AUTH_SECRET` when banks are linked
+
+The connection to each linked Plaid bank is stored encrypted with a key derived
+from `AUTH_SECRET`. Under another value the server cannot read it: the bank stops
+syncing, and every action on it except disconnecting answers `reasonCode:
+BANK_LINK_UNREADABLE`. Nothing stored is changed by that. **If the value changed
+by mistake, put the old one back and restart:** the banks work again and nothing
+is lost.
+
+**A planned change,** while the server still runs under the old value. Everyone
+who linked a bank does steps 1, 2 and 4 for their own:
+
+1. Submit the transactions waiting for review, or note them. Disconnecting a bank
+   deletes them, and its account mappings.
+2. Disconnect every bank, on the ledger's **Manage Banks** page.
+3. Change `AUTH_SECRET` and restart.
+4. Connect the banks again and map their accounts. Each bank's history arrives
+   again under new ids, which nothing matches with what was imported before:
+   discard the transactions the ledger already has.
+
+**A leaked secret:** change it at once, and disconnect the banks afterwards.
+
+**After the change,** as when the server had already stopped, disconnect each bank
+and connect it again; steps 1 and 4 hold here too. A bank disconnected now is
+removed here but stays connected at Plaid, because removing it there needs the
+token only the old value can read; the log names its Plaid item id. If you still
+have the old value and it has not leaked, put it back, disconnect the banks, then
+change it. A production server does not start with a `change-me` placeholder, so
+that one cannot be put back.
 
 ### Run on Windows
 

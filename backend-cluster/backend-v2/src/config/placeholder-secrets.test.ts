@@ -96,6 +96,11 @@ describe("checkPlaceholderSecrets", () => {
 
       expect(auth.message).toMatch(/signs every user out/);
       expect(admin.message).not.toMatch(/signs every user out/);
+      // The server is stopped, so nothing can be disconnected before the change.
+      expect(auth.message).toMatch(
+        /Plaid bank links, if configured, must be disconnected and connected again afterwards/,
+      );
+      expect(admin.message).not.toMatch(/Plaid/);
     });
 
     it("starts silently with real values", () => {
