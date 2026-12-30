@@ -99,9 +99,10 @@ works in any sandbox (even when `gh` is disabled):
   under that path changed *after* that commit.
 - **Read what was rejected before discovering.** A closed, unmerged
   `bex-agent/*` PR was rejected for a reason, and that reason lives only in its
-  closing comment, not in git. Bex automations have `gh`. List the past 14
-  days' rejections:
-  `gh pr list --state closed --author app/bex-co --search "closed:>=$(date -u -d '14 days ago' +%F)" --limit 100 --json number,title,mergedAt,files --jq '.[] | select(.mergedAt == null)'`.
+  closing comment, not in git. Bex automations have `gh`, but it refuses GitHub
+  search (HTTP 403), which is what `--author` and `--search` send: never pass
+  them. List the past 14 days' rejections:
+  `gh pr list --state closed --limit 300 --json number,title,mergedAt,closedAt,headRefName,files --jq '.[] | select(.mergedAt == null and (.headRefName | startswith("bex-agent/")) and .closedAt > (now - 14 * 86400 | todate)) | "#\(.number) \(.title): \([.files[].path] | join(" "))"'`.
   For any whose files or invariant overlap your candidate, read why:
   `gh pr view <n> --json comments --jq '.comments[-1].body'`. A rejected
   approach stays rejected, narrower or wider redos included. Drop the candidate
@@ -110,7 +111,7 @@ works in any sandbox (even when `gh` is disabled):
   overlap until a commit trailer `Addresses-closed: #<n>` answers it, and the PR
   body must say how.
 - **Check open `bex-agent/*` PRs before discovering.**
-  `gh pr list --state open --author app/bex-co --json number,title,headRefName,files`.
+  `gh pr list --state open --json number,title,headRefName,files`.
   If one already changes your candidate's production files or invariant, it is
   triage's: pick another target or ship nothing. Several runs on one vein while
   the first PR waits produce duplicates and stacked follow-ups (#369 then #372).
@@ -196,8 +197,10 @@ quick, otherwise carry on and name it in the summary. Never delete, skip, or wea
   unmerged `bex-agent/*` PR from the past 14 days, printing that PR's closing
   reason, until a commit trailer `Addresses-closed: #<n>` answers it, and a
   diff whose production files an open `bex-agent/*` PR already changes, until a
-  trailer `Overlaps-open: #<n>` answers it. It rejects merge commits in the
-  range and a branch not based on the base. It enforces **`yarn lint`** in
+  trailer `Overlaps-open: #<n>` answers it. It reads those PRs through `gh`,
+  else from the public API, and fails when neither answers: then open no PR, and
+  report the error. It rejects merge commits in the range and a branch not
+  based on the base. It enforces **`yarn lint`** in
   every touched
   JS/TS package (including `backend-cluster/ledger` and
   `backend-cluster/backend-v2`), fails if
