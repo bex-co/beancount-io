@@ -34,7 +34,11 @@ jest.mock("@/features/plaid/service/plaid-webhook-service", () => ({
 }));
 
 import { setPlaidWebhookHandler } from "../plaid-webhook-handler";
-import { UnauthenticatedError } from "@/shared/errors";
+import { ServiceUnavailableError, UnauthenticatedError } from "@/shared/errors";
+import { logger } from "@/shared/logger";
+
+/** The one child logger the mock above hands to every module. */
+const { warn } = logger.child({ module: "test" });
 
 const mockPostgresDb = {} as any;
 const mockPlaidClient = {} as any;
@@ -153,6 +157,34 @@ describe("plaid-webhook-handler", () => {
       expect(ctx.body).toEqual({ received: false });
     },
   );
+
+  // The address is how an operator sees whether the proxies in front pass each
+  // sender's own address on, which every per-address limit depends on.
+  it.each([
+    [
+      "refused",
+      new UnauthenticatedError("Unknown verification key"),
+      "Plaid webhook refused: verification failed",
+    ],
+    [
+      "deferred",
+      new ServiceUnavailableError("Plaid webhook verification"),
+      "Plaid webhook deferred: verification key unavailable",
+    ],
+  ])("logs the address of a %s post", async (_kind, error, message) => {
+    mockValidatePlaidWebhook.mockRejectedValue(error);
+
+    await invokeWebhookHandler({
+      ...createMockCtx({}, "jwt-token"),
+      ip: "203.0.113.7",
+    });
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(message, {
+      address: "203.0.113.7",
+      error: error.message,
+    });
+  });
 
   // Plaid's body hash covers the bytes it sent, which can differ from a
   // re-serialization of the parsed body (number formats, escapes, spacing).

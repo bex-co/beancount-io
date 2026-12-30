@@ -7,6 +7,7 @@ import {
 import { validatePlaidWebhook } from "@/features/plaid/utils/plaid-webhook-verification";
 import { safeParseWebhookEvent } from "@/features/plaid/utils/plaid-webhook-parser";
 import { PlaidWebhookService } from "@/features/plaid/service/plaid-webhook-service";
+import { clientAddress } from "@/server/client-address";
 import { ServiceUnavailableError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import { summarizeHttpError } from "@/shared/http-error-summary";
@@ -71,7 +72,10 @@ export function setPlaidWebhookHandler(
         keyUnavailable
           ? "Plaid webhook deferred: verification key unavailable"
           : "Plaid webhook refused: verification failed",
-        { error: err instanceof Error ? err.message : String(err) },
+        {
+          address: clientAddress(ctx),
+          error: err instanceof Error ? err.message : String(err),
+        },
       );
       ctx.status = keyUnavailable ? 503 : 401;
       ctx.body = { received: false };

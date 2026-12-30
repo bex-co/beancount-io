@@ -10,6 +10,9 @@ import { identityFromState } from "./identity-middleware";
 import { matchedOpId } from "@/server/api/rest-op-id";
 import { clientAddress } from "@/server/client-address";
 
+/** Charged to the sender's address whoever signed in: Plaid sends no bearer. */
+const PLAID_WEBHOOK_OP_ID = "REST POST /api/plaid/webhook";
+
 /**
  * The REST half of the rate limiter.
  *
@@ -29,7 +32,7 @@ export function restRateLimitMiddleware(): Router.Middleware {
     const opId = matchedOpId(ctx);
 
     try {
-      if (identity && opId) {
+      if (identity && opId && opId !== PLAID_WEBHOOK_OP_ID) {
         // A mount may say which ops this particular request spends, and how
         // many units of each — MCP's handshake moves to its own cheap bucket
         // rather than the session's budget (w2/014), and each message of a

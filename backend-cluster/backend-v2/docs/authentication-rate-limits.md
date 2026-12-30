@@ -240,6 +240,10 @@ Anonymous REST intake is keyed by source IP and family:
 | GraphQL introspection       |                   30 |
 | Default/unmatched intake    |                  120 |
 
+Plaid's webhook (`POST /api/plaid/webhook`) spends the webhook family of the
+address it came from even when the request carries a credential: Plaid sends
+none, so there is no caller to charge.
+
 CLI device status polling covers both spellings of the poll:
 `POST /api-gateway/v1/cli-sessions/poll`, which takes the device code in the
 body, and the deprecated `GET /api-gateway/v1/cli-sessions/{deviceCode}` that
