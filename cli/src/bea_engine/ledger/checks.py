@@ -126,6 +126,10 @@ def refuse_early_sales(proposal: Judged) -> None:
     """
     if not proposal.appended_costs:
         return
+
+    def opens_short(entry: Any, posting: Any) -> bool:
+        return unheld_lots.sells_short(entry, posting, proposal.options) and proposal.keeps_lots
+
     if early := _early_sales(
         proposal.entries,
         proposal.load_errors,
@@ -133,6 +137,7 @@ def refuse_early_sales(proposal: Judged) -> None:
         proposal.candidate,
         proposal.target,
         proposal.existing_lines,
+        opens_short,
     ):
         raise EarlySaleRejected(early, proposal.ledger)
 

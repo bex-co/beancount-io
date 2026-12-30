@@ -728,6 +728,7 @@ def _early_sales(
     candidate: Path,
     target: Path,
     lines: int,
+    opens_short: Callable[[Any, Any], bool],
 ) -> list[EarlySale]:
     """The sales appended past `target`'s first `lines` lines that book ahead of a same-day purchase of their lot.
 
@@ -739,6 +740,10 @@ def _early_sales(
     posting group it could not book, so each side is read as written: the
     appended transactions from `candidate`'s new lines, an existing one from
     the entry a load error names, when there is one.
+
+    What covers a short is no purchase, and what opens one sells no lot
+    (w1/795). `opens_short` says of a booked posting that it reads as such a
+    sale and leaves the ledger's own postings the lots they had.
     """
     from beancount.core.data import Transaction
     from beancount.parser import parser
@@ -832,10 +837,10 @@ def _early_sales(
                 pending.append((at, sale, posting, wanted, last))
     if not pending:
         return []
-    # The booked lots ahead of the last such sale, in the accounts and commodities sold.
+    # The booked lots in the accounts and commodities sold.
     watched = {(posting.account, posting.units.currency) for _, _, posting, _, _ in pending}
     history: dict[tuple[str, str], list[tuple[int, Any, datetime.date]]] = {}
-    for at, entry in enumerate(transactions[: max(at for at, *_ in pending)]):
+    for at, entry in enumerate(transactions):
         for posting in entry.postings:
             lot = (posting.account, getattr(posting.units, "currency", ""))
             if (
@@ -844,17 +849,32 @@ def _early_sales(
                 and isinstance(getattr(posting.units, "number", None), Decimal)
             ):
                 history.setdefault(lot, []).append((at, posting, entry.date))
+
+    def shorts(at: int, sale: Any, lots: list[tuple[int, Any, datetime.date]]) -> bool:
+        # Whether the sale opens a short, and nothing after it brings in more of its lot than the ledger was short of.
+        sold = [lot for placed, lot, _ in lots if placed == at]
+        if not sold or not all(opens_short(sale, lot) for lot in sold):
+            return False
+        left = {lot.cost: Decimal(0) for lot in sold}
+        for placed, lot, _ in lots:
+            if lot.cost in left and not own(transactions[placed]):
+                left[lot.cost] += lot.units.number
+                if placed > at and left[lot.cost] > 0:
+                    return False
+        return True
+
     early: list[EarlySale] = []
     for at, sale, posting, wanted, purchase in pending:
+        lots = history.get((posting.account, posting.units.currency), [])
         held = sum(
             (
                 lot.units.number
-                for placed, lot, day in history.get((posting.account, posting.units.currency), [])
+                for placed, lot, day in lots
                 if placed < at and _lot_matches(wanted, _cost_terms(lot.cost, lot.units, day))
             ),
             Decimal(0),
         )
-        if held < -posting.units.number:
+        if held < -posting.units.number and not shorts(at, sale, lots):
             early.append(
                 EarlySale(
                     posting.account,

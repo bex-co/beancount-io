@@ -362,6 +362,18 @@ def _for_money(entry: Any, posting: Any, options: Mapping[str, Any]) -> bool:
     )
 
 
+def sells_short(entry: Any, posting: Any, options: Mapping[str, Any]) -> bool:
+    """Whether a booked posting reads as opening a short: units given up for money, at no gain, in a lot of that day.
+
+    A sale of a lot at its exact cost reads the same, so what the account holds has to say the rest.
+    """
+    return (
+        posting.cost.date == entry.date
+        and _keeps_the_gain_out(entry, entry, posting, options)
+        and _for_money(entry, posting, options)
+    )
+
+
 def _in_place(closed: Any, posting: Any) -> bool:
     """Whether the units `posting` gives up are those of `closed` moved, or stay in its account, as in a split.
 

@@ -2283,7 +2283,9 @@ is refused instead: `add transaction`, `add transactions` (where `--partial`
 rejects that row) and `import --apply` exit **1** with every file unchanged,
 naming the purchase's `file:line` and the remedy, `--into` the purchase's file,
 which appends after it. The destination is never chosen for you. A sale the
-holdings ahead of it already cover is written where it lands.
+holdings ahead of it already cover is written where it lands, and so is one that
+opens a short on a day whose later units of that lot only cover shorts the
+ledger already holds.
 
 Payees, narrations, lot labels, string metadata, and the string fields of
 `note`, `event`, and `custom` are written on one line: runs of CR/LF line breaks become spaces

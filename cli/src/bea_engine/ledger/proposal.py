@@ -632,6 +632,12 @@ class Proposal:
         """The errors the ledger has without the write, of the same load."""
         return self._stood[1]
 
+    @cached_property
+    def keeps_lots(self) -> bool:
+        """Whether the ledger's own postings take and bring the lots with the write that they do without it."""
+        ledger = (entry for entry in self.entries if not self.own(entry))
+        return list(rewrites.costed(ledger)) == list(rewrites.costed(self.before_entries))
+
     def standing(self, errors: list[Any], filenames: dict[Path, Path] | None = None) -> dict[int, int]:
         """Which of `errors` the ledger already had, each by its position there and here.
 
