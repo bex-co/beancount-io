@@ -58,6 +58,37 @@ function foldCapitalSharpS(text: string): string {
 /** Characters that make a filter value a pattern rather than an account name. */
 const REGEX_SYNTAX = /[.*+?^${}()|[\]\\]/;
 
+/** Python's word characters (`str.isalnum()` or `_`), as the ledger spells them. */
+const WORD = String.raw`[\p{L}\p{N}_]`;
+const WORD_ITEMS = String.raw`\p{L}\p{N}_`;
+/** Python's whitespace (`str.isspace()`), as the ledger spells it. */
+const SPACE_ITEMS = String.raw`\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000`;
+/** Every other character: `\S` inside a class, as the ledger spells it. */
+const NOT_SPACE_ITEMS = String.raw`\x00-\x08\x0e-\x1b\x21-\x84\x86-\x9f\xa1-\u167f\u1681-\u1fff\u200b-\u2027\u202a-\u202e\u2030-\u205e\u2060-\u2fff\u3001-\u{10ffff}`;
+const BOUNDARY = `(?=(?<=${WORD})(?!${WORD})|(?<!${WORD})(?=${WORD}))`;
+const NON_BOUNDARY = `(?=(?<=${WORD})(?=${WORD})|(?<!${WORD})(?!${WORD})(?!^$))`;
+
+/** The class escapes outside a class, as the ledger's `python-pattern.ts` spells them. */
+const ESCAPED_CATEGORIES: Readonly<Record<string, string>> = {
+  "\\d": String.raw`\p{Nd}`,
+  "\\D": String.raw`\P{Nd}`,
+  "\\s": `[${SPACE_ITEMS}]`,
+  "\\S": `[^${SPACE_ITEMS}]`,
+  "\\w": WORD,
+  "\\W": `[^${WORD_ITEMS}]`,
+  "\\b": BOUNDARY,
+  "\\B": NON_BOUNDARY,
+};
+
+/** The class escapes as items inside a class (`\W` aside: it negates the class). */
+const CLASS_CATEGORY_ITEMS: Readonly<Record<string, string>> = {
+  "\\d": String.raw`\p{Nd}`,
+  "\\D": String.raw`\P{Nd}`,
+  "\\s": SPACE_ITEMS,
+  "\\S": NOT_SPACE_ITEMS,
+  "\\w": WORD_ITEMS,
+};
+
 /**
  * The Python-only spellings JavaScript reads as other text, translated the
  * way the ledger's `python-pattern.ts` (w31-routine/278) translates them so a value
@@ -70,11 +101,17 @@ const REGEX_SYNTAX = /[.*+?^${}()|[\]\\]/;
  * change. Only outside a character class: Python refuses `[\A]`, so a value
  * the ledger honors never leans on one, and classes travel verbatim.
  *
+ * `\w`, `\d`, `\s`, `\b` and their negations know every script, as Python's
+ * do: JavaScript's ASCII `\w` stopped at the `é` in `Café`, so
+ * `^Expenses:\w+$` selected none of the postings the ledger returned.
+ * Inside a class they become class items; a `\W` there negates what the
+ * class holds and has no spelling here, so the pattern falls back below.
+ *
  * A `(?x:…)` scoped group, octal escapes past `\377`, and the constructs
  * both engines refuse need the ledger's full parser; those still fall back
  * to literal equality below, as before.
  */
-function translatePythonOnly(source: string): string {
+function translatePythonOnly(source: string, categories = true): string {
   let rest = source;
   // A global `(?x)` (alone or with the no-op `i`, `m`, `s`) turns verbose
   // mode on for the rest; `(?i)` and friends without `x` keep today's path.
@@ -96,11 +133,22 @@ function translatePythonOnly(source: string): string {
     // escaped space or `#` stays literal in verbose mode.
     if (char === "\\" && index + 1 < rest.length) {
       const next = rest[index + 1];
+      const escape = char + next;
       if (!inClass && (next === "A" || next === "Z")) {
         out += next === "A" ? "^" : "$";
+      } else if (categories && !inClass && ESCAPED_CATEGORIES[escape]) {
+        out += ESCAPED_CATEGORIES[escape];
+      } else if (categories && inClass && CLASS_CATEGORY_ITEMS[escape]) {
+        out += CLASS_CATEGORY_ITEMS[escape];
+      } else if (categories && inClass && next === "W") {
+        // `[\W…]` negates the class's word characters; no class spelling
+        // here says that, so the caller falls back as it did before.
+        throw new Error(`untranslatable \\W in class in ${source}`);
       } else {
-        out += char + next;
+        out += escape;
       }
+      // An escape is an item, so a `]` after it closes the class (`[\w]`).
+      classOpen = false;
       index += 2;
       continue;
     }
@@ -160,29 +208,82 @@ function translatePythonOnly(source: string): string {
 }
 
 /**
+ * Escaped punctuation JavaScript's `u` flag refuses (`\:`) as the mark
+ * itself, as Python reads it. Only marks the flag refuses: a syntax mark
+ * (`\(`, `\]`) keeps its escape, and `\-` keeps its own inside a class,
+ * where it is not a range's dash. Letters keep theirs (`\n`, `\101`):
+ * those are the `i`-only fallback's business below.
+ */
+function withoutRefusedPunctuationEscapes(source: string): string {
+  let out = "";
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    const next = source[index + 1];
+    const code = next?.codePointAt(0) ?? 0;
+    const punctuation =
+      (code >= 33 && code <= 47) ||
+      (code >= 58 && code <= 64) ||
+      (code >= 91 && code <= 96) ||
+      (code >= 123 && code <= 126);
+    if (
+      char === "\\" &&
+      next !== undefined &&
+      punctuation &&
+      !/[A-Za-z0-9^$\\.*+?()[\]{}|/-]/u.test(next)
+    ) {
+      out += next;
+      index += 1;
+    } else {
+      out += char;
+    }
+  }
+  return out;
+}
+
+/**
  * Compile a pattern the way the ledger does after folding: Fava accepts a few
  * Python-only constructs its `re` compiles, so translate the common ones
- * instead of degrading to literal equality. Throws when the pattern will not
- * compile even translated. Ported from the ledger's
- * `directive-filter.ts`; keep the two in step.
+ * instead of degrading to literal equality. The translated spellings carry
+ * Unicode classes, so they compile with `iu` as the ledger's do; a pattern
+ * the `u` flag refuses but `i` reads as Python does (an identity escape, an
+ * octal) keeps the plain reading it had before, never a worse one. Throws
+ * when the pattern will not compile even translated. Ported from the
+ * ledger's `directive-filter.ts`; keep the two in step.
  */
 function compilePattern(pattern: string): RegExp {
   try {
-    return new RegExp(translatePythonOnly(pattern), "i");
-  } catch (originalError) {
-    let source = pattern;
-    const flags = new Set(["i"]);
-    const inlineFlags = source.match(/^\(\?([ims]+)\)/u);
-    if (inlineFlags) {
-      for (const flag of inlineFlags[1]) flags.add(flag);
-      source = source.slice(inlineFlags[0].length);
+    return new RegExp(translatePythonOnly(pattern), "iu");
+  } catch {
+    try {
+      let source = pattern;
+      const flags = new Set(["i", "u"]);
+      const inlineFlags = source.match(/^\(\?([ims]+)\)/u);
+      if (inlineFlags) {
+        for (const flag of inlineFlags[1]) flags.add(flag);
+        source = source.slice(inlineFlags[0].length);
+      }
+      source = translatePythonOnly(source);
+      source = source
+        .replace(/\(\?P<([A-Za-z_][A-Za-z0-9_]*)>/gu, "(?<$1>")
+        .replace(/\(\?P=([A-Za-z_][A-Za-z0-9_]*)\)/gu, "\\k<$1>");
+      source = withoutRefusedPunctuationEscapes(source);
+      return new RegExp(source, [...flags].join(""));
+    } catch {
+      let source = pattern;
+      const flags = new Set(["i"]);
+      const inlineFlags = source.match(/^\(\?([ims]+)\)/u);
+      if (inlineFlags) {
+        for (const flag of inlineFlags[1]) flags.add(flag);
+        source = source.slice(inlineFlags[0].length);
+      }
+      source = translatePythonOnly(source, false);
+      source = source
+        .replace(/\(\?P<([A-Za-z_][A-Za-z0-9_]*)>/gu, "(?<$1>")
+        .replace(/\(\?P=([A-Za-z_][A-Za-z0-9_]*)\)/gu, "\\k<$1>");
+      // Unchanged from the pattern: still worth compiling, now with the
+      // plain flags the `u` reading refused it under.
+      return new RegExp(source, [...flags].join(""));
     }
-    source = translatePythonOnly(source);
-    source = source
-      .replace(/\(\?P<([A-Za-z_][A-Za-z0-9_]*)>/gu, "(?<$1>")
-      .replace(/\(\?P=([A-Za-z_][A-Za-z0-9_]*)\)/gu, "\\k<$1>");
-    if (source === pattern) throw originalError;
-    return new RegExp(source, [...flags].join(""));
   }
 }
 

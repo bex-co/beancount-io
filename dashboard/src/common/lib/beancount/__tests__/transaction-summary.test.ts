@@ -695,6 +695,47 @@ describe("summarizeTransaction", () => {
         false,
       );
     });
+
+    // Python's `\w` and `\b` know every script, as the ledger's translated
+    // pattern reads them (`python-pattern.ts`): `\w+` covers the `é` in
+    // `Café`, where JavaScript's ASCII `\w` stops at it and every row lost
+    // its amount while the ledger returned the transactions.
+    it("reads \\w and \\b as Python's unicode word class, not ASCII", () => {
+      expect(makeAccountMatcher("^Expenses:\\w+$")("Expenses:Café")).toBe(true);
+      expect(makeAccountMatcher("^Expenses:\\w+$")("Expenses:Food")).toBe(true);
+      expect(makeAccountMatcher("^Expenses:\\w+$")("Expenses:Café:Bar")).toBe(
+        false,
+      );
+      expect(makeAccountMatcher("\\bCafé\\b")("Expenses:Café")).toBe(true);
+      expect(makeAccountMatcher("^[\\w]+$")("Café")).toBe(true);
+      expect(makeAccountMatcher("^\\w+$")("Café")).toBe(true);
+      expect(makeAccountMatcher("^Expenses:\\d+$")("Expenses:١٢٣")).toBe(true);
+    });
+
+    // A class of escapes alone still ends at its `]`: read as open, the `\w`
+    // after it was written as class items and selected nothing.
+    it("reads what follows a class of escapes outside the class", () => {
+      for (const pattern of [
+        "^[\\w]+:\\w+:\\w+$",
+        "^Assets:[\\w\\-]+:\\w+$",
+        "[\\w\\s]+:\\bChecking\\b",
+      ]) {
+        const matches = makeAccountMatcher(pattern);
+        expect(matches("Assets:Bank:Checking")).toBe(true);
+        expect(matches("Expenses:Food")).toBe(false);
+      }
+    });
+
+    // Python reads an escaped punctuation mark as the mark itself, so the
+    // pattern the ledger honors must keep selecting here.
+    it("reads a punctuation escape as its character, as Python does", () => {
+      expect(makeAccountMatcher("Assets\\:Bank")("Assets:Bank:Checking")).toBe(
+        true,
+      );
+      expect(makeAccountMatcher("Expenses\\-Food")("Expenses-Food:Bar")).toBe(
+        true,
+      );
+    });
   });
 });
 
