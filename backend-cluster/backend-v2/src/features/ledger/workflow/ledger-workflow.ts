@@ -129,6 +129,7 @@ import { queueReceiptCleanup } from "@/features/ledger/operations/queue-receipt-
 import { revokePinnedCredentials } from "@/features/ledger/operations/revoke-pinned-credentials";
 import { filterNullish } from "@/shared/tools";
 import { processBatch } from "@/shared/batch-processor";
+import { summarizeHttpError } from "@/shared/http-error-summary";
 import { logger } from "@/shared/logger";
 import { GITEA_PAGE_SIZE, readGiteaPages } from "@/shared/gitea-pages";
 import { HOST_DEFAULT_LIMIT } from "@/shared/host-page";
@@ -1298,7 +1299,12 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         } catch (error) {
           workflowLogger.warn(
             "Failed to remove Plaid Item during ledger deletion (may already be removed)",
-            { ledgerId, ledgerRepoId, itemId: item.id, error },
+            {
+              ledgerId,
+              ledgerRepoId,
+              itemId: item.id,
+              error: summarizeHttpError(error),
+            },
           );
         }
       }),

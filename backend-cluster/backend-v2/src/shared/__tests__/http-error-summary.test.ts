@@ -162,6 +162,24 @@ describe("summarizeHttpError", () => {
     });
   });
 
+  it("reads a storage error's status and request id, not the signed request it repeats", () => {
+    const summary = summarizeHttpError(
+      Object.assign(new Error("The signature does not match"), {
+        name: "SignatureDoesNotMatch",
+        $metadata: { httpStatusCode: 403, requestId: "fixtureRequest7" },
+        AWSAccessKeyId: SECRET,
+        CanonicalRequest: `x-amz-security-token:${ACCESS_TOKEN}`,
+      }),
+    );
+
+    expect(summary).toEqual({
+      name: "SignatureDoesNotMatch",
+      message: "The signature does not match",
+      status: 403,
+      requestId: "fixtureRequest7",
+    });
+  });
+
   it("follows a bounded chain of causes", () => {
     let error: Error = new Error("root");
     for (let depth = 1; depth <= 5; depth += 1) {

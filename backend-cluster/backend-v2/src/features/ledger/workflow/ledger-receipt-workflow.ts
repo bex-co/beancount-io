@@ -29,6 +29,7 @@ import {
   unwrapFavaResponse,
 } from "@/foundation/fava";
 import { NotFoundError, withoutAllowInvalidOffer } from "@/shared/errors";
+import { summarizeHttpError } from "@/shared/http-error-summary";
 import { logger } from "@/shared/logger";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import type { IAssetStorageService } from "@/features/s3/service/asset-storage-service";
@@ -447,7 +448,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     await this.assetStorage.deleteTempAsset(receiptObjectKey).catch((error) => {
       moduleLogger.warn("Failed to delete temp receipt asset after promotion", {
         receiptObjectKey,
-        error,
+        error: summarizeHttpError(error),
       });
     });
   }
@@ -482,7 +483,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
         {
           receiptObjectKey,
           scope,
-          error,
+          error: summarizeHttpError(error),
         },
       );
       return;

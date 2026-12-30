@@ -11,6 +11,7 @@ import { createPlaidSyncJob } from "@/scheduler/jobs/plaid-sync-job";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import { AccountService } from "@/features/auth/service/account-service";
+import { LedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
 import { PlaidClient } from "../plaid-client";
 import { PlaidItemService } from "../plaid-item-service";
 import { PlaidSyncService } from "../plaid-sync-service";
@@ -352,6 +353,60 @@ describe("a failed Plaid call's log lines", () => {
         module: "account-service",
         message:
           "Failed to remove Plaid Item during account deletion (may already be removed)",
+        itemId: ITEM.id,
+        error: refusal("/item/remove"),
+      }),
+    ]);
+  });
+
+  it("summarise a refused unlink while deleting the ledger, which is still deleted", async () => {
+    const created_at = "2026-01-01T00:00:00Z";
+    const getLedger = async () => ({
+      data: { success: true, data: { ...LEDGER.data.data, created_at } },
+    });
+    const deleteLedger = jest.fn(async () => ({
+      data: { success: true, data: null },
+    }));
+    const noop = () => jest.fn(async () => undefined);
+    const workflow = new LedgerWorkflow(
+      {
+        getPublicApiClient: async () => ({
+          ledgers: { getLedger, deleteLedger },
+        }),
+      } as never,
+      {} as never,
+      plaidClient(),
+      {} as never,
+      {} as never,
+      {
+        plaidItem: {
+          getByLedgerRepoId: jest.fn(async () => [ITEM]),
+          deleteByLedgerRepoId: noop(),
+        },
+        receiptCleanup: { record: noop() },
+        oauthGrant: { revokePinnedToLedger: noop() },
+        apiKey: { revokePinnedToLedger: noop() },
+      } as never,
+      db as never,
+      {} as never,
+      authorization as never,
+    );
+
+    await expect(
+      workflow.deleteLedger({
+        identity: systemIdentity(USER_ID),
+        ledgerId: "o/l",
+      }),
+    ).resolves.toEqual({ ledgerId: "o/l", dryRun: false });
+    expect(deleteLedger).toHaveBeenCalledWith("o", "l");
+    expect(lines()).toEqual([
+      expect.objectContaining({
+        level: "warn",
+        module: "ledger-workflow",
+        message:
+          "Failed to remove Plaid Item during ledger deletion (may already be removed)",
+        ledgerId: "o/l",
+        ledgerRepoId: 42,
         itemId: ITEM.id,
         error: refusal("/item/remove"),
       }),

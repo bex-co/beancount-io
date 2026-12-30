@@ -7,6 +7,8 @@
  * with those headers, and `response` the reply with the config again. Inside a
  * log line's meta, winston's JSON format writes the config (through
  * `AxiosError.toJSON`); passed as the meta itself, it writes every field.
+ * A storage error repeats what S3 answered, which for a refused signature is
+ * the access key id and the request that was signed.
  *
  * The summary keeps what diagnoses a failure: the error's name and code, the
  * method and the URL without its query, the HTTP status, the provider's error
@@ -103,9 +105,14 @@ function summarize(error: unknown, depth: number): HttpErrorSummary {
   }
 
   const response = record(fields.response);
-  const status = [fields.status, response?.status, fields.statusCode].find(
-    (value) => typeof value === "number",
-  );
+  // The AWS SDK keeps the answer's status and request id here.
+  const metadata = record(fields.$metadata);
+  const status = [
+    fields.status,
+    response?.status,
+    fields.statusCode,
+    metadata?.httpStatusCode,
+  ].find((value) => typeof value === "number");
   if (typeof status === "number") summary.status = status;
 
   const body = record(response?.data);
@@ -113,7 +120,7 @@ function summarize(error: unknown, depth: number): HttpErrorSummary {
   if (errorType) summary.errorType = errorType;
   const errorCode = token(body?.error_code);
   if (errorCode) summary.errorCode = errorCode;
-  const requestId = token(body?.request_id);
+  const requestId = token(body?.request_id) ?? token(metadata?.requestId);
   if (requestId) summary.requestId = requestId;
 
   if (depth < MAX_DEPTH && fields.cause !== undefined && fields.cause !== null)

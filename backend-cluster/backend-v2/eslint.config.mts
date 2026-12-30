@@ -4,6 +4,15 @@ import tseslint from "typescript-eslint";
 import { defineConfig } from "eslint/config";
 import { requireGraphqlAccessDecorator } from "./scripts/eslint-rules/require-graphql-access-decorator";
 
+/** A client whose errors hold the credentials it sent. */
+const CREDENTIALED_CLIENT =
+  "Identifier[name=/^(plaidClient|assetStorage|s3Client)$/]";
+/** A caught error written whole into a log line's meta. */
+const LOGGED_ERROR =
+  "CallExpression[callee.property.name=/^(debug|info|warn|error)$/] Property[value.name=/^(e|err|error|reason)$/]";
+const LOG_THE_SUMMARY =
+  "Log summarizeHttpError(error) from @/shared/http-error-summary, not the error: it holds the request that failed, credentials included.";
+
 export default defineConfig([
   {
     files: ["**/*.{js,mjs,cjs,ts,mts,cts}"],
@@ -33,6 +42,25 @@ export default defineConfig([
           "require-graphql-access-decorator": requireGraphqlAccessDecorator,
         },
       },
+    },
+  },
+  {
+    // A failed Plaid or storage call's error repeats the request it sent, with
+    // its credentials, and a log line writes the error's fields.
+    files: ["src/**/*.ts"],
+    ignores: ["**/__tests__/**/*.ts", "**/*.test.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: `TryStatement:has(BlockStatement.block ${CREDENTIALED_CLIENT}) > CatchClause ${LOGGED_ERROR}`,
+          message: LOG_THE_SUMMARY,
+        },
+        {
+          selector: `CallExpression[callee.property.name="catch"]:has(MemberExpression.callee ${CREDENTIALED_CLIENT}) > :function ${LOGGED_ERROR}`,
+          message: LOG_THE_SUMMARY,
+        },
+      ],
     },
   },
   {
