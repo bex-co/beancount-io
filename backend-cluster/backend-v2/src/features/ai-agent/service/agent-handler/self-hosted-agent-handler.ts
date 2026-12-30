@@ -121,9 +121,12 @@ class TurnAllowance {
     await this.keep(await this.reserve());
   }
 
-  /** Charge what the turn has used so far and hold nothing; it goes on. */
+  /**
+   * Charge what the turn has used so far and hold nothing; it goes on. A turn
+   * that has called no model yet keeps its hold, which is for that call.
+   */
   async settleSoFar(): Promise<void> {
-    if (!this.ended) await this.record();
+    if (!this.ended && this.meter.calls > 0) await this.record();
   }
 
   /**

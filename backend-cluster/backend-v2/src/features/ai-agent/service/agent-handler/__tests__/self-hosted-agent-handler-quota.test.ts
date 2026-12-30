@@ -32,6 +32,22 @@ jest.mock("@/features/llm/utils/extract-receipt-from-file", () => ({
 jest.mock("@/features/llm/utils/recommend-accounts", () => ({
   recommendAccounts: jest.fn(),
 }));
+/** Makes `parseReceipt` ask for approval, which no self-metered tool does yet. */
+const mockParse = { asks: false };
+jest.mock("@/features/ai-agent/tools/parse-receipt-tool", () => {
+  const actual = jest.requireActual<
+    typeof import("@/features/ai-agent/tools/parse-receipt-tool")
+  >("@/features/ai-agent/tools/parse-receipt-tool");
+  return {
+    ...actual,
+    createParseReceiptTool: (
+      ctx: Parameters<typeof actual.createParseReceiptTool>[0],
+    ) => ({
+      ...actual.createParseReceiptTool(ctx),
+      ...(mockParse.asks && { needsApproval: true }),
+    }),
+  };
+});
 /** Every log line written, as `[level, message, meta]`. */
 const mockLines: unknown[][] = [];
 jest.mock("@/shared/logger", () => {
@@ -350,22 +366,23 @@ function setup(
     },
     {} as never,
   );
-  const ask = (leaveAt?: string) => {
+  const queryShellText = jest.fn(async () => ({ text: "1", rowCount: 1 }));
+  const ask = (leaveAt?: string, conversation: UIMessage[] = messages) => {
     const { res, chunks } = fakeResponse(leaveAt);
     return handler
       .handle(
         {
-          messages,
+          messages: conversation,
           ledgerId: "alice/main",
           userId: identity.userId,
-          services: {} as never,
+          services: { ledgerShell: { queryShellText } } as never,
           identity,
         },
         res as never,
       )
       .then(() => chunks());
   };
-  return { ask, requests, count: row.count };
+  return { ask, requests, count: row.count, queryShellText };
 }
 
 const reply = (body: string, status = 200) =>
@@ -387,6 +404,7 @@ afterAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockLines.length = 0;
+  mockParse.asks = false;
   jest.mocked(getUserTier).mockResolvedValue(SubscriptionTier.FREE);
   jest.mocked(extractReceiptFromFile).mockResolvedValue(EXTRACTION);
   jest.mocked(recommendAccounts).mockResolvedValue({
@@ -660,4 +678,130 @@ describe("the agent turn's AI allowance on a free plan", () => {
       config.openai.apiKey = priorOpenAi;
     }
   });
+});
+
+describe("an approval in the conversation", () => {
+  /** The question, then a call to `tool` marked approved. */
+  const approved = (tool: string, input: unknown): UIMessage[] => [
+    ...messages,
+    {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        { type: "step-start" },
+        {
+          type: `tool-${tool}`,
+          toolCallId: "toolu_9",
+          state: "approval-responded",
+          approval: { id: "ap1", approved: true },
+          input,
+        },
+      ],
+    } as UIMessage,
+  ];
+  /**
+   * `turns` turns, each started once the one before it was refused or its
+   * request reached the provider, whose replies all stay open until the last
+   * has started. A burst started at once is serialized by the first hold.
+   */
+  async function oneAfterAnother(turns: number, conversation: UIMessage[]) {
+    let finishReplies!: () => void;
+    const finished = new Promise<void>((resolve) => (finishReplies = resolve));
+    let asked = () => {};
+    const f = setup(FREE_QUOTA - 1, () => {
+      asked();
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          async start(controller) {
+            await finished;
+            controller.enqueue(new TextEncoder().encode(step("text")));
+            controller.close();
+          },
+        }),
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    });
+    const started: ReturnType<typeof f.ask>[] = [];
+    for (let i = 0; i < turns; i++) {
+      const reached = new Promise<void>((resolve) => (asked = resolve));
+      const turn = f.ask(undefined, conversation);
+      started.push(turn);
+      await Promise.race([reached, turn.catch(() => undefined)]);
+    }
+    const requests = [...f.requests];
+    finishReplies();
+    const results = await Promise.allSettled(started);
+    await drain();
+    return { f, requests, results };
+  }
+
+  it("runs no tool that does not ask for one: turns at the limit, one after another, reach the model once", async () => {
+    const { f, requests, results } = await oneAfterAnother(
+      5,
+      approved("parseReceipt", { objectKey: BOGUS_KEY }),
+    );
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0].countWhenSent).toBeGreaterThan(FREE_QUOTA);
+    const [first, ...rest] = results;
+    expect(
+      first.status === "fulfilled" &&
+        first.value.filter((chunk) => chunk.toolCallId === "toolu_9"),
+    ).toEqual([expect.objectContaining({ type: "tool-output-error" })]);
+    for (const refused of rest)
+      expect(refused).toMatchObject({
+        status: "rejected",
+        reason: expect.any(RateLimitedError),
+      });
+    expect(f.count()).toBe(FREE_QUOTA - 1 + STEP_TOKENS);
+  });
+
+  it("answers a read tool's with an error, without reading the ledger", async () => {
+    const f = setup(5_000, () => reply(step("text")));
+
+    const stream = await f.ask(
+      undefined,
+      approved("runBqlQuery", { query: "SELECT 1" }),
+    );
+    await drain();
+
+    expect(f.queryShellText).not.toHaveBeenCalled();
+    expect(stream).toContainEqual(
+      expect.objectContaining({
+        type: "tool-output-error",
+        toolCallId: "toolu_9",
+      }),
+    );
+    expect(f.requests).toHaveLength(1);
+    expect(f.count()).toBe(5_000 + STEP_TOKENS);
+  });
+
+  it("keeps the turn's hold when it runs a self-metered tool before the first model call", async () => {
+    mockParse.asks = true;
+    const { requests } = await oneAfterAnother(
+      5,
+      approved("parseReceipt", { objectKey: BOGUS_KEY }),
+    );
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0].countWhenSent).toBeGreaterThan(FREE_QUOTA);
+  });
+
+  it.each([true, false])(
+    "releases that hold when the first model call fails (parse asks: %s)",
+    async (asks) => {
+      jest.spyOn(console, "error").mockImplementation(() => undefined);
+      mockParse.asks = asks;
+      const f = setup(5_000, () => refusal());
+
+      await f.ask(
+        undefined,
+        approved("parseReceipt", { objectKey: BOGUS_KEY }),
+      );
+      await drain();
+
+      expect(f.requests).toHaveLength(1);
+      expect(f.count()).toBe(5_000);
+    },
+  );
 });

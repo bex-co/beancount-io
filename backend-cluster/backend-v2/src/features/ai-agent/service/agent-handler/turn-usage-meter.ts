@@ -35,6 +35,8 @@ export class TurnUsageMeter {
     | undefined;
   /** The model that answered last, as its provider reports it. */
   answeredBy: string | undefined;
+  /** The model calls the turn has made, answered or not. */
+  calls = 0;
   /** What the last finished call used, prompt and reply, as reported. */
   lastCallTokens = 0;
 
@@ -54,6 +56,7 @@ export class TurnUsageMeter {
       middleware: {
         specificationVersion: "v4",
         wrapStream: async ({ doStream, params }) => {
+          this.calls++;
           this.inFlight = { options: params, output: "" };
           let result;
           try {

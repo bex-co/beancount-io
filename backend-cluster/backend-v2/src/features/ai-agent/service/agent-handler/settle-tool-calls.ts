@@ -1,6 +1,7 @@
 import {
   getToolName,
   isToolUIPart,
+  type Tool,
   type UIMessage,
   type UIMessageChunk,
 } from "ai";
@@ -18,6 +19,8 @@ const NO_WRITE_ACCESS =
   "Not applied: this conversation no longer has write access to the ledger.";
 const TOOL_UNAVAILABLE =
   "Not applied: this tool is not available in this conversation.";
+const NEVER_ASKED =
+  "Not run: this tool does not ask for approval. Call it again if it is still needed.";
 
 type Part = UIMessage["parts"][number];
 
@@ -28,8 +31,9 @@ type Part = UIMessage["parts"][number];
  * approved call to the provider without one, expecting to run it in this
  * request, but it runs only an approval in the last step of a trailing
  * assistant message whose tool is in this turn's tool set
- * (`collectToolApprovals`). Anthropic and OpenAI reject any other unanswered
- * call, so each gets an error result that says what became of it. Calls in the
+ * (`collectToolApprovals`). Of those, only a tool that asks for approval may
+ * run here. Anthropic and OpenAI reject any other unanswered call, so each
+ * gets an error result that says what became of it. Calls in the
  * trailing message, which the client is continuing, are also returned so the
  * stream can settle their cards.
  *
@@ -40,7 +44,7 @@ type Part = UIMessage["parts"][number];
  */
 export function settleApprovedToolCalls(
   messages: UIMessage[],
-  tools: object,
+  tools: Readonly<Record<string, Pick<Tool, "needsApproval">>>,
   accessMode: AgentAccessMode,
 ): { messages: UIMessage[]; inTrailingMessage: SettledToolCall[] } {
   const inTrailingMessage: SettledToolCall[] = [];
@@ -59,8 +63,14 @@ export function settleApprovedToolCalls(
         return part;
       let errorText = STOPPED_AFTER_APPROVAL;
       if (partIndex > lastStep) {
-        if (Object.hasOwn(tools, getToolName(part))) return part;
-        errorText = accessMode === "read" ? NO_WRITE_ACCESS : TOOL_UNAVAILABLE;
+        const name = getToolName(part);
+        const known = Object.hasOwn(tools, name);
+        if (known && tools[name].needsApproval) return part;
+        errorText = known
+          ? NEVER_ASKED
+          : accessMode === "read"
+            ? NO_WRITE_ACCESS
+            : TOOL_UNAVAILABLE;
       }
       if (trailing)
         inTrailingMessage.push({ toolCallId: part.toolCallId, errorText });

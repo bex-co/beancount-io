@@ -20,7 +20,13 @@ import { SelfHostedAgentHandler } from "../self-hosted-agent-handler";
  */
 type Provider = "anthropic" | "openai";
 type Body = Record<string, unknown>;
-type Chunk = { type: string; toolCallId?: string; delta?: string };
+type Chunk = {
+  type: string;
+  toolCallId?: string;
+  approvalId?: string;
+  output?: { ok: boolean };
+  delta?: string;
+};
 
 const REPLY = "Here is what I found.";
 const MAIN = ["2026-01-01 open Assets:Cash USD", "; end", ""].join("\n");
@@ -221,11 +227,13 @@ async function ask(
   provider: Provider,
   access: "read" | "write",
   messages: UIMessage[],
+  /** The provider's reply to the turn's first call; a sentence by default. */
+  first = reply(provider),
 ) {
   const requests: Body[] = [];
   const fetch = (async (_url: unknown, init?: RequestInit) => {
     requests.push(JSON.parse(String(init?.body)) as Body);
-    return new Response(reply(provider), {
+    return new Response(requests.length === 1 ? first : reply(provider), {
       status: 200,
       headers: { "content-type": "text/event-stream" },
     });
@@ -260,7 +268,7 @@ async function ask(
       addTokenUsage: jest.fn(),
     } as never,
     {} as never,
-    {} as never,
+    { insertReceiptTransaction: async () => ({ success: true }) } as never,
     {
       authorizeOrThrow: jest.fn().mockResolvedValue({ allowed: true }),
       // The write upgrade: refused, the turn gets the read-only agent.
@@ -451,3 +459,79 @@ describe.each<Provider>(["anthropic", "openai"])(
     });
   },
 );
+
+/** An Anthropic step that calls `tool`. */
+const toolCall = (tool: string) =>
+  sse(
+    [
+      {
+        type: "message_start",
+        message: {
+          id: "msg_1",
+          model: "claude-sonnet-5",
+          role: "assistant",
+          content: [],
+          usage: { input_tokens: 1, output_tokens: 1 },
+        },
+      },
+      {
+        type: "content_block_start",
+        index: 0,
+        content_block: {
+          type: "tool_use",
+          id: "toolu_1",
+          name: tool,
+          input: {},
+        },
+      },
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: {
+          type: "input_json_delta",
+          partial_json: JSON.stringify(INPUTS[tool]),
+        },
+      },
+      { type: "content_block_stop", index: 0 },
+      {
+        type: "message_delta",
+        delta: { stop_reason: "tool_use" },
+        usage: { output_tokens: 1 },
+      },
+      { type: "message_stop" },
+    ],
+    true,
+  );
+
+describe("the approval round trip", () => {
+  const question = user("u1", "add a line");
+
+  it.each(Object.keys(INPUTS))(
+    "%s asks before it runs exactly when it writes, and what the user approves runs",
+    async (tool) => {
+      const asked = await ask("anthropic", "write", [question], toolCall(tool));
+      const request = asked.stream.find(
+        (chunk) => chunk.type === "tool-approval-request",
+      );
+      expect(request !== undefined).toBe(WRITE_TOOLS.includes(tool));
+      if (!request) return;
+      expect(asked.commits).toBe(0);
+      expect(asked.requests).toHaveLength(1);
+
+      const answered = await ask("anthropic", "write", [
+        question,
+        assistant(tool, {
+          state: "approval-responded",
+          approval: { id: request.approvalId, approved: true },
+        }),
+      ]);
+      expect(answered.stream).toContainEqual(
+        expect.objectContaining({
+          type: "tool-output-available",
+          toolCallId: "toolu_1",
+          output: expect.objectContaining({ ok: true }),
+        }),
+      );
+    },
+  );
+});
