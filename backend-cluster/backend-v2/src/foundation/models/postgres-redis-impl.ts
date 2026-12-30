@@ -23,6 +23,7 @@ import { PlaidSyncLogPostgresModel } from "@/features/plaid/data/plaid-sync-log-
 import { FeatureUsagePostgresModel } from "@/features/feature-usage/data/feature-usage-model";
 import { CliAuthSessionRedisModel } from "@/features/auth/data/cli-auth-session-model";
 import { OauthGrantPostgresModel } from "@/features/oauth/data/oauth-grant-model";
+import { ReceiptCleanupPostgresModel } from "@/features/s3/data/receipt-cleanup-model";
 import { IModels } from "./types";
 
 export class PostgresRedisImpl implements IModels {
@@ -61,6 +62,8 @@ export class PostgresRedisImpl implements IModels {
 
   public featureUsage: FeatureUsagePostgresModel;
 
+  public receiptCleanup: ReceiptCleanupPostgresModel;
+
   public cliAuthSession: CliAuthSessionRedisModel;
 
   constructor(
@@ -73,6 +76,7 @@ export class PostgresRedisImpl implements IModels {
     this.plaidTransaction = new PlaidTransactionPostgresModel();
     this.plaidSyncLog = new PlaidSyncLogPostgresModel();
     this.featureUsage = new FeatureUsagePostgresModel();
+    this.receiptCleanup = new ReceiptCleanupPostgresModel();
 
     this.user = new UserPostgresModel();
     this.authMail = new AuthMailPostgresModel();

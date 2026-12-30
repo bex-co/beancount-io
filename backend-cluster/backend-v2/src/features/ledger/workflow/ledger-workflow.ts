@@ -124,6 +124,8 @@ import { CACHE_KEYS, TTL, type CacheHelper } from "@/shared/cache";
 import { operationNotAllowedFromCause } from "@/features/ledger/utils/operation-not-allowed-from-cause";
 import { commitRename } from "@/features/ledger/utils/rename-write-race";
 import type { LedgerPinCache } from "@/features/ledger/utils/ledger-pin-resolver";
+import type { OwnedLedger } from "@/features/ledger/operations/owned-ledgers";
+import { queueReceiptCleanup } from "@/features/ledger/operations/queue-receipt-cleanup";
 import { revokePinnedCredentials } from "@/features/ledger/operations/revoke-pinned-credentials";
 import { filterNullish } from "@/shared/tools";
 import { processBatch } from "@/shared/batch-processor";
@@ -691,7 +693,12 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     private readonly ledgerDataService: ILedgerDataService,
     private readonly models: Pick<
       IModels,
-      "user" | "paidCustomer" | "plaidItem" | "oauthGrant" | "apiKey"
+      | "user"
+      | "paidCustomer"
+      | "plaidItem"
+      | "oauthGrant"
+      | "apiKey"
+      | "receiptCleanup"
     >,
     private readonly db: DbExecutor,
     private readonly config: Pick<AppConfig, "gitea">,
@@ -1218,21 +1225,23 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     // uses, and the repository a credential is pinned to) while the repo
     // still exists — getLedger 404s once it's gone, so this must happen before
     // the delete call below. Best-effort: a failure here only skips local
-    // Plaid and credential cleanup, it must not block ledger deletion itself
-    // (which never depended on this lookup before).
-    const ledgerRepoId = await this.resolveLedgerRepoId(
+    // Plaid and credential cleanup and leaves the ledger's receipts in
+    // storage, it must not block ledger deletion itself (which never depended
+    // on this lookup before).
+    const repo = await this.resolveLedgerRepo(
       favaApiClient,
       ledgerOwner,
       ledgerName,
     );
 
-    if (ledgerRepoId !== null) {
-      await this.revokePlaidAccessForLedger(ledgerRepoId, ledgerId);
+    if (repo !== null) {
+      await this.revokePlaidAccessForLedger(repo.ledgerRepoId, ledgerId);
+      await queueReceiptCleanup(this.models, this.db, repo);
     }
 
     await this.db.transaction(async (tx) => {
-      if (ledgerRepoId !== null) {
-        await this.models.plaidItem.deleteByLedgerRepoId(tx, ledgerRepoId);
+      if (repo !== null) {
+        await this.models.plaidItem.deleteByLedgerRepoId(tx, repo.ledgerRepoId);
       }
       await unwrapFavaResponse(
         favaApiClient.ledgers.deleteLedger(ledgerOwner, ledgerName),
@@ -1241,9 +1250,9 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       this.pinCache?.forget();
     });
 
-    if (ledgerRepoId !== null) {
+    if (repo !== null) {
       await revokePinnedCredentials(this.models, this.db, {
-        ledgerRepoId,
+        ledgerRepoId: repo.ledgerRepoId,
         ledgerId,
       });
     }
@@ -1251,20 +1260,20 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     return { ledgerId, dryRun: false };
   }
 
-  private async resolveLedgerRepoId(
+  private async resolveLedgerRepo(
     favaApiClient: FavaApiClient,
     ledgerOwner: string,
     ledgerName: string,
-  ): Promise<number | null> {
+  ): Promise<Omit<OwnedLedger, "ledgerId"> | null> {
     try {
       const data = await unwrapFavaResponse(
         favaApiClient.ledgers.getLedger(ledgerOwner, ledgerName),
         "get ledger",
       );
-      return data.id;
+      return { ledgerRepoId: data.id, createdAt: data.created_at };
     } catch (error) {
       workflowLogger.warn(
-        "Failed to resolve ledgerRepoId before ledger delete; skipping local Plaid and credential cleanup",
+        "Failed to resolve ledgerRepoId before ledger delete; skipping local Plaid and credential cleanup, and its receipts are not queued for deletion",
         { ledgerOwner, ledgerName, error },
       );
       return null;

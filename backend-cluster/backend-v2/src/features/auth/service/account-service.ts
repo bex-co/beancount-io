@@ -8,13 +8,16 @@ import {
   NotFoundError,
   ConflictError,
   InternalServerError,
+  RateLimitedError,
+  ServiceUnavailableError,
   ValidationError,
 } from "@/shared/errors";
 import {
   countOwnedLedgers,
   ownedLedgerRefs,
-  type LedgerRef,
+  type OwnedLedger,
 } from "@/features/ledger/operations/owned-ledgers";
+import { queueReceiptCleanup } from "@/features/ledger/operations/queue-receipt-cleanup";
 import { revokePinnedCredentials } from "@/features/ledger/operations/revoke-pinned-credentials";
 import type { LedgerPinCache } from "@/features/ledger/utils/ledger-pin-resolver";
 import type { FavaApiClient } from "@/foundation/fava";
@@ -26,6 +29,7 @@ import type { IStripeService } from "@/features/stripe/service/stripe-service";
 import type { IStoreBillingService } from "@/features/store-billing/service/store-billing-service";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import type { IPlaidClient } from "@/features/plaid/service/plaid-client";
+import type { IAssetStorageService } from "@/features/s3/service/asset-storage-service";
 import { decryptToken } from "@/features/plaid/utils/encryption";
 import { logger } from "@/shared/logger";
 import { summarizeHttpError } from "@/shared/http-error-summary";
@@ -134,6 +138,7 @@ export class AccountService implements IAccountService {
       | "oidcIdentity"
       | "storeSubscription"
       | "billingIdentity"
+      | "receiptCleanup"
     >,
     private readonly db: DbExecutor,
     private readonly stripe: IStripeService,
@@ -147,6 +152,9 @@ export class AccountService implements IAccountService {
     /** Told when the account's ledgers are renamed or deleted with it; absent
      * where no credential pin is resolved. */
     private readonly pinCache?: LedgerPinCache,
+    /** Deletes a deleted account's uploads; absent unless `RECEIPT_DELETION`
+     * is on. */
+    private readonly uploads?: Pick<IAssetStorageService, "deleteTempAssetsOf">,
   ) {}
 
   public getUserProfile = async (
@@ -401,17 +409,20 @@ export class AccountService implements IAccountService {
     // rolled the deletion back with the subscription already cancelled and
     // the banks unlinked (w21/157). A user already purged (a retry after a
     // lost response) answers 404, which is done, not a failure.
-    let ownedLedgers: LedgerRef[] = [];
+    let ownedLedgers: OwnedLedger[] = [];
     if (user.ledger_username) {
       const ledgerAdmin = this.favaClientFactory.getAdminClient();
       // The purge removes the user's repositories, so they are read
       // first: credentials pinned to them are revoked once the account is
-      // gone.
+      // gone, and their receipts are deleted by the scheduled clean-up.
       ownedLedgers = await this.readOwnedLedgers(
         ledgerAdmin,
         userId,
         user.ledger_username,
       );
+      for (const ledger of ownedLedgers) {
+        await queueReceiptCleanup(this.models, this.db, ledger);
+      }
       try {
         await ledgerAdmin.admin.deleteUser(user.ledger_username);
       } catch (error) {
@@ -532,27 +543,61 @@ export class AccountService implements IAccountService {
     // Delete Redis data (separate storage, outside transaction)
     await this.models.emailToken.deleteByUserId(userId);
     await this.models.magicLinkToken.deleteByUserId(userId);
+    await this.deleteUploads(userId);
     return true;
   };
 
   /**
    * The ledgers the user owns, or none when they cannot be read. They serve
-   * only the credential revocation after the deletion, so a failed read never
-   * stops it; a retry whose purge already happened finds none.
+   * only the credential revocation and the receipt clean-up after the
+   * deletion, so a failed read never stops it: one repository Gitea cannot
+   * render fails the list every time, and an outage stops the purge next. A
+   * failure that may pass is read once more. A retry whose purge already
+   * happened finds none.
    */
   private readOwnedLedgers = async (
     ledgerAdmin: FavaApiClient,
     userId: string,
     ledgerUsername: string,
-  ): Promise<LedgerRef[]> => {
+  ): Promise<OwnedLedger[]> => {
+    const read = () => ownedLedgerRefs(ledgerAdmin, ledgerUsername);
     try {
-      return await ownedLedgerRefs(ledgerAdmin, ledgerUsername);
+      return await read().catch((error) => {
+        if (
+          error instanceof ServiceUnavailableError ||
+          error instanceof RateLimitedError
+        )
+          return read();
+        throw error;
+      });
     } catch (error) {
       accountLogger.warn(
-        "Could not list a deleted account's ledgers; credentials pinned to them are not revoked",
+        "Could not list a deleted account's ledgers; credentials pinned to them are not revoked, and their receipts are not queued for deletion",
         { userId, error },
       );
       return [];
+    }
+  };
+
+  /**
+   * Best-effort, and last: the account is already gone, and until it was, a
+   * failed deletion left it with its uploads.
+   */
+  private deleteUploads = async (userId: string): Promise<void> => {
+    if (!this.uploads) return;
+    try {
+      const result = await this.uploads.deleteTempAssetsOf(userId);
+      if (result.refused) {
+        accountLogger.warn(
+          "Storage refused to delete a deleted account's uploads",
+          { userId, ...result },
+        );
+      }
+    } catch (error) {
+      accountLogger.warn("Failed to delete a deleted account's uploads", {
+        userId,
+        error: summarizeHttpError(error),
+      });
     }
   };
 

@@ -293,6 +293,22 @@ describe("config", () => {
     });
   });
 
+  // Receipts cannot be recovered once deleted, so nothing short of the word
+  // turns their deletion on.
+  it.each([
+    [undefined, false],
+    ["", false],
+    ["false", false],
+    ["1", false],
+    ["TRUE", false],
+    ["true", true],
+  ])("reads RECEIPT_DELETION=%j as %s", async (value, on) => {
+    delete process.env.RECEIPT_DELETION;
+    if (value !== undefined) process.env.RECEIPT_DELETION = value;
+    const { config: loaded } = await import("./config");
+    expect(loaded.receiptDeletion).toBe(on);
+  });
+
   describe("parseOidcAllowedEmails", () => {
     it("reads addresses, domains and subdomains, lowercased", () => {
       expect(

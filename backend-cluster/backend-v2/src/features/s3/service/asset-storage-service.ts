@@ -5,6 +5,7 @@ import {
   HeadObjectCommand,
   CopyObjectCommand,
   DeleteObjectCommand,
+  ListObjectsV2Command,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { extname } from "path";
@@ -14,6 +15,7 @@ import {
   BadUserInputError,
   ConfigurationError,
   DomainError,
+  InternalServerError,
   NotFoundError,
   ServiceUnavailableError,
 } from "@/shared/errors";
@@ -25,6 +27,7 @@ import {
   TEMP_ASSET_OWNER_RE,
 } from "@/features/s3/temp-asset-key";
 import { viewResponseOverrides } from "@/features/s3/asset-view-response";
+import type { DeletedLedger } from "@/features/s3/data/receipt-cleanup-model";
 import {
   assertTempAssetSize,
   tempAssetTooLargeError,
@@ -95,6 +98,13 @@ function refuseUnreadTempAsset(error: unknown): never {
   throw new ServiceUnavailableError("File storage");
 }
 export const S3_PREFIX_ASSETS = "assets";
+
+/** How long storage may take to answer one call of a clean-up. */
+const CLEANUP_CALL_TIMEOUT_MS = 30_000;
+/** How long removing an account's uploads may take: its owner is waiting. */
+const TEMP_CLEANUP_TIMEOUT_MS = 10_000;
+/** A receipt inserted while its ledger was being deleted lands this late at most. */
+const LATE_RECEIPT_MS = 60 * 60 * 1000;
 
 const MAX_MIME_TYPE_LENGTH = 255;
 
@@ -193,7 +203,29 @@ export type GenerateUploadUrlOutput = {
   uploadHeaders?: { "Content-Type": string };
 };
 
+export type AssetCleanupResult = {
+  deleted: number;
+  /** Kept: written outside the ledger's lifetime, or at an unknown time. */
+  skipped: number;
+  /** Storage answered a list or a delete with 403, and the rest stays. */
+  refused: boolean;
+};
+
 export interface IAssetStorageService {
+  /** Whether this deployment names a bucket and a key for it. */
+  isConfigured(): boolean;
+  /**
+   * Delete the receipts stored for one deleted ledger, permanently. Only the
+   * scheduled clean-up calls this, once Gitea has reported the ledger gone
+   * for a week.
+   *
+   * Repository IDs can be used again (a restored or rebuilt Gitea), so only
+   * an object written between the ledger's creation and an hour after its
+   * deletion was recorded is its own; any other is kept.
+   */
+  deleteLedgerAssets(ledger: DeletedLedger): Promise<AssetCleanupResult>;
+  /** Delete every temporary object `userId` uploaded, within ten seconds. */
+  deleteTempAssetsOf(userId: string): Promise<AssetCleanupResult>;
   generateUploadUrl(
     identity: Identity,
     params: GenerateUploadUrlInput,
@@ -272,6 +304,11 @@ export class AssetStorageService implements IAssetStorageService {
     });
   }
 
+  isConfigured(): boolean {
+    const { bucket, accessKeyId, secretAccessKey } = this.config;
+    return Boolean(bucket && accessKeyId && secretAccessKey);
+  }
+
   /**
    * Refuse before the AWS SDK can fail with its own internals (w2/m26): an
    * empty bucket reaches the client as "No value provided for input HTTP
@@ -280,11 +317,7 @@ export class AssetStorageService implements IAssetStorageService {
    * metadata reads all report the missing deployment configuration instead.
    */
   private assertConfigured(): void {
-    if (
-      !this.config.bucket ||
-      !this.config.accessKeyId ||
-      !this.config.secretAccessKey
-    ) {
+    if (!this.isConfigured()) {
       throw new ConfigurationError(
         "Object storage is not configured on this deployment",
         "Set TEMP_ASSETS_AWS_S3_BUCKET, TEMP_ASSETS_AWS_S3_ACCESS_KEY_ID, and TEMP_ASSETS_AWS_S3_SECRET_ACCESS_KEY (see .env.example)",
@@ -453,6 +486,87 @@ export class AssetStorageService implements IAssetStorageService {
         Key: objectKey,
       }),
     );
+  }
+
+  async deleteLedgerAssets({
+    ledgerRepoId,
+    ledgerCreatedAt,
+    recordedAt,
+  }: DeletedLedger): Promise<AssetCleanupResult> {
+    const from = ledgerCreatedAt.getTime();
+    const until = recordedAt.getTime() + LATE_RECEIPT_MS;
+    if (Number.isNaN(from) || Number.isNaN(until)) {
+      throw new InternalServerError(
+        "A ledger's receipts need the valid times it was created and deleted",
+      );
+    }
+    return this.deleteUnder(
+      // The trailing slash keeps repo_4 from matching repo_42.
+      buildLedgerRepoAssetKey(ledgerRepoId, ""),
+      (lastModified) => {
+        const written = lastModified?.getTime() ?? NaN;
+        return written >= from && written <= until;
+      },
+      () => AbortSignal.timeout(CLEANUP_CALL_TIMEOUT_MS),
+    );
+  }
+
+  async deleteTempAssetsOf(userId: string): Promise<AssetCleanupResult> {
+    if (!TEMP_ASSET_OWNER_RE.test(userId)) {
+      throw new BadUserInputError("userId must be a single path segment");
+    }
+    const deadline = AbortSignal.timeout(TEMP_CLEANUP_TIMEOUT_MS);
+    return this.deleteUnder(
+      `${S3_PREFIX_TMP}/${userId}/`,
+      () => true,
+      () => deadline,
+    );
+  }
+
+  /**
+   * Delete the objects under `prefix` that `isOwn` accepts by when they were
+   * written. Everything is listed before anything is deleted, so a store that
+   * fails halfway through its list loses nothing. The client has no time limit
+   * of its own: `limit` gives each call one.
+   */
+  private async deleteUnder(
+    prefix: string,
+    isOwn: (lastModified: Date | undefined) => boolean,
+    limit: () => AbortSignal,
+  ): Promise<AssetCleanupResult> {
+    this.assertConfigured();
+    const bucket = { Bucket: this.config.bucket };
+    const result = { deleted: 0, skipped: 0, refused: false };
+    try {
+      const own: string[] = [];
+      let ContinuationToken: string | undefined;
+      do {
+        const page = await this.s3Client.send(
+          new ListObjectsV2Command({
+            ...bucket,
+            Prefix: prefix,
+            ContinuationToken,
+          }),
+          { abortSignal: limit() },
+        );
+        for (const { Key, LastModified } of page.Contents ?? []) {
+          // The prefix again: a store that ignored it listed the whole bucket.
+          if (Key?.startsWith(prefix) && isOwn(LastModified)) own.push(Key);
+          else result.skipped += 1;
+        }
+        ContinuationToken = page.NextContinuationToken;
+      } while (ContinuationToken);
+      for (const Key of own) {
+        await this.s3Client.send(new DeleteObjectCommand({ ...bucket, Key }), {
+          abortSignal: limit(),
+        });
+        result.deleted += 1;
+      }
+    } catch (error) {
+      if (storageStatusOf(error) !== 403) throw error;
+      result.refused = true;
+    }
+    return result;
   }
 
   /**

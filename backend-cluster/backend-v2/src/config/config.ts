@@ -372,6 +372,14 @@ export interface AppConfig {
    * no length, so this is the only cap.
    */
   tempAssetMaxBytes: number;
+  /**
+   * Whether the receipts of deleted ledgers, and a deleted account's uploads,
+   * are deleted from the bucket. Off unless `RECEIPT_DELETION` is `true`: two
+   * stacks on one bucket would delete each other's receipts, which no check
+   * here can see, so an operator turns it on for a bucket this stack has to
+   * itself.
+   */
+  receiptDeletion: boolean;
   loki: LokiConfig;
   plaid: PlaidConfig;
   metricsApiToken: string;
@@ -717,6 +725,7 @@ export const config: AppConfig = {
     downloadUrlExpiration: 600, // 10 minutes
   },
   tempAssetMaxBytes: 20 * 1024 * 1024, // 20 MiB
+  receiptDeletion: process.env.RECEIPT_DELETION === "true",
   loki: {
     host: process.env.LOKI_HOST || "",
   },

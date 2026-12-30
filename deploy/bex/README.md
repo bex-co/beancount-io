@@ -169,7 +169,8 @@ Environment tab (an environment variable you add there is kept across syncs):
 |---|---|
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | AI features; with neither, they fail with "LLM is not configured". `LLM_MODEL` / `LLM_FALLBACK_MODEL` override the models. Never set `ANTHROPIC_BASE_URL` or `OPENAI_BASE_URL` to an empty string |
 | `OPENAI_API_KEY` (and optionally `OPENAI_BASE_URL`) | `bea ask`: its model proxy forwards to OpenAI with this key. With none it answers "Model proxy is not configured. Set OPENAI_API_KEY." |
-| `TEMP_ASSETS_AWS_S3_*`, `PERM_ASSETS_AWS_S3_*` (`BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`) | receipt and attachment uploads. Uploads land under `tmp/` in the `TEMP_ASSETS` bucket and stay until a receipt records them: add a lifecycle rule expiring objects under `tmp/` after about a day, and only there, since recorded receipts are kept under `assets/` in the same bucket. After the expiry, a receipt left unsaved must be uploaded again, and the assistant no longer reads an older attachment until it is attached again |
+| `TEMP_ASSETS_AWS_S3_*`, `PERM_ASSETS_AWS_S3_*` (`BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`) | receipt and attachment uploads. Uploads land under `tmp/` in the `TEMP_ASSETS` bucket and stay until a receipt records them: add a lifecycle rule expiring objects under `tmp/` after about a day, and only there, since recorded receipts are kept under `assets/` in the same bucket. After the expiry, a receipt left unsaved must be uploaded again, and the assistant no longer reads an older attachment until it is attached again. Give each stack a bucket of its own: receipts are filed by ledger ID, and every stack counts its ledgers from 1 |
+| `RECEIPT_DELETION` | set to exactly `true`, the receipts of a deleted ledger or account are deleted for good about 7 days after it, and a deleted account's unfinished uploads at once. Off by default: they stay, and the API logs once a day how many ledgers' receipts wait. Turn it on once no other stack uses the bucket (two stacks on one bucket would delete each other's receipts) and its key has `s3:ListBucket`, and `s3:DeleteObject` on `assets/*` and `tmp/*`; without those the receipts stay and the log says so. Keep it off in a copy of the stack made to test a restore, which holds the same bucket key. A versioned bucket keeps old versions until you expire them |
 | `SEND_GRID_API_KEY` | mail: password recovery and, if you turn `SELF_HOST` off, sign-up codes |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (and optionally `OIDC_NAME`, `OIDC_LINK_BY_EMAIL`, `OIDC_ALLOWED_EMAILS`) | sign-in with your own identity provider, and more accounts; see [More accounts](#more-accounts-your-own-identity-provider) |
 
@@ -314,7 +315,10 @@ refuses a forced push to a ledger's main branch, so the backup is merged on top
 of the new ledger's first commit instead of replacing it:
 
 1. In the dashboard, delete the ledger if it is still listed, and create one
-   with the same name.
+   with the same name. The new ledger does not get the old one's stored
+   receipts, and with `RECEIPT_DELETION` on they are deleted for good about 7
+   days later. To keep the files, first copy `assets/repo_<id>/` out of the
+   bucket; the ID is the number in the ledger's `/ledger_assets/<id>/` links.
 2. Clone the new ledger, merge the backup into it, and push. Git signs in as
    above: through `bea cloud git setup`, or with the same two `-c` options on
    the `clone` and the `push` and a token that has `ledger.write`:

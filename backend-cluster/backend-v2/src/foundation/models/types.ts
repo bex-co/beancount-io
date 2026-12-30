@@ -20,6 +20,7 @@ import { ICliAuthSessionModel } from "@/features/auth/data/cli-auth-session-mode
 import type { IOauthGrantModel } from "@/features/oauth/data/oauth-grant-model";
 import type { IOidcIdentityModel } from "@/features/auth/data/oidc-identity-model";
 import type { IOidcLoginStateModel } from "@/features/auth/data/oidc-login-state-model";
+import type { IReceiptCleanupModel } from "@/features/s3/data/receipt-cleanup-model";
 
 /**
  * Database-agnostic models container interface.
@@ -51,4 +52,5 @@ export interface IModels {
   plaidTransaction: IPlaidTransactionModel;
   plaidSyncLog: IPlaidSyncLogModel;
   featureUsage: IFeatureUsageModel;
+  receiptCleanup: IReceiptCleanupModel;
 }

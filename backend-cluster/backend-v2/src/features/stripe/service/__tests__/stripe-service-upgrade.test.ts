@@ -70,6 +70,7 @@ describe("StripeService.upgradeSubscription", () => {
       plaidTransaction: {} as any,
       plaidSyncLog: {} as any,
       featureUsage: {} as any,
+      receiptCleanup: {} as any,
       apiKey: {} as any,
       auditEvent: {} as any,
       authMail: {} as any,

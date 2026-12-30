@@ -117,6 +117,7 @@ async function fixture(
       releaseByUserId: remove("store"),
     },
     billingIdentity: { deleteByUserId: remove("store-identity") },
+    receiptCleanup: { record: async () => undefined },
     emailToken: {
       deleteByUserId: async (userId: string) => remove("email")(null, userId),
     },
@@ -168,7 +169,16 @@ async function fixture(
     if (failure === "purged")
       throw Object.assign(new Error("Not Found"), { status: 404 });
     return {
-      data: { success: true, data: [{ id: 7, full_name: "ada/personal" }] },
+      data: {
+        success: true,
+        data: [
+          {
+            id: 7,
+            full_name: "ada/personal",
+            created_at: "2024-01-01T00:00:00Z",
+          },
+        ],
+      },
     };
   });
   const service = new AccountService(

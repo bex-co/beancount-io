@@ -46,15 +46,21 @@ export interface LedgerRef {
   ledgerId: string;
 }
 
-/** Every ledger `username` owns, by repository ID and by `owner/name` (see `readOwnedLedgers`). */
+export interface OwnedLedger extends LedgerRef {
+  /** When Gitea created the repository, as it answered; empty when it did not. */
+  createdAt: string;
+}
+
+/** Every ledger `username` owns (see `readOwnedLedgers`). */
 export async function ownedLedgerRefs(
   favaApiClient: FavaApiClient,
   username: string,
   options: Pick<OwnedLedgersRead, "signal"> = {},
-): Promise<LedgerRef[]> {
+): Promise<OwnedLedger[]> {
   const owned = await readOwnedLedgers(favaApiClient, username, options);
   return owned.map((ledger) => ({
     ledgerRepoId: ledger.id,
     ledgerId: ledger.full_name,
+    createdAt: ledger.created_at,
   }));
 }

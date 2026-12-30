@@ -11,6 +11,7 @@ import { createPlaidWebhookProcessorJob } from "./jobs/plaid-webhook-processor-j
 import { createPlaidWebhookCleanupJob } from "./jobs/plaid-webhook-cleanup-job";
 import { createLlmProbeJob } from "./jobs/llm-probe-job";
 import { createAuthMailJob } from "./jobs/auth-mail-job";
+import { createReceiptCleanupJob } from "./jobs/receipt-cleanup-job";
 import {
   createStoreBillingEventRetentionJob,
   createStoreReconciliationJob,
@@ -103,6 +104,7 @@ export class JobScheduler {
       this.layers,
       this.config,
     );
+    const receiptCleanup = createReceiptCleanupJob(this.layers, this.config);
     const jobs: ScheduledJob[] = [
       {
         name: "auth-mail",
@@ -172,6 +174,13 @@ export class JobScheduler {
         schedule: storeEventRetention.schedule,
         task: storeEventRetention.task,
         enabled: true, // 90-day store billing event retention sweep
+      },
+      {
+        name: "receipt-cleanup",
+        schedule: receiptCleanup.schedule,
+        task: receiptCleanup.task,
+        enabled: true, // Deletes nothing unless RECEIPT_DELETION is on
+        noOverlap: true,
       },
     ];
 

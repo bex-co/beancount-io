@@ -151,6 +151,7 @@ describe("LedgerWorkflow", () => {
     };
     oauthGrant: { revokePinnedToLedger: jest.Mock };
     apiKey: { revokePinnedToLedger: jest.Mock };
+    receiptCleanup: { record: jest.Mock };
   };
   let db: { transaction: jest.Mock };
   let authorization: { authorizeOrThrow: jest.Mock };
@@ -226,6 +227,7 @@ describe("LedgerWorkflow", () => {
       apiKey: {
         revokePinnedToLedger: jest.fn().mockResolvedValue(undefined),
       },
+      receiptCleanup: { record: jest.fn().mockResolvedValue(undefined) },
     };
     db = { transaction: jest.fn((callback) => callback({})) };
     authorization = {

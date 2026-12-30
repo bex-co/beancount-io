@@ -208,6 +208,12 @@ online backups (`gitea dump`, `pg_dump`, and Redis persistence) and test the
 restore procedure. Keep `.env` in the same protected backup set: its Gitea
 encryption keys are required to read some persisted secrets.
 
+Stored receipts are in your S3 bucket, not in a volume. With
+`RECEIPT_DELETION=true` a deleted ledger's receipts are deleted for good about 7
+days after it: restore Gitea within that time and they are still there. Set it
+to `false` in a copy of the stack made to test a restore, because the copy holds
+the same bucket key.
+
 ## Routine operations
 
 ```zsh

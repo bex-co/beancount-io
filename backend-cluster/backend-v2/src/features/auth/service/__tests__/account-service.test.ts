@@ -159,6 +159,7 @@ describe("AccountService", () => {
       billingIdentity: {
         deleteByUserId: jest.fn().mockResolvedValue(undefined),
       },
+      receiptCleanup: { record: jest.fn().mockResolvedValue(undefined) },
     };
 
     accountService = new AccountService(
@@ -980,8 +981,16 @@ describe("AccountService", () => {
         data: {
           success: true,
           data: [
-            { id: 11, full_name: "testuser/personal" },
-            { id: 12, full_name: "testuser/household" },
+            {
+              id: 11,
+              full_name: "testuser/personal",
+              created_at: "2024-01-01T00:00:00Z",
+            },
+            {
+              id: 12,
+              full_name: "testuser/household",
+              created_at: "2024-01-01T00:00:00Z",
+            },
           ],
         },
       };

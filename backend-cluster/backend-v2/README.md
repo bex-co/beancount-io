@@ -830,6 +830,36 @@ and git refuses to continue. Retrieve the key with
 `_infra/print-ssh-host-key.sh`; it is a private key, so it belongs only in an
 uncommitted `.env`.
 
+#### Deleting receipts
+
+Receipts are stored under `assets/repo_<ledger ID>/` in the
+`TEMP_ASSETS_AWS_S3_BUCKET` bucket, beside the uploads under `tmp/`. Deleting a
+ledger or an account never touches them: it records each ledger in
+`receipt_cleanups`, and the daily `receipt-cleanup` job
+(`src/scheduler/jobs/receipt-cleanup-job.ts`), the only code that deletes
+receipts, does the rest. It asks Gitea about each recorded ledger, as an
+administrator:
+
+- a ledger that is there, because its deletion was refused or a backup brought
+  it back, keeps every receipt, and its record is dropped;
+- one that has been gone for 7 days, and still is, loses the receipts written
+  between its creation and an hour after its deletion;
+- on any other answer, or when `GET /user` does not confirm
+  `FAVA_API_ADMIN_USER` as an administrator, nothing is deleted and the next run
+  asks again.
+
+All of it is off unless `RECEIPT_DELETION=true`. Off, the job deletes nothing
+and logs how many ledgers' receipts it keeps; turning it on starts a new 7 days
+for every ledger. Turn it on only for a bucket no other stack uses: repository
+IDs repeat between stacks, so two on one bucket would delete each other's
+receipts, which no check here can see. The bucket key needs `s3:ListBucket`, and
+`s3:DeleteObject` on `assets/*` and `tmp/*`; without them the receipts stay and
+the job's summary line says so. Deleted receipts cannot be recovered unless the
+bucket keeps old versions.
+
+With the switch on, deleting an account also deletes its unfinished uploads
+under `tmp/<user ID>/` at once.
+
 ### Run on Windows
 
 We recommend using the Windows Subsystem for Linux (WSL). After installing WSL,
@@ -868,6 +898,7 @@ Background jobs are scheduled using node-cron and run automatically when the ser
 
 - **JWT Cleanup**: Runs daily at midnight (00:00) to delete expired tokens from PostgreSQL
 - **Authentication Mail**: Runs every five seconds, processing up to five durable outbox jobs per batch
+- **Receipt Cleanup**: Runs daily at 04:25; deletes the stored receipts of ledgers gone for 7 days when `RECEIPT_DELETION=true` (see [Deleting receipts](#deleting-receipts))
 - **Dev Test Job**: Runs every 5 minutes in development mode (console.log test)
 
 See `src/scheduler/` for implementation details and `src/scheduler/README.md` for information on adding new jobs.

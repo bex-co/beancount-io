@@ -7,6 +7,15 @@ export type StoreBehaviour = {
   honoursCopyIfMatch?: boolean;
   /** A copy keeps the source's ETag (an MD5), or gets one of its own. */
   copyKeepsEtag?: boolean;
+  /** The most keys one answer to a list holds; S3's own is 1,000. */
+  pageSize?: number;
+};
+
+type StoredObject = {
+  body: Buffer;
+  etag: string;
+  /** `null`: a list names the object without the time it was written. */
+  lastModified: Date | null;
 };
 
 function errorXml(code: string): string {
@@ -33,24 +42,53 @@ function expiryOf(link: URL): number {
 export async function startObjectStore({
   honoursCopyIfMatch = true,
   copyKeepsEtag = true,
+  pageSize = 1_000,
 }: StoreBehaviour = {}) {
-  const objects = new Map<string, { body: Buffer; etag: string }>();
+  const objects = new Map<string, StoredObject>();
   const refusedCopies: string[] = [];
   /** Every key a GET asked for, in order. */
   const reads: string[] = [];
-  /** What a GET or a HEAD answers instead of the object, or of its absence. */
+  /** The method and key of every request, a list's with its prefix. */
+  const requests: string[] = [];
+  /** What a request is answered instead of the object, or of its absence. */
   const answers: {
     read?: number;
     missing: number;
     /** Send an object, and answer its HEAD, without its length. */
     chunked?: boolean;
+    list?: number;
+    delete?: number;
+    /** Accept every request and never answer it. */
+    never?: boolean;
+    /** List the whole bucket, whatever prefix is asked for. */
+    ignoresPrefix?: boolean;
   } = { missing: 404 };
   let copies = 0;
-  const put = (key: string, body: Buffer) =>
+  const put = (
+    key: string,
+    body: Buffer,
+    lastModified: Date | null = new Date(),
+  ) =>
     objects.set(key, {
       body,
       etag: `"${createHash("md5").update(body).digest("hex")}"`,
+      lastModified,
     });
+  /** One page of a ListObjectsV2, in key order; its token is the last key. */
+  const listXml = (query: URLSearchParams) => {
+    const prefix = answers.ignoresPrefix ? "" : (query.get("prefix") ?? "");
+    const after = query.get("continuation-token") ?? "";
+    const left = [...objects.keys()]
+      .filter((key) => key.startsWith(prefix) && key > after)
+      .sort();
+    const page = left.slice(0, pageSize);
+    const truncated = left.length > page.length;
+    const contents = page.map((key) => {
+      const written = objects.get(key)?.lastModified;
+      return `<Contents><Key>${key}</Key>${written ? `<LastModified>${written.toISOString()}</LastModified>` : ""}</Contents>`;
+    });
+    return `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><IsTruncated>${truncated}</IsTruncated>${truncated ? `<NextContinuationToken>${page.at(-1)}</NextContinuationToken>` : ""}${contents.join("")}</ListBucketResult>`;
+  };
   const keyOf = (path: string) =>
     path
       .replace(/^\//, "")
@@ -64,14 +102,36 @@ export async function startObjectStore({
     const key = keyOf(url.pathname);
     const object = objects.get(key);
     const copySource = request.headers["x-amz-copy-source"];
+    const isList =
+      request.method === "GET" && url.searchParams.has("list-type");
+    requests.push(
+      isList
+        ? `LIST ${url.searchParams.get("prefix")}`
+        : `${request.method} ${key}`,
+    );
+    if (answers.never) return;
+    const fail = (status: number) =>
+      response
+        .writeHead(status)
+        .end(errorXml(status === 403 ? "AccessDenied" : "SlowDown"));
+    if (isList) {
+      if (answers.list) {
+        fail(answers.list);
+        return;
+      }
+      response
+        .writeHead(200, { "Content-Type": "application/xml" })
+        .end(listXml(url.searchParams));
+      return;
+    }
     if (request.method === "GET") {
       reads.push(key);
       if (answers.read) {
-        response.writeHead(answers.read).end(errorXml("SlowDown"));
+        fail(answers.read);
         return;
       }
       if (!(expiryOf(url) > Date.now())) {
-        response.writeHead(403).end(errorXml("AccessDenied"));
+        fail(403);
         return;
       }
       if (!object) {
@@ -124,15 +184,20 @@ export async function startObjectStore({
       }
       copies += 1;
       const etag = copyKeepsEtag ? source.etag : `"copy-${copies}"`;
-      objects.set(key, { body: source.body, etag });
+      const lastModified = new Date();
+      objects.set(key, { body: source.body, etag, lastModified });
       response
         .writeHead(200, { "Content-Type": "application/xml" })
         .end(
-          `<?xml version="1.0" encoding="UTF-8"?><CopyObjectResult><ETag>${etag.replaceAll('"', "&quot;")}</ETag><LastModified>2026-12-20T00:00:00.000Z</LastModified></CopyObjectResult>`,
+          `<?xml version="1.0" encoding="UTF-8"?><CopyObjectResult><ETag>${etag.replaceAll('"', "&quot;")}</ETag><LastModified>${lastModified.toISOString()}</LastModified></CopyObjectResult>`,
         );
       return;
     }
     if (request.method === "DELETE") {
+      if (answers.delete) {
+        fail(answers.delete);
+        return;
+      }
       objects.delete(key);
       response.writeHead(204).end();
       return;
@@ -152,6 +217,7 @@ export async function startObjectStore({
       [...objects.keys()].filter((key) => key.startsWith(prefix)),
     refusedCopies: () => refusedCopies,
     reads,
+    requests,
     answers,
     close: () =>
       new Promise<void>((resolve) => {

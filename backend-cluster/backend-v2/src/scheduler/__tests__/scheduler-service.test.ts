@@ -116,9 +116,9 @@ describe("JobScheduler", () => {
 
       // Should schedule enabled jobs: auth-mail + llm-probe + audit-retention +
       // jwt-cleanup + oauth-adapter-cleanup + plaid-webhook-processor +
-      // plaid-webhook-cleanup + the three store billing jobs (plaid-sync is
-      // disabled)
-      expect(cron.schedule).toHaveBeenCalledTimes(10);
+      // plaid-webhook-cleanup + the three store billing jobs + receipt-cleanup
+      // (plaid-sync is disabled)
+      expect(cron.schedule).toHaveBeenCalledTimes(11);
       expect(logger.info).toHaveBeenCalledWith(
         expect.stringContaining("Started job:"),
       );
@@ -134,8 +134,9 @@ describe("JobScheduler", () => {
 
       // Should schedule auth-mail + llm-probe + audit-retention + jwt-cleanup +
       // oauth-adapter-cleanup + plaid-webhook-processor + plaid-webhook-cleanup
-      // + the three store billing jobs (plaid-sync always disabled)
-      expect(cron.schedule).toHaveBeenCalledTimes(10);
+      // + the three store billing jobs + receipt-cleanup (plaid-sync always
+      // disabled)
+      expect(cron.schedule).toHaveBeenCalledTimes(11);
       expect(logger.info).toHaveBeenCalledWith(
         expect.stringContaining("Skipping disabled job: plaid-sync"),
       );
@@ -161,14 +162,14 @@ describe("JobScheduler", () => {
         mockConfig,
       );
       expect(createAuthMailJob).toHaveBeenCalledWith(mockLayers, mockConfig);
-      // 10 jobs scheduled in dev (auth-mail + llm-probe + audit-retention +
+      // 11 jobs scheduled in dev (auth-mail + llm-probe + audit-retention +
       // jwt-cleanup + oauth-adapter-cleanup + plaid-webhook-processor +
       // plaid-webhook-cleanup + store-reconciliation + store-sweep +
-      // store-billing-event-retention), plaid-sync is disabled
-      expect(cron.schedule).toHaveBeenCalledTimes(10);
+      // store-billing-event-retention + receipt-cleanup), plaid-sync is disabled
+      expect(cron.schedule).toHaveBeenCalledTimes(11);
     });
 
-    it("keeps one store reconciliation running at a time", () => {
+    it("keeps one store reconciliation, and one receipt clean-up, running at a time", () => {
       scheduler = new JobScheduler(mockLayers, mockConfig);
       scheduler.start();
 
@@ -179,6 +180,7 @@ describe("JobScheduler", () => {
       // A run that overruns its interval is skipped, not stacked (ADR 001 D12).
       expect(options("41 * * * *")).toEqual({ noOverlap: true });
       expect(options("10 4 * * *")).toEqual({ noOverlap: true });
+      expect(options("25 4 * * *")).toEqual({ noOverlap: true });
       expect(options("*/5 * * * * *")).toEqual({ noOverlap: false });
     });
 
