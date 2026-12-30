@@ -341,6 +341,100 @@ def _replaces_units(
     return all(leg.cost.number != posting.cost.number for leg in _added(entry, posting)) and elsewhere(entry, posting)
 
 
+def _keeps_the_gain_out(entry: Any, written: Any, posting: Any, options: Mapping[str, Any]) -> bool:
+    """Whether what an entry posts to income is no gain on the units `posting` gives up, as a short books none.
+
+    It is another posting's where that one is costed at another price than it
+    trades for, as the call bought back in a roll.
+    """
+    income = options.get("name_income", "Income")
+    return not _books_a_gain(written, posting, options) and (
+        all(_root(leg.account) != income for leg in written.postings)
+        or any(leg.price is not None and not _same_rate(leg.cost.number, leg.price.number) for leg in _costed(entry))
+    )
+
+
+def _for_money(entry: Any, posting: Any, options: Mapping[str, Any]) -> bool:
+    """Whether an entry trades the units `posting` gives up for money, and neither moves nor splits them."""
+    held = (options.get("name_assets", "Assets"), options.get("name_liabilities", "Liabilities"))
+    return any(leg.cost is None and _root(leg.account) in held for leg in entry.postings) and not any(
+        _units(leg) > 0 and leg.units.currency == posting.units.currency for leg in _costed(entry)
+    )
+
+
+def _in_place(closed: Any, posting: Any) -> bool:
+    """Whether the units `posting` gives up are those of `closed` moved, or stay in its account, as in a split.
+
+    An account named for its commodity takes the new one's name.
+    """
+    old, new = closed.units.currency, posting.units.currency
+    return bool(old == new or closed.account.replace(old, new) == posting.account)
+
+
+def _costed(entry: Any) -> list[Any]:
+    """The postings of a booked entry that move units at a cost."""
+    from beancount.core.position import Cost
+
+    return [leg for leg in entry.postings if isinstance(leg.cost, Cost) and leg.units is not None]
+
+
+def _dated_lot(leg: Any) -> tuple[Any, ...]:
+    """The commodity of a booked posting and its lot, under any label."""
+    return (leg.units.currency, *_lot(leg)[:3])
+
+
+class _Shorts:
+    """The shorts in Beancount's books, for the ones that the walk of `appended_unheld` lacks (w1/794).
+
+    The walk books no short it judges, and it does not see what the ledger's
+    own entries closed to open one: a call that was split, renamed or moved, or
+    entered on a later day than its lot names. An entry that closes such a
+    short opens another in its place, as one that closes any other does.
+    """
+
+    def __init__(self, entries: Iterable[Any], options: Mapping[str, Any]) -> None:
+        self._ahead = iter(entries)
+        self._next: Any = None
+        self._options = options
+        #: The units of each `_dated_lot` by account.
+        self._held: dict[tuple[Any, ...], dict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+        self._mistaken: set[tuple[str, tuple[Any, ...]]] = set()
+
+    def takes_the_place_of_one(self, entry: Any, written: Any, posting: Any) -> bool:
+        """Whether `posting`, judged to give up a lot its account lacks, opens a short for one that its entry closes.
+
+        The short that a mistake left does not count: one of a lot that an
+        account has whole, of units given up for no money, or of a sale at a
+        gain. So it is asked of the ledger's entries too, in the order they
+        load in, and all of them together take one pass.
+        """
+        self._read_up_to(entry)
+        whole = any(units > 0 for units in self._held[_dated_lot(posting)].values())
+        sold = _for_money(entry, posting, self._options)
+        short = _keeps_the_gain_out(entry, written, posting, self._options)
+        closes = any(
+            _units(leg) > 0
+            and self._held[_dated_lot(leg)][leg.account] < 0
+            and (leg.account, _dated_lot(leg)) not in self._mistaken
+            and (leg.cost.date or entry.date) <= (posting.cost.date or entry.date)
+            and (sold or _in_place(leg, posting))
+            for leg in _costed(entry)
+        )
+        if closes and short and not whole:
+            return True
+        if whole or not (closes or (short and sold)):
+            self._mistaken.add((posting.account, _dated_lot(posting)))
+        return False
+
+    def _read_up_to(self, entry: Any) -> None:
+        from beancount.core.data import Transaction
+
+        while self._next is not entry:
+            for leg in _costed(self._next) if isinstance(self._next, Transaction) else ():
+                self._held[_dated_lot(leg)][leg.account] += _units(leg)
+            self._next = next(self._ahead)
+
+
 def _same_rate(cost: Decimal, price: Decimal) -> bool:
     """Whether a cost and a price are one rate, the coarser of them perhaps rounded to it, at most to the cent."""
     places = [min(int(number.as_tuple().exponent), 0) for number in (cost, price)]
@@ -431,7 +525,7 @@ def appended_unheld(
 
         return others_hold(entry, posting, same)
 
-    def judge(entry: Any, posting: Any, short: bool, covers: bool) -> bool:
+    def unheld(entry: Any, posting: Any, short: bool, covers: bool) -> bool:
         copied = loaded.get(entry_places._meta_location(entry), entry) is not entry
         if covers or copied:
             return False
@@ -455,8 +549,18 @@ def appended_unheld(
             return True
         return not short and _names_a_lot(entry, typed, posting, options, elsewhere)
 
+    shorts = _Shorts(entries, options)
+    let_through: set[int] = set()  # postings the walk leaves out all the same, as it does in a later write
+
+    def judge(entry: Any, posting: Any, short: bool, covers: bool) -> bool:
+        if not unheld(entry, posting, short, covers):
+            return False
+        if shorts.takes_the_place_of_one(entry, written(entry) or entry, posting):
+            let_through.add(id(posting))
+        return True
+
     found = _without_lots(entries, keys, judge)
-    judged = {id(item.posting) for item in found if item.judged}
+    judged = {id(item.posting) for item in found if item.judged} - let_through
     refused = [
         (entry, legs)
         for entry, legs, _, _ in _grouped((item for item in found if own(item.entry)), lambda leg: str(leg.account))

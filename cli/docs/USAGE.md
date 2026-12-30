@@ -3334,16 +3334,17 @@ account holds what the booked ledger says it does at the end of that day, so
 rows of the same batch, entries of the same day in any order, included files,
 pads and plugins all count. These are written as before: a short opened on
 purpose, whose cost is the price it sells at, with no earlier date and no gains
-leg; more of a short, its cover, and a short moved to another account; units
-given up by a liability; an entry with an equity account, such as a position
-brought in from other books; and `NONE` booking. An update that leaves a sale or
-a transfer with no lot this way, by moving the purchase, the transfer that
-brought the lot in, or the sale itself, is refused like one that leaves a `{}`
-sale so; a `bea update transactions` batch that moves both is written. A new
-entry that takes the lot from a sale or transfer dated after it, such as a
-transfer recorded late, is written with a warning that names the later one. A
-ledger that already holds such a short loads, checks and takes other writes as
-before.
+leg; more of a short, its cover, and a short moved to another account; a short
+that an entry opens in place of one it closes, as an assigned naked call, a roll
+or a split does; units given up by a liability; an entry with an equity account,
+such as a position brought in from other books; and `NONE` booking. An update
+that leaves a sale or a transfer with no lot this way, by moving the purchase,
+the transfer that brought the lot in, or the sale itself, is refused like one
+that leaves a `{}` sale so; a `bea update transactions` batch that moves both is
+written. A new entry that takes the lot from a sale or transfer dated after it,
+such as a transfer recorded late, is written with a warning that names the later
+one. A ledger that already holds such a short loads, checks and takes other
+writes as before.
 
 The same holds for a transaction that puts units of the commodity back into the
 account: a stock split, a return of capital, an improvement added to a

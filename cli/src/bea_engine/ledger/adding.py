@@ -5011,7 +5011,11 @@ class _LotsNamed:
         """Which of the rows that found no lot in that order find none in any."""
         self._lotless, self._never = lotless, set()
         # What a row would bring in that never books is there for no other.
-        while found := {row for row in lotless if row not in self._never and (self._alone(row) or self._lacks(row))}:
+        while found := {
+            row
+            for row in lotless
+            if row not in self._never and (self._alone(row, takes=self._may_open(row)) or self._lacks(row))
+        }:
             self._never |= found
         return self._never
 
@@ -5167,12 +5171,23 @@ class _LotsNamed:
         default = options.get("booking_method") or Booking.STRICT
         return {account: opened.get(account) or default for account, _ in self._moves}
 
-    def _alone(self, row: int) -> bool:
-        """Whether no other row trades by its date what a row gives up, so that the order changes nothing for it."""
+    def _alone(self, row: int, *, takes: bool = False) -> bool:
+        """Whether no other row trades by its date what a row gives up, so that the order changes nothing for it.
+
+        Nor what it `takes` in, where that is asked too: an assignment needs no
+        lot of its shares where the short that it closes is there, which the
+        split of the call brings in on the same day (w1/794).
+        """
         given = self._given.get(row, [])
+        traded = [*given, *self._taken.get(row, [])] if takes else given
         return bool(given) and all(
-            other.row == row for key, move in given for other in self._moves[key] if other.date <= move.date
+            other.row == row for key, move in traded for other in self._moves[key] if other.date <= move.date
         )
+
+    def _may_open(self, row: int) -> bool:
+        """Whether what a row gives up can be a short, as its account holds none of it."""
+        given = self._given.get(row, [])
+        return not any(units > 0 for key, move in given for units, _ in self._held(key, move.date))
 
     def _lacks(self, row: int) -> bool:
         """Whether too few units come in of a lot that a row gives up."""
@@ -5199,12 +5214,20 @@ class _LotsNamed:
     @functools.cached_property
     def _given(self) -> dict[int, list[tuple[tuple[str, str], _Moved]]]:
         """What each row gives up."""
-        given: dict[int, list[tuple[tuple[str, str], _Moved]]] = {}
+        return self._by_row(given=True)
+
+    @functools.cached_property
+    def _taken(self) -> dict[int, list[tuple[tuple[str, str], _Moved]]]:
+        """What each row takes in."""
+        return self._by_row(given=False)
+
+    def _by_row(self, *, given: bool) -> dict[int, list[tuple[tuple[str, str], _Moved]]]:
+        moved: dict[int, list[tuple[tuple[str, str], _Moved]]] = {}
         for key, all_ in self._moves.items():
             for move in all_:
-                if move.units < 0:
-                    given.setdefault(move.row, []).append((key, move))
-        return given
+                if (move.units < 0) is given:
+                    moved.setdefault(move.row, []).append((key, move))
+        return moved
 
     def _brought(self, key: tuple[str, str], date: datetime.date, lot: tuple[Any, ...]) -> Decimal:
         """How many units of a lot come in by a date, at most."""
