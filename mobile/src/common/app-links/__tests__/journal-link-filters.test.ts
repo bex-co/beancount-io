@@ -43,6 +43,34 @@ describe("journal app link filters (w21/344)", () => {
     }
   });
 
+  // The ledger's lexer skips whitespace between tokens and reads Python's
+  // `\d`, so a refinement dash may carry spaces (`2026 - 03` is March) and a
+  // period may be typed with Arabic-Indic or Persian digits (`٢٠٢٦-٠٣`): the
+  // server filters by both, as the dashboard's mirror reads them (#426). Its
+  // months and days have one to three digits, and `to` joins a range too.
+  it("reads every spelling of a period or range the server does", () => {
+    const cases: [string, string, string][] = [
+      ["2026 - 03", "2026-03-01", "2026-03-31"],
+      ["2026-03 - 15", "2026-03-15", "2026-03-15"],
+      ["2025 - Q2", "2025-04-01", "2025-06-30"],
+      ["2026-01 -2026-03", "2026-01-01", "2026-03-31"],
+      ["٢٠٢٦-٠٣", "2026-03-01", "2026-03-31"],
+      ["۲۰۲۶", "2026-01-01", "2026-12-31"],
+      ["2026-3", "2026-03-01", "2026-03-31"],
+      ["2026-3-5", "2026-03-05", "2026-03-05"],
+      ["2026-1-2026-3", "2026-01-01", "2026-03-31"],
+      ["2025 to 2026-03", "2025-01-01", "2026-03-31"],
+    ];
+    for (const [time, startDate, endDate] of cases) {
+      expect(journalLinkFilters(new URLSearchParams({ time }))).toEqual({
+        statuses: [],
+        range: "custom",
+        startDate,
+        endDate,
+      });
+    }
+  });
+
   it("combines account and time", () => {
     expect(
       filters("account=Expenses%3AFood&time=2025-01&filter=%23trip"),
