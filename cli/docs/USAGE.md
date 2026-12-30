@@ -3006,6 +3006,14 @@ batch bring in fewer units of the lot than the rows naming it take, as when a
 sale is sent twice. Beside a row that no order can book, the order that refuses
 the fewest rows is used.
 
+A row that gives units up at `{}`, such as a split, takes what the account holds
+when its turn comes, so where the file's order refuses it, another order of its
+day is looked for. The reverse of the file's order is tried first: a file that
+lists the newest row first is booked as the day went. In a batch of hundreds of
+rows little else is tried. The row is refused, in the words for the file's
+order, where no such order is found, and where the only one found would book a
+row with `{}` as a new short.
+
 `--partial` leaves rows out in rounds: those the ledger refuses, then those it
 refuses without them, until it takes the rest. A file that lists the newest row
 first therefore gives the same result as one that lists the oldest first, except
