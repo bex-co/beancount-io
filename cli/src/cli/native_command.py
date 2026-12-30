@@ -8,9 +8,10 @@ from typer._click.parser import _OptionParser
 from typer.core import TyperCommand
 
 from cli.native_help import Declared, bea_declared, native_declared
+from cli.single_value import SingleValueParser, single_value_parser
 
 
-class _ForwardingParser(_OptionParser):
+class _ForwardingParser(SingleValueParser):
     def _match_short_opt(self, arg: str, state: Any) -> None:
         # Click normally searches every character in an unknown short-option
         # cluster. That turns the h inside native -o/home/out.bean into -h.
@@ -34,10 +35,9 @@ class ForwardingCommand(TyperCommand):
     def make_parser(self, ctx: Any) -> _OptionParser:
         # Use Click's normal option registration and value/delimiter handling;
         # only unknown short-token matching differs for native delegation.
-        parser = _ForwardingParser(ctx)
-        for param in self.get_params(ctx):
-            param.add_to_parser(parser, ctx)
-        return parser
+        # Bea's own scalar options on a forwarding command (ingest's
+        # `--config`) still hold one value, as every other command's do.
+        return single_value_parser(self, ctx, parser_class=_ForwardingParser)
 
     def forwarded_options(self, ctx: Any) -> tuple[Declared, ...]:
         """The options `--help` lists that are not declared to Click: bea's own, then upstream's."""
