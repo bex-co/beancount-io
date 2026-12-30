@@ -149,6 +149,33 @@ describe("resolveRelativeTimeFilter", () => {
     expect(resolveRelativeTimeFilter("month-١٢", TODAY)).toBe("2025-12");
   });
 
+  // Python's IGNORECASE reads İ, ı and ſ as i and s, so the ledger lexer
+  // takes a fiscal word spelled with them, but its lower-case is no variable
+  // name and Fava falls through to a day period (the ledger's
+  // `fava-date-expressions.golden.json`): `FİSCAL_YEAR` is today, with its
+  // offset in days — not the fiscal year, and not nothing.
+  it("reads a fiscal word spelled with İ, ı or ſ as a day, as the server does", () => {
+    expect(resolveRelativeTimeFilter("FİSCAL_YEAR", TODAY)).toBe("2026-12-01");
+    expect(resolveRelativeTimeFilter("fiſcal_year", TODAY)).toBe("2026-12-01");
+    expect(resolveRelativeTimeFilter("fıscal_year-1", TODAY)).toBe(
+      "2026-11-30",
+    );
+    expect(resolveRelativeTimeFilter("FİSCAL_QUARTER+2", TODAY)).toBe(
+      "2026-12-03",
+    );
+    // A day even where a fiscal quarter does not exist.
+    expect(
+      resolveRelativeTimeFilter("fiſcal_quarter", TODAY, { month: 4, day: 5 }),
+    ).toBe("2026-12-01");
+    // The plain spelling still names the fiscal period, in any case.
+    expect(resolveRelativeTimeFilter("FISCAL_YEAR", TODAY)).toBe("FY2026");
+    const now = new Date("2026-12-01T00:00:00.000Z");
+    expect(readTimeFilter("FİSCAL_YEAR-1", undefined, now)).toEqual({
+      startDate: "2026-11-30",
+      endDate: "2026-11-30",
+    });
+  });
+
   it("leaves a filter without relative words unchanged", () => {
     expect(resolveRelativeTimeFilter("2016-01-15 - 2016-02-15", TODAY)).toBe(
       "2016-01-15 - 2016-02-15",

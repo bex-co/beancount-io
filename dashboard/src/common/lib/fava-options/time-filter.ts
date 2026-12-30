@@ -237,11 +237,13 @@ export function parseConcreteTimeFilter(
 /**
  * A relative word with its optional offset. The offset takes one to three
  * digits, as the ledger service's grammar does: `month-2` is two months ago,
- * while `month-2027` is this month through 2027.
+ * while `month-2027` is this month through 2027. The fiscal words also take
+ * the `İ`/`ı`/`ſ` spellings Python's IGNORECASE reads as `i`/`s`, as the
+ * ledger's lexer does.
  */
-const WORD = String.raw`(fiscal_quarter|fiscal_year|quarter|month|week|year|day)(?:\s*([+-])\s*(\d{1,3})(?!\d))?`;
+const WORD = String.raw`(f[i\u0130\u0131][s\u017f]cal_quarter|f[i\u0130\u0131][s\u017f]cal_year|quarter|month|week|year|day)(?:\s*([+-])\s*(\d{1,3})(?!\d))?`;
 /** The word in parentheses (`(month-1)`) or bare (`month-1`). */
-const RELATIVE_WORD = new RegExp(String.raw`\(\s*${WORD}\s*\)|${WORD}`, "gi");
+const RELATIVE_WORD = new RegExp(String.raw`\(\s*${WORD}\s*\)|${WORD}`, "giu");
 
 /** How far each word steps, and the period label its day is named by. */
 const WORDS: Record<
@@ -286,8 +288,25 @@ export function resolveRelativeTimeFilter(
         ? groups.slice(0, 3)
         : groups.slice(3, 6);
       const name = word!.toLowerCase();
-      if (name === "fiscal_quarter" && !hasFiscalQuarters) return text;
       const offset = digits ? Number(digits) * (sign === "-" ? -1 : 1) : 0;
+      // A fiscal word spelled with İ, ı or ſ is taken by the ledger's lexer
+      // but lower-cases to no variable name, so Fava reads it as a day
+      // period, offset in days — never as the fiscal period it folds to.
+      const folded = word!
+        .replace(/[\u0130\u0131]/g, "i")
+        .replace(/\u017f/g, "s")
+        .toLowerCase();
+      if (
+        (folded === "fiscal_year" || folded === "fiscal_quarter") &&
+        name !== folded
+      ) {
+        return formatDateAxis(
+          calendarToIsoDate(addCalendarDays(day, offset)),
+          "daily",
+          fiscalYearEnd,
+        );
+      }
+      if (name === "fiscal_quarter" && !hasFiscalQuarters) return text;
       const { step, interval } = WORDS[name]!;
       return formatDateAxis(
         calendarToIsoDate(step(day, offset)),
