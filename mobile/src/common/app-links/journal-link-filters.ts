@@ -1,3 +1,4 @@
+import { toAsciiNumerals } from "../ascii-numerals";
 import {
   NO_FILTERS,
   type TransactionFilters,
@@ -52,14 +53,26 @@ const periodDays = (
 /**
  * The window a dashboard `time` expression names: a period, or two joined as
  * `2025-01 - 2025-03`. Weeks and anything else unparsed filter nothing.
+ *
+ * Read as the server reads it (#426): its lexer skips whitespace between
+ * tokens, so a refinement dash may carry spaces (`2026 - 03` is March, not a
+ * range to a month), and Python's `\d` reads Arabic-Indic digits. Closing
+ * the spaces and folding the digits up front lets `periodDays` read a lone
+ * period first; only then is a dash before a four-digit year a range
+ * separator, which a day refinement's two-digit field never is.
  */
 const timeWindow = (
   time: string,
 ): { start: string; end: string } | undefined => {
-  const parts = time.split(/\s+-\s+/);
-  if (parts.length > 2) return undefined;
-  const first = periodDays(parts[0].trim());
-  const last = parts.length === 2 ? periodDays(parts[1].trim()) : first;
+  const closed = toAsciiNumerals(time)
+    .trim()
+    .replace(/\s*-\s*/g, "-");
+  const single = periodDays(closed);
+  if (single) return single;
+  const range = /^(.+)-(\d{4}(?:-(?:Q[1-4]|\d{2}(?:-\d{2})?))?)$/i.exec(closed);
+  if (!range) return undefined;
+  const first = periodDays(range[1]);
+  const last = periodDays(range[2]);
   if (!first || !last || first.start > last.end) return undefined;
   return { start: first.start, end: last.end };
 };
