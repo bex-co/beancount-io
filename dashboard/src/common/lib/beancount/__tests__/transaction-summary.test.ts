@@ -712,6 +712,20 @@ describe("summarizeTransaction", () => {
       expect(makeAccountMatcher("^Expenses:\\d+$")("Expenses:١٢٣")).toBe(true);
     });
 
+    // A class of escapes alone still ends at its `]`: read as open, the `\w`
+    // after it was written as class items and selected nothing.
+    it("reads what follows a class of escapes outside the class", () => {
+      for (const pattern of [
+        "^[\\w]+:\\w+:\\w+$",
+        "^Assets:[\\w\\-]+:\\w+$",
+        "[\\w\\s]+:\\bChecking\\b",
+      ]) {
+        const matches = makeAccountMatcher(pattern);
+        expect(matches("Assets:Bank:Checking")).toBe(true);
+        expect(matches("Expenses:Food")).toBe(false);
+      }
+    });
+
     // Python reads an escaped punctuation mark as the mark itself, so the
     // pattern the ledger honors must keep selecting here.
     it("reads a punctuation escape as its character, as Python does", () => {

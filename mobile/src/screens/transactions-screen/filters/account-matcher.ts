@@ -133,6 +133,8 @@ function translatePythonOnly(source: string, categories = true): string {
       } else {
         out += escape;
       }
+      // An escape is an item, so a `]` after it closes the class (`[\w]`).
+      classOpen = false;
       index += 2;
       continue;
     }
