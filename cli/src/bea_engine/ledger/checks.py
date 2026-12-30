@@ -142,6 +142,15 @@ def refuse_early_sales(proposal: Judged) -> None:
         raise EarlySaleRejected(early, proposal.ledger)
 
 
+def refuse_early_covers(proposal: Judged) -> None:
+    """A cover booked ahead of the sale that opens its short (w1/796).
+
+    Judged here for the same reason: Beancount takes it for a purchase that the sale then closes, or blames the sale.
+    """
+    if early := [item for item in proposal.early_covers if item.refused]:
+        raise unopened_shorts.EarlyCoverRejected(early, proposal)
+
+
 def refuse_currency_less_costs(proposal: Judged) -> None:
     """A posting at a cost whose currency booking found nowhere (w1/637).
 
@@ -466,6 +475,7 @@ CHECKS: tuple[Callable[[Judged], None], ...] = (
     refuse_undated_moves,
     refuse_late_lots,
     refuse_early_sales,
+    refuse_early_covers,
     refuse_currency_less_costs,
     refuse_uncosted_legs,
     refuse_wrong_types_it_had,  # Before the next, which holds too where every error is an old one.
@@ -493,6 +503,7 @@ def warnings(proposal: Judged) -> list[str]:
             proposal.filenames,
         ),
         *unopened_shorts.warnings(proposal.unopened, partial(called, proposal), proposal.written_price),
+        *unopened_shorts.early_warnings(proposal),
         # A write that is no import is refused for these.
         *uncosted_covers.warnings(proposal, proposal.beside_shorts),
     ]

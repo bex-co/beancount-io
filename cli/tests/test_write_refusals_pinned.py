@@ -57,11 +57,16 @@ EARLY = {
     "main.bean": f'{OPENS}include "broker.bean"\n',
     "broker.bean": ";\n" * 60 + '2024-06-01 * "Buy"\n  Assets:Broker  5 HOOL {20.00 USD}\n  Assets:Cash\n',
 }
+SHORTED = {
+    **EARLY,
+    "broker.bean": ";\n" * 60 + '2024-06-01 * "Sell"\n  Assets:Broker  -1 PUT150 {20.00 USD}\n  Assets:Cash\n',
+}
 
 SELF_COST = ("Assets:Other 5 USD {}", "Income:Salary -5 USD")
 UNDATED_MOVE = ("Assets:Broker -10 VTI {100.00 USD, 2024-01-10}", "Assets:Other 10 VTI {100.00 USD}")
 LATE_LOT = ("Assets:Broker 1 VTI {100.00 USD, 2031-01-01}", "Assets:Cash -100.00 USD")
 EARLY_SALE = ("Assets:Broker -5 HOOL {20.00 USD} @ 25 USD", "Assets:Cash 125.00 USD", "Income:Gains")
+EARLY_COVER = ("Assets:Broker 1 PUT150 {20.00 USD} @ 15 USD", "Assets:Cash -15.00 USD", "Income:Gains")
 CURRENCY_LESS = ("Assets:Other 1 ABC {250.00}", "Equity:Opening")
 PRICED_SALE = ("Assets:Broker -5 VTI @ 120 USD", "Assets:Cash 600 USD")
 FILLED_SALE = ("Assets:Broker -5 VTI", "Income:Gains")
@@ -146,6 +151,8 @@ REFUSED = {
     "late lot alone": one(*LATE_LOT),
     "early sale": batch(EARLY_SALE, ledger=EARLY["main.bean"], files=EARLY),
     "early sale alone": one(*EARLY_SALE, ledger=EARLY["main.bean"], files=EARLY),
+    "early cover": batch(EARLY_COVER, ledger=SHORTED["main.bean"], files=SHORTED),
+    "early cover alone": one(*EARLY_COVER, ledger=SHORTED["main.bean"], files=SHORTED),
     "cost with no currency": batch(CURRENCY_LESS),
     "cost with no currency alone": one(*CURRENCY_LESS),
     # Legs that book beside the lots.
@@ -367,7 +374,14 @@ ORDERED = {
         ledger=EARLY["main.bean"],
         files=EARLY,
     ),
+    "early sale, early cover": batch(
+        EARLY_COVER,
+        EARLY_SALE,
+        ledger=EARLY["main.bean"],
+        files={**EARLY, "broker.bean": EARLY["broker.bean"] + SHORTED["broker.bean"]},
+    ),
     "early sale, cost with no currency": batch(CURRENCY_LESS, EARLY_SALE, ledger=EARLY["main.bean"], files=EARLY),
+    "early cover, cost with no currency": batch(CURRENCY_LESS, EARLY_COVER, ledger=SHORTED["main.bean"], files=SHORTED),
     "cost with no currency, priced sale": batch(PRICED_SALE, CURRENCY_LESS),
     "priced sale, filled sale": batch(FILLED_SALE, PRICED_SALE),
     "priced sale, empty cost under NONE": batch(PRICED_SALE, EMPTY_UNDER_NONE),
@@ -384,6 +398,9 @@ ORDERED = {
 WARNED = {
     "update": update(COINS, "--narration", "Tokens"),
     "clean": one(*LUNCH),
+    "early expiry": one(
+        "Assets:Broker 1 PUT150 {20.00 USD}", "Income:Gains", ledger=SHORTED["main.bean"], files=SHORTED
+    ),
     "clean where the ledger did not load": Case(
         args=("open", "--account", "Assets:New", "--date", "2024-06-01"), **script(STOPS)
     ),

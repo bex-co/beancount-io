@@ -23,11 +23,14 @@ option at a gain needs nothing more for one, since no usual purchase says that;
 shares, bonds and coins do, so they are written without a word where the ledger
 has nothing that they could close. So is a cover with no price or an assignment
 that names nothing the ledger knows: they say what a purchase says.
+
+The short may also be there and stand below the posting, in another file: `early` (w1/796).
 """
 
 from __future__ import annotations
 
 import datetime
+import os
 import re
 import shlex
 from collections import defaultdict
@@ -36,9 +39,15 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from difflib import SequenceMatcher
 from enum import Enum
-from typing import Any, NamedTuple
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from bea_engine.ledger import entry_places, lot_specs, unheld_lots
+from bea_engine.ledger.refusals import CandidateRejected, _collapse_repeats, _ErrorRecord
+from bea_engine.ledger.text import is_encrypted_member
+
+if TYPE_CHECKING:
+    from bea_engine.ledger.proposal import Proposal
 
 #: What a refused posting is recorded as, for a batch.
 NO_SHORT_HELD = "no short held"
@@ -596,4 +605,261 @@ def warnings(
             f"{_not_short(item)}, so the new transaction{title} closes no short with {_quoted(item)}: it adds a long "
             f"lot. {advice(item, called, price, is_written=True)}"
         )
+    return said
+
+
+class _Ahead(NamedTuple):
+    """A posting of a write that books ahead of what gives units up at its cost, on its day in another file."""
+
+    entry: Any  # as typed
+    posting: Any  # as typed
+    sale: Any
+    #: The file of the sale, and its line there.
+    place: tuple[Path, int]
+
+
+class Early(NamedTuple):
+    """One that closes the short which that sale opens (w1/796)."""
+
+    ahead: _Ahead
+    form: _Form | None
+    #: The file at whose end the whole write books behind every such sale.
+    into: Path
+    refused: bool
+    #: Whether another entry of the write has to stay ahead of a sale, as a purchase does.
+    alone: bool = False
+
+    @property
+    def is_option(self) -> bool:
+        return _is_option(self.ahead.posting.units.currency)
+
+
+def early(proposal: Proposal) -> list[Early]:
+    """What a write closes of shorts that are opened further down on the same day in another file (w1/796).
+
+    Beancount books one day's transactions by line number, whichever file holds
+    them. A cover that comes ahead of its sale opens a long lot, which the sale
+    then closes: the lots, the balances and the income are right, and `report
+    capital-gains` has neither a sale nor a cover to count. It is the mirror of
+    a sale ahead of its purchase (w1/402).
+
+    What the posting closes behind the sale is read from a load that has the
+    write there, which only a write with such a sale pays for. So units that
+    are a purchase wherever they stand are none of these, nor is what closes a
+    short that the account had before. The rest is refused where Beancount
+    refuses it for its place, blaming a cost or the sale, and where an option
+    loses its gain from the report. Shares of an employee plan say what a cover
+    of shares says, and are right ahead of their sale: those are written with a
+    warning, and so is an option with no price, which changes no lot and no
+    gain, but only which entry the report asks for one.
+    """
+    waiting = _ahead_of_a_sale(proposal)
+    if not waiting:
+        return []
+    into = max((item.place for item in waiting), key=lambda place: place[1])[0]
+    behind = proposal.appended_to(into)
+    if behind is None:
+        return []
+    failed = set[int | None]()
+    for error in behind.errors:
+        path, line = behind.place(error.source or {})
+        starts = (start for start in proposal.own_written if path == proposal.target and start <= line)
+        failed.add(max(starts, default=None))
+    if None in failed:
+        return []  # The ledger's own entries do not book with the write there.
+    closing = unheld_lots._closing(behind.entries, _account)
+    found = []
+    closes = dict[int, int]()  # the lines of the postings that close units there, each with that of its entry
+    for start in proposal.own_written:
+        entry = behind.transactions.get((proposal.target, start))
+        for leg in unheld_lots._costed(entry) if entry is not None else ():
+            path, line = behind.place(leg.meta or {})
+            if path == proposal.target and closing[id(leg)]:
+                closes[line] = start
+    for item in waiting:
+        start, line = item.entry.meta["lineno"], item.posting.meta["lineno"]
+        if start in failed or line not in closes:
+            continue
+        booked = behind.transactions[proposal.target, start]
+        legs = [leg for leg in unheld_lots._costed(booked) if behind.place(leg.meta or {})[1] == line]
+        form = _form(booked, item.entry, legs[0], proposal.options)
+        is_option = _is_option(item.posting.units.currency)
+        if start in proposal.failed or _breaks_a_sale(proposal, item):
+            # Of shares at a stated cost and no gain, more may have been sold than were bought first.
+            if not (is_option or form is _Form.COVER or _names_no_cost(item.posting)):
+                continue
+            refused = True
+        elif form is _Form.COVER:
+            refused = is_option and not proposal.imported
+        elif is_option and form in (_Form.EXPIRY, _Form.PAID, _Form.TRADE):
+            refused = False
+        else:
+            continue
+        found.append(Early(item, form, into, refused))
+    # What opens a lot here and closes a short there is a purchase, but for the postings found that can be nothing else.
+    turned = closes.keys() - _closes(proposal) - {item.ahead.posting.meta["lineno"] for item in found if item.is_option}
+    apart = {closes[line] for line in turned} | (failed - proposal.failed)
+    apart -= {item.ahead.entry.meta["lineno"] for item in found if item.refused}
+    return [item._replace(alone=bool(apart)) for item in found]
+
+
+def _closes(proposal: Proposal) -> set[int]:
+    """The lines of the postings of a write that close units its account has before them."""
+    closing = unheld_lots._closing(proposal.entries, _account)
+    return {
+        leg.meta["lineno"]
+        for entry in proposal.own_transactions
+        for leg in unheld_lots._costed(entry)
+        if closing[id(leg)] and "lineno" in (leg.meta or {})
+    }
+
+
+def _account(leg: Any) -> str:
+    return str(leg.account)
+
+
+def _key(leg: Any) -> _Key:
+    return leg.account, leg.units.currency
+
+
+def _ahead_of_a_sale(proposal: Proposal) -> list[_Ahead]:
+    """The postings of a write that may close a short which another file opens further down on that day, each with the
+    last entry there that gives units up at its cost. One that closes units its account has before it is left out."""
+    from beancount.core.data import Transaction
+
+    taken = [
+        (entry, leg)
+        for entry in proposal.own_written.values()
+        for leg in entry.postings
+        if leg.cost is not None and unheld_lots._units(leg) > 0 and _may_cover(leg)
+    ]
+    if not taken:
+        return []
+    days = {entry.date for entry, _ in taken}
+    # What booking has an error on lacks the postings that it could not book, so it is read as typed.
+    sales = {
+        entry_places._meta_location(entry): entry
+        for entry in [*proposal.entries, *_failed_entries(proposal.load_errors)]
+        if entry.date in days and isinstance(entry, Transaction)
+    }
+    found: list[_Ahead] = []
+    for entry, posting in taken:
+        wanted = lot_specs._cost_terms(posting.cost, posting.units)
+        later = []
+        for sale in sales.values():
+            if sale.date != entry.date or (sale.meta.get("lineno") or 0) < entry.meta["lineno"]:
+                continue
+            path = proposal.real(sale.meta.get("filename")).resolve()
+            if path == proposal.target or path not in proposal.original_lines:
+                continue
+            if any(
+                lot_specs._lot_matches(wanted, lot_specs._cost_terms(leg.cost, leg.units, sale.date))
+                for leg in _given(sale, _key(posting))
+            ):
+                later.append(_Ahead(entry, posting, sale, (path, sale.meta["lineno"])))
+        found += [max(later, key=lambda item: item.place[1])] if later else []
+    if not found:
+        return []
+    closes = _closes(proposal)
+    return [item for item in found if item.posting.meta["lineno"] not in closes]
+
+
+def _may_cover(posting: Any) -> bool:
+    """Whether units taken in at a cost can be told from a purchase: shares, bonds and coins with a cost and no price
+    are one."""
+    return posting.price is not None or _names_no_cost(posting) or _is_option(str(posting.units.currency))
+
+
+def _names_no_cost(posting: Any) -> bool:
+    """Whether a posting as typed leaves its cost to the lot that it closes."""
+    return lot_specs._cost_terms(posting.cost, posting.units)[0] is None
+
+
+def _given(entry: Any, key: _Key) -> list[Any]:
+    """The postings of an entry that give up units of a commodity at a cost."""
+    return [leg for leg in entry.postings if leg.cost is not None and unheld_lots._units(leg) < 0 and _key(leg) == key]
+
+
+def _failed_entries(errors: Iterable[Any]) -> list[Any]:
+    from beancount.core.data import Transaction
+
+    return [error.entry for error in errors if isinstance(getattr(error, "entry", None), Transaction)]
+
+
+def _breaks_a_sale(proposal: Proposal, item: _Ahead) -> bool:
+    """Whether the write makes an entry of the ledger fail that gives up the same units."""
+    broken = [
+        number
+        for number, error in enumerate(proposal.load_errors)
+        for entry in _failed_entries([error])
+        if not proposal.own(entry) and _given(entry, _key(item.posting))
+    ]
+    return bool(broken) and not proposal.standing(proposal.load_errors).keys() >= set(broken)
+
+
+class EarlyCoverRejected(CandidateRejected):
+    """Postings that would close a short before the sale of the same day that opens it, which a write refuses
+    (w1/796). `--into` the file of that sale appends behind it; the destination is never picked silently."""
+
+    def __init__(self, found: Sequence[Early], proposal: Proposal) -> None:
+        records = []
+        for item in found:
+            lead, deed = _books_ahead(item, proposal, "would book")
+            again = "rerun it by itself" if item.alone else "rerun"
+            records.append(
+                _ErrorRecord(
+                    "early cover",
+                    f"Proposed append (not written): {lead}. Beancount books one day's transactions by line number, "
+                    "whichever file holds them, so it finds too little of the short to close there.",
+                    item.ahead.posting.meta["lineno"],
+                    [f"Append it after that {deed}: {_behind(item, proposal, again)}."],
+                    proposal.target,
+                )
+            )
+        super().__init__(
+            "A posting would close a short before the sale that opens it, made the same day in another file; nothing "
+            "was written.",
+            details=_collapse_repeats(records),
+            locations=[(proposal.target, record.lineno) for record in records],
+            records=records,
+        )
+
+
+def _books_ahead(item: Early, proposal: Proposal, books: str) -> tuple[str, str]:
+    """`The posting "<units> <cost>" in <account> on <date> <books> ahead of that day's sale at <file>:<line>`, and
+    what that sale is: one, a transfer or a split."""
+    entry, leg, sale, (path, line) = item.ahead
+    deed = unheld_lots._deed(sale, _given(sale, _key(leg)), proposal.options)[0]
+    posting = f"{format(leg.units.number, 'f')} {leg.units.currency} {_spec(leg.cost)}"
+    where = f"in {leg.account} on {entry.date} {books} ahead of that day's {deed} at {path}:{line}"
+    return f'The posting "{posting}" {where}', deed
+
+
+def _behind(item: Early, proposal: Proposal, again: str) -> str:
+    """How to put the entry behind that sale."""
+    into = os.path.relpath(item.into, proposal.ledger.parent)
+    if is_encrypted_member(item.into):
+        return f"{into} is encrypted, and bea does not write to it, so add it there by hand"
+    return f"{again} with --into {shlex.quote(into)}"
+
+
+def early_warnings(proposal: Proposal) -> list[str]:
+    """What is said of an accepted write that has a posting ahead of the sale whose short it may close (w1/796)."""
+    said = []
+    for item in proposal.early_covers:
+        lead, deed = _books_ahead(item, proposal, "books")
+        move = f"move it below that {deed}, or {_behind(item, proposal, 'write it')} instead"
+        if item.form is not _Form.COVER:
+            text = (
+                f"the lots and the income are right, but `report capital-gains` asks for the price of that {deed}. "
+                f"To have it ask for this one's, {move}."
+            )
+        elif item.is_option:
+            text = f"`report capital-gains` lists no cover. To have it listed, {move}."
+        else:
+            text = (
+                f"if it closes the short opened there, `report capital-gains` lists no cover, so {move}. If the units "
+                "given up there are these, nothing is missing."
+            )
+        said.append(f"{lead}, which then closes it: {text}")
     return said

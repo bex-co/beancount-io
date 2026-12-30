@@ -834,12 +834,19 @@ def test_a_cover_tried_without_the_row_that_opens_its_short(tmp_path: Path) -> N
 
 
 def test_a_short_opened_further_down_that_day(tmp_path: Path) -> None:
-    """Beancount orders a day by the lines of its files, so the sale closes the lot that the cover opened."""
+    """Beancount orders a day by the lines of its files, so the sale would close the lot that the cover opens. The
+    short is not missing, and what is said is where the cover belongs (w1/796)."""
     (tmp_path / "opened.bean").write_text("\n" * 200 + _sold(date=DAY))
     ledger = tmp_path / "main.bean"
     ledger.write_text(OPENS + 'include "opened.bean"\n')
 
-    assert _add(ledger, COVER) == []
+    refused = _refusal(ledger, _row("BTC", COVER))
+    assert str(refused).startswith("A posting would close a short before the sale that opens it")
+    assert "is not short in" not in " ".join(refused.details)
+
+    [warned] = _add(ledger, NO_PRICE)
+    assert "books ahead of that day's sale" in warned
+    assert "is not short in" not in warned
     assert _lots(ledger) == {}
 
 

@@ -604,6 +604,12 @@ class Proposal:
         return [] if self.imported else unopened_shorts.as_errors(self.unopened, self._placed[0])
 
     @cached_property
+    def early_covers(self) -> list[unopened_shorts.Early]:
+        """What the write closes of shorts that other files open further down that day, where Beancount books it as a
+        long lot that the sale then takes (w1/796)."""
+        return unopened_shorts.early(self) if self.appended_costs else []
+
+    @cached_property
     def errors(self) -> list[Any]:
         """Everything wrong with the ledger with the write, in line order."""
         unheld, answered = self._unheld
@@ -776,6 +782,32 @@ class Proposal:
                 rows += texts
                 came[path] += [line] * len(texts)
             contents[path] = b"\n".join(rows)
+        return self._loaded_with(contents, lambda path, line: (path, came[path][line] if path in came else line))
+
+    def appended_to(self, path: Path) -> rewrites.Books | None:
+        """The ledger with what the write appends at the end of `path` instead, another of its files, as `--into` puts
+        it there; None where it does not load (w1/796). The write's own lines are placed as in the write itself."""
+        if self.snapshot is None or self.also:
+            return None
+        start, stood = len(self.original_lines[path]), self.original_lines.get(self.target, [])
+        contents = {
+            self.target: b"\n".join([*stood, b""]),
+            path: b"\n".join([*self.original_lines[path], *self._candidate_lines[self.existing_lines :], b""]),
+        }
+
+        def place(name: Path, line: int) -> tuple[Path, int]:
+            return (self.target, line - start + self.existing_lines) if name == path and line > start else (name, line)
+
+        return self._loaded_with(contents, place)
+
+    def _loaded_with(
+        self, contents: Mapping[Path, bytes], at: Callable[[Path, int], tuple[Path, int]]
+    ) -> rewrites.Books | None:
+        """The ledger with other `contents` of some files, the write's own among them. `at` says where a line of a file
+        stands in the write."""
+        if self.snapshot is None:
+            return None
+        names = {path.resolve(): path for path in self.snapshot.contents} | {self.target: self.file}
         others = {names[path]: content for path, content in contents.items() if path != self.target}
         try:
             with self.snapshot.staged(contents[self.target], self.file, others) as (root, staged):
@@ -788,19 +820,21 @@ class Proposal:
             name, line = str(meta.get("filename", "")), meta.get("lineno")
             if name not in paths:
                 paths[name] = staged.get(Path(name), Path(name)).resolve()
-            line = line if isinstance(line, int) else 0
-            return paths[name], came[paths[name]][line] if paths[name] in came else line
+            return at(paths[name], line if isinstance(line, int) else 0)
+
+        def placed(error: Any) -> Any:
+            if not error.source:
+                return error
+            path, line = place(error.source)
+            moved = {} if path == paths[str(error.source.get("filename", ""))] else {"filename": str(path)}
+            return error._replace(source={**error.source, **moved, "lineno": line})
 
         found = [
             *found,
             *self.snapshot.staged_include_errors(self.file),
             *managed_load.data_type_errors(loaded, loaded_options),
         ]
-        placed = [
-            error._replace(source={**error.source, "lineno": place(error.source)[1]}) if error.source else error
-            for error in found
-        ]
-        stood = self.standing(placed, staged)
+        stood = self.standing([placed(error) for error in found], staged) if found else {}
         return rewrites.Books(loaded, [error for n, error in enumerate(found) if n not in stood], place)
 
     @cached_property

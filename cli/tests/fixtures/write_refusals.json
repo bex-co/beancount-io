@@ -187,6 +187,45 @@
    "wrote": []
   }
  },
+ "early cover": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: A posting would close a short before the sale that opens it, made the same day in another file; nothing was written.",
+    "  Row 1: Proposed append (not written): The posting \"1 PUT150 {20.00 USD}\" in Assets:Broker on 2024-06-01 would book ahead of that day's sale at <ledger>/broker.bean:61. Beancount books one day's transactions by line number, whichever file holds them, so it finds too little of the short to close there.; Append it after that sale: rerun with --into broker.bean."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"A posting would close a short before the sale that opens it, made the same day in another file; nothing was written.\", \"exit_code\": 1, \"details\": [\"Row 1: Proposed append (not written): The posting \\\"1 PUT150 {20.00 USD}\\\" in Assets:Broker on 2024-06-01 would book ahead of that day's sale at <ledger>/broker.bean:61. Beancount books one day's transactions by line number, whichever file holds them, so it finds too little of the short to close there.; Append it after that sale: rerun with --into broker.bean.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"unwritten_rows\": [0], \"rejected_rows\": [0]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "early cover alone": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: A posting would close a short before the sale that opens it, made the same day in another file; nothing was written.",
+    "  Proposed append (not written): The posting \"1 PUT150 {20.00 USD}\" in Assets:Broker on 2024-06-01 would book ahead of that day's sale at <ledger>/broker.bean:61. Beancount books one day's transactions by line number, whichever file holds them, so it finds too little of the short to close there.",
+    "  Append it after that sale: rerun with --into broker.bean."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"A posting would close a short before the sale that opens it, made the same day in another file; nothing was written.\", \"exit_code\": 1, \"details\": [\"Proposed append (not written): The posting \\\"1 PUT150 {20.00 USD}\\\" in Assets:Broker on 2024-06-01 would book ahead of that day's sale at <ledger>/broker.bean:61. Beancount books one day's transactions by line number, whichever file holds them, so it finds too little of the short to close there.\", \"Append it after that sale: rerun with --into broker.bean.\"]}}"
+   ],
+   "wrote": []
+  }
+ },
  "cost with no currency": {
   "text": {
    "exit": 1,
@@ -1602,6 +1641,26 @@
    "wrote": []
   }
  },
+ "early sale, early cover (both)": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: A sale would book before a purchase made the same day in another file; nothing was written.",
+    "  Row 1: Proposed append (not written): The posting \"1 PUT150 {20.00 USD}\" in Assets:Broker on 2024-06-01 would book ahead of that day's sale at <ledger>/broker.bean:124. Beancount books one day's transactions by line number, whichever file holds them, so it finds too little of the short to close there.; Append it after that sale: rerun with --into broker.bean.",
+    "  Row 2: Proposed append (not written): The sale of HOOL from Assets:Broker on 2024-06-01 would book ahead of that day's purchase at <ledger>/broker.bean:61. Beancount books one day's transactions by line number, whichever file holds them, so the sale finds too little of the lot to sell there.; Append it after that purchase: rerun with --into broker.bean."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"A sale would book before a purchase made the same day in another file; nothing was written.\", \"exit_code\": 1, \"details\": [\"Row 1: Proposed append (not written): The posting \\\"1 PUT150 {20.00 USD}\\\" in Assets:Broker on 2024-06-01 would book ahead of that day's sale at <ledger>/broker.bean:124. Beancount books one day's transactions by line number, whichever file holds them, so it finds too little of the short to close there.; Append it after that sale: rerun with --into broker.bean.\", \"Row 2: Proposed append (not written): The sale of HOOL from Assets:Broker on 2024-06-01 would book ahead of that day's purchase at <ledger>/broker.bean:61. Beancount books one day's transactions by line number, whichever file holds them, so the sale finds too little of the lot to sell there.; Append it after that purchase: rerun with --into broker.bean.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"unwritten_rows\": [0, 1], \"rejected_rows\": [0, 1]}}}"
+   ],
+   "wrote": []
+  }
+ },
  "early sale, cost with no currency (both)": {
   "text": {
    "exit": 1,
@@ -1618,6 +1677,26 @@
    "stdout": [],
    "stderr": [
     "{\"error\": {\"category\": \"validation\", \"message\": \"A sale would book before a purchase made the same day in another file; nothing was written.\", \"exit_code\": 1, \"details\": [\"Row 1: Proposed append (not written): Assets:Other: the cost {250.00} has no currency, and no other posting states one (Equity:Opening has no amount): write '{250.00 USD}', or give Equity:Opening its amount.\", \"Row 2: Proposed append (not written): The sale of HOOL from Assets:Broker on 2024-06-01 would book ahead of that day's purchase at <ledger>/broker.bean:61. Beancount books one day's transactions by line number, whichever file holds them, so the sale finds too little of the lot to sell there.; Append it after that purchase: rerun with --into broker.bean.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"unwritten_rows\": [0, 1], \"rejected_rows\": [0, 1]}}}"
+   ],
+   "wrote": []
+  }
+ },
+ "early cover, cost with no currency (both)": {
+  "text": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "Error: A posting would close a short before the sale that opens it, made the same day in another file; nothing was written.",
+    "  Row 1: Proposed append (not written): Assets:Other: the cost {250.00} has no currency, and no other posting states one (Equity:Opening has no amount): write '{250.00 USD}', or give Equity:Opening its amount.",
+    "  Row 2: Proposed append (not written): The posting \"1 PUT150 {20.00 USD}\" in Assets:Broker on 2024-06-01 would book ahead of that day's sale at <ledger>/broker.bean:61. Beancount books one day's transactions by line number, whichever file holds them, so it finds too little of the short to close there.; Append it after that sale: rerun with --into broker.bean."
+   ],
+   "wrote": []
+  },
+  "json": {
+   "exit": 1,
+   "stdout": [],
+   "stderr": [
+    "{\"error\": {\"category\": \"validation\", \"message\": \"A posting would close a short before the sale that opens it, made the same day in another file; nothing was written.\", \"exit_code\": 1, \"details\": [\"Row 1: Proposed append (not written): Assets:Other: the cost {250.00} has no currency, and no other posting states one (Equity:Opening has no amount): write '{250.00 USD}', or give Equity:Opening its amount.\", \"Row 2: Proposed append (not written): The posting \\\"1 PUT150 {20.00 USD}\\\" in Assets:Broker on 2024-06-01 would book ahead of that day's sale at <ledger>/broker.bean:61. Beancount books one day's transactions by line number, whichever file holds them, so it finds too little of the short to close there.; Append it after that sale: rerun with --into broker.bean.\"], \"result\": {\"written\": 0, \"written_rows\": [], \"unwritten_rows\": [0, 1], \"rejected_rows\": [0, 1]}}}"
    ],
    "wrote": []
   }
@@ -1900,6 +1979,36 @@
     "+ 2024-06-01 * \"One\"",
     "+   Expenses:Fees   7 USD",
     "+   Assets:Cash    -7 USD"
+   ]
+  }
+ },
+ "early expiry": {
+  "text": {
+   "exit": 0,
+   "stdout": [
+    "Added 1 transaction to <ledger>/main.bean."
+   ],
+   "stderr": [
+    "The posting \"1 PUT150 {20.00 USD}\" in Assets:Broker on 2024-06-01 books ahead of that day's sale at <ledger>/broker.bean:61, which then closes it: the lots and the income are right, but `report capital-gains` asks for the price of that sale. To have it ask for this one's, move it below that sale, or write it with --into broker.bean instead."
+   ],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"One\"",
+    "+   Assets:Broker  1 PUT150 {20.00 USD}",
+    "+   Income:Gains"
+   ]
+  },
+  "json": {
+   "exit": 0,
+   "stdout": [
+    "{\"bea\": \"<version>\", \"target\": {\"file\": \"<ledger>/main.bean\", \"into\": \"<ledger>/main.bean\"}, \"data\": {\"written\": 1, \"directive\": {\"meta\": {}, \"date\": \"2024-06-01\", \"flag\": \"*\", \"payee\": null, \"narration\": \"One\", \"tags\": [], \"links\": [], \"postings\": [{\"account\": \"Assets:Broker\", \"units\": {\"number\": \"1\", \"currency\": \"PUT150\"}, \"cost\": {\"number\": \"20.00\", \"number_total\": null, \"currency\": \"USD\", \"date\": null, \"label\": null}, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}, {\"account\": \"Income:Gains\", \"units\": null, \"cost\": null, \"price\": null, \"flag\": null, \"meta\": {}, \"price_total\": null}]}, \"entry\": \"2024-06-01 * \\\"One\\\"\\n  Assets:Broker  1 PUT150 {20.00 USD}\\n  Income:Gains\\n\", \"warnings\": [\"The posting \\\"1 PUT150 {20.00 USD}\\\" in Assets:Broker on 2024-06-01 books ahead of that day's sale at <ledger>/broker.bean:61, which then closes it: the lots and the income are right, but `report capital-gains` asks for the price of that sale. To have it ask for this one's, move it below that sale, or write it with --into broker.bean instead.\"]}, \"truncated\": false}"
+   ],
+   "stderr": [],
+   "wrote": [
+    "+ ",
+    "+ 2024-06-01 * \"One\"",
+    "+   Assets:Broker  1 PUT150 {20.00 USD}",
+    "+   Income:Gains"
    ]
   }
  },

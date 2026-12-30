@@ -2287,6 +2287,24 @@ holdings ahead of it already cover is written where it lands, and so is one that
 opens a short on a day whose later units of that lot only cover shorts the
 ledger already holds.
 
+A short bought back on the day it was sold is the mirror. Ahead of its sale in
+another file, the cover opens a long lot, which the sale then closes: `check` is
+clean and the income is right, but `report capital-gains` lists no gain. So an
+option bought back or expired at a price (`@ 0.00 USD` too) is refused there by
+`add transaction` and `add transactions`, with the sale's `file:line` and the
+`--into` that appends after it. So is any cover that fails to book only because
+of its place, such as one with `{}`; `import --apply` refuses those as well.
+These are written, with a warning that gives the same `--into`:
+
+- other covers of an option in an import;
+- an option closed without a price, such as an assignment, where only the
+  posting that the report asks a price for changes;
+- shares, funds and coins at a price: an employee plan sold the same day says
+  the same, and is right ahead of its sale.
+
+A purchase, a vest and a cover of a short held before that day are written where
+they land.
+
 Payees, narrations, lot labels, string metadata, and the string fields of
 `note`, `event`, and `custom` are written on one line: runs of CR/LF line breaks become spaces
 in single adds, bulk JSON, and imports, so a pasted multi-line value can never

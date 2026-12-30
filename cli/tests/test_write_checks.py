@@ -61,6 +61,8 @@ def judged(folder: Path, *postings: str, books: str = BOOKS, bought: str = "", *
 
 # The same day's purchase stands lower in its file than the sale does in the root, so the sale books first.
 BOUGHT = ";\n" * 40 + '2024-06-01 * "Buy"\n  Assets:Broker  5 HOOL {20.00 USD}\n  Assets:Cash\n'
+# And a contract sold that day, which is bought back in the root.
+SHORTED = ";\n" * 40 + '2024-06-01 * "Sell"\n  Assets:Broker  -1 PUT150 {20.00 USD}\n  Assets:Cash\n'
 
 #: A write that each check refuses, and the class or the words that it is refused with.
 REFUSED: dict[Callable[[checks.Judged], None], tuple[tuple[str, ...], dict[str, Any], str]] = {
@@ -76,6 +78,11 @@ REFUSED: dict[Callable[[checks.Judged], None], tuple[tuple[str, ...], dict[str, 
         "LateLotRejected",
     ),
     checks.refuse_early_sales: (EARLY, {"bought": BOUGHT}, "EarlySaleRejected"),
+    checks.refuse_early_covers: (
+        ("Assets:Broker 1 PUT150 {20.00 USD} @ 15.00 USD", "Assets:Cash -15.00 USD", "Income:Gains"),
+        {"bought": SHORTED},
+        "EarlyCoverRejected",
+    ),
     checks.refuse_currency_less_costs: (
         ("Assets:Other 1 ABC {250.00}", "Income:Gains"),
         {},
