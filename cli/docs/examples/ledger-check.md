@@ -45,8 +45,9 @@ On a ledger you share, anyone with write access can add a plugin by Git push or
 file upload. It then runs in this job, and on the computer of every member who
 checks or queries their copy, as that member. Give write access only to people
 you would let run code on your machine, and after a pull, before you run `bea`
-or `bean-check`, review new `plugin` and `insert_pythonpath` lines and any
-changed plugin files.
+or `bean-check`, review new `plugin` and `insert_pythonpath` lines and any new
+or changed Python file, not only the plugins: with `PYTHONPATH=.`, a `json.py`
+in the folder that no ledger file names is imported too.
 
 ## Pre-commit hooks
 

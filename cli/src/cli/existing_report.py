@@ -18,6 +18,11 @@ from cli.agent_guidance import ENCRYPTED_ONLY
 #: How many errors other than plugins and options the text report shows.
 SHOWN_ERRORS = 5
 
+#: What the `PYTHONPATH=.` command of a plugin beside the ledger does, said before the command itself.
+RUNS_FOLDER_CODE = (
+    "PYTHONPATH=. runs this folder's Python code as you, so read that code first if the books are not yours."
+)
+
 
 def attention(description: dict[str, Any], check_command: str) -> list[dict[str, str]]:
     """Each problem as `{kind, location, subject, message, next}`; empty for a clean ledger."""
@@ -50,11 +55,20 @@ def attention(description: dict[str, Any], check_command: str) -> list[dict[str,
                 "Beancount 2 shipped plugins that Beancount 3 dropped.",
                 "Remove the plugin line, or replace it with a Beancount 3 plugin that does the same.",
             )
+        elif plugin["import_cause"] is not None:
+            # The engine found the module, through `insert_pythonpath` or the
+            # user's own PYTHONPATH, so setting PYTHONPATH changes nothing.
+            kind, message, step = (
+                "plugin-import-failed",
+                f"Plugin `{name}` did not load: bea found `{top}`, but the import failed: {plugin['import_cause']}.",
+                "Fix what the plugin imports. If it needs a package that bea's managed engine does not include, no "
+                "bea command installs one; remove the plugin line to use the ledger with bea without that error.",
+            )
         elif plugin["source"] == "beside-ledger":
             kind, message, step = (
                 "plugin-beside-ledger",
                 f"Plugin `{name}` is the module `{top}` in this folder. bea never imports from the "
-                "working directory, so it loads only through PYTHONPATH.",
+                f"working directory, so it loads only through PYTHONPATH. {RUNS_FOLDER_CODE}",
                 f"Run bea from this folder with PYTHONPATH=. set: {check_command}",
             )
         else:
@@ -69,6 +83,8 @@ def attention(description: dict[str, Any], check_command: str) -> list[dict[str,
             # Only an encrypted root names it, and this report can be kept in plain text (w1/695).
             failed = "failed while running" if plugin["failed_while_running"] else "did not load"
             message = f"A plugin {ENCRYPTED_ONLY} {failed}; its name is not shown here."
+            if kind == "plugin-beside-ledger":
+                message += f" {RUNS_FOLDER_CODE}"
             step = f"See it with: {check_command}"
         location = _location(plugin["file"] or description["root"], plugin["line"], folder)
         items.append({"kind": kind, "location": location, "subject": name, "message": message, "next": step})

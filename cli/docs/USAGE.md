@@ -811,10 +811,12 @@ that new entries go into the root unless a write names an included file with
 check command, and whether the check passed when the file was written (a
 change must not add an error it did not have). When a plugin kept beside the
 ledger did not load, that baseline was never measured, so `AGENTS.md` says to
-run the check before the first change instead. A plugin whose module sits in
-the ledger's folder loads only through `PYTHONPATH`, because the engine never
-imports from the working directory; the check command then reads
-`PYTHONPATH=. bea --file ROOT check`.
+run the check before the first change instead. The engine never imports from
+the working directory by itself, so a plugin whose module sits in the ledger's
+folder loads only through `PYTHONPATH`, or when a ledger file in that folder
+sets `option "insert_pythonpath" "TRUE"`. Either way the check command then
+reads `PYTHONPATH=. bea --file ROOT check`, which runs that folder's Python
+code as you.
 
 `AGENTS.md` is plain text that is kept, and usually committed, beside the
 ledger, so neither it nor the command's output, `--json` included, repeats what
@@ -841,9 +843,14 @@ item at its `file:line` with one next step:
   a drop-in replacement, the step names it instead: `beancount.plugins.forecast`
   becomes `plugin "fava.plugins.forecast"`, and `bea check` and every other
   read name the same line;
-- a plugin module in the ledger's folder: run bea there with `PYTHONPATH=.`
-  (`bea check` and every other read name the same module, and the
-  `option "insert_pythonpath" "TRUE"` alternative, on the plugin's line);
+- a plugin module in the ledger's folder that was not found: run bea there with
+  `PYTHONPATH=.` (`bea check` and every other read name the same module, and the
+  `option "insert_pythonpath" "TRUE"` alternative, on the plugin's line). That
+  runs the folder's Python code as you, so read it first if the books are not
+  yours;
+- a plugin whose module was found but failed to import (`plugin-import-failed`),
+  for example because it imports a package the managed engine does not include:
+  the item gives the import's own error, which `PYTHONPATH` does not change;
 - a plugin from a package the managed engine does not include: no `bea`
   command installs third-party packages, so the plugin does not run under
   bea while the rest of the ledger loads;
@@ -874,7 +881,8 @@ encrypted (`encrypted_files`), `operating_currencies`, `open_accounts`,
 `unlisted` (how many `files`, `operating_currencies`, `open_accounts` and
 `plugins` only an encrypted file declares), `plugins` (each with its `name`,
 `null` when only an encrypted root gives it, its `file` and `line`, `loaded`, `source`:
-`beancount`, `beside-ledger` or `package`, and `replacement`, the bundled
+`beancount`, `beside-ledger` or `package`, `import_cause`, why a module that
+was found failed to import or `null`, and `replacement`, the bundled
 plugin to use instead or `null`), `errors` (each with `file`,
 `line`, `message`, `option` when it is an option Beancount does not
 know, and `root_options`, the `option "name_*"` lines an included file must
@@ -925,8 +933,9 @@ The same holds for a ledger you share. Anyone with write access can add a
 plugin by Git push or file upload, and it runs on your computer, as you, the
 next time you check or query your copy. Give write access only to people you
 would let run code on your machine, and after a pull, before you run `bea` or
-`bean-check`, review new `plugin` and `insert_pythonpath` lines and any changed
-plugin files.
+`bean-check`, review new `plugin` and `insert_pythonpath` lines and any new or
+changed Python file, not only the plugins: with `PYTHONPATH=.`, a `json.py` in
+the folder that no ledger file names is imported too.
 
 `bea check` reports a `plugin` line that cannot be imported as `FILE:LINE:
 Cannot import plugin "NAME": CAUSE` followed by the next step. That step is

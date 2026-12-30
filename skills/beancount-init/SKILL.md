@@ -286,8 +286,11 @@ its output: never edit them afterwards. If `bea` fails at any step, follow
    an option is the user's decision. A count in `data.unlisted` is what only an
    encrypted file declares: give the count, and never write those names into
    `AGENTS.md` or another plaintext file. When an item is `plugin-beside-ledger`,
-   run later `bea` commands from the ledger's folder with `PYTHONPATH=.`, as
-   the written `AGENTS.md` says. A `broken-link` or `not-a-file` entry means
+   tell the user that the command in its `next` runs the Python files in that
+   folder as them, so they should read those files first if the books are not
+   theirs (`bea` 0.5.0 and earlier do not say so). Then run later `bea`
+   commands from the ledger's folder with `PYTHONPATH=.`, as the written
+   `AGENTS.md` says. A `broken-link` or `not-a-file` entry means
    the setup is not finished: say what stands at that name and do not report
    the agent files as set up. For `AGENTS.md`, no agent file was written: the
    user restores the link's target, or removes or renames the entry, and then

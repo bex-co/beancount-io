@@ -5014,6 +5014,25 @@ def plugin_failure(error: Any) -> tuple[bool, str] | None:
     return (match[1] == "applying plugin", match[2]) if match is not None else None
 
 
+def plugin_import_cause(error: Any) -> str | None:
+    """Why importing a plugin failed once its module was found; None for any other error.
+
+    None too when no module of its name was found, the one failure that
+    putting its folder on the module path can fix.
+    """
+    message = getattr(error, "message", error)
+    match = _PLUGIN_FAILURE.match(message) if isinstance(message, str) else None
+    if match is None or match[1] != "importing":
+        return None
+    cause = _exception_summary(match[3])
+    return None if _module_not_found(match[2], cause) else cause
+
+
+def _module_not_found(name: str, cause: str) -> bool:
+    """Whether plugin `name` failed to import because its top module was not found, not over its own imports."""
+    return f"No module named '{name.split('.', 1)[0]}'" in cause
+
+
 def is_plugin_failure(error: Any) -> bool:
     """Whether a loader error is a plugin that could not be imported or raised while running."""
     return plugin_failure(error) is not None
@@ -5776,7 +5795,7 @@ def _import_hint(name: str, cause: str, location: tuple[str, int] | None, ledger
         return f'Beancount 3 dropped this plugin; bea bundles a drop-in replacement: plugin "{replacement}".'
     declared = location[0] if location is not None else ledger_file
     top = name.split(".", 1)[0]
-    if declared is None or f"No module named '{top}'" not in cause:
+    if declared is None or not _module_not_found(name, cause):
         return "Check the name is spelled right and the plugin is installed."
     folder = Path(os.path.abspath(declared)).parent
     if not module_beside(top, folder):

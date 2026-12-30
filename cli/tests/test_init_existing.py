@@ -283,6 +283,20 @@ def _bea_with_pythonpath(tmp_path: Path, cwd: Path, *args: str) -> subprocess.Co
     return _run([sys.executable, "-m", "cli.main", *args], env, cwd)
 
 
+def _bea_in(tmp_path: Path, cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """`bea` run from `cwd` with only the test's own `PYTHONPATH`."""
+    return _run([sys.executable, "-m", "cli.main", *args], run_env(tmp_path), cwd)
+
+
+def _files(tmp_path: Path, files: dict[str, str]) -> Path:
+    books = tmp_path / "books"
+    for name, text in files.items():
+        path = books / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return books
+
+
 def test_a_plugin_kept_beside_the_ledger_puts_pythonpath_in_the_check(tmp_path: Path) -> None:
     books = _books(tmp_path, root='plugin "localplug"\n' + ROOT)
     (books / "localplug.py").write_text(PLUGIN)
@@ -501,6 +515,7 @@ def test_each_problem_gets_its_location_and_one_next_step(tmp_path: Path) -> Non
     assert "Remove the plugin line" in by_kind["plugin-not-in-beancount"]["next"]
     beside = by_kind["plugin-beside-ledger"]
     assert beside["location"] == "ledger.beancount:4" and beside["subject"] == "localplug"
+    assert "PYTHONPATH=. runs this folder's Python code as you, so read that code first" in beside["message"]
     assert beside["next"].endswith("&& PYTHONPATH=. bea --file ledger.beancount check")
     package = by_kind["plugin-package-missing"]
     assert package["location"] == "ledger.beancount:5" and "`no_such_package`" in package["message"]
@@ -540,6 +555,76 @@ def test_a_plugin_that_raises_is_reported_as_failing_while_running(tmp_path: Pat
     assert env_run.returncode == 0, env_run.stderr
     items = json.loads(env_run.stdout)["data"]["attention"]
     assert [(item["kind"], item["subject"]) for item in items] == [("plugin-failed", "boom")]
+
+
+ON_PATH = 'option "insert_pythonpath" "TRUE"\n'
+CASH = "2025-01-01 open Assets:Cash\n"
+
+
+@pytest.mark.parametrize(
+    ("files", "source"),
+    [
+        ({"main.bean": ON_PATH + 'plugin "rules"\n' + CASH, "rules.py": "import nosuchdep\n"}, "beside-ledger"),
+        (
+            {
+                "main.bean": 'plugin "rules"\ninclude "more.bean"\n' + CASH,
+                "more.bean": ON_PATH,
+                "rules.py": "import nosuchdep\n",
+            },
+            "beside-ledger",
+        ),
+        # Found through the PYTHONPATH the user set, with no option anywhere.
+        ({"main.bean": 'plugin "rules"\n' + CASH, "rules.py": "import nosuchdep\n"}, "beside-ledger"),
+        # `package` by its folder, yet found: the missing package is the one it imports, not itself.
+        (
+            {
+                "main.bean": 'plugin "rules"\ninclude "sub/more.bean"\n' + CASH,
+                "sub/more.bean": ON_PATH,
+                "sub/rules.py": "import nosuchdep\n",
+            },
+            "package",
+        ),
+    ],
+    ids=["option", "option-in-include", "pythonpath-set", "module-in-subfolder"],
+)
+def test_a_plugin_that_was_found_but_fails_to_import_is_reported_with_its_cause(
+    tmp_path: Path, request: pytest.FixtureRequest, files: dict[str, str], source: str
+) -> None:
+    books = _files(tmp_path, files)
+    run = _bea_with_pythonpath if request.node.callspec.id == "pythonpath-set" else _bea_in
+    result = run(tmp_path, books, "--no-input", "--json", "init", "--existing", "main.bean")
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)["data"]
+    assert [(item["kind"], item["subject"]) for item in data["attention"]] == [("plugin-import-failed", "rules")]
+    item = data["attention"][0]
+    assert "bea found `rules`" in item["message"] and "No module named 'nosuchdep'" in item["message"]
+    assert "PYTHONPATH" not in item["message"] + item["next"]
+    # Where the module belongs, and so the check command in AGENTS.md, is decided as before.
+    assert data["plugins"][0]["source"] == source
+    command = "PYTHONPATH=. bea" if source == "beside-ledger" else "bea"
+    assert f"run `{command} --file main.bean check` from this folder" in (books / "AGENTS.md").read_text()
+
+
+def test_a_plugin_whose_submodule_is_missing_names_the_submodule(tmp_path: Path) -> None:
+    books = _files(tmp_path, {"main.bean": ON_PATH + 'plugin "kit.rules"\n' + CASH, "kit/__init__.py": ""})
+    result = _bea_in(tmp_path, books, "--no-input", "--json", "init", "--existing", "main.bean")
+    assert result.returncode == 0, result.stderr
+    (item,) = json.loads(result.stdout)["data"]["attention"]
+    assert item["kind"] == "plugin-import-failed"
+    assert "bea found `kit`" in item["message"] and "No module named 'kit.rules'" in item["message"]
+
+
+def test_the_option_in_a_subfolder_does_not_load_a_plugin_beside_the_root(tmp_path: Path) -> None:
+    """The option puts only its own file's folder on the path, so `PYTHONPATH=.` is still the step."""
+    files = {"main.bean": 'plugin "rules"\ninclude "sub/more.bean"\n' + CASH, "sub/more.bean": ON_PATH}
+    books = _files(tmp_path, {**files, "rules.py": PLUGIN})
+    result = _bea_in(tmp_path, books, "--no-input", "--json", "init", "--existing", "main.bean")
+    assert result.returncode == 0, result.stderr
+    (item,) = json.loads(result.stdout)["data"]["attention"]
+    assert item["kind"] == "plugin-beside-ledger"
+    assert item["next"].endswith("&& PYTHONPATH=. bea --file main.bean check")
+    check = _bea_with_pythonpath(tmp_path, books, "--file", "main.bean", "check")
+    assert check.returncode == 0, check.stderr
 
 
 def test_errors_keep_their_location_when_the_folder_name_holds_a_colon(tmp_path: Path) -> None:

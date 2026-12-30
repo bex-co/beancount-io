@@ -15,8 +15,11 @@ from, because each has a different next step:
   (w1/362);
 - `beside-ledger`: a module in the ledger's own folder. The engine never
   imports from the working directory (w1/098), so it loads only through
-  `PYTHONPATH`;
+  `PYTHONPATH`, or `option "insert_pythonpath" "TRUE"` in a file beside it;
 - `package`: anything else, a package the managed engine does not include.
+
+A module the engine did find can still fail over its own imports, and then no
+path helps: `import_cause` gives the reason, whatever the source.
 
 `AGENTS.md` is plain text that is kept, and usually committed, beside the
 ledger, so `init --existing` asks for a description that withholds what only
@@ -105,6 +108,7 @@ def describe(file: Path, *, withhold_encrypted: bool = False) -> dict[str, Any]:
         format_error,
         plugin_directive,
         plugin_failure,
+        plugin_import_cause,
         unlocated_occurrences,
     )
     from fava.core.loader import load_file
@@ -144,14 +148,15 @@ def describe(file: Path, *, withhold_encrypted: bool = False) -> dict[str, Any]:
         accounts = [account for account in accounts if account in listed]
         unlisted["operating_currencies"] = sum(value not in declared.currencies for value in currencies)
         currencies = [value for value in currencies if value in declared.currencies]
-    failures: dict[str, tuple[bool, str]] = {}
+    failures: dict[str, tuple[bool, str, str | None]] = {}
     others: list[Any] = []
     for error in errors:
         failure = plugin_failure(error)
         if failure is None:
             others.append(error)
         else:
-            failures.setdefault(failure[1], (failure[0], format_error(error, ledger_file=file)))
+            worded = format_error(error, ledger_file=file)
+            failures.setdefault(failure[1], (failure[0], worded, plugin_import_cause(error)))
     # Beancount keeps only the root's options, so only its `plugin` lines count.
     plugins = [
         _plugin(name, plugin_directive(file, name, config), failures.get(name), folder)
@@ -168,6 +173,8 @@ def describe(file: Path, *, withhold_encrypted: bool = False) -> dict[str, Any]:
         for plugin in plugins:
             if root_encrypted:
                 plugin.update(name=None, replacement=None)
+                if plugin["import_cause"] is not None:
+                    plugin["import_cause"] = WITHHELD_ERROR
             if plugin["error"] is not None and (root_encrypted or plugin["failed_while_running"]):
                 plugin["error"] = WITHHELD_ERROR
         for item, error in zip(described, others, strict=True):
@@ -356,7 +363,7 @@ def _relative(path: Path, folder: Path) -> str:
 
 
 def _plugin(
-    name: str, location: tuple[str, int] | None, failure: tuple[bool, str] | None, folder: Path
+    name: str, location: tuple[str, int] | None, failure: tuple[bool, str, str | None] | None, folder: Path
 ) -> dict[str, Any]:
     from bea_engine.query import bundled_replacement, module_beside
 
@@ -374,6 +381,7 @@ def _plugin(
         "loaded": failure is None,
         "source": source,
         "error": failure[1] if failure is not None else None,
+        "import_cause": failure[2] if failure is not None else None,
         "failed_while_running": failure is not None and failure[0],
         "replacement": bundled_replacement(name, failure[1]) if failure is not None and not failure[0] else None,
     }

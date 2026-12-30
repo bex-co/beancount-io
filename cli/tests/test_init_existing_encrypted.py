@@ -307,6 +307,32 @@ def test_an_encrypted_root_s_plugins_and_root_names_are_not_shown(tmp_path: Path
     assert [error["root_options"] for error in data["errors"]] == [None]
 
 
+def test_why_an_encrypted_root_s_plugin_failed_to_import_is_not_shown(tmp_path: Path) -> None:
+    root = 'option "insert_pythonpath" "TRUE"\nplugin "sekritbeside"\nplugin "sekritkit.rules"\n' + PLAIN_ROOT
+    books = _books(tmp_path, {"main.bean.gpg": root})
+    (books / "sekritbeside.py").write_text("import sys\nsys.dont_write_bytecode = True\nimport sekritdependency\n")
+    (books / "sekritkit").mkdir()
+    (books / "sekritkit" / "__init__.py").write_text("")
+
+    _, text, data = _init(books, "main.bean.gpg")
+
+    assert [item["kind"] for item in data["attention"]] == ["plugin-import-failed"] * 2
+    assert all(plugin["import_cause"].startswith("error not shown here") for plugin in data["plugins"])
+    assert text.count("A plugin declared only in an encrypted file did not load; its name is not shown here.\n") == 2
+
+
+def test_the_step_for_an_encrypted_root_s_plugin_says_it_runs_the_folder_s_code(tmp_path: Path) -> None:
+    books = _books(tmp_path, {"main.bean.gpg": 'plugin "sekritbeside"\n' + PLAIN_ROOT})
+    (books / "sekritbeside.py").write_text("__plugins__ = []\n")
+
+    _, _, data = _init(books, "main.bean.gpg")
+
+    (item,) = data["attention"]
+    assert item["kind"] == "plugin-beside-ledger"
+    assert "its name is not shown here. PYTHONPATH=. runs this folder's Python code as you" in item["message"]
+    assert item["next"].endswith("&& PYTHONPATH=. bea --file main.bean.gpg check")
+
+
 def test_a_plugin_that_quotes_an_entry_when_it_fails_is_reported_without_the_quote(tmp_path: Path) -> None:
     books = _books(
         tmp_path,

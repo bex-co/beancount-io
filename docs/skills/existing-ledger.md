@@ -53,7 +53,7 @@ imports it, and changes nothing else. For this ledger it prints:
 Read household.beancount: 4 files, 8 open accounts, USD. No ledger file was changed.
 Wrote AGENTS.md and CLAUDE.md beside the ledger.
 Needs attention before an agent works on this ledger:
-  household.beancount:7: Plugin `household_rules` is the module `household_rules` in this folder. bea never imports from the working directory, so it loads only through PYTHONPATH.
+  household.beancount:7: Plugin `household_rules` is the module `household_rules` in this folder. bea never imports from the working directory, so it loads only through PYTHONPATH. PYTHONPATH=. runs this folder's Python code as you, so read that code first if the books are not yours.
     Next: Run bea from this folder with PYTHONPATH=. set: cd … && PYTHONPATH=. bea --file household.beancount check
 ```
 
@@ -76,7 +76,9 @@ If you share the ledger, anyone with write access can add a plugin by Git push
 or file upload, and it runs on your computer, as you, the next time you check or
 query your copy. Give write access only to people you would let run code on your
 machine, and after a pull, before you run `bea` or `bean-check`, review new
-`plugin` and `insert_pythonpath` lines and any changed plugin files.
+`plugin` and `insert_pythonpath` lines and any new or changed Python file, not
+only the plugins: with `PYTHONPATH=.`, a `json.py` in the folder that no ledger
+file names is imported too.
 
 On your own books, the list may also name:
 
@@ -88,6 +90,8 @@ On your own books, the list may also name:
 - a plugin from a Python package `bea`'s engine does not include: no `bea`
   command installs one, so the plugin does not run under `bea` while the rest
   of the ledger loads;
+- a plugin whose module was found but failed to import, with the import's own
+  error: fix what the plugin imports, or remove its line;
 - an option Beancount 3 does not know (a Beancount 2 option it removed or
   renamed): remove or rename it;
 - any other error, with the check command that shows them all.
