@@ -239,9 +239,10 @@ def add_transaction(
 
     Supports an omitted balancing amount, inferred currency, cost lots ({...}),
     and prices (@ or @@). For shares held at cost, a purchase records its
-    cost ({120 USD}) and a sale names its lot ({} or its cost); a price alone,
-    or neither a cost nor a price, is refused for either, since Beancount books
-    it as a position with no cost beside the lot. A short is covered the same
+    cost ({120 USD}) and a sale names its lot ({} or its cost), with the cash
+    typed and the gains account left without an amount; a price alone, or
+    neither a cost nor a price, is refused for either, since Beancount books it
+    as a position with no cost beside the lot. A short is covered the same
     way ({} and the price) and added to at a cost. Shares that a statement
     rounds are bought at the total paid ({{100.00 USD}}). A transfer names the
     lot's cost and date in both postings. Goods sold or used up name their lot

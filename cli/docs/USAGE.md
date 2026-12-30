@@ -3127,8 +3127,8 @@ half a cent or less, it is half the last digit of the price, times the units.
 Whole shares are not rounded, and rounding that could come to more than 0.50 USD
 (50 JPY) explains nothing, since a fee you left out may be that small. When one
 transaction buys two funds, the refusal names both lots and leaves their totals
-to you. Any other imbalance, and that of a sale, is reported in Beancount's
-words alone.
+to you. A sale that misses by its gain at the price you typed is told which posting
+is missing (below). Any other imbalance is reported in Beancount's words alone.
 
 A cost per unit that names no currency (`{250.00}`, `{}`) takes the one the
 other postings state, or the one the account's lots are held in. When neither
@@ -3274,6 +3274,45 @@ one that is short of it at a cost is told how to cover or to add to that short
 In a ledger that already holds such a short, the next purchase at cost is
 refused for want of a position to match, and that refusal names the line of
 the sale that opened the short and the form to rewrite it in.
+
+A sale posts its gain or loss, too. Beancount weighs a lot at its cost, whatever
+its price, so four shares sold at 250 USD from a lot at 200 USD put 800 USD in a
+cash posting that was given no amount, not the 1000 USD that they brought in, and
+`bea check` passes. Where the posting with no amount is money and nothing takes
+the gain, the transaction is refused (exit **2**, nothing written; `Row N,
+postings.<i>` in bulk input) with every amount filled in:
+
+```text
+--posting 1 'Assets:Broker -4 VTI {} @ 250 USD' sells VTI for 1000.00 USD that
+cost 800.00 USD, but no posting takes the gain of 200.00 USD: Beancount weighs a
+lot at its cost, so it filled Assets:Cash, which was given no amount, with 800.00
+USD. At that price, write the amount of Assets:Cash, and let a gains leg take the
+rest: 'Assets:Broker -4 VTI {} @ 250 USD', 'Assets:Cash 1000.00 USD' and
+'Income:Gains' with no amount. Nothing was written.
+```
+
+The cash is the units times the price, less the fee, the tax and whatever else
+the other postings take. Where nothing is left for it, as when one fund is
+switched into another, the refusal says to leave that posting out. The gains
+account is the one that the ledger's last sale used, or one named for gains. The
+forms for a sale that names no lot (above) give the cash the same way, and a
+short bought back is treated as a sale is. With the cash typed and the gain
+forgotten, the transaction does not balance, and the refusal (exit **1**) adds
+that the amount left over is the gain at that price.
+
+Money means an account that is named for cash, a bank or a card, that has paid for
+lots or taken the proceeds of a sale before, or that holds the lot itself.
+Anything else may be right, so the transaction is written with a warning that
+gives the form of the sale: units handed to a company, a partner or a debtor at
+their cost (leave the price out, and nothing is said), an income posting for a
+part of the gain only, a coupon that may have a bond's discount in it, and a fee
+or tax posting left without an amount. Nothing is said where a posting takes the
+gain, alone or with others, under any root, or a plugin adds one; where the price
+is the cost, or the cost rounded; where an equity or expense account takes the
+units, as a gift does; or where the units go on at their cost, to another account
+or into shares that keep the lot's date. `bea import` writes all of them, and
+gives the form under `validation_warnings`. An entry that is already in the
+ledger is not looked at, and neither is one that `bea update` changes.
 
 A purchase entered late can reach a sale that is already there. A forgotten buy,
 a reinvested dividend, a vest or a transfer in, dated before a `{}` sale, leaves

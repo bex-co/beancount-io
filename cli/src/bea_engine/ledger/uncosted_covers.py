@@ -75,6 +75,13 @@ _FILLED_MORE = (
 
 #: An income account that takes gains, by its name: first what options are kept in.
 _GAINS = (r"premium|option", r"gain|pnl|profit|trading|capital|invest")
+#: One that does not: what shares and bonds pay, and what work does.
+NO_GAINS = re.compile(
+    r"dividend|interest|coupon|distribution|salary|wage|bonus|payroll|rent|refund|rebate|rsu|espp|vest|employ",
+    re.IGNORECASE,
+)
+#: Where a word of an account's name starts: `TaxableCash` has two.
+_WORD = re.compile(r"(?<![A-Za-z])(?=[A-Za-z])|(?<=[a-z])(?=[A-Z])")
 
 
 class Beside(NamedTuple):
@@ -103,6 +110,12 @@ class Told(NamedTuple):
     leg: str  # as written
     tail: str  # what it does
     hint: str  # how to write it
+
+
+def is_named(account: str, words: re.Pattern[str]) -> bool:
+    """Whether a word of an account's name, below its root, starts as one of `words` does."""
+    name = account.partition(":")[2]
+    return any(words.match(name, start.start()) for start in _WORD.finditer(name))
 
 
 def _oldest_first(lots: Iterable[Any]) -> list[Any]:
@@ -403,7 +416,9 @@ class _Form:
         proposal, entry, posting = self.proposal, self.item.entry, self.item.posting
 
         def is_income(leg: Any) -> bool:
-            return unheld_lots._root(leg.account) == proposal.income
+            # A dividend or a coupon with its amount is not what takes the gain.
+            is_other = unheld_lots._units(leg) and is_named(leg.account, NO_GAINS)
+            return unheld_lots._root(leg.account) == proposal.income and not is_other
 
         typed: list[Any] = self.typed.postings
         income = [leg for leg in typed if is_income(leg)]
@@ -649,7 +664,9 @@ class _Form:
         return [f"{account} {_money(number)} {name}" for name, number in rest.items() if number]
 
     def _gains(self) -> str:
-        if (account := self.around.gains or _gains_account(self.proposal, self.item)) is not None:
+        if (
+            account := self.around.gains or _gains_account(self.proposal, self.item.entry, self.item.posting)
+        ) is not None:
             return f"'{account}' with no amount"
         return f"an income account such as '{self.proposal.income}:Gains' with no amount"
 
@@ -759,34 +776,44 @@ def _as_cost(price: str) -> str:
     return f"{{{{{amount}}}}}" if sign == "@@" else f"{{{amount}}}"
 
 
-def _gains_account(proposal: Proposal, item: Beside) -> str | None:
-    """The income account that a gain goes to in this ledger: the one that the last trade closed before took it to,
-    first of the same account, or one named for it."""
-    from beancount.core.data import Close, Transaction
+def gains_taken(entries: Iterable[Any], income: str) -> list[tuple[Any, set[str], str]]:
+    """The transactions that close a lot or a short at a price, each with the accounts that held it and the income
+    account that took the gain."""
+    from beancount.core.data import Transaction
 
-    entry, latest = item.entry, dict[bool, str]()
+    found = []
+    for entry in entries:
+        if not isinstance(entry, Transaction):
+            continue
+        closed = {
+            leg.account
+            for leg in unheld_lots._costed(entry)
+            if leg.price is not None and (leg.units.number < 0 or (leg.cost.date or entry.date) < entry.date)
+        }
+        names = (leg.account for leg in entry.postings) if closed else ()
+        took = (name for name in names if unheld_lots._root(name) == income and not is_named(name, NO_GAINS))
+        if (account := next(took, None)) is not None:
+            found.append((entry, closed, account))
+    return found
+
+
+def _gains_account(proposal: Proposal, entry: Any, posting: Any) -> str | None:
+    """The income account that a gain goes to in this ledger: the one that the last trade closed before `entry` took
+    it to, first of the account of `posting`, or one named for it."""
+    from beancount.core.data import Close
+
+    latest: dict[bool, str] = {}
 
     def is_open(account: str) -> bool:
         since = [one for one in proposal.lifecycles.get(account, ()) if one.date <= entry.date]
         return bool(since) and not isinstance(since[-1], Close)
 
-    for prior in proposal.entries:
-        if prior.date > entry.date:
-            break
-        if not isinstance(prior, Transaction) or prior is entry:
-            continue
-        postings: list[Any] = prior.postings
-        closed = [
-            leg
-            for leg in unheld_lots._costed(prior)
-            if leg.price is not None and (leg.units.number < 0 or (leg.cost.date or prior.date) < prior.date)
-        ]
-        income = [leg.account for leg in postings if unheld_lots._root(leg.account) == proposal.income]
-        if closed and income:
-            latest[any(leg.account == item.posting.account for leg in closed)] = income[0]
+    for prior, closed, account in proposal.gains_taken:
+        if prior.date <= entry.date and prior is not entry:
+            latest[posting.account in closed] = account
     for own in (True, False):
         if own in latest and is_open(latest[own]):
             return latest[own]
     accounts = [name for name in proposal.lifecycles if unheld_lots._root(name) == proposal.income and is_open(name)]
-    kinds = _GAINS if _is_option(item.posting.units.currency) else _GAINS[1:]
+    kinds = _GAINS if _is_option(posting.units.currency) else _GAINS[1:]
     return next((name for kind in kinds for name in accounts if re.search(kind, name.split(":", 1)[-1], re.I)), None)

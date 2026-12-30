@@ -194,6 +194,7 @@ class UncostedLeg:
     move: bool = False  # the transaction's other legs take the units in, so neither a sale nor a purchase
     more: tuple[str, ...] = ()  # what follows the hint, each on a line of its own: two transactions to paste (w1/762)
     short: bool = False  # its account is short of the units: a cover, or more of the short (w1/792)
+    gain: bool = False  # it names its lot and its price, but no posting takes the gain (w1/799)
 
 
 class UncostedLegRejected(CandidateRejected):
@@ -226,7 +227,9 @@ class UncostedLegRejected(CandidateRejected):
     they went for where a leg names their cost with no number (w1/770).
     An account that is short of the units at a cost has the same contract with
     no cost booked beside the short, whether they close it or add to it
-    (`uncosted_covers`, w1/792).
+    (`uncosted_covers`, w1/792). A sale that names its lot and its price can
+    still leave its gain in the bank account given no amount
+    (`untaken_gains`, w1/799).
     """
 
     def __init__(self, legs: list[UncostedLeg]) -> None:
@@ -242,7 +245,11 @@ class UncostedLegRejected(CandidateRejected):
         ]
         sales = sum(item.sale for item in legs)
         priced = all(item.priced for item in legs)
-        if all(item.move for item in legs):
+        if all(item.gain for item in legs):
+            summary = "A sale has no posting for its gain or loss"
+        elif any(item.gain for item in legs):
+            summary = "A sale, purchase or move does not name its lot or cost, or has no posting for its gain or loss"
+        elif all(item.move for item in legs):
             summary = "A move does not name the lot it takes"
         elif any(item.move for item in legs):
             summary = "A sale, purchase or move does not name its lot or cost"

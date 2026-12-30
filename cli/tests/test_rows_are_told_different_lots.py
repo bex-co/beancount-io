@@ -907,7 +907,7 @@ def test_an_entry_of_the_ledger_is_told_its_lots_without_the_rows(tmp_path: Path
     rows = [_goods("2024-02-12", "20"), _goods("2024-02-25", "5", "{9.99 GBP}")]
     details, _ = _refused(_ledger(tmp_path, MUGS + sold), rows)
     (said,) = [line for line in details if " Rewrite that leg there, then retry. " in line]
-    assert f"'Assets:Stock -90 MUG {OLD} @ 9.00 GBP' and" in said
+    assert f"'Assets:Stock -90 MUG {OLD} @ 9.00 GBP', 'Assets:Bank 810.00 GBP' and" in said
     assert "This allows for" not in said
 
 

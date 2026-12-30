@@ -46,6 +46,8 @@ HINT = (
     "'Assets:Broker -5 HOOL {} @ 120 USD' and an income account such as 'Income:Gains' with no amount."
 )
 SALE = f"'{LEG}' {TAIL} {HINT}"
+#: Where the transaction has a gains leg with no amount, the form keeps it.
+WITH_GAINS = SALE.replace("an income account such as ", "")
 ZERO_NET = "Refusing a zero-net transaction with an inferred balancing posting"
 
 IMPORTER = """\
@@ -134,7 +136,8 @@ def test_a_priced_sale_without_its_lot_is_refused_with_the_sale_form(tmp_path: P
     code, text = _add(ledger, "Assets:Broker -5 HOOL @ 120 USD", *others)
 
     assert code == 2, text
-    assert f"--posting 1 {SALE} Nothing was written." in text
+    said = WITH_GAINS if "Income:Gains" in others else SALE
+    assert f"--posting 1 {said} Nothing was written." in text
     assert ZERO_NET not in text and "does not balance" not in text
     assert ledger.read_text() == HELD
 
@@ -274,7 +277,7 @@ def test_bulk_rows_are_refused_per_row_and_partial_writes_the_rest(tmp_path: Pat
     text = " ".join((partial.stdout + partial.stderr).split())
     assert partial.returncode == 1, text
     assert f"Row 1, postings.0: {SALE}" in text
-    assert f"Row 2, postings.0: {SALE}" in text
+    assert f"Row 2, postings.0: {WITH_GAINS}" in text
     assert f"Row 3: {ZERO_NET}" in text
     written = ledger.read_text()[len(HELD) :]
     assert '"FX"' in written

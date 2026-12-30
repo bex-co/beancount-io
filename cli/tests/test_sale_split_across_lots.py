@@ -134,15 +134,14 @@ def test_a_total_that_does_not_divide_becomes_a_placeholder_on_each_leg(tmp_path
     assert "130.08" not in text
 
 
-def test_an_ambiguous_sale_with_the_cash_left_out_is_told_to_state_the_proceeds(tmp_path: Path) -> None:
+def test_an_ambiguous_sale_with_the_cash_left_out_is_told_the_proceeds(tmp_path: Path) -> None:
     ledger = _ledger(tmp_path)
 
     code, text = _add(ledger, "Assets:Broker -12 HOOL {} @ 130 USD", "Assets:Cash")
 
     assert code == 1, text
     assert (
-        f"'{FIRST}', '{SECOND}', 'Assets:Cash PROCEEDS USD' and an income account such as 'Income:Gains' "
-        "with no amount."
+        f"'{FIRST}', '{SECOND}', 'Assets:Cash 1560.00 USD' and an income account such as 'Income:Gains' with no amount."
     ) in text
 
 
@@ -158,14 +157,11 @@ def test_strict_with_size_gets_the_split_on_an_ambiguous_sale(tmp_path: Path) ->
 
 
 @pytest.mark.parametrize(
-    ("amount", "where", "gains"),
-    [
-        ("-12 HOOL @ 130 USD", "Row 1, postings.0: ", "an income account such as 'Income:Gains'"),
-        ("-12 HOOL {} @ 130 USD", "Row 1: ", "'Income:Gains'"),
-    ],
+    ("amount", "where"),
+    [("-12 HOOL @ 130 USD", "Row 1, postings.0: "), ("-12 HOOL {} @ 130 USD", "Row 1: ")],
     ids=["price-no-lot", "empty-cost"],
 )
-def test_a_bulk_row_gets_the_split(tmp_path: Path, amount: str, where: str, gains: str) -> None:
+def test_a_bulk_row_gets_the_split(tmp_path: Path, amount: str, where: str) -> None:
     ledger = _ledger(tmp_path)
     rows = tmp_path / "rows.json"
     postings = [
@@ -180,7 +176,7 @@ def test_a_bulk_row_gets_the_split(tmp_path: Path, amount: str, where: str, gain
 
     assert result.returncode == 1, text
     assert where in text
-    assert f"{SPLIT}, with a gains leg to balance: '{FIRST}', '{SECOND}' and {gains} with no amount." in text
+    assert f"{SPLIT}, with a gains leg to balance: '{FIRST}', '{SECOND}' and 'Income:Gains' with no amount." in text
     assert ledger.read_text() == STRICT
 
 

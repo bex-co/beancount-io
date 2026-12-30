@@ -24,7 +24,7 @@ Layout:
   warned of; `proposal` is the loaded candidate that every check reads
 - `error_report` — the errors of a candidate, each with its hints;
   `lot_advice`, `assertion_hints` and `error_hints` word them
-- `added_costs`, `uncosted_legs`, `lot_moves`, `rounding` — what a write means
+- `added_costs`, `uncosted_legs`, `untaken_gains`, `lot_moves`, `rounding` — what a write means
   by the lots, costs and moves it adds, over `lot_specs` and `sale_forms`
 - `held_units`, `entry_places`, `standing`, `refusals` — what accounts hold,
   where an entry stands, which errors were there before, and how a refusal prints

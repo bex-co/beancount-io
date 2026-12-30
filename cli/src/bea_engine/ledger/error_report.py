@@ -14,7 +14,7 @@ from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
 
-from bea_engine.ledger import rewrites, uncosted_covers, unheld_lots, unopened_shorts
+from bea_engine.ledger import rewrites, uncosted_covers, unheld_lots, unopened_shorts, untaken_gains
 from bea_engine.ledger.assertion_hints import (
     _assertion_key,
     _balance_recovery_hints,
@@ -1004,6 +1004,9 @@ def _unbalanced(report: ErrorReport, said: Words) -> None:
         # A split's `{{1000.00 USD}}` over 30 units: dust no tolerance covers (w1/556).
         dust = _total_cost_dust(error.entry, residual, proposal.written_line)
         rounded = dust or rounded_purchase(proposal, error.entry, residual, said.metadata)
+        if not rounded and (gain := untaken_gains.left_over(proposal, error.entry, residual)) is not None:
+            said.hints.append(gain)  # The cash of a sale is there, and its income posting is not (w1/799).
+            return
         said.hints.extend(rounded or made_at_cost(proposal, error.entry) or rounded_split(proposal, error.entry))
         return
     if said.appended and proposal.operating_defaults:

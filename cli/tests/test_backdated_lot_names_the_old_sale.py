@@ -813,7 +813,8 @@ TAKEN = {
 def test_a_sale_entered_late_takes_the_lot_of_another(tmp_path: Path, case: str) -> None:
     content, leg, spec = TAKEN[case]
     ledger = _write(tmp_path, content)
-    said = _add(ledger, ("2024-10-15", "Sold", leg, "Assets:Bank", "Income:Gains 0 USD"))
+    cash = 270 * int(re.findall(r"-(\d+) VTI", leg)[0])
+    said = _add(ledger, ("2024-10-15", "Sold", leg, f"Assets:Bank {cash} USD", "Income:Gains"))
     at = re.match(r"main\.bean:\d+", said[1])
     assert at is not None and re.search("Not enough lots|No position matches|Ambiguous matches", said[1])
     assert said[2:] == [
@@ -830,7 +831,7 @@ def test_a_purchase_that_is_refused_in_turn_is_not_missed(tmp_path: Path) -> Non
     content = BOUGHT + _sell("2024-03-15", "10", gain="  -800.00 USD") + _buy("2024-04-15", "5", "{220.00 USD}")
     ledger = _write(tmp_path, content + USED.replace("-10", "-5"))
     said = _add(
-        ledger, ("2024-02-20", "Sold", "Assets:Broker -10 VTI {} @ 270.00 USD", "Assets:Bank", "Income:Gains 0 USD")
+        ledger, ("2024-02-20", "Sold", "Assets:Broker -10 VTI {} @ 270.00 USD", "Assets:Bank 2700 USD", "Income:Gains")
     )
     assert [re.sub(r"(?<=:\d\d: ).*", "", line) for line in said[1:]] == ["main.bean:16: ", "main.bean:20: "], said
 
@@ -1095,7 +1096,13 @@ LOADS = {  # with the write, before it, and with the edits where there are some
     "a lot added": (TWO_SALES, DIVIDEND, 2, 3),
     "a lot taken": (
         TWO_SALES,
-        ("2024-03-20", "Sold", "Assets:Broker -5 VTI {200.00 USD} @ 270.00 USD", "Assets:Bank", "Income:Gains 0 USD"),
+        (
+            "2024-03-20",
+            "Sold",
+            "Assets:Broker -5 VTI {200.00 USD} @ 270.00 USD",
+            "Assets:Bank 1350 USD",
+            "Income:Gains",
+        ),
         0,
         2,
     ),

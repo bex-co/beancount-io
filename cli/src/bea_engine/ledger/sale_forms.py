@@ -376,6 +376,7 @@ def _sale_hint(
     currency: str | None = None,
     gains: str | None = None,
     cash: str | None = None,
+    paid: Sequence[str] | None = None,
     prices: Sequence[str] = (),
     beside: Sequence[str] = (),
     what: str = _SALE_OF_HELD,
@@ -394,7 +395,9 @@ def _sale_hint(
     that divides exactly; anything else gets a placeholder, in `currency`
     when no leg states the proceeds. `gains` is a gains leg already written
     without an amount; `cash` is a leg Beancount filled in, which needs the
-    proceeds written so the gains leg can take the rest. `prices` are the
+    proceeds written so the gains leg can take the rest, and `paid` is that leg
+    with its amounts where the prices say them, none where it gets nothing
+    (w1/799). `prices` are the
     sales' own prices as written (`@ 120 USD`, `@@ 480 USD`), kept in place of
     any worked out (w1/437). A total cannot be split across legs, so a sale
     split across lots takes it as a unit price when it divides exactly and a
@@ -436,7 +439,9 @@ def _sale_hint(
         return " ".join(dict.fromkeys(unsold))
     legs += [shlex.quote(leg) for leg in beside]
     if cash is not None:
-        legs.append(shlex.quote(f"{cash} PROCEEDS {proceeds}"))
+        legs += map(shlex.quote, [f"{cash} PROCEEDS {proceeds}"] if paid is None else paid)
+        if paid == []:
+            allows.append(f"Leave out {cash}, which gets nothing.")
     legs.append(f"'{gains}' with no amount" if gains else f"an income account such as '{income}:Gains' with no amount")
     remedy = "reduce each lot and price it" if beside and len(sales) > 1 else "reduce the lot and price it"
     if split or hidden:

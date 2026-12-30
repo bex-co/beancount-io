@@ -7,7 +7,7 @@ one place that says which refusal wins where a write has earned several.
 from __future__ import annotations
 
 import shlex
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import replace
 from functools import cached_property, partial
 from pathlib import Path
@@ -172,8 +172,9 @@ def refuse_currency_less_costs(proposal: Judged) -> None:
 
 def refuse_uncosted_legs(proposal: Judged) -> None:
     """The legs that give up, take in or move units their account holds at cost, naming no lot, all at once (w1/437,
-    w1/457, w1/473, w1/696, w1/770), those that take goods back into no lot they left (w1/780), and those that trade
-    units their account is short of (w1/792)."""
+    w1/457, w1/473, w1/696, w1/770), those that take goods back into no lot they left (w1/780), those that trade
+    units their account is short of (w1/792), and the sales whose gain is left in the bank account given no amount
+    (w1/799)."""
     told: set[Any] = set()  # the entries whose own two transactions stand for all their legs (`own_once`)
     uncosted = [*_legs_beside_lots(proposal, told), *_moves_of_no_lot(proposal), *_goods_misplaced(proposal)]
     if beside := list(_legs_beside_shorts(proposal)):
@@ -182,6 +183,7 @@ def refuse_uncosted_legs(proposal: Judged) -> None:
     if proposal.appended_costs:
         uncosted += _empty_cost_shorts(proposal, told)
         uncosted += _filled_cost_shorts(proposal, told)
+        uncosted += _gains_untaken(proposal, told, {item.lineno for item in uncosted})
     if uncosted:
         raise UncostedLegRejected(sorted(uncosted, key=lambda item: item.lineno))
 
@@ -232,6 +234,23 @@ def _legs_beside_shorts(proposal: Proposal) -> Iterator[UncostedLeg]:
         sale, priced = posting.units.number < 0, posting.price is not None
         place = _place(proposal, entry, posting)
         yield UncostedLeg(told.leg, told.tail, told.hint, *place, sale, priced, short=True)
+
+
+def _gains_untaken(proposal: Proposal, told: set[Any], answered: set[int]) -> Iterator[UncostedLeg]:
+    """Those that sell at a price other than the cost of their lot, with money left to fill and no posting for the
+    gain (w1/799).
+
+    One in a transaction with a posting on an `answered` line waits for that, and one that may be of shares that vest
+    in the same transaction is told the two that sell those first, as `swap_notes` does. What is less sure, and an
+    import, is told of only (`gain_notes`).
+    """
+    for item in proposal.untaken if not proposal.imported else ():
+        if not item.is_money or answered & set(_posting_order(item.entry)):
+            continue
+        source, line = proposal.real(item.entry.meta["filename"]), item.posting.meta["lineno"]
+        sale = item.posting.units.number < 0
+        hint, more = own_first(proposal, told, item.entry, item.posting, item.hint)
+        yield UncostedLeg(item.leg, item.tail, hint, item.number, source, line, sale, more=more, gain=True)
 
 
 def _moves_of_no_lot(proposal: Proposal) -> Iterator[UncostedLeg]:
@@ -548,6 +567,13 @@ def return_notes(proposal: Judged) -> list[tuple[int, str]]:
     ]
 
 
+def gain_notes(proposal: Judged, noted: Collection[int]) -> list[tuple[int, str]]:
+    """The line of each transaction that is written though no posting takes the gain at the price typed, and what it
+    would be as a sale (w1/799). One on a line that is `noted` has its answer."""
+    told = ((item.entry.meta["lineno"], item.note) for item in proposal.untaken)
+    return [(line, note) for line, note in told if line not in noted]
+
+
 def rounded_notes(proposal: Judged) -> list[tuple[int, str]]:
     """The line of each transaction with a filled-in amount Beancount rounded too coarsely, and what to say about it
     (w1/657)."""
@@ -606,7 +632,8 @@ def validate_candidate(
     `appended_costs` finds giving lots up for units of another commodity with
     no date (`UndatedSwap`, w1/708), or taking an older lot for units that
     they bring in themselves (w1/762), and for those that take goods back into
-    another lot than they left (w1/780); without it, that is in the answer.
+    another lot than they left (w1/780), and for those that may leave a gain
+    untaken (w1/799); without it, that is in the answer.
     `gains` is given what a write that passes does to older sales, for the
     last validation of a write alone: where a lot can reach one, it costs a
     load of the ledger before the write, and more to try the lines (w1/772).
@@ -644,7 +671,9 @@ def validate_candidate(
     except CandidateRejected as refusal:
         refusal.told = proposal.told.rows()
         raise
-    messages, noted = warnings(proposal), [*swap_notes(proposal), *return_notes(proposal)]
+    messages = warnings(proposal)
+    noted = [*swap_notes(proposal), *return_notes(proposal)]
+    noted += gain_notes(proposal, {line for line, _ in noted})
     if gains is not None:
         gains.said.extend(refigured_gains(proposal, gains.written))
     if rounded is not None:

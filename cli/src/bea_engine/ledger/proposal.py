@@ -6,6 +6,7 @@ once, whatever refuses it, and as it stands at most once, for the first reader o
 
 from __future__ import annotations
 
+import datetime
 import os
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from bea_engine import managed_load
-from bea_engine.ledger import rewrites, uncosted_covers, unheld_lots, unopened_shorts
+from bea_engine.ledger import rewrites, uncosted_covers, unheld_lots, unopened_shorts, untaken_gains
 from bea_engine.ledger.added_costs import CurrencyLessCost, LotCurrency, currency_less_costs, lot_currencies
 from bea_engine.ledger.assertion_hints import _appended_transactions, _assertion_key
 from bea_engine.ledger.entry_places import _lifecycles, _meta_location, _proposed_entry, _rewritten_in_place
@@ -373,6 +374,14 @@ class Proposal:
         return str(self.options.get("name_expenses", "Expenses"))
 
     @cached_property
+    def liabilities(self) -> str:
+        return str(self.options.get("name_liabilities", "Liabilities"))
+
+    @cached_property
+    def equity(self) -> str:
+        return str(self.options.get("name_equity", "Equity"))
+
+    @cached_property
     def operating(self) -> str | None:
         """The first operating currency."""
         return next(iter(self.options.get("operating_currency") or ()), None)
@@ -463,6 +472,30 @@ class Proposal:
         }
         return listed | {leg.units.currency for entry in self._standing for leg in entry.postings if leg.price}
 
+    @cached_property
+    def settled(self) -> set[tuple[str, str]]:
+        """The accounts, each with a currency, that the ledger before the write settles trades in lots with."""
+        return untaken_gains.settled(self._standing, (self.assets, self.liabilities), self.income)
+
+    @cached_property
+    def gains_taken(self) -> list[tuple[Any, set[str], str]]:
+        """The transactions that close a lot or a short at a price, and where their gains went."""
+        return uncosted_covers.gains_taken(self.entries, self.income)
+
+    @cached_property
+    def _by_day(self) -> dict[datetime.date, list[Any]]:
+        from beancount.core.data import Transaction
+
+        days: dict[datetime.date, list[Any]] = {}
+        for entry in self.entries:
+            if isinstance(entry, Transaction):
+                days.setdefault(entry.date, []).append(entry)
+        return days
+
+    def on_day(self, day: datetime.date) -> Sequence[Any]:
+        """The transactions of a day, a plugin's among them."""
+        return self._by_day.get(day, ())
+
     @property
     def _standing(self) -> Iterator[Any]:
         from beancount.core.data import Transaction
@@ -486,6 +519,23 @@ class Proposal:
     def taken_in(self) -> set[tuple[Any, Any]]:
         """The postings the write adds that are refused for the units they take in with no cost."""
         return {_meta_location(leg) for _, leg in (*self.priced_legs, *self.filled_legs) if leg.units.number > 0}
+
+    @cached_property
+    def untaken(self) -> list[untaken_gains.Untaken]:
+        """The sales the write adds at a price whose gain no posting takes, so that it is left in the account given no
+        amount (w1/799)."""
+        if not (self.appended_costs and self.appended_prices and self.appended_fills):
+            return []
+        return untaken_gains.untaken(self)
+
+    @cached_property
+    def answered(self) -> set[Any]:
+        """The lines of the postings and the transactions that the write adds and that are told of a lot, a cost or a
+        short, or refused by the load."""
+        legs = [leg for _, leg in (*self.priced_legs, *self.filled_legs)]
+        legs += [item.posting for item in self.beside_shorts]
+        entries = [*(error.entry for error in self.unheld), *(item.entry for item in self.unopened)]
+        return {one.meta["lineno"] for one in (*legs, *entries)} | self.unfound | self.failed
 
     @cached_property
     def failed(self) -> set[int]:

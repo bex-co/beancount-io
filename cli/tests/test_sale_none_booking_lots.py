@@ -168,16 +168,13 @@ option "booking_method" "NONE"
     assert _gains(ledger) == {"USD": "40"}
 
 
-def test_an_empty_cost_sale_with_the_cash_left_out_is_told_to_state_the_proceeds(tmp_path: Path) -> None:
+def test_an_empty_cost_sale_with_the_cash_left_out_is_told_the_proceeds(tmp_path: Path) -> None:
     ledger = _ledger(tmp_path, ACCOUNT)
 
     code, text = _add(ledger, "Assets:Broker -12 HOOL {} @ 130 USD", "Assets:Cash", "Income:Gains -340 USD")
 
     assert code == 1, text
-    assert (
-        f"'{FIRST}', '{SECOND}', 'Assets:Cash PROCEEDS USD' and an income account such as 'Income:Gains' "
-        "with no amount."
-    ) in text
+    assert (f"'{FIRST}', '{SECOND}', 'Assets:Cash 1560.00 USD' and 'Income:Gains' with no amount.") in text
     assert ledger.read_text() == ACCOUNT
 
 

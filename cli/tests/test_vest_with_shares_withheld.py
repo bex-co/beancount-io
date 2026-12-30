@@ -729,6 +729,8 @@ def test_a_vest_that_takes_an_older_lot_says_so(
 
 #: Transactions that give up a lot held before, or no lot of theirs, with what each was told before w1/762 and is still.
 OLDER_LOT = "'Assets:Broker -{} ACME {{}} @ 160.00 USD' and an income account such as 'Income:Gains' with no amount."
+#: The same where the income posting is there already, with no amount (w1/799).
+OLDER_LOT_GAINS = OLDER_LOT.replace("an income account such as ", "")
 KEPT: dict[str, tuple[list[str], str | None]] = {
     # Rebalancing: more sold than bought, and one price for both, with a gain to take.
     "more sold than bought": (
@@ -742,11 +744,11 @@ KEPT: dict[str, tuple[list[str], str | None]] = {
             "Assets:Cash -4800.00 USD",
             "Income:Gains",
         ],
-        HELD_SALE + "reduce the lot and price it, with a gains leg to balance: " + OLDER_LOT.format(10),
+        HELD_SALE + "reduce the lot and price it, with a gains leg to balance: " + OLDER_LOT_GAINS.format(10),
     ),
     "sold and bought back": (
         ["Assets:Broker -10 ACME @ 160.00 USD", "Assets:Broker 10 ACME {160.00 USD}", "Income:Gains"],
-        HELD_SALE + "reduce the lot and price it, with a gains leg to balance: " + OLDER_LOT.format(10),
+        HELD_SALE + "reduce the lot and price it, with a gains leg to balance: " + OLDER_LOT_GAINS.format(10),
     ),
     "sold and bought back, {}": (
         ["Assets:Broker -10 ACME {} @ 160.00 USD", "Assets:Broker 10 ACME {160.00 USD}", "Income:Gains"],

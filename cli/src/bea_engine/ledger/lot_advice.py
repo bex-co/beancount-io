@@ -16,7 +16,7 @@ from functools import cache, cached_property, partial
 from types import SimpleNamespace
 from typing import Any, Literal, NamedTuple, cast
 
-from bea_engine.ledger import own_units, unheld_lots, unopened_shorts
+from bea_engine.ledger import own_units, unheld_lots, unopened_shorts, untaken_gains
 from bea_engine.ledger.assemblies import Assembly, assembly
 from bea_engine.ledger.entry_places import _described_change, _location, _meta_location, _posts_to
 from bea_engine.ledger.error_hints import _average_booking_suffix
@@ -306,14 +306,21 @@ def own_once(told: set[Any], entry: Any, own: own_units.OwnUnits | None) -> Sequ
 
 def uncosted_sale(proposal: Proposal, entry: Any, posting: Any) -> tuple[str, str]:
     """A leg selling units held at cost for a price alone, as written, and the sale form that reduces the lot at
-    that price instead (w1/437)."""
+    that price instead (w1/437), with the posting that the entry gives no amount: as it is where it takes the gain,
+    and else with its amount (w1/799)."""
     sign, number, currency = proposal.written_price(posting)
     price = f"{sign} {format(number, 'f')} {currency}"
     leg = f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency} {price}"
     income = proposal.income
-    lots = partial(proposal.sale_lots, entry)
     return leg, _sale_hint(
-        entry, [posting], lots, income=income, prices=[price], what=sold_for(proposal, entry, posting)
+        entry,
+        [posting],
+        partial(proposal.sale_lots, entry),
+        income=income,
+        currency=currency,
+        prices=[price],
+        what=sold_for(proposal, entry, posting),
+        **untaken_gains.blank_of(proposal, entry, [posting])._asdict(),
     )
 
 
@@ -725,14 +732,18 @@ def sale_form(proposal: Proposal, entry: Any, posting: Any, terms: _SaleTerms) -
     """The sale form that reduces what `posting`'s account holds (w1/398)."""
     if not terms.prices and (expense := expensed(proposal, entry, [posting])) is not None:
         return expense
+    blank = untaken_gains.Blank()
+    if posting.price is not None and terms.cash is not None:
+        blank = untaken_gains.blank_of(proposal, entry, [posting])
     return _sale_hint(
         entry,
         [posting],
         partial(proposal.sale_lots, entry),
         income=terms.income,
         currency=terms.currency,
-        gains=terms.gains,
+        gains=terms.gains or blank.gains,
         cash=terms.cash,
+        paid=blank.paid,
         prices=terms.prices,
         what=sold_for(proposal, entry, posting),
     )

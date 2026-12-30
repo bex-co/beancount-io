@@ -3753,7 +3753,9 @@ def _transaction(
     # So does a purchase, which may close a short (w1/792).
     zero_net = elided == 1 and _inferred_leg_is_zero(normalized)
     gives_up = any(_sells_for_price(posting) for posting in normalized) or _pays_in_kind(normalized)
-    if zero_net and not (gives_up or any(_trades_at_price(posting) for posting in normalized)):
+    if zero_net and not (
+        gives_up or any(_trades_at_price(posting) or _prices_a_lot(posting) for posting in normalized)
+    ):
         raise protocol.UsageError(f"{_ZERO_NET_INFERRED} Nothing was written.")
     entry = entry._replace(postings=normalized, meta=write.metadata_for_write(entry.meta))
     # The answer below is built from this entry, so it is normalized first:
@@ -3852,6 +3854,12 @@ def _trades_at_price(posting: Any) -> bool:
     return posting.cost is None and posting.price is not None and isinstance(number, Decimal)
 
 
+def _prices_a_lot(posting: Any) -> bool:
+    """Whether a leg, parsed or a bulk row's, has a cost and a price: a lot that cost nothing can still have a gain
+    that no other leg takes (w1/799)."""
+    return posting.cost is not None and bool(posting.price or getattr(posting, "price_total", None))
+
+
 def _sells_for_price(posting: Any) -> bool:
     """Whether a parsed leg takes units away at a price with no cost: a sale, if its account holds lots (w1/437)."""
     return _trades_at_price(posting) and posting.units.number < 0
@@ -3882,9 +3890,10 @@ def _outranks_zero_net(leg: uncosted_legs.UncostedLeg, gives_up: bool) -> bool:
     A purchase quoted in the units received has no gain to balance, so it
     keeps the zero-net refusal, as one priced the usual way does (w1/706).
     `gives_up` says that the entry has a leg which may sell a lot. In any
-    other, only a short closed at a price has a gain to take (w1/792).
+    other, only a short closed at a price (w1/792), or a lot that cost nothing
+    (w1/799), has a gain to take.
     """
-    return leg.short or (gives_up and (leg.sale or leg.priced))
+    return leg.short or leg.gain or (gives_up and (leg.sale or leg.priced))
 
 
 def _uncosted_refusal(refused: uncosted_legs.UncostedLegRejected) -> protocol.UsageError:
@@ -4460,7 +4469,11 @@ def _transactions(
             rejected.append(f"Row {index + 1}: {_ONE_ELIDED}")
             rejected_rows.append(index)
         elif _directive_infers_zero(directive):
-            if not (_priced_without_cost(directive) or _pays_in_kind(directive.postings)):
+            if not (
+                _priced_without_cost(directive)
+                or _pays_in_kind(directive.postings)
+                or any(map(_prices_a_lot, directive.postings))
+            ):
                 rejected.append(f"Row {index + 1}: {_ZERO_NET_INFERRED}")
                 rejected_rows.append(index)
                 continue
@@ -7804,10 +7817,11 @@ def _misbooked_rows(
         _may_cost_in_itself(d)
         or _priced_without_cost(d)
         or (_amountless_postings(d) and _pays_in_kind(d.postings))
+        or index in zero_net
         or _lot_after_row(d)
         or _may_move_undated(d)
         or _may_leave_cost_currency(d)
-        for _, d in rows
+        for index, d in rows
     ):
         return {}, set()
     target = write.destination(file, into)
