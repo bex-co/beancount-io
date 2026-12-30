@@ -45,6 +45,7 @@ function setup(providerName: string | null = "Home") {
     ip: "1.2.3.4",
     URL: new URL("https://money.example.com"),
     cookies: { get: jest.fn(() => "s1"), set: jest.fn() },
+    set: jest.fn(),
     redirect: jest.fn(),
     throw: jest.fn((status: number) => {
       throw new Error(String(status));
@@ -77,6 +78,7 @@ describe("setOidcLoginRoutes", () => {
       expect.objectContaining({ httpOnly: true, path: OIDC_CALLBACK_PATH }),
     );
     expect(c.redirect).toHaveBeenCalledWith("https://id.example.com/auth");
+    expect(c.set).toHaveBeenCalledWith("Cache-Control", "no-store");
   });
 
   it("sets no cookie when start goes to an error page", async () => {
@@ -108,6 +110,7 @@ describe("setOidcLoginRoutes", () => {
     expect(c.redirect).toHaveBeenCalledWith(
       "https://money.example.com/auth/callback",
     );
+    expect(c.set).toHaveBeenCalledWith("Cache-Control", "no-store");
   });
 
   it.each([

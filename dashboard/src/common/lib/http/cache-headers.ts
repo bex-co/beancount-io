@@ -4,6 +4,14 @@ import { isHtmlResponse, withHeaders } from "./response-headers";
 /** Where Vite emits hashed build assets (`build.assetsDir`). */
 const BUILD_ASSETS_PREFIX = "/lgassets/";
 
+/**
+ * Addresses that carry a one-time credential. Not all of `/auth/`: `no-store`
+ * keeps a page out of the back/forward cache, so pressing Back after reading
+ * the mailed code in the same tab would lose the sign-up code step.
+ */
+const ONE_TIME_CREDENTIAL_PATH =
+  /^\/(?:auth\/(?:callback|reset-password)|reset-password)\/?$/i;
+
 function withCacheControl(response: Response, value: string): Response {
   return withHeaders(response, { "Cache-Control": value });
 }
@@ -17,7 +25,8 @@ function withCacheControl(response: Response, value: string): Response {
  * reuses fresh subresources — keeps replaying it. A missing build asset is
  * therefore never stored. Anonymous pages revalidate so a reload picks up the
  * current asset names. Pages rendered with a session can contain private data
- * in their HTML and must stay out of the browser cache.
+ * in their HTML and must stay out of the browser cache, as must the pages and
+ * redirects whose address carries a one-time credential.
  */
 export function applyCacheHeaders(
   request: Request,
@@ -38,11 +47,13 @@ export function applyCacheHeaders(
     response.status >= 300 &&
     response.status < 400 &&
     response.headers.has("Location");
-  if (
-    (isHtml || isRedirect) &&
-    hasAuthSessionCookie(request.headers.get("Cookie"))
-  ) {
-    return withCacheControl(response, "private, no-store");
+  if (isHtml || isRedirect) {
+    if (hasAuthSessionCookie(request.headers.get("Cookie"))) {
+      return withCacheControl(response, "private, no-store");
+    }
+    if (ONE_TIME_CREDENTIAL_PATH.test(pathname)) {
+      return withCacheControl(response, "no-store");
+    }
   }
   return isHtml ? withCacheControl(response, "no-cache") : response;
 }

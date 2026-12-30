@@ -44,6 +44,33 @@ describe("applyCacheHeaders", () => {
     expect(result.headers.get("Cache-Control")).toBe("no-cache");
   });
 
+  it.each(["/auth/login", "/auth/sign-up"])(
+    "lets the back/forward cache keep %s",
+    (path) => {
+      const result = apply(path, new Response("<html>", { headers: html }));
+      expect(result.headers.get("Cache-Control")).toBe("no-cache");
+    },
+  );
+
+  it.each(["/auth/reset-password?token=x", "/Auth/Callback?oneTimeToken=x"])(
+    "never stores the page at %s",
+    (path) => {
+      const result = apply(path, new Response("<html>", { headers: html }));
+      expect(result.headers.get("Cache-Control")).toBe("no-store");
+    },
+  );
+
+  it.each(["/auth/reset-password/?token=x", "/reset-password?token=x"])(
+    "never stores the redirect from %s",
+    (path) => {
+      const destination = "https://beancount.io/auth/reset-password?token=x";
+      const result = apply(path, Response.redirect(destination, 307));
+      expect(result.status).toBe(307);
+      expect(result.headers.get("Location")).toBe(destination);
+      expect(result.headers.get("Cache-Control")).toBe("no-store");
+    },
+  );
+
   it.each([200, 404])(
     "keeps signed-in HTML with status %s out of caches",
     (status) => {

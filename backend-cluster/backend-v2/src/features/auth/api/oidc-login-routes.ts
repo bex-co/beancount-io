@@ -31,6 +31,7 @@ export function setOidcLoginRoutes(router: Router, layers: AppLayers): void {
 
   router.get(OIDC_START_PATH, async (ctx) => {
     if (!oidc.providerName()) ctx.throw(404);
+    ctx.set("Cache-Control", "no-store");
     const { redirectUrl, state } = await oidc.start({
       next: queryValue(ctx.query.next),
       linkTicket: queryValue(ctx.query.link),
@@ -51,6 +52,7 @@ export function setOidcLoginRoutes(router: Router, layers: AppLayers): void {
 
   router.get(OIDC_CALLBACK_PATH, async (ctx) => {
     if (!oidc.providerName()) ctx.throw(404);
+    ctx.set("Cache-Control", "no-store");
     const cookieState = ctx.cookies.get(STATE_COOKIE);
     ctx.cookies.set(STATE_COOKIE, "", { path: OIDC_CALLBACK_PATH, maxAge: 0 });
     ctx.redirect(

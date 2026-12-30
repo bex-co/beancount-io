@@ -27,7 +27,9 @@ export class OidcLoginStateRedisModel implements IOidcLoginStateModel {
   }
 
   async takeState(state: string) {
-    return this.take<OidcLoginState>(CACHE_KEYS.auth.oidcLoginState(state));
+    return this.store.takeRecord<OidcLoginState>(
+      CACHE_KEYS.auth.oidcLoginState(state),
+    );
   }
 
   async createLinkTicket(userId: string) {
@@ -41,12 +43,8 @@ export class OidcLoginStateRedisModel implements IOidcLoginStateModel {
   }
 
   async takeLinkTicket(ticket: string) {
-    return this.take<string>(CACHE_KEYS.auth.oidcLinkTicket(ticket));
-  }
-
-  private async take<T>(key: string): Promise<T | null> {
-    const record = await this.store.getRecord<T>(key);
-    if (record !== null) await this.store.deleteRecord(key);
-    return record;
+    return this.store.takeRecord<string>(
+      CACHE_KEYS.auth.oidcLinkTicket(ticket),
+    );
   }
 }
