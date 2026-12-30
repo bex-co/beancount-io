@@ -2993,14 +2993,25 @@ is written after that day's other rows, and after any such row that buys what
 it sells — a broker export listing a same-day sale first still books it against
 the purchase, and a sale listed before the transfer that fills its account
 follows that transfer instead of opening a short; rows otherwise keep their input
-order. A same-day purchase already in another file, at a line number past the
-one the rows start on, books after them and holds nothing for their sales; a
-sale only it could fill is refused, naming it (see split ledgers above). When
-that order does not book, a same-day order is built row by row,
+order. A short sold that day is written before the row that closes it: a cover,
+an expiry, or an assignment, which trades the contract for shares. The row with
+a price beside an income account, or with an empty cost, is the one that closes,
+as in `1 PUT {150.00 USD} @ 40.00 USD` or `1 PUT {}`; the sale to open has no
+price, or the one it costs. Where neither row tells, as when an expiry posts to
+income with no price, the first one listed opens the short, or the last one in a
+file whose first row has a later date than its last; where no gain is booked
+either, as in a cash fund, the purchase is written first. A `{}` cover beside an
+older short takes the lot that the account's booking method takes where the file
+lists the cover. A same-day purchase already in another file, at a line number
+past the one the rows start on, books after them and holds nothing for their
+sales; a sale only it could fill is refused, naming it (see split ledgers
+above). When that order does not book, a same-day order is built row by row,
 backing up when an early row (a transfer or sale that opens a short) would
 strand the rest, so a newest-first custody chain or a split listed after its
 sale still books whole. Last, the rows are tried in the reverse of the file's
-order. A row that finds no lot is refused only where no order has one for it:
+order. An order that books only because a row opens a lot that it should close,
+such as a transfer written ahead of the purchase, is used only where no other is
+found. A row that finds no lot is refused only where no order has one for it:
 where nothing else in the batch trades what it gives up, or the ledger and the
 batch bring in fewer units of the lot than the rows naming it take, as when a
 sale is sent twice. Beside a row that no order can book, the order that refuses

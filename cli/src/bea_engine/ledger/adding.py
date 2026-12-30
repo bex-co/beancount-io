@@ -4652,6 +4652,9 @@ def _batch_holdings(file: Path | None) -> list[Any]:
 #: that the loads of the ledger append: some 100 loads of a day of ten rows, and one of a batch of a thousand.
 _ROWS_FOR_OPEN_COSTS = 1000
 
+#: The same of an order in which no row opens the lot that it should close (`_uncrossed`), where another one books.
+_ROWS_FOR_UNCROSSED = 300
+
 
 class _SearchedEnough(Exception):
     """An order needs more loads of the ledger than it is worth."""
@@ -4671,14 +4674,18 @@ def _order_of_open_costs(
     books is to be refused as soon as one that is wrong in every order.
     Another row may still fail in the order returned, and is told so there.
     """
+
+    def rank(verdict: _OrderVerdict) -> tuple[bool, bool, int]:
+        return not verdict.settles, bool(verdict.crossed), verdict.refused
+
     # A row that fails holds up the others, so they are tried once more without it.
     for _ in range(2):
         judge = _order_judge(rows, file, allow_errors=allow_errors, into=into, most=_ROWS_FOR_OPEN_COSTS)
         ordered = _days_turned(rows)
-        if not judge(ordered).settles:
+        if not judge(ordered).settles or judge(ordered).crossed:
             with contextlib.suppress(_SearchedEnough):
                 found = _booking_order(rows, file=file, allow_errors=allow_errors, into=into, known=judge)
-                ordered = min(ordered, found, key=lambda order: (not judge(order).settles, judge(order).refused))
+                ordered = min(ordered, found, key=lambda order: rank(judge(order)))
         refused = waiting & judge(ordered).named
         if not refused:
             trials = _Trials(file, _row_texts(ordered), allow_errors=allow_errors, into=into)
@@ -4749,14 +4756,15 @@ def _booking_order(
     """The order the batch books in: the same-day rule's, else the first alternative that validates.
 
     The rule above reads signs and sets, which cannot tell whether a sale
-    books: a partial holding, the wrong cost lot, a purchase whose units
-    booking infers, and a short opened and covered the same day each defeat
-    it (w5/884). So when its order does not validate, the input order and the
-    order that puts every same-day sale after its purchases are tried against
-    the ledger, then one built row by row, then the input turned around, and
-    the first that books wins. When none does, the refusal reported is that of
-    the order which refuses the fewest rows, the rule's own where they tie.
-    `known` judges the orders for a caller that has judged some itself.
+    books: a partial holding, the wrong cost lot, and a purchase whose units
+    booking infers each defeat it (w5/884). So when its order does not
+    validate, the input order and the order that puts every same-day sale after
+    its purchases are tried against the ledger, then one built row by row, then
+    the input turned around, and the first that books wins, if possible one in
+    which no row opens the lot that it should close (w1/790). When none does,
+    the refusal reported is that of the order which refuses the fewest rows, the
+    rule's own where they tie. `known` judges the orders for a caller that has
+    judged some itself.
     """
     ordered = _same_day_purchases_first(valid, file=file, into=into)
     if file is None:
@@ -4765,25 +4773,47 @@ def _booking_order(
     eager = _same_day_purchases_first(valid, file=file, into=into, eager=True)
 
     judge = known or _order_judge(valid, file, allow_errors=allow_errors, into=into)
-
-    def distinct(candidates: list[list[tuple[int, Any]]], alternative: list[tuple[int, Any]]) -> bool:
-        return all([i for i, _ in alternative] != [i for i, _ in seen] for seen in candidates)
-
-    candidates = [ordered]
-    if distinct(candidates, valid):
-        candidates.append(valid)
-    eager_differs = distinct(candidates, eager)
-    if len(candidates) == 1 and not eager_differs:
+    if _same_order(ordered, valid) and _same_order(ordered, eager):
         # The heuristics agree, which does not make the order bookable: a short
-        # opened and covered the same day is listed cover-first by every one of
-        # them, and only the builder below moves it (w5/1079). It can only help
+        # opened and covered the same day can be listed cover-first by every one
+        # of them, and only the builder moves it (w5/1079). It can only help
         # when some date holds more than one costed row, so every other batch
         # keeps its single validation.
         costed_dates = [
             directive.date for _, directive in valid if any(posting.cost is not None for posting in directive.postings)
         ]
-        if len(set(costed_dates)) == len(costed_dates) or judge(ordered).validates:
+        if len(set(costed_dates)) == len(costed_dates):
             return ordered
+    order = _settling_order(valid, ordered, eager, file=file, judge=judge)
+    if not (judge(order).settles and judge(order).crossed):
+        return order
+    # The ledger takes it, but only because a row opens the lot that it should close, and the row that should open it
+    # closes that. So look once more, with such a row as one that does not book (w1/790).
+    apart = _uncrossed(judge, len(valid))
+    if uncrossed := next((listed for listed in (valid, valid[::-1]) if apart(listed).settles), None):
+        return uncrossed
+    with contextlib.suppress(_SearchedEnough):
+        uncrossed = _settling_order(valid, ordered, eager, file=file, judge=apart)
+        if apart(uncrossed).settles:
+            return uncrossed
+    return order
+
+
+def _same_order(rows: list[tuple[int, Any]], others: list[tuple[int, Any]]) -> bool:
+    return [index for index, _ in rows] == [index for index, _ in others]
+
+
+def _settling_order(
+    valid: list[tuple[int, Any]],
+    ordered: list[tuple[int, Any]],
+    eager: list[tuple[int, Any]],
+    *,
+    file: Path,
+    judge: Callable[[list[tuple[int, Any]]], _OrderVerdict],
+) -> list[tuple[int, Any]]:
+    """The first order that settles, as `_booking_order` tries them, or the one that refuses the fewest rows."""
+    candidates = [ordered] if _same_order(ordered, valid) else [ordered, valid]
+    eager_differs = not any(_same_order(eager, candidate) for candidate in candidates)
     orders = [ordered, eager]
     for candidate in candidates:
         verdict = judge(candidate)
@@ -4812,6 +4842,31 @@ def _booking_order(
     if judge(turned).settles:
         return turned
     return built or min(orders, key=lambda order: judge(order).refused)
+
+
+def _uncrossed(
+    judge: Callable[[list[tuple[int, Any]]], _OrderVerdict], size: int
+) -> Callable[[list[tuple[int, Any]]], _OrderVerdict]:
+    """`judge` for the `size` rows of a batch, where a row that opens the lot it should close is one that does not book.
+
+    It judges no more parts of them once its orders have appended `_ROWS_FOR_UNCROSSED` rows.
+    """
+    appended: dict[tuple[int, ...], int] = {}
+
+    def apart(rows: list[tuple[int, Any]]) -> _OrderVerdict:
+        order = tuple(index for index, _ in rows)
+        if len(rows) < size and order not in appended and sum(appended.values()) > _ROWS_FOR_UNCROSSED:
+            raise _SearchedEnough
+        appended[order] = len(rows)
+        verdict = judge(rows)
+        if not verdict.crossed:
+            return verdict
+        first = min(map(order.index, verdict.crossed))
+        return replace(
+            verdict, validates=False, books=False, first=first if verdict.first is None else min(first, verdict.first)
+        )
+
+    return apart
 
 
 #: What the loader says of a balance assertion, or the pad that fills one, that later rows can still settle.
@@ -4847,6 +4902,8 @@ class _OrderVerdict:
     hopeless: bool = False
     # A row names a lot that its account does not hold where the row stands in this order.
     unheld: bool = False
+    # The rows that read as closing a lot and open one here, which a later row of the day then closes (w1/790).
+    crossed: frozenset[int] = frozenset()
     # Every row that an error names, the hopeless ones too.
     named: frozenset[int] = frozenset()
 
@@ -4872,18 +4929,19 @@ def _order_judge(
                 raise _SearchedEnough
             texts = [writer.format_transaction(directive) for _, directive in rows]
             refused = _batch_refusal(file, texts, allow_errors=allow_errors, into=into, inspect=lots.loaded)
-            first, books, named, lacking = None, refused is None, dict[int, list[int]](), set[int]()
+            first, books, named, unplaced = None, refused is None, dict[int, list[int]](), list[int]()
             kinds: dict[int, list[str]] = {}
             if isinstance(refused, refusals.CandidateRejected):
                 named, unplaced = _partitioned_rows(file, texts, refused, into=into)
                 kinds = {rows[number][0]: refused.kinds_at(errors) for number, errors in named.items()}
-                found_none = {index for index, said in kinds.items() if any(map(_NO_LOT_FOUND.match, said))}
                 hopeless.update(
                     index for index, row in rows if index in kinds and _refused_in_any_order(row, kinds[index])
                 )
-                hopeless.update(lots.never(found_none))
-                # Which one of two that sell the same lot is refused is up to the order.
-                lacking = {index for index in found_none - hopeless if lots.taken(index, key)}
+            found_none = {index for index, said in kinds.items() if any(map(_NO_LOT_FOUND.match, said))}
+            hopeless.update(lots.never(found_none))
+            # Which one of two that sell the same lot is refused is up to the order.
+            lacking = {index for index in found_none - hopeless if lots.taken(index, key)}
+            if isinstance(refused, refusals.CandidateRejected):
                 named = {
                     number: errors for number, errors in named.items() if rows[number][0] not in hopeless | lacking
                 }
@@ -4897,6 +4955,7 @@ def _order_judge(
                 refused=len(named),
                 hopeless=not (hopeless | lacking).isdisjoint(key),
                 unheld=any(unheld_lots.NO_LOT_HELD in said for said in kinds.values()),
+                crossed=lots.crossed(key, texts),
                 named=frozenset(kinds),
             )
         return seen[key]
@@ -4936,6 +4995,8 @@ class _LotsNamed:
         self._rows = dict(rows)
         self._target, self._start = target, start
         self._load: tuple[list[Any], Mapping[Path, Path], Mapping[str, Any]] = [], {}, {}
+        #: Whether each file of the load is the one that the rows are appended to.
+        self._files: dict[str, bool] = {}
         #: By account and commodity, what each entry moved, and whether another one of its day can book ahead of it.
         self._ledger: dict[tuple[str, str], list[tuple[datetime.date, Decimal, tuple[Any, ...], bool]]] | None = None
         #: The rows that found no lot in the last order, and those of them that find none in any.
@@ -4944,7 +5005,7 @@ class _LotsNamed:
 
     def loaded(self, entries: list[Any], staged: Mapping[Path, Path], options: Mapping[str, Any]) -> None:
         """Take in the load of an order, which the next rows asked about are refused in."""
-        self._load, self._ledger = (entries, staged, options), None
+        self._load, self._ledger, self._files = (entries, staged, options), None, {}
 
     def never(self, lotless: Collection[int]) -> set[int]:
         """Which of the rows that found no lot in that order find none in any."""
@@ -4953,6 +5014,67 @@ class _LotsNamed:
         while found := {row for row in lotless if row not in self._never and (self._alone(row) or self._lacks(row))}:
             self._never |= found
         return self._never
+
+    def crossed(self, order: Sequence[int], texts: Sequence[str]) -> frozenset[int]:
+        """The rows of the order loaded last that read as closing a lot and open one, which a later row of the day then
+        closes (w1/790).
+
+        A cover ahead of the sale that it buys back opens a long lot, which
+        that sale then closes, as a transfer ahead of the purchase opens a
+        short. Beancount takes either.
+        """
+        from beancount.core.data import Transaction
+
+        if not self._closing:
+            return frozenset()
+        starts: dict[int, int] = {}
+        line = self._start
+        for row, text in zip(order, texts, strict=True):
+            starts[line] = row
+            line += text.rstrip().count("\n") + 2
+        keys = {key for _, key, _ in self._closing}
+        held: dict[tuple[Any, ...], Decimal] = {}
+        early: dict[tuple[Any, ...], set[int]] = {}
+        crossed: set[int] = set()
+        for entry in self._load[0]:
+            if not isinstance(entry, Transaction):
+                continue
+            at = starts.get(entry.meta.get("lineno") or 0) if self._of_batch(entry) else None
+            for key, lots in _lots_moved(entry).items():
+                for lot, units in lots.items() if key in keys else ():
+                    there = held.get((key, lot), Decimal(0))
+                    held[key, lot] = there + units
+                    if there * units < 0:
+                        crossed |= early.get((key, lot, entry.date), set())
+                    elif at is not None and (at, key, units < 0) in self._closing:
+                        early.setdefault((key, lot, entry.date), set()).add(at)
+        return frozenset(crossed)
+
+    @functools.cached_property
+    def _closing(self) -> set[tuple[int, tuple[str, str], bool]]:
+        """The rows that say they close a lot, by its account and commodity and whether they give units up."""
+        rows = list(self._rows.items())
+        days, before = _cost_legs(rows, self._load[2]), _held_before_the_day(rows, self._net)
+        short = _short_legs(days, before, backwards=_goes_back(rows))
+        return {
+            (rows[leg.at[0]][0], leg.key, leg.units < 0)
+            for legs in days.values()
+            for leg in legs
+            if (leg.units > 0 if leg in short else leg.units < 0 and (leg.closes or leg.moved))
+        }
+
+    def _of_batch(self, entry: Any) -> bool:
+        """Whether an entry of the last load is a row of the batch."""
+        name, (_, staged, _) = str(entry.meta.get("filename", "")), self._load
+        if (entry.meta.get("lineno") or 0) < self._start:
+            return False
+        if name not in self._files:
+            self._files[name] = staged.get(Path(name), Path(name)).resolve() == self._target
+        return self._files[name]
+
+    def _net(self, key: tuple[str, str], date: datetime.date) -> Decimal:
+        """What the ledger's own entries leave there ahead of the rows of a day."""
+        return sum((units for units, _ in self._held(key, date, ahead=True)), Decimal(0))
 
     def elsewhere(self, row: int) -> bool:
         """Whether a row that leaves its lot open can find another one in another order (w1/789).
@@ -5167,26 +5289,197 @@ class _LotsNamed:
         from beancount.core.data import Transaction
 
         if self._ledger is None:
-            entries, staged, _ = self._load
             self._ledger = {}
-            names: dict[str, bool] = {}
-            for entry in entries:
-                if not isinstance(entry, Transaction):
+            for entry in self._load[0]:
+                if not isinstance(entry, Transaction) or self._of_batch(entry):
                     continue
-                name, line = str(entry.meta.get("filename", "")), entry.meta.get("lineno") or 0
-                if line >= self._start:
-                    if name not in names:
-                        names[name] = staged.get(Path(name), Path(name)).resolve() == self._target
-                    if names[name]:
-                        continue  # a row of the batch
+                behind = (entry.meta.get("lineno") or 0) >= self._start
                 for lot_key, lots in _lots_moved(entry).items():
                     of = self._ledger.setdefault(lot_key, [])
-                    of += [(entry.date, units, lot, line >= self._start) for lot, units in lots.items()]
+                    of += [(entry.date, units, lot, behind) for lot, units in lots.items()]
         held: dict[tuple[Any, ...], Decimal] = {}
         for day, units, lot, behind in self._ledger.get(key, ()):
             if day <= date and not (ahead and behind and units > 0 and day == date):
                 held[lot] = held.get(lot, Decimal(0)) + units
         return [(units, lot) for lot, units in held.items() if units]
+
+
+class _CostLeg(NamedTuple):
+    """A posting of a batch's row that moves units at cost, and how far it reads as one that closes a lot (w1/790)."""
+
+    at: tuple[int, int]  # the place of its row in the batch, and its own in the row
+    key: tuple[str, str]  # its account and commodity
+    units: Decimal
+    lot: tuple[Any, ...]
+    closes: int  # as `_closes` reads it
+    gains: bool  # its row posts to income
+    moved: bool  # its row gives units of the commodity up and takes some in, as a transfer or a split does
+
+
+def _closes(directive: Any, leg: Any, *, gains: bool) -> int:
+    """How far a posting reads as one that closes a lot: 2 by what it says, 1 by what its row does, 0 not at all.
+
+    It says so with a cost left open, with a price that is not its cost beside
+    an income account that takes the gain, or where it is given for other units
+    and no money, as in a ticker change. What opens a lot costs what it is
+    priced at. An exercise or an assignment has no price: the row trades the
+    contract for more units, shares that are worth more.
+    """
+    cost, price = lot_specs._cost_terms(leg.cost, leg.units)[0], _rate(leg)
+    given = leg.units.number < 0
+    if cost is None or given and all(posting.cost is not None for posting in directive.postings):
+        return 2
+    if price is not None and not unheld_lots._same_rate(cost, price):
+        return 2 if gains else 1
+    others = [posting for posting in directive.postings if posting is not leg and posting.cost is not None]
+    if given and gains and all(_rate(posting) is None for posting in others):
+        return 1
+    count, worth = _count_and_worth(leg)
+    return 1 if any(count < units and worth < value for units, value in map(_count_and_worth, others)) else 0
+
+
+def _rate(leg: Any) -> Decimal | None:
+    """What a posting says one of its units is priced at."""
+    if leg.price_total is not None:
+        return Decimal(leg.price_total.number / abs(leg.units.number))
+    return None if leg.price is None else Decimal(leg.price.number)
+
+
+def _count_and_worth(leg: Any) -> tuple[Decimal, Decimal]:
+    """How many units a posting moves, and what they cost, or are priced at where their cost is left open.
+
+    What they are worth has no limit where neither is known.
+    """
+    number = getattr(leg.units, "number", None)
+    if not number:
+        return Decimal(0), Decimal(0)
+    rate = lot_specs._cost_terms(leg.cost, leg.units)[0]
+    if rate is None:
+        rate = _rate(leg)
+    return Decimal(abs(number)), Decimal("Infinity") if rate is None else Decimal(abs(number) * rate)
+
+
+def _held_before_the_day(
+    rows: Sequence[tuple[int, Any]], held: Callable[[tuple[str, str], datetime.date], Decimal]
+) -> Callable[[tuple[str, str], datetime.date], Decimal]:
+    """How many units at cost an account has of a commodity ahead of the rows of a day: those that the ledger has
+    `held` there, and those of the batch's own earlier dates."""
+    moved: dict[tuple[str, str], list[tuple[datetime.date, Decimal]]] = {}
+    for _, directive in rows:
+        for leg in directive.postings:
+            if leg.cost is not None and leg.units is not None and leg.units.number is not None:
+                moved.setdefault((leg.account, leg.units.currency), []).append((directive.date, leg.units.number))
+    return lambda key, date: held(key, date) + sum(units for day, units in moved.get(key, ()) if day < date)
+
+
+def _cost_legs(rows: Sequence[tuple[int, Any]], options: Mapping[str, Any]) -> dict[datetime.date, list[_CostLeg]]:
+    """The postings of a batch that move units at cost, by date."""
+    income = options.get("name_income", "Income")
+    days: dict[datetime.date, list[_CostLeg]] = {}
+    for place, (_, directive) in enumerate(rows):
+        legs = [
+            (number, leg)
+            for number, leg in enumerate(directive.postings)
+            if leg.cost is not None and leg.units is not None and leg.units.number and not leg.units.inferred
+        ]
+        signs = {(leg.units.currency, leg.units.number < 0) for _, leg in legs}
+        gains = any(unheld_lots._root(posting.account) == income for posting in directive.postings)
+        days.setdefault(directive.date, []).extend(
+            _CostLeg(
+                at=(place, number),
+                key=(leg.account, leg.units.currency),
+                units=leg.units.number,
+                lot=lot_specs._cost_terms(leg.cost, leg.units),
+                closes=_closes(directive, leg, gains=gains),
+                gains=gains,
+                moved=(leg.units.currency, leg.units.number > 0) in signs,
+            )
+            for number, leg in legs
+        )
+    return days
+
+
+def _short_legs(
+    days: Mapping[datetime.date, list[_CostLeg]],
+    before: Callable[[tuple[str, str], datetime.date], Decimal],
+    *,
+    backwards: bool,
+) -> set[_CostLeg]:
+    """The postings at cost that open a short, and those that cover one; the others are of lots held long.
+
+    A sign does not tell: `-1` opens a short where `+1` closes it, and closes
+    a lot that `+1` opens. Of the two that a day has of one lot, the one that
+    reads as closing it does. Where they read alike, as a contract sold and
+    expired with no price on either, the one that is listed first opens it, or
+    the one that is listed last in a file that goes `backwards`. What a row
+    moves, by a transfer or a split, is the short that is there. `before` gives
+    the units that an account has ahead of the rows of a day.
+    """
+    return {leg for date, legs in days.items() for leg in _short_legs_of_day(legs, date, before, backwards=backwards)}
+
+
+def _short_legs_of_day(
+    legs: list[_CostLeg],
+    date: datetime.date,
+    before: Callable[[tuple[str, str], datetime.date], Decimal],
+    *,
+    backwards: bool,
+) -> set[_CostLeg]:
+    """`_short_legs` of one date."""
+    sides: dict[tuple[tuple[str, str], bool], dict[Decimal | None, list[_CostLeg]]] = {}
+    for leg in legs:
+        sides.setdefault((leg.key, leg.units < 0), {}).setdefault(leg.lot[0], []).append(leg)
+
+    @functools.cache
+    def against(leg: _CostLeg) -> list[_CostLeg]:
+        # The postings that can close the lot this one opens, or open the one it closes.
+        other = sides.get((leg.key, leg.units > 0), {})
+        costs = other if leg.lot[0] is None else {leg.lot[0], None} & other.keys()
+        return [one for cost in costs for one in other[cost] if lot_specs._lot_matches(one.lot, leg.lot)]
+
+    short: set[_CostLeg] = set()
+    trades = [leg for leg in legs if not leg.moved]
+    for sold in trades:
+        if sold.units > 0 or sold.closes == 2:
+            continue
+        taking = [leg for leg in against(sold) if not leg.moved]
+        closing = [leg for leg in taking if leg.closes > sold.closes]
+        if not closing:
+            alike = [leg for leg in taking if leg.closes == sold.closes and leg.gains]
+            closing = alike if all((sold.at > leg.at) == backwards for leg in alike) else []
+        if closing:
+            short.update([sold, *closing])
+
+    rows_moving: dict[tuple[int, str], list[_CostLeg]] = {}
+    for leg in legs:
+        if leg.moved:
+            rows_moving.setdefault((leg.at[0], leg.key[1]), []).append(leg)
+
+    def moves_a_short(move: list[_CostLeg]) -> bool:
+        # What can have sold the units that it takes in, and what trades those that it gives up.
+        taken, given = [leg for leg in move if leg.units > 0], [leg for leg in move if leg.units < 0]
+        sold = {leg: [one for one in against(leg) if one in short or not one.moved and one.closes < 2] for leg in taken}
+        takers = [one for leg in given for one in against(leg)]
+        covered = any(one in short or not one.moved and one.closes == 2 for one in takers)
+        bought = any(one not in short and not one.moved and not one.closes for one in takers)
+        return (
+            (covered or any(sold.values()))
+            and not bought
+            and all(sold[leg] or before(leg.key, date) < 0 for leg in taken)
+            and not any(before(leg.key, date) > 0 for leg in given)
+        )
+
+    while found := {
+        leg for move in rows_moving.values() if move[0] not in short and moves_a_short(move) for leg in move
+    } | {
+        leg
+        for leg in trades
+        if leg not in short
+        and (leg.closes if leg.units > 0 else leg.closes < 2)
+        and any(one.moved and one in short for one in against(leg))
+    }:
+        short |= found
+    return short
 
 
 def _refused_in_any_order(directive: Any, kinds: list[str]) -> bool:
@@ -5388,89 +5681,131 @@ def _same_day_purchases_first(
     (w5/730). A same-day purchase in another file that sorts after the rows
     is no such position (w1/402).
 
+    The sale that opens a short closes no lot, and the purchase that covers it
+    is the row that needs one (w1/790, `_short_legs`). Where a cover is listed
+    ahead of its sale, the rows that trade with it are turned around, if that
+    leaves none of them without what it needs: such a file lists the newest row
+    first.
+
     `eager` drops that test: every sale with a same-day purchase of its lot
     moves behind it, and a purchase whose units are left to booking counts.
     """
     from collections import Counter, defaultdict
 
-    def lots(directive: Any, negative: bool) -> set[tuple[str, str]]:
-        # A null units number interpolates at booking, so its sign is unknown
-        # here; it books no reorder either way (w5/801).
-        return {
-            (posting.account, posting.units.currency)
-            for posting in directive.postings
-            if posting.cost is not None
-            and posting.units is not None
-            and (
-                (eager and not negative and posting.units.number is None)
-                or (
-                    posting.units.number is not None
-                    and (posting.units.number < 0) == negative
-                    and posting.units.number != 0
-                )
-            )
-        }
-
     slots: dict[Any, list[int]] = defaultdict(list)
     for position, (_, directive) in enumerate(valid):
         slots[directive.date].append(position)
-    by_date: dict[Any, list[Any]] = defaultdict(list)
-    for _, directive in valid:
-        by_date[directive.date].append(directive)
-    earlier: dict[Any, set[tuple[str, str]]] = {}
-    accumulated: set[tuple[str, str]] = set()
-    for date in sorted(by_date):
-        earlier[date] = set(accumulated)
-        for directive in by_date[date]:
-            accumulated |= lots(directive, negative=False)
     entries: list[Any] | None = None
     appended_at: tuple[Path, int] | None = None
     held_cache: dict[tuple[str, Any], dict[str, Decimal]] = {}
 
-    def file_holds(account: str, currency: str, date: Any) -> bool:
+    def file_net(key: tuple[str, str], date: Any) -> Decimal:
         nonlocal entries, appended_at
-        key = (account, date)
-        if key not in held_cache:
+        account, currency = key
+        if (account, date) not in held_cache:
             if entries is None:
                 entries = _batch_holdings(file)
             if file is None or not entries:
-                held_cache[key] = {}
+                held_cache[account, date] = {}
             else:
                 appended_at = appended_at or _append_start(file, into)
-                held_cache[key] = _held_before_append(entries, account, date, *appended_at)
-        return held_cache[key].get(currency, Decimal(0)) != 0
+                held_cache[account, date] = _held_before_append(entries, account, date, *appended_at)
+        return held_cache[account, date].get(currency, Decimal(0))
+
+    before = _held_before_the_day(valid, file_net)
+    shorts = {leg.at: leg for leg in _short_legs(_cost_legs(valid, {}), before, backwards=_goes_back(valid))}
+
+    def lots(position: int, *, closed: bool) -> set[tuple[Any, ...]]:
+        """What a row opens or closes: a long lot by account and commodity, a short one by its cost too, or by None for
+        one at any cost."""
+        found: set[tuple[Any, ...]] = set()
+        for number, posting in enumerate(valid[position][1].postings):
+            if posting.cost is None or posting.units is None:
+                continue
+            key, units = (posting.account, posting.units.currency), posting.units.number
+            if short := shorts.get((position, number)):
+                if (short.units > 0) == closed:
+                    found |= {(*key, short.lot[0])} if closed else {(*key, short.lot[0]), (*key, None)}
+            # A null units number interpolates at booking, so its sign is unknown
+            # here; it books no reorder either way (w5/801).
+            elif (eager and not closed) if units is None else units and (units < 0) == closed:
+                found.add(key)
+        return found
+
+    opens = [lots(position, closed=False) for position in range(len(valid))]
+    closes = [lots(position, closed=True) for position in range(len(valid))]
+    earlier: dict[Any, set[tuple[Any, ...]]] = {}
+    accumulated: set[tuple[Any, ...]] = set()
+    for date in sorted(slots):
+        earlier[date] = set(accumulated)
+        accumulated.update(lot for position in slots[date] for lot in opens[position])
 
     ordered = list(valid)
-    for positions in slots.values():
-        rows = [valid[position] for position in positions]
-        bought = [lots(directive, negative=False) for _, directive in rows]
-        buyers = Counter(lot for own in bought for lot in own)
-        # The lots each row sells that another row of the date buys.
-        supplied = [
-            {lot for lot in lots(directive, negative=True) if buyers[lot] > (lot in own)}
-            for (_, directive), own in zip(rows, bought, strict=True)
-        ]
-        if not any(supplied):
+    for date, positions in slots.items():
+        buyers = Counter(lot for position in positions for lot in opens[position])
+        # The lots each row closes that another row of the date opens.
+        supplied = {
+            position: {lot for lot in closes[position] if buyers[lot] > (lot in opens[position])}
+            for position in positions
+        }
+        if not any(supplied.values()):
             continue
-        date = rows[0][1].date
+
+        def held(lot: tuple[Any, ...], date: Any = date) -> bool:
+            if len(lot) == 2:
+                return lot in earlier[date] or file_net((lot[0], lot[1]), date) != 0
+            return before((lot[0], lot[1]), date) < 0
+
+        def in_turn(rows: list[int], supplied: dict[int, set[tuple[Any, ...]]] = supplied) -> bool:
+            there: set[tuple[Any, ...]] = set()
+            for position in rows:
+                if any(lot not in there and not held(lot) for lot in supplied[position]):
+                    return False
+                there |= opens[position]
+            return True
+
+        listed = list(positions)
+        for traded in [] if eager else _trading_shorts(positions, opens, closes):
+            if _goes_back(valid) or not in_turn(traded):
+                for place, position in zip(sorted(map(listed.index, traded)), traded[::-1], strict=True):
+                    listed[place] = position
         # Only a row that stays where it is supplies the rows listed after it:
         # a sale judged to book against a transfer that then moves would be
         # written ahead of it and open a short instead (w1/302).
-        staying = set(earlier[date])
-        gated = []
-        for own, needed in zip(bought, supplied, strict=True):
-            moves = bool(needed) and (eager or any(lot not in staying and not file_holds(*lot, date) for lot in needed))
-            gated.append(moves)
-            if not moves:
-                staying |= own
-        if not any(gated):
-            continue
-        moved = [number for number, moves in enumerate(gated) if moves]
-        rearranged = [row for row, moves in zip(rows, gated, strict=True) if not moves]
-        rearranged += [rows[number] for number in _suppliers_first(moved, bought, supplied)]
-        for position, row in zip(positions, rearranged, strict=True):
-            ordered[position] = row
+        there: set[tuple[Any, ...]] = set()
+        staying, moved = [], []
+        for position in listed:
+            needed = supplied[position]
+            if needed and (eager or any(lot not in there and not held(lot) for lot in needed)):
+                moved.append(position)
+            else:
+                staying.append(position)
+                there |= opens[position]
+        rearranged = [*staying, *_suppliers_first(moved, opens, supplied)]
+        for place, position in zip(positions, rearranged, strict=True):
+            ordered[place] = valid[position]
     return ordered
+
+
+def _goes_back(rows: Sequence[tuple[int, Any]]) -> bool:
+    """Whether a batch lists later dates first, as a broker's file does that has the newest row on top."""
+    return bool(rows) and rows[0][1].date > rows[-1][1].date
+
+
+def _trading_shorts(
+    day: list[int], opens: Sequence[set[tuple[Any, ...]]], closes: Sequence[set[tuple[Any, ...]]]
+) -> list[list[int]]:
+    """The rows of a date that trade with one that covers a short, linked by the commodities of an account."""
+    left = {position: {lot[:2] for lot in opens[position] | closes[position]} for position in day}
+    groups = []
+    for position in day:
+        if position in left and any(len(lot) == 3 for lot in closes[position]):
+            group, linked = [position], left.pop(position)
+            while found := [other for other, moved in left.items() if not linked.isdisjoint(moved)]:
+                group += found
+                linked = linked.union(*(left.pop(other) for other in found))
+            groups.append(sorted(group))
+    return groups
 
 
 def _named_lots_first(rows: list[tuple[int, Any]]) -> list[tuple[int, Any]]:
@@ -5492,7 +5827,7 @@ def _named_lots_first(rows: list[tuple[int, Any]]) -> list[tuple[int, Any]]:
 
 
 def _suppliers_first(
-    moved: list[int], bought: list[set[tuple[str, str]]], supplied: list[set[tuple[str, str]]]
+    moved: list[int], bought: Sequence[set[tuple[Any, ...]]], supplied: Mapping[int, set[tuple[Any, ...]]]
 ) -> list[int]:
     """`moved` with each row after the moved rows that buy a lot it sells, else in input order.
 
