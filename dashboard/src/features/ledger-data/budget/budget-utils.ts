@@ -31,6 +31,11 @@ import {
   isFiscalInterval,
   type FiscalYearEnd,
 } from "@/common/lib/fava-options/fiscal-year";
+import {
+  asciiDigits,
+  toISODate,
+  utcDate,
+} from "@/common/lib/fava-options/time-filter";
 import { CHART_INTERVALS, type ChartInterval } from "@/common/types/chart";
 import { BudgetInterval } from "@/graphql/definitions";
 import type {
@@ -515,6 +520,27 @@ export function calculateBudgetForInterval(
 }
 
 /**
+ * The first and last day an explicit day range (`2025-01-01 - 2025-12-31`)
+ * names, however its days are spelled: the server's lexer closes the spaces
+ * at a dash up, reads one-to-three-digit fields and any script's decimal
+ * digits, so the span is read the same way here and normalized to ISO.
+ */
+function explicitDayRange(
+  time: string | undefined,
+): { start: string; end: string } | null {
+  if (time === undefined) return null;
+  const match =
+    /^(\d{4})-(\d{1,3})-(\d{1,3})-(\d{4})-(\d{1,3})-(\d{1,3})$/.exec(
+      asciiDigits(time.trim()).replace(/\s*-\s*/g, "-"),
+    );
+  if (!match) return null;
+  const days = match.slice(1).map(Number);
+  const start = utcDate(days[0], days[1], days[2]);
+  const end = utcDate(days[3], days[4], days[5]);
+  return start && end ? { start: toISODate(start), end: toISODate(end) } : null;
+}
+
+/**
  * Whether a Budget time filter names a span that is over: an explicit range
  * (`2025-01-01 - 2025-12-31`) whose last day is before `today`, as "Last
  * year" is. This year and a rolling year still run; All time never ends.
@@ -523,7 +549,7 @@ export function budgetSpanEnded(
   time: string | undefined,
   today: string,
 ): boolean {
-  const end = time?.match(/^\d{4}-\d{2}-\d{2} - (\d{4}-\d{2}-\d{2})$/)?.[1];
+  const end = explicitDayRange(time)?.end;
   return end !== undefined && end < today;
 }
 
@@ -544,7 +570,7 @@ export function budgetPeriodInProgress(
  * All time has none.
  */
 export function budgetSpanStart(time: string | undefined): string | null {
-  return time?.match(/^(\d{4}-\d{2}-\d{2}) - \d{4}-\d{2}-\d{2}$/)?.[1] ?? null;
+  return explicitDayRange(time)?.start ?? null;
 }
 
 /**

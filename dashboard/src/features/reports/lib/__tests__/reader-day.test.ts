@@ -71,6 +71,13 @@ describe("dayApart", () => {
     // is on Dec 5 while the server is on Dec 24, so no extra read is due.
     expect(day("2026-12-05", "2026-12-5")).toBeUndefined();
   });
+
+  it("reads a spaced refinement's last day through that day, not the reader's", () => {
+    at("2026-12-24T04:44:00Z");
+    // `2026-12 - 5` is the same named day with spaces at the refinement
+    // dash, as the server's lexer reads it.
+    expect(day("2026-12-05", "2026-12 - 5")).toBeUndefined();
+  });
 });
 
 describe("endSeriesOnDay", () => {

@@ -29,8 +29,9 @@ export function serverDay(): string {
 let lastApart = "";
 
 // One to three digits a field, as Fava's NUMBER refinement reads them, so a
-// last day spelled `2026-12-5` names its day here too.
-const NAMES_LAST_DAY = /\d{4}-\d{1,3}-\d{1,3}\s*$/;
+// last day spelled `2026-12-5` names its day here too. The dashes may carry
+// spaces, as the server's lexer allows (`2026-12 - 5`).
+const NAMES_LAST_DAY = /\d{4}(?:\s*-\s*\d{1,3}){2}\s*$/;
 
 /**
  * `today`, when the reader's charts need the balance of that day read for
