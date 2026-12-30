@@ -75,13 +75,13 @@ encrypted file declares are counted, never written; with an encrypted root,
 # Ledger instructions
 
 This folder holds an existing Beancount ledger. The root file is
-`{{ROOT}}`{{FILES}}. {{DESTINATION}}
+{{ROOT}}{{FILES}}. {{DESTINATION}}
 
 - Operating currency: {{CURRENCIES}}. Open accounts: {{ACCOUNTS}}.
 - Plugins: {{PLUGINS}}.
 - Propose every write first and wait for an explicit yes before changing
   files.
-- After any change, run `{{CHECK}}` from this folder. {{BASELINE}}
+- After any change, run {{CHECK}} from this folder. {{BASELINE}}
 - Import rules and per-source mappings live in the
   `;; beancount-import config` block at the top of {{CONFIG}}, recorded
   there when imports start.

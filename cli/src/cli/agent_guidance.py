@@ -48,13 +48,13 @@ EXISTING_TEMPLATE = """\
 # Ledger instructions
 
 This folder holds an existing Beancount ledger. The root file is
-`{root}`{files}. {destination}
+{root}{files}. {destination}
 
 - Operating currency: {currencies}. Open accounts: {accounts}.
 - Plugins: {plugins}.
 - Propose every write first and wait for an explicit yes before changing
   files.
-- After any change, run `{check}` from this folder. {baseline}
+- After any change, run {check} from this folder. {baseline}
 - Import rules and per-source mappings live in the
   `;; beancount-import config` block at the top of {config}, recorded
   there when imports start.
@@ -319,7 +319,7 @@ def _destination(description: dict[str, Any]) -> tuple[str, str]:
     `bea` refuses to write into an encrypted file, and a tool that edits one
     as text destroys it, so only a plaintext file is named (w1/695).
     """
-    root = f"`{_one_line(Path(description['root']).name)}`"
+    root = _code(Path(description["root"]).name)
     encrypted = set(description["encrypted_files"])
     writable = [file for file in description["files"] if file not in encrypted]
     example = _example_destination(writable) if writable else None
@@ -377,8 +377,9 @@ def existing_agents_text(description: dict[str, Any], *, today: str) -> str:
     )
     beside = beside_ledger_plugins(description)
     accounts, encrypted_only = description["open_accounts"], unlisted["open_accounts"]
-    every = f"run `{_one_line(every_account_command(name, pythonpath=bool(beside)))}` for all"
-    account_text = _listed(accounts[:LISTED_ACCOUNTS], encrypted_only, see=f"; {every}") or "none"
+    every = f"run {_code(every_account_command(name, pythonpath=bool(beside)))} for all"
+    listed = [_one_line(account) for account in accounts[:LISTED_ACCOUNTS]]
+    account_text = _listed(listed, encrypted_only, see=f"; {every}") or "none"
     if len(accounts) > LISTED_ACCOUNTS:
         account_text = f"{len(accounts) + encrypted_only}, including {account_text}"
         if not encrypted_only:
@@ -404,13 +405,13 @@ def existing_agents_text(description: dict[str, Any], *, today: str) -> str:
     else:
         baseline = "The root check must pass before anything counts as done."
     return EXISTING_TEMPLATE.format(
-        root=_one_line(name),
+        root=_code(name),
         files=_files_text(description),
         destination=destination,
         currencies=currencies,
         accounts=account_text,
         plugins=plugins,
-        check=_one_line(check_command(name, pythonpath=bool(beside))),
+        check=_code(check_command(name, pythonpath=bool(beside))),
         baseline=baseline,
         config=config,
     )

@@ -423,6 +423,33 @@ def test_a_file_name_with_backticks_stays_inside_its_code_span() -> None:
     assert "(for example ``` --into 'a`b``c.bean' ```)" in text
 
 
+def test_a_root_name_with_a_backtick_stays_inside_one_code_span_everywhere() -> None:
+    accounts = [f"Assets:Cash{number}" for number in range(31)]
+    text = _described(root="/books/a`b.bean", open_accounts=accounts, plugins=[])
+    assert "The root file is\n`` a`b.bean ``; it includes 1 other file: `2025.bean`." in text
+    assert "New entries go into `` a`b.bean `` unless a write names" in text
+    assert "After any change, run `` bea --file 'a`b.bean' check `` from this folder." in text
+    assert "block at the top of `` a`b.bean ``, recorded" in text
+    every = "bea --file 'a`b.bean' query \"SELECT account FROM #accounts WHERE close IS NULL\""
+    assert f"Open accounts: 31, including {', '.join(accounts[:30])} (run `` {every} `` for all)." in text
+    assert text.count("a`b.bean") == 5
+
+
+@pytest.mark.parametrize("character", ["\x85", "\u2028", "\u2029", "\u202e", "\u2066"])
+def test_an_account_name_adds_no_line_and_reorders_no_text(character: str) -> None:
+    text = _described(open_accounts=[f"Assets:A{character}# Extra", "Assets:Cash"])
+    assert character not in text
+    assert len(text.splitlines()) == len(_described().splitlines())
+    assert not any(line.startswith("# Extra") for line in text.splitlines())
+
+
+def test_account_names_keep_the_joiners_and_marks_their_scripts_use() -> None:
+    """Persian, Arabic, Hebrew and Indic names hold these; escaped, a name copied from the file matches no account."""
+    accounts = ["Expenses:A\u0645\u06cc\u200c\u0634\u0648\u062f", "Assets:A\u200f\u05d1\u05e0\u05e7"]
+    accounts += [f"Assets:A{mark}b" for mark in ("\u200d", "\u200e", "\u061c")]
+    assert f"Open accounts: {', '.join(accounts)}.\n" in _described(open_accounts=accounts)
+
+
 @pytest.mark.skipif(not SKILL_TEMPLATE.is_file(), reason="needs the repository checkout's skills/")
 def test_the_existing_template_is_the_skills_template() -> None:
     heading = r"## Existing-ledger `AGENTS.md`\n.*?```markdown\n(.*?)```"
