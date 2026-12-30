@@ -131,6 +131,27 @@ describe("deleting one ledger's receipts", () => {
     expect(store.keys("")).toEqual(["assets/repo_42/a.pdf"]);
   });
 
+  it.each([
+    ["page", 1_000, 2],
+    ["few pages", 2, 4],
+  ])(
+    "gives up on a store that repeats its %s for ever, and deletes nothing",
+    async (_what, pageSize, lists) => {
+      const storage = await start({ pageSize });
+      store.answers.listsForEver = true;
+      const receipts = ["a", "b", "c", "d", "e"].map(
+        (file) => `assets/repo_42/${file}.pdf`,
+      );
+      receipts.forEach((key) => put(key));
+
+      await expect(storage.deleteLedgerAssets(ledger)).rejects.toThrow(
+        "repeats",
+      );
+      expect(store.requests).toEqual(Array(lists).fill("LIST assets/repo_42/"));
+      expect(store.keys("")).toEqual(receipts);
+    },
+  );
+
   it("gives up on a store that never answers", async () => {
     const limits = shortenTimeLimits(50);
     const storage = await start();

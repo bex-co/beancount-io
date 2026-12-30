@@ -93,11 +93,16 @@ async function setup({ receiptDeletion = true, bucket = "fixture" } = {}) {
     /** Answers for the owned-ledger list, first to last; then the real one. */
     listFailures: [] as (number | undefined)[],
     lists: 0,
+    /** How long each answer of that list takes. */
+    listMs: 0,
     /** Refuses to delete a ledger or an account, or does it and never says so. */
     onDelete: undefined as "refuse" | "lose the answer" | undefined,
     /** Fails the lookup of a single ledger. */
     lookupFails: false,
   };
+  let waited = 0;
+  const now = performance.now.bind(performance);
+  jest.spyOn(performance, "now").mockImplementation(() => now() + waited);
   const ok = (data?: unknown) => ({ data: { success: true, data } });
   const view = (id: number) => ({
     id,
@@ -126,6 +131,7 @@ async function setup({ receiptDeletion = true, bucket = "fixture" } = {}) {
       },
       listUserLedgers: async (owner: string) => {
         host.lists += 1;
+        waited += host.listMs;
         if (host.listFailures.length > 0)
           throw new FavaApiError("no", host.listFailures.shift());
         if (!host.accountExists) throw new FavaApiError("missing", 404);
@@ -547,6 +553,24 @@ describe("deleting an account", () => {
       expect(f.cleanups.rows().map((row) => row.ledgerRepoId)).toEqual([
         42, 43,
       ]);
+    },
+  );
+
+  it.each([
+    ["after 9 s once more", 9_000, 2],
+    // The ledger client's own limit: the list was never answered.
+    ["after 90 s not again, so its owner waits no longer", 90_000, 1],
+  ])(
+    "reads its ledgers %s when the list fails",
+    async (_why, listMs, lists) => {
+      const f = await setup();
+      f.host.listMs = listMs;
+      f.host.listFailures = [undefined];
+
+      await expect(f.deleteAccount()).resolves.toBe(true);
+      expect(f.written).toEqual(deleted);
+      expect(f.host.lists).toBe(lists);
+      expect(f.cleanups.rows()).toHaveLength(lists === 2 ? 2 : 0);
     },
   );
 

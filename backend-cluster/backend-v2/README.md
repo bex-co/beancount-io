@@ -851,13 +851,17 @@ administrator:
   asks again.
 
 All of it is off unless `RECEIPT_DELETION=true`. Off, the job deletes nothing
-and logs how many ledgers' receipts it keeps; turning it on starts a new 7 days
-for every ledger. Turn it on only for a bucket no other stack uses: repository
-IDs repeat between stacks, so two on one bucket would delete each other's
-receipts, which no check here can see. The bucket key needs `s3:ListBucket`, and
-`s3:DeleteObject` on `assets/*` and `tmp/*`; without them the receipts stay and
-the job's summary line says so. Deleted receipts cannot be recovered unless the
-bucket keeps old versions.
+and logs how many ledgers' receipts it keeps. Every start with it off, and every
+daily run, forgets how long ledgers have been gone, so turning it on starts a
+new 7 days for each of them. If the database does not answer that start, an
+error in the log says so: then leave it off until a daily run has passed.
+
+Turn it on only for a bucket no other stack uses: repository IDs repeat between
+stacks, so two on one bucket would delete each other's receipts, which no check
+here can see. The bucket key needs `s3:ListBucket`, and `s3:DeleteObject` on
+`assets/*` and `tmp/*`; without them the receipts stay and the job's summary
+line says so. Deleted receipts cannot be recovered unless the bucket keeps old
+versions.
 
 With the switch on, deleting an account also deletes its unfinished uploads
 under `tmp/<user ID>/` at once.

@@ -526,8 +526,9 @@ export class AssetStorageService implements IAssetStorageService {
   /**
    * Delete the objects under `prefix` that `isOwn` accepts by when they were
    * written. Everything is listed before anything is deleted, so a store that
-   * fails halfway through its list loses nothing. The client has no time limit
-   * of its own: `limit` gives each call one.
+   * fails halfway through its list loses nothing, nor does one that repeats a
+   * page, whose list would never end. The client has no time limit of its own:
+   * `limit` gives each call one.
    */
   private async deleteUnder(
     prefix: string,
@@ -539,6 +540,7 @@ export class AssetStorageService implements IAssetStorageService {
     const result = { deleted: 0, skipped: 0, refused: false };
     try {
       const own: string[] = [];
+      const pages = new Set<string>();
       let ContinuationToken: string | undefined;
       do {
         const page = await this.s3Client.send(
@@ -555,6 +557,12 @@ export class AssetStorageService implements IAssetStorageService {
           else result.skipped += 1;
         }
         ContinuationToken = page.NextContinuationToken;
+        if (ContinuationToken) {
+          if (pages.has(ContinuationToken)) {
+            throw new InternalServerError("Storage repeats a page of its list");
+          }
+          pages.add(ContinuationToken);
+        }
       } while (ContinuationToken);
       for (const Key of own) {
         await this.s3Client.send(new DeleteObjectCommand({ ...bucket, Key }), {

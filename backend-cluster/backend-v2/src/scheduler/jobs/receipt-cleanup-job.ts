@@ -1,4 +1,9 @@
-import type { Api as GiteaApi } from "@/features/gitea/client/gitea-api";
+import type { AppConfig } from "@/config/config";
+import type {
+  Api as GiteaApi,
+  Repository,
+} from "@/features/gitea/client/gitea-api";
+import type { AppLayers } from "@/foundation/composition";
 import { logger } from "@/shared/logger";
 import { summarizeHttpError } from "@/shared/http-error-summary";
 import type { JobFactory } from "../types";
@@ -41,20 +46,46 @@ async function confirmAdministrator(
   return false;
 }
 
-/** Throws on any answer but found and not found. */
-async function ledgerExists(
+/**
+ * What Gitea answers for the ledger with this ID, or `null` when it has none.
+ * Throws on any answer but found and not found.
+ */
+async function findLedger(
   gitea: GiteaApi<unknown>,
   ledgerRepoId: number,
-): Promise<boolean> {
+): Promise<Repository | null> {
   try {
-    await gitea.repositories.repoGetById(ledgerRepoId, {
+    const { data } = await gitea.repositories.repoGetById(ledgerRepoId, {
       format: "json",
       signal: AbortSignal.timeout(GITEA_TIMEOUT_MS),
     });
-    return true;
+    return data || {};
   } catch (error) {
-    if ((error as { status?: unknown } | null)?.status === 404) return false;
+    if ((error as { status?: unknown } | null)?.status === 404) return null;
     throw error;
+  }
+}
+
+/**
+ * With the switch off, forgets how long each ledger has been gone, so that
+ * turning it on starts a new week. Called when a server starts, because the
+ * daily run misses a switch turned off and on again between two runs. With
+ * the switch on it does nothing: every deploy would start the week again.
+ * Never throws, and nothing waits for it: a server starts without it.
+ */
+export async function forgetMissingWhileOff(
+  layers: Pick<AppLayers, "database">,
+  config: Pick<AppConfig, "receiptDeletion">,
+): Promise<void> {
+  if (config.receiptDeletion) return;
+  try {
+    const { db, models } = layers.database;
+    await models.receiptCleanup.clearMissing(db);
+  } catch (error) {
+    jobLogger.error(
+      "The 7 days before deleted ledgers' receipts go were not restarted; keep RECEIPT_DELETION off until its next daily run, which restarts them",
+      { error: summarizeHttpError(error) },
+    );
   }
 }
 
@@ -108,7 +139,7 @@ export const createReceiptCleanupJob: JobFactory = (layers, config) => ({
     for (const cleanup of cleanups) {
       const { ledgerRepoId, missingSince, recordedAt } = cleanup;
       try {
-        if (await ledgerExists(gitea, ledgerRepoId)) {
+        if (await findLedger(gitea, ledgerRepoId)) {
           if (now - recordedAt.getTime() > IN_FLIGHT_MS) {
             await models.receiptCleanup.remove(db, cleanup);
             summary.exist += 1;
@@ -125,6 +156,19 @@ export const createReceiptCleanupJob: JobFactory = (layers, config) => ({
         // Asked again after the 404: a run can last hours, and Gitea may have
         // been taken down for a restore since it began.
         if (!(await confirmAdministrator(gitea))) break;
+        // And the ledger, last of all: it may be back since that 404, or the
+        // 404 was wrong. One created since the run began is another ledger
+        // that got the ID, and its receipts are too new to be deleted.
+        const found = await findLedger(gitea, ledgerRepoId);
+        if (
+          found &&
+          (found.id !== ledgerRepoId ||
+            Date.parse(found.created_at ?? "") < now)
+        ) {
+          await models.receiptCleanup.remove(db, cleanup);
+          summary.exist += 1;
+          continue;
+        }
         const { deleted, skipped, refused } =
           await storage.deleteLedgerAssets(cleanup);
         summary.receiptsDeleted += deleted;

@@ -1,5 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import cron from "node-cron";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import { Api as GiteaApi } from "@/features/gitea/client/gitea-api";
@@ -11,6 +12,7 @@ import {
   shortenTimeLimits,
 } from "@/shared/__tests__/helpers/fake-time";
 import { logger } from "@/shared/logger";
+import { JobScheduler } from "../../job-scheduler";
 import { createReceiptCleanupJob } from "../receipt-cleanup-job";
 
 /**
@@ -28,6 +30,10 @@ jest.mock("@/shared/logger", () => {
   };
   return { logger: log };
 });
+/** Registers the jobs and runs none: each test runs the clean-up itself. */
+jest.mock("node-cron", () => ({
+  schedule: jest.fn(() => ({ stop: jest.fn() })),
+}));
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -54,6 +60,8 @@ async function startGitea() {
     user: undefined as Answer | undefined,
     /** What a repository read answers instead of what is there. */
     repo: undefined as Answer | undefined,
+    /** When it says the ledgers that exist were created. */
+    createdAt: undefined as Date | undefined,
     onRepoRead: () => {},
     requests: [] as string[],
   };
@@ -75,7 +83,7 @@ async function startGitea() {
     const id = Number(path.slice("/api/v1/repositories/".length));
     // Every ledger here is private: only an administrator is told of it.
     return gitea.administrator && gitea.repos.has(id)
-      ? send(200, { id, full_name: "ada/books" })
+      ? send(200, { id, full_name: "ada/books", created_at: gitea.createdAt })
       : send(404, { message: "The target couldn't be found." });
   });
   await new Promise<void>((resolve) =>
@@ -139,6 +147,12 @@ async function setup({ bucket = "fixture", receiptDeletion = true } = {}) {
         ledgerCreatedAt,
         recordedAt,
       }),
+    /** A new process with the switch as given; its start-up work is done. */
+    restart: async (receiptDeletion: boolean) => {
+      config.receiptDeletion = receiptDeletion;
+      new JobScheduler(layers, config).start();
+      await new Promise(setImmediate);
+    },
     /** The daily run, `day` days after the first. */
     runOnDay: async (day: number) => {
       jest.setSystemTime(RUN.getTime() + day * DAY);
@@ -322,6 +336,70 @@ it("keeps the receipts of a new ledger that got the ID of a deleted one", async 
   expect(f.receipts()).toEqual([newer]);
 });
 
+describe("a ledger found gone is looked up again right before its receipts go", () => {
+  /** On day 7, with `change` made once Gitea has said the ledger is gone. */
+  async function changedDuringRun(
+    change: (f: Awaited<ReturnType<typeof setup>>) => void,
+  ) {
+    const f = await setup();
+    await f.record();
+    await f.runOnDay(0);
+    f.gitea.onRepoRead = () => {
+      f.gitea.onRepoRead = () => {};
+      setImmediate(() => change(f));
+    };
+    await f.runOnDay(7);
+    return f;
+  }
+
+  it.each([
+    ["is back", CREATED],
+    ["is there, created an hour after the deletion", new Date(+DELETED + HOUR)],
+  ])("and keeps them when it %s", async (_why, createdAt) => {
+    const f = await changedDuringRun(({ gitea }) => {
+      gitea.repos.add(42);
+      gitea.createdAt = createdAt;
+    });
+    expect(f.receipts()).toEqual([RECEIPT]);
+    expect(f.cleanups.rows()).toEqual([]);
+    expect(summary()).toMatchObject({ exist: 1, cleaned: 0 });
+
+    // Forgotten: only another recorded deletion can take them.
+    f.gitea.repos.delete(42);
+    await f.runOnDay(37);
+    expect(f.receipts()).toEqual([RECEIPT]);
+  });
+
+  it("and keeps them when something other than a ledger is answered", async () => {
+    const f = await changedDuringRun(({ gitea }) => (gitea.repo = 200));
+    expect(f.receipts()).toEqual([RECEIPT]);
+  });
+
+  it.each([401, 403, 429, 500, 503])(
+    "and keeps them until the next run when that answers %i",
+    async (status) => {
+      const f = await changedDuringRun(({ gitea }) => (gitea.repo = status));
+      expect(f.receipts()).toEqual([RECEIPT]);
+      expect(f.cleanups.rows()).toHaveLength(1);
+      expect(summary()).toMatchObject({ failed: 1, cleaned: 0 });
+
+      f.gitea.repo = undefined;
+      await f.runOnDay(8);
+      expect(f.receipts()).toEqual([]);
+    },
+  );
+
+  it("and only they go when a ledger created during the run got its ID", async () => {
+    const newer = "assets/repo_42/2026-12-09-ijklmnop.pdf";
+    const f = await changedDuringRun(({ gitea, store }) => {
+      gitea.repos.add(42);
+      gitea.createdAt = new Date(RUN.getTime() + 7 * DAY + 1000);
+      store.put(newer, Buffer.from("new"), gitea.createdAt);
+    });
+    expect(f.receipts()).toEqual([newer]);
+  });
+});
+
 describe("when Gitea cannot be believed, nothing is deleted", () => {
   /** On day 7, with everything else ready for the deletion. */
   async function dueFixture() {
@@ -434,6 +512,57 @@ describe("with RECEIPT_DELETION off", () => {
     }
     await f.runOnDay(37);
     expect(f.receipts()).toEqual([]);
+  });
+
+  it("starts a new week when it is turned off and on again between two runs", async () => {
+    const f = await setup();
+    await f.record();
+    await f.runOnDay(0);
+
+    jest.setSystemTime(RUN.getTime() + 6.9 * DAY);
+    await f.restart(false);
+    await f.restart(true);
+    for (const day of [7, 13]) {
+      await f.runOnDay(day);
+      expect(f.receipts()).toEqual([RECEIPT]);
+    }
+    await f.runOnDay(14);
+    expect(f.receipts()).toEqual([]);
+  });
+});
+
+it("does not start a new week when a server starts with the switch on", async () => {
+  const f = await setup();
+  await f.record();
+  for (let day = 0; day < 7; day++) {
+    await f.runOnDay(day);
+    await f.restart(true);
+  }
+  await f.runOnDay(7);
+  expect(f.receipts()).toEqual([]);
+});
+
+describe("a server that starts with the switch off", () => {
+  it("goes on without the table, and says that no new week began", async () => {
+    const f = await setup();
+    f.cleanups.table.missing = true;
+
+    await f.restart(false);
+    expect(cron.schedule).toHaveBeenCalled();
+    expect(jest.mocked(logger.error).mock.calls).toEqual([
+      [expect.stringContaining("were not restarted"), expect.anything()],
+    ]);
+  });
+
+  it("does not wait for a database that never answers", async () => {
+    const f = await setup();
+    const clearing = jest
+      .spyOn(f.cleanups.model, "clearMissing")
+      .mockReturnValue(new Promise(() => {}));
+
+    await f.restart(false);
+    expect(clearing).toHaveBeenCalledTimes(1);
+    expect(cron.schedule).toHaveBeenCalled();
   });
 });
 

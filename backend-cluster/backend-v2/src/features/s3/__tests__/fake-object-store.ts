@@ -62,6 +62,8 @@ export async function startObjectStore({
     never?: boolean;
     /** List the whole bucket, whatever prefix is asked for. */
     ignoresPrefix?: boolean;
+    /** Begin a list again after its last page, for ever. */
+    listsForEver?: boolean;
   } = { missing: 404 };
   let copies = 0;
   const put = (
@@ -78,11 +80,13 @@ export async function startObjectStore({
   const listXml = (query: URLSearchParams) => {
     const prefix = answers.ignoresPrefix ? "" : (query.get("prefix") ?? "");
     const after = query.get("continuation-token") ?? "";
-    const left = [...objects.keys()]
-      .filter((key) => key.startsWith(prefix) && key > after)
+    const all = [...objects.keys()]
+      .filter((key) => key.startsWith(prefix))
       .sort();
+    let left = all.filter((key) => key > after);
+    if (answers.listsForEver && left.length === 0) left = all;
     const page = left.slice(0, pageSize);
-    const truncated = left.length > page.length;
+    const truncated = answers.listsForEver || left.length > page.length;
     const contents = page.map((key) => {
       const written = objects.get(key)?.lastModified;
       return `<Contents><Key>${key}</Key>${written ? `<LastModified>${written.toISOString()}</LastModified>` : ""}</Contents>`;

@@ -43,6 +43,13 @@ import {
 
 const accountLogger = logger.child({ module: "account-service" });
 
+/**
+ * How soon the list of a leaving user's ledgers must fail to be read again.
+ * One that is never answered takes the ledger client's whole limit, and its
+ * owner is waiting.
+ */
+const LIST_AGAIN_WITHIN_MS = 10_000;
+
 type UserLimits = {
   ledgersUsed: number;
   ledgersMax: number;
@@ -552,8 +559,8 @@ export class AccountService implements IAccountService {
    * only the credential revocation and the receipt clean-up after the
    * deletion, so a failed read never stops it: one repository Gitea cannot
    * render fails the list every time, and an outage stops the purge next. A
-   * failure that may pass is read once more. A retry whose purge already
-   * happened finds none.
+   * failure that may pass is read once more, if it came soon. A retry whose
+   * purge already happened finds none.
    */
   private readOwnedLedgers = async (
     ledgerAdmin: FavaApiClient,
@@ -561,11 +568,13 @@ export class AccountService implements IAccountService {
     ledgerUsername: string,
   ): Promise<OwnedLedger[]> => {
     const read = () => ownedLedgerRefs(ledgerAdmin, ledgerUsername);
+    const started = performance.now();
     try {
       return await read().catch((error) => {
         if (
-          error instanceof ServiceUnavailableError ||
-          error instanceof RateLimitedError
+          (error instanceof ServiceUnavailableError ||
+            error instanceof RateLimitedError) &&
+          performance.now() - started < LIST_AGAIN_WITHIN_MS
         )
           return read();
         throw error;

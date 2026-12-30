@@ -11,7 +11,10 @@ import { createPlaidWebhookProcessorJob } from "./jobs/plaid-webhook-processor-j
 import { createPlaidWebhookCleanupJob } from "./jobs/plaid-webhook-cleanup-job";
 import { createLlmProbeJob } from "./jobs/llm-probe-job";
 import { createAuthMailJob } from "./jobs/auth-mail-job";
-import { createReceiptCleanupJob } from "./jobs/receipt-cleanup-job";
+import {
+  createReceiptCleanupJob,
+  forgetMissingWhileOff,
+} from "./jobs/receipt-cleanup-job";
 import {
   createStoreBillingEventRetentionJob,
   createStoreReconciliationJob,
@@ -38,6 +41,8 @@ export class JobScheduler {
   ) {}
 
   public start(): void {
+    void forgetMissingWhileOff(this.layers, this.config);
+
     const jobConfigs = this.getJobConfigs();
 
     for (const jobConfig of jobConfigs) {
