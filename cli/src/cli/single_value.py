@@ -17,7 +17,7 @@ from typer.core import TyperCommand
 from cli.errors import UsageError
 
 
-class _SingleValueParser(_OptionParser):
+class SingleValueParser(_OptionParser):
     def __init__(self, ctx: Any = None, *, advice: str) -> None:
         super().__init__(ctx)
         self._given: dict[str, tuple[str, Any]] = {}
@@ -47,13 +47,17 @@ class _SingleValueParser(_OptionParser):
         return value
 
 
-def single_value_parser(command: Any, ctx: Any, advice: str = "Pass it once.") -> _OptionParser:
+def single_value_parser(
+    command: Any, ctx: Any, advice: str = "Pass it once.", parser_class: type[SingleValueParser] = SingleValueParser
+) -> _OptionParser:
     """`command`'s option parser, refusing a second, different value for any scalar option.
 
     The root group uses it too: `bea -f main.bean -f other.bean add …` wrote to
-    `other.bean` with exit 0 (w5/485).
+    `other.bean` with exit 0 (w5/485). Forwarding commands pass their parser
+    class, so their own scalar options (ingest's `--config`) hold one value
+    while unknown options still forward untouched.
     """
-    parser = _SingleValueParser(ctx, advice=advice)
+    parser = parser_class(ctx, advice=advice)
     for param in command.get_params(ctx):
         param.add_to_parser(parser, ctx)
     return parser
