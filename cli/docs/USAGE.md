@@ -3379,6 +3379,39 @@ with the `bea update transactions` batch that moves both. What the split made
 moves along, so a sale or a transfer of the new units is given a row of that
 batch as well.
 
+A short is closed where it is open. In an account that is not short in the
+commodity, `Assets:RH 1 PUT155 {150.00 USD} @ 40.00 USD` opens a long lot and
+books the gain, while the short stays open under its own strike or at the other
+broker. What says the same as a purchase is written; the rest depends on the
+ledger. The write is refused (exit **1**, nothing written, `--allow-errors` or
+not) with
+`Assets:RH is not short in PUT155 on 2026-06-15, so "1 PUT155 {150.00 USD}" has no short to close`,
+then the short at that cost, the posting that closes it, and the sale to record
+first if none of them is meant:
+
+- a contract closed at a price, or expired, at the very cost of a short that is
+  open under another name in the account, or under its own in another account;
+- an assignment or a roll that names as its lot's date the day, more than a week
+  back, on which such a short was opened;
+- a transaction that repeats, to the cent, one that closed the short before;
+- a posting that sells, or lets expire, what the account holds, with the minus
+  sign left out.
+
+Where less speaks for a slip, such as a contract covered before the sale that
+opened it is entered, the transaction is written with a warning that says what to
+record or change, and that nothing is missing if the units are new. A contract is
+known by its name (`AAPL_PUT_20260620_00150000`, `AAPL260620P00150000`,
+`AAPL-20260620-C160`). Shares, funds, bonds and coins are refused only for an exact
+repeat or a sale without its sign. A purchase of them can say all that a cover
+says, as an employee plan does with the market value as cost and the price paid
+behind `@`, so they are warned about only where the ledger has such a short at that
+cost. Written with no warning: a vest, a reinvested dividend, a rebate, accrued
+interest, swapped coins, a put bought with its shares, the new lot after a wash
+sale, an entry with an equity account, a liability, and `NONE` booking.
+Put a short's sale before its cover: in one batch any order does, and with
+`--partial` a cover waits for the sale that is refused. `bea import` never
+refuses a transaction for this; it warns under `validation_warnings`.
+
 Shares given up on the day they came in take two transactions for that reason:
 those withheld for tax at a vest, or sold at once from an ESPP purchase or an
 option exercise. What comes in goes first. The second names the lot by its cost

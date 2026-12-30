@@ -13,7 +13,7 @@ from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
 
-from bea_engine.ledger import own_units, rewrites, unheld_lots
+from bea_engine.ledger import own_units, rewrites, unheld_lots, unopened_shorts
 from bea_engine.ledger.added_costs import (
     CurrencyLessCostRejected,
     EarlySaleRejected,
@@ -32,6 +32,7 @@ from bea_engine.ledger.lot_advice import (
     LotsTold,
     all_misplaced,
     at_no_currency,
+    called,
     corporate_action,
     empty_cost_sale,
     empty_cost_shorts,
@@ -355,9 +356,7 @@ def refuse_invalid_ledger(proposal: Judged) -> None:
         return
     report = proposal.report
     raise _rejection(proposal)(
-        unheld_lots.HEADLINE
-        if _only_unheld(report.records)
-        else "The change would leave the ledger invalid; nothing was written.",
+        _slip(report.records) or "The change would leave the ledger invalid; nothing was written.",
         details=report.messages,
         locations=report.locations,
         records=report.records,
@@ -381,8 +380,8 @@ def refuse_new_errors(proposal: Judged) -> None:
     report, new_records = proposal.report, proposal.report.new_records
     # It names what forced the refusal and not the errors the flag tolerates.
     blocking = proposal.blocking
-    if new_records and _only_unheld(new_records):
-        message = unheld_lots.HEADLINE
+    if new_records and (slip := _slip(new_records)):
+        message = slip
     elif new_records:
         message = f"The change would introduce {len(new_records)} new ledger error(s); nothing was written."
     else:
@@ -421,9 +420,17 @@ def _rejection(proposal: Proposal) -> Callable[..., CandidateRejected]:
     return partial(LotCurrencyRejected, proposal.lot_costs) if proposal.lot_costs else CandidateRejected
 
 
-def _only_unheld(records: list[_ErrorRecord]) -> bool:
-    """Beancount calls that ledger valid, so the headline does not call it anything else (w1/735)."""
-    return all(record.kind == unheld_lots.NO_LOT_HELD for record in records)
+def _slip(records: list[_ErrorRecord]) -> str | None:
+    """The headline where all that is wrong is a lot given up or a short closed that is not there.
+
+    Beancount calls that ledger valid, so it does not say anything else (w1/735).
+    """
+    kinds = {record.kind for record in records}
+    if kinds == {unheld_lots.NO_LOT_HELD}:
+        return unheld_lots.HEADLINE
+    if kinds == {unopened_shorts.NO_SHORT_HELD}:
+        return unopened_shorts.HEADLINE
+    return unopened_shorts.BOTH if kinds == {unheld_lots.NO_LOT_HELD, unopened_shorts.NO_SHORT_HELD} else None
 
 
 #: Every refusal of a loaded write, first the one that wins. Each reads only what its own flags of the request ask for,
@@ -461,6 +468,7 @@ def warnings(proposal: Judged) -> list[str]:
             bea_command(proposal.ledger),
             proposal.filenames,
         ),
+        *unopened_shorts.warnings(proposal.unopened, partial(called, proposal), proposal.written_price),
     ]
 
 
@@ -541,6 +549,7 @@ def validate_candidate(
     before: rewrites.Before | None = None,
     gains: Gains | None = None,
     absent: Sequence[ToldRow] = (),
+    imported: bool = False,
 ) -> list[str]:
     """Refuse a candidate that fails validation, naming what it would break, or say what it leaves to warn of.
 
@@ -588,6 +597,7 @@ def validate_candidate(
         row_at=row_at,
         raw_text=raw_text,
         absent=absent,
+        imported=imported,
     )
     if inspect is not None:
         inspect(proposal.entries, proposal.filenames, proposal.options)

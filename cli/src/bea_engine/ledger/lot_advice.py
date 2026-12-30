@@ -16,7 +16,7 @@ from functools import cache, cached_property, partial
 from types import SimpleNamespace
 from typing import Any, Literal, NamedTuple, cast
 
-from bea_engine.ledger import own_units, unheld_lots
+from bea_engine.ledger import own_units, unheld_lots, unopened_shorts
 from bea_engine.ledger.assemblies import Assembly, assembly
 from bea_engine.ledger.entry_places import _described_change, _location, _meta_location, _posts_to
 from bea_engine.ledger.error_hints import _average_booking_suffix
@@ -899,6 +899,15 @@ def short_form(proposal: Proposal, entry: Any, sales: Sequence[Any], gains: str 
     return f"To open a short in {sales[0].account} on purpose, state its cost{dropped}: {' and '.join(legs)}."
 
 
+def called(proposal: Proposal, entry: Any) -> str:
+    """What a transaction is called: `row 2 of this batch "Sell"`, or by its place in the ledger."""
+    title = "".join(f' "{text}"' for text in (entry.payee, entry.narration) if text)
+    if not proposal.own(entry):
+        return f"the transaction at {_location(entry, proposal.filenames)}{title} dated {entry.date}"
+    row = proposal.row(entry.meta["lineno"])
+    return f"{row.row if row is not None else 'the proposed transaction'}{title}"
+
+
 def no_lot(proposal: Proposal, entry: Any, typed: Any, legs: Sequence[Any], booked: Any = None) -> unheld_lots.NoLot:
     """What the postings `legs` are told, which give up units of a commodity their account holds none of
     (w1/735)."""
@@ -911,19 +920,12 @@ def no_lot(proposal: Proposal, entry: Any, typed: Any, legs: Sequence[Any], book
         alone = SimpleNamespace(entry=entry._replace(postings=[sale]))
         return _average_booking_suffix(alone, proposal.options, proposal.lifecycles).removeprefix(". ")
 
-    def called(entry: Any) -> str:
-        title = "".join(f' "{text}"' for text in (entry.payee, entry.narration) if text)
-        if not proposal.own(entry):
-            return f"the transaction at {_location(entry, proposal.filenames)}{title} dated {entry.date}"
-        row = proposal.row(entry.meta["lineno"])
-        return f"{row.row if row is not None else 'the proposed transaction'}{title}"
-
     books = unheld_lots.Books(
         options=proposal.options,
         holding=proposal.holding,
         lots=proposal.lot_postings,
         settled=lambda entry: not proposal.own(entry),
-        called=called,
+        called=partial(called, proposal),
         unbooked_entries=proposal.unbooked_entries,
         booking=proposal.booking,
         allows=lambda account, currency: currency in (proposal.listed_currencies.get(account) or (currency,)),
@@ -933,6 +935,11 @@ def no_lot(proposal: Proposal, entry: Any, typed: Any, legs: Sequence[Any], book
         unbooked=unbooked,
     )
     return unheld_lots.NoLot(books, entry, typed, legs, booked)
+
+
+def no_short(proposal: Proposal, found: unopened_shorts.Unopened) -> str:
+    """What a posting is told that closes a short its account does not have, in a write that is refused (w1/791)."""
+    return unopened_shorts.advice(found, partial(called, proposal), proposal.written_price, is_written=False)
 
 
 def repriced(proposal: Proposal, entry: Any, posting: Any) -> str | None:

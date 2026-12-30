@@ -18,6 +18,7 @@ from __future__ import annotations
 import contextlib
 import datetime
 import functools
+import itertools
 import json
 import math
 import os
@@ -73,6 +74,7 @@ from bea_engine.ledger import (
     standing,
     uncosted_legs,
     unheld_lots,
+    unopened_shorts,
     write,
     writer,
 )
@@ -4620,11 +4622,14 @@ def _batch_refusal(
     into: Path | None,
     inspect: proposal.Inspect | None = None,
     absent: Sequence[lot_specs.ToldRow] = (),
+    imported: bool = False,
 ) -> protocol.LedgerError | None:
     """What the ledger refuses the batch for, or None when it validates; `inspect` is handed the load, and `absent` are
     the rows it leaves out that were refused before."""
     try:
-        commit.validate_append(file, texts, allow_errors=allow_errors, into=into, inspect=inspect, absent=absent)
+        commit.validate_append(
+            file, texts, allow_errors=allow_errors, into=into, inspect=inspect, absent=absent, imported=imported
+        )
     except protocol.LedgerError as error:
         return error
     return None
@@ -4939,6 +4944,10 @@ def _order_judge(
                 )
             found_none = {index for index, said in kinds.items() if any(map(_NO_LOT_FOUND.match, said))}
             hopeless.update(lots.never(found_none))
+            if len(rows) == len(valid):
+                # A part of the rows may lack the one that opens the short. Of all of them no order has it: the lots at
+                # the end of a day are the same in each, and what an unbooked row may open is not asked for (w1/791).
+                hopeless.update(index for index, said in kinds.items() if unopened_shorts.NO_SHORT_HELD in said)
             # Which one of two that sell the same lot is refused is up to the order.
             lacking = {index for index in found_none - hopeless if lots.taken(index, key)}
             if isinstance(refused, refusals.CandidateRejected):
@@ -5974,6 +5983,7 @@ class _Trials:
         allow_errors: bool,
         into: Path | None,
         told: Iterable[lot_specs.ToldRow] = (),
+        imported: bool = False,
     ) -> None:
         self.texts = texts
         #: What each refused row is told to take, by its number: a load that leaves it out counts it (w1/775).
@@ -5981,6 +5991,7 @@ class _Trials:
         self._file = file
         self._allow_errors = allow_errors
         self._into = into
+        self._imported = imported
         #: How the whole batch booked, refused or not, the rows that the ledger took last, and those it refused last.
         self.all: _Booked | None = None
         self.taken: _Booked | None = None
@@ -6067,7 +6078,13 @@ class _Trials:
         here = {text.number for text in texts if isinstance(text, refusals.RowText)}
         absent = [told for row, told in self._told.items() if row not in here]
         error = _batch_refusal(
-            self._file, texts, allow_errors=self._allow_errors, into=self._into, inspect=collect, absent=absent
+            self._file,
+            texts,
+            allow_errors=self._allow_errors,
+            into=self._into,
+            inspect=collect,
+            absent=absent,
+            imported=self._imported,
         )
         if isinstance(error, refusals.CandidateRejected):
             self._told |= {told.row: told for told in error.told}
@@ -6077,9 +6094,10 @@ class _Trials:
 def told_apart(
     file: Path, texts: list[str], batch_error: protocol.LedgerError, *, allow_errors: bool, into: Path | None
 ) -> RefusedRows | None:
-    """`_told_apart` for a batch that the caller has loaded itself."""
+    """`_told_apart` for the rows of an import, which has loaded them itself."""
     told = batch_error.told if isinstance(batch_error, refusals.CandidateRejected) else ()
-    return _told_apart(_Trials(file, texts, allow_errors=allow_errors, into=into, told=told), batch_error)
+    trials = _Trials(file, texts, allow_errors=allow_errors, into=into, told=told, imported=True)
+    return _told_apart(trials, batch_error)
 
 
 def _told_apart(trials: _Trials, batch_error: protocol.LedgerError) -> RefusedRows | None:
@@ -6565,13 +6583,18 @@ class _JudgedRows:
         out = lots.left_out(taken)
         hanging = {number: others for number in taken if (others := lots.bought_unread(number))}
         sales = [number for number in taken if number not in hanging and lots.row(number).takes]
-        batch, unbooked = self._compared(out) if out and sales else (None, set())
+        moving = [number for number in taken if number not in hanging and lots.row(number).moves()]
+        batch, unbooked = self._compared(out) if out and moving else (None, set())
         if batch is None or now is None:
             return hanging
+        for number in moving:
+            if openers := self._opening(number, out, batch):
+                hanging[number] = openers
         booked = {
             number
             for number in sales
-            if len(getattr(batch.rows.get(number), "postings", ())) >= len(lots.row(number).entry.postings)
+            if number not in hanging
+            and len(getattr(batch.rows.get(number), "postings", ())) >= len(lots.row(number).entry.postings)
         }
         changed: dict[tuple[str, str], list[int]] = {}
         for number in sorted(booked):
@@ -6614,6 +6637,28 @@ class _JudgedRows:
                 if others := lots.reaching(number, others, left, shown, unbooked=unbooked):
                     hanging[number] = others
         return hanging
+
+    def _opening(self, number: int, out: Collection[int], batch: _Booked) -> list[int]:
+        """Those of the rows left `out` that open a short which this row closed beside them (w1/791).
+
+        Without them, Beancount books what it closes as units bought and says nothing. A short that a sale of units not
+        held left behind is none that a purchase was to close.
+        """
+        entry, found = batch.rows.get(number), set[int]()
+        for key, lots in _lots_moved(entry).items():
+            openers = [
+                other
+                for other in out
+                if self._lots.place(other) < self._lots.place(number) and not self._lots.leaves_a_short(other)
+                for lot, units in _lots_moved(batch.rows.get(other)).get(key, {}).items()
+                if units < 0 < lots.get(lot, 0)
+            ]
+            if not openers:
+                continue
+            before = itertools.takewhile(lambda one: one is not entry, batch.entries)
+            if sum(sum(_lots_moved(one).get(key, {}).values()) for one in before) < 0:
+                found.update(openers)
+        return sorted(found)
 
     def _compared(self, out: Collection[int]) -> tuple[_Booked | None, set[int]]:
         """The load that shows how rows book beside those left `out`, and which of these did not book.
@@ -7093,9 +7138,20 @@ class _RefusedLots:
 
         A row whose account holds none at all is told to record its lot. Where
         another that no load has shown brings some in, that would book them
-        twice, though the two name the lot differently.
+        twice, though the two name the lot differently. One that closes a short
+        its account does not have gets those that may open it (w1/791).
         """
         row, none_held = self._rows[number], self.leaves_a_short(number)
+        if set(row.kinds) == {unopened_shorts.NO_SHORT_HELD} and not row.undone:
+            wanted = {(leg.account, leg.units.currency) for leg, _ in row.brings}
+            return self._before(
+                number,
+                lambda other: any(
+                    any(posting.takes for posting in other.hides(*key))
+                    or any(other.on(leg, *key) for leg, _ in other.takes)
+                    for key in wanted
+                ),
+            )
         if not row.misses_a_lot():
             return []
 

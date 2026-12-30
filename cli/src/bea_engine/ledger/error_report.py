@@ -14,7 +14,7 @@ from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
 
-from bea_engine.ledger import rewrites, unheld_lots
+from bea_engine.ledger import rewrites, unheld_lots, unopened_shorts
 from bea_engine.ledger.assertion_hints import (
     _assertion_key,
     _balance_recovery_hints,
@@ -56,6 +56,7 @@ from bea_engine.ledger.lot_advice import (
     made_from_several,
     made_of,
     no_lot,
+    no_short,
     or_made,
     own_once,
     own_units_of,
@@ -167,6 +168,8 @@ class ErrorReport:
             kind = getattr(error, "message", str(error))
             if isinstance(error, unheld_lots.UnheldLot):
                 kind = unheld_lots.NO_LOT_HELD
+            elif isinstance(error, unopened_shorts.UnopenedShort):
+                kind = unopened_shorts.NO_SHORT_HELD
             self.records.append(
                 _ErrorRecord(
                     kind,
@@ -640,9 +643,11 @@ def _goods_taken_back(report: ErrorReport, said: Words) -> None:
 
 
 def _none_held(report: ErrorReport, said: Words) -> None:
-    """What to write for units that the account does not hold at all (w1/735)."""
+    """What to write for units that the account does not hold at all (w1/735), or is not short of (w1/791)."""
     if isinstance(error := said.error, unheld_lots.UnheldLot):
         said.hints.append(no_lot(report.proposal, error.filled, error.typed, error.legs, error.entry).advice)
+    elif isinstance(error, unopened_shorts.UnopenedShort):
+        said.hints.append(no_short(report.proposal, error.found))
 
 
 def _inactive_account(report: ErrorReport, said: Words) -> None:

@@ -683,9 +683,9 @@ def test_a_short_bought_back_for_what_it_cost_does_not_turn_the_day_around(tmp_p
     assert written == _said(rows)
 
 
-def test_a_cover_sent_twice_is_written_after_its_sale(tmp_path: Path) -> None:
-    """The second one opens a lot in every order, so it is no reason to look for another."""
-    rows = [_open(150), _cover("150.00 USD", 40), _cover("150.00 USD", 40)]
+def test_a_second_cover_is_written_after_the_sale(tmp_path: Path) -> None:
+    """It opens a lot in every order, so it is no reason to look for another."""
+    rows = [_open(150), _cover("150.00 USD", 40), _cover("150.00 USD", 45)]
 
     for order in (rows, rows[::-1]):
         written, _ = _add(tmp_path, "", order)
@@ -831,7 +831,7 @@ def test_a_lot_that_another_day_closes_is_no_reason_to_look_for_another_order(
     sold = _row(
         "Sold", f"Assets:Broker -1 PUT {{150.00 USD, {DAY}}} @ 60.00 USD", "Assets:Cash 60.00 USD", "Income:Gains"
     )
-    rows = [_open(150), _cover("150.00 USD", 40), _cover("150.00 USD", 40), {**sold, "date": "2026-05-11"}]
+    rows = [_open(150), _cover("150.00 USD", 40), _cover("150.00 USD", 45), {**sold, "date": "2026-05-11"}]
 
     written, _ = _add(tmp_path, "", rows)
 

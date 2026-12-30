@@ -1490,6 +1490,7 @@ def answer(
             inspect=inspect if wanted or closes else None,
             swapped=swapped,
             gains=gains,
+            imported=True,
         )
         validation_warnings = [*validation_warnings, *advisories]
         if swapped:

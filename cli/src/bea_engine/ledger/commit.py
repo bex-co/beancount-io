@@ -155,6 +155,7 @@ def validate_append(
     swapped: list[tuple[int, str]] | None = None,
     gains: Gains | None = None,
     absent: Sequence[ToldRow] = (),
+    imported: bool = False,
 ) -> list[str]:
     """Validate the append without writing; returns the errors `allow_errors` tolerated.
 
@@ -162,8 +163,8 @@ def validate_append(
     only raw directive text (`bea-engine append`) does: it counts its own.
     `stages_pad` is the staged-pad carve-out, and only `add pad` passes it: a
     pad-only batch from anywhere else — an import, a raw append — introduced
-    its unused pad like any other error (w5/798). `swapped`, `gains` and
-    `absent` are `validate_candidate`'s.
+    its unused pad like any other error (w5/798). `swapped`, `gains`,
+    `absent` and `imported` are `validate_candidate`'s.
     """
     if one_entry_each:
         require_one_entry_each(texts)
@@ -189,6 +190,7 @@ def validate_append(
             raw_text=not one_entry_each,
             gains=gains,
             absent=absent,
+            imported=imported,
         )
     snapshot.verify()
     return warnings + _unread_open_notes(texts, snapshot) + respelled_account_notes(texts, snapshot)

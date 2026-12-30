@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from bea_engine import managed_load
-from bea_engine.ledger import rewrites, unheld_lots
+from bea_engine.ledger import rewrites, unheld_lots, unopened_shorts
 from bea_engine.ledger.added_costs import CurrencyLessCost, LotCurrency, currency_less_costs, lot_currencies
 from bea_engine.ledger.assertion_hints import _appended_transactions, _assertion_key
 from bea_engine.ledger.entry_places import _lifecycles, _meta_location, _proposed_entry, _rewritten_in_place
@@ -115,6 +115,8 @@ class Proposal:
     #: text (w1/762).
     row_at: Callable[[int], str] | None = None
     raw_text: bool = False
+    #: An importer made the entries: what may close a short that is not there is told of and refuses nothing (w1/791).
+    imported: bool = False
     #: The rows of the same batch that this load leaves out, refused before it, with the lots they were told (w1/775).
     absent: Sequence[ToldRow] = ()
 
@@ -578,11 +580,24 @@ class Proposal:
         return self._unheld[0]
 
     @cached_property
+    def unopened(self) -> list[unopened_shorts.Unopened]:
+        """What the write closes of shorts that its accounts do not have, which Beancount books as new long lots and
+        says nothing of (w1/791)."""
+        if not self.appended_costs:
+            return []
+        return unopened_shorts.unopened(self.entries, self.options, self.own, self.typed_entry, self.unbooked_entries)
+
+    @cached_property
+    def unopened_errors(self) -> list[unopened_shorts.UnopenedShort]:
+        """Those that refuse the write."""
+        return [] if self.imported else unopened_shorts.as_errors(self.unopened, self._placed[0])
+
+    @cached_property
     def errors(self) -> list[Any]:
         """Everything wrong with the ledger with the write, in line order."""
         unheld, answered = self._unheld
         placed = [error for error in self._placed[0] if id(error) not in answered]
-        return _in_line_order([*placed, *self.type_errors, *unheld])
+        return _in_line_order([*placed, *self.type_errors, *unheld, *self.unopened_errors])
 
     @cached_property
     def _stood(self) -> tuple[list[Any], list[Any]]:
