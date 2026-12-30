@@ -218,6 +218,12 @@ const zhPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
   },
+  "plaid.bankLinkUnreadable": {
+    message:
+      "服务器已无法读取它保存的银行连接。如果服务器的密钥是被误改的，管理服务器的人可以恢复旧密钥，不会丢失任何内容。否则，请断开该银行的连接，然后重新连接；这会删除它的账户映射和仍在等待审核的交易。",
+    description:
+      "Toast description when a bank action (Sync, Reconnect Bank, Manage accounts) fails because the server can no longer decrypt its stored connection to the bank, as after its AUTH_SECRET changed; disconnecting is plaid.institutionDetail.disconnect",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

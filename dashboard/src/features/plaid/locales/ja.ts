@@ -216,6 +216,12 @@ const jaPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
   },
+  "plaid.bankLinkUnreadable": {
+    message:
+      "サーバーは、保存されている銀行への接続を読み取れなくなりました。サーバーのシークレットが誤って変更された場合は、サーバーの管理者が元の値に戻せば何も失われません。そうでない場合は、銀行を切断してからもう一度接続してください。その際、口座マッピングと確認待ちの取引は削除されます。",
+    description:
+      "Toast description when a bank action (Sync, Reconnect Bank, Manage accounts) fails because the server can no longer decrypt its stored connection to the bank, as after its AUTH_SECRET changed; disconnecting is plaid.institutionDetail.disconnect",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

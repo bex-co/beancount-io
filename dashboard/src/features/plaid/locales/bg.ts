@@ -238,6 +238,12 @@ const bgPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
   },
+  "plaid.bankLinkUnreadable": {
+    message:
+      "Сървърът вече не може да прочете запазената си връзка с банката. Ако тайният ключ на сървъра е бил променен по погрешка, този, който управлява сървъра, може да върне стария и нищо няма да се загуби. В противен случай прекъснете връзката с банката и я свържете отново: това изтрива съпоставянията на сметките ѝ и транзакциите, които още чакат преглед.",
+    description:
+      "Toast description when a bank action (Sync, Reconnect Bank, Manage accounts) fails because the server can no longer decrypt its stored connection to the bank, as after its AUTH_SECRET changed; disconnecting is plaid.institutionDetail.disconnect",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

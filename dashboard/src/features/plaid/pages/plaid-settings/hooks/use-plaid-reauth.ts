@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { useMutation } from "@apollo/client/react";
 import { usePlaidUpdateModeLinkToken } from "./use-plaid-update-mode-link-token";
 import { usePlaidLinkLauncher } from "./use-plaid-link-launcher";
+import { useBankErrorToast } from "../../../hooks/use-bank-error-toast";
 import { PlaidLinkError } from "react-plaid-link";
 import {
   GetPlaidAccountsDocument,
@@ -101,7 +101,7 @@ export function usePlaidReauth(
   options: UsePlaidReauthOptions,
 ): UsePlaidReauthReturn {
   const { itemId, ledgerId, onError, onSuccess } = options;
-  const formatError = useErrorMessage();
+  const bankErrorToast = useBankErrorToast();
   const { t } = useTranslations();
   const reconnectedTitle = t("plaid.reauth.reconnected");
   const reconnectedDescription = t("plaid.reauth.reconnectedDescription");
@@ -261,10 +261,7 @@ export function usePlaidReauth(
         onError(error);
       } else {
         // Default: show toast notification
-        toast.error(t("plaid.reauth.failed"), {
-          description: formatError(error),
-          duration: 6000,
-        });
+        toast.error(t("plaid.reauth.failed"), bankErrorToast(error));
       }
 
       // Reset flow state after showing error
@@ -273,7 +270,7 @@ export function usePlaidReauth(
         setFlowState(ReauthFlowState.IDLE);
       }, 500);
     }
-  }, [error, onError, resetToken, formatError, t]);
+  }, [error, onError, resetToken, bankErrorToast, t]);
 
   // Derive loading state based on flow state
   const isLoading =

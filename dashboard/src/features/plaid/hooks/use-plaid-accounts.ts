@@ -15,7 +15,10 @@ import {
   DeletePlaidTransactionsDocument,
 } from "@/graphql/definitions";
 import type { PlaidItem } from "../types";
-import { isBankLoginRequired } from "../utils/is-bank-login-required";
+import {
+  isBankLinkUnreadable,
+  isBankLoginRequired,
+} from "../utils/bank-refusal-reason";
 
 export function usePlaidItems(ledgerId: string) {
   const { data, loading, error, refetch } = useQuery(GetPlaidItemsDocument, {
@@ -178,8 +181,9 @@ export function useUnlinkItem() {
  * after every mutation settles, same discipline as useBatchUpdateAccountMapping.
  * A refused sync rejects only once every bank's sync has finished, so that
  * refetch sees each bank as the server left it (one whose login expired is
- * marked for Reconnect). Of several refusals it rejects with a bank's login
- * refusal when there is one, the only one a retry cannot clear. */
+ * marked for Reconnect). Of several refusals it rejects with one a retry cannot
+ * clear when there is one: an unreadable link before an expired login, which the
+ * refetched bank list shows anyway. */
 export function useSyncAllTransactions() {
   const [syncTransactions, { loading, error }] = useMutation(
     SyncPlaidTransactionsDocument,
@@ -200,7 +204,11 @@ export function useSyncAllTransactions() {
         return [];
       });
       if (refusals.length > 0) {
-        throw refusals.find(isBankLoginRequired) ?? refusals[0];
+        throw (
+          refusals.find(isBankLinkUnreadable) ??
+          refusals.find(isBankLoginRequired) ??
+          refusals[0]
+        );
       }
       const transactionsAdded = results.reduce(
         (sum, result) =>

@@ -268,6 +268,12 @@ const ruPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
   },
+  "plaid.bankLinkUnreadable": {
+    message:
+      "Сервер больше не может прочитать сохранённое подключение к банку. Если секретный ключ сервера изменили по ошибке, тот, кто управляет сервером, может вернуть прежний, и ничего не потеряется. В противном случае отключите банк и подключите его снова: при этом удалятся сопоставления его счетов и транзакции, которые ещё ждут проверки.",
+    description:
+      "Toast description when a bank action (Sync, Reconnect Bank, Manage accounts) fails because the server can no longer decrypt its stored connection to the bank, as after its AUTH_SECRET changed; disconnecting is plaid.institutionDetail.disconnect",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

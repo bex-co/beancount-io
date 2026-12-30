@@ -170,6 +170,27 @@ describe("PlaidManagementState sync-all refusal toast", () => {
     });
   });
 
+  const unreadable = new CombinedGraphQLErrors({
+    errors: [
+      {
+        message:
+          "This server can no longer read its saved connection to this bank.",
+        extensions: {
+          code: "BAD_USER_INPUT",
+          reasonCode: "BANK_LINK_UNREADABLE",
+        },
+      },
+    ],
+  });
+
+  it("says a bank link is unreadable in the reader's language, with a way to Manage Banks", async () => {
+    const [toast] = await syncAll("de", { refusal: unreadable });
+    expect(toast.description).toBe(
+      "Der Server kann seine gespeicherte Verbindung zur Bank nicht mehr lesen. Wenn der geheime Schlüssel des Servers versehentlich geändert wurde, kann der Betreiber den alten wiederherstellen, und nichts geht verloren. Andernfalls trennen Sie die Bank und verbinden Sie sie erneut. Dabei werden ihre Kontozuordnungen und die Transaktionen gelöscht, die noch auf Überprüfung warten.",
+    );
+    expect(toast.action?.label).toBe("Banken verwalten");
+  });
+
   it("keeps the retry toast for a refusal of another kind", async () => {
     const [toast] = await syncAll("en", {
       refusal: new CombinedGraphQLErrors({

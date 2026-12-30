@@ -235,6 +235,12 @@ const faPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
   },
+  "plaid.bankLinkUnreadable": {
+    message:
+      "سرور دیگر نمی‌تواند اتصال ذخیره‌شده خود به بانک را بخواند. اگر کلید محرمانه سرور به‌اشتباه تغییر کرده باشد، مدیر سرور می‌تواند کلید قبلی را برگرداند و چیزی از دست نمی‌رود. در غیر این صورت، اتصال بانک را قطع کنید و دوباره آن را متصل کنید؛ با این کار نگاشت حساب‌های آن و تراکنش‌هایی که هنوز در انتظار بررسی هستند حذف می‌شوند.",
+    description:
+      "Toast description when a bank action (Sync, Reconnect Bank, Manage accounts) fails because the server can no longer decrypt its stored connection to the bank, as after its AUTH_SECRET changed; disconnecting is plaid.institutionDetail.disconnect",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

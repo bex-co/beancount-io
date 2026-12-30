@@ -33,9 +33,11 @@ export function usePlaidUpdateModeLinkToken() {
     async (ledgerId: string, itemId: string, accountSelection?: boolean) => {
       // Reset error state before creating
       setError(null);
+      // A refusal is `onError`'s, above; the promise rejects with it as well,
+      // and callers do not wait for it.
       await createUpdateModeLinkTokenMutation({
         variables: { itemId, ledgerId, accountSelection },
-      });
+      }).catch(() => undefined);
     },
     [createUpdateModeLinkTokenMutation],
   );

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useMutation } from "@apollo/client/react";
 import { usePlaidUpdateModeLinkToken } from "./use-plaid-update-mode-link-token";
 import { usePlaidLinkLauncher } from "./use-plaid-link-launcher";
+import { useBankErrorToast } from "../../../hooks/use-bank-error-toast";
 import { PlaidLinkError } from "react-plaid-link";
 import {
   GetPlaidAccountsDocument,
@@ -67,7 +67,7 @@ export function usePlaidManageAccounts(
 ): UsePlaidManageAccountsReturn {
   const { itemId, ledgerId, onError, onSuccess } = options;
   const { t } = useTranslations();
-  const formatError = useErrorMessage();
+  const bankErrorToast = useBankErrorToast();
   const [flowState, setFlowState] = useState<ManageAccountsFlowState>(
     ManageAccountsFlowState.IDLE,
   );
@@ -191,10 +191,10 @@ export function usePlaidManageAccounts(
       if (onError) {
         onError(error);
       } else {
-        toast.error(t("plaid.accountMapping.manageAccountsFailedTitle"), {
-          description: formatError(error),
-          duration: 6000,
-        });
+        toast.error(
+          t("plaid.accountMapping.manageAccountsFailedTitle"),
+          bankErrorToast(error),
+        );
       }
 
       setTimeout(() => {
@@ -202,7 +202,7 @@ export function usePlaidManageAccounts(
         setFlowState(ManageAccountsFlowState.IDLE);
       }, 500);
     }
-  }, [error, onError, resetToken, formatError, t]);
+  }, [error, onError, resetToken, bankErrorToast, t]);
 
   const isLoading =
     currentFlowState === ManageAccountsFlowState.CREATING_TOKEN ||

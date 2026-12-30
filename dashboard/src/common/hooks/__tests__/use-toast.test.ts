@@ -91,4 +91,14 @@ describe("useToast", () => {
       action,
     });
   });
+
+  it("passes a duration through to sonner", () => {
+    const { result } = renderHook(() => useToast());
+    result.current.toast({
+      title: "Error",
+      variant: "destructive",
+      duration: 30_000,
+    });
+    expect(mockError).toHaveBeenCalledWith("Error", { duration: 30_000 });
+  });
 });

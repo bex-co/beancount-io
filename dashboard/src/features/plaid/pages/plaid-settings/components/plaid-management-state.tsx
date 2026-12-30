@@ -11,7 +11,11 @@ import {
 import { TransactionReviewTable } from "../../../components/transaction-review-table";
 import { useState } from "react";
 import type { PlaidItem } from "../../../types";
-import { isBankLoginRequired } from "../../../utils/is-bank-login-required";
+import {
+  BANK_LINK_UNREADABLE_TOAST_MS,
+  isBankLinkUnreadable,
+  isBankLoginRequired,
+} from "../../../utils/bank-refusal-reason";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 
 interface PlaidManagementStateProps {
@@ -68,12 +72,17 @@ export function PlaidManagementState({
         });
       }
     } catch (error) {
-      if (isBankLoginRequired(error)) {
-        // Trying again cannot help: only Reconnect Bank on Manage Banks can.
+      const unreadable = isBankLinkUnreadable(error);
+      if (unreadable || isBankLoginRequired(error)) {
+        // Trying again cannot help: only Disconnect or Reconnect Bank on
+        // Manage Banks can.
         toast({
           title: t("plaid.management.toast.error"),
-          description: t("plaid.management.toast.syncLoginRequiredDescription"),
+          description: unreadable
+            ? t("plaid.bankLinkUnreadable")
+            : t("plaid.management.toast.syncLoginRequiredDescription"),
           variant: "destructive",
+          duration: unreadable ? BANK_LINK_UNREADABLE_TOAST_MS : undefined,
           action: {
             label: t("plaid.management.manageBanks"),
             onClick: () =>

@@ -19,6 +19,7 @@ import { GraphQLError } from "graphql";
 import { ServerError } from "@apollo/client/errors";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GetPlaidItemsQuery } from "@/graphql/definitions";
+import en from "@/i18n/locales/en";
 import { PlaidConnectionsPage } from "../plaid-connections";
 import { PlaidSettingsPage } from "../plaid-settings";
 
@@ -80,6 +81,7 @@ const synced = {
 const RECONNECT =
   "A bank needs you to sign in again. Reconnect it in Manage Banks.";
 const TRY_AGAIN = "Failed to sync transactions. Please try again.";
+const UNREADABLE = en["plaid.bankLinkUnreadable"];
 
 /** The server's refusal of a bank whose login expired, as formatted for
  * GraphQL (backend-v2 `BankLoginRequiredError`, w2/m3/012). */
@@ -93,6 +95,24 @@ const refuseLoginRequired = (observer: Observer) => {
             code: "BAD_USER_INPUT",
             reasonCode: "BANK_LOGIN_REQUIRED",
             hint: "Reconnect the bank in the web app: on the ledger's bank connections page, choose Reconnect Bank and sign in to the bank, which only a browser can do. Then sync again.",
+          },
+        },
+      ),
+    ],
+  });
+  observer.complete();
+};
+/** The server's refusal of a bank whose stored token it can no longer decrypt
+ * (backend-v2 `BankLinkUnreadableError`). It leaves the bank's status alone. */
+const refuseUnreadable = (observer: Observer) => {
+  observer.next({
+    errors: [
+      new GraphQLError(
+        "This server can no longer read its saved connection to this bank.",
+        {
+          extensions: {
+            code: "BAD_USER_INPUT",
+            reasonCode: "BANK_LINK_UNREADABLE",
           },
         },
       ),
@@ -148,6 +168,7 @@ async function shownToast() {
   return mockToast.mock.calls[0][0] as {
     description: string;
     variant?: string;
+    duration?: number;
     action?: { label: string; onClick: () => void };
   };
 }
@@ -325,6 +346,53 @@ describe("Sync on Connected Accounts", () => {
     await user.click(screen.getByRole("button", { name: "Sync" }));
     expect((await shownToast()).description).toBe(RECONNECT);
   });
+
+  it("says what an unreadable bank link means, and the toast opens Manage Banks, where Disconnect is", async () => {
+    const user = userEvent.setup();
+    const { router } = await mountSettings(
+      [bank("pitem_a", "Synthetic Bank")],
+      (_itemId, observer) => refuseUnreadable(observer),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Sync" }));
+    const { action, ...shown } = await shownToast();
+    expect(shown).toEqual({
+      title: "Error",
+      description: UNREADABLE,
+      variant: "destructive",
+      duration: 30_000,
+    });
+    expect(action?.label).toBe("Manage Banks");
+
+    await act(async () => action!.onClick());
+    expect(
+      await screen.findByRole("button", { name: "Disconnect" }),
+    ).toBeEnabled();
+    expect(screen.getByText("Active")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(
+      `/ledger/${ledgerId}/plaid-connections`,
+    );
+  });
+
+  it.each([
+    ["failed otherwise", refuseServerFailure],
+    ["has an expired login", refuseLoginRequired],
+  ])(
+    "says a bank link is unreadable when another bank, answered first, %s",
+    async (_case, refuseFirst) => {
+      const user = userEvent.setup();
+      await mountSettings(
+        [bank("pitem_a", "Other Bank"), bank("pitem_b", "Unreadable Bank")],
+        (itemId, observer) =>
+          itemId === "pitem_a"
+            ? refuseFirst(observer)
+            : refuseUnreadable(observer),
+      );
+
+      await user.click(screen.getByRole("button", { name: "Sync" }));
+      expect((await shownToast()).description).toBe(UNREADABLE);
+    },
+  );
 
   it("reads the bank list once every bank's sync has finished", async () => {
     const user = userEvent.setup();

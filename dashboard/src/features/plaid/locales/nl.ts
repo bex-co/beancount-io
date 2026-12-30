@@ -237,6 +237,12 @@ const nlPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
   },
+  "plaid.bankLinkUnreadable": {
+    message:
+      "De server kan de opgeslagen verbinding met de bank niet meer lezen. Als de geheime sleutel van de server per ongeluk is gewijzigd, kan de beheerder de oude terugzetten en gaat er niets verloren. Ontkoppel anders de bank en verbind deze opnieuw; daarmee verwijder je de rekeningkoppelingen en de transacties die nog op controle wachten.",
+    description:
+      "Toast description when a bank action (Sync, Reconnect Bank, Manage accounts) fails because the server can no longer decrypt its stored connection to the bank, as after its AUTH_SECRET changed; disconnecting is plaid.institutionDetail.disconnect",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

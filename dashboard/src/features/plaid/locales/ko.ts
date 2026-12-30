@@ -215,6 +215,12 @@ const koPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
   },
+  "plaid.bankLinkUnreadable": {
+    message:
+      "서버가 저장된 은행 연결을 더 이상 읽을 수 없습니다. 서버의 비밀 키가 실수로 변경되었다면 서버 관리자가 이전 키로 되돌리면 되고, 아무것도 사라지지 않습니다. 그렇지 않다면 은행 연결을 해제한 후 다시 연결하세요. 이때 계좌 매핑과 아직 검토를 기다리는 거래가 삭제됩니다.",
+    description:
+      "Toast description when a bank action (Sync, Reconnect Bank, Manage accounts) fails because the server can no longer decrypt its stored connection to the bank, as after its AUTH_SECRET changed; disconnecting is plaid.institutionDetail.disconnect",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {
