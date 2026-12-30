@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "@tanstack/react-router";
 import { LogOut, Loader2, CheckCircle } from "lucide-react";
+import { Button } from "@/common/components/ui/button";
+import { useHydrated } from "@/common/hooks/use-hydrated";
+import { useRootContext } from "@/common/hooks/use-root-context";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { PageSEO } from "@/common/components/seo/page-seo";
 import { useMutation } from "@apollo/client/react";
@@ -8,18 +12,37 @@ import { clearUserId } from "@/common/analytics";
 import { redirectToLogin } from "@/features/auth/lib/redirect-to-login";
 import { clearStoredQueryHistories } from "@/common/lib/storage/query-history-storage";
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** Set by the app's own Log out buttons: sign out without asking. */
+    signOut?: boolean;
+  }
+}
+
 /**
- * Logout page component
- * Automatically logs out the user with animation indicators
+ * Signs out at once when one of the app's Log out buttons opened it. Any other
+ * way in (a typed address, a link, a tab from before a deploy) says who is
+ * still signed in and waits for the button.
  */
 export default function LogoutPage() {
   const { t } = useTranslations();
   const [logoutMutation] = useMutation(LogoutDocument);
+  const email = useRootContext().userProfile?.email;
+  const hydrated = useHydrated();
+  const openedByButton = useLocation({
+    select: (location) => location.state.signOut === true,
+  });
+  const [confirmed, setConfirmed] = useState(false);
+  // History state survives a reload but never reaches the server, whose markup
+  // always asks: hydrate that first, then read the state.
+  const signingOut = confirmed || (hydrated && openedByButton);
   const [status, setStatus] = useState<"logging-out" | "success">(
     "logging-out",
   );
 
   useEffect(() => {
+    if (!signingOut) return;
+
     const performLogout = async () => {
       // Show logging out status
       setStatus("logging-out");
@@ -53,7 +76,7 @@ export default function LogoutPage() {
     };
 
     void performLogout();
-  }, [logoutMutation]);
+  }, [logoutMutation, signingOut]);
 
   return (
     <>
@@ -76,7 +99,23 @@ export default function LogoutPage() {
 
           {/* Status message */}
           <div className="text-center space-y-3">
-            {status === "logging-out" && (
+            {!signingOut && (
+              <>
+                {email && (
+                  <h1 className="px-4 text-2xl font-semibold wrap-anywhere">
+                    {t("auth.oauthIdentitySignedInAs", { email })}
+                  </h1>
+                )}
+                <Button
+                  size="lg"
+                  disabled={!hydrated}
+                  onClick={() => setConfirmed(true)}
+                >
+                  {t("auth.logout")}
+                </Button>
+              </>
+            )}
+            {signingOut && status === "logging-out" && (
               <>
                 <div className="flex items-center justify-center gap-3">
                   <Loader2 className="h-6 w-6 animate-spin text-primary" />

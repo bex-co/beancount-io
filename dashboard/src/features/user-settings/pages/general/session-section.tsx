@@ -19,7 +19,7 @@ export function SessionSection() {
   const navigate = useNavigate();
 
   const handleLogout = async () => {
-    void navigate({ to: "/auth/logout" });
+    void navigate({ to: "/auth/logout", state: { signOut: true } });
   };
 
   return (

@@ -205,6 +205,21 @@ describe("UserNav", () => {
     },
   );
 
+  it("tells the sign-out page that its own Logout item was pressed", async () => {
+    const user = userEvent.setup();
+    const { router } = await render(<UserNav />);
+    await user.click(screen.getByRole("button", { name: "User menu" }));
+
+    await user.click(await screen.findByRole("menuitem", { name: "Logout" }));
+
+    await waitFor(() =>
+      expect(router.state.location).toMatchObject({
+        pathname: "/auth/logout",
+        state: { signOut: true },
+      }),
+    );
+  });
+
   it("should not navigate to stars if username is missing", async () => {
     const userWithoutUsername = {
       ...mockUser,

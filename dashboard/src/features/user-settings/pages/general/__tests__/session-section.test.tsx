@@ -130,7 +130,10 @@ describe("SessionSection", () => {
       await user.click(logoutButton);
 
       await waitFor(() => {
-        expect(mockNavigate).toHaveBeenCalledWith({ to: "/auth/logout" });
+        expect(mockNavigate).toHaveBeenCalledWith({
+          to: "/auth/logout",
+          state: { signOut: true },
+        });
       });
     });
 
@@ -155,7 +158,10 @@ describe("SessionSection", () => {
 
       // Should navigate immediately without any dialog
       expect(mockNavigate).toHaveBeenCalledTimes(1);
-      expect(mockNavigate).toHaveBeenCalledWith({ to: "/auth/logout" });
+      expect(mockNavigate).toHaveBeenCalledWith({
+        to: "/auth/logout",
+        state: { signOut: true },
+      });
     });
   });
 
@@ -231,7 +237,10 @@ describe("SessionSection", () => {
 
       await user.keyboard("{Enter}");
 
-      expect(mockNavigate).toHaveBeenCalledWith({ to: "/auth/logout" });
+      expect(mockNavigate).toHaveBeenCalledWith({
+        to: "/auth/logout",
+        state: { signOut: true },
+      });
     });
 
     it("should support Space key for logout", async () => {
@@ -243,7 +252,10 @@ describe("SessionSection", () => {
 
       await user.keyboard(" ");
 
-      expect(mockNavigate).toHaveBeenCalledWith({ to: "/auth/logout" });
+      expect(mockNavigate).toHaveBeenCalledWith({
+        to: "/auth/logout",
+        state: { signOut: true },
+      });
     });
   });
 
@@ -374,7 +386,10 @@ describe("SessionSection", () => {
 
       // Should call navigate
       expect(mockNavigate).toHaveBeenCalled();
-      expect(mockNavigate).toHaveBeenCalledWith({ to: "/auth/logout" });
+      expect(mockNavigate).toHaveBeenCalledWith({
+        to: "/auth/logout",
+        state: { signOut: true },
+      });
     });
   });
 });

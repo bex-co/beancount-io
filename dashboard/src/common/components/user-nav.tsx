@@ -97,7 +97,7 @@ export function UserNav() {
   const user = data?.userProfile;
 
   const handleLogout = async () => {
-    void navigate({ to: "/auth/logout" });
+    void navigate({ to: "/auth/logout", state: { signOut: true } });
   };
 
   const getThemeLabel = () => {

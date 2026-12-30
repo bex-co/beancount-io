@@ -1,9 +1,10 @@
 /**
  * Route `headers` for a page no other page may show in a frame.
  *
- * The OAuth consent, sign-in, sign-up, password recovery, CLI device approval,
- * account settings and ledger settings pages work only top-level (an embedded
- * ledger's sign-in link offers a new tab), so nothing legitimate frames them.
+ * The OAuth consent, sign-in, sign-up, sign-out, password recovery, CLI device
+ * approval, account settings and ledger settings pages work only top-level (an
+ * embedded ledger's sign-in link offers a new tab), so nothing legitimate
+ * frames them.
  * Nor does anything frame a ledger's write pages: bank connections, import,
  * receipts, file create and upload, and pull requests. A visitor inside an
  * embed still reaches those, because in-app navigation reads no headers.

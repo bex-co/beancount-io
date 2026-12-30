@@ -33,6 +33,7 @@ describe("pages no other site may frame", () => {
     "/auth/login",
     "/auth/login/device",
     "/auth/sign-up",
+    "/auth/logout",
     "/auth/forgot-password",
     "/auth/reset-password",
     "/settings",
