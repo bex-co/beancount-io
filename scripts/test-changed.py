@@ -11,7 +11,9 @@ since the merge base with REF (default origin/main): commits, the working tree
 and untracked files.
 
 - dashboard, backend-v2, ledger: the runner's own import graph, plus every test
-  that reads files or starts processes, which that graph cannot see.
+  that reads files or starts processes, which that graph cannot see. For the
+  dashboard also every test that reaches a route file whose page holds the
+  change: the graph ends at a route, whose page is split off.
 - cli: most tests start `bea` in a subprocess, so no import graph reaches the
   engine. A source file selects the tests that import it, that are named after
   it, and that past commits changed together with it. A file of the generated
@@ -47,6 +49,7 @@ import contextlib
 import json
 import math
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -72,7 +75,15 @@ JS_SOURCE = re.compile(r"\.([cm]?[jt]sx?|json)$")
 # What a backend-v2 test imports to read every GraphQL document the clients send.
 CLIENT_DOCUMENTS = "helpers/client-documents"
 # Reads the import graph cannot follow.
-UNSEEN_INPUT = re.compile(rf"readFile|readdir|import\.meta\.glob|globSync|child_process|{CLIENT_DOCUMENTS}")
+UNSEEN_INPUT = re.compile(rf"readFile|readdir|import\.meta\.glob|globSync|child_process|\?raw[\"']|{CLIENT_DOCUMENTS}")
+# The router plugin (`autoCodeSplitting` in dashboard/vitest.config.ts) turns the page of a file in here into
+# `import("./route.tsx?tsr-split=component")`, and `vitest related` drops a path that carries a query.
+SPLIT_ROUTES = "dashboard/src/routes/"
+# What a source imports, re-exports or loads with import(), without a query. Types are erased before the graph.
+JS_IMPORT = re.compile(
+    r"""^\s*(?:import|export)\s+type\b[^"';]*["'][^"']*["']|\b(?:from|import)\s*\(?\s*["']([^"'?]+)""", re.MULTILINE
+)
+JS_ENDINGS = ("", ".ts", ".tsx", ".js", "/index.ts", "/index.tsx")
 CLI_TEST = re.compile(r"^cli/tests/(?:.*/)?test_[^/]*\.py$")
 # Shared by every CLI test, or deciding how all of them run.
 CLI_SHARED = re.compile(r"^cli/(pyproject\.toml|uv\.lock|\.python-version|tests/.*)$")
@@ -184,6 +195,32 @@ def select_cli(changed: list[str], tests: dict[str, str], related: dict[str, set
     return selected, f"{len(changed)} changed file(s)"
 
 
+def dashboard_importers() -> dict[str, set[str]]:
+    """Each source of the dashboard -> the sources that import it, by their text."""
+    files = {p.relative_to(ROOT).as_posix(): p for p in (ROOT / "dashboard/src").rglob("*") if JS_SOURCE.search(p.name)}
+    importers: dict[str, set[str]] = {}
+    for path, file in files.items():
+        for name in JS_IMPORT.findall(file.read_text()):
+            if not name.startswith(("@/", ".")):
+                continue  # a package, or the type import the pattern skips
+            start = "dashboard/src" if name.startswith("@/") else posixpath.dirname(path)
+            target = posixpath.normpath(posixpath.join(start, name.removeprefix("@/")))
+            found = next((target + ending for ending in JS_ENDINGS if target + ending in files), None)
+            if found:
+                importers.setdefault(found, set()).add(path)
+    return importers
+
+
+def split_routes(changed: set[str], importers: dict[str, set[str]]) -> set[str]:
+    """The route files that reach a CHANGED file, through the page split off them or not."""
+    reached, todo = set(changed), list(changed)
+    while todo:
+        new = importers.get(todo.pop(), set()) - reached
+        reached |= new
+        todo += new
+    return {path for path in reached if path.startswith(SPLIT_ROUTES) and not JS_TEST.search(path)}
+
+
 def select_js(home: str, changed: list[str], unseen: set[str]) -> tuple[set[str] | None, str]:
     """Files to hand the runner's related-tests mode, or None for all tests, and why."""
     inputs = set(unseen)
@@ -204,6 +241,8 @@ def select_js(home: str, changed: list[str], unseen: set[str]) -> tuple[set[str]
                 return None, f"{path} was deleted"
             continue
         inputs.add(path)
+    if home == PACKAGES["dashboard"]:
+        inputs |= split_routes(inputs - unseen, dashboard_importers())
     return inputs, f"{len(changed)} changed file(s)"
 
 

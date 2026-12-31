@@ -173,6 +173,63 @@ class JsSelectionTest(unittest.TestCase):
         self.assertTrue((changed.ROOT / self.SOURCE).exists())
 
 
+class SplitRouteTest(unittest.TestCase):
+    """`vitest related` ends at a route file, whose page the router plugin splits off."""
+
+    # Only the Files pages render the tree, and only their route files import those pages.
+    PAGE_PART = "dashboard/src/features/ledger-editor/shared/components/file-tree.tsx"
+    ROUTE = "dashboard/src/routes/ledger.$ledgerOwner.$ledgerName.files.tree.$branch.$.tsx"
+    ROUTE_TEST = "dashboard/src/routes/__tests__/files-missing-draft.test.tsx"
+
+    def test_a_part_of_a_page_selects_the_tests_that_render_its_route(self) -> None:
+        inputs = changed.select_js("dashboard", [self.PAGE_PART], set())[0]
+        self.assertIn(self.ROUTE, inputs)
+        # The rest of the way is plain imports, which `vitest related` follows from the route.
+        importers = changed.dashboard_importers()
+        self.assertIn("dashboard/src/routeTree.gen.ts", importers[self.ROUTE])
+        self.assertIn(self.ROUTE_TEST, importers["dashboard/src/routeTree.gen.ts"])
+
+    def test_the_routes_are_those_that_reach_the_change(self) -> None:
+        page, part, route = "dashboard/src/features/a/page.tsx", "dashboard/src/features/a/part.tsx", "dashboard/src/routes/a.tsx"
+        importers = {
+            part: {page, "dashboard/src/features/a/__tests__/part.test.tsx"},
+            page: {route, part},
+            route: {"dashboard/src/routeTree.gen.ts", "dashboard/src/routes/__tests__/a.test.tsx"},
+            "dashboard/src/features/b/page.tsx": {"dashboard/src/routes/b.tsx"},
+        }
+        self.assertEqual(changed.split_routes({part}, importers), {route})
+        self.assertEqual(changed.split_routes({"dashboard/src/unused.ts"}, importers), set())
+
+    def test_imports_are_read_from_the_text(self) -> None:
+        sources = {
+            "routes/a.tsx": 'import {\n  Page,\n} from "@/features/page";\nimport type { T } from "../types";\n',
+            "features/page/index.ts": 'export { Page } from "./page";\n',
+            "features/page/page.tsx": 'import "../../setup";\nconst Lazy = lazy(() => import("./lazy.tsx?part"));\nimport React from "react";\n',
+            "features/page/lazy.tsx": "",
+            "setup.ts": "",
+            "types.ts": "",
+        }
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(changed, "ROOT", Path(root)):
+            for name, text in sources.items():
+                file = Path(root) / "dashboard/src" / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(text)
+            importers = changed.dashboard_importers()
+        self.assertEqual(
+            {name.removeprefix("dashboard/src/"): {p.removeprefix("dashboard/src/") for p in by} for name, by in importers.items()},
+            {
+                "features/page/index.ts": {"routes/a.tsx"},
+                "features/page/page.tsx": {"features/page/index.ts"},
+                "features/page/lazy.tsx": {"features/page/page.tsx"},
+                "setup.ts": {"features/page/page.tsx"},
+            },
+        )
+
+    def test_a_test_that_imports_a_file_as_text_always_runs(self) -> None:
+        # Its path carries a query too, and the file is no source the graph is asked about.
+        self.assertTrue(changed.UNSEEN_INPUT.search('import n26 from "./fixtures/n26.csv?raw";'))
+
+
 class ClientDocumentTest(unittest.TestCase):
     DOCUMENT = "mobile/src/common/graphql/queries/planOffer.graphql"
     DASHBOARD_DOCUMENT = "dashboard/src/graphql/query/temp-asset-download.graphql"
