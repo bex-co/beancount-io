@@ -832,7 +832,8 @@ export function setGitProxyHandler(
    * header goes through unchanged — but only for an app account that may sign
    * in. A username with no app account (Gitea's own admin, say) or a blocked
    * one is refused first, as the SSH proxy refuses it. That refusal is the
-   * same 401 a wrong password gets: the password is unverified here.
+   * same 401 a wrong password gets: the password is unverified here, and a
+   * push asks Gitea before the proxy answers anything else.
    */
   async function authenticateGitea(
     username: string,
@@ -980,21 +981,24 @@ export function setGitProxyHandler(
         gitHttpPasswordAuthTotal.inc({ path: kind });
       };
       const pushing = path.endsWith("/git-receive-pack");
+      const repo = pushing ? parseGitRepoPath(path) : null;
       // Only Gitea knows whether a Gitea password is right, so a push asks it
       // before anything here answers: a wrong password gets the answer an
-      // unknown username gets, whatever the push holds.
-      const target = kind === "gitea" && pushing && parseGitRepoPath(path);
-      const permission = target
-        ? await checkPushPermission(
-            config.gitea.internalBaseUrl,
-            auth.authorization,
-            { ...target, transport: "https" },
-          )
-        : undefined;
+      // unknown username gets, whatever the push holds. Any other Gitea
+      // password is counted once Gitea has answered its request.
+      const giteaDecides = kind === "gitea" && !pushing;
+      const permission =
+        kind === "gitea" && repo
+          ? await checkPushPermission(
+              config.gitea.internalBaseUrl,
+              auth.authorization,
+              { ...repo, transport: "https" },
+            )
+          : undefined;
       if (permission && "status" in permission) {
         return turnAway(ctx, pushTurnedAway(permission.status));
       }
-      if (kind === "email" || pushing) countPassword();
+      if (!giteaDecides) countPassword();
       proxyLogger.debug("Proxying git request", {
         path,
         method: ctx.method,
@@ -1009,9 +1013,8 @@ export function setGitProxyHandler(
       // `auth.authorization` is the header just built for Gitea, so ledger-v2
       // sees the same identity Gitea will (ADR 0004).
       const scan = refPolicy.scan;
-      const push = scan ? parseGitRepoPath(path) : null;
       const checked =
-        scan && push
+        scan && repo
           ? await checkPush(
               {
                 models: layers.database.models,
@@ -1030,7 +1033,7 @@ export function setGitProxyHandler(
                   auth.authorization,
                   GATE_TIMEOUT_MS,
                 ),
-              { ...push, transport: "https" },
+              { ...repo, transport: "https" },
               permission,
             )
           : null;
@@ -1106,7 +1109,7 @@ export function setGitProxyHandler(
         response.body.resume();
         return turnAway(ctx, invalidCredentials);
       }
-      if (kind === "gitea" && !pushing) countPassword();
+      if (giteaDecides) countPassword();
 
       // Gitea may start answering a push, with progress lines, before it has
       // all of it. That answer is held back until the push is counted to its
@@ -1124,7 +1127,7 @@ export function setGitProxyHandler(
       }
 
       // A push that Gitea accepted is a commit; Latest Updates must show it.
-      if (path.endsWith("/git-receive-pack") && response.ok) {
+      if (pushing && response.ok) {
         response.body.once("end", () => {
           void invalidateUserFeed(layers.clients.cacheHelper, appUserId).catch(
             (err: Error) =>
@@ -1160,7 +1163,7 @@ export function setGitProxyHandler(
       // read on their way past, so the hook's own answer — which exists only
       // inside Gitea, past this proxy — can be recorded beside it. Observing,
       // not buffering: the client still gets each chunk as it arrives.
-      if (verdict && answer && push) {
+      if (verdict && answer && repo) {
         const scanner = new HookResponseScanner();
         const observed = new PassThrough();
         // `pipe` does not forward source errors. Verified: destroying the source
@@ -1179,7 +1182,7 @@ export function setGitProxyHandler(
         observed.on("data", (chunk: Buffer) => scanner.observe(chunk));
         observed.on("end", () =>
           logPushObservation(verdict, scanner.signal(), {
-            ...push,
+            ...repo,
             transport: "https",
           }),
         );

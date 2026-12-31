@@ -549,25 +549,33 @@ describe("a wrong password for an active account's Gitea username", () => {
     }));
   });
 
+  /** Sends a wrong password as the active username and as an unknown one. */
+  async function expectAnsweredAsUnknown(
+    endpoint: (typeof ENDPOINTS)[number],
+    push?: () => { body: Readable; headers: Record<string, string> },
+  ): Promise<void> {
+    const answers = [];
+    for (const username of ["a", "nobody"]) {
+      const ctx = request(endpoint, username, "wrong", "a/x", push?.());
+      await handlerFor("warn")(ctx);
+      answers.push({
+        status: ctx.status,
+        body: ctx.body,
+        headers: [...ctx.responseHeaders],
+      });
+    }
+    expect(answers[0]).toEqual({
+      status: 401,
+      body: "Invalid credentials",
+      headers: [["WWW-Authenticate", 'Basic realm="Git"']],
+    });
+    expect(answers[1]).toEqual(answers[0]);
+    expect(await passwordCount("gitea")).toBe(0);
+  }
+
   for (const endpoint of ENDPOINTS) {
     it(`${endpoint.name} gets the answer an unknown username gets`, async () => {
-      const answers = [];
-      for (const username of ["a", "nobody"]) {
-        const ctx = request(endpoint, username, "wrong");
-        await handlerFor("warn")(ctx);
-        answers.push({
-          status: ctx.status,
-          body: ctx.body,
-          headers: [...ctx.responseHeaders],
-        });
-      }
-      expect(answers[0]).toEqual({
-        status: 401,
-        body: "Invalid credentials",
-        headers: [["WWW-Authenticate", 'Basic realm="Git"']],
-      });
-      expect(answers[1]).toEqual(answers[0]);
-      expect(await passwordCount("gitea")).toBe(0);
+      await expectAnsweredAsUnknown(endpoint);
     });
   }
 
@@ -578,27 +586,11 @@ describe("a wrong password for an active account's Gitea username", () => {
   ])(
     "%s gets the answer an unknown username gets, before its body is read",
     async (_name, body, headers) => {
-      const answers = [];
-      for (const username of ["a", "nobody"]) {
-        const ctx = request(ENDPOINTS[3], username, "wrong", "a/x", {
-          body: body(),
-          headers,
-        });
-        await handlerFor("warn")(ctx);
-        answers.push({
-          status: ctx.status,
-          body: ctx.body,
-          headers: [...ctx.responseHeaders],
-        });
-      }
-      expect(answers[0]).toEqual({
-        status: 401,
-        body: "Invalid credentials",
-        headers: [["WWW-Authenticate", 'Basic realm="Git"']],
-      });
-      expect(answers[1]).toEqual(answers[0]);
+      await expectAnsweredAsUnknown(ENDPOINTS[3], () => ({
+        body: body(),
+        headers,
+      }));
       expect(mockFetch).not.toHaveBeenCalled();
-      expect(await passwordCount("gitea")).toBe(0);
     },
   );
 });

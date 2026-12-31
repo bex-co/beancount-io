@@ -257,6 +257,10 @@ describe("writes signed in by the cookie", () => {
 
       expect(await send("POST", LOGOUT, headers)).toEqual(REFUSED);
       expect(await send("POST", APPROVE, headers)).toEqual(REFUSED);
+      // An OAuth approval, before the interaction is read.
+      expect(await send("POST", CONSENT, headers, "decision=allow")).toEqual(
+        REFUSED,
+      );
 
       expect(liveSessions.has(SESSION)).toBe(true);
       expect(reached).toEqual([]);
@@ -277,7 +281,7 @@ describe("writes signed in by the cookie", () => {
     const passed: string[] = [];
     for (const { method, path } of writes) {
       const answer = await send(
-        method === "ALL" ? "POST" : method,
+        method,
         path.replace(/\{\*?[A-Za-z0-9_]+\}/g, "1"),
         {
           ...cookie,
@@ -339,18 +343,6 @@ it("GraphQL refuses a form signed in by the cookie, from any page", async () => 
 });
 
 describe("an OAuth approval signed in by the cookie", () => {
-  it.each(FOREIGN_PAGES)(
-    "is refused from %s before the interaction is read",
-    async (_name, page) => {
-      const headers = { ...cookie, ...form, ...page };
-
-      expect(await send("POST", CONSENT, headers, "decision=allow")).toEqual(
-        REFUSED,
-      );
-      expect(reached).toEqual([]);
-    },
-  );
-
   it("reaches the interaction when sent with neither header, as the dashboard server forwards it", async () => {
     const answer = await send(
       "POST",
