@@ -1,4 +1,4 @@
-import type { CliAuthSessionStatus } from "@/features/auth/data/cli-auth-session-model/types";
+import type { CliAuthSessionStatus } from "@/features/auth/utils/cli-auth-session-status";
 
 /**
  * The CLI auth ceremony's wire vocabulary, shared by both transport adapters

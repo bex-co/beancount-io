@@ -3,8 +3,8 @@ import type { IModels } from "@/foundation/models";
 import type {
   CliAuthClientInfo,
   CliAuthSession,
-  CliAuthSessionStatus,
 } from "@/features/auth/data/cli-auth-session-model/types";
+import type { CliAuthSessionStatus } from "@/features/auth/utils/cli-auth-session-status";
 import {
   deviceCodeDigest,
   deviceCodeDigestsMatch,

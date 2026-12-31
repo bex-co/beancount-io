@@ -3,9 +3,9 @@ import type { IModels } from "@/foundation/models";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type {
   CliAuthSession,
-  CliAuthSessionStatus,
   CreateCliAuthSessionInput,
 } from "@/features/auth/data/cli-auth-session-model/types";
+import type { CliAuthSessionStatus } from "@/features/auth/utils/cli-auth-session-status";
 import type { User } from "@/features/auth/data/user-model/types";
 import { deviceCodeDigest } from "@/features/auth/utils/cli-auth-codes";
 import { incrementInWindow } from "@/foundation/redis/redis-counter";
