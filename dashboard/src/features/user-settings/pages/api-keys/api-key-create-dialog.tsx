@@ -45,6 +45,7 @@ import { ApiKeysDocument, CreateApiKeyDocument } from "@/graphql/definitions";
 import { ApiKeyUpgradeLink } from "./api-key-upgrade-link";
 import {
   API_KEY_SCOPES,
+  type ApiKeyListItem,
   type ApiKeyScope,
   expirationDateToIso,
   isValidLedgerScope,
@@ -52,6 +53,8 @@ import {
 
 interface ApiKeyCreateDialogProps {
   children: React.ReactNode;
+  /** Gets the token without its secret, before the list was read again. */
+  onCreated?: (apiKey: ApiKeyListItem) => void;
 }
 
 interface ApiKeyFormData {
@@ -139,7 +142,10 @@ function ApiKeyScopesField({
   );
 }
 
-export function ApiKeyCreateDialog({ children }: ApiKeyCreateDialogProps) {
+export function ApiKeyCreateDialog({
+  children,
+  onCreated,
+}: ApiKeyCreateDialogProps) {
   const { t } = useTranslations();
   const formatError = useErrorMessage();
   const [open, setOpen] = useState(false);
@@ -226,7 +232,9 @@ export function ApiKeyCreateDialog({ children }: ApiKeyCreateDialogProps) {
         },
         refetchQueries: [ApiKeysDocument],
       });
-      const secret = result.data?.createApiKey.plaintext;
+      const created = result.data?.createApiKey;
+      if (created) onCreated?.(created.key);
+      const secret = created?.plaintext;
       if (!secret) throw new Error(t("userSettings.apiKeySecretMissing"));
       setPlaintext(secret);
       return true;

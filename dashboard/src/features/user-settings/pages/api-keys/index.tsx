@@ -14,10 +14,11 @@ import { PageSEO } from "@/common/components/seo/page-seo";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
-import { ApiKeysDocument, GetCurrentUserDocument } from "@/graphql/definitions";
+import { GetCurrentUserDocument } from "@/graphql/definitions";
 import { ApiKeyCard } from "./api-key-card";
 import { ApiKeyCreateDialog } from "./api-key-create-dialog";
 import { ApiKeyUpgradeLink } from "./api-key-upgrade-link";
+import { useApiKeys } from "./use-api-keys";
 
 export default function ApiKeysSettingsPage() {
   const { t } = useTranslations();
@@ -27,14 +28,10 @@ export default function ApiKeysSettingsPage() {
   const { data: profile } = useQuery(GetCurrentUserDocument, {
     fetchPolicy: "cache-only",
   });
-  const { data, previousData, loading, error, refetch } = useQuery(
-    ApiKeysDocument,
-    { fetchPolicy: "cache-and-network", ssr: false },
-  );
+  const { data, loading, error, refetch, addApiKey } = useApiKeys();
   const { failure, retrying, retry } = useQueryRetry(error, refetch);
-  const visibleData = data ?? previousData;
-  const apiKeys = visibleData?.apiKeys ?? [];
-  const hasList = Boolean(visibleData);
+  const apiKeys = data?.apiKeys ?? [];
+  const hasList = Boolean(data);
   const initialLoading = !hasList && !failure && loading;
   useRefreshFailedToast(hasList ? error : undefined, retry);
   const nameCounts = new Map<string, number>();
@@ -55,7 +52,7 @@ export default function ApiKeysSettingsPage() {
               {t("userSettings.apiKeysDescription")}
             </p>
           </div>
-          <ApiKeyCreateDialog>
+          <ApiKeyCreateDialog onCreated={addApiKey}>
             <Button ref={newButton} disabled={!hydrated}>
               <Plus className="h-4 w-4 mr-2" />
               {t("userSettings.apiKeyNew")}
