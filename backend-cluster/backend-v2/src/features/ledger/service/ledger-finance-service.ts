@@ -29,7 +29,7 @@ import {
 import type { RegisterResult } from "@/features/ledger/utils/register";
 import {
   composeGains,
-  costedAccounts,
+  lotEntryAccounts,
   refuseBoundsOutsideTime,
   resolveGainsBounds,
   unevenTotalEntries,
@@ -740,7 +740,8 @@ export class LedgerFinanceService
         windowed === null
           ? null
           : new Set(windowed.transactions.map((entry) => entry.entry_hash)),
-      inScope: accountPredicate(account, roots, costedAccounts(transactions)),
+      account,
+      inScope: accountPredicate(account, roots, lotEntryAccounts(transactions)),
       roots,
       start,
       end,

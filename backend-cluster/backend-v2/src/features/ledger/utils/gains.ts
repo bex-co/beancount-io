@@ -58,7 +58,10 @@ import type {
  * ({@link totalShare}). A lot opened at a `{{total}}` or `{per # total}`
  * cost reads each sale's basis as that sale booked its gain
  * ({@link atCostPlaces}). Number strings are normalized rather than
- * scale-preserved, as in holdings.
+ * scale-preserved, as in holdings. `account` selects the account that held
+ * the lot. Where it matches none of those but another account the sales post
+ * to, such as the one that took the gain, `warnings` says so and names the
+ * accounts to ask for (w31-routine/674, the CLI's w1/768).
  */
 
 type GainsRow = {
@@ -115,6 +118,8 @@ export type GainsResult = {
   };
   unpriced_reductions: UnpricedReduction[];
   lots_dated_after_sale: LotDatedAfterSale[];
+  /** Empty, or the one line of {@link salesHeldElsewhere}. */
+  warnings: string[];
 };
 
 /** Strict `YYYY-MM-DD`, valid calendar date — `date.fromisoformat`. */
@@ -274,7 +279,9 @@ function namedLot(
 type GainsParams = {
   transactions: readonly JournalTransactionPublic[];
   window: ReadonlySet<string> | null;
-  /** Whether the report covers an account, asked only of {@link costedAccounts}. */
+  /** The `account` filter as the caller wrote it, which `warnings` quotes. */
+  account?: string;
+  /** Whether that filter matches an account, asked only of {@link lotEntryAccounts}. */
   inScope: (account: string) => boolean;
   /** The ledger's root accounts, by which {@link SoldLots} tells an undone sale. */
   roots: readonly string[];
@@ -284,18 +291,56 @@ type GainsParams = {
   sources?: ReadonlyMap<string, string>;
 };
 
-/** The accounts that hold lots: the postings with a cost, in booked entries. */
-export function costedAccounts(
+/**
+ * The accounts of each booked entry with a lot in it: those that hold the
+ * lots, and those beside them that took the gain, the cash or a fee.
+ */
+export function lotEntryAccounts(
   transactions: readonly JournalTransactionPublic[],
 ): Set<string> {
   const accounts = new Set<string>();
   for (const entry of transactions) {
     if (entry.not_booked === true) continue;
-    for (const posting of entry.postings) {
-      if (posting.cost) accounts.add(posting.account);
-    }
+    if (!entry.postings.some((posting) => posting.cost)) continue;
+    for (const posting of entry.postings) accounts.add(posting.account);
   }
   return accounts;
+}
+
+/** How many accounts {@link salesHeldElsewhere} names before it counts the rest. */
+const ACCOUNTS_NAMED = 5;
+
+/** The accounts whose sales, and whose reductions without a price, only `account` leaves out. */
+type PassedOver = { sales: Set<string>; unpriced: Set<string> };
+
+/**
+ * Why `account` finds no sale where entries with sales post to an account it
+ * matches — `_sales_held_elsewhere` for the CLI. The matched account may be
+ * that of the gain, the cash or a fee, or one that bought in the same entry,
+ * so the line says only that the sales post to it.
+ */
+function salesHeldElsewhere(
+  account: string,
+  { sales, unpriced }: PassedOver,
+): string {
+  const found = [
+    ...(sales.size > 0 ? ["sales"] : []),
+    ...(unpriced.size > 0 ? ["lot reductions without a price"] : []),
+  ].join(" and ");
+  const names = [...new Set([...sales, ...unpriced])].sort();
+  const named = names.slice(0, ACCOUNTS_NAMED);
+  const rest = names.length - named.length;
+  let last = "";
+  if (rest > 0) {
+    last = ` and ${rest} more (leave out \`account\` to list them all)`;
+  } else if (named.length > 1) {
+    last = ` and ${named.pop()}`;
+  }
+  const asked = echoValue(account);
+  return (
+    `No sales from ${asked}: \`account\` selects the account that held what was sold. ` +
+    `${found[0]!.toUpperCase()}${found.slice(1)} that post to ${asked} are listed under ${named.join(", ")}${last}.`
+  );
 }
 
 /** Whether the report lists `entry`'s rows: in the window and the sale-date bounds. */
@@ -318,7 +363,8 @@ function isReported(
  * rows and never the inventory.
  */
 export function composeGains(params: GainsParams): GainsResult {
-  const { transactions, window, inScope, roots, start, end, sources } = params;
+  const { transactions, window, account, inScope, roots, start, end, sources } =
+    params;
   // Each row beside the place of its posting: an entry can take back a sale
   // its day loads after it.
   const rows: Placed<GainsRow>[] = [];
@@ -341,10 +387,21 @@ export function composeGains(params: GainsParams): GainsResult {
   // {@link atCostPlaces} rounded it as the sale's gain was booked.
   const totalCosts = new Set<string>();
 
+  const passedOver: PassedOver = { sales: new Set(), unpriced: new Set() };
+
+  /** Whether the report lists a sale; one that only `account` leaves out goes to `passedOver`. */
   const listed = (
     entry: JournalTransactionPublic,
     posting: JournalPostingPublic,
-  ) => isReported(entry, { window, start, end }) && inScope(posting.account);
+  ): boolean => {
+    if (!isReported(entry, { window, start, end })) return false;
+    if (inScope(posting.account)) return true;
+    if (entry.postings.some((leg) => inScope(leg.account))) {
+      const kind = lotPrice(posting) === null ? "unpriced" : "sales";
+      passedOver[kind].add(posting.account);
+    }
+    return false;
+  };
 
   /** The first `quantity` units of a priced posting, at its price and at its lot's cost. */
   const amounts = (
@@ -544,11 +601,17 @@ export function composeGains(params: GainsParams): GainsResult {
     }
   }
   const found = inPlace(rows);
+  const nothingListed = rows.length === 0 && unpriced.length === 0;
+  const heldElsewhere = passedOver.sales.size + passedOver.unpriced.size > 0;
   return {
     rows: found,
     totals: bucketTotals(found),
     unpriced_reductions: inPlace(unpriced),
     lots_dated_after_sale: datedAfter,
+    warnings:
+      account !== undefined && nothingListed && heldElsewhere
+        ? [salesHeldElsewhere(account, passedOver)]
+        : [],
   };
 }
 

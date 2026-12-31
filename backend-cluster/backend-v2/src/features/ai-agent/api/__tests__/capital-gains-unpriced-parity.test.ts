@@ -200,6 +200,7 @@ describe("capital gains with a sale written without a price", () => {
         totals: { ...NO_TOTALS, one_year_or_less: { USD: "60" } },
         unpriced_reductions: unpriced,
         lots_dated_after_sale: [],
+        warnings: [],
       };
       const surfaces = await f.gains(query);
       expect(surfaces.rest).toEqual(expected);
@@ -214,6 +215,7 @@ describe("capital gains with a sale written without a price", () => {
       totals: NO_TOTALS,
       unpriced_reductions: [UNPRICED],
       lots_dated_after_sale: [],
+      warnings: [],
     };
     const surfaces = await f.gains({
       fromDate: "2024-03-11",
@@ -244,6 +246,7 @@ describe("capital gains with a sale written without a price", () => {
         totals: NO_TOTALS,
         unpriced_reductions: unpriced,
         lots_dated_after_sale: [],
+        warnings: [],
       };
       const surfaces = await f.gains(query);
       expect(surfaces.rest).toEqual(expected);
@@ -258,6 +261,7 @@ describe("capital gains with a sale written without a price", () => {
       totals: NO_TOTALS,
       unpriced_reductions: [],
       lots_dated_after_sale: [],
+      warnings: [],
     };
     const surfaces = await f.gains({ account: "Assets:Broker2" });
     expect(surfaces.rest).toEqual(expected);
@@ -281,6 +285,7 @@ describe("capital gains with a sale written without a price", () => {
         totals: NO_TOTALS,
         unpriced_reductions: [],
         lots_dated_after_sale: [],
+        warnings: [],
       };
       const surfaces = await f.gains(query);
       expect(surfaces.rest).toEqual(expected);

@@ -130,6 +130,7 @@ const EMPTY_REPORT = {
   },
   unpriced_reductions: [],
   lots_dated_after_sale: [],
+  warnings: [],
 };
 
 const GENUINE_ROW = {
@@ -186,6 +187,7 @@ describe("capital gains with zero-unit costed postings", () => {
       },
       unpriced_reductions: [],
       lots_dated_after_sale: [],
+      warnings: [],
     };
     const surfaces = await f.gains({});
     expect(surfaces.rest).toEqual(expected);

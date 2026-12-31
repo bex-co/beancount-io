@@ -791,6 +791,8 @@ export type GainsData = {
   totals: Scalars['JSONObject']['output'];
   /** Lot reductions without a price that may have booked a gain the rows and totals leave out, because no proceeds were stated: a sale to cash, a lot sold and bought back at another cost in one transaction, a split with cash for a fraction, a merger paid partly in cash. One that carries its basis along is not listed: a split, an own-account transfer, a return of capital, a ticker change, a stock-for-stock merger. Adding @ PRICE to the posting reports all its units as sold; where only a part was, record the split or the transfer whole and sell that part in a transaction of its own. A negative quantity undoes a sale, which stays counted until that entry has the sale's price; an undone purchase is no sale and needs none. */
   unpricedReductions: Array<GainsUnpricedReduction>;
+  /** One line when account leaves no row and no unpriced reduction, but sales or lot reductions without a price in the period post to an account it matches, such as the one that took the gain: it names up to five accounts to ask for. Otherwise empty. */
+  warnings: Array<Scalars['String']['output']>;
 };
 
 export type GainsLotDatedAfterSale = {
@@ -2663,7 +2665,7 @@ export type Query = {
   getLedgerBalanceSheet: BalanceSheetData;
   /** Get the beancount.io options of a ledger: the default file and the file each directive type is routed to, plus receipt storage */
   getLedgerBcioOptions: BcioOptions;
-  /** Get the realized capital gains of a specific ledger */
+  /** Get the realized capital gains of a specific ledger. `account`: Selects the account that held what was sold (this account or one under it), not the one that took the gain, the cash or a fee. If this account held none of the lots sold but took part in their sales, `warnings` names the accounts that held them. */
   getLedgerCapitalGains: GainsData;
   getLedgerCollaboratorPermission: LedgerCollaborator;
   /** Get the commodity pairs of a specific ledger and their prices, optionally only the prices inside a time window */

@@ -24,7 +24,7 @@ import type { McpRequestContext } from "../mcp-context";
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const envelope = (data: unknown) => ({ data: { success: true, data } });
 
-const GAINS_SELECTION = `rows { account commodity acquired label sold heldDays longHeld quantity { number currency } proceeds { number currency } basis { number currency } gain { number currency } } totals unpricedReductions { date entryHash account commodity acquired label quantity { number currency } cost { number currency } } lotsDatedAfterSale { date entryHash account commodity acquired label }`;
+const GAINS_SELECTION = `rows { account commodity acquired label sold heldDays longHeld quantity { number currency } proceeds { number currency } basis { number currency } gain { number currency } } totals unpricedReductions { date entryHash account commodity acquired label quantity { number currency } cost { number currency } } lotsDatedAfterSale { date entryHash account commodity acquired label } warnings`;
 
 /** A journal transaction as the ledger's journal answers it. */
 export const transaction = (
@@ -60,6 +60,7 @@ type GraphqlGains = {
   totals: unknown;
   unpricedReductions: (Record<string, unknown> & { entryHash: unknown })[];
   lotsDatedAfterSale: (Record<string, unknown> & { entryHash: unknown })[];
+  warnings: unknown;
 };
 
 /**
@@ -160,7 +161,7 @@ export async function capitalGainsSurfaces(
       contextValue: { identity: pinnedReadToken },
     });
     expect(gql.errors).toBeUndefined();
-    const { rows, totals, unpricedReductions, lotsDatedAfterSale } = (
+    const { rows, totals, unpricedReductions, lotsDatedAfterSale, warnings } = (
       gql.data as { getLedgerCapitalGains: GraphqlGains }
     ).getLedgerCapitalGains;
     const viaGraphql = {
@@ -177,6 +178,7 @@ export async function capitalGainsSurfaces(
       lots_dated_after_sale: lotsDatedAfterSale.map(
         ({ entryHash, ...item }) => ({ ...item, entry_hash: entryHash }),
       ),
+      warnings,
     };
     return { rest: viaRest, mcp: viaMcp, graphql: viaGraphql };
   };

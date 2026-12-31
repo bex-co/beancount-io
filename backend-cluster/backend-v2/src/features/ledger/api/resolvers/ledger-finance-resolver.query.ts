@@ -8,6 +8,7 @@ import {
   Query,
   Resolver,
 } from "type-graphql";
+import { GAINS_ACCOUNT_DESCRIPTION } from "@/features/ledger/utils/account-filter-description";
 import { REGISTER_ROWS_DESCRIPTION } from "@/features/ledger/utils/register";
 import { FAVA_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import { AllowAnonymous } from "@/server/graphql/authenticated";
@@ -427,7 +428,10 @@ class RegisterData {
 
 @ArgsType()
 class CapitalGainsArgs {
-  @Field(() => String, { nullable: true })
+  @Field(() => String, {
+    nullable: true,
+    description: GAINS_ACCOUNT_DESCRIPTION,
+  })
   account?: string;
 
   @Field(() => String, { nullable: true, description: FAVA_TIME_DESCRIPTION })
@@ -562,6 +566,12 @@ class GainsData {
       "Sales of a lot dated after them, which only a hand edit writes: each one's row has no holding period (heldDays and longHeld null) and its gain totals under holding_unknown, never a negative hold. Correct the lot's date where the lot was acquired.",
   })
   lotsDatedAfterSale: GainsLotDatedAfterSale[];
+
+  @Field(() => [String], {
+    description:
+      "One line when account leaves no row and no unpriced reduction, but sales or lot reductions without a price in the period post to an account it matches, such as the one that took the gain: it names up to five accounts to ask for. Otherwise empty.",
+  })
+  warnings: string[];
 
   @Field(() => GraphQLJSONObject)
   totals: {
@@ -844,7 +854,7 @@ export class LedgerFinanceQueryResolver {
 
   @AllowAnonymous()
   @Query(() => GainsData, {
-    description: "Get the realized capital gains of a specific ledger",
+    description: `Get the realized capital gains of a specific ledger. \`account\`: ${GAINS_ACCOUNT_DESCRIPTION}`,
   })
   async getLedgerCapitalGains(
     @Arg("ledgerId", () => String) ledgerId: string,
@@ -894,6 +904,7 @@ export class LedgerFinanceQueryResolver {
         acquired: item.acquired,
         label: item.label,
       })),
+      warnings: data.warnings,
     };
   }
 

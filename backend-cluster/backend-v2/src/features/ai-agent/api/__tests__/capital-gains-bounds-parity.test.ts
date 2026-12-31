@@ -97,6 +97,7 @@ describe("capital gains date bounds in years 0001-0099 (w31-routine/060)", () =>
       },
       unpriced_reductions: [],
       lots_dated_after_sale: [],
+      warnings: [],
     };
     const surfaces = await f.gains({
       fromDate: "0050-01-01",
@@ -125,6 +126,7 @@ describe("capital gains date bounds in years 0001-0099 (w31-routine/060)", () =>
         },
         unpriced_reductions: [],
         lots_dated_after_sale: [],
+        warnings: [],
       };
       const surfaces = await f.gains(query);
       expect(surfaces.rest).toEqual(expected);

@@ -14,6 +14,7 @@ import {
   ACCOUNT_TOTALS_DESCRIPTION,
   ENTRIES_COUNT_ACCOUNT_DESCRIPTION,
   EVENTS_ACCOUNT_DESCRIPTION,
+  GAINS_ACCOUNT_DESCRIPTION,
   INTERVAL_ACCOUNT_NAME_DESCRIPTION,
   LAST_ENTRIES_ACCOUNT_DESCRIPTION,
   LAST_ENTRIES_FILTER_DESCRIPTION,
@@ -66,7 +67,9 @@ const ENTRY_LEVEL: Record<string, { text: string; queries: string[] }> = {
   events: { text: EVENTS_ACCOUNT_DESCRIPTION, queries: ["getLedgerEvents"] },
 };
 /** The reads whose rows are the matching accounts' own. */
-const RESTRICTING = ["holdings", "documents", "capital-gains"];
+const RESTRICTING = ["holdings", "documents"];
+/** Whose rows are the sales of the account that held the lot (w31-routine/674). */
+const GAINS = "capital-gains";
 /** The reads that list entries or one account's register, and total neither. */
 const LISTING = ["journal", "plaintext-journal", "account-journal", "register"];
 
@@ -152,7 +155,7 @@ describe("each read says what its account argument counts (w31-routine/673)", ()
     );
     // A new read with an `account` says here which kind it is.
     expect([...described.keys()].sort()).toEqual(
-      [...Object.keys(ENTRY_LEVEL), ...RESTRICTING, ...LISTING].sort(),
+      [...Object.keys(ENTRY_LEVEL), ...RESTRICTING, GAINS, ...LISTING].sort(),
     );
     for (const [read, { text }] of Object.entries(ENTRY_LEVEL)) {
       expect({ read, text: described.get(read) }).toEqual({ read, text });
@@ -219,6 +222,31 @@ describe("each read says what its account argument counts (w31-routine/673)", ()
     expect(templates.get("interval-totals")).toContain(
       `\`accountName\`: ${INTERVAL_ACCOUNT_NAME_DESCRIPTION}`,
     );
+  });
+
+  it("says on every surface that the capital gains go by the account of the lot (w31-routine/674)", async () => {
+    expect(GAINS_ACCOUNT_DESCRIPTION).toContain(
+      "Selects the account that held what was sold (this account or one under it), not the one that took the gain, the cash or a fee.",
+    );
+    expect(
+      publishedReads()
+        .get(GAINS)
+        ?.find(({ name }) => name === "account")?.description,
+    ).toBe(GAINS_ACCOUNT_DESCRIPTION);
+    const query = (await buildGraphqlSchema())
+      .getQueryType()!
+      .getFields().getLedgerCapitalGains!;
+    expect(query.args.find(({ name }) => name === "account")?.description).toBe(
+      GAINS_ACCOUNT_DESCRIPTION,
+    );
+    const template = (await resourceTemplates()).find(({ uriTemplate }) =>
+      uriTemplate.includes(`/${GAINS}`),
+    );
+    for (const description of [query.description, template?.description]) {
+      expect(description).toContain(
+        `\`account\`: ${GAINS_ACCOUNT_DESCRIPTION}`,
+      );
+    }
   });
 
   it("is in docs/mcp.md, beside how the value is matched", () => {

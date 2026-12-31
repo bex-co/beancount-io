@@ -192,8 +192,13 @@ type Query {
     ledgerId: String!
   ): RegisterData!
 
-  """Get the realized capital gains of a specific ledger"""
+  """
+  Get the realized capital gains of a specific ledger. `account`: Selects the account that held what was sold (this account or one under it), not the one that took the gain, the cash or a fee. If this account held none of the lots sold but took part in their sales, `warnings` names the accounts that held them.
+  """
   getLedgerCapitalGains(
+    """
+    Selects the account that held what was sold (this account or one under it), not the one that took the gain, the cash or a fee. If this account held none of the lots sold but took part in their sales, `warnings` names the accounts that held them.
+    """
     account: String
 
     """
@@ -1239,6 +1244,11 @@ type GainsData {
   Sales of a lot dated after them, which only a hand edit writes: each one's row has no holding period (heldDays and longHeld null) and its gain totals under holding_unknown, never a negative hold. Correct the lot's date where the lot was acquired.
   """
   lotsDatedAfterSale: [GainsLotDatedAfterSale!]!
+
+  """
+  One line when account leaves no row and no unpriced reduction, but sales or lot reductions without a price in the period post to an account it matches, such as the one that took the gain: it names up to five accounts to ask for. Otherwise empty.
+  """
+  warnings: [String!]!
   totals: JSONObject!
 }
 

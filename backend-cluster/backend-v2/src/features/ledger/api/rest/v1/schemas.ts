@@ -116,11 +116,10 @@ export const writeVerdictShape = {
 };
 
 /** An optional `account`, with what it does on the read that takes it. */
-export const accountQuery = (description: string) =>
-  z.string().optional().openapi({
-    description,
-    example: "Assets:Bank:Checking",
-  });
+export const accountQuery = (
+  description: string,
+  example = "Assets:Bank:Checking",
+) => z.string().optional().openapi({ description, example });
 
 /**
  * Fava's own narrowing expressions, as `/journal` already publishes them. A

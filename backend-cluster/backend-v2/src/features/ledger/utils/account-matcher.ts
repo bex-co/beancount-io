@@ -205,8 +205,8 @@ export function loadsAsAccount(value: string): boolean {
  * `Expenses:食` names an account and finds no `Expenses:食物`, as
  * `Expenses:Foo` finds no `Expenses:Food`. The names a read holds cannot
  * decide it: an open account with no entry in the register's period, no
- * posting (holdings) or none at a cost (capital gains) is not among them, and
- * the value would then search and answer with another account's figures.
+ * posting (holdings) or none beside a lot (capital gains) is not among them,
+ * and the value would then search and answer with another account's figures.
  */
 export function isAccountSpelling(
   value: string,

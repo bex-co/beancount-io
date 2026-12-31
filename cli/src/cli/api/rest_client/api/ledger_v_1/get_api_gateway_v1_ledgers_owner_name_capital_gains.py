@@ -145,16 +145,20 @@ def sync_detailed(
     edit writes, has no holding period rather than a negative one: `held_days` and `long_held` are null
     on its row, its gain totals under `holding_unknown`, and `lots_dated_after_sale` lists it with its
     date, `entry_hash`, account, commodity, acquired date and label. Lots are followed from the ledger's
-    first transaction; `time` and `fromDate`/`toDate` bound the sale date (bounds that miss `time`'s
-    period are refused, as reversed ones are) and `account` filters the posting account, narrowing only
-    the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
-    currencies.
+    first transaction; `time`, `fromDate`/`toDate` and `account` narrow only the rows,
+    `unpriced_reductions` and `lots_dated_after_sale`. The dates bound the sale date (bounds that miss
+    `time`'s period are refused, as reversed ones are). `account`: Selects the account that held what
+    was sold (this account or one under it), not the one that took the gain, the cash or a fee. If this
+    account held none of the lots sold but took part in their sales, `warnings` names the accounts that
+    held them. All figures stay in their booked currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
-            Assets:Bank:Checking.
+        account (str | Unset): Selects the account that held what was sold (this account or one
+            under it), not the one that took the gain, the cash or a fee. If this account held none of
+            the lots sold but took part in their sales, `warnings` names the accounts that held them.
+            Example: Assets:Broker.
         time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
             fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
             server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
@@ -223,16 +227,20 @@ def sync(
     edit writes, has no holding period rather than a negative one: `held_days` and `long_held` are null
     on its row, its gain totals under `holding_unknown`, and `lots_dated_after_sale` lists it with its
     date, `entry_hash`, account, commodity, acquired date and label. Lots are followed from the ledger's
-    first transaction; `time` and `fromDate`/`toDate` bound the sale date (bounds that miss `time`'s
-    period are refused, as reversed ones are) and `account` filters the posting account, narrowing only
-    the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
-    currencies.
+    first transaction; `time`, `fromDate`/`toDate` and `account` narrow only the rows,
+    `unpriced_reductions` and `lots_dated_after_sale`. The dates bound the sale date (bounds that miss
+    `time`'s period are refused, as reversed ones are). `account`: Selects the account that held what
+    was sold (this account or one under it), not the one that took the gain, the cash or a fee. If this
+    account held none of the lots sold but took part in their sales, `warnings` names the accounts that
+    held them. All figures stay in their booked currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
-            Assets:Bank:Checking.
+        account (str | Unset): Selects the account that held what was sold (this account or one
+            under it), not the one that took the gain, the cash or a fee. If this account held none of
+            the lots sold but took part in their sales, `warnings` names the accounts that held them.
+            Example: Assets:Broker.
         time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
             fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
             server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
@@ -296,16 +304,20 @@ async def asyncio_detailed(
     edit writes, has no holding period rather than a negative one: `held_days` and `long_held` are null
     on its row, its gain totals under `holding_unknown`, and `lots_dated_after_sale` lists it with its
     date, `entry_hash`, account, commodity, acquired date and label. Lots are followed from the ledger's
-    first transaction; `time` and `fromDate`/`toDate` bound the sale date (bounds that miss `time`'s
-    period are refused, as reversed ones are) and `account` filters the posting account, narrowing only
-    the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
-    currencies.
+    first transaction; `time`, `fromDate`/`toDate` and `account` narrow only the rows,
+    `unpriced_reductions` and `lots_dated_after_sale`. The dates bound the sale date (bounds that miss
+    `time`'s period are refused, as reversed ones are). `account`: Selects the account that held what
+    was sold (this account or one under it), not the one that took the gain, the cash or a fee. If this
+    account held none of the lots sold but took part in their sales, `warnings` names the accounts that
+    held them. All figures stay in their booked currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
-            Assets:Bank:Checking.
+        account (str | Unset): Selects the account that held what was sold (this account or one
+            under it), not the one that took the gain, the cash or a fee. If this account held none of
+            the lots sold but took part in their sales, `warnings` names the accounts that held them.
+            Example: Assets:Broker.
         time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
             fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
             server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
@@ -372,16 +384,20 @@ async def asyncio(
     edit writes, has no holding period rather than a negative one: `held_days` and `long_held` are null
     on its row, its gain totals under `holding_unknown`, and `lots_dated_after_sale` lists it with its
     date, `entry_hash`, account, commodity, acquired date and label. Lots are followed from the ledger's
-    first transaction; `time` and `fromDate`/`toDate` bound the sale date (bounds that miss `time`'s
-    period are refused, as reversed ones are) and `account` filters the posting account, narrowing only
-    the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
-    currencies.
+    first transaction; `time`, `fromDate`/`toDate` and `account` narrow only the rows,
+    `unpriced_reductions` and `lots_dated_after_sale`. The dates bound the sale date (bounds that miss
+    `time`'s period are refused, as reversed ones are). `account`: Selects the account that held what
+    was sold (this account or one under it), not the one that took the gain, the cash or a fee. If this
+    account held none of the lots sold but took part in their sales, `warnings` names the accounts that
+    held them. All figures stay in their booked currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
-            Assets:Bank:Checking.
+        account (str | Unset): Selects the account that held what was sold (this account or one
+            under it), not the one that took the gain, the cash or a fee. If this account held none of
+            the lots sold but took part in their sales, `warnings` names the accounts that held them.
+            Example: Assets:Broker.
         time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
             fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
             server's date in UTC, which is the user's tomorrow in an evening west of UTC and their

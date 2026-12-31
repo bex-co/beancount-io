@@ -120,6 +120,7 @@ describe("capital gains with an undone sale", () => {
         },
         unpriced_reductions: unpricedRows,
         lots_dated_after_sale: [],
+        warnings: [],
       };
       const surfaces = await f.gains(query);
       expect(surfaces.rest).toEqual(expected);

@@ -1,7 +1,7 @@
 import { DirectiveType } from "@/foundation/fava";
 import type { JournalTransactionPublic } from "@/foundation/fava";
 import { accountPredicate } from "../account-matcher";
-import { composeGains, costedAccounts } from "../gains";
+import { composeGains, lotEntryAccounts } from "../gains";
 
 /**
  * w1/733. An entry that puts units back into a lot the account sold them
@@ -83,7 +83,7 @@ const report = (
   entries: JournalTransactionPublic[],
   options: { account?: string; start?: string; end?: string } = {},
 ) => {
-  const accounts = costedAccounts(entries);
+  const accounts = lotEntryAccounts(entries);
   const matches = accountPredicate(options.account, ROOTS, accounts);
   return composeGains({
     transactions: entries

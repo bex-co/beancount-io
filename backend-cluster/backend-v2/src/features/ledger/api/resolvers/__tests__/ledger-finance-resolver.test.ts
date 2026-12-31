@@ -481,6 +481,7 @@ describe("LedgerFinanceQueryResolver", () => {
             label: null,
           },
         ],
+        warnings: ["No sales from Income:Gains"],
       });
 
       const result = await resolver.getLedgerCapitalGains(
@@ -526,6 +527,7 @@ describe("LedgerFinanceQueryResolver", () => {
           label: null,
         },
       ]);
+      expect(result.warnings).toEqual(["No sales from Income:Gains"]);
     });
 
     it("should propagate errors thrown by the service", async () => {

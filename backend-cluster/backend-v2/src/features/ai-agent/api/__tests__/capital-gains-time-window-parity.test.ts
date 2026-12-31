@@ -138,6 +138,7 @@ describe("capital gains bounds that miss the time period (w31-routine/648)", () 
         },
         unpriced_reductions: [],
         lots_dated_after_sale: [],
+        warnings: [],
       };
       const surfaces = await f.gains(query);
       expect(surfaces.rest).toEqual(expected);

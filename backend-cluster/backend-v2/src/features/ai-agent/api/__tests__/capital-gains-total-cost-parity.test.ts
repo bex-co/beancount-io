@@ -315,6 +315,7 @@ describe("capital gains on a lot opened at a written total cost", () => {
         },
         unpriced_reductions: [],
         lots_dated_after_sale: [],
+        warnings: [],
       };
       const surfaces = await f.gains({ account });
       expect(surfaces.rest).toEqual(expected);

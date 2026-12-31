@@ -1862,6 +1862,8 @@ What is then counted depends on the read (w31-routine/673):
   `postings-per-account` every posting of them.
 - `holdings` and `documents` return the account's own rows, and `register` the
   account's own balance.
+- `capital-gains` lists the sales of the account that held what was sold, not of
+  the one that took the gain, the cash or a fee (below).
 - `account-last-entries` lists every asset and liability account whatever the
   filters. `account`, `filter` and `time` change `balance` alone; `date` and
   `entry_hash` stay those of the account's last entry in the whole ledger, so
@@ -1875,6 +1877,13 @@ naming the period (`from-date '2026-12-01' is after the time period
 2026-11-01 through 2026-11-30.`), as a reversed `fromDate`/`toDate` is and as
 `bea report capital-gains` refuses them, rather than answered with no rows and
 zero totals (w31-routine/648). A bound on the period's last day still reports.
+`account` selects the account that held what was sold (`Assets:Broker`). When it
+finds nothing there, but sales in the period (or reductions without a price) do
+post to an account it matches, `warnings` holds one line that names up to five
+accounts to ask for, as `bea report capital-gains --json` has it: ``No sales from
+Income:Gains: `account` selects the account that held what was sold. Sales that
+post to Income:Gains are listed under Assets:Broker.`` Otherwise `warnings` is
+empty (w31-routine/674).
 A sale that a later entry undid stays a row, and the undoing entry is another
 one with a negative quantity, proceeds, basis and gain, dated the day of the
 undoing and held as long as the sale it takes back, so sum the rows or read

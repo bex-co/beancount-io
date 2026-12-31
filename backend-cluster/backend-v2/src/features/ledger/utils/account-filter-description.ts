@@ -39,6 +39,11 @@ export const LAST_ENTRIES_FILTER_DESCRIPTION =
   "Every asset and liability account stays listed with the date and entry hash of its last entry in the whole ledger, so under a filter the balance is not the balance on that date. " +
   "For one account's balance read its register.";
 
+/** The capital gains, by the account of the lot alone (w31-routine/674). */
+export const GAINS_ACCOUNT_DESCRIPTION =
+  "Selects the account that held what was sold (this account or one under it), not the one that took the gain, the cash or a fee. " +
+  "If this account held none of the lots sold but took part in their sales, `warnings` names the accounts that held them.";
+
 /** Events, which `applyAccountFilter` never keeps. */
 export const EVENTS_ACCOUNT_DESCRIPTION =
   "An event names no account, so any value leaves an empty list.";

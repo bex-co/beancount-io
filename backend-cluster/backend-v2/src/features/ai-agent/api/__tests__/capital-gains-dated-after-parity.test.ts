@@ -110,6 +110,7 @@ describe("capital gains on a lot dated after its sale", () => {
             label: null,
           },
         ],
+        warnings: [],
       };
       const surfaces = await f.gains(query);
       expect(surfaces.rest).toEqual(expected);
@@ -118,7 +119,7 @@ describe("capital gains on a lot dated after its sale", () => {
     },
   );
 
-  it("name nothing on any surface for an account that sold nothing", async () => {
+  it("name no lot on any surface for the account that took the cash", async () => {
     const expected = {
       rows: [],
       totals: {
@@ -128,6 +129,9 @@ describe("capital gains on a lot dated after its sale", () => {
       },
       unpriced_reductions: [],
       lots_dated_after_sale: [],
+      warnings: [
+        "No sales from Assets:Cash: `account` selects the account that held what was sold. Sales that post to Assets:Cash are listed under Assets:Broker.",
+      ],
     };
     const surfaces = await f.gains({ account: "Assets:Cash" });
     expect(surfaces.rest).toEqual(expected);

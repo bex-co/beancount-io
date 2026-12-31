@@ -2,8 +2,10 @@ import BigNumber from "bignumber.js";
 import { BadUserInputError } from "@/shared/errors";
 import { DirectiveType } from "@/foundation/fava";
 import type { JournalTransactionPublic } from "@/foundation/fava";
+import { accountPredicate } from "../account-matcher";
 import {
   composeGains,
+  lotEntryAccounts,
   refuseBoundsOutsideTime,
   resolveGainsBounds,
   unevenTotalEntries,
@@ -2743,6 +2745,7 @@ describe("composeGains", () => {
         totals: emptyTotals,
         unpriced_reductions: [],
         lots_dated_after_sale: [],
+        warnings: [],
       });
     });
 
@@ -2785,6 +2788,7 @@ describe("composeGains", () => {
         totals: emptyTotals,
         unpriced_reductions: [],
         lots_dated_after_sale: [],
+        warnings: [],
       });
     });
 
@@ -2854,6 +2858,7 @@ describe("composeGains", () => {
         totals: emptyTotals,
         unpriced_reductions: [],
         lots_dated_after_sale: [],
+        warnings: [],
       });
     });
 
@@ -2944,6 +2949,220 @@ describe("composeGains", () => {
       });
       expect(result.unpriced_reductions).toEqual([]);
       expect(result.lots_dated_after_sale).toEqual([]);
+    });
+  });
+
+  // w31-routine/674, the CLI's w1/768: the same ledger and cases as
+  // `cli/tests/test_report_capital_gains_by_another_account.py`.
+  describe("an account that the sales post to, but that held none of the lots", () => {
+    const usd = (account: string, number: string) => ({
+      account,
+      number,
+      currency: "USD",
+    });
+    /** Units of a lot bought on 2023-01-02, at a price when they are sold at one. */
+    const lot = (
+      account: string,
+      number: string,
+      currency: string,
+      per: string,
+      price?: string,
+    ) => ({
+      account,
+      number,
+      currency,
+      cost: { number: per, currency: "USD", date: "2023-01-02" },
+      price: price === undefined ? null : { number: price, currency: "USD" },
+    });
+    const transactions = [
+      txn("2023-01-02", [
+        lot("Assets:Broker", "40", "VTI", "100.00"),
+        lot("Assets:IRA", "20", "VTI", "100.00"),
+        lot("Assets:IRA", "5", "BND", "60.00"),
+        usd("Equity:Opening", "-6300.00"),
+      ]),
+      txn("2024-02-01", [
+        usd("Assets:Bank", "900.00"),
+        usd("Income:Salary", "-900.00"),
+      ]),
+      // A transfer, and a split beside a dividend: no sale.
+      txn("2024-02-02", [
+        lot("Assets:Broker", "-2", "VTI", "100.00"),
+        lot("Assets:Moved", "2", "VTI", "100.00"),
+      ]),
+      txn("2024-02-03", [
+        lot("Assets:IRA", "-5", "BND", "60.00"),
+        lot("Assets:IRA", "10", "BND", "30.00"),
+        usd("Assets:IRA", "4.00"),
+        usd("Income:Dividends", "-4.00"),
+      ]),
+      txn("2024-03-01", [
+        lot("Assets:Broker", "-10", "VTI", "100.00", "150.00"),
+        usd("Assets:Bank", "1490.00"),
+        usd("Expenses:Fees", "10.00"),
+        usd("Income:Gains:Taxable", "-500.00"),
+      ]),
+      txn("2024-06-04", [
+        lot("Assets:IRA", "-10", "VTI", "100.00", "151.00"),
+        usd("Assets:IRA", "1510.00"),
+        usd("Income:Gains:Retirement", "-510.00"),
+      ]),
+      txn("2025-03-03", [
+        lot("Assets:Broker", "-4", "VTI", "100.00"),
+        usd("Assets:Bank", "640.00"),
+        usd("Income:Gains:Taxable", "-240.00"),
+      ]),
+      txn("2025-06-02", [
+        lot("Assets:IRA", "-1", "VTI", "100.00", "90.00"),
+        usd("Assets:IRA", "90.00"),
+        usd("Expenses:Losses", "10.00"),
+      ]),
+      // The sale inside the IRA is undone.
+      txn("2026-01-05", [
+        lot("Assets:IRA", "10", "VTI", "100.00", "151.00"),
+        usd("Assets:IRA", "-1510.00"),
+        usd("Income:Gains:Retirement", "510.00"),
+      ]),
+    ].reverse();
+
+    type Options = {
+      account?: string;
+      start?: string;
+      end?: string;
+      year?: string;
+    };
+    const report = (
+      { account, start, end, year }: Options,
+      entries = transactions,
+    ) =>
+      composeGains({
+        ...base,
+        transactions: entries,
+        account,
+        inScope: accountPredicate(account, ROOTS, lotEntryAccounts(entries)),
+        window:
+          year === undefined
+            ? null
+            : new Set(
+                entries
+                  .filter(({ date }) => date.startsWith(year))
+                  .map((entry) => entry.entry_hash),
+              ),
+        start: start ?? null,
+        end: end ?? null,
+      });
+    const line = (account: string, what: string, holders: string) =>
+      `No sales from ${account}: \`account\` selects the account that held what was sold. ${what} that post to ${account} are listed under ${holders}.`;
+
+    const SALES = "Sales";
+    const UNPRICED = "Lot reductions without a price";
+    const BOTH = "Sales and lot reductions without a price";
+    const day = "2024-06-04";
+    const TAXABLE = "Income:Gains:Taxable";
+
+    it.each<[Options & { account: string }, string, string[]]>([
+      [{ account: TAXABLE, year: "2024" }, SALES, ["Assets:Broker"]],
+      [{ account: TAXABLE, year: "2025" }, UNPRICED, ["Assets:Broker"]],
+      [{ account: TAXABLE }, BOTH, ["Assets:Broker"]],
+      [
+        { account: "Income", year: "2024" },
+        SALES,
+        ["Assets:Broker", "Assets:IRA"],
+      ],
+      [
+        { account: "Income:Gains", start: day, end: day },
+        SALES,
+        ["Assets:IRA"],
+      ],
+      [
+        { account: "gains:(taxable|other)", year: "2024" },
+        SALES,
+        ["Assets:Broker"],
+      ],
+      [{ account: "Assets:Bank", year: "2024" }, SALES, ["Assets:Broker"]],
+      [{ account: "Expenses:Fees", year: "2024" }, SALES, ["Assets:Broker"]],
+      [{ account: "Expenses:Losses" }, SALES, ["Assets:IRA"]],
+      [{ account: "Income:Gains", year: "2026" }, SALES, ["Assets:IRA"]],
+    ])("names those that did for %j", (options, what, holders) => {
+      const answer = report(options);
+      expect(answer).toEqual({
+        rows: [],
+        totals: {
+          one_year_or_less: {},
+          more_than_one_year: {},
+          holding_unknown: {},
+        },
+        unpriced_reductions: [],
+        lots_dated_after_sale: [],
+        warnings: [line(options.account, what, holders.join(" and "))],
+      });
+      // Each account it names has what the line says it has.
+      for (const account of holders) {
+        const asked = report({ ...options, account });
+        expect(asked.rows.length > 0).toBe(what !== UNPRICED);
+        expect(asked.unpriced_reductions.length > 0).toBe(what !== SALES);
+        expect(asked.warnings).toEqual([]);
+      }
+    });
+
+    it.each<[Options, number]>([
+      [{}, 5],
+      [{ account: "Assets:Broker", year: "2024" }, 1],
+      [{ account: "Assets:Broker", year: "2025" }, 1],
+      // A filter that finds a sale answers with it, whatever else it matches.
+      [{ account: "Broker|Gains", year: "2024" }, 1],
+      [{ account: "Broker|Losses", year: "2025" }, 1],
+      [{ account: "Assets", year: "2024" }, 2],
+      // Held lots, and sold none in the period.
+      [{ account: "Assets:IRA", year: "2023" }, 0],
+      [{ account: TAXABLE, year: "2023" }, 0],
+      [{ account: TAXABLE, start: "2024-03-02", end: "2025-03-02" }, 0],
+      // Took part in a transfer, in a split, in no entry with a lot, and matches nothing.
+      [{ account: "Assets:Moved" }, 0],
+      [{ account: "Income:Dividends" }, 0],
+      [{ account: "Income:Salary" }, 0],
+      [{ account: "Income:Gains:Taxible" }, 0],
+    ])("warns of nothing for %j", (options, listed) => {
+      const { rows, unpriced_reductions, warnings } = report(options);
+      expect([rows.length + unpriced_reductions.length, warnings]).toEqual([
+        listed,
+        [],
+      ]);
+    });
+
+    it.each([
+      [3, "Assets:B1, Assets:B2 and Assets:B3"],
+      [5, "Assets:B1, Assets:B2, Assets:B3, Assets:B4 and Assets:B5"],
+      [
+        7,
+        "Assets:B1, Assets:B2, Assets:B3, Assets:B4, Assets:B5 and 2 more (leave out `account` to list them all)",
+      ],
+    ])("names at most five of %i accounts", (count, holders) => {
+      const entries = Array.from({ length: count }, (_, index) => {
+        const account = `Assets:B${index + 1}`;
+        return [
+          txn(`2024-01-0${index + 1}`, [
+            lot(account, "-1", "VTI", "100.00", "150.00"),
+            usd("Assets:Bank", "150.00"),
+            usd("Income:Gains", "-50.00"),
+          ]),
+          txn("2023-01-02", [
+            lot(account, "1", "VTI", "100.00"),
+            usd("Assets:Bank", "-100.00"),
+          ]),
+        ];
+      });
+      const newestFirst = [0, 1].flatMap((which) =>
+        entries.map((pair) => pair[which]!),
+      );
+      expect(report({ account: "Income:Gains" }, newestFirst).warnings).toEqual(
+        [line("Income:Gains", SALES, holders)],
+      );
+    });
+
+    it("quotes a filter with its control characters escaped", () => {
+      const [warning] = report({ account: "Taxable|\u001bK" }).warnings;
+      expect(warning).toContain("No sales from Taxable|\\u001bK: ");
     });
   });
 });
