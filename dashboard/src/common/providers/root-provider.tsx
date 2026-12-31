@@ -4,6 +4,7 @@ import { ReactNativeBridgeProvider } from "@/common/providers/react-native-bridg
 import { Toaster } from "@/common/components/ui/sonner";
 import { AnalyticsProvider } from "@/common/analytics";
 import { LanguageSync } from "@/common/providers/language-sync";
+import { SignedInUserCheck } from "@/common/providers/signed-in-user-check";
 import { VisualViewportHeight } from "@/common/providers/visual-viewport-height";
 
 export const RootProvider = ({ children }: { children: React.ReactNode }) => {
@@ -15,6 +16,7 @@ export const RootProvider = ({ children }: { children: React.ReactNode }) => {
           <AnalyticsProvider />
           <VisualViewportHeight />
           <LanguageSync />
+          <SignedInUserCheck />
         </ReactNativeBridgeProvider>
       </ThemeProvider>
       <Toaster />

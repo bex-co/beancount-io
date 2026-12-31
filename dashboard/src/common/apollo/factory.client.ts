@@ -9,7 +9,11 @@ import {
   authErrorLink,
   handleSignedOutSession,
 } from "@/common/apollo/links/auth-error-link";
-import { createSessionLink } from "@/common/apollo/links/session-link";
+import {
+  checkSession,
+  createSessionLink,
+} from "@/common/apollo/links/session-link";
+import { noteSessionOver } from "@/common/apollo/signed-in-user";
 import { GetCurrentUserDocument } from "@/graphql/definitions";
 
 let clientInstance: ReturnType<typeof createApolloCsrClientImpl> | null = null;
@@ -24,7 +28,10 @@ function createApolloCsrClientImpl() {
   const client = new ApolloClient({
     link: ApolloLink.from([
       authErrorLink,
-      createSessionLink(() => sessionChannel?.postMessage("signed-out")),
+      createSessionLink(
+        () => sessionChannel?.postMessage("signed-out"),
+        () => sessionChannel?.postMessage("signed-in"),
+      ),
       new HttpLink({
         uri: config.apiUrl,
         fetch,
@@ -34,12 +41,13 @@ function createApolloCsrClientImpl() {
     cache: new InMemoryCache(),
   });
   sessionChannel?.addEventListener("message", ({ data }) => {
-    if (
-      data === "signed-out" &&
-      client.readQuery({ query: GetCurrentUserDocument })?.userProfile
-    ) {
-      handleSignedOutSession();
-    }
+    if (!client.readQuery({ query: GetCurrentUserDocument })?.userProfile)
+      return;
+    // Either way it is no longer sure that this user is signed in, and a read
+    // that fails must not keep them on the page.
+    noteSessionOver(client);
+    if (data === "signed-out") handleSignedOutSession();
+    else void checkSession(client);
   });
   return client;
 }

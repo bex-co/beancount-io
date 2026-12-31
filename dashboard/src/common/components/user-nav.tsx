@@ -118,7 +118,7 @@ export function UserNav() {
     ? language
     : "en";
 
-  if (isLoading) {
+  if (isLoading && !user) {
     return <div className="h-8 w-8 rounded-full bg-muted animate-pulse" />;
   }
 

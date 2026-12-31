@@ -4,6 +4,7 @@ import { TanStackDevtools } from "@tanstack/react-devtools";
 import { Outlet } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { rememberReaderTimeZone } from "@/common/lib/reader-time-zone";
+import { whenIdle } from "@/common/lib/when-idle";
 import {
   isLocallyHandledChunkError,
   reloadOnceForStaleChunk,
@@ -13,16 +14,7 @@ export const RootComponent = () => {
   // The next server render reads it and nothing on this page waits for it,
   // while the first Intl.DateTimeFormat cost a 4x-slowed CPU 20 ms in the
   // middle of hydration (w1/m51): save it once the page is idle.
-  useEffect(() => {
-    if (typeof requestIdleCallback !== "function") {
-      const timer = window.setTimeout(rememberReaderTimeZone, 1000);
-      return () => window.clearTimeout(timer);
-    }
-    const handle = requestIdleCallback(rememberReaderTimeZone, {
-      timeout: 5000,
-    });
-    return () => cancelIdleCallback(handle);
-  }, []);
+  useEffect(() => whenIdle(rememberReaderTimeZone), []);
 
   // Leave Vite's rejection intact so optional imports can claim their own
   // errors. Check after promise reactions settle; unclaimed chunks still

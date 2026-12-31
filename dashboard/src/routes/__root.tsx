@@ -4,6 +4,8 @@ import NotFoundPage from "@/common/root-route/not-found-page";
 import ErrorPage from "@/common/root-route/error-page";
 import { ShellComponent } from "@/common/root-route/shell-component";
 import { RootComponent } from "@/common/root-route/root-component";
+import { mustAskForUser } from "@/common/apollo/signed-in-user";
+import { getDraftSignInRequired } from "@/common/lib/auth/draft-session";
 import { fetchUserProfile, toAuthContext } from "@/common/server-fn";
 import { detectLanguage } from "@/i18n/detect-language";
 
@@ -83,14 +85,27 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   errorComponent: ErrorPage,
   shellComponent: ShellComponent,
   component: RootComponent,
-  beforeLoad: async ({ context, cause }) => {
+  beforeLoad: async ({ context, cause, matches }) => {
+    // While a draft waits for its user to sign in again, its page stays theirs
+    // until they leave it. A tab of New Entry is in the address too, and must
+    // not take the draft away.
+    if (getDraftSignInRequired() && matches.at(-1)?.cause === "stay") {
+      const { userProfile, authStatus, authErrorKey } = matches[0]
+        .context as ReturnType<typeof toAuthContext>;
+      return { userProfile, authStatus, authErrorKey };
+    }
     // The router owns this instance. Complete translations before route heads
     // and SSR render; hydration awaits the same locale before rendering.
-    // Reuse the Apollo profile for client navigation and preloads. A cache
-    // miss still retries a profile read that failed on the previous load.
+    // Reuse the Apollo profile for client navigation and preloads, unless its
+    // last read failed or its session may be over. A cache miss still retries
+    // a profile read that failed on the previous load.
+    const mustAsk =
+      import.meta.env.SSR ||
+      cause === "enter" ||
+      mustAskForUser(context.client);
     const profileResult = fetchUserProfile(
       context.client,
-      import.meta.env.SSR || cause === "enter" ? "network-only" : "cache-first",
+      mustAsk ? "network-only" : "cache-first",
     );
     if (import.meta.env.SSR) {
       await context.localization.changeLanguage(detectLanguage());

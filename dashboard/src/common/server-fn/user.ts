@@ -1,5 +1,9 @@
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { getClient } from "@/common/apollo/client";
+import {
+  getKeptUser,
+  sayNobodyIsSignedIn,
+} from "@/common/apollo/signed-in-user";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import {
   GetCurrentUserDocument,
@@ -19,7 +23,12 @@ export type AuthStatus = "signed-in" | "signed-out" | "unavailable";
 export type UserProfileResult =
   | { status: "signed-in"; profile: UserProfile }
   | { status: "signed-out" }
-  | { status: "unavailable"; error: Error };
+  | {
+      status: "unavailable";
+      error: Error;
+      /** Who was signed in when the server could last be asked. */
+      kept?: UserProfile;
+    };
 
 export async function fetchUserProfile(
   defaultClient?: ReturnType<typeof getClient>,
@@ -37,14 +46,11 @@ export async function fetchUserProfile(
       ? { status: "signed-in", profile }
       : { status: "signed-out" };
   } catch (error) {
-    // Same classification as `isUnauthenticatedError`, inlined so this
-    // module stays free of the auth link's import chain.
-    const unauthenticated =
-      CombinedGraphQLErrors.is(error) &&
-      error.errors.some(
-        (gqlError) => gqlError.extensions?.code === "UNAUTHENTICATED",
-      );
-    if (unauthenticated) return { status: "signed-out" };
+    // Same classification as `isUnauthenticatedError`, without the auth
+    // link's import chain.
+    if (CombinedGraphQLErrors.is(error) && sayNobodyIsSignedIn(error.errors)) {
+      return { status: "signed-out" };
+    }
     // Route context cannot carry `unknown`; every Apollo failure is already
     // an Error, so only exotic non-Error throws are wrapped.
     return {
@@ -53,20 +59,26 @@ export async function fetchUserProfile(
         error instanceof Error
           ? error
           : new Error("Authentication unavailable", { cause: error }),
+      kept: getKeptUser(client),
     };
   }
 }
 
 /**
- * The root route context a profile result contributes. Route context must
- * stay serializable, so an unavailable probe contributes the localized
- * message key for its failure instead of the live Error.
+ * The root route context a profile result contributes. An unavailable probe
+ * leaves the user of this page signed in, if there was one. Otherwise nobody
+ * can say, which is not the same as signed out. Route context must stay
+ * serializable, so it then contributes the localized message key for its
+ * failure instead of the live Error.
  */
 export function toAuthContext(result: UserProfileResult): {
   userProfile: UserProfile | null;
   authStatus: AuthStatus;
   authErrorKey: string | undefined;
 } {
+  if (result.status === "unavailable" && result.kept) {
+    return toAuthContext({ status: "signed-in", profile: result.kept });
+  }
   return {
     userProfile: result.status === "signed-in" ? result.profile : null,
     authStatus: result.status,

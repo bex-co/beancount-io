@@ -8,6 +8,7 @@ import {
   rememberSignedInUser,
 } from "@/common/lib/auth/draft-session";
 import { hardNavigate } from "@/common/lib/navigation/hard-navigate";
+import { noteSessionOver } from "@/common/apollo/signed-in-user";
 import { GetCurrentUserDocument } from "@/graphql/definitions";
 
 /**
@@ -104,6 +105,9 @@ export function buildUnauthenticatedLoginHref(next?: string): string {
 const SIGN_IN_PAGE =
   /^\/auth\/(?:login|sign-up|forgot-password|reset-password|callback|logout)\/?(?:[?#]|$)/i;
 
+/** Whether `path` is a page that signs a reader in, up or out. */
+export const isSignInPage = (path: string) => SIGN_IN_PAGE.test(path);
+
 /**
  * The current page as a safe relative `next` for login, or none.
  *
@@ -163,6 +167,7 @@ export const authErrorLink = ApolloLink.from([
   new ErrorLink(({ error, operation }) => {
     if (typeof window === "undefined") return;
     if (shouldRedirectForUnauthenticatedError(error, operation.operationName)) {
+      noteSessionOver(operation.client);
       handleSignedOutSession();
     }
   }),
