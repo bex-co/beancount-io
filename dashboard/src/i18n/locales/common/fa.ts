@@ -1258,6 +1258,11 @@ const faCommon: Record<string, TranslationEntry> = {
     description:
       "Notification after the reader starts refreshing a stale ledger",
   },
+  "common.printoutOutOfDate": {
+    message: "این نسخهٔ چاپی ممکن است قدیمی باشد: بازخوانی دفتر ممکن نشد.",
+    description:
+      "Line at the top of a printed ledger page or statement whose last refresh failed",
+  },
   "common.view": {
     message: "مشاهده",
     description: "Accessible label for a view selector",

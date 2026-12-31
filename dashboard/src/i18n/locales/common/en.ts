@@ -1265,6 +1265,12 @@ const enCommon: Record<string, TranslationEntry> = {
     description:
       "Notification after the reader starts refreshing a stale ledger",
   },
+  "common.printoutOutOfDate": {
+    message:
+      "This printout may be out of date: the ledger could not be refreshed.",
+    description:
+      "Line at the top of a printed ledger page or statement whose last refresh failed",
+  },
   "common.view": {
     message: "View",
     description: "Accessible label for a view selector",

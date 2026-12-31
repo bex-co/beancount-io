@@ -1291,6 +1291,12 @@ const skCommon: Record<string, TranslationEntry> = {
     description:
       "Notification after the reader starts refreshing a stale ledger",
   },
+  "common.printoutOutOfDate": {
+    message:
+      "Tento výtlačok nemusí byť aktuálny: účtovnú knihu sa nepodarilo obnoviť.",
+    description:
+      "Line at the top of a printed ledger page or statement whose last refresh failed",
+  },
   "common.view": {
     message: "Zobraziť",
     description: "Accessible label for a view selector",

@@ -1276,6 +1276,12 @@ const ptCommon: Record<string, TranslationEntry> = {
     description:
       "Notification after the reader starts refreshing a stale ledger",
   },
+  "common.printoutOutOfDate": {
+    message:
+      "Esta impressão pode estar desatualizada: não foi possível atualizar o livro contábil.",
+    description:
+      "Line at the top of a printed ledger page or statement whose last refresh failed",
+  },
   "common.view": {
     message: "Ver",
     description: "Accessible label for a view selector",

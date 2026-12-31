@@ -1,3 +1,4 @@
+import { RefreshFailedPrintNotice } from "@/common/components/refresh-failed-print-notice";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { createPortal } from "react-dom";
 import { unrootedAccountsNotice } from "../lib/unrooted-accounts";
@@ -193,6 +194,7 @@ export function PrintableStatement({
       dir={i18n.dir()}
       data-testid="printable-statement"
     >
+      <RefreshFailedPrintNotice />
       <header className="statement-print-header">
         <p className="statement-print-ledger">
           {document.context.reportingEntity}

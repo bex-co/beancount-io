@@ -226,6 +226,14 @@ function balanceSheetFixture({
 }
 
 describe("PrintableStatement", () => {
+  // w31-routine/711. The page's own line is not printed beside a statement.
+  it("starts with the line for figures that could not be refreshed", () => {
+    render(<PrintableStatement document={document} />);
+    expect(screen.getByTestId("printable-statement").firstChild).toBe(
+      screen.getByText("common.printoutOutOfDate"),
+    );
+  });
+
   it.each([
     ["Balance Sheet", balanceSheetFixture()],
     ["Income Statement", document],

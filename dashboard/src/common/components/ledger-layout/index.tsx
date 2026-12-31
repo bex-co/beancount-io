@@ -12,6 +12,7 @@ import {
 import { SidebarProvider } from "@/common/components/ui/sidebar.tsx";
 import { SIDEBAR_ROW_DIRECTION } from "@/common/components/ui/sidebar-row";
 import { ErrorBoundary } from "@/common/components/error-boundary";
+import { RefreshFailedPrintNotice } from "@/common/components/refresh-failed-print-notice";
 import { SkipToContentLink } from "@/common/components/skip-to-content";
 import { MAIN_CONTENT_ID } from "@/common/lib/main-content";
 import { parseLedgerFilterSearch } from "@/common/lib/ledger-search-params/parse";
@@ -230,6 +231,7 @@ export function LedgerLayout() {
                     "scroll-pb-(--toast-space)",
                   )}
                 >
+                  <RefreshFailedPrintNotice />
                   {/* A page ends above a toast that stays (ui/sonner.tsx).
                       Most are taller than this box, so the pane's own padding
                       would not come after them. */}

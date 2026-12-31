@@ -1243,6 +1243,12 @@ const jaCommon: Record<string, TranslationEntry> = {
     description:
       "Notification after the reader starts refreshing a stale ledger",
   },
+  "common.printoutOutOfDate": {
+    message:
+      "この印刷物の内容は最新ではない可能性があります。台帳を更新できませんでした。",
+    description:
+      "Line at the top of a printed ledger page or statement whose last refresh failed",
+  },
   "common.view": {
     message: "表示",
     description: "Accessible label for a view selector",

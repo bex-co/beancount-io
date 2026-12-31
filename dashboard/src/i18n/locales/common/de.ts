@@ -1270,6 +1270,12 @@ const deCommon: Record<string, TranslationEntry> = {
     description:
       "Notification after the reader starts refreshing a stale ledger",
   },
+  "common.printoutOutOfDate": {
+    message:
+      "Dieser Ausdruck ist möglicherweise veraltet: Das Buch konnte nicht aktualisiert werden.",
+    description:
+      "Line at the top of a printed ledger page or statement whose last refresh failed",
+  },
   "common.view": {
     message: "Ansicht",
     description: "Accessible label for a view selector",

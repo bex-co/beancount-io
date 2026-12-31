@@ -133,7 +133,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       ref={region}
       theme={toasterTheme as ToasterProps["theme"]}
       // An open dialog turns the pointer off for all that lies outside it.
-      className="toaster group pointer-events-auto"
+      // On paper a toast would lie over the figures.
+      className="toaster group pointer-events-auto print:hidden"
       // One that stays is shown whole beside the next, and both can be closed.
       // A third waits behind them, so that a phone keeps its page.
       expand={stays}

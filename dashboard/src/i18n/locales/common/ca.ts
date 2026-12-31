@@ -1280,6 +1280,12 @@ const caCommon: Record<string, TranslationEntry> = {
     description:
       "Notification after the reader starts refreshing a stale ledger",
   },
+  "common.printoutOutOfDate": {
+    message:
+      "Aquesta impressió pot estar desactualitzada: no s’ha pogut actualitzar el llibre comptable.",
+    description:
+      "Line at the top of a printed ledger page or statement whose last refresh failed",
+  },
   "common.view": {
     message: "Veure",
     description: "Accessible label for a view selector",

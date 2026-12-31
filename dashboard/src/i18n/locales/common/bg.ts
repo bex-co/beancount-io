@@ -1260,6 +1260,12 @@ const bgCommon: Record<string, TranslationEntry> = {
     description:
       "Notification after the reader starts refreshing a stale ledger",
   },
+  "common.printoutOutOfDate": {
+    message:
+      "Тази разпечатка може да не е актуална: счетоводната книга не можа да бъде опреснена.",
+    description:
+      "Line at the top of a printed ledger page or statement whose last refresh failed",
+  },
   "common.view": {
     message: "Преглед",
     description: "Accessible label for a view selector",

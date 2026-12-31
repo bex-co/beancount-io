@@ -1291,6 +1291,12 @@ const ukCommon: Record<string, TranslationEntry> = {
     description:
       "Notification after the reader starts refreshing a stale ledger",
   },
+  "common.printoutOutOfDate": {
+    message:
+      "Ця роздруківка може бути неактуальною: не вдалося оновити облікову книгу.",
+    description:
+      "Line at the top of a printed ledger page or statement whose last refresh failed",
+  },
   "common.view": {
     message: "Переглянути",
     description: "Accessible label for a view selector",

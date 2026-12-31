@@ -1294,6 +1294,12 @@ const ruCommon: Record<string, TranslationEntry> = {
     description:
       "Notification after the reader starts refreshing a stale ledger",
   },
+  "common.printoutOutOfDate": {
+    message:
+      "Эта распечатка может быть неактуальной: не удалось обновить книгу учёта.",
+    description:
+      "Line at the top of a printed ledger page or statement whose last refresh failed",
+  },
   "common.view": {
     message: "Посмотреть",
     description: "Accessible label for a view selector",

@@ -230,6 +230,16 @@ describe("LedgerLayout pending outlet", () => {
     }
   });
 
+  // w31-routine/711. The scroll pane is the only part of the shell on paper.
+  it("prints above the page that it could not be refreshed", () => {
+    render(<LedgerLayout />);
+    const line = screen.getByText(/^This printout may be out of date/);
+    expect(document.getElementById(MAIN_CONTENT_ID)).toContainElement(line);
+    expect(
+      line.compareDocumentPosition(screen.getByTestId("ledger-outlet")),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it.each(["search", "type", "query", "groupBy"])(
     "retains the mounted outlet while local %s state changes",
     (key) => {

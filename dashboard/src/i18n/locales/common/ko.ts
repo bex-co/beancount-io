@@ -1236,6 +1236,12 @@ const koCommon: Record<string, TranslationEntry> = {
     description:
       "Notification after the reader starts refreshing a stale ledger",
   },
+  "common.printoutOutOfDate": {
+    message:
+      "이 인쇄물은 최신 내용이 아닐 수 있습니다. 원장을 새로 고치지 못했습니다.",
+    description:
+      "Line at the top of a printed ledger page or statement whose last refresh failed",
+  },
   "common.view": {
     message: "보기",
     description: "Accessible label for a view selector",

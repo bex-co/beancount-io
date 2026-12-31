@@ -1211,6 +1211,11 @@ const zhCommon: Record<string, TranslationEntry> = {
     description:
       "Notification after the reader starts refreshing a stale ledger",
   },
+  "common.printoutOutOfDate": {
+    message: "此打印件可能已过时：账本刷新失败。",
+    description:
+      "Line at the top of a printed ledger page or statement whose last refresh failed",
+  },
   "common.view": {
     message: "查看",
     description: "Accessible label for a view selector",

@@ -50,6 +50,16 @@ function closeSettledToast() {
   toastCloses();
 }
 
+/** Says on the page whether a view shows what its last read could not refresh,
+ * for the printout, which has no toast ({@link RefreshFailedPrintNotice}). Also
+ * when the reader has closed the toast. */
+function markForPrint() {
+  document.documentElement.toggleAttribute(
+    "data-refresh-failed",
+    [...views].some(({ current }) => current.stay && current.error),
+  );
+}
+
 /**
  * Report a failed refetch of content a view keeps showing, with Try again.
  * The ledger page and its open file can both fail on one Out of date →
@@ -82,6 +92,11 @@ export function useRefreshFailedToast(
     views.add(latest);
     return () => void views.delete(latest);
   }, []);
+  useEffect(() => {
+    if (!error || !stay) return;
+    markForPrint();
+    return () => queueMicrotask(markForPrint);
+  }, [error, stay]);
   useEffect(() => {
     if (!error || isDraftSessionError(error)) return;
     const raise = () => {
