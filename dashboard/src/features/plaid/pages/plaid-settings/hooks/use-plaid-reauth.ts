@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import { useMutation } from "@apollo/client/react";
 import { usePlaidUpdateModeLinkToken } from "./use-plaid-update-mode-link-token";
@@ -125,10 +125,11 @@ export function usePlaidReauth(
   } = usePlaidUpdateModeLinkToken();
 
   // Step 2: Refresh item status mutation
-  const [refreshItemStatus, { error: refreshError }] = useMutation<
-    RefreshPlaidItemStatusMutation,
-    RefreshPlaidItemStatusMutationVariables
-  >(RefreshPlaidItemStatusDocument);
+  const [refreshItemStatus, { error: refreshError, reset: resetRefresh }] =
+    useMutation<
+      RefreshPlaidItemStatusMutation,
+      RefreshPlaidItemStatusMutationVariables
+    >(RefreshPlaidItemStatusDocument);
 
   // Step 2b: Reconcile accounts. At most OAuth institutions, update mode always
   // shows Plaid's Account Select pane regardless of what we asked for, so a
@@ -178,16 +179,21 @@ export function usePlaidReauth(
         description: reconnectedDescription,
         duration: 4000,
       });
-    } catch {
+    } catch (failure) {
       setFlowState(ReauthFlowState.ERROR);
-      toast.error(statusUpdateFailed, {
-        description: statusUpdateFailedDescription,
-        duration: 6000,
-      });
+      if (onError) {
+        onError(failure as Error);
+      } else {
+        toast.error(statusUpdateFailed, {
+          description: statusUpdateFailedDescription,
+          duration: 6000,
+        });
+      }
     }
 
     setSettled(true);
   }, [
+    onError,
     onSuccess,
     refreshItemStatus,
     reconcileAccounts,
@@ -251,25 +257,28 @@ export function usePlaidReauth(
   const hasError = !!error;
   const currentFlowState = hasError ? ReauthFlowState.ERROR : flowState;
 
-  // Handle errors - use custom handler or default toast notifications
-  useEffect(() => {
-    if (error) {
-      if (onError) {
-        // Use custom error handler
-        onError(error);
-      } else {
-        // Default: show toast notification
-        toast.error(t("plaid.reauth.failed"), bankErrorToast(error));
-      }
+  // A refused link token - use custom handler or default toast notifications.
+  // `onPlaidSuccess` reports what fails after Plaid.
+  const reportTokenError = useEffectEvent((failure: Error) => {
+    if (onError) {
+      onError(failure);
+    } else {
+      toast.error(t("plaid.reauth.failed"), bankErrorToast(failure));
     }
-  }, [error, onError, bankErrorToast, t]);
+  });
+  // On the error alone: `t` is new at every render, and an effect that
+  // depended on it would report a kept error again each time.
+  useEffect(() => {
+    if (tokenError) reportTokenError(tokenError);
+  }, [tokenError]);
 
   // Allow reconnecting again, after a success as after an error
   const resetFlow = useCallback(() => {
     resetToken();
+    resetRefresh();
     setSettled(false);
     setFlowState(ReauthFlowState.IDLE);
-  }, [resetToken]);
+  }, [resetToken, resetRefresh]);
   useDelayedReset(settled, 100, resetFlow);
   useDelayedReset(error, 500, resetFlow);
 

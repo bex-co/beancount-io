@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { usePlaidLinkToken } from "./use-plaid-link-token";
@@ -94,7 +94,11 @@ export function usePlaidConnection(
   } = usePlaidLinkToken();
 
   // Step 3: Exchange public token
-  const { exchangePublicToken, error: exchangeError } = usePlaidTokenExchange();
+  const {
+    exchangePublicToken,
+    error: exchangeError,
+    reset: resetExchange,
+  } = usePlaidTokenExchange();
 
   // Step 2: Launch Plaid Link
   const onPlaidSuccess = useCallback(
@@ -160,47 +164,51 @@ export function usePlaidConnection(
   const currentFlowState = hasError ? FlowState.ERROR : flowState;
 
   // Handle errors - use custom handler or default toast notifications
-  useEffect(() => {
-    if (error) {
-      if (onError) {
-        // Use custom error handler
-        onError(error);
+  const reportError = useEffectEvent((failure: Error) => {
+    if (onError) {
+      // Use custom error handler
+      onError(failure);
+    } else {
+      // Default: show toast notification
+      // Check if it's a duplicate institution error
+      const isDuplicateError = (failure.message || "")
+        .toLowerCase()
+        .includes("already have an active connection");
+
+      if (isDuplicateError) {
+        // Extract institution name from error message if possible
+        const match = (failure.message || "").match(
+          /active connection to (.+?)\. Please/,
+        );
+        const institutionName = match ? match[1] : t("plaid.thisInstitution");
+
+        toast.error(t("plaid.connection.alreadyExists"), {
+          description: t("plaid.connection.alreadyExistsDescription", {
+            institution: institutionName,
+          }),
+          duration: 7000,
+        });
       } else {
-        // Default: show toast notification
-        // Check if it's a duplicate institution error
-        const isDuplicateError = (error.message || "")
-          .toLowerCase()
-          .includes("already have an active connection");
-
-        if (isDuplicateError) {
-          // Extract institution name from error message if possible
-          const match = (error.message || "").match(
-            /active connection to (.+?)\. Please/,
-          );
-          const institutionName = match ? match[1] : t("plaid.thisInstitution");
-
-          toast.error(t("plaid.connection.alreadyExists"), {
-            description: t("plaid.connection.alreadyExistsDescription", {
-              institution: institutionName,
-            }),
-            duration: 7000,
-          });
-        } else {
-          // Generic error
-          toast.error(t("plaid.connection.failed"), {
-            description: formatError(error),
-            duration: 6000,
-          });
-        }
+        // Generic error
+        toast.error(t("plaid.connection.failed"), {
+          description: formatError(failure),
+          duration: 6000,
+        });
       }
     }
-  }, [error, onError, formatError, t]);
+  });
+  // On the error alone: `t` is new at every render, and an effect that
+  // depended on it would report a kept error again each time.
+  useEffect(() => {
+    if (error) reportError(error);
+  }, [error]);
 
   // Allow connecting again, after a success as after an error
   const resetFlow = useCallback(() => {
     resetToken();
+    resetExchange();
     setFlowState(FlowState.IDLE);
-  }, [resetToken]);
+  }, [resetToken, resetExchange]);
   useDelayedReset(flowState === FlowState.SUCCESS, 100, resetFlow);
   useDelayedReset(error, 500, resetFlow);
 

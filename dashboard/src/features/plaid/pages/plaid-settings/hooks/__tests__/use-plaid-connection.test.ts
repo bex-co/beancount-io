@@ -47,6 +47,7 @@ function setupDefaultMocks() {
     exchangePublicToken: vi.fn().mockResolvedValue(undefined),
     loading: false,
     error: null,
+    reset: vi.fn(),
   });
 }
 
@@ -170,6 +171,7 @@ describe("usePlaidConnection", () => {
       exchangePublicToken: mockExchangePublicToken,
       loading: false,
       error: null,
+      reset: vi.fn(),
     });
 
     const { result } = renderHook(() =>
@@ -223,6 +225,7 @@ describe("usePlaidConnection", () => {
       exchangePublicToken: mockExchangePublicToken,
       loading: false,
       error: null,
+      reset: vi.fn(),
     });
 
     const { result } = renderHook(() =>
@@ -291,6 +294,7 @@ describe("usePlaidConnection", () => {
       exchangePublicToken: vi.fn().mockRejectedValue(testError),
       loading: false,
       error: testError,
+      reset: vi.fn(),
     });
 
     mockUsePlaidLinkToken.mockReturnValue({
@@ -323,6 +327,7 @@ describe("usePlaidConnection", () => {
       exchangePublicToken: vi.fn(),
       loading: false,
       error: testError,
+      reset: vi.fn(),
     });
 
     mockUsePlaidLinkToken.mockReturnValue({
@@ -355,6 +360,7 @@ describe("usePlaidConnection", () => {
       exchangePublicToken: vi.fn(),
       loading: false,
       error: duplicateError,
+      reset: vi.fn(),
     });
 
     mockUsePlaidLinkToken.mockReturnValue({

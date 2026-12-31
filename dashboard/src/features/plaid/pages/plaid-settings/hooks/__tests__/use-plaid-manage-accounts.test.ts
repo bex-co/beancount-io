@@ -49,7 +49,7 @@ function mockReconcile(result: { addedCount: number; removedCount: number }) {
   });
   mockUseMutation.mockReturnValue([
     reconcile,
-    { loading: false, error: undefined },
+    { loading: false, error: undefined, reset: vi.fn() },
   ] as never);
   return reconcile;
 }
@@ -204,7 +204,7 @@ describe("usePlaidManageAccounts", () => {
     const reconcile = vi.fn().mockRejectedValue(new Error("boom"));
     mockUseMutation.mockReturnValue([
       reconcile,
-      { loading: false, error: undefined },
+      { loading: false, error: undefined, reset: vi.fn() },
     ] as never);
     mockLinkReady();
 

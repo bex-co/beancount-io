@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useMutation } from "@apollo/client/react";
@@ -82,12 +82,13 @@ export function usePlaidManageAccounts(
     reset: resetToken,
   } = usePlaidUpdateModeLinkToken();
 
-  const [reconcileAccounts, { error: reconcileError }] = useMutation<
-    ReconcilePlaidAccountsMutation,
-    ReconcilePlaidAccountsMutationVariables
-  >(ReconcilePlaidAccountsDocument, {
-    refetchQueries: [GetPlaidAccountsDocument],
-  });
+  const [reconcileAccounts, { error: reconcileError, reset: resetReconcile }] =
+    useMutation<
+      ReconcilePlaidAccountsMutation,
+      ReconcilePlaidAccountsMutationVariables
+    >(ReconcilePlaidAccountsDocument, {
+      refetchQueries: [GetPlaidAccountsDocument],
+    });
 
   // Update mode does not issue an exchangeable public token, so the argument
   // Plaid hands us here is deliberately ignored. The `metadata.accounts` array
@@ -128,16 +129,20 @@ export function usePlaidManageAccounts(
           duration: 4000,
         });
       }
-    } catch {
+    } catch (failure) {
       setFlowState(ManageAccountsFlowState.ERROR);
-      toast.error(t("plaid.accountMapping.manageAccountsFailedTitle"), {
-        description: t("plaid.accountMapping.manageAccountsFailed"),
-        duration: 6000,
-      });
+      if (onError) {
+        onError(failure as Error);
+      } else {
+        toast.error(t("plaid.accountMapping.manageAccountsFailedTitle"), {
+          description: t("plaid.accountMapping.manageAccountsFailed"),
+          duration: 6000,
+        });
+      }
     }
 
     setSettled(true);
-  }, [onSuccess, reconcileAccounts, itemId, ledgerId, t]);
+  }, [onError, onSuccess, reconcileAccounts, itemId, ledgerId, t]);
 
   const onPlaidExit = useCallback(
     (error: PlaidLinkError | null) => {
@@ -186,24 +191,29 @@ export function usePlaidManageAccounts(
   const hasError = !!error;
   const currentFlowState = hasError ? ManageAccountsFlowState.ERROR : flowState;
 
-  useEffect(() => {
-    if (error) {
-      if (onError) {
-        onError(error);
-      } else {
-        toast.error(
-          t("plaid.accountMapping.manageAccountsFailedTitle"),
-          bankErrorToast(error),
-        );
-      }
+  // A refused link token. `onPlaidSuccess` reports what fails after Plaid.
+  const reportTokenError = useEffectEvent((failure: Error) => {
+    if (onError) {
+      onError(failure);
+    } else {
+      toast.error(
+        t("plaid.accountMapping.manageAccountsFailedTitle"),
+        bankErrorToast(failure),
+      );
     }
-  }, [error, onError, bankErrorToast, t]);
+  });
+  // On the error alone: `t` is new at every render, and an effect that
+  // depended on it would report a kept error again each time.
+  useEffect(() => {
+    if (tokenError) reportTokenError(tokenError);
+  }, [tokenError]);
 
   const resetFlow = useCallback(() => {
     resetToken();
+    resetReconcile();
     setSettled(false);
     setFlowState(ManageAccountsFlowState.IDLE);
-  }, [resetToken]);
+  }, [resetToken, resetReconcile]);
   useDelayedReset(settled, 100, resetFlow);
   useDelayedReset(error, 500, resetFlow);
 

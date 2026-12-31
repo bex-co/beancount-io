@@ -37,7 +37,7 @@ const mockUsePlaidLinkLauncher = vi.mocked(usePlaidLinkLauncher);
 function setupDefaultMocks() {
   mockUseMutation.mockReturnValue([
     vi.fn().mockResolvedValue({}),
-    { loading: false, error: undefined },
+    { loading: false, error: undefined, reset: vi.fn() },
   ] as never);
 
   mockUsePlaidUpdateModeLinkToken.mockReturnValue({
@@ -159,7 +159,7 @@ describe("usePlaidReauth", () => {
     const mockRefreshItemStatus = vi.fn().mockResolvedValue({});
     mockUseMutation.mockReturnValue([
       mockRefreshItemStatus,
-      { loading: false, error: undefined },
+      { loading: false, error: undefined, reset: vi.fn() },
     ] as never);
 
     mockUsePlaidUpdateModeLinkToken.mockReturnValue({
@@ -201,7 +201,7 @@ describe("usePlaidReauth", () => {
     const mockOnSuccess = vi.fn();
     mockUseMutation.mockReturnValue([
       vi.fn().mockResolvedValue({}),
-      { loading: false, error: undefined },
+      { loading: false, error: undefined, reset: vi.fn() },
     ] as never);
 
     mockUsePlaidUpdateModeLinkToken.mockReturnValue({
@@ -244,7 +244,7 @@ describe("usePlaidReauth", () => {
     const { toast } = await import("sonner");
     mockUseMutation.mockReturnValue([
       vi.fn().mockResolvedValue({}),
-      { loading: false, error: undefined },
+      { loading: false, error: undefined, reset: vi.fn() },
     ] as never);
 
     mockUsePlaidUpdateModeLinkToken.mockReturnValue({
@@ -288,7 +288,7 @@ describe("usePlaidReauth", () => {
     const mockReset = vi.fn();
     mockUseMutation.mockReturnValue([
       vi.fn().mockResolvedValue({}),
-      { loading: false, error: undefined },
+      { loading: false, error: undefined, reset: vi.fn() },
     ] as never);
 
     mockUsePlaidUpdateModeLinkToken.mockReturnValue({
@@ -454,7 +454,7 @@ describe("usePlaidReauth", () => {
       let refreshed = () => {};
       mockUseMutation.mockReturnValue([
         () => new Promise<void>((resolve) => (refreshed = resolve)),
-        { loading: false, error: undefined },
+        { loading: false, error: undefined, reset: vi.fn() },
       ] as never);
       const reset = mockFlow(null);
       const { unmount } = mountHook();
@@ -545,6 +545,7 @@ describe("usePlaidReauth", () => {
     }) {
       const refresh = overrides?.refresh ?? vi.fn().mockResolvedValue({});
       const reconcile = overrides?.reconcile ?? vi.fn().mockResolvedValue({});
+      const reset = vi.fn();
 
       mockUseMutation.mockImplementation(
         (document: unknown) =>
@@ -552,7 +553,7 @@ describe("usePlaidReauth", () => {
             (document as { __doc?: string })?.__doc === "reconcile"
               ? reconcile
               : refresh,
-            { loading: false, error: undefined },
+            { loading: false, error: undefined, reset },
           ] as never,
       );
 

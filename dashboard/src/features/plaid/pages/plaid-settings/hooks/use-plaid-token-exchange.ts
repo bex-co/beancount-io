@@ -38,9 +38,12 @@ export function usePlaidTokenExchange() {
     [exchangePublicTokenMutation],
   );
 
+  const reset = useCallback(() => setError(null), []);
+
   return {
     exchangePublicToken,
     loading,
     error,
+    reset,
   };
 }
