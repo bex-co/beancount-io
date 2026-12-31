@@ -267,6 +267,11 @@ const ruReceipt: Record<string, TranslationEntry> = {
     message: "Не удалось записать транзакцию по чеку",
     description: "Error message when recording the transaction fails",
   },
+  "receipt.workflow.unconfirmedTitle": {
+    message: "Транзакция по чеку не подтверждена",
+    description:
+      "Title of the message on another page when no answer came back from Record, so that the transaction may or may not be in the ledger",
+  },
   "receipt.workflow.recordUnconfirmed": {
     message:
       "Возможно, она всё же была записана — проверьте Журнал, прежде чем записывать её снова.",

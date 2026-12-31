@@ -252,6 +252,11 @@ const koReceipt: Record<string, TranslationEntry> = {
     message: "영수증 거래 기록 실패",
     description: "Error message when recording the transaction fails",
   },
+  "receipt.workflow.unconfirmedTitle": {
+    message: "영수증 거래가 기록되었는지 확인할 수 없음",
+    description:
+      "Title of the message on another page when no answer came back from Record, so that the transaction may or may not be in the ledger",
+  },
   "receipt.workflow.recordUnconfirmed": {
     message:
       "이미 기록되었을 수 있습니다. 다시 기록하기 전에 분개장을 확인하세요.",

@@ -263,6 +263,11 @@ const zhReceipt: Record<string, TranslationEntry> = {
     message: "记录收据交易失败",
     description: "Error message when recording the transaction fails",
   },
+  "receipt.workflow.unconfirmedTitle": {
+    message: "无法确认收据交易是否已记录",
+    description:
+      "Title of the message on another page when no answer came back from Record, so that the transaction may or may not be in the ledger",
+  },
   "receipt.workflow.recordUnconfirmed": {
     message: "交易可能已经记录，请先查看日记账再重新记录。",
     description:

@@ -267,6 +267,11 @@ const deReceipt: Record<string, TranslationEntry> = {
     message: "Belegbuchung konnte nicht erfasst werden",
     description: "Error message when recording the transaction fails",
   },
+  "receipt.workflow.unconfirmedTitle": {
+    message: "Belegbuchung nicht bestätigt",
+    description:
+      "Title of the message on another page when no answer came back from Record, so that the transaction may or may not be in the ledger",
+  },
   "receipt.workflow.recordUnconfirmed": {
     message:
       "Möglicherweise wurde sie trotzdem erfasst. Prüfen Sie das Journal, bevor Sie sie erneut erfassen.",

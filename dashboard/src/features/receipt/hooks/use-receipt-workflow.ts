@@ -1,7 +1,13 @@
-import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
-import { useState, useCallback } from "react";
+import {
+  settlesEarlierTry,
+  useEntryWrite,
+} from "@/common/lib/entry-write/entry-write";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { useRouter } from "@tanstack/react-router";
 import { useMutation } from "@apollo/client/react";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
+import { useToast } from "@/common/hooks/use-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { getConfigurationError } from "@/common/lib/errors/configuration-error";
@@ -11,6 +17,7 @@ import {
 } from "@/common/lib/beancount/decimal-number";
 import { useTempAssetUpload } from "@/common/hooks/use-temp-asset-upload";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
+import { decodeLedgerId } from "@/common/lib/utils/encode";
 import {
   ParseReceiptDocument,
   InsertReceiptTransactionDocument,
@@ -103,6 +110,10 @@ function wasRefused(err: unknown): boolean {
   );
 }
 
+/** How long a toast says how a Record failed: a few sentences, on a page where
+ * the reader is busy with something else. */
+const LEFT_PAGE_TOAST_MS = 30_000;
+
 export function useReceiptWorkflow(ledgerId: string) {
   const [state, setState] = useState<WorkflowState>({ step: "idle" });
   const { uploadFile } = useTempAssetUpload();
@@ -114,9 +125,23 @@ export function useReceiptWorkflow(ledgerId: string) {
   const refreshAfterWrite = useLedgerWriteRefresh();
   const { t } = useTranslations();
   const formatError = useErrorMessage();
+  const { toast } = useToast();
+  const router = useRouter({ warn: false });
+  /** Whether this page can still show how a Record ended. */
+  const onScreen = useRef(true);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
+  /** The Records of this receipt that got no answer: each may be in the
+   * ledger, whatever is said of a later one. */
+  const unanswered = useRef(new Set<string>());
 
   const startUpload = useCallback(
     async (file: File) => {
+      unanswered.current.clear();
       setState({ step: "uploading" });
       try {
         const { objectKey } = await uploadFile(file);
@@ -153,77 +178,128 @@ export function useReceiptWorkflow(ledgerId: string) {
     [uploadFile, parseReceiptMutation, ledgerId, t, formatError],
   );
 
-  /** Records the reviewed receipt; `true` once the transaction is written. */
-  const submit = useCallback(
-    async (formData: ReviewFormData) => {
-      if (state.step !== "review") return false;
-      const { objectKey, parsed } = state;
-      // A failed Record returns to the review it was sent from. The form
-      // stays mounted with the reader's corrections, and the uploaded receipt
-      // is kept, so they can retry without uploading or parsing again (w4/m48).
-      const failed = (error: string) => {
-        setState({ step: "review", objectKey, parsed, error });
-        return false;
-      };
-
-      const [expenseAmount, paymentAmount] = receiptPostingAmounts(
-        formData.amount,
-        formData.direction,
-      );
-      try {
-        const result = await entryWrite.send(() =>
-          insertReceiptTransaction({
-            variables: entryWrite.withRequestId({
-              ledgerId,
-              receiptObjectKey: objectKey,
-              input: {
-                date: formData.date,
-                payee: formData.payee,
-                description: formData.description,
-                postings: [
-                  {
-                    account: formData.expenseAccount,
-                    amountNumber: expenseAmount,
-                    amountCurrency: formData.currency,
-                  },
-                  {
-                    account: formData.paymentAccount,
-                    amountNumber: paymentAmount,
-                    amountCurrency: formData.currency,
-                  },
-                ],
-                documentAccount: formData.documentAccount,
-              },
-            }),
+  /**
+   * Says why a Record failed once the page was left, with the way to where the
+   * reader has to go next (w31-routine/714).
+   */
+  const reportAfterLeaving = (mayBeRecorded: boolean, reason?: string) => {
+    toast({
+      // No "Failed" over a Record that may have landed.
+      title: t(
+        mayBeRecorded
+          ? "receipt.workflow.unconfirmedTitle"
+          : "receipt.workflow.failedToRecord",
+      ),
+      description: reason,
+      variant: "destructive",
+      duration: LEFT_PAGE_TOAST_MS,
+      action: {
+        label: t(
+          mayBeRecorded ? "receipt.success.viewJournal" : "receipt.page.title",
+        ),
+        onClick: () =>
+          void router?.navigate({
+            to: mayBeRecorded
+              ? "/ledger/$ledgerOwner/$ledgerName/journal"
+              : "/ledger/$ledgerOwner/$ledgerName/receipt",
+            params: decodeLedgerId(ledgerId),
           }),
-        );
+      },
+    });
+  };
 
-        const data = result.data?.insertReceiptTransaction;
-        if (!data?.success) return failed(t("receipt.workflow.failedToRecord"));
+  /** Records the reviewed receipt; `true` once the transaction is written. */
+  const submit = async (formData: ReviewFormData) => {
+    if (state.step !== "review") return false;
+    const { objectKey, parsed } = state;
+    // A failed Record returns to the review it was sent from. The form
+    // stays mounted with the reader's corrections, and the uploaded receipt
+    // is kept, so they can retry without uploading or parsing again (w4/m48).
+    const failed = (reason?: string) => {
+      const mayBeRecorded = unanswered.current.size > 0;
+      const error = [
+        reason,
+        mayBeRecorded && t("receipt.workflow.recordUnconfirmed"),
+      ]
+        .filter(Boolean)
+        .join(" ");
+      if (onScreen.current) {
+        setState({
+          step: "review",
+          objectKey,
+          parsed,
+          error: error || undefined,
+        });
+      } else {
+        // The Journal, where the message sends the reader, may be on screen
+        // from before the write.
+        if (mayBeRecorded) refreshAfterWrite();
+        reportAfterLeaving(mayBeRecorded, error || undefined);
+      }
+      return false;
+    };
 
-        setState({ step: "success", formData });
-        // Every page refetches what it shows, and Out of date takes this
-        // commit as the reader's own (w5/1230).
-        refreshAfterWrite();
-        return true;
-      } catch (err) {
+    const [expenseAmount, paymentAmount] = receiptPostingAmounts(
+      formData.amount,
+      formData.direction,
+    );
+    const variables = entryWrite.withRequestId({
+      ledgerId,
+      receiptObjectKey: objectKey,
+      input: {
+        date: formData.date,
+        payee: formData.payee,
+        description: formData.description,
+        postings: [
+          {
+            account: formData.expenseAccount,
+            amountNumber: expenseAmount,
+            amountCurrency: formData.currency,
+          },
+          {
+            account: formData.paymentAccount,
+            amountNumber: paymentAmount,
+            amountCurrency: formData.currency,
+          },
+        ],
+        documentAccount: formData.documentAccount,
+      },
+    });
+    try {
+      const result = await entryWrite.send(() =>
+        insertReceiptTransaction({ variables }),
+      );
+
+      const data = result.data?.insertReceiptTransaction;
+      if (!data?.success) {
+        // The toast's title says it.
         return failed(
-          wasRefused(err)
-            ? formatError(err)
-            : `${formatError(err)} ${t("receipt.workflow.recordUnconfirmed")}`,
+          onScreen.current ? t("receipt.workflow.failedToRecord") : undefined,
         );
       }
-    },
-    [
-      state,
-      ledgerId,
-      insertReceiptTransaction,
-      entryWrite,
-      refreshAfterWrite,
-      t,
-      formatError,
-    ],
-  );
+
+      if (onScreen.current) {
+        setState({ step: "success", formData });
+      } else {
+        toast({
+          title: t("receipt.success.title"),
+          description: t("receipt.success.description"),
+        });
+      }
+      // Every page refetches what it shows, and Out of date takes this
+      // commit as the reader's own (w5/1230).
+      refreshAfterWrite();
+      return true;
+    } catch (err) {
+      if (!wasRefused(err)) unanswered.current.add(variables.requestId);
+      else if (settlesEarlierTry(err)) {
+        unanswered.current.delete(variables.requestId);
+      }
+      // The review already asks the reader to sign in again.
+      if (onScreen.current && isDraftSessionError(err)) return failed();
+      return failed(formatError(err));
+    }
+  };
 
   const reset = useCallback(() => {
     setState({ step: "idle" });

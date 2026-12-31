@@ -267,6 +267,11 @@ const nlReceipt: Record<string, TranslationEntry> = {
     message: "Transactie van bon kon niet worden vastgelegd",
     description: "Error message when recording the transaction fails",
   },
+  "receipt.workflow.unconfirmedTitle": {
+    message: "Transactie van bon niet bevestigd",
+    description:
+      "Title of the message on another page when no answer came back from Record, so that the transaction may or may not be in the ledger",
+  },
   "receipt.workflow.recordUnconfirmed": {
     message:
       "Mogelijk is deze toch vastgelegd. Controleer het journaal voordat je deze opnieuw vastlegt.",

@@ -267,6 +267,11 @@ const skReceipt: Record<string, TranslationEntry> = {
     message: "Transakciu z bločku sa nepodarilo zaznamenať",
     description: "Error message when recording the transaction fails",
   },
+  "receipt.workflow.unconfirmedTitle": {
+    message: "Transakcia z bločku nie je potvrdená",
+    description:
+      "Title of the message on another page when no answer came back from Record, so that the transaction may or may not be in the ledger",
+  },
   "receipt.workflow.recordUnconfirmed": {
     message:
       "Možno bola aj tak zaznamenaná, preto pred opätovným zaznamenaním skontrolujte Denník.",

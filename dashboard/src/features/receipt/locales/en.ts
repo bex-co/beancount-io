@@ -267,6 +267,11 @@ const enReceipt: Record<string, TranslationEntry> = {
     message: "Failed to record receipt transaction",
     description: "Error message when recording the transaction fails",
   },
+  "receipt.workflow.unconfirmedTitle": {
+    message: "Receipt transaction not confirmed",
+    description:
+      "Title of the message on another page when no answer came back from Record, so that the transaction may or may not be in the ledger",
+  },
   "receipt.workflow.recordUnconfirmed": {
     message:
       "It may have been recorded anyway, so check the Journal before recording it again.",

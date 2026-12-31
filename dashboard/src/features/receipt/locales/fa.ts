@@ -266,6 +266,11 @@ const faReceipt: Record<string, TranslationEntry> = {
     message: "ثبت تراکنش رسید ناموفق بود",
     description: "Error message when recording the transaction fails",
   },
+  "receipt.workflow.unconfirmedTitle": {
+    message: "ثبت تراکنش رسید تأیید نشد",
+    description:
+      "Title of the message on another page when no answer came back from Record, so that the transaction may or may not be in the ledger",
+  },
   "receipt.workflow.recordUnconfirmed": {
     message:
       "ممکن است با این حال ثبت شده باشد؛ پیش از ثبت دوباره، دفتر روزنامه را بررسی کنید.",

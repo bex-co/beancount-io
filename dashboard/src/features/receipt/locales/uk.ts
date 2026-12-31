@@ -267,6 +267,11 @@ const ukReceipt: Record<string, TranslationEntry> = {
     message: "Не вдалося записати транзакцію за чеком",
     description: "Error message when recording the transaction fails",
   },
+  "receipt.workflow.unconfirmedTitle": {
+    message: "Транзакцію за чеком не підтверджено",
+    description:
+      "Title of the message on another page when no answer came back from Record, so that the transaction may or may not be in the ledger",
+  },
   "receipt.workflow.recordUnconfirmed": {
     message:
       "Можливо, її все ж записано — перевірте Журнал, перш ніж записувати її знову.",

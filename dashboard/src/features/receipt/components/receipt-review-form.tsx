@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "@tanstack/react-router";
 import { z } from "zod";
 import {
   Form,
@@ -31,6 +32,8 @@ import {
   AccountCombobox,
   CurrencyCombobox,
 } from "@/common/components/ledger-comboboxes";
+import { DraftSessionNotice } from "@/common/components/draft-session-notice";
+import { PageDraftGuard } from "@/common/components/page-draft-guard";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useLedger } from "@/common/providers/ledger-provider";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
@@ -184,8 +187,20 @@ export function ReceiptReviewForm({
     prevExpenseRef.current = expenseAccount;
   }, [expenseAccount, form, usesGitStorage]);
 
-  // Use the same posting amounts and layout as the ledger's write.
   const watched = useWatch({ control: form.control });
+  // What leaving would lose. The document account follows the expense account
+  // until the reader picks another (w31-routine/714).
+  const corrected =
+    Object.keys(form.formState.dirtyFields).some(
+      (name) => name !== "documentAccount",
+    ) ||
+    Boolean(
+      watched.documentAccount &&
+      watched.documentAccount !== watched.expenseAccount,
+    );
+  const router = useRouter({ warn: false });
+
+  // Use the same posting amounts and layout as the ledger's write.
   const previewDate = watched.date || "YYYY-MM-DD";
   const configuredIndent = ledgerData.favaOptions?.indent ?? 2;
   const indent = " ".repeat(
@@ -229,6 +244,10 @@ export function ReceiptReviewForm({
 
   return (
     <Form {...form}>
+      {/* A test of the form alone has no router, and nowhere to leave for. */}
+      {router && (
+        <PageDraftGuard dirty={corrected} writing={corrected && pending} />
+      )}
       <form onSubmit={submit}>
         <fieldset
           disabled={pending}
@@ -474,6 +493,7 @@ export function ReceiptReviewForm({
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
+            {corrected && <DraftSessionNotice />}
             <div className="flex justify-end space-x-2">
               <Button type="button" variant="outline" onClick={onReset}>
                 {t("receipt.review.uploadDifferentReceipt")}

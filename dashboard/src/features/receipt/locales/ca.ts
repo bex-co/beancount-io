@@ -267,6 +267,11 @@ const caReceipt: Record<string, TranslationEntry> = {
     message: "No s'ha pogut registrar la transacció del rebut",
     description: "Error message when recording the transaction fails",
   },
+  "receipt.workflow.unconfirmedTitle": {
+    message: "Transacció del rebut sense confirmar",
+    description:
+      "Title of the message on another page when no answer came back from Record, so that the transaction may or may not be in the ledger",
+  },
   "receipt.workflow.recordUnconfirmed": {
     message:
       "És possible que s'hagi registrat igualment; comproveu el Diari abans de tornar-la a registrar.",

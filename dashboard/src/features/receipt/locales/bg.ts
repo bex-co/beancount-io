@@ -266,6 +266,11 @@ const bgReceipt: Record<string, TranslationEntry> = {
     message: "Неуспешно записване на транзакцията от разписката",
     description: "Error message when recording the transaction fails",
   },
+  "receipt.workflow.unconfirmedTitle": {
+    message: "Транзакцията от разписката не е потвърдена",
+    description:
+      "Title of the message on another page when no answer came back from Record, so that the transaction may or may not be in the ledger",
+  },
   "receipt.workflow.recordUnconfirmed": {
     message:
       "Възможно е все пак да е записана, затова проверете журнала, преди да я запишете отново.",

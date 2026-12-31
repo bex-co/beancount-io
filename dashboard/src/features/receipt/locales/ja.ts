@@ -252,6 +252,11 @@ const jaReceipt: Record<string, TranslationEntry> = {
     message: "レシート取引の記録に失敗しました",
     description: "Error message when recording the transaction fails",
   },
+  "receipt.workflow.unconfirmedTitle": {
+    message: "レシート取引の記録を確認できませんでした",
+    description:
+      "Title of the message on another page when no answer came back from Record, so that the transaction may or may not be in the ledger",
+  },
   "receipt.workflow.recordUnconfirmed": {
     message:
       "記録されている可能性があります。再度記録する前に仕訳帳を確認してください。",
