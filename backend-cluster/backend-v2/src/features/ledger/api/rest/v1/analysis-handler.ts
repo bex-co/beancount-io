@@ -9,6 +9,16 @@ import { resolveEntryHash } from "@/features/ledger/utils/entry-hash-alias";
 import { resolveGroupBy } from "@/features/ledger/utils/query-param-alias";
 import { REGISTER_ROWS_DESCRIPTION } from "@/features/ledger/utils/register";
 import {
+  ACCOUNT_REPORT_FILTER_DESCRIPTION,
+  ACCOUNT_TOTALS_DESCRIPTION,
+  ENTRIES_COUNT_ACCOUNT_DESCRIPTION,
+  INTERVAL_ACCOUNT_NAME_DESCRIPTION,
+  LAST_ENTRIES_ACCOUNT_DESCRIPTION,
+  LAST_ENTRIES_FILTER_DESCRIPTION,
+  POSTINGS_COUNT_ACCOUNT_DESCRIPTION,
+} from "@/features/ledger/utils/account-filter-description";
+import {
+  accountQuery,
   ledgerIdOf,
   ledgerPathSchema,
   filterQuerySchema as filterQuery,
@@ -43,6 +53,7 @@ import {
 
 /** Filtering plus period grouping and currency conversion. */
 const conversionQuery = filterQuery.extend({
+  account: accountQuery(ACCOUNT_TOTALS_DESCRIPTION),
   interval: z.string().optional().openapi({
     description: REPORT_INTERVAL_DESCRIPTION,
     example: "month",
@@ -109,6 +120,11 @@ export interface AnalysisRead {
   readonly mcpSummary?: string;
   /** MCP-only description override (e.g., ADR 019 directory wording or field policy). */
   readonly mcpDescription?: string;
+  /**
+   * What REST says on a query parameter, by its name. A template has no
+   * per-parameter descriptions, so the MCP one says it in its own.
+   */
+  readonly mcpArguments?: Readonly<Record<string, string>>;
   /** MCP-only response projection when directory policy withholds fields from MCP. */
   readonly mcpProject?: (result: unknown) => unknown;
   readonly fetch: (
@@ -124,6 +140,7 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     description:
       "Net worth now and over time. `shape=summary` (the default) returns the net-worth series in one currency; `shape=fava` returns the account hierarchies and income/expense series the dashboard charts. " +
       SUMMARY_PRECISION_DESCRIPTION,
+    mcpArguments: { account: ACCOUNT_TOTALS_DESCRIPTION },
     query: statementQuerySchema.extend(shapeQuery.shape),
     uriPath: "",
     fetch: async (s, { ledgerId, identity, query }) => {
@@ -156,6 +173,7 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     summary: "Get the trial balance",
     description:
       "Each account's balance per currency, as signed trees under the five roots the ledger configures (Assets, Liabilities, Equity, Income, Expenses by default). Debits are positive and credits negative. Posted accounts outside those roots are returned as additional trees in `other_hierarchy_data`. No debit or credit totals are returned. Valued in a currency or at cost or value, all roots plus two lines sum to zero. `valuation_adjustment` is what valuing leaves unbalanced, negated (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). The equity tree leaves the time filter's conversion booking and opening plugs to it. `rounding_residual` is the rounding Beancount's tolerance accepted in transactions no price weighs (two `3.333 USD` legs against `-6.67 USD` leave `0.004 USD`), valued like the roots. With a time filter it counts earlier transactions too, unless the opening plugs stay. Both are null under `units` and `units_by_cost`, with ledger errors, and while a root holds a commodity the conversion could not value.",
+    mcpArguments: { account: ACCOUNT_TOTALS_DESCRIPTION },
     query: trialBalanceQuery,
     uriPath: "",
     fetch: (s, { ledgerId, identity, query }) =>
@@ -267,9 +285,13 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     description:
       "Balances grouped by period — the series behind a spending-over-time view, without the view. `shape=summary` (the default) states one currency and drops zero accounts; `shape=fava` returns the raw per-currency balances. " +
       SUMMARY_PRECISION_DESCRIPTION,
+    mcpArguments: {
+      account: ACCOUNT_TOTALS_DESCRIPTION,
+      accountName: INTERVAL_ACCOUNT_NAME_DESCRIPTION,
+    },
     query: conversionQuery.extend({
       accountName: z.string().optional().openapi({
-        description: "Restrict the totals to one account",
+        description: INTERVAL_ACCOUNT_NAME_DESCRIPTION,
       }),
       ...shapeQuery.shape,
     }),
@@ -301,7 +323,9 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     summary: "Get one account's report",
     description:
       "Balances and changes for a single account over the selected period.",
+    mcpArguments: { account: ACCOUNT_REPORT_FILTER_DESCRIPTION },
     query: conversionQuery.extend({
+      account: accountQuery(ACCOUNT_REPORT_FILTER_DESCRIPTION),
       accountName: z.string().openapi({
         description: "The account to report on",
         example: "Expenses:Groceries",
@@ -323,8 +347,11 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     segment: "account-last-entries",
     summary: "List the latest entry per account",
     description:
-      "The most recent directive touching each account — how stale each part of the ledger is. Each row's `entry_hash` names that directive (getEntryContext returns its file and line).",
-    query: filterQuery,
+      "The most recent directive touching each asset and liability account — how stale each part of the ledger is. Each row's `entry_hash` names that directive (getEntryContext returns its file and line). " +
+      LAST_ENTRIES_FILTER_DESCRIPTION,
+    query: filterQuery.extend({
+      account: accountQuery(LAST_ENTRIES_ACCOUNT_DESCRIPTION),
+    }),
     uriPath: "",
     fetch: (s, { ledgerId, identity, query }) =>
       s.ledgerData.getAccountLastEntries({
@@ -342,7 +369,10 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     // published OpenAPI wording (w31-routine/512).
     mcpDescription:
       "How many transactions, opens, balances, and so on the ledger holds. Managed price feed directives (a `price` include such as https://beancount.io/prices/BTCUSD) are not counted, because ledger directive limits read this count; listLedgerEntries and BQL do include them, so Price here can be lower than their count.",
-    query: filterQuery,
+    mcpArguments: { account: ENTRIES_COUNT_ACCOUNT_DESCRIPTION },
+    query: filterQuery.extend({
+      account: accountQuery(ENTRIES_COUNT_ACCOUNT_DESCRIPTION),
+    }),
     uriPath: "",
     fetch: (s, { ledgerId, identity, query }) =>
       s.ledgerData.getEntriesCountPerType({
@@ -377,7 +407,9 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     summary: "Count postings per account",
     description:
       "Posting counts for the filtered Statistics report stream. An account filter selects matching entries and counts every posting on those entries, including counterpart accounts. Time filters use the same clamped report stream as entries-count.",
-    query: filterQuery,
+    query: filterQuery.extend({
+      account: accountQuery(POSTINGS_COUNT_ACCOUNT_DESCRIPTION),
+    }),
     uriPath: "",
     fetch: (s, { ledgerId, identity, query }) =>
       s.ledgerData.getPostingsPerAccount({

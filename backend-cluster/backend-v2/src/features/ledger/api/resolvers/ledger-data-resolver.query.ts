@@ -9,6 +9,16 @@ import {
   Query,
   Resolver,
 } from "type-graphql";
+import {
+  ACCOUNT_ONLY_DESCRIPTION,
+  ACCOUNT_REPORT_FILTER_DESCRIPTION,
+  ENTRIES_COUNT_ACCOUNT_DESCRIPTION,
+  EVENTS_ACCOUNT_DESCRIPTION,
+  INTERVAL_ACCOUNT_NAME_DESCRIPTION,
+  LAST_ENTRIES_ACCOUNT_DESCRIPTION,
+  LAST_ENTRIES_FILTER_DESCRIPTION,
+  POSTINGS_COUNT_ACCOUNT_DESCRIPTION,
+} from "@/features/ledger/utils/account-filter-description";
 import { FAVA_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import { AllowAnonymous } from "@/server/graphql/authenticated";
 import { IContext } from "@/server/graphql/context";
@@ -368,10 +378,22 @@ class IntervalTotalItem {
 }
 
 @ArgsType()
-class EventsArgs extends BaseQueryArgs {}
+class EventsArgs extends BaseQueryArgs {
+  @Field(() => String, {
+    nullable: true,
+    description: EVENTS_ACCOUNT_DESCRIPTION,
+  })
+  account?: string;
+}
 
 @ArgsType()
-class DocumentsArgs extends BaseQueryArgs {}
+class DocumentsArgs extends BaseQueryArgs {
+  @Field(() => String, {
+    nullable: true,
+    description: ACCOUNT_ONLY_DESCRIPTION,
+  })
+  account?: string;
+}
 
 @ArgsType()
 class PayeeArgs {
@@ -387,7 +409,19 @@ class NarrationArgs {
 
 @ArgsType()
 class AccountReportArgs extends ConversionArgs {
-  @Field(() => String)
+  @Field(() => String, {
+    nullable: true,
+    description: ACCOUNT_REPORT_FILTER_DESCRIPTION,
+  })
+  account?: string;
+
+  @Field(() => String, { description: "The account to report on" })
+  accountName: string;
+}
+
+@ArgsType()
+class IntervalTotalsArgs extends ConversionArgs {
+  @Field(() => String, { description: INTERVAL_ACCOUNT_NAME_DESCRIPTION })
   accountName: string;
 }
 
@@ -685,7 +719,7 @@ export class LedgerDataQueryResolver {
 
   @AllowAnonymous()
   @Query(() => [AccountLastEntry], {
-    description: "Get the last entries of assets and liabilities accounts",
+    description: `Get the last entries of assets and liabilities accounts. ${LAST_ENTRIES_FILTER_DESCRIPTION}`,
   })
   async getLedgerAccountLastEntries(
     @Arg("ledgerId", () => String) ledgerId: string,
@@ -695,7 +729,10 @@ export class LedgerDataQueryResolver {
     })
     time: string | undefined,
     @Arg("filter", () => String, { nullable: true }) filter: string | undefined,
-    @Arg("account", () => String, { nullable: true })
+    @Arg("account", () => String, {
+      nullable: true,
+      description: LAST_ENTRIES_ACCOUNT_DESCRIPTION,
+    })
     account: string | undefined,
     @Ctx() ctx: IContext,
   ): Promise<AccountLastEntry[]> {
@@ -727,7 +764,10 @@ export class LedgerDataQueryResolver {
     })
     time: string | undefined,
     @Arg("filter", () => String, { nullable: true }) filter: string | undefined,
-    @Arg("account", () => String, { nullable: true })
+    @Arg("account", () => String, {
+      nullable: true,
+      description: ENTRIES_COUNT_ACCOUNT_DESCRIPTION,
+    })
     account: string | undefined,
     @Ctx() ctx: IContext,
   ): Promise<EntriesByType[]> {
@@ -772,7 +812,10 @@ export class LedgerDataQueryResolver {
     })
     time: string | undefined,
     @Arg("filter", () => String, { nullable: true }) filter: string | undefined,
-    @Arg("account", () => String, { nullable: true })
+    @Arg("account", () => String, {
+      nullable: true,
+      description: POSTINGS_COUNT_ACCOUNT_DESCRIPTION,
+    })
     account: string | undefined,
     @Ctx() ctx: IContext,
   ): Promise<PostingsPerAccount[]> {
@@ -832,7 +875,7 @@ export class LedgerDataQueryResolver {
   })
   async getLedgerIntervalTotals(
     @Arg("ledgerId", () => String) ledgerId: string,
-    @Args() args: AccountReportArgs,
+    @Args() args: IntervalTotalsArgs,
     @Ctx() ctx: IContext,
   ): Promise<IntervalTotalItem[]> {
     const data = await this.dataService.getIntervalTotals({

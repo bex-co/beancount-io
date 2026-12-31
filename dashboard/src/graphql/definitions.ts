@@ -2647,7 +2647,7 @@ export type Query = {
   getLedgerAccountDirectives: Array<LedgerAccountItem>;
   /** Get account journal with change and balance information */
   getLedgerAccountJournal: AccountJournalResponse;
-  /** Get the last entries of assets and liabilities accounts */
+  /** Get the last entries of assets and liabilities accounts. `account`, `filter` and `time` change `balance` alone: it counts the account's own postings in the entries they keep, up to the end of `time`'s period. Every asset and liability account stays listed with the date and entry hash of its last entry in the whole ledger, so under a filter the balance is not the balance on that date. For one account's balance read its register. */
   getLedgerAccountLastEntries: Array<AccountLastEntry>;
   /** Get the report of a specific account */
   getLedgerAccountReport: AccountReport;

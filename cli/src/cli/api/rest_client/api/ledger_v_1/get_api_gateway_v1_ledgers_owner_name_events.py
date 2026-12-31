@@ -118,13 +118,14 @@ def sync_detailed(
 ) -> Response[V1Error | list[Any]]:
     """List event directives
 
-     Event directives in date order, with optional account, time, and Fava-expression filters.
+     Event directives in date order, with optional time and Fava-expression filters. `account`: An event
+    names no account, so any value leaves an empty list.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
-            Assets:Bank:Checking.
+        account (str | Unset): An event names no account, so any value leaves an empty list.
+            Example: Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),
             `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata.
@@ -177,13 +178,14 @@ def sync(
 ) -> V1Error | list[Any] | None:
     """List event directives
 
-     Event directives in date order, with optional account, time, and Fava-expression filters.
+     Event directives in date order, with optional time and Fava-expression filters. `account`: An event
+    names no account, so any value leaves an empty list.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
-            Assets:Bank:Checking.
+        account (str | Unset): An event names no account, so any value leaves an empty list.
+            Example: Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),
             `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata.
@@ -231,13 +233,14 @@ async def asyncio_detailed(
 ) -> Response[V1Error | list[Any]]:
     """List event directives
 
-     Event directives in date order, with optional account, time, and Fava-expression filters.
+     Event directives in date order, with optional time and Fava-expression filters. `account`: An event
+    names no account, so any value leaves an empty list.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
-            Assets:Bank:Checking.
+        account (str | Unset): An event names no account, so any value leaves an empty list.
+            Example: Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),
             `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata.
@@ -288,13 +291,14 @@ async def asyncio(
 ) -> V1Error | list[Any] | None:
     """List event directives
 
-     Event directives in date order, with optional account, time, and Fava-expression filters.
+     Event directives in date order, with optional time and Fava-expression filters. `account`: An event
+    names no account, so any value leaves an empty list.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
-            Assets:Bank:Checking.
+        account (str | Unset): An event names no account, so any value leaves an empty list.
+            Example: Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),
             `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata.

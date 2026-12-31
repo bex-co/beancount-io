@@ -10142,9 +10142,12 @@
           },
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "description": "Keeps the entries that touch this account or one under it. Totals count every posting of those entries, the other accounts' too, so they are not this account's balance. For one account's own figures read its register, its holdings (lots only), its account report, or the interval totals with `accountName`.",
+              "example": "Assets:Bank:Checking"
             },
             "required": false,
+            "description": "Keeps the entries that touch this account or one under it. Totals count every posting of those entries, the other accounts' too, so they are not this account's balance. For one account's own figures read its register, its holdings (lots only), its account report, or the interval totals with `accountName`.",
             "name": "account",
             "in": "query"
           },
@@ -14854,7 +14857,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/events": {
       "get": {
         "summary": "List event directives",
-        "description": "Event directives in date order, with optional account, time, and Fava-expression filters.",
+        "description": "Event directives in date order, with optional time and Fava-expression filters. `account`: An event names no account, so any value leaves an empty list.",
         "tags": [
           "Ledger v1"
         ],
@@ -14894,11 +14897,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Restrict to one account and its children",
+              "description": "An event names no account, so any value leaves an empty list.",
               "example": "Assets:Bank:Checking"
             },
             "required": false,
-            "description": "Restrict to one account and its children",
+            "description": "An event names no account, so any value leaves an empty list.",
             "name": "account",
             "in": "query"
           },
@@ -16350,9 +16353,12 @@
           },
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "description": "Keeps the entries that touch this account or one under it. Totals count every posting of those entries, the other accounts' too, so they are not this account's balance. For one account's own figures read its register, its holdings (lots only), its account report, or the interval totals with `accountName`.",
+              "example": "Assets:Bank:Checking"
             },
             "required": false,
+            "description": "Keeps the entries that touch this account or one under it. Totals count every posting of those entries, the other accounts' too, so they are not this account's balance. For one account's own figures read its register, its holdings (lots only), its account report, or the interval totals with `accountName`.",
             "name": "account",
             "in": "query"
           },
@@ -16740,11 +16746,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Restrict to one account and its children",
+              "description": "Keeps the entries that touch this account or one under it. Totals count every posting of those entries, the other accounts' too, so they are not this account's balance. For one account's own figures read its register, its holdings (lots only), its account report, or the interval totals with `accountName`.",
               "example": "Assets:Bank:Checking"
             },
             "required": false,
-            "description": "Restrict to one account and its children",
+            "description": "Keeps the entries that touch this account or one under it. Totals count every posting of those entries, the other accounts' too, so they are not this account's balance. For one account's own figures read its register, its holdings (lots only), its account report, or the interval totals with `accountName`.",
             "name": "account",
             "in": "query"
           },
@@ -17492,11 +17498,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Restrict to one account and its children",
+              "description": "Keeps the entries that touch this account or one under it. Totals count every posting of those entries, the other accounts' too, so they are not this account's balance. For one account's own figures read its register, its holdings (lots only), its account report, or the interval totals with `accountName`.",
               "example": "Assets:Bank:Checking"
             },
             "required": false,
-            "description": "Restrict to one account and its children",
+            "description": "Keeps the entries that touch this account or one under it. Totals count every posting of those entries, the other accounts' too, so they are not this account's balance. For one account's own figures read its register, its holdings (lots only), its account report, or the interval totals with `accountName`.",
             "name": "account",
             "in": "query"
           },
@@ -17547,10 +17553,10 @@
           {
             "schema": {
               "type": "string",
-              "description": "Restrict the totals to one account"
+              "description": "The account whose totals are returned: only the postings to it and to the accounts under it count. Omitted or empty, all accounts are added together."
             },
             "required": false,
-            "description": "Restrict the totals to one account",
+            "description": "The account whose totals are returned: only the postings to it and to the accounts under it count. Omitted or empty, all accounts are added together.",
             "name": "accountName",
             "in": "query"
           },
@@ -17718,11 +17724,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Restrict to one account and its children",
+              "description": "Keeps the entries that touch this account or one under it. The report stays on `accountName` and counts its postings in those entries.",
               "example": "Assets:Bank:Checking"
             },
             "required": false,
-            "description": "Restrict to one account and its children",
+            "description": "Keeps the entries that touch this account or one under it. The report stays on `accountName` and counts its postings in those entries.",
             "name": "account",
             "in": "query"
           },
@@ -17889,7 +17895,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/account-last-entries": {
       "get": {
         "summary": "List the latest entry per account",
-        "description": "The most recent directive touching each account — how stale each part of the ledger is. Each row's `entry_hash` names that directive (getEntryContext returns its file and line).",
+        "description": "The most recent directive touching each asset and liability account — how stale each part of the ledger is. Each row's `entry_hash` names that directive (getEntryContext returns its file and line). `account`, `filter` and `time` change `balance` alone: it counts the account's own postings in the entries they keep, up to the end of `time`'s period. Every asset and liability account stays listed with the date and entry hash of its last entry in the whole ledger, so under a filter the balance is not the balance on that date. For one account's balance read its register.",
         "tags": [
           "Ledger v1"
         ],
@@ -17929,11 +17935,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Restrict to one account and its children",
+              "description": "Keeps the entries that touch this account or one under it, for the balance alone: every asset and liability account stays listed.",
               "example": "Assets:Bank:Checking"
             },
             "required": false,
-            "description": "Restrict to one account and its children",
+            "description": "Keeps the entries that touch this account or one under it, for the balance alone: every asset and liability account stays listed.",
             "name": "account",
             "in": "query"
           },
@@ -18107,11 +18113,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Restrict to one account and its children",
+              "description": "Counts only the entries that touch this account or one under it.",
               "example": "Assets:Bank:Checking"
             },
             "required": false,
-            "description": "Restrict to one account and its children",
+            "description": "Counts only the entries that touch this account or one under it.",
             "name": "account",
             "in": "query"
           },
@@ -18430,11 +18436,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Restrict to one account and its children",
+              "description": "Keeps the entries that touch this account or one under it and counts every posting of those entries, the other accounts' too.",
               "example": "Assets:Bank:Checking"
             },
             "required": false,
-            "description": "Restrict to one account and its children",
+            "description": "Keeps the entries that touch this account or one under it and counts every posting of those entries, the other accounts' too.",
             "name": "account",
             "in": "query"
           },

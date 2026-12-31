@@ -74,6 +74,9 @@ type Query {
 
   """Get the overview of a specific ledger"""
   getLedgerOverview(
+    """
+    Keeps the entries that touch this account or one under it. Totals count every posting of those entries, the other accounts' too, so they are not this account's balance. For one account's own figures read its register, its holdings (lots only), its account report, or the interval totals with `accountName`.
+    """
     account: String
     filter: String
 
@@ -96,6 +99,9 @@ type Query {
 
   """Get the income statement of a specific ledger"""
   getLedgerIncomeStatement(
+    """
+    Keeps the entries that touch this account or one under it. Totals count every posting of those entries, the other accounts' too, so they are not this account's balance. For one account's own figures read its register, its holdings (lots only), its account report, or the interval totals with `accountName`.
+    """
     account: String
     filter: String
 
@@ -120,6 +126,9 @@ type Query {
   Get the balance sheet of a specific ledger, including report-only current earnings in equity and its interval series under the configured account names
   """
   getLedgerBalanceSheet(
+    """
+    Keeps the entries that touch this account or one under it. Totals count every posting of those entries, the other accounts' too, so they are not this account's balance. For one account's own figures read its register, its holdings (lots only), its account report, or the interval totals with `accountName`.
+    """
     account: String
     filter: String
 
@@ -142,6 +151,9 @@ type Query {
 
   """Get the trial balance of a specific ledger"""
   getLedgerTrialBalance(
+    """
+    Keeps the entries that touch this account or one under it. Totals count every posting of those entries, the other accounts' too, so they are not this account's balance. For one account's own figures read its register, its holdings (lots only), its account report, or the interval totals with `accountName`.
+    """
     account: String
     filter: String
 
@@ -209,6 +221,7 @@ type Query {
 
   """Export events from a specific ledger with optional filtering"""
   getLedgerEvents(
+    """An event names no account, so any value leaves an empty list."""
     account: String
     filter: String
 
@@ -221,6 +234,7 @@ type Query {
 
   """Get documents from a specific ledger with optional filtering"""
   getLedgerDocuments(
+    """Restrict to one account and its children"""
     account: String
     filter: String
 
@@ -282,8 +296,13 @@ type Query {
   """Get the payees of a specific ledger"""
   getLedgerPayees(ledgerId: String!): [String!]!
 
-  """Get the last entries of assets and liabilities accounts"""
+  """
+  Get the last entries of assets and liabilities accounts. `account`, `filter` and `time` change `balance` alone: it counts the account's own postings in the entries they keep, up to the end of `time`'s period. Every asset and liability account stays listed with the date and entry hash of its last entry in the whole ledger, so under a filter the balance is not the balance on that date. For one account's balance read its register.
+  """
   getLedgerAccountLastEntries(
+    """
+    Keeps the entries that touch this account or one under it, for the balance alone: every asset and liability account stays listed.
+    """
     account: String
     filter: String
 
@@ -298,6 +317,7 @@ type Query {
   Get the count of entries per type. Managed price feed directives are not counted, because the plan limit reads this count; the journal and BQL do include them, so Price here can be lower than their count.
   """
   getLedgerEntriesCountPerType(
+    """Counts only the entries that touch this account or one under it."""
     account: String
     filter: String
 
@@ -315,6 +335,9 @@ type Query {
 
   """Count postings per account over the filtered Statistics report stream"""
   getLedgerPostingsPerAccount(
+    """
+    Keeps the entries that touch this account or one under it and counts every posting of those entries, the other accounts' too.
+    """
     account: String
     filter: String
 
@@ -327,6 +350,9 @@ type Query {
 
   """Get the report of a specific account"""
   getLedgerAccountReport(
+    """
+    Keeps the entries that touch this account or one under it. The report stays on `accountName` and counts its postings in those entries.
+    """
     account: String
     filter: String
 
@@ -344,12 +370,17 @@ type Query {
     Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.
     """
     interval: String! = "monthly"
+
+    """The account to report on"""
     accountName: String!
     ledgerId: String!
   ): AccountReport!
 
   """Get interval totals for a specific account"""
   getLedgerIntervalTotals(
+    """
+    Keeps the entries that touch this account or one under it. Totals count every posting of those entries, the other accounts' too, so they are not this account's balance. For one account's own figures read its register, its holdings (lots only), its account report, or the interval totals with `accountName`.
+    """
     account: String
     filter: String
 
@@ -367,6 +398,10 @@ type Query {
     Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.
     """
     interval: String! = "monthly"
+
+    """
+    The account whose totals are returned: only the postings to it and to the accounts under it count. Omitted or empty, all accounts are added together.
+    """
     accountName: String!
     ledgerId: String!
   ): [IntervalTotalItem!]!

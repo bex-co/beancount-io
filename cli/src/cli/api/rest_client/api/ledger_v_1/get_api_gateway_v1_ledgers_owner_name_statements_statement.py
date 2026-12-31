@@ -158,7 +158,11 @@ def sync_detailed(
         name (str): Ledger (repository) name Example: main-ledger.
         statement (GetApiGatewayV1LedgersOwnerNameStatementsStatementStatement): Which statement
             to render Example: balance-sheet.
-        account (str | Unset):
+        account (str | Unset): Keeps the entries that touch this account or one under it. Totals
+            count every posting of those entries, the other accounts' too, so they are not this
+            account's balance. For one account's own figures read its register, its holdings (lots
+            only), its account report, or the interval totals with `accountName`. Example:
+            Assets:Bank:Checking.
         filter_ (str | Unset):
         time (str | Unset): Reporting period as a Fava time expression. Relative words (day, week,
             month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1)
@@ -238,7 +242,11 @@ def sync(
         name (str): Ledger (repository) name Example: main-ledger.
         statement (GetApiGatewayV1LedgersOwnerNameStatementsStatementStatement): Which statement
             to render Example: balance-sheet.
-        account (str | Unset):
+        account (str | Unset): Keeps the entries that touch this account or one under it. Totals
+            count every posting of those entries, the other accounts' too, so they are not this
+            account's balance. For one account's own figures read its register, its holdings (lots
+            only), its account report, or the interval totals with `accountName`. Example:
+            Assets:Bank:Checking.
         filter_ (str | Unset):
         time (str | Unset): Reporting period as a Fava time expression. Relative words (day, week,
             month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1)
@@ -313,7 +321,11 @@ async def asyncio_detailed(
         name (str): Ledger (repository) name Example: main-ledger.
         statement (GetApiGatewayV1LedgersOwnerNameStatementsStatementStatement): Which statement
             to render Example: balance-sheet.
-        account (str | Unset):
+        account (str | Unset): Keeps the entries that touch this account or one under it. Totals
+            count every posting of those entries, the other accounts' too, so they are not this
+            account's balance. For one account's own figures read its register, its holdings (lots
+            only), its account report, or the interval totals with `accountName`. Example:
+            Assets:Bank:Checking.
         filter_ (str | Unset):
         time (str | Unset): Reporting period as a Fava time expression. Relative words (day, week,
             month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1)
@@ -391,7 +403,11 @@ async def asyncio(
         name (str): Ledger (repository) name Example: main-ledger.
         statement (GetApiGatewayV1LedgersOwnerNameStatementsStatementStatement): Which statement
             to render Example: balance-sheet.
-        account (str | Unset):
+        account (str | Unset): Keeps the entries that touch this account or one under it. Totals
+            count every posting of those entries, the other accounts' too, so they are not this
+            account's balance. For one account's own figures read its register, its holdings (lots
+            only), its account report, or the interval totals with `accountName`. Example:
+            Assets:Bank:Checking.
         filter_ (str | Unset):
         time (str | Unset): Reporting period as a Fava time expression. Relative words (day, week,
             month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1)

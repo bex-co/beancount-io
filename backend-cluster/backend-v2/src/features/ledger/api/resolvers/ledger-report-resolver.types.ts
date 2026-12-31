@@ -4,6 +4,7 @@ import {
   BALANCE_CONVERSION_DESCRIPTION,
   REPORT_INTERVAL_DESCRIPTION,
 } from "@/features/ledger/utils/report-conversion";
+import { ACCOUNT_TOTALS_DESCRIPTION } from "@/features/ledger/utils/account-filter-description";
 import { FAVA_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import type { MissingPriceDatePublic } from "@/foundation/fava";
 
@@ -12,7 +13,11 @@ import type { MissingPriceDatePublic } from "@/foundation/fava";
 
 @ArgsType()
 export class BaseQueryArgs {
-  @Field(() => String, { nullable: true })
+  // The reports' text; a read whose `account` does something else redeclares it.
+  @Field(() => String, {
+    nullable: true,
+    description: ACCOUNT_TOTALS_DESCRIPTION,
+  })
   account?: string;
 
   @Field(() => String, { nullable: true })

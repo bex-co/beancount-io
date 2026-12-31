@@ -1845,6 +1845,29 @@ compile, such as the shell glob `*Food*`, `Fo)(od` or `[`, is refused with
 `bea report --account` refuses it, rather than answered with zero totals and no
 rows (w31-routine/281). Inside `filter`, such a value (`account:"*Food*"`) is
 still compared as plain text, as Fava does.
+What is then counted depends on the read (w31-routine/673):
+
+- The statements, `overview`, `trial-balance` and `interval-totals` keep the
+  entries that touch the account, as Fava's Account filter does, and total every
+  posting of those entries, the other accounts' too. So
+  `statements/balance-sheet?account=Assets:Broker` is not what the broker account
+  is worth: the cash that came in from checking counts against it. For one
+  account's own figures read `register/{account}`, `holdings?account=` (lots
+  only), `account-report/{accountName}` or `interval-totals?accountName=`.
+- `accountName` picks the account whose totals `interval-totals` returns, with
+  the accounts under it. Without it, all accounts are added together. `account`
+  beside an `accountName`, there or on `account-report`, only narrows the entries
+  that account's postings are taken from.
+- `entries-count` counts the entries that touch the account, and
+  `postings-per-account` every posting of them.
+- `holdings` and `documents` return the account's own rows, and `register` the
+  account's own balance.
+- `account-last-entries` lists every asset and liability account whatever the
+  filters. `account`, `filter` and `time` change `balance` alone; `date` and
+  `entry_hash` stay those of the account's last entry in the whole ledger, so
+  under a filter the balance is not the balance on that date.
+- An event names no account, so `events` with any `account` is an empty list.
+
 Capital gains take `time` and `fromDate`/`toDate` together and report the
 sales both allow. Bounds that share no day with `time`'s period, such as
 `time=2026-11` with `fromDate=2026-12-01`, are refused with `BAD_USER_INPUT`

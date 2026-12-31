@@ -117,13 +117,18 @@ def sync_detailed(
 ) -> Response[Any | V1Error]:
     """List the latest entry per account
 
-     The most recent directive touching each account — how stale each part of the ledger is. Each row's
-    `entry_hash` names that directive (getEntryContext returns its file and line).
+     The most recent directive touching each asset and liability account — how stale each part of the
+    ledger is. Each row's `entry_hash` names that directive (getEntryContext returns its file and line).
+    `account`, `filter` and `time` change `balance` alone: it counts the account's own postings in the
+    entries they keep, up to the end of `time`'s period. Every asset and liability account stays listed
+    with the date and entry hash of its last entry in the whole ledger, so under a filter the balance is
+    not the balance on that date. For one account's balance read its register.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
+        account (str | Unset): Keeps the entries that touch this account or one under it, for the
+            balance alone: every asset and liability account stays listed. Example:
             Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),
@@ -177,13 +182,18 @@ def sync(
 ) -> Any | V1Error | None:
     """List the latest entry per account
 
-     The most recent directive touching each account — how stale each part of the ledger is. Each row's
-    `entry_hash` names that directive (getEntryContext returns its file and line).
+     The most recent directive touching each asset and liability account — how stale each part of the
+    ledger is. Each row's `entry_hash` names that directive (getEntryContext returns its file and line).
+    `account`, `filter` and `time` change `balance` alone: it counts the account's own postings in the
+    entries they keep, up to the end of `time`'s period. Every asset and liability account stays listed
+    with the date and entry hash of its last entry in the whole ledger, so under a filter the balance is
+    not the balance on that date. For one account's balance read its register.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
+        account (str | Unset): Keeps the entries that touch this account or one under it, for the
+            balance alone: every asset and liability account stays listed. Example:
             Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),
@@ -232,13 +242,18 @@ async def asyncio_detailed(
 ) -> Response[Any | V1Error]:
     """List the latest entry per account
 
-     The most recent directive touching each account — how stale each part of the ledger is. Each row's
-    `entry_hash` names that directive (getEntryContext returns its file and line).
+     The most recent directive touching each asset and liability account — how stale each part of the
+    ledger is. Each row's `entry_hash` names that directive (getEntryContext returns its file and line).
+    `account`, `filter` and `time` change `balance` alone: it counts the account's own postings in the
+    entries they keep, up to the end of `time`'s period. Every asset and liability account stays listed
+    with the date and entry hash of its last entry in the whole ledger, so under a filter the balance is
+    not the balance on that date. For one account's balance read its register.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
+        account (str | Unset): Keeps the entries that touch this account or one under it, for the
+            balance alone: every asset and liability account stays listed. Example:
             Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),
@@ -290,13 +305,18 @@ async def asyncio(
 ) -> Any | V1Error | None:
     """List the latest entry per account
 
-     The most recent directive touching each account — how stale each part of the ledger is. Each row's
-    `entry_hash` names that directive (getEntryContext returns its file and line).
+     The most recent directive touching each asset and liability account — how stale each part of the
+    ledger is. Each row's `entry_hash` names that directive (getEntryContext returns its file and line).
+    `account`, `filter` and `time` change `balance` alone: it counts the account's own postings in the
+    entries they keep, up to the end of `time`'s period. Every asset and liability account stays listed
+    with the date and entry hash of its last entry in the whole ledger, so under a filter the balance is
+    not the balance on that date. For one account's balance read its register.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
+        account (str | Unset): Keeps the entries that touch this account or one under it, for the
+            balance alone: every asset and liability account stays listed. Example:
             Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),

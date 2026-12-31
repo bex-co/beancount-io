@@ -137,7 +137,10 @@ def sync_detailed(
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
+        account (str | Unset): Keeps the entries that touch this account or one under it. Totals
+            count every posting of those entries, the other accounts' too, so they are not this
+            account's balance. For one account's own figures read its register, its holdings (lots
+            only), its account report, or the interval totals with `accountName`. Example:
             Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),
@@ -213,7 +216,10 @@ def sync(
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
+        account (str | Unset): Keeps the entries that touch this account or one under it. Totals
+            count every posting of those entries, the other accounts' too, so they are not this
+            account's balance. For one account's own figures read its register, its holdings (lots
+            only), its account report, or the interval totals with `accountName`. Example:
             Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),
@@ -284,7 +290,10 @@ async def asyncio_detailed(
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
+        account (str | Unset): Keeps the entries that touch this account or one under it. Totals
+            count every posting of those entries, the other accounts' too, so they are not this
+            account's balance. For one account's own figures read its register, its holdings (lots
+            only), its account report, or the interval totals with `accountName`. Example:
             Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),
@@ -358,7 +367,10 @@ async def asyncio(
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
+        account (str | Unset): Keeps the entries that touch this account or one under it. Totals
+            count every posting of those entries, the other accounts' too, so they are not this
+            account's balance. For one account's own figures read its register, its holdings (lots
+            only), its account report, or the interval totals with `accountName`. Example:
             Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),

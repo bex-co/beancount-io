@@ -1,5 +1,11 @@
 import { z } from "@/shared/zod-openapi-setup";
-import { filterQuerySchema, ledgerIdOf, ledgerPathSchema } from "./schemas";
+import {
+  accountQuery,
+  filterQuerySchema,
+  ledgerIdOf,
+  ledgerPathSchema,
+} from "./schemas";
+import { EVENTS_ACCOUNT_DESCRIPTION } from "@/features/ledger/utils/account-filter-description";
 import { v1Route } from "@/server/rest/v1-route";
 import { intQuery } from "@/server/rest/v1-schemas";
 import { countedRows } from "@/shared/page-info";
@@ -64,6 +70,10 @@ const stringList = z.array(z.string());
 
 /** Only the Fava time window: the one filter that narrows a price history. */
 const timeQuerySchema = filterQuerySchema.pick({ time: true });
+
+const eventsQuerySchema = filterQuerySchema.extend({
+  account: accountQuery(EVENTS_ACCOUNT_DESCRIPTION),
+});
 
 /** One page of the bean-check errors (w31-routine/470). */
 const errorPageQuerySchema = z
@@ -174,9 +184,8 @@ export const VOCABULARY_READS: readonly VocabularyRead[] = [
   {
     segment: "events",
     summary: "List event directives",
-    description:
-      "Event directives in date order, with optional account, time, and Fava-expression filters.",
-    query: filterQuerySchema,
+    description: `Event directives in date order, with optional time and Fava-expression filters. \`account\`: ${EVENTS_ACCOUNT_DESCRIPTION}`,
+    query: eventsQuerySchema,
     schema: z.array(z.unknown()),
     fetch: (data, p) => data.getEvents(p),
   },

@@ -7,6 +7,7 @@ import { ASSET_VIEW_DESCRIPTION } from "@/features/s3/asset-view-description";
 import { resolveObjectKey } from "@/features/ledger/utils/object-key-alias";
 import { SUMMARY_PRECISION_DESCRIPTION } from "@/features/ledger/utils/report-summaries";
 import { REPORT_INTERVAL_DESCRIPTION } from "@/features/ledger/utils/report-conversion";
+import { ACCOUNT_TOTALS_DESCRIPTION } from "@/features/ledger/utils/account-filter-description";
 import { RELATIVE_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import { WITH_CHILDREN_DESCRIPTION } from "@/features/ledger/utils/with-children-description";
 import {
@@ -253,12 +254,17 @@ const vocabularyResources: readonly McpResourceDescriptor[] =
     },
   }));
 
+/** What a template says of one argument. */
+function argumentHint(name: string, description: string): string {
+  return `\`${name}\`: ${description}`;
+}
+
 /**
  * A template has no per-parameter descriptions, so a read that takes
  * `interval` says what it accepts in its own: REST states it on the query
  * parameter and GraphQL on the argument (w31-routine/222).
  */
-const INTERVAL_HINT = `\`interval\`: ${REPORT_INTERVAL_DESCRIPTION}`;
+const INTERVAL_HINT = argumentHint("interval", REPORT_INTERVAL_DESCRIPTION);
 
 /**
  * The analysis reads, as templates (w3-routine/m7).
@@ -272,14 +278,17 @@ const INTERVAL_HINT = `\`interval\`: ${REPORT_INTERVAL_DESCRIPTION}`;
  */
 const analysisResources: readonly McpResourceDescriptor[] = ANALYSIS_READS.map(
   (read) => {
-    const description = read.mcpDescription ?? read.description;
+    const description = [
+      read.mcpDescription ?? read.description,
+      ...Object.entries(read.mcpArguments ?? {}).map(([name, text]) =>
+        argumentHint(name, text),
+      ),
+      ...("interval" in read.query.shape ? [INTERVAL_HINT] : []),
+    ].join(" ");
     return {
       name: ledgerResourceName(read.segment),
       title: read.mcpSummary ?? read.summary,
-      description:
-        "interval" in read.query.shape
-          ? `${description} ${INTERVAL_HINT}`
-          : description,
+      description,
       mimeType: "application/json",
       uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/${read.segment}${read.uriPath}`,
       ...(read.uriPathAliases && {
@@ -470,14 +479,20 @@ const SUBTYPE_QUERY_KEYS = [
  * `time` says in its own which date the relative words resolve against, as
  * REST says on the query parameter and GraphQL on the argument (w31-routine/339).
  */
-const TIME_HINT = `\`time\`: ${RELATIVE_TIME_DESCRIPTION}`;
+const TIME_HINT = argumentHint("time", RELATIVE_TIME_DESCRIPTION);
 
 /**
  * Likewise the account journal says in its own what a missing `with_children`
  * does, as REST says on the query parameter and GraphQL on the input field
  * (w31-routine/426).
  */
-const WITH_CHILDREN_HINT = `\`with_children\`: ${WITH_CHILDREN_DESCRIPTION}`;
+const WITH_CHILDREN_HINT = argumentHint(
+  "with_children",
+  WITH_CHILDREN_DESCRIPTION,
+);
+
+/** Likewise what the statements count under `account` (w31-routine/673). */
+const ACCOUNT_HINT = argumentHint("account", ACCOUNT_TOTALS_DESCRIPTION);
 
 const withTimeHint = (
   descriptor: McpResourceDescriptor,
@@ -858,7 +873,7 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
         statement === "balance-sheet"
           ? "Balance sheet with report-only current earnings in equity and its interval series under the configured account names. Accepts account, filter, time, conversion, interval, and shape; returns the same structured data as REST."
           : "Financial statement with account, filter, time, conversion, interval, and shape parameters. Returns the same structured data as REST."
-      } ${SUMMARY_PRECISION_DESCRIPTION} ${INTERVAL_HINT}`,
+      } ${SUMMARY_PRECISION_DESCRIPTION} ${ACCOUNT_HINT} ${INTERVAL_HINT}`,
       mimeType: "application/json",
       uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/statements/${statement}`,
       listSegment: `statements/${statement}`,

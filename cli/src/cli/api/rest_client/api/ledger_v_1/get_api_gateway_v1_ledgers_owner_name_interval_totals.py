@@ -151,7 +151,10 @@ def sync_detailed(
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
+        account (str | Unset): Keeps the entries that touch this account or one under it. Totals
+            count every posting of those entries, the other accounts' too, so they are not this
+            account's balance. For one account's own figures read its register, its holdings (lots
+            only), its account report, or the interval totals with `accountName`. Example:
             Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),
@@ -180,7 +183,8 @@ def sync_detailed(
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
-        account_name (str | Unset): Restrict the totals to one account
+        account_name (str | Unset): The account whose totals are returned: only the postings to it
+            and to the accounts under it count. Omitted or empty, all accounts are added together.
         shape (GetApiGatewayV1LedgersOwnerNameIntervalTotalsShape | Unset): summary returns totals
             and non-zero accounts in one currency, as JSON numbers exact to 15 significant digits;
             fava returns the full chart payload, with exact decimal strings. Default:
@@ -238,7 +242,10 @@ def sync(
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
+        account (str | Unset): Keeps the entries that touch this account or one under it. Totals
+            count every posting of those entries, the other accounts' too, so they are not this
+            account's balance. For one account's own figures read its register, its holdings (lots
+            only), its account report, or the interval totals with `accountName`. Example:
             Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),
@@ -267,7 +274,8 @@ def sync(
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
-        account_name (str | Unset): Restrict the totals to one account
+        account_name (str | Unset): The account whose totals are returned: only the postings to it
+            and to the accounts under it count. Omitted or empty, all accounts are added together.
         shape (GetApiGatewayV1LedgersOwnerNameIntervalTotalsShape | Unset): summary returns totals
             and non-zero accounts in one currency, as JSON numbers exact to 15 significant digits;
             fava returns the full chart payload, with exact decimal strings. Default:
@@ -320,7 +328,10 @@ async def asyncio_detailed(
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
+        account (str | Unset): Keeps the entries that touch this account or one under it. Totals
+            count every posting of those entries, the other accounts' too, so they are not this
+            account's balance. For one account's own figures read its register, its holdings (lots
+            only), its account report, or the interval totals with `accountName`. Example:
             Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),
@@ -349,7 +360,8 @@ async def asyncio_detailed(
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
-        account_name (str | Unset): Restrict the totals to one account
+        account_name (str | Unset): The account whose totals are returned: only the postings to it
+            and to the accounts under it count. Omitted or empty, all accounts are added together.
         shape (GetApiGatewayV1LedgersOwnerNameIntervalTotalsShape | Unset): summary returns totals
             and non-zero accounts in one currency, as JSON numbers exact to 15 significant digits;
             fava returns the full chart payload, with exact decimal strings. Default:
@@ -405,7 +417,10 @@ async def asyncio(
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
-        account (str | Unset): Restrict to one account and its children Example:
+        account (str | Unset): Keeps the entries that touch this account or one under it. Totals
+            count every posting of those entries, the other accounts' too, so they are not this
+            account's balance. For one account's own figures read its register, its holdings (lots
+            only), its account report, or the interval totals with `accountName`. Example:
             Assets:Bank:Checking.
         filter_ (str | Unset): Fava filter. `#tag`/`^link` match exactly. Words match transaction
             narration/payee or note comments. `field:value` searches `account` (including postings),
@@ -434,7 +449,8 @@ async def asyncio(
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
-        account_name (str | Unset): Restrict the totals to one account
+        account_name (str | Unset): The account whose totals are returned: only the postings to it
+            and to the accounts under it count. Omitted or empty, all accounts are added together.
         shape (GetApiGatewayV1LedgersOwnerNameIntervalTotalsShape | Unset): summary returns totals
             and non-zero accounts in one currency, as JSON numbers exact to 15 significant digits;
             fava returns the full chart payload, with exact decimal strings. Default:

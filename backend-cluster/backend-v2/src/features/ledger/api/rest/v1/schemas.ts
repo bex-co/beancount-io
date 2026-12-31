@@ -1,5 +1,6 @@
 import { z } from "@/shared/zod-openapi-setup";
 import { JOURNAL_FILTER_DESCRIPTION } from "@/features/ledger/utils/journal-filter-description";
+import { ACCOUNT_ONLY_DESCRIPTION } from "@/features/ledger/utils/account-filter-description";
 import { FAVA_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import { PREVIEW_FLAG_DESCRIPTION } from "@/features/ledger/utils/preview-flag-description";
 import { createLedgerId } from "@/shared/str";
@@ -114,13 +115,20 @@ export const writeVerdictShape = {
   checkError: z.string().optional(),
 };
 
-/** Fava's own narrowing expressions, as `/journal` already publishes them. */
+/** An optional `account`, with what it does on the read that takes it. */
+export const accountQuery = (description: string) =>
+  z.string().optional().openapi({
+    description,
+    example: "Assets:Bank:Checking",
+  });
+
+/**
+ * Fava's own narrowing expressions, as `/journal` already publishes them. A
+ * read that keeps whole entries replaces `account` with its own text.
+ */
 export const filterQuerySchema = z
   .object({
-    account: z.string().optional().openapi({
-      description: "Restrict to one account and its children",
-      example: "Assets:Bank:Checking",
-    }),
+    account: accountQuery(ACCOUNT_ONLY_DESCRIPTION),
     filter: z.string().optional().openapi({
       description: JOURNAL_FILTER_DESCRIPTION,
       example: "#travel",

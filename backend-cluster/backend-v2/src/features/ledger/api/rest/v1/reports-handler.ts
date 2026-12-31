@@ -1,7 +1,8 @@
 import { JOURNAL_READS } from "./journal-reads";
 import { z } from "@/shared/zod-openapi-setup";
+import { ACCOUNT_TOTALS_DESCRIPTION } from "@/features/ledger/utils/account-filter-description";
 import { RELATIVE_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
-import { ledgerIdOf, ledgerPathSchema } from "./schemas";
+import { accountQuery, ledgerIdOf, ledgerPathSchema } from "./schemas";
 import { json } from "@/server/rest/v1-schemas";
 import { v1Route } from "@/server/rest/v1-route";
 import type { ServiceLayer } from "@/foundation/composition";
@@ -55,7 +56,7 @@ export const shapeQuery = z
 
 export const statementQuerySchema = z
   .object({
-    account: z.string().optional(),
+    account: accountQuery(ACCOUNT_TOTALS_DESCRIPTION),
     filter: z.string().optional(),
     time: z
       .string()
