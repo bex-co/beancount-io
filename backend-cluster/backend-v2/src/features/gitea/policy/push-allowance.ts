@@ -91,12 +91,13 @@ export async function checkPush(
   gitea: { baseUrl: string; authorization: string },
   ledgerClient: () => FavaApiClient,
   place: PushPlace,
+  /** Gitea's answer to whether the caller may push, when already asked. */
+  permission?: PushDenial | null,
 ): Promise<PushCheck> {
-  const denial = await checkPushPermission(
-    gitea.baseUrl,
-    gitea.authorization,
-    place,
-  );
+  const denial =
+    permission === undefined
+      ? await checkPushPermission(gitea.baseUrl, gitea.authorization, place)
+      : permission;
   if (denial) return { verdict: null, meter: null, refusal: denial };
 
   const owner = lookupLedgerOwner(deps, place.owner);

@@ -185,12 +185,12 @@ function handlerFor(policy: GitPasswordAuthPolicy): Handler {
   return handler!;
 }
 
-/** A receive-pack body for main, so the ref policy lets it through. */
-function pushBody() {
+/** A receive-pack body updating `ref`; main gets past the ref policy. */
+function pushBody(ref = "refs/heads/main") {
   return Readable.from([
     Buffer.from(
       pkt(
-        `${"0".repeat(40)} ${"1".repeat(40)} refs/heads/main\0report-status side-band-64k\n`,
+        `${"0".repeat(40)} ${"1".repeat(40)} ${ref}\0report-status side-band-64k\n`,
       ) + "0000",
     ),
   ]);
@@ -202,12 +202,14 @@ function request(
   username: string,
   password: string,
   repo = "a/x",
+  push: { body?: Readable; headers?: Record<string, string> } = {},
 ) {
   const headers = new Map<string, string>([
     [
       "Authorization",
       `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`,
     ],
+    ...Object.entries(push.headers ?? {}),
   ]);
   const set = new Map<string, string>();
   return {
@@ -218,7 +220,9 @@ function request(
     set: (name: string, value: string) => set.set(name, value),
     responseHeaders: set,
     headers: {},
-    req: endpoint.path === "git-receive-pack" ? pushBody() : Readable.from([]),
+    req:
+      push.body ??
+      (endpoint.path === "git-receive-pack" ? pushBody() : Readable.from([])),
     res: { once: jest.fn() },
     ip: "127.0.0.1",
     status: 0,
@@ -504,6 +508,16 @@ describe("a Gitea username and password", () => {
     );
   }
 
+  it("warn: the right one pushes to main and is counted once per request", async () => {
+    for (const endpoint of ENDPOINTS) {
+      const ctx = request(endpoint, "a", "gitea-secret");
+      await handlerFor("warn")(ctx);
+      expect(ctx.status).toBe(200);
+    }
+    expect(mockFetch).toHaveBeenCalledTimes(ENDPOINTS.length);
+    expect(await passwordCount("gitea")).toBe(ENDPOINTS.length);
+  });
+
   it("an app user's own, in any case, goes to Gitea with the header unchanged", async () => {
     const header = `Basic ${Buffer.from("A:gitea-secret").toString("base64")}`;
     for (const endpoint of [clone, push]) {
@@ -553,8 +567,40 @@ describe("a wrong password for an active account's Gitea username", () => {
         headers: [["WWW-Authenticate", 'Basic realm="Git"']],
       });
       expect(answers[1]).toEqual(answers[0]);
+      expect(await passwordCount("gitea")).toBe(0);
     });
   }
+
+  it.each<[string, () => Readable, Record<string, string>]>([
+    ["an empty push", () => Readable.from([]), {}],
+    ["a push it cannot read", pushBody, { "Content-Encoding": "gzip" }],
+    ["a push to another branch", () => pushBody("refs/heads/other"), {}],
+  ])(
+    "%s gets the answer an unknown username gets, before its body is read",
+    async (_name, body, headers) => {
+      const answers = [];
+      for (const username of ["a", "nobody"]) {
+        const ctx = request(ENDPOINTS[3], username, "wrong", "a/x", {
+          body: body(),
+          headers,
+        });
+        await handlerFor("warn")(ctx);
+        answers.push({
+          status: ctx.status,
+          body: ctx.body,
+          headers: [...ctx.responseHeaders],
+        });
+      }
+      expect(answers[0]).toEqual({
+        status: 401,
+        body: "Invalid credentials",
+        headers: [["WWW-Authenticate", 'Basic realm="Git"']],
+      });
+      expect(answers[1]).toEqual(answers[0]);
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(await passwordCount("gitea")).toBe(0);
+    },
+  );
 });
 
 describe("SidebandMessageInjector", () => {

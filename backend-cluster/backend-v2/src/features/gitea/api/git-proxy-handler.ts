@@ -17,7 +17,10 @@ import {
   checkPush,
   type PushMeter,
 } from "@/features/gitea/policy/push-allowance";
-import type { PushRefusalText } from "@/features/gitea/policy/push-permission";
+import {
+  checkPushPermission,
+  type PushRefusalText,
+} from "@/features/gitea/policy/push-permission";
 import fetch, { type RequestInit } from "node-fetch";
 import { logger } from "@/shared/logger";
 import { createRateLimiter } from "@/shared/rate-limiter";
@@ -968,12 +971,30 @@ export function setGitProxyHandler(
       const appUserId = auth.appUserId;
       forwardHeaders["Authorization"] = auth.authorization;
 
-      if (warnPassword) {
-        // The credential and the username stay out of the log: the count by
-        // path is what decides when `deny` can ship.
+      // Counts a password Gitea or the app accepted. The credential and the
+      // username stay out of the log: the count by path is what decides when
+      // `deny` can ship.
+      const countPassword = () => {
+        if (!warnPassword) return;
         proxyLogger.warn("Git password sign-in", { credential: kind, path });
         gitHttpPasswordAuthTotal.inc({ path: kind });
+      };
+      const pushing = path.endsWith("/git-receive-pack");
+      // Only Gitea knows whether a Gitea password is right, so a push asks it
+      // before anything here answers: a wrong password gets the answer an
+      // unknown username gets, whatever the push holds.
+      const target = kind === "gitea" && pushing && parseGitRepoPath(path);
+      const permission = target
+        ? await checkPushPermission(
+            config.gitea.internalBaseUrl,
+            auth.authorization,
+            { ...target, transport: "https" },
+          )
+        : undefined;
+      if (permission && "status" in permission) {
+        return turnAway(ctx, pushTurnedAway(permission.status));
       }
+      if (kind === "email" || pushing) countPassword();
       proxyLogger.debug("Proxying git request", {
         path,
         method: ctx.method,
@@ -1010,6 +1031,7 @@ export function setGitProxyHandler(
                   GATE_TIMEOUT_MS,
                 ),
               { ...push, transport: "https" },
+              permission,
             )
           : null;
       const verdict = checked?.verdict ?? null;
@@ -1084,6 +1106,7 @@ export function setGitProxyHandler(
         response.body.resume();
         return turnAway(ctx, invalidCredentials);
       }
+      if (kind === "gitea" && !pushing) countPassword();
 
       // Gitea may start answering a push, with progress lines, before it has
       // all of it. That answer is held back until the push is counted to its
