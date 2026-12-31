@@ -10,6 +10,10 @@ const authSearchSchema = z.object({
   next: searchString(),
 });
 
+/**
+ * The only link here comes from the API's `GET /ledger/editor/`, which older
+ * mobile builds open in a web view. Provider sign-in does not use this page.
+ */
 export const Route = createFileRoute("/auth/callback")({
   component: AuthPage,
   headers: noReferrerHeaders,

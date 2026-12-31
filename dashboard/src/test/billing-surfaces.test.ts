@@ -42,6 +42,8 @@ const IS_REACT_NATIVE_ALLOWED: Record<string, string> = {
     "the app draws its own header in the web view",
   "common/components/ledger-layout/ledger-switcher.tsx":
     "the app switches ledgers natively",
+  "features/auth/pages/auth-callback-page/index.tsx":
+    "only an older app's web view signs in with the link",
   "features/user-settings/pages/general/appearance-section/index.tsx":
     "the app owns the language setting",
 };

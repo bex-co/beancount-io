@@ -11,6 +11,7 @@ import { useOnMounted } from "@/common/hooks/use-on-mounted";
 import { Token } from "@/common/types/token";
 import { useIsAuthenticated } from "@/common/hooks/use-is-authenticated";
 import { postLegacyMobileAuthToken } from "@/common/providers/react-native-bridge-provider/legacy-auth-bridge";
+import { isReactNative } from "@/common/providers/react-native-bridge-provider/react-native-bridge";
 import { getSafeRedirectPath } from "@/common/lib/auth/auth";
 import { hardNavigate } from "@/common/lib/navigation/hard-navigate";
 
@@ -32,8 +33,20 @@ const AuthWithOneTimeToken = ({
   // Every way out replaces this page's history entry: its link is for one use,
   // so Back should not return to it.
   useOnMounted(async () => {
+    const next = getSafeRedirectPath(redirectTo);
     try {
       if (!isAuthenticated) {
+        // Only an older mobile app's web view signs in with the link. A browser
+        // signs in on the sign-in page.
+        if (!isReactNative()) {
+          await navigate({
+            to: "/auth/login",
+            search: { next },
+            replace: true,
+          });
+          return;
+        }
+
         const response = await signInWithOneTimeToken({
           variables: { token: oneTimeToken },
         });
@@ -53,7 +66,6 @@ const AuthWithOneTimeToken = ({
 
       // It may carry a query or target a cross-app page this router has no
       // route for, so navigate the document.
-      const next = getSafeRedirectPath(redirectTo);
       if (next) {
         hardNavigate(next, { replace: true });
         return;
@@ -101,8 +113,8 @@ const AuthWithOneTimeToken = ({
 };
 
 /**
- * Auth page component
- * Handles one-time token authentication and redirects accordingly
+ * Signs an older mobile app's web view in with the link's one-time token. A
+ * signed-in browser continues to `next`, and any other goes to sign-in.
  */
 const AuthPage = () => {
   const search = useSearch({ from: "/auth/callback" });
