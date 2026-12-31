@@ -89,6 +89,17 @@ describe("setOidcLoginRoutes", () => {
     const c = ctx({});
     await handler(OIDC_START_PATH)(c);
     expect(c.cookies.set).not.toHaveBeenCalled();
+    expect(c.set).toHaveBeenCalledWith("Cache-Control", "no-store");
+  });
+
+  it("sends no-store when the callback goes to an error page", async () => {
+    const { oidc, handler, ctx } = setup();
+    const errorPage = "https://money.example.com/auth/login?oidcError=failed";
+    oidc.finish.mockResolvedValueOnce(errorPage);
+    const c = ctx({ error: "access_denied", state: "s1" });
+    await handler(OIDC_CALLBACK_PATH)(c);
+    expect(c.redirect).toHaveBeenCalledWith(errorPage);
+    expect(c.set).toHaveBeenCalledWith("Cache-Control", "no-store");
   });
 
   it("finishes with the cookie state and clears the cookie", async () => {
