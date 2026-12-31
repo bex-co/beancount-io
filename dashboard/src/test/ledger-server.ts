@@ -12,14 +12,18 @@ export interface LedgerServer {
   delay: number;
   /** Whether strangers may read alice/books. */
   public: boolean;
+  /** Whether alice, who owns the ledger, may still write to it. */
+  writable: boolean;
   /** The ledger's newest commit. */
   head: string;
+  /** What else is answered, by operation. */
+  answers: Record<string, Record<string, unknown>>;
   /** Every request, in order. */
   requests: string[];
 }
 
 function answer(server: LedgerServer, name: string) {
-  const mine = server.session === "alice";
+  const mine = server.session === "alice" && server.writable;
   switch (name) {
     case "GetCurrentUser":
       return {
@@ -45,7 +49,12 @@ function answer(server: LedgerServer, name: string) {
           name: "books",
           fullName: "alice/books",
           private: !server.public,
-          permissions: { admin: mine, pull: true, push: mine },
+          // A stranger is told nothing of permissions.
+          permissions: server.session && {
+            admin: mine,
+            pull: true,
+            push: mine,
+          },
           options: { title: "Books", operatingCurrency: ["USD"] },
           favaOptions: {
             collapsePattern: [],
@@ -64,7 +73,7 @@ function answer(server: LedgerServer, name: string) {
     case "Logout":
       return { logout: { success: true } };
     default:
-      return {};
+      return server.answers[name] ?? {};
   }
 }
 
@@ -89,8 +98,9 @@ function fill(
 
 /**
  * The API for a test that renders the real routes at `/ledger/alice/books`.
- * As in the real one, anyone may ask who is signed in, and a private ledger
- * refuses a caller without a session.
+ * As in the real one, anyone may ask who is signed in, a private ledger
+ * refuses a caller without a session, and nobody writes to one or lists their
+ * ledgers without a session.
  */
 export function createLedgerServer(): {
   server: LedgerServer;
@@ -102,7 +112,9 @@ export function createLedgerServer(): {
     userDown: false,
     delay: 0,
     public: true,
+    writable: true,
     head: "one",
+    answers: {},
     requests: [],
   };
   const link = new ApolloLink(
@@ -114,7 +126,11 @@ export function createLedgerServer(): {
         const isUser = operationName === "GetCurrentUser";
         // The state when it was sent, as an answer is late in a real browser.
         const lost = server.down || (isUser && server.userDown);
-        const refused = !server.public && !server.session && !isUser;
+        const forMembers =
+          !server.public ||
+          definition.operation === "mutation" ||
+          operationName === "ListLedgers";
+        const refused = !server.session && !isUser && forMembers;
         const data = fill(
           definition.selectionSet,
           answer(server, operationName),

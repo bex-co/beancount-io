@@ -6,10 +6,14 @@ let signInRequired = false;
 let userId: string | undefined;
 let signedOutUserId: string | undefined;
 
+function notify() {
+  listeners.forEach((listener) => listener());
+}
+
 function setSignInRequired(next: boolean) {
   if (signInRequired === next) return;
   signInRequired = next;
-  listeners.forEach((listener) => listener());
+  notify();
 }
 
 /** Track dirty, mounted drafts in this document without storing their contents. */
@@ -19,8 +23,9 @@ export function registerProtectedDraft() {
   return () => {
     drafts.delete(draft);
     if (drafts.size) return;
-    setSignInRequired(false);
+    signInRequired = false;
     signedOutUserId = undefined;
+    notify();
   };
 }
 
@@ -61,4 +66,16 @@ function subscribe(listener: () => void) {
 
 export function useDraftSignInRequired() {
   return useSyncExternalStore(subscribe, getDraftSignInRequired, () => false);
+}
+
+/**
+ * Whether there is a draft on this page, for as long as that `matters`. While
+ * it does not, a draft that begins or ends renders nothing.
+ */
+export function useHasProtectedDraft(matters: boolean) {
+  return useSyncExternalStore(
+    subscribe,
+    () => matters && drafts.size > 0,
+    () => false,
+  );
 }

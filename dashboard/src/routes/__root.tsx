@@ -5,7 +5,10 @@ import ErrorPage from "@/common/root-route/error-page";
 import { ShellComponent } from "@/common/root-route/shell-component";
 import { RootComponent } from "@/common/root-route/root-component";
 import { mustAskForUser } from "@/common/apollo/signed-in-user";
-import { getDraftSignInRequired } from "@/common/lib/auth/draft-session";
+import {
+  getDraftSignInRequired,
+  notifySignedOutDraft,
+} from "@/common/lib/auth/draft-session";
 import { fetchUserProfile, toAuthContext } from "@/common/server-fn";
 import { detectLanguage } from "@/i18n/detect-language";
 
@@ -89,11 +92,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     // While a draft waits for its user to sign in again, its page stays theirs
     // until they leave it. A tab of New Entry is in the address too, and must
     // not take the draft away.
-    if (getDraftSignInRequired() && matches.at(-1)?.cause === "stay") {
-      const { userProfile, authStatus, authErrorKey } = matches[0]
-        .context as ReturnType<typeof toAuthContext>;
-      return { userProfile, authStatus, authErrorKey };
-    }
+    const { userProfile, authStatus, authErrorKey } = matches[0]
+      .context as ReturnType<typeof toAuthContext>;
+    const theirs = { userProfile, authStatus, authErrorKey };
+    const stays = matches.at(-1)?.cause === "stay";
+    if (stays && getDraftSignInRequired()) return theirs;
     // The router owns this instance. Complete translations before route heads
     // and SSR render; hydration awaits the same locale before rendering.
     // Reuse the Apollo profile for client navigation and preloads, unless its
@@ -111,7 +114,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       await context.localization.changeLanguage(detectLanguage());
     }
 
-    return toAuthContext(await profileResult);
+    const result = await profileResult;
+    // This may be the first to find that the session has ended.
+    const ended = result.status === "signed-out" && userProfile;
+    if (stays && ended && notifySignedOutDraft()) return theirs;
+    return toAuthContext(result);
   },
   loader: ({ context }) => {
     return {

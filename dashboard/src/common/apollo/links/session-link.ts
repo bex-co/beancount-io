@@ -1,6 +1,7 @@
 import { ApolloLink, Observable, type ApolloClient } from "@apollo/client";
 import { mergeMap, NEVER, of, tap } from "rxjs";
 import { handleSignedOutSession } from "@/common/apollo/links/auth-error-link";
+import { repeatRefusedReads } from "@/common/apollo/refused-reads";
 import {
   askForUser,
   canAskForUserAgain,
@@ -34,9 +35,14 @@ const signOutFields = new Map([
   ["DeleteAccount", "deleteAccount"],
 ]);
 
-/** Asks who is signed in, and leaves the page if its session has ended. */
+/**
+ * Asks who is signed in. Leaves the page if its session has ended, and brings
+ * it up to date if its user is back.
+ */
 export async function checkSession(client: ApolloClient) {
-  if (await askForUser(client)) handleSignedOutSession();
+  const found = await askForUser(client);
+  if (found === "ended") handleSignedOutSession();
+  if (found === "back") repeatRefusedReads(client);
 }
 
 /**

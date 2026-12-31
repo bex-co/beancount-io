@@ -200,12 +200,14 @@ export function canAskForUserAgain(client: ApolloClient, turn: number) {
 }
 
 /**
- * Asks who is signed in. Resolves to whether it was a user of this page whose
- * session has ended. Without an answer the page stays as it is. An answer
- * that is still under way may be about the session before, so this does not
- * wait for that one.
+ * Asks who is signed in. Resolves to whether the session of this page's user
+ * has ended, or they are back after nobody was. Without an answer the page
+ * stays as it is. An answer that is still under way may be about the session
+ * before, so this does not wait for that one.
  */
-export async function askForUser(client: ApolloClient): Promise<boolean> {
+export async function askForUser(
+  client: ApolloClient,
+): Promise<"ended" | "back" | undefined> {
   const before = cachedUser(client);
   let user;
   try {
@@ -218,10 +220,11 @@ export async function askForUser(client: ApolloClient): Promise<boolean> {
   } catch (error) {
     const answered =
       CombinedGraphQLErrors.is(error) && sayNobodyIsSignedIn(error.errors);
-    if (!answered) return false;
+    if (!answered) return undefined;
   }
   for (const listener of listeners) listener();
-  return !!before && !user;
+  if (before && !user) return "ended";
+  return !before && user ? "back" : undefined;
 }
 
 /** Calls `listener` after each answer to {@link askForUser}. */

@@ -493,7 +493,9 @@ export function ReceiptReviewForm({
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
-            {corrected && <DraftSessionNotice />}
+            {/* Also without a correction: reading the receipt again would
+                spend the AI allowance again. */}
+            <DraftSessionNotice />
             <div className="flex justify-end space-x-2">
               <Button type="button" variant="outline" onClick={onReset}>
                 {t("receipt.review.uploadDifferentReceipt")}

@@ -1,5 +1,6 @@
 import type { ApolloClient } from "@apollo/client";
 import { isUnauthenticatedError } from "@/common/apollo/links/auth-error-link";
+import type { GetLedgerQuery } from "@/graphql/definitions";
 
 /**
  * Queries that only run when the user presses a button, and whose answer goes
@@ -24,14 +25,21 @@ export function onRefusedReadsRepeat(read: () => void) {
   return () => void unwatched.delete(read);
 }
 
+/** A public ledger, read as by a stranger: the answer names no permissions. */
+function isStrangersLedger(data: unknown) {
+  return (data as GetLedgerQuery | undefined)?.getLedger?.permissions === null;
+}
+
 /**
- * Reads again what the page on screen was refused because the session had
- * ended, and nothing else. A read that fails now is reported by its own view.
+ * Reads again what the page on screen was refused, or was answered as a
+ * stranger is, because the session had ended, and nothing else. A read that
+ * fails now is reported by its own view.
  */
 export function repeatRefusedReads(client: ApolloClient) {
   for (const query of client.getObservableQueries()) {
+    const { data, error } = query.getCurrentResult();
     if (
-      isUnauthenticatedError(query.getCurrentResult().error) &&
+      (isUnauthenticatedError(error) || isStrangersLedger(data)) &&
       !ASKED_FOR.has(query.queryName ?? "")
     ) {
       void query.refetch().catch(() => undefined);
