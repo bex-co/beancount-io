@@ -1,9 +1,11 @@
 /**
  * What a failed read of the signed-in user may bring back, and what not
  * (w31-routine/710), and when the page makes way for another user's
- * (w31-routine/720), through the browser's real client and links. The page
- * itself is in `routes/__tests__/user-not-read.test.tsx`.
+ * (w31-routine/720), also one whose sign-in told no tab (w31-routine/722),
+ * through the browser's real client and links. The page itself is in
+ * `routes/__tests__/user-not-read.test.tsx`.
  */
+import { InMemoryCache } from "@apollo/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   hardNavigate,
@@ -15,11 +17,20 @@ import {
   SignInDocument,
   GetLatestLedgerCommitDocument,
 } from "@/graphql/definitions";
+import { blockLocalStorage } from "@/test/blocked-storage";
+import { stubLocalStorage } from "@/test/stub-local-storage";
 
 vi.mock("@/common/lib/navigation/hard-navigate", () => ({
   hardNavigate: vi.fn(),
   reloadPage: vi.fn(),
 }));
+// The router's own `hydrate` runs here, with no routes and the tab's client.
+vi.mock("@/routeTree.gen", async () => {
+  const { createRootRoute } = await import("@tanstack/react-router");
+  return { routeTree: createRootRoute() };
+});
+const newest = vi.hoisted(() => ({ client: undefined as unknown }));
+vi.mock("@/common/apollo/client", () => ({ getClient: () => newest.client }));
 
 type Name = "alice" | "bob";
 const profile = (name: Name) => ({
@@ -83,7 +94,7 @@ async function openTab() {
   const { fetchUserProfile, toAuthContext } =
     await import("@/common/server-fn/user");
   const { forgetPageUser } = await import("@/common/apollo/signed-in-user");
-  const client = createApolloCsrClient();
+  const client = (newest.client = createApolloCsrClient());
   const ask = async (body: object | Error) => {
     const result = fetchUserProfile(client);
     await reply("GetCurrentUser", body);
@@ -138,10 +149,27 @@ async function openTab() {
 
 type Tab = Awaited<ReturnType<typeof openTab>>;
 
+/** A tab whose page the server has drawn for `name`, nobody, or it cannot say. */
+async function loadTab(name: Name | null | undefined) {
+  const tab = await openTab();
+  const { getRouter } = await import("@/router");
+  const cache = new InMemoryCache();
+  if (name !== undefined) {
+    cache.writeQuery({ query: GetCurrentUserDocument, ...user(name) });
+  }
+  await getRouter().options.hydrate!({
+    language: "en",
+    translation: undefined,
+    apolloState: cache.extract() as Record<string, string>,
+  });
+  return tab;
+}
+
 let otherTab: BroadcastChannel;
 let heard: unknown[];
 /** Each test opens its own tab; those of the tests before are closed. */
 let channels: BroadcastChannel[] = [];
+let closeTabs: AbortController;
 
 beforeEach(() => {
   waiting = [];
@@ -166,6 +194,13 @@ beforeEach(() => {
       });
     });
   });
+  closeTabs = new AbortController();
+  const { signal } = closeTabs;
+  const listen = window.addEventListener.bind(window);
+  vi.spyOn(window, "addEventListener").mockImplementation(
+    (type: string, listener: EventListenerOrEventListenerObject) =>
+      listen(type, listener, { signal }),
+  );
   vi.stubGlobal(
     "BroadcastChannel",
     class extends BroadcastChannel {
@@ -181,6 +216,8 @@ beforeEach(() => {
 afterEach(() => {
   channels.forEach((channel) => channel.close());
   channels = [];
+  closeTabs.abort();
+  vi.mocked(window.addEventListener).mockRestore();
   vi.unstubAllGlobals();
 });
 
@@ -483,5 +520,131 @@ describe("a page that stays", () => {
     tab.forget();
     await tab.signIn();
     expect(await tab.ask(user("bob"))).toBe("bob");
+  });
+});
+
+describe("a page that loads for a user of whom no other tab was told", () => {
+  let store: Map<string, string>;
+  /** Lets every tab hear what was stored, and ask. */
+  const settle = () => new Promise((done) => setTimeout(done, 50));
+
+  beforeEach(() => {
+    store = stubLocalStorage({});
+    // As a browser tells the other tabs. The one that writes hears it here
+    // too, and must not mind.
+    const change = (key: string, newValue: string | null) => {
+      const oldValue = store.get(key) ?? null;
+      if (oldValue === newValue) return;
+      if (newValue === null) store.delete(key);
+      else store.set(key, newValue);
+      window.dispatchEvent(
+        new StorageEvent("storage", { key, oldValue, newValue }),
+      );
+    };
+    localStorage.setItem = change;
+    localStorage.removeItem = (key) => change(key, null);
+  });
+
+  it.each([
+    ["at once", async () => undefined],
+    ["after a sign-in page", () => loadTab(null)],
+  ])("makes the page of somebody else load anew, %s", async (_, between) => {
+    const tab = await loadTab("alice");
+    await between();
+    await loadTab("bob");
+    await reply("GetCurrentUser", user("bob"));
+    await expectPageLeft(tab);
+    await settle();
+    expect(waiting).toEqual([]);
+    expect(heard).toEqual([]);
+  });
+
+  it("does so too when it could not be drawn for them, and learns it later", async () => {
+    const tab = await loadTab("alice");
+    const late = await loadTab(undefined);
+    expect(await late.ask(lost)).toBe("unavailable");
+    expect(await late.ask(user("bob"))).toBe("bob");
+    await reply("GetCurrentUser", user("bob"));
+    await expectPageLeft(tab);
+  });
+
+  it("leaves the page of the same user alone", async () => {
+    const tab = await loadTab("alice");
+    await loadTab("alice");
+    await loadTab(null);
+    await loadTab("alice");
+    await settle();
+    expect(waiting).toEqual([]);
+    expect(tab.cached()).toBe("alice");
+    expect(reloadPage).not.toHaveBeenCalled();
+  });
+
+  it("leaves the same user's pages alone that could not be drawn for them", async () => {
+    await loadTab("alice");
+    const first = await loadTab(undefined);
+    const second = await loadTab(undefined);
+    expect(await first.ask(user("alice"))).toBe("alice");
+    await settle();
+    expect(await second.ask(user("alice"))).toBe("alice");
+    await settle();
+    expect(waiting).toEqual([]);
+    expect(reloadPage).not.toHaveBeenCalled();
+  });
+
+  it("brings the same user back to a page that was signed out", async () => {
+    const tab = await loadTab("alice");
+    otherTab.postMessage("signed-out");
+    await vi.waitFor(() => expect(hardNavigate).toHaveBeenCalledOnce());
+    await loadTab(null);
+    await loadTab("alice");
+    await reply("GetCurrentUser", user("alice"));
+    await settle();
+    expect(waiting).toEqual([]);
+    expect(reloadPage).not.toHaveBeenCalled();
+    // The session is theirs again: a failed read keeps them on the page.
+    tab.clear();
+    expect(await tab.ask(lost)).toBe("alice");
+  });
+
+  it("asks nothing of a page that has no user", async () => {
+    await loadTab(null);
+    await loadTab("bob");
+    await settle();
+    expect(waiting).toEqual([]);
+  });
+
+  it("does not make two tabs ask in turns when each is told of another user", async () => {
+    await loadTab("bob");
+    await loadTab("alice");
+    await reply("GetCurrentUser", user("bob"));
+    await settle();
+    expect(waiting).toEqual([]);
+    expect(reloadPage).not.toHaveBeenCalled();
+  });
+
+  it("stores the user's id and nothing else, until they sign out", async () => {
+    const tab = await loadTab("alice");
+    expect([...store.values()]).toEqual(["alice-id"]);
+    const late = tab.client.query({
+      query: GetCurrentUserDocument,
+      fetchPolicy: "network-only",
+    });
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    await tab.signOut();
+    await reply("GetCurrentUser", user("alice"));
+    await late;
+    expect(store.size).toBe(0);
+  });
+
+  it("opens where the browser blocks storage", async () => {
+    const unblock = blockLocalStorage();
+    try {
+      const tab = await loadTab("alice");
+      expect(tab.cached()).toBe("alice");
+      expect(await tab.ask(user(null))).toBe("signed-out");
+      expect(await tab.ask(user("alice"))).toBe("alice");
+    } finally {
+      unblock();
+    }
   });
 });

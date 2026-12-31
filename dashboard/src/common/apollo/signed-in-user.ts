@@ -37,10 +37,15 @@ interface Session {
   pageUser?: string;
   /** Somebody else is signed in, and the page makes way for theirs. */
   left?: boolean;
+  /** The page has loaded, and the server could not say yet for whom. */
+  untold?: boolean;
 }
 
 /** The user of a page that the server could not name before a sign-in. */
 const UNKNOWN = "";
+
+/** In local storage: the id, and nothing else, of who was last signed in. */
+const USER_ID_KEY = "beancount-signed-in-user";
 
 const sessions = new WeakMap<ApolloClient, Session>();
 const listeners = new Set<() => void>();
@@ -62,6 +67,44 @@ function cachedUser(client: ApolloClient) {
 
 function pageUser(client: ApolloClient) {
   return (sessionOf(client).pageUser ??= cachedUser(client)?.id);
+}
+
+/**
+ * Keeps who is signed in on this browser. When that changes, the browser tells
+ * the other tabs ({@link onUserElsewhere}), whatever has set the cookie: a
+ * sign-in through an identity provider is a redirect, with no mutation that
+ * could tell them (w31-routine/722).
+ */
+function keepUserId(id: string | undefined) {
+  try {
+    if (id) localStorage.setItem(USER_ID_KEY, id);
+    else localStorage.removeItem(USER_ID_KEY);
+  } catch {
+    // Storage is blocked: the other tabs find out when they next ask.
+  }
+}
+
+/**
+ * For a page that has just loaded: whom the server has drawn it for. If it
+ * could not say, the page's first answer does ({@link noteUserAnswer}).
+ */
+export function noteUserOfPage(client: ApolloClient) {
+  const user = cachedUser(client);
+  sessionOf(client).untold = user === undefined;
+  if (user !== undefined) keepUserId(user?.id);
+}
+
+/**
+ * Calls `listener` when a page in another tab has found somebody signed in
+ * whom this page does not take for its signed-in user.
+ */
+export function onUserElsewhere(client: ApolloClient, listener: () => void) {
+  window.addEventListener("storage", ({ key, newValue }) => {
+    if (key !== USER_ID_KEY || !newValue) return;
+    const { over, answered } = sessionOf(client);
+    const signedIn = over <= answered && cachedUser(client) !== null;
+    if (!signedIn || pageUser(client) !== newValue) listener();
+  });
 }
 
 /** Whether these errors say that nobody is signed in, and not that it failed. */
@@ -96,7 +139,13 @@ export function noteUserAnswer(
   const session = sessionOf(client);
   session.pageUser ??= user?.id;
   session.answered = turn;
-  if (session.over <= turn) session.user = user ?? undefined;
+  if (session.over > turn) return;
+  session.user = user ?? undefined;
+  // A user is kept once per page, not with each answer: two tabs that were
+  // told of two users would make each other ask again, without end.
+  if (user && !session.untold) return;
+  session.untold = false;
+  keepUserId(user?.id);
 }
 
 /** Whether `user` is somebody else than the user of this page. */

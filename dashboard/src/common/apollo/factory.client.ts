@@ -13,7 +13,10 @@ import {
   checkSession,
   createSessionLink,
 } from "@/common/apollo/links/session-link";
-import { noteSessionElsewhere } from "@/common/apollo/signed-in-user";
+import {
+  noteSessionElsewhere,
+  onUserElsewhere,
+} from "@/common/apollo/signed-in-user";
 
 let clientInstance: ReturnType<typeof createApolloCsrClientImpl> | null = null;
 
@@ -39,14 +42,19 @@ function createApolloCsrClientImpl() {
     ]),
     cache: new InMemoryCache(),
   });
-  sessionChannel?.addEventListener("message", ({ data }) => {
+  const hear = (signedOut: boolean) => {
     // Either way it is no longer sure that this user is signed in, and a read
     // that fails must not keep them on the page.
-    const signedOut = data === "signed-out";
     if (!noteSessionElsewhere(client, signedOut)) return;
     if (signedOut) handleSignedOutSession();
     else void checkSession(client);
+  };
+  sessionChannel?.addEventListener("message", ({ data }) => {
+    hear(data === "signed-out");
   });
+  if (typeof window !== "undefined") {
+    onUserElsewhere(client, () => hear(false));
+  }
   return client;
 }
 
