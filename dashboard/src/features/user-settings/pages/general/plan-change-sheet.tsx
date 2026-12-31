@@ -124,7 +124,8 @@ type Outcome =
  * preview. A payment the bank must approve is approved here with Stripe.js,
  * or on Stripe's hosted invoice page when Stripe.js cannot run; nothing here
  * reports a pending change as done. The sheet cannot be closed while a change
- * is being sent, since only it can ask for that approval (w31-routine/705).
+ * is being sent, since only it can ask for that approval (w31-routine/705),
+ * nor while a Checkout is being created (w31-routine/708).
  */
 export function PlanChangeSheet({
   target,
@@ -157,7 +158,8 @@ export function PlanChangeSheet({
   t: Translate;
   onClose: () => void;
   onCloseAutoFocus?: (event: Event) => void;
-  onCheckout: (target: PlanChangeTarget) => void;
+  /** Resolves once the browser is on its way, or the session was refused. */
+  onCheckout: (target: PlanChangeTarget) => Promise<void> | void;
   onManageBilling: () => void;
   /** Refetch the plan: the Refresh button after a bank approval elsewhere. */
   onChanged: () => void;
@@ -327,7 +329,7 @@ export function PlanChangeSheet({
     );
     if (params) track("plan_change_confirmed", params);
     if (chosen.kind === "NEW") {
-      onCheckout(target);
+      await onCheckout(target);
       return;
     }
     try {

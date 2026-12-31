@@ -32,6 +32,7 @@ import { cyclePrice, planForPrice } from "../stripe-config";
 import {
   MOCK_TIER_QUOTAS,
   mockActiveSubscriptionData,
+  mockNoSubscriptionData,
 } from "./subscription-test-utils";
 
 const { approve } = vi.hoisted(() => ({ approve: vi.fn() }));
@@ -45,6 +46,7 @@ const GROWTH = cyclePrice("growth", "yearly").priceId;
 const PREMIUM = cyclePrice("premium", "yearly").priceId;
 const ORGANIZATION = cyclePrice("organization", "yearly").priceId;
 const PERIOD_END = "2027-06-15T12:00:00Z";
+const CHECKOUT = "https://checkout.invalid/cs_1";
 
 const PLAN_READS = [
   "GetCurrentUser",
@@ -61,9 +63,11 @@ const account = {
 };
 const server = {
   account,
+  /** The account has no plan yet, so choosing one goes to Checkout. */
+  free: false,
   /** Reads that lose the connection. */
   failing: [] as readonly Read[],
-  /** While set, a read of the subscription waits here. */
+  /** While set, a read of the subscription and a new Checkout wait here. */
   held: undefined as (() => void)[] | undefined,
   /** What the next action does instead of answering. */
   action: undefined as "refuse" | "lose the answer" | undefined,
@@ -77,6 +81,7 @@ const tierOf = (priceId: string) =>
   planForPrice(priceId)!.tier.toUpperCase() as "GROWTH";
 
 function subscriptionStatus() {
+  if (server.free) return mockNoSubscriptionData;
   const data = structuredClone(mockActiveSubscriptionData);
   const [subscription] = data.subscriptionStatus.subscriptions;
   const { priceId, ending, scheduled } = server.account;
@@ -124,6 +129,12 @@ function preview(targetPriceId: string) {
       ...(targetPriceId === priceId && {
         kind: null,
         refusal: "CURRENT_PLAN",
+      }),
+      ...(server.free && {
+        kind: "NEW",
+        effect: "CHECKOUT",
+        currentPriceId: null,
+        prorationDate: null,
       }),
     },
   };
@@ -177,7 +188,7 @@ const reads: Record<string, (variables: { priceId: string }) => object> = {
       defaultCurrency: null,
       emailReportStatus: null,
       hasEverSubscribed: true,
-      tier: tierOf(server.account.priceId),
+      tier: server.free ? "FREE" : tierOf(server.account.priceId),
       limits: {
         __typename: "UserLimits",
         ledgersUsed: 1,
@@ -200,6 +211,14 @@ const actions: typeof reads = {
     update("cancelScheduledPlanChange", { scheduled: null }),
   CancelSubscription: () => update("cancelSubscription", { ending: true }),
   ResumeSubscription: () => update("resumeSubscription", { ending: false }),
+  CreateSubscriptionSession: () => ({
+    createSubscriptionSession: {
+      success: true,
+      message: null,
+      sessionId: "cs_1",
+      sessionUrl: CHECKOUT,
+    },
+  }),
 };
 
 /** Requests the server has not answered yet, but for those it holds. */
@@ -233,7 +252,12 @@ const link = new ApolloLink(
         return;
       }
       server.sent.push(operationName);
-      later(() => {
+      const { held } = server;
+      const soon =
+        held && operationName === "CreateSubscriptionSession"
+          ? (respond: () => void) => void held.push(respond)
+          : later;
+      soon(() => {
         if (server.action === "refuse") {
           observer.next({
             errors: [
@@ -385,6 +409,7 @@ async function start({ from, open }: Action) {
 beforeEach(() => {
   Object.assign(server, {
     account,
+    free: false,
     failing: [],
     held: undefined,
     action: undefined,
@@ -647,6 +672,93 @@ describe("while a change is being sent", () => {
     await settle();
     expect(approvalLink()).toBeInTheDocument();
   });
+});
+
+describe("on the way to Checkout", () => {
+  const checkout: Action = {
+    ...upgrade,
+    open: () => user.click(planCard("PREMIUM", "Upgrade")),
+  };
+  const proceed = () =>
+    screen.getByRole("button", {
+      name: text("userSettings.planChangeContinueToCheckout"),
+    });
+  const press = (name: string) => () =>
+    fireEvent.click(within(sheet()!).getByRole("button", { name }));
+  const WAYS_OUT: [way: string, leave: () => void][] = [
+    ["Escape", () => fireEvent.keyDown(document, { key: "Escape" })],
+    ["a click outside", () => fireEvent.pointerDown(document.body)],
+    ["Close", press(text("common.closeDialog"))],
+    ["Not now", press(text("userSettings.planChangeNotNow"))],
+  ];
+  /** Where the browser is heading. The page is never left here. */
+  const heading = () => window.location.href;
+  let page: ReturnType<typeof openBilling>;
+
+  beforeEach(async () => {
+    vi.stubGlobal("location", { href: "", origin: "http://localhost" });
+    vi.stubGlobal("stop", () => (window.location.href = ""));
+    server.free = true;
+    page = await start(checkout);
+    proceed().focus();
+  });
+
+  it.each(WAYS_OUT)(
+    "%s does not close the sheet while the session is created",
+    async (_way, leave) => {
+      server.held = [];
+      fireEvent.click(proceed());
+      await settle();
+      leave();
+      expect(sheet()).toBeInTheDocument();
+      // Tab would leave a dialog that has nothing left to focus.
+      expect(sheet()).toHaveFocus();
+      act(server.held[0]);
+      await settle();
+      expect(heading()).toBe(CHECKOUT);
+      expect(server.sent).toEqual(["CreateSubscriptionSession"]);
+    },
+  );
+
+  it.each(WAYS_OUT)(
+    "%s stops the browser while the payment page has not come up",
+    async (_way, leave) => {
+      fireEvent.click(proceed());
+      await settle();
+      expect(heading()).toBe(CHECKOUT);
+      leave();
+      expect(sheet()).toBeNull();
+      expect(heading()).toBe("");
+    },
+  );
+
+  it("a reader who has left Billing is not taken to the payment page", async () => {
+    fireEvent.click(proceed());
+    page.unmount();
+    await settle();
+    expect(server.sent).toEqual(["CreateSubscriptionSession"]);
+    expect(heading()).toBe("");
+  });
+
+  it.each([
+    ["refuse", REFUSED],
+    ["lose the answer", OFFLINE],
+  ] as const)(
+    "a session that could not be created keeps the sheet and says so (%s)",
+    async (action, message) => {
+      server.action = action;
+      fireEvent.click(proceed());
+      await settle();
+      expect(toasts()).toEqual([message]);
+      expect(heading()).toBe("");
+      expect(proceed()).toHaveFocus();
+
+      server.action = undefined;
+      fireEvent.click(proceed());
+      await settle();
+      expect(heading()).toBe(CHECKOUT);
+    },
+  );
 });
 
 describe("Refresh, after the bank's approval was asked for on Stripe's page", () => {

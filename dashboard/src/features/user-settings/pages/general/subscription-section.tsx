@@ -235,6 +235,16 @@ export function SubscriptionSection({
   const [sheetTarget, setSheetTarget] = useState<PlanChangeTarget | null>(
     initialTarget,
   );
+  // How far the way to Stripe's page has got. The session is created while the
+  // sheet is locked, but the browser's Back still leaves Billing. Closing the
+  // sheet stops a browser that has not got there yet (w31-routine/708).
+  const checkout = useRef<"creating" | "leaving" | null>(null);
+  useEffect(
+    () => () => {
+      checkout.current = null;
+    },
+    [],
+  );
   // The bank is asked to approve a payment, with the sheet out of the way.
   const [approving, setApproving] = useState(false);
   const planOpener = useRef<HTMLButtonElement | null>(null);
@@ -254,6 +264,7 @@ export function SubscriptionSection({
   }, [tierQuotas]);
 
   const startCheckout = async (target: PlanChangeTarget) => {
+    checkout.current = "creating";
     track("checkout_started", {
       surface: target.surface,
       target_tier: tierInfoByKey(target.tier).userTier,
@@ -268,6 +279,8 @@ export function SubscriptionSection({
       });
       const result = response.data?.createSubscriptionSession;
       if (result?.success && result.sessionUrl) {
+        if (!checkout.current) return;
+        checkout.current = "leaving";
         rememberReturnPath(returnTo);
         window.location.href = result.sessionUrl;
       } else {
@@ -660,13 +673,15 @@ export function SubscriptionSection({
         t={t}
         returnTo={returnTo}
         onClose={() => {
+          if (checkout.current === "leaving") window.stop();
+          checkout.current = null;
           setSheetTarget(null);
           onSheetClose?.();
         }}
         onCloseAutoFocus={(event) =>
           restoreDialogFocus(event, planOpener.current)
         }
-        onCheckout={(target) => void startCheckout(target)}
+        onCheckout={startCheckout}
         onManageBilling={() =>
           void handleManageBilling(stripePlanConfig.clientId)
         }
