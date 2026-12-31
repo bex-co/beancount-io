@@ -449,17 +449,43 @@ def test_a_root_name_with_a_backtick_stays_inside_one_code_span_everywhere() -> 
     assert text.count("a`b.bean") == 5
 
 
-@pytest.mark.parametrize("character", ["\x85", "\u2028", "\u2029", "\u202e", "\u2066"])
-def test_an_account_name_adds_no_line_and_reorders_no_text(character: str) -> None:
-    text = _described(open_accounts=[f"Assets:A{character}# Extra", "Assets:Cash"])
-    assert character not in text
-    assert len(text.splitlines()) == len(_described().splitlines())
-    assert not any(line.startswith("# Extra") for line in text.splitlines())
+@pytest.mark.parametrize(
+    "character", ["\xa0", "\u202f", "\u3000", "\x85", "\u2028", "\u2029", "\u202e", "\u2066", "\U000e0041"]
+)
+def test_an_account_name_with_a_space_or_a_hidden_character_is_counted(tmp_path: Path, character: str) -> None:
+    """Beancount opens each of these without an error, so the words in the name would read as a sentence."""
+    books = _files(tmp_path, {"main.bean": ACCOUNTS + f"2025-01-01 open Assets:A{character}Extra{character}words\n"})
+    run = bea(["--no-input", "--json", "init", "--existing", str(books)], tmp_path)
+    assert run.returncode == 0, run.stderr
+    data = json.loads(run.stdout)["data"]
+    assert data["errors"] == [] and f"Assets:A{character}Extra{character}words" in data["open_accounts"]
+    agents = (books / "AGENTS.md").read_text()
+    assert "Extra" not in agents and character not in agents
+    every = 'bea --file main.bean query "SELECT account FROM #accounts WHERE close IS NULL"'
+    counted = f"1 not listed (not a plain account name) (run `{every}` for all)"
+    assert f"Open accounts: Assets:Bank:Checking, Equity:Opening, {counted}.\n" in agents
+
+
+def test_accounts_left_out_for_their_name_stay_in_the_total() -> None:
+    accounts = [f"Assets:Cash{number}" for number in range(31)]
+    text = _described(open_accounts=["Assets:A\xa0b", *accounts], plugins=[])
+    listed = f"Open accounts: 32, including {', '.join(accounts[:30])}, 1 not listed (not a plain account name) (run `"
+    assert listed in text
+
+
+def test_a_name_left_out_beside_an_encrypted_file_gives_the_command_once() -> None:
+    unlisted = {"files": 0, "operating_currencies": 0, "open_accounts": 2, "plugins": 0}
+    text = _described(open_accounts=["Assets:A\xa0b", "Assets:Cash"], unlisted=unlisted, plugins=[])
+    counted = "Assets:Cash, 1 not listed (not a plain account name), 2 not listed (declared only in an encrypted file; "
+    assert f"Open accounts: {counted}" in text
+    assert text.count("SELECT account") == 1
 
 
 def test_account_names_keep_the_joiners_and_marks_their_scripts_use() -> None:
-    """Persian, Arabic, Hebrew and Indic names hold these; escaped, a name copied from the file matches no account."""
+    """Persian, Arabic, Hebrew, Indic and Thai names hold these; a name left out here is an account not described."""
     accounts = ["Expenses:A\u0645\u06cc\u200c\u0634\u0648\u062f", "Assets:A\u200f\u05d1\u05e0\u05e7"]
+    accounts += ["Assets:\u0e18\u0e19\u0e32\u0e04\u0e32\u0e23\u0e17\u0e35\u0e48"]
+    accounts += ["Expenses:\u0939\u093f\u0928\u094d\u0926\u0940"]
     accounts += [f"Assets:A{mark}b" for mark in ("\u200d", "\u200e", "\u061c")]
     assert f"Open accounts: {', '.join(accounts)}.\n" in _described(open_accounts=accounts)
 

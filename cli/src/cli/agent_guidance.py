@@ -272,6 +272,20 @@ def _example_destination(files: list[str]) -> str:
 _MODULE_NAME = re.compile(r"[\w-]+(?:\.[\w-]+)*")
 
 
+#: Characters `str.isprintable` refuses that honest names hold: the joiners of
+#: Persian and Indic scripts, and the Arabic and Hebrew direction marks.
+_SCRIPT_MARKS = re.compile("[\u061c\u200c-\u200f]")
+
+
+def _plain_name(account: str) -> bool:
+    """Whether an account name holds no hidden character and no space past ASCII.
+
+    Beancount reads no ASCII space in a name, but any character past ASCII, a
+    no-break space or a line separator included.
+    """
+    return _SCRIPT_MARKS.sub("", account).isprintable()
+
+
 def _one_line(text: str) -> str:
     """`inert_line`, with the Unicode line and paragraph separators escaped too."""
     return inert_line(text).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
@@ -359,8 +373,8 @@ def existing_agents_text(description: dict[str, Any], *, today: str) -> str:
 
     Agents read this file as instructions and the ledger may be someone
     else's, so its text stays data: each value keeps to the line it is on, and
-    a currency or plugin that is not a name is counted instead of quoted. So
-    is each name that only an encrypted file declares.
+    a currency, plugin or account that is not a plain name is counted instead
+    of quoted. So is each name that only an encrypted file declares.
     """
     name = Path(description["root"]).name
     destination, config = _destination(description)
@@ -378,12 +392,13 @@ def existing_agents_text(description: dict[str, Any], *, today: str) -> str:
     beside = beside_ledger_plugins(description)
     accounts, encrypted_only = description["open_accounts"], unlisted["open_accounts"]
     every = f"run {_code(every_account_command(name, pythonpath=bool(beside)))} for all"
-    listed = [_one_line(account) for account in accounts[:LISTED_ACCOUNTS]]
-    account_text = _listed(listed, encrypted_only, see=f"; {every}") or "none"
-    if len(accounts) > LISTED_ACCOUNTS:
+    plain = [account for account in accounts if _plain_name(account)]
+    malformed = _malformed(len(accounts) - len(plain), "a plain account name")
+    account_text = _listed(plain[:LISTED_ACCOUNTS], encrypted_only, malformed=malformed, see=f"; {every}") or "none"
+    if len(plain) > LISTED_ACCOUNTS:
         account_text = f"{len(accounts) + encrypted_only}, including {account_text}"
-        if not encrypted_only:
-            account_text += f" ({every})"
+    if (malformed or len(plain) > LISTED_ACCOUNTS) and not encrypted_only:
+        account_text += f" ({every})"
     named = [plugin["name"] for plugin in description["plugins"] if plugin["name"] is not None]
     modules_named = [f"`{plugin}`" for plugin in named if _MODULE_NAME.fullmatch(plugin)]
     malformed = _malformed(len(named) - len(modules_named), "a module name")
