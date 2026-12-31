@@ -52,6 +52,11 @@ function receiver(options: Parameters<typeof createCspReportReceiver>[0] = {}) {
   return {
     lines,
     receive,
+    /** Posts one report as if the proxy saw `address`; answers its status. */
+    from: (address: string) =>
+      receive(post(CSP_REPORT, { forwardedFor: address })).then(
+        (response) => response.status,
+      ),
     advance: (ms: number) => {
       time += ms;
     },
@@ -205,20 +210,18 @@ describe("the CSP report endpoint", () => {
   });
 
   it("limits each address to its budget per window", async () => {
-    const { receive, lines, advance } = receiver({
+    const { from, lines, advance } = receiver({
       postsPerWindow: 3,
       windowMs: 60_000,
     });
-    const from = (address: string) =>
-      receive(post(CSP_REPORT, { forwardedFor: address }));
     for (let i = 0; i < 3; i += 1) {
-      expect((await from("203.0.113.7")).status).toBe(204);
+      expect(await from("203.0.113.7")).toBe(204);
     }
-    expect((await from("203.0.113.7")).status).toBe(429);
+    expect(await from("203.0.113.7")).toBe(429);
     // Another visitor still gets through.
-    expect((await from("198.51.100.2")).status).toBe(204);
+    expect(await from("198.51.100.2")).toBe(204);
     advance(60_000);
-    expect((await from("203.0.113.7")).status).toBe(204);
+    expect(await from("203.0.113.7")).toBe(204);
     expect(lines).toHaveLength(5);
   });
 
@@ -236,14 +239,10 @@ describe("the CSP report endpoint", () => {
   });
 
   it("stops taking new addresses while too many are tracked", async () => {
-    const { receive, advance } = receiver({
+    const { from, advance } = receiver({
       maxAddresses: 2,
       windowMs: 60_000,
     });
-    const from = (address: string) =>
-      receive(post(CSP_REPORT, { forwardedFor: address })).then(
-        (response) => response.status,
-      );
     expect(await from("192.0.2.1")).toBe(204);
     expect(await from("192.0.2.2")).toBe(204);
     expect(await from("192.0.2.3")).toBe(429);
@@ -252,31 +251,31 @@ describe("the CSP report endpoint", () => {
     expect(await from("192.0.2.3")).toBe(204);
   });
 
-  it("logs at most its ceiling in one window from every address together, then says how many it left out", async () => {
-    const { receive, lines, advance } = receiver();
+  it("logs at most its ceiling in one window, from every address together", async () => {
+    const { lines, from } = receiver();
     for (let i = 0; i < 12_000; i += 1) {
-      const address = `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`;
-      await receive(post(CSP_REPORT, { forwardedFor: address }));
+      await from(`10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`);
     }
     expect(lines).toHaveLength(1_000);
+  });
+
+  it("says how many violations it left out once the next window opens", async () => {
+    const { lines, from, advance } = receiver({ linesPerWindow: 2 });
+    for (const address of ["192.0.2.1", "192.0.2.2", "192.0.2.3"]) {
+      expect(await from(address)).toBe(204);
+    }
+    expect(lines).toHaveLength(2);
 
     advance(60_000);
-    expect(
-      (await receive(post(CSP_REPORT, { forwardedFor: "192.0.2.1" }))).status,
-    ).toBe(204);
-    // 10,000 addresses were tracked; the rest were refused before logging.
-    expect(lines.slice(1_000)).toEqual([
-      'csp-report suppressed {"violations":9000}',
+    await from("192.0.2.4");
+    expect(lines.slice(2)).toEqual([
+      'csp-report suppressed {"violations":1}',
       expect.stringMatching(/^csp-report \{/),
     ]);
   });
 
   it("counts an IPv6 address by its /64", async () => {
-    const { receive } = receiver();
-    const from = (address: string) =>
-      receive(post(CSP_REPORT, { forwardedFor: address })).then(
-        (response) => response.status,
-      );
+    const { from } = receiver();
     const statuses = [];
     for (let i = 0; i < 31; i += 1) {
       statuses.push(await from(`2001:db8:1:2::${(i % 2) + 1}`));
@@ -288,14 +287,14 @@ describe("the CSP report endpoint", () => {
     expect(await from("2001:db8:1:3::1")).toBe(204);
   });
 
-  it("counts an IPv4-mapped IPv6 address as its IPv4 address", async () => {
-    const { receive } = receiver({ postsPerWindow: 1 });
-    const from = (address: string) =>
-      receive(post(CSP_REPORT, { forwardedFor: address })).then(
-        (response) => response.status,
-      );
+  it.each([
+    "::ffff:203.0.113.7",
+    "0:0:0:0:0:ffff:203.0.113.7",
+    "::ffff:cb00:7107",
+  ])("counts the IPv4-mapped %s as its IPv4 address", async (mapped) => {
+    const { from } = receiver({ postsPerWindow: 1 });
     expect(await from("203.0.113.7")).toBe(204);
-    expect(await from("::ffff:203.0.113.7")).toBe(429);
+    expect(await from(mapped)).toBe(429);
   });
 
   it("is what the /csp-report route serves", async () => {

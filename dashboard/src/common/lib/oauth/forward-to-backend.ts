@@ -106,7 +106,8 @@ function consentFailureResponse(headers = new Headers()): Response {
  * a proxy that ends TLS may not send `X-Forwarded-Proto`. A POST carrying
  * neither header is allowed. `Origin: null` names no page to compare, so it is
  * refused unless `Sec-Fetch-Site` says same-origin: the consent form sends
- * its real origin.
+ * its real origin. backend-v2 asks the same of writes its cookie signs in
+ * (`isForeignPageRequest` in its `allowed-origin.ts`): change them together.
  */
 function isForeignConsentPost(request: Request): boolean {
   const site = request.headers.get("sec-fetch-site")?.toLowerCase() ?? null;

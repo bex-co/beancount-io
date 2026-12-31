@@ -59,30 +59,47 @@ function clientAddress(headers: Headers): string {
 }
 
 /**
- * The key an address is budgeted under. One subscriber is usually handed a
- * whole IPv6 /64, so an IPv6 address counts as its /64, as backend-v2's
- * `rateLimitAddress` counts it; an IPv4-mapped one as its IPv4 address.
+ * The key an address is budgeted under, as backend-v2's `rateLimitAddress`
+ * keys it: one subscriber is usually handed a whole IPv6 /64, so an IPv6
+ * address counts as its /64, and an IPv4-mapped one as its IPv4 address.
  * Parsed by hand: `node:net` cannot be imported under a route file.
  */
 function budgetKey(address: string): string {
   if (!address.includes(":")) return address;
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address);
-  if (mapped) return mapped[1] as string;
-  const halves = address.split("::");
-  if (halves.length > 2) return "unknown";
-  const [left, right] = halves.map((half) => (half ? half.split(":") : []));
-  // A dotted tail stands for the last two groups.
-  const count = (groups: string[] = []) =>
-    groups.length + (groups.at(-1)?.includes(".") ? 1 : 0);
-  const missing = 8 - count(left) - count(right);
-  if (missing < 0 || (halves.length === 1 && missing !== 0)) return "unknown";
-  const network = [...(left ?? []), ...Array<string>(missing).fill("0")]
-    .concat(right ?? [])
-    .slice(0, 4);
-  if (!network.every((group) => /^[0-9A-Fa-f]{1,4}$/.test(group))) {
-    return "unknown";
+  const groups = ipv6Groups(address);
+  if (!groups) return "unknown";
+  const [, , , , , mapped = 0, high = 0, low = 0] = groups;
+  if (groups.slice(0, 5).every((group) => group === 0) && mapped === 0xffff) {
+    return [high >> 8, high & 0xff, low >> 8, low & 0xff].join(".");
   }
-  return `${network.map((group) => parseInt(group, 16).toString(16)).join(":")}::/64`;
+  const network = groups.slice(0, 4).map((group) => group.toString(16));
+  return `${network.join(":")}::/64`;
+}
+
+/** The eight 16-bit groups of an IPv6 address, or undefined if it is not one. */
+function ipv6Groups(address: string): number[] | undefined {
+  const halves = address.split("::");
+  if (halves.length > 2) return undefined;
+  const [left = [], right = []] = halves.map((half) =>
+    half ? half.split(":").flatMap(writtenGroups) : [],
+  );
+  const missing = 8 - left.length - right.length;
+  if (missing < 0 || (halves.length === 1 && missing > 0)) return undefined;
+  const groups = [...left, ...Array<number>(missing).fill(0), ...right];
+  return groups.every(Number.isInteger) ? groups : undefined;
+}
+
+/** One written group; a dotted IPv4 tail stands for two. NaN if malformed. */
+function writtenGroups(text: string): number[] {
+  if (/^[0-9A-Fa-f]{1,4}$/.test(text)) return [parseInt(text, 16)];
+  const octets =
+    /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/
+      .exec(text)
+      ?.slice(1)
+      .map(Number) ?? [];
+  if (octets.length !== 4 || octets.some((octet) => octet > 255)) return [NaN];
+  const [a = 0, b = 0, c = 0, d = 0] = octets;
+  return [(a << 8) | b, (c << 8) | d];
 }
 
 async function readBody(request: Request): Promise<string | null> {
@@ -207,26 +224,27 @@ export function createCspReportReceiver({
   log = (line) => console.warn(line),
 }: ReceiverOptions = {}): (request: Request) => Promise<Response> {
   const windows = new Map<string, { start: number; posts: number }>();
-  // Every address's lines together. A window that went over says so once,
-  // when the next one opens.
-  const logged = { start: -Infinity, lines: 0, suppressed: 0 };
+  // Violations offered for logging this window, from every address together.
+  // A window that went over says so once, when the next one opens.
+  const offered = { start: -Infinity, count: 0 };
 
   function writeLines(entries: LoggedViolation[]): void {
     const time = now();
-    if (time - logged.start >= windowMs) {
-      if (logged.suppressed > 0) {
+    if (time - offered.start >= windowMs) {
+      const suppressed = offered.count - linesPerWindow;
+      if (suppressed > 0) {
         log(
-          `csp-report suppressed ${JSON.stringify({ violations: logged.suppressed })}`,
+          `csp-report suppressed ${JSON.stringify({ violations: suppressed })}`,
         );
       }
-      Object.assign(logged, { start: time, lines: 0, suppressed: 0 });
+      offered.start = time;
+      offered.count = 0;
     }
-    const room = Math.max(0, linesPerWindow - logged.lines);
+    const room = Math.max(0, linesPerWindow - offered.count);
     for (const entry of entries.slice(0, room)) {
       log(`csp-report ${JSON.stringify(entry)}`);
     }
-    logged.lines += Math.min(room, entries.length);
-    logged.suppressed += Math.max(0, entries.length - room);
+    offered.count += entries.length;
   }
 
   function admit(address: string): boolean {
