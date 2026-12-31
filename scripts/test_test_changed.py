@@ -139,6 +139,16 @@ class ShardTest(unittest.TestCase):
         many = changed.matrix({"direct": [f"d{n}" for n in range(500)], "history": [f"h{n}" for n in range(900)]}, slow)
         self.assertLessEqual(len(many), changed.MAX_SHARDS)
 
+    def test_zero_cost_timings_still_give_every_stage_a_job(self) -> None:
+        # A durations log naming fewer files than SLOW_FILES leaves no "rest"
+        # to average, so the rewritten timings record a usual cost of zero.
+        # Timings only balance jobs, so they must never cost a stage its job.
+        log = "2.50s call     tests/test_a.py::test_x\n"
+        slow = changed.timings(log)
+        self.assertEqual(slow["usual"], 0.0)
+        jobs = changed.matrix({"direct": ["cli/tests/test_other.py"], "history": []}, slow)
+        self.assertEqual([(job["stage"], job["shard"]) for job in jobs], [("direct", "1/1")])
+
 
 class JsSelectionTest(unittest.TestCase):
     SOURCE = "dashboard/src/router.tsx"
