@@ -57,6 +57,7 @@ function mount(
             ],
           },
           delay: 0,
+          maxUsageCount: Number.POSITIVE_INFINITY,
         },
       ]}
     >
@@ -126,5 +127,21 @@ describe.each(ACTIONS)("$action, refused by the server", (row) => {
       row.title,
       { description, duration: 6000 },
     ]);
+  });
+
+  it("can be pressed again half a second after the refusal", async () => {
+    await refusedWith({ code: "BAD_USER_INPUT" });
+    const button = screen.getByRole("button", { name: row.action });
+    // Until then a press asks the server for nothing.
+    await userEvent.click(button);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+
+    await waitFor(
+      async () => {
+        await userEvent.click(button);
+        expect(toast.error).toHaveBeenCalledTimes(2);
+      },
+      { timeout: 3000 },
+    );
   });
 });

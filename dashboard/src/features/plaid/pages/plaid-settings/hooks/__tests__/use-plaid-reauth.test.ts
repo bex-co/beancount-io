@@ -386,6 +386,94 @@ describe("usePlaidReauth", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  // The reset sets state, so one that outlives the page fails a test run whose
+  // jsdom is already gone (w31-routine/685).
+  describe("the reset after a flow has ended", () => {
+    function mockFlow(error: Error | null) {
+      const reset = vi.fn();
+      mockUsePlaidUpdateModeLinkToken.mockReturnValue({
+        linkToken: error ? null : "update-link-token",
+        createUpdateModeLinkToken: vi.fn().mockResolvedValue(undefined),
+        loading: false,
+        error,
+        reset,
+      });
+      return reset;
+    }
+
+    // Every render passes a new `onError`, and `t` is new each time as well.
+    const mountHook = () =>
+      renderHook(() =>
+        usePlaidReauth({
+          itemId: "item-123",
+          ledgerId: "owner/ledger",
+          onError: () => {},
+        }),
+      );
+
+    const plaidSucceeds = () =>
+      (mockUsePlaidLinkLauncher.mock.calls[0][1] as () => Promise<void>)();
+
+    it("comes 500 ms after an error, also when the page renders meanwhile", () => {
+      const reset = mockFlow(new Error("refused"));
+      const { rerender } = mountHook();
+
+      vi.advanceTimersByTime(300);
+      rerender();
+      vi.advanceTimersByTime(199);
+      expect(reset).not.toHaveBeenCalled();
+
+      act(() => vi.advanceTimersByTime(1));
+      expect(reset).toHaveBeenCalledTimes(1);
+    });
+
+    it("is cancelled when the page is left after an error", () => {
+      const reset = mockFlow(new Error("refused"));
+      const { unmount } = mountHook();
+
+      vi.advanceTimersByTime(300);
+      unmount();
+      vi.advanceTimersByTime(1000);
+
+      expect(reset).not.toHaveBeenCalled();
+    });
+
+    it("is cancelled when the page is left after a success", async () => {
+      const reset = mockFlow(null);
+      const { result, unmount } = mountHook();
+
+      await act(plaidSucceeds);
+      expect(result.current.isSuccess).toBe(true);
+      unmount();
+      vi.advanceTimersByTime(1000);
+
+      expect(reset).not.toHaveBeenCalled();
+    });
+
+    it("never starts when the page is left before the status is refreshed", async () => {
+      let refreshed = () => {};
+      mockUseMutation.mockReturnValue([
+        () => new Promise<void>((resolve) => (refreshed = resolve)),
+        { loading: false, error: undefined },
+      ] as never);
+      const reset = mockFlow(null);
+      const { unmount } = mountHook();
+
+      let finished = Promise.resolve();
+      act(() => {
+        finished = plaidSucceeds();
+      });
+      unmount();
+      refreshed(); // the item's status
+      await Promise.resolve();
+      refreshed(); // its accounts
+      await finished;
+      vi.advanceTimersByTime(1000);
+
+      expect(reset).not.toHaveBeenCalled();
+    });
+  });
+
   it("does not call reconnect again if already in CREATING_TOKEN state", async () => {
     const mockCreateUpdateModeLinkToken = vi
       .fn()

@@ -252,6 +252,36 @@ describe("usePlaidConnection", () => {
     expect(mockReset).toHaveBeenCalled();
   });
 
+  // As in use-plaid-reauth.test.ts: a reset that outlives the page fails a
+  // test run whose jsdom is already gone (w31-routine/685).
+  it.each([
+    ["an error", new Error("refused")],
+    ["a success", null],
+  ])("does not reset once the page is left after %s", async (_end, error) => {
+    const reset = vi.fn();
+    mockUsePlaidLinkToken.mockReturnValue({
+      linkToken: "link-token-abc",
+      createLinkToken: vi.fn().mockResolvedValue(undefined),
+      loading: false,
+      error,
+      reset,
+    });
+    const { unmount } = renderHook(() =>
+      usePlaidConnection({ ledgerId: "owner/ledger" }),
+    );
+    if (!error) {
+      const onSuccessCallback = mockUsePlaidLinkLauncher.mock.calls[0][1] as (
+        publicToken: string,
+      ) => Promise<void>;
+      await act(() => onSuccessCallback("public-token-xyz"));
+    }
+
+    unmount();
+    vi.advanceTimersByTime(1000);
+
+    expect(reset).not.toHaveBeenCalled();
+  });
+
   it("shows toast error by default when error occurs", async () => {
     const { toast } = await import("sonner");
     const testError = new Error("Connection failed");

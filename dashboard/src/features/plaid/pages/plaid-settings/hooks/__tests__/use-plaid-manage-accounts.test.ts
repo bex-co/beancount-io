@@ -212,4 +212,34 @@ describe("usePlaidManageAccounts", () => {
 
     expect(toast.error).toHaveBeenCalled();
   });
+
+  // As in use-plaid-reauth.test.ts: a reset that outlives the page fails a
+  // test run whose jsdom is already gone (w31-routine/685).
+  it.each([
+    ["an error", new Error("refused")],
+    ["a success", null],
+  ])("does not reset once the page is left after %s", async (_end, error) => {
+    const { reset } = mockLinkReady();
+    mockUsePlaidUpdateModeLinkToken.mockReturnValue({
+      ...mockUsePlaidUpdateModeLinkToken(),
+      error,
+    });
+    const { unmount } = renderHook(() =>
+      usePlaidManageAccounts({
+        itemId: "pitm_1",
+        ledgerId: "owner/ledger",
+        onError: () => {},
+      }),
+    );
+    if (!error) {
+      const onSuccessCallback = mockUsePlaidLinkLauncher.mock
+        .calls[0][1] as () => Promise<void>;
+      await act(onSuccessCallback);
+    }
+
+    unmount();
+    vi.advanceTimersByTime(1000);
+
+    expect(reset).not.toHaveBeenCalled();
+  });
 });

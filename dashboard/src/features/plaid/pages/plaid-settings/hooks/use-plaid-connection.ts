@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { usePlaidLinkToken } from "./use-plaid-link-token";
+import { useDelayedReset } from "./use-delayed-reset";
 import { usePlaidLinkLauncher } from "./use-plaid-link-launcher";
 import { usePlaidTokenExchange } from "./use-plaid-token-exchange";
 import { PlaidLinkError } from "react-plaid-link";
@@ -102,17 +103,11 @@ export function usePlaidConnection(
       try {
         await exchangePublicToken(ledgerId, publicToken);
         setFlowState(FlowState.SUCCESS);
-
-        // Reset after success to allow connecting another account
-        setTimeout(() => {
-          resetToken();
-          setFlowState(FlowState.IDLE);
-        }, 100);
       } catch {
         setFlowState(FlowState.ERROR);
       }
     },
-    [exchangePublicToken, resetToken, ledgerId],
+    [exchangePublicToken, ledgerId],
   );
 
   const onPlaidExit = useCallback(
@@ -198,14 +193,16 @@ export function usePlaidConnection(
           });
         }
       }
-
-      // Reset flow state after showing error
-      setTimeout(() => {
-        resetToken();
-        setFlowState(FlowState.IDLE);
-      }, 500);
     }
-  }, [error, onError, resetToken, formatError, t]);
+  }, [error, onError, formatError, t]);
+
+  // Allow connecting again, after a success as after an error
+  const resetFlow = useCallback(() => {
+    resetToken();
+    setFlowState(FlowState.IDLE);
+  }, [resetToken]);
+  useDelayedReset(flowState === FlowState.SUCCESS, 100, resetFlow);
+  useDelayedReset(error, 500, resetFlow);
 
   // Derive loading state based on flow state (not individual loading flags)
   // This ensures loading is shown during the entire flow, including the gap

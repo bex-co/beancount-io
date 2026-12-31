@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useMutation } from "@apollo/client/react";
 import { usePlaidUpdateModeLinkToken } from "./use-plaid-update-mode-link-token";
+import { useDelayedReset } from "./use-delayed-reset";
 import { usePlaidLinkLauncher } from "./use-plaid-link-launcher";
 import { useBankErrorToast } from "../../../hooks/use-bank-error-toast";
 import { PlaidLinkError } from "react-plaid-link";
@@ -71,6 +72,8 @@ export function usePlaidManageAccounts(
   const [flowState, setFlowState] = useState<ManageAccountsFlowState>(
     ManageAccountsFlowState.IDLE,
   );
+  // Plaid's success has been handled, whether that worked or not.
+  const [settled, setSettled] = useState(false);
 
   const {
     linkToken,
@@ -133,11 +136,8 @@ export function usePlaidManageAccounts(
       });
     }
 
-    setTimeout(() => {
-      resetToken();
-      setFlowState(ManageAccountsFlowState.IDLE);
-    }, 100);
-  }, [onSuccess, resetToken, reconcileAccounts, itemId, ledgerId, t]);
+    setSettled(true);
+  }, [onSuccess, reconcileAccounts, itemId, ledgerId, t]);
 
   const onPlaidExit = useCallback(
     (error: PlaidLinkError | null) => {
@@ -196,13 +196,16 @@ export function usePlaidManageAccounts(
           bankErrorToast(error),
         );
       }
-
-      setTimeout(() => {
-        resetToken();
-        setFlowState(ManageAccountsFlowState.IDLE);
-      }, 500);
     }
-  }, [error, onError, resetToken, bankErrorToast, t]);
+  }, [error, onError, bankErrorToast, t]);
+
+  const resetFlow = useCallback(() => {
+    resetToken();
+    setSettled(false);
+    setFlowState(ManageAccountsFlowState.IDLE);
+  }, [resetToken]);
+  useDelayedReset(settled, 100, resetFlow);
+  useDelayedReset(error, 500, resetFlow);
 
   const isLoading =
     currentFlowState === ManageAccountsFlowState.CREATING_TOKEN ||

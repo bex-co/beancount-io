@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useMutation } from "@apollo/client/react";
 import { usePlaidUpdateModeLinkToken } from "./use-plaid-update-mode-link-token";
+import { useDelayedReset } from "./use-delayed-reset";
 import { usePlaidLinkLauncher } from "./use-plaid-link-launcher";
 import { useBankErrorToast } from "../../../hooks/use-bank-error-toast";
 import { PlaidLinkError } from "react-plaid-link";
@@ -112,6 +113,8 @@ export function usePlaidReauth(
   const [flowState, setFlowState] = useState<ReauthFlowState>(
     ReauthFlowState.IDLE,
   );
+  // Plaid's success has been handled, whether that worked or not.
+  const [settled, setSettled] = useState(false);
 
   // Step 1: Create update mode link token (lazy - only when user calls reconnect)
   const {
@@ -183,14 +186,9 @@ export function usePlaidReauth(
       });
     }
 
-    // Reset after success to allow reconnecting again if needed
-    setTimeout(() => {
-      resetToken();
-      setFlowState(ReauthFlowState.IDLE);
-    }, 100);
+    setSettled(true);
   }, [
     onSuccess,
-    resetToken,
     refreshItemStatus,
     reconcileAccounts,
     itemId,
@@ -263,14 +261,17 @@ export function usePlaidReauth(
         // Default: show toast notification
         toast.error(t("plaid.reauth.failed"), bankErrorToast(error));
       }
-
-      // Reset flow state after showing error
-      setTimeout(() => {
-        resetToken();
-        setFlowState(ReauthFlowState.IDLE);
-      }, 500);
     }
-  }, [error, onError, resetToken, bankErrorToast, t]);
+  }, [error, onError, bankErrorToast, t]);
+
+  // Allow reconnecting again, after a success as after an error
+  const resetFlow = useCallback(() => {
+    resetToken();
+    setSettled(false);
+    setFlowState(ReauthFlowState.IDLE);
+  }, [resetToken]);
+  useDelayedReset(settled, 100, resetFlow);
+  useDelayedReset(error, 500, resetFlow);
 
   // Derive loading state based on flow state
   const isLoading =
