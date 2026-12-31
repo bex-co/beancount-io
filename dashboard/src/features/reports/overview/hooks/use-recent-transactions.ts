@@ -17,6 +17,7 @@ export type RecentTransactionsScope = {
  * through the day it ran on, `loadedToday`, which can differ from the
  * browser's day. The loader's answer stands in while the read for the
  * browser's day is in flight, so the page keeps what it showed (w5/1217).
+ * `read` is the read for the browser's day alone.
  */
 export function useRecentTransactions({
   today,
@@ -26,7 +27,7 @@ export function useRecentTransactions({
 }: RecentTransactionsScope & {
   fetchPolicy: "cache-first" | "cache-and-network";
 }) {
-  const { data, loading, error, refetch } = useQuery(GetLedgerJournalDocument, {
+  const read = useQuery(GetLedgerJournalDocument, {
     variables: recentTransactionsVariables({ ...scope, today }),
     fetchPolicy,
   });
@@ -36,7 +37,8 @@ export function useRecentTransactions({
       today: loadedToday ?? today,
     }),
     fetchPolicy: "cache-only",
-    skip: data !== undefined || !loadedToday || loadedToday === today,
+    skip: read.data !== undefined || !loadedToday || loadedToday === today,
   });
-  return { data: data ?? loaded.data, loading, error, refetch };
+  const { loading, error, refetch } = read;
+  return { data: read.data ?? loaded.data, loading, error, refetch, read };
 }

@@ -162,7 +162,11 @@ describe("TrialBalancePage", () => {
         const { variables } = options as { variables: { conversion: string } };
         const isCostRead = variables.conversion === "at_cost";
         return {
-          data: { getLedgerTrialBalance: isCostRead ? atCost : displayed },
+          // A first read that fails has no data; a failed refresh keeps it.
+          data:
+            isCostRead && state === "error"
+              ? undefined
+              : { getLedgerTrialBalance: isCostRead ? atCost : displayed },
           loading: isCostRead && state === "loading",
           error:
             isCostRead && state === "error" ? new Error("offline") : undefined,

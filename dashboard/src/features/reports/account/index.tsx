@@ -85,7 +85,11 @@ import {
 } from "@/common/lib/errors/error-message";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { getAccountJournalWithChildren } from "@/common/lib/fava-options";
-import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import {
+  isPagePending,
+  useOptionalRead,
+  useReadFailure,
+} from "@/common/hooks/use-read-failure";
 
 import { getAccountChartState } from "./lib/account-report-empty";
 import { runningBalanceOn } from "./lib/running-balance";
@@ -230,12 +234,7 @@ export function AccountJournalTable({
   const entryFallbackRef = useRef<HTMLDivElement | null>(null);
   const journalStartRef = useRef<HTMLDivElement>(null);
 
-  const {
-    data: journalData,
-    loading: journalLoading,
-    error: journalError,
-    refetch: refetchJournal,
-  } = useQuery<
+  const journalRead = useQuery<
     GetLedgerAccountJournalQuery,
     GetLedgerAccountJournalQueryVariables
   >(GetLedgerAccountJournalDocument, {
@@ -271,10 +270,18 @@ export function AccountJournalTable({
     fetchPolicy: "cache-and-network",
   });
   const {
+    data: journalData,
+    loading: journalLoading,
+    error: journalError,
+    refetch: refetchJournal,
+  } = journalRead;
+  const noEntries = !journalData?.getLedgerAccountJournal.items?.length;
+  const journalPending = isPagePending(journalRead, noEntries);
+  const {
     failure: journalFailure,
     retrying: retryingJournal,
     retry: retryJournal,
-  } = useQueryRetry(journalError, refetchJournal);
+  } = useReadFailure([journalRead], { empty: noEntries });
 
   // A genuine filter change starts again at the first page.
   useEffect(() => {
@@ -356,8 +363,7 @@ export function AccountJournalTable({
     ? JournalWithLedgerScales
     : JournalTable;
 
-  const empty =
-    !journalFailure && !journalLoading && journalTableData.length === 0;
+  const empty = !journalFailure && !journalPending && noEntries;
   const hasLedgerFilters = Boolean(
     ledgerFilters.time || ledgerFilters.account || ledgerFilters.filter,
   );
@@ -393,7 +399,7 @@ export function AccountJournalTable({
         ref={entryFallbackRef}
         tabIndex={-1}
         className="outline-none"
-        data-disable-scroll-anchoring={journalLoading || undefined}
+        data-disable-scroll-anchoring={journalPending || undefined}
       >
         {journalFailure ? (
           <div className="p-4">
@@ -408,7 +414,7 @@ export function AccountJournalTable({
               retrying={retryingJournal}
             />
           </div>
-        ) : journalLoading ? (
+        ) : journalPending ? (
           <JournalLoadingState density={density} />
         ) : empty ? (
           <div className="flex items-center justify-center py-12">
@@ -469,7 +475,7 @@ export function AccountJournalTable({
           offset={offset}
           setOffset={setOffset}
           loading={journalLoading}
-          resultCount={journalError ? 0 : journalTableData.length}
+          resultCount={journalFailure ? 0 : journalTableData.length}
           scopeKey={paginationScope}
           fallbackFocusRef={entryFallbackRef}
           pageStartRef={journalStartRef}
@@ -504,20 +510,15 @@ export default function AccountPage({ loadedToday }: { loadedToday?: string }) {
     from: "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
   });
   const ledgerId = createLedgerId(ledgerOwner, ledgerName);
-  const {
-    data: directives,
-    loading: directivesLoading,
-    error: directivesError,
-  } = useQuery(GetLedgerAccountDirectivesDocument, {
-    variables: { ledgerId },
-    fetchPolicy: "cache-first",
-  });
-  const closedAt =
-    !directivesLoading && !directivesError
-      ? directives?.getLedgerAccountDirectives?.find(
-          (item) => item.account === accountName,
-        )?.closedAt
-      : undefined;
+  const { data: directives } = useOptionalRead(
+    useQuery(GetLedgerAccountDirectivesDocument, {
+      variables: { ledgerId },
+      fetchPolicy: "cache-first",
+    }),
+  );
+  const closedAt = directives?.getLedgerAccountDirectives?.find(
+    (item) => item.account === accountName,
+  )?.closedAt;
   const { searchParams, setSearchParams } = useLedgerSearchParams();
   const { time, account, filter } = searchParams;
   const hasLedgerFilters = Boolean(time || account || filter);
@@ -583,16 +584,7 @@ export default function AccountPage({ loadedToday }: { loadedToday?: string }) {
     variables: reportVariables,
     fetchPolicy: "cache-first",
   });
-  const { data, previousData, loading: isLoading, error, refetch } = report;
-  // Try Again re-reads this report, not the page or its journal: the error
-  // and its busy button stay while it runs, another failure hands focus
-  // back, and a retry still pending for another account or period keeps no
-  // failure for this one (w4/1045).
-  const reportRetry = useQueryRetry(
-    error,
-    refetch,
-    JSON.stringify(reportVariables),
-  );
+  const { data, previousData, loading: isLoading } = report;
 
   const accountReportData =
     data?.getLedgerAccountReport || previousData?.getLedgerAccountReport;
@@ -603,10 +595,19 @@ export default function AccountPage({ loadedToday }: { loadedToday?: string }) {
   const root = ledgerAccountRoots(ledgerData.options).get(
     accountName.split(":", 1)[0],
   );
-  const { data: dayData } = useQuery(GetLedgerAccountReportDocument, {
+  const dayRead = useQuery(GetLedgerAccountReportDocument, {
     variables: { ...reportVariables, time: day },
     skip: !day || (root !== "Assets" && root !== "Liabilities"),
     fetchPolicy: "cache-first",
+  });
+  const dayData = dayRead.data;
+  // Try Again re-reads this report, not the page or its journal: the error
+  // and its busy button stay while it runs, another failure hands focus
+  // back, and a retry still pending for another account or period keeps no
+  // failure for this one (w4/1045).
+  const reportRetry = useReadFailure([report], {
+    optional: [dayRead],
+    scope: JSON.stringify(reportVariables),
   });
   const endedReport = useMemo(() => {
     const read = data?.getLedgerAccountReport;

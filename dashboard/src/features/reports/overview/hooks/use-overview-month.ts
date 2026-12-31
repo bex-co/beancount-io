@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
+import { useOptionalRead } from "@/common/hooks/use-read-failure";
 import { useUrlView } from "@/common/hooks/use-url-view";
 import {
   type IntervalDataSeries,
@@ -29,13 +30,14 @@ import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 export function useDataThrough(
   scope: Pick<RecentTransactionsScope, "ledgerId" | "today" | "loadedToday">,
 ): string {
-  const { data } = useRecentTransactions({
+  const { data, read } = useRecentTransactions({
     ...scope,
     account: "",
     filter: "",
     time: "",
     fetchPolicy: "cache-first",
   });
+  useOptionalRead(read);
   return dataThroughOf(data?.getLedgerJournal?.data, scope.today);
 }
 

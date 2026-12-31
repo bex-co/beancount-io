@@ -2,6 +2,8 @@ import { useQuery } from "@apollo/client/react";
 import { useHydrated } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { GetLedgerFileDocument } from "@/graphql/definitions";
+import { useOptionalRead } from "@/common/hooks/use-read-failure";
+import { isReadRefusal } from "@/common/lib/errors/error-message";
 import {
   decodeLedgerReadme,
   type InitialLedgerReadme,
@@ -13,13 +15,15 @@ export function useLedgerReadme(
   path = "README.md",
 ) {
   const hydrated = useHydrated();
-  const { data, loading, error } = useQuery(GetLedgerFileDocument, {
-    variables: { ledgerId, path },
-    fetchPolicy: "cache-first",
-    // Initial rendering belongs to the settled loader snapshot. In particular,
-    // a fast browser prefetch must not replace the server's fallback mid-hydration.
-    skip: !hydrated,
-  });
+  const { data, loading, error } = useOptionalRead(
+    useQuery(GetLedgerFileDocument, {
+      variables: { ledgerId, path },
+      fetchPolicy: "cache-first",
+      // Initial rendering belongs to the settled loader snapshot. In particular,
+      // a fast browser prefetch must not replace the server's fallback mid-hydration.
+      skip: !hydrated,
+    }),
+  );
   const encodedContent = data?.getLedgerFile?.content;
   const content = useMemo(
     () => decodeLedgerReadme(encodedContent),
@@ -39,8 +43,8 @@ export function useLedgerReadme(
   }
 
   return {
-    content: error ? null : content,
-    loading,
+    content: isReadRefusal(error) ? null : content,
+    loading: loading && !data,
     missing: !loading && !error && data?.getLedgerFile === null,
   };
 }

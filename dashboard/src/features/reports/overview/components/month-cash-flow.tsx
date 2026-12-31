@@ -4,7 +4,7 @@ import { GetLedgerOverviewDocument } from "@/graphql/definitions";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { ReadErrorAction } from "@/common/components/read-error-action";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useCombinedRead } from "@/common/hooks/use-read-failure";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import type { AccountMetaMap } from "@/features/reports/cash-flow/lib/model";
 import { overviewQueryDefaults } from "../constants";
@@ -52,8 +52,14 @@ export function MonthCashFlow({
     skip: openingDay === null,
     fetchPolicy: "cache-first",
   });
-  const closing = month.data?.getLedgerOverview;
-  const before = openingDay ? opening.data?.getLedgerOverview : null;
+  // Assets and liabilities are a difference, so both reads must be of one
+  // state of the ledger: a new month is not compared with an old opening.
+  const { data, failure, retrying, retry } = useCombinedRead(
+    [month, opening],
+    JSON.stringify([ledgerId, account, filter, time]),
+  );
+  const closing = data?.[0]?.getLedgerOverview;
+  const before = openingDay ? data?.[1]?.getLedgerOverview : null;
   const moved = useMemo(
     () => ({
       assets: hierarchyChange(
@@ -68,21 +74,6 @@ export function MonthCashFlow({
     [closing, before],
   );
 
-  const closingError = closing ? undefined : month.error;
-  const openingError =
-    openingDay !== null && !before ? opening.error : undefined;
-  const { failure, retrying, retry } = useQueryRetry(
-    closingError ?? openingError,
-    async () => {
-      const results = await Promise.allSettled([
-        ...(closingError ? [month.refetch()] : []),
-        ...(openingError ? [opening.refetch()] : []),
-      ]);
-      const rejected = results.find((result) => result.status === "rejected");
-      if (rejected) throw rejected.reason;
-    },
-    JSON.stringify([ledgerId, account, filter, time]),
-  );
   if (failure) {
     return (
       <Alert variant="destructive">

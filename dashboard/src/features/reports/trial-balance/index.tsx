@@ -28,7 +28,7 @@ import {
   selectSettledReportData,
 } from "@/features/reports/lib/select-settled-report-data";
 import { useUrlView } from "@/common/hooks/use-url-view";
-import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useReadFailure } from "@/common/hooks/use-read-failure";
 import { TRIAL_BALANCE_VIEWS, DEFAULT_VIEW } from "./search";
 
 /**
@@ -73,21 +73,19 @@ export default function TrialBalancePage() {
     variables: { ...scope, conversion },
     fetchPolicy: "cache-first",
   });
-  const { data, error, refetch } = report;
   const atCostQuery = useQuery(GetLedgerTrialBalanceDocument, {
     variables: { ...scope, conversion: "at_cost" },
     skip: conversion === "at_cost",
     fetchPolicy: "cache-first",
   });
   const accounts = useStatementAccounts(ledgerId);
-  const { failure, retrying, retry } = useQueryRetry(
-    accounts.error ?? error,
-    accounts.error ? accounts.refetch : refetch,
-  );
+  const { failure, retrying, retry } = useReadFailure([accounts, report], {
+    optional: [atCostQuery],
+  });
 
   const settled = selectSettledReportData(
     isPendingReportRead(report) || accounts.pending,
-    data?.getLedgerTrialBalance,
+    report.data?.getLedgerTrialBalance,
   );
 
   const invertIncomeLiabilitiesEquity =
@@ -126,7 +124,7 @@ export default function TrialBalancePage() {
         trialBalanceData={trialBalanceData}
         renderStatus={renderStatus}
         atCostData={
-          isPendingReportRead(atCostQuery) || atCostQuery.error
+          isPendingReportRead(atCostQuery)
             ? undefined
             : atCostQuery.data?.getLedgerTrialBalance
         }

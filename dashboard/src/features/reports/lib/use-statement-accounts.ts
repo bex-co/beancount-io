@@ -29,16 +29,14 @@ export function useStatementAccounts(ledgerId: string) {
     variables: { ledgerId },
     fetchPolicy: "cache-first",
   });
-  const { data, error, refetch } = accounts;
-  const directives = data?.getLedgerAccountDirectives;
+  const directives = accounts.data?.getLedgerAccountDirectives;
   const accountCloseDates: AccountCloseDates = useMemo(
     () => closeDatesOf(directives ?? []),
     [directives],
   );
   return {
+    ...accounts,
     accountCloseDates,
     pending: isPendingReportRead(accounts),
-    error,
-    refetch,
   };
 }

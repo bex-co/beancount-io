@@ -129,9 +129,11 @@ export function usePricedJournal({
       : undefined;
   const error = skip ? undefined : (firstError ?? rest?.error);
   return {
-    rows: needsMore ? rest?.rows : firstPage?.data,
-    paged: needsMore,
+    /** All the rows once this has settled: until then, or when it failed, the
+     * first page alone may be here. */
+    data: rest?.rows ?? firstPage?.data,
     error,
+    loading: !skip && !error && (loading || (needsMore && !rest?.rows)),
     pending:
       !skip &&
       !error &&

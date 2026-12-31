@@ -36,7 +36,7 @@ import {
 } from "@/features/reports/components/period-data-disclosures";
 import { useUrlView } from "@/common/hooks/use-url-view";
 import { useReportInterval } from "@/common/hooks/use-report-interval";
-import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useReadFailure } from "@/common/hooks/use-read-failure";
 import type { LegendSelection } from "../lib/legend-selection";
 import {
   CHART_MODES,
@@ -108,16 +108,12 @@ export default function LedgerIncomeStatementPage() {
     },
     fetchPolicy: "cache-first",
   });
-  const { data, error, refetch } = report;
   const accounts = useStatementAccounts(ledgerId);
-  const { failure, retrying, retry } = useQueryRetry(
-    accounts.error ?? error,
-    accounts.error ? accounts.refetch : refetch,
-  );
+  const { failure, retrying, retry } = useReadFailure([accounts, report]);
 
   const settled = selectSettledReportData(
     isPendingReportRead(report) || accounts.pending,
-    data?.getLedgerIncomeStatement,
+    report.data?.getLedgerIncomeStatement,
   );
   const fiscalYearEnd = ledgerData.favaOptions.fiscalYearEnd;
   const periodEnd = statementPeriodEnd(

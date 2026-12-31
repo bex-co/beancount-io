@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo } from "react";
 import { useQuery } from "@apollo/client/react";
+import { useOptionalRead } from "@/common/hooks/use-read-failure";
 import { QueryShellDocument } from "@/graphql/definitions";
 import {
   recordedPlacesOf,
@@ -25,11 +26,13 @@ export function useRecordedUnitPlaces(
   ledgerId: string,
   enabled: boolean,
 ): ReadonlyMap<string, number> {
-  const { data } = useQuery(QueryShellDocument, {
-    variables: { ledgerId, query: recordedUnitPlacesStatement },
-    fetchPolicy: "cache-first",
-    skip: !enabled || !ledgerId,
-  });
+  const { data } = useOptionalRead(
+    useQuery(QueryShellDocument, {
+      variables: { ledgerId, query: recordedUnitPlacesStatement },
+      fetchPolicy: "cache-first",
+      skip: !enabled || !ledgerId,
+    }),
+  );
   const rows = enabled ? data?.queryShell?.table?.rows : undefined;
   return useMemo(() => recordedPlacesOf(rows), [rows]);
 }

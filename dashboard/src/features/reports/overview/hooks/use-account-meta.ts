@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@apollo/client/react";
 import { useHydrated } from "@tanstack/react-router";
+import { useOptionalRead } from "@/common/hooks/use-read-failure";
 import { GetLedgerAccountMetaDocument } from "@/graphql/definitions";
 import {
   toAccountMetaMap,
@@ -32,10 +33,12 @@ export interface AccountMetaState {
  */
 export function useAccountMeta(ledgerId: string): AccountMetaState {
   const hydrated = useHydrated();
-  const { data, loading } = useQuery(GetLedgerAccountMetaDocument, {
-    variables: { ledgerId },
-    fetchPolicy: "cache-first",
-  });
+  const { data, loading } = useOptionalRead(
+    useQuery(GetLedgerAccountMetaDocument, {
+      variables: { ledgerId },
+      fetchPolicy: "cache-first",
+    }),
+  );
   const directives = data?.getLedgerAccountDirectives;
   const accountMeta = useMemo(
     () => (directives ? toAccountMetaMap(directives) : undefined),

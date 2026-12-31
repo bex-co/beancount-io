@@ -5,7 +5,7 @@ import { Button } from "@/common/components/ui/button";
 import { Card, CardContent } from "@/common/components/ui/card";
 import { ReadErrorAction } from "@/common/components/read-error-action";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useReadFailure } from "@/common/hooks/use-read-failure";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import {
   isJournalTransaction,
@@ -77,7 +77,7 @@ export function RecentActivityCard({
   const [isEntryOpen, setIsEntryOpen] = useState(false);
   const entryOpenerRef = useRef<HTMLElement | null>(null);
   const entryFallbackRef = useRef<HTMLElement | null>(null);
-  const { data, loading, error, refetch } = useRecentTransactions({
+  const { data, loading, refetch, read } = useRecentTransactions({
     ledgerId,
     account,
     filter,
@@ -86,11 +86,10 @@ export function RecentActivityCard({
     loadedToday,
     fetchPolicy: "cache-and-network",
   });
-  const { failure, retrying, retry } = useQueryRetry(
-    error,
-    refetch,
-    JSON.stringify([ledgerId, account, filter, time, today]),
-  );
+  const { failure, retrying, retry } = useReadFailure([read], {
+    empty: data?.getLedgerJournal.data.length === 0,
+    scope: JSON.stringify([ledgerId, account, filter, time, today]),
+  });
 
   // The Journal's own rows, so an entry reads here as it does there.
   const transactions = useMemo<JournalTableItem[]>(

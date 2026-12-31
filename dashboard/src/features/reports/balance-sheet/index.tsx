@@ -42,7 +42,7 @@ import {
 import { useUrlView } from "@/common/hooks/use-url-view";
 import { useReportInterval } from "@/common/hooks/use-report-interval";
 import type { LegendSelection } from "../lib/legend-selection";
-import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useReadFailure } from "@/common/hooks/use-read-failure";
 import { BALANCE_SHEET_VIEWS, DEFAULT_VIEW } from "./search";
 
 /**
@@ -105,7 +105,7 @@ export default function LedgerBalanceSheetPage({
     },
     fetchPolicy: "cache-first",
   });
-  const { data, error, refetch } = report;
+  const { data } = report;
   const fiscalYearEnd = ledgerData.favaOptions.fiscalYearEnd;
   const hydrated = useHydrated();
   const day = dayApart({
@@ -114,30 +114,22 @@ export default function LedgerBalanceSheetPage({
     interval: timeInterval,
     fiscalYearEnd,
   });
-  const { data: dayData, refetch: refetchDay } = useQuery(
-    GetLedgerBalanceSheetOnDayDocument,
-    {
-      variables: {
-        ledgerId,
-        conversion,
-        account: ledgerFilters.searchParams.account,
-        filter: ledgerFilters.searchParams.filter,
-        day: day ?? "",
-      },
-      skip: !day,
-      fetchPolicy: "cache-first",
+  const dayRead = useQuery(GetLedgerBalanceSheetOnDayDocument, {
+    variables: {
+      ledgerId,
+      conversion,
+      account: ledgerFilters.searchParams.account,
+      filter: ledgerFilters.searchParams.filter,
+      day: day ?? "",
     },
-  );
+    skip: !day,
+    fetchPolicy: "cache-first",
+  });
+  const dayData = dayRead.data;
   const accounts = useStatementAccounts(ledgerId);
-  const { failure, retrying, retry } = useQueryRetry(
-    accounts.error ?? error,
-    accounts.error
-      ? accounts.refetch
-      : () => {
-          if (day) void refetchDay().catch(() => undefined);
-          return refetch();
-        },
-  );
+  const { failure, retrying, retry } = useReadFailure([accounts, report], {
+    optional: [dayRead],
+  });
 
   // Until the day's own read lands, or if it fails, the charts keep the
   // points the server sent.

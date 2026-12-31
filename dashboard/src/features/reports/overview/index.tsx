@@ -57,7 +57,7 @@ import {
   ReportEmptyState,
   ReportErrorState,
 } from "@/common/components/state-components";
-import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { refetchAll, useReadFailure } from "@/common/hooks/use-read-failure";
 import { ReadErrorAction } from "@/common/components/read-error-action";
 import { hasOverviewActivity, toLocalISODate } from "./lib/overview-utils";
 import {
@@ -195,7 +195,7 @@ export default function LedgerOverviewPage() {
     },
     fetchPolicy: "cache-first",
   });
-  const { data, error, refetch: refetchOverview } = overviewQuery;
+  const { data } = overviewQuery;
   // Hydrate with the day the loader used, then read the browser's current
   // day. If the server had no saved timezone, its reads stand in until the
   // browser-day reads arrive (w5/1217).
@@ -210,17 +210,14 @@ export default function LedgerOverviewPage() {
     interval: overviewQueryDefaults.interval,
     fiscalYearEnd,
   });
-  const { data: dayRead, refetch: refetchDay } = useQuery(
-    GetLedgerNetWorthOnDayDocument,
-    {
-      variables: { ledgerId, account, filter, day: day ?? "" },
-      skip: !day,
-      fetchPolicy: "cache-first",
-    },
-  );
+  const dayQuery = useQuery(GetLedgerNetWorthOnDayDocument, {
+    variables: { ledgerId, account, filter, day: day ?? "" },
+    skip: !day,
+    fetchPolicy: "cache-first",
+  });
   const netWorthOnDay = useMemo(
-    () => ({ day, read: dayRead, fiscalYearEnd }),
-    [day, dayRead, fiscalYearEnd],
+    () => ({ day, read: dayQuery.data, fiscalYearEnd }),
+    [day, dayQuery.data, fiscalYearEnd],
   );
   // Balances (net worth, account balances, distribution) at market value.
   const valuationQuery = useQuery(GetLedgerOverviewValuationDocument, {
@@ -233,32 +230,24 @@ export default function LedgerOverviewPage() {
     },
     fetchPolicy: "cache-first",
   });
-  const { error: valuationError, refetch: refetchValuation } = valuationQuery;
   const valuationData = useMemo(
     () => valuationThrough(valuationQuery.data, netWorthOnDay),
     [valuationQuery.data, netWorthOnDay],
   );
   const overviewScope = JSON.stringify([ledgerId, account, filter, time]);
-  const { failure, retrying, retry } = useQueryRetry(
-    error,
-    async () => {
-      if (day) void refetchDay().catch(() => undefined);
-      // Keep the retry busy until both primary reads settle, even if one
-      // fails while the other is still pending.
-      const results = await Promise.allSettled([
-        refetchOverview(),
-        refetchValuation(),
-      ]);
-      const rejected = results.find((result) => result.status === "rejected");
-      if (rejected) throw rejected.reason;
-    },
-    overviewScope,
+  const { failure, retrying, retry } = useReadFailure(
+    [
+      {
+        ...overviewQuery,
+        // Both gate the page, so they are read again together.
+        refetch: () => refetchAll([overviewQuery, valuationQuery]),
+      },
+    ],
+    { optional: [dayQuery], scope: overviewScope },
   );
-  const valuationRetry = useQueryRetry(
-    valuationError,
-    refetchValuation,
-    overviewScope,
-  );
+  const valuationRetry = useReadFailure([valuationQuery], {
+    scope: overviewScope,
+  });
 
   const { accountMeta, pending: accountMetaPending } = useAccountMeta(ledgerId);
 
@@ -301,11 +290,9 @@ export default function LedgerOverviewPage() {
     skip: !positionPeriod,
     fetchPolicy: "cache-first",
   });
-  const positionRetry = useQueryRetry(
-    positionValuation.error,
-    positionValuation.refetch,
-    JSON.stringify([ledgerId, account, filter, positionPeriod?.time]),
-  );
+  const positionRetry = useReadFailure([positionValuation], {
+    scope: JSON.stringify([ledgerId, account, filter, positionPeriod?.time]),
+  });
   const market = valuationData?.market;
   const positionRead = isPendingReportRead(positionValuation)
     ? undefined

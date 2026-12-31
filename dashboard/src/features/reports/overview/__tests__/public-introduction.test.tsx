@@ -51,13 +51,16 @@ vi.mock("@apollo/client/react", () => ({
         }
       : document === GetLedgerOverviewDocument
         ? {
-            data: {
-              getLedgerOverview: {
-                netWorthData: state.activity
-                  ? [{ date: "2026-05-31", balance: { USD: 10 } }]
-                  : [],
-              },
-            },
+            // A first read that fails has no data; a failed refresh keeps it.
+            data: state.error
+              ? undefined
+              : {
+                  getLedgerOverview: {
+                    netWorthData: state.activity
+                      ? [{ date: "2026-05-31", balance: { USD: 10 } }]
+                      : [],
+                  },
+                },
             loading: state.loading,
             error: state.error,
           }
