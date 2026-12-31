@@ -320,7 +320,7 @@ describe.each(ACTIONS)("$action", (row) => {
       expect(action?.label).toBe("Try Again");
       act(() => action?.onClick());
       await settle();
-      expect(readsOf(server.requests)).toEqual(failing.slice(-1));
+      expect(readsOf(server.requests)).toEqual(failing);
       expect(toasts).toHaveLength(1 + failing.length);
     },
   );

@@ -1,0 +1,184 @@
+import {
+  ApolloClient,
+  ApolloLink,
+  InMemoryCache,
+  Observable,
+  gql,
+} from "@apollo/client";
+import { ApolloProvider, useQuery } from "@apollo/client/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { Toaster, toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useApolloCacheClear } from "../use-apollo-cache";
+import { useRefreshFailedToast } from "../use-refresh-failed-toast";
+
+/**
+ * w31-routine/694. The views of a page share one toast, whose Try Again read
+ * only the list that had failed last: the others stayed old with nothing said.
+ * These cases use the real queries, Refresh and toaster.
+ */
+
+type List = "banks" | "rows";
+const LISTS: List[] = ["banks", "rows"];
+const LIST = gql`
+  query List($name: String!) {
+    list(name: $name)
+  }
+`;
+
+const server = {
+  revision: 1,
+  failing: [] as List[],
+  /** The lists that were read, in order. */
+  reads: [] as List[],
+};
+let client: ApolloClient;
+let refresh = () => {};
+
+function View({ name }: { name: List }) {
+  const { data, error, refetch } = useQuery<{ list: string }>(LIST, {
+    variables: { name },
+  });
+  useRefreshFailedToast(
+    data ? error : undefined,
+    () => void refetch().catch(() => {}),
+  );
+  return <p>{data?.list}</p>;
+}
+
+function Page({ lists }: { lists: List[] }) {
+  const clear = useApolloCacheClear();
+  refresh = () => clear({ refetchActive: true });
+  return lists.map((name) => <View key={name} name={name} />);
+}
+
+const page = (lists: List[]) => (
+  <ApolloProvider client={client}>
+    <Page lists={lists} />
+    <Toaster />
+  </ApolloProvider>
+);
+
+const wait = (ms: number) =>
+  act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+/** Every read was answered, and a toast that was closed has left. */
+const settle = () => wait(500);
+const tryAgain = () => screen.queryAllByRole("button", { name: "Try Again" });
+
+/** Both lists on screen, then a Refresh that loses `failing`. */
+async function failedRefresh(failing: List[]) {
+  const view = render(page(LISTS));
+  await screen.findByText("rows 1");
+  server.revision = 2;
+  server.failing = failing;
+  act(() => refresh());
+  await waitFor(() => expect(tryAgain()).toHaveLength(1));
+  await settle();
+  server.reads = [];
+  return view;
+}
+
+beforeEach(() => {
+  Object.assign(server, { revision: 1, failing: [], reads: [] });
+  client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      ({ variables }) =>
+        new Observable((observer) => {
+          const name = variables.name as List;
+          server.reads.push(name);
+          setTimeout(() => {
+            if (server.failing.includes(name)) {
+              observer.error(new TypeError("Failed to fetch"));
+              return;
+            }
+            observer.next({ data: { list: `${name} ${server.revision}` } });
+            observer.complete();
+          });
+        }),
+    ),
+  });
+  // sonner follows the system colour scheme through matchMedia.
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({ matches: false, addEventListener: vi.fn() })),
+  );
+});
+afterEach(async () => {
+  toast.dismiss();
+  await settle();
+  cleanup();
+  client.stop();
+  vi.unstubAllGlobals();
+});
+
+describe("the toast of a Refresh that failed", () => {
+  it("is one for several lists, and its Try Again reads each of them", async () => {
+    await failedRefresh(LISTS);
+    expect(tryAgain()).toHaveLength(1);
+
+    server.failing = [];
+    fireEvent.click(tryAgain()[0]);
+    await settle();
+
+    expect(screen.getByText("banks 2")).toBeInTheDocument();
+    expect(screen.getByText("rows 2")).toBeInTheDocument();
+    expect([...server.reads].sort()).toEqual(LISTS);
+    expect(tryAgain()).toHaveLength(0);
+  });
+
+  it.each(LISTS)(
+    "comes back when %s fails again, and then reads only that list",
+    async (failing) => {
+      await failedRefresh(LISTS);
+
+      server.failing = [failing];
+      fireEvent.click(tryAgain()[0]);
+      await settle();
+      expect(tryAgain()).toHaveLength(1);
+
+      server.failing = [];
+      server.reads = [];
+      fireEvent.click(tryAgain()[0]);
+      await settle();
+      expect(server.reads).toEqual([failing]);
+      expect(screen.getByText("banks 2")).toBeInTheDocument();
+      expect(screen.getByText("rows 2")).toBeInTheDocument();
+      expect(tryAgain()).toHaveLength(0);
+    },
+  );
+
+  it("does not read a list that has left the page", async () => {
+    const { rerender } = await failedRefresh(LISTS);
+    rerender(page(["banks"]));
+
+    server.failing = [];
+    fireEvent.click(tryAgain()[0]);
+    await settle();
+    expect(server.reads).toEqual(["banks"]);
+  });
+
+  it("does not read a list that was read since", async () => {
+    await failedRefresh(LISTS);
+    server.failing = [];
+    await act(() =>
+      client.refetchQueries({
+        include: [LIST],
+        onQueryUpdated: (query) => query.variables?.name === "rows",
+      }),
+    );
+    expect(server.reads).toEqual(["rows"]);
+
+    server.reads = [];
+    fireEvent.click(tryAgain()[0]);
+    await settle();
+    expect(server.reads).toEqual(["banks"]);
+  });
+});
