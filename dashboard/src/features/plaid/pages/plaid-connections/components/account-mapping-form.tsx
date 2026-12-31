@@ -8,6 +8,7 @@ import {
   useSuggestPlaidAccountMapping,
   useBatchUpdateAccountMapping,
 } from "../../../hooks/use-plaid-accounts";
+import { askAboutBank } from "../../../utils/mapping-question";
 import { Loader2, CreditCard, Sparkles, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ReportErrorState } from "@/common/components/state-components";
@@ -135,8 +136,7 @@ export function AccountMappingForm({
   const { updateMapping, loading: updating } = useUpdateAccountMapping();
   const { updateCurrency, loading: currencyUpdating } =
     useUpdateAccountCurrency();
-  const { suggestAccountMapping, loading: suggesting } =
-    useSuggestPlaidAccountMapping();
+  const { suggestAccountMapping } = useSuggestPlaidAccountMapping();
   const { updateMappings, loading: acceptingAll } =
     useBatchUpdateAccountMapping();
   // Keeps focus in the editor while its save locks it.
@@ -181,6 +181,7 @@ export function AccountMappingForm({
   const [suggestions, setSuggestions] = useState<
     Map<string, MappingSuggestion>
   >(new Map());
+  const [suggesting, setSuggesting] = useState(false);
   const [suggestionsFetchedForItem, setSuggestionsFetchedForItem] = useState<
     string | null
   >(null);
@@ -197,20 +198,30 @@ export function AccountMappingForm({
       return;
     }
     setSuggestionsFetchedForItem(itemId);
-    void suggestAccountMapping(ledgerId, itemId).then((results) => {
-      setSuggestions(
-        new Map(
-          results.map((r) => [
-            r.accountId,
-            {
-              suggestedAccount: r.suggestedAccount,
-              confidence: r.confidence,
-              reasoning: r.reasoning,
-            },
-          ]),
-        ),
-      );
-    });
+    setSuggesting(true);
+    void askAboutBank(
+      itemId,
+      unmappedAccounts.map(({ id }) => id),
+      () => suggestAccountMapping(ledgerId, itemId),
+    )
+      .then(
+        (results) =>
+          setSuggestions(
+            new Map(
+              results.map((r) => [
+                r.accountId,
+                {
+                  suggestedAccount: r.suggestedAccount,
+                  confidence: r.confidence,
+                  reasoning: r.reasoning,
+                },
+              ]),
+            ),
+          ),
+        // Without suggestions the accounts read as not mapped.
+        () => {},
+      )
+      .finally(() => setSuggesting(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemId, unmappedAccounts.length, suggestionsFetchedForItem]);
 

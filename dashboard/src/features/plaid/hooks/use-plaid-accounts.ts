@@ -4,10 +4,10 @@ import {
   useApolloClient,
   useQuery,
   useMutation,
-  useLazyQuery,
   useReactiveVar,
 } from "@apollo/client/react";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
+import { useAskedQuery } from "@/common/hooks/use-asked-query";
 import {
   GetPlaidItemsDocument,
   GetPlaidAccountsDocument,
@@ -315,36 +315,36 @@ export function useSyncAllTransactions() {
 }
 
 export function useSuggestPlaidCategories() {
-  const [suggestCategories, { loading, error }] = useLazyQuery(
+  const [suggestCategories, loading] = useAskedQuery(
     SuggestPlaidTransactionCategoriesDocument,
   );
 
   return {
     suggestCategories: async (ledgerId: string, accountId?: string | null) => {
       const result = await suggestCategories({
-        variables: { ledgerId, accountId: accountId || undefined },
+        ledgerId,
+        accountId: accountId || undefined,
       });
       return result.data?.suggestPlaidTransactionCategories || [];
     },
     loading,
-    error,
   };
 }
 
 export function useSuggestPlaidAccountMapping() {
-  const [suggestAccountMapping, { loading, error }] = useLazyQuery(
+  const [suggestAccountMapping] = useAskedQuery(
     SuggestPlaidAccountMappingDocument,
   );
 
   return {
     suggestAccountMapping: async (ledgerId: string, itemId: string) => {
-      const result = await suggestAccountMapping({
-        variables: { ledgerId, itemId },
-      });
+      // The server charges for it also when the reader leaves meanwhile.
+      const result = await suggestAccountMapping(
+        { ledgerId, itemId },
+        { keep: true },
+      );
       return result.data?.suggestPlaidAccountMapping || [];
     },
-    loading,
-    error,
   };
 }
 

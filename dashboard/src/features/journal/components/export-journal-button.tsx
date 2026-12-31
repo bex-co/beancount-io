@@ -11,13 +11,9 @@ import {
 } from "@/common/components/ui/dialog";
 import { Download } from "lucide-react";
 import { useState } from "react";
-import { useLazyQuery } from "@apollo/client/react";
-import {
-  GetLedgerPlaintextJournalDocument,
-  type GetLedgerPlaintextJournalQuery,
-  type GetLedgerPlaintextJournalQueryVariables,
-} from "@/graphql/definitions";
+import { GetLedgerPlaintextJournalDocument } from "@/graphql/definitions";
 import { toast } from "sonner";
+import { useAskedQuery } from "@/common/hooks/use-asked-query";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 
@@ -46,23 +42,19 @@ export function ExportJournalButton({
 
   // Every export reads the ledger as it is now: a cached copy would save
   // the first export's text again after another client changed the ledger
-  // (w5/1292). `no-cache` rather than `network-only`, so the text is never
-  // stored and a cache clear does not download it again unasked.
-  const [getPlaintextJournal] = useLazyQuery<
-    GetLedgerPlaintextJournalQuery,
-    GetLedgerPlaintextJournalQueryVariables
-  >(GetLedgerPlaintextJournalDocument, { fetchPolicy: "no-cache" });
+  // (w5/1292). Nor does a Refresh download it again unasked.
+  const [getPlaintextJournal] = useAskedQuery(
+    GetLedgerPlaintextJournalDocument,
+  );
 
   const doExport = async (): Promise<boolean | void> => {
     try {
       const { data } = await getPlaintextJournal({
-        variables: {
-          ledgerId,
-          query: {
-            account: account || undefined,
-            filter: filter || undefined,
-            time: time || undefined,
-          },
+        ledgerId,
+        query: {
+          account: account || undefined,
+          filter: filter || undefined,
+          time: time || undefined,
         },
       });
 

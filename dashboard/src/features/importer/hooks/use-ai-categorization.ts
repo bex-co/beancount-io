@@ -1,4 +1,4 @@
-import { useLazyQuery } from "@apollo/client/react";
+import { useAskedQuery } from "@/common/hooks/use-asked-query";
 import { SuggestTransactionCategoriesDocument } from "@/graphql/definitions";
 import type { ParsedRow } from "../types";
 import {
@@ -7,7 +7,7 @@ import {
 } from "../utils/categorize-in-batches";
 
 export function useAICategorization(ledgerId: string) {
-  const [executeQuery, { loading, error }] = useLazyQuery(
+  const [suggestCategories, loading] = useAskedQuery(
     SuggestTransactionCategoriesDocument,
   );
 
@@ -25,9 +25,7 @@ export function useAICategorization(ledgerId: string) {
     }));
 
     return categorizeInBatches(input, async (transactions) => {
-      const result = await executeQuery({
-        variables: { ledgerId, transactions },
-      });
+      const result = await suggestCategories({ ledgerId, transactions });
       return (result.data?.suggestTransactionCategories ?? []).flatMap((s) =>
         s
           ? [
@@ -46,6 +44,5 @@ export function useAICategorization(ledgerId: string) {
   return {
     categorizeTransactions,
     loading,
-    error,
   };
 }

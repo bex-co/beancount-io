@@ -133,6 +133,21 @@ describe("ExportJournalButton reads the ledger on every export (w5/1292)", () =>
 
     expect(server.requests).toBe(1);
   });
+
+  it("does not download the journal again on a Refresh (w31-routine/717)", async () => {
+    const { server, client } = createJournalServer("12 entries\n");
+    render(
+      <ApolloProvider client={client}>
+        <ExportJournalButton ledgerId="owner/ledger" />
+      </ApolloProvider>,
+    );
+
+    await exportOnce(1);
+    // As Out of date → Refresh does.
+    await act(() => client.refetchQueries({ include: "active" }));
+
+    expect(server.requests).toBe(1);
+  });
 });
 
 it.each([
