@@ -9,10 +9,11 @@ import {
   useBatchUpdateAccountMapping,
 } from "../../../hooks/use-plaid-accounts";
 import { Loader2, CreditCard, Sparkles, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ReportErrorState } from "@/common/components/state-components";
 import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
+import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { useToast } from "@/common/hooks/use-toast";
@@ -56,6 +57,63 @@ interface MappingSuggestion {
   reasoning?: string | null;
 }
 
+/**
+ * Places focus when an editor opens or closes, since the button that was
+ * pressed goes away with it (w31-routine/701). Edit leads to the first field,
+ * and an editor that closes with the focus in it leads back to its Edit button.
+ */
+function useEditorFocus(editors: OpenEditor[]) {
+  /** The account whose Edit was pressed, until its editor is on screen. */
+  const opened = useRef<string | null>(null);
+  /** The account whose editor holds the focus for its first field: that is not
+   * there while the ledger's accounts are read, and locked during a save. */
+  const awaited = useRef<string | null>(null);
+  const enterField = () => {
+    const field = document.getElementById(`account-${awaited.current}`);
+    if (!(field instanceof HTMLInputElement) || field.disabled) return;
+    const editor = document.getElementById(`editor-${awaited.current}`);
+    awaited.current = null;
+    // Otherwise the reader has moved on.
+    if (document.activeElement === editor) field.focus();
+  };
+
+  const shown = useRef(editors);
+  // Not a layout effect: a closing Discard dialog would take the focus back.
+  useEffect(() => {
+    const closed = shown.current.find(
+      ({ accountId }) => !editors.some((open) => open.accountId === accountId),
+    );
+    shown.current = editors;
+    const accountId = opened.current;
+    opened.current = null;
+    if (accountId) {
+      document
+        .getElementById(`editor-${accountId}`)
+        ?.focus({ preventScroll: true });
+      // A touch keyboard waits for the reader to choose a field.
+      if (!window.matchMedia?.("(pointer: coarse)").matches)
+        awaited.current = accountId;
+    } else if (closed && document.activeElement === document.body) {
+      document
+        .getElementById(`edit-${closed.accountId}`)
+        ?.focus({ preventScroll: true });
+    }
+  }, [editors]);
+  // Each time the form renders, as when a save unlocks the field.
+  useEffect(enterField);
+
+  return {
+    /** Edit was pressed for this account. */
+    opening: (accountId: string) => {
+      opened.current = accountId;
+    },
+    /** For the first field, which can appear after the form has rendered. */
+    fieldRef: (field: HTMLInputElement | null) => {
+      if (field) enterField();
+    },
+  };
+}
+
 export function AccountMappingForm({
   itemId,
   ledgerId,
@@ -81,9 +139,12 @@ export function AccountMappingForm({
     useSuggestPlaidAccountMapping();
   const { updateMappings, loading: acceptingAll } =
     useBatchUpdateAccountMapping();
+  // Keeps focus in the editor while its save locks it.
+  const { run: runSave } = usePendingAction();
   // One, and a second when the save of an account is refused after the reader
   // opened the next one: both drafts stay (w31-routine/697).
   const [editors, setEditors] = useState<OpenEditor[]>([]);
+  const { opening, fieldRef } = useEditorFocus(editors);
   const edit = (accountId: string, change: Partial<MappingValues>) =>
     setEditors((open) =>
       open.map((editor) =>
@@ -275,12 +336,14 @@ export function AccountMappingForm({
         currentMapping || suggestions.get(accountId)?.suggestedAccount || "",
       currency: currentCurrency,
     };
-    const open = () =>
+    const open = () => {
+      opening(accountId);
       setEditors([
         saving?.accountId === accountId
           ? saving
           : { ...opened, accountId, opened },
       ]);
+    };
     // A draft whose save is under way is not thrown away: it comes back if the
     // save is refused.
     if (changed) requestLeave(open);
@@ -374,7 +437,7 @@ export function AccountMappingForm({
                 <div className="flex-1">
                   <div className="flex items-center gap-2 text-sm font-medium">
                     <CreditCard className="h-4 w-4" />
-                    {account.accountName}
+                    <span id={`name-${account.id}`}>{account.accountName}</span>
                   </div>
                   <div className="text-sm text-muted-foreground mt-1">
                     {account.accountType}{" "}
@@ -392,12 +455,23 @@ export function AccountMappingForm({
               </div>
 
               {editing ? (
-                <div className="space-y-3">
+                <div
+                  // A node of its own, so that closing it lets go of the focus.
+                  key="editor"
+                  id={`editor-${account.id}`}
+                  role="group"
+                  aria-labelledby={`name-${account.id}`}
+                  tabIndex={-1}
+                  className="space-y-3 outline-none"
+                >
                   <div>
                     <Label htmlFor={`account-${account.id}`}>
                       {t("plaid.accountMapping.beancountAccount")}
                     </Label>
                     <AccountCombobox
+                      ref={fieldRef}
+                      id={`account-${account.id}`}
+                      openOnFocus={false}
                       ledgerId={ledgerId}
                       value={editing.ledgerAccount}
                       onValueChange={(ledgerAccount) =>
@@ -419,6 +493,7 @@ export function AccountMappingForm({
                       {t("plaid.accountMapping.currency")}
                     </Label>
                     <OperatingCurrencyCombobox
+                      id={`currency-${account.id}`}
                       ledgerId={ledgerId}
                       value={editing.currency}
                       onValueChange={(currency) =>
@@ -432,7 +507,9 @@ export function AccountMappingForm({
                   <div className="flex gap-2">
                     <Button
                       size="sm"
-                      onClick={() => void handleSave(account, editing)}
+                      onClick={() =>
+                        void runSave(() => handleSave(account, editing))
+                      }
                       disabled={isSaving}
                     >
                       {isSaving ? (
@@ -480,6 +557,8 @@ export function AccountMappingForm({
                     )}
                   </div>
                   <Button
+                    id={`edit-${account.id}`}
+                    aria-describedby={`name-${account.id}`}
                     size="sm"
                     variant="outline"
                     onClick={() =>

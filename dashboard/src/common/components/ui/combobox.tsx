@@ -56,6 +56,8 @@ export type ComboboxFieldProps = Pick<
 >;
 
 interface ComboboxProps extends ComboboxFieldProps {
+  /** The input, for a form that places focus on it. */
+  ref?: React.Ref<HTMLInputElement>;
   options: ComboboxOption[];
   /** Optional matching fold. Literal matches remain first and picks keep their value. */
   foldSearch?: (text: string) => string;
@@ -112,6 +114,7 @@ interface ComboboxProps extends ComboboxFieldProps {
 }
 
 export function Combobox({
+  ref,
   options,
   foldSearch,
   filterOptions,
@@ -146,6 +149,7 @@ export function Combobox({
   );
   const [chosenIndex, setChosenIndex] = React.useState(-1);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  React.useImperativeHandle(ref, () => inputRef.current!, []);
   const containerRef = React.useRef<HTMLDivElement>(null);
   // The popup and its list are named like the field: by its label when it
   // has one, else by its placeholder. Add Budget's placeholder is a bare

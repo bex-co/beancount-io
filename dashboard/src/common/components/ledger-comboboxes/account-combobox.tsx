@@ -1,5 +1,5 @@
 import { useQuery } from "@apollo/client/react";
-import { useMemo } from "react";
+import { useMemo, type Ref } from "react";
 import {
   Combobox,
   type ComboboxFieldProps,
@@ -32,12 +32,16 @@ function filterAccountOptions(options: ComboboxOption[], search: string) {
 }
 
 interface AccountComboboxProps extends ComboboxFieldProps {
+  /** The input, which is not there until the accounts were read once. */
+  ref?: Ref<HTMLInputElement>;
   ledgerId: string;
   value: string;
   onValueChange: (value: string) => void;
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  /** See `Combobox`: off where the form focuses the field itself. */
+  openOnFocus?: boolean;
   /** The entry's yyyy-MM-dd day, when the field belongs to a dated entry. */
   date?: string | null;
   /**
