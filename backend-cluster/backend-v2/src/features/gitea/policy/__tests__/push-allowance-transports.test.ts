@@ -504,6 +504,16 @@ describe("asking Gitea whether the caller may push", () => {
   });
 });
 
+it("a reader's large push over HTTPS to another branch is told they may not push, and Gitea gets none of it", async () => {
+  onPermissionRead = answerRepository(MAY_READ);
+  // More than the sockets hold, as above.
+  const result = await overHttps(pushBody(4 * 1024 * KB, "refs/heads/draft"));
+  expect(result.answer).toContain(
+    "ng refs/heads/draft you can read this ledger but not push to it",
+  );
+  expect(posts.filter((p) => p.repo === result.repo)).toEqual([]);
+}, 20_000);
+
 describe("a push over HTTPS that declares its length", () => {
   it("over the owner's limit gets a wrong password's 401, not the limit, when Gitea does not know the caller", async () => {
     onPermissionRead = answerStatus(401);

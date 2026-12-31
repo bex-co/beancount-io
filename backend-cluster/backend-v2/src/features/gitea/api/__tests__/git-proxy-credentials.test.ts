@@ -33,7 +33,7 @@ import {
   setGitProxyHandler,
   SidebandMessageInjector,
 } from "../git-proxy-handler";
-import { mockRepositoryRead } from "./gitea-repository-api";
+import { MAY_PUSH, MAY_READ, mockRepositoryRead } from "./gitea-repository-api";
 
 /**
  * How the Git HTTPS proxy signs a request in (w3-routine/m68): a personal access token
@@ -549,13 +549,22 @@ describe("a wrong password for an active account's Gitea username", () => {
     }));
   });
 
-  /** Sends a wrong password as the active username and as an unknown one. */
+  afterEach(() => {
+    USER.isBlocked = false;
+  });
+
+  /** Sends a wrong password as an active, a blocked and an unknown username. */
   async function expectAnsweredAsUnknown(
     endpoint: (typeof ENDPOINTS)[number],
     push?: () => { body: Readable; headers: Record<string, string> },
   ): Promise<void> {
     const answers = [];
-    for (const username of ["a", "nobody"]) {
+    for (const [username, isBlocked] of [
+      ["a", false],
+      ["a", true],
+      ["nobody", false],
+    ] as const) {
+      USER.isBlocked = isBlocked;
       const ctx = request(endpoint, username, "wrong", "a/x", push?.());
       await handlerFor("warn")(ctx);
       answers.push({
@@ -570,6 +579,7 @@ describe("a wrong password for an active account's Gitea username", () => {
       headers: [["WWW-Authenticate", 'Basic realm="Git"']],
     });
     expect(answers[1]).toEqual(answers[0]);
+    expect(answers[2]).toEqual(answers[0]);
     expect(await passwordCount("gitea")).toBe(0);
   }
 
@@ -593,6 +603,52 @@ describe("a wrong password for an active account's Gitea username", () => {
       expect(mockFetch).not.toHaveBeenCalled();
     },
   );
+});
+
+describe.each([
+  ["token", "x", TOKENS.write],
+  ["email", USER.email, "hunter2-pw"],
+  ["gitea", "a", "gitea-secret"],
+])("a push with a %s credential", (_kind, username, password) => {
+  const ONLY_MAIN = "only refs/heads/main may be pushed";
+  const READ_ONLY = "you can read this ledger but not push to it";
+
+  it.each([
+    ["a writer's, to main,", MAY_PUSH, "refs/heads/main", null],
+    ["a writer's, to another branch,", MAY_PUSH, "refs/heads/other", ONLY_MAIN],
+    ["a reader's, to main,", MAY_READ, "refs/heads/main", READ_ONLY],
+    ["a reader's, to another branch,", MAY_READ, "refs/heads/other", READ_ONLY],
+  ])(
+    "%s asks Gitea once who may push, and refuses for the reason that applies",
+    async (_name, repository, ref, refusal) => {
+      const asked = mockRepositoryRead();
+      asked.mockClear();
+      asked.mockImplementation(async () => Response.json(repository));
+      const ctx = request(ENDPOINTS[3], username, password, "a/x", {
+        body: pushBody(ref),
+      });
+      await handlerFor("allow")(ctx);
+      expect(asked).toHaveBeenCalledTimes(1);
+      expect(ctx.status).toBe(200);
+      if (refusal) {
+        expect(String(ctx.body)).toContain(`ng ${ref} ${refusal}`);
+        expect(mockFetch).not.toHaveBeenCalled();
+      } else {
+        expect(await drain(ctx.body)).toContain("PACK");
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+      }
+    },
+  );
+});
+
+it("an email password is counted even when Gitea turns the push away", async () => {
+  mockRepositoryRead().mockImplementation(
+    async () => new Response("{}", { status: 404 }),
+  );
+  const ctx = request(ENDPOINTS[3], USER.email, "hunter2-pw");
+  await handlerFor("warn")(ctx);
+  expect(ctx.status).toBe(404);
+  expect(await passwordCount("email")).toBe(1);
 });
 
 describe("SidebandMessageInjector", () => {

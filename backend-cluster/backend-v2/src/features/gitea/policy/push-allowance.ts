@@ -61,8 +61,8 @@ export interface PushRefusal extends PushRefusalText {
   limit: "directives" | "push" | "day";
 }
 
-/** What holds a push to main, worked out before any of it is forwarded. */
-export interface PushCheck {
+/** What a push's limits say of it, before any of it is forwarded. */
+interface LimitsCheck {
   /**
    * The directive-limit verdict, logged beside what Gitea's hook then did;
    * null when the check threw or never ran.
@@ -71,19 +71,17 @@ export interface PushCheck {
   /** Counts the push as it is forwarded; null when nothing limits its bytes. */
   meter: PushMeter | null;
   /** Why the push is refused before a byte of it is forwarded, if it is. */
+  refusal: PushRefusal | null;
+}
+
+/** What holds a push to main: whether the caller may push, then its limits. */
+interface PushCheck extends Omit<LimitsCheck, "refusal"> {
   refusal: PushDenial | null;
 }
 
 /**
- * Everything a push to main is held to, as both transports apply it. Whether
- * the caller may push comes first, and settles it if not: the limits are the
- * ledger owner's, and only people with write access may spend or learn them.
- *
- * Then every limit, from one lookup of the owner: the directive limit (refused
- * when the ledger is already over), and the push's byte limits (refused at
- * once when the owner's day is past what small pushes may take it to). Each
- * fails open on its own; `ledgerClient` is built inside the directive check,
- * so a client that cannot be built fails open with it.
+ * Whether the caller may push, then {@link checkPushLimits} if so. For a
+ * transport that has not asked Gitea yet.
  */
 export async function checkPush(
   deps: LedgerLimitsLookupDeps,
@@ -91,15 +89,32 @@ export async function checkPush(
   gitea: { baseUrl: string; authorization: string },
   ledgerClient: () => FavaApiClient,
   place: PushPlace,
-  /** Gitea's answer to whether the caller may push, when already asked. */
-  permission?: PushDenial | null,
 ): Promise<PushCheck> {
-  const denial =
-    permission === undefined
-      ? await checkPushPermission(gitea.baseUrl, gitea.authorization, place)
-      : permission;
+  const denial = await checkPushPermission(
+    gitea.baseUrl,
+    gitea.authorization,
+    place,
+  );
   if (denial) return { verdict: null, meter: null, refusal: denial };
+  return checkPushLimits(deps, ledgerClient, place);
+}
 
+/**
+ * Every limit a push to main is held to, from one lookup of the ledger's
+ * owner: the directive limit (refused when the ledger is already over), and
+ * the push's byte limits (refused at once when the owner's day is past what
+ * small pushes may take it to). Each fails open on its own; `ledgerClient` is
+ * built inside the directive check, so a client that cannot be built fails
+ * open with it.
+ *
+ * Only for a caller {@link checkPushPermission} let push: the limits are the
+ * owner's, and only people with write access may spend or learn them.
+ */
+export async function checkPushLimits(
+  deps: LedgerLimitsLookupDeps,
+  ledgerClient: () => FavaApiClient,
+  place: PushPlace,
+): Promise<LimitsCheck> {
   const owner = lookupLedgerOwner(deps, place.owner);
   const [verdict, meter] = await Promise.all([
     Promise.resolve()

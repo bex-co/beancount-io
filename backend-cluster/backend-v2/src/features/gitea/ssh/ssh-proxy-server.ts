@@ -1059,10 +1059,9 @@ export class SshProxyServer {
       );
     }
 
-    // After the ref policy, before forwarding — the same position the HTTP
-    // path checks from, so a push that breaks both rules is reported
-    // identically on either transport. (Over HTTP, a Gitea password push asks
-    // Gitea first, as only Gitea can check the password.) The client sends its pack straight
+    // After the ref policy, before forwarding. The HTTP path asks Gitea who
+    // may push before it reads the refs, as Gitea may have a password to check
+    // there; a key has signed in already. The client sends its pack straight
     // after the command list without waiting; nothing reads the input while
     // these checks run, so the stream holds it back at its high-water mark.
     // Asking Gitea who may push takes at most 30 s, and each limit after it
