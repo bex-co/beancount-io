@@ -5285,8 +5285,13 @@ What it does, and the decisions behind it (w22/m12):
   (`git.example.com` beside `api.example.com`) goes ahead, and an IP address
   must be the API's exactly. Anything else (`https://github.com` from a
   server at `api.example.com`) asks, and without a terminal exits **2**
-  unless `--yes` agrees. Every shipped deployment serves Git from the API's
-  own host, so none of them asks.
+  unless `--yes` agrees. On the shipped deployments `BEA_API_URL` is the
+  dashboard's address and Git is served from the API's beside it: on bex the
+  two are siblings under one parent, so setup does not ask, and on Docker it
+  does not ask when `APP_DOMAIN` and `API_DOMAIN` share a parent. Any two
+  hosts that end in the same two labels count as siblings, as there is no list
+  of public suffixes: `a.co.uk` beside `b.co.uk` goes ahead without asking.
+  The success line names the Git address it wrote, so check it there.
 - **The token has to fit Git's protocol.** A minted token that is not
   printable ASCII without spaces is revoked again and `setup` exits **1**,
   writing nothing; a stored one like it is never handed to Git, and the next
