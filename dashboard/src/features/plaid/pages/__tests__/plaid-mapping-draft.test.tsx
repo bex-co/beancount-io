@@ -102,6 +102,21 @@ const ACCOUNTS: Record<string, ReturnType<typeof account>[]> = {
   ],
   "pitem_Card Bank": [account("Card", "Liabilities:Card")],
 };
+/** Who is signed in when the page asks. */
+const ALICE = {
+  __typename: "UserProfileResponse",
+  id: "alice-id",
+  username: "alice",
+  email: "alice@example.test",
+  firstName: "Alice",
+  lastName: null,
+  locale: "en",
+  defaultCurrency: "USD",
+  emailReportStatus: null,
+  tier: "FREE",
+  hasEverSubscribed: false,
+  limits: null,
+};
 const refusal = (code: string) => ({
   data: null,
   errors: [
@@ -156,6 +171,8 @@ beforeEach(async () => {
                   ),
             ),
           );
+        } else if (operationName === "GetCurrentUser") {
+          reply({ data: { userProfile: ALICE } });
         }
       }),
   );
@@ -363,6 +380,47 @@ describe("a save that is refused", () => {
     expect(hardNavigate).not.toHaveBeenCalled();
     // The notice says it; no toast repeats it.
     expect(toasts).toEqual([]);
+  });
+});
+
+/** w31-routine/713: the notice went away with the save, and nothing was said. */
+describe("an unchanged suggestion whose save finds the session ended", () => {
+  const signIn = () => screen.queryByRole("link", { name: "Sign In" });
+  beforeEach(async () => {
+    edit("Travel");
+    await press("Travel", "Save");
+    await settle("signed out");
+  });
+
+  it("stays, asks to sign in, and can be saved after that", async () => {
+    expect(drafts()).toEqual({ Travel: "Assets:Travel" });
+    expect(signIn()).toBeInTheDocument();
+    expect(hardNavigate).not.toHaveBeenCalled();
+    expect(toasts).toEqual([]);
+
+    // Back from signing in, in another tab.
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(signIn()).toBeNull());
+    expect(drafts()).toEqual({ Travel: "Assets:Travel" });
+
+    await press("Travel", "Save");
+    await settle("saved");
+    expect(drafts()).toEqual({});
+    expect(toasts).toEqual([
+      "Mapping Saved: Travel mapped to Assets:Travel (USD)",
+    ]);
+  });
+
+  it("lets the reader leave the page", async () => {
+    expect(signIn()).toBeInTheDocument();
+    await expectLeavesAtOnce();
+  });
+
+  it("closes without a question for another account", () => {
+    expect(signIn()).toBeInTheDocument();
+    edit("Savings");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(drafts()).toEqual({ Savings: "Assets:Savings" });
   });
 });
 

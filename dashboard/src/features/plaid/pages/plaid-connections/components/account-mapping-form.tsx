@@ -50,6 +50,8 @@ interface OpenEditor extends MappingValues {
   accountId: string;
   /** What it held when it opened. */
   opened: MappingValues;
+  /** Its save was refused because the session had ended. */
+  signedOut?: boolean;
 }
 
 interface MappingSuggestion {
@@ -172,7 +174,11 @@ export function AccountMappingForm({
     (editor) => editor.accountId !== saving?.accountId && isChanged(editor),
   );
   const draft: MappingDraft = saving ? "saving" : changed ? "changed" : null;
-  const { requestLeave, confirmation } = useDiscardDraftGuard(draft !== null);
+  // An unchanged suggestion is no draft to ask about, but when a session that
+  // ended refused to save it, the notice to sign in stays (w31-routine/713).
+  const { requestLeave, confirmation } = useDiscardDraftGuard(
+    draft !== null || editors.some(({ signedOut }) => signedOut),
+  );
   useEffect(() => {
     if (!itemId) return;
     onDraftChange?.(itemId, draft);
@@ -320,13 +326,14 @@ export function AccountMappingForm({
       closeEditor(account.id);
       rereadAccounts();
     } catch (error) {
+      const signedOut = isDraftSessionError(error);
       // Back on screen with what was typed, beside an editor opened since.
       setEditors((open) => [
         ...open.filter(({ accountId }) => accountId !== account.id),
-        editor,
+        { ...editor, signedOut },
       ]);
-      // The kept draft already asks the reader to sign in again.
-      if (isDraftSessionError(error)) return;
+      // The notice in this form already asks the reader to sign in again.
+      if (signedOut) return;
       toast({
         title: account.accountName,
         description: t("plaid.accountMapping.toast.errorDescription"),
