@@ -774,6 +774,30 @@ describe("A store-billed account (ADR 001 D5, D14)", () => {
       );
     });
 
+    it("sells the tier the store plan holds, and calls a lower one a downgrade", async () => {
+      load(ending);
+      render(<SubscriptionSection />);
+      const button = (tier: string) =>
+        within(screen.getByTestId(`plan-card-${tier}`)).getByRole("button");
+
+      expect(button("PREMIUM")).toHaveTextContent("userSettings.downgrade");
+      expect(button("PREMIUM")).toBeEnabled();
+      // Nothing renews, so no card promises a change at the renewal.
+      expect(
+        screen.queryByText("userSettings.planChangeAtRenewal"),
+      ).not.toBeInTheDocument();
+      expect(button("GROWTH")).toHaveTextContent("aiAgent.upgradeCta");
+      await userEvent.setup().click(button("GROWTH"));
+
+      expect(mockRunPreview).toHaveBeenCalledWith({
+        variables: {
+          clientId: stripePlanConfig.clientId,
+          priceId: cyclePrice("growth", "yearly").priceId,
+        },
+      });
+      expect(mockCreateSubscriptionSession).not.toHaveBeenCalled();
+    });
+
     it("sells nothing more while a bought plan waits to start", () => {
       load(deferred);
       render(<SubscriptionSection />);
