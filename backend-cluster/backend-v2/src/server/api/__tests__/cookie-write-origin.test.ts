@@ -32,6 +32,7 @@ import { assembleApi, type ApiManifest } from "../composition-root";
 const SESSION = "session-token";
 const LOGOUT = "/api-gateway/v1/logout";
 const APPROVE = "/api-gateway/v1/ledgers/alice/main/pull-requests/7/approve";
+const CONSENT = "/api-gateway/oauth/interaction/some-uid/login";
 const GIT_HOST = "https://git.beancount.io";
 
 const cookie = { cookie: `${COOKIE_NAME}=${SESSION}` };
@@ -80,6 +81,27 @@ const OWN_PAGES: [string, Record<string, string>][] = [
   ],
   ["a client that sends no Origin", {}],
 ];
+
+/**
+ * The mounts whose writes never act on the sign-in cookie, by feature or by
+ * `METHOD path`, and what they authenticate with instead.
+ */
+const NO_COOKIE_WRITES: Record<string, string> = {
+  admin: "the admin key",
+  stripe: "the webhook signature",
+  plaid: "the webhook signature",
+  "store-billing": "the store's signed notification",
+  "ai-agent-mcp": "a bearer token for the MCP resource",
+  "ai-agent-mcp-archive": "a bearer token for the MCP resource",
+  "gitea-git-proxy": "Git's basic-auth credentials",
+  // Takes the cookie, but Apollo refuses any request a page can send without
+  // a preflight, from every origin (see the GraphQL test below).
+  "graphql-transport": "Apollo's request checks",
+  // Apps on any site send people to the authorization endpoint. The cookie
+  // only narrows whom the provider's own session may stand for; approving
+  // is the interaction route, which is swept.
+  "ALL /api-gateway/oauth/{*path}": "the provider's own session",
+};
 
 const liveSessions = new Set<string>();
 /** Every service or workflow method a request reached, and each model call. */
@@ -237,18 +259,21 @@ describe("writes signed in by the cookie", () => {
     },
   );
 
-  // Mounts outside the gate authenticate in their own way.
-  it("holds for every gated route that is not a read", async () => {
+  it("holds for every route that is not a read and takes the cookie", async () => {
     const writes = manifest.restMounts.filter(
-      ({ gate, method }) =>
-        gate !== "outside" && !["GET", "HEAD"].includes(method),
+      ({ feature, method, path }) =>
+        !["GET", "HEAD"].includes(method) &&
+        !(feature in NO_COOKIE_WRITES) &&
+        !(`${method} ${path}` in NO_COOKIE_WRITES),
     );
-    expect(writes).not.toHaveLength(0);
+    expect(writes.map(({ path }) => path)).toContain(
+      "/api-gateway/oauth/interaction/{uid}/login",
+    );
 
     const passed: string[] = [];
     for (const { method, path } of writes) {
       const answer = await send(
-        method,
+        method === "ALL" ? "POST" : method,
         path.replace(/\{\*?[A-Za-z0-9_]+\}/g, "1"),
         {
           ...cookie,
@@ -293,6 +318,45 @@ describe("writes signed in by the cookie", () => {
     });
 
     expect(answer.status).not.toBe(403);
+  });
+});
+
+it("GraphQL refuses a form signed in by the cookie, from any page", async () => {
+  for (const [, page] of [...FOREIGN_PAGES, ...OWN_PAGES]) {
+    const answer = await send(
+      "POST",
+      "/api-gateway/",
+      { ...cookie, ...form, ...page },
+      "query=mutation%7Blogout%7D",
+    );
+    expect(answer.status).toBe(400);
+  }
+  expect(reached).toEqual([]);
+});
+
+describe("an OAuth approval signed in by the cookie", () => {
+  it.each(FOREIGN_PAGES)(
+    "is refused from %s before the interaction is read",
+    async (_name, page) => {
+      const headers = { ...cookie, ...form, ...page };
+
+      expect(await send("POST", CONSENT, headers, "decision=allow")).toEqual(
+        REFUSED,
+      );
+      expect(reached).toEqual([]);
+    },
+  );
+
+  it("reaches the interaction when sent with neither header, as the dashboard server forwards it", async () => {
+    const answer = await send(
+      "POST",
+      CONSENT,
+      { ...cookie, ...form, "x-forwarded-host": "beancount.io" },
+      "decision=allow",
+    );
+
+    // No interaction cookie, so the provider finds no interaction to approve.
+    expect(answer.status).toBe(400);
   });
 });
 

@@ -27,6 +27,7 @@ import {
   resolveLedgerPin,
 } from "@/server/api/identity";
 import { identityFromState } from "@/server/rest/identity-middleware";
+import { requireOwnPage } from "@/server/rest/v1-route";
 import { CATEGORY_HTTP_STATUS, DomainError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import {
@@ -885,223 +886,233 @@ export function setOidcRoutes(
     }
   });
 
-  router.post("/api-gateway/oauth/interaction/:uid/login", async (ctx) => {
-    try {
-      pinRequestToIssuer(ctx.req);
-      const interaction = await provider.interactionDetails(ctx.req, ctx.res);
-      if (interaction.uid !== ctx.params.uid) {
-        throw new errors.InvalidRequest("authorization interaction mismatch");
-      }
-      const { params, prompt } = interaction;
+  // Only the dashboard server posts here, forwarding its consent form with
+  // neither `Origin` nor `Sec-Fetch-Site`. The check runs ahead of the handler
+  // because `pinRequestToIssuer` rewrites the `Host` headers it compares with.
+  router.post(
+    "/api-gateway/oauth/interaction/:uid/login",
+    requireOwnPage(config),
+    async (ctx) => {
+      try {
+        pinRequestToIssuer(ctx.req);
+        const interaction = await provider.interactionDetails(ctx.req, ctx.res);
+        if (interaction.uid !== ctx.params.uid) {
+          throw new errors.InvalidRequest("authorization interaction mismatch");
+        }
+        const { params, prompt } = interaction;
 
-      const interactionBody = ctx.request.body as {
-        decision?: string;
-        ledgerId?: string;
-        accountWide?: boolean | string;
-        scope?: string;
-      };
-      if (interactionBody.decision === "cancel") {
+        const interactionBody = ctx.request.body as {
+          decision?: string;
+          ledgerId?: string;
+          accountWide?: boolean | string;
+          scope?: string;
+        };
+        if (interactionBody.decision === "cancel") {
+          await provider.interactionFinished(
+            ctx.req,
+            ctx.res,
+            { error: "access_denied", error_description: "User cancelled" },
+            { mergeWithLastSubmission: false },
+          );
+          ctx.respond = false;
+          return;
+        }
+
+        const { user, identity } = await resolveAuthUser(ctx, {
+          models: layers.database.models,
+          db: layers.database.db,
+          config,
+        });
+
+        // Consent is an authorization decision, not merely an authenticated one.
+        // Everything below derives the new grant's authority from the REQUEST —
+        // `params.scope` for the scopes, `interactionBody.ledgerId` for the pin —
+        // so whoever approves here hands out power they were never asked to hold.
+        // Without this, a `ledger.read` API key pinned to one ledger could approve
+        // an account-wide `ledger.admin` grant for a client it registered itself
+        // via open DCR, and walk away with a 30-day refresh token: escalation in
+        // two hops, no browser, no user interaction.
+        //
+        // A delegated scope cannot express "this person agreed", so the credential
+        // must be the product's own browser session — the same rule CLI device
+        // approval applies (`cli-auth-service.authorizeSession`). A CLI sign-in
+        // is a session too, but the grant would outlive its month and its logout.
+        // This route sits outside the op-class gate by necessity
+        // (always-public.ts: requiring a token to obtain a token closes the only
+        // door in), which is exactly why the check has to live here.
+        assertBrowserSession(
+          identity,
+          layers.database.models.jwt,
+          "Approving an OAuth authorization",
+        );
+
+        // oidc-provider v9 requires an explicit Grant document to issue an auth code.
+        // Without grantId in the consent result, the resumed auth endpoint finds no grant
+        // and re-enters the interaction loop.
+        // Use params.scope for OIDC scopes: prompt.details.missingOIDCScope is only
+        // populated when prompt.name === "consent", but the initial interaction is
+        // prompt.name === "login". params.scope is always present.
+        const requestedScope = supportedScope(params.scope);
+
+        let accountId: string;
+        let grant: Grant;
+        let pinnedRepoId: number | undefined;
+
+        if (isIdentityOAuthClient(params.client_id)) {
+          // Identity-only login (e.g. the Discourse forum) — no ledger concept, no
+          // resource scope: this client never gets a resource (see defaultResource).
+          accountId = user.id;
+          grant = new provider.Grant({
+            accountId,
+            clientId: params.client_id as string,
+          });
+          grant.addOIDCScope(requestedScope);
+        } else {
+          const { ledgerId } = interactionBody;
+
+          if (isMobileOAuthClient(params.client_id) && ledgerId) {
+            throw new errors.InvalidRequest(
+              "the native client grant must be account-wide",
+            );
+          }
+
+          // Third-party clients must explicitly distinguish a restricted grant
+          // from access across the user's ledgers. Missing form fields cannot
+          // silently remove the ledger restriction.
+          if (!isMobileOAuthClient(params.client_id)) {
+            const accountWide =
+              interactionBody.accountWide === true ||
+              interactionBody.accountWide === "true";
+            if ((!ledgerId && !accountWide) || (ledgerId && accountWide)) {
+              throw new errors.InvalidRequest(
+                "select either one ledger or explicit account-wide access",
+              );
+            }
+          }
+
+          // Both consent pages show the scopes from their URL and post them back;
+          // whichever restriction was chosen, the grant holds exactly what the
+          // person saw. A page that showed no scopes posts none.
+          if ((interactionBody.scope ?? "") !== requestedScope) {
+            throw new errors.InvalidRequest(
+              "the displayed scopes do not match the interaction",
+            );
+          }
+
+          // The repository the person approved, taken from the same lookup that
+          // checked their access, so the pin names the ledger they saw.
+          pinnedRepoId = ledgerId
+            ? (
+                await assertLedgerAccess(ledgerId, user.id, {
+                  models: layers.database.models,
+                  db: layers.database.db,
+                  favaClientFactory: layers.clients.favaClientFactory,
+                })
+              ).ledgerRepoId
+            : undefined;
+
+          accountId = ledgerId ? `${user.id}:${ledgerId}` : user.id;
+
+          grant = new provider.Grant({
+            accountId,
+            clientId: params.client_id as string,
+          });
+          grant.addOIDCScope(requestedScope);
+
+          // Resource scopes: missingResourceScopes is populated only for "consent"
+          // prompts. For "login" prompts, fall back to params.resource or the
+          // configured default.
+          const details = prompt.details as {
+            missingResourceScopes?: Record<string, string[]>;
+          };
+          if (
+            details.missingResourceScopes &&
+            Object.keys(details.missingResourceScopes).length > 0
+          ) {
+            // These details are a delta against the previous SSO grant. This
+            // grant is new, so it needs the complete approved request; copying
+            // only the delta loses existing scopes and resumes into consent.
+            for (const indicator of Object.keys(
+              details.missingResourceScopes,
+            )) {
+              grant.addResourceScope(indicator, requestedScope);
+            }
+          } else {
+            const paramResources = Array.isArray(params.resource)
+              ? params.resource.filter(
+                  (resource): resource is string =>
+                    typeof resource === "string",
+                )
+              : typeof params.resource === "string"
+                ? [params.resource]
+                : [];
+            const selectedResources =
+              paramResources.length > 0
+                ? paramResources
+                : isMobileOAuthClient(params.client_id)
+                  ? [resources[OAUTH_CONFIG.clients.mobile.resource]]
+                  : [resources[OAUTH_CONFIG.dynamicRegistration.resource]];
+            // oidc-provider separates the OIDC and resource portions when the
+            // grant is evaluated. Passing the original request here is required
+            // for it to retain `offline_access` and avoid a second consent loop;
+            // unsupported values were already dropped by `supportedScope`.
+            for (const resource of selectedResources) {
+              grant.addResourceScope(resource, requestedScope);
+            }
+          }
+        }
+
+        // A password reset revokes every grant, so one saved here ends with the
+        // session that approved it.
+        const grantId = await whileSessionStands(
+          layers.database.db,
+          layers.database.models,
+          identity,
+          async () => {
+            const saved = await grant.save();
+            // Before any code is issued, so the grant's first token already
+            // carries the approved repository.
+            if (pinnedRepoId !== undefined) {
+              await ledgerPins
+                .of({ grantId: saved, accountId })
+                .bind(pinnedRepoId);
+            }
+            await keepClient(String(params.client_id));
+            return saved;
+          },
+        );
+
         await provider.interactionFinished(
           ctx.req,
           ctx.res,
-          { error: "access_denied", error_description: "User cancelled" },
+          {
+            login: { accountId },
+            consent: { grantId },
+          },
           { mergeWithLastSubmission: false },
         );
+
         ctx.respond = false;
-        return;
-      }
-
-      const { user, identity } = await resolveAuthUser(ctx, {
-        models: layers.database.models,
-        db: layers.database.db,
-        config,
-      });
-
-      // Consent is an authorization decision, not merely an authenticated one.
-      // Everything below derives the new grant's authority from the REQUEST —
-      // `params.scope` for the scopes, `interactionBody.ledgerId` for the pin —
-      // so whoever approves here hands out power they were never asked to hold.
-      // Without this, a `ledger.read` API key pinned to one ledger could approve
-      // an account-wide `ledger.admin` grant for a client it registered itself
-      // via open DCR, and walk away with a 30-day refresh token: escalation in
-      // two hops, no browser, no user interaction.
-      //
-      // A delegated scope cannot express "this person agreed", so the credential
-      // must be the product's own browser session — the same rule CLI device
-      // approval applies (`cli-auth-service.authorizeSession`). A CLI sign-in
-      // is a session too, but the grant would outlive its month and its logout.
-      // This route sits outside the op-class gate by necessity
-      // (always-public.ts: requiring a token to obtain a token closes the only
-      // door in), which is exactly why the check has to live here.
-      assertBrowserSession(
-        identity,
-        layers.database.models.jwt,
-        "Approving an OAuth authorization",
-      );
-
-      // oidc-provider v9 requires an explicit Grant document to issue an auth code.
-      // Without grantId in the consent result, the resumed auth endpoint finds no grant
-      // and re-enters the interaction loop.
-      // Use params.scope for OIDC scopes: prompt.details.missingOIDCScope is only
-      // populated when prompt.name === "consent", but the initial interaction is
-      // prompt.name === "login". params.scope is always present.
-      const requestedScope = supportedScope(params.scope);
-
-      let accountId: string;
-      let grant: Grant;
-      let pinnedRepoId: number | undefined;
-
-      if (isIdentityOAuthClient(params.client_id)) {
-        // Identity-only login (e.g. the Discourse forum) — no ledger concept, no
-        // resource scope: this client never gets a resource (see defaultResource).
-        accountId = user.id;
-        grant = new provider.Grant({
-          accountId,
-          clientId: params.client_id as string,
+      } catch (err) {
+        oidcLogger.warn("Interaction login failed", {
+          uid: ctx.params.uid,
+          error: err instanceof Error ? err.message : String(err),
         });
-        grant.addOIDCScope(requestedScope);
-      } else {
-        const { ledgerId } = interactionBody;
-
-        if (isMobileOAuthClient(params.client_id) && ledgerId) {
-          throw new errors.InvalidRequest(
-            "the native client grant must be account-wide",
-          );
-        }
-
-        // Third-party clients must explicitly distinguish a restricted grant
-        // from access across the user's ledgers. Missing form fields cannot
-        // silently remove the ledger restriction.
-        if (!isMobileOAuthClient(params.client_id)) {
-          const accountWide =
-            interactionBody.accountWide === true ||
-            interactionBody.accountWide === "true";
-          if ((!ledgerId && !accountWide) || (ledgerId && accountWide)) {
-            throw new errors.InvalidRequest(
-              "select either one ledger or explicit account-wide access",
-            );
-          }
-        }
-
-        // Both consent pages show the scopes from their URL and post them back;
-        // whichever restriction was chosen, the grant holds exactly what the
-        // person saw. A page that showed no scopes posts none.
-        if ((interactionBody.scope ?? "") !== requestedScope) {
-          throw new errors.InvalidRequest(
-            "the displayed scopes do not match the interaction",
-          );
-        }
-
-        // The repository the person approved, taken from the same lookup that
-        // checked their access, so the pin names the ledger they saw.
-        pinnedRepoId = ledgerId
-          ? (
-              await assertLedgerAccess(ledgerId, user.id, {
-                models: layers.database.models,
-                db: layers.database.db,
-                favaClientFactory: layers.clients.favaClientFactory,
-              })
-            ).ledgerRepoId
-          : undefined;
-
-        accountId = ledgerId ? `${user.id}:${ledgerId}` : user.id;
-
-        grant = new provider.Grant({
-          accountId,
-          clientId: params.client_id as string,
-        });
-        grant.addOIDCScope(requestedScope);
-
-        // Resource scopes: missingResourceScopes is populated only for "consent"
-        // prompts. For "login" prompts, fall back to params.resource or the
-        // configured default.
-        const details = prompt.details as {
-          missingResourceScopes?: Record<string, string[]>;
+        // A refused credential is not a malformed request: this handler runs
+        // outside the REST error middleware (it owns `ctx.respond` for the
+        // provider's redirects), so map the category here rather than reporting
+        // every failure as 400 and leaving a caller unable to tell "your consent
+        // was rejected" from "your form was wrong".
+        ctx.status =
+          err instanceof DomainError
+            ? (err.httpStatusHint ?? CATEGORY_HTTP_STATUS[err.category])
+            : 400;
+        ctx.body = {
+          error: err instanceof Error ? err.message : "Login failed",
         };
-        if (
-          details.missingResourceScopes &&
-          Object.keys(details.missingResourceScopes).length > 0
-        ) {
-          // These details are a delta against the previous SSO grant. This
-          // grant is new, so it needs the complete approved request; copying
-          // only the delta loses existing scopes and resumes into consent.
-          for (const indicator of Object.keys(details.missingResourceScopes)) {
-            grant.addResourceScope(indicator, requestedScope);
-          }
-        } else {
-          const paramResources = Array.isArray(params.resource)
-            ? params.resource.filter(
-                (resource): resource is string => typeof resource === "string",
-              )
-            : typeof params.resource === "string"
-              ? [params.resource]
-              : [];
-          const selectedResources =
-            paramResources.length > 0
-              ? paramResources
-              : isMobileOAuthClient(params.client_id)
-                ? [resources[OAUTH_CONFIG.clients.mobile.resource]]
-                : [resources[OAUTH_CONFIG.dynamicRegistration.resource]];
-          // oidc-provider separates the OIDC and resource portions when the
-          // grant is evaluated. Passing the original request here is required
-          // for it to retain `offline_access` and avoid a second consent loop;
-          // unsupported values were already dropped by `supportedScope`.
-          for (const resource of selectedResources) {
-            grant.addResourceScope(resource, requestedScope);
-          }
-        }
       }
-
-      // A password reset revokes every grant, so one saved here ends with the
-      // session that approved it.
-      const grantId = await whileSessionStands(
-        layers.database.db,
-        layers.database.models,
-        identity,
-        async () => {
-          const saved = await grant.save();
-          // Before any code is issued, so the grant's first token already
-          // carries the approved repository.
-          if (pinnedRepoId !== undefined) {
-            await ledgerPins
-              .of({ grantId: saved, accountId })
-              .bind(pinnedRepoId);
-          }
-          await keepClient(String(params.client_id));
-          return saved;
-        },
-      );
-
-      await provider.interactionFinished(
-        ctx.req,
-        ctx.res,
-        {
-          login: { accountId },
-          consent: { grantId },
-        },
-        { mergeWithLastSubmission: false },
-      );
-
-      ctx.respond = false;
-    } catch (err) {
-      oidcLogger.warn("Interaction login failed", {
-        uid: ctx.params.uid,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      // A refused credential is not a malformed request: this handler runs
-      // outside the REST error middleware (it owns `ctx.respond` for the
-      // provider's redirects), so map the category here rather than reporting
-      // every failure as 400 and leaving a caller unable to tell "your consent
-      // was rejected" from "your form was wrong".
-      ctx.status =
-        err instanceof DomainError
-          ? (err.httpStatusHint ?? CATEGORY_HTTP_STATUS[err.category])
-          : 400;
-      ctx.body = {
-        error: err instanceof Error ? err.message : "Login failed",
-      };
-    }
-  });
+    },
+  );
 
   // Delegate /api-gateway/oauth/* to oidc-provider (no koa-mount, path preserved)
   router.all("/api-gateway/oauth/{*path}", async (ctx) => {
