@@ -29,6 +29,7 @@ import { useRootContext } from "@/common/hooks/use-root-context";
 import { toast } from "sonner";
 import { UserProfileUnavailable } from "../components/user-profile-unavailable";
 import { isProfileNotFound } from "../lib/profile-not-found";
+import { isWebAddress } from "@/common/lib/web-address";
 
 export default function UserProfilePage() {
   const followDescriptionId = useId();
@@ -159,18 +160,7 @@ export default function UserProfilePage() {
                         </span>
                       )}
                       {profile.website && (
-                        <a
-                          href={profile.website}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex min-w-0 items-center gap-1.5 rounded-sm hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                        >
-                          <LinkIcon
-                            aria-hidden="true"
-                            className="size-3.5 shrink-0"
-                          />
-                          <span className="truncate">{profile.website}</span>
-                        </a>
+                        <ProfileWebsite website={profile.website} />
                       )}
                       {joined && !Number.isNaN(joined.getTime()) && (
                         <span className="flex items-center gap-1.5">
@@ -277,5 +267,27 @@ export default function UserProfilePage() {
         {t("userProfile.footer")}
       </footer>
     </div>
+  );
+}
+
+/** The profile's website, linked only when it is an http(s) address. */
+function ProfileWebsite({ website }: { website: string }) {
+  const content = (
+    <>
+      <LinkIcon aria-hidden="true" className="size-3.5 shrink-0" />
+      <span className="truncate">{website}</span>
+    </>
+  );
+  return isWebAddress(website) ? (
+    <a
+      href={website}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex min-w-0 items-center gap-1.5 rounded-sm hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      {content}
+    </a>
+  ) : (
+    <span className="flex min-w-0 items-center gap-1.5">{content}</span>
   );
 }

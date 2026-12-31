@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { JournalDirectiveType } from "@/common/types/journal";
+import { isWebAddress } from "@/common/lib/web-address";
 import {
   displayableMetadataEntries,
   metadataValueText,
@@ -9,7 +10,7 @@ const metadataLinkClass =
   "text-primary hover:text-primary/80 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring forced-colors:focus-visible:[outline-style:solid] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-2 forced-colors:focus-visible:outline-[CanvasText]";
 
 export function JournalMetadataValue({ value }: { value: unknown }) {
-  if (typeof value !== "string" || !/^https?:\/\//u.test(value)) {
+  if (typeof value !== "string" || !isWebAddress(value)) {
     return metadataValueText(value);
   }
 
