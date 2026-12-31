@@ -20,6 +20,7 @@ import {
 } from "@/common/lib/beancount/account-availability";
 import { sortAccountPaths } from "@/common/lib/utils/account-utils";
 import { useLedgerAccountRootOrder } from "@/common/hooks/use-ledger-account-root-order";
+import { openAccountsVariables } from "./open-accounts";
 import { useSuggestionsFallback } from "./use-suggestions-fallback";
 
 function filterAccountOptions(options: ComboboxOption[], search: string) {
@@ -73,7 +74,7 @@ export function AccountCombobox({
     GetLedgerAccountsQuery,
     GetLedgerAccountsQueryVariables
   >(GetLedgerAccountsDocument, {
-    variables: { ledgerId, status: "open" },
+    variables: openAccountsVariables(ledgerId),
     skip: !ledgerId || Boolean(date),
     notifyOnNetworkStatusChange: true,
   });
