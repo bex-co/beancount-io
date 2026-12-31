@@ -525,6 +525,17 @@ describe("OidcLoginService", () => {
     expect(url.searchParams.get("next")).toBe("/oauth/consent?interaction=x");
   });
 
+  it("returns to the login page when the sign-in state can't be read", async () => {
+    const { signIn, models } = setup({ linkedUserId: "user-1" });
+    models.oidcLoginState.takeState.mockRejectedValueOnce(
+      new Error("store unavailable"),
+    );
+    const url = await signIn();
+    expect(url.origin + url.pathname).toBe(`${DASHBOARD}/auth/login`);
+    expect(url.searchParams.get("oidcError")).toBe("failed");
+    expect(models.magicLinkToken.regenerateToken).not.toHaveBeenCalled();
+  });
+
   it("keeps next when a sign-in is refused", async () => {
     const { signIn } = setup({ existingEmail: true });
     const url = await signIn({ next: "/oauth/consent?interaction=x" });

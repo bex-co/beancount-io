@@ -174,14 +174,12 @@ export class OidcLoginService implements IOidcLoginService {
   }
 
   finish = async (params: OidcCallbackParams): Promise<string> => {
-    const record =
-      params.state && params.state === params.cookieState
-        ? await this.models.oidcLoginState.takeState(params.state)
-        : null;
-    if (!record) return this.errorUrl("failed", { linking: false });
-
+    let record: OidcLoginState | null = null;
     try {
-      if (!params.code) throw new OidcLoginFailure("failed");
+      if (params.state && params.state === params.cookieState) {
+        record = await this.models.oidcLoginState.takeState(params.state);
+      }
+      if (!record || !params.code) throw new OidcLoginFailure("failed");
       // A link finishes only in the session that started it, still signed in.
       if (record.linkUserId && record.linkUserId !== params.sessionUserId) {
         throw new OidcLoginFailure("failed");
@@ -201,8 +199,8 @@ export class OidcLoginService implements IOidcLoginService {
       return url.toString();
     } catch (error) {
       return this.failureUrl(error, {
-        linking: record.linkUserId !== undefined,
-        next: record.next,
+        linking: record?.linkUserId !== undefined,
+        next: record?.next,
       });
     }
   };
