@@ -36,8 +36,8 @@ import {
   useHydratedTime,
 } from "@/common/hooks/use-date-locale";
 import {
+  useRefreshBankLists,
   useUnlinkItem,
-  usePlaidItems,
 } from "../../../hooks/use-plaid-accounts";
 import { usePlaidReauth } from "../../plaid-settings/hooks/use-plaid-reauth";
 import { usePlaidManageAccounts } from "../../plaid-settings/hooks/use-plaid-manage-accounts";
@@ -60,16 +60,14 @@ export function BankItem({ item, ledgerId }: BankItemProps) {
   const formatRelativeTime = useFormatRelativeTime();
   const { toast } = useToast();
   const { unlinkItem, loading: unlinking } = useUnlinkItem();
-  const { refetch: refetchItems } = usePlaidItems(ledgerId);
+  const refreshBankLists = useRefreshBankLists();
 
   // Reauthentication hook
   const { reconnect, isLoading: isReconnecting } = usePlaidReauth({
     itemId: item.id,
     ledgerId,
-    onSuccess: async () => {
-      // Refresh items to get updated status
-      await refetchItems();
-    },
+    // Refresh items to get updated status
+    onSuccess: () => refreshBankLists(),
   });
 
   // Add/remove accounts via Plaid's Account Select pane
@@ -77,9 +75,7 @@ export function BankItem({ item, ledgerId }: BankItemProps) {
     usePlaidManageAccounts({
       itemId: item.id,
       ledgerId,
-      onSuccess: async () => {
-        await refetchItems();
-      },
+      onSuccess: () => refreshBankLists(),
     });
 
   // The link token is created fine on a broken item, but the /accounts/get that

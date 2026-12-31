@@ -1,4 +1,10 @@
-import { useQuery, useMutation, useLazyQuery } from "@apollo/client/react";
+import { useCallback } from "react";
+import {
+  useApolloClient,
+  useQuery,
+  useMutation,
+  useLazyQuery,
+} from "@apollo/client/react";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import {
   GetPlaidItemsDocument,
@@ -100,6 +106,32 @@ export function useUnsyncedTransactions(
     error,
     refetch,
   };
+}
+
+/**
+ * Reads the bank list again after a bank action, and with `rows` the staged
+ * rows. The views that show them read them, so a failed read is their own error
+ * and raises their refresh toast. It never rejects: the action is reported by
+ * its own result (w31-routine/692).
+ */
+export function useRefreshBankLists() {
+  const client = useApolloClient();
+  return useCallback(
+    async ({ rows = false } = {}) => {
+      const { results } = client.refetchQueries({
+        include: rows
+          ? [GetPlaidItemsDocument, GetUnsyncedPlaidTransactionsDocument]
+          : [GetPlaidItemsDocument],
+        // The reader may have left the page: the next one to show the banks
+        // reads them. The rows are read each time a page opens.
+        updateCache: (cache) => {
+          cache.evict({ id: "ROOT_QUERY", fieldName: "getPlaidItems" });
+        },
+      });
+      await Promise.allSettled(results);
+    },
+    [client],
+  );
 }
 
 /** No refetchQueries here — this and useUpdateAccountCurrency are always

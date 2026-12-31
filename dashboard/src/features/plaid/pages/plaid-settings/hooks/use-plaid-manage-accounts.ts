@@ -36,7 +36,8 @@ interface UsePlaidManageAccountsOptions {
   ledgerId: string;
   /** Optional custom error handler. Defaults to a toast notification. */
   onError?: (error: Error) => void;
-  /** Called with the reconcile counts once the accounts have been updated */
+  /** Called with the reconcile counts once the update has been reported. What
+   * fails in it is not reported here. */
   onSuccess?: (summary: PlaidAccountReconcileSummary) => void | Promise<void>;
 }
 
@@ -96,6 +97,7 @@ export function usePlaidManageAccounts(
   // /accounts/get read is the only source of truth.
   const onPlaidSuccess = useCallback(async () => {
     setFlowState(ManageAccountsFlowState.RECONCILING);
+    let summary: PlaidAccountReconcileSummary | undefined;
 
     try {
       const { data } = await reconcileAccounts({
@@ -104,14 +106,10 @@ export function usePlaidManageAccounts(
 
       setFlowState(ManageAccountsFlowState.SUCCESS);
 
-      const summary = {
+      summary = {
         addedCount: data?.reconcilePlaidAccounts.addedCount ?? 0,
         removedCount: data?.reconcilePlaidAccounts.removedCount ?? 0,
       };
-
-      if (onSuccess) {
-        await onSuccess(summary);
-      }
 
       if (summary.addedCount === 0 && summary.removedCount === 0) {
         // Some institutions complete update mode without ever showing the
@@ -142,6 +140,7 @@ export function usePlaidManageAccounts(
     }
 
     setSettled(true);
+    if (summary) await onSuccess?.(summary);
   }, [onError, onSuccess, reconcileAccounts, itemId, ledgerId, t]);
 
   const onPlaidExit = useCallback(

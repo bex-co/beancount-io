@@ -21,10 +21,7 @@ vi.mock("@/common/hooks/use-toast", () => ({
 }));
 
 vi.mock("../../../../hooks/use-plaid-accounts", () => ({
-  usePlaidItems: () => ({ refetch: vi.fn().mockResolvedValue(undefined) }),
-  useUnsyncedTransactions: () => ({
-    refetch: vi.fn().mockResolvedValue(undefined),
-  }),
+  useRefreshBankLists: () => vi.fn().mockResolvedValue(undefined),
   useSyncAllTransactions: () => ({
     syncAllTransactions: mockSyncAll,
     loading: false,

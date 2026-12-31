@@ -4,8 +4,7 @@ import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useToast } from "@/common/hooks/use-toast";
 import {
-  usePlaidItems,
-  useUnsyncedTransactions,
+  useRefreshBankLists,
   useSyncAllTransactions,
 } from "../../../hooks/use-plaid-accounts";
 import { TransactionReviewTable } from "../../../components/transaction-review-table";
@@ -30,24 +29,16 @@ export function PlaidManagementState({
   const { t } = useTranslations();
   const { toast } = useToast();
   const navigate = useNavigate();
-  const { refetch: refetchItems } = usePlaidItems(ledgerId);
-  const { refetch: refetchTransactions } = useUnsyncedTransactions(ledgerId);
+  const refreshBankLists = useRefreshBankLists();
   const { syncAllTransactions, loading: syncing } = useSyncAllTransactions();
   const [isSyncingAll, setIsSyncingAll] = useState(false);
   const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
 
   const handleSyncAll = async () => {
+    setIsSyncingAll(true);
     try {
-      setIsSyncingAll(true);
-      let synced: Awaited<ReturnType<typeof syncAllTransactions>>;
-      try {
-        synced = await syncAllTransactions(ledgerId, items);
-      } finally {
-        // A refused sync refreshes too: the server may have marked a bank for
-        // Reconnect (its login expired), and the other banks may have synced.
-        await Promise.all([refetchItems(), refetchTransactions()]);
-      }
-      const { transactionsAdded, institutionsSynced, skippedCount } = synced;
+      const { transactionsAdded, institutionsSynced, skippedCount } =
+        await syncAllTransactions(ledgerId, items);
       // Two independent counts: each fragment takes its own plural form, and
       // the sentence around them stays free to order them per language.
       const transactions = t("plaid.management.toast.syncAllTransactionsPart", {
@@ -71,7 +62,12 @@ export function PlaidManagementState({
           description: t("plaid.management.manageBanks"),
         });
       }
+      // After the toasts, so that the one of a failed read is not under them.
+      await refreshBankLists({ rows: true });
     } catch (error) {
+      // A refused sync refreshes too: the server may have marked a bank for
+      // Reconnect (its login expired), and the other banks may have synced.
+      await refreshBankLists({ rows: true });
       const unreadable = isBankLinkUnreadable(error);
       if (unreadable || isBankLoginRequired(error)) {
         // Trying again cannot help: only Disconnect or Reconnect Bank on

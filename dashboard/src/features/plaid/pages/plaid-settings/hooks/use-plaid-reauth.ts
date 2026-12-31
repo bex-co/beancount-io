@@ -41,7 +41,8 @@ interface UsePlaidReauthOptions {
    */
   onError?: (error: Error) => void;
   /**
-   * Optional success callback after successful reauthentication
+   * Optional success callback, called once the reauthentication has been
+   * reported. What fails in it is not reported here.
    */
   onSuccess?: () => void | Promise<void>;
 }
@@ -148,6 +149,7 @@ export function usePlaidReauth(
   // We need to manually fetch the item status from Plaid to get the updated state.
   const onPlaidSuccess = useCallback(async () => {
     setFlowState(ReauthFlowState.REFRESHING_STATUS);
+    let reconnected = false;
 
     try {
       // Fetch latest item status from Plaid and update our database
@@ -168,13 +170,8 @@ export function usePlaidReauth(
         );
       }
 
+      reconnected = true;
       setFlowState(ReauthFlowState.SUCCESS);
-
-      // Call optional success callback
-      if (onSuccess) {
-        await onSuccess();
-      }
-
       toast.success(reconnectedTitle, {
         description: reconnectedDescription,
         duration: 4000,
@@ -192,6 +189,7 @@ export function usePlaidReauth(
     }
 
     setSettled(true);
+    if (reconnected) await onSuccess?.();
   }, [
     onError,
     onSuccess,
