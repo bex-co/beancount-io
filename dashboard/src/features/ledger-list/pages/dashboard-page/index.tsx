@@ -58,7 +58,7 @@ function MobileLedgersSection() {
   const handleCreateLedger = async (values: CreateLedgerFormValues) => {
     try {
       const result = await createLedgerMutation(values);
-      setIsCreateDialogOpen(false);
+      createDialog.close();
       toast.success(t("page.dashboard.ledgerCreatedSuccess"));
       if (result.data?.createLedger) {
         const { ledgerOwner, ledgerName } = decodeLedgerId(

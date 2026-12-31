@@ -1174,10 +1174,12 @@ export default function LedgerAccountsPage({
         open={canWrite && actionSearch.action === OPEN_ACCOUNT_ACTION}
         onOpenChange={(open) => {
           if (!open) {
+            // The dialog has already confirmed this close or saved the draft.
             void navigate({
               to: ".",
               search: (previous) => ({ ...previous, action: undefined }),
               replace: true,
+              ignoreBlocker: true,
             });
           }
         }}

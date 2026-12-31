@@ -245,7 +245,7 @@ function LedgerAuthenticatedSwitcher({
       const result = await createLedgerMutation(data);
       const newLedgerId = result.data?.createLedger?.id;
       skipCreateFocusRestoreRef.current = Boolean(newLedgerId);
-      setIsCreateDialogOpen(false);
+      createDialog.close();
       setOpen(false);
       closeMobileDrawer();
       toast.success(t("page.dashboard.ledgerCreatedSuccess"));

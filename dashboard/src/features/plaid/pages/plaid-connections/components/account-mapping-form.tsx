@@ -178,6 +178,7 @@ export function AccountMappingForm({
   // ended refused to save it, the notice to sign in stays (w31-routine/713).
   const { requestLeave, confirmation } = useDiscardDraftGuard(
     draft !== null || editors.some(({ signedOut }) => signedOut),
+    { pageAsks: true },
   );
   useEffect(() => {
     if (!itemId) return;

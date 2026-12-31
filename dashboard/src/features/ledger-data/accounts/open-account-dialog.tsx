@@ -118,11 +118,12 @@ export function OpenAccountDialog({
   // and neither Cancel, Escape nor the close button can dismiss it.
   const { submit, pending } = usePendingSubmit(form, onSubmit);
 
-  // Cancel, Close, Escape and an outside click ask before discarding a typed
-  // account (w2/134); an untouched draft closes at once.
+  // Cancel, Close, Escape, an outside click and Back ask before discarding a
+  // typed account (w2/134); an untouched draft closes at once.
   // Read during render: react-hook-form tracks only what a render reads.
   const { requestLeave, confirmation } = useDiscardDraftGuard(
     form.formState.isDirty,
+    { writing: pending },
   );
   const dismiss = () => onOpenChange(false);
 

@@ -163,6 +163,7 @@ export function KeyCreateDialog({
   // Read during render: react-hook-form tracks only what a render reads.
   const { requestLeave, confirmation } = useDiscardDraftGuard(
     form.formState.isDirty,
+    { writing: pending },
   );
   const dismiss = () => handleOpenChange(false);
 

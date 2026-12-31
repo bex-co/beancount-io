@@ -40,7 +40,9 @@ export function ImportWorkflowContainer({
 
   // Back, a link, a reload and Upload Different File ask before dropping
   // rows or choices; a session that ends elsewhere keeps them (w5/1311).
-  const { requestLeave, confirmation } = useDiscardDraftGuard(hasDraft);
+  const { requestLeave, confirmation } = useDiscardDraftGuard(hasDraft, {
+    pageAsks: true,
+  });
 
   // Handlers
   const handleSubmit = async (

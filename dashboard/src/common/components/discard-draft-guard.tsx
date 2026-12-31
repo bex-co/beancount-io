@@ -3,21 +3,36 @@ import { DiscardDraftDialog } from "@/common/components/discard-draft-dialog";
 import { DraftNavigationGuard } from "@/common/components/draft-navigation-guard";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 
+interface DiscardDraftGuardOptions {
+  /** The draft is being saved: every exit waits for it, without a question. */
+  writing?: boolean;
+  /**
+   * Closes a dialog that its page or shell keeps open while the address
+   * changes. Leave it out when the address opens the dialog.
+   */
+  onLeft?: () => void;
+  /**
+   * For a draft that is part of the page and not in a dialog: the page's own
+   * `PageDraftGuard` asks before Back, a link or a reload.
+   */
+  pageAsks?: boolean;
+}
+
 /**
  * Leaving a dialog that holds a typed draft asks first; an untouched one
  * leaves at once. `requestLeave` takes the leave action from Close, Escape,
  * an outside click or a Cancel button; render `confirmation` inside the
- * dialog it guards. Pass `navigation` while a dialog is open to guard browser
- * exits too. Keep editing returns focus to the specified field or to the
- * control that had focus when leaving was requested.
+ * dialog it guards, which also asks before Back, a link or a reload
+ * (w31-routine/730). Keep editing returns focus to the specified field or to
+ * the control that had focus when leaving was requested. When a save itself
+ * goes to another page, call `release` first: nothing is held from then on.
  * Entry Context asks the same way (w3-routine/565); New Entry and Add Budget closed
  * on one stray click (w2/123).
  */
 export function useDiscardDraftGuard(
   dirty: boolean,
-  navigation?: { writing: boolean },
+  { writing = false, onLeft, pageAsks = false }: DiscardDraftGuardOptions = {},
 ) {
-  const writing = navigation?.writing;
   const [pending, setPending] = useState<{
     leave: () => void;
     stay?: () => void;
@@ -25,6 +40,10 @@ export function useDiscardDraftGuard(
   } | null>(null);
   const cancelNavigation = useRef<(() => void) | null>(null);
   useEffect(() => () => cancelNavigation.current?.(), []);
+  const releasedRef = useRef(false);
+  const release = () => {
+    releasedRef.current = true;
+  };
 
   const requestLeave = (
     leave: () => void,
@@ -35,7 +54,14 @@ export function useDiscardDraftGuard(
       leave();
       return;
     }
-    setPending({ leave, returnFocusTo });
+    setPending({
+      leave: () => {
+        // The dialog is on screen, and its draft with it, until it has faded.
+        release();
+        leave();
+      },
+      returnFocusTo,
+    });
   };
 
   const confirmNavigation = useCallback(() => {
@@ -60,8 +86,14 @@ export function useDiscardDraftGuard(
   const confirmation = (
     <>
       {dirty && <DraftSessionNotice />}
-      {writing !== undefined && (dirty || writing) && (
-        <DraftNavigationGuard writing={writing} confirm={confirmNavigation} />
+      {!pageAsks && (
+        <DraftNavigationGuard
+          dirty={dirty}
+          writing={writing}
+          releasedRef={releasedRef}
+          confirm={confirmNavigation}
+          onLeft={onLeft}
+        />
       )}
       <DiscardDraftDialog
         open={pending !== null}
@@ -76,5 +108,5 @@ export function useDiscardDraftGuard(
     </>
   );
 
-  return { requestLeave, confirmation };
+  return { requestLeave, release, confirmation };
 }

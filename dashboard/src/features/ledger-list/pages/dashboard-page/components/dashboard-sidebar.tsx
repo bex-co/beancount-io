@@ -420,7 +420,7 @@ export function DashboardSidebar() {
   const handleCreateLedger = async (data: CreateLedgerFormValues) => {
     try {
       const result = await createLedgerMutation(data);
-      setIsCreateDialogOpen(false);
+      createDialog.close();
       toast.success(t("page.dashboard.ledgerCreatedSuccess"));
 
       // Navigate to the newly created ledger
@@ -624,7 +624,7 @@ export function DashboardSidebar() {
                     variables: { ledgerId: editingLedger.id, ...changes },
                   });
 
-                  setEditingLedger(null);
+                  editDialog.close();
                   toast.success(t("page.dashboard.ledgerUpdatedSuccess"));
 
                   // If ledger ID changed (name was updated) and user is viewing this ledger, redirect

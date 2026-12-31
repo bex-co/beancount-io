@@ -424,8 +424,8 @@ const PAGES: [
   ],
 ];
 
-/** These let their text go without a question, with a connection too. */
-const ASK_NOTHING = ["Overview", "Open Account", "Create Ledger"];
+/** This lets its text go without a question, with a connection too. */
+const ASK_NOTHING = ["Overview"];
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });

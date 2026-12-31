@@ -127,10 +127,9 @@ export function NewDirectiveDialog({
       ) as Record<TabValue, (dirty: boolean) => void>,
     [],
   );
-  const { requestLeave, confirmation } = useDiscardDraftGuard(
-    dirty,
-    open ? { writing: pending } : undefined,
-  );
+  const { requestLeave, confirmation } = useDiscardDraftGuard(dirty, {
+    writing: open && pending,
+  });
   const liveSession = useRef<number | null>(open ? session : null);
   useEffect(() => {
     liveSession.current = open ? session : null;

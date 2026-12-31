@@ -85,7 +85,7 @@ export function InviteCollaboratorsDialog({
   const { run, pending } = usePendingAction();
   const { requestLeave, confirmation } = useDiscardDraftGuard(
     selectedUsers.length > 0,
-    open ? { writing: pending } : undefined,
+    { writing: open && pending },
   );
 
   const close = () => {

@@ -208,17 +208,6 @@ export function ApiKeyCreateDialog({
     setOpen(nextOpen);
   };
 
-  // Cancel, Close, Escape and an outside click ask before discarding a typed
-  // key name or chosen options (w2/134); an untouched form closes at once.
-  // Once the key is created the form is spent, and the secret's own view
-  // closes directly. Read during render: react-hook-form tracks only what a
-  // render reads.
-  const formDirty = form.formState.isDirty;
-  const { requestLeave, confirmation } = useDiscardDraftGuard(
-    !plaintext && formDirty,
-  );
-  const dismiss = () => handleOpenChange(false);
-
   const handleCreate = async (data: ApiKeyFormData) => {
     try {
       const result = await createApiKey({
@@ -254,6 +243,20 @@ export function ApiKeyCreateDialog({
     undefined,
     () => setCreateError(null),
   );
+
+  // Cancel, Close, Escape and an outside click ask before discarding a typed
+  // key name or chosen options (w2/134); an untouched form closes at once.
+  // Once the key is created the form is spent, and the secret's own view
+  // closes directly. Until then Back waits too, or the secret would be made
+  // and never shown. Read during render: react-hook-form tracks only what a
+  // render reads.
+  const formDirty = form.formState.isDirty;
+  const { requestLeave, confirmation } = useDiscardDraftGuard(
+    !plaintext && formDirty,
+    { writing: pending },
+  );
+  const dismiss = () => handleOpenChange(false);
+
   useEffect(() => {
     if (createError && !pending) createButton.current?.focus();
   }, [createError, pending]);

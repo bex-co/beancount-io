@@ -97,10 +97,15 @@ export function UserProfileSection({ userData }: UserProfileSectionProps) {
   const nameSave = usePendingAction();
   const usernameField = useRef<HTMLInputElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
-  const usernameDraft = useDiscardDraftGuard(newUsername !== openingUsername);
+  const usernameDraft = useDiscardDraftGuard(
+    isUsernameDialogOpen && newUsername !== openingUsername,
+    { writing: usernameSave.pending },
+  );
   const nameDraft = useDiscardDraftGuard(
-    newFirstName !== openingName.firstName ||
-      newLastName !== openingName.lastName,
+    isNameDialogOpen &&
+      (newFirstName !== openingName.firstName ||
+        newLastName !== openingName.lastName),
+    { writing: nameSave.pending },
   );
 
   const [updateUsername] = useMutation<

@@ -91,14 +91,15 @@ export function CloseAccountDialog({
           })
         : null;
 
-  // A picked date is a draft: leaving asks before discarding it.
-  const { requestLeave, confirmation } = useDiscardDraftGuard(
-    draft !== null && draft.date !== draft.offered,
-  );
   const dismiss = () => {
     setError(null);
     onOpenChange(false);
   };
+  // A picked date is a draft: leaving asks before discarding it.
+  const { requestLeave, confirmation } = useDiscardDraftGuard(
+    draft !== null && draft.date !== draft.offered,
+    { writing: pending, onLeft: dismiss },
+  );
   const handleOpenChange = (v: boolean) => {
     if (v) onOpenChange(true);
     else if (!pending) requestLeave(dismiss);
