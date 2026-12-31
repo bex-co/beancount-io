@@ -252,6 +252,52 @@ describe("the CSP report endpoint", () => {
     expect(await from("192.0.2.3")).toBe(204);
   });
 
+  it("logs at most its ceiling in one window from every address together, then says how many it left out", async () => {
+    const { receive, lines, advance } = receiver();
+    for (let i = 0; i < 12_000; i += 1) {
+      const address = `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`;
+      await receive(post(CSP_REPORT, { forwardedFor: address }));
+    }
+    expect(lines).toHaveLength(1_000);
+
+    advance(60_000);
+    expect(
+      (await receive(post(CSP_REPORT, { forwardedFor: "192.0.2.1" }))).status,
+    ).toBe(204);
+    // 10,000 addresses were tracked; the rest were refused before logging.
+    expect(lines.slice(1_000)).toEqual([
+      'csp-report suppressed {"violations":9000}',
+      expect.stringMatching(/^csp-report \{/),
+    ]);
+  });
+
+  it("counts an IPv6 address by its /64", async () => {
+    const { receive } = receiver();
+    const from = (address: string) =>
+      receive(post(CSP_REPORT, { forwardedFor: address })).then(
+        (response) => response.status,
+      );
+    const statuses = [];
+    for (let i = 0; i < 31; i += 1) {
+      statuses.push(await from(`2001:db8:1:2::${(i % 2) + 1}`));
+    }
+    expect(statuses.slice(0, 30).every((code) => code === 204)).toBe(true);
+    expect(statuses[30]).toBe(429);
+    // The same /64 written out in full, and another /64.
+    expect(await from("2001:0DB8:0001:0002:0:0:0:3")).toBe(429);
+    expect(await from("2001:db8:1:3::1")).toBe(204);
+  });
+
+  it("counts an IPv4-mapped IPv6 address as its IPv4 address", async () => {
+    const { receive } = receiver({ postsPerWindow: 1 });
+    const from = (address: string) =>
+      receive(post(CSP_REPORT, { forwardedFor: address })).then(
+        (response) => response.status,
+      );
+    expect(await from("203.0.113.7")).toBe(204);
+    expect(await from("::ffff:203.0.113.7")).toBe(429);
+  });
+
   it("is what the /csp-report route serves", async () => {
     const handlers = Route.options.server?.handlers as {
       ANY: (context: { request: Request }) => Promise<Response>;

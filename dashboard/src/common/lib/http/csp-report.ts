@@ -6,9 +6,10 @@
  * Browsers post `application/csp-report` (the policy's `report-uri`); a
  * `report-to` batch (`application/reports+json`) is read too, should the
  * policy ever name one. Anyone can post here, so each address gets a small
- * budget, a body has a size limit, and only the fields that tell where a
- * violation came from are logged, without query strings or fragments (a
- * page's URL can carry a sign-in token).
+ * budget, all of them together a ceiling on lines logged, a body has a size
+ * limit, and only the fields that tell where a violation came from are
+ * logged, without query strings or fragments (a page's URL can carry a
+ * sign-in token).
  */
 
 const ACCEPTED_TYPES = new Set([
@@ -26,6 +27,8 @@ interface ReceiverOptions {
   windowMs?: number;
   /** Addresses tracked at once; past this, new addresses wait a window. */
   maxAddresses?: number;
+  /** Violations logged per window from all addresses together. */
+  linesPerWindow?: number;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -50,7 +53,36 @@ function status(code: number, headers?: Record<string, string>): Response {
  */
 function clientAddress(headers: Headers): string {
   const last = headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-  return last && /^[0-9A-Fa-f:.]{1,45}$/.test(last) ? last : "unknown";
+  return last && /^[0-9A-Fa-f:.]{1,45}$/.test(last)
+    ? budgetKey(last)
+    : "unknown";
+}
+
+/**
+ * The key an address is budgeted under. One subscriber is usually handed a
+ * whole IPv6 /64, so an IPv6 address counts as its /64, as backend-v2's
+ * `rateLimitAddress` counts it; an IPv4-mapped one as its IPv4 address.
+ * Parsed by hand: `node:net` cannot be imported under a route file.
+ */
+function budgetKey(address: string): string {
+  if (!address.includes(":")) return address;
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address);
+  if (mapped) return mapped[1] as string;
+  const halves = address.split("::");
+  if (halves.length > 2) return "unknown";
+  const [left, right] = halves.map((half) => (half ? half.split(":") : []));
+  // A dotted tail stands for the last two groups.
+  const count = (groups: string[] = []) =>
+    groups.length + (groups.at(-1)?.includes(".") ? 1 : 0);
+  const missing = 8 - count(left) - count(right);
+  if (missing < 0 || (halves.length === 1 && missing !== 0)) return "unknown";
+  const network = [...(left ?? []), ...Array<string>(missing).fill("0")]
+    .concat(right ?? [])
+    .slice(0, 4);
+  if (!network.every((group) => /^[0-9A-Fa-f]{1,4}$/.test(group))) {
+    return "unknown";
+  }
+  return `${network.map((group) => parseInt(group, 16).toString(16)).join(":")}::/64`;
 }
 
 async function readBody(request: Request): Promise<string | null> {
@@ -170,10 +202,32 @@ export function createCspReportReceiver({
   postsPerWindow = 30,
   windowMs = 60_000,
   maxAddresses = 10_000,
+  linesPerWindow = 1_000,
   now = Date.now,
   log = (line) => console.warn(line),
 }: ReceiverOptions = {}): (request: Request) => Promise<Response> {
   const windows = new Map<string, { start: number; posts: number }>();
+  // Every address's lines together. A window that went over says so once,
+  // when the next one opens.
+  const logged = { start: -Infinity, lines: 0, suppressed: 0 };
+
+  function writeLines(entries: LoggedViolation[]): void {
+    const time = now();
+    if (time - logged.start >= windowMs) {
+      if (logged.suppressed > 0) {
+        log(
+          `csp-report suppressed ${JSON.stringify({ violations: logged.suppressed })}`,
+        );
+      }
+      Object.assign(logged, { start: time, lines: 0, suppressed: 0 });
+    }
+    const room = Math.max(0, linesPerWindow - logged.lines);
+    for (const entry of entries.slice(0, room)) {
+      log(`csp-report ${JSON.stringify(entry)}`);
+    }
+    logged.lines += Math.min(room, entries.length);
+    logged.suppressed += Math.max(0, entries.length - room);
+  }
 
   function admit(address: string): boolean {
     const time = now();
@@ -210,9 +264,7 @@ export function createCspReportReceiver({
     } catch {
       return status(400);
     }
-    for (const entry of violations(payload).slice(0, MAX_LOGGED_PER_POST)) {
-      log(`csp-report ${JSON.stringify(entry)}`);
-    }
+    writeLines(violations(payload).slice(0, MAX_LOGGED_PER_POST));
     return status(204);
   };
 }
