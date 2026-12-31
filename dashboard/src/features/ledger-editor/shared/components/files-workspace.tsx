@@ -376,6 +376,7 @@ function FilesTreeButton() {
   return (
     <Sheet
       open={open}
+      closeOnBack={sheetState?.newFile?.phase !== "naming"}
       onOpenChange={(open) => {
         if (open && router) pendingFileFocus.delete(router);
         setOpen(open);

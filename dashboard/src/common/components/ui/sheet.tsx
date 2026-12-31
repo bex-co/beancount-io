@@ -5,10 +5,26 @@ import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { CloseOnBack } from "@/common/components/close-on-back";
 import { cn } from "@/common/lib/utils/utils.ts";
 
-function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />;
+function Sheet({
+  closeOnBack = true,
+  children,
+  ...props
+}: React.ComponentProps<typeof SheetPrimitive.Root> & {
+  /** Off for a sheet that its page opened by itself: Back leaves the page. */
+  closeOnBack?: boolean;
+}) {
+  const { open, onOpenChange } = props;
+  return (
+    <SheetPrimitive.Root data-slot="sheet" {...props}>
+      {closeOnBack && open && onOpenChange && (
+        <CloseOnBack onClose={() => onOpenChange(false)} />
+      )}
+      {children}
+    </SheetPrimitive.Root>
+  );
 }
 
 function SheetTrigger({

@@ -10,6 +10,7 @@ import { ApolloProvider } from "@apollo/client/react";
 import { respectPreHydrationScroll } from "./common/lib/respect-pre-hydration-scroll";
 import { getRequestNonce } from "./common/lib/http/request-nonce";
 import { getScrollRestorationKey } from "./common/lib/navigation/list-scroll-restoration";
+import { listenForSheetBack } from "./common/lib/router/sheet-back";
 import type { RouterContext } from "./common/types/router-context";
 import {
   parseRouterSearch,
@@ -25,6 +26,7 @@ export function getRouter() {
   const client = getClient();
   const localization = createLocalization();
   const context: RouterContext = { client, localization };
+  listenForSheetBack();
   const router = createTanStackRouter({
     routeTree,
     parseSearch: parseRouterSearch,
