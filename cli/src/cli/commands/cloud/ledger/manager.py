@@ -6,7 +6,7 @@ import shlex
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import SplitResult, urlsplit
+from urllib.parse import SplitResult, unquote, urlsplit
 
 from cli.api.client import call, unwrap
 from cli.api.rest_client.api.ledger_v_1 import (
@@ -284,9 +284,10 @@ def check_clone_url(git_remote_url: str) -> str:
             return git_remote_url
         try:
             parts = urlsplit(git_remote_url)
-            scheme, username, hostname = parts.scheme, parts.username or "", parts.hostname
+            # Git percent-decodes the user and host before it runs ssh.
+            scheme, username, hostname = parts.scheme, unquote(parts.username or ""), unquote(parts.hostname or "")
         except ValueError:
-            scheme, username, hostname = "", "", None
+            scheme, username, hostname = "", "", ""
         if scheme in _URL_SCHEMES and hostname and not username.startswith("-") and not hostname.startswith("-"):
             return git_remote_url
     raise UnsafeCloneSource(

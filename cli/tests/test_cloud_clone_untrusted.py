@@ -73,10 +73,13 @@ def _hostile_urls(tmp_path: Path) -> list[str]:
         "ssh://git@example.test/alice/books\n.git",
         "ssh://-u@example.test/alice/books.git",
         "https://-u@example.test/alice/books.git",
+        f"ssh://%2DoProxyCommand=touch%20{marker}@example.test/alice/books.git",
+        "ssh://%2Du@example.test/alice/books.git",
+        "ssh://git@%2Dhost.invalid/alice/books.git",
     ]
 
 
-@pytest.mark.parametrize("index", range(16))
+@pytest.mark.parametrize("index", range(19))
 @pytest.mark.parametrize("name", [".", "books"])
 def test_clone_refuses_a_hostile_url(httpx_mock: HTTPXMock, tmp_path: Path, index: int, name: str) -> None:
     url = _hostile_urls(tmp_path)[index]
