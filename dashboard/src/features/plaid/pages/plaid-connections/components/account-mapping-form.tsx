@@ -13,12 +13,14 @@ import { Loader2, CreditCard, Sparkles, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ReportErrorState } from "@/common/components/state-components";
 import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
+import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { useToast } from "@/common/hooks/use-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useDraftSignInRequired } from "@/common/lib/auth/draft-session";
 import {
   AccountCombobox,
   OperatingCurrencyCombobox,
@@ -117,6 +119,47 @@ function useEditorFocus(editors: OpenEditor[]) {
   };
 }
 
+/**
+ * Places the notice to sign in again. A bank's list can be longer than the
+ * page, so the notice goes to the button whose request found the session ended
+ * and is brought into view, once for each press (w31-routine/724).
+ */
+function useSignInNotice(accounts: { id: string }[]) {
+  const [asked, setAsked] = useState<{
+    /** The account whose editor holds the notice; else it is at the top. */
+    accountId?: string;
+    /** Accept all was pressed, which leaves no draft in this form. */
+    all: boolean;
+  } | null>(null);
+  const signInRequired = useDraftSignInRequired();
+  const form = useRef<HTMLDivElement>(null);
+  const notice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!asked) return;
+    const focus = document.activeElement;
+    // Not when the reader has gone on to something outside the form.
+    if (form.current?.contains(focus) || focus?.contains(form.current))
+      notice.current?.scrollIntoView({ block: "nearest" });
+  }, [asked]);
+
+  return {
+    formRef: form,
+    noticeRef: notice,
+    askedAt: asked?.accountId,
+    acceptAllRefused: signInRequired && asked?.all === true,
+    /** For the account whose Save was refused, or for Accept all. An editor
+     * that the reader has opened since gets the notice instead. */
+    askToSignIn: (accountId?: string) => {
+      const reading = accounts.find(({ id }) =>
+        document
+          .getElementById(`editor-${id}`)
+          ?.contains(document.activeElement),
+      );
+      setAsked({ accountId: reading?.id ?? accountId, all: !accountId });
+    },
+  };
+}
+
 export function AccountMappingForm({
   itemId,
   ledgerId,
@@ -176,11 +219,25 @@ export function AccountMappingForm({
     (editor) => editor.accountId !== saving?.accountId && isChanged(editor),
   );
   const draft: MappingDraft = saving ? "saving" : changed ? "changed" : null;
+  const { requestLeave, confirmation } = useDiscardDraftGuard(draft !== null, {
+    pageAsks: true,
+    ownNotice: true,
+  });
+  const { formRef, noticeRef, askedAt, acceptAllRefused, askToSignIn } =
+    useSignInNotice(accounts);
+  /** The open editor that holds the notice; without one it is at the top. */
+  const noticeAt = editors.find(
+    // Already during the save, so that the notice does not appear twice.
+    ({ accountId }) => accountId === (saving?.accountId ?? askedAt),
+  )?.accountId;
   // An unchanged suggestion is no draft to ask about, but when a session that
   // ended refused to save it, the notice to sign in stays (w31-routine/713).
-  const { requestLeave, confirmation } = useDiscardDraftGuard(
-    draft !== null || editors.some(({ signedOut }) => signedOut),
-    { pageAsks: true },
+  const signInNotice = (draft !== null ||
+    acceptAllRefused ||
+    editors.some(({ signedOut }) => signedOut)) && (
+    <div ref={noticeRef} className="empty:hidden">
+      <DraftSessionNotice />
+    </div>
   );
   useEffect(() => {
     if (!itemId) return;
@@ -276,7 +333,8 @@ export function AccountMappingForm({
       if (document.activeElement?.contains(title.current))
         title.current?.focus({ preventScroll: true });
       return true;
-    } catch {
+    } catch (error) {
+      if (isDraftSessionError(error)) return askToSignIn();
       toast({
         title: t("plaid.accountMapping.toast.error"),
         description: t("plaid.accountMapping.toast.errorDescription"),
@@ -340,8 +398,7 @@ export function AccountMappingForm({
         ...open.filter(({ accountId }) => accountId !== account.id),
         { ...editor, signedOut },
       ]);
-      // The notice in this form already asks the reader to sign in again.
-      if (signedOut) return;
+      if (signedOut) return askToSignIn(account.id);
       toast({
         title: account.accountName,
         description: t("plaid.accountMapping.toast.errorDescription"),
@@ -423,13 +480,15 @@ export function AccountMappingForm({
 
   return (
     <div
+      ref={formRef}
       role="group"
       aria-labelledby={`accounts-${itemId}`}
       tabIndex={-1}
       className="space-y-3 outline-none"
     >
       {confirmation}
-      <div className="flex items-center justify-between gap-4">
+      {!noticeAt && signInNotice}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h3
           ref={title}
           id={`accounts-${itemId}`}
@@ -441,6 +500,7 @@ export function AccountMappingForm({
         {acceptableAccounts.length > 0 && (
           <Button
             size="sm"
+            className="h-auto min-h-8 max-w-full py-1 whitespace-normal"
             onClick={() => void runAcceptAll(handleAcceptAll)}
             disabled={acceptingAll}
           >
@@ -540,6 +600,7 @@ export function AccountMappingForm({
                       disabled={isSaving}
                     />
                   </div>
+                  {noticeAt === account.id && signInNotice}
                   <div className="flex gap-2">
                     <Button
                       size="sm"

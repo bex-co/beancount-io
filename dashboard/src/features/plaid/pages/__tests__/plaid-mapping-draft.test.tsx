@@ -424,6 +424,148 @@ describe("an unchanged suggestion whose save finds the session ended", () => {
   });
 });
 
+/**
+ * w31-routine/724: the notice stood at the top of the bank, out of view after a
+ * Save further down, and Accept all called the ended session a failed save.
+ */
+describe("the notice to sign in again", () => {
+  const reveal = vi.mocked(Element.prototype.scrollIntoView);
+  beforeEach(() => void reveal.mockClear());
+
+  const FAILED = "Error: Failed to save account mapping.";
+  const notice = () => screen.getByRole("alert");
+  const signIn = { name: "Sign In" };
+  const acceptAll = () => screen.getAllByRole("button", { name: /^Accept/ })[0];
+  const pressAcceptAll = () =>
+    act(async () => {
+      // As a browser does; the editor opened last would hold the focus.
+      acceptAll().focus();
+      fireEvent.click(acceptAll());
+    });
+  /** One notice, in the editor of that account, just before its Save. */
+  const expectBesideSaveOf = (accountName: string) => {
+    expect(row(accountName).getByRole("alert")).toBe(notice());
+    expect(notice().parentElement!.nextElementSibling).toContainElement(
+      row(accountName).getByRole("button", { name: "Save" }),
+    );
+  };
+  const expectBesideAcceptAll = () =>
+    expect(notice().parentElement!.nextElementSibling).toContainElement(
+      acceptAll(),
+    );
+  /** The notice was brought into view that many times, and nothing else was. */
+  const expectRevealed = (times: number) => {
+    expect(reveal).toHaveBeenCalledTimes(times);
+    if (times === 0) return;
+    expect(reveal).toHaveBeenLastCalledWith({ block: "nearest" });
+    expect(reveal.mock.contexts.at(-1)).toContainElement(notice());
+  };
+  /** Neither the page nor the notice was given up when the notice moved. */
+  const expectKept = async () => {
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(within(notice()).getByRole("link", signIn)).toBeVisible();
+    expect(hardNavigate).not.toHaveBeenCalled();
+  };
+
+  it("goes to the Save that was pressed, and then to Accept all", async () => {
+    edit("Travel");
+    type("Travel", "Assets:Trip");
+    await press("Travel", "Save");
+    await settle("signed out");
+    expectBesideSaveOf("Travel");
+    expectRevealed(1);
+
+    // Going on typing beside it does not pull the page back to it.
+    type("Travel", "Assets:Trips");
+    expectRevealed(1);
+
+    await pressAcceptAll();
+    await settle("signed out");
+    expectBesideAcceptAll();
+    expectRevealed(2);
+    await expectKept();
+
+    await press("Travel", "Save");
+    // Already during the save: a browser would show it at the top first, and a
+    // screen reader would say it twice.
+    expect(row("Travel").getByRole("alert")).toBe(notice());
+    await settle("signed out");
+    expectBesideSaveOf("Travel");
+    expectRevealed(3);
+    await expectKept();
+    expect(drafts()).toEqual({ Travel: "Assets:Trips" });
+    expect(toasts).toEqual([]);
+  });
+
+  it("goes to the editor that was opened during the save", async () => {
+    await saveChecking();
+    edit("Savings");
+    await settle("signed out");
+    expectBesideSaveOf("Savings");
+    expectRevealed(1);
+    await expectKept();
+  });
+
+  it("does not take the page away from another bank", async () => {
+    await saveChecking();
+    edit("Card");
+    await settle("signed out");
+    expectBesideSaveOf("Checking");
+    expectRevealed(0);
+  });
+
+  it("is in the bank whose Accept all was refused, also without a draft there", async () => {
+    edit("Card");
+    type("Card", "Liabilities:Half-Typed");
+    await pressAcceptAll();
+    await settle("signed out");
+    // The bank that holds the draft shows it too.
+    const [home, card] = screen.getAllByRole("alert");
+    expect(home.parentElement!.nextElementSibling).toContainElement(
+      acceptAll(),
+    );
+    expect(
+      screen.getByText("Card Bank").closest("[data-slot=card]"),
+    ).toContainElement(card);
+    expect(reveal.mock.contexts).toEqual([home.parentElement]);
+    expect(toasts).toEqual([]);
+
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+
+    // Nothing holds the page any more once the draft is gone.
+    await press("Card", "Cancel");
+    await pressAcceptAll();
+    await settle("signed out");
+    expect(hardNavigate).toHaveBeenCalledOnce();
+  });
+
+  it("is not there when Accept all fails for another reason", async () => {
+    await pressAcceptAll();
+    await settle("refused");
+    expect(toasts).toEqual([FAILED]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expectRevealed(0);
+  });
+
+  it("keeps the message of another failure while it is up", async () => {
+    edit("Travel");
+    await press("Travel", "Save");
+    await settle("signed out");
+    await pressAcceptAll();
+    await settle("refused");
+    expect(toasts).toEqual([FAILED]);
+  });
+});
+
+/** w31-routine/724: at 320 px the heading ran one letter per line. */
+it("lets Accept all go below the heading and break its text", () => {
+  const button = screen.getAllByRole("button", { name: /^Accept/ })[0];
+  expect(button.parentElement).toHaveClass("flex-wrap");
+  expect(button).toHaveClass("h-auto", "max-w-full", "whitespace-normal");
+  expect(button).not.toHaveClass("h-8");
+});
+
 describe("leaving while a save is under way", () => {
   const expectHeld = async () => {
     expect(reloadIsWarned()).toBe(true);

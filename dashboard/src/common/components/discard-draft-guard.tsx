@@ -16,6 +16,11 @@ interface DiscardDraftGuardOptions {
    * `PageDraftGuard` asks before Back, a link or a reload.
    */
   pageAsks?: boolean;
+  /**
+   * The caller renders `DraftSessionNotice` itself, as in a form so long that
+   * one in `confirmation` could be out of view.
+   */
+  ownNotice?: boolean;
 }
 
 /**
@@ -31,7 +36,12 @@ interface DiscardDraftGuardOptions {
  */
 export function useDiscardDraftGuard(
   dirty: boolean,
-  { writing = false, onLeft, pageAsks = false }: DiscardDraftGuardOptions = {},
+  {
+    writing = false,
+    onLeft,
+    pageAsks = false,
+    ownNotice = false,
+  }: DiscardDraftGuardOptions = {},
 ) {
   const [pending, setPending] = useState<{
     leave: () => void;
@@ -85,7 +95,7 @@ export function useDiscardDraftGuard(
 
   const confirmation = (
     <>
-      {dirty && <DraftSessionNotice />}
+      {dirty && !ownNotice && <DraftSessionNotice />}
       {!pageAsks && (
         <DraftNavigationGuard
           dirty={dirty}
