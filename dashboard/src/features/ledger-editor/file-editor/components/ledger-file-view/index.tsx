@@ -38,6 +38,7 @@ import {
   useErrorMessage,
 } from "@/common/lib/errors/error-message";
 import { useFileNavigate } from "@/common/hooks/use-file-navigate";
+import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useWriteOutcome } from "@/common/hooks/use-write-outcome";
 import { useBeancountSuggestions } from "../../../shared/hooks/use-beancount-suggestions";
 import {
@@ -168,6 +169,14 @@ export default function LedgerFileView({
   const failedRefresh =
     fileContent && error && !isRefusedPath(error) ? error : undefined;
   useRefreshFailedToast(failedRefresh, () => void refetch());
+
+  // A path the server refuses is not a file that failed to load: Try Again
+  // could never succeed, so show it as not found.
+  const { failure, retry, retrying } = useQueryRetry(
+    fileContent || isRefusedPath(error) ? undefined : error,
+    refetch,
+    `${ledgerId}/${filePath}`,
+  );
 
   // Filter errors for the current file
   // Use useMemo to prevent unnecessary re-renders and ensure stable reference
@@ -444,10 +453,10 @@ export default function LedgerFileView({
     });
   };
 
-  // A path the server refuses is not a file that failed to load: Try Again
-  // could never succeed, so show it as not found.
-  if (error && !fileContent && !isRefusedPath(error)) {
-    return <FileErrorView filePath={filePath} />;
+  if (failure) {
+    return (
+      <FileErrorView filePath={filePath} onRetry={retry} retrying={retrying} />
+    );
   }
 
   // cache-and-network can keep loading true after the first result; only treat

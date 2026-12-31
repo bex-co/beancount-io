@@ -5,6 +5,7 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
+import { draftGoesTo } from "@/common/lib/auth/draft-session";
 import { rethrowEntityRouteError } from "@/common/lib/errors/entity-route-error";
 import type { RouteLoader } from "@/common/types/route-loader";
 import { createLedgerId } from "@/common/lib/utils/encode";
@@ -55,6 +56,8 @@ export const directoryLoader: RouteLoader<
           });
         }
       }
+      // As for a file (`fileLoader`), the page keeps an unsaved file.
+      if (draftGoesTo(location.pathname)) return;
       throw classified;
     }
   }

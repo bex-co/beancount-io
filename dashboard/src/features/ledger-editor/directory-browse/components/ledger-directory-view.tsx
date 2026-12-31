@@ -160,11 +160,26 @@ export default function LedgerDirectoryView({
 
   if (isMissingDirectory(error)) {
     return (
-      <DirectoryNotFoundView
-        ledgerOwner={ledgerOwner}
-        ledgerName={ledgerName}
-        dirPath={currentPath}
-      />
+      <>
+        {/* It lists nothing, so a narrow pane needs the tree's button. */}
+        {pane && (
+          <FilePaneHeader
+            heading={false}
+            title={
+              <LedgerFileBreadcrumb
+                type="dir"
+                path={currentPath}
+                icon={false}
+              />
+            }
+          />
+        )}
+        <DirectoryNotFoundView
+          ledgerOwner={ledgerOwner}
+          ledgerName={ledgerName}
+          dirPath={currentPath}
+        />
+      </>
     );
   }
 

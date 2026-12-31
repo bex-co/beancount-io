@@ -3,7 +3,11 @@ import { GitBranch } from "lucide-react";
 import { PageSEO } from "@/common/components/seo/page-seo";
 import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { createLedgerId } from "@/common/lib/utils/encode";
+import { useHasUnsavedFiles } from "../hooks/use-file-drafts";
 import { SUPPORTED_BRANCH } from "../lib/supported-branch";
+import { FilePaneHeader, FilesWorkspace } from "./files-workspace";
+import LedgerFileBreadcrumb from "./ledger-file-breadcrumb";
 
 /** The Files routes' 404 for a branch they cannot show (w4/281). */
 export function BranchNotFound() {
@@ -16,8 +20,10 @@ export function BranchNotFound() {
     strict: false,
   });
   const params = { branch, main: SUPPORTED_BRANCH };
+  const ledgerId = createLedgerId(ledgerOwner, ledgerName);
+  const hasUnsavedFiles = useHasUnsavedFiles(ledgerId);
 
-  return (
+  const page = (
     <>
       <PageSEO
         titleKey="seo.notFound.title"
@@ -47,5 +53,16 @@ export function BranchNotFound() {
         </Button>
       </div>
     </>
+  );
+  if (!hasUnsavedFiles) return page;
+  // An unsaved file goes along here too, and only Files keeps it.
+  return (
+    <FilesWorkspace ledgerId={ledgerId} currentPath="" currentType="dir">
+      <FilePaneHeader
+        heading={false}
+        title={<LedgerFileBreadcrumb type="dir" icon={false} />}
+      />
+      {page}
+    </FilesWorkspace>
   );
 }

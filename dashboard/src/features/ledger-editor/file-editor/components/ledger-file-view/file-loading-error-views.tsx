@@ -13,6 +13,8 @@ interface FileLoadingViewProps {
 
 interface FileErrorViewProps {
   filePath: string;
+  onRetry?: () => void;
+  retrying?: boolean;
 }
 
 interface FileNotFoundViewProps {
@@ -61,9 +63,14 @@ export const FileLoadingView = ({ filePath }: FileLoadingViewProps) => {
 };
 
 /**
- * Error view component for file content
+ * Error view component for file content. It retries in place: a reload would
+ * drop the unsaved edits to the ledger's other files.
  */
-export const FileErrorView = ({ filePath }: FileErrorViewProps) => {
+export const FileErrorView = ({
+  filePath,
+  onRetry,
+  retrying,
+}: FileErrorViewProps) => {
   const { t } = useTranslations();
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -73,7 +80,7 @@ export const FileErrorView = ({ filePath }: FileErrorViewProps) => {
           <p role="alert" className="text-destructive mb-4">
             {t("ledgerEditor.failedToLoadFileContent")}
           </p>
-          <Button onClick={() => window.location.reload()}>
+          <Button onClick={onRetry} loading={retrying}>
             {t("common.tryAgain")}
           </Button>
         </div>
