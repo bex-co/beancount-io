@@ -1763,15 +1763,23 @@ describe("LedgerWorkflow", () => {
       expect(mockFavaApiClient.ledgers.deleteLedger).not.toHaveBeenCalled();
     });
 
-    it("should revoke and delete local Plaid items scoped to the ledger before deleting the repo", async () => {
+    it("revokes the ledger's Plaid items only after the repository delete, and deletes their rows", async () => {
       mockGetLedgerSuccess();
-      mockFavaApiClient.ledgers.deleteLedger.mockResolvedValue({
-        data: { success: true },
+      const order: string[] = [];
+      mockFavaApiClient.ledgers.deleteLedger.mockImplementation(async () => {
+        order.push("repository-delete");
+        return { data: { success: true } };
       });
-      models.plaidItem.getByLedgerRepoId.mockResolvedValue([
-        { id: "pitm_1", accessToken: "enc-1" },
-        { id: "pitm_2", accessToken: "enc-2" },
-      ]);
+      models.plaidItem.getByLedgerRepoId.mockImplementation(async () => {
+        order.push("plaid-read");
+        return [
+          { id: "pitm_1", accessToken: "enc-1" },
+          { id: "pitm_2", accessToken: "enc-2" },
+        ];
+      });
+      plaidClient.removeItem.mockImplementation(async () => {
+        order.push("plaid-remove");
+      });
 
       const result = await workflow.deleteLedger({
         identity: IDENTITY,
@@ -1786,12 +1794,48 @@ describe("LedgerWorkflow", () => {
       expect(plaidClient.removeItem).toHaveBeenCalledWith(
         "decrypted-access-token",
       );
+      expect(order).toEqual([
+        "plaid-read",
+        "repository-delete",
+        "plaid-remove",
+        "plaid-remove",
+      ]);
       expect(models.plaidItem.deleteByLedgerRepoId).toHaveBeenCalledWith(
         expect.any(Object),
         LEDGER_REPO_ID,
       );
       expect(result.ledgerId).toBe(ledgerId);
     });
+
+    it.each([
+      [
+        "refuses it",
+        () =>
+          new FavaApiError("Forbidden", 403, {
+            success: false,
+            error: "You do not have permission to delete this repository.",
+          } as never),
+        ForbiddenError,
+      ],
+      ["fails", () => new FavaApiError("Internal Server Error", 500), Error],
+    ])(
+      "leaves the ledger's bank connections linked when the repository delete %s",
+      async (_, failure, errorClass) => {
+        mockGetLedgerSuccess();
+        mockFavaApiClient.ledgers.deleteLedger.mockRejectedValue(failure());
+        models.plaidItem.getByLedgerRepoId.mockResolvedValue([
+          { id: "pitm_1", accessToken: "enc-1" },
+        ]);
+
+        await expect(
+          workflow.deleteLedger({ identity: IDENTITY, ledgerId }),
+        ).rejects.toThrow(errorClass);
+
+        expect(mockFavaApiClient.ledgers.deleteLedger).toHaveBeenCalled();
+        expect(plaidClient.removeItem).not.toHaveBeenCalled();
+        expect(models.oauthGrant.revokePinnedToLedger).not.toHaveBeenCalled();
+      },
+    );
 
     it("should tolerate a Plaid removeItem failure and still complete the deletion", async () => {
       mockGetLedgerSuccess();

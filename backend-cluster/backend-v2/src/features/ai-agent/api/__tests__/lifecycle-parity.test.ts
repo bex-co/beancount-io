@@ -1235,7 +1235,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
     },
   );
   it.each(surfaces)(
-    "deletes repository and linked-bank metadata in the existing order via %s",
+    "deletes repository and linked-bank metadata, revoking the bank once the repository is gone, via %s",
     async (surface) => {
       const f = await fixture();
       try {
@@ -1254,11 +1254,11 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
         expect(f.records.size).toBe(0);
         expect(f.bankRows()).toEqual([]);
         // w41 w1/m3/010: OAuth grants pinned to the repository go once it
-        // is gone.
+        // is gone, and so does the bank link.
         expect(f.events).toEqual([
-          "bank-revoke",
           "local-bank-delete",
           "repository-delete",
+          "bank-revoke",
           "oauth-revoke:42",
         ]);
         expect(f.removeItem).toHaveBeenCalledWith("fixture-bank-token");
@@ -1268,7 +1268,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
     },
   );
   it.each(surfaces)(
-    "rolls back local cleanup when repository deletion fails via %s",
+    "rolls back local cleanup and keeps the bank linked when repository deletion fails via %s",
     async (surface) => {
       const f = await fixture();
       f.remove.mockRejectedValue(new Error("repository unavailable"));
@@ -1276,7 +1276,8 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
         expect((await f.call(surface, "delete")).failed).toBe(true);
         expect(f.records.has("alice/main")).toBe(true);
         expect(f.bankRows()).toHaveLength(1);
-        expect(f.events).toEqual(["bank-revoke", "local-bank-delete"]);
+        expect(f.events).toEqual(["local-bank-delete"]);
+        expect(f.removeItem).not.toHaveBeenCalled();
       } finally {
         await f.close();
       }

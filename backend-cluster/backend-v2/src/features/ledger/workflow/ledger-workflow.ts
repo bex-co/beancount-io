@@ -1240,8 +1240,17 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       ledgerName,
     );
 
+    // The bank connections are read while their rows exist, and revoked at
+    // Plaid only once the delete has committed: a refused or failed delete
+    // leaves them linked.
+    const plaidItems =
+      repo === null
+        ? []
+        : await this.models.plaidItem.getByLedgerRepoId(
+            this.db,
+            repo.ledgerRepoId,
+          );
     if (repo !== null) {
-      await this.revokePlaidAccessForLedger(repo.ledgerRepoId, ledgerId);
       await queueReceiptCleanup(this.models, this.db, repo);
     }
 
@@ -1257,6 +1266,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     });
 
     if (repo !== null) {
+      await this.revokePlaidItems(plaidItems, repo.ledgerRepoId, ledgerId);
       await revokePinnedCredentials(this.models, this.db, {
         ledgerRepoId: repo.ledgerRepoId,
         ledgerId,
@@ -1286,17 +1296,11 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     }
   }
 
-  private async revokePlaidAccessForLedger(
+  private async revokePlaidItems(
+    items: readonly { id: string; accessToken: string }[],
     ledgerRepoId: number,
     ledgerId: string,
   ): Promise<void> {
-    const items = await this.models.plaidItem.getByLedgerRepoId(
-      this.db,
-      ledgerRepoId,
-    );
-    if (items.length === 0) {
-      return;
-    }
     await Promise.allSettled(
       items.map(async (item) => {
         try {
