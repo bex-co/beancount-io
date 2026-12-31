@@ -1,4 +1,5 @@
 import { notFound } from "@tanstack/react-router";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { rethrowEntityRouteError } from "@/common/lib/errors/entity-route-error";
 import type { RouteLoader } from "@/common/types/route-loader";
 import { GetLedgerFileDocument } from "@/graphql/definitions";
@@ -23,6 +24,7 @@ export const fileLoader: RouteLoader<
     });
     if (!data?.getLedgerFile) throw notFound();
   } catch (error) {
+    if (isDraftSessionError(error)) return;
     rethrowEntityRouteError(error, location);
   }
 };

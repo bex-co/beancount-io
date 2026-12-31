@@ -4,6 +4,7 @@ import {
   notFound,
   redirect,
 } from "@tanstack/react-router";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { rethrowEntityRouteError } from "@/common/lib/errors/entity-route-error";
 import type { RouteLoader } from "@/common/types/route-loader";
 import { createLedgerId } from "@/common/lib/utils/encode";
@@ -15,7 +16,7 @@ import { isMissingDirectory } from "../shared/lib/surviving-directory";
 
 export const directoryLoader: RouteLoader<
   "/ledger/$ledgerOwner/$ledgerName/files/tree/$branch/$",
-  { readFailed: boolean }
+  { readFailed: boolean } | void
 > = async ({ params, context, location }) => {
   const { ledgerOwner, ledgerName, branch, _splat } = params;
   const ledgerId = createLedgerId(ledgerOwner, ledgerName);
@@ -30,6 +31,7 @@ export const directoryLoader: RouteLoader<
     if (!data?.getLedgerDirContent) throw notFound();
     return { readFailed: false };
   } catch (error) {
+    if (isDraftSessionError(error)) return;
     try {
       rethrowEntityRouteError(error, location);
     } catch (classified) {

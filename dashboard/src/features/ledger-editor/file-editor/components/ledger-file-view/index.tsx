@@ -154,11 +154,12 @@ export default function LedgerFileView({
   // collaborator or an agent) answers `null`, not an error. While the reader
   // holds an unsaved edit to it, the editor stays, on the revision the edit
   // was made against, and says so with a way to keep the edit as a file,
-  // instead of unmounting it (w5/1396).
+  // instead of unmounting it (w5/1396). A read that failed takes no edit away
+  // either: the reader comes back to it, from a folder, while signed out.
   const draftBase = useDirtyDraftBase(ledgerId, filePath);
   const goneDraftBase =
     !readFile && data !== undefined && !error ? draftBase : undefined;
-  const fileContent = readFile ?? goneDraftBase;
+  const fileContent = readFile ?? draftBase;
 
   // A failed refetch (Out of date → Refresh, or after a write) keeps the file
   // this view already shows, with any unsaved draft, instead of an error page;

@@ -8,6 +8,7 @@ import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { LedgerLayout } from "@/common/components/ledger-layout";
 import { LedgerRouteError } from "@/common/components/ledger-layout/ledger-route-error";
 import NotFoundPage from "@/common/root-route/not-found-page";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { getSafeReturnPath, getSignInSearch } from "@/common/lib/auth/auth";
 import { ledgerFilterSearchSchema } from "@/common/lib/ledger-search-params";
 import { GetLedgerDocument } from "@/graphql/definitions";
@@ -90,6 +91,7 @@ export const Route = createFileRoute("/ledger/$ledgerOwner/$ledgerName")({
       });
       fullName = data?.getLedger?.fullName;
     } catch (error) {
+      if (isDraftSessionError(error)) return;
       const code = ledgerAccessCode(error);
       if (code === "UNAUTHENTICATED") {
         throw redirect({

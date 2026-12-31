@@ -6,6 +6,7 @@ import { ShellComponent } from "@/common/root-route/shell-component";
 import { RootComponent } from "@/common/root-route/root-component";
 import { mustAskForUser } from "@/common/apollo/signed-in-user";
 import {
+  draftGoesTo,
   getDraftSignInRequired,
   notifySignedOutDraft,
 } from "@/common/lib/auth/draft-session";
@@ -88,14 +89,15 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   errorComponent: ErrorPage,
   shellComponent: ShellComponent,
   component: RootComponent,
-  beforeLoad: async ({ context, cause, matches }) => {
+  beforeLoad: async ({ context, cause, location, matches }) => {
     // While a draft waits for its user to sign in again, its page stays theirs
     // until they leave it. A tab of New Entry is in the address too, and must
-    // not take the draft away.
+    // not take the draft away. A file's draft goes along through Files.
     const { userProfile, authStatus, authErrorKey } = matches[0]
       .context as ReturnType<typeof toAuthContext>;
     const theirs = { userProfile, authStatus, authErrorKey };
-    const stays = matches.at(-1)?.cause === "stay";
+    const stays =
+      matches.at(-1)?.cause === "stay" || draftGoesTo(location.pathname);
     if (stays && getDraftSignInRequired()) return theirs;
     // The router owns this instance. Complete translations before route heads
     // and SSR render; hydration awaits the same locale before rendering.

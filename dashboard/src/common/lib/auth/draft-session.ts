@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from "react";
 
-const drafts = new Set<symbol>();
+type GoesTo = (pathname: string) => boolean;
+
+/** The drafts on this page, each with the pages that it goes along to. */
+const drafts = new Map<symbol, GoesTo>();
 const listeners = new Set<() => void>();
 let signInRequired = false;
 let userId: string | undefined;
@@ -16,17 +19,29 @@ function setSignInRequired(next: boolean) {
   notify();
 }
 
-/** Track dirty, mounted drafts in this document without storing their contents. */
-export function registerProtectedDraft() {
+/**
+ * Track dirty, mounted drafts in this document without storing their contents.
+ * The request to sign in again ends when its user is back, or when no draft is
+ * left. A draft that goes along to another page (`goesTo`) leaves the one and
+ * is on the other in the same commit, so what is left is counted after it.
+ */
+export function registerProtectedDraft(goesTo: GoesTo = () => false) {
   const draft = Symbol();
-  drafts.add(draft);
+  drafts.set(draft, goesTo);
   return () => {
     drafts.delete(draft);
-    if (drafts.size) return;
-    signInRequired = false;
-    signedOutUserId = undefined;
-    notify();
+    queueMicrotask(() => {
+      if (drafts.size) return;
+      signInRequired = false;
+      signedOutUserId = undefined;
+      notify();
+    });
   };
+}
+
+/** Whether a draft on this page is still there on the page at `pathname`. */
+export function draftGoesTo(pathname: string): boolean {
+  return [...drafts.values()].some((goesTo) => goesTo(pathname));
 }
 
 /** Remembers who is signed in: a Refresh clears the cached user first. */

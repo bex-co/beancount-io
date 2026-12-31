@@ -40,6 +40,8 @@ import { getParentPath } from "../lib/utils";
 import { FileDraftGuard } from "./file-draft-guard";
 import { FileTree, type NewFileState } from "./file-tree";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";
+import { registerProtectedDraft } from "@/common/lib/auth/draft-session";
+import { isInFilesWorkspace } from "@/common/lib/router/files-workspace-path";
 import { useIsMobile } from "@/common/hooks/use-mobile";
 import { useHydrated } from "@/common/hooks/use-hydrated";
 import { useHasUnsavedFiles } from "../hooks/use-file-drafts";
@@ -170,6 +172,11 @@ export function FilesWorkspace({
     return started;
   };
   const hasUnsavedFiles = useHasUnsavedFiles(ledgerId);
+  // Wherever `FileDraftGuard` does not ask, the files' drafts go along.
+  useLayoutEffect(() => {
+    if (!hasUnsavedFiles) return;
+    return registerProtectedDraft((next) => isInFilesWorkspace(next, ledgerId));
+  }, [hasUnsavedFiles, ledgerId]);
   const pending = useRouterState({
     select: (state) => {
       if (!state.isLoading) return false;

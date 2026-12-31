@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@/common/components/ui/dialog";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { filesWorkspaceLedger } from "@/common/lib/router/files-workspace-path";
+import { isInFilesWorkspace } from "@/common/lib/router/files-workspace-path";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 import {
   discardFileDrafts,
@@ -19,16 +19,6 @@ import {
   useUnsavedFiles,
 } from "../hooks/use-file-drafts";
 import { getFilename } from "../lib/utils";
-
-/** Whether a navigation stays on this page, or in this ledger's Files. */
-function staysInWorkspace(current: string, next: string): boolean {
-  if (current === next) return true;
-  const ledger = filesWorkspaceLedger(next)?.toLowerCase();
-  return (
-    ledger !== undefined &&
-    ledger === filesWorkspaceLedger(current)?.toLowerCase()
-  );
-}
 
 /**
  * Asks before the Files workspace is left with unsaved edits, and before the
@@ -71,7 +61,8 @@ export function FileDraftGuard({ ledgerId }: { ledgerId: string }) {
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) =>
       !left.current &&
-      !staysInWorkspace(current.pathname, next.pathname) &&
+      current.pathname !== next.pathname &&
+      !isInFilesWorkspace(next.pathname, ledgerId) &&
       unsavedFiles(ledgerId).length > 0,
     enableBeforeUnload: () => unsavedFiles(ledgerId).length > 0,
     withResolver: true,

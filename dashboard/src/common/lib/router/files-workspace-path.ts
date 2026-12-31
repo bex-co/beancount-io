@@ -17,6 +17,15 @@ export function filesWorkspaceLedger(pathname: string): string | null {
   return match ? `/ledger${match[1]}` : null;
 }
 
+/** Whether the pathname is a page of this ledger's Files workspace. */
+export function isInFilesWorkspace(
+  pathname: string,
+  ledgerId: string,
+): boolean {
+  const ledger = `/ledger/${ledgerId}`.toLowerCase();
+  return filesWorkspaceLedger(pathname)?.toLowerCase() === ledger;
+}
+
 /** The directory goes in the new path. Keep other query parameters as sent. */
 export function legacyFilesRedirectHref(
   href: string,

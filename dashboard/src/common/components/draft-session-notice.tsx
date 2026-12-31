@@ -30,16 +30,16 @@ function SignInAgain() {
     const checkSession = () => {
       void fetchUserProfile(client).then((result) => {
         if (result.status !== "signed-in") return;
-        if (mounted) {
-          if (
-            notice.current?.contains(document.activeElement) &&
-            returnFocus instanceof HTMLElement &&
-            returnFocus.isConnected
-          ) {
-            returnFocus.focus({ preventScroll: true });
-          }
-          clearDraftSignInRequirement();
+        if (
+          mounted &&
+          notice.current?.contains(document.activeElement) &&
+          returnFocus instanceof HTMLElement &&
+          returnFocus.isConnected
+        ) {
+          returnFocus.focus({ preventScroll: true });
         }
+        // Also when the draft has gone along to another page meanwhile.
+        clearDraftSignInRequirement();
         // The page is still as old as when the session ended, also if its
         // draft was discarded meanwhile. Another user cannot read it.
         if (signedOutUserId && result.profile.id === signedOutUserId) {
