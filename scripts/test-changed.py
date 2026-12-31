@@ -14,7 +14,9 @@ and untracked files.
   that reads files or starts processes, which that graph cannot see.
 - cli: most tests start `bea` in a subprocess, so no import graph reaches the
   engine. A source file selects the tests that import it, that are named after
-  it, and that past commits changed together with it. A document, or another
+  it, and that past commits changed together with it. A file of the generated
+  API client also selects every test that names the client, imports what wraps
+  it, or mentions `bea cloud`, the commands that use it. A document, or another
   package's file, selects the tests that name it. So does a file in
   `cli/scripts/`, by its own name or its `.test.sh` suite's, and history adds to
   those but never stands in for them. `--stage direct` leaves out the tests only
@@ -75,6 +77,10 @@ CLI_TEST = re.compile(r"^cli/tests/(?:.*/)?test_[^/]*\.py$")
 # Shared by every CLI test, or deciding how all of them run.
 CLI_SHARED = re.compile(r"^cli/(pyproject\.toml|uv\.lock|\.python-version|tests/.*)$")
 CLI_SCRIPTS = "cli/scripts/"
+# The generated API client. Which operation a spawned `bea` calls is out of sight, but only `bea cloud`
+# may use the client (`cli/tests/test_command_boundaries.py`), so a test that reaches it holds one of these.
+CLI_CLIENT = "cli/src/cli/api/rest_client/"
+REACHES_CLIENT = {"rest_client", "cli.api", "cloud"}
 PROSE = re.compile(r"\.(md|txt)$|(^|/)LICENSE")
 # Co-change history: how far back, and the size above which a commit is a sweep that relates nothing.
 HISTORY_COMMITS = 1500
@@ -130,7 +136,7 @@ def naming(names: set[str], tests: dict[str, str]) -> set[str]:
 
 
 def cli_owners(path: str, tests: dict[str, str]) -> set[str]:
-    """Tests that import the module at PATH or carry its name, or that name the script at PATH."""
+    """Tests that import the module at PATH, carry its name or reach its API client, or name the script at PATH."""
     if path.startswith(CLI_SCRIPTS):
         script = Path(path)
         return naming({script.name, f"{script.stem}.test.sh"}, tests)
@@ -142,6 +148,8 @@ def cli_owners(path: str, tests: dict[str, str]) -> set[str]:
     imported = re.compile(rf"from {re.escape(parent)} import .*\b{re.escape(leaf)}\b") if parent else None
     dotted = re.compile(rf"\b{re.escape(module)}\b") if parent else None
     named = {test for test in tests if f"_{name}_" in f"_{Path(test).stem.removeprefix('test_')}_"}
+    if path.startswith(CLI_CLIENT):
+        named |= naming(REACHES_CLIENT, tests)
     importers = {
         test
         for test, text in tests.items()

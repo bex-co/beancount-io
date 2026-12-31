@@ -78,6 +78,26 @@ class CliSelectionTest(unittest.TestCase):
         self.assertIsNone(self.select(path))
         self.assertIsNone(self.select(path, OTHER, related={path: {PAST}}))
 
+    def test_a_generated_client_file_selects_the_tests_that_reach_the_client(self) -> None:
+        client = "cli/src/cli/api/rest_client/"
+        self.assertTrue((changed.ROOT / client / "client.py").exists())
+        operation = f"{client}api/ledger_v_1/parse_file.py"
+        reaching = {
+            "cli/tests/test_twins.py": 'GENERATED = {"rest_client"}',
+            "cli/tests/test_sign_in.py": "from cli.api.client import make_client\n",
+            "cli/tests/test_pages.py": 'run("cloud", "ledger", "list")',
+        }
+        tests = {**TESTS, **reaching}
+        self.assertEqual(changed.select_cli([operation], tests, {})[0], reaching.keys())
+        self.assertEqual(changed.select_cli([operation], tests, {operation: {PAST}})[0], {*reaching, PAST})
+        self.assertEqual(changed.direct_cli([operation], tests), reaching.keys())
+        for uncovered in ("cli/src/cli/brand_new.py", "cli/src/cli/api/brand_new.py"):
+            with self.subTest(uncovered):
+                self.assertIsNone(changed.select_cli([operation, uncovered], tests, {})[0])
+
+    def test_a_generated_client_file_no_test_reaches_runs_everything(self) -> None:
+        self.assertIsNone(self.select("cli/src/cli/api/rest_client/api/ledger_v_1/parse_file.py"))
+
     def test_direct_tests_leave_out_the_ones_only_history_relates(self) -> None:
         source = "cli/src/bea_engine/ledger/adding.py"
         self.assertEqual(self.select(source, OTHER, related={source: {PAST}}), {ENGINE, PAST, OTHER})
