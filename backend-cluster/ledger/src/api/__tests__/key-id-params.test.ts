@@ -22,6 +22,7 @@ jest.mock("@/server/auth", () => ({
     user: {
       userCurrentGetKey: mockGetKey,
       userCurrentDeleteKey: mockDeleteKey,
+      userGetCurrent: async () => ({ data: { login: "alice" } }),
     },
     admin: {
       adminEditUser: jest.fn(),
@@ -66,7 +67,9 @@ describe("integer path params refuse non-integers", () => {
     mockGetKey.mockReset();
     mockDeleteKey.mockReset();
     mockRepoGetById.mockReset();
-    mockGetKey.mockResolvedValue({ data: key });
+    mockGetKey.mockResolvedValue({
+      data: { ...key, user: { login: "alice" } },
+    });
     mockDeleteKey.mockResolvedValue({ data: null });
     mockRepoGetById.mockResolvedValue({
       data: { id: 2, full_name: "alice/books" },

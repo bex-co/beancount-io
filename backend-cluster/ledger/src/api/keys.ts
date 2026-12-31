@@ -1,8 +1,13 @@
 import Router from "@koa/router";
 import type { PublicKey } from "@/features/gitea/client/gitea-api";
+import { isGiteaNotFound } from "@/features/gitea/utils/gitea-error";
 import { authMiddleware, giteaClientForRequest } from "@/server/auth";
 import { successResponse } from "@/server/envelope";
+import { NotFoundDetailError } from "@/server/py-errors";
 import { intPathParam, intQuery } from "./query-params";
+
+/** Gitea's answer to a key id it holds no key under. */
+const KEY_NOT_FOUND = "The target couldn't be found.";
 
 /** Python `KeyPublic` — required id/fingerprint/key/title/created_at. */
 interface KeyPublic {
@@ -61,10 +66,25 @@ export function setKeysHandler(router: Router): void {
   // operationId: getPublicKey — GET /keys/{key_id}
   router.get("/keys/:key_id", authMiddleware, async (ctx) => {
     const client = giteaClientForRequest(ctx);
-    const res = await client.user.userCurrentGetKey(
-      intPathParam(ctx.params.key_id, "key_id"),
-    );
-    ctx.body = successResponse(toKeyPublic(res.data as PublicKey));
+    const key = await client.user
+      .userCurrentGetKey(intPathParam(ctx.params.key_id, "key_id"))
+      .then(
+        (res) => res.data as PublicKey,
+        (err: unknown) => {
+          if (isGiteaNotFound(err)) return undefined;
+          throw err;
+        },
+      );
+    // Gitea finds the id among every user's keys, and names the owner only to
+    // the owner or a site admin, whom Gitea's own answer for the caller tells
+    // apart. A key that is not the caller's own is answered exactly as a
+    // missing one.
+    const owner = key?.user?.login;
+    const caller = owner && (await client.user.userGetCurrent()).data.login;
+    if (!key || !owner || owner.toLowerCase() !== caller?.toLowerCase()) {
+      throw new NotFoundDetailError(KEY_NOT_FOUND);
+    }
+    ctx.body = successResponse(toKeyPublic(key));
   });
 
   // operationId: deletePublicKey — DELETE /keys/{key_id}
