@@ -36,6 +36,8 @@ describe("pages no other site may frame", () => {
     "/auth/logout",
     "/auth/forgot-password",
     "/auth/reset-password",
+    "/auth/welcome",
+    "/ledger/",
     "/settings",
     "/settings/general",
     "/settings/billing",
