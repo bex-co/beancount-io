@@ -359,7 +359,7 @@ describe("a save that was refused", () => {
     await press("Save");
 
     await waitFor(() =>
-      expect(texts()).toEqual(["Error: Failed to save account mapping."]),
+      expect(texts()).toEqual(["Checking: Failed to save account mapping."]),
     );
     expect(screen.getByLabelText("account")).toHaveValue("Assets:Joint");
     expect(reads).toHaveLength(0);

@@ -46,15 +46,16 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/common/components/ui/tooltip";
-import { AccountMappingForm } from "./account-mapping-form";
+import { AccountMappingForm, type MappingDraft } from "./account-mapping-form";
 import type { PlaidItem } from "../../../types";
 
 interface BankItemProps {
   item: PlaidItem;
   ledgerId: string;
+  onDraftChange?: (itemId: string, draft: MappingDraft) => void;
 }
 
-export function BankItem({ item, ledgerId }: BankItemProps) {
+export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
   const { t } = useTranslations();
   const { exactTime } = useHydratedTime();
   const formatRelativeTime = useFormatRelativeTime();
@@ -296,6 +297,7 @@ export function BankItem({ item, ledgerId }: BankItemProps) {
           onManageAccounts={
             canManageAccounts ? () => void manageAccounts() : undefined
           }
+          onDraftChange={onDraftChange}
         />
       </CardContent>
     </Card>

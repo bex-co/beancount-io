@@ -1,11 +1,14 @@
 import "../../english";
+import { useCallback, useState } from "react";
 import { Building2, ChevronLeft, Loader2, Plus } from "lucide-react";
 import { Link, useParams } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
 import { Card, CardContent } from "@/common/components/ui/card";
+import { PageDraftGuard } from "@/common/components/page-draft-guard";
 import { Separator } from "@/common/components/ui/separator";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { usePlaidConnection } from "../plaid-settings/hooks/use-plaid-connection";
+import type { MappingDraft } from "./components/account-mapping-form";
 import { BankItem } from "./components/bank-item";
 import { PlaidItemsView, PlaidPage } from "../../components/plaid-states";
 import type { PlaidItem } from "../../types";
@@ -106,9 +109,21 @@ function BankConnections({
 }) {
   const { t } = useTranslations();
   const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
+  // Here and not in each bank's form, so that leaving asks once.
+  const [drafts, setDrafts] = useState<Record<string, MappingDraft>>({});
+  const onDraftChange = useCallback(
+    (itemId: string, draft: MappingDraft) =>
+      setDrafts((all) => ({ ...all, [itemId]: draft })),
+    [],
+  );
+  const held = Object.values(drafts);
 
   return (
     <div className="space-y-8">
+      <PageDraftGuard
+        dirty={held.includes("changed")}
+        writing={held.includes("saving")}
+      />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <Button asChild variant="ghost" size="sm" className="-ms-2 mb-2">
           <Link
@@ -136,7 +151,12 @@ function BankConnections({
       ) : (
         <div className="space-y-8">
           {items.map((item) => (
-            <BankItem key={item.id} item={item} ledgerId={ledgerId} />
+            <BankItem
+              key={item.id}
+              item={item}
+              ledgerId={ledgerId}
+              onDraftChange={onDraftChange}
+            />
           ))}
         </div>
       )}

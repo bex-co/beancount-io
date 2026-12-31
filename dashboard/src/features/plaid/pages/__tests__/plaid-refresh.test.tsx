@@ -229,9 +229,10 @@ async function openPage(page: Page) {
   return {
     refresh: () => act(async () => refresh()),
     openLedger: (name: string) =>
-      act(async () =>
-        router.navigate({ to: `/ledger/owner/${name}/${PATHS[page]}` }),
-      ),
+      // Not awaited: it ends only once the page has let the reader leave.
+      act(async () => {
+        void router.navigate({ to: `/ledger/owner/${name}/${PATHS[page]}` });
+      }),
     settle: async (answer: Answer, ledgerId = "owner/home") => {
       await waitFor(() => expect(reads).toHaveLength(1));
       expect(reads[0].ledgerId).toBe(ledgerId);
@@ -349,6 +350,9 @@ describe.each<Page>(["settings", "connections"])("the %s page", (page) => {
     };
 
     await openLedger("work");
+    // This page asks before it drops a changed mapping (w31-routine/697).
+    if (page === "connections")
+      await act(async () => fireEvent.click(button("Discard")));
     expectNoBanks();
     await settle("a dropped connection", "owner/work");
     expect(await screen.findByText("Failed to Load Data")).toBeInTheDocument();

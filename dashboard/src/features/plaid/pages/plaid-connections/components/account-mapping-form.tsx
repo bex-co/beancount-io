@@ -11,6 +11,8 @@ import {
 import { Loader2, CreditCard, Sparkles, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ReportErrorState } from "@/common/components/state-components";
+import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { useToast } from "@/common/hooks/use-toast";
@@ -28,13 +30,24 @@ interface AccountMappingFormProps {
    * right now (e.g. it needs reauthentication first).
    */
   onManageAccounts?: () => void;
+  /** Tells the page what it has to ask about before the reader leaves it. */
+  onDraftChange?: (itemId: string, draft: MappingDraft) => void;
 }
 
-/** The account whose editor is open, and what it holds. */
-interface OpenEditor {
-  accountId: string;
+/** What this form would lose now: input that is not saved, or, while a save is
+ * under way, the draft that comes back if it is refused. */
+export type MappingDraft = "changed" | "saving" | null;
+
+interface MappingValues {
   ledgerAccount: string;
   currency: string;
+}
+
+/** An account whose editor is open, and what it holds. */
+interface OpenEditor extends MappingValues {
+  accountId: string;
+  /** What it held when it opened. */
+  opened: MappingValues;
 }
 
 interface MappingSuggestion {
@@ -47,6 +60,7 @@ export function AccountMappingForm({
   itemId,
   ledgerId,
   onManageAccounts,
+  onDraftChange,
 }: AccountMappingFormProps) {
   const { t } = useTranslations();
   const { accounts, hasList, error, refetch } = usePlaidAccountsForItem(
@@ -67,9 +81,42 @@ export function AccountMappingForm({
     useSuggestPlaidAccountMapping();
   const { updateMappings, loading: acceptingAll } =
     useBatchUpdateAccountMapping();
-  const [editor, setEditor] = useState<OpenEditor | null>(null);
-  const edit = (change: Partial<OpenEditor>) =>
-    setEditor((open) => open && { ...open, ...change });
+  // One, and a second when the save of an account is refused after the reader
+  // opened the next one: both drafts stay (w31-routine/697).
+  const [editors, setEditors] = useState<OpenEditor[]>([]);
+  const edit = (accountId: string, change: Partial<MappingValues>) =>
+    setEditors((open) =>
+      open.map((editor) =>
+        editor.accountId === accountId ? { ...editor, ...change } : editor,
+      ),
+    );
+  const closeEditor = (accountId: string) =>
+    setEditors((open) =>
+      open.filter((editor) => editor.accountId !== accountId),
+    );
+  /** The draft whose save is under way. */
+  const [saving, setSaving] = useState<OpenEditor | null>(null);
+  /** Whether a field holds neither what it opened with nor what is saved. */
+  const isChanged = ({ accountId, opened, ...held }: OpenEditor) => {
+    const saved = accounts.find(({ id }) => id === accountId);
+    return (
+      saved !== undefined &&
+      (["ledgerAccount", "currency"] as const).some(
+        (field) =>
+          held[field] !== opened[field] && held[field] !== (saved[field] ?? ""),
+      )
+    );
+  };
+  const changed = editors.some(
+    (editor) => editor.accountId !== saving?.accountId && isChanged(editor),
+  );
+  const draft: MappingDraft = saving ? "saving" : changed ? "changed" : null;
+  const { requestLeave, confirmation } = useDiscardDraftGuard(draft !== null);
+  useEffect(() => {
+    if (!itemId) return;
+    onDraftChange?.(itemId, draft);
+    return () => onDraftChange?.(itemId, null);
+  }, [itemId, draft, onDraftChange]);
   const [suggestions, setSuggestions] = useState<
     Map<string, MappingSuggestion>
   >(new Map());
@@ -131,15 +178,16 @@ export function AccountMappingForm({
       });
       // Closes the editor of an accepted account, unless it holds something
       // other than what was accepted.
-      setEditor((open) =>
-        accepted.some(
-          (saved) =>
-            saved.accountId === open?.accountId &&
-            saved.ledgerAccount === open.ledgerAccount &&
-            saved.currency === open.currency,
-        )
-          ? null
-          : open,
+      setEditors((open) =>
+        open.filter(
+          (editor) =>
+            !accepted.some(
+              (saved) =>
+                saved.accountId === editor.accountId &&
+                saved.ledgerAccount === editor.ledgerAccount &&
+                saved.currency === editor.currency,
+            ),
+        ),
       );
       rereadAccounts();
     } catch {
@@ -158,8 +206,9 @@ export function AccountMappingForm({
       ledgerAccount?: string | null;
       currency: string;
     },
-    { ledgerAccount, currency }: OpenEditor,
+    editor: OpenEditor,
   ) => {
+    const { ledgerAccount, currency } = editor;
     if (!ledgerAccount.trim()) {
       toast({
         title: t("plaid.accountMapping.toast.invalidAccount"),
@@ -173,10 +222,11 @@ export function AccountMappingForm({
     const currencyChanged = currency !== account.currency;
 
     if (!mappingChanged && !currencyChanged) {
-      setEditor(null);
+      closeEditor(account.id);
       return;
     }
 
+    setSaving(editor);
     try {
       await Promise.all([
         ...(mappingChanged
@@ -195,14 +245,23 @@ export function AccountMappingForm({
         }),
       });
       // The reader may have opened the editor of another account since.
-      setEditor((open) => (open?.accountId === account.id ? null : open));
+      closeEditor(account.id);
       rereadAccounts();
-    } catch {
+    } catch (error) {
+      // Back on screen with what was typed, beside an editor opened since.
+      setEditors((open) => [
+        ...open.filter(({ accountId }) => accountId !== account.id),
+        editor,
+      ]);
+      // The kept draft already asks the reader to sign in again.
+      if (isDraftSessionError(error)) return;
       toast({
-        title: t("plaid.accountMapping.toast.error"),
+        title: account.accountName,
         description: t("plaid.accountMapping.toast.errorDescription"),
         variant: "destructive",
       });
+    } finally {
+      setSaving(null);
     }
   };
 
@@ -211,12 +270,21 @@ export function AccountMappingForm({
     currentMapping: string | undefined,
     currentCurrency: string,
   ) => {
-    setEditor({
-      accountId,
+    const opened = {
       ledgerAccount:
         currentMapping || suggestions.get(accountId)?.suggestedAccount || "",
       currency: currentCurrency,
-    });
+    };
+    const open = () =>
+      setEditors([
+        saving?.accountId === accountId
+          ? saving
+          : { ...opened, accountId, opened },
+      ]);
+    // A draft whose save is under way is not thrown away: it comes back if the
+    // save is refused.
+    if (changed) requestLeave(open);
+    else open();
   };
 
   if (!itemId) {
@@ -266,6 +334,7 @@ export function AccountMappingForm({
 
   return (
     <div className="space-y-3">
+      {confirmation}
       <div className="flex items-center justify-between gap-4">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {t("plaid.accountMapping.title")}
@@ -295,7 +364,9 @@ export function AccountMappingForm({
       <div className="divide-y divide-border">
         {accounts.map((account) => {
           const suggestion = suggestions.get(account.id);
-          const editing = editor?.accountId === account.id ? editor : null;
+          const editing = editors.find(
+            ({ accountId }) => accountId === account.id,
+          );
           const isSaving = updating || currencyUpdating;
           return (
             <div key={account.id} className="py-4 first:pt-0 last:pb-0">
@@ -329,7 +400,9 @@ export function AccountMappingForm({
                     <AccountCombobox
                       ledgerId={ledgerId}
                       value={editing.ledgerAccount}
-                      onValueChange={(ledgerAccount) => edit({ ledgerAccount })}
+                      onValueChange={(ledgerAccount) =>
+                        edit(account.id, { ledgerAccount })
+                      }
                       placeholder={t("plaid.accountMapping.placeholder")}
                       className="mt-1"
                       disabled={isSaving}
@@ -348,7 +421,9 @@ export function AccountMappingForm({
                     <OperatingCurrencyCombobox
                       ledgerId={ledgerId}
                       value={editing.currency}
-                      onValueChange={(currency) => edit({ currency })}
+                      onValueChange={(currency) =>
+                        edit(account.id, { currency })
+                      }
                       placeholder={t("plaid.accountMapping.currency")}
                       className="mt-1"
                       disabled={isSaving}
@@ -372,7 +447,7 @@ export function AccountMappingForm({
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => setEditor(null)}
+                      onClick={() => closeEditor(account.id)}
                       disabled={isSaving}
                     >
                       {t("plaid.accountMapping.cancel")}
