@@ -10,6 +10,18 @@ import { useCallback } from "react";
 export const cacheClears = makeVar(0);
 
 /**
+ * Calls `read` after each cache clear, for a read that Apollo does not watch
+ * and so does not repeat by itself. Returns what ends that.
+ */
+export function onCacheClear(read: () => void) {
+  let stop = cacheClears.onNextChange(function next() {
+    stop = cacheClears.onNextChange(next);
+    read();
+  });
+  return () => stop();
+}
+
+/**
  * Hook that returns a memoized function to clear the Apollo Client cache.
  * Specifically evicts the ROOT_QUERY from the cache, which effectively clears
  * all cached query results.

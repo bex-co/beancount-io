@@ -82,9 +82,13 @@ const getOriginServerSnapshot = () => "";
 export function VisibilitySection({
   ledger,
   ledgerId,
+  refreshing = false,
 }: {
   ledger: NonNullable<GetLedgerQuery["getLedger"]>;
   ledgerId: string;
+  /** The ledger is being read again, and the answer may be older than a
+   * change made now. */
+  refreshing?: boolean;
 }) {
   const { t } = useTranslations();
   const { isAdmin } = useLedgerPermission();
@@ -228,7 +232,7 @@ export function VisibilitySection({
               aria-describedby="visibility-description"
               checked={isPrivate}
               onCheckedChange={handleSwitch}
-              disabled={!hydrated || updatingVisibility}
+              disabled={!hydrated || updatingVisibility || refreshing}
               className={
                 !isPrivate ? "data-[state=unchecked]:bg-destructive" : undefined
               }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useHydrated, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "@apollo/client/react";
 import { useAllLedgers } from "@/common/hooks/use-all-ledgers";
@@ -45,12 +45,45 @@ import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 const NAME_TAKEN_ERROR = /already exists/i;
 const NAME_TOO_LONG_ERROR = /too long/i;
 
+const isNameChanged = (text: string, saved: string) =>
+  text.trim() !== saved && slugifyLedgerName(text.trim()) !== saved;
+const isDescriptionChanged = (text: string, saved: string) =>
+  text.trim() !== saved.trim();
+
+/**
+ * What a field shows, and the saved value it is compared with. A value that
+ * is `read` anew, by a Refresh, takes the place of the text only if the user
+ * has not changed it. A field left alone therefore never counts as a change,
+ * and Save does not put back what someone else has replaced (w31-routine/698).
+ */
+function useSettingField(
+  read: string,
+  isChanged: (text: string, saved: string) => boolean,
+) {
+  const [field, setField] = useState({ text: read, saved: read, read });
+  if (field.read !== read) {
+    const kept = isChanged(field.text, field.saved);
+    setField({ text: kept ? field.text : read, saved: read, read });
+  }
+  return {
+    ...field,
+    type: (text: string) => setField((current) => ({ ...current, text })),
+    /** A save's answer, which the ledger's own read may not show yet. */
+    settle: (saved: string) =>
+      setField((current) => ({ ...current, text: saved, saved })),
+  };
+}
+
 export function GeneralSettingsSection({
   ledger,
   ledgerId,
+  refreshing = false,
 }: {
   ledger: NonNullable<GetLedgerQuery["getLedger"]>;
   ledgerId: string;
+  /** The ledger is being read again. The answer may be older than a save
+   * made now, and would undo it on screen, so Save waits. */
+  refreshing?: boolean;
 }) {
   const { t } = useTranslations();
   const formatError = useErrorMessage();
@@ -59,39 +92,18 @@ export function GeneralSettingsSection({
   // would be typing into a form with no way to submit it.
   const { isAdmin } = useLedgerPermission();
   const hydrated = useHydrated();
-  const [ledgerName, setLedgerName] = useState(ledger.name || "");
-  const [ledgerDescription, setLedgerDescription] = useState(
+  const nameField = useSettingField(ledger.name || "", isNameChanged);
+  const descriptionField = useSettingField(
     ledger.description ?? "",
+    isDescriptionChanged,
   );
-  const [savedDescription, setSavedDescription] = useState(
-    ledger.description ?? "",
-  );
+  const ledgerName = nameField.text;
+  const ledgerDescription = descriptionField.text;
 
   const [updateLedger, { loading: updatingLedger }] = useMutation<
     UpdateLedgerMutation,
     UpdateLedgerMutationVariables
   >(UpdateLedgerDocument);
-
-  const previousLedgerNameRef = useRef(ledger.name);
-  const previousLedgerDescriptionRef = useRef(ledger.description);
-
-  useEffect(() => {
-    if (previousLedgerNameRef.current !== ledger.name) {
-      previousLedgerNameRef.current = ledger.name;
-      queueMicrotask(() => setLedgerName(ledger.name || ""));
-    }
-  }, [ledger.name]);
-
-  useEffect(() => {
-    if (previousLedgerDescriptionRef.current !== ledger.description) {
-      previousLedgerDescriptionRef.current = ledger.description;
-      const description = ledger.description ?? "";
-      queueMicrotask(() => {
-        setLedgerDescription(description);
-        setSavedDescription(description);
-      });
-    }
-  }, [ledger.description]);
 
   // The name the server will actually give the ledger, and why it may not.
   const slug = slugifyLedgerName(ledgerName.trim());
@@ -104,11 +116,11 @@ export function GeneralSettingsSection({
           .filter(
             (other) =>
               other.fullName === `${ledgerOwner}/${other.name}` &&
-              other.name !== ledger.name,
+              other.name !== nameField.saved,
           )
           .map((other) => other.name),
       ),
-    [ledgersData, ledgerOwner, ledger.name],
+    [ledgersData, ledgerOwner, nameField.saved],
   );
   const nameIssue = ledgerNameIssue(ledgerName.trim());
   const nameError = !ledgerName.trim()
@@ -126,8 +138,12 @@ export function GeneralSettingsSection({
       ? t("page.dashboard.descriptionMaxLength")
       : null;
   const descriptionToSave = ledgerDescription.trim();
-  const hasNameChanges = slug !== "" && slug !== ledger.name;
-  const hasDescriptionChanges = descriptionToSave !== savedDescription.trim();
+  const hasNameChanges =
+    slug !== "" && isNameChanged(ledgerName, nameField.saved);
+  const hasDescriptionChanges = isDescriptionChanged(
+    ledgerDescription,
+    descriptionField.saved,
+  );
   const hasChanges = hasNameChanges || hasDescriptionChanges;
 
   const handleUpdateGeneral = async () => {
@@ -152,11 +168,8 @@ export function GeneralSettingsSection({
       const saved = result.data?.updateLedger;
 
       if (saved) {
-        previousLedgerNameRef.current = saved.name;
-        previousLedgerDescriptionRef.current = saved.description;
-        const description = saved.description ?? "";
-        setLedgerDescription(description);
-        setSavedDescription(description);
+        nameField.settle(saved.name);
+        descriptionField.settle(saved.description ?? "");
       }
 
       if (hasNameChanges && saved) {
@@ -216,7 +229,7 @@ export function GeneralSettingsSection({
           <Input
             id="ledger-name"
             value={ledgerName}
-            onChange={(e) => setLedgerName(e.target.value)}
+            onChange={(e) => nameField.type(e.target.value)}
             readOnly={!isAdmin || updatingLedger}
             disabled={isAdmin && !hydrated}
             placeholder={
@@ -255,7 +268,7 @@ export function GeneralSettingsSection({
                 : undefined
             }
             value={ledgerDescription}
-            onChange={(e) => setLedgerDescription(e.target.value)}
+            onChange={(e) => descriptionField.type(e.target.value)}
             readOnly={!isAdmin || updatingLedger}
             disabled={isAdmin && !hydrated}
             rows={3}
@@ -297,6 +310,7 @@ export function GeneralSettingsSection({
               className="pointer-coarse:min-h-11 pointer-coarse:px-5"
               disabled={
                 !hasChanges ||
+                refreshing ||
                 updatingLedger ||
                 !ledgerName.trim() ||
                 nameError !== null ||

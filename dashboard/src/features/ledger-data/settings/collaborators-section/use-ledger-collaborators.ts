@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useApolloClient } from "@apollo/client/react";
+import { onCacheClear } from "@/common/hooks/use-apollo-cache";
 import {
   ListLedgerCollaboratorsDocument,
   type ListLedgerCollaboratorsQuery,
@@ -68,8 +69,11 @@ export function useLedgerCollaborators(ledgerId: string) {
     }
 
     refresh.current = { ledgerId, read };
-    void read().catch(() => undefined);
+    const start = () => void read().catch(() => undefined);
+    start();
+    const stopRefreshing = onCacheClear(start);
     return () => {
+      stopRefreshing();
       refresh.current = null;
       inFlight?.abort();
     };

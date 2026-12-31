@@ -5,6 +5,7 @@ import {
   type GetLedgerQuery,
   type GetLedgerQueryVariables,
 } from "@/graphql/definitions";
+import { isUnauthenticatedError } from "@/common/apollo/links/auth-error-link";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
@@ -70,9 +71,12 @@ function SettingsSkeleton() {
 export function LedgerSettingsContent({
   ledger,
   ledgerId,
+  refreshing,
 }: {
   ledger: NonNullable<GetLedgerQuery["getLedger"]>;
   ledgerId: string;
+  /** The ledger is being read again. */
+  refreshing?: boolean;
 }) {
   const { t } = useTranslations();
   const hydrated = useHydrated();
@@ -91,10 +95,18 @@ export function LedgerSettingsContent({
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:items-start">
         <div className="space-y-6">
           <Authenticated>
-            <GeneralSettingsSection ledger={ledger} ledgerId={ledgerId} />
+            <GeneralSettingsSection
+              ledger={ledger}
+              ledgerId={ledgerId}
+              refreshing={refreshing}
+            />
           </Authenticated>
           <Authenticated>
-            <VisibilitySection ledger={ledger} ledgerId={ledgerId} />
+            <VisibilitySection
+              ledger={ledger}
+              ledgerId={ledgerId}
+              refreshing={refreshing}
+            />
           </Authenticated>
           <LedgerAdminPermission>
             <CollaboratorsSection ledgerId={ledgerId} />
@@ -154,13 +166,15 @@ export default function LedgerSettingsPage() {
     skip: !ledgerId,
   });
 
-  // The forms take their values when they mount, so a refresh mounts them again.
-  const ledger = loading || error ? undefined : data?.getLedger;
+  const ledger = data?.getLedger;
+  // A session that ends keeps what was typed, and General Settings says so.
+  // With nothing typed the reader is already on the way to sign-in.
+  const failure = ledger && isUnauthenticatedError(error) ? undefined : error;
 
   return (
     <QueryView
       loading={loading}
-      error={error}
+      error={failure}
       onRetry={refetch}
       data={ledger}
       loadingSlot={<SettingsSkeleton />}
@@ -174,7 +188,13 @@ export default function LedgerSettingsPage() {
         </Alert>
       }
     >
-      {(l) => <LedgerSettingsContent ledger={l} ledgerId={ledgerId} />}
+      {(l) => (
+        <LedgerSettingsContent
+          ledger={l}
+          ledgerId={ledgerId}
+          refreshing={loading}
+        />
+      )}
     </QueryView>
   );
 }

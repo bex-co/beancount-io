@@ -20,6 +20,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/common/components/ui/dialog";
+import { onCacheClear } from "@/common/hooks/use-apollo-cache";
 import { useIsAuthenticated } from "@/common/hooks/use-is-authenticated";
 import { isLedgerOwnerName } from "@/common/hooks/use-is-ledger-owner";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
@@ -144,18 +145,22 @@ function PublicReaderLeaveSection({ ledgerId }: { ledgerId: string }) {
     let current = true;
     // Public pull access alone says nothing about membership. The server
     // authorizes this read-only preview under the same rule as a real leave.
-    void preview({ variables: { ledgerId } })
-      .then(({ data }) => {
-        if (current) {
-          setCanLeave(
-            data?.leaveLedger.success === true &&
-              data.leaveLedger.dryRun === true,
-          );
-        }
-      })
-      .catch(() => undefined);
+    const ask = () =>
+      void preview({ variables: { ledgerId } })
+        .then(({ data }) => {
+          if (current) {
+            setCanLeave(
+              data?.leaveLedger.success === true &&
+                data.leaveLedger.dryRun === true,
+            );
+          }
+        })
+        .catch(() => undefined);
+    ask();
+    const stopRefreshing = onCacheClear(ask);
     return () => {
       current = false;
+      stopRefreshing();
     };
   }, [ledgerId, preview]);
 
