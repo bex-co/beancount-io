@@ -68,7 +68,7 @@ describe("statement CSV", () => {
     const csv = statementToCSV(documentFixture());
 
     expect(csv.split("\n")[0]).toBe(
-      "statement,reporting_entity,reporting_entity_source,source_ledger,section,account_path,account_label,depth,row_kind,period_start,period_end,as_of_date,period_is_explicit,time_selection,account_filter,advanced_filter,interval,conversion,primary_currency,unit,raw_amount,display_amount,generated_at",
+      "statement,reporting_entity,reporting_entity_source,source_ledger,section,account_path,account_label,depth,row_kind,period_start,period_end,as_of_date,period_is_explicit,time_selection,account_filter,advanced_filter,interval,conversion,primary_currency,unit,raw_amount,display_amount,generated_at,out_of_date_notice",
     );
     expect(csv).toContain("USD,-42.50,-42.50,");
     expect(csv).toContain("EUR,+15,15,");

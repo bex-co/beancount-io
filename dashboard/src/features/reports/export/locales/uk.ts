@@ -49,6 +49,8 @@ export default createExportLocale({
   importantNotices: "Важливі зауваження",
   reportingEntity: "Звітний суб’єкт",
   netIncome: "Чистий дохід",
+  outOfDateNotice:
+    "Цей звіт може бути неактуальним: не вдалося оновити облікову книгу.",
   reportingEntityFallbackNotice:
     'Звітний суб’єкт не налаштований. Використовується назва вихідної книги; перед зовнішнім використанням задайте Beancount option "title".',
   placeholderDataNotice:

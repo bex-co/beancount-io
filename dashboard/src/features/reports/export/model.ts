@@ -62,6 +62,9 @@ export interface StatementExportContext {
   filters: LedgerSearchParams;
   reportingPeriod: StatementReportingPeriod;
   generatedAt: string;
+  /** Set on a file whose figures the page could not refresh: they are older
+   * than `generatedAt`. A printout has the page's own line instead. */
+  outOfDateNotice?: string;
 }
 
 export interface StatementExportDocument {
@@ -84,7 +87,7 @@ export interface StatementExportDocument {
 
 interface StatementContextInput extends Omit<
   StatementExportContext,
-  "generatedAt" | "reportingPeriod"
+  "generatedAt" | "outOfDateNotice" | "reportingPeriod"
 > {
   reportDates: readonly string[];
   fiscalYearEnd?: FiscalYearEnd;

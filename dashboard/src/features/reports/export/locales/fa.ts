@@ -48,6 +48,7 @@ export default createExportLocale({
   importantNotices: "نکات مهم",
   reportingEntity: "شخصیت گزارشگر",
   netIncome: "درآمد خالص",
+  outOfDateNotice: "این گزارش ممکن است قدیمی باشد: بازخوانی دفتر ممکن نشد.",
   reportingEntityFallbackNotice:
     'شخصیت گزارشگر تنظیم نشده است. نام دفتر منبع استفاده می‌شود؛ پیش از استفاده خارجی، option "title" در Beancount را تنظیم کنید.',
   placeholderDataNotice:

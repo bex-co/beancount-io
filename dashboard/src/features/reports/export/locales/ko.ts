@@ -48,6 +48,8 @@ export default createExportLocale({
   importantNotices: "중요 안내",
   reportingEntity: "보고 주체",
   netIncome: "순이익",
+  outOfDateNotice:
+    "이 보고서는 최신 내용이 아닐 수 있습니다. 원장을 새로 고치지 못했습니다.",
   reportingEntityFallbackNotice:
     '보고 주체가 설정되지 않아 원본 원장 이름을 사용합니다. 외부 사용 전에 Beancount option "title"을 설정하세요.',
   placeholderDataNotice:

@@ -46,6 +46,7 @@ interface ExportLocaleMessages {
   reportingEntity: string;
   netIncome: string;
   importantNotices: string;
+  outOfDateNotice: string;
   reportingEntityFallbackNotice: string;
   placeholderDataNotice: string;
   inferredPeriodNotice: string;
@@ -260,6 +261,11 @@ export function createExportLocale(messages: ExportLocaleMessages) {
     "reports.export.importantNotices": {
       message: messages.importantNotices,
       description: "Heading for statement readiness notices",
+    },
+    "reports.export.outOfDateNotice": {
+      message: messages.outOfDateNotice,
+      description:
+        "Notice in an exported file that its figures are from before a refresh that failed; worded as common.printoutOutOfDate",
     },
     "reports.export.reportingEntityFallbackNotice": {
       message: messages.reportingEntityFallbackNotice,

@@ -241,6 +241,10 @@ reporting entity is taken from Beancount's `option "title"`; if it is missing,
 the export uses the source ledger name and displays a readiness notice. Other
 report pages do not expose this statement export menu.
 
+A statement exported or printed after a refresh that failed says that its
+figures may be out of date: the Markdown report among its notices, the CSV in
+its last column, `out_of_date_notice`, which is empty otherwise.
+
 ## Tech stack
 
 React 19 · TypeScript · TanStack Start / Router (SSR) · Apollo Client · Tailwind

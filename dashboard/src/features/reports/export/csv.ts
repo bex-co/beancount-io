@@ -26,6 +26,8 @@ export const STATEMENT_CSV_HEADERS = [
   "raw_amount",
   "display_amount",
   "generated_at",
+  // New columns go last, so the others keep their place.
+  "out_of_date_notice",
 ] as const;
 
 export function statementToCSV(document: StatementExportDocument): string {
@@ -59,6 +61,7 @@ export function statementToCSV(document: StatementExportDocument): string {
           amount?.rawAmount ?? "",
           amount?.displayAmount ?? "",
           document.context.generatedAt,
+          document.context.outOfDateNotice,
         ]);
       });
     });

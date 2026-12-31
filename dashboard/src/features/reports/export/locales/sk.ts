@@ -49,6 +49,8 @@ export default createExportLocale({
   importantNotices: "Dôležité upozornenia",
   reportingEntity: "Vykazujúci subjekt",
   netIncome: "Čistý príjem",
+  outOfDateNotice:
+    "Tento výkaz nemusí byť aktuálny: účtovnú knihu sa nepodarilo obnoviť.",
   reportingEntityFallbackNotice:
     'Vykazujúci subjekt nie je nastavený. Používa sa názov zdrojovej účtovnej knihy; pred externým použitím nastavte Beancount option "title".',
   placeholderDataNotice:

@@ -49,6 +49,8 @@ export default createExportLocale({
   importantNotices: "Важные примечания",
   reportingEntity: "Отчитывающийся субъект",
   netIncome: "Чистый доход",
+  outOfDateNotice:
+    "Этот отчёт может быть неактуальным: не удалось обновить книгу учёта.",
   reportingEntityFallbackNotice:
     'Отчитывающийся субъект не задан. Используется имя исходной книги; перед внешним использованием задайте Beancount option "title".',
   placeholderDataNotice:

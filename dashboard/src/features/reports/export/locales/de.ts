@@ -49,6 +49,8 @@ export default createExportLocale({
   importantNotices: "Wichtige Hinweise",
   reportingEntity: "Berichtendes Unternehmen",
   netIncome: "Nettoergebnis",
+  outOfDateNotice:
+    "Dieser Bericht ist möglicherweise veraltet: Das Buch konnte nicht aktualisiert werden.",
   reportingEntityFallbackNotice:
     'Es ist kein berichtendes Unternehmen konfiguriert. Der Name des Quellbuchs wird verwendet; setzen Sie vor externer Verwendung die Beancount-option "title".',
   placeholderDataNotice:

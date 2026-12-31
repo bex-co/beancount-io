@@ -49,6 +49,8 @@ export default createExportLocale({
   importantNotices: "Важни бележки",
   reportingEntity: "Отчитащ се субект",
   netIncome: "Нетен доход",
+  outOfDateNotice:
+    "Този отчет може да не е актуален: счетоводната книга не можа да бъде опреснена.",
   reportingEntityFallbackNotice:
     'Не е зададен отчетен субект. Използва се името на изходната счетоводна книга; задайте Beancount option "title" преди външна употреба.',
   placeholderDataNotice:

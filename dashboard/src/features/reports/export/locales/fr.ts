@@ -49,6 +49,8 @@ export default createExportLocale({
   importantNotices: "Avis importants",
   reportingEntity: "Entité déclarante",
   netIncome: "Résultat net",
+  outOfDateNotice:
+    "Ce rapport n’est peut-être pas à jour : le registre n’a pas pu être actualisé.",
   reportingEntityFallbackNotice:
     'Aucune entité déclarante n’est configurée. Le nom du grand livre source est utilisé ; définissez l’option "title" de Beancount avant tout usage externe.',
   placeholderDataNotice:

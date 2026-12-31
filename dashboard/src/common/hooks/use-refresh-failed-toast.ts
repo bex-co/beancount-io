@@ -45,18 +45,22 @@ function retryFailedReads() {
 /** The reads it stays for are being read again, or their views have left. */
 function closeSettledToast() {
   if (staying === undefined) return;
-  if ([...views].some(({ current }) => current.stay && current.error)) return;
+  if (showsFailedRefresh()) return;
   toast.dismiss(staying);
   toastCloses();
 }
 
-/** Says on the page whether a view shows what its last read could not refresh,
- * for the printout, which has no toast ({@link RefreshFailedPrintNotice}). Also
- * when the reader has closed the toast. */
+/** Whether a view shows what its last read could not refresh, also when the
+ * reader has closed the toast. For what leaves the page without it. */
+export function showsFailedRefresh() {
+  return [...views].some(({ current }) => current.stay && current.error);
+}
+
+/** Says so on the page, for the printout ({@link RefreshFailedPrintNotice}). */
 function markForPrint() {
   document.documentElement.toggleAttribute(
     "data-refresh-failed",
-    [...views].some(({ current }) => current.stay && current.error),
+    showsFailedRefresh(),
   );
 }
 

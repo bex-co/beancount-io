@@ -20,6 +20,7 @@ import {
   type ReportExportFailure,
   type ReportExportFormat,
 } from "@/common/analytics/events";
+import { showsFailedRefresh } from "@/common/hooks/use-refresh-failed-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { exportStatementCSV } from "./csv";
 import { exportStatementMarkdown } from "./markdown";
@@ -110,6 +111,11 @@ export function StatementExportMenu({
     let succeeded = false;
     try {
       const currentDocument = refreshStatementGenerationTime(document);
+      if (showsFailedRefresh()) {
+        currentDocument.context.outOfDateNotice = t(
+          "reports.export.outOfDateNotice",
+        );
+      }
       await action(currentDocument);
       succeeded = true;
     } catch {

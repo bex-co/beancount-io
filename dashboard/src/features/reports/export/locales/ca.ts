@@ -48,6 +48,8 @@ export default createExportLocale({
   importantNotices: "Avisos importants",
   reportingEntity: "Entitat informant",
   netIncome: "Resultat net",
+  outOfDateNotice:
+    "Aquest informe pot estar desactualitzat: no s’ha pogut actualitzar el llibre comptable.",
   reportingEntityFallbackNotice:
     'No s’ha configurat cap entitat informant. S’utilitza el nom del llibre d’origen; definiu l’option "title" de Beancount abans de l’ús extern.',
   placeholderDataNotice:

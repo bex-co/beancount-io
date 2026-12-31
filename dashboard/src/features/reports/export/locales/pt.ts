@@ -49,6 +49,8 @@ export default createExportLocale({
   importantNotices: "Avisos importantes",
   reportingEntity: "Entidade relatora",
   netIncome: "Resultado líquido",
+  outOfDateNotice:
+    "Este relatório pode estar desatualizado: não foi possível atualizar o livro contábil.",
   reportingEntityFallbackNotice:
     'Não foi configurada uma entidade relatora. É usado o nome do livro de origem; defina a option "title" do Beancount antes da utilização externa.',
   placeholderDataNotice:

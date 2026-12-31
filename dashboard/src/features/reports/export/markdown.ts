@@ -229,6 +229,7 @@ export function statementToMarkdown(
       section.rows.some((row) => row.rowKind === "account"),
   );
   const notices = [
+    context.outOfDateNotice,
     unrootedAccountsNotice(document.unrootedAccounts, locale, t),
     document.context.reportingEntitySource === "ledger_name"
       ? t("reports.export.reportingEntityFallbackNotice")
@@ -278,7 +279,7 @@ export function statementToMarkdown(
     customUnits.length > 0
       ? `${t("reports.export.customUnitsNotice")} ${customUnits.join(", ")}. ${t("reports.export.customUnitsDefinitionNotice")}`
       : null,
-  ].filter((notice): notice is string => notice !== null);
+  ].filter((notice) => notice != null);
   const generatedAt = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeStyle: "short",

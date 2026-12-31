@@ -49,6 +49,8 @@ export default createExportLocale({
   importantNotices: "Belangrijke mededelingen",
   reportingEntity: "Rapporterende entiteit",
   netIncome: "Nettoresultaat",
+  outOfDateNotice:
+    "Dit rapport is mogelijk verouderd: het grootboek kon niet worden vernieuwd.",
   reportingEntityFallbackNotice:
     'Er is geen rapporterende entiteit ingesteld. De naam van het brongrootboek wordt gebruikt; stel vóór extern gebruik Beancount-option "title" in.',
   placeholderDataNotice:

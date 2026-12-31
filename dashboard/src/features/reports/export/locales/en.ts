@@ -49,6 +49,8 @@ export default createExportLocale({
   importantNotices: "Important notices",
   reportingEntity: "Reporting entity",
   netIncome: "Net Income",
+  outOfDateNotice:
+    "This statement may be out of date: the ledger could not be refreshed.",
   reportingEntityFallbackNotice:
     'No reporting entity is configured. The source ledger name is used; set Beancount option "title" before external use.',
   placeholderDataNotice:

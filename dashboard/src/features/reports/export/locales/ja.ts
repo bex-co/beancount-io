@@ -48,6 +48,8 @@ export default createExportLocale({
   importantNotices: "重要なお知らせ",
   reportingEntity: "報告主体",
   netIncome: "純利益",
+  outOfDateNotice:
+    "この報告書の内容は最新ではない可能性があります。台帳を更新できませんでした。",
   reportingEntityFallbackNotice:
     '報告主体が設定されていないため、元帳名を使用しています。外部利用前に Beancount の option "title" を設定してください。',
   placeholderDataNotice:

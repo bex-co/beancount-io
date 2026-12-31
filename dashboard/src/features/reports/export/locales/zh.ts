@@ -48,6 +48,7 @@ export default createExportLocale({
   importantNotices: "重要提示",
   reportingEntity: "报告主体",
   netIncome: "净收益",
+  outOfDateNotice: "本报表可能已过时：账本刷新失败。",
   reportingEntityFallbackNotice:
     '尚未配置报告主体，当前使用来源账本名称；对外使用前请设置 Beancount 的 option "title"。',
   placeholderDataNotice:
