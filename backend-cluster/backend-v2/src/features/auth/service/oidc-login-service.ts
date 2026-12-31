@@ -41,6 +41,18 @@ export interface OidcCallbackParams {
   ip: string;
 }
 
+export interface OidcCallbackResult {
+  /** Where to send the browser. */
+  redirectUrl: string;
+  /** Set when the provider vouched for an account this browser may sign in to. */
+  signIn?: {
+    /** Opens the session. Spent on the server: it never reaches a URL. */
+    oneTimeToken: string;
+    /** Where to send the browser when the session can't be opened. */
+    failureUrl: string;
+  };
+}
+
 export interface OidcStartParams {
   next?: string;
   linkTicket?: string;
@@ -55,8 +67,8 @@ export interface IOidcLoginService {
   start(
     params: OidcStartParams,
   ): Promise<{ redirectUrl: string; state?: string }>;
-  /** Returns where to send the browser. */
-  finish(params: OidcCallbackParams): Promise<string>;
+  /** `OidcLoginWorkflow` opens the session this allows. */
+  finish(params: OidcCallbackParams): Promise<OidcCallbackResult>;
   /** A start URL that links the provider to this browser's account. */
   createLinkUrl(identity: Identity, next?: string): Promise<string>;
   isLinked(userId: string): Promise<boolean>;
@@ -173,7 +185,7 @@ export class OidcLoginService implements IOidcLoginService {
     return { redirectUrl: url.toString(), state };
   }
 
-  finish = async (params: OidcCallbackParams): Promise<string> => {
+  finish = async (params: OidcCallbackParams): Promise<OidcCallbackResult> => {
     let record: OidcLoginState | null = null;
     try {
       if (params.state && params.state === params.cookieState) {
@@ -190,18 +202,34 @@ export class OidcLoginService implements IOidcLoginService {
         ? await this.link(record.linkUserId, claims.sub!)
         : await this.findOrCreateUser(claims, params.ip);
       if (record.linkUserId) {
-        return this.dashboardUrl(record.next ?? "/").toString();
+        return {
+          redirectUrl: this.dashboardUrl(record.next ?? "/").toString(),
+        };
       }
+      // The welcome page sends an account that has a ledger on to its first.
+      const redirectUrl = this.dashboardUrl(
+        record.next ?? "/auth/welcome",
+      ).toString();
+      // A session that is already live is kept, whoever the provider named.
+      if (params.sessionUserId) return { redirectUrl };
       const token = await this.models.magicLinkToken.regenerateToken(userId);
-      const url = this.dashboardUrl("/auth/callback");
-      url.searchParams.set("oneTimeToken", token.id);
-      if (record.next) url.searchParams.set("next", record.next);
-      return url.toString();
+      return {
+        redirectUrl,
+        signIn: {
+          oneTimeToken: token.id,
+          failureUrl: this.errorUrl("failed", {
+            linking: false,
+            next: record.next,
+          }),
+        },
+      };
     } catch (error) {
-      return this.failureUrl(error, {
-        linking: record?.linkUserId !== undefined,
-        next: record?.next,
-      });
+      return {
+        redirectUrl: this.failureUrl(error, {
+          linking: record?.linkUserId !== undefined,
+          next: record?.next,
+        }),
+      };
     }
   };
 

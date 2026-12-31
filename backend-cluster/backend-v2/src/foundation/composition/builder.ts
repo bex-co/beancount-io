@@ -68,6 +68,7 @@ import { accessAddedNotifier } from "@/features/auth/operations/access-added-mai
 import { AuthMailService } from "@/features/auth/service/auth-mail-service";
 import { isPwnedPassword } from "@/features/auth/operations/is-pwned-password";
 import { AuthSessionWorkflow } from "@/features/auth/workflow/auth-session-workflow";
+import { OidcLoginWorkflow } from "@/features/auth/workflow/oidc-login-workflow";
 import { CliAuthService } from "@/features/auth/service/cli-auth-service";
 import { UserProfileService } from "@/features/gitea/user-profile/service/user-profile-service";
 import { PullRequestService } from "@/features/gitea/pull-request/service/pull-request-service";
@@ -446,6 +447,7 @@ export function buildWorkflowLayer(input: {
       input.services.authorization,
     ),
     authSession,
+    oidcLogin: new OidcLoginWorkflow(input.services.oidcLogin, authSession),
     pullRequest: new PullRequestWorkflow(
       input.services.pullRequest,
       input.database.models,

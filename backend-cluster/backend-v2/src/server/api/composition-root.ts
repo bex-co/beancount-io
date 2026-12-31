@@ -235,7 +235,8 @@ const REST_FRAGMENTS: readonly RestFragment[] = [
     // so the provider's catch-all does not swallow it.
     feature: "oidc-login",
     gate: "outside",
-    register: (router, { layers }) => setOidcLoginRoutes(router, layers),
+    register: (router, { layers, config }) =>
+      setOidcLoginRoutes(router, layers, config),
   },
   {
     feature: "well-known",

@@ -200,26 +200,27 @@ function setup(options: {
   );
 
   /** The callback carries the start's session unless `callbackSession` is given. */
-  const signIn = async (
+  const finishSignIn = async (
     params: { next?: string; linkTicket?: string; sessionUserId?: string } = {},
     callbackSession: { sessionUserId?: string } = {
       sessionUserId: params.sessionUserId,
     },
   ) => {
     const { redirectUrl, state } = await service.start(params);
-    if (!state) return new URL(redirectUrl);
+    if (!state) return { redirectUrl };
     nonce = new URL(redirectUrl).searchParams.get("nonce")!;
-    return new URL(
-      await service.finish({
-        code: "c",
-        state,
-        cookieState: state,
-        sessionUserId: callbackSession.sessionUserId,
-        ip: "1.2.3.4",
-      }),
-    );
+    return service.finish({
+      code: "c",
+      state,
+      cookieState: state,
+      sessionUserId: callbackSession.sessionUserId,
+      ip: "1.2.3.4",
+    });
   };
-  return { service, models, auth, signIn };
+  /** Where the browser ends up. */
+  const signIn = async (...args: Parameters<typeof finishSignIn>) =>
+    new URL((await finishSignIn(...args)).redirectUrl);
+  return { service, models, auth, finishSignIn, signIn };
 }
 
 describe("OidcLoginService", () => {
@@ -228,17 +229,22 @@ describe("OidcLoginService", () => {
   });
 
   it("signs in to the linked account and returns to next", async () => {
-    const { signIn, auth } = setup({ linkedUserId: "user-1" });
-    const url = await signIn({ next: "/oauth/mobile-consent?uid=x" });
-    expect(url.pathname).toBe("/auth/callback");
-    expect(url.searchParams.get("oneTimeToken")).toBe("once-user-1");
-    expect(url.searchParams.get("next")).toBe("/oauth/mobile-consent?uid=x");
+    const { finishSignIn, auth } = setup({ linkedUserId: "user-1" });
+    expect(await finishSignIn({ next: "/oauth/mobile-consent?uid=x" })).toEqual(
+      {
+        redirectUrl: `${DASHBOARD}/oauth/mobile-consent?uid=x`,
+        signIn: {
+          oneTimeToken: "once-user-1",
+          failureUrl: `${DASHBOARD}/auth/login?oidcError=failed&next=%2Foauth%2Fmobile-consent%3Fuid%3Dx`,
+        },
+      },
+    );
     expect(auth.registerOidcUser).not.toHaveBeenCalled();
   });
 
   it("creates an account for a new ID with a verified email", async () => {
-    const { signIn, auth } = setup({ claims: { given_name: "Ann" } });
-    const url = await signIn();
+    const { finishSignIn, auth } = setup({ claims: { given_name: "Ann" } });
+    const result = await finishSignIn();
     expect(auth.registerOidcUser).toHaveBeenCalledWith({
       email: "person@example.com",
       firstName: "Ann",
@@ -246,8 +252,16 @@ describe("OidcLoginService", () => {
       ip: "1.2.3.4",
       oidcIdentity: { issuer: ISSUER, sub: "user-sub" },
     });
-    expect(url.searchParams.get("oneTimeToken")).toBe("once-new-user");
-    expect(url.searchParams.has("next")).toBe(false);
+    expect(result.signIn?.oneTimeToken).toBe("once-new-user");
+    expect(result.redirectUrl).toBe(`${DASHBOARD}/auth/welcome`);
+  });
+
+  it("issues no token to a browser that is already signed in", async () => {
+    const { finishSignIn, models } = setup({ linkedUserId: "user-1" });
+    expect(
+      await finishSignIn({ next: "/ledger", sessionUserId: "user-2" }),
+    ).toEqual({ redirectUrl: `${DASHBOARD}/ledger` });
+    expect(models.magicLinkToken.regenerateToken).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -305,9 +319,12 @@ describe("OidcLoginService", () => {
   });
 
   it("signs in to a linked account without an allowlist", async () => {
-    const { signIn } = setup({ linkedUserId: "user-1", allowedEmails: [] });
-    const url = await signIn();
-    expect(url.searchParams.get("oneTimeToken")).toBe("once-user-1");
+    const { finishSignIn } = setup({
+      linkedUserId: "user-1",
+      allowedEmails: [],
+    });
+    const { signIn } = await finishSignIn();
+    expect(signIn?.oneTimeToken).toBe("once-user-1");
   });
 
   it.each([
@@ -350,12 +367,12 @@ describe("OidcLoginService", () => {
   });
 
   it("signs in to the account with the same email when set to link by email", async () => {
-    const { signIn, auth, models } = setup({
+    const { finishSignIn, auth, models } = setup({
       existingEmail: true,
       linkByEmail: true,
     });
-    const url = await signIn();
-    expect(url.searchParams.get("oneTimeToken")).toBe("once-other");
+    const { signIn } = await finishSignIn();
+    expect(signIn?.oneTimeToken).toBe("once-other");
     expect(models.oidcIdentity.link).toHaveBeenCalledWith(expect.anything(), {
       issuer: ISSUER,
       sub: "user-sub",
@@ -381,7 +398,7 @@ describe("OidcLoginService", () => {
   });
 
   it("signs in by provider again once an unlinked account links from Settings", async () => {
-    const { service, signIn } = setup({
+    const { service, signIn, finishSignIn } = setup({
       linkedUserId: "other",
       existingEmail: true,
       linkByEmail: true,
@@ -398,8 +415,8 @@ describe("OidcLoginService", () => {
     expect(linked.toString()).toBe(`${DASHBOARD}/settings/general`);
     expect(await service.isLinked("other")).toBe(true);
 
-    const url = await signIn();
-    expect(url.searchParams.get("oneTimeToken")).toBe("once-other");
+    const again = await finishSignIn();
+    expect(again.signIn?.oneTimeToken).toBe("once-other");
   });
 
   it("still refuses an unverified email when set to link by email", async () => {
@@ -416,10 +433,14 @@ describe("OidcLoginService", () => {
   it("refuses a callback from another browser", async () => {
     const { service, models } = setup({ linkedUserId: "user-1" });
     const { state } = await service.start({});
-    const url = new URL(
-      await service.finish({ code: "c", state, cookieState: "other", ip: "" }),
-    );
-    expect(url.searchParams.get("oidcError")).toBe("failed");
+    const { redirectUrl, signIn } = await service.finish({
+      code: "c",
+      state,
+      cookieState: "other",
+      ip: "",
+    });
+    expect(new URL(redirectUrl).searchParams.get("oidcError")).toBe("failed");
+    expect(signIn).toBeUndefined();
     expect(models.magicLinkToken.regenerateToken).not.toHaveBeenCalled();
   });
 
@@ -544,12 +565,12 @@ describe("OidcLoginService", () => {
   });
 
   it("signs in with an issuer that ends in a slash", async () => {
-    const { signIn } = setup({
+    const { finishSignIn } = setup({
       linkedUserId: "user-1",
       issuer: "https://tenant.example.com/",
     });
-    const url = await signIn();
-    expect(url.searchParams.get("oneTimeToken")).toBe("once-user-1");
+    const { signIn } = await finishSignIn();
+    expect(signIn?.oneTimeToken).toBe("once-user-1");
   });
 
   it("accepts email_verified sent as a string", async () => {

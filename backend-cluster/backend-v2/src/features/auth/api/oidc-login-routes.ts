@@ -1,5 +1,7 @@
 import type Router from "@koa/router";
 import type { RouterContext } from "@koa/router";
+import type { Context } from "koa";
+import type { AppConfig } from "@/config/config";
 import { type AppLayers } from "@/foundation/composition";
 import {
   OIDC_CALLBACK_PATH,
@@ -8,6 +10,7 @@ import {
 import { UNKNOWN_CLIENT_ADDRESS } from "@/server/client-address";
 import { identityFromState } from "@/server/rest/identity-middleware";
 import { isBrowserSession } from "@/server/api/identity";
+import { setAuthCookie } from "@/shared/cookie-utils";
 
 const STATE_COOKIE = "oidcState";
 
@@ -15,7 +18,11 @@ const queryValue = (value: unknown) =>
   typeof value === "string" ? value : undefined;
 
 /** Browser redirects for signing in through the configured OIDC provider. */
-export function setOidcLoginRoutes(router: Router, layers: AppLayers): void {
+export function setOidcLoginRoutes(
+  router: Router,
+  layers: AppLayers,
+  config: Pick<AppConfig, "env">,
+): void {
   const oidc = layers.services.oidcLogin;
 
   /**
@@ -55,14 +62,21 @@ export function setOidcLoginRoutes(router: Router, layers: AppLayers): void {
     ctx.set("Cache-Control", "no-store");
     const cookieState = ctx.cookies.get(STATE_COOKIE);
     ctx.cookies.set(STATE_COOKIE, "", { path: OIDC_CALLBACK_PATH, maxAge: 0 });
-    ctx.redirect(
-      await oidc.finish({
-        code: queryValue(ctx.query.code),
-        state: queryValue(ctx.query.state),
-        cookieState,
-        sessionUserId: sessionUserId(ctx),
-        ip: ctx.ip || UNKNOWN_CLIENT_ADDRESS,
-      }),
-    );
+    const { redirectUrl, session } = await layers.workflows.oidcLogin.finish({
+      code: queryValue(ctx.query.code),
+      state: queryValue(ctx.query.state),
+      cookieState,
+      sessionUserId: sessionUserId(ctx),
+      ip: ctx.ip || UNKNOWN_CLIENT_ADDRESS,
+    });
+    if (session) {
+      setAuthCookie(
+        ctx as unknown as Context,
+        session.token,
+        session.expireAt,
+        config.env === "production",
+      );
+    }
+    ctx.redirect(redirectUrl);
   });
 }
