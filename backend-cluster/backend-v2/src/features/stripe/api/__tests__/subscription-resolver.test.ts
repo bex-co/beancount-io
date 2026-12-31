@@ -660,6 +660,113 @@ describe("SubscriptionResolver", () => {
       });
     });
 
+    describe("a plan change waiting for the bank (w31-routine/707)", () => {
+      const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+      const invoicePayments = { list: jest.fn() };
+      const read = async (source: string) => {
+        const result = await graphql({
+          schema: await graphqlSchema,
+          source,
+          contextValue: {
+            ...mockContext,
+            identity: mockContext.getCurrentIdentity(),
+          },
+        });
+        expect(result.errors).toBeUndefined();
+        return result.data?.subscriptionStatus;
+      };
+
+      beforeEach(() => {
+        invoicePayments.list.mockReset().mockResolvedValue({
+          data: [
+            { payment: { payment_intent: { status: "requires_action" } } },
+          ],
+        });
+        mockStripeService.getStripeInstance.mockReturnValue({
+          invoicePayments,
+        });
+        mockStripeService.listSubscriptions.mockResolvedValue([
+          liveSubscription("active", {
+            pending_update: {
+              expires_at: expiresAt,
+              subscription_items: [
+                { price: { id: "price_1SyPdbEqsEqs2tLV7PJyWZed" } },
+              ],
+            },
+            latest_invoice: {
+              id: "in_held",
+              status: "open",
+              billing_reason: "subscription_update",
+              amount_paid: 0,
+              amount_due: 8480,
+              currency: "usd",
+              created: expiresAt - 3600,
+              hosted_invoice_url: "https://invoice.stripe.test/i/in_held",
+            },
+          }),
+        ]);
+      });
+
+      it("reaches the owner with the new price, its expiry and Stripe's page", async () => {
+        expect(
+          await read(`query { subscriptionStatus { subscriptions {
+            items { price { id } }
+            heldChange {
+              priceId tier interval expiresAt amountDue currency
+              hostedInvoiceUrl
+            }
+          } } }`),
+        ).toEqual({
+          subscriptions: [
+            {
+              items: [{ price: { id: "price_1SyPdaEqsEqs2tLViLPUDoVi" } }],
+              heldChange: {
+                priceId: "price_1SyPdbEqsEqs2tLV7PJyWZed",
+                tier: "GROWTH",
+                interval: "year",
+                expiresAt: new Date(expiresAt * 1000).toISOString(),
+                amountDue: 8480,
+                currency: "usd",
+                hostedInvoiceUrl: "https://invoice.stripe.test/i/in_held",
+              },
+            },
+          ],
+        });
+      });
+
+      it.each([
+        [
+          "a fragment on the subscription",
+          `query { subscriptionStatus { subscriptions { ...Held } } }
+           fragment Held on Subscription { heldChange { priceId } }`,
+        ],
+        [
+          "a field selected twice",
+          `query {
+            subscriptionStatus { hasActiveSubscription }
+            subscriptionStatus { subscriptions { heldChange { priceId } } }
+          }`,
+        ],
+      ])("is found through %s", async (_label, source) => {
+        expect(await read(source)).toMatchObject({
+          subscriptions: [
+            { heldChange: { priceId: "price_1SyPdbEqsEqs2tLV7PJyWZed" } },
+          ],
+        });
+      });
+
+      // The failed-renewal banner reads the subscriptions on every page.
+      it("costs a read that does not ask for it no request to Stripe", async () => {
+        await read(`query { subscriptionStatus {
+          hasActiveSubscription
+          subscriptions { id status nextPaymentAttempt latestInvoice { id } }
+          billing { source }
+        } }`);
+
+        expect(invoicePayments.list).not.toHaveBeenCalled();
+      });
+    });
+
     it("queries Stripe for full billing details even with a valid live cache", async () => {
       mockModels.paidCustomer.findByUserIdWithActivePeriod.mockResolvedValue({
         userId: "user-123",

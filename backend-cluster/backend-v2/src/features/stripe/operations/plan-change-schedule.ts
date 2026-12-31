@@ -133,12 +133,41 @@ export async function scheduleChange(
   return { scheduleId: schedule.id, effectiveAt: new Date(periodEnd * 1000) };
 }
 
-export interface ScheduledChangeView {
+/** The price a change moves to, and its plan. */
+export interface PlanMove {
   priceId: string;
-  /** The plan the change moves to; null for a price outside the plans. */
+  /** Null, like the interval, for a price outside the plans. */
   tier: SubscriptionTier | null;
   interval: BillingInterval | null;
+}
+
+export interface ScheduledChangeView extends PlanMove {
   effectiveAt: Date;
+}
+
+/**
+ * Where changing the subscription's prices to `prices` moves it: the plan
+ * among those it does not bill yet, else whatever price is new; null when
+ * none is.
+ */
+export function planMove(
+  subscription: Stripe.Subscription,
+  prices: readonly (string | { id: string })[],
+  plans: readonly PlanConfig[],
+): PlanMove | null {
+  const currentPrices = new Set(
+    subscription.items.data.map((item) => item.price.id),
+  );
+  const added = prices.map(expandableId).filter((id) => !currentPrices.has(id));
+  const priceId =
+    added.find((id) => plans.some((plan) => plan.priceId === id)) ?? added[0];
+  if (!priceId) return null;
+  const plan = plans.find((each) => each.priceId === priceId);
+  return {
+    priceId,
+    tier: plan?.tier ?? null,
+    interval: plan?.interval ?? null,
+  };
 }
 
 /**
@@ -171,25 +200,15 @@ export function pendingChange(
   }
   const current = schedule.current_phase;
   if (schedule.status !== "active" || !current) return null;
-  const currentPrices = new Set(
-    subscription.items.data.map((item) => item.price.id),
-  );
   for (const phase of schedule.phases) {
     if (phase.start_date < current.end_date) continue;
-    const added = phase.items
-      .map((item) => expandableId(item.price))
-      .filter((id) => !currentPrices.has(id));
-    // Name the plan the phase moves to, else whatever price it adds.
-    const priceId =
-      added.find((id) => plans.some((plan) => plan.priceId === id)) ?? added[0];
-    if (priceId) {
-      const plan = plans.find((each) => each.priceId === priceId);
-      return {
-        priceId,
-        tier: plan?.tier ?? null,
-        interval: plan?.interval ?? null,
-        effectiveAt: new Date(phase.start_date * 1000),
-      };
+    const move = planMove(
+      subscription,
+      phase.items.map((item) => item.price),
+      plans,
+    );
+    if (move) {
+      return { ...move, effectiveAt: new Date(phase.start_date * 1000) };
     }
   }
   return null;

@@ -123,6 +123,14 @@ async function invoicePaymentIntent(
     : payment;
 }
 
+/** Whether a payment waits for the customer's bank; a declined one needs another card. */
+export function awaitsApproval(intent: Stripe.PaymentIntent): boolean {
+  return (
+    intent.status === "requires_action" ||
+    intent.status === "requires_confirmation"
+  );
+}
+
 /**
  * Apply a plan change. Gains (an upgrade, a switch to yearly) are charged now
  * at the proration time the customer previewed, so the charge equals the
@@ -306,11 +314,7 @@ export async function applyPlanChange(
 
   const intent = await invoicePaymentIntent(stripe, invoice);
   const hostedInvoiceUrl = invoice?.hosted_invoice_url ?? null;
-  if (
-    intent &&
-    (intent.status === "requires_action" ||
-      intent.status === "requires_confirmation")
-  ) {
+  if (intent && awaitsApproval(intent)) {
     return result("REQUIRES_ACTION", {
       kind,
       message:

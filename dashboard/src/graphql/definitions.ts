@@ -852,6 +852,23 @@ export type GetCliAuthSessionResponse = {
   status: CliAuthStatus;
 };
 
+/** A plan change Stripe applies once the customer's bank approves its payment. Until then the plan stays as it is and nothing is charged. */
+export type HeldPlanChange = {
+  __typename: 'HeldPlanChange';
+  /** What the bank is asked to approve, in minor units. */
+  amountDue: Scalars['Int']['output'];
+  currency: Scalars['String']['output'];
+  /** When Stripe drops the change if it is still unpaid. */
+  expiresAt: Scalars['DateTimeISO']['output'];
+  /** Stripe's hosted page to approve the payment. Anyone with the link can open it, so do not store or share it. */
+  hostedInvoiceUrl: Maybe<Scalars['String']['output']>;
+  /** The billing cycle the change moves to: `month` or `year`. Null for a price outside the catalog. */
+  interval: Maybe<Scalars['String']['output']>;
+  priceId: Scalars['String']['output'];
+  /** The tier the change moves to, as `userProfile.tier` names it. Null for a price outside the catalog. */
+  tier: Maybe<Scalars['String']['output']>;
+};
+
 export type HoldingsData = {
   __typename: 'HoldingsData';
   asOf: Scalars['String']['output'];
@@ -3726,6 +3743,8 @@ export type Subscription = {
   clientId: Scalars['String']['output'];
   currentPeriodEnd: Scalars['DateTimeISO']['output'];
   currentPeriodStart: Scalars['DateTimeISO']['output'];
+  /** The change waiting for the customer's bank to approve its payment; null once it is approved, declined or expired. While a change is held, reading this costs a request to Stripe. */
+  heldChange: Maybe<HeldPlanChange>;
   id: Scalars['ID']['output'];
   items: Array<SubscriptionItem>;
   /** The latest invoice and what it collected, discounts applied; on the full subscription view. */

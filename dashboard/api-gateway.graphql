@@ -1520,6 +1520,11 @@ type Subscription {
   scheduledChange: ScheduledPlanChange
 
   """
+  The change waiting for the customer's bank to approve its payment; null once it is approved, declined or expired. While a change is held, reading this costs a request to Stripe.
+  """
+  heldChange: HeldPlanChange
+
+  """
   With past_due: when Stripe next retries the failed renewal. The plan is kept until it stops retrying.
   """
   nextPaymentAttempt: DateTimeISO
@@ -1584,6 +1589,35 @@ type ScheduledPlanChange {
   """
   interval: String
   effectiveAt: DateTimeISO!
+}
+
+"""
+A plan change Stripe applies once the customer's bank approves its payment. Until then the plan stays as it is and nothing is charged.
+"""
+type HeldPlanChange {
+  priceId: String!
+
+  """
+  The tier the change moves to, as `userProfile.tier` names it. Null for a price outside the catalog.
+  """
+  tier: String
+
+  """
+  The billing cycle the change moves to: `month` or `year`. Null for a price outside the catalog.
+  """
+  interval: String
+
+  """When Stripe drops the change if it is still unpaid."""
+  expiresAt: DateTimeISO!
+
+  """What the bank is asked to approve, in minor units."""
+  amountDue: Int!
+  currency: String!
+
+  """
+  Stripe's hosted page to approve the payment. Anyone with the link can open it, so do not store or share it.
+  """
+  hostedInvoiceUrl: String
 }
 
 type SubscriptionInvoice {

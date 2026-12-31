@@ -39,6 +39,10 @@ import type { PlanChangeResultView } from "../operations/plan-change-apply";
 import type { BillingEmailDeps } from "../operations/billing-email";
 import { emailScheduledChange } from "../operations/plan-change-email";
 import {
+  heldChange,
+  type HeldChangeView,
+} from "../operations/held-plan-change";
+import {
   pendingChange,
   type ScheduledChangeNotice,
   type ScheduledChangeView,
@@ -90,6 +94,8 @@ interface SubscriptionView {
   items: SubscriptionItemView[];
   paymentMethod: PaymentMethodSummaryView | null;
   scheduledChange: ScheduledChangeView | null;
+  /** Absent unless asked for, since it can cost a Stripe request. */
+  heldChange?: HeldChangeView | null;
   /** With `past_due`: when Stripe next retries the failed renewal. */
   nextPaymentAttempt: Date | null;
   latestInvoice: SubscriptionInvoiceView | null;
@@ -204,6 +210,7 @@ export interface ISubscriptionService {
   subscriptionStatus(
     identity: Identity,
     view: SubscriptionStatusView,
+    options?: { heldChange?: boolean },
   ): Promise<CustomerSubscriptionStatusView>;
   createSubscriptionSession(
     identity: Identity,
@@ -455,6 +462,8 @@ export class SubscriptionService implements ISubscriptionService {
   public async subscriptionStatus(
     identity: Identity,
     view: SubscriptionStatusView,
+    /** With the full view: also read a change waiting for the bank. */
+    { heldChange: withHeldChange = false }: { heldChange?: boolean } = {},
   ): Promise<CustomerSubscriptionStatusView> {
     const onlyActiveStatus = view === "active";
     await this.authorize(
@@ -526,16 +535,19 @@ export class SubscriptionService implements ISubscriptionService {
           subscription.clientId,
           subscription,
         );
-        const scheduledChange = pendingChange(
-          subscription,
-          SUBSCRIPTION_CONFIG[subscription.clientId]?.plans ?? [],
-        );
+        const plans = SUBSCRIPTION_CONFIG[subscription.clientId]?.plans ?? [];
+        const scheduledChange = pendingChange(subscription, plans);
+        const stripe = this.stripe.getStripeInstance(subscription.clientId);
         // Skips a discount it cannot read, so it never throws either.
         const nextCharge = nextChargeAmount(
-          this.stripe.getStripeInstance(subscription.clientId),
+          stripe,
           subscription,
           scheduledChange,
         );
+        // Never throws: it leaves out a change whose payment it cannot read.
+        const held = withHeldChange
+          ? heldChange(stripe, subscription, plans)
+          : undefined;
         const itemsResults = await Promise.allSettled(
           subscription.items.data.map(async (item) => {
             const { price } = item;
@@ -598,6 +610,7 @@ export class SubscriptionService implements ISubscriptionService {
           items,
           paymentMethod: await paymentMethod,
           scheduledChange,
+          heldChange: await held,
           nextPaymentAttempt: retryDate(subscription),
           latestInvoice: latestInvoice(subscription),
           nextChargeAmount: await nextCharge,

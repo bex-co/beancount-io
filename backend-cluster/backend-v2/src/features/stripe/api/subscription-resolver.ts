@@ -11,7 +11,7 @@ import {
   Resolver,
   registerEnumType,
 } from "type-graphql";
-import { type GraphQLResolveInfo, Kind } from "graphql";
+import { type FieldNode, type GraphQLResolveInfo, Kind } from "graphql";
 import type {
   CheckoutReturnTo,
   ISubscriptionService,
@@ -115,6 +115,49 @@ class ScheduledPlanChange {
   effectiveAt!: Date;
 }
 
+@ObjectType("HeldPlanChange", {
+  description:
+    "A plan change Stripe applies once the customer's bank approves its payment. Until then the plan stays as it is and nothing is charged.",
+})
+class HeldPlanChange {
+  @Field()
+  priceId!: string;
+
+  @Field(() => String, {
+    nullable: true,
+    description:
+      "The tier the change moves to, as `userProfile.tier` names it. Null for a price outside the catalog.",
+  })
+  tier!: string | null;
+
+  @Field(() => String, {
+    nullable: true,
+    description:
+      "The billing cycle the change moves to: `month` or `year`. Null for a price outside the catalog.",
+  })
+  interval!: string | null;
+
+  @Field({
+    description: "When Stripe drops the change if it is still unpaid.",
+  })
+  expiresAt!: Date;
+
+  @Field(() => Int, {
+    description: "What the bank is asked to approve, in minor units.",
+  })
+  amountDue!: number;
+
+  @Field()
+  currency!: string;
+
+  @Field(() => String, {
+    nullable: true,
+    description:
+      "Stripe's hosted page to approve the payment. Anyone with the link can open it, so do not store or share it.",
+  })
+  hostedInvoiceUrl!: string | null;
+}
+
 @ObjectType("SubscriptionInvoice")
 class SubscriptionInvoice {
   @Field(() => ID)
@@ -176,6 +219,13 @@ class Subscription {
       "The change scheduled for the end of the paid period; cancelScheduledPlanChange undoes it.",
   })
   scheduledChange?: ScheduledPlanChange | null;
+
+  @Field(() => HeldPlanChange, {
+    nullable: true,
+    description:
+      "The change waiting for the customer's bank to approve its payment; null once it is approved, declined or expired. While a change is held, reading this costs a request to Stripe.",
+  })
+  heldChange?: HeldPlanChange | null;
 
   @Field(() => Date, {
     nullable: true,
@@ -599,19 +649,36 @@ class TierQuotaItem {
   maxRepoSizeKb!: number;
 }
 
-/**
- * The least the document needs. A fragment could select anything, so one
- * makes the view full.
- */
-function requestedView(info: GraphQLResolveInfo): SubscriptionStatusView {
-  const selections = info.fieldNodes[0]?.selectionSet?.selections ?? [];
-  const fields = selections.map((selection) =>
-    selection.kind === Kind.FIELD ? selection.name.value : null,
+/** The fields these nodes select. Null is a fragment, which could select anything. */
+function selected(nodes: readonly FieldNode[]): (FieldNode | null)[] {
+  return nodes.flatMap((node) =>
+    (node.selectionSet?.selections ?? []).map((selection) =>
+      selection.kind === Kind.FIELD ? selection : null,
+    ),
   );
-  if (fields.includes(null) || fields.includes("subscriptions")) return "full";
-  return fields.every((field) => field === "hasActiveSubscription")
+}
+
+/** The least the document needs. A fragment makes the view full. */
+function requestedView(info: GraphQLResolveInfo): SubscriptionStatusView {
+  const fields = selected(info.fieldNodes);
+  if (fields.some((field) => !field || field.name.value === "subscriptions")) {
+    return "full";
+  }
+  return fields.every((field) => field?.name.value === "hasActiveSubscription")
     ? "active"
     : "billing";
+}
+
+/** Whether the document selects `subscriptions.heldChange`, or could. */
+function asksForHeldChange(info: GraphQLResolveInfo): boolean {
+  const fields = selected(info.fieldNodes);
+  if (fields.includes(null)) return true;
+  const subscriptions = fields.filter(
+    (field): field is FieldNode => field?.name.value === "subscriptions",
+  );
+  return selected(subscriptions).some(
+    (field) => !field || field.name.value === "heldChange",
+  );
 }
 
 /** GraphQL is an adapter; all billing policy and work live in the service. */
@@ -639,6 +706,7 @@ export class SubscriptionResolver {
     return this.subscriptions.subscriptionStatus(
       context.getCurrentIdentity(),
       requestedView(info),
+      { heldChange: asksForHeldChange(info) },
     );
   }
 
