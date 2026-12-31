@@ -74,6 +74,9 @@ async function fixture(caller = identity) {
     [2, { ...key, id: 2, owner: "usr_bob", readOnly: true }],
   ]);
   let nextId = 3;
+  // The ledger service's answers, which its own keys test pins
+  // (`backend-cluster/ledger/src/api/__tests__/keys.test.ts`): a key that is
+  // not the caller's reads as missing.
   const getRecord = (userId: string, keyId: number) => {
     const record = records.get(keyId);
     if (!record || record.owner !== userId)
