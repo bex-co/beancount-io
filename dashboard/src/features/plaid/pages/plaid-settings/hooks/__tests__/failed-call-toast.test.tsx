@@ -81,14 +81,20 @@ const FLOWS = [
   },
 ];
 
-const refused = (query: DocumentNode): MockLink.MockedResponse => ({
+const refused = (
+  query: DocumentNode,
+  beforeAnswer = () => {},
+): MockLink.MockedResponse => ({
   request: { query, variables: () => true },
-  result: {
-    errors: [
-      new GraphQLError("The server's own words", {
-        extensions: { code: "INTERNAL_SERVER_ERROR" },
-      }),
-    ],
+  result: () => {
+    beforeAnswer();
+    return {
+      errors: [
+        new GraphQLError("The server's own words", {
+          extensions: { code: "INTERNAL_SERVER_ERROR" },
+        }),
+      ],
+    };
   },
   delay: 0,
   maxUsageCount: Number.POSITIVE_INFINITY,
@@ -164,6 +170,20 @@ describe.each(FLOWS)("$flow, when a call fails", (row) => {
     await waitFor(() => expect(titles()).toHaveLength(2));
     await reset();
     expect(titles()).toEqual([row.callTitle, row.callTitle]);
+  });
+
+  // An effect no longer runs by then (w31-routine/689).
+  it(`says a refused ${row.call} once when the page is left before the answer`, async () => {
+    const leave = vi.fn(() => view.unmount());
+    const view = mount([
+      answered(row.tokenDocument, row.tokenData),
+      refused(row.callDocument, leave),
+    ]);
+
+    view.press();
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(leave).toHaveBeenCalledOnce();
+    expect(titles()).toEqual([row.callTitle]);
   });
 
   it("says a refused link token once", async () => {

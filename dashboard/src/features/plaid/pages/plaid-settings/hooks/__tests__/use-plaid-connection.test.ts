@@ -285,34 +285,30 @@ describe("usePlaidConnection", () => {
     expect(reset).not.toHaveBeenCalled();
   });
 
-  it("shows toast error by default when error occurs", async () => {
-    const { toast } = await import("sonner");
-    const testError = new Error("Connection failed");
-    const mockReset = vi.fn();
-
+  /** The user finishes in Plaid's window and the exchange is refused. */
+  async function refuseExchange(
+    failure: Error,
+    onError?: (error: Error) => void,
+  ) {
     mockUsePlaidTokenExchange.mockReturnValue({
-      exchangePublicToken: vi.fn().mockRejectedValue(testError),
-      loading: false,
-      error: testError,
-      reset: vi.fn(),
-    });
-
-    mockUsePlaidLinkToken.mockReturnValue({
-      linkToken: null,
-      createLinkToken: vi.fn().mockResolvedValue(undefined),
+      exchangePublicToken: vi.fn().mockRejectedValue(failure),
       loading: false,
       error: null,
-      reset: mockReset,
+      reset: vi.fn(),
     });
+    renderHook(() => usePlaidConnection({ ledgerId: "owner/ledger", onError }));
+    const onSuccessCallback = mockUsePlaidLinkLauncher.mock.calls[0][1] as (
+      publicToken: string,
+    ) => Promise<void>;
+    await act(() => onSuccessCallback("public-token-xyz"));
+  }
 
-    renderHook(() => usePlaidConnection({ ledgerId: "owner/ledger" }));
+  it("shows toast error by default when error occurs", async () => {
+    const { toast } = await import("sonner");
 
-    // Allow the error effect to run
-    await act(async () => {
-      vi.advanceTimersByTime(600);
-    });
+    await refuseExchange(new Error("Connection failed"));
 
-    expect(toast.error).toHaveBeenCalledWith("Connection Failed", {
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("Connection Failed", {
       description: "Something went wrong. Please try again.",
       duration: 6000,
     });
@@ -323,61 +319,22 @@ describe("usePlaidConnection", () => {
     const testError = new Error("Custom error");
     const customOnError = vi.fn();
 
-    mockUsePlaidTokenExchange.mockReturnValue({
-      exchangePublicToken: vi.fn(),
-      loading: false,
-      error: testError,
-      reset: vi.fn(),
-    });
+    await refuseExchange(testError, customOnError);
 
-    mockUsePlaidLinkToken.mockReturnValue({
-      linkToken: null,
-      createLinkToken: vi.fn().mockResolvedValue(undefined),
-      loading: false,
-      error: null,
-      reset: vi.fn(),
-    });
-
-    renderHook(() =>
-      usePlaidConnection({ ledgerId: "owner/ledger", onError: customOnError }),
-    );
-
-    await act(async () => {
-      vi.advanceTimersByTime(600);
-    });
-
-    expect(customOnError).toHaveBeenCalledWith(testError);
+    expect(customOnError).toHaveBeenCalledExactlyOnceWith(testError);
     expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("shows specific 'Connection Already Exists' toast for duplicate institution errors", async () => {
     const { toast } = await import("sonner");
-    const duplicateError = new Error(
-      "You already have an active connection to Chase Bank. Please unlink the existing connection first.",
+
+    await refuseExchange(
+      new Error(
+        "You already have an active connection to Chase Bank. Please unlink the existing connection before creating a new one.",
+      ),
     );
 
-    mockUsePlaidTokenExchange.mockReturnValue({
-      exchangePublicToken: vi.fn(),
-      loading: false,
-      error: duplicateError,
-      reset: vi.fn(),
-    });
-
-    mockUsePlaidLinkToken.mockReturnValue({
-      linkToken: null,
-      createLinkToken: vi.fn().mockResolvedValue(undefined),
-      loading: false,
-      error: null,
-      reset: vi.fn(),
-    });
-
-    renderHook(() => usePlaidConnection({ ledgerId: "owner/ledger" }));
-
-    await act(async () => {
-      vi.advanceTimersByTime(600);
-    });
-
-    expect(toast.error).toHaveBeenCalledWith(
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       "Connection Already Exists",
       expect.objectContaining({
         description: expect.stringContaining("Chase Bank"),

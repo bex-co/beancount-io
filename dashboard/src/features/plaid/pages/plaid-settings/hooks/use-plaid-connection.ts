@@ -100,6 +100,34 @@ export function usePlaidConnection(
     reset: resetExchange,
   } = usePlaidTokenExchange();
 
+  // Handle errors - use custom handler or default toast notifications
+  const reportError = useCallback(
+    (failure: Error) => {
+      if (onError) {
+        onError(failure);
+        return;
+      }
+
+      const message = failure.message || "";
+      if (message.toLowerCase().includes("already have an active connection")) {
+        // Extract institution name from error message if possible
+        const match = message.match(/active connection to (.+?)\. Please/);
+        toast.error(t("plaid.connection.alreadyExists"), {
+          description: t("plaid.connection.alreadyExistsDescription", {
+            institution: match ? match[1] : t("plaid.thisInstitution"),
+          }),
+          duration: 7000,
+        });
+      } else {
+        toast.error(t("plaid.connection.failed"), {
+          description: formatError(failure),
+          duration: 6000,
+        });
+      }
+    },
+    [formatError, onError, t],
+  );
+
   // Step 2: Launch Plaid Link
   const onPlaidSuccess = useCallback(
     async (publicToken: string) => {
@@ -107,11 +135,13 @@ export function usePlaidConnection(
       try {
         await exchangePublicToken(ledgerId, publicToken);
         setFlowState(FlowState.SUCCESS);
-      } catch {
+      } catch (failure) {
         setFlowState(FlowState.ERROR);
+        // Here and not in an effect: the user may have left the page.
+        reportError(failure as Error);
       }
     },
-    [exchangePublicToken, ledgerId],
+    [exchangePublicToken, ledgerId, reportError],
   );
 
   const onPlaidExit = useCallback(
@@ -163,45 +193,13 @@ export function usePlaidConnection(
   const hasError = !!error;
   const currentFlowState = hasError ? FlowState.ERROR : flowState;
 
-  // Handle errors - use custom handler or default toast notifications
-  const reportError = useEffectEvent((failure: Error) => {
-    if (onError) {
-      // Use custom error handler
-      onError(failure);
-    } else {
-      // Default: show toast notification
-      // Check if it's a duplicate institution error
-      const isDuplicateError = (failure.message || "")
-        .toLowerCase()
-        .includes("already have an active connection");
-
-      if (isDuplicateError) {
-        // Extract institution name from error message if possible
-        const match = (failure.message || "").match(
-          /active connection to (.+?)\. Please/,
-        );
-        const institutionName = match ? match[1] : t("plaid.thisInstitution");
-
-        toast.error(t("plaid.connection.alreadyExists"), {
-          description: t("plaid.connection.alreadyExistsDescription", {
-            institution: institutionName,
-          }),
-          duration: 7000,
-        });
-      } else {
-        // Generic error
-        toast.error(t("plaid.connection.failed"), {
-          description: formatError(failure),
-          duration: 6000,
-        });
-      }
-    }
-  });
+  // A refused link token. `onPlaidSuccess` reports a refused exchange.
+  const reportTokenError = useEffectEvent(reportError);
   // On the error alone: `t` is new at every render, and an effect that
   // depended on it would report a kept error again each time.
   useEffect(() => {
-    if (error) reportError(error);
-  }, [error]);
+    if (tokenError) reportTokenError(tokenError);
+  }, [tokenError]);
 
   // Allow connecting again, after a success as after an error
   const resetFlow = useCallback(() => {
