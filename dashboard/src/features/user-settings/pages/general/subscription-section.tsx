@@ -16,9 +16,7 @@ import {
 } from "@/common/components/ui/card";
 import { Separator } from "@/common/components/ui/separator";
 import { ReadErrorAction } from "@/common/components/read-error-action";
-import { toast } from "sonner";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { useUserLimits } from "@/common/hooks/use-user-limits";
 import { useAiCfoUsage } from "@/common/hooks/use-ai-cfo-usage";
@@ -32,6 +30,7 @@ import {
   useSubscriptionStatus,
 } from "@/features/user-settings/hooks/use-subscription-status";
 import { useSubscriptionPortal } from "@/features/user-settings/hooks/use-subscription-portal";
+import { useStripeRedirect } from "@/features/user-settings/hooks/use-stripe-redirect";
 import { useSubscriptionCancel } from "@/features/user-settings/hooks/use-subscription-cancel";
 import { useSubscriptionResume } from "@/features/user-settings/hooks/use-subscription-resume";
 import {
@@ -149,7 +148,6 @@ export function SubscriptionSection({
   onCheckoutDismiss?: () => void;
 } = {}) {
   const { t } = useTranslations();
-  const formatError = useErrorMessage();
   const {
     tier,
     limits,
@@ -212,8 +210,8 @@ export function SubscriptionSection({
   const holdsStripePlan =
     hasActiveStripeSubscription || hasDeferredSubscription;
 
-  const { handleManageBilling, loading: portalLoading } =
-    useSubscriptionPortal();
+  const portal = useSubscriptionPortal();
+  const checkout = useStripeRedirect();
   const {
     loading: cancelLoading,
     cancelTarget,
@@ -235,16 +233,6 @@ export function SubscriptionSection({
   const [sheetTarget, setSheetTarget] = useState<PlanChangeTarget | null>(
     initialTarget,
   );
-  // How far the way to Stripe's page has got. The session is created while the
-  // sheet is locked, but the browser's Back still leaves Billing. Closing the
-  // sheet stops a browser that has not got there yet (w31-routine/708).
-  const checkout = useRef<"creating" | "leaving" | null>(null);
-  useEffect(
-    () => () => {
-      checkout.current = null;
-    },
-    [],
-  );
   // The bank is asked to approve a payment, with the sheet out of the way.
   const [approving, setApproving] = useState(false);
   const planOpener = useRef<HTMLButtonElement | null>(null);
@@ -263,34 +251,25 @@ export function SubscriptionSection({
     return map;
   }, [tierQuotas]);
 
-  const startCheckout = async (target: PlanChangeTarget) => {
-    checkout.current = "creating";
+  const startCheckout = (target: PlanChangeTarget) => {
     track("checkout_started", {
       surface: target.surface,
       target_tier: tierInfoByKey(target.tier).userTier,
     });
-    try {
-      const response = await createSubscriptionSession({
-        variables: {
-          clientId: stripePlanConfig.clientId,
-          priceId: cyclePrice(target.tier, target.cycle).priceId,
-          returnTo: CheckoutReturnTo.Billing,
-        },
-      });
-      const result = response.data?.createSubscriptionSession;
-      if (result?.success && result.sessionUrl) {
-        if (!checkout.current) return;
-        checkout.current = "leaving";
-        rememberReturnPath(returnTo);
-        window.location.href = result.sessionUrl;
-      } else {
-        toast.error(
-          result?.message || t("userSettings.failedToCreateCheckoutSession"),
-        );
-      }
-    } catch (error) {
-      toast.error(formatError(error));
-    }
+    return checkout.redirect({
+      createSession: async () => {
+        const response = await createSubscriptionSession({
+          variables: {
+            clientId: stripePlanConfig.clientId,
+            priceId: cyclePrice(target.tier, target.cycle).priceId,
+            returnTo: CheckoutReturnTo.Billing,
+          },
+        });
+        return response.data?.createSubscriptionSession;
+      },
+      failure: t("userSettings.failedToCreateCheckoutSession"),
+      onLeave: () => rememberReturnPath(returnTo),
+    });
   };
 
   const currentSubscription = hasActiveStripeSubscription
@@ -646,9 +625,9 @@ export function SubscriptionSection({
                 <BillingSection
                   subscriptions={subscriptions}
                   t={t}
-                  portalLoading={portalLoading}
+                  portalLoading={portal.loading}
                   cancelLoading={cancelLoading || approving}
-                  onManageBilling={handleManageBilling}
+                  onManageBilling={portal.handleManageBilling}
                   onCancelClick={handleCancelClick}
                   showsPendingEnd={billedByStore}
                 />
@@ -673,8 +652,8 @@ export function SubscriptionSection({
         t={t}
         returnTo={returnTo}
         onClose={() => {
-          if (checkout.current === "leaving") window.stop();
-          checkout.current = null;
+          checkout.stay();
+          portal.stay();
           setSheetTarget(null);
           onSheetClose?.();
         }}
@@ -683,7 +662,7 @@ export function SubscriptionSection({
         }
         onCheckout={startCheckout}
         onManageBilling={() =>
-          void handleManageBilling(stripePlanConfig.clientId)
+          portal.handleManageBilling(stripePlanConfig.clientId)
         }
         // A read that fails reports itself.
         onChanged={() =>

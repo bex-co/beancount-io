@@ -34,8 +34,12 @@ function MockLink({ to, search, onClick, ...props }: MockLinkProps) {
 export const routerMock = {
   Link: MockLink,
   // Entry Context's history guard mounts only inside a router (w4/1063), and a
-  // dialog that holds a draft blocks its history.
-  useRouter: () => ({ history: { block: () => () => {} } }),
+  // dialog that holds a draft blocks its history. The way to a page on Stripe's
+  // site listens for the reader leaving, which nobody does here.
+  useRouter: () => ({
+    history: { block: () => () => {} },
+    subscribe: () => () => {},
+  }),
   useBlocker: () => ({ status: "idle", reset: () => {}, proceed: () => {} }),
   // Tests render after hydration; SSR-gated controls are already live.
   useHydrated: () => true,

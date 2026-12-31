@@ -125,7 +125,8 @@ type Outcome =
  * or on Stripe's hosted invoice page when Stripe.js cannot run; nothing here
  * reports a pending change as done. The sheet cannot be closed while a change
  * is being sent, since only it can ask for that approval (w31-routine/705),
- * nor while a Checkout is being created (w31-routine/708).
+ * nor while a session for a page of Stripe's is being created: the Checkout
+ * (w31-routine/708), or the portal for another card (w31-routine/719).
  */
 export function PlanChangeSheet({
   target,
@@ -160,7 +161,8 @@ export function PlanChangeSheet({
   onCloseAutoFocus?: (event: Event) => void;
   /** Resolves once the browser is on its way, or the session was refused. */
   onCheckout: (target: PlanChangeTarget) => Promise<void> | void;
-  onManageBilling: () => void;
+  /** Resolves as `onCheckout` does. */
+  onManageBilling: () => Promise<void> | void;
   /** Refetch the plan: the Refresh button after a bank approval elsewhere. */
   onChanged: () => void;
   /**
@@ -462,8 +464,14 @@ export function PlanChangeSheet({
           <div className="space-y-3" data-testid="plan-change-failed">
             <p className="text-sm">{t("userSettings.planChangeFailed")}</p>
             <DialogFooter>
-              <Button onClick={preview}>{t("common.tryAgain")}</Button>
-              <Button variant="outline" onClick={onManageBilling}>
+              <Button disabled={pending} onClick={preview}>
+                {t("common.tryAgain")}
+              </Button>
+              <Button
+                variant="outline"
+                disabled={pending}
+                onClick={() => void run(async () => onManageBilling())}
+              >
                 {t("userSettings.planChangeUseAnotherCard")}
               </Button>
             </DialogFooter>

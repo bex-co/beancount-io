@@ -47,7 +47,7 @@ export function FailedRenewalBanner() {
   const dismissed = dismissedEarlier || dismissedNow;
   const skip = hidesBilling || dismissed || !tier || tier === "FREE";
   const { data } = useQuery(GetSubscriptionStatusDocument, { skip });
-  const { handleManageBilling, loading } = useSubscriptionPortal();
+  const { handleManageBilling, loading, stay } = useSubscriptionPortal();
   const formatDate = useBillingDateFormat();
 
   const pastDue = data?.subscriptionStatus.subscriptions.find(
@@ -64,6 +64,7 @@ export function FailedRenewalBanner() {
     : t("common.failedRenewalYourCard");
 
   const dismiss = () => {
+    stay();
     try {
       window.sessionStorage.setItem(DISMISSED_KEY, "1");
     } catch {

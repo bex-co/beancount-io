@@ -47,6 +47,7 @@ const PREMIUM = cyclePrice("premium", "yearly").priceId;
 const ORGANIZATION = cyclePrice("organization", "yearly").priceId;
 const PERIOD_END = "2027-06-15T12:00:00Z";
 const CHECKOUT = "https://checkout.invalid/cs_1";
+const PORTAL = "https://portal.invalid/bps_1";
 
 const PLAN_READS = [
   "GetCurrentUser",
@@ -67,12 +68,14 @@ const server = {
   free: false,
   /** Reads that lose the connection. */
   failing: [] as readonly Read[],
-  /** While set, a read of the subscription and a new Checkout wait here. */
+  /** While set, a read of the subscription and a new session wait here. */
   held: undefined as (() => void)[] | undefined,
   /** What the next action does instead of answering. */
   action: undefined as "refuse" | "lose the answer" | undefined,
   /** The bank wants to approve the payment first. */
   bankAsks: false,
+  /** The bank does not pay. */
+  declined: false,
   /** Every action the page sent. */
   sent: [] as string[],
 };
@@ -142,17 +145,19 @@ function preview(targetPriceId: string) {
 
 function changePlan(priceId: string) {
   const now = priceId !== PREMIUM;
-  if (!server.bankAsks) {
+  if (!server.bankAsks && !server.declined) {
     if (now) server.account = { ...account, priceId };
     else server.account = { ...server.account, scheduled: priceId };
   }
   return {
     changePlan: {
-      status: server.bankAsks
-        ? "REQUIRES_ACTION"
-        : now
-          ? "ACTIVE"
-          : "SCHEDULED",
+      status: server.declined
+        ? "FAILED"
+        : server.bankAsks
+          ? "REQUIRES_ACTION"
+          : now
+            ? "ACTIVE"
+            : "SCHEDULED",
       kind: now ? "UPGRADE" : "DOWNGRADE",
       refusal: null,
       message: null,
@@ -219,6 +224,14 @@ const actions: typeof reads = {
       sessionUrl: CHECKOUT,
     },
   }),
+  CreateStripePortalSession: () => ({
+    createStripePortalSession: {
+      success: true,
+      message: null,
+      sessionId: null,
+      sessionUrl: PORTAL,
+    },
+  }),
 };
 
 /** Requests the server has not answered yet, but for those it holds. */
@@ -254,7 +267,7 @@ const link = new ApolloLink(
       server.sent.push(operationName);
       const { held } = server;
       const soon =
-        held && operationName === "CreateSubscriptionSession"
+        held && operationName.endsWith("Session")
           ? (respond: () => void) => void held.push(respond)
           : later;
       soon(() => {
@@ -414,6 +427,7 @@ beforeEach(() => {
     held: undefined,
     action: undefined,
     bankAsks: false,
+    declined: false,
     sent: [],
   });
   approve.mockReset();
@@ -759,6 +773,116 @@ describe("on the way to Checkout", () => {
       expect(heading()).toBe(CHECKOUT);
     },
   );
+});
+
+describe("on the way to Stripe's portal", () => {
+  /** Where the browser is heading. The page is never left here. */
+  const heading = () => window.location.href;
+  const FAILURES = [
+    ["refuse", REFUSED],
+    ["lose the answer", OFFLINE],
+  ] as const;
+
+  beforeEach(() => {
+    vi.stubGlobal("location", { href: "", origin: "http://localhost" });
+    vi.stubGlobal("stop", () => (window.location.href = ""));
+  });
+
+  describe("from Manage Billing", () => {
+    let page: ReturnType<typeof openBilling>;
+    beforeEach(async () => {
+      page = await start({ ...upgrade, open: undefined });
+      fireEvent.click(button("Manage Billing"));
+    });
+
+    it("a reader who waits is taken there", async () => {
+      await settle();
+      expect(heading()).toBe(PORTAL);
+      expect(server.sent).toEqual(["CreateStripePortalSession"]);
+    });
+
+    it("a reader who has left Billing is not", async () => {
+      page.unmount();
+      await settle();
+      expect(heading()).toBe("");
+      expect(server.sent).toEqual(["CreateStripePortalSession"]);
+    });
+
+    it.each(FAILURES)(
+      "a reader who has left still hears, once, that it failed (%s)",
+      async (action, message) => {
+        server.action = action;
+        page.unmount();
+        await settle();
+        expect(toasts()).toEqual([message]);
+        expect(heading()).toBe("");
+      },
+    );
+  });
+
+  describe("from Use another card", () => {
+    const another = () => button(text("userSettings.planChangeUseAnotherCard"));
+    const WAYS_OUT: [way: string, leave: () => void][] = [
+      ["Escape", () => fireEvent.keyDown(document, { key: "Escape" })],
+      ["a click outside", () => fireEvent.pointerDown(document.body)],
+      ["Close", () => fireEvent.click(button(text("common.closeDialog")))],
+    ];
+
+    beforeEach(async () => {
+      await start(upgrade);
+      server.declined = true;
+      await upgrade.confirm();
+      await settle();
+      server.sent = [];
+      another().focus();
+    });
+
+    it.each(WAYS_OUT)(
+      "%s does not close the sheet while the session is created",
+      async (_way, leave) => {
+        server.held = [];
+        fireEvent.click(another());
+        await settle();
+        leave();
+        expect(sheet()).toBeInTheDocument();
+        // Tab would leave a dialog that has nothing left to focus.
+        expect(sheet()).toHaveFocus();
+        act(server.held[0]);
+        await settle();
+        expect(heading()).toBe(PORTAL);
+        expect(server.sent).toEqual(["CreateStripePortalSession"]);
+      },
+    );
+
+    it.each(WAYS_OUT)(
+      "%s stops the browser while the portal has not come up",
+      async (_way, leave) => {
+        fireEvent.click(another());
+        await settle();
+        expect(heading()).toBe(PORTAL);
+        leave();
+        expect(sheet()).toBeNull();
+        expect(heading()).toBe("");
+      },
+    );
+
+    it.each(FAILURES)(
+      "a session that could not be created keeps the sheet and says so (%s)",
+      async (action, message) => {
+        server.action = action;
+        fireEvent.click(another());
+        await settle();
+        expect(toasts()).toEqual([message]);
+        expect(heading()).toBe("");
+        expect(another()).toHaveFocus();
+
+        server.action = undefined;
+        fireEvent.click(another());
+        await settle();
+        expect(heading()).toBe(PORTAL);
+      },
+    );
+  });
 });
 
 describe("Refresh, after the bank's approval was asked for on Stripe's page", () => {

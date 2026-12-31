@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { FailedRenewalBanner } from "../failed-renewal-banner";
 
@@ -56,6 +56,7 @@ beforeEach(() => {
   mockNative.isReactNative = false;
   mockRoot.userProfile = { tier: "PREMIUM" };
 });
+afterEach(() => vi.unstubAllGlobals());
 
 describe("FailedRenewalBanner", () => {
   it("names the card, the plan and the retry date while a renewal is past due", () => {
@@ -93,6 +94,34 @@ describe("FailedRenewalBanner", () => {
     expect(mockOpenPortal).toHaveBeenCalledWith({
       variables: { clientId: "beancount-web-prod" },
     });
+  });
+
+  it("does not open the portal once it is dismissed", async () => {
+    vi.stubGlobal("location", { href: "" });
+    const user = userEvent.setup();
+    status(subscription());
+    let answer: (value: unknown) => void = () => {};
+    mockOpenPortal.mockReturnValue(new Promise((done) => (answer = done)));
+    render(<FailedRenewalBanner />);
+
+    await user.click(
+      screen.getByRole("button", { name: "common.failedRenewalUpdate" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "common.failedRenewalDismiss" }),
+    );
+    await act(async () =>
+      answer({
+        data: {
+          createStripePortalSession: {
+            success: true,
+            sessionUrl: "https://portal.invalid/bps_1",
+          },
+        },
+      }),
+    );
+    expect(mockOpenPortal).toHaveBeenCalledTimes(1);
+    expect(window.location.href).toBe("");
   });
 
   it("stays dismissed for the rest of the browser session", async () => {
