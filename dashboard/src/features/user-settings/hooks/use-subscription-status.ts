@@ -32,7 +32,12 @@ export const isBilledByStore = (billing: BillingFacts) =>
 
 export const useSubscriptionStatus = () => {
   const { data, loading, error, refetch } =
-    useQuery<GetSubscriptionStatusQuery>(GetSubscriptionStatusDocument);
+    useQuery<GetSubscriptionStatusQuery>(GetSubscriptionStatusDocument, {
+      // Each visit reads it, as the tier and usage beside it: after a failed
+      // read the cache may hold the plan from before a change
+      // (w31-routine/704).
+      fetchPolicy: "cache-and-network",
+    });
 
   const hasActiveStripeSubscription =
     data?.subscriptionStatus?.hasActiveSubscription ?? false;

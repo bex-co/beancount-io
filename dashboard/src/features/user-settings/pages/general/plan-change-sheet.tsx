@@ -331,9 +331,9 @@ export function PlanChangeSheet({
           : "unavailable";
         if (approval === "approved") {
           if (params) track("payment_action_completed", params);
-          // The plan has taken effect either way: a failed refetch only delays
-          // what Billing shows.
-          await refetchPlan().catch(() => {});
+          // The plan has taken effect, whatever the read says or however long
+          // it takes.
+          void refetchPlan();
           landed(result, chosen.targetPriceId);
         } else if (approval === "declined") {
           if (params) track("payment_action_failed", params);
@@ -353,6 +353,9 @@ export function PlanChangeSheet({
         setOutcome({ type: "failed" });
       }
     } catch (changeError) {
+      // Perhaps only the answer was lost. `changePlan` reads the plan again,
+      // and once Billing has it, the sheet asks for a new price before it
+      // offers to pay.
       toast.error(formatError(changeError));
     }
   };
@@ -396,25 +399,7 @@ export function PlanChangeSheet({
           </DialogDescription>
         </DialogHeader>
 
-        {loading || (!planChange && !error) ? (
-          <p role="status" className="flex items-center gap-2 text-sm">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            {t("userSettings.planChangePreviewing")}
-          </p>
-        ) : error || !planChange ? (
-          <div className="space-y-3">
-            <p className="text-sm">
-              {isBilledByStoreError(error)
-                ? formatError(error)
-                : t("userSettings.planChangePreviewFailed")}
-            </p>
-            {!isBilledByStoreError(error) && (
-              <Button size="sm" variant="outline" onClick={preview}>
-                {t("common.tryAgain")}
-              </Button>
-            )}
-          </div>
-        ) : outcome?.type === "action" ? (
+        {outcome?.type === "action" ? (
           <div className="space-y-3" data-testid="plan-change-action">
             <p className="text-sm">
               {t("userSettings.planChangeRequiresAction")}
@@ -445,6 +430,24 @@ export function PlanChangeSheet({
                 {t("userSettings.planChangeUseAnotherCard")}
               </Button>
             </DialogFooter>
+          </div>
+        ) : loading || (!planChange && !error) ? (
+          <p role="status" className="flex items-center gap-2 text-sm">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            {t("userSettings.planChangePreviewing")}
+          </p>
+        ) : error || !planChange ? (
+          <div className="space-y-3">
+            <p className="text-sm">
+              {isBilledByStoreError(error)
+                ? formatError(error)
+                : t("userSettings.planChangePreviewFailed")}
+            </p>
+            {!isBilledByStoreError(error) && (
+              <Button size="sm" variant="outline" onClick={preview}>
+                {t("common.tryAgain")}
+              </Button>
+            )}
           </div>
         ) : refusal ? (
           <div className="space-y-3">

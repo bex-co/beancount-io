@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type Ref } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type Ref,
+} from "react";
 import { CreditCard, Loader2, AlertCircle } from "lucide-react";
 import {
   Card,
@@ -8,6 +15,7 @@ import {
   CardTitle,
 } from "@/common/components/ui/card";
 import { Separator } from "@/common/components/ui/separator";
+import { ReadErrorAction } from "@/common/components/read-error-action";
 import { toast } from "sonner";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
@@ -15,6 +23,7 @@ import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-d
 import { useUserLimits } from "@/common/hooks/use-user-limits";
 import { useAiCfoUsage } from "@/common/hooks/use-ai-cfo-usage";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useReadFailure } from "@/common/hooks/use-read-failure";
 import { useDeploymentInfo } from "@/common/hooks/use-deployment-info";
 import { useCreateSubscriptionSession } from "@/features/user-settings/hooks/use-create-subscription-session";
 import {
@@ -82,12 +91,19 @@ function SubscriptionSkeleton() {
   );
 }
 
-function SubscriptionError({ message }: { message: string }) {
+function SubscriptionError({
+  message,
+  ...retry
+}: { message: string } & Pick<
+  ComponentProps<typeof ReadErrorAction>,
+  "error" | "onRetry" | "retrying"
+>) {
   return (
     <div className="flex items-center justify-center py-8">
       <div className="text-center">
         <AlertCircle className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
         <p className="text-sm text-muted-foreground">{message}</p>
+        <ReadErrorAction {...retry} className="mt-3" />
       </div>
     </div>
   );
@@ -138,6 +154,7 @@ export function SubscriptionSection({
     tier,
     limits,
     isLoading: limitsLoading,
+    error: limitsError,
     refetch: refetchUserLimits,
   } = useUserLimits();
   const {
@@ -168,6 +185,22 @@ export function SubscriptionSection({
     planBilling,
     hasDeferredSubscription,
   } = useSubscriptionStatus();
+  // A failed refresh keeps the plan, and the shared toast says that it is old.
+  const planRead = useReadFailure(
+    [
+      { data: limits, error: limitsError, refetch: refetchUserLimits },
+      {
+        data: subscriptions,
+        error: subscriptionError,
+        refetch: refetchSubscription,
+      },
+    ],
+    {
+      optional: [
+        { data: aiCfoUsage, error: aiCfoError, refetch: refetchAiCfoUsage },
+      ],
+    },
+  );
 
   // A store renews the plan, so Stripe can sell nothing over it (ADR 001 D5).
   // An existing Stripe subscription keeps its cancel: that account pays twice.
@@ -190,7 +223,7 @@ export function SubscriptionSection({
     openCancelSheet,
     closeCancelSheet,
     handleCancelConfirm,
-  } = useSubscriptionCancel();
+  } = useSubscriptionCancel(refetchSubscription);
   const {
     loading: resumeLoading,
     showResumeDialog,
@@ -198,7 +231,7 @@ export function SubscriptionSection({
     selectedResumeSubscription,
     handleResumeClick,
     handleResumeConfirm,
-  } = useSubscriptionResume();
+  } = useSubscriptionResume(refetchSubscription);
 
   const { createSubscriptionSession, loading: checkoutLoading } =
     useCreateSubscriptionSession();
@@ -276,7 +309,8 @@ export function SubscriptionSection({
         : null;
   const currentPlanValue = planValue(tier, currentCycle);
 
-  const { keepCurrent, loading: keepingCurrent } = useKeepCurrentPlan();
+  const { keepCurrent, loading: keepingCurrent } =
+    useKeepCurrentPlan(refetchSubscription);
   const formatDate = useBillingDateFormat();
 
   const openPlanSheet = (
@@ -449,12 +483,15 @@ export function SubscriptionSection({
             onDismiss={() => onCheckoutDismiss?.()}
           />
         )}
-        {isLoading ? (
-          <SubscriptionSkeleton />
-        ) : subscriptionError ? (
+        {planRead.failure ? (
           <SubscriptionError
             message={t("userSettings.failedToLoadSubscription")}
+            error={planRead.failure}
+            onRetry={planRead.retry}
+            retrying={planRead.retrying}
           />
+        ) : isLoading ? (
+          <SubscriptionSkeleton />
         ) : (
           <>
             <CurrentPlanBanner

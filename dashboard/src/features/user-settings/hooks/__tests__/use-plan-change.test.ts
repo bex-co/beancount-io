@@ -1,15 +1,11 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import {
-  CancelScheduledPlanChangeDocument,
   GetAiCfoUsageDocument,
   GetCurrentUserDocument,
   GetSubscriptionStatusDocument,
 } from "@/graphql/definitions";
-import {
-  useCancelScheduledPlanChange,
-  useChangePlan,
-} from "../use-plan-change";
+import { useChangePlan } from "../use-plan-change";
 
 const { mockUseMutation } = vi.hoisted(() => ({
   mockUseMutation: vi.fn(() => [vi.fn(), { loading: false }]),
@@ -25,19 +21,25 @@ beforeEach(() => {
 });
 
 describe("useChangePlan", () => {
-  it("refetches the plan and the subscription before the change resolves, so callers need no refetch of their own", () => {
-    renderHook(() => useChangePlan());
+  it("answers without waiting for the plan and the subscription, which it reads again, so callers need no refetch of their own", async () => {
+    const refetchQueries = vi.fn(() => new Promise(() => {}));
+    mockUseMutation.mockReturnValueOnce([
+      vi.fn(async () => "the answer"),
+      { loading: false, client: { refetchQueries } },
+    ] as never);
+    const { result } = renderHook(() => useChangePlan());
 
-    const [, options] = mockUseMutation.mock.calls[0] as unknown as [
-      unknown,
-      { refetchQueries: { query: unknown }[]; awaitRefetchQueries: boolean },
-    ];
-    expect(options.refetchQueries).toEqual([
-      { query: GetCurrentUserDocument },
-      { query: GetSubscriptionStatusDocument },
-      { query: GetAiCfoUsageDocument },
-    ]);
-    expect(options.awaitRefetchQueries).toBe(true);
+    await expect(
+      result.current[0]({ variables: { clientId: "web", priceId: "price" } }),
+    ).resolves.toBe("the answer");
+
+    expect(refetchQueries).toHaveBeenCalledExactlyOnceWith({
+      include: [
+        GetCurrentUserDocument,
+        GetSubscriptionStatusDocument,
+        GetAiCfoUsageDocument,
+      ],
+    });
   });
 
   it("refetches the same queries once a bank approves the payment later", async () => {
@@ -57,21 +59,5 @@ describe("useChangePlan", () => {
         GetAiCfoUsageDocument,
       ],
     });
-  });
-});
-
-describe("useCancelScheduledPlanChange", () => {
-  it("refetches the subscription before the undo resolves, so the Scheduled panel clears without a reload", () => {
-    renderHook(() => useCancelScheduledPlanChange());
-
-    const [document, options] = mockUseMutation.mock.calls[0] as unknown as [
-      unknown,
-      { refetchQueries: { query: unknown }[]; awaitRefetchQueries: boolean },
-    ];
-    expect(document).toBe(CancelScheduledPlanChangeDocument);
-    expect(options.refetchQueries).toEqual([
-      { query: GetSubscriptionStatusDocument },
-    ]);
-    expect(options.awaitRefetchQueries).toBe(true);
   });
 });

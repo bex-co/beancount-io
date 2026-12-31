@@ -35,18 +35,21 @@ const PLAN_QUERIES = [
 ];
 
 /**
- * Apply an immediate change. On success the new tier is written into the
- * cached profile at once, and plan and status are refetched, so limits and
- * the Billing tab reflect it without a reload. `refetchPlan` does the same
- * refetch for a change that lands later, once the bank approves its payment.
+ * Apply a change. On success the new tier is written into the cached profile
+ * at once. The plan and status are then read again, so limits and the Billing
+ * tab reflect it without a reload.
+ *
+ * The answer does not wait for that read, and a failed read is not a failed
+ * change: the page reports it (w31-routine/704). The mutation's own
+ * `refetchQueries` would not tell the page. The plan is read after a failure
+ * too, since perhaps only the answer was lost. `refetchPlan` does the same
+ * read for a change that lands later, once the bank approves its payment.
  */
 export function useChangePlan() {
-  const [changePlan, mutation] = useMutation<
+  const [sendChange, mutation] = useMutation<
     ChangePlanMutation,
     ChangePlanMutationVariables
   >(ChangePlanDocument, {
-    refetchQueries: PLAN_QUERIES.map((query) => ({ query })),
-    awaitRefetchQueries: true,
     update(cache, { data }) {
       const result = data?.changePlan;
       if (result?.status !== "ACTIVE" || !result.newTier) return;
@@ -63,22 +66,28 @@ export function useChangePlan() {
     },
   });
   const { client } = mutation;
-  const refetchPlan = useCallback(
-    () => client.refetchQueries({ include: PLAN_QUERIES }),
-    [client],
-  );
+  const refetchPlan = useCallback(async () => {
+    try {
+      await client.refetchQueries({ include: PLAN_QUERIES });
+    } catch {
+      // Billing keeps what it shows and says that it is old.
+    }
+  }, [client]);
+  const changePlan = async (options: {
+    variables: ChangePlanMutationVariables;
+  }) => {
+    try {
+      return await sendChange(options);
+    } finally {
+      void refetchPlan();
+    }
+  };
   return [changePlan, { ...mutation, refetchPlan }] as const;
 }
 
-/**
- * Undo a scheduled plan change: the current plan continues. Status is
- * refetched so the Scheduled panel and the plan row reflect it.
- */
+/** Undo a scheduled plan change: the current plan continues. */
 export const useCancelScheduledPlanChange = () =>
   useMutation<
     CancelScheduledPlanChangeMutation,
     CancelScheduledPlanChangeMutationVariables
-  >(CancelScheduledPlanChangeDocument, {
-    refetchQueries: [{ query: GetSubscriptionStatusDocument }],
-    awaitRefetchQueries: true,
-  });
+  >(CancelScheduledPlanChangeDocument);

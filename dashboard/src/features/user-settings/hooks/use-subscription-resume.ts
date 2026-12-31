@@ -3,15 +3,10 @@ import { useMutation } from "@apollo/client/react";
 import {
   ResumeSubscriptionDocument,
   type ResumeSubscriptionMutation,
-  GetSubscriptionStatusDocument,
 } from "@/graphql/definitions";
-import { toast } from "sonner";
-import { useTranslations } from "@/common/hooks/use-translations";
-import { useErrorMessage } from "@/common/lib/errors/error-message";
+import { useBillingAction } from "./use-billing-action";
 
-export const useSubscriptionResume = () => {
-  const { t } = useTranslations();
-  const formatError = useErrorMessage();
+export const useSubscriptionResume = (reread: () => Promise<unknown>) => {
   const [showResumeDialog, setShowResumeDialog] = useState(false);
   const [selectedResumeSubscription, setSelectedResumeSubscription] = useState<{
     id: string;
@@ -19,12 +14,10 @@ export const useSubscriptionResume = () => {
     renewalDate: string;
   } | null>(null);
 
-  // Status refetches as part of the mutation, so `loading` covers it.
-  const [resumeSubscription, { loading }] =
-    useMutation<ResumeSubscriptionMutation>(ResumeSubscriptionDocument, {
-      refetchQueries: [{ query: GetSubscriptionStatusDocument }],
-      awaitRefetchQueries: true,
-    });
+  const [resumeSubscription] = useMutation<ResumeSubscriptionMutation>(
+    ResumeSubscriptionDocument,
+  );
+  const { loading, run } = useBillingAction(reread);
 
   const handleResumeClick = (
     subscriptionId: string,
@@ -42,29 +35,22 @@ export const useSubscriptionResume = () => {
   /** Returns whether the pending cancellation was withdrawn. */
   const handleResumeConfirm = async (): Promise<boolean> => {
     if (!selectedResumeSubscription) return false;
-    try {
-      const response = await resumeSubscription({
-        variables: {
-          subscriptionId: selectedResumeSubscription.id,
-          clientId: selectedResumeSubscription.clientId,
-        },
-      });
-      const result = response.data?.resumeSubscription;
-      if (result?.success) {
-        toast.success(t("userSettings.subscriptionResumedSuccess"));
-        return true;
-      }
-      toast.error(
-        result?.message || t("userSettings.failedToResumeSubscription"),
-      );
-      return false;
-    } catch (error) {
-      toast.error(formatError(error));
-      return false;
-    } finally {
-      setShowResumeDialog(false);
-      setSelectedResumeSubscription(null);
-    }
+    const { id, clientId } = selectedResumeSubscription;
+    const resumed = await run(
+      async () => {
+        const response = await resumeSubscription({
+          variables: { subscriptionId: id, clientId },
+        });
+        return response.data?.resumeSubscription;
+      },
+      {
+        done: "userSettings.subscriptionResumedSuccess",
+        failed: "userSettings.failedToResumeSubscription",
+      },
+    );
+    setShowResumeDialog(false);
+    setSelectedResumeSubscription(null);
+    return resumed;
   };
 
   return {
