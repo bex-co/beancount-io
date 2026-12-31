@@ -64,6 +64,7 @@ import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/common/hooks/use-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import {
@@ -102,15 +103,23 @@ const COLUMN = {
   account: "w-[220px] min-w-[220px]",
 } as const;
 
+/** What leaving would lose now: accounts the reader chose for rows still in the
+ * list, or, while a Submit or Delete is under way, those that stay if it is
+ * refused. */
+export type ReviewDraft = "changed" | "saving" | null;
+
 interface TransactionReviewTableProps {
   /** Omit (or pass null) to review unsynced transactions across every mapped account in the ledger. */
   accountId?: string | null;
   ledgerId: string;
+  /** Tells the page what it has to ask about before the reader leaves it. */
+  onDraftChange?: (draft: ReviewDraft) => void;
 }
 
 export function TransactionReviewTable({
   accountId,
   ledgerId,
+  onDraftChange,
 }: TransactionReviewTableProps) {
   const { t, i18n } = useTranslations();
   const { transactions, hasList, loading, error, refetch } =
@@ -168,6 +177,10 @@ export function TransactionReviewTable({
   const [targetAccounts, setTargetAccounts] = useState<Map<string, string>>(
     new Map(),
   );
+  /** The targets AI Fill last filled in, which one click brings back. */
+  const [suggestedTargets, setSuggestedTargets] = useState<
+    ReadonlyMap<string, string>
+  >(new Map());
   const [sourceAccountOverrides, setSourceAccountOverrides] = useState<
     Map<string, string>
   >(new Map());
@@ -189,6 +202,36 @@ export function TransactionReviewTable({
   useEffect(() => {
     targetAccountsRef.current = targetAccounts;
   });
+
+  // Ticked rows, suggestions left as they are, the filters and the file cost a
+  // click to get back: only accounts the reader chose are asked about, also
+  // those of rows that a filter hides (w31-routine/700).
+  const hasChosenAccounts = transactions.some(({ id, ledgerAccount }) => {
+    const target = targetAccounts.get(id);
+    const source = sourceAccountOverrides.get(id);
+    return (
+      Boolean(target && target !== suggestedTargets.get(id)) ||
+      Boolean(source && source !== ledgerAccount)
+    );
+  });
+  const draft: ReviewDraft = !hasChosenAccounts
+    ? null
+    : writing
+      ? "saving"
+      : "changed";
+  useEffect(() => {
+    onDraftChange?.(draft);
+    return () => onDraftChange?.(null);
+  }, [draft, onDraftChange]);
+
+  /** After a write took the selected rows. The accounts of the others stay. */
+  const clearWrittenRows = () => {
+    const withoutWritten = (accounts: Map<string, string>) =>
+      new Map([...accounts].filter(([id]) => !selectedIds.has(id)));
+    setSelectedIds(new Set());
+    setTargetAccounts(withoutWritten);
+    setSourceAccountOverrides(withoutWritten);
+  };
 
   const rowName = (tx: (typeof transactions)[number]) =>
     `${tx.merchantName || tx.name} (${formatDate(tx.date)})`;
@@ -316,8 +359,7 @@ export function TransactionReviewTable({
       const suggestions = await suggestCategories(ledgerId, accountId);
 
       const current = targetAccountsRef.current;
-      const next = new Map(current);
-      const filled = new Set<string>();
+      const filled = new Map<string, string>();
       for (const suggestion of suggestions) {
         const rowId =
           suggestion.transactionId &&
@@ -328,10 +370,12 @@ export function TransactionReviewTable({
           (current.get(rowId) ?? "") !== (requested.get(rowId) ?? "")
         )
           continue;
-        next.set(rowId, suggestion.targetAccount);
-        filled.add(rowId);
+        filled.set(rowId, suggestion.targetAccount);
       }
-      if (filled.size > 0) setTargetAccounts(next);
+      if (filled.size > 0) {
+        setTargetAccounts(new Map([...current, ...filled]));
+        setSuggestedTargets((earlier) => new Map([...earlier, ...filled]));
+      }
 
       // The rows actually filled, as Smart Import reports them (w4/324).
       toast({
@@ -345,6 +389,8 @@ export function TransactionReviewTable({
             : t("plaid.transactionReview.toast.categorizationNoneApplied"),
       });
     } catch (err) {
+      // The page already asks the reader to sign in again.
+      if (isDraftSessionError(err)) return;
       toast({
         title: t("plaid.transactionReview.toast.categorizationFailed"),
         // A spent AI allowance or an unconfigured model answers the same way
@@ -411,14 +457,13 @@ export function TransactionReviewTable({
           ),
         });
 
-        // Reset state
-        setSelectedIds(new Set());
-        setTargetAccounts(new Map());
-        setSourceAccountOverrides(new Map());
+        clearWrittenRows();
         setTargetFile("");
         void refetch();
         return true;
       } catch (err) {
+        // The page already asks the reader to sign in again.
+        if (isDraftSessionError(err)) return false;
         // Every selection and account stays as it was, so the reader fixes
         // the rows the refusal names and submits again.
         const { message } = await explainWriteFailure(
@@ -453,12 +498,15 @@ export function TransactionReviewTable({
           ),
         });
 
-        setSelectedIds(new Set());
-        setTargetAccounts(new Map());
-        setSourceAccountOverrides(new Map());
+        clearWrittenRows();
         void refetch();
         return true;
       } catch (err) {
+        if (isDraftSessionError(err)) {
+          // The page asks the reader to sign in again, under this dialog.
+          setDeleteOpen(false);
+          return false;
+        }
         const { message, selectionGone } = await explainWriteFailure(
           err,
           "plaid.transactionReview.toast.deletionFailedDescription",

@@ -7,7 +7,11 @@ import {
   useRefreshBankLists,
   useSyncAllTransactions,
 } from "../../../hooks/use-plaid-accounts";
-import { TransactionReviewTable } from "../../../components/transaction-review-table";
+import {
+  TransactionReviewTable,
+  type ReviewDraft,
+} from "../../../components/transaction-review-table";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useState } from "react";
 import type { PlaidItem } from "../../../types";
 import {
@@ -20,11 +24,13 @@ import { decodeLedgerId } from "@/common/lib/utils/encode";
 interface PlaidManagementStateProps {
   items: PlaidItem[];
   ledgerId: string;
+  onDraftChange?: (draft: ReviewDraft) => void;
 }
 
 export function PlaidManagementState({
   items,
   ledgerId,
+  onDraftChange,
 }: PlaidManagementStateProps) {
   const { t } = useTranslations();
   const { toast } = useToast();
@@ -68,6 +74,8 @@ export function PlaidManagementState({
       // A refused sync refreshes too: the server may have marked a bank for
       // Reconnect (its login expired), and the other banks may have synced.
       await refreshBankLists({ rows: true });
+      // The page already asks the reader to sign in again.
+      if (isDraftSessionError(error)) return;
       const unreadable = isBankLinkUnreadable(error);
       if (unreadable || isBankLoginRequired(error)) {
         // Trying again cannot help: only Disconnect or Reconnect Bank on
@@ -132,7 +140,10 @@ export function PlaidManagementState({
         </Button>
       </div>
 
-      <TransactionReviewTable ledgerId={ledgerId} />
+      <TransactionReviewTable
+        ledgerId={ledgerId}
+        onDraftChange={onDraftChange}
+      />
     </div>
   );
 }

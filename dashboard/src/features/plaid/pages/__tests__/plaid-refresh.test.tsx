@@ -350,9 +350,9 @@ describe.each<Page>(["settings", "connections"])("the %s page", (page) => {
     };
 
     await openLedger("work");
-    // This page asks before it drops a changed mapping (w31-routine/697).
-    if (page === "connections")
-      await act(async () => fireEvent.click(button("Discard")));
+    // Changed on purpose: both pages ask before they drop the reader's work,
+    // a changed mapping (w31-routine/697) or a chosen account (w31-routine/700).
+    await act(async () => fireEvent.click(button("Discard")));
     expectNoBanks();
     await settle("a dropped connection", "owner/work");
     expect(await screen.findByText("Failed to Load Data")).toBeInTheDocument();

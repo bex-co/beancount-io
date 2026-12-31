@@ -1,5 +1,6 @@
 import { Loader2, AlertCircle, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
+import { isUnauthenticatedError } from "@/common/apollo/links/auth-error-link";
 import { AuthUnavailableNotice } from "@/common/components/auth-unavailable-notice";
 import { Card, CardContent } from "@/common/components/ui/card";
 import { Button } from "@/common/components/ui/button";
@@ -56,7 +57,12 @@ export function PlaidItemsView({
 }) {
   const { items, hasList, loading, error, refetch } = usePlaidItems(ledgerId);
   const { failure, retrying, retry } = useQueryRetry(error, refetch, ledgerId);
-  const refused = failure !== undefined && isPlaidAccessError(failure);
+  // A session that ends later keeps the page, which may hold a draft and asks
+  // the reader to sign in again (w31-routine/700).
+  const refused =
+    failure !== undefined &&
+    isPlaidAccessError(failure) &&
+    !(hasList && isUnauthenticatedError(failure));
   useRefreshFailedToast(hasList && !refused ? error : undefined, retry);
 
   if (refused) return <PlaidAccessNotice ledgerId={ledgerId} />;
