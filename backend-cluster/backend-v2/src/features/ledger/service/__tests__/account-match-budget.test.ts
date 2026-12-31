@@ -28,7 +28,11 @@ test("holdings, register and capital gains refuse a filter that outlasts its bud
     .split("\n")
     .filter((line) => line.startsWith('{"read"'))
     .map((line) => JSON.parse(line) as unknown);
-  const refusal = { refused: true, field: "account", withinASecond: true };
+  const refusal = {
+    refused: true,
+    field: "account",
+    withinHalfASecondOfCpu: true,
+  };
   expect({ answers, stderr: result.stderr }).toMatchObject({
     answers: [
       { read: "holdings", ...refusal },

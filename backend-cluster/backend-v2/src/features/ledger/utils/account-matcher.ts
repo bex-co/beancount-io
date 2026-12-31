@@ -38,11 +38,24 @@ import {
  * and refused in their words: longer than 256 characters, before it is
  * translated, or one whose repeats can read a name more than one way, such as
  * `(.|.)*Z`, whose time doubled with each character of a name (w31-routine/387).
- * One within them has {@link MATCH_BUDGET_MS} for all the names of a read.
+ * One within them has {@link MATCH_CPU_MS} for all the names of a read.
  */
 
-/** How long one read may spend matching its accounts against a pattern. */
-const MATCH_BUDGET_MS = 100;
+/**
+ * The processor time one read may spend matching its accounts against a
+ * pattern. An ordinary one takes 1–2 ms for 5,000 names. Elapsed time cannot
+ * tell a slow pattern from a busy server: beside 16 other processes on one
+ * core, up to 131 ms passed during such a match (w31-routine/682).
+ */
+const MATCH_CPU_MS = 50;
+
+/**
+ * How long one run may take before the processor time is checked, and how many
+ * runs a read gets. So a pattern that never ends holds the thread for about
+ * 100 ms on an idle server, and for about a second at most on a busy one.
+ */
+const MATCH_RUN_MS = 100;
+const MAX_MATCH_RUNS = 10;
 
 /**
  * Run through `node:vm` only for its timeout, which interrupts a regular
@@ -268,22 +281,31 @@ export function assertValidAccountPattern(pattern: string): void {
   accountSearch(pattern);
 }
 
-/** The `names` that `search` finds, within one {@link MATCH_BUDGET_MS}. */
+/**
+ * The `names` that `search` finds, within one {@link MATCH_CPU_MS}. A run that
+ * times out with less than that spent was kept waiting by other processes, so
+ * it runs again.
+ */
 function searchNames(search: RegExp, names: readonly string[]): string[] {
-  try {
-    return MATCH_NAMES.runInNewContext(
-      { search, names },
-      { timeout: MATCH_BUDGET_MS },
-    ) as string[];
-  } catch (error) {
-    // By code: the error may belong to another realm than this module's.
-    const code = (error as NodeJS.ErrnoException | undefined)?.code;
-    if (code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw error;
-    throw new BadUserInputError(
-      "Account filter takes too long to match this ledger's accounts. Pass a parent account such as Expenses:Food, or a simpler regular expression.",
-      "account",
-    );
+  const start = process.threadCpuUsage();
+  for (let run = 1; run <= MAX_MATCH_RUNS; run++) {
+    try {
+      return MATCH_NAMES.runInNewContext(
+        { search, names },
+        { timeout: MATCH_RUN_MS },
+      ) as string[];
+    } catch (error) {
+      // By code: the error may belong to another realm than this module's.
+      const code = (error as NodeJS.ErrnoException | undefined)?.code;
+      if (code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw error;
+    }
+    const { user, system } = process.threadCpuUsage(start);
+    if ((user + system) / 1000 >= MATCH_CPU_MS) break;
   }
+  throw new BadUserInputError(
+    "Account filter takes too long to match this ledger's accounts. Pass a parent account such as Expenses:Food, or a simpler regular expression.",
+    "account",
+  );
 }
 
 /**

@@ -213,15 +213,18 @@ describe("accountPredicate", () => {
     });
     afterEach(() => run.mockRestore());
 
-    it("matches every name of a large ledger in one timed run", () => {
+    it("matches every name of a large ledger together, in a timed run", () => {
       const pattern = "^(Assets|Expenses):.*7$";
       const inScope = accountPredicate(pattern, ROOTS, [...names, ...names]);
       expect(names.filter(inScope)).toEqual(
         names.filter((name) => new RegExp(pattern, "iu").test(name)),
       );
-      expect(run).toHaveBeenCalledTimes(1);
-      expect(run.mock.calls[0][0].names).toHaveLength(names.length);
-      expect(run.mock.calls[0][1].timeout).toBeGreaterThan(0);
+      // More than one run when other processes keep this one waiting.
+      expect(run).toHaveBeenCalled();
+      for (const [{ names: matched }, { timeout }] of run.mock.calls) {
+        expect(matched).toHaveLength(names.length);
+        expect(timeout).toBe(100);
+      }
     });
 
     it("compares an account name without a timed run", () => {
@@ -232,24 +235,58 @@ describe("accountPredicate", () => {
       expect(run).not.toHaveBeenCalled();
     });
 
-    it("refuses only a run that timed out as bad input", () => {
-      const fail = (error: Error) => {
-        run.mockImplementation(() => {
-          throw error;
+    describe("when a run times out", () => {
+      const timedOut = () => {
+        throw Object.assign(new Error("timed out"), {
+          code: "ERR_SCRIPT_EXECUTION_TIMEOUT",
         });
-        return () => accountPredicate("broker", ROOTS, names);
       };
-      const timeout = Object.assign(new Error("timed out"), {
-        code: "ERR_SCRIPT_EXECUTION_TIMEOUT",
+      const refusal = expect.objectContaining({
+        constructor: BadUserInputError,
+        metadata: { field: "account" },
       });
-      expect(fail(timeout)).toThrow(
-        expect.objectContaining({
-          constructor: BadUserInputError,
-          metadata: { field: "account" },
-        }),
-      );
-      const other = new RangeError("other");
-      expect(fail(other)).toThrow(other);
+      /** Each run gets `ms` of processor time, whatever time passes. */
+      const eachRunGets = (ms: number) =>
+        jest
+          .spyOn(process, "threadCpuUsage")
+          .mockImplementation((since) =>
+            since
+              ? { user: run.mock.calls.length * ms * 1000, system: 0 }
+              : { user: 0, system: 0 },
+          );
+      afterEach(() => jest.restoreAllMocks());
+
+      // w31-routine/682: 100 ms passed on a busy server while the match itself
+      // had run for a few, and an ordinary filter was refused.
+      it("runs again after other processes held the processor", () => {
+        eachRunGets(5);
+        run.mockImplementationOnce(timedOut).mockImplementationOnce(timedOut);
+        const inScope = accountPredicate("group7:", ROOTS, names);
+        expect(names.filter(inScope)).toEqual(
+          names.filter((name) => name.includes(":Group7:")),
+        );
+        expect(run.mock.calls.length).toBeGreaterThanOrEqual(3);
+      });
+
+      it.each([
+        ["at once, when it had the processor", 99, 1],
+        ["when its runs together had 50 ms of it", 20, 3],
+        ["after ten runs, a second, however little it had", 0, 10],
+      ])("refuses the filter %s", (_when, ms, runs) => {
+        eachRunGets(ms);
+        run.mockImplementation(timedOut);
+        expect(() => accountPredicate("broker", ROOTS, names)).toThrow(refusal);
+        expect(run).toHaveBeenCalledTimes(runs);
+      });
+
+      it("throws any other error as it is", () => {
+        const other = new RangeError("other");
+        run.mockImplementation(() => {
+          throw other;
+        });
+        expect(() => accountPredicate("broker", ROOTS, names)).toThrow(other);
+        expect(run).toHaveBeenCalledTimes(1);
+      });
     });
   });
 });

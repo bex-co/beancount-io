@@ -58,8 +58,8 @@ export async function startObjectStore({
     chunked?: boolean;
     list?: number;
     delete?: number;
-    /** Accept every request and never answer it. */
-    never?: boolean;
+    /** Accept every request, or every delete, and never answer it. */
+    never?: boolean | "delete";
     /** List the whole bucket, whatever prefix is asked for. */
     ignoresPrefix?: boolean;
     /** Begin a list again after its last page, for ever. */
@@ -113,7 +113,8 @@ export async function startObjectStore({
         ? `LIST ${url.searchParams.get("prefix")}`
         : `${request.method} ${key}`,
     );
-    if (answers.never) return;
+    if (answers.never === true) return;
+    if (answers.never === "delete" && request.method === "DELETE") return;
     const fail = (status: number) =>
       response
         .writeHead(status)

@@ -164,14 +164,18 @@ describe("deleting one ledger's receipts", () => {
   });
 
   it("gives up on a store that lists and then never answers a delete", async () => {
-    shortenTimeLimits(50);
+    // The list keeps its own limit: on a busy host it can take over 50 ms.
+    const limits = shortenTimeLimits(50).mockReturnValueOnce(
+      new AbortController().signal,
+    );
     const storage = await start();
+    store.answers.never = "delete";
     put("assets/repo_42/a.pdf");
-    const deleting = storage.deleteLedgerAssets(ledger);
-    while (store.requests.length === 0) await new Promise(setImmediate);
-    store.answers.never = true;
 
-    await expect(deleting).rejects.toMatchObject({ name: "AbortError" });
+    await expect(storage.deleteLedgerAssets(ledger)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(limits.mock.calls).toEqual([[30_000], [30_000]]);
     expect(store.keys("")).toEqual(["assets/repo_42/a.pdf"]);
   });
 });
