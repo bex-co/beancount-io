@@ -4,6 +4,7 @@ import { type AppLayers } from "@/foundation/composition";
 import type { AppConfig } from "@/config/config";
 import { logger } from "@/shared/logger";
 import { BadUserInputError } from "@/shared/errors";
+import { requireOwnPage } from "@/server/rest/v1-route";
 import { resolveAuthUser } from "../utils/route-guards";
 import { parseClientClock } from "../utils/client-clock";
 import {
@@ -39,7 +40,7 @@ export function setAgentRoute(
   // elsewhere. Any other URL in the message being sent is a 400; in an earlier
   // message a note to the model takes its place. One turn reads at most
   // `tempAssetMaxBytes`, and gives the model at most `inlinedTextBytes` of text.
-  router.post("/api-gateway/agent", async (ctx) => {
+  router.post("/api-gateway/agent", requireOwnPage(config), async (ctx) => {
     agentLogger.debug("Received agent request");
 
     const body = ctx.request.body as {

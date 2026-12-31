@@ -3,6 +3,7 @@ import { z } from "zod";
 import { type AppLayers } from "@/foundation/composition";
 import type { AppConfig } from "@/config/config";
 import { BadUserInputError } from "@/shared/errors";
+import { requireOwnPage } from "@/server/rest/v1-route";
 import { resolveAuthUser } from "../utils/route-guards";
 
 /** The model `bea ask` sends, and the one a request naming none gets. */
@@ -87,36 +88,40 @@ export function setOpenAIChatCompletionsRoute(
   layers: AppLayers,
   config: AppConfig,
 ): void {
-  router.post("/api-gateway/ai/openai/chat/completions", async (ctx) => {
-    const { identity } = await resolveAuthUser(ctx, {
-      models: layers.database.models,
-      db: layers.database.db,
-      config,
-    });
+  router.post(
+    "/api-gateway/ai/openai/chat/completions",
+    requireOwnPage(config),
+    async (ctx) => {
+      const { identity } = await resolveAuthUser(ctx, {
+        models: layers.database.models,
+        db: layers.database.db,
+        config,
+      });
 
-    const parseResult = chatCompletionBodySchema.safeParse(ctx.request.body);
-    if (!parseResult.success) {
-      const field = parseResult.error.issues[0]?.path[0];
-      if (typeof field === "string" && TOKEN_CAP_FIELDS.has(field)) {
+      const parseResult = chatCompletionBodySchema.safeParse(ctx.request.body);
+      if (!parseResult.success) {
+        const field = parseResult.error.issues[0]?.path[0];
+        if (typeof field === "string" && TOKEN_CAP_FIELDS.has(field)) {
+          throw new BadUserInputError(
+            `${field} must be a whole number from 1 to ${MAX_PROXY_OUTPUT_TOKENS}`,
+            field,
+          );
+        }
+        throw new BadUserInputError("Invalid request body");
+      }
+      const allowedModels = proxyModels(config);
+      if (!allowedModels.includes(parseResult.data.model)) {
         throw new BadUserInputError(
-          `${field} must be a whole number from 1 to ${MAX_PROXY_OUTPUT_TOKENS}`,
-          field,
+          `This model proxy forwards only ${allowedModels.join(", ")}`,
+          "model",
+          `Omit model, or set it to ${allowedModels.join(" or ")}`,
         );
       }
-      throw new BadUserInputError("Invalid request body");
-    }
-    const allowedModels = proxyModels(config);
-    if (!allowedModels.includes(parseResult.data.model)) {
-      throw new BadUserInputError(
-        `This model proxy forwards only ${allowedModels.join(", ")}`,
-        "model",
-        `Omit model, or set it to ${allowedModels.join(" or ")}`,
-      );
-    }
 
-    ctx.body = await layers.services.llm.invokeOpenAI(
-      identity,
-      parseResult.data,
-    );
-  });
+      ctx.body = await layers.services.llm.invokeOpenAI(
+        identity,
+        parseResult.data,
+      );
+    },
+  );
 }

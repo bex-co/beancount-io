@@ -242,7 +242,7 @@ const requireJsonBody: Router.Middleware = async (ctx, next) => {
  * Accept a write signed in by the cookie only from a page that may use it. A
  * bearer token or API key is sent by whoever holds it, so it passes anywhere.
  */
-function requireOwnPage(config: AppConfig): Router.Middleware {
+export function requireOwnPage(config: AppConfig): Router.Middleware {
   return async (ctx, next) => {
     if (
       identityFromState(ctx) &&
@@ -250,7 +250,7 @@ function requireOwnPage(config: AppConfig): Router.Middleware {
       isForeignPageRequest(ctx, config)
     ) {
       throw new ForbiddenError(
-        "A page on another site sent this request with your sign-in cookie. Make the change from the dashboard, or authenticate with `x-api-key: <personal-access-token>` or `Authorization: Bearer <token>`.",
+        "A page on another site sent this request with your sign-in cookie. Use the dashboard, or authenticate with `x-api-key: <personal-access-token>` or `Authorization: Bearer <token>`.",
       );
     }
     await next();

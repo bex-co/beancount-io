@@ -1,25 +1,32 @@
 /**
- * Which pages may write to v1 REST with the sign-in cookie. Driven over HTTP
+ * Which pages may write to REST with the sign-in cookie. Driven over HTTP
  * through the real composition root (`assembleApi`), so the cookie is resolved
- * and every route is mounted as in production; only Redis and the layers below
- * the routes are stand-ins.
+ * and every route is mounted as in production; only Redis, the language model
+ * and the layers below the routes are stand-ins.
  */
 import "reflect-metadata";
 
 jest.mock("@/foundation/redis/redis-counter", () => ({
   incrementInWindow: async () => ({ count: 1, resetInMs: 60_000 }),
 }));
+jest.mock("@/features/llm/utils/fallback-language-model", () => ({
+  ...jest.requireActual("@/features/llm/utils/fallback-language-model"),
+  createFallbackLanguageModel: () => mockModel,
+}));
 
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import Koa from "koa";
 import Router from "@koa/router";
+import type {
+  LanguageModelV4,
+  LanguageModelV4StreamPart,
+} from "@ai-sdk/provider";
 import { config as baseConfig, type AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import { COOKIE_NAME } from "@/shared/cookie-utils";
 import { asyncContextMiddleware } from "@/server/middleware/async-context-middleware";
 import { bodyParserMiddleware } from "@/server/middleware/body-parser-middleware";
-import { V1_PREFIX } from "@/server/rest/v1-envelope";
 import { assembleApi, type ApiManifest } from "../composition-root";
 
 const SESSION = "session-token";
@@ -30,9 +37,88 @@ const GIT_HOST = "https://git.beancount.io";
 const cookie = { cookie: `${COOKIE_NAME}=${SESSION}` };
 const form = { "content-type": "application/x-www-form-urlencoded" };
 
+/** A question to either AI route, as a page's form can send it. */
+const QUESTION = new URLSearchParams({
+  ledgerId: "alice/main",
+  "messages[0][id]": "u1",
+  "messages[0][role]": "user",
+  "messages[0][content]": "What did I spend on rent?",
+  "messages[0][parts][0][type]": "text",
+  "messages[0][parts][0][text]": "What did I spend on rent?",
+}).toString();
+
+const FOREIGN_PAGES: [string, Record<string, string>][] = [
+  ["a sibling host", { origin: GIT_HOST, "sec-fetch-site": "same-site" }],
+  ["a sibling host, in a browser without Sec-Fetch-Site", { origin: GIT_HOST }],
+  [
+    "another site",
+    { origin: "https://example.org", "sec-fetch-site": "cross-site" },
+  ],
+];
+
+const OWN_PAGES: [string, Record<string, string>][] = [
+  ["the dashboard", { origin: "https://beancount.io" }],
+  [
+    "the dashboard on another host than the API",
+    { origin: "https://beancount.io", "sec-fetch-site": "same-site" },
+  ],
+  [
+    "a dashboard opened at another address than DASHBOARD_URL",
+    { origin: "https://books.example.com", "sec-fetch-site": "same-origin" },
+  ],
+  [
+    "the same over plain HTTP, where browsers send no Sec-Fetch-Site",
+    { origin: "http://192.168.1.5:3000", host: "192.168.1.5:3000" },
+  ],
+  [
+    "the same behind a proxy that rewrites Host",
+    {
+      origin: "http://192.168.1.5:3000",
+      host: "backend-v2:4104",
+      "x-forwarded-host": "192.168.1.5:3000",
+    },
+  ],
+  ["a client that sends no Origin", {}],
+];
+
 const liveSessions = new Set<string>();
-/** Every service or workflow method a request reached. */
+/** Every service or workflow method a request reached, and each model call. */
 const reached: string[] = [];
+
+/** Answers every turn with nothing, for one token each way. */
+const mockModel = {
+  specificationVersion: "v4",
+  provider: "fake",
+  modelId: "fake",
+  supportedUrls: {},
+  doStream: async () => {
+    reached.push("model");
+    return {
+      stream: new ReadableStream<LanguageModelV4StreamPart>({
+        start(controller) {
+          controller.enqueue({ type: "stream-start", warnings: [] });
+          controller.enqueue({
+            type: "finish",
+            finishReason: { unified: "stop", raw: undefined },
+            usage: {
+              inputTokens: {
+                total: 1,
+                noCache: 1,
+                cacheRead: 0,
+                cacheWrite: 0,
+              },
+              outputTokens: { total: 1, text: 1, reasoning: 0 },
+            },
+          });
+          controller.close();
+        },
+      }),
+    };
+  },
+  doGenerate: async () => {
+    throw new Error("the agent streams");
+  },
+} satisfies LanguageModelV4;
 
 /** Records each call by its path; `known` members answer for themselves. */
 function recorder(name: string, known: Record<string, unknown> = {}): unknown {
@@ -110,6 +196,7 @@ function send(
   method: string,
   path: string,
   headers: Record<string, string>,
+  body?: string,
 ): Promise<{ status?: number; code?: string }> {
   const { port } = server.address() as AddressInfo;
   return new Promise((resolve, reject) => {
@@ -130,37 +217,31 @@ function send(
       },
     );
     request.on("error", reject);
-    request.end();
+    request.end(body);
   });
 }
 
 const REFUSED = { status: 403, code: "FORBIDDEN" };
 
-describe("v1 writes signed in by the cookie", () => {
-  it.each([
-    ["a sibling host", { origin: GIT_HOST, "sec-fetch-site": "same-site" }],
-    [
-      "a sibling host, in a browser without Sec-Fetch-Site",
-      { origin: GIT_HOST },
-    ],
-    [
-      "another site",
-      { origin: "https://example.org", "sec-fetch-site": "cross-site" },
-    ],
-  ])("refuses a form sent by %s, and nothing changes", async (_name, page) => {
-    const headers = { ...cookie, ...form, ...page };
+describe("writes signed in by the cookie", () => {
+  it.each(FOREIGN_PAGES)(
+    "refuses a form sent by %s, and nothing changes",
+    async (_name, page) => {
+      const headers = { ...cookie, ...form, ...page };
 
-    expect(await send("POST", LOGOUT, headers)).toEqual(REFUSED);
-    expect(await send("POST", APPROVE, headers)).toEqual(REFUSED);
+      expect(await send("POST", LOGOUT, headers)).toEqual(REFUSED);
+      expect(await send("POST", APPROVE, headers)).toEqual(REFUSED);
 
-    expect(liveSessions.has(SESSION)).toBe(true);
-    expect(reached).toEqual([]);
-  });
+      expect(liveSessions.has(SESSION)).toBe(true);
+      expect(reached).toEqual([]);
+    },
+  );
 
-  it("holds for every route that is not a read", async () => {
+  // Mounts outside the gate authenticate in their own way.
+  it("holds for every gated route that is not a read", async () => {
     const writes = manifest.restMounts.filter(
-      ({ method, path }) =>
-        path.startsWith(`${V1_PREFIX}/`) && !["GET", "HEAD"].includes(method),
+      ({ gate, method }) =>
+        gate !== "outside" && !["GET", "HEAD"].includes(method),
     );
     expect(writes).not.toHaveLength(0);
 
@@ -183,30 +264,7 @@ describe("v1 writes signed in by the cookie", () => {
     expect(reached).toEqual([]);
   });
 
-  it.each([
-    ["the dashboard", { origin: "https://beancount.io" }],
-    [
-      "the dashboard on another host than the API",
-      { origin: "https://beancount.io", "sec-fetch-site": "same-site" },
-    ],
-    [
-      "a dashboard opened at another address than DASHBOARD_URL",
-      { origin: "https://books.example.com", "sec-fetch-site": "same-origin" },
-    ],
-    [
-      "the same over plain HTTP, where browsers send no Sec-Fetch-Site",
-      { origin: "http://192.168.1.5:3000", host: "192.168.1.5:3000" },
-    ],
-    [
-      "the same behind a proxy that rewrites Host",
-      {
-        origin: "http://192.168.1.5:3000",
-        host: "backend-v2:4104",
-        "x-forwarded-host": "192.168.1.5:3000",
-      },
-    ],
-    ["a client that sends no Origin", {}],
-  ])("accepts one from %s", async (_name, page: Record<string, string>) => {
+  it.each(OWN_PAGES)("accepts one from %s", async (_name, page) => {
     const headers = { ...cookie, ...page };
 
     expect((await send("POST", APPROVE, headers)).status).toBe(200);
@@ -235,5 +293,44 @@ describe("v1 writes signed in by the cookie", () => {
     });
 
     expect(answer.status).not.toBe(403);
+  });
+});
+
+describe.each([
+  ["/api-gateway/agent", "model"],
+  ["/api-gateway/ai/openai/chat/completions", "services.llm.invokeOpenAI"],
+])("a question to %s", (path, modelCall) => {
+  it.each(FOREIGN_PAGES)(
+    "signed in by the cookie is refused from %s, with no model call and no charge",
+    async (_name, page) => {
+      const headers = { ...cookie, ...form, ...page };
+
+      expect(await send("POST", path, headers, QUESTION)).toEqual(REFUSED);
+      expect(reached).toEqual([]);
+    },
+  );
+
+  it.each(OWN_PAGES)(
+    "signed in by the cookie is answered from %s",
+    async (_name, page) => {
+      const headers = { ...cookie, ...form, ...page };
+
+      expect((await send("POST", path, headers, QUESTION)).status).toBe(200);
+      expect(reached).toContain(modelCall);
+    },
+  );
+
+  it.each([
+    ["a bearer token", { authorization: `Bearer ${SESSION}` }],
+    [
+      "a bearer token beside the cookie",
+      { ...cookie, authorization: `Bearer ${SESSION}` },
+    ],
+  ])("with %s is answered from any page", async (_name, credential) => {
+    const page = { origin: GIT_HOST, "sec-fetch-site": "same-site" };
+    const headers = { ...credential, ...form, ...page };
+
+    expect((await send("POST", path, headers, QUESTION)).status).toBe(200);
+    expect(reached).toContain(modelCall);
   });
 });
