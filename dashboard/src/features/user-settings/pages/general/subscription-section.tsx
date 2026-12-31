@@ -23,7 +23,7 @@ import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-d
 import { useUserLimits } from "@/common/hooks/use-user-limits";
 import { useAiCfoUsage } from "@/common/hooks/use-ai-cfo-usage";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
-import { useReadFailure } from "@/common/hooks/use-read-failure";
+import { refetchAll, useReadFailure } from "@/common/hooks/use-read-failure";
 import { useDeploymentInfo } from "@/common/hooks/use-deployment-info";
 import { useCreateSubscriptionSession } from "@/features/user-settings/hooks/use-create-subscription-session";
 import {
@@ -186,21 +186,18 @@ export function SubscriptionSection({
     hasDeferredSubscription,
   } = useSubscriptionStatus();
   // A failed refresh keeps the plan, and the shared toast says that it is old.
-  const planRead = useReadFailure(
-    [
-      { data: limits, error: limitsError, refetch: refetchUserLimits },
-      {
-        data: subscriptions,
-        error: subscriptionError,
-        refetch: refetchSubscription,
-      },
-    ],
+  const planReads = [
+    { data: limits, error: limitsError, refetch: refetchUserLimits },
     {
-      optional: [
-        { data: aiCfoUsage, error: aiCfoError, refetch: refetchAiCfoUsage },
-      ],
+      data: subscriptions,
+      error: subscriptionError,
+      refetch: refetchSubscription,
     },
-  );
+  ];
+  const usageReads = [
+    { data: aiCfoUsage, error: aiCfoError, refetch: refetchAiCfoUsage },
+  ];
+  const planRead = useReadFailure(planReads, { optional: usageReads });
 
   // A store renews the plan, so Stripe can sell nothing over it (ADR 001 D5).
   // An existing Stripe subscription keeps its cancel: that account pays twice.
@@ -238,6 +235,8 @@ export function SubscriptionSection({
   const [sheetTarget, setSheetTarget] = useState<PlanChangeTarget | null>(
     initialTarget,
   );
+  // The bank is asked to approve a payment, with the sheet out of the way.
+  const [approving, setApproving] = useState(false);
   const planOpener = useRef<HTMLButtonElement | null>(null);
   const cancelOpener = useRef<HTMLButtonElement | null>(null);
   const resumeOpener = useRef<HTMLButtonElement | null>(null);
@@ -356,6 +355,17 @@ export function SubscriptionSection({
     subscriptionLoading ||
     (aiCfoLoading && !aiUsageUnavailable) ||
     quotasLoading;
+
+  // "Keep current" is disabled while it runs, and gone once it has worked.
+  // Focus waits on the section's title, and goes back if the button is still
+  // there.
+  const keepFocus = useRef(false);
+  useEffect(() => {
+    if (isLoading || keepingCurrent || !keepFocus.current) return;
+    keepFocus.current = false;
+    if (document.activeElement === subscriptionTitle.current)
+      scheduledAction.current?.focus();
+  }, [isLoading, keepingCurrent]);
 
   const formatMoney = useMoneyFormat();
   const formatCount = useFormatCount();
@@ -532,7 +542,9 @@ export function SubscriptionSection({
                     formatDate(currentSubscription.currentPeriodEnd),
                   );
                 }}
-                onKeepCurrent={(scheduledPlan) =>
+                onKeepCurrent={(scheduledPlan) => {
+                  keepFocus.current = true;
+                  subscriptionTitle.current?.focus({ preventScroll: true });
                   void keepCurrent().then((kept) => {
                     if (kept && scheduledPlan) {
                       track("plan_change_reverted", {
@@ -543,8 +555,8 @@ export function SubscriptionSection({
                         ),
                       });
                     }
-                  })
-                }
+                  });
+                }}
               />
             )}
 
@@ -556,7 +568,7 @@ export function SubscriptionSection({
                   tier={currentTierKey}
                   monthlyAmount={currentPrice.amount}
                   t={t}
-                  busy={checkoutLoading}
+                  busy={checkoutLoading || approving}
                   onSwitch={(opener) =>
                     openPlanSheet(
                       {
@@ -604,7 +616,7 @@ export function SubscriptionSection({
                 currentInterval={currentInterval}
                 quotaByUserTier={quotaByUserTier}
                 t={t}
-                busy={checkoutLoading}
+                busy={checkoutLoading || approving}
                 onChoose={(tier, cycle, opener) =>
                   openPlanSheet(
                     { tier, cycle, surface: "settings_billing" },
@@ -622,7 +634,7 @@ export function SubscriptionSection({
                   subscriptions={subscriptions}
                   t={t}
                   portalLoading={portalLoading}
-                  cancelLoading={cancelLoading}
+                  cancelLoading={cancelLoading || approving}
                   onManageBilling={handleManageBilling}
                   onCancelClick={handleCancelClick}
                   showsPendingEnd={billedByStore}
@@ -640,6 +652,7 @@ export function SubscriptionSection({
         target={isLoading || noStripeSale ? null : sheetTarget}
         currentTier={tier}
         currentCycle={currentCycle}
+        currentPriceId={currentPrice?.id}
         currentPlanLabel={planLabel}
         checkoutPending={checkoutLoading}
         ledgersUsed={limits?.ledgersUsed ?? null}
@@ -657,10 +670,11 @@ export function SubscriptionSection({
         onManageBilling={() =>
           void handleManageBilling(stripePlanConfig.clientId)
         }
-        onChanged={() => {
-          void refetchSubscription();
-          void refetchUserLimits();
-        }}
+        // A read that fails reports itself.
+        onChanged={() =>
+          void refetchAll([...planReads, ...usageReads]).catch(() => {})
+        }
+        onApproving={setApproving}
       />
 
       {cancelTarget && (

@@ -57,6 +57,7 @@ import {
 import { useBillingDateFormat, useMoneyFormat } from "./use-money-format";
 import { useFormatCount } from "@/common/hooks/use-format-count";
 import { useFormatLedgerSize } from "@/common/hooks/use-format-ledger-size";
+import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { approveBankPayment } from "./bank-approval";
 import {
   nextChargeLine,
@@ -104,7 +105,14 @@ const REFUSAL_KEYS: Record<PlanChangeRefusal, string> = {
 
 type Outcome =
   | { type: "approving" }
-  | { type: "action"; hostedInvoiceUrl: string | null }
+  | {
+      type: "action";
+      hostedInvoiceUrl: string | null;
+      /** The price that Stripe holds back until the payment is approved. */
+      priceId: string;
+      /** Reports the change, once a read of the plan shows that price. */
+      onApproved: () => void;
+    }
   | { type: "failed" }
   | { type: "refused"; refusal: PlanChangeRefusal | null };
 
@@ -115,12 +123,14 @@ type Outcome =
  * and confirms at the previewed proration time, so the charge equals the
  * preview. A payment the bank must approve is approved here with Stripe.js,
  * or on Stripe's hosted invoice page when Stripe.js cannot run; nothing here
- * reports a pending change as done.
+ * reports a pending change as done. The sheet cannot be closed while a change
+ * is being sent, since only it can ask for that approval (w31-routine/705).
  */
 export function PlanChangeSheet({
   target,
   currentTier,
   currentCycle,
+  currentPriceId = null,
   currentPlanLabel,
   quotaByUserTier,
   t,
@@ -129,6 +139,7 @@ export function PlanChangeSheet({
   onCheckout,
   onManageBilling,
   onChanged,
+  onApproving,
   returnTo,
   checkoutPending = false,
   ledgersUsed = null,
@@ -139,6 +150,8 @@ export function PlanChangeSheet({
   currentTier: UserTier;
   /** The current subscription's cycle; null without one. */
   currentCycle: BillingCycle | null;
+  /** The price the current subscription pays, as Billing last read it. */
+  currentPriceId?: string | null;
   currentPlanLabel: string;
   quotaByUserTier: Record<string, TierQuota>;
   t: Translate;
@@ -148,13 +161,19 @@ export function PlanChangeSheet({
   onManageBilling: () => void;
   /** Refetch the plan: the Refresh button after a bank approval elsewhere. */
   onChanged: () => void;
+  /**
+   * The sheet has stepped aside for the bank, or is back. Another target
+   * meanwhile would replace the sheet, and lose what the bank answers.
+   */
+  onApproving?: (approving: boolean) => void;
   /** A Checkout session is being created; confirming again would open two. */
   checkoutPending?: boolean;
   /** Owned ledgers today, set against a lower limit. */
   ledgersUsed?: number | null;
 }) {
   const [runPreview, { data, loading, error }] = usePreviewPlanChange();
-  const [changePlan, { loading: changing, refetchPlan }] = useChangePlan();
+  const [changePlan, { refetchPlan }] = useChangePlan();
+  const { run, pending } = usePendingAction();
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const formatError = useErrorMessage();
   const formatMoney = useMoneyFormat();
@@ -268,6 +287,7 @@ export function PlanChangeSheet({
     // Stripe draws the bank's challenge over the page, where a modal dialog
     // would trap focus and swallow the pointer, so the sheet steps aside.
     setOutcome({ type: "approving" });
+    onApproving?.(true);
     const waiting = toast.loading(t("userSettings.planChangeApproving"));
     // A redirect-only bank method leaves the page; Billing lands it on return.
     rememberPendingApproval(clientSecret, {
@@ -283,10 +303,19 @@ export function PlanChangeSheet({
         new URL("/settings/billing", window.location.origin).href,
       );
     } finally {
+      onApproving?.(false);
       forgetPendingApproval();
       toast.dismiss(waiting);
     }
   };
+
+  // Approved on Stripe's page. Refresh shows it here, and so does any other
+  // read of the plan.
+  const onApproved =
+    outcome?.type === "action" && outcome.priceId === currentPriceId
+      ? outcome.onApproved
+      : null;
+  useEffect(() => onApproved?.(), [onApproved]);
 
   /** Confirm the previewed change, or a split's "now" alternative. */
   const confirm = async (chosen = planChange) => {
@@ -322,6 +351,10 @@ export function PlanChangeSheet({
         landed(result, chosen.targetPriceId);
       } else if (result?.status === "REQUIRES_ACTION") {
         if (params) track("payment_action_required", params);
+        const approved = () => {
+          if (params) track("payment_action_completed", params);
+          landed(result, chosen.targetPriceId);
+        };
         const approval = result.clientSecret
           ? await approveInPlace(
               result.clientSecret,
@@ -330,11 +363,10 @@ export function PlanChangeSheet({
             )
           : "unavailable";
         if (approval === "approved") {
-          if (params) track("payment_action_completed", params);
           // The plan has taken effect, whatever the read says or however long
           // it takes.
           void refetchPlan();
-          landed(result, chosen.targetPriceId);
+          approved();
         } else if (approval === "declined") {
           if (params) track("payment_action_failed", params);
           setOutcome({ type: "failed" });
@@ -342,6 +374,8 @@ export function PlanChangeSheet({
           setOutcome({
             type: "action",
             hostedInvoiceUrl: result.hostedInvoiceUrl ?? null,
+            priceId: chosen.targetPriceId,
+            onApproved: approved,
           });
         }
       } else if (result?.status === "REFUSED") {
@@ -388,6 +422,7 @@ export function PlanChangeSheet({
     >
       <DialogContent
         data-testid="plan-change-sheet"
+        busy={pending}
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader>
@@ -469,9 +504,9 @@ export function PlanChangeSheet({
             targetCycle={target.cycle}
             lostFeatureKeys={featuresLost(currentTier, targetInfo.userTier)}
             ledgersUsed={ledgersUsed}
-            busy={changing}
+            busy={pending}
             t={t}
-            onConfirm={(chosen) => void confirm(chosen)}
+            onConfirm={(chosen) => void run(() => confirm(chosen))}
             onRetryAlternative={requestAlternative}
             onKeep={onClose}
           />
@@ -544,8 +579,8 @@ export function PlanChangeSheet({
             )}
             <DialogFooter className="flex-col gap-2 sm:flex-row">
               <Button
-                disabled={changing || checkoutPending}
-                onClick={() => void confirm()}
+                disabled={pending || checkoutPending}
+                onClick={() => void run(() => confirm())}
               >
                 {planChange.kind === "NEW"
                   ? t("userSettings.planChangeContinueToCheckout")
@@ -556,7 +591,7 @@ export function PlanChangeSheet({
                       ),
                     })}
               </Button>
-              <Button variant="outline" onClick={onClose}>
+              <Button variant="outline" disabled={pending} onClick={onClose}>
                 {t("userSettings.planChangeNotNow")}
               </Button>
             </DialogFooter>

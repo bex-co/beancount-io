@@ -25,6 +25,7 @@ import userEvent from "@testing-library/user-event";
 import { GraphQLError } from "graphql";
 import { Toaster, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { track } from "@/common/analytics";
 import en from "@/i18n/locales/en";
 import { SubscriptionSection } from "../subscription-section";
 import { cyclePrice, planForPrice } from "../stripe-config";
@@ -391,6 +392,7 @@ beforeEach(() => {
     sent: [],
   });
   approve.mockReset();
+  vi.mocked(track).mockClear();
   client = new ApolloClient({ cache: new InMemoryCache(), link });
   // sonner follows the system colour scheme through matchMedia.
   vi.stubGlobal("matchMedia", () => ({
@@ -579,6 +581,180 @@ describe("a Billing action that failed", () => {
     await settle();
     expect(sheet()).toHaveTextContent("You're already on this plan.");
     expect(server.sent).toEqual(["ChangePlan"]);
+  });
+});
+
+/** The way to Stripe's page, while the bank's approval is outstanding. */
+const approvalLink = () =>
+  screen.queryByRole("link", { name: "Approve payment" });
+
+describe("while a change is being sent", () => {
+  const press = (name: string) => () =>
+    fireEvent.click(within(sheet()!).getByRole("button", { name }));
+
+  it.each([
+    ["Escape", () => fireEvent.keyDown(document, { key: "Escape" })],
+    ["a click outside", () => fireEvent.pointerDown(document.body)],
+    ["Close", press(text("common.closeDialog"))],
+    ["Not now", press(text("userSettings.planChangeNotNow"))],
+  ])(
+    "%s does not close the sheet, which then asks for the bank's approval",
+    async (_way, leave) => {
+      await start(upgrade);
+      server.bankAsks = true;
+      approve.mockResolvedValue("unavailable");
+      fireEvent.click(pay()!);
+      leave();
+      await settle();
+      expect(approvalLink()).toHaveAttribute(
+        "href",
+        "https://invoice.invalid/in_1",
+      );
+
+      // Afterwards the sheet closes as ever.
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(sheet()).toBeNull();
+    },
+  );
+
+  it("a change for later keeps its sheet too", async () => {
+    await start(ACTIONS[1]);
+    button("Schedule downgrade").focus();
+    fireEvent.click(button("Schedule downgrade"));
+    expect(button(/^Keep /)).toBeDisabled();
+    // Tab would leave a dialog that has nothing left to focus.
+    expect(sheet()).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(sheet()).toBeInTheDocument();
+    await settle();
+    expect(sheet()).toBeNull();
+    expect(toasts()).toEqual([ACTIONS[1].done]);
+  });
+
+  it("choosing another plan does not lose the approval", async () => {
+    await start(upgrade);
+    server.bankAsks = true;
+    let answer: (approval: string) => void = () => {};
+    approve.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await upgrade.confirm();
+    await settle();
+    // The sheet has stepped aside for the bank, so the page is within reach.
+    fireEvent.click(planCard("PREMIUM", "Downgrade"));
+    fireEvent.click(button("Cancel Subscription"));
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    answer("unavailable");
+    await settle();
+    expect(approvalLink()).toBeInTheDocument();
+  });
+});
+
+describe("Refresh, after the bank's approval was asked for on Stripe's page", () => {
+  const refresh = async () => {
+    await user.click(
+      within(sheet()!).getByRole("button", {
+        name: text("userSettings.refresh"),
+      }),
+    );
+    await settle();
+  };
+  const approveThere = () => {
+    server.account = { ...account, priceId: ORGANIZATION };
+  };
+
+  beforeEach(async () => {
+    await start(upgrade);
+    server.bankAsks = true;
+    approve.mockResolvedValue("unavailable");
+    await upgrade.confirm();
+    await settle();
+    expect(approvalLink()).toBeInTheDocument();
+    await waitFor(() => expect(toasts()).toEqual([]));
+  });
+
+  it("announces the change and shows the new plan, with its AI allowance", async () => {
+    const usage = vi.spyOn(reads, "GetAiCfoUsage").mockReturnValue({
+      aiCfoUsage: { aiCfoTokensUsed: 5, aiCfoTokensMax: 7_000_000 },
+    });
+    approveThere();
+    await refresh();
+    usage.mockRestore();
+    expect(sheet()).toBeNull();
+    expect(toasts()).toEqual([upgrade.done]);
+    upgrade.shows();
+    expect(document.body).toHaveTextContent("7,000,000");
+    expect(server.sent).toEqual(["ChangePlan"]);
+    expect(
+      vi
+        .mocked(track)
+        .mock.calls.filter(([event]) => event === "payment_action_completed"),
+    ).toEqual([
+      [
+        "payment_action_completed",
+        expect.objectContaining({
+          from: "growth_yearly",
+          to: "organization_yearly",
+        }),
+      ],
+    ]);
+  });
+
+  it("goes on asking while the payment is open", async () => {
+    await refresh();
+    expect(approvalLink()).toBeInTheDocument();
+    expect(toasts()).toEqual([]);
+
+    approveThere();
+    await refresh();
+    expect(sheet()).toBeNull();
+    expect(toasts()).toEqual([upgrade.done]);
+  });
+
+  it("goes on asking until the plan could be read", async () => {
+    approveThere();
+    server.failing = PLAN_READS;
+    await refresh();
+    expect(approvalLink()).toBeInTheDocument();
+    expect(toasts()).toEqual([refreshToast]);
+
+    server.failing = [];
+    await tryAgain();
+    expect(sheet()).toBeNull();
+    upgrade.shows();
+    await waitFor(() => expect(toasts()).toEqual([upgrade.done]));
+  });
+});
+
+describe("keyboard focus after Keep current", () => {
+  const keep = ACTIONS[2];
+  const title = () => screen.getByRole("heading", { name: "Subscription" });
+
+  it("moves to the section's title when the button is gone", async () => {
+    await start(keep);
+    await keep.confirm();
+    await settle();
+    keep.shows();
+    expect(title()).toHaveFocus();
+  });
+
+  it("returns to the button when the change stays scheduled", async () => {
+    await start(keep);
+    server.action = "refuse";
+    await keep.confirm();
+    await settle();
+    expect(button("Keep current")).toHaveFocus();
+  });
+
+  it("stays where the reader has moved it meanwhile", async () => {
+    await start(keep);
+    const elsewhere = document.body.appendChild(
+      document.createElement("button"),
+    );
+    fireEvent.click(button("Keep current"));
+    elsewhere.focus();
+    await settle();
+    expect(elsewhere).toHaveFocus();
+    elsewhere.remove();
   });
 });
 

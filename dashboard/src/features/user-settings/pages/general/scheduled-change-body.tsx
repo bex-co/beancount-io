@@ -289,7 +289,7 @@ export function ScheduledChangeBody({
                   : "userSettings.planChangeScheduleSwitch",
               )}
         </Button>
-        <Button variant="outline" onClick={onKeep}>
+        <Button variant="outline" disabled={busy} onClick={onKeep}>
           {t("userSettings.planChangeKeep", { plan: currentName })}
         </Button>
       </DialogFooter>
