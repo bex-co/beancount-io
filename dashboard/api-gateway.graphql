@@ -3113,7 +3113,7 @@ type Mutation {
     dryRun: Boolean
 
     """
-    Existing ledger file to write the transactions to; defaults to main.bean
+    Existing ledger file to write the transactions to. Omitted, the ledger's own options route each transaction by its date, as bulkEntries does.
     """
     filename: String
     transactions: [PlaidTransactionSubmitInput!]!
@@ -4288,8 +4288,13 @@ type PlaidSubmitResult {
   success: Boolean!
   addedCount: Float!
   message: String
+
+  """The ledger files the transactions were written to; null on a preview."""
+  files: [String!]
   dryRun: Boolean
   wouldAddCount: Float
+
+  """Each transaction, with the filename it would be written to."""
   preview: [JSONObject!]
 }
 

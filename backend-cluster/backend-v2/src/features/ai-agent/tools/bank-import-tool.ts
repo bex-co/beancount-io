@@ -224,7 +224,7 @@ const submitInput = z.object({
     .string()
     .optional()
     .describe(
-      "Which ledger file to append to; must exist. Omitted writes to main.bean.",
+      "Which ledger file to append to; must exist. Omitted, the ledger's options route each row by date.",
     ),
   dry_run: dryRunField,
   dryRun: dryRunAliasField,
@@ -253,7 +253,7 @@ export const BANK_OPERATIONS = {
     "submit",
     "import",
     submitInput,
-    "Write staged bank transactions into the ledger as directives, each booked against the given target account. The preview, the file and `entryHashes` keep the order of `transactions`. dry_run returns the transactions it would write without committing; its validation is the ledger's current bean-check errors, not a projection.",
+    "Write staged bank transactions into the ledger as directives, each booked against the given target account. The preview, each file and `entryHashes` keep the order of `transactions`. dry_run returns the transactions it would write without committing; its validation is the ledger's current bean-check errors, not a projection.",
     submitTransactions,
   ),
   discard: bankOperation(
@@ -442,16 +442,16 @@ async function submitTransactions(
     ledgerId,
     submit,
   );
-  // The file and hashes the write reports, so an agent need not query to find
+  // The files and hashes the write reports, so an agent need not query to find
   // the entries it just added (w5/942).
-  const { entryHashes, targetFile, ...submitted } = written;
+  const { entryHashes, files, targetFile: _targetFile, ...submitted } = written;
   return {
     ...submitted,
     summary: summarizeWrite(
       `Submitted ${transactions.length} bank transaction(s)${normalizedFilename ? ` to ${normalizedFilename}` : ""}`,
       validation,
     ),
-    wrote: targetFile ? [{ path: targetFile }] : [],
+    wrote: (files ?? []).map((path) => ({ path })),
     entryHashes: entryHashes ?? [],
     validation,
   };

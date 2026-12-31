@@ -840,6 +840,12 @@ const koPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
   },
+  "plaid.transactionReview.refusal.optionFile": {
+    message:
+      "원장의 {option} 옵션이 이 거래를 {file}(으)로 보내지만, 이 파일은 사용할 수 없습니다. 가져올 파일을 선택하거나 옵션을 수정하세요.",
+    description:
+      "Shown beside Submit when no target file is chosen and the ledger's own option for where transactions go names a file outside the ledger or with a name not every system can store - interpolation: {option} is the option's name as written in the ledger (transaction_file), {file} is the file path",
+  },
   "plaid.transactionReview.refusal.accountNotMapped": {
     message:
       "{account}에 원장 계정이 없습니다. 해당 행에 원본 계좌를 지정하거나 계좌 관리에서 연결하세요.",

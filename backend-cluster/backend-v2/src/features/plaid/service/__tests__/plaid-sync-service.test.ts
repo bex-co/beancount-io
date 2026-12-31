@@ -70,7 +70,7 @@ const mockPlaidClient = {
 };
 
 const mockFavaApiClient = {
-  reports: { getLedgerAccounts: jest.fn() },
+  reports: { getLedgerAccounts: jest.fn(), getLedgerBcioOptions: jest.fn() },
   entries: { addBulkEntries: jest.fn() },
   ledgers: { getLedgerFile: jest.fn() },
   shell: { queryShellPost: jest.fn() },
@@ -678,6 +678,15 @@ describe("PlaidSyncService", () => {
       },
     ];
 
+    beforeEach(() => {
+      mockFavaApiClient.reports.getLedgerBcioOptions.mockResolvedValue({
+        data: { success: true, data: {} },
+      });
+      mockFavaApiClient.ledgers.getLedgerFile.mockResolvedValue({
+        data: { success: true, data: { content: "" } },
+      });
+    });
+
     it("should submit transactions to ledger successfully", async () => {
       mockPlaidTransactionModel.getByTransactionIds.mockResolvedValue(
         mockTransactions,
@@ -844,6 +853,7 @@ describe("PlaidSyncService", () => {
       );
 
       expect(result.entryHashes).toEqual(["abc123"]);
+      expect(result.files).toEqual(["main.bean"]);
       expect(result.targetFile).toBe("main.bean");
     });
 
@@ -853,9 +863,6 @@ describe("PlaidSyncService", () => {
       );
       mockPlaidAccountModel.getById.mockResolvedValue(mockAccount);
       mockPlaidItemModel.getById.mockResolvedValue(mockItem);
-      mockFavaApiClient.ledgers.getLedgerFile.mockResolvedValue({
-        data: { success: true, data: { content: "" } },
-      });
       mockFavaApiClient.entries.addBulkEntries.mockResolvedValue({
         data: {
           success: true,
@@ -871,6 +878,7 @@ describe("PlaidSyncService", () => {
         "bank/2024.bean",
       );
 
+      expect(result.files).toEqual(["bank/2024.bean"]);
       expect(result.targetFile).toBe("bank/2024.bean");
     });
 
@@ -1095,11 +1103,11 @@ describe("PlaidSyncService", () => {
       expect(mockFavaApiClient.entries.addBulkEntries).toHaveBeenCalledWith(
         ledgerOwner,
         ledgerName,
-        expect.objectContaining({ filename: "books/2026.bean" }),
+        { entries: [expect.objectContaining({ filename: "books/2026.bean" })] },
       );
     });
 
-    it("should leave filename undefined when none is given, so the ledger defaults to main.bean", async () => {
+    it("sends each entry to main.bean when no file is given and no option routes it", async () => {
       mockPlaidTransactionModel.getByTransactionIds.mockResolvedValue(
         mockTransactions,
       );
@@ -1117,12 +1125,13 @@ describe("PlaidSyncService", () => {
         txInputs,
       );
 
-      expect(mockFavaApiClient.ledgers.getLedgerFile).not.toHaveBeenCalled();
-      expect(mockFavaApiClient.entries.addBulkEntries).toHaveBeenCalledWith(
-        ledgerOwner,
-        ledgerName,
-        expect.objectContaining({ filename: undefined }),
-      );
+      expect(mockFavaApiClient.entries.addBulkEntries.mock.calls).toEqual([
+        [
+          ledgerOwner,
+          ledgerName,
+          { entries: [expect.objectContaining({ filename: "main.bean" })] },
+        ],
+      ]);
     });
 
     it("should reject a target filename that does not exist without writing anything", async () => {

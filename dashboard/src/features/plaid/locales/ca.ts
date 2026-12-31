@@ -1066,6 +1066,12 @@ const caPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
   },
+  "plaid.transactionReview.refusal.optionFile": {
+    message:
+      "L'opció {option} del llibre major envia aquestes transaccions a {file}, un fitxer que no es pot fer servir. Trieu un fitxer on importar o corregiu l'opció.",
+    description:
+      "Shown beside Submit when no target file is chosen and the ledger's own option for where transactions go names a file outside the ledger or with a name not every system can store - interpolation: {option} is the option's name as written in the ledger (transaction_file), {file} is the file path",
+  },
   "plaid.transactionReview.refusal.accountNotMapped": {
     message:
       "{account} no té cap compte del llibre major. Doneu un compte d'origen a les seves files o vinculeu-lo a Gestiona els comptes.",

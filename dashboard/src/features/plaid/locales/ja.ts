@@ -843,6 +843,12 @@ const jaPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
   },
+  "plaid.transactionReview.refusal.optionFile": {
+    message:
+      "台帳のオプション {option} はこれらの取引を {file} に振り分けますが、このファイルは使用できません。インポート先のファイルを選択するか、オプションを修正してください。",
+    description:
+      "Shown beside Submit when no target file is chosen and the ledger's own option for where transactions go names a file outside the ledger or with a name not every system can store - interpolation: {option} is the option's name as written in the ledger (transaction_file), {file} is the file path",
+  },
   "plaid.transactionReview.refusal.accountNotMapped": {
     message:
       "{account}には台帳の勘定がありません。その行に取引元口座を設定するか、「口座を管理」で対応付けてください。",

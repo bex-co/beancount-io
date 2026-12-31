@@ -962,6 +962,12 @@ const dePlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
   },
+  "plaid.transactionReview.refusal.optionFile": {
+    message:
+      "Die Option {option} des Hauptbuchs leitet diese Transaktionen in die Datei {file}, die nicht verwendet werden kann. Wählen Sie eine Zieldatei für den Import oder korrigieren Sie die Option.",
+    description:
+      "Shown beside Submit when no target file is chosen and the ledger's own option for where transactions go names a file outside the ledger or with a name not every system can store - interpolation: {option} is the option's name as written in the ledger (transaction_file), {file} is the file path",
+  },
   "plaid.transactionReview.refusal.accountNotMapped": {
     message:
       "{account} hat kein Hauptbuchkonto. Geben Sie seinen Zeilen ein Quellkonto oder ordnen Sie es unter „Konten verwalten“ zu.",

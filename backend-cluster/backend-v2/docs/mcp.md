@@ -1148,7 +1148,7 @@ is what to fix (w31-routine/152). So is one that names a file the write would
 create under a path not every system can store (`<>:"|?*`, a part ending in a dot or
 a space, a Windows device name), such as `notes-<year>.bean` with `<year>`
 written for `{year}`: the preview is refused as its commit is, and a file that
-already has such a name is still written (w31-routine/451). The same applies to `addLedgerEntries`. A file whose own directives are out of date order gets
+already has such a name is still written (w31-routine/451). The same applies to `addLedgerEntries` and `importStagedBankTransactions`. A file whose own directives are out of date order gets
 them appended, and says so in `appendedUnsorted`.
 
 A `"` that no later quote in the file closes, as a half-typed `note` leaves,
@@ -1410,8 +1410,17 @@ After linking:
    `RESOURCE_LIMIT_REACHED`.
 4. Call `importStagedBankTransactions` with
    `transactions: [{ transactionId, targetAccount, sourceAccount? }]`.
-   Optional `filename` selects an existing ledger file. The preview, the file
-   and `entryHashes` keep the order of `transactions` (w31-routine/677).
+   The ledger's own options route each row by its date, as they route a
+   transaction `addLedgerEntries` adds: `transaction_file`, else
+   `default_file`, else `main.bean`. Under `txns/{year}.bean` an import that
+   spans New Year writes two files, and a new year's file is created and
+   included. Each row of the preview names its file as `filename`, and `wrote`
+   lists every file written (`files` on REST and GraphQL). Optional `filename`
+   sends every row to one existing file instead, whatever the options say. An
+   option that names no usable file is refused as `addLedgerEntries` refuses
+   it, in the preview too, unless `filename` is given (w31-routine/678). The
+   preview, each file and `entryHashes` keep the order of `transactions`
+   (w31-routine/677).
 5. Call `discardStagedBankTransactions` with `transactionIds` to remove
    unwanted staged transactions.
 

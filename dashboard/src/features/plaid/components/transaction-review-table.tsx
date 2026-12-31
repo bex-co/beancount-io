@@ -141,7 +141,7 @@ export function TransactionReviewTable({
   /** Bank accounts (Plaid account ids) the table is narrowed to. Several can be
    * active at once; empty means no filter. */
   const [accountFilters, setAccountFilters] = useState<string[]>([]);
-  /** Empty means "let the backend decide", which writes to main.bean. */
+  /** Empty lets the ledger's own options route each row by its date. */
   const [targetFile, setTargetFile] = useState("");
   const { toast } = useToast();
   const formatError = useErrorMessage();

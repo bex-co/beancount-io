@@ -135,8 +135,8 @@ def sync_detailed(
     """Write staged transactions into the ledger
 
      Appends the named transactions as beancount directives, in the order sent, which `entryHashes` and
-    the preview keep. `dry_run=true` runs every check and returns the exact entries that would be
-    written.
+    the preview keep. `files` names every file written. `dry_run=true` runs every check and returns the
+    exact entries that would be written, each with the `filename` it would go to.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -182,8 +182,8 @@ def sync(
     """Write staged transactions into the ledger
 
      Appends the named transactions as beancount directives, in the order sent, which `entryHashes` and
-    the preview keep. `dry_run=true` runs every check and returns the exact entries that would be
-    written.
+    the preview keep. `files` names every file written. `dry_run=true` runs every check and returns the
+    exact entries that would be written, each with the `filename` it would go to.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -224,8 +224,8 @@ async def asyncio_detailed(
     """Write staged transactions into the ledger
 
      Appends the named transactions as beancount directives, in the order sent, which `entryHashes` and
-    the preview keep. `dry_run=true` runs every check and returns the exact entries that would be
-    written.
+    the preview keep. `files` names every file written. `dry_run=true` runs every check and returns the
+    exact entries that would be written, each with the `filename` it would go to.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -269,8 +269,8 @@ async def asyncio(
     """Write staged transactions into the ledger
 
      Appends the named transactions as beancount directives, in the order sent, which `entryHashes` and
-    the preview keep. `dry_run=true` runs every check and returns the exact entries that would be
-    written.
+    the preview keep. `files` names every file written. `dry_run=true` runs every check and returns the
+    exact entries that would be written, each with the `filename` it would go to.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

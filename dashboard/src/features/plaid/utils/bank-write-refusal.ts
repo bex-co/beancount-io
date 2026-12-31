@@ -25,6 +25,8 @@ const ROW_REFUSALS = [
   ],
 ] as const;
 const FILE_NOT_FOUND = /^Target file "(.+)" not found in ledger$/;
+const OPTION_FILE =
+  /^The ledger's `(\w+)` option.* routes this entry to "(.+)", (?:which|a new file) /;
 const ACCOUNT_NOT_MAPPED = /^Account (\S+) not mapped to ledger account$/;
 
 /**
@@ -53,6 +55,12 @@ export function readBankWriteRefusal(
       return {
         key: "plaid.transactionReview.refusal.fileNotFound",
         values: { file },
+      };
+    const [, option, optionFile] = OPTION_FILE.exec(message) ?? [];
+    if (option && optionFile)
+      return {
+        key: "plaid.transactionReview.refusal.optionFile",
+        values: { option, file: optionFile },
       };
     const accountId = ACCOUNT_NOT_MAPPED.exec(message)?.[1];
     const account = accountId && accountName(accountId);

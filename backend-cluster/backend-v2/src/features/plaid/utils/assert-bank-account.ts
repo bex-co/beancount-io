@@ -18,8 +18,7 @@ const SOURCE_ACCOUNT_HINT =
   'Pass a colon-separated Beancount account name such as "Assets:Bank:Checking".';
 const LEDGER_ACCOUNT_HINT =
   'Pass a colon-separated Beancount account name such as "Assets:Bank:Checking" or "Liabilities:CreditCard:Visa".';
-const TARGET_FILENAME_HINT =
-  'Pass an existing relative ledger file path for filename such as "bank/2026.bean", or omit filename to write to main.bean.';
+const TARGET_FILENAME_HINT = `Pass an existing relative ledger file path for filename such as "bank/2026.bean", or omit filename to let the ledger's options route each transaction by its date.`;
 
 function assertBankAccountName(
   account: string,

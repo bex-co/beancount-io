@@ -21,12 +21,9 @@ import {
   Open,
   Close,
   Pad,
-  type BcioOptionsPublic,
   TOKEN_RULE_HINT,
-  rethrowFavaError,
   unwrapFavaResponse,
 } from "@/foundation/fava";
-import { logger } from "@/shared/logger";
 import { operationNotAllowedFromCause } from "@/features/ledger/utils/operation-not-allowed-from-cause";
 import { BadUserInputError } from "@/shared/errors";
 import { BudgetInterval } from "@/features/ledger/utils/budget-interval";
@@ -35,10 +32,14 @@ import {
   withBudgetIssues,
 } from "@/features/ledger/utils/budget-account-check";
 import { assertBulkEntriesSize } from "@/features/ledger/utils/bulk-entries-cap";
-import { routeEntry } from "@/features/ledger/utils/entry-file-resolver";
+import type { routeEntry } from "@/features/ledger/utils/entry-file-resolver";
+import {
+  ensureRoutedFiles,
+  includedFilesNote,
+  routeEntries,
+} from "@/features/ledger/operations/routed-entry-files";
 import { parseDirectiveDate } from "@/features/ledger/utils/directive-date";
 import { decimalNumberRefusal } from "@/features/ledger/utils/decimal-number";
-import { LEDGER_ENTRY_POINT } from "@/features/ledger/utils/ledger-entry-point";
 import { directiveLimitExemptParams } from "@/features/ledger/operations/directive-limit-bypass";
 import type { FavaApiClient } from "@/foundation/fava";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
@@ -661,8 +662,6 @@ interface WrittenEntries {
 }
 
 class FavaLedgerEntryWriter implements ILedgerEntryWriter {
-  private readonly logger = logger.child({ module: "ledger-entry-service" });
-
   constructor(private readonly favaClientFactory: IFavaClientFactory) {}
 
   /**
@@ -889,83 +888,28 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       throw budgetIssues[0];
     }
 
-    // Fetch routing options once for the whole batch.
-    const bcioData = await this.fetchBcioOptions(
-      favaApiClient,
-      ledgerOwner,
-      ledgerName,
-    );
+    const target = {
+      client: favaApiClient,
+      owner: ledgerOwner,
+      repo: ledgerName,
+    };
+    const routes = await routeEntries({
+      ...target,
+      entries: inputs.map((input, index) => ({
+        type: ENTRY_FILE_TYPE[input.type],
+        date: dates[index],
+      })),
+    });
     const budgetRoots = inputs.some(
       (input) => input.type === "budget" && !input.entry.account.includes(":"),
     )
       ? await this.fetchBudgetRoots(favaApiClient, ledgerOwner, ledgerName)
       : [];
 
-    const routes = inputs.map((input, index) =>
-      bcioData
-        ? routeEntry(ENTRY_FILE_TYPE[input.type], dates[index], bcioData)
-        : undefined,
-    );
     const entries: BulkEntries = inputs.map((input, index) =>
-      this.buildEntry(input, routes[index]?.path, budgetRoots),
+      this.buildEntry(input, routes[index].path, budgetRoots),
     );
-
-    // Each distinct target file must exist before committing; a dry run
-    // creates nothing, and the ledger checks a missing one as empty.
-    const distinctFiles = [
-      ...new Set(
-        entries
-          .map((entry) => entry.filename)
-          .filter((filename): filename is string => Boolean(filename)),
-      ),
-    ];
-    // A routed file with an unportable path is refused, naming its
-    // option, when the write would create it. A preview asks after that file
-    // alone, so it is refused as its commit is (w31-routine/451).
-    const newFileRefusals = new Map(
-      routes.flatMap((route) =>
-        route?.newFileRefusal
-          ? [[route.path, route.newFileRefusal] as const]
-          : [],
-      ),
-    );
-    const missing: string[] = [];
-    for (const filename of dryRun
-      ? [...newFileRefusals.keys()]
-      : distinctFiles) {
-      if (
-        !(await this.fileExists(
-          favaApiClient,
-          ledgerOwner,
-          ledgerName,
-          filename,
-        ))
-      ) {
-        const refusal = newFileRefusals.get(filename);
-        if (refusal) throw refusal;
-        missing.push(filename);
-      }
-    }
-    if (missing.length > 0) {
-      // Ask the ledger first: a refused write (unbalanced, a new bean-check
-      // error, the directive limit) must not leave an empty routed file and a
-      // "chore: create file" commit behind (w21/683, w31-routine/092).
-      await this.addEntries(
-        favaApiClient,
-        ledgerOwner,
-        ledgerName,
-        entries,
-        platform,
-        allowInvalid,
-        true,
-        { refuseOnError: true, attachments },
-      );
-      for (const filename of missing) {
-        await this.createFile(favaApiClient, ledgerOwner, ledgerName, filename);
-      }
-    }
-
-    const add = (asDryRun: boolean, base?: string) =>
+    const add = (asDryRun: boolean, base?: string, refuse = refuseOnError) =>
       this.addEntries(
         favaApiClient,
         ledgerOwner,
@@ -974,8 +918,13 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
         platform,
         allowInvalid,
         asDryRun,
-        { refuseOnError, attachments, base },
+        { refuseOnError: refuse, attachments, base },
       );
+    await ensureRoutedFiles({
+      ...target,
+      routes,
+      ...(!dryRun && { check: () => add(true, undefined, true) }),
+    });
     const written = run
       ? await this.addOnce(run, favaApiClient, ledgerOwner, ledgerName, add)
       : await add(dryRun);
@@ -983,12 +932,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
     const validation = withBudgetIssues(written.validation, budgetIssues);
 
     const noun = inputs.length === 1 ? "entry" : "entries";
-    // A routed file nothing included is included from the entry point in the
-    // same commit (w23-routine/062); the result says so. A preview would include it.
-    const included =
-      includedFiles.length > 0
-        ? `; ${LEDGER_ENTRY_POINT} ${dryRun ? "would include" : "now includes"} ${includedFiles.join(", ")}`
-        : "";
+    const included = includedFilesNote(includedFiles, dryRun);
     return {
       success: true,
       dryRun,
@@ -998,7 +942,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       // Nothing landed on a dry run; the preview carries where it would.
       files: dryRun
         ? []
-        : [...distinctFiles, ...attachments.map(({ path }) => path)],
+        : [...new Set([...routes, ...attachments].map(({ path }) => path))],
       entryHashes,
       ...(includedFiles.length > 0 && { includedFiles }),
       ...(commit && { commit }),
@@ -1202,55 +1146,6 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       "get ledger options",
     );
     return [name_income, name_expenses];
-  }
-
-  private async fetchBcioOptions(
-    favaApiClient: LedgerEntryFavaClient,
-    ledgerOwner: string,
-    ledgerName: string,
-  ): Promise<BcioOptionsPublic | undefined> {
-    const bcioResponse = await favaApiClient.reports
-      .getLedgerBcioOptions(ledgerOwner, ledgerName)
-      .catch(rethrowFavaError("get the ledger's Beancount.io options"));
-    return bcioResponse.data.success ? bcioResponse.data.data : undefined;
-  }
-
-  private async fileExists(
-    favaApiClient: LedgerEntryFavaClient,
-    ledgerOwner: string,
-    ledgerName: string,
-    filename: string,
-  ): Promise<boolean> {
-    const existsResponse = await favaApiClient.ledgers
-      .getLedgerFile(ledgerOwner, ledgerName, { path: filename })
-      .catch(rethrowFavaError("check for the ledger file"));
-    return Boolean(existsResponse.data.success && existsResponse.data.data);
-  }
-
-  private async createFile(
-    favaApiClient: LedgerEntryFavaClient,
-    ledgerOwner: string,
-    ledgerName: string,
-    filename: string,
-  ): Promise<void> {
-    this.logger.info("Creating missing ledger file", {
-      filename,
-      ledgerOwner,
-      ledgerName,
-    });
-    await unwrapFavaResponse(
-      favaApiClient.ledgers.createLedgerFile(ledgerOwner, ledgerName, {
-        path: filename,
-        content: "",
-        message: "chore: create file",
-      }),
-      "create ledger file before inserting entry",
-      (cause) =>
-        operationNotAllowedFromCause(
-          "create ledger file before inserting entry",
-          cause,
-        ),
-    );
   }
 
   /**

@@ -1063,6 +1063,12 @@ const frPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
   },
+  "plaid.transactionReview.refusal.optionFile": {
+    message:
+      "L'option {option} du livre de comptes envoie ces transactions vers {file}, un fichier inutilisable. Choisissez un fichier dans lequel importer ou corrigez l'option.",
+    description:
+      "Shown beside Submit when no target file is chosen and the ledger's own option for where transactions go names a file outside the ledger or with a name not every system can store - interpolation: {option} is the option's name as written in the ledger (transaction_file), {file} is the file path",
+  },
   "plaid.transactionReview.refusal.accountNotMapped": {
     message:
       "{account} n'a pas de compte du livre. Donnez un compte source à ses lignes ou associez-le dans Gérer les comptes.",

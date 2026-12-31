@@ -249,7 +249,7 @@ export class PlaidMutationResolver {
     @Arg("filename", () => String, {
       nullable: true,
       description:
-        "Existing ledger file to write the transactions to; defaults to main.bean",
+        "Existing ledger file to write the transactions to. Omitted, the ledger's own options route each transaction by its date, as bulkEntries does.",
     })
     filename?: string,
     @Arg("dryRun", () => Boolean, {

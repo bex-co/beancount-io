@@ -301,6 +301,13 @@ export class PlaidSubmitResult {
   @Field(() => String, { nullable: true })
   message?: string;
 
+  @Field(() => [String], {
+    nullable: true,
+    description:
+      "The ledger files the transactions were written to; null on a preview.",
+  })
+  files?: string[];
+
   // A `dryRun` answer only (w1/211): the transactions it would write.
   @Field(() => Boolean, { nullable: true })
   dryRun?: boolean;
@@ -308,7 +315,10 @@ export class PlaidSubmitResult {
   @Field(() => Number, { nullable: true })
   wouldAddCount?: number;
 
-  @Field(() => [GraphQLJSONObject], { nullable: true })
+  @Field(() => [GraphQLJSONObject], {
+    nullable: true,
+    description: "Each transaction, with the filename it would be written to.",
+  })
   preview?: unknown[];
 }
 

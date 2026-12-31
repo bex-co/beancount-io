@@ -1060,6 +1060,12 @@ const esPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
   },
+  "plaid.transactionReview.refusal.optionFile": {
+    message:
+      "La opción {option} del libro mayor envía estas transacciones a {file}, un archivo que no se puede usar. Elige un archivo en el que importar o corrige la opción.",
+    description:
+      "Shown beside Submit when no target file is chosen and the ledger's own option for where transactions go names a file outside the ledger or with a name not every system can store - interpolation: {option} is the option's name as written in the ledger (transaction_file), {file} is the file path",
+  },
   "plaid.transactionReview.refusal.accountNotMapped": {
     message:
       "{account} no tiene cuenta del libro mayor. Asigna una cuenta de origen a sus filas o vincúlala en Gestionar cuentas.",

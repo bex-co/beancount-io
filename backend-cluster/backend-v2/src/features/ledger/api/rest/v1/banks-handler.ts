@@ -295,7 +295,7 @@ export const BANK_ROUTES = [
     path: `${V1}/bank-transactions/submit`,
     summary: "Write staged transactions into the ledger",
     description:
-      "Appends the named transactions as beancount directives, in the order sent, which `entryHashes` and the preview keep. `dry_run=true` runs every check and returns the exact entries that would be written.",
+      "Appends the named transactions as beancount directives, in the order sent, which `entryHashes` and the preview keep. `files` names every file written. `dry_run=true` runs every check and returns the exact entries that would be written, each with the `filename` it would go to.",
     params: ledgerPathSchema,
     query: dryRunQuery,
     body: z
@@ -322,7 +322,8 @@ export const BANK_ROUTES = [
           )
           .min(1),
         filename: z.string().optional().openapi({
-          description: "Which ledger file to append to; must already exist",
+          description:
+            "Which ledger file to append to; must already exist. Omitted, the ledger's own options route each transaction by its date, as they route one added through `POST …/entries`.",
         }),
       })
       .strict()

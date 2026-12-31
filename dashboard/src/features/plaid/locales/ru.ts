@@ -1141,6 +1141,12 @@ const ruPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
   },
+  "plaid.transactionReview.refusal.optionFile": {
+    message:
+      "Параметр {option} этой книги направляет эти транзакции в файл {file}, который нельзя использовать. Выберите файл для импорта или исправьте параметр.",
+    description:
+      "Shown beside Submit when no target file is chosen and the ledger's own option for where transactions go names a file outside the ledger or with a name not every system can store - interpolation: {option} is the option's name as written in the ledger (transaction_file), {file} is the file path",
+  },
   "plaid.transactionReview.refusal.accountNotMapped": {
     message:
       "У счёта {account} нет счёта книги. Укажите исходный счёт для его строк или сопоставьте его в разделе «Управление счетами».",

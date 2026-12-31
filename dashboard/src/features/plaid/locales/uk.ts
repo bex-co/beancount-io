@@ -1147,6 +1147,12 @@ const ukPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
   },
+  "plaid.transactionReview.refusal.optionFile": {
+    message:
+      "Параметр {option} цієї книги спрямовує ці транзакції у файл {file}, який не можна використати. Виберіть файл для імпорту або виправте параметр.",
+    description:
+      "Shown beside Submit when no target file is chosen and the ledger's own option for where transactions go names a file outside the ledger or with a name not every system can store - interpolation: {option} is the option's name as written in the ledger (transaction_file), {file} is the file path",
+  },
   "plaid.transactionReview.refusal.accountNotMapped": {
     message:
       "Рахунок {account} не має рахунку книги. Укажіть вихідний рахунок для його рядків або зіставте його в розділі «Керування рахунками».",

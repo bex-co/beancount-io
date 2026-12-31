@@ -836,6 +836,12 @@ const zhPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
   },
+  "plaid.transactionReview.refusal.optionFile": {
+    message:
+      "账本选项 {option} 将这些交易写入 {file}，但该文件无法使用。请选择要导入到的文件，或更正该选项。",
+    description:
+      "Shown beside Submit when no target file is chosen and the ledger's own option for where transactions go names a file outside the ledger or with a name not every system can store - interpolation: {option} is the option's name as written in the ledger (transaction_file), {file} is the file path",
+  },
   "plaid.transactionReview.refusal.accountNotMapped": {
     message:
       "{account} 没有对应的账本账户。请为其各行指定来源账户，或在“管理账户”中进行映射。",

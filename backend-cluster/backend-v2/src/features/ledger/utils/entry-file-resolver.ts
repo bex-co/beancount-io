@@ -120,13 +120,14 @@ function routedPath(
   option: RoutingOption,
   value: string,
   interpolated: string,
+  wayAround: string,
 ): EntryRoute {
   const path = fromLedgerRoot(interpolated);
   const refusal = (outcome: string, fix: string) =>
     new BadUserInputError(
       `The ledger's \`${option}\` option${writtenAs(value, path)} routes this entry to ${JSON.stringify(path)}, ${outcome}`,
       undefined,
-      `Fix the ledger's \`custom "beancountio-option" "${option}"\` line so it names ${fix}, or ${APPEND_ENTRY_AS_TEXT_HINT}`,
+      `Fix the ledger's \`custom "beancountio-option" "${option}"\` line so it names ${fix}, or ${wayAround}`,
     );
   const unsafe = isOutsideLedger(path)
     ? "is outside the ledger"
@@ -185,11 +186,15 @@ export function resolveReceiptFolder(opts: BcioOptionsPublic): string {
  * The resolved path is then interpolated with date-based template variables
  * and normalized to the repository path the ledger loads. A writer that
  * would create the file throws the route's `newFileRefusal`, when it has one.
+ *
+ * `wayAround` ends the hint of a refusal: how the caller's own write reaches
+ * a file without the option.
  */
 export function routeEntry(
   entryType: EntryType,
   entryDate: Date,
   opts: BcioOptionsPublic,
+  wayAround = APPEND_ENTRY_AS_TEXT_HINT,
 ): EntryRoute {
   // An option set to the empty string (a valueless `custom
   // "beancountio-option" "transaction_file"` stores `""`, mirroring Python)
@@ -204,7 +209,12 @@ export function routeEntry(
         : null;
   if (!option) return { path: LEDGER_ENTRY_POINT };
   const value = opts[option]!;
-  return routedPath(option, value, interpolateFilePath(value, entryDate));
+  return routedPath(
+    option,
+    value,
+    interpolateFilePath(value, entryDate),
+    wayAround,
+  );
 }
 
 /** The file {@link routeEntry} routes an entry to. */

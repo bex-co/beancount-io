@@ -54,6 +54,23 @@ describe("readBankWriteRefusal", () => {
     });
   });
 
+  // With no file chosen, the ledger's own options route the rows (w31-routine/678).
+  it.each([
+    [
+      'The ledger\'s `transaction_file` option routes this entry to "../2027.bean", which is outside the ledger',
+      { option: "transaction_file", file: "../2027.bean" },
+    ],
+    [
+      'The ledger\'s `default_file` option ("./txns-<year>.bean") routes this entry to "txns-<year>.bean", a new file whose path contains one of <>:"|?*, which Windows cannot store',
+      { option: "default_file", file: "txns-<year>.bean" },
+    ],
+  ])("names the ledger option and its file in %j", (message, values) => {
+    expect(read(refusal(message))).toEqual({
+      key: "plaid.transactionReview.refusal.optionFile",
+      values,
+    });
+  });
+
   it("does not recognize a row or account the table no longer holds", () => {
     expect(
       read(refusal("Transaction plaid_gone already synced to ledger")),

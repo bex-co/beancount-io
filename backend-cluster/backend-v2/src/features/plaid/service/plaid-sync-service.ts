@@ -30,6 +30,11 @@ import { operationNotAllowedFromCause } from "@/features/ledger/utils/operation-
 import { retryLostEntryWriteRace } from "@/features/ledger/utils/entry-write-race";
 import { createLedgerId, parseLedgerId } from "@/shared/str";
 import type { DirectiveLimitPreview } from "@/features/ledger/operations/directive-limit-preview";
+import {
+  ensureRoutedFiles,
+  includedFilesNote,
+  routeEntries,
+} from "@/features/ledger/operations/routed-entry-files";
 import type { IPlaidClient } from "./plaid-client";
 import { readBankToken } from "../utils/read-bank-token";
 import type { TransactionToCategorize } from "@/features/llm/types";
@@ -57,6 +62,7 @@ import {
   importedTransactionsQuery,
   plaidImportId,
 } from "../utils/plaid-constants";
+import type { BeancountTransaction } from "../types";
 import type { PlaidAccount } from "../data/plaid-account-model";
 import type { PlaidTransaction } from "../data/plaid-transaction-model";
 import type { CreatePlaidSyncLogInput } from "../data/plaid-sync-log-model";
@@ -85,19 +91,19 @@ export type PlaidSubmitResult = {
   message?: string;
   dryRun?: true;
   wouldAddCount?: number;
+  /** Each entry a commit would write, with the `filename` it would go to. */
   preview?: unknown[];
   /** The entry hash each committed entry now carries, in request order. */
   entryHashes?: string[];
-  /** The file the entries landed in: the one asked for, else the write's default. */
+  /** The files the entries landed in, each once, in request order. */
+  files?: string[];
+  /** The one file of `files`; absent when the entries landed in several. */
   targetFile?: string;
 };
 
-/**
- * Where the ledger's bulk write puts entries when no file is named. The bulk
- * response reports hashes but not the file, so this is the endpoint's
- * documented default (w5/942).
- */
-const DEFAULT_BULK_TARGET = "main.bean";
+/** A bank import's way around a routing option that names no usable file. */
+const NAME_IMPORT_FILE_HINT =
+  "import with `filename` naming a file the ledger already has.";
 
 /** What a delete did, or would do. */
 export type PlaidDeleteResult = {
@@ -870,7 +876,7 @@ export class PlaidSyncService implements IPlaidSyncService {
       }
     }
 
-    const beancountTransactions = [];
+    const beancountTransactions: BeancountTransaction[] = [];
     for (const tx of transactions) {
       const input = transactionInputs.find(
         (inp) => inp.transactionId === tx.transactionId,
@@ -906,9 +912,9 @@ export class PlaidSyncService implements IPlaidSyncService {
       userId,
     );
 
-    // The target file must already exist — we never create one, because a file
-    // nothing `include`s would swallow the entries silently. Checked before
-    // the preview return so a dry run refuses exactly what the write would.
+    // A named file must already exist: a mistyped name would otherwise start
+    // a file. Checked before the preview return, as the routes below are, so a
+    // dry run refuses exactly what the write would.
     if (filename) {
       const existsResponse = await favaApiClient.ledgers.getLedgerFile(
         ledgerOwner,
@@ -934,16 +940,34 @@ export class PlaidSyncService implements IPlaidSyncService {
       transactions,
     );
 
+    // A named file takes every row. With none, each row goes where the
+    // ledger's options route its date, as `addLedgerEntries` sends a
+    // transaction (w31-routine/678).
+    const ledger = {
+      client: favaApiClient,
+      owner: ledgerOwner,
+      repo: ledgerName,
+    };
+    const routes = filename
+      ? transactions.map(() => ({ path: filename }))
+      : await routeEntries({
+          ...ledger,
+          entries: transactions.map(({ date }) => ({
+            type: "Transaction",
+            date,
+          })),
+          wayAround: NAME_IMPORT_FILE_HINT,
+        });
+
     // Everything above is validation and construction — ownership, ledger
     // access, already-synced checks, account mapping, and the target file — so
     // a preview here is the exact set the write would append, not an estimate.
     if (dryRun) {
+      await ensureRoutedFiles({ ...ledger, routes });
       // The write is refused at the ledger service's commit when the owner's
       // directive limit is crossed; the preview refuses it the same way.
       await this.limitPreview?.assertRoom({
-        client: favaApiClient,
-        owner: ledgerOwner,
-        repo: ledgerName,
+        ...ledger,
         adding: beancountTransactions.length,
       });
       return {
@@ -951,30 +975,44 @@ export class PlaidSyncService implements IPlaidSyncService {
         addedCount: 0,
         dryRun: true,
         wouldAddCount: beancountTransactions.length,
-        preview: beancountTransactions,
+        preview: beancountTransactions.map((item, index) => ({
+          ...item,
+          filename: routes[index].path,
+        })),
       };
     }
 
-    const written = await unwrapFavaResponse(
-      favaApiClient.entries.addBulkEntries(ledgerOwner, ledgerName, {
-        entries: beancountTransactions.map((item) => ({
-          type: "transaction",
-          item,
-        })),
-        // Omitted ⇒ the ledger falls back to main.bean.
-        filename,
-      }),
-      "add transactions to ledger",
-      (cause) =>
-        operationNotAllowedFromCause("add transactions to ledger", cause),
-    ).catch((error: unknown) => {
-      // The bank import takes no allowInvalid, so its refusals must not
-      // offer one (w1/202).
-      throw withoutAllowInvalidOffer(error);
-    });
+    const addEntries = (check = false) =>
+      unwrapFavaResponse(
+        favaApiClient.entries.addBulkEntries(ledgerOwner, ledgerName, {
+          entries: beancountTransactions.map((item, index) => ({
+            type: "transaction",
+            item,
+            filename: routes[index].path,
+          })),
+          ...(check && { dryRun: true }),
+        }),
+        "add transactions to ledger",
+        (cause) =>
+          operationNotAllowedFromCause("add transactions to ledger", cause),
+      ).catch((error: unknown) => {
+        // The bank import takes no allowInvalid, so its refusals must not
+        // offer one (w1/202).
+        throw withoutAllowInvalidOffer(error);
+      });
+    if (!filename) {
+      await ensureRoutedFiles({
+        ...ledger,
+        routes,
+        check: () => addEntries(true),
+      });
+    }
     // A ledger service older than w23-routine/060 answers `null`.
-    const entryHashes =
-      (written as { entry_hashes?: string[] } | null)?.entry_hashes ?? [];
+    const written = (await addEntries()) as {
+      entry_hashes?: string[];
+      included_files?: string[];
+    } | null;
+    const files = [...new Set(routes.map(({ path }) => path))];
 
     const ledgerEntryHash = crypto
       .createHash("sha256")
@@ -997,15 +1035,16 @@ export class PlaidSyncService implements IPlaidSyncService {
       count: beancountTransactions.length,
       ledgerOwner,
       ledgerName,
-      filename,
+      files,
     });
 
     return {
       success: true,
       addedCount: beancountTransactions.length,
-      message: `Added ${beancountTransactions.length} transactions to ledger`,
-      entryHashes,
-      targetFile: filename ?? DEFAULT_BULK_TARGET,
+      message: `Added ${beancountTransactions.length} transactions to ledger${includedFilesNote(written?.included_files ?? [])}`,
+      entryHashes: written?.entry_hashes ?? [],
+      files,
+      ...(files.length === 1 && { targetFile: files[0] }),
     };
   }
 

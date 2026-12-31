@@ -156,6 +156,15 @@ async function fixture() {
       admin: { getLedgerByRepoId: getLedger },
     }),
     getPublicApiClient: async () => ({
+      // No routing option set, so rows go to main.bean, which exists.
+      reports: {
+        getLedgerBcioOptions: async () => ({
+          data: { success: true, data: {} },
+        }),
+      },
+      ledgers: {
+        getLedgerFile: async () => ({ data: { success: true, data: {} } }),
+      },
       shell: {
         queryShellPost: async (
           _owner: string,

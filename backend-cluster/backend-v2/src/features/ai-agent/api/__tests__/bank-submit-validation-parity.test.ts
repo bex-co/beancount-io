@@ -145,6 +145,11 @@ async function fixture(
       },
     }),
     getPublicApiClient: jest.fn(async () => ({
+      reports: {
+        getLedgerBcioOptions: async () => ({
+          data: { success: true, data: {} },
+        }),
+      },
       ledgers: { getLedgerFile },
       shell: { queryShellPost },
       entries: { addBulkEntries },
@@ -691,11 +696,9 @@ describe("bank transaction submit validation across REST, MCP, and GraphQL (w31-
         });
         expect(String(commit.mcpResult?.summary)).not.toContain("./");
         expect(f.addBulkEntries).toHaveBeenCalledTimes(1);
-        expect(f.addBulkEntries).toHaveBeenCalledWith(
-          "alice",
-          "main",
-          expect.objectContaining({ filename: "bank/2026.bean" }),
-        );
+        expect(f.addBulkEntries).toHaveBeenCalledWith("alice", "main", {
+          entries: [expect.objectContaining({ filename: "bank/2026.bean" })],
+        });
       } finally {
         await f.close();
       }

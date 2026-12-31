@@ -1048,6 +1048,9 @@ already landed, whose hint names each surface's journal read.
 `bank-batch-rows-parity.test.ts` sends an import and a discard with rows that are
 gone, someone else's, or repeated, and in another order than the stored one, to
 all three surfaces (w31-routine/677).
+`bank-import-routing-parity.test.ts` imports rows of two years without a
+`filename` on all three surfaces, and compares the files with the ones
+`addLedgerEntries` writes the same transactions to (w31-routine/678).
 
 ## Renaming an account (w1/m43)
 

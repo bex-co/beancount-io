@@ -19,7 +19,8 @@ class BankTransactionSubmission:
     """
     Attributes:
         transactions (list[BankTransactionSubmissionTransactionsItem]):
-        filename (str | Unset): Which ledger file to append to; must already exist
+        filename (str | Unset): Which ledger file to append to; must already exist. Omitted, the ledger's own options
+            route each transaction by its date, as they route one added through `POST …/entries`.
     """
 
     transactions: list[BankTransactionSubmissionTransactionsItem]

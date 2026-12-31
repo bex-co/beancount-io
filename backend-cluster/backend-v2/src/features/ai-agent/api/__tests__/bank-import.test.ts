@@ -738,6 +738,7 @@ describe("bank import on MCP", () => {
         success: true,
         addedCount: 1,
         entryHashes: ["hash-1"],
+        files: ["main.bean"],
         targetFile: "main.bean",
       });
 
@@ -750,6 +751,7 @@ describe("bank import on MCP", () => {
       ).result;
       expect(out.wrote).toEqual([{ path: "main.bean" }]);
       expect(out.entryHashes).toEqual(["hash-1"]);
+      expect(out).not.toHaveProperty("files");
       expect(out).not.toHaveProperty("targetFile");
     });
 
@@ -759,6 +761,7 @@ describe("bank import on MCP", () => {
         success: true,
         addedCount: 1,
         entryHashes: ["hash-1"],
+        files: ["bank/2024.bean"],
         targetFile: "bank/2024.bean",
       });
 

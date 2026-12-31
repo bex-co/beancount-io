@@ -1145,6 +1145,12 @@ const skPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the chosen target file does not exist in the ledger - interpolation: {file} is the file path",
   },
+  "plaid.transactionReview.refusal.optionFile": {
+    message:
+      "Voľba {option} účtovnej knihy posiela tieto transakcie do súboru {file}, ktorý sa nedá použiť. Vyberte súbor, do ktorého importovať, alebo voľbu opravte.",
+    description:
+      "Shown beside Submit when no target file is chosen and the ledger's own option for where transactions go names a file outside the ledger or with a name not every system can store - interpolation: {option} is the option's name as written in the ledger (transaction_file), {file} is the file path",
+  },
   "plaid.transactionReview.refusal.accountNotMapped": {
     message:
       "{account} nemá účet v účtovnej knihe. Priraďte jeho riadkom zdrojový účet alebo ho namapujte v časti Spravovať účty.",

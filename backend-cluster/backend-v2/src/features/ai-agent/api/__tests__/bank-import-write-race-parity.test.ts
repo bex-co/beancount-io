@@ -130,6 +130,9 @@ async function fixture() {
       },
     }),
     getPublicApiClient: async () => ({
+      // No routing option set, so rows go to main.bean, which exists.
+      reports: { getLedgerBcioOptions: async () => envelope({}) },
+      ledgers: { getLedgerFile: async () => envelope({ path: "main.bean" }) },
       shell: { queryShellPost },
       entries: { addBulkEntries },
     }),

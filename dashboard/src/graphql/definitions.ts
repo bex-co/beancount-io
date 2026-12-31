@@ -2354,7 +2354,10 @@ export type PlaidSubmitResult = {
   __typename: 'PlaidSubmitResult';
   addedCount: Scalars['Float']['output'];
   dryRun: Maybe<Scalars['Boolean']['output']>;
+  /** The ledger files the transactions were written to; null on a preview. */
+  files: Maybe<Array<Scalars['String']['output']>>;
   message: Maybe<Scalars['String']['output']>;
+  /** Each transaction, with the filename it would be written to. */
   preview: Maybe<Array<Scalars['JSONObject']['output']>>;
   success: Scalars['Boolean']['output'];
   wouldAddCount: Maybe<Scalars['Float']['output']>;
