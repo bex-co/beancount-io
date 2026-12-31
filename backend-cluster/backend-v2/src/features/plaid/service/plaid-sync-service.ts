@@ -1,5 +1,4 @@
 import { ALREADY_IMPORTED_HINT } from "@/shared/errors/lookup-hints";
-import { BANK_NOT_FOUND_HINT } from "@/shared/errors/lookup-hints";
 import crypto from "crypto";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import type { IModels } from "@/foundation/models";
@@ -10,7 +9,6 @@ import {
   InternalServerError,
   BadUserInputError,
   DomainError,
-  NotFoundError,
   ServiceUnavailableError,
   withoutAllowInvalidOffer,
 } from "@/shared/errors";
@@ -243,19 +241,21 @@ export class PlaidSyncService implements IPlaidSyncService {
       action,
       ledgerId,
     );
-    const transactions = await this.models.plaidTransaction.getByTransactionIds(
-      this.db,
-      transactionIds,
-    );
-    if (transactions.length !== transactionIds.length) {
-      // An agent handed the staged row's `id` for its `transactionId` and got
-      // this with nothing to go on (w5/m5/t004, 2026-10-21).
-      throw new BadUserInputError(
+    // An agent handed the staged row's `id` for its `transactionId` and got
+    // this with nothing to go on (w5/m5/t004, 2026-10-21). A transaction that
+    // is not the caller's own on this ledger is refused exactly as a missing
+    // one is.
+    const notFound = () =>
+      new BadUserInputError(
         "Some transactions not found in database",
         "transactionIds",
         "Pass each staged transaction's `transactionId`, as the staged-transaction list returns it, not its row `id`.",
       );
-    }
+    const transactions = await this.models.plaidTransaction.getByTransactionIds(
+      this.db,
+      transactionIds,
+    );
+    if (transactions.length !== transactionIds.length) throw notFound();
 
     const accounts = new Map<string, PlaidAccount>();
     for (const accountId of new Set(
@@ -265,9 +265,7 @@ export class PlaidSyncService implements IPlaidSyncService {
         this.db,
         accountId,
       );
-      if (!account) {
-        throw new BadUserInputError("Transaction account not found");
-      }
+      if (!account) throw notFound();
       accounts.set(account.id, account);
     }
 
@@ -281,12 +279,7 @@ export class PlaidSyncService implements IPlaidSyncService {
         item.userId !== identity.userId ||
         item.ledgerRepoId !== ledgerRepoId
       ) {
-        // Concealed like every other foreign bank resource.
-        throw new NotFoundError(
-          "Bank connection",
-          undefined,
-          BANK_NOT_FOUND_HINT,
-        );
+        throw notFound();
       }
     }
     // The item-bound decision as well, so the PDP verifies the chain and the

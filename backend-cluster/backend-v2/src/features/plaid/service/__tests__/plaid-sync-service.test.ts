@@ -1414,60 +1414,79 @@ describe("PlaidSyncService", () => {
       });
     });
 
-    it("should chain-verify against the resolved ledgerRepoId regardless of item.userId", async () => {
-      mockPlaidTransactionModel.getByTransactionIds.mockResolvedValue(
-        mockTransactions,
-      );
-      mockPlaidAccountModel.getById.mockResolvedValue(mockAccount);
-      mockPlaidItemModel.getById.mockResolvedValue({
-        ...mockItem,
-        userId: "other-user",
-        ledgerRepoId: 99,
-      });
-      mockAssertLedgerAccess.mockResolvedValue({
-        permission: "write",
-        ledgerOwnerId: userId,
-        ledgerRepoId: 42,
+    describe("a staged transaction that is not the caller's on this ledger", () => {
+      const submit = () =>
+        service
+          .submitTransactionsToLedger(
+            systemIdentity(userId),
+            ledgerOwner,
+            ledgerName,
+            txInputs,
+          )
+          .catch((error: unknown) => error);
+
+      async function missingIdRefusal() {
+        mockPlaidTransactionModel.getByTransactionIds.mockResolvedValueOnce([]);
+        return submit();
+      }
+
+      beforeEach(() => {
+        mockAssertLedgerAccess.mockResolvedValue({
+          permission: "write",
+          ledgerOwnerId: userId,
+          ledgerRepoId: 42,
+        });
+        mockFavaApiClient.entries.addBulkEntries.mockResolvedValue({
+          data: { success: true },
+        });
       });
 
-      await expect(
-        service.submitTransactionsToLedger(
-          systemIdentity(userId),
-          ledgerOwner,
-          ledgerName,
-          txInputs,
-        ),
-      ).rejects.toThrow("Bank connection not found");
-    });
+      it.each([
+        [
+          "another user's on another ledger",
+          { userId: "other-user", ledgerRepoId: 99 },
+        ],
+        [
+          "another user's on this ledger",
+          { userId: "other-user", ledgerRepoId: 42 },
+        ],
+        ["the caller's on another ledger", { userId, ledgerRepoId: 99 }],
+      ])("is refused as an id with no transaction: %s", async (_, owner) => {
+        const missing = await missingIdRefusal();
+        expect(missing).toBeInstanceOf(BadUserInputError);
+        mockPlaidTransactionModel.getByTransactionIds.mockResolvedValue(
+          mockTransactions,
+        );
+        mockPlaidAccountModel.getById.mockResolvedValue(mockAccount);
+        mockPlaidItemModel.getById.mockResolvedValue({
+          ...mockItem,
+          ...owner,
+        });
 
-    it("should reject when the item's ledgerRepoId matches but user binding differs", async () => {
-      mockPlaidTransactionModel.getByTransactionIds.mockResolvedValue(
-        mockTransactions,
-      );
-      mockPlaidAccountModel.getById.mockResolvedValue(mockAccount);
-      mockPlaidItemModel.getById.mockResolvedValue({
-        ...mockItem,
-        userId: "other-user",
-        ledgerRepoId: 42,
-      });
-      mockAssertLedgerAccess.mockResolvedValue({
-        permission: "write",
-        ledgerOwnerId: userId,
-        ledgerRepoId: 42,
-      });
-      mockFavaApiClient.entries.addBulkEntries.mockResolvedValue({
-        data: { success: true },
-      });
-      mockPlaidTransactionModel.markAsSynced.mockResolvedValue(undefined);
+        const refusal = await submit();
 
-      await expect(
-        service.submitTransactionsToLedger(
-          systemIdentity(userId),
-          ledgerOwner,
-          ledgerName,
-          txInputs,
-        ),
-      ).rejects.toThrow("Bank connection not found");
+        expect(refusal).toBeInstanceOf(BadUserInputError);
+        expect(refusal).toMatchObject({
+          category: (missing as BadUserInputError).category,
+          message: (missing as BadUserInputError).message,
+          metadata: (missing as BadUserInputError).metadata,
+        });
+        expect(mockFavaApiClient.entries.addBulkEntries).not.toHaveBeenCalled();
+        expect(mockPlaidTransactionModel.markAsSynced).not.toHaveBeenCalled();
+      });
+
+      it("is refused as missing when its account is gone", async () => {
+        const missing = await missingIdRefusal();
+        mockPlaidTransactionModel.getByTransactionIds.mockResolvedValue(
+          mockTransactions,
+        );
+        mockPlaidAccountModel.getById.mockResolvedValue(null);
+
+        expect(await submit()).toMatchObject({
+          category: (missing as BadUserInputError).category,
+          metadata: (missing as BadUserInputError).metadata,
+        });
+      });
     });
   });
 
@@ -1556,24 +1575,35 @@ describe("PlaidSyncService", () => {
       ).rejects.toThrow("already synced to ledger and cannot be deleted");
     });
 
-    it("should throw when transaction belongs to a different ledger", async () => {
-      mockPlaidTransactionModel.getByTransactionIds.mockResolvedValue(
-        mockTransactions,
-      );
-      mockPlaidAccountModel.getById.mockResolvedValue(mockAccount);
-      mockPlaidItemModel.getById.mockResolvedValue({
-        ...mockItem,
-        ledgerRepoId: 99,
-      });
+    it.each([
+      ["of another ledger", { ledgerRepoId: 99 }],
+      ["of another user", { userId: "other-user" }],
+    ])(
+      "refuses a transaction %s as an id with no transaction, deleting nothing",
+      async (_, owner) => {
+        mockPlaidTransactionModel.getByTransactionIds.mockResolvedValueOnce([]);
+        const missing = await service
+          .deleteTransactions(systemIdentity(userId), ledgerId, transactionIds)
+          .catch((error: unknown) => error);
+        mockPlaidTransactionModel.getByTransactionIds.mockResolvedValue(
+          mockTransactions,
+        );
+        mockPlaidAccountModel.getById.mockResolvedValue(mockAccount);
+        mockPlaidItemModel.getById.mockResolvedValue({ ...mockItem, ...owner });
 
-      await expect(
-        service.deleteTransactions(
-          systemIdentity(userId),
-          ledgerId,
-          transactionIds,
-        ),
-      ).rejects.toThrow("Bank connection not found");
-    });
+        const refusal = await service
+          .deleteTransactions(systemIdentity(userId), ledgerId, transactionIds)
+          .catch((error: unknown) => error);
+
+        expect(refusal).toBeInstanceOf(BadUserInputError);
+        expect(refusal).toMatchObject({
+          category: (missing as BadUserInputError).category,
+          message: (missing as BadUserInputError).message,
+          metadata: (missing as BadUserInputError).metadata,
+        });
+        expect(mockPlaidTransactionModel.deleteMany).not.toHaveBeenCalled();
+      },
+    );
 
     it("should throw ForbiddenError when the caller only has read access", async () => {
       mockPlaidTransactionModel.getByTransactionIds.mockResolvedValue(
