@@ -60,6 +60,8 @@ export interface PlaidAccountInfo {
   type: string;
   subtype: string | null;
   mask: string | null;
+  /** What the bank keeps the account in; null when Plaid names none we can book. */
+  currency: string | null;
 }
 
 /**

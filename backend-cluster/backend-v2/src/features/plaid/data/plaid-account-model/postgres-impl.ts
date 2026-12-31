@@ -150,6 +150,7 @@ export class PlaidAccountPostgresModel implements IPlaidAccountModel {
         accountType: input.accountType,
         accountSubtype: input.accountSubtype ?? null,
         mask: input.mask ?? null,
+        currency: input.currency,
         enabled: true,
         createdAt: now,
         updatedAt: now,

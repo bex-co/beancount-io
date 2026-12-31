@@ -4,6 +4,7 @@ import { assertPageArgs } from "@/shared/page-info";
 import { type DbExecutor } from "@/drizzle/drizzle";
 import { assertBankId, assertBankIds } from "../utils/assert-bank-id";
 import { assertBankLedgerAccount } from "../utils/assert-bank-account";
+import { assertBankCurrency } from "../utils/bank-currency";
 import { type IModels } from "@/foundation/models";
 import { type IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import {
@@ -55,27 +56,6 @@ import type { PlaidSyncLog } from "../data/plaid-sync-log-model/types";
 import type { PlaidSyncStatus } from "../types";
 
 const itemServiceLogger = logger.child({ module: "plaid-item-service" });
-
-/**
- * Beancount's commodity grammar, matching `legacy-posting-amount.ts` and the
- * ledger's check on a structured write: one uppercase letter, or an uppercase
- * letter then uppercase letters, digits, and `'._-`, ending in an uppercase
- * letter or digit, of any length (w31-routine/378); or a futures contract, a slash
- * then such a code, with digits and `'._-` allowed before its first capital
- * (`/6E`, w21/651, w6/m14).
- */
-const BEANCOUNT_COMMODITY_RE =
-  /^(?:\/[0-9'._-]*)?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/;
-
-function assertBankCurrency(currency: string): void {
-  if (!BEANCOUNT_COMMODITY_RE.test(currency)) {
-    throw new BadUserInputError(
-      `currency ${JSON.stringify(currency)} is not a valid Beancount currency`,
-      "currency",
-      'Pass an uppercase Beancount currency code such as "USD", "EUR", or "VBTLX".',
-    );
-  }
-}
 
 /**
  * A connection's newest sync: how it ended, when (`completedAt`, else
@@ -1211,6 +1191,7 @@ export class PlaidItemService implements IPlaidItemService {
           accountType: account.type,
           accountSubtype: account.subtype ?? undefined,
           mask: account.mask ?? undefined,
+          currency: account.currency ?? undefined,
         }),
       );
     }

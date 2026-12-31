@@ -22,6 +22,8 @@ export interface CreatePlaidAccountInput {
   accountType: string;
   accountSubtype?: string;
   mask?: string;
+  /** Omitted, the column's default applies: `USD`. */
+  currency?: string;
 }
 
 export interface UpdatePlaidAccountInput {

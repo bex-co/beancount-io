@@ -1,3 +1,15 @@
+const mockInfo = jest.fn();
+jest.mock("@/shared/logger", () => ({
+  logger: {
+    child: () => ({
+      debug: jest.fn(),
+      info: (...args: unknown[]) => mockInfo(...args),
+      warn: jest.fn(),
+      error: jest.fn(),
+    }),
+  },
+}));
+
 import { reconcileAccounts } from "../reconcile-accounts";
 import { BadUserInputError } from "@/shared/errors";
 
@@ -29,13 +41,14 @@ function deps() {
   };
 }
 
-function remote(accountId: string) {
+function remote(accountId: string, currency: string | null = "USD") {
   return {
     accountId,
     name: `Account ${accountId}`,
     type: "depository",
     subtype: "checking",
     mask: "0000",
+    currency,
   };
 }
 
@@ -167,6 +180,36 @@ describe("reconcileAccounts", () => {
       removedCount: 0,
       staleCount: 0,
     });
+  });
+
+  // A `USD` stored before w31-routine/676 may be the old default or the user's
+  // choice, so it is counted in the log and never corrected.
+  it("keeps a stored currency that is not the bank's, and logs the account", async () => {
+    mockPlaidClient.getAccounts.mockResolvedValue([
+      remote("acc_1", "CAD"),
+      remote("acc_2", "USD"),
+      remote("acc_3", null),
+    ]);
+    mockPlaidAccountModel.getByItemId.mockResolvedValue([
+      local("acc_1"),
+      local("acc_2"),
+      local("acc_3"),
+    ]);
+
+    await reconcileAccounts(deps(), { ...params, allowDeletes: false });
+
+    expect(mockDb.transaction).not.toHaveBeenCalled();
+    expect(mockInfo.mock.calls).toEqual([
+      [
+        expect.any(String),
+        {
+          itemId: "pitm_1",
+          plaidAccountId: "pacc_acc_1",
+          storedCurrency: "USD",
+          bankCurrency: "CAD",
+        },
+      ],
+    ]);
   });
 
   it("refuses to touch anything when Plaid returns no accounts at all", async () => {

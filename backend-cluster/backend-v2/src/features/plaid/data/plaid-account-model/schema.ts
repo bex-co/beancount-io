@@ -28,7 +28,8 @@ export const plaidAccounts = pgTable(
     // Beancount mapping
     ledgerAccount: text("ledger_account"), // e.g., "Assets:Checking"
 
-    // Currency used when writing this account's transactions to the ledger
+    // Currency used when writing this account's transactions to the ledger: the
+    // bank's when the account is linked, then whatever the user sets.
     currency: text("currency").notNull().default("USD"),
 
     // Status

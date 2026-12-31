@@ -1389,6 +1389,10 @@ After linking:
    row carries `lastSync`: its newest sync's `status`, `timestamp`,
    `transactionsAdded` and `errorMessage`, or `null` when it never synced, so
    whether the feed is current needs no browser (w31-routine/m1).
+   An account's rows are booked in its `currency`: the one the bank reports, or
+   `USD` when it reports none, until `setBankAccountCurrency` changes it. An
+   account linked before the bank's currency was read may still say `USD`, so
+   check one from a Canadian bank before importing (w31-routine/676).
 2. Call `syncBankTransactions` with the connection's `id` as `itemId` to pull
    bank transactions into staging.
 3. Read `bank-transactions/unsynced` or call `listStagedBankTransactions`

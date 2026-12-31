@@ -4,6 +4,7 @@ import { BadUserInputError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import { type IPlaidClient } from "../service/plaid-client";
 import { type PlaidAccount } from "../data/plaid-account-model/types";
+import { type PlaidAccountInfo } from "../types";
 
 const reconcileLogger = logger.child({ module: "plaid-reconcile-accounts" });
 
@@ -90,6 +91,8 @@ export async function reconcileAccounts(
   const stale = localAccounts.filter((a) => !remoteIds.has(a.accountId));
   const toDelete = allowDeletes ? stale : [];
 
+  logCurrencyMismatches(itemId, remoteAccounts, localAccounts);
+
   if (toDelete.length > 0) {
     // Hard deletes cascade to plaid_transactions, so leave a trail.
     reconcileLogger.info("Deleting Plaid accounts no longer shared", {
@@ -148,6 +151,7 @@ export async function reconcileAccounts(
             accountType: account.type,
             accountSubtype: account.subtype ?? undefined,
             mask: account.mask ?? undefined,
+            currency: account.currency ?? undefined,
           }),
         );
       } catch (err) {
@@ -174,6 +178,33 @@ export async function reconcileAccounts(
     removedCount: toDelete.length,
     staleCount: stale.length,
   };
+}
+
+/**
+ * Log each stored account whose currency is not the one the bank reports.
+ *
+ * Nothing is corrected. Before w31-routine/676 every account was stored as
+ * `USD` whatever the bank said, and that `USD` looks the same as one the user
+ * chose, so only the user can change it.
+ */
+function logCurrencyMismatches(
+  itemId: string,
+  remoteAccounts: PlaidAccountInfo[],
+  localAccounts: PlaidAccount[],
+): void {
+  const bankCurrencies = new Map(
+    remoteAccounts.map((a) => [a.accountId, a.currency]),
+  );
+  for (const { id, accountId, currency } of localAccounts) {
+    const bankCurrency = bankCurrencies.get(accountId);
+    if (!bankCurrency || bankCurrency === currency) continue;
+    reconcileLogger.info("Stored account currency differs from the bank's", {
+      itemId,
+      plaidAccountId: id,
+      storedCurrency: currency,
+      bankCurrency,
+    });
+  }
 }
 
 /** Postgres unique-violation SQLSTATE, surfaced by `pg` as `error.code`. */

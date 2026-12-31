@@ -22,6 +22,7 @@ import type {
   PlaidTransactionsSyncResult,
   PlaidInstitutionDetails,
 } from "../types";
+import { plaidAccountCurrency } from "../utils/bank-currency";
 import { PLAID_COUNTRY_CODES } from "../utils/plaid-constants";
 import { plaidErrorOf } from "../utils/plaid-error";
 
@@ -194,6 +195,7 @@ export class PlaidClient implements IPlaidClient {
       type: account.type,
       subtype: account.subtype ?? null,
       mask: account.mask ?? null,
+      currency: plaidAccountCurrency(account.balances),
     }));
   }
 
