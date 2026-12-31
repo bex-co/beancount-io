@@ -23,6 +23,7 @@ import {
   AlertTitle,
 } from "@/common/components/ui/alert";
 import { Skeleton } from "@/common/components/ui/skeleton";
+import { ReportErrorState } from "@/common/components/state-components";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -62,6 +63,7 @@ import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/common/hooks/use-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
+import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
@@ -107,14 +109,15 @@ export function TransactionReviewTable({
   ledgerId,
 }: TransactionReviewTableProps) {
   const { t, i18n } = useTranslations();
-  const { transactions, loading, error, refetch } = useUnsyncedTransactions(
-    ledgerId,
-    accountId,
+  const { transactions, hasList, loading, error, refetch } =
+    useUnsyncedTransactions(ledgerId, accountId);
+  const { failure, retrying, retry } = useQueryRetry(
+    error,
+    refetch,
+    JSON.stringify([ledgerId, accountId]),
   );
-  useRefreshFailedToast(
-    transactions.length > 0 ? error : undefined,
-    () => void refetch().catch(() => undefined),
-  );
+  // An empty list too: the rows a failed read missed would look like none.
+  useRefreshFailedToast(hasList ? error : undefined, retry);
   // Filter options come from the ledger's persisted accounts, not the fetched
   // rows, so an account with nothing left to review still appears. Backed by
   // the same query that feeds the rows themselves, so the two cannot drift.
@@ -586,6 +589,13 @@ export function TransactionReviewTable({
       selectedIds.has(tx.id) &&
       ((targetAccounts.get(tx.id) || "") === "" || getSourceAccount(tx) === ""),
   ).length;
+
+  // Before the loading view, so that Try Again stays in place while it reads.
+  if (failure && !hasList) {
+    return (
+      <ReportErrorState error={failure} onRetry={retry} retrying={retrying} />
+    );
+  }
 
   if (loading) {
     return (

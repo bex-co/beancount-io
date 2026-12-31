@@ -84,6 +84,8 @@ export function useUnsyncedTransactions(
 
   return {
     transactions: data?.getUnsyncedPlaidTransactions || [],
+    /** Whether a read has succeeded: until then no rows means unknown, not none. */
+    hasList: Boolean(data),
     // Reading the list again keeps it on screen, with the dialog above it.
     loading: loading && !data,
     error,
