@@ -150,20 +150,11 @@ export function getSignInSearch(location: RequireAuthLocation, next?: string) {
 }
 
 /**
- * Creates a beforeLoad function that checks authentication using the root route context.
- * The root route's beforeLoad fetches userProfile once and passes it down via context,
- * so this function avoids duplicate network requests.
- *
- * When unauthenticated, `next` prefers the requested location (path + search + hash)
- * so deep links like `/settings/api-keys` survive login. `fallbackPath` is used only
- * when the location cannot form a safe relative path.
- */
-/**
- * Thrown by `requireAuth` when the identity probe could not reach the API.
- * Carries the localized message key for the underlying failure (route
+ * Thrown by `assertUserIsKnown` when the identity probe could not reach the
+ * API. Carries the localized message key for the underlying failure (route
  * context stays serializable, so the live probe error never travels in it).
- * `getErrorMessageKey` recognizes it by name, which survives the SSR error
- * serialization that a class identity would not.
+ * A browser that gets it from the server gets its message and nothing else, so
+ * `getErrorMessageKey` recognizes it by that too.
  */
 export class AuthUnavailableError extends Error {
   readonly messageKey: string;
@@ -175,26 +166,44 @@ export class AuthUnavailableError extends Error {
   }
 }
 
+type AuthContext = {
+  userProfile?: unknown;
+  authStatus?: AuthStatus;
+  authErrorKey?: string;
+};
+
+/**
+ * An outage is not a sign-out: throws when the server could not say who is
+ * signed in, so that the route's error boundary offers a retry on this URL
+ * instead of a login form (w3-routine/646). A route that sends a reader without
+ * `userProfile` to sign in, or starts them at a sign-in step, asks this first.
+ */
+export function assertUserIsKnown(context: AuthContext): void {
+  if (context.userProfile || context.authStatus !== "unavailable") return;
+  // The browser that takes over a page from the server cannot know the cause
+  // of its failure, so neither says it.
+  const cause = import.meta.env.SSR ? undefined : context.authErrorKey;
+  throw new AuthUnavailableError(cause ?? "common.errors.serviceUnavailable");
+}
+
+/**
+ * Creates a beforeLoad function that checks authentication using the root route context.
+ * The root route's beforeLoad fetches userProfile once and passes it down via context,
+ * so this function avoids duplicate network requests.
+ *
+ * When unauthenticated, `next` prefers the requested location (path + search + hash)
+ * so deep links like `/settings/api-keys` survive login. `fallbackPath` is used only
+ * when the location cannot form a safe relative path.
+ */
 export const requireAuth = (fallbackPath?: string) => {
   return ({
     context,
     location,
   }: {
-    context: {
-      userProfile: unknown;
-      authStatus?: AuthStatus;
-      authErrorKey?: string;
-    };
+    context: AuthContext;
     location: RequireAuthLocation;
   }): void => {
-    // An outage is not a sign-out: throw so the route's error boundary
-    // offers a retry on this URL instead of a login form (w3-routine/646). Only a
-    // genuine signed-out state may redirect.
-    if (!context.userProfile && context.authStatus === "unavailable") {
-      throw new AuthUnavailableError(
-        context.authErrorKey ?? "common.errors.serviceUnavailable",
-      );
-    }
+    assertUserIsKnown(context);
     if (!context.userProfile) {
       const requested = getSafeReturnPath(location);
       throw redirect({

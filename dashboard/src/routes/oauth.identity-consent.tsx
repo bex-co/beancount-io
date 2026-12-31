@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
+import ErrorPage from "@/common/root-route/error-page";
 import { InvalidAuthorizationLinkPage } from "@/common/root-route/not-found-page";
 import * as z from "zod/mini";
 import IdentityOAuthConsentPage from "@/features/oauth/pages/identity-consent";
@@ -25,6 +26,7 @@ export const Route = createFileRoute("/oauth/identity-consent")({
     if (!search.uid) throw notFound();
   },
   notFoundComponent: InvalidAuthorizationLinkPage,
+  errorComponent: ErrorPage,
   component: IdentityOAuthConsentPage,
   loader: identityOauthConsentLoader,
   head: createNoIndexHead,

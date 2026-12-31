@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
+import ErrorPage from "@/common/root-route/error-page";
 import { InvalidAuthorizationLinkPage } from "@/common/root-route/not-found-page";
 import * as z from "zod/mini";
 import OAuthConsentPage from "@/features/oauth/pages/consent";
@@ -32,6 +33,7 @@ export const Route = createFileRoute("/oauth/consent")({
     await fetchDeploymentInfo(context.client);
   },
   notFoundComponent: InvalidAuthorizationLinkPage,
+  errorComponent: ErrorPage,
   component: OAuthConsentPage,
   loader: oauthConsentLoader,
   head: createNoIndexHead,

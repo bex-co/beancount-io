@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import type { z } from "zod";
+import ErrorPage from "@/common/root-route/error-page";
 import { InvalidAuthorizationLinkPage } from "@/common/root-route/not-found-page";
 import MobileOAuthConsentPage from "@/features/oauth/pages/mobile-consent";
 import { handleConsentPost } from "@/features/oauth/funcs/handle-consent-post";
@@ -23,6 +24,7 @@ export const Route = createFileRoute("/oauth/mobile-consent")({
     if (!search.uid) throw notFound();
   },
   notFoundComponent: InvalidAuthorizationLinkPage,
+  errorComponent: ErrorPage,
   component: MobileOAuthConsentPage,
   loaderDeps: ({ search }) => ({ screenHint: search.screen_hint }),
   loader: mobileOauthConsentLoader,

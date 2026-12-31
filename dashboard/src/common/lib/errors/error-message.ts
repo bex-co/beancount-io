@@ -160,9 +160,14 @@ export function getErrorMessageKey(
   fallbackKey: string = GENERIC_ERROR_KEY,
   context?: ErrorContext,
 ): string {
-  // requireAuth's outage throw (w3-routine/646), recognized by name so it survives
-  // SSR error serialization; it carries the probe failure's own key.
-  if (error instanceof Error && error.name === "AuthUnavailableError") {
+  // The outage throw of `assertUserIsKnown` (w3-routine/646). It carries the probe
+  // failure's own key, unless it comes from the server: then only its message
+  // has survived (w31-routine/721).
+  if (
+    error instanceof Error &&
+    (error.name === "AuthUnavailableError" ||
+      error.message === "Authentication unavailable")
+  ) {
     const key = (error as { messageKey?: unknown }).messageKey;
     return typeof key === "string" && key.startsWith("common.errors.")
       ? key

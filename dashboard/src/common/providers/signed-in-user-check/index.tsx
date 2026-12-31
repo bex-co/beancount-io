@@ -14,8 +14,8 @@ const ASK_AGAIN_MS = 30_000;
  * answer. So does the session link, once the server answers another read, such
  * as one that Try Again repeats. The page then follows without a reload.
  *
- * Not on the sign-in page. It loads the next page anew for a user who turns
- * out to be signed in, and a server that still cannot ask sends them back.
+ * Not on the sign-in page. It would load the next page, for a user who turns
+ * out to be signed in, under what they are typing.
  */
 export function SignedInUserCheck() {
   const client = useApolloClient();

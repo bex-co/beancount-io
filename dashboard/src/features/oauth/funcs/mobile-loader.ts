@@ -1,3 +1,4 @@
+import { assertUserIsKnown } from "@/common/lib/auth/auth";
 import type { RouterContext } from "@/common/types/router-context";
 import {
   initialMobileOAuthConsentState,
@@ -20,9 +21,12 @@ export const mobileOauthConsentLoader = async ({
 }: {
   context: RouterContext;
   deps: MobileOAuthConsentLoaderDeps;
-}): Promise<MobileOAuthConsentLoaderData> => ({
-  initialState: initialMobileOAuthConsentState({
-    userProfile: context.userProfile,
-    screenHint: deps.screenHint,
-  }),
-});
+}): Promise<MobileOAuthConsentLoaderData> => {
+  assertUserIsKnown(context);
+  return {
+    initialState: initialMobileOAuthConsentState({
+      userProfile: context.userProfile,
+      screenHint: deps.screenHint,
+    }),
+  };
+};
