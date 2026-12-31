@@ -15,6 +15,8 @@ export interface AgentHandlerContext {
   services: ToolServices;
   identity: Identity;
   sessionId?: string;
+  /** The chat client re-sends a turn that failed, rather than a new message. */
+  isRetry?: boolean;
   /** The caller's time zone and today in it, when it sent a valid zone. */
   clock?: ClientClock;
   /** Called only after authorization/quota/model setup, immediately before piping. */

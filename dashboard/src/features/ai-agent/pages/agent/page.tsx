@@ -45,6 +45,7 @@ import {
   markStagedUploadFailed,
   markStagedUploadSucceeded,
   removeStagedFile,
+  restageSentFiles,
   type StagedFile,
 } from "./attachment";
 import { useAgentSession } from "../../hooks/use-agent-session";
@@ -55,6 +56,7 @@ import {
 } from "./allowance-used-up";
 import {
   getAttachmentRefusal,
+  isOverAllowance,
   useAttachmentRefusalMessage,
 } from "./attachment-refusal";
 import {
@@ -104,6 +106,7 @@ export function AgentPageImpl() {
     ? buildAgentLoginNextUrl(href, input)
     : undefined;
   const submittedQuestion = useRef<string | undefined>(undefined);
+  const submittedFiles = useRef<StagedFile[]>([]);
   // The question this page offered: the linked one (`q`, which a reload
   // brings back) or a chosen starter prompt. A question typed here, or a
   // staged file, is lost by leaving, so leaving asks first (w3-routine/675).
@@ -209,6 +212,11 @@ export function AgentPageImpl() {
         return;
       }
       console.error("Agent chat error:", chatError);
+      if (isOverAllowance(getAttachmentRefusal(chatError))) {
+        setMessages((current) => current.slice(0, -1));
+        setInput(submittedQuestion.current ?? "");
+        setStagedFiles(restageSentFiles(submittedFiles.current));
+      }
     },
   });
 
@@ -247,6 +255,7 @@ export function AgentPageImpl() {
     setStagedFiles([]);
     setInput("");
     submittedQuestion.current = undefined;
+    submittedFiles.current = [];
     setReplyCutOff(false);
     setShouldAutoScroll(true);
     clearError?.();
@@ -386,6 +395,7 @@ export function AgentPageImpl() {
 
     setShouldAutoScroll(true);
     submittedQuestion.current = input.trim();
+    submittedFiles.current = stagedFiles;
     setReplyCutOff(false);
     void sendMessage({ role: "user", parts });
     setInput("");
@@ -442,7 +452,8 @@ export function AgentPageImpl() {
   );
 
   const showRetryAction = !notConfiguredError && canRetryNetworkError;
-  const showRestoreAction = hasConversation;
+  const showRestoreAction =
+    hasConversation && !isOverAllowance(attachmentRefusal);
 
   // Unsent input keeps the page when the session ends: the notice beside
   // the composer says so instead of going to sign-in and losing it (w5/1441).

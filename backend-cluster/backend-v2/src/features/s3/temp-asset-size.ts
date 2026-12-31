@@ -1,6 +1,6 @@
 import { BadUserInputError } from "@/shared/errors";
 
-const KIB = 1024;
+export const KIB = 1024;
 const MIB = 1024 * KIB;
 
 /**

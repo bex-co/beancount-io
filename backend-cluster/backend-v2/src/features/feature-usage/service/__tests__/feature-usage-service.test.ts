@@ -170,6 +170,60 @@ describe("FeatureUsageService", () => {
       });
     });
 
+    it("admits below the limit less what must fit, and holds the whole estimate", async () => {
+      (
+        mockModels.featureUsage.reserveAndGetCount as jest.Mock
+      ).mockResolvedValue(9_000);
+
+      const result = await service.reserveUsage(
+        "user1",
+        "ai_cfo",
+        20_000,
+        9_000,
+        5_000.2,
+      );
+
+      expect(mockModels.featureUsage.reserveAndGetCount).toHaveBeenCalledWith(
+        mockPostgresDb,
+        "user1",
+        "ai_cfo",
+        service.getCurrentBillingMonth(),
+        9_000,
+        14_999,
+      );
+      expect(result).toMatchObject({
+        allowed: true,
+        maxAllowed: 20_000,
+        reservedTokens: 9_000,
+      });
+    });
+
+    // At 20,001 the limit less it is -1, which stands for an unlimited plan.
+    it.each([20_000, 20_001, 200_000])(
+      "refuses work whose %i tokens can never fit, without writing a row",
+      async (mustFit) => {
+        (mockModels.featureUsage.getCount as jest.Mock).mockResolvedValue(0);
+
+        const result = await service.reserveUsage(
+          "user1",
+          "ai_cfo",
+          20_000,
+          mustFit + 9_000,
+          mustFit,
+        );
+
+        expect(result).toMatchObject({
+          allowed: false,
+          currentCount: 0,
+          maxAllowed: 20_000,
+          reservedTokens: 0,
+        });
+        expect(
+          mockModels.featureUsage.reserveAndGetCount,
+        ).not.toHaveBeenCalled();
+      },
+    );
+
     it("admits an unlimited plan without holding or writing anything", async () => {
       const result = await service.reserveUsage("user1", "ai_cfo", -1, 500);
 

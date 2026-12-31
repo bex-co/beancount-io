@@ -14,7 +14,10 @@ import { LedgerReceiptWorkflow } from "@/features/ledger/workflow/ledger-receipt
 import { startObjectStore } from "@/features/s3/__tests__/fake-object-store";
 import { AssetStorageService } from "@/features/s3/service/asset-storage-service";
 import { getUserTier } from "@/features/stripe/operations/get-user-tier";
-import { SubscriptionTier } from "@/features/stripe/service/stripe";
+import {
+  getTierLimits,
+  SubscriptionTier,
+} from "@/features/stripe/service/stripe";
 import { AuthorizationService } from "@/server/api/authorization";
 import type { Identity } from "@/server/api/identity";
 import { restErrorMiddleware } from "@/server/rest/error-middleware";
@@ -118,7 +121,7 @@ function expired(link: string): string {
   return url.toString();
 }
 
-async function setup({ maxBytes = MAX_BYTES } = {}) {
+async function setup({ maxBytes = MAX_BYTES, initial = INITIAL } = {}) {
   const store = await startObjectStore();
   const authorization = new AuthorizationService(
     { check: async () => true },
@@ -176,19 +179,29 @@ async function setup({ maxBytes = MAX_BYTES } = {}) {
     authorization,
   );
 
-  let count = INITIAL;
+  let count = initial;
+  let storeDown = false;
+  const answerStore = () => {
+    if (storeDown) throw new Error("connection refused");
+  };
   const usageRow: IFeatureUsageModel = {
-    getCount: async () => count,
+    getCount: async () => {
+      answerStore();
+      return count;
+    },
     addAndGetCount: async (_db, _user, _key, _month, tokens) =>
       (count += tokens),
-    reserveAndGetCount: async (_db, _user, _key, _month, tokens, max) =>
-      count >= max ? null : (count += tokens),
+    reserveAndGetCount: async (_db, _user, _key, _month, tokens, max) => {
+      answerStore();
+      return count >= max ? null : (count += tokens);
+    },
     releaseCount: async (_db, _user, _key, _month, tokens) => {
       count = Math.max(0, count - tokens);
     },
   };
 
   const provider: ProviderRequest[] = [];
+  let providerReady: Promise<void> | undefined;
   const links = (request: ProviderRequest) =>
     request.messages.flatMap(({ content }) =>
       content.flatMap(({ source }) => source?.url ?? []),
@@ -198,6 +211,7 @@ async function setup({ maxBytes = MAX_BYTES } = {}) {
     if (!url.startsWith(PROVIDER)) return realFetch(input, init);
     const request = JSON.parse(String(init?.body)) as ProviderRequest;
     provider.push(request);
+    await providerReady;
     for (const link of links(request)) {
       if (!link.startsWith(store.endpoint)) continue;
       const read = await realFetch(link);
@@ -259,13 +273,13 @@ async function setup({ maxBytes = MAX_BYTES } = {}) {
   });
 
   /** Sends a turn and answers its status and what it streamed or refused. */
-  const ask = async (...messages: UIMessage[]) => {
+  const post = async (messages: UIMessage[], trigger = "submit-message") => {
     const response = await realFetch(
       `http://127.0.0.1:${port}/api-gateway/agent`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, ledgerId: "alice/main" }),
+        body: JSON.stringify({ messages, ledgerId: "alice/main", trigger }),
       },
     );
     const body = await response.text();
@@ -274,14 +288,24 @@ async function setup({ maxBytes = MAX_BYTES } = {}) {
     return { status: response.status, body };
   };
   return {
-    ask,
+    ask: (...messages: UIMessage[]) => post(messages),
+    /** What the chat's Try again sends: the same messages once more. */
+    retry: (...messages: UIMessage[]) => post(messages, "regenerate-message"),
     store,
     provider,
     links,
     signedKeys,
     link: async (key: string) =>
       (await assetStorage.generateDownloadUrl(key)).downloadUrl,
-    charged: () => count - INITIAL,
+    charged: () => count - initial,
+    setUsage: (tokens: number) => (count = tokens),
+    failUsageStore: () => (storeDown = true),
+    /** Keeps the provider silent until the function it returns is called. */
+    holdProvider: () => {
+      let release!: () => void;
+      providerReady = new Promise((resolve) => (release = resolve));
+      return release;
+    },
     entries: () => entries,
   };
 }
@@ -675,6 +699,8 @@ describe("the text the model can hold", () => {
   });
 
   it("reads a statement that just fits", async () => {
+    // A plan whose month has room for it.
+    jest.mocked(getUserTier).mockResolvedValue(SubscriptionTier.GROWTH);
     const f = await setup(LARGE);
     f.store.put(CSV_KEY, Buffer.alloc(TEXT_LIMIT, "b"));
 
@@ -695,6 +721,256 @@ describe("the text the model can hold", () => {
     const prompt = promptOf(f.provider[0]);
     expect(prompt.match(/b{600}/g)).toHaveLength(1);
     expect(prompt).toContain('"bank.csv" was not read: ');
+  });
+});
+
+describe("the text files of a message and what is left of the month", () => {
+  const FREE = getTierLimits(SubscriptionTier.FREE).aiCfoTokensMax;
+  const PREMIUM = getTierLimits(SubscriptionTier.PREMIUM).aiCfoTokensMax;
+  const KB = 1024;
+  const ROW = "2026-12-01,Coffee,4.50\n";
+  /** `bytes` of a bank's CSV, whole rows. */
+  const csv = (bytes: number) =>
+    Buffer.from(ROW.repeat(Math.floor(bytes / ROW.length)));
+  const start = (initial: number) => setup({ initial, maxBytes: 20 * KB * KB });
+  /** A message that attaches `bytes` of CSV under `name`. */
+  const withCsv = async (
+    f: Fixture,
+    bytes: number,
+    name = "bank.csv",
+    key = CSV_KEY,
+  ) => {
+    f.store.put(key, csv(bytes));
+    return user(text("Import this"), file(await f.link(key), "text/csv", name));
+  };
+  const nextMonth = () => {
+    const now = new Date();
+    return new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
+    ).toISOString();
+  };
+  const overAllowance = {
+    status: 400,
+    code: "BAD_USER_INPUT",
+    field: "messages",
+    reasonCode: "ATTACHMENT_OVER_ALLOWANCE",
+    filename: "bank.csv",
+    limitBytes: expect.any(Number),
+    blockedUntil: nextMonth(),
+    hint: expect.any(String),
+  };
+
+  it("refuses 600 KB one token below the allowance, before any model call", async () => {
+    const f = await start(FREE - 1);
+
+    const refusal = refusalOf(await f.ask(await withCsv(f, 600 * KB)));
+
+    expect(refusal).toEqual({ ...overAllowance, limitBytes: 0 });
+    expect(refusal.hint).toMatch(/^Send the message without its text files, /);
+    expect(f.provider).toEqual([]);
+    expect(f.charged()).toBe(0);
+  });
+
+  it("answers a spent allowance as before, whatever is attached", async () => {
+    const f = await start(FREE);
+
+    const refusal = refusalOf(await f.ask(await withCsv(f, 600 * KB)));
+
+    expect(refusal).toMatchObject({
+      status: 429,
+      quotaScope: "account_monthly",
+    });
+    expect(refusal).not.toHaveProperty("reasonCode");
+    expect(f.provider).toEqual([]);
+  });
+
+  it("refuses 70 KB on a fresh Free month, says how much fits, and answers that much", async () => {
+    const f = await start(0);
+
+    const refusal = refusalOf(await f.ask(await withCsv(f, 70 * KB)));
+
+    expect(refusal).toEqual(overAllowance);
+    expect(refusal.limitBytes).toBeGreaterThan(50 * KB);
+    expect(refusal.limitBytes).toBeLessThan(60 * KB);
+    expect(refusal.limitBytes % KB).toBe(0);
+    expect(refusal.hint).toContain(`at most ${refusal.limitBytes / KB} KiB`);
+    expect(f.provider).toEqual([]);
+    expect(f.charged()).toBe(0);
+
+    expect(await f.ask(await withCsv(f, refusal.limitBytes))).toEqual(answered);
+  });
+
+  it("answers 40 KB on a fresh Free month, and questions about it for as long as any is left", async () => {
+    const f = await start(0);
+    const question = await withCsv(f, 40 * KB);
+
+    expect(await f.ask(question)).toEqual(answered);
+    f.setUsage(FREE - 1);
+    expect(
+      await f.ask(question, assistant(text("Done.")), user(text("And now?"))),
+    ).toEqual(answered);
+
+    expect(f.provider).toHaveLength(2);
+    expect(promptOf(f.provider[1])).toContain(ROW);
+  });
+
+  it("goes on once its user answers an approval, in the turn that sent the file", async () => {
+    const f = await start(FREE - 1);
+
+    const approved = await f.ask(
+      await withCsv(f, 40 * KB),
+      assistant({ type: "step-start" }, {
+        type: "tool-editLedgerFiles",
+        toolCallId: "toolu_1",
+        state: "approval-responded",
+        approval: { id: "ap1", approved: false },
+        input: { description: "Import", files: [] },
+      } as unknown as Part),
+    );
+
+    expect(approved).toEqual(answered);
+  });
+
+  it("answers Try again after a turn that was charged before its connection was lost", async () => {
+    const f = await start(0);
+    const question = await withCsv(f, 40 * KB);
+    // The first try's prompt, charged when its client was gone.
+    f.setUsage(15_000);
+
+    expect(await f.retry(question)).toEqual(answered);
+    f.setUsage(15_000);
+    expect(refusalOf(await f.ask(question))).toEqual(overAllowance);
+  });
+
+  it.each([
+    [
+      "two PDFs",
+      [
+        [PDF_KEY, "application/pdf"],
+        ["tmp/usr_alice/2026-12-01-invoice2.pdf", "application/pdf"],
+      ],
+    ],
+    ["an image", [[IMAGE_KEY, "image/jpeg"]]],
+  ])(
+    "asks nothing of %s, on a fresh month or with one token left",
+    async (_name, attached) => {
+      for (const initial of [0, FREE - 1]) {
+        const f = await start(initial);
+        const parts: Part[] = [];
+        for (const [key, mediaType] of attached) {
+          f.store.put(key, Buffer.from("one page"));
+          parts.push(file(await f.link(key), mediaType));
+        }
+
+        expect(await f.ask(user(text("What is this?"), ...parts))).toEqual(
+          answered,
+        );
+      }
+    },
+  );
+
+  it("counts the text files of a message together, and names the first that does not fit", async () => {
+    const f = await start(0);
+    f.store.put(OTHER_CSV_KEY, csv(40 * KB));
+    f.store.put(CSV_KEY, csv(30 * KB));
+    f.store.put(IMAGE_KEY, Buffer.from("image"));
+
+    const refusal = refusalOf(
+      await f.ask(
+        user(
+          file(await f.link(IMAGE_KEY), "image/jpeg", "receipt.jpg"),
+          file(await f.link(OTHER_CSV_KEY), "text/csv", "first.csv"),
+          file(await f.link(CSV_KEY), "text/csv", "second.csv"),
+        ),
+      ),
+    );
+
+    expect(refusal).toEqual({ ...overAllowance, filename: "second.csv" });
+    expect(refusal.limitBytes).toBeGreaterThan(50 * KB);
+    expect(f.provider).toEqual([]);
+  });
+
+  it.each([
+    ["Free", SubscriptionTier.FREE, 40 * KB],
+    ["Premium", SubscriptionTier.PREMIUM, 900 * KB],
+  ])(
+    "answers one of two turns started together on %s, each with a file that fits alone",
+    async (_name, tier, bytes) => {
+      jest.mocked(getUserTier).mockResolvedValue(tier);
+      const f = await start(0);
+      const first = await withCsv(f, bytes);
+      const second = await withCsv(f, bytes, "other.csv", OTHER_CSV_KEY);
+      // The provider answers once both turns are decided.
+      const release = f.holdProvider();
+
+      const replies = [f.ask(first), f.ask(second)];
+      await Promise.race(replies);
+      release();
+
+      const statuses = (await Promise.all(replies)).map(({ status }) => status);
+      expect(statuses).toContain(200);
+      expect(statuses.filter((status) => status !== 200)).toHaveLength(1);
+      expect(f.provider).toHaveLength(1);
+    },
+  );
+
+  describe("600 KB of CSV", () => {
+    const priorSelfHost = process.env.SELF_HOST;
+    afterEach(() => {
+      if (priorSelfHost === undefined) delete process.env.SELF_HOST;
+      else process.env.SELF_HOST = priorSelfHost;
+    });
+
+    it.each([
+      ["a paid plan with room", SubscriptionTier.PREMIUM, 250_000],
+      ["an unlimited plan", SubscriptionTier.ENTERPRISE, 50_000_000],
+    ])("is answered on %s", async (_name, tier, used) => {
+      jest.mocked(getUserTier).mockResolvedValue(tier);
+      const f = await start(used);
+
+      expect(await f.ask(await withCsv(f, 600 * KB))).toEqual(answered);
+    });
+
+    it("is answered on a self-hosted stack, whatever was used", async () => {
+      process.env.SELF_HOST = "true";
+      jest
+        .mocked(getUserTier)
+        .mockImplementation(
+          jest.requireActual<
+            typeof import("@/features/stripe/operations/get-user-tier")
+          >("@/features/stripe/operations/get-user-tier").getUserTier,
+        );
+      const f = await start(50_000_000);
+
+      expect(await f.ask(await withCsv(f, 600 * KB))).toEqual(answered);
+    });
+
+    it("is refused on a paid plan it no longer fits in, with the size that does", async () => {
+      jest.mocked(getUserTier).mockResolvedValue(SubscriptionTier.PREMIUM);
+      const f = await start(PREMIUM - 100_000);
+
+      const refusal = refusalOf(await f.ask(await withCsv(f, 600 * KB)));
+
+      expect(refusal).toEqual(overAllowance);
+      expect(refusal.limitBytes).toBeGreaterThan(250 * KB);
+      expect(f.provider).toEqual([]);
+    });
+  });
+
+  it("is a 503 while the usage store does not answer, as without a file", async () => {
+    const f = await start(0);
+    f.failUsageStore();
+
+    for (const message of [
+      await withCsv(f, 70 * KB),
+      await withCsv(f, 40 * KB),
+      user(text("Hello?")),
+    ]) {
+      const refusal = refusalOf(await f.ask(message));
+      expect(refusal).toMatchObject({ status: 503 });
+      expect(refusal).not.toHaveProperty("reasonCode");
+    }
+    expect(f.provider).toEqual([]);
   });
 });
 

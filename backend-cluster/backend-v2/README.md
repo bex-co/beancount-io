@@ -596,7 +596,15 @@ it sends names it in `error.metadata.filename` and says why in `reasonCode`:
 `ATTACHMENT_NOT_OWNED`, `ATTACHMENT_GONE`, `ATTACHMENTS_TOO_LARGE` (its limit is
 in `limitBytes`), `ATTACHMENT_UNDECODABLE` or `ATTACHMENT_UNREADABLE` (a type
 the assistant does not read). The conversation
-can go on: in later turns a note to the model takes that file's place. Each
+can go on: in later turns a note to the model takes that file's place. The
+text files of the message being sent must also fit in what is left of the
+month's AI allowance, about 60 KB on a fresh Free month. A message whose files
+do not is refused with `ATTACHMENT_OVER_ALLOWANCE`: `limitBytes` is how much text
+like theirs still fits (0 when less than 1 KiB does) and `blockedUntil` is when
+the allowance renews. The client takes that message out of the conversation, or
+its file is read with the next one. Files of earlier messages, images, PDFs and
+a turn sent again with `trigger: "regenerate-message"` (the AI SDK's retry) are
+not asked to fit, and an unlimited plan refuses none. Each
 model call of a turn is checked against the monthly AI allowance: the first
 holds the conversation with its attachments (a text file's text, a photo per
 image, four pages per PDF), and before each later call the turn is charged what

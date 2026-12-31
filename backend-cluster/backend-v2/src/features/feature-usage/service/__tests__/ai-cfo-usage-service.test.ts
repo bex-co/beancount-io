@@ -21,6 +21,7 @@ import { observed } from "@/metrics/__tests__/metric-values";
 import {
   AiCfoUsageService,
   type AiUsageHold,
+  AllowanceTooSmallError,
   FEATURE_KEY_AI_CFO,
 } from "../ai-cfo-usage-service";
 import { billingMonthReset } from "../feature-usage-service";
@@ -96,6 +97,7 @@ describe("AiCfoUsageService", () => {
         FEATURE_KEY_AI_CFO,
         FREE_TOKENS,
         1_500,
+        0,
       );
     });
 
@@ -116,6 +118,7 @@ describe("AiCfoUsageService", () => {
         FEATURE_KEY_AI_CFO,
         PREMIUM_TOKENS,
         1_500,
+        0,
       );
     });
 
@@ -147,6 +150,52 @@ describe("AiCfoUsageService", () => {
       expect(
         (error as { metadata: Record<string, unknown> }).metadata,
       ).not.toHaveProperty("retryAfter");
+    });
+
+    it.each([
+      ["some is left, but less than must fit", 19_990, 9],
+      ["one token is left, which nothing fits in", 19_999, 0],
+    ])("says how many tokens are left when %s", async (_name, used, left) => {
+      mockGetUserTier.mockResolvedValue(SubscriptionTier.FREE);
+      mockFeatureUsageService.reserveUsage.mockResolvedValue({
+        allowed: false,
+        currentCount: used,
+        maxAllowed: FREE_TOKENS,
+        billingMonth: "2026-12",
+        reservedTokens: 0,
+      });
+
+      const error = await service
+        .reserveOrRefuse("user-1", 1_500, undefined, 500)
+        .catch((e: unknown) => e);
+
+      expect(mockFeatureUsageService.reserveUsage).toHaveBeenCalledWith(
+        "user-1",
+        FEATURE_KEY_AI_CFO,
+        FREE_TOKENS,
+        1_500,
+        500,
+      );
+      expect(error).toBeInstanceOf(AllowanceTooSmallError);
+      expect(error).toMatchObject({
+        tokensLeft: left,
+        blockedUntil: "2027-01-01T00:00:00.000Z",
+      });
+    });
+
+    it("refuses a spent allowance as the monthly quota, whatever must fit", async () => {
+      mockGetUserTier.mockResolvedValue(SubscriptionTier.FREE);
+      mockFeatureUsageService.reserveUsage.mockResolvedValue({
+        allowed: false,
+        currentCount: FREE_TOKENS,
+        maxAllowed: FREE_TOKENS,
+        billingMonth: "2026-12",
+        reservedTokens: 0,
+      });
+
+      await expect(
+        service.reserveOrRefuse("user-1", 1_500, undefined, 500),
+      ).rejects.toMatchObject({ category: "RATE_LIMITED" });
     });
 
     it("answers a usage-store failure as the AI service being unavailable", async () => {
@@ -274,6 +323,7 @@ describe("AiCfoUsageService", () => {
           FEATURE_KEY_AI_CFO,
           limit,
           700,
+          0,
         );
       },
     );

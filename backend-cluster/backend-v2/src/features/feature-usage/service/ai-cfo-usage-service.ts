@@ -84,6 +84,7 @@ export interface IAiCfoUsageService {
     userId: string,
     estimatedTokens: number,
     maxAllowed?: number,
+    mustFit?: number,
   ): Promise<UsageReservation>;
   settle(
     userId: string,
@@ -130,6 +131,21 @@ export function monthlyQuotaUsedUp({
   billingMonth,
 }: UsageCheckResult): string {
   return `This account's monthly AI quota is used up (${currentCount} of ${maxAllowed} tokens in ${billingMonth}). It resets at ${billingMonthReset(billingMonth)}.`;
+}
+
+/**
+ * Work that must fit in what is left of the month's allowance (`mustFit`) and
+ * does not, while some is left. The caller says what the work was.
+ */
+export class AllowanceTooSmallError extends Error {
+  constructor(
+    /** The most tokens that still fit. */
+    readonly tokensLeft: number,
+    /** When the allowance renews, as an ISO instant. */
+    readonly blockedUntil: string,
+  ) {
+    super("More tokens than are left of the month's AI allowance");
+  }
 }
 
 /** The account's spent monthly allowance, with when it resets. */
@@ -179,18 +195,33 @@ export class AiCfoUsageService implements IAiCfoUsageService {
    * `reserve` for a caller that answers a spent allowance with the account's
    * monthly refusal (429 `account_monthly`: the model proxy and the agent):
    * holds `estimatedTokens` until `settle`, or throws that refusal and holds
-   * nothing.
+   * nothing. When some of the month is left but not `mustFit` tokens, it
+   * throws `AllowanceTooSmallError` instead.
    */
   async reserveOrRefuse(
     userId: string,
     estimatedTokens: number,
     maxAllowed?: number,
+    mustFit = 0,
   ): Promise<UsageReservation> {
     const reservation = await this.readUsageStore(userId, () =>
-      this.reserve(userId, estimatedTokens, maxAllowed),
+      this.reserve(userId, estimatedTokens, maxAllowed, mustFit),
     );
-    if (!reservation.allowed) throw monthlyQuotaRefusal(userId, reservation);
-    return reservation;
+    if (reservation.allowed) return reservation;
+    const tokensLeft = reservation.maxAllowed - reservation.currentCount - 1;
+    if (mustFit === 0 || tokensLeft < 0)
+      throw monthlyQuotaRefusal(userId, reservation);
+    usageLogger.info("AI CFO work larger than the tokens left", {
+      userId,
+      mustFit,
+      tokensLeft,
+      maxAllowed: reservation.maxAllowed,
+      billingMonth: reservation.billingMonth,
+    });
+    throw new AllowanceTooSmallError(
+      tokensLeft,
+      billingMonthReset(reservation.billingMonth),
+    );
   }
 
   /** A tier or usage-store failure is the AI service being unavailable. */
@@ -226,12 +257,14 @@ export class AiCfoUsageService implements IAiCfoUsageService {
    * estimated tokens until `settle`. Call it right before the model call;
    * `allowed: false` means the quota is spent. With `maxAllowed`, the limit
    * an earlier check or reservation of the same work returned, the tier is not
-   * looked up again: for a paying user that is a call to Stripe.
+   * looked up again: for a paying user that is a call to Stripe. With
+   * `mustFit`, that part of the estimate must fit in what is left as well.
    */
   async reserve(
     userId: string,
     estimatedTokens: number,
     maxAllowed?: number,
+    mustFit = 0,
   ): Promise<UsageReservation> {
     maxAllowed ??= getTierLimits(
       await getUserTier({ ...this.tiers, userId }),
@@ -241,6 +274,7 @@ export class AiCfoUsageService implements IAiCfoUsageService {
       FEATURE_KEY_AI_CFO,
       maxAllowed,
       estimatedTokens,
+      mustFit,
     );
   }
 

@@ -8,6 +8,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { closePool } from "@/drizzle/__tests__/close-pool";
 import type { DbExecutor } from "@/drizzle/drizzle";
+import { FeatureUsageService } from "@/features/feature-usage/service/feature-usage-service";
 import { FeatureUsagePostgresModel } from "../postgres-impl";
 
 const MIGRATIONS = join(process.cwd(), "src/drizzle/migrations");
@@ -69,6 +70,41 @@ describe("reserveAndGetCount", () => {
     const total = await count();
     expect(total).toBe(admitted * tokens);
     expect(total).toBeLessThanOrEqual(LIMIT + tokens);
+  });
+});
+
+describe("reserveUsage with a part that must fit", () => {
+  const service = () =>
+    new FeatureUsageService({ featureUsage: model }, db as never);
+  const hold = (mustFit: number) =>
+    service().reserveUsage(
+      "usr_alice",
+      "ai_cfo",
+      LIMIT,
+      mustFit + 500,
+      mustFit,
+    );
+
+  it("admits parallel work only while the count plus that part is below the limit", async () => {
+    const results = await Promise.all(
+      Array.from({ length: 20 }, () => hold(6_000)),
+    );
+
+    // Holds of 6,500: the third brings the count to 19,500.
+    expect(results.filter(({ allowed }) => allowed)).toHaveLength(3);
+    const { currentCount } = await service().getUsage("usr_alice", "ai_cfo");
+    expect(currentCount).toBe(19_500);
+  });
+
+  it("creates no row for work larger than the whole month", async () => {
+    await expect(hold(LIMIT)).resolves.toMatchObject({
+      allowed: false,
+      currentCount: 0,
+    });
+    const { rows } = await pool.query(
+      "SELECT count(*)::int AS n FROM feature_usage",
+    );
+    expect(rows[0].n).toBe(0);
   });
 });
 

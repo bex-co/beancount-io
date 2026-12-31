@@ -206,6 +206,18 @@ const koAiAgent: Record<string, TranslationEntry> = {
     description:
       "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
   },
+  "aiAgent.attachmentOverAllowance": {
+    message:
+      "이 파일에는 이번 달에 남은 것보다 많은 AI 토큰이 필요합니다. 텍스트 파일을 합쳐서 {limit} 이하로 첨부하거나, 토큰이 다시 채워지는 {date}까지 기다려 주세요.",
+    description:
+      "Reason a sent text file is refused because its message's text files need more AI tokens than are left this month, shown after '{fileName} could not be attached.'; {limit} is how much text still fits, such as 41 KB, and {date} is when the tokens renew, a date and time formatted in the app language",
+  },
+  "aiAgent.attachmentOverAllowanceNoneFits": {
+    message:
+      "이 파일에는 이번 달에 남은 것보다 많은 AI 토큰이 필요합니다. 파일 없이 질문을 보내거나, 토큰이 다시 채워지는 {date}까지 기다려 주세요.",
+    description:
+      "Same refusal as aiAgent.attachmentOverAllowance when so few AI tokens are left that no text file fits; {date} is when they renew, a date and time formatted in the app language",
+  },
   "aiAgent.attachmentUndecodable": {
     message:
       "파일의 텍스트 인코딩을 읽을 수 없습니다. 파일을 UTF-8로 저장한 후 다시 첨부하세요.",

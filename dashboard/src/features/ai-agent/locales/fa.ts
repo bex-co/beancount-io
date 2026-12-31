@@ -208,6 +208,18 @@ const faAiAgent: Record<string, TranslationEntry> = {
     description:
       "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
   },
+  "aiAgent.attachmentOverAllowance": {
+    message:
+      "این فایل به توکن‌های هوش مصنوعی بیشتری از آنچه این ماه برایتان مانده نیاز دارد. حداکثر {limit} فایل متنی پیوست کنید یا تا تمدید توکن‌هایتان در {date} صبر کنید.",
+    description:
+      "Reason a sent text file is refused because its message's text files need more AI tokens than are left this month, shown after '{fileName} could not be attached.'; {limit} is how much text still fits, such as 41 KB, and {date} is when the tokens renew, a date and time formatted in the app language",
+  },
+  "aiAgent.attachmentOverAllowanceNoneFits": {
+    message:
+      "این فایل به توکن‌های هوش مصنوعی بیشتری از آنچه این ماه برایتان مانده نیاز دارد. پرسشتان را بدون آن بفرستید یا تا تمدید توکن‌هایتان در {date} صبر کنید.",
+    description:
+      "Same refusal as aiAgent.attachmentOverAllowance when so few AI tokens are left that no text file fits; {date} is when they renew, a date and time formatted in the app language",
+  },
   "aiAgent.attachmentUndecodable": {
     message:
       "کدگذاری متن این فایل خوانده نمی‌شود. فایل را با کدگذاری UTF-8 ذخیره کنید و دوباره پیوست کنید.",

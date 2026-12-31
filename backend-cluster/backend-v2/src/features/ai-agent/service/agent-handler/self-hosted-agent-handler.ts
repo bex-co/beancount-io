@@ -8,10 +8,11 @@ import type { LanguageModelV4 } from "@ai-sdk/provider";
 import type { ServerResponse } from "node:http";
 import { logger } from "@/shared/logger";
 import { BadUserInputError, RateLimitedError } from "@/shared/errors";
-import type {
-  AiUsageCall,
-  AiUsageHold,
-  IAiCfoUsageService,
+import {
+  AllowanceTooSmallError,
+  type AiUsageCall,
+  type AiUsageHold,
+  type IAiCfoUsageService,
 } from "@/features/feature-usage/service/ai-cfo-usage-service";
 import type { ILLMService } from "@/features/llm/service/llm-service";
 import {
@@ -31,9 +32,12 @@ import {
 import type { IAgentHandler, AgentHandlerContext } from "./agent-handler";
 import {
   noteDeletedUploads,
+  overAllowanceRefusal,
   refuseDownloads,
   resolveFileParts,
+  sentTextTokens,
   type AgentUploads,
+  type SentText,
 } from "./agent-file-parts";
 import { TurnUsageMeter } from "./turn-usage-meter";
 import {
@@ -114,11 +118,20 @@ class TurnAllowance {
 
   /**
    * Hold the turn's first model call, `callTokens`, or throw the account's
-   * monthly refusal.
+   * monthly refusal. `sentTexts`, the text files that call reads for the first
+   * time, must fit in what is left of the month, or their refusal is thrown.
    */
-  async admit(callTokens: number): Promise<void> {
+  async admit(callTokens: number, sentTexts: SentText[]): Promise<void> {
     this.callTokens = callTokens;
-    await this.keep(await this.reserve());
+    let hold;
+    try {
+      hold = await this.reserve(sentTextTokens(sentTexts));
+    } catch (err) {
+      throw err instanceof AllowanceTooSmallError
+        ? overAllowanceRefusal(sentTexts, err)
+        : err;
+    }
+    await this.keep(hold);
   }
 
   /**
@@ -169,11 +182,12 @@ class TurnAllowance {
   }
 
   /** A hold for the next call, on the limit the turn was admitted under. */
-  private async reserve(): Promise<AiUsageHold> {
+  private async reserve(mustFit = 0): Promise<AiUsageHold> {
     const reservation = await this.usage.reserveOrRefuse(
       this.userId,
       this.callTokens,
       this.maxAllowed,
+      mustFit,
     );
     this.maxAllowed ??= reservation.maxAllowed;
     return { ...reservation, ...this.call };
@@ -332,21 +346,27 @@ export class SelfHostedAgentHandler implements IAgentHandler {
         throw new BadUserInputError("invalid message format");
       }
 
-      modelMessages = await resolveFileParts(
+      const files = await resolveFileParts(
         modelMessages,
         identity,
         this.uploads,
         disconnected.signal,
       );
       if (disconnected.signal.aborted) return;
+      modelMessages = files.messages;
       // Recording a receipt deletes its upload, so the model calls after it
       // get a note instead of a dead link.
       const deletedUploads = new Set<string>();
       // The first model call is held once the turn's files are known: the
       // text inlined from them, and the images and PDFs the provider reads.
       // It is admitted while the month's count, holds included, is below the
-      // limit, so a burst of turns near the limit reaches the model once.
-      await allowance.admit(estimateAgentStepTokens(modelMessages));
+      // limit, so a burst of turns near the limit reaches the model once. The
+      // files of a turn tried again need not fit: its first try may have been
+      // admitted, and charged, before the connection was lost.
+      await allowance.admit(
+        estimateAgentStepTokens(modelMessages),
+        ctx.isRetry ? [] : files.sentTexts,
+      );
       // It may have closed while the turn was being admitted.
       if (disconnected.signal.aborted) return;
 

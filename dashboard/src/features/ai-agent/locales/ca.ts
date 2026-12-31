@@ -211,6 +211,18 @@ const caAiAgent: Record<string, TranslationEntry> = {
     description:
       "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
   },
+  "aiAgent.attachmentOverAllowance": {
+    message:
+      "El fitxer necessita més tokens d'IA dels que us queden aquest mes. Adjunteu fitxers de text de fins a {limit} en total o espereu que els tokens es renovin el {date}.",
+    description:
+      "Reason a sent text file is refused because its message's text files need more AI tokens than are left this month, shown after '{fileName} could not be attached.'; {limit} is how much text still fits, such as 41 KB, and {date} is when the tokens renew, a date and time formatted in the app language",
+  },
+  "aiAgent.attachmentOverAllowanceNoneFits": {
+    message:
+      "El fitxer necessita més tokens d'IA dels que us queden aquest mes. Envieu la pregunta sense el fitxer o espereu que els tokens es renovin el {date}.",
+    description:
+      "Same refusal as aiAgent.attachmentOverAllowance when so few AI tokens are left that no text file fits; {date} is when they renew, a date and time formatted in the app language",
+  },
   "aiAgent.attachmentUndecodable": {
     message:
       "La codificació del text del fitxer no es pot llegir. Deseu el fitxer com a UTF-8 i torneu a adjuntar-lo.",

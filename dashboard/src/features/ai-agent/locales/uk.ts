@@ -208,6 +208,18 @@ const ukAiAgent: Record<string, TranslationEntry> = {
     description:
       "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
   },
+  "aiAgent.attachmentOverAllowance": {
+    message:
+      "Для файлу потрібно більше ШІ-токенів, ніж у вас залишилося цього місяця. Прикріпіть текстові файли загальним розміром не більше {limit} або дочекайтеся оновлення токенів {date}.",
+    description:
+      "Reason a sent text file is refused because its message's text files need more AI tokens than are left this month, shown after '{fileName} could not be attached.'; {limit} is how much text still fits, such as 41 KB, and {date} is when the tokens renew, a date and time formatted in the app language",
+  },
+  "aiAgent.attachmentOverAllowanceNoneFits": {
+    message:
+      "Для файлу потрібно більше ШІ-токенів, ніж у вас залишилося цього місяця. Надішліть запитання без файлу або дочекайтеся оновлення токенів {date}.",
+    description:
+      "Same refusal as aiAgent.attachmentOverAllowance when so few AI tokens are left that no text file fits; {date} is when they renew, a date and time formatted in the app language",
+  },
   "aiAgent.attachmentUndecodable": {
     message:
       "Не вдається прочитати кодування тексту у файлі. Збережіть файл у UTF-8 і прикріпіть його ще раз.",

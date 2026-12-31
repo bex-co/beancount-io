@@ -8,18 +8,20 @@ import {
   decodeTextUpload,
   UndecodableTextError,
 } from "@/features/llm/utils/decode-text-upload";
+import { estimateInlinedTextTokens } from "@/features/llm/utils/estimate-model-call-tokens";
 import {
   classifyFile,
   isUnreadableFile,
   MODEL_IMAGE_TYPES,
   uploadedMediaType,
 } from "@/features/llm/utils/media-type-utils";
+import type { AllowanceTooSmallError } from "@/features/feature-usage/service/ai-cfo-usage-service";
 import type { IAssetStorageService } from "@/features/s3/service/asset-storage-service";
 import {
   isTempAssetOwnedBy,
   S3_PREFIX_TMP,
 } from "@/features/s3/temp-asset-key";
-import { formatTempAssetLimit } from "@/features/s3/temp-asset-size";
+import { formatTempAssetLimit, KIB } from "@/features/s3/temp-asset-size";
 import type { Identity } from "@/server/api/identity";
 import {
   BadUserInputError,
@@ -103,17 +105,80 @@ class UnreadFileError extends Error {
  */
 class AttachmentRefusedError extends DomainError {
   constructor(
-    { reason, message, hint, limitBytes }: UnreadFileError,
-    { filename }: Pick<FilePart, "filename"> = {},
+    message: string,
+    { filename }: Pick<FilePart, "filename">,
+    metadata: {
+      reasonCode: string;
+      limitBytes?: number;
+      blockedUntil?: string;
+      hint: string;
+    },
   ) {
     super(ErrorCategory.BAD_USER_INPUT, message, {
       field: "messages",
-      reasonCode: UNREAD[reason].reasonCode,
       ...(filename && { filename: echoValue(String(filename)) }),
-      ...(limitBytes !== undefined && { limitBytes }),
-      hint,
+      ...metadata,
     });
   }
+}
+
+function unreadFileRefusal(
+  { reason, message, hint, limitBytes }: UnreadFileError,
+  part: Pick<FilePart, "filename"> = {},
+): AttachmentRefusedError {
+  return new AttachmentRefusedError(message, part, {
+    reasonCode: UNREAD[reason].reasonCode,
+    ...(limitBytes !== undefined && { limitBytes }),
+    hint,
+  });
+}
+
+/** A text file of the message being sent, and what its text costs. */
+export interface SentText {
+  part: FilePart;
+  bytes: number;
+  /** Its share of the hold for the model call that reads it. */
+  tokens: number;
+}
+
+const sum = (values: number[]) =>
+  values.reduce((total, value) => total + value, 0);
+
+/** What a message's text files must have left of the month's allowance. */
+export function sentTextTokens(sent: SentText[]): number {
+  return sum(sent.map(({ tokens }) => tokens));
+}
+
+/**
+ * The refusal of a message whose text files, together, need more tokens than
+ * are `left` of the month's allowance (ADR 0011 D4). It names the first file
+ * that does not fit after the ones before it. `limitBytes` is how much text
+ * like theirs still fits, in whole KiB: 0 when less than one does.
+ */
+export function overAllowanceRefusal(
+  sent: SentText[],
+  left: AllowanceTooSmallError,
+): AttachmentRefusedError {
+  let needed = 0;
+  const { part } =
+    sent.find(({ tokens }) => (needed += tokens) > left.tokensLeft) ?? sent[0];
+  const bytesPerToken =
+    sum(sent.map(({ bytes }) => bytes)) / sentTextTokens(sent);
+  const limitBytes = Math.floor((left.tokensLeft * bytesPerToken) / KIB) * KIB;
+  const smaller =
+    limitBytes > 0
+      ? `Attach at most ${formatTempAssetLimit(limitBytes)} of text files to one message, such as a shorter date range,`
+      : "Send the message without its text files,";
+  return new AttachmentRefusedError(
+    "messages has text files that need more AI tokens than are left of the month's allowance",
+    part,
+    {
+      reasonCode: "ATTACHMENT_OVER_ALLOWANCE",
+      limitBytes,
+      blockedUntil: left.blockedUntil,
+      hint: `${smaller} or wait until the allowance renews at ${left.blockedUntil}.`,
+    },
+  );
 }
 
 function foreignFileError(): UnreadFileError {
@@ -482,13 +547,16 @@ function replaceFileParts(
  * conversation, so refusing it again would end the conversation. Nothing is
  * downloaded until every file is located, and the newest files are read
  * first, so an old one never uses up the byte budget of one just sent.
+ *
+ * `sentTexts` are the text files of the message being sent, in its order. An
+ * earlier message's are not among them: they were accepted when it was sent.
  */
 export async function resolveFileParts(
   messages: ModelMessage[],
   identity: Identity,
   uploads: AgentUploads,
   abortSignal: AbortSignal,
-): Promise<ModelMessage[]> {
+): Promise<{ messages: ModelMessage[]; sentTexts: SentText[] }> {
   const justSent = new Set(messages.slice(-1).flatMap(filePartsOf));
   const resolved = new Map<FilePart, FilePart | TextPart>();
   const resolve = async (part: FilePart, step: () => Promise<void>) => {
@@ -496,7 +564,7 @@ export async function resolveFileParts(
       await step();
     } catch (error) {
       if (!(error instanceof UnreadFileError)) throw error;
-      if (justSent.has(part)) throw new AttachmentRefusedError(error, part);
+      if (justSent.has(part)) throw unreadFileRefusal(error, part);
       resolved.set(part, unreadNote(part, error.reason));
     }
   };
@@ -510,17 +578,27 @@ export async function resolveFileParts(
     });
 
   const downloads = new TurnDownloads(uploads, abortSignal);
+  const sentTexts: SentText[] = [];
   for (const [part, { isText, downloadUrl }] of located)
     await resolve(part, async () => {
       if (!downloadUrl) return;
       if (!isText) return downloads.assertExists(downloadUrl);
       const text = await downloads.text(downloadUrl);
+      if (justSent.has(part))
+        sentTexts.push({
+          part,
+          bytes: Buffer.byteLength(text),
+          tokens: estimateInlinedTextTokens(text),
+        });
       resolved.set(part, {
         type: "text",
         text: `[Content of the attached file ${quotedName(part)}]\n${text}`,
       });
     });
-  return replaceFileParts(messages, (part) => resolved.get(part) ?? part);
+  return {
+    messages: replaceFileParts(messages, (part) => resolved.get(part) ?? part),
+    sentTexts,
+  };
 }
 
 /**
@@ -549,7 +627,6 @@ export const refuseDownloads: Experimental_DownloadFunction = async (
   requested,
 ) =>
   requested.map(({ isUrlSupportedByModel }) => {
-    if (!isUrlSupportedByModel)
-      throw new AttachmentRefusedError(foreignFileError());
+    if (!isUrlSupportedByModel) throw unreadFileRefusal(foreignFileError());
     return null;
   });

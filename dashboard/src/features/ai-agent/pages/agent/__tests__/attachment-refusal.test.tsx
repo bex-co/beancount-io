@@ -3,9 +3,10 @@
  * through the real page, chat client, transport and English copy; the network
  * is a stub that answers as backend-v2's agent route does.
  */
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { formatDateTime } from "@/common/lib/format";
 import { AgentPageImpl } from "../page";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -71,12 +72,17 @@ const refuse = (
       { status, headers: { "content-type": "application/json" } },
     ),
   );
-const refuseFile = (reasonCode: string, filename?: string) =>
+const refuseFile = (
+  reasonCode: string,
+  filename?: string,
+  metadata: Record<string, unknown> = {},
+) =>
   refuse(400, "BAD_USER_INPUT", {
     field: "messages",
     reasonCode,
     filename,
     hint: "The server's own hint",
+    ...metadata,
   });
 const answer = () =>
   fetchMock.mockResolvedValueOnce(
@@ -99,19 +105,38 @@ const composer = () =>
     "Ask about your ledger, or attach a receipt or statement…",
   );
 
+type User = ReturnType<typeof userEvent.setup>;
+
+const attach = (user: User, name: string, type = "text/csv") =>
+  user.upload(
+    document.querySelector<HTMLInputElement>('input[type="file"]')!,
+    new File(["date,amount\n"], name, { type }),
+  );
+
+/** Opens the page and sends `question`, with no file. */
+async function sendFirst(question: string) {
+  const user = userEvent.setup();
+  render(<AgentPageImpl />);
+  await user.type(composer(), `${question}{Enter}`);
+  return { user };
+}
+
 /** Attaches `name`, types `question` if any, and sends them. */
 async function send(name: string, question?: string) {
   const user = userEvent.setup();
   render(<AgentPageImpl />);
-  await user.upload(
-    document.querySelector<HTMLInputElement>('input[type="file"]')!,
-    new File(["date,amount\n"], name, { type: "text/csv" }),
-  );
+  await attach(user, name);
   if (question) await user.type(composer(), question);
-  const ask = screen.getByRole("button", { name: "Ask" });
-  await waitFor(() => expect(ask).toBeEnabled());
-  await user.click(ask);
-  return { user, alert: await screen.findByRole("alert") };
+  return { user, alert: await submitRefused(user) };
+}
+
+const ask = () => screen.getByRole("button", { name: "Ask" });
+
+/** Sends what the composer holds, and answers the refusal it is met with. */
+async function submitRefused(user: User) {
+  await waitFor(() => expect(ask()).toBeEnabled());
+  await user.click(ask());
+  return screen.findByRole("alert");
 }
 
 const tryAgain = () => screen.queryByRole("button", { name: "Try Again" });
@@ -215,6 +240,115 @@ describe("Restore prompt after a refused file", () => {
 
     expect(composer()).toHaveValue("");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("a text file that needs more AI tokens than are left this month", () => {
+  const RENEWS = "2027-01-01T00:00:00.000Z";
+  const refuseOverAllowance = (limitBytes: number) =>
+    refuseFile("ATTACHMENT_OVER_ALLOWANCE", "bank.csv", {
+      limitBytes,
+      blockedUntil: RENEWS,
+    });
+  const chip = (name = "bank.csv") =>
+    screen.queryByRole("button", { name: `Remove ${name}` });
+  /** The messages of the `n`th request (from 0), as JSON. */
+  const sent = (n: number) =>
+    JSON.stringify(
+      JSON.parse(String(fetchMock.mock.calls[n][1]?.body)).messages,
+    );
+
+  it("is named with the size that fits and when the tokens renew", async () => {
+    refuseOverAllowance(57 * 1024);
+
+    const { alert } = await send("bank.csv", "Import this");
+
+    expect(alert.textContent).toContain(
+      `\u2068bank.csv\u2069 could not be attached. The file needs more AI tokens than you have left this month. Attach at most 57 KB of text files, or wait until your tokens renew on ${formatDateTime(RENEWS)}.`,
+    );
+    expect(tryAgain()).toBeNull();
+  });
+
+  it("is told to go without it when no text file fits", async () => {
+    refuseOverAllowance(0);
+
+    const { alert } = await send("bank.csv", "Import this");
+
+    expect(alert).toHaveTextContent(
+      `Send your question without it, or wait until your tokens renew on ${formatDateTime(RENEWS)}.`,
+    );
+    expect(alert).not.toHaveTextContent("0 B");
+  });
+
+  it("goes back to the composer with the question, and out of the conversation", async () => {
+    refuseOverAllowance(57 * 1024);
+    const { user } = await send("bank.csv", "Import this");
+
+    expect(composer()).toHaveValue("Import this");
+    expect(chip()).toBeVisible();
+    expect(ask()).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Restore prompt" })).toBeNull();
+
+    await user.click(chip()!);
+    answer();
+    await user.click(ask());
+
+    expect(await screen.findByText("Hello.")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(sent(1)).toContain("Import this");
+    expect(sent(1).match(/Import this/g)).toHaveLength(1);
+    expect(sent(1)).not.toContain("bank.csv");
+  });
+
+  it("is sent again as it is when the user asks to", async () => {
+    refuseOverAllowance(57 * 1024);
+    const { user } = await send("bank.csv", "Import this");
+    answer();
+
+    await user.click(ask());
+
+    expect(await screen.findByText("Hello.")).toBeVisible();
+    expect(sent(1).match(/"type":"file"/g)).toHaveLength(1);
+    expect(sent(1)).toContain("https://files.test/tmp/usr_alice/bank.csv");
+  });
+
+  it("leaves the conversation before it as it was", async () => {
+    answer();
+    const { user } = await sendFirst("Hi");
+    expect(await screen.findByText("Hello.")).toBeVisible();
+    refuseOverAllowance(0);
+
+    await attach(user, "bank.csv");
+    await user.type(composer(), "Import this");
+    await submitRefused(user);
+
+    expect(screen.getByText("Hi")).toBeVisible();
+    expect(screen.getByText("Hello.")).toBeVisible();
+    expect(composer()).toHaveValue("Import this");
+    expect(chip()).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Restore prompt" })).toBeNull();
+  });
+
+  it("leaves the box empty when only files were sent, and keeps every one of them", async () => {
+    vi.spyOn(URL, "createObjectURL").mockImplementation(
+      (file) => `blob:${(file as File).name}`,
+    );
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    refuseOverAllowance(57 * 1024);
+    const user = userEvent.setup();
+    render(<AgentPageImpl />);
+    await attach(user, "bank.csv");
+    await attach(user, "receipt.png", "image/png");
+    await submitRefused(user);
+
+    expect(composer()).toHaveValue("");
+    expect(chip()).toBeVisible();
+    const image = chip("receipt.png")!.parentElement!;
+    expect(within(image).getByRole("presentation")).toHaveAttribute(
+      "src",
+      "blob:receipt.png",
+    );
+    expect(ask()).toBeEnabled();
   });
 });
 

@@ -951,18 +951,14 @@ describe("each model call of a turn", () => {
   };
   /**
    * A turn at `initial` whose model asks for a tool every step, and a
-   * conversation that attaches 600 KB of a bank's CSV, read as about 200k
-   * tokens.
+   * conversation that attaches a bank's CSV of `rows` rows, read as about 8
+   * tokens a row.
    */
-  const largeCsvTurn = async (initial: number) => {
-    const f = await setup({
-      initial,
-      maxBytes: 1_000_000,
-      replies: [billedListFiles],
-    });
+  const csvTurn = async (initial: number, rows: number, replies: Reply[]) => {
+    const f = await setup({ initial, maxBytes: 1_000_000, replies });
     jest.spyOn(globalThis, "fetch").mockImplementation(
       async () =>
-        new Response("2026-12-01,Coffee,4.50\n".repeat(25_000), {
+        new Response("2026-12-01,Coffee,4.50\n".repeat(rows), {
           headers: { "content-type": "text/csv" },
         }),
     );
@@ -1107,8 +1103,11 @@ describe("each model call of a turn", () => {
     expect(f.refusals).toEqual([expect.any(RateLimitedError)]);
   });
 
-  it("holds a large CSV's text when it admits the turn: three such turns started together make one model call between them", async () => {
-    const { f, conversation } = await largeCsvTurn(0);
+  it("holds a CSV's text when it admits the turn: three turns with one that fits, started together, make one model call between them", async () => {
+    // 40 KB, and a call the provider bills at more than a Free month.
+    const { f, conversation } = await csvTurn(0, 1_700, [
+      { body: listFiles(149_500) },
+    ]);
 
     await Promise.all([1, 2, 3].map(() => f.ask(conversation)));
 
@@ -1123,10 +1122,45 @@ describe("each model call of a turn", () => {
       });
   });
 
-  it("admits a large CSV one token below the allowance, as any call under it is, for one model call", async () => {
-    const { f, conversation } = await largeCsvTurn(FREE_QUOTA - 1);
+  it.each([
+    ["one token below the allowance", FREE_QUOTA - 1],
+    ["on a fresh month", 0],
+  ])(
+    "refuses 600 KB of CSV %s, three times over, with no model call",
+    async (_name, initial) => {
+      const { f, conversation } = await csvTurn(initial, 26_000, [
+        billedListFiles,
+      ]);
 
-    const chunks = chunksOf(await f.ask(conversation));
+      await Promise.all([1, 2, 3].map(() => f.ask(conversation)));
+
+      expect(f.provider.bodies).toHaveLength(0);
+      expect(f.refusals).toHaveLength(3);
+      for (const refusal of f.refusals)
+        expect(refusal).toMatchObject({
+          category: ErrorCategory.BAD_USER_INPUT,
+          metadata: {
+            reasonCode: "ATTACHMENT_OVER_ALLOWANCE",
+            filename: "bank.csv",
+            blockedUntil: usedUp.data.blockedUntil,
+          },
+        });
+      expect(f.count()).toBe(initial);
+    },
+  );
+
+  it("admits any other call one token below the allowance, a CSV sent earlier included, for one model call", async () => {
+    const { f, conversation } = await csvTurn(FREE_QUOTA - 1, 26_000, [
+      billedListFiles,
+    ]);
+
+    const chunks = chunksOf(
+      await f.ask([
+        ...conversation,
+        { id: "a1", role: "assistant", parts: [{ type: "text", text: "OK." }] },
+        { id: "u2", role: "user", parts: [{ type: "text", text: "Go on" }] },
+      ]),
+    );
 
     expect(f.provider.bodies).toHaveLength(1);
     expect(chunks.slice(-2)).toEqual([

@@ -208,6 +208,18 @@ const frAiAgent: Record<string, TranslationEntry> = {
     description:
       "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
   },
+  "aiAgent.attachmentOverAllowance": {
+    message:
+      "Le fichier nécessite plus de jetons d'IA qu'il ne vous en reste ce mois-ci. Joignez au plus {limit} de fichiers texte ou attendez le renouvellement de vos jetons le {date}.",
+    description:
+      "Reason a sent text file is refused because its message's text files need more AI tokens than are left this month, shown after '{fileName} could not be attached.'; {limit} is how much text still fits, such as 41 KB, and {date} is when the tokens renew, a date and time formatted in the app language",
+  },
+  "aiAgent.attachmentOverAllowanceNoneFits": {
+    message:
+      "Le fichier nécessite plus de jetons d'IA qu'il ne vous en reste ce mois-ci. Envoyez votre question sans ce fichier ou attendez le renouvellement de vos jetons le {date}.",
+    description:
+      "Same refusal as aiAgent.attachmentOverAllowance when so few AI tokens are left that no text file fits; {date} is when they renew, a date and time formatted in the app language",
+  },
   "aiAgent.attachmentUndecodable": {
     message:
       "L'encodage du texte de ce fichier ne peut pas être lu. Enregistrez le fichier en UTF-8, puis joignez-le à nouveau.",

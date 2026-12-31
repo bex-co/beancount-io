@@ -46,6 +46,10 @@ export interface StagedFile {
   refused?: boolean;
 }
 
+function previewUrlOf(file: File): string | undefined {
+  return file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
+}
+
 let stagedFileIdCounter = 0;
 
 /** Test-only: reset the id counter between cases. */
@@ -76,11 +80,20 @@ export function createStagedEntries(
       id,
       file,
       uploading: true,
-      previewObjectUrl: file.type.startsWith("image/")
-        ? URL.createObjectURL(file)
-        : undefined,
+      previewObjectUrl: previewUrlOf(file),
     };
   });
+}
+
+/**
+ * The files of a message taken back from the conversation, staged as they
+ * were: uploaded, with new previews for the ones its sending revoked.
+ */
+export function restageSentFiles(sent: StagedFile[]): StagedFile[] {
+  return sent.map((entry) => ({
+    ...entry,
+    previewObjectUrl: previewUrlOf(entry.file),
+  }));
 }
 
 export function isStagedFileReady(

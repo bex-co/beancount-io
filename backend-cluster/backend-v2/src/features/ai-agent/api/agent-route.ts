@@ -48,6 +48,7 @@ export function setAgentRoute(
       ledgerId?: unknown;
       sessionId?: unknown;
       timeZone?: unknown;
+      trigger?: unknown;
     };
     const messages = body.messages as UIMessage[] | undefined;
     const ledgerId = body.ledgerId as string | undefined;
@@ -86,6 +87,8 @@ export function setAgentRoute(
         },
         identity,
         sessionId,
+        // The AI SDK's chat client says so when its user tries again.
+        isRetry: body.trigger === "regenerate-message",
         // The caller's zone, for the date the agent is told (w21/856).
         clock: parseClientClock(body.timeZone),
         onStreamReady: () => {

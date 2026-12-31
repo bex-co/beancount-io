@@ -63,6 +63,11 @@ export function estimateUploadTokens(
     : pdfPages * PDF_PAGE_TOKENS;
 }
 
+/** What a text file's text adds to a prompt it is inlined in, sent as JSON. */
+export function estimateInlinedTextTokens(text: string): number {
+  return Math.ceil(JSON.stringify(text).length / PROMPT_CHARS_PER_TOKEN);
+}
+
 /**
  * A model call's prompt as the JSON text it is sent as, without its file
  * parts, and what those add: each is counted as an upload of its type

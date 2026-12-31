@@ -37,6 +37,7 @@ export interface IFeatureUsageService {
     featureKey: string,
     maxAllowed: number,
     tokens: number,
+    mustFit?: number,
   ): Promise<UsageReservation>;
   settleUsage(
     userId: string,
@@ -132,13 +133,16 @@ export class FeatureUsageService implements IFeatureUsageService {
    * work is admitted while the counter, other reservations included, is
    * below `maxAllowed`, so the reservations of concurrent callers pass the
    * limit by at most one of them; what their work then uses is added when it
-   * settles. Unlimited plans are admitted without a hold.
+   * settles. `mustFit`, the part of `tokens` that may not pass the limit, is
+   * admitted only while the counter plus it stays below `maxAllowed`, in that
+   * same step. Unlimited plans are admitted without a hold.
    */
   async reserveUsage(
     userId: string,
     featureKey: string,
     maxAllowed: number,
     tokens: number,
+    mustFit = 0,
   ): Promise<UsageReservation> {
     const billingMonth = this.getCurrentBillingMonth();
 
@@ -153,15 +157,16 @@ export class FeatureUsageService implements IFeatureUsageService {
     }
 
     const reservedTokens = Math.max(0, Math.ceil(tokens));
+    const admitBelow = maxAllowed - Math.ceil(mustFit);
     const newCount =
-      maxAllowed > 0
+      admitBelow > 0
         ? await this.models.featureUsage.reserveAndGetCount(
             this.postgresDb,
             userId,
             featureKey,
             billingMonth,
             reservedTokens,
-            maxAllowed,
+            admitBelow,
           )
         : null;
 
