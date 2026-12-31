@@ -5,6 +5,7 @@
 ## Milestones
 
 - [x] **m1** — [Give GraphQL's nested Fava options, bcio options and bank last-sync reads their REST and MCP twins](./done/m1/README.md) (7 tasks; A1) ← from `/qa-find-bugs-mcp w31-routine LAND=1` (routine `mcp-qa`), 2026-12-06
+- [ ] **m3** — [Report pages keep what they show when a Refresh fails](./m3/README.md) (8 tasks; A2) ← from w31-routine/696, 2026-12-31
 
 ## Dropped
 
