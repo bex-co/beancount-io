@@ -27,6 +27,8 @@ export function usePlaidItems(ledgerId: string) {
 
   return {
     items: data?.getPlaidItems || [],
+    /** Whether this ledger's list was read: until then no banks means unknown. */
+    hasList: Boolean(data),
     loading,
     error,
     refetch,
@@ -166,7 +168,16 @@ export function useUnlinkItem() {
   const [unlinkItem, { loading, error }] = useMutation(
     UnlinkPlaidItemDocument,
     {
-      refetchQueries: [GetPlaidItemsDocument],
+      // Taken off the list here and not by reading it again: until that read
+      // answers, or when it fails, the page would still show the bank.
+      update: (cache, _result, { variables }) => {
+        cache.evict({
+          id: cache.identify({
+            __typename: "PlaidItemType",
+            id: variables?.itemId,
+          }),
+        });
+      },
     },
   );
 

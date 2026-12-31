@@ -6,8 +6,13 @@ import { Button } from "@/common/components/ui/button";
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
 import { RelatedLinks } from "@/common/components/related-links";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
+import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
+import { usePlaidItems } from "../hooks/use-plaid-accounts";
+import type { PlaidItem } from "../types";
+import { isPlaidAccessError } from "../utils/is-plaid-access-error";
 
 export function PlaidPage({
   ledgerId,
@@ -36,7 +41,32 @@ export function PlaidPage({
   );
 }
 
-export function PlaidAccessNotice({ ledgerId }: { ledgerId: string }) {
+/**
+ * What a page shows of the ledger's banks. The loading and the error view
+ * stand in only until the list was read once. Reading it again, also in vain,
+ * keeps the page, which holds the reader's selections (w31-routine/690).
+ */
+export function PlaidItemsView({
+  ledgerId,
+  children,
+}: {
+  ledgerId: string;
+  /** `reading`: a newer list is on its way. */
+  children: (items: PlaidItem[], reading: boolean) => ReactNode;
+}) {
+  const { items, hasList, loading, error, refetch } = usePlaidItems(ledgerId);
+  const { failure, retrying, retry } = useQueryRetry(error, refetch, ledgerId);
+  const refused = failure !== undefined && isPlaidAccessError(failure);
+  useRefreshFailedToast(hasList && !refused ? error : undefined, retry);
+
+  if (refused) return <PlaidAccessNotice ledgerId={ledgerId} />;
+  if (hasList) return children(items, loading);
+  // Before the loading view, so that Retry stays in place while it reads.
+  if (failure) return <PlaidErrorState onRetry={retry} retrying={retrying} />;
+  return <PlaidLoadingState />;
+}
+
+function PlaidAccessNotice({ ledgerId }: { ledgerId: string }) {
   const { t } = useTranslations();
   const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
 
@@ -77,7 +107,14 @@ export function PlaidLoadingState() {
   );
 }
 
-export function PlaidErrorState({ onRetry }: { onRetry: () => void }) {
+export function PlaidErrorState({
+  onRetry,
+  retrying = false,
+}: {
+  onRetry: () => void;
+  /** A retry is in flight: Retry is busy and refuses another. */
+  retrying?: boolean;
+}) {
   const { t } = useTranslations();
   return (
     <Card>
@@ -87,7 +124,7 @@ export function PlaidErrorState({ onRetry }: { onRetry: () => void }) {
           <h3 className="font-semibold text-lg">
             {t("common.failedToLoadData")}
           </h3>
-          <Button onClick={onRetry}>
+          <Button onClick={onRetry} loading={retrying}>
             <RefreshCw className="h-4 w-4 mr-2" />
             {t("page.dashboard.retry")}
           </Button>

@@ -18,6 +18,12 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatCount } from "@/common/hooks/use-format-count";
 import { usePlaidConnection } from "../hooks/use-plaid-connection";
 
+interface PlaidOnboardingStateProps {
+  ledgerId: string;
+  /** The list is being read, and may hold the bank connected a moment ago. */
+  reading: boolean;
+}
+
 function BenefitCard({
   icon,
   title,
@@ -44,7 +50,7 @@ function BenefitCard({
   );
 }
 
-function GetStartedButton({ ledgerId }: { ledgerId: string }) {
+function GetStartedButton({ ledgerId, reading }: PlaidOnboardingStateProps) {
   const { t } = useTranslations();
   const { connect, isLoading, isSuccess, loadingMessage } = usePlaidConnection({
     ledgerId,
@@ -53,7 +59,7 @@ function GetStartedButton({ ledgerId }: { ledgerId: string }) {
   return (
     <Button
       onClick={connect}
-      disabled={isLoading || isSuccess}
+      disabled={isLoading || isSuccess || reading}
       variant={isSuccess ? "default" : "default"}
       size="lg"
       className="w-full lg:w-auto"
@@ -75,7 +81,10 @@ function GetStartedButton({ ledgerId }: { ledgerId: string }) {
   );
 }
 
-export function PlaidOnboardingState({ ledgerId }: { ledgerId: string }) {
+export function PlaidOnboardingState({
+  ledgerId,
+  reading,
+}: PlaidOnboardingStateProps) {
   const { t } = useTranslations();
   // Step numbers in the language's digits, as the card's other numbers are.
   const formatCount = useFormatCount();
@@ -119,7 +128,7 @@ export function PlaidOnboardingState({ ledgerId }: { ledgerId: string }) {
               </div>
             </div>
             <div className="shrink-0">
-              <GetStartedButton ledgerId={ledgerId} />
+              <GetStartedButton ledgerId={ledgerId} reading={reading} />
             </div>
           </div>
         </CardContent>

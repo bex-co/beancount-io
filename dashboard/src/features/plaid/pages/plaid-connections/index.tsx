@@ -6,23 +6,20 @@ import { Card, CardContent } from "@/common/components/ui/card";
 import { Separator } from "@/common/components/ui/separator";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { usePlaidConnection } from "../plaid-settings/hooks/use-plaid-connection";
-import { usePlaidItems } from "../../hooks/use-plaid-accounts";
 import { BankItem } from "./components/bank-item";
-import {
-  PlaidLoadingState,
-  PlaidErrorState,
-  PlaidPage,
-  PlaidAccessNotice,
-} from "../../components/plaid-states";
-import { isPlaidAccessError } from "../../utils/is-plaid-access-error";
+import { PlaidItemsView, PlaidPage } from "../../components/plaid-states";
+import type { PlaidItem } from "../../types";
 import { createLedgerId, decodeLedgerId } from "@/common/lib/utils/encode";
 
 function ConnectBankButton({
   ledgerId,
   hasConnections,
+  reading,
 }: {
   ledgerId: string;
   hasConnections: boolean;
+  /** The list is being read, and may hold the bank connected a moment ago. */
+  reading: boolean;
 }) {
   const { t } = useTranslations();
   const { connect, isLoading, isSuccess, loadingMessage } = usePlaidConnection({
@@ -32,7 +29,7 @@ function ConnectBankButton({
   return (
     <Button
       onClick={connect}
-      disabled={isLoading || isSuccess}
+      disabled={isLoading || isSuccess || reading}
       variant={isSuccess ? "default" : "outline"}
       size="default"
     >
@@ -83,37 +80,35 @@ export function PlaidConnectionsPage() {
 
   return (
     <PlaidPage ledgerId={ledgerId}>
-      <PlaidConnectionsContent ledgerId={ledgerId} />
+      <div className="container mx-auto">
+        <PlaidItemsView ledgerId={ledgerId}>
+          {(items, reading) => (
+            <BankConnections
+              ledgerId={ledgerId}
+              items={items}
+              reading={reading}
+            />
+          )}
+        </PlaidItemsView>
+      </div>
     </PlaidPage>
   );
 }
 
-function PlaidConnectionsContent({ ledgerId }: { ledgerId: string }) {
+function BankConnections({
+  ledgerId,
+  items,
+  reading,
+}: {
+  ledgerId: string;
+  items: PlaidItem[];
+  reading: boolean;
+}) {
   const { t } = useTranslations();
   const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
-  const { items, loading, error, refetch } = usePlaidItems(ledgerId);
-
-  if (loading) {
-    return (
-      <div className="container mx-auto">
-        <PlaidLoadingState />
-      </div>
-    );
-  }
-
-  if (error) {
-    if (isPlaidAccessError(error)) {
-      return <PlaidAccessNotice ledgerId={ledgerId} />;
-    }
-    return (
-      <div className="container mx-auto">
-        <PlaidErrorState onRetry={() => refetch()} />
-      </div>
-    );
-  }
 
   return (
-    <div className="container mx-auto space-y-8">
+    <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <Button asChild variant="ghost" size="sm" className="-ms-2 mb-2">
           <Link
@@ -127,6 +122,7 @@ function PlaidConnectionsContent({ ledgerId }: { ledgerId: string }) {
         <ConnectBankButton
           ledgerId={ledgerId}
           hasConnections={items.length > 0}
+          reading={reading}
         />
       </div>
 
