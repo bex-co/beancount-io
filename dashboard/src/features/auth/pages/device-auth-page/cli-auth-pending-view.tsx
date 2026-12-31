@@ -15,6 +15,7 @@ import {
   DenyCliAuthSessionDocument,
   type GetCliAuthRequestQuery,
 } from "@/graphql/definitions";
+import { SignedInAs } from "@/common/components/signed-in-as";
 import { DeviceAuthCard } from "./device-auth-card";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -123,6 +124,7 @@ export function CliAuthPendingView({
             <li>{t("auth.cliAuthPermissionExpiry")}</li>
           </ul>
         </div>
+        <SignedInAs />
         {error && (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>

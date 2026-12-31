@@ -13,6 +13,7 @@ vi.mock("@/common/components/seo/page-seo", () => ({
 
 const pendingRequest = {
   data: {
+    userProfile: { email: "ada@example.com" },
     getCliAuthRequest: {
       status: CliAuthStatus.Pending,
       client: {
@@ -76,6 +77,19 @@ describe("device authorization page outline (w5/1163)", () => {
         name: "Authorize CLI Access",
       }),
     ).toBeInTheDocument();
+  });
+
+  it("names the account the CLI login will belong to before approval", async () => {
+    const user = userEvent.setup();
+    render(<DeviceAuthPage />);
+    await user.type(
+      screen.getByRole("textbox", { name: "One-time code" }),
+      "CBTW-74V6",
+    );
+    expect(
+      await screen.findByText("Signed in as ada@example.com"),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Authorize" })).toBeEnabled();
   });
 });
 

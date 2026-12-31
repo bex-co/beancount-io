@@ -2,6 +2,7 @@ import { useState } from "react";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
+import { SignedInAs } from "@/common/components/signed-in-as";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useAllLedgers } from "@/common/hooks/use-all-ledgers";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
@@ -182,6 +183,7 @@ function LedgerStep({
           </label>
         </>
       )}
+      <SignedInAs />
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
