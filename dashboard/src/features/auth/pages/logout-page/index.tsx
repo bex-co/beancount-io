@@ -8,9 +8,8 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { PageSEO } from "@/common/components/seo/page-seo";
 import { useMutation } from "@apollo/client/react";
 import { LogoutDocument } from "@/graphql/definitions";
-import { clearUserId } from "@/common/analytics";
-import { redirectToLogin } from "@/features/auth/lib/redirect-to-login";
-import { clearStoredQueryHistories } from "@/common/lib/storage/query-history-storage";
+import { forgetSignedInUser } from "@/common/lib/auth/forget-signed-in-user";
+import { redirectToLogin } from "@/common/lib/auth/redirect-to-login";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -56,13 +55,7 @@ export default function LogoutPage() {
         console.warn("Backend logout request failed:", err);
       });
 
-      // Clear analytics identity so post-logout events aren't attributed to
-      // the previous user.
-      clearUserId();
-
-      // The next visitor of this browser must not see this user's BQL
-      // queries (w5/1130).
-      clearStoredQueryHistories();
+      forgetSignedInUser();
 
       // Show success status
       setStatus("success");

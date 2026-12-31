@@ -2,6 +2,7 @@ import { ApolloClient, ApolloLink, InMemoryCache } from "@apollo/client";
 import { of } from "rxjs";
 import { describe, expect, it, vi } from "vitest";
 import {
+  DeleteAccountDocument,
   GetCurrentUserDocument,
   LogoutDocument,
   SignInDocument,
@@ -70,14 +71,37 @@ describe("profile cache across session mutations", () => {
     expect(signedOut).not.toHaveBeenCalled();
   });
 
-  it.each([true, false])(
-    "only notifies other tabs when logout succeeds (%s)",
-    async (success) => {
-      const { client, signedOut } = buildClient({
-        data: { logout: { __typename: "LogoutResponse", success } },
-      });
+  it.each([
+    [
+      "logout succeeds",
+      LogoutDocument,
+      { logout: { __typename: "LogoutResponse", success: true } },
+      true,
+    ],
+    [
+      "logout is refused",
+      LogoutDocument,
+      { logout: { __typename: "LogoutResponse", success: false } },
+      false,
+    ],
+    [
+      "the account is deleted",
+      DeleteAccountDocument,
+      { deleteAccount: true },
+      true,
+    ],
+    [
+      "the account is not deleted",
+      DeleteAccountDocument,
+      { deleteAccount: false },
+      false,
+    ],
+  ])(
+    "signs this tab and the others out only when the session ended: %s",
+    async (_, mutation, data, success) => {
+      const { client, signedOut } = buildClient({ data });
       client.cache.evict({ fieldName: "userProfile" });
-      await client.mutate({ mutation: LogoutDocument });
+      await client.mutate({ mutation });
       expect(signedOut).toHaveBeenCalledTimes(success ? 1 : 0);
       expect(client.readQuery({ query: GetCurrentUserDocument })).toEqual(
         success ? { userProfile: null } : null,

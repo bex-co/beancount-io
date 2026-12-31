@@ -29,15 +29,11 @@ vi.mock("@apollo/client/react", async () => {
 
 vi.mock("@tanstack/react-router", async () => {
   const { routerMock } = await import("@/test/mocks/router");
-  return { ...routerMock, useNavigate: () => vi.fn() };
+  return routerMock;
 });
 
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({ t: (key: string) => key }),
-}));
-
-vi.mock("@/common/hooks/use-apollo-cache", () => ({
-  useApolloCacheClear: () => vi.fn(),
 }));
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));

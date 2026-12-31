@@ -10,12 +10,19 @@ const signInFields = new Map([
   ["VerifySignUpOtp", "verifySignUpOtp"],
 ]);
 
+/** These end the session when they answer `true` or `{ success: true }`. */
+const signOutFields = new Map([
+  ["Logout", "logout"],
+  ["DeleteAccount", "deleteAccount"],
+]);
+
 /** Keep a cache-first profile in sync when a mutation changes the session. */
 export function createSessionLink(onSignOut: () => void) {
   return new ApolloLink((operation, forward) => {
     const name = operation.operationName ?? "";
     const signInField = signInFields.get(name);
-    if (!signInField && name !== "Logout") return forward(operation);
+    const signOutField = signOutFields.get(name);
+    if (!signInField && !signOutField) return forward(operation);
 
     return forward(operation).pipe(
       tap(({ data, errors }) => {
@@ -25,7 +32,8 @@ export function createSessionLink(onSignOut: () => void) {
           // this document. The next read must use their new session cookie.
           operation.client.cache.evict({ fieldName: "userProfile" });
         }
-        if (name === "Logout" && data.logout?.success === true) {
+        const signOut = signOutField && data[signOutField];
+        if (signOut === true || signOut?.success === true) {
           operation.client.writeQuery({
             query: GetCurrentUserDocument,
             data: { userProfile: null },

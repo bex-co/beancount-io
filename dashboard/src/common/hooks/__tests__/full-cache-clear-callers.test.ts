@@ -10,8 +10,6 @@ import { describe, expect, it } from "vitest";
 const FULL_CLEAR_ALLOWED = [
   // Out of date → Refresh: someone else changed the ledger.
   "common/components/ledger-layout/ledger-out-of-date-indicator.tsx",
-  // Deleting the account.
-  "features/user-settings/pages/general/danger-zone-section.tsx",
   // Deleting a whole ledger changes the account's ledger count.
   "features/ledger-list/pages/dashboard-page/components/dashboard-sidebar.tsx",
 ];

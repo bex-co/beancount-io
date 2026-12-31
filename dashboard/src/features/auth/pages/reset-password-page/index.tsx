@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useSearch, Link } from "@tanstack/react-router";
-import { redirectToLogin } from "@/features/auth/lib/redirect-to-login";
+import { redirectToLogin } from "@/common/lib/auth/redirect-to-login";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";

@@ -17,7 +17,7 @@ vi.mock("@tanstack/react-router", () => ({
     <a href={to}>{children}</a>
   ),
 }));
-vi.mock("@/features/auth/lib/redirect-to-login", () => ({
+vi.mock("@/common/lib/auth/redirect-to-login", () => ({
   redirectToLogin: vi.fn(),
 }));
 vi.mock("@/common/components/seo/page-seo", () => ({ PageSEO: () => null }));

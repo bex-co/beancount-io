@@ -26,7 +26,7 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
-vi.mock("@/features/auth/lib/redirect-to-login", () => ({
+vi.mock("@/common/lib/auth/redirect-to-login", () => ({
   redirectToLogin: () => mockRedirectToLogin(),
 }));
 

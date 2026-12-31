@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@apollo/client/react";
-import { useHydrated, useNavigate } from "@tanstack/react-router";
+import { useHydrated } from "@tanstack/react-router";
 import { AlertTriangle, Trash2 } from "lucide-react";
 import {
   Card,
@@ -32,8 +32,9 @@ import { Input } from "@/common/components/ui/input";
 import { toast } from "sonner";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
-import { useApolloCacheClear } from "@/common/hooks/use-apollo-cache";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { forgetSignedInUser } from "@/common/lib/auth/forget-signed-in-user";
+import { redirectToLogin } from "@/common/lib/auth/redirect-to-login";
 import { ReportErrorState } from "@/common/components/state-components";
 
 type PlanBilling = GetBillingStatusQuery["subscriptionStatus"]["billing"];
@@ -62,8 +63,6 @@ export function DangerZoneSection() {
   const formatError = useErrorMessage();
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [confirmUsername, setConfirmUsername] = useState("");
-  const navigate = useNavigate();
-  const cacheClear = useApolloCacheClear();
 
   const { data: userData } = useQuery<GetCurrentUserQuery>(
     GetCurrentUserDocument,
@@ -81,19 +80,24 @@ export function DangerZoneSection() {
   const billing = billingRead.data?.subscriptionStatus.billing;
   const billingChecked = !!billing && !billingRetry.failure;
 
-  const [deleteAccount, { loading: isDeleting }] =
+  const [deleteAccount, { loading: isDeleting, data: deletion }] =
     useMutation<DeleteAccountMutation>(DeleteAccountDocument, {
       onCompleted: () => {
-        cacheClear();
+        forgetSignedInUser();
         setIsDeleteDialogOpen(false);
         setConfirmUsername("");
         toast.success(t("userSettings.accountDeleted"));
-        void navigate({ to: "/auth/login" });
+        // Leave the toast up long enough to read. The new document drops the
+        // Apollo cache; clearing it here would refetch this page's queries
+        // without a session, and their refusal would leave at once.
+        setTimeout(redirectToLogin, 2000);
       },
       onError: (error) => {
         toast.error(formatError(error));
       },
     });
+
+  const deleted = deletion?.deleteAccount === true;
 
   const handleDeleteAccount = async () => {
     try {
@@ -138,7 +142,7 @@ export function DangerZoneSection() {
                 variant="destructive"
                 size="sm"
                 className="shrink-0"
-                disabled={!hydrated}
+                disabled={!hydrated || deleted}
               >
                 <Trash2 className="h-4 w-4 mr-2" />
                 {t("userSettings.deleteAccount")}
@@ -229,6 +233,7 @@ export function DangerZoneSection() {
                   onClick={handleDeleteAccount}
                   disabled={
                     isDeleting ||
+                    deleted ||
                     !billingChecked ||
                     confirmUsername !== username
                   }

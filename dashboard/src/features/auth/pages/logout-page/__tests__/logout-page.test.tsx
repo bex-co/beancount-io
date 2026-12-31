@@ -9,6 +9,7 @@ import {
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubLocalStorage } from "@/test/stub-local-storage";
 import LogoutPage from "../index";
 
 const { mockClearUserId, mockLogout, mockRedirectToLogin } = vi.hoisted(() => ({
@@ -29,7 +30,7 @@ vi.mock("@/common/components/seo/page-seo", () => ({
   PageSEO: () => null,
 }));
 
-vi.mock("@/features/auth/lib/redirect-to-login", () => ({
+vi.mock("@/common/lib/auth/redirect-to-login", () => ({
   redirectToLogin: mockRedirectToLogin,
 }));
 
@@ -61,22 +62,6 @@ const advance = (ms: number) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
-
-/** localStorage as a browser has it; the shared mock keeps nothing. */
-function stubLocalStorage(entries: Record<string, string>) {
-  const store = new Map(Object.entries(entries));
-  vi.stubGlobal("localStorage", {
-    get length() {
-      return store.size;
-    },
-    key: (index: number) => [...store.keys()][index] ?? null,
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => store.set(key, value),
-    removeItem: (key: string) => store.delete(key),
-    clear: () => store.clear(),
-  } satisfies Storage);
-  return store;
-}
 
 describe("LogoutPage", () => {
   beforeEach(() => {
@@ -145,6 +130,46 @@ describe("LogoutPage", () => {
 
     expect(mockRedirectToLogin).toHaveBeenCalledOnce();
     expect([...store.keys()]).toEqual(["beancount-theme"]);
+  });
+
+  it("keeps preferences, view choices and once-only markers", async () => {
+    const kept = {
+      "vite-ui-theme": "dark",
+      i18nextLng: "de",
+      "journal.ada/books.showMetadata": "true",
+      "accountJournal.ada/books.Assets:Cash.showMetadata": "true",
+      "ledger.ada/books.overview.layout.v1": "[]",
+      "beancount.purchase.in_1": "1",
+      "beancount.celebrated.in_1": "1",
+    };
+    const store = stubLocalStorage({
+      ...kept,
+      "beancount-query-history.ada-id": JSON.stringify(["SELECT 1"]),
+    });
+    const cookies = [
+      "beancount.overviewLayout.ada%2Fbooks=compact",
+      "beancount.reportConversion.ada%2Fbooks=EUR",
+    ];
+    for (const cookie of cookies) document.cookie = `${cookie}; path=/`;
+    // Billing stays hidden in a tab the mobile app opened.
+    sessionStorage.setItem("beancount.appSession", "1");
+
+    try {
+      render(await logoutPage(fromLogoutButton));
+      await advance(1400);
+
+      expect(mockRedirectToLogin).toHaveBeenCalledOnce();
+      expect(Object.fromEntries(store)).toEqual(kept);
+      expect(document.cookie.split("; ")).toEqual(
+        expect.arrayContaining(cookies),
+      );
+      expect(sessionStorage.getItem("beancount.appSession")).toBe("1");
+    } finally {
+      sessionStorage.clear();
+      for (const cookie of cookies) {
+        document.cookie = `${cookie}; path=/; max-age=0`;
+      }
+    }
   });
 
   it("asks a visitor no Log out button sent, and signs out once however often they press", async () => {

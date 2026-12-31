@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubLocalStorage } from "@/test/stub-local-storage";
 import OAuthConsentPage from "../consent";
 import IdentityOAuthConsentPage from "../identity-consent";
 import MobileOAuthConsentPage from "../mobile-consent";
@@ -17,6 +18,8 @@ const state = vi.hoisted(() => {
     client: { query: readPage },
     readPage,
     resetStore: vi.fn(),
+    clearStore: vi.fn(),
+    logout: vi.fn(),
   };
 });
 
@@ -35,8 +38,11 @@ vi.mock("@apollo/client/react", () => ({
     },
     loading: false,
   }),
-  useApolloClient: () => ({ resetStore: state.resetStore }),
-  useMutation: () => [vi.fn()],
+  useApolloClient: () => ({
+    resetStore: state.resetStore,
+    clearStore: state.clearStore,
+  }),
+  useMutation: () => [state.logout],
 }));
 vi.mock("@/features/auth/hooks/use-login-form", () => ({
   useLoginForm: ({ onSuccess }: { onSuccess: () => Promise<void> }) => ({
@@ -245,6 +251,50 @@ describe("MCP consent names the signed-in account", () => {
     render(<OAuthConsentPage />);
     await whoIsAsking();
     expect(screen.getByText("Signed in as ada@example.com")).toBeVisible();
+  });
+});
+
+describe("mobile consent, Use another account", () => {
+  const history = "beancount-query-history.ada-id";
+  const gtag = vi.fn();
+  let store: Map<string, string>;
+
+  beforeEach(() => {
+    gtag.mockReset();
+    state.logout.mockReset();
+    vi.stubGlobal("gtag", gtag);
+    store = stubLocalStorage({ [history]: "[]", "vite-ui-theme": "dark" });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["before approval", false],
+    ["when choosing the account", true],
+  ])("forgets the account it signs out %s", async (_, choose) => {
+    state.chooseMobileAccount = choose;
+    state.logout.mockResolvedValue({ data: { logout: { success: true } } });
+    render(<MobileOAuthConsentPage />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Use another account" }),
+    );
+
+    expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+    expect([...store.keys()]).toEqual(["vite-ui-theme"]);
+    expect(gtag).toHaveBeenCalledWith("set", { user_id: null });
+  });
+
+  it("forgets nothing while the account is still signed in", async () => {
+    state.logout.mockRejectedValue(new Error("offline"));
+    render(<MobileOAuthConsentPage />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Use another account" }),
+    );
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(store.has(history)).toBe(true);
+    expect(gtag).not.toHaveBeenCalled();
   });
 });
 
