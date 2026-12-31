@@ -95,6 +95,27 @@ function externalImageUrl(value: unknown): URL | undefined {
   }
 }
 
+/** Stands in for the page's own origin; never navigated to. */
+const RESOLUTION_BASE = "https://placeholder.invalid";
+
+/**
+ * Whether a link opens another site. The URL parser decides, as it does on a
+ * click: `//host` and `/\host` leave this site, `http-notes.md` does not.
+ */
+function isExternalHref(href: string | undefined): boolean {
+  if (!href) return false;
+  try {
+    const url = new URL(href, RESOLUTION_BASE);
+    return (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      url.origin !== RESOLUTION_BASE
+    );
+  } catch {
+    // An address that does not parse opens nothing.
+    return false;
+  }
+}
+
 /** Turn image references into explicit navigations before rendering chat. */
 function rehypeChatImageLinks() {
   function convert(node: HastNode, insideLink: boolean): HastNode {
@@ -273,7 +294,7 @@ const components: Components = {
   },
 
   a({ children, href, ...props }) {
-    const isExternal = href?.startsWith("http");
+    const isExternal = isExternalHref(href);
     return (
       <a
         href={href}

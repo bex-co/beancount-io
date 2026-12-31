@@ -110,6 +110,43 @@ describe("MarkdownRenderer", () => {
     expect(screen.getByTestId("external-link-icon")).toBeInTheDocument();
   });
 
+  // The browser reads every one of these as an address on another site.
+  describe.each([
+    ["chat", undefined],
+    ["a README", { ledgerId: "qa/books", path: "README.md" }],
+  ])("links in %s", (_, source) => {
+    it.each([
+      "[Example](https://example.com)",
+      "[Example](http://example.com)",
+      "[Example](//example.com)",
+      "[Example][1]\n\n[1]: //example.com",
+      '<a href="//example.com">Example</a>',
+      '<a href="/\\example.com">Example</a>',
+      '<a href="/&#9;/example.com">Example</a>',
+    ])("opens %s as an external link", (content) => {
+      render(<MarkdownRenderer content={content} source={source} />);
+      const link = screen.getByRole("link", { name: "Example" });
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      expect(link).toContainElement(screen.getByTestId("external-link-icon"));
+    });
+
+    it.each([
+      "[Example](/ledger/a/b)",
+      "[Example](#x)",
+      "[Example](?view=list)",
+      "[Example](mailto:qa@example.com)",
+      "[Example](http-notes.md)",
+      '<a href="//">Example</a>',
+    ])("keeps %s an ordinary link", (content) => {
+      render(<MarkdownRenderer content={content} source={source} />);
+      const link = screen.getByRole("link", { name: "Example" });
+      expect(link).not.toHaveAttribute("target");
+      expect(link).not.toHaveAttribute("rel");
+      expect(screen.queryByTestId("external-link-icon")).toBeNull();
+    });
+  });
+
   it.each([
     [
       "![Chart](https://example.com/chart.png)",
