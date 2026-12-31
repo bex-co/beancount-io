@@ -60,7 +60,11 @@ export class ErrorBoundary extends Component<Props, State> {
       errorInfo: {
         componentStack: errorInfo.componentStack,
       },
-      location: typeof window !== "undefined" ? window.location.href : "ssr",
+      // The page without its query, which holds the reader's filters.
+      location:
+        typeof window !== "undefined"
+          ? `${window.location.origin}${window.location.pathname}`
+          : "ssr",
       timestamp: new Date().toISOString(),
     });
 

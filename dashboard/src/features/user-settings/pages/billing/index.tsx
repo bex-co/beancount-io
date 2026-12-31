@@ -54,6 +54,7 @@ export default function BillingSettingsPage() {
       search: (prev) => ({
         ...prev,
         payment_intent: undefined,
+        payment_intent_client_secret: undefined,
         redirect_status: undefined,
       }),
       replace: true,

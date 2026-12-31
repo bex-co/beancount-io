@@ -92,6 +92,25 @@ describe("ErrorBoundary", () => {
     );
   });
 
+  it("logs the page without its query or fragment", () => {
+    window.history.pushState({}, "", "/ledger/alice/main?query=private#row");
+    try {
+      render(
+        <ErrorBoundary>
+          <Bomb shouldThrow />
+        </ErrorBoundary>,
+      );
+      expect(console.error).toHaveBeenCalledWith(
+        "[ErrorBoundary] React error caught:",
+        expect.objectContaining({
+          location: `${window.location.origin}/ledger/alice/main`,
+        }),
+      );
+    } finally {
+      window.history.replaceState({}, "", "/");
+    }
+  });
+
   it("offers a full reload when the page predates the current build", () => {
     const reload = vi.fn();
     vi.stubGlobal("location", { ...window.location, reload });

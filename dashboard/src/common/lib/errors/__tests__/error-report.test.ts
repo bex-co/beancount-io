@@ -77,6 +77,12 @@ describe("formatErrorReport", () => {
     ["/auth/login?id_token=", "synthetic-id-token"],
     ["/auth/login?code_verifier=", "synthetic-code-verifier"],
     ["/auth/login?password=", "synthetic pass+/密碼"],
+    ["/oauth/consent?uid=", "synthetic-consent-uid"],
+    [
+      "/settings/billing?payment_intent_client_secret=",
+      "synthetic-payment-secret",
+    ],
+    ["/settings/billing?setup_intent_client_secret=", "synthetic-setup-secret"],
   ])(
     "redacts credentials from %s and their unlabelled echoes",
     (path, value) => {
@@ -154,6 +160,34 @@ describe("formatErrorReport", () => {
       expect(report).not.toContain(secret);
     expect(report).toContain("Recovery");
     expect(report).toContain("at Auth");
+  });
+
+  it.each([
+    ["payment_intent_client_secret=synthetic-payment", "synthetic-payment"],
+    ["setup_intent_client_secret=synthetic-setup", "synthetic-setup"],
+    ["uid=synthetic-uid", "synthetic-uid"],
+    ["value pi_3Synth_secret_Payment1", "pi_3Synth_secret_Payment1"],
+    ["value seti_1Synth_secret_Setup1", "seti_1Synth_secret_Setup1"],
+    ["next=%3Fintent%3Dpi_3Synth_secret_Encoded1", "_secret_Encoded1"],
+  ])("masks %s away from the current URL", (text, secret) => {
+    const error = new Error(`Rejected ${text}; keep synthetic-context`);
+    error.stack = `Error: ${error.message}\n    at approve (billing.js:3:1)`;
+    const report = formatErrorReport({
+      ...base,
+      error,
+      componentStack: `\n    at Billing (billing.js?${text}:1:2)`,
+    });
+
+    expect(report).not.toContain(secret);
+    expect(report).toContain("keep synthetic-context");
+    expect(report).toContain("at approve (billing.js:3:1)");
+    expect(report).toContain("at Billing");
+  });
+
+  it("keeps a Stripe id that is not a secret", () => {
+    expect(
+      formatErrorReport({ ...base, error: "No such intent: pi_3Synth" }),
+    ).toContain("No such intent: pi_3Synth");
   });
 
   it("treats credential values as literals, preserving unrelated error context", () => {

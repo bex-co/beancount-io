@@ -229,6 +229,7 @@ describe("BillingSettingsPage", () => {
     ) => {
       mockSearch.value = {
         payment_intent: paymentIntent,
+        payment_intent_client_secret: `${paymentIntent}_secret_abc`,
         redirect_status: redirectStatus,
         from: "deep_link",
       };
@@ -244,6 +245,7 @@ describe("BillingSettingsPage", () => {
       expect(replace).toBe(true);
       expect(search(mockSearch.value)).toEqual({
         payment_intent: undefined,
+        payment_intent_client_secret: undefined,
         redirect_status: undefined,
         from: "deep_link",
       });

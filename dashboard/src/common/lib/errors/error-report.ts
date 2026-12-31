@@ -1,9 +1,11 @@
 const MAX_STACK_LINES = 20;
 const MAX_URL_LENGTH = 8192;
 const REDACTED = "[REDACTED]";
-const RECOVERY_CHALLENGE = /\brcv_[a-f0-9]{64}\b/gi;
+// Recognizable without a label: a recovery challenge, a Stripe client secret.
+const BARE_CREDENTIAL =
+  /\brcv_[a-f0-9]{64}\b|(?:pi|seti)_[a-z0-9]+_secret_[a-z0-9]+/gi;
 const AUTH_KEY =
-  "recovery|challenge[_-]?id|(?:one[_-]?time|access|refresh|id|reset|session|email|auth)?[_-]?token|code|code[_-]?verifier|password|client[_-]?secret|state|api[_-]?key|email|authorization";
+  "recovery|challenge[_-]?id|(?:one[_-]?time|access|refresh|id|reset|session|email|auth)?[_-]?token|code|code[_-]?verifier|password|(?:(?:payment|setup)_intent_)?client[_-]?secret|uid|state|api[_-]?key|email|authorization";
 const AUTH_PARAMETER = new RegExp(`^(?:${AUTH_KEY})$`, "i");
 const LABELLED_CREDENTIAL = new RegExp(
   `(\\b(?:${AUTH_KEY})\\b["']?\\s*[:=]\\s*)(?:Bearer\\s+)?(?:"[^"\\r\\n]*"|'[^'\\r\\n]*'|\\[REDACTED\\]|[^\\s&;,}\\]\\)]+)`,
@@ -71,7 +73,7 @@ function redactCredentials(secrets: Set<string>): (text: string) => string {
       : text;
     return masked
       .replace(LABELLED_CREDENTIAL, `$1${REDACTED}`)
-      .replace(RECOVERY_CHALLENGE, REDACTED);
+      .replace(BARE_CREDENTIAL, REDACTED);
   };
 }
 
@@ -116,7 +118,7 @@ export function formatErrorReport({
 
   return [
     `${name}: ${message}`,
-    `URL: ${location.url.replace(RECOVERY_CHALLENGE, REDACTED)}`,
+    `URL: ${location.url.replace(BARE_CREDENTIAL, REDACTED)}`,
     `Time: ${time.toISOString()}`,
     `Browser: ${redact(userAgent)}`,
     stack && `\nStack:\n${stack}`,

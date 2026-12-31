@@ -18,6 +18,7 @@ export const billingSearchSchema = z.object({
   session_id: searchString(),
   // Stripe.js returning from a redirect-only bank approval of a plan change.
   payment_intent: searchString(),
+  payment_intent_client_secret: searchString(),
   redirect_status: searchString(),
   return: z.optional(
     z.pipe(
