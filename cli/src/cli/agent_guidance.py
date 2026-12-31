@@ -225,11 +225,16 @@ def _taken(path: Path) -> str:
 
 
 def beside_ledger_plugins(description: dict[str, Any]) -> list[str | None]:
-    """Plugins whose module is in the ledger's folder, so a check needs `PYTHONPATH=.` there.
-
-    None stands for one that only an encrypted root names.
-    """
+    """Plugins whose module is in the ledger's folder; None stands for one that only an encrypted root names."""
     return [plugin["name"] for plugin in description["plugins"] if plugin["source"] == "beside-ledger"]
+
+
+def needs_pythonpath(description: dict[str, Any]) -> bool:
+    """Whether a plugin in the ledger's folder loads only under `PYTHONPATH=.`: no `insert_pythonpath` option does it.
+
+    A command sets it only then, because it lets any file in the folder stand in for a library module.
+    """
+    return any(plugin["needs_pythonpath"] for plugin in description["plugins"])
 
 
 def check_command(root: str, *, pythonpath: bool) -> str:
@@ -238,7 +243,7 @@ def check_command(root: str, *, pythonpath: bool) -> str:
 
 
 def _bea(root: str, *, pythonpath: bool) -> str:
-    """`bea --file ROOT`, run from the ledger's folder, with `PYTHONPATH=.` when a plugin lives there."""
+    """`bea --file ROOT`, run from the ledger's folder, with `PYTHONPATH=.` when a plugin there needs it."""
     command = f"bea --file {shell_path(root)}"
     return f"PYTHONPATH=. {command}" if pythonpath else command
 
@@ -251,12 +256,12 @@ def error_count(description: dict[str, Any]) -> int:
 def baseline_errors(description: dict[str, Any]) -> int | None:
     """The error count `AGENTS.md` and `bea init --existing` may state, or None when it was not measured.
 
-    A plugin kept beside the ledger that failed to import loads only under the
-    `PYTHONPATH=.` the check command sets, so whatever it reports there was
-    never counted here. One that imported and then raised was measured.
+    A plugin that failed to import and loads only under the `PYTHONPATH=.` the
+    check command sets was never counted here, whatever it reports there. One
+    that imported and then raised was measured.
     """
     unmeasured = any(
-        plugin["source"] == "beside-ledger" and not plugin["loaded"] and not plugin["failed_while_running"]
+        plugin["needs_pythonpath"] and not plugin["loaded"] and not plugin["failed_while_running"]
         for plugin in description["plugins"]
     )
     return None if unmeasured else error_count(description)
@@ -389,9 +394,9 @@ def existing_agents_text(description: dict[str, Any], *, today: str) -> str:
         )
         or 'none set (no `option "operating_currency"` line)'
     )
-    beside = beside_ledger_plugins(description)
+    beside, pythonpath = beside_ledger_plugins(description), needs_pythonpath(description)
     accounts, encrypted_only = description["open_accounts"], unlisted["open_accounts"]
-    every = f"run {_code(every_account_command(name, pythonpath=bool(beside)))} for all"
+    every = f"run {_code(every_account_command(name, pythonpath=pythonpath))} for all"
     plain = [account for account in accounts if _plain_name(account)]
     malformed = _malformed(len(accounts) - len(plain), "a plain account name")
     account_text = _listed(plain[:LISTED_ACCOUNTS], encrypted_only, malformed=malformed, see=f"; {every}") or "none"
@@ -407,11 +412,11 @@ def existing_agents_text(description: dict[str, Any], *, today: str) -> str:
         dict.fromkeys(plugin.split(".", 1)[0] for plugin in beside if plugin and _MODULE_NAME.fullmatch(plugin))
     )
     if unnamed := beside.count(None):
-        plugins += f" ({unnamed} of them loaded from this folder through `PYTHONPATH=.`)"
+        plugins += f" ({unnamed} of them loaded from this folder{' through `PYTHONPATH=.`' if pythonpath else ''})"
     if tops:
         modules = ", ".join(f"`{top}`" for top in tops)
         kind = "is a module" if len(tops) == 1 else "are modules"
-        plugins += f" ({modules} {kind} in this folder, loaded through `PYTHONPATH=.`)"
+        plugins += f" ({modules} {kind} in this folder{', loaded through `PYTHONPATH=.`' if pythonpath else ''})"
     count = baseline_errors(description)
     if count is None:
         baseline = "Run it before the first change; afterwards it must report no error it did not report then."
@@ -426,7 +431,7 @@ def existing_agents_text(description: dict[str, Any], *, today: str) -> str:
         currencies=currencies,
         accounts=account_text,
         plugins=plugins,
-        check=_code(check_command(name, pythonpath=bool(beside))),
+        check=_code(check_command(name, pythonpath=pythonpath)),
         baseline=baseline,
         config=config,
     )

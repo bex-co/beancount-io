@@ -66,10 +66,11 @@ What `bea init --existing` writes. Each `{{…}}` is read from the loaded
 ledger: `{{FILES}}` lists the included files, `{{DESTINATION}}` says new
 entries go into the root unless a write names an included file with `--into`,
 `{{PLUGINS}}` notes a plugin module kept in the folder, `{{CHECK}}` gains
-`PYTHONPATH=.` when one is, `{{BASELINE}}` states whether the check passed
-when the file was written, and `{{CONFIG}}` is the root. Names that only an
-encrypted file declares are counted, never written; with an encrypted root,
-`{{DESTINATION}}` and `{{CONFIG}}` name a plaintext include instead.
+`PYTHONPATH=.` when one needs it (no `insert_pythonpath` option loads it),
+`{{BASELINE}}` states whether the check passed when the file was written, and
+`{{CONFIG}}` is the root. Names that only an encrypted file declares are
+counted, never written; with an encrypted root, `{{DESTINATION}}` and
+`{{CONFIG}}` name a plaintext include instead.
 
 ```markdown
 # Ledger instructions

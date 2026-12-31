@@ -266,10 +266,11 @@ its output: never edit them afterwards. If `bea` fails at any step, follow
    ledger's state, and stop. Do not write `AGENTS.md` by hand; its facts come
    from loading the ledger.
 3. **Run it** from the ledger's folder, with the root bound to `ledger`
-   (the recipe below). It changes no ledger file. It writes `AGENTS.md` and
-   the `@AGENTS.md` `CLAUDE.md` only when each name is free, and exits 0
-   even when the ledger has errors. `data.agent_files` gives each file one
-   state: `created`; `kept` (a file was already there, left byte for byte);
+   (the recipe below). It loads the ledger, which runs its plugins, so use it
+   only on books the user trusts. It changes no ledger file. It writes
+   `AGENTS.md` and the `@AGENTS.md` `CLAUDE.md` only when each name is free,
+   and exits 0 even when the ledger has errors. `data.agent_files` gives each
+   file one state: `created`; `kept` (a file was already there, left byte for byte);
    `skipped` (`CLAUDE.md` whenever `AGENTS.md` was not created, whatever
    stands there); `broken-link` (a symbolic link whose target is missing);
    or `not-a-file` (a folder, a link to one, or another non-file). `bea`

@@ -15,7 +15,8 @@ from, because each has a different next step:
   (w1/362);
 - `beside-ledger`: a module in the ledger's own folder. The engine never
   imports from the working directory (w1/098), so it loads only through
-  `PYTHONPATH`, or `option "insert_pythonpath" "TRUE"` in a file beside it;
+  `PYTHONPATH`, or `option "insert_pythonpath" "TRUE"` in a file beside it.
+  `needs_pythonpath` is true when no such option loads it;
 - `package`: anything else, a package the managed engine does not include.
 
 A module the engine did find can still fail over its own imports, and then no
@@ -158,8 +159,9 @@ def describe(file: Path, *, withhold_encrypted: bool = False) -> dict[str, Any]:
             worded = format_error(error, ledger_file=file)
             failures.setdefault(failure[1], (failure[0], worded, plugin_import_cause(error)))
     # Beancount keeps only the root's options, so only its `plugin` lines count.
+    on_path = [Path(path) for path in options.get("pythonpath") or ()]
     plugins = [
-        _plugin(name, plugin_directive(file, name, config), failures.get(name), folder)
+        _plugin(name, plugin_directive(file, name, config), failures.get(name), folder, on_path)
         for name, config in options.get("plugin") or ()
     ]
     others += data_type_errors(entries, options)
@@ -363,8 +365,13 @@ def _relative(path: Path, folder: Path) -> str:
 
 
 def _plugin(
-    name: str, location: tuple[str, int] | None, failure: tuple[bool, str, str | None] | None, folder: Path
+    name: str,
+    location: tuple[str, int] | None,
+    failure: tuple[bool, str, str | None] | None,
+    folder: Path,
+    on_path: list[Path],
 ) -> dict[str, Any]:
+    """One `plugin` line; `on_path` is the folders the ledger's own `insert_pythonpath` options add."""
     from bea_engine.query import bundled_replacement, module_beside
 
     top = name.split(".", 1)[0]
@@ -380,6 +387,7 @@ def _plugin(
         "line": location[1] if location else None,
         "loaded": failure is None,
         "source": source,
+        "needs_pythonpath": source == "beside-ledger" and not any(module_beside(top, path) for path in on_path),
         "error": failure[1] if failure is not None else None,
         "import_cause": failure[2] if failure is not None else None,
         "failed_while_running": failure is not None and failure[0],

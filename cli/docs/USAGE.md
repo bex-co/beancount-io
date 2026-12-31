@@ -770,7 +770,9 @@ creates a directory or ledger.
 ### A ledger `bea` did not create
 
 `init` never overwrites a ledger. For books you already keep, `init --existing`
-reads the ledger as it is and writes only the agent files beside its root:
+reads the ledger as it is and writes only the agent files beside its root. It
+loads the ledger, which [runs its plugins](#checking-formatting-querying)
+without asking first, so use it only on books you trust:
 
 ```bash
 bea init --existing .                      # a folder: main.bean, main.beancount, or its one root file
@@ -809,14 +811,16 @@ The `AGENTS.md` it writes describes that ledger: its root and included files,
 that new entries go into the root unless a write names an included file with
 `--into`, its operating currencies and open accounts, its plugins, the
 check command, and whether the check passed when the file was written (a
-change must not add an error it did not have). When a plugin kept beside the
-ledger did not load, that baseline was never measured, so `AGENTS.md` says to
-run the check before the first change instead. The engine never imports from
+change must not add an error it did not have). The engine never imports from
 the working directory by itself, so a plugin whose module sits in the ledger's
-folder loads only through `PYTHONPATH`, or when a ledger file in that folder
-sets `option "insert_pythonpath" "TRUE"`. Either way the check command then
+folder loads only when a ledger file in that folder sets
+`option "insert_pythonpath" "TRUE"`, or through `PYTHONPATH`. With the option,
+the check command is the usual `bea --file ROOT check`. Without it, the command
 reads `PYTHONPATH=. bea --file ROOT check`, which runs that folder's Python
-code as you.
+code as you, and in which any Python file there can stand in for a library
+module of the same name. When such a plugin did not load, the baseline was
+never measured, so `AGENTS.md` says to run the check before the first change
+instead.
 
 `AGENTS.md` is plain text that is kept, and usually committed, beside the
 ledger, so neither it nor the command's output, `--json` included, repeats what
@@ -881,7 +885,8 @@ encrypted (`encrypted_files`), `operating_currencies`, `open_accounts`,
 `unlisted` (how many `files`, `operating_currencies`, `open_accounts` and
 `plugins` only an encrypted file declares), `plugins` (each with its `name`,
 `null` when only an encrypted root gives it, its `file` and `line`, `loaded`, `source`:
-`beancount`, `beside-ledger` or `package`, `import_cause`, why a module that
+`beancount`, `beside-ledger` or `package`, `needs_pythonpath`, whether a module
+beside the ledger loads only through `PYTHONPATH`, `import_cause`, why a module that
 was found failed to import or `null`, and `replacement`, the bundled
 plugin to use instead or `null`), `errors` (each with `file`,
 `line`, `message`, `option` when it is an option Beancount does not

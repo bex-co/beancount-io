@@ -407,6 +407,7 @@ def test_currencies_and_plugins_that_are_not_names_are_counted(tmp_path: Path) -
 
 def _described(**changes: object) -> str:
     plugin = {"name": "my-plugin", "loaded": True, "source": "beside-ledger", "failed_while_running": False}
+    plugin["needs_pythonpath"] = True
     description = {
         "root": "/books/main.bean",
         "root_encrypted": False,
@@ -625,10 +626,65 @@ def test_a_plugin_that_was_found_but_fails_to_import_is_reported_with_its_cause(
     item = data["attention"][0]
     assert "bea found `rules`" in item["message"] and "No module named 'nosuchdep'" in item["message"]
     assert "PYTHONPATH" not in item["message"] + item["next"]
-    # Where the module belongs, and so the check command in AGENTS.md, is decided as before.
-    assert data["plugins"][0]["source"] == source
-    command = "PYTHONPATH=. bea" if source == "beside-ledger" else "bea"
-    assert f"run `{command} --file main.bean check` from this folder" in (books / "AGENTS.md").read_text()
+    # Where the module belongs is decided as before; the check command gains
+    # PYTHONPATH=. only where no option of the ledger finds it.
+    needs = request.node.callspec.id == "pythonpath-set"
+    assert (data["plugins"][0]["source"], data["plugins"][0]["needs_pythonpath"]) == (source, needs)
+    command = "PYTHONPATH=. bea" if needs else "bea"
+    agents = (books / "AGENTS.md").read_text()
+    assert f"run `{command} --file main.bean check` from this folder" in agents
+    # The option's failure is what that check reports too, so it is counted.
+    assert ("it reported 1 error; a change must not add any." in agents) is not needs
+
+
+BESIDE_WITH_OPTION = {"main.bean": ON_PATH + 'plugin "rules"\n' + CASH, "rules.py": PLUGIN}
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        BESIDE_WITH_OPTION,
+        {"main.bean": 'plugin "rules"\ninclude "more.bean"\n' + CASH, "more.bean": ON_PATH, "rules.py": PLUGIN},
+        {
+            "main.bean": 'plugin "rules"\ninclude "sub/more.bean"\n' + CASH,
+            "sub/more.bean": ON_PATH,
+            "sub/rules.py": PLUGIN,
+        },
+        {"main.bean": ON_PATH + 'plugin "kit.rules"\n' + CASH, "kit/__init__.py": "", "kit/rules.py": PLUGIN},
+    ],
+    ids=["option", "option-in-include", "module-in-subfolder", "package"],
+)
+def test_a_plugin_the_ledger_s_own_option_loads_leaves_pythonpath_out(tmp_path: Path, files: dict[str, str]) -> None:
+    """Set without need, it would let a `calendar.py` in the folder stand in for the library's."""
+    books = _files(tmp_path, files)
+    result = _bea_in(tmp_path, books, "--no-input", "--json", "init", "--existing", "main.bean")
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)["data"]
+    (plugin,) = data["plugins"]
+    assert (plugin["loaded"], plugin["source"], plugin["needs_pythonpath"]) == (True, "beside-ledger", False)
+    assert data["attention"] == [] and "PYTHONPATH" not in result.stdout
+    agents = (books / "AGENTS.md").read_text()
+    assert "PYTHONPATH" not in agents and " in this folder)." in agents
+    assert "run `bea --file main.bean check` from this folder. The root check must pass" in agents
+    # The check command AGENTS.md gives passes as written.
+    check = _bea_in(tmp_path, books, "--file", "main.bean", "check")
+    assert check.returncode == 0, check.stderr
+
+
+def test_the_report_names_the_check_without_pythonpath_when_the_option_loads_the_plugin(tmp_path: Path) -> None:
+    unopened = '2025-01-02 * "Unopened"\n  Expenses:Nope  1 USD\n  Assets:Cash\n'
+    books = _files(tmp_path, {**BESIDE_WITH_OPTION, "main.bean": BESIDE_WITH_OPTION["main.bean"] + unopened})
+    run = bea(["--no-input", "init", "--existing", str(books)], tmp_path)
+    assert run.returncode == 0, run.stderr
+    assert f"Next: see every error with bea --file {books / 'main.bean'} check" in run.stdout
+    assert "PYTHONPATH" not in run.stdout + run.stderr
+
+
+def test_the_help_says_that_the_ledger_s_plugins_run(tmp_path: Path) -> None:
+    run = bea(["init", "--help"], tmp_path)
+    assert run.returncode == 0, run.stderr
+    shown = " ".join(re.sub(r"[^\x20-\x7e]", " ", run.stdout).split())
+    assert "which runs its plugins: use it only on books you trust" in shown
 
 
 def test_a_plugin_whose_submodule_is_missing_names_the_submodule(tmp_path: Path) -> None:

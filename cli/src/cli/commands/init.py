@@ -24,12 +24,12 @@ from cli.agent_guidance import (
     UNREADABLE_ENTRIES,
     AgentFilesRefused,
     baseline_errors,
-    beside_ledger_plugins,
     check_command,
     claude_reads_agents,
     entry_problem,
     entry_state,
     every_account_command,
+    needs_pythonpath,
     write_agent_files,
     write_existing_agent_files,
 )
@@ -658,10 +658,10 @@ def _init_existing(directory: Path) -> None:
     root = Path(description["root"]) if candidates[1:] else candidates[0]
     if included_by:
         _refuse_included(f"{root.name} is", included_by)
-    # A plugin beside the ledger loads only from its folder.
-    beside = bool(beside_ledger_plugins(description))
-    folder, named = (f"cd {shell_path(str(root.parent))} && ", root.name) if beside else ("", str(root))
-    check = folder + check_command(named, pythonpath=beside)
+    # `PYTHONPATH=.` names the ledger's folder only from inside it.
+    pythonpath = needs_pythonpath(description)
+    folder, named = (f"cd {shell_path(str(root.parent))} && ", root.name) if pythonpath else ("", str(root))
+    check = folder + check_command(named, pythonpath=pythonpath)
     items = existing_report.attention(description, check)
     try:
         agent_files = write_existing_agent_files(description, today=datetime.date.today().isoformat())
@@ -685,7 +685,7 @@ def _init_existing(directory: Path) -> None:
     _report_agent_files(data["agent_files"], Path(description["root"]).parent, root)
     if any(unlisted.values()):
         where = "here or in AGENTS.md" if agent_files["AGENTS.md"] == "created" else "here"
-        _report_unlisted(unlisted, where, folder + every_account_command(named, pythonpath=beside))
+        _report_unlisted(unlisted, where, folder + every_account_command(named, pythonpath=pythonpath))
     # None when a plugin kept beside the ledger did not load: the report says
     # how to load it, and what the ledger reports then was not measured here.
     count = baseline_errors(description)
@@ -799,7 +799,8 @@ def init(
         typer.Option(
             "--existing",
             help="Set up a ledger bea did not create: describe it and write AGENTS.md and CLAUDE.md beside its "
-            "root; no ledger file is changed",
+            "root; no ledger file is changed. This loads the ledger, which runs its plugins: use it only on books "
+            "you trust",
         ),
     ] = False,
 ) -> None:

@@ -314,8 +314,10 @@ def test_why_an_encrypted_root_s_plugin_failed_to_import_is_not_shown(tmp_path: 
     (books / "sekritkit").mkdir()
     (books / "sekritkit" / "__init__.py").write_text("")
 
-    _, text, data = _init(books, "main.bean.gpg")
+    agents, text, data = _init(books, "main.bean.gpg")
 
+    assert "(declared only in an encrypted file) (2 of them loaded from this folder).\n" in agents
+    assert "run `bea --file main.bean.gpg check` from this folder" in agents
     assert [item["kind"] for item in data["attention"]] == ["plugin-import-failed"] * 2
     assert all(plugin["import_cause"].startswith("error not shown here") for plugin in data["plugins"])
     assert text.count("A plugin declared only in an encrypted file did not load; its name is not shown here.\n") == 2
