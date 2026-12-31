@@ -22,10 +22,12 @@ import {
 import { GetLedgerDirContentDocument } from "@/graphql/definitions";
 import { Button } from "@/common/components/ui/button";
 import { Skeleton } from "@/common/components/ui/skeleton";
+import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { isPlainClick } from "@/common/lib/navigation/is-plain-click";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 import { cn } from "@/common/lib/utils/utils";
+import { isMissingDirectory } from "../lib/surviving-directory";
 import { compareDirEntries, getFileType } from "../lib/utils";
 import {
   ancestorFolders,
@@ -265,6 +267,12 @@ function FolderEntries(props: FolderEntriesProps) {
     },
   );
   const entries = data?.getLedgerDirContent;
+  // A failed refresh keeps the rows. A folder deleted elsewhere is not one:
+  // its row leaves with its parent's new listing.
+  useRefreshFailedToast(
+    entries && !isMissingDirectory(error) ? error : undefined,
+    () => void refetch(),
+  );
   const sorted = useMemo(
     () => (entries ? [...entries].sort(compareDirEntries) : []),
     [entries],

@@ -29,6 +29,7 @@ import LedgerCloneUrlMenu from "./ledger-clone-url-menu";
 import { ReadmeCard } from "@/common/components/readme-card";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { isMissingDirectory } from "../../shared/lib/surviving-directory";
 import { DirectoryNotFoundView } from "../not-found";
 
@@ -118,22 +119,26 @@ export default function LedgerDirectoryView({
   variant = "page",
 }: LedgerDirectoryViewProps) {
   const pane = variant === "pane";
-  const {
-    data,
-    loading: isLoading,
-    error,
-    refetch,
-  } = useQuery(GetLedgerDirContentDocument, {
-    variables: {
-      ledgerId: ledgerId,
-      dirPath: currentPath || null,
+  const { data, loading, error, refetch } = useQuery(
+    GetLedgerDirContentDocument,
+    {
+      variables: {
+        ledgerId: ledgerId,
+        dirPath: currentPath || null,
+      },
+      skip: !ledgerId,
     },
-    skip: !ledgerId,
-  });
+  );
+  const isLoading = loading && !data;
   const { failure, retry, retrying } = useQueryRetry(
-    error ?? (initialReadFailed && !data ? true : undefined),
+    data ? undefined : (error ?? (initialReadFailed || undefined)),
     refetch,
     `${ledgerId}/${currentPath}`,
+  );
+  // A failed refresh keeps the listing, as the tree beside it does.
+  useRefreshFailedToast(
+    data && !isMissingDirectory(error) ? error : undefined,
+    () => void refetch(),
   );
   const errorCounts = useErrorCounts(ledgerId);
   // The server renders in its own zone, the browser in the reader's: the

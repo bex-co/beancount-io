@@ -26,6 +26,7 @@ import { Calendar, Filter, ChevronDown } from "lucide-react";
 import { GetLedgerEventsDocument } from "@/graphql/definitions";
 import { formatDateISO } from "@/common/lib/format/format-date-iso";
 import { createLedgerId } from "@/common/lib/utils/encode";
+import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { EmptyState } from "@/common/components/empty-state";
 import { QueryView } from "@/common/components/query-view";
@@ -98,6 +99,9 @@ export default function LedgerEventsPage() {
     () => data?.getLedgerEvents || [],
     [data?.getLedgerEvents],
   );
+  // A failed refresh keeps the events, as Errors keeps its rows.
+  const hasEvents = events.length > 0;
+  useRefreshFailedToast(data ? error : undefined, () => void refetch());
 
   // Get unique event types for filter dropdown
   const eventTypes = useMemo(() => {
@@ -140,8 +144,8 @@ export default function LedgerEventsPage() {
       />
 
       <QueryView
-        loading={loading}
-        error={error}
+        loading={loading && !hasEvents}
+        error={hasEvents ? undefined : error}
         onRetry={refetch}
         data={events}
         loadingSlot={

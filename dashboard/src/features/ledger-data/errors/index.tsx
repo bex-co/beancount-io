@@ -16,6 +16,7 @@ import {
 import { Skeleton } from "@/common/components/ui/skeleton";
 import { AlertCircle, FileText, Hash } from "lucide-react";
 import { createLedgerId } from "@/common/lib/utils/encode";
+import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { formatUngrouped } from "@/common/lib/format/format-number";
 import { useLedger } from "@/common/providers/ledger-provider";
@@ -36,6 +37,11 @@ export default function LedgerErrorsPage() {
   });
 
   const rows = data?.getLedgerErrors ?? [];
+  // A failed refresh keeps the rows, as the sidebar keeps their count, and
+  // one Try Again reads both. An empty list is not kept: it would go on
+  // saying that the ledger has no errors.
+  const hasRows = rows.length > 0;
+  useRefreshFailedToast(data ? error : undefined, () => void refetch());
 
   return (
     <LedgerPage className="space-y-5 sm:space-y-6">
@@ -47,8 +53,8 @@ export default function LedgerErrorsPage() {
       />
 
       <QueryView
-        loading={loading}
-        error={error}
+        loading={loading && !hasRows}
+        error={hasRows ? undefined : error}
         onRetry={refetch}
         data={rows}
         loadingSlot={

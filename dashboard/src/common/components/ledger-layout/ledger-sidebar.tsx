@@ -42,6 +42,7 @@ import { countUpcomingEvents } from "@/common/lib/events/upcoming-events";
 import { useLedger } from "@/common/providers/ledger-provider";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
 import { useFormatCount } from "@/common/hooks/use-format-count";
+import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { LedgerSwitcher } from "./ledger-switcher";
 import { Authenticated } from "../authenticated";
 import { AccountCombobox } from "./go-to-account.tsx";
@@ -161,18 +162,29 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
   const closedHere =
     closedGroups.path === currentPath ? closedGroups.ids : NO_GROUPS;
 
-  const { data: errorsData } = useQuery(GetLedgerErrorsDocument, {
+  const errors = useQuery(GetLedgerErrorsDocument, {
     variables: { ledgerId },
     skip: !ledgerId,
   });
-  const { data: eventsData } = useQuery(GetLedgerEventsDocument, {
+  const events = useQuery(GetLedgerEventsDocument, {
     variables: { ledgerId },
     skip: !ledgerId,
   });
+  // A failed refresh leaves the old counts, here and in the Files views that
+  // read the same errors. A first read that fails shows no count and says
+  // nothing: the sidebar is on every page of the ledger.
+  useRefreshFailedToast(
+    errors.data ? errors.error : undefined,
+    () => void errors.refetch(),
+  );
+  useRefreshFailedToast(
+    events.data ? events.error : undefined,
+    () => void events.refetch(),
+  );
 
-  const errorCount = errorsData?.getLedgerErrors?.length ?? 0;
+  const errorCount = errors.data?.getLedgerErrors?.length ?? 0;
   const upcomingEventCount = countUpcomingEvents(
-    eventsData?.getLedgerEvents ?? [],
+    events.data?.getLedgerEvents ?? [],
     getUpcomingEventsDays(ledgerData),
   );
 
