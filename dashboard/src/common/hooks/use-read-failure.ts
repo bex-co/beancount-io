@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { NetworkStatus } from "@apollo/client";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { isReadRefusal } from "@/common/lib/errors/error-message";
@@ -18,10 +19,13 @@ interface Read<E> {
 
 /**
  * Why a read leaves the view with nothing to show: a failure with no `data`
- * for the current ledger and filters, or a refusal by the server.
+ * for the current ledger and filters, or a refusal by the server. A refusal
+ * because the session has ended does not count while a draft on the page asks
+ * its user to sign in again: the error view would take the draft's place.
  */
 export function lostReadError<E>({ data, error }: Omit<Read<E>, "refetch">) {
-  return data == null || isReadRefusal(error) ? error : undefined;
+  const refused = isReadRefusal(error) && !isDraftSessionError(error);
+  return data == null || refused ? error : undefined;
 }
 
 /**

@@ -20,8 +20,8 @@ export const accountLoader: RouteLoader<
     if (!hasReport(params.accountName)) {
       throw notFound();
     }
-    return { accountExists: true };
   } catch (error) {
     rethrowEntityRouteError(error, location);
   }
+  return { accountExists: true };
 };

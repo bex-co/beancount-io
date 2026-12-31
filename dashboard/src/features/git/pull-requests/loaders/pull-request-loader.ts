@@ -10,7 +10,7 @@ export async function loadPullRequestRoute({
 }: {
   context: Pick<RouterContext, "client">;
   params: { ledgerOwner: string; ledgerName: string; prNumber: string };
-  location: { href: string };
+  location: { href: string; pathname: string };
 }) {
   const prNumber = Number(params.prNumber);
   if (

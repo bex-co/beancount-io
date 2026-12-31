@@ -23,7 +23,7 @@ export async function loadCommitRoute({
 }: {
   context: Pick<RouterContext, "client">;
   params: { ledgerOwner: string; ledgerName: string; commitSha: string };
-  location: { href: string };
+  location: { href: string; pathname: string };
 }) {
   const ledgerId = `${params.ledgerOwner}/${params.ledgerName}`;
   let commit: NonNullable<GetCommitDetailsQuery["getCommitDetails"]>;
@@ -36,7 +36,7 @@ export async function loadCommitRoute({
     if (!data?.getCommitDetails) throw notFound();
     commit = data.getCommitDetails;
   } catch (error) {
-    rethrowEntityRouteError(error, location);
+    return rethrowEntityRouteError(error, location);
   }
   // The API resolves any revision (`deb272d`, an uppercase SHA, `main`), but
   // the page, its history row and its canonical are keyed by the full SHA:

@@ -4,8 +4,6 @@ import {
   notFound,
   redirect,
 } from "@tanstack/react-router";
-import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
-import { draftGoesTo } from "@/common/lib/auth/draft-session";
 import { rethrowEntityRouteError } from "@/common/lib/errors/entity-route-error";
 import type { RouteLoader } from "@/common/types/route-loader";
 import { createLedgerId } from "@/common/lib/utils/encode";
@@ -32,33 +30,29 @@ export const directoryLoader: RouteLoader<
     if (!data?.getLedgerDirContent) throw notFound();
     return { readFailed: false };
   } catch (error) {
-    if (isDraftSessionError(error)) return;
+    if (dirPath && isMissingDirectory(error)) {
+      // Both a missing folder and a path to a file can return NOT_FOUND.
+      const file = await context.client
+        .query({
+          query: GetLedgerFileDocument,
+          variables: { ledgerId, path: dirPath },
+          fetchPolicy: "network-only",
+        })
+        .catch(() => undefined);
+      if (file?.data?.getLedgerFile?.type === "file") {
+        throw redirect({
+          to: "/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$",
+          params: { ledgerOwner, ledgerName, branch, _splat: dirPath },
+          replace: true,
+        });
+      }
+    }
     try {
       rethrowEntityRouteError(error, location);
     } catch (classified) {
-      if (isRedirect(classified)) throw classified;
+      if (isRedirect(classified) || isNotFound(classified)) throw classified;
       // The directory view retries the same query when the lookup was inconclusive.
-      if (!isNotFound(classified)) return { readFailed: true };
-      if (dirPath && isMissingDirectory(error)) {
-        // Both a missing folder and a path to a file can return NOT_FOUND.
-        const file = await context.client
-          .query({
-            query: GetLedgerFileDocument,
-            variables: { ledgerId, path: dirPath },
-            fetchPolicy: "network-only",
-          })
-          .catch(() => undefined);
-        if (file?.data?.getLedgerFile?.type === "file") {
-          throw redirect({
-            to: "/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$",
-            params: { ledgerOwner, ledgerName, branch, _splat: dirPath },
-            replace: true,
-          });
-        }
-      }
-      // As for a file (`fileLoader`), the page keeps an unsaved file.
-      if (draftGoesTo(location.pathname)) return;
-      throw classified;
+      return { readFailed: true };
     }
   }
 };

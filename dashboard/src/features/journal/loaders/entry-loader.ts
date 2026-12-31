@@ -10,7 +10,7 @@ export async function loadEntryRoute({
 }: {
   context: Pick<RouterContext, "client">;
   params: { ledgerOwner: string; ledgerName: string; entryHash: string };
-  location: { href: string };
+  location: { href: string; pathname: string };
 }) {
   try {
     const { data } = await context.client.query({

@@ -49,6 +49,7 @@ export const userProfileLoader: RouteLoader<
     data = result.data;
   } catch (error) {
     rethrowEntityRouteError(error, location);
+    return { profileExists: true };
   }
 
   const profile = data?.getUserProfile?.profile;

@@ -96,8 +96,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     const { userProfile, authStatus, authErrorKey } = matches[0]
       .context as ReturnType<typeof toAuthContext>;
     const theirs = { userProfile, authStatus, authErrorKey };
-    const stays =
-      matches.at(-1)?.cause === "stay" || draftGoesTo(location.pathname);
+    const stays = draftGoesTo(location.pathname);
     if (stays && getDraftSignInRequired()) return theirs;
     // The router owns this instance. Complete translations before route heads
     // and SSR render; hydration awaits the same locale before rendering.

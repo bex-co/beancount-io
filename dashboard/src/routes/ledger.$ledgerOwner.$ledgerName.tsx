@@ -4,13 +4,10 @@ import {
   redirect,
   retainSearchParams,
 } from "@tanstack/react-router";
-import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { LedgerLayout } from "@/common/components/ledger-layout";
 import { LedgerRouteError } from "@/common/components/ledger-layout/ledger-route-error";
 import NotFoundPage from "@/common/root-route/not-found-page";
-import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
-import { draftGoesTo } from "@/common/lib/auth/draft-session";
-import { getSafeReturnPath, getSignInSearch } from "@/common/lib/auth/auth";
+import { rethrowEntityRouteError } from "@/common/lib/errors/entity-route-error";
 import { ledgerFilterSearchSchema } from "@/common/lib/ledger-search-params";
 import { GetLedgerDocument } from "@/graphql/definitions";
 import {
@@ -33,15 +30,6 @@ function ledgerHref(href: string, owner: string, name: string): string {
       ...rest,
     ].join("/") + suffix
   );
-}
-
-function ledgerAccessCode(error: unknown): string | undefined {
-  if (!CombinedGraphQLErrors.is(error)) return undefined;
-  for (const gqlError of error.errors) {
-    const code = gqlError.extensions?.code;
-    if (typeof code === "string") return code;
-  }
-  return undefined;
 }
 
 export const Route = createFileRoute("/ledger/$ledgerOwner/$ledgerName")({
@@ -80,7 +68,7 @@ export const Route = createFileRoute("/ledger/$ledgerOwner/$ledgerName")({
     // count and renders nothing until the real number exists — so they never
     // delay primary content and never flash a false zero.
     //
-    // Map known access denials to router redirect/notFound *before* the
+    // Known access denials become a router redirect or notFound *before* the
     // SSR boundary: Seroval's ShallowErrorPlugin keeps only Error.message,
     // stripping Apollo's CombinedGraphQLErrors brand so the errorComponent
     // cannot classify UNAUTHENTICATED vs FORBIDDEN after hydration.
@@ -92,24 +80,12 @@ export const Route = createFileRoute("/ledger/$ledgerOwner/$ledgerName")({
       });
       fullName = data?.getLedger?.fullName;
     } catch (error) {
-      // The layout keeps the ledger that it shows, with an unsaved file.
-      if (isDraftSessionError(error) || draftGoesTo(location.pathname)) return;
-      const code = ledgerAccessCode(error);
-      if (code === "UNAUTHENTICATED") {
-        throw redirect({
-          to: "/auth/login",
-          search: getSignInSearch(location, getSafeReturnPath(location)),
-        });
-      }
-      // BAD_USER_INPUT: a slug the API refuses outright; nothing is there.
-      if (
-        code === "FORBIDDEN" ||
-        code === "NOT_FOUND" ||
-        code === "BAD_USER_INPUT"
-      ) {
-        throw notFound();
-      }
-      throw error;
+      rethrowEntityRouteError(error, location);
+      // A page with a draft stays. Its layout reads the ledger again, and says
+      // when that fails too: its last message may have closed.
+      void context.client
+        .refetchQueries({ include: [GetLedgerDocument] })
+        .catch(() => undefined);
     }
     // Owners match case-insensitively; one spelling is the ledger's address.
     const owner = fullName?.split("/")[0];

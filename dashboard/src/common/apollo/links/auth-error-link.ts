@@ -51,11 +51,7 @@ export function isUnauthenticatedError(
   );
 }
 
-/**
- * The retained draft already has an inline sign-in notice for this failure. A
- * loader does not go to the sign-in page for it, where the draft would be
- * lost. Without a draft the page's own read goes there.
- */
+/** The retained draft already has an inline sign-in notice for this failure. */
 export function isDraftSessionError(error: unknown): boolean {
   return isUnauthenticatedError(error) && getDraftSignInRequired();
 }

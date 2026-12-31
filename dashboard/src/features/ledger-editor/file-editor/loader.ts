@@ -1,6 +1,4 @@
 import { notFound } from "@tanstack/react-router";
-import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
-import { draftGoesTo } from "@/common/lib/auth/draft-session";
 import { rethrowEntityRouteError } from "@/common/lib/errors/entity-route-error";
 import type { RouteLoader } from "@/common/types/route-loader";
 import { GetLedgerFileDocument } from "@/graphql/definitions";
@@ -11,8 +9,7 @@ import { GetLedgerFileDocument } from "@/graphql/definitions";
  * path the server refuses (`../secret`) is not found too, never a retryable
  * outage. Same variables as the file view, so its query reads this result.
  *
- * An unsaved file goes along to this page, and only the page itself keeps it,
- * in the Files workspace. It then says there what happened to the file.
+ * With an unsaved file, the page says in Files what happened to this one.
  */
 export const fileLoader: RouteLoader<
   "/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$"
@@ -28,7 +25,6 @@ export const fileLoader: RouteLoader<
     });
     if (!data?.getLedgerFile) throw notFound();
   } catch (error) {
-    if (isDraftSessionError(error) || draftGoesTo(location.pathname)) return;
     rethrowEntityRouteError(error, location);
   }
 };

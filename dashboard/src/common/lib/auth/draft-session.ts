@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 type GoesTo = (pathname: string) => boolean;
 
-/** The drafts on this page, each with the pages that it goes along to. */
+/** The drafts on this page, each with the pages that hold it. */
 const drafts = new Map<symbol, GoesTo>();
 const listeners = new Set<() => void>();
 let signInRequired = false;
@@ -19,13 +19,28 @@ function setSignInRequired(next: boolean) {
   notify();
 }
 
+/** The browser and the router do not encode the same characters of a path. */
+function decoded(pathname: string) {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return pathname;
+  }
+}
+
+function toPageThatIsOpen(): GoesTo {
+  const page = decoded(window.location.pathname);
+  return (pathname) => decoded(pathname) === page;
+}
+
 /**
  * Track dirty, mounted drafts in this document without storing their contents.
  * The request to sign in again ends when its user is back, or when no draft is
- * left. A draft that goes along to another page (`goesTo`) leaves the one and
- * is on the other in the same commit, so what is left is counted after it.
+ * left. A draft stays on the page where it began. One that goes along to other
+ * pages (`goesTo`) leaves the one and is on the other in the same commit, so
+ * what is left is counted after it.
  */
-export function registerProtectedDraft(goesTo: GoesTo = () => false) {
+export function registerProtectedDraft(goesTo: GoesTo = toPageThatIsOpen()) {
   const draft = Symbol();
   drafts.set(draft, goesTo);
   return () => {
@@ -39,7 +54,11 @@ export function registerProtectedDraft(goesTo: GoesTo = () => false) {
   };
 }
 
-/** Whether a draft on this page is still there on the page at `pathname`. */
+/**
+ * Whether a draft on this page is still there on the page at `pathname`: the
+ * same page, chosen again, or in Files the next file or folder. That page is
+ * shown whatever cannot be read (`rethrowEntityRouteError`, `__root.tsx`).
+ */
 export function draftGoesTo(pathname: string): boolean {
   return [...drafts.values()].some((goesTo) => goesTo(pathname));
 }
