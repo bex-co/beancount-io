@@ -9,8 +9,11 @@
  * budget, all of them together a ceiling on lines logged, a body has a size
  * limit, and only the fields that tell where a violation came from are
  * logged, without query strings or fragments (a page's URL can carry a
- * sign-in token).
+ * sign-in token). What a window's limits left out is counted in the log by the
+ * first post after it.
  */
+
+import { nearestForwardedAddress } from "./forwarded-for";
 
 const ACCEPTED_TYPES = new Set([
   "application/csp-report",
@@ -46,16 +49,10 @@ function status(code: number, headers?: Record<string, string>): Response {
   return new Response(null, { status: code, headers });
 }
 
-/**
- * The address the reverse proxy in front of this server saw: the right-most
- * X-Forwarded-For entry, which the proxy appends itself (see
- * `forwarded-for.ts`). Entries to its left are the client's own claim.
- */
+/** The budget a post is charged to; one for all posts without an address. */
 function clientAddress(headers: Headers): string {
-  const last = headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-  return last && /^[0-9A-Fa-f:.]{1,45}$/.test(last)
-    ? budgetKey(last)
-    : "unknown";
+  const address = nearestForwardedAddress(headers.get("x-forwarded-for"));
+  return address ? budgetKey(address) : "unknown";
 }
 
 /**
@@ -224,27 +221,35 @@ export function createCspReportReceiver({
   log = (line) => console.warn(line),
 }: ReceiverOptions = {}): (request: Request) => Promise<Response> {
   const windows = new Map<string, { start: number; posts: number }>();
-  // Violations offered for logging this window, from every address together.
-  // A window that went over says so once, when the next one opens.
-  const offered = { start: -Infinity, count: 0 };
+  // What every address together sent this window: violations offered for
+  // logging, and posts refused. When the next window opens, one line each says
+  // what the log is missing.
+  let tally = { start: -Infinity, violations: 0, refused: 0 };
 
-  function writeLines(entries: LoggedViolation[]): void {
+  function currentTally(): typeof tally {
     const time = now();
-    if (time - offered.start >= windowMs) {
-      const suppressed = offered.count - linesPerWindow;
+    if (time - tally.start >= windowMs) {
+      const suppressed = tally.violations - linesPerWindow;
       if (suppressed > 0) {
         log(
           `csp-report suppressed ${JSON.stringify({ violations: suppressed })}`,
         );
       }
-      offered.start = time;
-      offered.count = 0;
+      if (tally.refused > 0) {
+        log(`csp-report refused ${JSON.stringify({ posts: tally.refused })}`);
+      }
+      tally = { start: time, violations: 0, refused: 0 };
     }
-    const room = Math.max(0, linesPerWindow - offered.count);
+    return tally;
+  }
+
+  function writeLines(entries: LoggedViolation[]): void {
+    const current = currentTally();
+    const room = Math.max(0, linesPerWindow - current.violations);
     for (const entry of entries.slice(0, room)) {
       log(`csp-report ${JSON.stringify(entry)}`);
     }
-    offered.count += entries.length;
+    current.violations += entries.length;
   }
 
   function admit(address: string): boolean {
@@ -272,7 +277,11 @@ export function createCspReportReceiver({
       ?.trim()
       .toLowerCase();
     if (!type || !ACCEPTED_TYPES.has(type)) return status(415);
-    if (!admit(clientAddress(request.headers))) return status(429);
+    const current = currentTally();
+    if (!admit(clientAddress(request.headers))) {
+      current.refused += 1;
+      return status(429);
+    }
 
     const body = await readBody(request);
     if (body === null) return status(413);

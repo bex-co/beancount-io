@@ -222,20 +222,73 @@ describe("the CSP report endpoint", () => {
     expect(await from("198.51.100.2")).toBe(204);
     advance(60_000);
     expect(await from("203.0.113.7")).toBe(204);
-    expect(lines).toHaveLength(5);
+    expect(
+      lines.filter((line) => line.startsWith("csp-report {")),
+    ).toHaveLength(5);
+  });
+
+  it("says how many posts it refused once the next window opens", async () => {
+    const { from, lines, advance } = receiver({
+      postsPerWindow: 1,
+      maxAddresses: 2,
+    });
+    const summaries = () =>
+      lines.filter((line) => !line.startsWith("csp-report {"));
+    expect(await from("203.0.113.7")).toBe(204);
+    expect(await from("198.51.100.2")).toBe(204);
+    // One over its budget, one refused because the table is full.
+    expect(await from("203.0.113.7")).toBe(429);
+    expect(await from("192.0.2.1")).toBe(429);
+    expect(summaries()).toEqual([]);
+
+    advance(60_000);
+    expect(await from("203.0.113.7")).toBe(204);
+    expect(await from("203.0.113.7")).toBe(429);
+    expect(summaries()).toEqual(['csp-report refused {"posts":2}']);
+
+    // The count starts over with each window.
+    advance(60_000);
+    expect(await from("203.0.113.7")).toBe(204);
+    expect(summaries()).toEqual([
+      'csp-report refused {"posts":2}',
+      'csp-report refused {"posts":1}',
+    ]);
+  });
+
+  it("says so even when the next window opens with a refusal", async () => {
+    const { from, lines, advance } = receiver({ postsPerWindow: 1 });
+    expect(await from("198.51.100.2")).toBe(204);
+    advance(30_000);
+    expect(await from("203.0.113.7")).toBe(204);
+    expect(await from("203.0.113.7")).toBe(429);
+    advance(30_000);
+    expect(await from("203.0.113.7")).toBe(429);
+    expect(lines.slice(2)).toEqual(['csp-report refused {"posts":1}']);
+  });
+
+  it("logs no summary after a window that refused nothing", async () => {
+    const { from, lines, advance } = receiver();
+    for (let i = 0; i < 3; i += 1) {
+      expect(await from("203.0.113.7")).toBe(204);
+      advance(60_000);
+    }
+    expect(lines).toHaveLength(3);
+    expect(lines.every((line) => line.startsWith("csp-report {"))).toBe(true);
   });
 
   it("counts an address by what the proxy saw, not what the client claims", async () => {
-    const { receive } = receiver({ postsPerWindow: 2 });
-    const statuses = [];
-    for (let i = 0; i < 3; i += 1) {
-      // A client can write anything left of the proxy's own entry.
-      const response = await receive(
-        post(CSP_REPORT, { forwardedFor: `10.0.0.${i}, 203.0.113.7` }),
-      );
-      statuses.push(response.status);
-    }
-    expect(statuses).toEqual([204, 204, 429]);
+    const { from } = receiver({ postsPerWindow: 2 });
+    // A client can write anything left of the proxy's own entry.
+    expect(await from("10.0.0.1, 203.0.113.7")).toBe(204);
+    expect(await from("x, 203.0.113.7")).toBe(204);
+    expect(await from("10.0.0.3, 203.0.113.7")).toBe(429);
+  });
+
+  it("counts posts without a readable address together", async () => {
+    const { from, receive } = receiver({ postsPerWindow: 1 });
+    expect(await from("203.0.113.7, unknown")).toBe(204);
+    expect((await receive(post(CSP_REPORT))).status).toBe(429);
+    expect(await from("203.0.113.7")).toBe(204);
   });
 
   it("stops taking new addresses while too many are tracked", async () => {
