@@ -311,7 +311,7 @@ describe.each(ACTIONS)("$action", (row) => {
       // One toast on screen, over the first.
       const refresh = toasts.slice(1);
       expect(new Set(refresh.map(({ id }) => id))).toEqual(
-        new Set(["ledger-refresh-failed"]),
+        new Set([expect.stringMatching(/^ledger-refresh-failed/)]),
       );
 
       server.failing = [];

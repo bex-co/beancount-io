@@ -200,7 +200,7 @@ const expectEmpty = (empty: boolean) => {
 /** Presses Try Again on the refresh toast, which must be the last one. */
 const retryFromToast = () => {
   const { id, action } = toasts[toasts.length - 1];
-  expect(id).toBe("ledger-refresh-failed");
+  expect(id).toMatch(/^ledger-refresh-failed/);
   expect(action?.label).toBe("Try Again");
   act(() => action?.onClick());
 };

@@ -762,7 +762,7 @@ describe("Out of date → Refresh with an unsaved file", () => {
       expect(toast.error).toHaveBeenCalledWith(
         expect.any(String),
         expect.objectContaining({
-          id: "ledger-refresh-failed",
+          id: expect.stringMatching(/^ledger-refresh-failed/),
           action: expect.objectContaining({ label: "Try Again" }),
         }),
       ),
@@ -776,7 +776,7 @@ describe("Out of date → Refresh with an unsaved file", () => {
       new Set(
         vi.mocked(toast.error).mock.calls.map(([, options]) => options?.id),
       ),
-    ).toEqual(new Set(["ledger-refresh-failed"]));
+    ).toEqual(new Set([expect.stringMatching(/^ledger-refresh-failed/)]));
 
     server.fail = false;
     server.reads = [];

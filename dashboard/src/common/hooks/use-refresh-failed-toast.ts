@@ -5,8 +5,8 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 
 const REFRESH_FAILED_TOAST = "ledger-refresh-failed";
-/** sonner loses a toast that is raised again under its id while it closes,
- * which takes 200 ms and two frames. */
+/** The next toast waits this long for the last one to leave. sonner takes
+ * 200 ms and two frames, which a busy browser can stretch. */
 const TOAST_CLOSE_MS = 300;
 
 interface View {
@@ -22,12 +22,16 @@ interface View {
 
 /** The views on screen: one Try again repeats the read of each that failed. */
 const views = new Set<RefObject<View>>();
+/** How many toasts have closed. It is part of the next one's id: sonner loses a
+ * toast that is raised under the id of one that is still closing. */
+let closedToasts = 0;
 /** The toast's id while it stays until {@link closeSettledToast}. */
 let staying: ReturnType<typeof toast.error> | undefined;
 
 /** Notes that the toast is closing. */
 function toastCloses() {
   staying = undefined;
+  closedToasts++;
   const toastClosedAt = Date.now() + TOAST_CLOSE_MS;
   for (const { current: view } of views) view.toastClosedAt = toastClosedAt;
 }
@@ -82,7 +86,7 @@ export function useRefreshFailedToast(
     if (!error || isDraftSessionError(error)) return;
     const raise = () => {
       const id = toast.error(formatError(error), {
-        id: REFRESH_FAILED_TOAST,
+        id: `${REFRESH_FAILED_TOAST}-${closedToasts}`,
         // Always set: sonner would go on using that of the last toast raised
         // under this id, also when that one has closed.
         duration: stay || staying !== undefined ? Infinity : undefined,

@@ -69,11 +69,18 @@ const page = (lists: List[]) => (
   </ApolloProvider>
 );
 
-const wait = (ms: number) =>
-  act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+/** In steps, since one long act() would hold back what the toaster renders. */
+async function wait(ms: number) {
+  for (let step = 0; step < ms / 50; step++)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+}
 /** Every read was answered, and a toast that was closed has left. */
 const settle = () => wait(500);
-const tryAgain = () => screen.queryAllByRole("button", { name: "Try Again" });
+/** Not that of a toast on its way out: it is still there for 200 ms. */
+const tryAgain = () =>
+  screen
+    .queryAllByRole("button", { name: "Try Again" })
+    .filter((button) => !button.closest("[data-removed=true]"));
 
 /** Both lists on screen, then a Refresh that loses `failing`. */
 async function failedRefresh(failing: List[]) {
@@ -212,6 +219,22 @@ describe("the toast of a Refresh that failed", () => {
     expect(tryAgain()).toHaveLength(1);
   });
 
+  it.each(["Refresh", "Try Again"])(
+    "comes back when %s fails and the browser is slow to close the last one",
+    async (how) => {
+      server.staying = "banks";
+      await failedRefresh(LISTS);
+      // sonner takes two frames to start, then 200 ms.
+      vi.stubGlobal("requestAnimationFrame", (frame: () => void) =>
+        setTimeout(frame, 250),
+      );
+      if (how === "Refresh") act(() => refresh());
+      else fireEvent.click(tryAgain()[0]);
+      await wait(1200);
+      expect(tryAgain()).toHaveLength(1);
+    },
+  );
+
   // w31-routine/699. sonner keeps the options of a toast that has closed for
   // the next one raised under its id, and loses one raised while it closes.
   it("closes by itself for a list that does not need it, also after one that did", async () => {
@@ -231,8 +254,7 @@ describe("the toast of a Refresh that failed", () => {
     server.failing = ["rows"];
     rerender(page(["rows"]));
     act(() => refresh());
-    // In steps, since one long act() would hold back what the toaster renders.
-    for (let step = 0; step < 25; step++) await wait(20);
+    await settle();
     expect(tryAgain()).toHaveLength(1);
   });
 });
