@@ -23,7 +23,7 @@ import {
   within,
 } from "@testing-library/react";
 import { GraphQLError } from "graphql";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useApolloCacheClear } from "@/common/hooks/use-apollo-cache";
 import type { GetPlaidItemsQuery } from "@/graphql/definitions";
 import { PlaidConnectionsPage } from "../plaid-connections";
@@ -398,5 +398,99 @@ describe("a bank disconnected on the connections page", () => {
     );
     expect(screen.getByText("Home Bank")).toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});
+
+/** w31-routine/695. A list read before the bank was disconnected still names it. */
+describe("a disconnected bank", () => {
+  // Of its own in each case: the server never gives an id to a second bank.
+  let old: Bank;
+  let cases = 0;
+  beforeEach(() => {
+    old = bank(`Closed Bank ${++cases}`);
+  });
+  const expectNoOldBank = () =>
+    expect(screen.queryByText(old.institutionName)).not.toBeInTheDocument();
+  const disconnectOldBank = async () => {
+    const buttons = screen.getAllByRole("button", { name: "Disconnect" });
+    fireEvent.click(buttons[buttons.length - 1]);
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Disconnect",
+      }),
+    );
+    await waitFor(expectNoOldBank);
+  };
+  const open = async (...banks: Bank[]) => {
+    const page = await openPage("connections");
+    await page.settle([...banks, old]);
+    expect(await screen.findByText(old.institutionName)).toBeInTheDocument();
+    return page;
+  };
+  type Opened = Awaited<ReturnType<typeof openPage>>;
+
+  it.each<[string, (page: Opened) => Promise<void>, "is read" | "is kept"]>([
+    [
+      "after a Refresh that failed",
+      async ({ refresh, settle }) => {
+        await refresh();
+        await settle("a dropped connection");
+        await disconnectOldBank();
+      },
+      "is read",
+    ],
+    [
+      "before a Refresh fails that was under way",
+      async ({ refresh, settle }) => {
+        await refresh();
+        await disconnectOldBank();
+        await settle("a dropped connection");
+      },
+      "is read",
+    ],
+    [
+      "before a Refresh answers with the list from before",
+      async ({ refresh, settle }) => {
+        await refresh();
+        await disconnectOldBank();
+        await settle([old]);
+      },
+      "is kept",
+    ],
+    [
+      "before a Refresh that fails",
+      async ({ refresh, settle }) => {
+        await disconnectOldBank();
+        await refresh();
+        await settle("a dropped connection");
+      },
+      "is read",
+    ],
+    ["without a Refresh", () => disconnectOldBank(), "is kept"],
+  ])("%s, is on neither bank page", async (_when, steps, list) => {
+    const page = await open();
+    await steps(page);
+    expect(await screen.findByText("No Banks Connected")).toBeInTheDocument();
+    expectNoOldBank();
+
+    fireEvent.click(screen.getByRole("link", { name: "Connected Accounts" }));
+    if (list === "is read") await page.settle([]);
+    expect(
+      await screen.findByRole("button", { name: "Get Started" }),
+    ).toBeEnabled();
+  });
+
+  it("leaves Try again to read the list that a Refresh could not", async () => {
+    const { settle, refresh } = await open(bank("Home Bank"));
+    await refresh();
+    await settle("a dropped connection");
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    await disconnectOldBank();
+    expect(screen.getByText("Home Bank")).toBeInTheDocument();
+
+    act(() => toast.error.mock.calls[0][1].action.onClick());
+    await settle([bank("Home Bank"), bank("New Bank")]);
+    expect(await screen.findByText("New Bank")).toBeInTheDocument();
+    expectNoOldBank();
   });
 });

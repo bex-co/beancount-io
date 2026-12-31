@@ -1,10 +1,11 @@
 import { useCallback } from "react";
-import type { ApolloCache } from "@apollo/client";
+import { makeVar, type ApolloCache } from "@apollo/client";
 import {
   useApolloClient,
   useQuery,
   useMutation,
   useLazyQuery,
+  useReactiveVar,
 } from "@apollo/client/react";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import {
@@ -27,13 +28,26 @@ import {
   isBankLoginRequired,
 } from "../utils/bank-refusal-reason";
 
+/**
+ * The banks disconnected in this tab, which no page shows from then on.
+ * Reading the list again would not do: until that read answers, or when it
+ * fails, the page would still show the bank. Nor would evicting the bank from
+ * the cache: after a Refresh that failed the page shows a list that the cache
+ * no longer holds, and a read that was under way brings the old list back
+ * (w31-routine/695). A bank that is connected again gets a new id.
+ */
+const disconnectedBanks = makeVar<ReadonlySet<string>>(new Set());
+
 export function usePlaidItems(ledgerId: string) {
+  const disconnected = useReactiveVar(disconnectedBanks);
   const { data, loading, error, refetch } = useQuery(GetPlaidItemsDocument, {
     variables: { ledgerId },
   });
 
   return {
-    items: data?.getPlaidItems || [],
+    items: (data?.getPlaidItems || []).filter(
+      ({ id }) => !disconnected.has(id),
+    ),
     /** Whether this ledger's list was read: until then no banks means unknown. */
     hasList: Boolean(data),
     loading,
@@ -238,25 +252,12 @@ export function useBatchUpdateAccountMapping() {
 }
 
 export function useUnlinkItem() {
-  const [unlinkItem, { loading, error }] = useMutation(
-    UnlinkPlaidItemDocument,
-    {
-      // Taken off the list here and not by reading it again: until that read
-      // answers, or when it fails, the page would still show the bank.
-      update: (cache, _result, { variables }) => {
-        cache.evict({
-          id: cache.identify({
-            __typename: "PlaidItemType",
-            id: variables?.itemId,
-          }),
-        });
-      },
-    },
-  );
+  const [unlinkItem, { loading, error }] = useMutation(UnlinkPlaidItemDocument);
 
   return {
     unlinkItem: async (ledgerId: string, itemId: string) => {
       await unlinkItem({ variables: { itemId, ledgerId } });
+      disconnectedBanks(new Set(disconnectedBanks()).add(itemId));
     },
     loading,
     error,

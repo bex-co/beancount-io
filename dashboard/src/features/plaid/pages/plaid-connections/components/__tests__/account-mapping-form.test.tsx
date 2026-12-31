@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { AccountMappingForm } from "../account-mapping-form";
 import {
   usePlaidAccountsForItem,
@@ -236,5 +243,111 @@ describe("AccountMappingForm", () => {
     expect(screen.getByTestId("currency-combobox")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  });
+
+  /** w31-routine/695. */
+  describe("an editor that is open when a save finishes", () => {
+    const unmapped = (id: string, accountName: string) => ({
+      ...account,
+      id,
+      accountName,
+      ledgerAccount: null,
+    });
+    const field = () => screen.getByTestId("account-combobox");
+    const type = (value: string) =>
+      fireEvent.change(field(), { target: { value } });
+    /** Presses the button that opens the editor of this account. */
+    const openEditor = (accountName: string) =>
+      fireEvent.click(
+        within(
+          screen.getByText(accountName).closest<HTMLElement>(".py-4")!,
+        ).getByRole("button", { name: /^(Edit|Set Mapping)$/ }),
+      );
+    /** The server's answer to the save, which waits for `finish`. */
+    let finish: () => Promise<void>;
+    const waits = () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      finish = () => act(async () => resolve());
+      return promise;
+    };
+
+    beforeEach(async () => {
+      const accounts = [
+        account,
+        unmapped("pacc_2", "Savings"),
+        unmapped("pacc_3", "Travel"),
+      ];
+      mockUsePlaidAccountsForItem.mockReturnValue({
+        accounts,
+        hasList: true,
+        loading: false,
+        error: undefined,
+        refetch,
+      } as unknown as ReturnType<typeof usePlaidAccountsForItem>);
+      mockUseSuggestPlaidAccountMapping.mockReturnValue({
+        suggestAccountMapping: vi.fn().mockResolvedValue([
+          {
+            accountId: "pacc_2",
+            suggestedAccount: "Assets:Savings",
+            confidence: 0.9,
+          },
+        ]),
+        loading: false,
+        error: undefined,
+      } as unknown as ReturnType<typeof useSuggestPlaidAccountMapping>);
+      mockUseBatchUpdateAccountMapping.mockReturnValue({
+        updateMappings: vi.fn(waits),
+        loading: false,
+        error: undefined,
+      } as unknown as ReturnType<typeof useBatchUpdateAccountMapping>);
+      updateMapping.mockImplementation(waits);
+      render(<AccountMappingForm itemId="pitm_1" ledgerId="owner/ledger" />);
+      await screen.findByRole("button", { name: /^Accept/ });
+    });
+
+    const saveChecking = () => {
+      openEditor("Checking");
+      type("Assets:Joint");
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    };
+    const acceptSuggestion = () =>
+      fireEvent.click(screen.getByRole("button", { name: /^Accept/ }));
+
+    it.each([
+      ["a save", saveChecking],
+      ["accepted suggestions", acceptSuggestion],
+    ])("stays, with its text, after %s of another account", async (_, save) => {
+      save();
+      openEditor("Travel");
+      type("Assets:Trips");
+      await finish();
+
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(field()).toHaveValue("Assets:Trips");
+      expect(screen.getByTestId("currency-combobox")).toHaveValue("USD");
+    });
+
+    it.each([
+      ["a save", "Checking", saveChecking],
+      ["accepted suggestions", "Savings", acceptSuggestion],
+    ])("closes after %s of its account", async (_, accountName, save) => {
+      save();
+      openEditor("Travel");
+      openEditor(accountName);
+      await finish();
+
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId("account-combobox")).not.toBeInTheDocument();
+    });
+
+    it("stays when it holds something other than the accepted suggestion", async () => {
+      openEditor("Savings");
+      type("Assets:Rainy-Day");
+      acceptSuggestion();
+      await finish();
+
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(field()).toHaveValue("Assets:Rainy-Day");
+    });
   });
 });

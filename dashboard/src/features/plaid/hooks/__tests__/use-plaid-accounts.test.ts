@@ -16,6 +16,7 @@ vi.mock("@apollo/client/react", () => ({
   useQuery: vi.fn(),
   useMutation: vi.fn(),
   useLazyQuery: vi.fn(),
+  useReactiveVar: (read: () => unknown) => read(),
 }));
 
 const refreshAfterWrite = vi.hoisted(() => vi.fn());

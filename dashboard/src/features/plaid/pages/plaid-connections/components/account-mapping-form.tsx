@@ -30,6 +30,13 @@ interface AccountMappingFormProps {
   onManageAccounts?: () => void;
 }
 
+/** The account whose editor is open, and what it holds. */
+interface OpenEditor {
+  accountId: string;
+  ledgerAccount: string;
+  currency: string;
+}
+
 interface MappingSuggestion {
   suggestedAccount: string;
   confidence: number;
@@ -60,9 +67,9 @@ export function AccountMappingForm({
     useSuggestPlaidAccountMapping();
   const { updateMappings, loading: acceptingAll } =
     useBatchUpdateAccountMapping();
-  const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
-  const [ledgerAccountValue, setLedgerAccountValue] = useState("");
-  const [currencyValue, setCurrencyValue] = useState("");
+  const [editor, setEditor] = useState<OpenEditor | null>(null);
+  const edit = (change: Partial<OpenEditor>) =>
+    setEditor((open) => open && { ...open, ...change });
   const [suggestions, setSuggestions] = useState<
     Map<string, MappingSuggestion>
   >(new Map());
@@ -109,20 +116,31 @@ export function AccountMappingForm({
 
   const handleAcceptAll = async () => {
     if (acceptableAccounts.length === 0) return;
+    const accepted = acceptableAccounts.map(({ id, currency }) => ({
+      accountId: id,
+      ledgerAccount: suggestions.get(id)!.suggestedAccount,
+      currency,
+    }));
     try {
-      await updateMappings(
-        ledgerId,
-        acceptableAccounts.map((a) => ({
-          accountId: a.id,
-          ledgerAccount: suggestions.get(a.id)!.suggestedAccount,
-        })),
-      );
+      await updateMappings(ledgerId, accepted);
       toast({
         title: t("plaid.accountMapping.toast.acceptedAll"),
         description: t("plaid.accountMapping.toast.acceptedAllDescription", {
-          count: acceptableAccounts.length,
+          count: accepted.length,
         }),
       });
+      // Closes the editor of an accepted account, unless it holds something
+      // other than what was accepted.
+      setEditor((open) =>
+        accepted.some(
+          (saved) =>
+            saved.accountId === open?.accountId &&
+            saved.ledgerAccount === open.ledgerAccount &&
+            saved.currency === open.currency,
+        )
+          ? null
+          : open,
+      );
       rereadAccounts();
     } catch {
       toast({
@@ -133,13 +151,16 @@ export function AccountMappingForm({
     }
   };
 
-  const handleSave = async (account: {
-    id: string;
-    accountName: string;
-    ledgerAccount?: string | null;
-    currency: string;
-  }) => {
-    if (!ledgerAccountValue.trim()) {
+  const handleSave = async (
+    account: {
+      id: string;
+      accountName: string;
+      ledgerAccount?: string | null;
+      currency: string;
+    },
+    { ledgerAccount, currency }: OpenEditor,
+  ) => {
+    if (!ledgerAccount.trim()) {
       toast({
         title: t("plaid.accountMapping.toast.invalidAccount"),
         description: t("plaid.accountMapping.toast.invalidAccountDescription"),
@@ -148,34 +169,33 @@ export function AccountMappingForm({
       return;
     }
 
-    const mappingChanged = ledgerAccountValue !== (account.ledgerAccount ?? "");
-    const currencyChanged = currencyValue !== account.currency;
+    const mappingChanged = ledgerAccount !== (account.ledgerAccount ?? "");
+    const currencyChanged = currency !== account.currency;
 
     if (!mappingChanged && !currencyChanged) {
-      setEditingAccountId(null);
+      setEditor(null);
       return;
     }
 
     try {
       await Promise.all([
         ...(mappingChanged
-          ? [updateMapping(ledgerId, account.id, ledgerAccountValue)]
+          ? [updateMapping(ledgerId, account.id, ledgerAccount)]
           : []),
         ...(currencyChanged
-          ? [updateCurrency(ledgerId, account.id, currencyValue)]
+          ? [updateCurrency(ledgerId, account.id, currency)]
           : []),
       ]);
       toast({
         title: t("plaid.accountMapping.toast.mappingSaved"),
         description: t("plaid.accountMapping.toast.mappingSavedDescription", {
           accountName: account.accountName,
-          ledgerAccount: ledgerAccountValue,
-          currency: currencyValue,
+          ledgerAccount,
+          currency,
         }),
       });
-      setEditingAccountId(null);
-      setLedgerAccountValue("");
-      setCurrencyValue("");
+      // The reader may have opened the editor of another account since.
+      setEditor((open) => (open?.accountId === account.id ? null : open));
       rereadAccounts();
     } catch {
       toast({
@@ -191,11 +211,12 @@ export function AccountMappingForm({
     currentMapping: string | undefined,
     currentCurrency: string,
   ) => {
-    setEditingAccountId(accountId);
-    setLedgerAccountValue(
-      currentMapping || suggestions.get(accountId)?.suggestedAccount || "",
-    );
-    setCurrencyValue(currentCurrency);
+    setEditor({
+      accountId,
+      ledgerAccount:
+        currentMapping || suggestions.get(accountId)?.suggestedAccount || "",
+      currency: currentCurrency,
+    });
   };
 
   if (!itemId) {
@@ -274,7 +295,7 @@ export function AccountMappingForm({
       <div className="divide-y divide-border">
         {accounts.map((account) => {
           const suggestion = suggestions.get(account.id);
-          const isEditing = editingAccountId === account.id;
+          const editing = editor?.accountId === account.id ? editor : null;
           const isSaving = updating || currencyUpdating;
           return (
             <div key={account.id} className="py-4 first:pt-0 last:pb-0">
@@ -289,7 +310,7 @@ export function AccountMappingForm({
                     {account.mask && `•••• ${account.mask}`}
                   </div>
                 </div>
-                {!isEditing && (
+                {!editing && (
                   <Badge
                     variant="secondary"
                     aria-label={t("plaid.accountMapping.currency")}
@@ -299,7 +320,7 @@ export function AccountMappingForm({
                 )}
               </div>
 
-              {isEditing ? (
+              {editing ? (
                 <div className="space-y-3">
                   <div>
                     <Label htmlFor={`account-${account.id}`}>
@@ -307,8 +328,8 @@ export function AccountMappingForm({
                     </Label>
                     <AccountCombobox
                       ledgerId={ledgerId}
-                      value={ledgerAccountValue}
-                      onValueChange={setLedgerAccountValue}
+                      value={editing.ledgerAccount}
+                      onValueChange={(ledgerAccount) => edit({ ledgerAccount })}
                       placeholder={t("plaid.accountMapping.placeholder")}
                       className="mt-1"
                       disabled={isSaving}
@@ -326,8 +347,8 @@ export function AccountMappingForm({
                     </Label>
                     <OperatingCurrencyCombobox
                       ledgerId={ledgerId}
-                      value={currencyValue}
-                      onValueChange={setCurrencyValue}
+                      value={editing.currency}
+                      onValueChange={(currency) => edit({ currency })}
                       placeholder={t("plaid.accountMapping.currency")}
                       className="mt-1"
                       disabled={isSaving}
@@ -336,7 +357,7 @@ export function AccountMappingForm({
                   <div className="flex gap-2">
                     <Button
                       size="sm"
-                      onClick={() => void handleSave(account)}
+                      onClick={() => void handleSave(account, editing)}
                       disabled={isSaving}
                     >
                       {isSaving ? (
@@ -351,11 +372,7 @@ export function AccountMappingForm({
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => {
-                        setEditingAccountId(null);
-                        setLedgerAccountValue("");
-                        setCurrencyValue("");
-                      }}
+                      onClick={() => setEditor(null)}
                       disabled={isSaving}
                     >
                       {t("plaid.accountMapping.cancel")}
