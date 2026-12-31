@@ -1045,6 +1045,12 @@ const ukPlaid: Record<string, TranslationEntry> = {
     message: "Не вдалося надіслати транзакції. Спробуйте ще раз.",
     description: "Toast description for submission failure",
   },
+  "plaid.transactionReview.toast.submissionUnconfirmed": {
+    message:
+      "Можливо, надсилання все ж виконано — перевірте Журнал, перш ніж надсилати знову.",
+    description:
+      "Follows the reason a Submit failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Submit, or in a message on another page",
+  },
   "plaid.transactionReview.delete": {
     message: "Видалити",
     description: "Delete button text",
@@ -1123,6 +1129,12 @@ const ukPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "Не вдалося видалити транзакції. Спробуйте ще раз.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.toast.deletionUnconfirmed": {
+    message:
+      "Можливо, видалення все ж виконано. Видалити ще раз можна без ризику.",
+    description:
+      "Follows the reason a Delete failed when no answer came back, so that the transactions may be gone from the Bank Sync list. Shown in the Delete confirmation, or in a message on another page",
   },
   "plaid.transactionReview.refusal.alreadySynced": {
     message:

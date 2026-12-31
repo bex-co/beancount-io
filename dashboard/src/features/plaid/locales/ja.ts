@@ -773,6 +773,12 @@ const jaPlaid: Record<string, TranslationEntry> = {
     message: "取引の送信に失敗しました。もう一度お試しください。",
     description: "Toast description for submission failure",
   },
+  "plaid.transactionReview.toast.submissionUnconfirmed": {
+    message:
+      "送信が完了している可能性があります。再度送信する前に仕訳帳を確認してください。",
+    description:
+      "Follows the reason a Submit failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Submit, or in a message on another page",
+  },
   "plaid.transactionReview.delete": {
     message: "削除",
     description: "Delete button text",
@@ -818,6 +824,12 @@ const jaPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "取引を削除できませんでした。もう一度お試しください。",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.toast.deletionUnconfirmed": {
+    message:
+      "削除が完了している可能性があります。もう一度削除しても問題ありません。",
+    description:
+      "Follows the reason a Delete failed when no answer came back, so that the transactions may be gone from the Bank Sync list. Shown in the Delete confirmation, or in a message on another page",
   },
   "plaid.transactionReview.refusal.alreadySynced": {
     message:

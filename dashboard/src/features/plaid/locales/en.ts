@@ -894,6 +894,12 @@ const enPlaid: Record<string, TranslationEntry> = {
     message: "Failed to submit transactions. Please try again.",
     description: "Toast description for submission failure",
   },
+  "plaid.transactionReview.toast.submissionUnconfirmed": {
+    message:
+      "The submission may have gone through anyway, so check the Journal before submitting again.",
+    description:
+      "Follows the reason a Submit failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Submit, or in a message on another page",
+  },
   "plaid.transactionReview.toast.transactionsDeleted": {
     message: "Transactions Deleted",
     description: "Toast title when transactions are deleted",
@@ -920,6 +926,12 @@ const enPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "Failed to delete transactions. Please try again.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.toast.deletionUnconfirmed": {
+    message:
+      "The deletion may have gone through anyway. It is safe to delete again.",
+    description:
+      "Follows the reason a Delete failed when no answer came back, so that the transactions may be gone from the Bank Sync list. Shown in the Delete confirmation, or in a message on another page",
   },
 
   // Transaction Review - why the ledger refused a Submit or Delete

@@ -968,6 +968,12 @@ const esPlaid: Record<string, TranslationEntry> = {
     message: "Error al enviar transacciones. Por favor, inténtalo de nuevo.",
     description: "Toast description for submission failure",
   },
+  "plaid.transactionReview.toast.submissionUnconfirmed": {
+    message:
+      "Es posible que el envío se haya realizado de todos modos; revisa el Diario antes de volver a enviar.",
+    description:
+      "Follows the reason a Submit failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Submit, or in a message on another page",
+  },
   "plaid.transactionReview.delete": {
     message: "Eliminar",
     description: "Delete button text",
@@ -1035,6 +1041,12 @@ const esPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "No se pudieron eliminar las transacciones. Inténtalo de nuevo.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.toast.deletionUnconfirmed": {
+    message:
+      "Es posible que la eliminación se haya realizado de todos modos. Puedes volver a eliminar sin riesgo.",
+    description:
+      "Follows the reason a Delete failed when no answer came back, so that the transactions may be gone from the Bank Sync list. Shown in the Delete confirmation, or in a message on another page",
   },
   "plaid.transactionReview.refusal.alreadySynced": {
     message:

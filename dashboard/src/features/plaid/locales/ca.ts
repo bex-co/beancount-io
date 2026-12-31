@@ -974,6 +974,12 @@ const caPlaid: Record<string, TranslationEntry> = {
     message: "No s'han pogut enviar les transaccions. Torneu-ho a provar.",
     description: "Toast description for submission failure",
   },
+  "plaid.transactionReview.toast.submissionUnconfirmed": {
+    message:
+      "És possible que l'enviament s'hagi fet igualment; comproveu el Diari abans de tornar a enviar.",
+    description:
+      "Follows the reason a Submit failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Submit, or in a message on another page",
+  },
   "plaid.transactionReview.delete": {
     message: "Suprimeix",
     description: "Delete button text",
@@ -1041,6 +1047,12 @@ const caPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "No s'han pogut suprimir les transaccions. Torneu-ho a provar.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.toast.deletionUnconfirmed": {
+    message:
+      "És possible que la supressió s'hagi fet igualment. Podeu tornar a suprimir sense cap risc.",
+    description:
+      "Follows the reason a Delete failed when no answer came back, so that the transactions may be gone from the Bank Sync list. Shown in the Delete confirmation, or in a message on another page",
   },
   "plaid.transactionReview.refusal.alreadySynced": {
     message:

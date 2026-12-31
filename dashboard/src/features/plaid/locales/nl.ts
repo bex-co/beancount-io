@@ -870,6 +870,12 @@ const nlPlaid: Record<string, TranslationEntry> = {
     message: "Indienen van transacties mislukt. Probeer het opnieuw.",
     description: "Toast description for submission failure",
   },
+  "plaid.transactionReview.toast.submissionUnconfirmed": {
+    message:
+      "Mogelijk is het indienen toch gelukt. Controleer het journaal voordat je opnieuw indient.",
+    description:
+      "Follows the reason a Submit failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Submit, or in a message on another page",
+  },
   "plaid.transactionReview.delete": {
     message: "Verwijderen",
     description: "Delete button text",
@@ -927,6 +933,12 @@ const nlPlaid: Record<string, TranslationEntry> = {
     message:
       "De transacties konden niet worden verwijderd. Probeer het opnieuw.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.toast.deletionUnconfirmed": {
+    message:
+      "Mogelijk is het verwijderen toch gelukt. Je kunt zonder risico opnieuw verwijderen.",
+    description:
+      "Follows the reason a Delete failed when no answer came back, so that the transactions may be gone from the Bank Sync list. Shown in the Delete confirmation, or in a message on another page",
   },
   "plaid.transactionReview.refusal.alreadySynced": {
     message:

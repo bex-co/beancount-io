@@ -61,6 +61,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "@tanstack/react-router";
 import { useToast } from "@/common/hooks/use-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
@@ -69,10 +70,12 @@ import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import {
   getErrorMessageKey,
+  mayHaveBeenWritten,
   useErrorMessage,
 } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { ledgerDateFormat } from "@/common/lib/format/ledger-date";
+import { decodeLedgerId } from "@/common/lib/utils/encode";
 import { Amount } from "@/common/components/amount";
 import { BulkTargetPopover } from "./bulk-target-popover";
 import {
@@ -88,6 +91,23 @@ const MIN_AI_FILL_CONFIDENCE = 0.5;
 
 /** The most rows a refusal names before it counts the rest. */
 const MAX_NAMED_ROWS = 10;
+
+/** How long a toast says why a write failed: a few sentences, on a page where
+ * the reader is busy with something else. */
+const LEFT_PAGE_TOAST_MS = 30_000;
+
+/** What the page says of a write that failed. `open` follows the reason when
+ * the write may have been made all the same. */
+const SUBMIT_FAILURE = {
+  title: "plaid.transactionReview.toast.submissionFailed",
+  fallback: "plaid.transactionReview.toast.submissionFailedDescription",
+  open: "plaid.transactionReview.toast.submissionUnconfirmed",
+};
+const DELETE_FAILURE: typeof SUBMIT_FAILURE = {
+  title: "plaid.transactionReview.toast.deletionFailed",
+  fallback: "plaid.transactionReview.toast.deletionFailedDescription",
+  open: "plaid.transactionReview.toast.deletionUnconfirmed",
+};
 
 /**
  * Column sizing. The table fills its card and scrolls sideways only once the
@@ -150,7 +170,7 @@ export function TransactionReviewTable({
     retryFailedReads,
   );
   const { suggestCategories, loading: aiLoading } = useSuggestPlaidCategories();
-  const { submitTransactions } = useSubmitPlaidTransactions();
+  const { submitTransactions, refreshLedger } = useSubmitPlaidTransactions();
   const { deleteTransactions } = useDeletePlaidTransactions();
   // One write at a time, each handing focus back to the control that started
   // it when it fails. While either runs nothing in the table can change, so
@@ -195,7 +215,16 @@ export function TransactionReviewTable({
   /** Empty lets the ledger's own options route each row by its date. */
   const [targetFile, setTargetFile] = useState("");
   const { toast } = useToast();
+  const router = useRouter({ warn: false });
   const formatError = useErrorMessage();
+  /** Whether this table can still show why a write failed. */
+  const onScreen = useRef(true);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
   // The targets as last rendered, for an AI answer that arrives after the
   // reader changed some (w4/323).
   const targetAccountsRef = useRef(targetAccounts);
@@ -266,10 +295,18 @@ export function TransactionReviewTable({
    * and the next try goes through (w31-routine/684). `selectionGone` when that
    * left nothing selected.
    */
-  const explainWriteFailure = async (err: unknown, fallbackKey: string) => {
+  const explainWriteFailure = async (
+    err: unknown,
+    { fallback, open }: typeof SUBMIT_FAILURE,
+  ) => {
     const refusal = readBankWriteRefusal(err, refusalNames);
-    if (!refusal)
-      return { message: formatError(err, fallbackKey), selectionGone: false };
+    if (!refusal) {
+      const reason = formatError(err, fallback);
+      return {
+        message: mayHaveBeenWritten(err) ? `${reason}\n${t(open)}` : reason,
+        selectionGone: false,
+      };
+    }
     const { reasons } = refusal;
     let selectionGone = false;
     if (refusal.listOutdated) {
@@ -284,7 +321,7 @@ export function TransactionReviewTable({
         if (reasons.length === 0)
           reasons.push(rowsGoneReason(gone.map(rowName), refusalNames));
         selectionGone = gone.length === sent.length;
-        if (!selectionGone)
+        if (!selectionGone && onScreen.current)
           reasons.push({
             key: "plaid.transactionReview.refusal.othersKept",
             values: {},
@@ -295,9 +332,32 @@ export function TransactionReviewTable({
       message:
         reasons.map(({ key, values }) => t(key, values)).join("\n") ||
         // The list could not be read, which the next try does again.
-        t(fallbackKey),
+        t(fallback),
       selectionGone,
     };
+  };
+
+  /**
+   * Says why a write failed once the page was left, where no table or dialog
+   * can. The button names the page that the words are about, and leads back
+   * to it (w31-routine/712).
+   */
+  const reportAfterLeaving = (title: string, message: string) => {
+    const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
+    toast({
+      title: t(title),
+      description: message,
+      variant: "destructive",
+      duration: LEFT_PAGE_TOAST_MS,
+      action: {
+        label: t("plaid.sidebar.label"),
+        onClick: () =>
+          void router?.navigate({
+            to: "/ledger/$ledgerOwner/$ledgerName/link",
+            params: { ledgerOwner, ledgerName },
+          }),
+      },
+    });
   };
 
   const getSourceAccount = (transaction: {
@@ -463,14 +523,18 @@ export function TransactionReviewTable({
         return true;
       } catch (err) {
         // The page already asks the reader to sign in again.
-        if (isDraftSessionError(err)) return false;
-        // Every selection and account stays as it was, so the reader fixes
-        // the rows the refusal names and submits again.
-        const { message } = await explainWriteFailure(
-          err,
-          "plaid.transactionReview.toast.submissionFailedDescription",
-        );
-        setSubmitFailure(message);
+        if (onScreen.current && isDraftSessionError(err)) return false;
+        const { message } = await explainWriteFailure(err, SUBMIT_FAILURE);
+        if (onScreen.current) {
+          // Every selection and account stays as it was, so the reader fixes
+          // the rows the refusal names and submits again.
+          setSubmitFailure(message);
+        } else {
+          // The Journal, where the message sends the reader, may be on screen
+          // from before the write.
+          if (mayHaveBeenWritten(err)) refreshLedger();
+          reportAfterLeaving(SUBMIT_FAILURE.title, message);
+        }
         return false;
       }
     });
@@ -502,20 +566,22 @@ export function TransactionReviewTable({
         void refetch();
         return true;
       } catch (err) {
-        if (isDraftSessionError(err)) {
+        if (onScreen.current && isDraftSessionError(err)) {
           // The page asks the reader to sign in again, under this dialog.
           setDeleteOpen(false);
           return false;
         }
         const { message, selectionGone } = await explainWriteFailure(
           err,
-          "plaid.transactionReview.toast.deletionFailedDescription",
+          DELETE_FAILURE,
         );
-        if (selectionGone) {
+        if (!onScreen.current) {
+          reportAfterLeaving(DELETE_FAILURE.title, message);
+        } else if (selectionGone) {
           // Nothing is left to confirm.
           setDeleteOpen(false);
           toast({
-            title: t("plaid.transactionReview.toast.deletionFailed"),
+            title: t(DELETE_FAILURE.title),
             description: message,
             variant: "destructive",
           });

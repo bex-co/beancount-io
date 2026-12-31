@@ -376,6 +376,9 @@ export function useSubmitPlaidTransactions() {
       refreshAfterWrite();
       return result.data?.submitPlaidTransactionsToLedger;
     },
+    /** Reads the ledger's pages again, for a submit that may have landed
+     * although it failed. */
+    refreshLedger: refreshAfterWrite,
     loading,
     error,
   };

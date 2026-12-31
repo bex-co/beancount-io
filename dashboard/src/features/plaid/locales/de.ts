@@ -880,6 +880,12 @@ const dePlaid: Record<string, TranslationEntry> = {
       "Transaktionen konnten nicht übermittelt werden. Bitte versuchen Sie es erneut.",
     description: "Toast description for submission failure",
   },
+  "plaid.transactionReview.toast.submissionUnconfirmed": {
+    message:
+      "Möglicherweise wurde die Übermittlung trotzdem ausgeführt. Prüfen Sie das Journal, bevor Sie erneut übermitteln.",
+    description:
+      "Follows the reason a Submit failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Submit, or in a message on another page",
+  },
   "plaid.transactionReview.delete": {
     message: "Löschen",
     description: "Delete button text",
@@ -937,6 +943,12 @@ const dePlaid: Record<string, TranslationEntry> = {
     message:
       "Die Transaktionen konnten nicht gelöscht werden. Bitte erneut versuchen.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.toast.deletionUnconfirmed": {
+    message:
+      "Möglicherweise wurde das Löschen trotzdem ausgeführt. Sie können gefahrlos erneut löschen.",
+    description:
+      "Follows the reason a Delete failed when no answer came back, so that the transactions may be gone from the Bank Sync list. Shown in the Delete confirmation, or in a message on another page",
   },
   "plaid.transactionReview.refusal.alreadySynced": {
     message:

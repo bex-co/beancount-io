@@ -1043,6 +1043,12 @@ const skPlaid: Record<string, TranslationEntry> = {
     message: "Transakcie sa nepodarilo odoslať. Skúste to znova.",
     description: "Toast description for submission failure",
   },
+  "plaid.transactionReview.toast.submissionUnconfirmed": {
+    message:
+      "Odoslanie možno aj tak prebehlo, preto pred opätovným odoslaním skontrolujte Denník.",
+    description:
+      "Follows the reason a Submit failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Submit, or in a message on another page",
+  },
   "plaid.transactionReview.delete": {
     message: "Odstrániť",
     description: "Delete button text",
@@ -1121,6 +1127,11 @@ const skPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "Transakcie sa nepodarilo odstrániť. Skúste to znova.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.toast.deletionUnconfirmed": {
+    message: "Odstránenie možno aj tak prebehlo. Môžete ho bez obáv zopakovať.",
+    description:
+      "Follows the reason a Delete failed when no answer came back, so that the transactions may be gone from the Bank Sync list. Shown in the Delete confirmation, or in a message on another page",
   },
   "plaid.transactionReview.refusal.alreadySynced": {
     message:

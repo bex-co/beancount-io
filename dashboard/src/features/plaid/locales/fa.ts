@@ -864,6 +864,12 @@ const faPlaid: Record<string, TranslationEntry> = {
     message: "ارسال تراکنش‌ها ناموفق بود. لطفاً دوباره تلاش کنید.",
     description: "Toast description for submission failure",
   },
+  "plaid.transactionReview.toast.submissionUnconfirmed": {
+    message:
+      "ممکن است ارسال با این حال انجام شده باشد؛ پیش از ارسال دوباره، دفتر روزنامه را بررسی کنید.",
+    description:
+      "Follows the reason a Submit failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Submit, or in a message on another page",
+  },
   "plaid.transactionReview.delete": {
     message: "حذف",
     description: "Delete button text",
@@ -920,6 +926,12 @@ const faPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "تراکنش‌ها حذف نشدند. دوباره تلاش کنید.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.toast.deletionUnconfirmed": {
+    message:
+      "ممکن است حذف با این حال انجام شده باشد. حذف دوباره مشکلی ایجاد نمی‌کند.",
+    description:
+      "Follows the reason a Delete failed when no answer came back, so that the transactions may be gone from the Bank Sync list. Shown in the Delete confirmation, or in a message on another page",
   },
   "plaid.transactionReview.refusal.alreadySynced": {
     message:

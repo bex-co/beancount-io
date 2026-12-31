@@ -771,6 +771,12 @@ const koPlaid: Record<string, TranslationEntry> = {
     message: "거래 제출에 실패했습니다. 다시 시도해 주세요.",
     description: "Toast description for submission failure",
   },
+  "plaid.transactionReview.toast.submissionUnconfirmed": {
+    message:
+      "이미 제출되었을 수 있습니다. 다시 제출하기 전에 분개장을 확인하세요.",
+    description:
+      "Follows the reason a Submit failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Submit, or in a message on another page",
+  },
   "plaid.transactionReview.delete": {
     message: "삭제",
     description: "Delete button text",
@@ -816,6 +822,11 @@ const koPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "거래를 삭제하지 못했습니다. 다시 시도해 주세요.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.toast.deletionUnconfirmed": {
+    message: "이미 삭제되었을 수 있습니다. 다시 삭제해도 안전합니다.",
+    description:
+      "Follows the reason a Delete failed when no answer came back, so that the transactions may be gone from the Bank Sync list. Shown in the Delete confirmation, or in a message on another page",
   },
   "plaid.transactionReview.refusal.alreadySynced": {
     message:

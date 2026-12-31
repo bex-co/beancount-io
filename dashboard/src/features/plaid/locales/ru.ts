@@ -1039,6 +1039,12 @@ const ruPlaid: Record<string, TranslationEntry> = {
     message: "Не удалось отправить транзакции. Попробуйте ещё раз.",
     description: "Toast description for submission failure",
   },
+  "plaid.transactionReview.toast.submissionUnconfirmed": {
+    message:
+      "Возможно, отправка всё же выполнена — проверьте Журнал, прежде чем отправлять снова.",
+    description:
+      "Follows the reason a Submit failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Submit, or in a message on another page",
+  },
   "plaid.transactionReview.delete": {
     message: "Удалить",
     description: "Delete button text",
@@ -1117,6 +1123,12 @@ const ruPlaid: Record<string, TranslationEntry> = {
   "plaid.transactionReview.toast.deletionFailedDescription": {
     message: "Не удалось удалить транзакции. Повторите попытку.",
     description: "Toast description for deletion failure",
+  },
+  "plaid.transactionReview.toast.deletionUnconfirmed": {
+    message:
+      "Возможно, удаление всё же выполнено. Удалить ещё раз можно без риска.",
+    description:
+      "Follows the reason a Delete failed when no answer came back, so that the transactions may be gone from the Bank Sync list. Shown in the Delete confirmation, or in a message on another page",
   },
   "plaid.transactionReview.refusal.alreadySynced": {
     message:
