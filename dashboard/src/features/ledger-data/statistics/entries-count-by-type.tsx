@@ -17,7 +17,7 @@ import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-p
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatPercent } from "@/common/hooks/use-format-percent";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
-import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useReadFailure } from "@/common/hooks/use-read-failure";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { directiveTypeLabel } from "@/common/lib/beancount/directive-type-label";
 import { StatisticsErrorState, StatisticsSection } from "./statistics-section";
@@ -158,7 +158,7 @@ export function EntriesCountByType({ ledgerId }: { ledgerId: string }) {
   const ledgerFilters = useLedgerSearchParams();
   const formatError = useErrorMessage();
 
-  const { data, loading, error, refetch } = useQuery<
+  const read = useQuery<
     GetLedgerEntriesCountPerTypeQuery,
     GetLedgerEntriesCountPerTypeQueryVariables
   >(GetLedgerEntriesCountPerTypeDocument, {
@@ -171,7 +171,8 @@ export function EntriesCountByType({ ledgerId }: { ledgerId: string }) {
     skip: !ledgerId,
   });
 
-  const { failure, retrying, retry } = useQueryRetry(error, refetch);
+  const { data, loading } = read;
+  const { failure, retrying, retry } = useReadFailure([read]);
 
   if (failure) {
     return (
@@ -184,7 +185,7 @@ export function EntriesCountByType({ ledgerId }: { ledgerId: string }) {
       />
     );
   }
-  if (loading) {
+  if (loading && !data) {
     return <EntriesCountLoadingState />;
   }
 

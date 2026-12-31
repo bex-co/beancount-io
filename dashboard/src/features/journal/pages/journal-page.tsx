@@ -65,7 +65,11 @@ import { createLedgerId } from "@/common/lib/utils/encode";
 import { accountReportPredicate } from "@/common/lib/navigation/account-report";
 import { cn } from "@/common/lib/utils/utils";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
-import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import {
+  isPagePending,
+  useOptionalRead,
+  useReadFailure,
+} from "@/common/hooks/use-read-failure";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { Authenticated } from "@/common/components/authenticated";
 import { useLedger } from "@/common/providers/ledger-provider";
@@ -268,7 +272,7 @@ const JournalContent = () => {
     );
   };
 
-  const { data, loading, error, refetch } = useQuery(GetLedgerJournalDocument, {
+  const read = useQuery(GetLedgerJournalDocument, {
     variables: {
       ledgerId: ledgerId,
       query: {
@@ -297,7 +301,12 @@ const JournalContent = () => {
     },
     fetchPolicy: "cache-and-network",
   });
-  const { failure, retrying, retry } = useQueryRetry(error, refetch);
+  const { data, loading, error, refetch } = read;
+  const noEntries = !data?.getLedgerJournal.data.length;
+  const pending = isPagePending(read, noEntries);
+  const { failure, retrying, retry } = useReadFailure([read], {
+    empty: noEntries,
+  });
   const accountFilterConfirmed = !loading && !error && !!data?.getLedgerJournal;
   const currentFilters = useRef({
     search: ledgerSearchParams.searchParams,
@@ -443,9 +452,9 @@ const JournalContent = () => {
               retrying={retrying}
             />
           </div>
-        ) : loading ? (
+        ) : pending ? (
           <JournalLoadingState density={density} />
-        ) : journalTableData.length === 0 ? (
+        ) : noEntries ? (
           <JournalEmptyState
             action={canWrite && newEntryAction("empty")}
             onClearFilters={
@@ -477,9 +486,7 @@ const JournalContent = () => {
           className={cn(
             "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 [&>div]:mt-0",
             // Nothing to page through: no strip left under the message.
-            !loading && journalTableData.length === 0
-              ? "p-0"
-              : "border-t bg-muted/10 px-3 py-2",
+            !pending && noEntries ? "p-0" : "border-t bg-muted/10 px-3 py-2",
           )}
         >
           {/* Where this page sits in the whole; the live region inside the
@@ -488,7 +495,7 @@ const JournalContent = () => {
             aria-hidden="true"
             className="text-xs text-muted-foreground tabular-nums"
           >
-            {!loading && total > 0
+            {!failure && total > 0
               ? t("common.showingResultsRange", {
                   first: formatCount(firstVisibleEntry),
                   last: formatCount(lastVisibleEntry),
@@ -502,7 +509,7 @@ const JournalContent = () => {
             offset={offset}
             setOffset={setOffset}
             loading={loading}
-            resultCount={error ? 0 : journalTableData.length}
+            resultCount={failure ? 0 : journalTableData.length}
             scopeKey={paginationScope}
             fallbackFocusRef={entryFallbackRef}
           />
@@ -696,17 +703,19 @@ function JournalScope({
   const { t } = useTranslations();
   const { searchParams, setSearchParams } = useLedgerSearchParams();
   const accountFilter = searchParams.account;
-  const { data, loading, error } = useQuery(GetLedgerAttributesDocument, {
-    variables: { ledgerId: createLedgerId(ledgerOwner, ledgerName) },
-    skip: !accountFilter,
-    fetchPolicy: "cache-first",
-  });
+  const { data } = useOptionalRead(
+    useQuery(GetLedgerAttributesDocument, {
+      variables: { ledgerId: createLedgerId(ledgerOwner, ledgerName) },
+      skip: !accountFilter,
+      fetchPolicy: "cache-first",
+    }),
+  );
   const accounts = data?.getLedgerAttributes?.accounts;
   const hasAccountReport = useMemo(
     () => accountReportPredicate(accounts),
     [accounts],
   );
-  const showRegister = !loading && !error && hasAccountReport(accountFilter);
+  const showRegister = hasAccountReport(accountFilter);
   return (
     <>
       {(searchParams.time || accountFilter || searchParams.filter) && (

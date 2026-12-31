@@ -28,7 +28,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useHasMoreInline } from "@/common/hooks/use-has-more-inline";
 import { toast } from "sonner";
 import { ReportErrorState } from "@/common/components/state-components";
-import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useCombinedRead } from "@/common/hooks/use-read-failure";
 import { getClickableRowProps } from "@/common/components/clickable-row";
 import { AccountPath } from "@/common/components/account-name";
 import { Amount } from "@/common/components/amount";
@@ -195,7 +195,7 @@ export const DatasetTable = React.memo(
     const { t } = useTranslations();
     const navigate = useNavigate();
 
-    const { data, loading, error, refetch } = useQuery(QueryShellDocument, {
+    const statement = useQuery(QueryShellDocument, {
       variables: {
         ledgerId: ledgerId,
         query,
@@ -209,34 +209,29 @@ export const DatasetTable = React.memo(
       fetchPolicy: "cache-first",
       skip: !valuation,
     });
-    const pricesError = valuation ? prices.error : undefined;
+    // One answer from both: rows read again are not valued at older prices
+    // while the prices are pending or when their read fails.
     // A failed read offers Try Again on this grouping's own query, and keeps
-    // its error view while that retry runs (w4/337, as w4/m50). Only the
-    // reads that failed are sent again.
-    const { failure, retrying, retry } = useQueryRetry(
-      error ?? pricesError,
-      () =>
-        Promise.all([
-          error ? refetch() : undefined,
-          pricesError ? prices.refetch() : undefined,
-        ]),
+    // its error view while that retry runs (w4/337, as w4/m50).
+    const { data, failure, retrying, retry } = useCombinedRead(
+      [statement, prices],
+      JSON.stringify([ledgerId, query]),
     );
 
-    const priceRows = prices.data?.queryShell?.table?.rows;
-    const pricesLoading = Boolean(valuation) && prices.loading;
+    const result = data?.[0]?.queryShell;
+    const priceRows = data?.[1]?.queryShell?.table?.rows;
     // The rows as shown: valued, then filtered.
     const table = React.useMemo((): ValuedHoldings | null => {
-      const read = data?.queryShell?.table;
-      if (!read || (!priceRows && pricesLoading)) return null;
+      if (!result?.table) return null;
       const statement = {
-        headers: read.types?.map((type) => type.name) || [],
-        rows: read.rows || [],
+        headers: result.table.types?.map((type) => type.name) || [],
+        rows: result.table.rows || [],
       };
       const valued = valuation
         ? valuation(statement, priceRows ?? [])
         : { ...statement, missingPrices: [] };
       return rowsFilter ? { ...valued, rows: rowsFilter(valued.rows) } : valued;
-    }, [data, valuation, priceRows, pricesLoading, rowsFilter]);
+    }, [result, valuation, priceRows, rowsFilter]);
 
     const handleExportCSV = React.useCallback(() => {
       if (!table) return;
@@ -440,7 +435,7 @@ export const DatasetTable = React.memo(
     }, [table, handleExportCSV, ledgerId, navigate, t, ariaLabel]);
 
     const renderTextData = React.useMemo(() => {
-      if (!data?.queryShell?.text) return null;
+      if (!result?.text) return null;
 
       return (
         <div className="space-y-4">
@@ -451,12 +446,12 @@ export const DatasetTable = React.memo(
           </div>
           <div className="bg-muted/50 border rounded-lg overflow-hidden">
             <pre className="p-4 overflow-auto text-sm font-mono leading-relaxed text-foreground">
-              {data.queryShell.text.contents}
+              {result.text.contents}
             </pre>
           </div>
         </div>
       );
-    }, [data, t]);
+    }, [result, t]);
 
     if (failure) {
       return (
@@ -464,7 +459,7 @@ export const DatasetTable = React.memo(
       );
     }
 
-    if (loading || pricesLoading) {
+    if (!data && (statement.loading || prices.loading)) {
       return (
         <div className="min-h-[75vh] overflow-clip rounded-xl border bg-card shadow-sm">
           <div className="flex flex-col gap-3 border-b bg-muted/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -486,7 +481,7 @@ export const DatasetTable = React.memo(
       );
     }
 
-    if (!data?.queryShell) {
+    if (!result) {
       return (
         <div>
           <div className="text-center py-12">
@@ -500,17 +495,15 @@ export const DatasetTable = React.memo(
 
     return (
       <div>
-        {data.queryShell.resultType === "table" && renderTableData}
-        {data.queryShell.resultType === "text" && renderTextData}
-        {data.queryShell.resultType !== "table" &&
-          data.queryShell.resultType !== "text" && (
-            <div className="text-center py-12">
-              <div className="text-muted-foreground text-sm font-medium">
-                {t("page.holdings.unknownResultType")}:{" "}
-                {data.queryShell.resultType}
-              </div>
+        {result.resultType === "table" && renderTableData}
+        {result.resultType === "text" && renderTextData}
+        {result.resultType !== "table" && result.resultType !== "text" && (
+          <div className="text-center py-12">
+            <div className="text-muted-foreground text-sm font-medium">
+              {t("page.holdings.unknownResultType")}: {result.resultType}
             </div>
-          )}
+          </div>
+        )}
       </div>
     );
   },

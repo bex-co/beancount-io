@@ -17,7 +17,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
-import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useReadFailure } from "@/common/hooks/use-read-failure";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useAccountReportEligibility } from "@/common/hooks/use-account-report-eligibility";
 import {
@@ -160,7 +160,7 @@ export function PostingsPerAccount({ ledgerId }: { ledgerId: string }) {
   const ledgerFilters = useLedgerSearchParams();
   const formatError = useErrorMessage();
 
-  const { data, loading, error, refetch } = useQuery<
+  const read = useQuery<
     GetLedgerPostingsPerAccountQuery,
     GetLedgerPostingsPerAccountQueryVariables
   >(GetLedgerPostingsPerAccountDocument, {
@@ -173,7 +173,10 @@ export function PostingsPerAccount({ ledgerId }: { ledgerId: string }) {
     skip: !ledgerId,
   });
 
-  const { failure, retrying, retry } = useQueryRetry(error, refetch);
+  const { data, loading } = read;
+  const { failure, retrying, retry } = useReadFailure([read], {
+    empty: data?.getLedgerPostingsPerAccount.length === 0,
+  });
 
   if (failure) {
     return (
@@ -186,7 +189,7 @@ export function PostingsPerAccount({ ledgerId }: { ledgerId: string }) {
       />
     );
   }
-  if (loading) {
+  if (loading && !data) {
     return <PostingsPerAccountLoadingState />;
   }
 

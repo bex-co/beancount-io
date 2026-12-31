@@ -55,16 +55,20 @@ vi.mock("@apollo/client/react", () => ({
   useQuery: (document: unknown) =>
     document === GetLedgerAttributesDocument
       ? {
-          data: {
-            getLedgerAttributes: {
-              accounts: [
-                "Assets:Cash",
-                "Assets:US:BofA:Checking",
-                "Expenses:Food:Coffee",
-                "Expenses:Food:Groceries",
-              ],
-            },
-          },
+          // No list before its first read: Apollo has none to give.
+          data:
+            attributesLoading || attributesError
+              ? undefined
+              : {
+                  getLedgerAttributes: {
+                    accounts: [
+                      "Assets:Cash",
+                      "Assets:US:BofA:Checking",
+                      "Expenses:Food:Coffee",
+                      "Expenses:Food:Groceries",
+                    ],
+                  },
+                },
           loading: attributesLoading,
           error: attributesError,
         }

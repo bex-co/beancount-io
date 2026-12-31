@@ -18,7 +18,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
-import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useReadFailure } from "@/common/hooks/use-read-failure";
 import { formatInventoryEntries } from "@/common/lib/format/inventory-cell";
 import { formatDerivedIsoDecimal } from "@/common/lib/format/format-derived-decimal";
 import {
@@ -271,7 +271,7 @@ export function AccountLastEntries({ ledgerId }: { ledgerId: string }) {
   const ledgerFilters = useLedgerSearchParams();
   const formatError = useErrorMessage();
 
-  const { data, loading, error, refetch } = useQuery<
+  const read = useQuery<
     GetLedgerAccountLastEntriesQuery,
     GetLedgerAccountLastEntriesQueryVariables
   >(GetLedgerAccountLastEntriesDocument, {
@@ -284,7 +284,10 @@ export function AccountLastEntries({ ledgerId }: { ledgerId: string }) {
     skip: !ledgerId,
   });
 
-  const { failure, retrying, retry } = useQueryRetry(error, refetch);
+  const { data, loading } = read;
+  const { failure, retrying, retry } = useReadFailure([read], {
+    empty: data?.getLedgerAccountLastEntries.length === 0,
+  });
 
   if (failure) {
     return (
@@ -297,7 +300,7 @@ export function AccountLastEntries({ ledgerId }: { ledgerId: string }) {
       />
     );
   }
-  if (loading) {
+  if (loading && !data) {
     return <AccountLastEntriesLoadingState />;
   }
 
