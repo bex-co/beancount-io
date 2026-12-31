@@ -274,7 +274,9 @@ describe.each(PAGES)("$name", ({ away, path, open, says, alone, status }) => {
   /** The page says what happened, inside Files, and notes.txt is safe. */
   function expectKept() {
     expect(at()).toBe(`${FILES}/${path}`);
-    expect(screen.getByText(says)).toBeVisible();
+    // The tree says it as well, below a folder that is gone (w31-routine/729).
+    const page = { ignore: "[role=tree] *" };
+    expect(screen.getByText(says, page)).toBeVisible();
     expect(row(/^notes.*unsaved/i)).toBeVisible();
     // On a phone this opens the tree.
     expect(button("Files")).toBeVisible();
