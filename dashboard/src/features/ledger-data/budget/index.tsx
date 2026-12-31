@@ -34,6 +34,7 @@ import { calendarBudgetInterval, groupBudgetEntries } from "./budget-utils";
 import { LedgerWritePermission } from "@/common/components/ledger-permission/write";
 import { cn } from "@/common/lib/utils/utils";
 import { useFormatCount } from "@/common/hooks/use-format-count";
+import { useOptionalRead } from "@/common/hooks/use-read-failure";
 import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
 import { BudgetSummary } from "./budget-summary";
 import { budgetKey, budgetSummaryDay } from "./budget-snapshot";
@@ -260,18 +261,20 @@ export default function LedgerBudgetPage() {
 
   // The ledger's last entry: a ledger that stopped long ago is summarised
   // for the last month its data covers, not for an empty current one.
-  const latestEntry = useQuery(GetLedgerJournalDocument, {
-    variables: {
-      ledgerId,
-      query: {
-        directiveTypes: [DirectiveType.TRANSACTION],
-        offset: 0,
-        limit: 1,
+  const latestEntry = useOptionalRead(
+    useQuery(GetLedgerJournalDocument, {
+      variables: {
+        ledgerId,
+        query: {
+          directiveTypes: [DirectiveType.TRANSACTION],
+          offset: 0,
+          limit: 1,
+        },
       },
-    },
-    skip: !ledgerId,
-    fetchPolicy: "cache-first",
-  });
+      skip: !ledgerId,
+      fetchPolicy: "cache-first",
+    }),
+  );
   const dataThrough =
     (
       latestEntry.data?.getLedgerJournal?.data as
@@ -312,11 +315,13 @@ export default function LedgerBudgetPage() {
   // through the close of its account and every account under it, as in
   // `bea report budget` (w1/470). The summary waits for them, so no target
   // shifts on screen; a failed read leaves every budget running.
-  const accountDirectives = useQuery(GetLedgerAccountDirectivesDocument, {
-    variables: { ledgerId },
-    skip: !ledgerId,
-    fetchPolicy: "cache-first",
-  });
+  const accountDirectives = useOptionalRead(
+    useQuery(GetLedgerAccountDirectivesDocument, {
+      variables: { ledgerId },
+      skip: !ledgerId,
+      fetchPolicy: "cache-first",
+    }),
+  );
   const accounts = accountDirectives.data?.getLedgerAccountDirectives;
   const accountCurrencies = useMemo(
     () =>
@@ -328,7 +333,7 @@ export default function LedgerBudgetPage() {
     [trialBalance, accounts, defaultBudgetCurrency],
   );
   const asOfReady =
-    !latestEntry.loading &&
+    (latestEntry.data !== undefined || !latestEntry.loading) &&
     (accounts !== undefined || !accountDirectives.loading);
 
   const budgetGroups = useMemo(
@@ -401,17 +406,9 @@ export default function LedgerBudgetPage() {
       if (pendingBudgetFocusRef.current !== pending) return;
       pendingBudgetFocusRef.current = null;
       // Focus the user deliberately moved (a later opening, a new target)
-      // is theirs; only a position lost to the replacement is restored. A
-      // failed refresh takes the list away, so focus still in it moves too.
+      // is theirs; only a position lost to the replacement is restored.
       const active = document.activeElement;
-      const inList = Boolean(active?.closest("[data-budget-list]"));
-      if (
-        active &&
-        active !== document.body &&
-        active.isConnected &&
-        !(error && inList)
-      )
-        return;
+      if (active && active !== document.body && active.isConnected) return;
       const neighbour =
         !error && pending.deleted?.neighbourHash
           ? document.querySelector<HTMLElement>(
@@ -495,7 +492,7 @@ export default function LedgerBudgetPage() {
         }
       >
         {(groups) => (
-          <div data-budget-list className="space-y-4 sm:space-y-5">
+          <div className="space-y-4 sm:space-y-5">
             {/* One card, as the Journal and Accounts: what narrows the list
                 in its top bar, every budget at a glance under it. */}
             <div className="overflow-clip rounded-xl border bg-card shadow-sm">

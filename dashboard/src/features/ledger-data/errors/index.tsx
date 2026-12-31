@@ -56,7 +56,7 @@ export default function LedgerErrorsPage() {
         loading={loading && !hasRows}
         error={hasRows ? undefined : error}
         onRetry={refetch}
-        data={rows}
+        data={data && rows}
         loadingSlot={
           <div className="space-y-4">
             <div className="rounded-md border">

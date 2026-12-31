@@ -14,6 +14,7 @@ import {
   CardTitle,
 } from "@/common/components/ui/card";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
+import { useOptionalRead } from "@/common/hooks/use-read-failure";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { formatDateTime } from "@/common/lib/format";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
@@ -116,10 +117,12 @@ export function ManagedPriceSources({
 }) {
   const { t } = useTranslations();
   const client = useApolloClient();
-  const { data } = useQuery(GetLedgerManagedPricesDocument, {
-    variables: { ledgerId },
-    skip: !ledgerId,
-  });
+  const { data } = useOptionalRead(
+    useQuery(GetLedgerManagedPricesDocument, {
+      variables: { ledgerId },
+      skip: !ledgerId,
+    }),
+  );
   const [refresh] = useMutation(RefreshLedgerManagedPricesDocument, {
     variables: { ledgerId },
     // The mutation returns the status records themselves; the records carry

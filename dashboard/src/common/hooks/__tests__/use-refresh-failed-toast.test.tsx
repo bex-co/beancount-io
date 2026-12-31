@@ -36,6 +36,8 @@ const LIST = gql`
 const server = {
   revision: 1,
   failing: [] as List[],
+  /** The list whose failure keeps the toast on screen. */
+  staying: undefined as List | undefined,
   /** The lists that were read, in order. */
   reads: [] as List[],
 };
@@ -49,6 +51,7 @@ function View({ name }: { name: List }) {
   useRefreshFailedToast(
     data ? error : undefined,
     () => void refetch().catch(() => {}),
+    { stay: server.staying === name },
   );
   return <p>{data?.list}</p>;
 }
@@ -86,7 +89,12 @@ async function failedRefresh(failing: List[]) {
 }
 
 beforeEach(() => {
-  Object.assign(server, { revision: 1, failing: [], reads: [] });
+  Object.assign(server, {
+    revision: 1,
+    failing: [],
+    staying: undefined,
+    reads: [],
+  });
   client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new ApolloLink(
@@ -180,5 +188,27 @@ describe("the toast of a Refresh that failed", () => {
     fireEvent.click(tryAgain()[0]);
     await settle();
     expect(server.reads).toEqual(["banks"]);
+  });
+
+  it("stays for a list that needs it, until the lists are read again", async () => {
+    server.staying = "banks";
+    await failedRefresh(LISTS);
+    // Longer than a toast stays by itself.
+    await wait(4000);
+    expect(tryAgain()).toHaveLength(1);
+
+    server.failing = [];
+    act(() => refresh());
+    await settle();
+    expect(screen.getByText("banks 2")).toBeInTheDocument();
+    await waitFor(() => expect(tryAgain()).toHaveLength(0));
+  });
+
+  it("comes back when the next Refresh fails too", async () => {
+    server.staying = "banks";
+    await failedRefresh(LISTS);
+    act(() => refresh());
+    await settle();
+    expect(tryAgain()).toHaveLength(1);
   });
 });

@@ -48,9 +48,8 @@ function pair(base: string, values: string[]): Pair {
 }
 
 /**
- * Out of date → Refresh evicts the root query, and the commodity cards are
- * replaced by QueryView's loading state while the same ledger re-reads. The
- * price histories a reader opened must still be open when the new read
+ * Out of date → Refresh evicts the root query, and the same ledger re-reads.
+ * The price histories a reader opened must still be open when the new read
  * shows, with the rows it returned (w4/1097).
  */
 function mount(responses: Pair[][]) {
@@ -120,10 +119,8 @@ describe("Commodities price histories across a refresh", () => {
     act(() => {
       client.cache.evict({ id: "ROOT_QUERY" });
     });
-    // Pending: the cards are replaced, so no old table is shown.
-    await waitFor(() =>
-      expect(screen.queryByRole("table")).not.toBeInTheDocument(),
-    );
+    // Pending: the cards stay, with the rows read before (w31-routine/m3).
+    expect(rows("ACME")).toEqual(["2026-01-011.10", "2026-01-021.20"]);
     await release();
 
     await waitFor(() =>

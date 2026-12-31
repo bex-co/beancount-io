@@ -25,7 +25,7 @@ import { ReactECharts } from "@/common/components/react-echarts";
 import { AccountName } from "@/common/components/account-name";
 import { LedgerWritePermission } from "@/common/components/ledger-permission/write";
 import { useIsDarkTheme } from "@/common/providers/theme-provider";
-import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useReadFailure } from "@/common/hooks/use-read-failure";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { getChartColors, opacity } from "@/common/lib/chart/color";
 import { formatDateAxis } from "@/common/lib/chart/chart";
@@ -119,9 +119,8 @@ export function BudgetChartCard({
   const isDark = useIsDarkTheme();
 
   const {
+    read,
     loading,
-    error,
-    refetch,
     chartInterval,
     chartData,
     periodRows,
@@ -152,11 +151,15 @@ export function BudgetChartCard({
     accounts,
     fiscalYearEnd,
   });
-  const { failure, retrying, retry } = useQueryRetry(
-    error,
-    refetch,
-    JSON.stringify([ledgerId, group.account, chartInterval, time, conversion]),
-  );
+  const { failure, retrying, retry } = useReadFailure([read], {
+    scope: JSON.stringify([
+      ledgerId,
+      group.account,
+      chartInterval,
+      time,
+      conversion,
+    ]),
+  });
   const intervalLabel = chartInterval
     ? t(BUDGET_INTERVAL_LABEL_KEYS[chartInterval])
     : group.interval;

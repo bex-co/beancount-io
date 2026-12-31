@@ -154,7 +154,8 @@ export default function LedgerSettingsPage() {
     skip: !ledgerId,
   });
 
-  const ledger = data?.getLedger;
+  // The forms take their values when they mount, so a refresh mounts them again.
+  const ledger = loading || error ? undefined : data?.getLedger;
 
   return (
     <QueryView

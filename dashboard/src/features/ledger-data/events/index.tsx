@@ -147,7 +147,7 @@ export default function LedgerEventsPage() {
         loading={loading && !hasEvents}
         error={hasEvents ? undefined : error}
         onRetry={refetch}
-        data={events}
+        data={data && events}
         loadingSlot={
           <div className="space-y-3">
             <div className="flex gap-4">

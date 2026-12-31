@@ -270,8 +270,8 @@ export default function LedgerCommoditiesPage() {
   });
 
   const commodities = data?.getLedgerCommodities;
-  // Opened price histories, per ledger and pair. Held here because QueryView
-  // replaces the cards while a same-ledger refresh reads (w4/1097).
+  // Opened price histories, per ledger and pair. Held here because an error
+  // view can take the cards' place until a read succeeds (w4/1097).
   const [openHistories, setOpenHistories] = useState<{
     ledgerId: string;
     pairs: ReadonlySet<string>;

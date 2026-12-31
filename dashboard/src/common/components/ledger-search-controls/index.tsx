@@ -48,6 +48,10 @@ import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 import { lowercaseSearchText } from "@/common/lib/lowercase-search-text";
 import { AccountPath } from "@/common/components/account-name";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
+import {
+  lostReadError,
+  useOptionalRead,
+} from "@/common/hooks/use-read-failure";
 import { useSuggestionsRetryFocus } from "@/common/components/ledger-comboboxes/use-suggestions-fallback";
 import { useLedgerAccountRootOrder } from "@/common/hooks/use-ledger-account-root-order";
 
@@ -182,12 +186,12 @@ export const LedgerSearchControls = ({
   const { searchParams, setSearchParams } = useContext(
     LedgerSearchParamsContext,
   );
-  const { data, error, loading, networkStatus, refetch } = useQuery(
-    GetLedgerAttributesDocument,
-    {
-      variables: { ledgerId },
-    },
+  const read = useOptionalRead(
+    useQuery(GetLedgerAttributesDocument, { variables: { ledgerId } }),
   );
+  const { data, loading, networkStatus, refetch } = read;
+  // After a failed refresh the options read before stay on offer.
+  const error = lostReadError(read);
   const { pending, run } = usePendingAction();
   const busy = pending || loading || networkStatus === NetworkStatus.refetch;
   const [failedLedger, setFailedLedger] = useState<string | null>(null);
@@ -294,20 +298,9 @@ export const LedgerSearchControls = ({
 
   // A same-ledger refresh (e.g. the cache eviction after a write) must not
   // replace already-rendered controls with Skeletons: that unmounts the
-  // comboboxes and discards their uncommitted drafts (w4/1077). Retain the
-  // last healthy suggestions for this ledger while it reloads.
-  // React's store-from-previous-render pattern, keyed to this ledger.
-  const [retained, setRetained] = useState<{
-    ledgerId: string;
-    data: typeof data;
-  } | null>(null);
-  if (data && (retained?.data !== data || retained.ledgerId !== ledgerId)) {
-    setRetained({ ledgerId, data });
-  }
-  const shownData =
-    data ?? (retained?.ledgerId === ledgerId ? retained.data : undefined);
-  // Suggestions are optional; a failed read cannot expose retained or partial suggestions.
-  const attributes = failed ? undefined : shownData?.getLedgerAttributes;
+  // comboboxes and discards their uncommitted drafts (w4/1077). Apollo keeps
+  // this ledger's suggestions in `data` meanwhile, and no other ledger's.
+  const attributes = failed ? undefined : data?.getLedgerAttributes;
   const accounts = attributes?.accounts;
   const sortedAccounts = useMemo(
     () => generateAllAccountPaths(accounts ?? [], rootOrder),
@@ -331,7 +324,7 @@ export const LedgerSearchControls = ({
   const isStack = layout === "stack";
 
   // Loading state (initial load only; a refresh keeps the controls above)
-  if (busy && !shownData && !failed) {
+  if (busy && !data && !failed) {
     return (
       <div
         className={cn(
@@ -351,7 +344,7 @@ export const LedgerSearchControls = ({
   }
 
   // No data state
-  if (!shownData?.getLedgerAttributes && !failed) {
+  if (!data?.getLedgerAttributes && !failed) {
     return null;
   }
 

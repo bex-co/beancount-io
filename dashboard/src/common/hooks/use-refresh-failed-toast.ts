@@ -14,19 +14,33 @@ interface View {
   error: unknown;
   retry: () => void;
   label: string;
-  /** When the toast that Try again closed has left the screen. */
+  /** When the toast that was closed last has left the screen. */
   toastClosedAt: number;
 }
 
 /** The views on screen: one Try again repeats the read of each that failed. */
 const views = new Set<RefObject<View>>();
+/** The toast is up and stays until {@link closeSettledToast}. */
+let staying = false;
+
+/** Notes that the toast is closing. */
+function toastCloses() {
+  staying = false;
+  const toastClosedAt = Date.now() + TOAST_CLOSE_MS;
+  for (const { current: view } of views) view.toastClosedAt = toastClosedAt;
+}
 
 function retryFailedReads() {
-  const toastClosedAt = Date.now() + TOAST_CLOSE_MS;
-  for (const { current: view } of [...views]) {
-    view.toastClosedAt = toastClosedAt;
-    if (view.error) view.retry();
-  }
+  // sonner closes the toast itself.
+  toastCloses();
+  for (const { current: view } of [...views]) if (view.error) view.retry();
+}
+
+/** The reads that failed are being read again, or their views have left. */
+function closeSettledToast() {
+  if (!staying || [...views].some(({ current }) => current.error)) return;
+  toastCloses();
+  toast.dismiss(REFRESH_FAILED_TOAST);
 }
 
 /**
@@ -36,8 +50,15 @@ function retryFailedReads() {
  * they share one toast (w4/m46). Its Try again repeats every read that has
  * failed, unless its view has left the page or has read successfully since
  * (w31-routine/694).
+ *
+ * `stay`: the toast is all that says that the figures on screen are old, so
+ * it stays until then, however long the connection is gone (w31-routine/m3).
  */
-export function useRefreshFailedToast(error: unknown, retry: () => void) {
+export function useRefreshFailedToast(
+  error: unknown,
+  retry: () => void,
+  { stay = false } = {},
+) {
   const { t } = useTranslations();
   const formatError = useErrorMessage();
   const label = t("common.tryAgain");
@@ -52,17 +73,21 @@ export function useRefreshFailedToast(error: unknown, retry: () => void) {
   }, []);
   useEffect(() => {
     if (!error || isDraftSessionError(error)) return;
-    const raise = () =>
+    const raise = () => {
+      if (stay) staying = true;
       toast.error(formatError(error), {
         id: REFRESH_FAILED_TOAST,
+        ...(stay && { duration: Infinity }),
         action: { label: latest.current.label, onClick: retryFailedReads },
       });
+    };
     const closing = latest.current.toastClosedAt - Date.now();
-    if (closing <= 0) {
-      raise();
-      return;
-    }
-    const timer = setTimeout(raise, closing);
-    return () => clearTimeout(timer);
-  }, [error, formatError]);
+    const timer = closing > 0 ? setTimeout(raise, closing) : undefined;
+    if (!timer) raise();
+    return () => {
+      clearTimeout(timer);
+      // Once every view has noted what this render changed.
+      queueMicrotask(closeSettledToast);
+    };
+  }, [error, formatError, stay]);
 }

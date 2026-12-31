@@ -6,6 +6,7 @@ import {
 } from "@apollo/client";
 import { ApolloProvider } from "@apollo/client/react";
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -406,7 +407,7 @@ describe("Budget Update focus across the list refresh (w4/1110)", () => {
     await waitFor(() => expect(headerAdd).toHaveFocus());
   });
 
-  it("falls back to the persistent header action when the refresh fails", async () => {
+  it("stays on the budget, which keeps its place, when the refresh fails", async () => {
     const { client, writes, releaseRefresh } = setup({ refreshFails: true });
     const user = userEvent.setup();
     const opener = await mountPage(client);
@@ -425,18 +426,15 @@ describe("Budget Update focus across the list refresh (w4/1110)", () => {
     await waitFor(() => expect(submit).toBeEnabled());
     await user.click(submit);
 
-    // The saved write still finishes once (w4/m41); the failed read is the
-    // page's own error state, and focus lands on a connected fallback.
+    // The saved write still finishes once (w4/m41). A failed read keeps the
+    // list (w31-routine/m3), so focus stays where the dialog was opened.
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     expect(writes).toHaveLength(1);
-    releaseRefresh();
-    const headerAdd = screen.getByRole("button", { name: /add budget/i });
-    await waitFor(() => expect(headerAdd).toHaveFocus());
-    expect(
-      screen.getByRole("button", { name: /try again/i }),
-    ).toBeInTheDocument();
+    await act(async () => releaseRefresh());
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(writes).toHaveLength(1);
   });
 });

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useReadFailure } from "@/common/hooks/use-read-failure";
 import {
   ReportErrorState,
   ReportLoadingState,
@@ -9,6 +9,11 @@ import {
 interface QueryViewProps<T> {
   loading: boolean;
   error?: Error | null;
+  /**
+   * What the query read, or nothing until it has. Content stays on screen
+   * while it is read again and when that fails (`useReadFailure`), so pass
+   * `data?.field` rather than a default for it.
+   */
   data: T | null | undefined;
   /**
    * Custom skeleton that matches the page layout. Falls back to generic
@@ -49,12 +54,14 @@ export function QueryView<T>({
   emptySlot,
   children,
 }: QueryViewProps<T>) {
-  const { failure, retrying, retry } = useQueryRetry(error ?? undefined, () =>
-    Promise.resolve(onRetry?.()),
+  const empty = data == null || Boolean(isEmpty?.(data));
+  const { failure, retrying, retry } = useReadFailure(
+    [{ data, error: error ?? undefined, refetch: () => onRetry?.() }],
+    { empty },
   );
 
   // A retry keeps its error state in place; its loading is the busy button.
-  if (loading && !retrying) {
+  if (loading && empty && !retrying) {
     return loadingSlot ? (
       <SkeletonLoadingState>{loadingSlot}</SkeletonLoadingState>
     ) : (
@@ -78,13 +85,9 @@ export function QueryView<T>({
     );
   }
 
-  if (data == null) {
+  if (data == null || empty) {
     return emptySlot ?? null;
   }
 
-  if (isEmpty?.(data as NonNullable<T>)) {
-    return emptySlot ?? null;
-  }
-
-  return <>{children(data as NonNullable<T>)}</>;
+  return <>{children(data)}</>;
 }

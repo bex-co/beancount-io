@@ -314,6 +314,27 @@ export function isRetryableQueryError(error: unknown): boolean {
   );
 }
 
+/** Codes that answer a read, rather than report that it got no answer. */
+const READ_REFUSALS: ReadonlySet<unknown> = new Set([
+  "BAD_USER_INPUT",
+  "UNAUTHENTICATED",
+  "FORBIDDEN",
+  "NOT_FOUND",
+]);
+
+/**
+ * Whether the server refused the read: its filters, or the reader (signed
+ * out, or without access). The refusal then takes the place of the content,
+ * also on a refresh; after any other failure the content stays
+ * (`useReadFailure`).
+ */
+export function isReadRefusal(error: unknown): boolean {
+  return (
+    CombinedGraphQLErrors.is(error) &&
+    error.errors.some((item) => READ_REFUSALS.has(item.extensions?.code))
+  );
+}
+
 /**
  * Whether a write that failed may have been made, or may still be: the
  * connection dropped, a proxy answered for the API (a 502 or 504, or a page

@@ -12,6 +12,7 @@ import {
   isPositiveDecimalNumber,
   negateDecimalNumber,
 } from "@/common/lib/beancount/decimal-number";
+import { lostReadError } from "@/common/hooks/use-read-failure";
 import type { ConversionOption } from "@/common/types/chart";
 import {
   END_OF_YEAR,
@@ -132,20 +133,22 @@ export function useBudgetSnapshot({
     [endsOn, chartInterval, windowStart, fiscalYearEnd],
   );
 
-  const { data, loading, error, refetch } = useQuery(
-    GetLedgerIntervalTotalsDocument,
-    {
-      variables: {
-        ledgerId,
-        accountName: group.account,
-        interval: chartInterval ?? group.interval,
-        conversion,
-        time,
-      },
-      skip: !ledgerId || !group.account || !chartInterval,
-      fetchPolicy: "cache-first",
+  const read = useQuery(GetLedgerIntervalTotalsDocument, {
+    variables: {
+      ledgerId,
+      accountName: group.account,
+      interval: chartInterval ?? group.interval,
+      conversion,
+      time,
     },
-  );
+    skip: !ledgerId || !group.account || !chartInterval,
+    fetchPolicy: "cache-first",
+  });
+  // Totals already read for this span stay while they are read again and when
+  // that fails, which the budget's card reports.
+  const { data } = read;
+  const loading = read.loading && !data;
+  const error = lostReadError(read);
 
   const chartData = useMemo(
     () =>
@@ -393,9 +396,9 @@ export function useBudgetSnapshot({
         );
 
   return {
+    read,
     loading,
     error,
-    refetch,
     chartInterval,
     chartData,
     periodRows,

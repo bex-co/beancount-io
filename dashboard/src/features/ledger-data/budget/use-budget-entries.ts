@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useApolloClient, useQuery } from "@apollo/client/react";
+import { useReadsTogether } from "@/common/hooks/use-read-failure";
 import { GetLedgerJournalDocument } from "@/graphql/definitions";
 import type { BudgetEntry } from "./types";
 
@@ -19,6 +20,7 @@ export function budgetJournalVariables(ledgerId: string, offset = 0) {
 }
 
 type Page = { total: number; data: unknown[] };
+const NO_ENTRIES: unknown[] = [];
 
 /**
  * Every budget directive in the ledger. The journal is paginated, and a
@@ -27,6 +29,7 @@ type Page = { total: number; data: unknown[] };
  * refetches and cache clears still refresh it; the rest are read after it
  * whenever `total` says more exist. Until all are in, the result is loading;
  * a failed later page is an error with a retry, never a partial comparison.
+ * While the list is read again, and when that fails, the last whole one stays.
  */
 export function useBudgetEntries(ledgerId: string) {
   const client = useApolloClient();
@@ -81,11 +84,26 @@ export function useBudgetEntries(ledgerId: string) {
   const complete =
     !!firstPage && (!needsMore || (!!restForPage && !restForPage.error));
   const error = first.error ?? restForPage?.error;
+  const [newest, older] =
+    useReadsTogether(
+      [
+        { data: firstPage, loading: !firstPage },
+        {
+          data: restForPage?.data ?? NO_ENTRIES,
+          loading: needsMore && !restForPage,
+          error: restForPage?.error,
+        },
+      ],
+      ledgerId,
+    ) ?? [];
+  const entries = useMemo(
+    () =>
+      newest ? ([...newest.data, ...(older ?? [])] as BudgetEntry[]) : null,
+    [newest, older],
+  );
 
   return {
-    entries: complete
-      ? ([...firstPage.data, ...(restForPage?.data ?? [])] as BudgetEntry[])
-      : null,
+    entries,
     loading: !error && (first.loading || (!!firstPage && !complete)),
     error,
     // A first-page retry returns its read, so the error view stays, busy,

@@ -54,6 +54,7 @@ function setup(ledger: unknown[], failOffsets = new Set<number>()) {
     <ApolloProvider client={client}>{children}</ApolloProvider>
   );
   return {
+    client,
     requests,
     hook: renderHook(() => useBudgetEntries("qa/books"), { wrapper }),
   };
@@ -105,6 +106,26 @@ describe("useBudgetEntries", () => {
 
     act(() => hook.result.current.retry());
     await waitFor(() => expect(hook.result.current.entries).toHaveLength(120));
+    expect(hook.result.current.error).toBeUndefined();
+  });
+
+  it("keeps the whole history when a later page fails on a refresh", async () => {
+    const ledger = Array.from({ length: 120 }, (_, i) =>
+      budget(`Expenses:A${i}`, "1"),
+    );
+    const failOffsets = new Set<number>();
+    const { client, hook } = setup(ledger, failOffsets);
+    await waitFor(() => expect(hook.result.current.entries).toHaveLength(120));
+    const entries = hook.result.current.entries;
+
+    ledger.unshift(budget("Expenses:New", "2"));
+    failOffsets.add(100);
+    await act(() => client.refetchQueries({ include: "active" }));
+    await waitFor(() => expect(hook.result.current.error).toBeDefined());
+    expect(hook.result.current.entries).toBe(entries);
+
+    act(() => void hook.result.current.retry());
+    await waitFor(() => expect(hook.result.current.entries).toHaveLength(121));
     expect(hook.result.current.error).toBeUndefined();
   });
 

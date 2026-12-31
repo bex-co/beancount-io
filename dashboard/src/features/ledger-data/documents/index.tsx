@@ -174,7 +174,6 @@ export default function LedgerDocumentsPage() {
     },
   );
 
-  const documents = data?.getLedgerDocuments || [];
   const hasLedgerFilters = Boolean(
     searchParams.time || searchParams.filter || searchParams.account,
   );
@@ -192,7 +191,7 @@ export default function LedgerDocumentsPage() {
         loading={loading}
         error={error}
         onRetry={refetch}
-        data={documents}
+        data={data?.getLedgerDocuments}
         loadingSlot={
           <div className="rounded-md border">
             {/* The six columns' preferred widths as a floor: on a phone the
