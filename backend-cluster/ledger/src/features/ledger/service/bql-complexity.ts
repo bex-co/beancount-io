@@ -1,6 +1,7 @@
 import { orderByLookupRefusal } from "@/foundation/rustledger/order-by-lookups";
 import { selectColumnRefusal } from "@/foundation/rustledger/star-columns";
 import { stringOutputRefusal } from "@/foundation/rustledger/string-output";
+import { stripBqlBlockComments } from "./bql-comments";
 
 /**
  * Operator-scale limits for an incoming BQL query, enforced on the API thread
@@ -25,9 +26,9 @@ import { stringOutputRefusal } from "@/foundation/rustledger/string-output";
  * the POST twin was added for. Chain length is the dimension that actually
  * bounds recursion depth.
  *
- * The scan runs on the RAW query, before the normalizer pipeline, so operators
- * inside comments still count. That over-counts rather than under-counts; a
- * false refusal needs hundreds of operators inside a comment.
+ * The scan reads the query as the engine will, with its block comments
+ * blanked (`bql-comments.ts`): a quote inside a comment opens no string, and
+ * operators inside one do not count.
  *
  * Two limits are not about recursion. A SELECT whose `*` items stand for
  * more than `MAX_SELECT_COLUMNS` columns (`star-columns.ts`, w31-routine/383): each
@@ -160,7 +161,8 @@ export interface BqlComplexity {
  * the limits exist to bound recursion, not to validate syntax, which stays
  * the engine's job.
  */
-export function measureBqlComplexity(query: string): BqlComplexity {
+export function measureBqlComplexity(raw: string): BqlComplexity {
+  const query = stripBqlBlockComments(raw);
   // One set of class counters per open parenthesis: `(` pushes a fresh set,
   // `)` pops back to the enclosing one. Nesting itself is rustledger's
   // 128-level cap to police; what matters here is how long any one level's

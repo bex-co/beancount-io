@@ -91,6 +91,23 @@ describe("measureBqlComplexity", () => {
     ).toEqual({ maxChain: 1, maxUnaryRun: 0, totalOperators: 1 });
   });
 
+  it("reads past a block comment as the engine does", () => {
+    // A quote inside a comment opens no string.
+    expect(
+      measureBqlComplexity("SELECT 1 /* ' */ WHERE 1=1 AND 1=1 AND 1=1"),
+    ).toMatchObject({ maxChain: 2, totalOperators: 5 });
+    // Operators inside one do not count.
+    expect(
+      measureBqlComplexity(
+        "SELECT 1 WHERE narration = 'x' /* AND AND - NOT NOT */",
+      ),
+    ).toEqual({ maxChain: 1, maxUnaryRun: 0, totalOperators: 1 });
+    // A comment inside a string literal is text.
+    expect(
+      measureBqlComplexity("SELECT 1 WHERE narration = '/*' AND 1=1 AND 1=1"),
+    ).toMatchObject({ maxChain: 2 });
+  });
+
   it("does not carry a chain across a parenthesis level or a clause", () => {
     expect(
       measureBqlComplexity(
@@ -139,6 +156,13 @@ describe("bqlComplexityRefusal", () => {
     const refusal = bqlComplexityRefusal(chainOf(MAX_OPERATOR_CHAIN + 1));
     expect(refusal).toContain(String(MAX_OPERATOR_CHAIN));
     expect(refusal).toMatch(/chains \d+ operators/);
+  });
+
+  it("refuses a chain after a comment that holds a quote", () => {
+    const chain = Array.from({ length: 600 }, () => "1=1").join(" AND ");
+    expect(bqlComplexityRefusal(`/* ' */ ${chain}`)).toMatch(
+      /chains 599 operators/,
+    );
   });
 
   it("refuses a long unary run", () => {
