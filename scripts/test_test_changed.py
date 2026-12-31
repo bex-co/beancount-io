@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -164,7 +165,7 @@ class JsSelectionTest(unittest.TestCase):
 
 class ClientDocumentTest(unittest.TestCase):
     DOCUMENT = "mobile/src/common/graphql/queries/planOffer.graphql"
-    INLINE = "dashboard/src/features/ai-agent/pages/agent/use-temp-asset-download-url.ts"
+    DASHBOARD_DOCUMENT = "dashboard/src/graphql/query/temp-asset-download.graphql"
     SOURCE = "dashboard/src/router.tsx"
     TESTS = {
         "backend-cluster/backend-v2/src/metrics/__tests__/first-party-operations.test.ts",
@@ -177,7 +178,16 @@ class ClientDocumentTest(unittest.TestCase):
 
     def test_a_changed_client_document_runs_the_backend_tests_that_read_them_all(self) -> None:
         self.assertEqual(set(self.select("mobile", self.SOURCE, self.DOCUMENT)), self.TESTS)
-        self.assertEqual(set(self.select("dashboard", self.INLINE)), self.TESTS)
+        self.assertEqual(set(self.select("dashboard", self.DASHBOARD_DOCUMENT)), self.TESTS)
+
+    def test_a_source_with_an_inline_document_holds_one(self) -> None:
+        # Written here: a client source that has one today may move it to a .graphql file tomorrow.
+        sources = {"inline.ts": "gql`query A { a }`", "inline.tsx": "gql`query B { b }`", "plain.ts": "export const a = 1;"}
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(changed, "ROOT", Path(root)):
+            for name, text in sources.items():
+                (Path(root) / name).write_text(text)
+            held = {name for name in (*sources, "gone.ts") if changed.holds_document(name)}
+        self.assertEqual(held, {"inline.ts", "inline.tsx"})
 
     def test_other_changes_run_none(self) -> None:
         self.assertEqual(self.select("dashboard", self.SOURCE, self.DOCUMENT, "dashboard/src/gone.ts"), [])
@@ -191,7 +201,7 @@ class ClientDocumentTest(unittest.TestCase):
             self.assertLessEqual(self.TESTS, set(changed.plan("backend-v2", "HEAD")[0] or self.TESTS))
 
     def test_the_example_files_exist(self) -> None:
-        for path in (self.DOCUMENT, self.INLINE, self.SOURCE, *self.TESTS):
+        for path in (self.DOCUMENT, self.DASHBOARD_DOCUMENT, self.SOURCE, *self.TESTS):
             with self.subTest(path):
                 self.assertTrue((changed.ROOT / path).exists())
 
