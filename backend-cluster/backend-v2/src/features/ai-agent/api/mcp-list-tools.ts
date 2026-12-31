@@ -8,7 +8,10 @@ import type { ToolContext } from "../tools/types";
 import { toolOutputSchema } from "../tools/types";
 import { runToolSafely } from "../utils/run-tool";
 import { BadUserInputError } from "@/shared/errors";
-import { PENDING_ROW_NOTE } from "@/features/plaid/utils/plaid-constants";
+import {
+  PENDING_ROW_NOTE,
+  ROW_CURRENCY_NOTE,
+} from "@/features/plaid/utils/plaid-constants";
 import { countedRows } from "@/shared/page-info";
 import {
   MAX_TOOL_RESULT_BYTES,
@@ -66,7 +69,7 @@ export async function executeListBankConnections(
 
 export const listStagedBankTransactionsDescription =
   "List bank transactions staged for import, newest first. Each row's `transactionId` — not its `id` — feeds importStagedBankTransactions and discardStagedBankTransactions. Page with `page` and `limit`; omit both for all rows (cut at 100 KB; offset). After acting on a page, read page 1 again. " +
-  PENDING_ROW_NOTE;
+  `${ROW_CURRENCY_NOTE} ${PENDING_ROW_NOTE}`;
 
 // Strict JSON input (w23-routine/112, w31-routine/070): unlike REST's `unsyncedTransactionsQuery`
 // (which uses `intQuery()` for URL query strings and `.openapi()` for

@@ -1051,6 +1051,9 @@ all three surfaces (w31-routine/677).
 `bank-import-routing-parity.test.ts` imports rows of two years without a
 `filename` on all three surfaces, and compares the files with the ones
 `addLedgerEntries` writes the same transactions to (w31-routine/678).
+`staged-currency-parity.test.ts` compares the `currency` of each staged row on
+all three surfaces with the one that surface's import writes, before and after
+the account's setting changes (w31-routine/681).
 
 ## Renaming an account (w1/m43)
 

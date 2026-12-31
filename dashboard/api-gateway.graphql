@@ -2453,6 +2453,11 @@ type PlaidTransactionType {
   transactionId: String!
   date: DateTimeISO!
   amount: String!
+
+  """
+  Currency an import books this row in: the source Plaid account's current setting, not a value stored on the row
+  """
+  currency: String!
   merchantName: String
   name: String!
   category: String

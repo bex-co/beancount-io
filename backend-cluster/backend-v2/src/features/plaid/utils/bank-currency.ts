@@ -1,4 +1,6 @@
 import { BadUserInputError } from "@/shared/errors";
+import type { PlaidAccount } from "../data/plaid-account-model/types";
+import type { PlaidTransaction } from "../data/plaid-transaction-model/types";
 
 /**
  * Beancount's commodity grammar, matching `legacy-posting-amount.ts` and the
@@ -31,4 +33,16 @@ export function plaidAccountCurrency(balances: {
 }): string | null {
   const code = balances.iso_currency_code ?? balances.unofficial_currency_code;
   return code !== null && BEANCOUNT_COMMODITY_RE.test(code) ? code : null;
+}
+
+/**
+ * The currency of a staged row's amount: its account's current setting, since
+ * the row stores none. The list names it and the import writes it, both from
+ * here, so that they cannot differ (w31-routine/681).
+ */
+export function stagedRowCurrency(
+  row: Pick<PlaidTransaction, "plaidAccountId">,
+  accounts: ReadonlyMap<string, Pick<PlaidAccount, "currency">>,
+): string {
+  return accounts.get(row.plaidAccountId)?.currency ?? "USD";
 }

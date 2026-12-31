@@ -21,6 +21,13 @@ export const PENDING_ROW_NOTE =
   "An `isPending` row can post later as a new row with another `transactionId`, date and amount, whose `pendingTransactionId` names it.";
 
 /**
+ * What a staged row's `currency` is, as each surface whose rows have no schema
+ * says it (w31-routine/681).
+ */
+export const ROW_CURRENCY_NOTE =
+  "An import books each row in its `currency`: its bank account's current setting.";
+
+/**
  * The `import-id` a hosted bank import writes on its entry: the shared
  * convention's bank-feed prefix (skills/beancount-import/references/dedup.md)
  * and Plaid's own transaction id, so the ledger itself records what was

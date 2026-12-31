@@ -133,6 +133,12 @@ export class PlaidTransactionType {
   @Field(() => String)
   amount: string;
 
+  @Field(() => String, {
+    description:
+      "Currency an import books this row in: the source Plaid account's current setting, not a value stored on the row",
+  })
+  currency: string;
+
   @Field(() => String, { nullable: true })
   merchantName?: string;
 

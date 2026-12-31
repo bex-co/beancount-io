@@ -392,7 +392,7 @@ export function TransactionReviewTable({
   );
 
   // The units booking will write: two decimals in the mapped currency, with
-  // the same USD fallback (`plaid-mapper.ts`, `plaid-sync-service.ts`).
+  // the same USD fallback (`stagedRowCurrency` in `bank-currency.ts`).
   const formatAmount = (amount: string, plaidAccountId: string) =>
     `${Math.abs(parseFloat(amount)).toFixed(2)} ${
       currencyByAccountId.get(plaidAccountId) ?? "USD"

@@ -20134,7 +20134,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/bank-transactions/unsynced": {
       "get": {
         "summary": "List transactions not yet in the ledger",
-        "description": "Transactions pulled from the bank that have not been written into the ledger. An `isPending` row can post later as a new row with another `transactionId`, date and amount, whose `pendingTransactionId` names it.",
+        "description": "Transactions pulled from the bank that have not been written into the ledger. An import books each row in its `currency`: its bank account's current setting. An `isPending` row can post later as a new row with another `transactionId`, date and amount, whose `pendingTransactionId` names it.",
         "tags": [
           "Ledger v1"
         ],

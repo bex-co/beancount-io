@@ -4,7 +4,7 @@ import { assertPageArgs } from "@/shared/page-info";
 import { type DbExecutor } from "@/drizzle/drizzle";
 import { assertBankId, assertBankIds } from "../utils/assert-bank-id";
 import { assertBankLedgerAccount } from "../utils/assert-bank-account";
-import { assertBankCurrency } from "../utils/bank-currency";
+import { assertBankCurrency, stagedRowCurrency } from "../utils/bank-currency";
 import { type IModels } from "@/foundation/models";
 import { type IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import {
@@ -112,6 +112,8 @@ export interface PlaidTransactionResult {
   transactionId: string;
   date: Date;
   amount: string;
+  /** The one an import books the row in: its account's current setting. */
+  currency: string;
   merchantName?: string;
   name: string;
   category?: string;
@@ -566,10 +568,7 @@ export class PlaidItemService implements IPlaidItemService {
     accountId?: string | null,
   ): Promise<{
     transactions: PlaidTransaction[];
-    accountsById: Map<
-      string,
-      { accountName: string; institutionName: string; ledgerAccount?: string }
-    >;
+    accountsById: Map<string, PlaidAccount & { institutionName: string }>;
   }> {
     if (accountId !== undefined && accountId !== null) {
       const { account, item } = await this.authorizedAccount(
@@ -586,14 +585,7 @@ export class PlaidItemService implements IPlaidItemService {
       return {
         transactions,
         accountsById: new Map([
-          [
-            account.id,
-            {
-              accountName: account.accountName,
-              institutionName: item.institutionName,
-              ledgerAccount: account.ledgerAccount,
-            },
-          ],
+          [account.id, { ...account, institutionName: item.institutionName }],
         ]),
       };
     }
@@ -614,17 +606,10 @@ export class PlaidItemService implements IPlaidItemService {
         this.db,
         accounts.map((a) => a.id),
       );
-    const accountsById = new Map(
-      accounts.map((a) => [
-        a.id,
-        {
-          accountName: a.accountName,
-          institutionName: a.institutionName,
-          ledgerAccount: a.ledgerAccount,
-        },
-      ]),
-    );
-    return { transactions, accountsById };
+    return {
+      transactions,
+      accountsById: new Map(accounts.map((account) => [account.id, account])),
+    };
   }
 
   private async getOpenLedgerAccounts(
@@ -696,6 +681,7 @@ export class PlaidItemService implements IPlaidItemService {
         transactionId: tx.transactionId,
         date: tx.date,
         amount: tx.amount,
+        currency: stagedRowCurrency(tx, accountsById),
         merchantName: tx.merchantName,
         name: tx.name,
         category: tx.category,

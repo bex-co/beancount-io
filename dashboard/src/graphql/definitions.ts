@@ -2394,6 +2394,8 @@ export type PlaidTransactionType = {
   amount: Scalars['String']['output'];
   category: Maybe<Scalars['String']['output']>;
   createdAt: Scalars['DateTimeISO']['output'];
+  /** Currency an import books this row in: the source Plaid account's current setting, not a value stored on the row */
+  currency: Scalars['String']['output'];
   date: Scalars['DateTimeISO']['output'];
   id: Scalars['String']['output'];
   /** Name of the institution this transaction was synced from */

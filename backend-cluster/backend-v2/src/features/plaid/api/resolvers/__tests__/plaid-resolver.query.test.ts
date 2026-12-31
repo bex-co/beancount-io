@@ -202,6 +202,7 @@ describe("PlaidQueryResolver", () => {
           transactionId: "tx_1",
           date: now,
           amount: "12.50",
+          currency: "USD",
           name: "Coffee Shop",
           isPending: false,
           pendingTransactionId: null,

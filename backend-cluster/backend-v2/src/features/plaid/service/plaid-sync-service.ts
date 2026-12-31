@@ -42,6 +42,7 @@ import {
   mapToCategorizationFormat,
   buildBeancountTransaction,
 } from "../utils/plaid-mapper";
+import { stagedRowCurrency } from "../utils/bank-currency";
 import { reconcileAccounts } from "../utils/reconcile-accounts";
 import {
   BankLoginRequiredError,
@@ -924,7 +925,7 @@ export class PlaidSyncService implements IPlaidSyncService {
           tx,
           sourceAccount,
           input.targetAccount,
-          account?.currency ?? "USD",
+          stagedRowCurrency(tx, accounts),
         ),
       );
     }

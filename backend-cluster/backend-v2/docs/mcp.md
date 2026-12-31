@@ -1393,6 +1393,8 @@ After linking:
    `USD` when it reports none, until `setBankAccountCurrency` changes it. An
    account linked before the bank's currency was read may still say `USD`, so
    check one from a Canadian bank before importing (w31-routine/676).
+   Each staged row names that setting as its own `currency`, read when it is
+   listed, so a change shows on rows staged before it (w31-routine/681).
 2. Call `syncBankTransactions` with the connection's `id` as `itemId` to pull
    bank transactions into staging. A sync that fails while it reads from the
    bank leaves the staged rows as they were; call it again
