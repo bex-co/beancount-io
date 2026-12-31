@@ -142,8 +142,55 @@ const CURRENCY_RULE =
 const DATE_RULE =
   "YYYY-MM-DD, a four-digit year, a two-digit month and a two-digit day joined by `-`, as in 2026-02-03";
 const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
+/**
+ * The account and metadata-key rules, in words, for the same reason
+ * (w31-routine/672). An account part may hold any non-ASCII character past its
+ * start, so the words limit ASCII only; how a part starts depends on the kind,
+ * as `TOKEN_RULES` says.
+ */
+const ACCOUNT_RULE =
+  "an account is a root and at least one more part, joined by colons, as in Expenses:Food:Coffee-Shop; it holds no space or control character, and of ASCII only letters, digits and `-`, so no `_`, `&`, `.`, `/`, apostrophe or parenthesis; the root is a capital letter followed by letters, digits or `-`";
+const PART_START_RULE = {
+  account:
+    "the part after the root starts with a capital letter, a letter without case or a digit, and a later part with a capital letter A–Z, a digit 0–9 or any non-ASCII character",
+  "new account":
+    "the part after the root starts with a capital letter or a digit 0–9, and a later part may also start with a letter without case, as in Expenses:Food:食物",
+} as const;
+const METADATA_KEY_RULE =
+  "starts with a lowercase letter a–z, then holds one or more of A–Z, a–z, 0–9, `-` and `_`, as in receipt-id";
 
-/** What a refusal of `value` as a `kind` adds to say why, if anything. */
+/**
+ * `value` with each part capitalized and a `-` for the spaces and `_` in it.
+ * A root keeps its own: `open Assets:Bank` is no account `Open-Assets:Bank`.
+ */
+const accountSpelling = (value: string) =>
+  value
+    .split(":")
+    .map((part, index) => {
+      const trimmed = part.trim();
+      const joined =
+        index === 0 ? trimmed : trimmed.replace(/[\p{Zs}_-]+/gu, "-");
+      return joined.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
+    })
+    .join(":");
+
+/** `value` in lowercase with a `-` for the spaces in it. */
+const metadataKeySpelling = (value: string) =>
+  value
+    .trim()
+    .replace(/[\p{Zs}-]+/gu, "-")
+    .toLowerCase();
+
+/** backend-v2 cuts a longer quoted value (its `ECHO_MAX`), and a cut spelling is a wrong one. */
+const LONGEST_SPELLING = 120;
+
+/** Names `spelling` as the rewrite, if it passes the check as a `kind` itself. */
+const offer = (kind: TokenKind, spelling: string) =>
+  spelling.length <= LONGEST_SPELLING && isToken(kind, spelling)
+    ? `write it as ${JSON.stringify(spelling)}; `
+    : "";
+
+/** What a refusal of `value` as a `kind` adds to say why: nothing for a value that is no string. */
 function refusalReason(kind: TokenKind, value: unknown): string {
   if (typeof value !== "string") return "";
   if (kind === "currency") {
@@ -167,13 +214,13 @@ function refusalReason(kind: TokenKind, value: unknown): string {
       return ": it is reserved by the parser, which sets it to where the entry is written; use another key";
     if (/^[a-z]$/.test(value))
       return ": a metadata key needs at least two characters";
-    return "";
+    return `: ${offer(kind, metadataKeySpelling(value))}a metadata key ${METADATA_KEY_RULE}`;
   }
   if (!NOT_IN_A_TOKEN.test(value) && TOKEN_RULES[kind].test(value)) {
     const problem = accountProblem(kind, value);
     if (problem !== null) return STOCK_ACCOUNT_WHY[problem];
   }
-  return "";
+  return `: ${offer(kind, accountSpelling(value))}${ACCOUNT_RULE}; ${PART_START_RULE[kind]}`;
 }
 
 type Item = Record<string, unknown>;

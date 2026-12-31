@@ -1232,9 +1232,10 @@ describe.each(["rest", "gql", "mcp"])(
 // hint sent the caller to `tools/list`, whose schemas hold none. The ledger
 // now states the currency rule; the service, which refuses a date before the
 // ledger sees one, states the date's form. Each surface relays the rule with
-// the hint that points at it.
+// the hint that points at it. So it does for an account and a metadata key,
+// which an agent makes up from a person's words (w31-routine/672).
 describe.each(["rest", "gql", "mcp"])(
-  "a currency or a date refused with its rule via %s",
+  "a currency, date, account or metadata key refused with its rule via %s",
   (surface) => {
     const currencyRefusal =
       'entry 0: postings[0].units.currency "usd" is not a valid currency: write it in capitals, "USD"; a currency starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `\'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract puts `/` before one, as in /ESZ24';
@@ -1244,6 +1245,8 @@ describe.each(["rest", "gql", "mcp"])(
       date?: string;
       currency?: string;
       costDate?: string;
+      account?: string;
+      meta?: Record<string, string>;
     }): LedgerEntryInput[] => [
       {
         type: "transaction",
@@ -1259,8 +1262,9 @@ describe.each(["rest", "gql", "mcp"])(
                 cost: { number: "1", currency: "USD", date: entry.costDate },
               }),
             },
-            { account: "Expenses:Food" },
+            { account: entry.account ?? "Expenses:Food" },
           ],
+          ...(entry.meta && { meta: entry.meta }),
         },
       },
     ];
@@ -1310,6 +1314,27 @@ describe.each(["rest", "gql", "mcp"])(
         currencyRefusal,
         currencyRefusal,
       );
+    });
+
+    it("relays the ledger's account and metadata key rules with a hint to them", async () => {
+      const KEY_RULE =
+        "a metadata key starts with a lowercase letter a–z, then holds one or more of A–Z, a–z, 0–9, `-` and `_`, as in receipt-id";
+      const cases: [LedgerEntryInput[], string][] = [
+        [
+          lunch({ account: "Expenses:Food:Coffee Shop" }),
+          'entry 0: postings[1].account "Expenses:Food:Coffee Shop" is not a valid account: write it as "Expenses:Food:Coffee-Shop"; an account is a root and at least one more part, joined by colons, as in Expenses:Food:Coffee-Shop; it holds no space or control character, and of ASCII only letters, digits and `-`, so no `_`, `&`, `.`, `/`, apostrophe or parenthesis; the root is a capital letter followed by letters, digits or `-`; the part after the root starts with a capital letter, a letter without case or a digit, and a later part with a capital letter A–Z, a digit 0–9 or any non-ASCII character',
+        ],
+        [
+          lunch({ meta: { Receipt: "x" } }),
+          `entry 0: meta.Receipt "Receipt" is not a valid metadata key: write it as "receipt"; ${KEY_RULE}`,
+        ],
+        [
+          lunch({ meta: { "receipt id": "x" } }),
+          `entry 0: meta.receipt id "receipt id" is not a valid metadata key: write it as "receipt-id"; ${KEY_RULE}`,
+        ],
+      ];
+      for (const [batch, refusal] of cases)
+        await refusedWith(batch, refusal, refusal);
     });
 
     it.each([

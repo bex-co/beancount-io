@@ -523,8 +523,8 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
       const body = (await response.json()) as Record<string, any>;
       expect(response.status).toBe(400);
       expect(body.success).toBe(false);
-      expect(body.error).toBe(
-        `entry 0: account ${JSON.stringify(account)} is not a valid account`,
+      expect(body.error).toContain(
+        `entry 0: account ${JSON.stringify(account)} is not a valid account: `,
       );
       expect(fileReads).toBe(0);
       expect(baselineReads).toBe(0);

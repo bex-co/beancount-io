@@ -105,11 +105,12 @@ function undashedEntryDateRefusal(match: RegExpExecArray): BadUserInputError {
  * breaks after a colon (its `assertEntryTokens`), pinned by this package's
  * tests, such as `entry 0: tags[0] "#trip" is not a valid tag: drop the
  * leading #, …`, and of a number (its `decimalNumberRefusal`,
- * w31-routine/457). A refusal that states no rule (an account the lexer
- * cannot read, a metadata key) keeps the fallback.
+ * w31-routine/457). A metadata key stands in the field path as sent, so that
+ * path may hold spaces (`meta.receipt id "receipt id"`, w31-routine/672). A
+ * refusal that states no rule (a value that is no string) keeps the fallback.
  */
 const LEDGER_TOKEN_RULE =
-  /^entry \d+: \S+ (?:"(?:[^"\\]|\\.)*"|\S+) is not a (?:valid [a-z]+(?: [a-z]+)?|decimal number): \S/;
+  /^entry \d+: (?:\S+ (?:"(?:[^"\\]|\\.)*"|\S+) is not a (?:valid [a-z]+(?: [a-z]+)?|decimal number)|(?:postings\[\d+\]\.)?meta\..* is not a valid metadata key): \S/s;
 
 /**
  * What {@link LEDGER_TOKEN_RULE} is told. The input schemas carry no pattern

@@ -232,11 +232,70 @@ describe("assertEntryTokens", () => {
       ...naming(account),
     ])
       expect(() => assertEntryTokens([row])).toThrow(
+        `entry 0: ${field} ${JSON.stringify(account)} is not a valid account: `,
+      );
+  });
+
+  // w31-routine/672: a refused account or metadata key said nothing of why,
+  // and no schema carries the rule (w23-routine/033), so an agent that made
+  // the name up from a person's words had nowhere to learn it.
+  const ACCOUNT_RULE =
+    "an account is a root and at least one more part, joined by colons, as in Expenses:Food:Coffee-Shop; it holds no space or control character, and of ASCII only letters, digits and `-`, so no `_`, `&`, `.`, `/`, apostrophe or parenthesis; the root is a capital letter followed by letters, digits or `-`";
+  const NAMED_PART_RULE =
+    "the part after the root starts with a capital letter, a letter without case or a digit, and a later part with a capital letter A–Z, a digit 0–9 or any non-ASCII character";
+  const OPENED_PART_RULE =
+    "the part after the root starts with a capital letter or a digit 0–9, and a later part may also start with a letter without case, as in Expenses:Food:食物";
+  it.each<[string, string | null]>([
+    ["Expenses:Food:Coffee Shop", "Expenses:Food:Coffee-Shop"],
+    ["Expenses:Food:Coffee\u00a0Shop", "Expenses:Food:Coffee-Shop"],
+    ["Expenses:Food - Drink", "Expenses:Food-Drink"],
+    ["Expenses: Food", "Expenses:Food"],
+    ["Expenses:Food_Out", "Expenses:Food-Out"],
+    ["Expenses:food", "Expenses:Food"],
+    ["Expenses:Food:coffee", "Expenses:Food:Coffee"],
+    ["expenses:food:coffee shop", "Expenses:Food:Coffee-shop"],
+    ["Assets:épargne", "Assets:Épargne"],
+    // No spelling is plain, or the plain one is refused too.
+    ["Expenses:Food & Drink", null],
+    ["Expenses:Joe's", null],
+    ["Expenses:Food (Work)", null],
+    ["Expenses:food.out", null],
+    ["Expenses", null],
+    ["Expenses/Food", null],
+    ["Expenses::Food", null],
+    ["Expenses:Food:", null],
+    ["open Assets:Bank", null],
+    ["", null],
+    // backend-v2 would cut it in the message.
+    [`Expenses:${"a".repeat(112)}`, null],
+  ])("states the rule a refused account %p breaks", (account, spelling) => {
+    const why = (partRule: string) =>
+      `${spelling === null ? "" : `write it as "${spelling}"; `}${ACCOUNT_RULE}; ${partRule}`;
+    for (const [row, field, partRule] of [
+      [opening(account), "account", OPENED_PART_RULE] as const,
+      ...naming(account).map(
+        ([row, field]) => [row, field, NAMED_PART_RULE] as const,
+      ),
+    ])
+      expect(() => assertEntryTokens([row])).toThrow(
         new BadUserInputError(
-          `entry 0: ${field} ${JSON.stringify(account)} is not a valid account`,
+          `entry 0: ${field} ${JSON.stringify(account)} is not a valid account: ${why(partRule)}`,
           field,
         ),
       );
+    if (spelling === null) return;
+    for (const [row] of [[opening(spelling)], ...naming(spelling)] as const)
+      expect(() => assertEntryTokens([row])).not.toThrow();
+  });
+
+  // An `open` is narrower, so the spelling it offers is one an `open` takes.
+  it("offers an open a spelling where any other field takes the name", () => {
+    expect(() => assertEntryTokens([opening("Assets:Bank:épargne")])).toThrow(
+      `write it as "Assets:Bank:Épargne"; ${ACCOUNT_RULE}; ${OPENED_PART_RULE}`,
+    );
+    expect(() =>
+      assertEntryTokens([opening("Assets:Bank:Épargne")]),
+    ).not.toThrow();
   });
 
   // w21/652: any capital letter, not only P, S, T, C, U, R and M.
@@ -745,17 +804,45 @@ describe("assertEntryTokens", () => {
     );
   });
 
-  it("keeps two-character keys valid and gives a lone capital no length hint", () => {
+  it("keeps two-character keys valid", () => {
     expect(() =>
       assertEntryTokens([txn({ meta: { kk: "v", n1: "x", "a-": "y" } })]),
     ).not.toThrow();
-    let message = "";
-    try {
-      assertEntryTokens([txn({ meta: { K: "v" } })]);
-    } catch (error) {
-      message = (error as Error).message;
-    }
-    expect(message).toBe('entry 0: meta.K "K" is not a valid metadata key');
+  });
+
+  // w31-routine/672: see the account rule above.
+  const METADATA_KEY_RULE =
+    "a metadata key starts with a lowercase letter a–z, then holds one or more of A–Z, a–z, 0–9, `-` and `_`, as in receipt-id";
+  it.each<[string, string | null]>([
+    ["Receipt", "receipt"],
+    ["RECEIPT", "receipt"],
+    ["receipt id", "receipt-id"],
+    ["Receipt - ID", "receipt-id"],
+    ["Invoice-No", "invoice-no"],
+    ["Due_Date", "due_date"],
+    ["2fa", null],
+    ["order#", null],
+    ["invoice.no", null],
+    ["été", null],
+    // In lowercase these are too short, or the parser's own.
+    ["K", null],
+    ["Filename", null],
+    ["", null],
+  ])("states the rule a refused metadata key %p breaks", (key, spelling) => {
+    for (const [item, field] of [
+      [{ meta: { [key]: "x" } }, `meta.${key}`],
+      [{ postings: [{ meta: { [key]: "x" } }] }, `postings[0].meta.${key}`],
+    ] as const)
+      expect(() => assertEntryTokens([txn(item)])).toThrow(
+        new BadUserInputError(
+          `entry 0: ${field} ${JSON.stringify(key)} is not a valid metadata key: ${spelling === null ? "" : `write it as "${spelling}"; `}${METADATA_KEY_RULE}`,
+          field,
+        ),
+      );
+    if (spelling === null) return;
+    expect(() =>
+      assertEntryTokens([txn({ meta: { [spelling]: "x" } })]),
+    ).not.toThrow();
   });
 
   // w23-routine/m43: a directive's own metadata keys are held to the same rule.

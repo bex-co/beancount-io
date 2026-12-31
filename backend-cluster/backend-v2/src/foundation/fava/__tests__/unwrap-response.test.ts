@@ -467,6 +467,12 @@ describe("unwrapFavaResponse", () => {
     'entry 0: postings[0].units.currency "usd" is not a valid currency: write it in capitals, "USD"; a currency starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `\'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract puts `/` before one, as in /ESZ24',
     'entry 1: currencies[0] "US$" is not a valid currency: a currency starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `\'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract puts `/` before one, as in /ESZ24',
     'entry 0: date "2026/02/03" is not a valid date: a date is YYYY-MM-DD, a four-digit year, a two-digit month and a two-digit day joined by `-`, as in 2026-02-03',
+    // w31-routine/672: and an account and a metadata key, whose field path
+    // holds the key as sent, spaces included.
+    'entry 0: postings[0].account "Expenses:Food:Coffee Shop" is not a valid account: write it as "Expenses:Food:Coffee-Shop"; an account is a root and at least one more part, joined by colons, as in Expenses:Food:Coffee-Shop; it holds no space or control character, and of ASCII only letters, digits and `-`, so no `_`, `&`, `.`, `/`, apostrophe or parenthesis; the root is a capital letter followed by letters, digits or `-`; the part after the root starts with a capital letter, a letter without case or a digit, and a later part with a capital letter A–Z, a digit 0–9 or any non-ASCII character',
+    'entry 0: account "Expenses:Joe\'s" is not a valid account: an account is a root and at least one more part, joined by colons, as in Expenses:Food:Coffee-Shop; it holds no space or control character, and of ASCII only letters, digits and `-`, so no `_`, `&`, `.`, `/`, apostrophe or parenthesis; the root is a capital letter followed by letters, digits or `-`; the part after the root starts with a capital letter or a digit 0–9, and a later part may also start with a letter without case, as in Expenses:Food:食物',
+    'entry 0: meta.Receipt "Receipt" is not a valid metadata key: write it as "receipt"; a metadata key starts with a lowercase letter a–z, then holds one or more of A–Z, a–z, 0–9, `-` and `_`, as in receipt-id',
+    'entry 1: postings[0].meta.receipt id "receipt id" is not a valid metadata key: write it as "receipt-id"; a metadata key starts with a lowercase letter a–z, then holds one or more of A–Z, a–z, 0–9, `-` and `_`, as in receipt-id',
     // w31-routine/457: and a number states its rule.
     'entry 0: values[2].number "1,000.00" is not a decimal number: write it as 1000.00; a number in a structured entry is digits with an optional leading `-` or `+` and an optional `.` fraction, as in 1234.56 or -12.50, with no currency, space or `_`; unlike a Beancount file, it takes no thousands separator, parentheses or arithmetic',
   ])(
@@ -488,8 +494,8 @@ describe("unwrapFavaResponse", () => {
   );
 
   it.each([
-    'entry 0: meta.Note "Note" is not a valid metadata key',
-    'entry 0: account "assets:Cash" is not a valid account',
+    "entry 0: tags[0] 42 is not a valid tag",
+    'entry 0: meta.receipt id "receipt id" is not a valid metadata key',
     'entry 0: tolerance "abc" is not a decimal number',
     'entry 0: postings[0].units.number "999" has more than 28 significant digits',
   ])(
@@ -520,6 +526,13 @@ describe("unwrapFavaResponse", () => {
     // The currency and date reasons the cases above quote (w31-routine/453).
     expect(tokens).toContain("`: a currency ${CURRENCY_RULE}`");
     expect(tokens).toContain("`: a date is ${DATE_RULE}`");
+    // The account and metadata-key reasons (w31-routine/672).
+    expect(tokens).toContain(
+      "`: ${offer(kind, accountSpelling(value))}${ACCOUNT_RULE}; ${PART_START_RULE[kind]}`",
+    );
+    expect(tokens).toContain(
+      "`: ${offer(kind, metadataKeySpelling(value))}a metadata key ${METADATA_KEY_RULE}`",
+    );
   });
 
   it("pins the ledger service's number-refusal wording it maps (w31-routine/457)", () => {
