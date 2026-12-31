@@ -1061,6 +1061,24 @@ describe("UserProfileService", () => {
     });
   });
 
+  describe("a profile's website", () => {
+    it.each([
+      ["https://example.com/me", "https://example.com/me"],
+      ["http://example.com", "http://example.com"],
+      ["", ""],
+      ["data:text/html,x", undefined],
+      ["javascript:alert(1)", undefined],
+      ["ftp://example.com", undefined],
+      ["/api-gateway/x", undefined],
+      ["example.com", undefined],
+    ])("is kept only as an http(s) address: %j", (website, expected) => {
+      const result = (service as any).transformUserProfile(
+        createMockGiteaUser({ website }),
+      );
+      expect(result.website).toBe(expected);
+    });
+  });
+
   describe("transformActivity", () => {
     it("should transform commit activity", () => {
       const mockActivity = createMockGiteaActivity({

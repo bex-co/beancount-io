@@ -44,6 +44,13 @@ export type ProfileViewer = Pick<
   "userId" | "ledgerScope" | "method" | "scopes" | "capabilities"
 >;
 
+/** A profile's website, kept only when it is an http(s) address. */
+function webAddress(website: string | undefined): string | undefined {
+  if (!website) return website;
+  const protocol = URL.parse(website)?.protocol;
+  return protocol === "https:" || protocol === "http:" ? website : undefined;
+}
+
 /**
  * The caller whose own profile reads may include what only they can see:
  * private ledgers, activity and stars. That takes a credential that can read
@@ -744,7 +751,7 @@ export class UserProfileService implements IUserProfileService {
       avatarUrl: publicAvatarUrl(user.avatar_url),
       bio: user.description,
       location: user.location,
-      website: user.website,
+      website: webAddress(user.website),
       followersCount: user.followers_count || 0,
       followingCount: user.following_count || 0,
       starredReposCount: user.starred_repos_count || 0,
