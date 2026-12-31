@@ -119,14 +119,17 @@ async function importAll(csv: string, reviewedAmounts?: string[]) {
       ),
     ).toEqual(reviewedAmounts);
   }
-  await user.type(
+  // Pasted, because each typed key renders the whole form again: 85 of them
+  // took the five-row import to 9.5s of the 10s timeout on a busy CI runner.
+  await user.click(
     screen.getByLabelText("importer.configure.sourceAccountPlaceholder"),
-    "Assets:Bank:Checking",
   );
+  await user.paste("Assets:Bank:Checking");
   for (const target of screen.getAllByLabelText(
     "importer.accountMapping.selectAccountPlaceholder",
   )) {
-    await user.type(target, "Expenses:Food");
+    await user.click(target);
+    await user.paste("Expenses:Food");
   }
   const importButton = () =>
     screen.getByRole("button", {

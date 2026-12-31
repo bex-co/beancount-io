@@ -78,8 +78,10 @@ function Harness({ transactions }: { transactions: Transaction[] }) {
   );
 }
 
+// By label, not by role and name: matching the names of 100 rows by role takes
+// about 0.2s a call here, and several times that on a busy CI runner.
 const rowCheckboxes = () =>
-  screen.queryAllByRole("checkbox", { name: /^Select transaction \d+$/ });
+  screen.queryAllByLabelText(/^Select transaction \d+$/);
 
 describe("AccountMappingTable paging (w5/1532)", () => {
   it("announces the matched transactions before the pager is needed", async () => {
@@ -121,18 +123,15 @@ describe("AccountMappingTable paging (w5/1532)", () => {
     expect(rowCheckboxes()[0]).toHaveAccessibleName("Select transaction 201");
 
     // "Item 1", "Item 10"–"Item 19" and "Item 100"–"Item 199": 111 rows.
-    await user.type(
-      screen.getByPlaceholderText("Search by description..."),
-      "Item 1",
-    );
+    // Pasted, because each typed key renders the page of 100 rows again.
+    await user.click(screen.getByPlaceholderText("Search by description..."));
+    await user.paste("Item 1");
     expect(screen.getByRole("status")).toHaveTextContent(
       "Showing 1–100 of 111",
     );
     expect(rowCheckboxes()).toHaveLength(100);
 
-    await user.click(
-      screen.getByRole("checkbox", { name: "Select all visible rows" }),
-    );
+    await user.click(screen.getByLabelText("Select all visible rows"));
     expect(screen.getByTestId("selected")).toHaveTextContent("139");
 
     await user.click(within(pages()).getByRole("button", { name: "2" }));
