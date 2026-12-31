@@ -365,13 +365,15 @@ describe("PlaidSyncService", () => {
         hasMore: false,
       });
 
-      mockPlaidTransactionModel.getByTransactionId
-        .mockResolvedValueOnce(null) // added tx: doesn't exist → create
-        .mockResolvedValueOnce({ id: "ptxn_modified_1" }) // modified tx: exists → update
-        .mockResolvedValueOnce({
-          id: "ptxn_removed_1",
-          plaidAccountId: "pacc_1",
-        }); // removed tx: exists in this Item → delete
+      // The added one is not stored yet; the other two are, in this Item.
+      const stored: Record<string, { id: string; plaidAccountId: string }> = {
+        tx_modified_1: { id: "ptxn_modified_1", plaidAccountId: "pacc_1" },
+        tx_removed_1: { id: "ptxn_removed_1", plaidAccountId: "pacc_1" },
+      };
+      mockPlaidTransactionModel.getByTransactionId.mockImplementation(
+        async (_db: unknown, transactionId: string) =>
+          stored[transactionId] ?? null,
+      );
 
       mockPlaidTransactionModel.create.mockResolvedValue({ id: "ptxn_new_1" });
       mockPlaidTransactionModel.update.mockResolvedValue(undefined);
@@ -1732,7 +1734,8 @@ describe("PlaidSyncService", () => {
       // the write skips an added transaction it already holds, a modified
       // one it cannot find on that account, and a removed one that is not
       // stored on an enabled account. Counting the bank's page raw would
-      // report changes the sync then never makes.
+      // report changes the sync then never makes. A row that the page both
+      // adds and removes is never written, so it counts as neither.
       mockPlaidItemModel.getById.mockResolvedValue(mockItem);
       mockPlaidAccountModel.getByItemId.mockResolvedValue([enabledAccount]);
       mockPlaidAccountModel.getEnabledByItemId.mockResolvedValue([
@@ -1763,6 +1766,7 @@ describe("PlaidSyncService", () => {
           { accountId: "account-ext-1", transactionId: "tx_add_dup" },
           { accountId: "account-ext-new", transactionId: "tx_add_new_acct" },
           { accountId: "account-ext-disabled", transactionId: "tx_add_off" },
+          { accountId: "account-ext-1", transactionId: "tx_add_and_gone" },
         ],
         modified: [
           { accountId: "account-ext-1", transactionId: "tx_mod_ok" },
@@ -1770,12 +1774,13 @@ describe("PlaidSyncService", () => {
           { accountId: "account-ext-1", transactionId: "tx_mod_other" },
           { accountId: "account-ext-new", transactionId: "tx_add_new_acct" },
           { accountId: "account-ext-new", transactionId: "tx_mod_new_missing" },
+          { accountId: "account-ext-1", transactionId: "tx_add_and_gone" },
         ],
         removed: [
           { transactionId: "tx_gone_enabled" },
           { transactionId: "tx_gone_disabled" },
           { transactionId: "tx_gone_missing" },
-          { transactionId: "tx_add_new_acct" },
+          { transactionId: "tx_add_and_gone" },
         ],
         hasMore: false,
         nextCursor: "cursor-next",
@@ -1793,7 +1798,7 @@ describe("PlaidSyncService", () => {
         dryRun: true,
         wouldAdd: 2,
         wouldModify: 2,
-        wouldRemove: 2,
+        wouldRemove: 1,
       });
       expect(mockPlaidTransactionModel.create).not.toHaveBeenCalled();
       expect(mockPlaidTransactionModel.update).not.toHaveBeenCalled();

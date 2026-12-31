@@ -144,8 +144,8 @@ async function fixture() {
   /** What the ledger holds, and whether it can say so. */
   const entries: Entry[] = [];
   const ledger = { answers: true };
-  /** Plaid's next answers, one page for each sync. */
-  const pages: Partial<PlaidTransactionsSyncResult>[] = [];
+  /** Plaid's next answers, in order: a page, or a request that fails. */
+  const pages: (Partial<PlaidTransactionsSyncResult> | Error)[] = [];
 
   const getLedger = async () => ({
     data: { success: true, data: { id: 1, full_name: LEDGER } },
@@ -206,6 +206,7 @@ async function fixture() {
       },
     }),
   };
+  const staging = stagingTable();
   const item = {
     id: "pitm_1",
     userId: identity.userId,
@@ -235,7 +236,7 @@ async function fixture() {
       getEnabledByItemId: async () => [account],
       getEnabledByLedgerRepoIdAndUserId: async () => [account],
     },
-    plaidTransaction: stagingTable(),
+    plaidTransaction: staging,
     plaidSyncLog: { create: async () => ({}) },
     user: {},
   };
@@ -243,14 +244,18 @@ async function fixture() {
     getAccounts: async () => [
       { accountId: "plaid_checking", name: "Checking", type: "depository" },
     ],
-    transactionsSync: async () => ({
-      added: [],
-      modified: [],
-      removed: [],
-      nextCursor: "next",
-      hasMore: false,
-      ...pages.shift(),
-    }),
+    transactionsSync: async () => {
+      const page = pages.shift();
+      if (page instanceof Error) throw page;
+      return {
+        added: [],
+        modified: [],
+        removed: [],
+        nextCursor: "next",
+        hasMore: pages.length > 0,
+        ...page,
+      };
+    },
   };
   const authorization = new AuthorizationService(
     { check: async () => true },
@@ -347,11 +352,12 @@ async function fixture() {
   return {
     entries,
     ledger,
+    staging,
     importOn,
     client,
-    /** One sync that Plaid answers with `page`. */
-    sync: async (page: Partial<PlaidTransactionsSyncResult>) => {
-      pages.push(page);
+    /** One sync that Plaid answers with `answers`, a page each. */
+    sync: async (...answers: typeof pages) => {
+      pages.splice(0, pages.length, ...answers);
       return plaidSync.syncItemTransactions(
         identity,
         item.id,
@@ -531,6 +537,126 @@ describe("a charge that is not in the ledger yet", () => {
     await f.sync({ added: [charge({ transactionId: "lunch" })] });
     f.ledger.answers = false;
     expect(await f.importOn.mcp(["lunch"], false)).toBe("ok");
+  });
+});
+
+/**
+ * w31-routine/679. Plaid can put a posted charge and the removal of its pending
+ * version on different pages of one update. Each page was written as it was
+ * read, so a failure between the two left both rows staged, and an import
+ * booked both.
+ */
+describe("a charge that posts in an update of two pages", () => {
+  const FAILURE = new Error("Plaid did not answer the second page");
+  const REMOVAL = { removed: [{ transactionId: "pend1" }] };
+  // The same payee, day and amount as each half of the pair, and no part of it.
+  const OTHER_PENDING = { ...PENDING, transactionId: "pend2" };
+  const OTHER_POSTED = {
+    ...POSTED,
+    transactionId: "post2",
+    pendingTransactionId: null,
+  };
+  const staged = async () =>
+    (await f.list()).mcp.map(({ transactionId }) => transactionId);
+
+  describe.each([
+    ["with Plaid's link", POSTED],
+    // Plaid could not match the two: only its removal says they are one charge.
+    ["without a link", { ...POSTED, pendingTransactionId: null }],
+  ])("%s", (_name, posted) => {
+    const firstPage = { added: [posted, OTHER_POSTED] };
+    beforeEach(async () => {
+      await f.sync({ added: [PENDING, OTHER_PENDING] });
+      await expect(f.sync(firstPage, FAILURE)).rejects.toMatchObject({
+        message: expect.stringContaining(FAILURE.message),
+      });
+    });
+
+    it.each(SURFACES)(
+      "is booked once on %s when both rows are sent after the second page failed",
+      async (surface) => {
+        for (const dryRun of [true, false]) {
+          expect(
+            await f.importOn[surface](["post1", "pend1"], dryRun),
+          ).toMatchObject({
+            code: "BAD_USER_INPUT",
+            message: expect.stringContaining('not found in database: "post1"'),
+          });
+        }
+        expect(f.entries).toEqual([]);
+
+        // The next sync gets the update again, from its first page.
+        await f.sync(firstPage, REMOVAL);
+        expect(await staged()).toEqual(["pend2", "post1", "post2"]);
+        expect(
+          await f.importOn[surface](["post1", "post2", "pend2"], false),
+        ).toBe("ok");
+        expect(booked(f.entries)).toEqual([
+          ["2026-12-22", "*", "plaid:post1", "48.00"],
+          ["2026-12-22", "*", "plaid:post2", "48.00"],
+          ["2026-12-20", "!", "plaid:pend2", "40.00"],
+        ]);
+      },
+    );
+
+    it.each(SURFACES)(
+      "is booked once on %s when the posted row is sent first",
+      async (surface) => {
+        expect(await f.importOn[surface](["post1"], false)).toMatchObject({
+          code: "BAD_USER_INPUT",
+        });
+        expect(await f.importOn[surface](["pend1"], false)).toBe("ok");
+        expect(booked(f.entries)).toEqual([
+          ["2026-12-20", "!", "plaid:pend1", "40.00"],
+        ]);
+      },
+    );
+  });
+
+  it("is refused when it posts after its pending row was imported in between", async () => {
+    await f.sync({ added: [PENDING] });
+    await expect(f.sync({ added: [POSTED] }, FAILURE)).rejects.toThrow();
+    expect(await f.importOn.mcp(["pend1"], false)).toBe("ok");
+    await f.sync({ added: [POSTED] }, REMOVAL);
+    expect(await f.importOn.mcp(["post1"], false)).toMatchObject({
+      hint: PENDING_ALREADY_IMPORTED_HINT,
+    });
+    expect(f.entries).toHaveLength(1);
+  });
+
+  // The rows are written one at a time, so this can stop between two as well.
+  it("is not staged beside its pending row when a write fails, nor lost", async () => {
+    await f.sync({ added: [PENDING, OTHER_PENDING] });
+    const create = jest
+      .spyOn(f.staging, "create")
+      .mockRejectedValueOnce(new Error("the database did not answer"));
+    await expect(
+      f.sync({ added: [OTHER_POSTED, POSTED] }, REMOVAL),
+    ).rejects.toThrow();
+    expect(await staged()).toEqual(["pend2"]);
+    create.mockRestore();
+
+    await f.sync({ added: [OTHER_POSTED, POSTED] }, REMOVAL);
+    expect(await staged()).toEqual(["pend2", "post2", "post1"]);
+  });
+
+  it("leaves a row staged that a later page adds again", async () => {
+    await f.sync({ added: [PENDING] });
+    await f.sync(REMOVAL, { added: [PENDING] });
+    expect(await staged()).toEqual(["pend1"]);
+  });
+
+  it("is staged once when one update both adds and removes its pending row", async () => {
+    const result = await f.sync(
+      { added: [PENDING] },
+      { added: [POSTED] },
+      REMOVAL,
+    );
+    expect(await staged()).toEqual(["post1"]);
+    expect(result).toMatchObject({
+      transactionsAdded: 1,
+      transactionsRemoved: 0,
+    });
   });
 });
 

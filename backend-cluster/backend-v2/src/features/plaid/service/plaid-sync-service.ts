@@ -62,7 +62,10 @@ import {
   importedTransactionsQuery,
   plaidImportId,
 } from "../utils/plaid-constants";
-import type { BeancountTransaction } from "../types";
+import type {
+  BeancountTransaction,
+  PlaidTransactionsSyncResult,
+} from "../types";
 import type { PlaidAccount } from "../data/plaid-account-model";
 import type { PlaidTransaction } from "../data/plaid-transaction-model";
 import type { CreatePlaidSyncLogInput } from "../data/plaid-sync-log-model";
@@ -149,6 +152,26 @@ export interface IPlaidSyncService {
     transactionIds: string[],
     dryRun?: boolean,
   ): Promise<PlaidDeleteResult>;
+}
+
+/**
+ * What the pages of one Plaid update leave to write: every removed id, and each
+ * page's rows without those that it or a later page removes. A row added again
+ * after its removal stays.
+ */
+function settleUpdate(pages: readonly PlaidTransactionsSyncResult[]) {
+  const removed = new Set<string>();
+  const kept: Pick<PlaidTransactionsSyncResult, "added" | "modified">[] = [];
+  for (const page of [...pages].reverse()) {
+    for (const { transactionId } of page.removed) removed.add(transactionId);
+    const stays = (tx: { transactionId: string }) =>
+      !removed.has(tx.transactionId);
+    kept.unshift({
+      added: page.added.filter(stays),
+      modified: page.modified.filter(stays),
+    });
+  }
+  return { removed, kept };
 }
 
 export class PlaidSyncService implements IPlaidSyncService {
@@ -478,7 +501,11 @@ export class PlaidSyncService implements IPlaidSyncService {
           accessToken,
           cursor,
         );
-        // Count only what the write loop below would change on this page,
+        const {
+          removed,
+          kept: [{ added, modified }],
+        } = settleUpdate([preview]);
+        // Count only what the writes below would change for this page,
         // with reads alone: an added transaction it already holds is
         // skipped, a modified one counts only when the stored row sits on
         // the account the scoped update names, and a removed one counts
@@ -490,7 +517,7 @@ export class PlaidSyncService implements IPlaidSyncService {
           accountRecordFor(accountId)?.id ?? `new:${accountId}`;
         const addedOnRow = new Map<string, string>();
         let wouldAdd = 0;
-        for (const tx of preview.added) {
+        for (const tx of added) {
           if (!enabledAccountIds.has(tx.accountId)) continue;
           if (addedOnRow.has(tx.transactionId)) continue;
           const existing =
@@ -513,7 +540,7 @@ export class PlaidSyncService implements IPlaidSyncService {
           return existing?.plaidAccountId;
         };
         let wouldModify = 0;
-        for (const tx of preview.modified) {
+        for (const tx of modified) {
           if (!enabledAccountIds.has(tx.accountId)) continue;
           if (
             (await storedRowAccount(tx.transactionId)) ===
@@ -522,18 +549,14 @@ export class PlaidSyncService implements IPlaidSyncService {
             wouldModify += 1;
         }
         let wouldRemove = 0;
-        const removedSeen = new Set<string>();
-        for (const tx of preview.removed) {
-          if (removedSeen.has(tx.transactionId)) continue;
-          const rowAccount = await storedRowAccount(tx.transactionId);
-          if (
-            rowAccount !== undefined &&
-            (rowAccount.startsWith("new:") ||
-              enabledAccountRowIds.has(rowAccount))
-          ) {
+        for (const transactionId of removed) {
+          const existing =
+            await this.models.plaidTransaction.getByTransactionId(
+              this.db,
+              transactionId,
+            );
+          if (existing && enabledAccountRowIds.has(existing.plaidAccountId))
             wouldRemove += 1;
-            removedSeen.add(tx.transactionId);
-          }
         }
         return {
           success: true,
@@ -552,25 +575,44 @@ export class PlaidSyncService implements IPlaidSyncService {
         };
       }
 
+      // Every page is read before the first row is written. Plaid can put a
+      // posted charge and the removal of its pending version on different
+      // pages of one update, and after a failed page the update starts again
+      // from the stored cursor. Written page by page, a failure between the
+      // two left both staged, to be booked twice (w31-routine/679).
+      const pages: PlaidTransactionsSyncResult[] = [];
       while (hasMore) {
-        const syncResult = await this.plaidClient.transactionsSync(
+        const page = await this.plaidClient.transactionsSync(
           accessToken,
           cursor,
         );
-
-        const addedForEnabled = syncResult.added.filter((tx) =>
-          enabledAccountIds.has(tx.accountId),
-        );
-        const modifiedForEnabled = syncResult.modified.filter((tx) =>
-          enabledAccountIds.has(tx.accountId),
-        );
-
+        pages.push(page);
         totalFetched +=
-          syncResult.added.length +
-          syncResult.modified.length +
-          syncResult.removed.length;
+          page.added.length + page.modified.length + page.removed.length;
+        cursor = page.nextCursor;
+        hasMore = page.hasMore;
+      }
+      const { removed, kept } = settleUpdate(pages);
 
-        for (const tx of addedForEnabled) {
+      // Removals first, so that a write that fails, or an import during the
+      // sync, does not find the pair staged either.
+      for (const transactionId of removed) {
+        const existing = await this.models.plaidTransaction.getByTransactionId(
+          this.db,
+          transactionId,
+        );
+        if (existing && enabledAccountRowIds.has(existing.plaidAccountId)) {
+          const deleted = await this.models.plaidTransaction.deleteForAccount(
+            this.db,
+            existing.id,
+            existing.plaidAccountId,
+          );
+          if (deleted) totalRemoved += 1;
+        }
+      }
+
+      for (const { added, modified } of kept) {
+        for (const tx of added) {
           const accountRecord = enabledAccounts.find(
             (acc) => acc.accountId === tx.accountId,
           );
@@ -603,7 +645,7 @@ export class PlaidSyncService implements IPlaidSyncService {
           totalAdded += 1;
         }
 
-        for (const tx of modifiedForEnabled) {
+        for (const tx of modified) {
           const accountRecord = enabledAccounts.find(
             (account) => account.accountId === tx.accountId,
           );
@@ -640,26 +682,6 @@ export class PlaidSyncService implements IPlaidSyncService {
 
           if (updated) totalModified += 1;
         }
-
-        for (const tx of syncResult.removed) {
-          const existing =
-            await this.models.plaidTransaction.getByTransactionId(
-              this.db,
-              tx.transactionId,
-            );
-          if (existing && enabledAccountRowIds.has(existing.plaidAccountId)) {
-            const deleted = await this.models.plaidTransaction.deleteForAccount(
-              this.db,
-              existing.id,
-              existing.plaidAccountId,
-            );
-            if (!deleted) continue;
-            totalRemoved += 1;
-          }
-        }
-
-        cursor = syncResult.nextCursor;
-        hasMore = syncResult.hasMore;
       }
 
       const itemUpdated = await this.models.plaidItem.updateForBinding(

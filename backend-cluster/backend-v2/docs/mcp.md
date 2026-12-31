@@ -1394,7 +1394,9 @@ After linking:
    account linked before the bank's currency was read may still say `USD`, so
    check one from a Canadian bank before importing (w31-routine/676).
 2. Call `syncBankTransactions` with the connection's `id` as `itemId` to pull
-   bank transactions into staging.
+   bank transactions into staging. A sync that fails while it reads from the
+   bank leaves the staged rows as they were; call it again
+   (w31-routine/679).
 3. Read `bank-transactions/unsynced` or call `listStagedBankTransactions`
    (optionally with an account's `id` as `accountId` to select one bank
    account, and a `limit` of at most 100 to read a large staging area in
