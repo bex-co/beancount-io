@@ -13,6 +13,4 @@ import { MAX_BQL_QUERY_BYTES } from "@/features/ledger/utils/bql-query-size-limi
  * URL-encoded and surfaced as a 500; the query now travels in a POST body
  * on every hop, so there is no URL-length ceiling left to hit.
  */
-export const BQL_SIZE_DESCRIPTION =
-  "The query travels in a POST body end to end, so long queries have no " +
-  `URL-length ceiling, up to ${MAX_BQL_QUERY_BYTES} bytes.`;
+export const BQL_SIZE_DESCRIPTION = `A query can be up to ${MAX_BQL_QUERY_BYTES} bytes.`;

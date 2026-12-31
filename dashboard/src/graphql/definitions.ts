@@ -2774,9 +2774,9 @@ export type Query = {
   previewLedgerSetup: LedgerSetupPreview;
   /** Previews switching your plan to a price: the kind of change, when it takes effect, and what is charged today. Requires a full signed-in session. */
   previewPlanChange: PlanChangePreview;
-  /** Execute a shell query on a ledger. The query travels in a POST body end to end, so long queries have no URL-length ceiling, up to 262144 bytes. today() is the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it; for the user's date, write it as a literal such as 2026-12-04. */
+  /** Execute a shell query on a ledger. A query can be up to 262144 bytes. today() is the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it; for the user's date, write it as a literal such as 2026-12-04. Dates and numbers take no quotes (date >= 2026-12-01, year = 2026): a quoted value silently matches no date or number. */
   queryShell: Maybe<QueryResult>;
-  /** Execute a shell query on a ledger and return plain text output. The query travels in a POST body end to end, so long queries have no URL-length ceiling, up to 262144 bytes. today() is the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it; for the user's date, write it as a literal such as 2026-12-04. */
+  /** Execute a shell query on a ledger and return plain text output. A query can be up to 262144 bytes. today() is the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it; for the user's date, write it as a literal such as 2026-12-04. Dates and numbers take no quotes (date >= 2026-12-01, year = 2026): a quoted value silently matches no date or number. */
   queryShellText: Maybe<QueryShellTextResult>;
   /** Search for ledgers/repositories */
   searchLedgers: Array<Ledger>;

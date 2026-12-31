@@ -88,6 +88,19 @@ describe("refusals for BQL forms this engine does not accept", () => {
     expect(message).toContain("only('USD', sum(weight)) AS total");
   });
 
+  it("names the unquoted date and the number of an amount for values of two types", async () => {
+    const engineMessage =
+      "Query execution error: type error: cannot compare values";
+    const message = await refusal(engineMessage);
+    expect(message).toContain(engineMessage);
+    expect(message).toContain(
+      "without quotes (date >= 2026-06-01, year = 2026)",
+    );
+    expect(message).toContain("number(units(position)) > 50");
+    // Quotes are not the only cause: a BETWEEN over a NULL says the same.
+    expect(message).toContain("write x >= low AND x <= high");
+  });
+
   it("leaves any other refusal as the engine wrote it", async () => {
     expect(await refusal("syntax error at SELEKT")).toBe(
       "Invalid BQL query: syntax error at SELEKT",

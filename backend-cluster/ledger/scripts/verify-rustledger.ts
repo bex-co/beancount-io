@@ -9161,6 +9161,82 @@ async function verifyRefusedInventorySum(): Promise<void> {
   );
 }
 
+/**
+ * The engine converts neither side of a comparison: values of two types are
+ * unequal without an error, and `<` or `>=` between them is refused. The tool
+ * descriptions, both guides and the refusal (`ENGINE_GAPS`) name the typed
+ * forms (w31-routine/671). Red once it converts them or refuses `=` too: change
+ * those texts.
+ */
+async function verifyComparedTypes(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2026-01-01 open Assets:Cash",
+      "2026-01-01 open Assets:Broker",
+      "2026-01-01 open Expenses:Food",
+      '2026-01-05 * "Cafe" "2026-01-05" #trip',
+      '  code: "1234"',
+      "  Expenses:Food  60.00 USD",
+      "  Assets:Cash",
+      '2026-02-05 * "Buy"',
+      "  Assets:Broker  2 QAVT {100.00 USD}",
+      "  Assets:Cash",
+      "",
+    ].join("\n"),
+  };
+  const refused =
+    "Query execution error: type error: cannot compare values" as const;
+  const count = async (condition: string) => {
+    const answer = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      `SELECT count(*) WHERE ${condition}`,
+    );
+    return answer.errors[0]?.message ?? Number(answer.rows[0]?.[0]);
+  };
+  // As written, what it answers, and the form to write instead with its count.
+  for (const [written, answers, instead, rows] of [
+    ["date = '2026-01-05'", 0, "date = 2026-01-05", 2],
+    ["date != '2026-01-05'", 4, "date != 2026-01-05", 2],
+    [
+      "date IN ('2026-01-05', '2026-01-06')",
+      0,
+      "date IN (2026-01-05, 2026-01-06)",
+      2,
+    ],
+    [
+      "date NOT IN ('2026-01-05', '2026-01-06')",
+      4,
+      "date NOT IN (2026-01-05, 2026-01-06)",
+      2,
+    ],
+    ["year = '2026'", 0, "year = 2026", 4],
+    ["number = '60.00'", 0, "number = 60.00", 1],
+    ["position = 60.00", 0, "number(units(position)) = 60.00", 1],
+    ["tags = 'trip'", 0, "'trip' IN tags", 2],
+    ["tags != 'trip'", 4, "NOT ('trip' IN tags)", 2],
+    ["date >= '2026-02-01'", refused, "date >= 2026-02-01", 2],
+    ["year >= '2026'", refused, "year >= 2026", 4],
+    ["payee > 5", refused, "payee > '5'", 2],
+    ["position > 50", refused, "number(units(position)) > 50", 1],
+    [
+      "cost_number + 0 BETWEEN 1 AND 200",
+      refused,
+      "cost_number + 0 >= 1 AND cost_number + 0 <= 200",
+      1,
+    ],
+    // Text compared with text that looks like a date or a number is right.
+    ["narration = '2026-01-05'", 2, "narration >= '2026-01-05'", 4],
+    ["entry_meta('code') = '1234'", 2, "entry_meta('code') >= '1234'", 2],
+  ] as const) {
+    deepStrictEqual(
+      [await count(written), await count(instead)],
+      [answers, rows],
+      `"${written}" answers as the guides say, and "${instead}" as stock`,
+    );
+  }
+}
+
 async function verifyEntryTolerances(): Promise<void> {
   // w21/648: the entries precheck balances a transaction as the engine does,
   // on the cases where Beancount and rustledger agree.
@@ -9556,6 +9632,7 @@ const CHECKS: Check[] = [
   verifyStrictNullArguments,
   verifyRefusedMinus,
   verifyRefusedInventorySum,
+  verifyComparedTypes,
   verifyEntryTolerances,
   verifyRoutedToleranceDefaults,
   verifyHeadingQuotes,

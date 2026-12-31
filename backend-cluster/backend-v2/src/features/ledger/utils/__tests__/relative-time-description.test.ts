@@ -38,6 +38,9 @@ describe("relative time words say whose date they resolve against (w31-routine/3
       "today() is the server's date in UTC",
       "the user's tomorrow in an evening west of UTC",
       "write it as a literal such as 2026-12-04",
+      // w31-routine/671: `date = '2026-12-04'` matches no row, without an error.
+      "Dates and numbers take no quotes (date >= 2026-12-01, year = 2026)",
+      "a quoted value silently matches no date or number",
     ]) {
       expect(BQL_TODAY_DESCRIPTION).toContain(phrase);
     }

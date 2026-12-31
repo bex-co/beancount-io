@@ -16,7 +16,7 @@ import { BQL_TODAY_DESCRIPTION } from "@/features/ledger/utils/relative-time-des
 const toolLogger = logger.child({ module: "tool:bql-query" });
 
 export const description =
-  "Execute a BQL (Beancount Query Language) query against the user's ledger and return results. " +
+  "Execute a BQL (Beancount Query Language) query against the user's ledger. " +
   "BQL: SELECT cols [WHERE expr] [GROUP BY] [ORDER BY] [LIMIT n] | JOURNAL | BALANCES. " +
   "Columns: date, year, month, flag, payee, narration, account, number, currency, cost(position), weight, " +
   "balance, position, tags, links, meta. " +

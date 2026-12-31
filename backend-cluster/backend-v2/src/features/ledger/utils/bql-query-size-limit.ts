@@ -12,10 +12,10 @@ import { BadUserInputError } from "@/shared/errors";
  * authorized, forwarded over an internal hop and parsed before anything looks
  * at it.
  *
- * Hence the generosity. `BQL_SIZE_DESCRIPTION` advertises that long queries
- * have no URL-length ceiling, and 60 KB queries are proven to run identically
- * on all three surfaces, so the cap sits well clear of real use and only
- * catches payloads no legitimate caller sends.
+ * Hence the generosity. Long queries meet no URL-length ceiling
+ * (`BQL_SIZE_DESCRIPTION`), and 60 KB queries are proven to run identically on
+ * all three surfaces, so the cap sits well clear of real use and only catches
+ * payloads no legitimate caller sends.
  */
 export const MAX_BQL_QUERY_BYTES = 256 * 1024;
 

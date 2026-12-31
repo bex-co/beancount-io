@@ -928,6 +928,9 @@ looks wrong:
 | `cost_label` of a posting held without a cost                                                               | NULL, as for a lot without a label                                  | `''`               | `WHERE cost_number IS NULL` for the postings without a cost   |
 | `parent('Assets')`, and `leaf('')`                                                                          | NULL, and `''`                                                      | `''`, and NULL     | `parent(parent(account)) IS NULL` for a two-component account |
 | `WHERE entry_meta('check') = '1234'` over `check: 1234`                                                     | no row: the value keeps its own type (number, date, boolean)        | the row            | `= 1234`, without quotes                                      |
+| `date = '2026-06-03'`, `date IN ('2026-06-03', …)`, `year = '2026'`, `number = '10.00'`                     | no row, and every row with `!=` or `NOT IN`: neither is converted   | refused (not `IN`) | `date = 2026-06-03`, `year = 2026`, without quotes            |
+| `tags = 'trip'`, `links = 'inv-1'`                                                                          | no row, and every row with `!=`                                     | refused            | `'trip' IN tags`                                              |
+| `position = 60.00`, `units(position) = 60.00`                                                               | no row, and every row with `!=`                                     | refused            | `number(units(position)) = 60.00`                             |
 | `SELECT account, date, count(*) GROUP BY account`                                                           | the first row's `date` for a column neither grouped nor aggregated  | refused            | `first(date)`, `max(date)`                                    |
 | `GROUP BY balance`, `GROUP BY units(balance)`                                                               | one group of every row                                              | refused            | `SELECT DISTINCT units(balance)`                              |
 | `GROUP BY units(position)`, `SELECT DISTINCT number` where one number is written `4.5` and `4.50`           | two rows, one for each spelling (`GROUP BY number` makes one group) | one row            |                                                               |
@@ -952,6 +955,9 @@ These are refused, where stock answers:
   subquery and group by `currency` in both. `only('USD', sum(weight)) AS total`
   answers for one currency and leaves the others out. `convert(…, 'USD')` in
   the subquery is refused too where a currency has no price.
+
+`date >= '2026-06-01'` and `position > 50` are refused, as in stock (`cannot
+compare values`), and the refusal says what to write (w31-routine/671).
 
 A table of postings lists a transaction's postings as written, with a blank leg's
 first currency in its place and the others after every written posting. Stock

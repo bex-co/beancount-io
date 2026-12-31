@@ -2537,8 +2537,10 @@ REST and GraphQL `queryShell` and `queryShellText` return the full result.
 
 BQL `today()` is the server's date in UTC too, so in an evening west of UTC it
 is the user's tomorrow. To ask about the user's day, write the date as a
-literal (`WHERE date = 2026-12-04`); both BQL tools, the REST query route and
-GraphQL `queryShell` / `queryShellText` say so in their descriptions (w31-routine/339).
+literal (`WHERE date = 2026-12-04`), without quotes: a quoted date matches no
+row and gives no error. Both BQL tools, the REST query route and GraphQL
+`queryShell` / `queryShellText` say so in their descriptions (w31-routine/339,
+w31-routine/671).
 
 A zero-row result renders as the empty string on every surface — no
 headers, no marker — which is what stock beanquery prints (nothing), so
@@ -2641,6 +2643,13 @@ figure looks wrong. The ledger README has
 - A metadata value is compared by its own type: `check: 1234` matches
   `entry_meta('check') = 1234`, not `= '1234'`, and `due: 2026-09-15` takes
   `< 2026-10-01`, not a quoted date.
+- A date or number column matches no quoted value: `date = '2026-06-03'`,
+  `date IN ('2026-06-03', '2026-06-08')`, `year = '2026'` and `number = '10.00'`
+  read no row, and `!=` and `NOT IN` keep every row. Write them without quotes:
+  `date = 2026-06-03`, `year = 2026`. Likewise write `'trip' IN tags`, not
+  `tags = 'trip'`, and `number(units(position)) = 60.00`, not `position = 60.00`.
+  `date >= '2026-06-01'` and `position > 50` are refused, and the refusal says
+  what to write.
 - A grouped query answers a column that is neither grouped nor aggregated with
   the group's first row, and `GROUP BY balance` (or `units(balance)`) puts every
   row in one group. Stock refuses both. Aggregate the column (`max(date)`), and

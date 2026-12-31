@@ -340,6 +340,14 @@ const ENGINE_GAPS: ReadonlyArray<{ match: RegExp; supported: string }> = [
     supported:
       "sum() takes a number, an amount or a position here, and refuses an inventory, such as balance or a subquery's own sum(weight), where stock adds it up. Sum one row per currency: in the subquery, select currency(weight) AS currency, sum(number(weight)) AS total and add currency to its GROUP BY, then group by currency outside too. For one currency alone, select only('USD', sum(weight)) AS total in the subquery, which leaves the others out.",
   },
+  {
+    // Mostly a quoted date, as SQL writes it, which stock refuses too
+    // (w31-routine/671). A BETWEEN that `bql-between.ts` leaves as written says
+    // the same over a NULL, where stock answers.
+    match: /cannot compare values/,
+    supported:
+      "Both sides of a comparison must have the same type, and neither is converted. Write dates in full, dates and numbers without quotes (date >= 2026-06-01, year = 2026), and text in quotes. Compare an amount or a position by its number: number(units(position)) > 50. BETWEEN is also refused where one row reads NULL (cost_number without a cost): write x >= low AND x <= high.",
+  },
 ];
 
 /** Each failing balance assertion's difference, by its discrepancy key. */

@@ -24,6 +24,10 @@ export const FAVA_TIME_DESCRIPTION = `Fava time expression. ${RELATIVE_TIME_DESC
 /**
  * Appended to the BQL descriptions on every surface: the MCP `runBqlQuery`
  * and `runBqlQueryStructured` tools, the REST BQL route and the GraphQL
- * `queryShell` / `queryShellText` queries.
+ * `queryShell` / `queryShellText` queries. The engine answers a comparison of
+ * two types as unequal, without an error, so `date = '2026-12-04'`, as SQL
+ * writes it, reads as a day without entries (w31-routine/671).
  */
-export const BQL_TODAY_DESCRIPTION = `today() is ${SERVER_UTC_DATE}; for the user's date, write it as a literal such as 2026-12-04.`;
+export const BQL_TODAY_DESCRIPTION =
+  `today() is ${SERVER_UTC_DATE}; for the user's date, write it as a literal such as 2026-12-04. ` +
+  "Dates and numbers take no quotes (date >= 2026-12-01, year = 2026): a quoted value silently matches no date or number.";
