@@ -4,6 +4,7 @@ import {
   identityHasCapability,
   identityUserId,
   type AuthMethod,
+  type Identity,
   type OperationClass,
 } from "@/server/api/identity";
 import {
@@ -1197,6 +1198,33 @@ const emitAuthorizationAudit: AuthorizationAuditHook = (
     at: new Date(),
   });
 };
+
+/**
+ * Refuse a credential that could not take `action` on any ledger, for a read
+ * that must look its resource up to learn which ledger to authorize. Same
+ * table, error and audit event as the full decision, which must still follow:
+ * passing here grants nothing.
+ */
+export function assertCredentialCanAttempt(
+  identity: Identity,
+  action: AuthorizationAction,
+): void {
+  const { credential, auditClass } = ACTION_REQUIREMENTS[action];
+  const refusal = credentialDenial(identity, {
+    ...credential,
+    // Which ledger is what the caller does not know yet.
+    enforceLedgerScope: false,
+  });
+  if (!refusal) return;
+  emitAuthorizationAudit(identity, { action, outcome: "denied" }, auditClass);
+  throw new AuthorizationDeniedError({
+    allowed: false,
+    action,
+    resource: [],
+    reason: "credential_not_permitted",
+    ...refusal,
+  });
+}
 
 export class AuthorizationService implements IAuthorizationService {
   constructor(

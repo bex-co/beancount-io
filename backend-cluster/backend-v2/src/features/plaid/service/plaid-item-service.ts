@@ -16,6 +16,7 @@ import { unwrapFavaResponse } from "@/foundation/fava";
 import { parseLedgerId } from "@/shared/str";
 import type { Identity } from "@/server/api/identity";
 import {
+  assertCredentialCanAttempt,
   AUTHORIZATION_ACTIONS,
   bankConnectionResource,
   type AuthorizationAction,
@@ -440,13 +441,18 @@ export class PlaidItemService implements IPlaidItemService {
 
   /**
    * The ledger of one of the caller's own connections, for a read that names
-   * none. Another user's connection is missing to this caller, exactly as an
-   * id that names nothing is.
+   * none. A credential that could read no connection is refused before the
+   * lookup, and another user's connection is missing to this caller, exactly
+   * as an id that names nothing is.
    */
   private async ownItemLedgerId(
     identity: Identity,
     id: string,
   ): Promise<string> {
+    assertCredentialCanAttempt(
+      identity,
+      AUTHORIZATION_ACTIONS.BANK_CONNECTION_READ,
+    );
     const item = await this.models.plaidItem.getById(this.db, id);
     if (!item || item.userId !== identity.userId) {
       throw new NotFoundError(
@@ -483,7 +489,8 @@ export class PlaidItemService implements IPlaidItemService {
     // Authorization runs before any lookup when the path names the ledger, so
     // a credential without bank authority is refused the same way whether or
     // not the id exists (w23-routine/004). GraphQL names none, so a pinned
-    // credential is authorized against its pin the same way.
+    // credential is authorized against its pin the same way, and an unpinned
+    // one is checked by itself before its item's ledger is looked up.
     assertBankId(id, "itemId");
     const targetLedgerId =
       ledgerId ??

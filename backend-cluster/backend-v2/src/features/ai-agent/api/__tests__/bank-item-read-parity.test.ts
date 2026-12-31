@@ -742,6 +742,33 @@ describe("a bank id on GraphQL, which names no ledger", () => {
     },
   );
 
+  it.each([[["ledger.read"]], [["ledger.read", "ledger.write"]]])(
+    "refuses an unpinned token with %j the same for every id, before any lookup",
+    async (scopes) => {
+      const f = await fixture({
+        userId: "usr_alice",
+        method: "oauth",
+        scopes: new Set(scopes),
+        tokenId: "tok_unpinned",
+      });
+      try {
+        const missing = gqlFormatted(await f.gql("pitm_missing"));
+        expect(missing.extensions).toMatchObject({
+          code: "FORBIDDEN",
+          action: "bank.connection.read",
+          reason: "credential_not_permitted",
+          hint: expect.stringContaining('"ledger.admin"'),
+        });
+        for (const id of ["pitm_main", "pitm_other", ...FOREIGN]) {
+          expect(gqlFormatted(await f.gql(id))).toEqual(missing);
+        }
+        expect(f.getById).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
   it("still returns the caller's own bank on any of its ledgers", async () => {
     for (const identity of [session, unpinnedKey]) {
       const f = await fixture(identity);

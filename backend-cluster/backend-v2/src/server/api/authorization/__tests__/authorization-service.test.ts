@@ -6,6 +6,7 @@ import { asyncContext, runWithOperationId } from "@/shared/async-context";
 import {
   apiKeyResource,
   anonymousPrincipal,
+  assertCredentialCanAttempt,
   AUTHORIZATION_ACTIONS,
   bankConnectionResource,
   authorizationActionAcceptsDelegatedCredential,
@@ -1691,6 +1692,72 @@ describe("AuthorizationService", () => {
         outcome: "denied",
       }),
     ]);
+  });
+
+  it("refuses a credential alone as the full decision does, naming no ledger, and audits it", async () => {
+    const events: AuditEvent[] = [];
+    setAuditSink(async (event) => {
+      events.push(event);
+    });
+    const action = AUTHORIZATION_ACTIONS.BANK_CONNECTION_READ;
+    const caller = identity("oauth", "usr_alice", ["ledger.read"]);
+    const refusal = async (attempt: () => unknown) => {
+      const error = await Promise.resolve()
+        .then(attempt)
+        .then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+      if (!(error instanceof AuthorizationDeniedError)) {
+        throw new Error("Expected a denial", { cause: error });
+      }
+      const { resource, ...metadata } = error.metadata ?? {};
+      return { resource, metadata, category: error.category };
+    };
+
+    const full = await refusal(() =>
+      new AuthorizationService({ check: async () => true }).authorizeOrThrow({
+        principal: caller,
+        action,
+        resource: bankConnectionResource("alice/main", "pitm_1"),
+      }),
+    );
+    const alone = await refusal(() =>
+      assertCredentialCanAttempt(caller, action),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(alone).toEqual({ ...full, resource: undefined });
+    expect(events).toEqual([
+      expect.objectContaining({ op: action, ledgerId: "alice/main" }),
+      expect.objectContaining({
+        op: action,
+        userId: "usr_alice",
+        ledgerId: undefined,
+        outcome: "denied",
+      }),
+    ]);
+  });
+
+  it("lets a credential that holds the capability attempt, without an audit event", async () => {
+    const events: AuditEvent[] = [];
+    setAuditSink(async (event) => {
+      events.push(event);
+    });
+    for (const caller of [
+      identity("session"),
+      identity("oauth", "usr_alice", ["ledger.admin"]),
+      identity("apikey", "usr_alice", ["ledger.admin"]),
+    ]) {
+      expect(() =>
+        assertCredentialCanAttempt(
+          caller,
+          AUTHORIZATION_ACTIONS.BANK_CONNECTION_READ,
+        ),
+      ).not.toThrow();
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(events).toEqual([]);
   });
 
   it("uses the canonical action when no transport operation context exists", async () => {
