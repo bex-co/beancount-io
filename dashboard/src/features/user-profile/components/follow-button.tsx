@@ -4,7 +4,7 @@ import { useFollowUser } from "../hooks/use-follow-user";
 import { useUnfollowUser } from "../hooks/use-unfollow-user";
 import { useHydrated, useNavigate } from "@tanstack/react-router";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { useIsAuthenticated } from "@/common/hooks/use-is-authenticated";
+import { useAuthStatus } from "@/common/hooks/use-auth-status";
 import { useSafeReturnPath } from "@/common/hooks/use-safe-return-path";
 
 interface FollowButtonProps {
@@ -25,14 +25,16 @@ export function FollowButton({
   const { t } = useTranslations();
   const { followUser, loading: followLoading } = useFollowUser();
   const { unfollowUser, loading: unfollowLoading } = useUnfollowUser();
-  const isUserAuthenticated = useIsAuthenticated();
+  const authStatus = useAuthStatus();
   const next = useSafeReturnPath();
 
   const loading = followLoading || unfollowLoading;
 
   const handleClick = async () => {
     // If not logged in, redirect to login and come back to this profile after.
-    if (!isUserAuthenticated) {
+    // When the server could not say so, it is asked to follow: it either does,
+    // or the reader is told that it did not work.
+    if (authStatus === "signed-out") {
       void navigate({ to: "/auth/login", search: { next } });
       return;
     }

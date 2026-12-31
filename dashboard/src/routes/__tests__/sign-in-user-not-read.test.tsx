@@ -145,6 +145,11 @@ const pages: [string, [string, string], [string, string]][] = [
     ["/auth/login/device", "Authorize a device"],
     ["/auth/login?next=%2Fauth%2Flogin%2Fdevice", "Welcome back"],
   ],
+  [
+    "/auth/callback?oneTimeToken=once",
+    ["/auth/welcome", "Create Your First Ledger"],
+    ["/auth/login", "Welcome back"],
+  ],
   [CONSENT, [CONSENT, "Choose a ledger"], [CONSENT, "Sign in to continue"]],
   [
     IDENTITY,
@@ -215,4 +220,22 @@ it("goes on to the app's request from Welcome, and without a click", async () =>
   await settle(31_000);
   await expectPage(CONSENT, "Choose a ledger");
   expect(consentRequests).toEqual(["GET /oauth/consent/requester?uid=uid-1"]);
+});
+
+// On the server's error page, the check that asks again stays as well.
+it.each([
+  ["/settings/general", "/settings/general", "General"],
+  ["/ledger", "/ledger", "Dashboard"],
+  ["/ledger-gallery", "/ledger-gallery", "Ledger Gallery"],
+  ["/ledger/0/income_statement", "/ledger", "Dashboard"],
+])("goes on from %s to %s, without a click", async (url, at, title) => {
+  const news = { getFeed: { items: [], total: 0, hasMore: false } };
+  Object.assign(server.answers, { GetFeed: news, GetChangelog: news });
+  server.userDown = true;
+  await openPage(url);
+  expect(tryAgain()).toBeVisible();
+  expect(address()).toBe(url);
+  server.userDown = false;
+  await settle(31_000);
+  await expectPage(at, title);
 });

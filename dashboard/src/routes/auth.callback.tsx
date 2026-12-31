@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import AuthPage from "@/features/auth/pages/auth-callback-page";
 import * as z from "zod/mini";
+import { assertUserIsKnown } from "@/common/lib/auth/auth";
 import { getSEOMetadata, createHeadMeta } from "@/common/lib/seo/seo-helpers";
 import { searchString } from "@/common/lib/search-params/tolerant";
 import { noReferrerHeaders } from "@/common/lib/http/referrer-headers";
@@ -16,6 +17,9 @@ const authSearchSchema = z.object({
  */
 export const Route = createFileRoute("/auth/callback")({
   component: AuthPage,
+  // Until the server can say who is signed in, the link stays unused, and its
+  // reader is not sent to sign in.
+  beforeLoad: ({ context }) => assertUserIsKnown(context),
   headers: noReferrerHeaders,
   validateSearch: authSearchSchema,
   head: ({ match }) =>

@@ -8,10 +8,13 @@ import { useHydrated, useNavigate } from "@tanstack/react-router";
 import { useIsAuthenticated } from "@/common/hooks/use-is-authenticated";
 import { useSafeReturnPath } from "@/common/hooks/use-safe-return-path";
 import { useTranslations } from "@/common/hooks/use-translations";
+import type { AuthStatus } from "@/common/server-fn/user";
 
 interface StarButtonProps {
   ledgerId: string;
   isStarred?: boolean;
+  /** Tells a reader who is signed out from one whom the server cannot name. */
+  authStatus?: AuthStatus;
   className?: string;
   starLabel?: string;
   starredLabel?: string;
@@ -20,6 +23,7 @@ interface StarButtonProps {
 export function StarButton({
   ledgerId,
   isStarred: initialIsStarred,
+  authStatus,
   className,
   starLabel,
   starredLabel,
@@ -43,7 +47,9 @@ export function StarButton({
 
   const handleClick = async () => {
     // If not logged in, redirect to login and come back to this ledger after.
-    if (!isUserAuthenticated) {
+    // When the server could not say so, it is asked to star: it either does, or
+    // the reader is told that it did not work.
+    if (!isUserAuthenticated && authStatus !== "unavailable") {
       void navigate({ to: "/auth/login", search: { next } });
       return;
     }

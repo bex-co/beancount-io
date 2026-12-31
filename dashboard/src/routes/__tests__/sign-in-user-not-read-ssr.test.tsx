@@ -126,6 +126,30 @@ describe.each([
   });
 });
 
+describe.each([
+  "/settings/general",
+  "/settings/nowhere",
+  "/ledger",
+  "/ledger-gallery",
+  "/ledger/0/income_statement",
+])("%s, which only a user may see (w31-routine/732)", (path) => {
+  it("says that the server cannot be asked, and offers to try again", async () => {
+    const { status, to, document } = await serve(path, { userDown: true });
+    expect({ status, to }).toEqual({ status: 500, to: null });
+    expect(document.body.textContent).toContain(UNAVAILABLE);
+    expect(document.body.textContent).toContain("Try Again");
+    const titles = [...document.querySelectorAll("head title")];
+    expect(titles.map((title) => title.textContent)).toEqual(["Error"]);
+  });
+
+  it("sends nobody to sign in, and back here", async () => {
+    expect(await serve(path, { session: null })).toMatchObject({
+      status: 307,
+      to: `/auth/login?next=${encodeURIComponent(path)}`,
+    });
+  });
+});
+
 describe("the home page", () => {
   it("sends its user on, and anybody else to sign in", async () => {
     expect(await serve("/", {})).toMatchObject({

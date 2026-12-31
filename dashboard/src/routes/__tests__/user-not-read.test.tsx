@@ -253,6 +253,77 @@ describe("the server cannot be asked who is signed in", () => {
   });
 });
 
+describe.each([
+  {
+    name: "Star",
+    operation: "StarLedger",
+    page: "/ledger/alice/books",
+    answers: { StarLedger: { starLedger: { success: true, isStarred: true } } },
+    success: "Ledger starred successfully",
+    failure: /^Connection problem/,
+  },
+  {
+    name: "Follow",
+    operation: "FollowUser",
+    page: "/ledger/alice",
+    answers: {
+      GetUserProfile: {
+        getUserProfile: {
+          profile: { username: "alice", followersCount: 0 },
+          isFollowing: false,
+          activities: [],
+          repositories: [],
+        },
+      },
+      FollowUser: { followUser: { success: true } },
+    },
+    success: "Successfully followed alice",
+    failure: "Failed to follow user",
+  },
+])(
+  "$name, for a reader of $page (w31-routine/732)",
+  ({ name, operation, page, answers, success, failure }) => {
+    const button = () => screen.getByRole("button", { name });
+    const signIn = `/auth/login?next=${encodeURIComponent(page)}`;
+    async function open(state: Partial<LedgerServer>) {
+      Object.assign(server, { session: "bob", answers, ...state });
+      await openPage(page);
+    }
+
+    it("says that it did not work when the server cannot be asked", async () => {
+      await open({ userDown: true });
+      server.down = true;
+      await press(button());
+      expect(screen.getByText(failure)).toBeVisible();
+      expect(button()).toBeEnabled();
+      expect(router.state.location.href).toBe(page);
+      expect(hardNavigate).not.toHaveBeenCalled();
+    });
+
+    it("works when the server takes it all the same", async () => {
+      await open({ userDown: true });
+      await press(button());
+      expect(screen.getByText(success)).toBeVisible();
+      expect(router.state.location.href).toBe(page);
+      expect(hardNavigate).not.toHaveBeenCalled();
+    });
+
+    it("leads to sign-in once the server says that nobody is signed in", async () => {
+      await open({ userDown: true, session: null });
+      await press(button());
+      expect(hardNavigate).toHaveBeenCalledExactlyOnceWith(signIn);
+    });
+
+    it("leads nobody to sign-in without asking when there was no failure", async () => {
+      await open({ session: null });
+      server.requests = [];
+      await press(button());
+      expect(router.state.location.href).toBe(signIn);
+      expect(server.requests).not.toContain(operation);
+    });
+  },
+);
+
 it("does not send a user on from the sign-in page, whom the server may send back", async () => {
   server.userDown = true;
   await openPage(SIGN_IN);

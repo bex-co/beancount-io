@@ -172,7 +172,7 @@ export default function LedgerOverviewPage() {
     ledgerName: ledgerDisplayName,
     ledgerData,
   } = useLedger();
-  const { isAdmin, canWrite } = useLedgerPermission();
+  const { authStatus, isAdmin, canWrite } = useLedgerPermission();
   const publicReader = !ledgerData.private && !canWrite;
   const { layout, setVisible, move, reset } = useDashboardLayout(ledgerId);
   // One customization panel for both entry points; see DashboardCustomizer.
@@ -684,6 +684,7 @@ export default function LedgerOverviewPage() {
               <StarButton
                 ledgerId={ledgerId}
                 isStarred={isStarred}
+                authStatus={authStatus}
                 starLabel={t("page.overview.starButton.star")}
                 starredLabel={t("page.overview.starButton.starred")}
               />
