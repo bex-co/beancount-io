@@ -316,7 +316,6 @@ describe("isForeignPageRequest", () => {
 
   it.each<[string, Record<string, string>]>([
     ["neither header", { Host: "api.example.com" }],
-    ["Origin: null alone", { Origin: "null", Host: "api.example.com" }],
     [
       "a same-origin page, whatever the proxy made of Host",
       {
@@ -362,6 +361,10 @@ describe("isForeignPageRequest", () => {
     [
       "a same-site page that reports no origin",
       { "Sec-Fetch-Site": "same-site", Origin: "null" },
+    ],
+    [
+      "a page that reports no origin, in a browser without Sec-Fetch-Site",
+      { Origin: "null", Host: "api.example.com" },
     ],
     [
       "a sibling host",

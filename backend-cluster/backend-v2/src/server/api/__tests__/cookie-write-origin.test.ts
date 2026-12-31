@@ -52,6 +52,10 @@ const FOREIGN_PAGES: [string, Record<string, string>][] = [
   ["a sibling host", { origin: GIT_HOST, "sec-fetch-site": "same-site" }],
   ["a sibling host, in a browser without Sec-Fetch-Site", { origin: GIT_HOST }],
   [
+    "a page that hides its origin, in a browser without Sec-Fetch-Site",
+    { origin: "null" },
+  ],
+  [
     "another site",
     { origin: "https://example.org", "sec-fetch-site": "cross-site" },
   ],
