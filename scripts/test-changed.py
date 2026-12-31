@@ -267,7 +267,10 @@ def matrix(stages: dict[str, list[str]], slow: dict[str, float]) -> list[dict[st
     size = max(SHARD_SECONDS, sum(work.values()) / max(1, MAX_SHARDS - len(work) + 1))
     jobs = []
     for stage, load in work.items():
-        count = min(math.ceil(load / size), len(stages[stage]))
+        # A stage the timings price at zero (a rewritten timings file whose
+        # log named no ordinary file) still gets its one job: the timings
+        # balance jobs, so they must never cost a stage its job.
+        count = max(1, min(math.ceil(load / size), len(stages[stage])))
         jobs += [{"stage": stage, "shard": f"{index}/{count}"} for index in range(1, count + 1)]
     return jobs
 
