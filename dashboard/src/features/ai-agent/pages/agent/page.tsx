@@ -29,6 +29,7 @@ import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 import { useLedger } from "@/common/providers/ledger-provider";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useAuthStatus } from "@/common/hooks/use-auth-status";
+import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { track } from "@/common/analytics";
 import { config } from "@/config/config";
 import { AgentChatInput } from "./agent-chat-input";
@@ -126,6 +127,12 @@ export function AgentPageImpl() {
 
   const { uploadFile } = useTempAssetUpload();
   const { fetchDownloadUrl } = useTempAssetDownloadUrl();
+  // The files of a message go as links, asked for when it is sent. Until they
+  // are here the composer is locked with the message in it, and Stop, New Chat
+  // or leaving the page gives the sending up.
+  const { run: runLinking, pending: isLinking } = usePendingAction();
+  const linking = useRef<AbortController | null>(null);
+  useEffect(() => () => linking.current?.abort(), []);
 
   const transport = useMemo(
     () =>
@@ -221,6 +228,7 @@ export function AgentPageImpl() {
   });
 
   const isLoading = status === "submitted" || status === "streaming";
+  const isSending = isLinking || isLoading;
   const canRetryNetworkError =
     Boolean(error) &&
     getErrorMessageKey(error) === "common.errors.network" &&
@@ -248,6 +256,7 @@ export function AgentPageImpl() {
   }, [messages]);
 
   const handleNewChat = () => {
+    linking.current?.abort();
     void stop();
     stagedFiles.forEach(({ previewObjectUrl }) => {
       if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
@@ -290,14 +299,42 @@ export function AgentPageImpl() {
     setShouldAutoScroll(Math.abs(scrollHeight - scrollTop - clientHeight) < 10);
   };
 
+  const failStagedFile = (id: string, error: unknown) => {
+    const reason = formatError(error);
+    setStagedFiles((curr) => markStagedUploadFailed(curr, id, reason));
+  };
+
   const uploadStagedFile = async ({ id, file }: StagedFile) => {
     try {
       const { objectKey } = await uploadFile(file);
       setStagedFiles((curr) => markStagedUploadSucceeded(curr, id, objectKey));
     } catch (error) {
-      const reason = formatError(error);
-      setStagedFiles((curr) => markStagedUploadFailed(curr, id, reason));
+      failStagedFile(id, error);
     }
+  };
+
+  /**
+   * A link to each file, in their order. `null` when the message cannot go:
+   * its sending was given up, or a file got no link. That file then says so
+   * and offers Try Again, as after a failed upload.
+   */
+  const linkFiles = async (files: { id: string; objectKey: string }[]) => {
+    const { signal } = (linking.current = new AbortController());
+    const links = await Promise.race([
+      Promise.allSettled(
+        files.map(({ objectKey }) => fetchDownloadUrl(objectKey)),
+      ),
+      new Promise<void>((givenUp) => {
+        signal.addEventListener("abort", () => givenUp());
+      }),
+    ]);
+    if (!links || signal.aborted) return null;
+    const urls = links.flatMap((link, index) => {
+      if (link.status === "fulfilled") return [link.value];
+      failStagedFile(files[index].id, link.reason);
+      return [];
+    });
+    return urls.length === files.length ? urls : null;
   };
 
   const handleFilesSelected = (files: File[]) => {
@@ -336,7 +373,7 @@ export function AgentPageImpl() {
 
     if (
       (!hasText && stagedFiles.length === 0) ||
-      isLoading ||
+      isSending ||
       !stagedFiles.every(isStagedFileReady)
     ) {
       return;
@@ -362,43 +399,50 @@ export function AgentPageImpl() {
           data: { objectKey: string; filename: string };
         };
 
-    const parts: MessagePart[] = [{ type: "text", text: messageText }];
-
-    if (stagedFiles.length > 0) {
-      const fileParts = await Promise.all(
-        stagedFiles.map(async ({ file, objectKey }) => ({
-          type: "file" as const,
+    const send = (urls: string[]) => {
+      const parts: MessagePart[] = [{ type: "text", text: messageText }];
+      stagedFiles.forEach(({ file }, index) => {
+        parts.push({
+          type: "file",
           mediaType: file.type || "application/octet-stream",
           filename: file.name,
-          url: await fetchDownloadUrl(objectKey),
-        })),
-      );
-      parts.push(...fileParts);
-
+          url: urls[index],
+        });
+      });
       for (const { file, objectKey } of stagedFiles) {
         parts.push({
           type: "data-file-upload",
           data: { objectKey, filename: file.name },
         });
       }
+
+      stagedFiles.forEach(({ previewObjectUrl }) => {
+        if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+      });
+      setStagedFiles([]);
+
+      track("ai_agent_message_sent", {
+        has_attachment: stagedFiles.length > 0,
+        surface: "chat_input",
+      });
+
+      setShouldAutoScroll(true);
+      submittedQuestion.current = input.trim();
+      submittedFiles.current = stagedFiles;
+      setReplyCutOff(false);
+      void sendMessage({ role: "user", parts });
+      setInput("");
+    };
+
+    if (stagedFiles.length === 0) {
+      send([]);
+      return;
     }
-
-    stagedFiles.forEach(({ previewObjectUrl }) => {
-      if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+    await runLinking(async () => {
+      const urls = await linkFiles(stagedFiles);
+      if (urls) send(urls);
+      return urls !== null;
     });
-    setStagedFiles([]);
-
-    track("ai_agent_message_sent", {
-      has_attachment: stagedFiles.length > 0,
-      surface: "chat_input",
-    });
-
-    setShouldAutoScroll(true);
-    submittedQuestion.current = input.trim();
-    submittedFiles.current = stagedFiles;
-    setReplyCutOff(false);
-    void sendMessage({ role: "user", parts });
-    setInput("");
   };
 
   const hasConversation = messages.length > 1;
@@ -463,7 +507,7 @@ export function AgentPageImpl() {
     </div>
   );
   const errorAlert =
-    !isLoading && error ? (
+    !isSending && error ? (
       <div
         role="alert"
         className="mb-2.5 flex items-start gap-2.5 rounded-xl border border-destructive/55 bg-destructive/8 px-3.5 py-3 text-sm text-foreground shadow-xs dark:border-destructive/65 dark:bg-destructive/15"
@@ -526,7 +570,7 @@ export function AgentPageImpl() {
     <>
       {sessionNotice}
       {errorAlert}
-      {replyCutOff && !isLoading && !error ? (
+      {replyCutOff && !isSending && !error ? (
         <p role="status" className="mb-2.5 text-sm text-muted-foreground">
           {t("aiAgent.replyCutOff")}
         </p>
@@ -540,11 +584,12 @@ export function AgentPageImpl() {
       onValueChange={setInput}
       onSubmit={() => void handleSubmit()}
       onStop={() => {
+        linking.current?.abort();
         void stop();
         toast.message(t("aiAgent.stopped"));
       }}
       placeholder={t("aiAgent.placeholder")}
-      disabled={isLoading}
+      disabled={isSending}
       stagedFiles={stagedFiles}
       onFilesSelected={handleFilesSelected}
       attachSignInNext={signInNext}
@@ -650,6 +695,7 @@ export function AgentPageImpl() {
                     <button
                       key={text}
                       type="button"
+                      disabled={isLinking}
                       onClick={() => {
                         setInput(text);
                         setOfferedInput(text);

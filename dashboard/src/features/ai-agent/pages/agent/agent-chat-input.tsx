@@ -48,10 +48,12 @@ interface AgentChatInputProps {
 
 function StagedFileChip({
   stagedFile,
+  disabled,
   onRemove,
   onRetry,
 }: {
   stagedFile: StagedFile;
+  disabled?: boolean;
   onRemove: () => void;
   onRetry?: () => void;
 }) {
@@ -125,6 +127,7 @@ function StagedFileChip({
       <button
         ref={removeButtonRef}
         type="button"
+        disabled={disabled}
         onClick={onRemove}
         className="ml-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-8"
         aria-label={t("aiAgent.removeAttachment", {
@@ -288,6 +291,7 @@ export function AgentChatInput({
             <StagedFileChip
               key={sf.id}
               stagedFile={sf}
+              disabled={disabled}
               onRemove={() => onRemoveFile?.(sf.id)}
               onRetry={
                 onRetryFile && !sf.refused
