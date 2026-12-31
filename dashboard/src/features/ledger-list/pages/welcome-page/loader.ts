@@ -1,6 +1,10 @@
 import { redirect } from "@tanstack/react-router";
 import type { RouteLoader } from "@/common/types/route-loader";
-import { assertUserIsKnown, getSignInSearch } from "@/common/lib/auth/auth";
+import {
+  assertUserIsKnown,
+  getSafeReturnPath,
+  getSignInSearch,
+} from "@/common/lib/auth/auth";
 import {
   ListLedgersDocument,
   type ListLedgersQuery,
@@ -16,9 +20,12 @@ export const welcomeLoader = async ({
 }) => {
   assertUserIsKnown(context);
   if (!context.userProfile) {
+    // Sign-in leads to a ledger or back here by itself. An app that waits for
+    // access is known only from this address, so it has to come along.
+    const next = deps.oauthUid ? getSafeReturnPath(location) : undefined;
     throw redirect({
       to: "/auth/login",
-      search: getSignInSearch(location),
+      search: getSignInSearch(location, next),
     });
   }
 
