@@ -1,5 +1,5 @@
 import type { AdapterFactory, AdapterPayload } from "oidc-provider";
-import { OAUTH_CONFIG, isMobileOAuthClient } from "./config";
+import { OAUTH_CONFIG, isMobileOAuthClient } from "../utils/oauth-config";
 import { DelegatingAdapter } from "./delegating-adapter";
 
 const nowSeconds = (): number => Math.floor(Date.now() / 1000);

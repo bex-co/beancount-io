@@ -1,5 +1,5 @@
 import type { AdapterFactory, AdapterPayload } from "oidc-provider";
-import { OAUTH_CONFIG } from "./config";
+import { OAUTH_CONFIG } from "../utils/oauth-config";
 import { DelegatingAdapter } from "./delegating-adapter";
 
 /** What a dynamic registration writes. oidc-provider gives neither a lifetime. */

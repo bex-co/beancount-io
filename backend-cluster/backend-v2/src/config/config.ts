@@ -215,7 +215,7 @@ interface OAuthConfig {
   /**
    * Deployment secret for the static Discourse identity client. Its non-secret
    * metadata and every other OAuth client policy live together in
-   * features/oauth/data/config.ts. An empty value omits this optional client.
+   * features/oauth/utils/oauth-config.ts. An empty value omits this optional client.
    */
   discourseClientSecret: string;
 }

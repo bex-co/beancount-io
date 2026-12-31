@@ -32,7 +32,7 @@ import {
   buildStaticOAuthClients,
   oauthLifetimes,
   shouldRotateRefreshToken,
-} from "../../data/config";
+} from "../../utils/oauth-config";
 import {
   CIMD_DRAFT,
   CLIENT_FETCH_BODY_LIMITS,

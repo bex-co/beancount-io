@@ -15,7 +15,7 @@ import {
   OAUTH_CONFIG,
   type OAuthResource,
   oauthResource,
-} from "@/features/oauth/data/config";
+} from "@/features/oauth/utils/oauth-config";
 
 /**
  * Every audience this server issues OAuth access tokens for, in the order they

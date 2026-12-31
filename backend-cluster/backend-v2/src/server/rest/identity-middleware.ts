@@ -1,7 +1,7 @@
 import Router, { RouterContext } from "@koa/router";
 import type { AppConfig } from "@/config/config";
 import { type AppLayers } from "@/foundation/composition";
-import type { OAuthResource } from "@/features/oauth/data/config";
+import type { OAuthResource } from "@/features/oauth/utils/oauth-config";
 import { type Identity, resolveIdentity } from "@/server/api/identity";
 import { matchedOpId } from "@/server/api/rest-op-id";
 

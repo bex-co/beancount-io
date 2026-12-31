@@ -1,7 +1,7 @@
 import type { AppConfig } from "@/config/config";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import type { IJwtModel } from "@/features/auth/data/jwt-model";
-import { isMobileOAuthClient } from "@/features/oauth/data/config";
+import { isMobileOAuthClient } from "@/features/oauth/utils/oauth-config";
 import type { IModels } from "@/foundation/models";
 import type { Identity } from "@/server/api/identity";
 import { logger } from "@/shared/logger";

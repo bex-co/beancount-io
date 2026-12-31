@@ -1,5 +1,5 @@
 import type { Provider } from "oidc-provider";
-import { OPENCLAW_CLIENT_METADATA } from "../utils/openclaw-client-metadata";
+import { OPENCLAW_CLIENT_METADATA } from "./openclaw-client-metadata";
 
 const DAY_SECONDS = 24 * 60 * 60;
 

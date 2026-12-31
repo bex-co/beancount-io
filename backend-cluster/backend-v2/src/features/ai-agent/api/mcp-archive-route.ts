@@ -1,7 +1,7 @@
 import type Router from "@koa/router";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
-import { OAUTH_CONFIG } from "@/features/oauth/data/config";
+import { OAUTH_CONFIG } from "@/features/oauth/utils/oauth-config";
 import { assertSafeArchiveName } from "@/features/ledger/utils/safe-archive-name";
 import { resolveIdentity, identityHasCapability } from "@/server/api/identity";
 import { validateRequest } from "@/server/rest/validation-middleware";

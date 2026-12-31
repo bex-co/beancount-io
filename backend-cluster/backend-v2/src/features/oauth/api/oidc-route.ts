@@ -40,7 +40,7 @@ import {
   oauthLifetimes,
   oauthResources,
   shouldRotateRefreshToken,
-} from "@/features/oauth/data/config";
+} from "@/features/oauth/utils/oauth-config";
 import { renderOAuthErrorPage } from "./oauth-error-page";
 
 /** Every scope this server grants; `scopes_supported` advertises the same. */

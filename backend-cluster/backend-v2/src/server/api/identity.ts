@@ -6,7 +6,10 @@ import {
   type OidcIdentity,
   resolveOidcIdentity,
 } from "@/features/oauth/utils/oidc-verify";
-import { OAUTH_CONFIG, type OAuthResource } from "@/features/oauth/data/config";
+import {
+  OAUTH_CONFIG,
+  type OAuthResource,
+} from "@/features/oauth/utils/oauth-config";
 import {
   API_KEY_PLAINTEXT_PREFIX,
   apiKeyDigest,
