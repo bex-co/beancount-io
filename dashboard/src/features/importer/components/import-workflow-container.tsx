@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { AiReadingGuard } from "@/common/components/ai-reading-guard";
 import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
 import { PageDraftGuard } from "@/common/components/page-draft-guard";
 import { useStepHeadingFocus } from "@/common/hooks/use-step-heading-focus";
@@ -37,6 +38,7 @@ export function ImportWorkflowContainer({
     useImportSubmit(ledgerId);
   const { currentStep, hasDraft } = workflow;
   const stepContainer = useStepHeadingFocus(currentStep);
+  const [aiReading, setAiReading] = useState(false);
 
   // Back, a link, a reload and Upload Different File ask before dropping
   // rows or choices; a session that ends elsewhere keeps them (w5/1311).
@@ -60,7 +62,12 @@ export function ImportWorkflowContainer({
 
   let step: ReactNode = null;
   if (currentStep === "upload") {
-    step = <UploadStep onParseComplete={workflow.handleFileParsed} />;
+    step = (
+      <UploadStep
+        onParseComplete={workflow.handleFileParsed}
+        onAiReading={setAiReading}
+      />
+    );
   } else if (currentStep === "preview" && workflow.parseResult) {
     step = (
       <PreviewStep
@@ -96,6 +103,7 @@ export function ImportWorkflowContainer({
   return (
     <div ref={stepContainer} className="space-y-6">
       <PageDraftGuard dirty={hasDraft} writing={isSubmitting} />
+      <AiReadingGuard reading={aiReading} />
       {confirmation}
       {step}
     </div>

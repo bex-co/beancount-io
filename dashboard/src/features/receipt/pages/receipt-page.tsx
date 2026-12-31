@@ -1,5 +1,5 @@
 import "../english";
-import { useParams } from "@tanstack/react-router";
+import { useParams, useRouter } from "@tanstack/react-router";
 import { Loader2, AlertCircle } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import {
@@ -7,6 +7,7 @@ import {
   AlertDescription,
   AlertTitle,
 } from "@/common/components/ui/alert";
+import { AiReadingGuard } from "@/common/components/ai-reading-guard";
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
 import { RelatedLinks } from "@/common/components/related-links";
 import { LedgerWriteAccessNotice } from "@/common/components/ledger-write-access-notice";
@@ -81,9 +82,16 @@ function ReceiptWorkflow() {
   const { state } = workflow;
   const stepContainer = useStepHeadingFocus(state.step);
   const { t } = useTranslations();
+  const router = useRouter({ warn: false });
 
   return (
-    <div ref={stepContainer}>
+    <div ref={stepContainer} className="space-y-4">
+      {/* Some tests of the page have no router, and nowhere to leave for. */}
+      {router && state.step !== "idle" && (
+        <AiReadingGuard
+          reading={state.step === "uploading" || state.step === "parsing"}
+        />
+      )}
       {(state.step === "idle" || state.step === "uploading") && (
         <ReceiptUploadZone
           onFileAccepted={(file) => void workflow.startUpload(file)}

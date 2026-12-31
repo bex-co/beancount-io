@@ -957,6 +957,26 @@ const nlCommon: Record<string, TranslationEntry> = {
     message: "Weggooien",
     description: "Button that closes the dialog and discards its unsaved input",
   },
+  "common.leaveReadingTitle": {
+    message: "Weggaan terwijl AI je bestand leest?",
+    description:
+      "Title of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingDescription": {
+    message:
+      "Als je nu weggaat, gaat het resultaat verloren, en het bestand opnieuw lezen verbruikt weer AI-tokens.",
+    description:
+      "Body of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingStay": {
+    message: "Blijven",
+    description: "Button that stays on the page until AI has read the file",
+  },
+  "common.leaveReadingLeave": {
+    message: "Pagina verlaten",
+    description:
+      "Button that leaves the page and gives up the result of the reading",
+  },
   "common.amountRecordedAs": {
     message: "Wordt geboekt als {value}",
     description:

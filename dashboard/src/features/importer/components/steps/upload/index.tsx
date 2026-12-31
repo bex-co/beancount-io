@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FileUpload } from "./file-upload";
 import { ParsingProgress } from "./parsing-progress";
 import { ParseErrorDisplay } from "./parse-error-display";
@@ -8,15 +8,25 @@ import type { CSVParseResult } from "../../../types";
 
 type UploadStepProps = {
   onParseComplete: (result: CSVParseResult) => void;
+  /** Told when AI begins to read a file, and when it has ended or this step
+   * is gone. */
+  onAiReading?: (reading: boolean) => void;
 };
 
 /**
  * Upload step that handles file selection, parsing progress, and parse errors
  * All upload-related states and parsing logic are self-contained within this component
  */
-export function UploadStep({ onParseComplete }: UploadStepProps) {
+export function UploadStep({ onParseComplete, onAiReading }: UploadStepProps) {
   const parser = useMultiStageParser();
   const [selectedFileName, setSelectedFileName] = useState<string>("");
+
+  const aiReading = parser.stage === "server-parsing";
+  useEffect(() => {
+    if (!aiReading) return;
+    onAiReading?.(true);
+    return () => onAiReading?.(false);
+  }, [aiReading, onAiReading]);
 
   const handleFileSelected = async (file: File) => {
     setSelectedFileName(file.name);

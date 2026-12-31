@@ -11,6 +11,14 @@ import {
 import { useTranslations } from "@/common/hooks/use-translations";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 
+/** The question's words, for a page where nothing was typed. */
+export interface LeaveQuestion {
+  title: string;
+  description: string;
+  stay: string;
+  leave: string;
+}
+
 /**
  * The "Discard what you typed?" question. Keep editing, Escape and an outside
  * click restore the specified focus target or the opener. A fallback can
@@ -18,12 +26,14 @@ import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-d
  */
 export function DiscardDraftDialog({
   open,
+  question,
   returnFocusTo,
   fallbackFocusTo,
   onKeep,
   onDiscard,
 }: {
   open: boolean;
+  question?: LeaveQuestion;
   returnFocusTo?: HTMLElement | null;
   fallbackFocusTo?: () => HTMLElement | null;
   onKeep: () => void;
@@ -56,17 +66,19 @@ export function DiscardDraftDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>{t("common.discardDraftTitle")}</DialogTitle>
+          <DialogTitle>
+            {question?.title ?? t("common.discardDraftTitle")}
+          </DialogTitle>
           <DialogDescription>
-            {t("common.discardDraftDescription")}
+            {question?.description ?? t("common.discardDraftDescription")}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="flex-col gap-2 sm:flex-row">
           <Button variant="outline" onClick={keep}>
-            {t("common.keepEditing")}
+            {question?.stay ?? t("common.keepEditing")}
           </Button>
           <Button variant="destructive" onClick={onDiscard}>
-            {t("common.discardDraft")}
+            {question?.leave ?? t("common.discardDraft")}
           </Button>
         </DialogFooter>
       </DialogContent>

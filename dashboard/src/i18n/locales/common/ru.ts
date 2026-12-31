@@ -989,6 +989,26 @@ const ruCommon: Record<string, TranslationEntry> = {
     message: "Отменить",
     description: "Button that closes the dialog and discards its unsaved input",
   },
+  "common.leaveReadingTitle": {
+    message: "Уйти, пока ИИ читает ваш файл?",
+    description:
+      "Title of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingDescription": {
+    message:
+      "Если вы уйдёте сейчас, результат будет потерян, а повторное чтение файла снова израсходует ИИ-токены.",
+    description:
+      "Body of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingStay": {
+    message: "Остаться",
+    description: "Button that stays on the page until AI has read the file",
+  },
+  "common.leaveReadingLeave": {
+    message: "Уйти со страницы",
+    description:
+      "Button that leaves the page and gives up the result of the reading",
+  },
   "common.amountRecordedAs": {
     message: "Будет записано как {value}",
     description:

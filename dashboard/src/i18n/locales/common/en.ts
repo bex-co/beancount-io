@@ -963,6 +963,26 @@ const enCommon: Record<string, TranslationEntry> = {
     message: "Discard",
     description: "Button that closes the dialog and discards its unsaved input",
   },
+  "common.leaveReadingTitle": {
+    message: "Leave while AI is reading your file?",
+    description:
+      "Title of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingDescription": {
+    message:
+      "If you leave now, the result is lost, and reading the file again uses AI tokens again.",
+    description:
+      "Body of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingStay": {
+    message: "Stay",
+    description: "Button that stays on the page until AI has read the file",
+  },
+  "common.leaveReadingLeave": {
+    message: "Leave page",
+    description:
+      "Button that leaves the page and gives up the result of the reading",
+  },
   "common.amountRecordedAs": {
     message: "Recorded as {value}",
     description:

@@ -921,6 +921,25 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "放弃",
     description: "Button that closes the dialog and discards its unsaved input",
   },
+  "common.leaveReadingTitle": {
+    message: "AI 正在读取你的文件，要离开吗？",
+    description:
+      "Title of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingDescription": {
+    message: "现在离开，结果会丢失，再次读取文件会重新消耗 AI 词元。",
+    description:
+      "Body of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingStay": {
+    message: "留下",
+    description: "Button that stays on the page until AI has read the file",
+  },
+  "common.leaveReadingLeave": {
+    message: "离开页面",
+    description:
+      "Button that leaves the page and gives up the result of the reading",
+  },
   "common.amountRecordedAs": {
     message: "将记录为 {value}",
     description:

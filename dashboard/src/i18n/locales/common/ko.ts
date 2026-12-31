@@ -935,6 +935,26 @@ const koCommon: Record<string, TranslationEntry> = {
     message: "버리기",
     description: "Button that closes the dialog and discards its unsaved input",
   },
+  "common.leaveReadingTitle": {
+    message: "AI가 파일을 읽고 있습니다. 나가시겠습니까?",
+    description:
+      "Title of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingDescription": {
+    message:
+      "지금 나가면 결과가 사라지고, 파일을 다시 읽으면 AI 토큰이 또 사용됩니다.",
+    description:
+      "Body of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingStay": {
+    message: "머물기",
+    description: "Button that stays on the page until AI has read the file",
+  },
+  "common.leaveReadingLeave": {
+    message: "페이지 나가기",
+    description:
+      "Button that leaves the page and gives up the result of the reading",
+  },
   "common.amountRecordedAs": {
     message: "{value}(으)로 기록됩니다",
     description:

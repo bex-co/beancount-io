@@ -974,6 +974,26 @@ const caCommon: Record<string, TranslationEntry> = {
     message: "Descarta",
     description: "Button that closes the dialog and discards its unsaved input",
   },
+  "common.leaveReadingTitle": {
+    message: "Voleu sortir mentre la IA llegeix el fitxer?",
+    description:
+      "Title of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingDescription": {
+    message:
+      "Si sortiu ara, el resultat es perdrà, i tornar a llegir el fitxer tornarà a fer servir tokens d’IA.",
+    description:
+      "Body of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingStay": {
+    message: "Quedar-se",
+    description: "Button that stays on the page until AI has read the file",
+  },
+  "common.leaveReadingLeave": {
+    message: "Sortir de la pàgina",
+    description:
+      "Button that leaves the page and gives up the result of the reading",
+  },
   "common.amountRecordedAs": {
     message: "Es registrarà com a {value}",
     description:

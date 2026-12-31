@@ -955,6 +955,26 @@ const faCommon: Record<string, TranslationEntry> = {
     message: "دور ریختن",
     description: "Button that closes the dialog and discards its unsaved input",
   },
+  "common.leaveReadingTitle": {
+    message: "هوش مصنوعی در حال خواندن فایل شماست. خارج می‌شوید؟",
+    description:
+      "Title of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingDescription": {
+    message:
+      "اگر اکنون خارج شوید، نتیجه از دست می‌رود و خواندن دوباره فایل باز هم توکن هوش مصنوعی مصرف می‌کند.",
+    description:
+      "Body of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingStay": {
+    message: "ماندن",
+    description: "Button that stays on the page until AI has read the file",
+  },
+  "common.leaveReadingLeave": {
+    message: "خروج از صفحه",
+    description:
+      "Button that leaves the page and gives up the result of the reading",
+  },
   "common.amountRecordedAs": {
     message: "به‌صورت {value} ثبت می‌شود",
     description:

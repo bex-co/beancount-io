@@ -989,6 +989,26 @@ const ukCommon: Record<string, TranslationEntry> = {
     message: "Скасувати",
     description: "Button that closes the dialog and discards its unsaved input",
   },
+  "common.leaveReadingTitle": {
+    message: "Вийти, поки ШІ читає ваш файл?",
+    description:
+      "Title of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingDescription": {
+    message:
+      "Якщо ви вийдете зараз, результат буде втрачено, а повторне читання файлу знову витратить ШІ-токени.",
+    description:
+      "Body of the question before leaving a page while AI still reads the uploaded receipt or statement",
+  },
+  "common.leaveReadingStay": {
+    message: "Залишитися",
+    description: "Button that stays on the page until AI has read the file",
+  },
+  "common.leaveReadingLeave": {
+    message: "Вийти зі сторінки",
+    description:
+      "Button that leaves the page and gives up the result of the reading",
+  },
   "common.amountRecordedAs": {
     message: "Буде записано як {value}",
     description:

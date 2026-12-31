@@ -1,6 +1,9 @@
 import { useEffect, useRef } from "react";
 import { useBlocker } from "@tanstack/react-router";
-import { DiscardDraftDialog } from "@/common/components/discard-draft-dialog";
+import {
+  DiscardDraftDialog,
+  type LeaveQuestion,
+} from "@/common/components/discard-draft-dialog";
 import { MAIN_CONTENT_ID } from "@/common/lib/main-content";
 import { isDialogAsking } from "@/common/lib/router/dialog-drafts";
 import { isLanguageOnlyTransition } from "@/common/lib/router/language-only-transition";
@@ -18,13 +21,18 @@ import { isLanguageOnlyTransition } from "@/common/lib/router/language-only-tran
  * Pass `writing` while a write whose refusal the reader must see is in
  * flight: departures are held without asking until it settles, as New
  * Entry's are (w5/1311).
+ *
+ * Pass `question` where nothing was typed and "Discard what you typed?" would
+ * not say what is lost, as while AI reads a file (`AiReadingGuard`).
  */
 export function PageDraftGuard({
   dirty,
   writing = false,
+  question,
 }: {
   dirty: boolean;
   writing?: boolean;
+  question?: LeaveQuestion;
 }) {
   const lastPageFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -57,6 +65,7 @@ export function PageDraftGuard({
   return (
     <DiscardDraftDialog
       open={blocker.status === "blocked"}
+      question={question}
       fallbackFocusTo={() =>
         lastPageFocus.current?.isConnected
           ? lastPageFocus.current

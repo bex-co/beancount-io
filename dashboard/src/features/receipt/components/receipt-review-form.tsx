@@ -268,7 +268,10 @@ export function ReceiptReviewForm({
                     name="date"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{t("receipt.review.date")}</FormLabel>
+                        {/* The picker has an id of its own. */}
+                        <FormLabel htmlFor="receipt-date">
+                          {t("receipt.review.date")}
+                        </FormLabel>
                         <FormControl>
                           <DatePicker
                             disabled={pending}
@@ -496,7 +499,8 @@ export function ReceiptReviewForm({
             {/* Also without a correction: reading the receipt again would
                 spend the AI allowance again. */}
             <DraftSessionNotice />
-            <div className="flex justify-end space-x-2">
+            {/* The two labels don't fit one row on a phone. */}
+            <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" onClick={onReset}>
                 {t("receipt.review.uploadDifferentReceipt")}
               </Button>
