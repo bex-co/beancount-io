@@ -54,6 +54,11 @@ const jaCommon: Record<string, TranslationEntry> = {
     message: "閉じる",
     description: "Screen reader label for close dialog button",
   },
+  "common.closeMessage": {
+    message: "メッセージを閉じる",
+    description:
+      "Screen reader label for the button that closes a toast message",
+  },
   "common.collaboratorsLimit": {
     message: "コラボレーター制限",
     description: "Title for collaborator limit information",

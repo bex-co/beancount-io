@@ -63,6 +63,11 @@ const nlCommon: Record<string, TranslationEntry> = {
     message: "Sluiten",
     description: "Screen reader label for close dialog button",
   },
+  "common.closeMessage": {
+    message: "Melding sluiten",
+    description:
+      "Screen reader label for the button that closes a toast message",
+  },
   "common.collaboratorsLimit": {
     message: "Medewerkers limiet",
     description: "Title for collaborator limit information",

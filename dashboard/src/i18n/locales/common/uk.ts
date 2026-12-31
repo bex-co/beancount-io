@@ -81,6 +81,11 @@ const ukCommon: Record<string, TranslationEntry> = {
     message: "Закрити",
     description: "Screen reader label for close dialog button",
   },
+  "common.closeMessage": {
+    message: "Закрити повідомлення",
+    description:
+      "Screen reader label for the button that closes a toast message",
+  },
   "common.collaboratorsLimit": {
     message: "Ліміт співробітників",
     description: "Title for collaborator limit information",

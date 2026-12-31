@@ -61,7 +61,8 @@ export function DashboardLayout({ children }: { children?: React.ReactNode }) {
             id={MAIN_CONTENT_ID}
             tabIndex={-1}
             data-scroll-restoration-id="ledger-content"
-            className="flex-1 overflow-auto p-4 outline-none md:p-6"
+            // Its end scrolls above a toast that stays (ui/sonner.tsx).
+            className="flex-1 overflow-auto p-4 outline-none md:p-6 in-data-toast-stays:pb-(--toast-space)! scroll-pb-(--toast-space)"
           >
             {children}
           </div>

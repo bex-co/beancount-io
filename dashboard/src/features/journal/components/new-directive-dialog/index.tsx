@@ -209,7 +209,7 @@ export function NewDirectiveDialog({
       <DialogContent
         ref={contentRef}
         busy={pending}
-        className="!max-w-full sm:!max-w-[600px] lg:!max-w-[1000px] top-[2%] sm:top-[10%] translate-y-0 max-h-[96vh] sm:max-h-[85vh] flex flex-col"
+        className="!max-w-full sm:!max-w-[600px] lg:!max-w-[1000px] top-[2%] sm:top-[10%] translate-y-0 max-h-[96vh] sm:max-h-[85vh] in-data-toast-stays:top-[2%] sm:in-data-toast-stays:top-[10%] in-data-toast-stays:max-h-[calc(96vh-var(--toast-space))] sm:in-data-toast-stays:max-h-[calc(85vh-var(--toast-space))] flex flex-col"
         onOpenAutoFocus={(event) => {
           // Avoid raising a touch keyboard before the reader chooses a field.
           if (

@@ -63,6 +63,11 @@ const bgCommon: Record<string, TranslationEntry> = {
     message: "Затваряне",
     description: "Screen reader label for close dialog button",
   },
+  "common.closeMessage": {
+    message: "Затвори съобщението",
+    description:
+      "Screen reader label for the button that closes a toast message",
+  },
   "common.collaboratorsLimit": {
     message: "Лимит на сътрудници",
     description: "Title for collaborator limit information",

@@ -54,6 +54,11 @@ const koCommon: Record<string, TranslationEntry> = {
     message: "닫기",
     description: "Screen reader label for close dialog button",
   },
+  "common.closeMessage": {
+    message: "메시지 닫기",
+    description:
+      "Screen reader label for the button that closes a toast message",
+  },
   "common.collaboratorsLimit": {
     message: "협력자 제한",
     description: "Title for collaborator limit information",

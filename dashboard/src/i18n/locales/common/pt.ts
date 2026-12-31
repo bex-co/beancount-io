@@ -72,6 +72,11 @@ const ptCommon: Record<string, TranslationEntry> = {
     message: "Fechar",
     description: "Screen reader label for close dialog button",
   },
+  "common.closeMessage": {
+    message: "Fechar mensagem",
+    description:
+      "Screen reader label for the button that closes a toast message",
+  },
   "common.collaboratorsLimit": {
     message: "Limite de colaboradores",
     description: "Title for collaborator limit information",

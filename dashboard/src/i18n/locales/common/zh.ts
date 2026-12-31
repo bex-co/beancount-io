@@ -54,6 +54,11 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "关闭",
     description: "Screen reader label for close dialog button",
   },
+  "common.closeMessage": {
+    message: "关闭消息",
+    description:
+      "Screen reader label for the button that closes a toast message",
+  },
   "common.collaboratorsLimit": {
     message: "协作者限制",
     description: "Title for collaborator limit information",

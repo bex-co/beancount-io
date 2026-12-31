@@ -63,6 +63,11 @@ const deCommon: Record<string, TranslationEntry> = {
     message: "Schließen",
     description: "Screen reader label for close dialog button",
   },
+  "common.closeMessage": {
+    message: "Meldung schließen",
+    description:
+      "Screen reader label for the button that closes a toast message",
+  },
   "common.collaboratorsLimit": {
     message: "Mitarbeiter-Limit",
     description: "Title for collaborator limit information",

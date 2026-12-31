@@ -63,6 +63,11 @@ const faCommon: Record<string, TranslationEntry> = {
     message: "بستن",
     description: "Screen reader label for close dialog button",
   },
+  "common.closeMessage": {
+    message: "بستن پیام",
+    description:
+      "Screen reader label for the button that closes a toast message",
+  },
   "common.collaboratorsLimit": {
     message: "محدودیت همکاران",
     description: "Title for collaborator limit information",

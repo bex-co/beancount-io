@@ -72,6 +72,11 @@ const frCommon: Record<string, TranslationEntry> = {
     message: "Fermer",
     description: "Screen reader label for close dialog button",
   },
+  "common.closeMessage": {
+    message: "Fermer le message",
+    description:
+      "Screen reader label for the button that closes a toast message",
+  },
   "common.collaboratorsLimit": {
     message: "Limite de collaborateurs",
     description: "Title for collaborator limit information",

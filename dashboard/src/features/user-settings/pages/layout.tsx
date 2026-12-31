@@ -118,7 +118,8 @@ export function SettingsLayout() {
         <BillingStatusBanner />
         <FailedRenewalBanner />
         <TopBarNavigation />
-        <div className="flex-1 overflow-auto p-4">
+        {/* Its end scrolls above a toast that stays (ui/sonner.tsx). */}
+        <div className="flex-1 overflow-auto p-4 in-data-toast-stays:pb-(--toast-space)! scroll-pb-(--toast-space)">
           <Outlet />
         </div>
       </main>

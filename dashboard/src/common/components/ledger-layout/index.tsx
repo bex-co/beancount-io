@@ -227,9 +227,13 @@ export function LedgerLayout() {
                     // for every ledger page: 16px on a phone, 24px wider.
                     // Pinned table headings offset by the same amounts.
                     "p-4 md:p-6",
+                    "scroll-pb-(--toast-space)",
                   )}
                 >
-                  <div className="max-w-full flex-1 flex flex-col min-h-0">
+                  {/* A page ends above a toast that stays (ui/sonner.tsx).
+                      Most are taller than this box, so the pane's own padding
+                      would not come after them. */}
+                  <div className="max-w-full flex-1 flex flex-col min-h-0 after:shrink-0 after:h-(--toast-space)">
                     {isRoutePending ? (
                       <ReportLoadingState />
                     ) : (

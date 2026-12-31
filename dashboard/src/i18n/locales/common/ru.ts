@@ -81,6 +81,11 @@ const ruCommon: Record<string, TranslationEntry> = {
     message: "Закрыть",
     description: "Screen reader label for close dialog button",
   },
+  "common.closeMessage": {
+    message: "Закрыть сообщение",
+    description:
+      "Screen reader label for the button that closes a toast message",
+  },
   "common.collaboratorsLimit": {
     message: "Лимит сотрудников",
     description: "Title for collaborator limit information",

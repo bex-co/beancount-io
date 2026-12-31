@@ -63,6 +63,11 @@ const enCommon: Record<string, TranslationEntry> = {
     message: "Close",
     description: "Screen reader label for close dialog button",
   },
+  "common.closeMessage": {
+    message: "Close message",
+    description:
+      "Screen reader label for the button that closes a toast message",
+  },
   "common.collaboratorsLimit": {
     message: "Collaborator Limit",
     description: "Title for collaborator limit information",

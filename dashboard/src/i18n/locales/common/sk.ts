@@ -81,6 +81,11 @@ const skCommon: Record<string, TranslationEntry> = {
     message: "Zavrieť",
     description: "Screen reader label for close dialog button",
   },
+  "common.closeMessage": {
+    message: "Zavrieť správu",
+    description:
+      "Screen reader label for the button that closes a toast message",
+  },
   "common.collaboratorsLimit": {
     message: "Limit spolupracovníkov",
     description: "Title for collaborator limit information",

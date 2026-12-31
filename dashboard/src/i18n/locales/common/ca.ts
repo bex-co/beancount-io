@@ -72,6 +72,11 @@ const caCommon: Record<string, TranslationEntry> = {
     message: "Tancar",
     description: "Screen reader label for close dialog button",
   },
+  "common.closeMessage": {
+    message: "Tanca el missatge",
+    description:
+      "Screen reader label for the button that closes a toast message",
+  },
   "common.collaboratorsLimit": {
     message: "Límit de col·laboradors",
     description: "Title for collaborator limit information",
