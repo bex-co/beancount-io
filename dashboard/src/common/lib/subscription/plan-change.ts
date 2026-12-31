@@ -34,6 +34,12 @@ export function planChoice(
   target: { tier: UserTier; interval: PlanInterval | null },
 ): PlanChoice {
   const delta = TIER_RANK[target.tier] - TIER_RANK[current.tier];
+  // No subscription to change: the server classifies every paid target as
+  // NEW (a checkout), whatever tier the customer happens to hold without
+  // one, so this precedes the rank comparisons below. A Free or Enterprise
+  // target has no cycle and keeps the rank reading: dropping to Free from
+  // a held paid tier is still the downgrade row.
+  if (current.interval === null && target.interval !== null) return "NEW";
   if (delta < 0) return "DOWNGRADE";
   // Free and Enterprise have no billing cycle; neither does a paid tier the
   // customer holds without a Stripe subscription.

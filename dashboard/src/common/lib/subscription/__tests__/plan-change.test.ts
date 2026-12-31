@@ -78,6 +78,22 @@ describe("planChoice (mirrors the server's PRFAQ005 question 14 rule)", () => {
       { tier: "GROWTH", interval: "month" },
       "NEW",
     ],
+    // Without a subscription there is nothing to schedule against: the
+    // server's classifyPlanChange(null, target) is NEW for every paid
+    // target, so the held tier's rank must not turn a purchase into a
+    // CURRENT row the picker disables or a DOWNGRADE it calls scheduled.
+    [
+      "the same paid tier held without a subscription",
+      { tier: "PREMIUM", interval: null },
+      { tier: "PREMIUM", interval: "month" },
+      "NEW",
+    ],
+    [
+      "a lower paid tier chosen by a holder without a subscription",
+      { tier: "GROWTH", interval: null },
+      { tier: "PREMIUM", interval: "year" },
+      "NEW",
+    ],
   ])("classifies %s", (_name, current, target, expected) => {
     expect(planChoice(current, target)).toBe(expected);
   });

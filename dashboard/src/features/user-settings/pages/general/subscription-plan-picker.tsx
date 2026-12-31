@@ -12,7 +12,7 @@ import {
   type PlanChoice,
   type PlanInterval,
 } from "@/common/lib/subscription/plan-change";
-import { SUPPORT_URL } from "@/common/lib/subscription/tier-config";
+import { SUPPORT_URL, TIER_RANK } from "@/common/lib/subscription/tier-config";
 import {
   BILLING_CYCLES,
   cyclePrice,
@@ -163,6 +163,12 @@ export function PlanPicker({
             },
           );
           const isCurrent = choice === "CURRENT";
+          // Beside a store plan whose renewal is off, a lower tier is a new
+          // purchase (ADR 001 D15) but no upgrade. The sheet says when it starts.
+          const labelKey =
+            choice === "NEW" && TIER_RANK[card.userTier] < TIER_RANK[tier]
+              ? CHOICE_LABEL_KEYS.DOWNGRADE
+              : CHOICE_LABEL_KEYS[choice];
           const freeChoice =
             card.userTier === "FREE" && !isCurrent ? freeDowngrade : undefined;
           const actionable =
@@ -238,7 +244,7 @@ export function PlanPicker({
                     else freeChoice?.onChoose?.(event.currentTarget);
                   }}
                 >
-                  {t(CHOICE_LABEL_KEYS[choice])}
+                  {t(labelKey)}
                 </Button>
               )}
               {hint && (
