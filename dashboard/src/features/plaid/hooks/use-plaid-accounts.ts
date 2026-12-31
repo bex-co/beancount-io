@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import type { ApolloCache } from "@apollo/client";
 import {
   useApolloClient,
   useQuery,
@@ -52,6 +53,8 @@ export function usePlaidAccountsForItem(
 
   return {
     accounts: data?.getPlaidAccounts || [],
+    /** Whether a read has succeeded: until then no accounts means unknown. */
+    hasList: Boolean(data),
     loading,
     error,
     refetch,
@@ -134,6 +137,34 @@ export function useRefreshBankLists() {
   );
 }
 
+/** Puts what was saved on the account here, and not only by reading the list
+ * again: until that read answers, or when it fails, the page would still show
+ * the old value and offer a suggestion that was accepted (w31-routine/693). */
+function writeSavedAccount(
+  cache: ApolloCache,
+  _result: unknown,
+  {
+    variables,
+  }: {
+    variables?: {
+      accountId: string;
+      ledgerAccount?: string;
+      currency?: string;
+    };
+  },
+) {
+  cache.modify({
+    id: cache.identify({
+      __typename: "PlaidAccountType",
+      id: variables?.accountId,
+    }),
+    fields: {
+      ledgerAccount: (old) => variables?.ledgerAccount ?? old,
+      currency: (old) => variables?.currency ?? old,
+    },
+  });
+}
+
 /** No refetchQueries here — this and useUpdateAccountCurrency are always
  * committed together via Promise.all in AccountMappingForm's handleSave,
  * which refetches once itself afterward, same discipline as
@@ -141,6 +172,7 @@ export function useRefreshBankLists() {
 export function useUpdateAccountMapping() {
   const [updateMapping, { loading, error }] = useMutation(
     UpdatePlaidAccountMappingDocument,
+    { update: writeSavedAccount },
   );
 
   return {
@@ -162,6 +194,7 @@ export function useUpdateAccountMapping() {
 export function useUpdateAccountCurrency() {
   const [updateCurrency, { loading, error }] = useMutation(
     UpdatePlaidAccountCurrencyDocument,
+    { update: writeSavedAccount },
   );
 
   return {
@@ -185,6 +218,7 @@ export function useUpdateAccountCurrency() {
 export function useBatchUpdateAccountMapping() {
   const [updateMapping, { loading, error }] = useMutation(
     UpdatePlaidAccountMappingDocument,
+    { update: writeSavedAccount },
   );
 
   return {

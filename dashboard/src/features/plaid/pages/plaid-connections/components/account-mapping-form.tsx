@@ -10,6 +10,9 @@ import {
 } from "../../../hooks/use-plaid-accounts";
 import { Loader2, CreditCard, Sparkles, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ReportErrorState } from "@/common/components/state-components";
+import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { useToast } from "@/common/hooks/use-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
@@ -39,10 +42,17 @@ export function AccountMappingForm({
   onManageAccounts,
 }: AccountMappingFormProps) {
   const { t } = useTranslations();
-  const { accounts, loading, refetch } = usePlaidAccountsForItem(
+  const { accounts, hasList, error, refetch } = usePlaidAccountsForItem(
     ledgerId,
     itemId,
   );
+  const { failure, retrying, retry } = useQueryRetry(
+    error,
+    refetch,
+    JSON.stringify([ledgerId, itemId]),
+  );
+  // An empty list too: accounts that a failed read missed would look like none.
+  useRefreshFailedToast(hasList ? error : undefined, retry);
   const { updateMapping, loading: updating } = useUpdateAccountMapping();
   const { updateCurrency, loading: currencyUpdating } =
     useUpdateAccountCurrency();
@@ -93,6 +103,10 @@ export function AccountMappingForm({
     suggestions.has(a.id),
   );
 
+  /** Reads the list again after a save was reported, so that the toast of a
+   * failed read is on top of it. That read is reported by its own `error`. */
+  const rereadAccounts = () => void refetch().catch(() => {});
+
   const handleAcceptAll = async () => {
     if (acceptableAccounts.length === 0) return;
     try {
@@ -103,13 +117,13 @@ export function AccountMappingForm({
           ledgerAccount: suggestions.get(a.id)!.suggestedAccount,
         })),
       );
-      await refetch();
       toast({
         title: t("plaid.accountMapping.toast.acceptedAll"),
         description: t("plaid.accountMapping.toast.acceptedAllDescription", {
           count: acceptableAccounts.length,
         }),
       });
+      rereadAccounts();
     } catch {
       toast({
         title: t("plaid.accountMapping.toast.error"),
@@ -151,7 +165,6 @@ export function AccountMappingForm({
           ? [updateCurrency(ledgerId, account.id, currencyValue)]
           : []),
       ]);
-      await refetch();
       toast({
         title: t("plaid.accountMapping.toast.mappingSaved"),
         description: t("plaid.accountMapping.toast.mappingSavedDescription", {
@@ -163,6 +176,7 @@ export function AccountMappingForm({
       setEditingAccountId(null);
       setLedgerAccountValue("");
       setCurrencyValue("");
+      rereadAccounts();
     } catch {
       toast({
         title: t("plaid.accountMapping.toast.error"),
@@ -192,7 +206,20 @@ export function AccountMappingForm({
     );
   }
 
-  if (loading) {
+  // Before the loading view, so that Try Again stays in place while it reads.
+  if (failure && !hasList) {
+    return (
+      <ReportErrorState
+        error={failure}
+        onRetry={retry}
+        retrying={retrying}
+        headingLevel={3}
+        framed={false}
+      />
+    );
+  }
+
+  if (!hasList) {
     return (
       <div className="flex items-center justify-center py-8">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />

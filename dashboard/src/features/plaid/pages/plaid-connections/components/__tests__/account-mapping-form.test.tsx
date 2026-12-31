@@ -87,6 +87,7 @@ describe("AccountMappingForm", () => {
 
     mockUsePlaidAccountsForItem.mockReturnValue({
       accounts: [account],
+      hasList: true,
       loading: false,
       error: undefined,
       refetch,
