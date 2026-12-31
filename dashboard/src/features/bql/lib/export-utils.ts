@@ -1,6 +1,7 @@
 import type { QueryResultTable } from "@/graphql/definitions";
 import {
   downloadCSV as downloadSecureCSV,
+  OUT_OF_DATE_COLUMN,
   rowsToCSV,
 } from "@/common/lib/export/csv";
 import { formatInventoryLikeCell } from "@/common/lib/format/inventory-cell";
@@ -35,6 +36,24 @@ export function tableToCSV(result: QueryResultTable): string {
   );
 
   return rowsToCSV([types.map((type) => type.name), ...formattedRows]);
+}
+
+/**
+ * The table with a last column that says that its answer may be old. Only such
+ * a file has it: otherwise the columns are those the reader asked for.
+ */
+export function withOutOfDateNotice(
+  result: QueryResultTable,
+  notice: string,
+): QueryResultTable {
+  return {
+    ...result,
+    types: [
+      ...result.types,
+      { __typename: "QueryColumn", name: OUT_OF_DATE_COLUMN, dtype: "str" },
+    ],
+    rows: result.rows.map((row) => [...row, notice]),
+  };
 }
 
 /**

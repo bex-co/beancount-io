@@ -124,8 +124,9 @@ const FILES: Record<string, string> = {
     "features/reports/export/statement-export-menu.tsx",
   // Reads the ledger for the file, each time.
   "features/journal/components/export-journal-button.tsx": "",
-  // The answer to a query, in the columns that the reader chose.
-  "features/bql/lib/export-utils.ts": "",
+  // `QueryResultExport` asks for each answer's file.
+  "features/bql/lib/export-utils.ts":
+    "features/bql/components/query-result-export.tsx",
   // Files of the ledger, as they are.
   "features/ledger-editor/shared/lib/utils.ts": "",
   "features/ledger-editor/file-editor/components/non-text-file-views.tsx": "",

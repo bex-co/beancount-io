@@ -245,7 +245,9 @@ A statement or the Holdings CSV made while the header says Out of date, or
 after a refresh that failed, says that its figures may be out of date, until
 they have been read again. So does a printed ledger page. The Markdown report
 has it among its notices, and each CSV in its last column,
-`out_of_date_notice`, which is empty otherwise.
+`out_of_date_notice`, which is empty otherwise. The CSV of a query on the Query
+page has that column only when there is something to say, since its columns are
+those of the query.
 
 ## Tech stack
 

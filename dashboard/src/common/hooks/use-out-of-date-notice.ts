@@ -18,14 +18,17 @@ interface Figures {
   old: boolean;
 }
 
+/** What one view shows, for a file with nothing else in it. */
+export type ShownFigures = RefObject<Figures>;
+
 /** What the views on screen show. */
-const shown = new Set<RefObject<Figures>>();
+const shown = new Set<ShownFigures>();
 /** The header says Out of date: someone else has changed the ledger. */
 let ledgerChanged = false;
 let refreshStarts: ReturnType<typeof setTimeout> | undefined;
 
-const mayBeOld = () =>
-  ledgerChanged || [...shown].some(({ current }) => current.old);
+const mayBeOld = (figures: Iterable<ShownFigures> = shown) =>
+  ledgerChanged || [...figures].some(({ current }) => current.old);
 
 function review() {
   for (const { current: figures } of shown) {
@@ -35,7 +38,8 @@ function review() {
   document.documentElement.toggleAttribute("data-refresh-failed", mayBeOld());
 }
 
-/** Tells of the figures that a view shows. */
+/** Tells of the figures that a view shows. Returns them for
+ * {@link useOutOfDateNotice}. */
 export function useShownFigures({
   failed,
   reading,
@@ -53,6 +57,7 @@ export function useShownFigures({
     },
     [],
   );
+  return figures;
 }
 
 /** Tells that the header says Out of date. */
@@ -75,12 +80,16 @@ export function useLedgerChanged(changed: boolean) {
 
 /**
  * What a file with figures from the page has to say about their age. Ask when
- * the file is made. Nothing while no figure is known to be old.
+ * the file is made. Nothing while no figure is known to be old. Name the
+ * figures for a file that holds only those of one view.
  */
 export function useOutOfDateNotice() {
   const { t } = useTranslations();
   return useCallback(
-    () => (mayBeOld() ? t("reports.export.outOfDateNotice") : undefined),
+    (only?: ShownFigures) =>
+      mayBeOld(only && [only])
+        ? t("reports.export.outOfDateNotice")
+        : undefined,
     [t],
   );
 }

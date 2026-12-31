@@ -68,7 +68,8 @@ function closeSettledToast() {
  *
  * The toast goes when the read is tried again. A printout and a file go on
  * saying that the figures may be old until it has succeeded, so pass
- * `reading` while the view shows them and reads them again.
+ * `reading` while the view shows them and reads them again. Returns the
+ * view's figures, for a file that holds no others (`useOutOfDateNotice`).
  */
 export function useRefreshFailedToast(
   error: unknown,
@@ -87,7 +88,7 @@ export function useRefreshFailedToast(
     views.add(latest);
     return () => void views.delete(latest);
   }, []);
-  useShownFigures({
+  const figures = useShownFigures({
     failed: stay && Boolean(error),
     reading: stay && reading,
   });
@@ -112,4 +113,5 @@ export function useRefreshFailedToast(
       queueMicrotask(closeSettledToast);
     };
   }, [error, formatError, stay]);
+  return figures;
 }

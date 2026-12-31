@@ -25,6 +25,7 @@ import { useIsDarkTheme } from "@/common/providers/theme-provider";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
+import { lostReadError } from "@/common/hooks/use-read-failure";
 import { useQueryHistory } from "../hooks/use-query-history";
 import { QueryResultCard } from "../components/query-result-card";
 import { BQL_LANGUAGE_ID, registerBqlLanguage } from "../lib/bql-language";
@@ -49,6 +50,14 @@ const DEFAULT_QUERY = "select * from accounts";
 const ADDRESS_QUERY_LIMIT = 8000;
 const fitsAddress = (query: string) =>
   encodeURIComponent(query).length <= ADDRESS_QUERY_LIMIT;
+
+interface CachedResult {
+  data: QueryShellQuery["queryShell"];
+  error?: Error;
+  /** `data` is from before a change of the ledger: it is being read again, or
+   * that has failed. */
+  outdated?: { error?: Error };
+}
 
 export default function LedgerQueryPage() {
   const { t } = useTranslations();
@@ -95,13 +104,7 @@ export default function LedgerQueryPage() {
 
   // Cache for query results
   const [resultsCache, setResultsCache] = useState<
-    Record<
-      string,
-      {
-        data: QueryShellQuery["queryShell"];
-        error?: Error;
-      }
-    >
+    Record<string, CachedResult>
   >({});
 
   const [executeQuery] = useLazyQuery<
@@ -109,8 +112,11 @@ export default function LedgerQueryPage() {
     QueryShellQueryVariables
   >(QueryShellDocument, {
     // An explicit run reads the ledger now; another editor may have changed
-    // it since the last identical query (w4/234).
-    fetchPolicy: "network-only",
+    // it since the last identical query (w4/234). Nor does Apollo repeat the
+    // last query on a Refresh or after a write, when its card may be closed or
+    // gone: the page repeats those that are open.
+    fetchPolicy: "no-cache",
+    nextFetchPolicy: "standby",
   });
 
   // Track all in-flight queries to prevent double execution and show loading state
@@ -142,6 +148,9 @@ export default function LedgerQueryPage() {
   // Track queries we've already executed to prevent double-firing from URL sync
   const executedQueriesRef = useRef<Set<string>>(new Set());
 
+  // The latest repeat of each query that no run has replaced since.
+  const repeats = useRef(new Map<string, symbol>());
+
   const executeQueryAndCache = useCallback(
     async (query: string) => {
       if (!query.trim()) return;
@@ -153,6 +162,7 @@ export default function LedgerQueryPage() {
       // This prevents the onToggle handler from firing a duplicate execution
       // when isInitiallyOpen opens the <details> element.
       addQuery(query);
+      repeats.current.delete(query);
       setExecutingQueries((prev) => new Set(prev).add(query));
 
       try {
@@ -206,6 +216,51 @@ export default function LedgerQueryPage() {
     [executeQuery, ledgerId, addQuery],
   );
 
+  // The ledger has changed since a result was read. One on screen is read
+  // again in its place, and stays until then: this is no run of the reader's,
+  // so the history and the address do not change. Any other result is dropped,
+  // and its query runs when its card is opened (w31-routine/743).
+  const handleOutdatedResult = async (query: string, open: boolean) => {
+    const repeat = Symbol();
+    repeats.current.set(query, repeat);
+    // Its row count is that of the old answer.
+    setResultStatus([]);
+    const replace = (next: (shown: CachedResult) => CachedResult | undefined) =>
+      setResultsCache(({ [query]: shown, ...others }) => {
+        const result = shown && next(shown);
+        return result ? { ...others, [query]: result } : others;
+      });
+    if (!open) {
+      replace(() => undefined);
+      return;
+    }
+
+    replace((shown) => ({ ...shown, outdated: {} }));
+    const { data, error } = await executeQuery({
+      variables: { ledgerId, query: query.trim() },
+      // Not the answer to a request from before the change.
+      context: { queryDeduplication: false },
+    })
+      .retain()
+      .catch((cause: Error) => ({ data: undefined, error: cause }));
+    if (repeats.current.get(query) !== repeat) return;
+
+    replace((shown) => {
+      if (!error) return { data: data?.queryShell ?? null };
+      // As on the other pages (`useReadFailure`): a failure keeps the result
+      // and is reported, and a refusal takes its place. So does any failure
+      // for an empty one, which would go on saying that there is nothing.
+      const { table } = shown.data ?? {};
+      const lost = lostReadError({
+        data: table?.rows.length === 0 ? null : shown.data,
+        error: error as Error,
+      });
+      return lost
+        ? { data: null, error: lost }
+        : { ...shown, outdated: { error: error as Error } };
+    });
+  };
+
   // Use a ref so the useEffect doesn't depend on executeQueryAndCache's identity
   const executeRef = useRef(executeQueryAndCache);
   executeRef.current = executeQueryAndCache;
@@ -217,6 +272,7 @@ export default function LedgerQueryPage() {
     setExecutingQueries(new Set());
     setResultStatus([]);
     executedQueriesRef.current = new Set();
+    repeats.current.clear();
   }, [ledgerId]);
 
   const submitQuery = useCallback(
@@ -534,12 +590,14 @@ export default function LedgerQueryPage() {
                   result={cached?.data || null}
                   error={cached?.error}
                   loading={executingQueries.has(query)}
+                  outdated={cached?.outdated}
                   isInitiallyOpen={
                     index === 0 &&
                     (startupQuery === null || query === startupQuery)
                   }
                   onExecute={handleExecuteFromHistory}
                   onDelete={handleDeleteQuery}
+                  onOutdated={handleOutdatedResult}
                 />
               );
             })}

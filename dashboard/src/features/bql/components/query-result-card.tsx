@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -24,7 +25,11 @@ import { parseQueryChart } from "../lib/chart-utils";
 import { QueryResultChart } from "./query-result-chart";
 import { QueryResultExport } from "./query-result-export";
 import type { QueryShellQuery } from "@/graphql/definitions";
+import { isUnauthenticatedError } from "@/common/apollo/links/auth-error-link";
+import { onRefusedReadsRepeat } from "@/common/apollo/refused-reads";
+import { onCacheClear } from "@/common/hooks/use-apollo-cache";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
+import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { isRetryableQueryError } from "@/common/lib/errors/error-message";
 import { getQueryErrorFeedback } from "../lib/query-error";
@@ -64,10 +69,15 @@ interface QueryResultCardProps {
   result: QueryShellQuery["queryShell"] | null;
   error?: Error | null;
   loading?: boolean;
+  /** `result` is from before a change of the ledger: it is being read again,
+   * or that has failed. */
+  outdated?: { error?: Error };
   isInitiallyOpen?: boolean;
   /** Runs this history query; a returned promise keeps its retry busy. */
   onExecute: (query: string) => void | Promise<unknown>;
   onDelete: (query: string) => void;
+  /** The ledger has changed since `result` was read. `open`: it is on screen. */
+  onOutdated?: (query: string, open: boolean) => void;
 }
 
 /** Result types whose values are plain signed numbers. */
@@ -393,9 +403,11 @@ export function QueryResultCard({
   result,
   error,
   loading,
+  outdated,
   isInitiallyOpen = false,
   onExecute,
   onDelete,
+  onOutdated,
 }: QueryResultCardProps) {
   const { t } = useTranslations();
   const detailsRef = useRef<HTMLDetailsElement>(null);
@@ -414,6 +426,30 @@ export function QueryResultCard({
       detailsRef.current.open = true;
     }
   }, [isInitiallyOpen, loading]);
+
+  // An error, and a run that has no answer yet, stay as they are.
+  const tellOutdated = () => {
+    if (result && !loading) {
+      onOutdated?.(query, Boolean(detailsRef.current?.open));
+    }
+  };
+  const rereading = Boolean(outdated && !outdated.error);
+  const figures = useRefreshFailedToast(outdated?.error, tellOutdated, {
+    reading: rereading,
+  });
+  // A Refresh of the page or a write. Apollo does not watch these results.
+  const onLedgerChange = useEffectEvent(tellOutdated);
+  const onSignedInAgain = useEffectEvent(() => {
+    if (isUnauthenticatedError(outdated?.error)) tellOutdated();
+  });
+  useEffect(() => {
+    const stopClears = onCacheClear(() => onLedgerChange());
+    const stopRepeats = onRefusedReadsRepeat(() => onSignedInAgain());
+    return () => {
+      stopClears();
+      stopRepeats();
+    };
+  }, []);
 
   const handleToggle = () => {
     const isOpen = detailsRef.current?.open || false;
@@ -528,11 +564,25 @@ export function QueryResultCard({
         </div>
       </details>
       <div className="query-result-actions flex items-center gap-1 self-start justify-self-end py-2 pe-3">
+        {/* The result stays while it is read again for a changed ledger, which
+            a slow query takes a while to do. */}
+        {rereading && !loading && (
+          <span
+            role="img"
+            aria-label={t("bql.executing")}
+            title={t("bql.executing")}
+            className="size-4 shrink-0 animate-spin rounded-full border-2 border-current/30 border-t-current text-muted-foreground"
+          />
+        )}
         {/* Same gate as the result body: while this query runs again its
             previous table is hidden, so it must not download unlabelled as
             the current result (w4/297). */}
         {result?.table && !loading && (
-          <QueryResultExport result={result.table} queryString={query} />
+          <QueryResultExport
+            result={result.table}
+            queryString={query}
+            figures={figures}
+          />
         )}
         <Button
           variant="ghost"
