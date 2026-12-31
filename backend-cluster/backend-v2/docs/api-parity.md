@@ -729,11 +729,14 @@ commit (`features/ledger/utils/unanswered-create.ts`, w23-routine/567). Creation
 update/delete resolve an existing ledger under its pin and administrative
 relationship. Nullable command types now accurately describe GraphQL's existing
 nullable inputs. The lifecycle adapter tests exercise actual workflows, the PDP,
-repository state, templates, quotas, and transactional local cleanup with
-controlled external dependencies. The existing failure ordering remains: remote
-bank revocation precedes repository deletion; repository failure rolls back
-local metadata but cannot undo that revocation. Failed repository-ID lookup
-continues to skip bank cleanup without blocking deletion, as in GraphQL.
+repository state, templates, quotas, and local cleanup with controlled external
+dependencies. Deletion removes the repository first, then revokes every member's
+bank connections at Plaid, deletes their rows whether or not Plaid answered, and
+revokes the credentials pinned to the ledger. A refused or failed repository
+deletion changes nothing: anyone but the owner gets `FORBIDDEN`, and after any
+other error the ledger is looked up by ID, so a deletion whose answer was lost
+finishes and returns success. Failed repository-ID lookup continues to skip bank
+cleanup without blocking deletion, as in GraphQL.
 
 On every surface, creating a ledger without `private` (or with `null`) makes it
 private (w1/173, 2026-10-18). `LedgerWorkflow` used to forward an unset value,

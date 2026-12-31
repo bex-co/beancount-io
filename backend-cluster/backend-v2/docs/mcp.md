@@ -1686,11 +1686,12 @@ metadata and clone URLs. REST exposes `POST /api-gateway/v1/ledgers/preview`,
 `previewLedgerSetup` query and the `createLedger`, `updateLedger`, and
 `deleteLedger` mutations.
 
-Deletion uses the same cleanup sequence as GraphQL: it attempts remote bank
-revocation, then deletes local bank metadata and the repository. If repository
-deletion fails, local metadata rolls back, but earlier bank revocations cannot
-be undone. If the preliminary repository-ID lookup fails, bank cleanup is
-skipped and repository deletion still proceeds.
+Only the ledger's owner can delete it; an admin collaborator gets `FORBIDDEN`.
+Deletion uses the same cleanup sequence as GraphQL: it deletes the repository,
+then revokes the ledger's bank connections and deletes their local metadata. If
+repository deletion fails, the bank connections stay as they were. If the
+preliminary repository-ID lookup fails, bank cleanup is skipped and repository
+deletion still proceeds.
 
 ### SSH public keys
 

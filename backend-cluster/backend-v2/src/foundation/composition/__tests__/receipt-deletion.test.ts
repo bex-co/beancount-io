@@ -145,6 +145,10 @@ async function setup({ receiptDeletion = true, bucket = "fixture" } = {}) {
         ok({ receipt_storage: "s3", default_file: "main.bean" }),
     },
     admin: {
+      getLedgerByRepoId: async (id: number) => {
+        if (!repos.has(id)) throw new FavaApiError("missing", 404);
+        return ok(view(id));
+      },
       deleteUser: async (owner: string) => {
         if (!host.accountExists) throw new FavaApiError("missing", 404);
         remove(ownedBy(owner));
@@ -345,9 +349,7 @@ describe("deleting a ledger", () => {
     const f = await setup();
     f.host.onDelete = "lose the answer";
 
-    await expect(f.deleteLedger()).rejects.toMatchObject({
-      category: "SERVICE_UNAVAILABLE",
-    });
+    await expect(f.deleteLedger()).resolves.toMatchObject({ dryRun: false });
     await f.runAfter(1);
     await f.runAfter(7);
     expect(f.store.keys("assets/repo_42/")).toEqual([]);
@@ -378,7 +380,7 @@ describe("deleting a ledger", () => {
 
     await expect(f.deleteLedger()).resolves.toMatchObject({ dryRun: false });
     expect(f.repos.has(42)).toBe(false);
-    // What the deletion's own transaction wrote was not taken back.
+    // The failed insert did not stop the bank rows from going.
     expect(f.written).toEqual(["ledger banks"]);
     expect(loggedErrors()).toEqual([42]);
   });

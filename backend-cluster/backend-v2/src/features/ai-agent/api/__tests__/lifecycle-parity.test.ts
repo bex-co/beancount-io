@@ -7,7 +7,7 @@ import {
 import { request } from "node:http";
 jest.mock("@/foundation/redis/redis-counter", () => mockFakeRedisCounter);
 jest.mock("@/features/plaid/utils/encryption", () => ({
-  decryptToken: () => "fixture-bank-token",
+  decryptToken: (stored: string) => stored.replace("encrypted:", "token:"),
 }));
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -107,7 +107,11 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
   const files = new Map<string, Record<string, string>>([
     ["alice/main", { "main.bean": existingContent }],
   ]);
-  let bankRows = [{ id: "fixture_item", accessToken: "fixture-encrypted" }];
+  // Two members of the ledger, each with a bank of their own on it.
+  let bankRows = [
+    { id: "item_alice", accessToken: "encrypted:alice" },
+    { id: "item_bob", accessToken: "encrypted:bob" },
+  ];
   const events: string[] = [];
   const repoGet = jest.fn(async (owner: string, name: string) => {
     const r = records.get(`${owner}/${name}`);
@@ -268,23 +272,19 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
     events.push("local-bank-delete");
     bankRows = [];
   });
-  const removeItem = jest.fn(async () => {
-    events.push("bank-revoke");
+  const removeItem = jest.fn(async (token: string) => {
+    events.push(`bank-revoke:${token}`);
   });
-  const revokePinnedGrants = jest.fn(async (_db: unknown, repoId: number) => {
-    events.push(`oauth-revoke:${repoId}`);
+  const recorder = (event: string) =>
+    jest.fn(async (_db: unknown, repoId: number) => {
+      events.push(`${event}:${repoId}`);
+    });
+  /** The host's own answer for a repository ID, asked as its administrator. */
+  const adminGetById = jest.fn(async (id: number) => {
+    const found = [...records.values()].find((record) => record.id === id);
+    if (!found) throw new FavaApiError("missing", 404);
+    return envelope(found);
   });
-  const db = {
-    transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
-      const prior = bankRows;
-      try {
-        return await fn({});
-      } catch (error) {
-        bankRows = prior;
-        throw error;
-      }
-    },
-  };
   const models = {
     user: { getById: async () => ({ ledger_username: "alice" }) },
     paidCustomer: {
@@ -295,7 +295,13 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
       getByLedgerRepoId: async () => bankRows,
       deleteByLedgerRepoId: deleteBankRows,
     },
-    oauthGrant: { revokePinnedToLedger: revokePinnedGrants },
+    oauthGrant: { revokePinnedToLedger: recorder("oauth-revoke") },
+    apiKey: { revokePinnedToLedger: recorder("api-key-revoke") },
+    receiptCleanup: {
+      record: async (_db: unknown, row: { ledgerRepoId: number }) => {
+        events.push(`receipts-queued:${row.ledgerRepoId}`);
+      },
+    },
   };
   // The strict store creation idempotency records live in (ADR026).
   const idempotencyRecords = new Map<string, unknown>();
@@ -309,7 +315,11 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
     },
   };
   const workflow = new LedgerWorkflow(
-    { getApiContext, getPublicApiClient } as never,
+    {
+      getApiContext,
+      getPublicApiClient,
+      getAdminClient: () => ({ admin: { getLedgerByRepoId: adminGetById } }),
+    } as never,
     { getUserApiClient: async () => gitea } as never,
     { removeItem } as never,
     {
@@ -318,7 +328,7 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
     } as never,
     {} as never,
     models as never,
-    db as never,
+    {} as never,
     config,
     authorization,
     idempotencyStore as never,
@@ -377,6 +387,7 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
     get,
     subscriptions,
     deleteBankRows,
+    adminGetById,
     authorize,
     getApiContext,
     getPublicApiClient,
@@ -1234,8 +1245,19 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
       }
     },
   );
+  // Everything an ordinary delete does, in order. The pinned credentials of
+  // both kinds go at the same time.
+  const DELETED = [
+    "receipts-queued:42",
+    "repository-delete",
+    "bank-revoke:token:alice",
+    "bank-revoke:token:bob",
+    "local-bank-delete",
+    "oauth-revoke:42",
+    "api-key-revoke:42",
+  ];
   it.each(surfaces)(
-    "deletes repository and linked-bank metadata, revoking the bank once the repository is gone, via %s",
+    "deletes the repository, then every member's bank link and the pinned credentials via %s",
     async (surface) => {
       const f = await fixture();
       try {
@@ -1253,31 +1275,68 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
         );
         expect(f.records.size).toBe(0);
         expect(f.bankRows()).toEqual([]);
-        // w41 w1/m3/010: OAuth grants pinned to the repository go once it
-        // is gone, and so does the bank link.
-        expect(f.events).toEqual([
-          "local-bank-delete",
-          "repository-delete",
-          "bank-revoke",
-          "oauth-revoke:42",
-        ]);
-        expect(f.removeItem).toHaveBeenCalledWith("fixture-bank-token");
+        expect(f.events).toEqual(DELETED);
       } finally {
         await f.close();
       }
     },
   );
   it.each(surfaces)(
-    "rolls back local cleanup and keeps the bank linked when repository deletion fails via %s",
+    "changes nothing when the repository delete fails and the ledger is still there via %s",
     async (surface) => {
       const f = await fixture();
-      f.remove.mockRejectedValue(new Error("repository unavailable"));
+      f.remove.mockRejectedValue(new FavaApiError("unavailable", 503));
       try {
-        expect((await f.call(surface, "delete")).failed).toBe(true);
-        expect(f.records.has("alice/main")).toBe(true);
-        expect(f.bankRows()).toHaveLength(1);
-        expect(f.events).toEqual(["local-bank-delete"]);
-        expect(f.removeItem).not.toHaveBeenCalled();
+        const r = await f.call(surface, "delete");
+        expect(r.failed).toBe(true);
+        expect(r.error?.code).toBe("SERVICE_UNAVAILABLE");
+        expect(f.events).toEqual(["receipts-queued:42"]);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+  it.each(surfaces)(
+    "tells an admin collaborator that only the owner can delete the ledger, and changes nothing, via %s",
+    async (surface) => {
+      const f = await fixture({ ...identity, userId: "usr_bob" });
+      // What Gitea answers everyone but the owner.
+      f.remove.mockRejectedValue(
+        new FavaApiError("Forbidden", 403, {
+          success: false,
+          error: "user should be the owner of the repo",
+        } as never),
+      );
+      try {
+        const r = await f.call(surface, "delete");
+        expect(r.failed).toBe(true);
+        expect(r.error).toMatchObject({
+          code: "FORBIDDEN",
+          message: "Only the owner of alice/main can delete it",
+        });
+        expect(f.remove).toHaveBeenCalledTimes(1);
+        expect(f.events).toEqual(["receipts-queued:42"]);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+  it.each(surfaces)(
+    "finishes a delete whose answer was lost once the ledger is gone via %s",
+    async (surface) => {
+      const f = await fixture();
+      const remove = f.remove.getMockImplementation()!;
+      f.remove.mockImplementationOnce(async (owner, name) => {
+        await remove(owner, name);
+        throw new FavaApiError("late", undefined, undefined, true);
+      });
+      try {
+        const r = await f.call(surface, "delete");
+        expect(r.failed).toBe(false);
+        expect(r.data).toMatchObject({ ledgerId: "alice/main" });
+        expect(f.adminGetById).toHaveBeenCalledWith(42);
+        expect(f.bankRows()).toEqual([]);
+        expect(f.events).toEqual(DELETED);
       } finally {
         await f.close();
       }
@@ -1696,7 +1755,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
       try {
         expect((await f.call(surface, "delete")).failed).toBe(false);
         expect(f.records.size).toBe(0);
-        expect(f.bankRows()).toHaveLength(1);
+        expect(f.bankRows()).toHaveLength(2);
         expect(f.removeItem).not.toHaveBeenCalled();
         expect(f.deleteBankRows).not.toHaveBeenCalled();
       } finally {
