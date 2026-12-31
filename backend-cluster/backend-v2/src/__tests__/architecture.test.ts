@@ -121,7 +121,6 @@ const IMPORT_RULES: ImportRule[] = [
     forbids: isPersistence,
     allow: [
       "src/features/gitea/api/git-proxy-handler.ts -> src/features/auth/data/user-model",
-      "src/features/stripe/api/subscription-resolver.ts -> src/features/store-billing/data/store-subscription-model",
     ],
   },
   {
