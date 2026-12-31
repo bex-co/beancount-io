@@ -13,8 +13,7 @@ import {
   checkSession,
   createSessionLink,
 } from "@/common/apollo/links/session-link";
-import { noteSessionOver } from "@/common/apollo/signed-in-user";
-import { GetCurrentUserDocument } from "@/graphql/definitions";
+import { noteSessionElsewhere } from "@/common/apollo/signed-in-user";
 
 let clientInstance: ReturnType<typeof createApolloCsrClientImpl> | null = null;
 
@@ -41,12 +40,11 @@ function createApolloCsrClientImpl() {
     cache: new InMemoryCache(),
   });
   sessionChannel?.addEventListener("message", ({ data }) => {
-    if (!client.readQuery({ query: GetCurrentUserDocument })?.userProfile)
-      return;
     // Either way it is no longer sure that this user is signed in, and a read
     // that fails must not keep them on the page.
-    noteSessionOver(client);
-    if (data === "signed-out") handleSignedOutSession();
+    const signedOut = data === "signed-out";
+    if (!noteSessionElsewhere(client, signedOut)) return;
+    if (signedOut) handleSignedOutSession();
     else void checkSession(client);
   });
   return client;

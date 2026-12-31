@@ -4,6 +4,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { forgetPageUser } from "@/common/apollo/signed-in-user";
 import { forgetSignedInUser } from "@/common/lib/auth/forget-signed-in-user";
 import { ForgotPasswordForm } from "@/features/auth/components/forgot-password-form";
 import { AuthPageLayout } from "@/features/auth/components/auth-page-layout";
@@ -158,6 +159,7 @@ export default function MobileOAuthConsentPage() {
     await logout();
     forgetSignedInUser();
     await client.clearStore();
+    forgetPageUser(client);
     dispatch(next);
   };
 

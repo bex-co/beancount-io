@@ -30,8 +30,8 @@ export function rememberSignedInUser(id: string) {
 }
 
 /**
- * Whose session ended under the drafts on this page. It stays the first
- * user's when somebody else signs in, so that they can still come back.
+ * Whose session ended under the drafts on this page. When somebody else signs
+ * in, the page and its drafts go (`leavePage` in `signed-in-user.ts`).
  */
 export function getSignedOutUserId() {
   return signedOutUserId;

@@ -2,9 +2,10 @@
  * After a Refresh that failed for lack of a connection, New Entry opened
  * nothing and took the user menu and the ledger switcher away, as if nobody
  * were signed in (w31-routine/710). "The server could not be asked" keeps the
- * user of this page. "Nobody is signed in", or somebody else, does not. The
- * real routes, pages, Refresh, session link and Apollo cache run here; only
- * the network answers are scripted.
+ * user of this page. "Nobody is signed in" does not, and somebody else gets a
+ * page of their own, with nothing left of this one (w31-routine/720). The real
+ * routes, pages, Refresh, session link and Apollo cache run here; only the
+ * network answers are scripted.
  */
 import { ApolloClient, ApolloLink, InMemoryCache } from "@apollo/client";
 import { ApolloProvider } from "@apollo/client/react";
@@ -25,7 +26,10 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authErrorLink } from "@/common/apollo/links/auth-error-link";
 import { createSessionLink } from "@/common/apollo/links/session-link";
-import { hardNavigate } from "@/common/lib/navigation/hard-navigate";
+import {
+  hardNavigate,
+  reloadPage,
+} from "@/common/lib/navigation/hard-navigate";
 import { LogoutDocument } from "@/graphql/definitions";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
@@ -45,6 +49,7 @@ vi.mock("@tanstack/react-router-devtools", () => ({
 }));
 vi.mock("@/common/lib/navigation/hard-navigate", () => ({
   hardNavigate: vi.fn(),
+  reloadPage: vi.fn(),
 }));
 
 const JOURNAL = "/ledger/alice/books/journal";
@@ -117,6 +122,17 @@ async function tryAgain() {
   const shown = document.querySelector<HTMLElement>("[data-sonner-toast]")!;
   await press(within(shown).getByRole("button", { name: "Try Again" }));
 }
+/** Loading anew, with nothing on screen and nothing under way until then. */
+async function expectPageLeft() {
+  expect(reloadPage).toHaveBeenCalledOnce();
+  expect(document.body).toHaveTextContent("");
+  expect(document.querySelector("input, textarea, a, button")).toBeNull();
+  server.requests = [];
+  await settle(31_000);
+  expect(server.requests).toEqual([]);
+  expect(reloadPage).toHaveBeenCalledOnce();
+  expect(hardNavigate).not.toHaveBeenCalled();
+}
 /** Any other page of the ledger, inside the app. */
 async function visit(page: string) {
   await act(() => router.navigate({ to: `/ledger/alice/books/${page}` }));
@@ -136,6 +152,7 @@ beforeEach(() => {
     ]),
   });
   vi.mocked(hardNavigate).mockClear();
+  vi.mocked(reloadPage).mockClear();
   stubLocalStorage({});
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: matchesViewport(query),
@@ -291,9 +308,13 @@ describe("a user who is no longer signed in", () => {
     await visit("errors");
     Object.assign(server, { down: false, session: "bob" });
     await settle(31_000);
-    const menu = await menuShows();
-    expect(menu).toContain("bob@example.test");
-    expect(menu).not.toContain("alice");
+    await expectPageLeft();
+  });
+
+  it("gives way to somebody else whom a Refresh finds", async () => {
+    await openPage();
+    await refresh({ session: "bob" });
+    await expectPageLeft();
   });
 
   describe("with a draft in New Entry", () => {
@@ -325,6 +346,37 @@ describe("a user who is no longer signed in", () => {
       Object.assign(server, { down: false, session: null });
       await settle(31_000);
       await keepsDraft();
+    });
+
+    it("is not shown to somebody else", async () => {
+      server.public = false;
+      await openPage();
+      await typeNote();
+      server.session = null;
+      await settle(31_000);
+      await keepsDraft();
+
+      server.session = "bob";
+      fireEvent.focus(window);
+      await settle();
+      await expectPageLeft();
+    });
+
+    it("is kept for the user when they sign in again", async () => {
+      server.public = false;
+      await openPage();
+      await typeNote();
+      server.session = null;
+      await settle(31_000);
+      await keepsDraft();
+
+      server.session = "alice";
+      fireEvent.focus(window);
+      await settle();
+      expect(notice()).toBeNull();
+      expect(text()).toHaveValue("half typed");
+      expect(signedInControls()).toEqual([true, true, true]);
+      expect(reloadPage).not.toHaveBeenCalled();
     });
 
     it("is not kept on the next page, also when that read fails", async () => {

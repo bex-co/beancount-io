@@ -1,9 +1,13 @@
-import { ApolloLink, type ApolloClient } from "@apollo/client";
-import { tap } from "rxjs";
+import { ApolloLink, Observable, type ApolloClient } from "@apollo/client";
+import { mergeMap, NEVER, of, tap } from "rxjs";
 import { handleSignedOutSession } from "@/common/apollo/links/auth-error-link";
 import {
   askForUser,
   canAskForUserAgain,
+  isAnotherUser,
+  isOutdated,
+  isPageLeft,
+  leavePage,
   noteSessionOver,
   noteUserAnswer,
   noteUserFailure,
@@ -36,32 +40,66 @@ export async function checkSession(client: ApolloClient) {
 }
 
 /**
+ * Once the page makes way for another user's, it sends nothing more, and no
+ * answer to what it had sent arrives.
+ */
+const untilPageIsLeft = new ApolloLink((operation, forward) => {
+  const { client } = operation;
+  if (isPageLeft(client)) return NEVER;
+  return new Observable((observer) =>
+    forward(operation).subscribe({
+      next: (result) => isPageLeft(client) || observer.next(result),
+      error: (error) => isPageLeft(client) || observer.error(error),
+      complete: () => isPageLeft(client) || observer.complete(),
+    }),
+  );
+});
+
+/**
+ * Notes who is signed in. Another user's name never reaches this page: once
+ * the page is left, `untilPageIsLeft` holds that very answer back too.
+ */
+function askWhoIsSignedIn(
+  operation: ApolloLink.Operation,
+  forward: ApolloLink.ForwardFunction,
+): Observable<ApolloLink.Result> {
+  const { client } = operation;
+  const turn = startUserRequest(client);
+  return forward(operation).pipe(
+    tap({ error: () => noteUserFailure(client, turn) }),
+    mergeMap((result) => {
+      if (isPageLeft(client)) return NEVER;
+      const { data, errors } = result;
+      if (sayNobodyIsSignedIn(errors)) noteSessionOver(client);
+      else if (!data || errors?.length) noteUserFailure(client, turn);
+      else {
+        const { userProfile } = data as GetCurrentUserQuery;
+        if (isAnotherUser(client, userProfile)) {
+          // Since then the user of this page may have signed in again.
+          if (isOutdated(client, turn)) {
+            return askWhoIsSignedIn(operation, forward);
+          }
+          leavePage(client);
+        } else noteUserAnswer(client, turn, userProfile);
+      }
+      return of(result);
+    }),
+  );
+}
+
+/**
  * Keep a cache-first profile in sync when a mutation changes the session, and
- * through a read of it that fails (`signed-in-user.ts`).
+ * through a read of it that fails, and leave the page once somebody else is
+ * signed in (`signed-in-user.ts`).
  */
 export function createSessionLink(
   onSignOut: () => void,
   onSignIn?: () => void,
 ) {
-  return new ApolloLink((operation, forward) => {
+  const sessionLink = new ApolloLink((operation, forward) => {
     const { client } = operation;
     const name = operation.operationName ?? "";
-    if (name === "GetCurrentUser") {
-      const turn = startUserRequest(client);
-      return forward(operation).pipe(
-        tap({
-          next: ({ data, errors }) => {
-            if (sayNobodyIsSignedIn(errors)) noteSessionOver(client);
-            else if (!data || errors?.length) noteUserFailure(client, turn);
-            else {
-              const { userProfile } = data as GetCurrentUserQuery;
-              noteUserAnswer(client, turn, userProfile);
-            }
-          },
-          error: () => noteUserFailure(client, turn),
-        }),
-      );
-    }
+    if (name === "GetCurrentUser") return askWhoIsSignedIn(operation, forward);
 
     const turn = startRequest(client);
     const signInField = signInFields.get(name);
@@ -95,4 +133,5 @@ export function createSessionLink(
       }),
     );
   });
+  return untilPageIsLeft.concat(sessionLink);
 }

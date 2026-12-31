@@ -1,5 +1,6 @@
 import type { ApolloClient, ApolloLink } from "@apollo/client";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
+import { reloadPage } from "@/common/lib/navigation/hard-navigate";
 import {
   GetCurrentUserDocument,
   type GetCurrentUserQuery,
@@ -29,10 +30,21 @@ interface Session {
   /** When the session that `user` belongs to was last known to be over. */
   over: number;
   user?: SignedInUser;
+  /**
+   * Whose page this is: the id of the first user it was told of, also while
+   * nobody is signed in. Everything it holds was read or typed for them.
+   */
+  pageUser?: string;
+  /** Somebody else is signed in, and the page makes way for theirs. */
+  left?: boolean;
 }
+
+/** The user of a page that the server could not name before a sign-in. */
+const UNKNOWN = "";
 
 const sessions = new WeakMap<ApolloClient, Session>();
 const listeners = new Set<() => void>();
+const leaveListeners = new Set<() => void>();
 
 function sessionOf(client: ApolloClient) {
   let session = sessions.get(client);
@@ -48,6 +60,10 @@ function cachedUser(client: ApolloClient) {
   return client.readQuery({ query: GetCurrentUserDocument })?.userProfile;
 }
 
+function pageUser(client: ApolloClient) {
+  return (sessionOf(client).pageUser ??= cachedUser(client)?.id);
+}
+
 /** Whether these errors say that nobody is signed in, and not that it failed. */
 export function sayNobodyIsSignedIn(errors: ApolloLink.Result["errors"]) {
   return !!errors?.some(({ extensions }) => {
@@ -59,6 +75,7 @@ export function sayNobodyIsSignedIn(errors: ApolloLink.Result["errors"]) {
 export function startRequest(client: ApolloClient): number {
   const session = sessionOf(client);
   // A Refresh drops the cached user before it asks again.
+  pageUser(client);
   const user = cachedUser(client);
   if (user !== undefined && session.over <= session.answered) {
     session.user = user ?? undefined;
@@ -77,8 +94,48 @@ export function noteUserAnswer(
   user: SignedInUser | null,
 ) {
   const session = sessionOf(client);
+  session.pageUser ??= user?.id;
   session.answered = turn;
   if (session.over <= turn) session.user = user ?? undefined;
+}
+
+/** Whether `user` is somebody else than the user of this page. */
+export function isAnotherUser(client: ApolloClient, user: SignedInUser | null) {
+  const mine = pageUser(client);
+  return !!user && mine !== undefined && user.id !== mine;
+}
+
+/** Whether the session has changed, or was asked about, since that turn. */
+export function isOutdated(client: ApolloClient, turn: number) {
+  const { over, answered } = sessionOf(client);
+  return turn < Math.max(over, answered);
+}
+
+/**
+ * Somebody else is signed in now. What this document holds of its user, in
+ * the cache, in components and in modules, goes with the document. Until the
+ * new one is here the page is empty (`RootProvider`), so nothing asks whether
+ * to leave a draft, and no further answer arrives (`session-link.ts`).
+ */
+export function leavePage(client: ApolloClient) {
+  sessionOf(client).left = true;
+  for (const listener of leaveListeners) listener();
+  // After the page was emptied, or its draft would hold the reload.
+  setTimeout(reloadPage);
+}
+
+export function isPageLeft(client: ApolloClient) {
+  return sessions.get(client)?.left === true;
+}
+
+export function onPageLeft(listener: () => void) {
+  leaveListeners.add(listener);
+  return () => void leaveListeners.delete(listener);
+}
+
+/** For a page that has dropped all it held, and lets another user sign in. */
+export function forgetPageUser(client: ApolloClient) {
+  sessionOf(client).pageUser = undefined;
 }
 
 /** The server could not be asked: puts back the user whom a Refresh dropped. */
@@ -101,6 +158,23 @@ export function noteSessionOver(client: ApolloClient) {
   const session = sessionOf(client);
   session.over = ++session.turn;
   session.user = undefined;
+}
+
+/**
+ * Somebody signed in or out in another tab. Returns whether this concerns the
+ * user of this page, who may then no longer be signed in.
+ */
+export function noteSessionElsewhere(
+  client: ApolloClient,
+  signedOut: boolean,
+): boolean {
+  const known = Boolean(pageUser(client));
+  // Nobody is signed in on this page, and nobody was or is now.
+  if (cachedUser(client) === null && (signedOut || !known)) return false;
+  // Whom the server names next may not be the one this page was read for.
+  if (!known) sessionOf(client).pageUser = UNKNOWN;
+  noteSessionOver(client);
+  return known;
 }
 
 /** Whether the cached user has to be asked for again before it is used. */
@@ -127,7 +201,9 @@ export function canAskForUserAgain(client: ApolloClient, turn: number) {
 
 /**
  * Asks who is signed in. Resolves to whether it was a user of this page whose
- * session has ended. Without an answer the page stays as it is.
+ * session has ended. Without an answer the page stays as it is. An answer
+ * that is still under way may be about the session before, so this does not
+ * wait for that one.
  */
 export async function askForUser(client: ApolloClient): Promise<boolean> {
   const before = cachedUser(client);
@@ -136,6 +212,7 @@ export async function askForUser(client: ApolloClient): Promise<boolean> {
     const { data } = await client.query({
       query: GetCurrentUserDocument,
       fetchPolicy: "network-only",
+      context: { queryDeduplication: false },
     });
     user = data?.userProfile;
   } catch (error) {

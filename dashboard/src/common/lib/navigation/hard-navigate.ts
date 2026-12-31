@@ -16,3 +16,8 @@ export function hardNavigate(
   if (replace) window.location.replace(href);
   else window.location.assign(href);
 }
+
+/** Loads the address on screen as a new document. A test seam, as above. */
+export function reloadPage(): void {
+  window.location.reload();
+}
