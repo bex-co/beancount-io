@@ -20,6 +20,8 @@ export function useStripeRedirect() {
   const formatError = useErrorMessage();
   const router = useRouter({ warn: false });
   const stage = useRef<"creating" | "leaving" | null>(null);
+  /** The page the reader was on when they asked. */
+  const askedOn = useRef<string>(undefined);
 
   const stay = useCallback(() => {
     if (stage.current === "leaving") window.stop();
@@ -27,11 +29,14 @@ export function useStripeRedirect() {
   }, []);
   // The page that asked can outlive the move: a layout's banner always does,
   // and any page does while the next one loads. The browser is stopped before
-  // the next page asks for anything, since that would be stopped too.
+  // the next page asks for anything, since that would be stopped too. The
+  // event's own `pathChanged` compares with the last page the router finished,
+  // which is none on a page the server rendered and the one before while a page
+  // settles: a filter would count as leaving, and Back as staying.
   useEffect(
     () =>
-      router?.subscribe("onBeforeNavigate", ({ pathChanged }) => {
-        if (pathChanged) stay();
+      router?.subscribe("onBeforeNavigate", ({ toLocation }) => {
+        if (toLocation.pathname !== askedOn.current) stay();
       }),
     [router, stay],
   );
@@ -54,6 +59,7 @@ export function useStripeRedirect() {
     onLeave?: () => void;
   }) => {
     stage.current = "creating";
+    askedOn.current = router?.latestLocation.pathname;
     try {
       const session = await createSession();
       if (!session?.success || !session.sessionUrl) {

@@ -10,7 +10,13 @@ import {
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useStripeRedirect } from "../use-stripe-redirect";
 
@@ -95,4 +101,34 @@ it("goes on when only the address of the same page changes", async () => {
   await answer();
   await go("/billing");
   expect(events).toEqual([PAGE]);
+});
+
+// The router knows late, or never, that the page on the screen is the current
+// one: after a page the server rendered it knows none until the first move is
+// over, and while a page settles it still names the one before.
+async function routerHasFinished(pathname?: string) {
+  // Its own answer comes first, or it would replace this one.
+  await waitFor(() => expect(router.state.status).toBe("idle"));
+  act(() =>
+    router.__store.setState((state) => ({
+      ...state,
+      resolvedLocation: pathname
+        ? { ...state.location, pathname, href: pathname }
+        : undefined,
+    })),
+  );
+}
+
+it("goes on when only the address changes on a page the server rendered", async () => {
+  await routerHasFinished(undefined);
+  await go("/billing?from=banner");
+  await answer();
+  expect(events).toEqual([PAGE]);
+});
+
+it("does not take away a reader who went back before the page settled", async () => {
+  await routerHasFinished("/before");
+  await act(async () => router.history.back());
+  await answer();
+  expect(events).toEqual([]);
 });

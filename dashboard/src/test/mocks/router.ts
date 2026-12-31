@@ -39,6 +39,7 @@ export const routerMock = {
   useRouter: () => ({
     history: { block: () => () => {} },
     subscribe: () => () => {},
+    latestLocation: { pathname: TEST_LOCATION_HREF.split("?")[0] },
   }),
   useBlocker: () => ({ status: "idle", reset: () => {}, proceed: () => {} }),
   // Tests render after hydration; SSR-gated controls are already live.
