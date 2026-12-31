@@ -1,4 +1,8 @@
-import { downloadCSV, rowsToCSV } from "@/common/lib/export/csv";
+import {
+  downloadCSV,
+  OUT_OF_DATE_COLUMN,
+  rowsToCSV,
+} from "@/common/lib/export/csv";
 import { localCalendarDate } from "./date";
 import type { StatementExportDocument } from "./model";
 
@@ -27,7 +31,7 @@ export const STATEMENT_CSV_HEADERS = [
   "display_amount",
   "generated_at",
   // New columns go last, so the others keep their place.
-  "out_of_date_notice",
+  OUT_OF_DATE_COLUMN,
 ] as const;
 
 export function statementToCSV(document: StatementExportDocument): string {

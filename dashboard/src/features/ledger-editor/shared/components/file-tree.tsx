@@ -274,7 +274,9 @@ function FolderEntries(props: FolderEntriesProps) {
   const gone = dirPath !== "" && isMissingDirectory(error);
   const entries = gone ? undefined : data?.getLedgerDirContent;
   // A failed refresh keeps the rows.
-  useRefreshFailedToast(entries ? error : undefined, () => void refetch());
+  useRefreshFailedToast(entries ? error : undefined, () => void refetch(), {
+    reading: loading && Boolean(entries),
+  });
   // A new listing that still names it says that it is back.
   const readIfGone = useEffectEvent(() => {
     if (gone) void refetch();

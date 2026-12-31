@@ -167,17 +167,17 @@ export function AccountMappingForm({
   onDraftChange,
 }: AccountMappingFormProps) {
   const { t } = useTranslations();
-  const { accounts, hasList, error, refetch } = usePlaidAccountsForItem(
-    ledgerId,
-    itemId,
-  );
+  const { accounts, hasList, loading, error, refetch } =
+    usePlaidAccountsForItem(ledgerId, itemId);
   const { failure, retrying, retry } = useQueryRetry(
     error,
     refetch,
     JSON.stringify([ledgerId, itemId]),
   );
   // An empty list too: accounts that a failed read missed would look like none.
-  useRefreshFailedToast(hasList ? error : undefined, retry);
+  useRefreshFailedToast(hasList ? error : undefined, retry, {
+    reading: loading && hasList,
+  });
   const { updateMapping, loading: updating } = useUpdateAccountMapping();
   const { updateCurrency, loading: currencyUpdating } =
     useUpdateAccountCurrency();

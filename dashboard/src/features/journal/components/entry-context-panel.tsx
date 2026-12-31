@@ -824,7 +824,9 @@ export function EntryContextPanel({
       skip: skip || !entryHash || !ledgerId,
     },
   );
-  useRefreshFailedToast(data ? error : undefined, () => void refetch());
+  useRefreshFailedToast(data ? error : undefined, () => void refetch(), {
+    reading: loading && Boolean(data),
+  });
   // A first read that failed offers Try Again in place; its error and busy
   // button stay while the retry runs, and another failure hands focus back
   // (w4/1044). A refresh over shown data keeps the toast above instead.

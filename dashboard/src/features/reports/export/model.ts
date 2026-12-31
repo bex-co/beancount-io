@@ -62,8 +62,8 @@ export interface StatementExportContext {
   filters: LedgerSearchParams;
   reportingPeriod: StatementReportingPeriod;
   generatedAt: string;
-  /** Set on a file whose figures the page could not refresh: they are older
-   * than `generatedAt`. A printout has the page's own line instead. */
+  /** Set on a file whose figures may be older than `generatedAt`
+   * (`useOutOfDateNotice`). A printout has the page's own line instead. */
   outOfDateNotice?: string;
 }
 

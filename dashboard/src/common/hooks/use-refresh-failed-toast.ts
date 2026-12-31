@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { toast } from "sonner";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
+import { useShownFigures } from "@/common/hooks/use-out-of-date-notice";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 
@@ -45,23 +46,9 @@ function retryFailedReads() {
 /** The reads it stays for are being read again, or their views have left. */
 function closeSettledToast() {
   if (staying === undefined) return;
-  if (showsFailedRefresh()) return;
+  if ([...views].some(({ current }) => current.stay && current.error)) return;
   toast.dismiss(staying);
   toastCloses();
-}
-
-/** Whether a view shows what its last read could not refresh, also when the
- * reader has closed the toast. For what leaves the page without it. */
-export function showsFailedRefresh() {
-  return [...views].some(({ current }) => current.stay && current.error);
-}
-
-/** Says so on the page, for the printout ({@link RefreshFailedPrintNotice}). */
-function markForPrint() {
-  document.documentElement.toggleAttribute(
-    "data-refresh-failed",
-    showsFailedRefresh(),
-  );
 }
 
 /**
@@ -78,11 +65,15 @@ function markForPrint() {
  * sidebar and the header's filter options do. It is still there on the next
  * page, which may be fine, so its toast closes after the usual time and does
  * not hold that of a page the reader has left (w31-routine/699).
+ *
+ * The toast goes when the read is tried again. A printout and a file go on
+ * saying that the figures may be old until it has succeeded, so pass
+ * `reading` while the view shows them and reads them again.
  */
 export function useRefreshFailedToast(
   error: unknown,
   retry: () => void,
-  { stay = true } = {},
+  { stay = true, reading = false } = {},
 ) {
   const { t } = useTranslations();
   const formatError = useErrorMessage();
@@ -96,11 +87,10 @@ export function useRefreshFailedToast(
     views.add(latest);
     return () => void views.delete(latest);
   }, []);
-  useEffect(() => {
-    if (!error || !stay) return;
-    markForPrint();
-    return () => queueMicrotask(markForPrint);
-  }, [error, stay]);
+  useShownFigures({
+    failed: stay && Boolean(error),
+    reading: stay && reading,
+  });
   useEffect(() => {
     if (!error || isDraftSessionError(error)) return;
     const raise = () => {

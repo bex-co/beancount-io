@@ -7,6 +7,7 @@ import {
 } from "./state-components";
 
 interface QueryViewProps<T> {
+  /** Also true while `data` is on screen and read again. */
   loading: boolean;
   error?: Error | null;
   /**
@@ -56,7 +57,14 @@ export function QueryView<T>({
 }: QueryViewProps<T>) {
   const empty = data == null || Boolean(isEmpty?.(data));
   const { failure, retrying, retry } = useReadFailure(
-    [{ data, error: error ?? undefined, refetch: () => onRetry?.() }],
+    [
+      {
+        data,
+        loading,
+        error: error ?? undefined,
+        refetch: () => onRetry?.(),
+      },
+    ],
     { empty },
   );
 

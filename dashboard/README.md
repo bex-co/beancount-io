@@ -241,9 +241,11 @@ reporting entity is taken from Beancount's `option "title"`; if it is missing,
 the export uses the source ledger name and displays a readiness notice. Other
 report pages do not expose this statement export menu.
 
-A statement exported or printed after a refresh that failed says that its
-figures may be out of date: the Markdown report among its notices, the CSV in
-its last column, `out_of_date_notice`, which is empty otherwise.
+A statement or the Holdings CSV made while the header says Out of date, or
+after a refresh that failed, says that its figures may be out of date, until
+they have been read again. So does a printed ledger page. The Markdown report
+has it among its notices, and each CSV in its last column,
+`out_of_date_notice`, which is empty otherwise.
 
 ## Tech stack
 

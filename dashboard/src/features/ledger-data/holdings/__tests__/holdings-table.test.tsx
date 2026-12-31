@@ -559,9 +559,9 @@ describe("DatasetTable", () => {
     await user.click(screen.getByRole("button", { name: /export .*csv/i }));
     const csv = String(vi.mocked(downloadCSV).mock.calls.at(-1)![0]);
     expect(csv.split("\n").slice(1)).toEqual([
-      '"2000000000","0.0000000015","0.000000003"',
-      '"1000000000","0.00000001","0.000000012"',
-      '"2","0","1"',
+      '"2000000000","0.0000000015","0.000000003",""',
+      '"1000000000","0.00000001","0.000000012",""',
+      '"2","0","1",""',
     ]);
   });
 

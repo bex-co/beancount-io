@@ -150,6 +150,7 @@ export function TransactionReviewTable({
   const {
     accounts: ledgerAccounts,
     hasList: hasAccounts,
+    loading: accountsLoading,
     error: accountsError,
     refetch: refetchAccounts,
   } = usePlaidAccountsForLedger(ledgerId);
@@ -168,6 +169,7 @@ export function TransactionReviewTable({
   useRefreshFailedToast(
     (hasList ? error : undefined) ?? (hasAccounts ? accountsError : undefined),
     retryFailedReads,
+    { reading: (loading && hasList) || (accountsLoading && hasAccounts) },
   );
   const { suggestCategories, loading: aiLoading } = useSuggestPlaidCategories();
   const { submitTransactions, refreshLedger } = useSubmitPlaidTransactions();

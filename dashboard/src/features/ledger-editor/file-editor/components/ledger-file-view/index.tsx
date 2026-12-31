@@ -110,7 +110,7 @@ export default function LedgerFileView({
   const params = useParams({
     from: "/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$",
   });
-  const { data, error, refetch } = useQuery(GetLedgerFileDocument, {
+  const { data, loading, error, refetch } = useQuery(GetLedgerFileDocument, {
     variables: {
       ledgerId: ledgerId,
       path: filePath,
@@ -168,7 +168,9 @@ export default function LedgerFileView({
   // path is still not found.
   const failedRefresh =
     fileContent && error && !isRefusedPath(error) ? error : undefined;
-  useRefreshFailedToast(failedRefresh, () => void refetch());
+  useRefreshFailedToast(failedRefresh, () => void refetch(), {
+    reading: loading && Boolean(fileContent),
+  });
 
   // A path the server refuses is not a file that failed to load: Try Again
   // could never succeed, so show it as not found.

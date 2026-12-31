@@ -13,6 +13,7 @@ interface Read<E> {
    * to the ledger and the filters on screen.
    */
   data: unknown;
+  loading: boolean;
   error?: E;
   refetch: () => Promise<unknown> | void;
 }
@@ -23,10 +24,17 @@ interface Read<E> {
  * because the session has ended does not count while a draft on the page asks
  * its user to sign in again: the error view would take the draft's place.
  */
-export function lostReadError<E>({ data, error }: Omit<Read<E>, "refetch">) {
+export function lostReadError<E>({
+  data,
+  error,
+}: Pick<Read<E>, "data" | "error">) {
   const refused = isReadRefusal(error) && !isDraftSessionError(error);
   return data == null || refused ? error : undefined;
 }
+
+/** The view shows what this read answered before, while it reads it again. */
+const isReadAgain = ({ data, loading }: Read<unknown>) =>
+  loading && data != null;
 
 /**
  * Reads each again. Pending until all have settled, also when one fails while
@@ -73,6 +81,7 @@ export function useReadFailure<E>(
   const stale = lost ? undefined : [...reads, ...optional].find(isStale);
   useRefreshFailedToast(stale?.error, () => void refetch().catch(() => {}), {
     stay: true,
+    reading: [...reads, ...optional].some(isReadAgain),
   });
   return useQueryRetry(
     lost?.error ?? (empty ? reads.find(isStale)?.error : undefined),
@@ -94,7 +103,7 @@ export function useOptionalRead<R extends Read<unknown>>(
   useRefreshFailedToast(
     lostReadError(read) ? undefined : read.error,
     () => void refetchAll([read]).catch(() => {}),
-    { stay },
+    { stay, reading: isReadAgain(read) },
   );
   return read;
 }

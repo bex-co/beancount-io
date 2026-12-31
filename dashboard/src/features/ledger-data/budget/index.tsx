@@ -474,7 +474,8 @@ export default function LedgerBudgetPage() {
       />
 
       <QueryView
-        loading={loading && !budgetGroups}
+        // Its own loading view is for the first read, not for an empty list.
+        loading={loading && budgetGroups?.length !== 0}
         error={error}
         onRetry={retry}
         // The server's own "try again later" sat beside a Try Again button;

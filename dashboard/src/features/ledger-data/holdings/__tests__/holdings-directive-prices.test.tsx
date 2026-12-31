@@ -202,7 +202,7 @@ describe("Holdings values each view from price directives (w5/1231)", () => {
     await user.click(screen.getByRole("button", { name: "Export CSV" }));
     const csv = vi.mocked(downloadCSV).mock.calls[0]![0];
     expect(csv.split(/\r?\n/)[0]).toBe(
-      '"account","units","cost","price","book_value","market_value","unrealized_profit_pct","acquisition_date"',
+      '"account","units","cost","price","book_value","market_value","unrealized_profit_pct","acquisition_date","out_of_date_notice"',
     );
     expect(csv).toContain(
       '"Assets:BrokerEur","10 VTI","180.00","","1800.00 EUR","1800.00 EUR","0","2026-07-01"',

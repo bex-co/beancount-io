@@ -13,6 +13,7 @@ import {
   cacheClears,
   useApolloCacheClear,
 } from "@/common/hooks/use-apollo-cache";
+import { useLedgerChanged } from "@/common/hooks/use-out-of-date-notice";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { focusMainContent } from "@/common/lib/main-content";
 import { GetLatestLedgerCommitDocument } from "@/graphql/definitions";
@@ -69,6 +70,7 @@ function OutOfDateIndicatorInner({
 
   const isOutOfDate =
     localSha !== null && remoteSha !== null && localSha !== remoteSha;
+  useLedgerChanged(isOutOfDate);
 
   if (!isOutOfDate) return null;
 

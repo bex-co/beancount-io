@@ -996,7 +996,7 @@ export default function LedgerAccountsPage({
         </div>
 
         <QueryView
-          loading={loading && !data}
+          loading={loading}
           error={error}
           errorFramed={false}
           // The server's own "try again later" sat beside a Try Again

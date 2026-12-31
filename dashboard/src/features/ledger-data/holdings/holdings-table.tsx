@@ -12,6 +12,7 @@ import { Skeleton } from "@/common/components/ui/skeleton";
 import { Button } from "@/common/components/ui/button";
 import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { ChevronRight, Download } from "lucide-react";
+import { OUT_OF_DATE_COLUMN } from "@/common/lib/export/csv";
 import { downloadCSV } from "@/common/lib/utils/csv-export";
 import React from "react";
 import {
@@ -28,6 +29,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useHasMoreInline } from "@/common/hooks/use-has-more-inline";
 import { toast } from "sonner";
 import { ReportErrorState } from "@/common/components/state-components";
+import { useOutOfDateNotice } from "@/common/hooks/use-out-of-date-notice";
 import { useCombinedRead } from "@/common/hooks/use-read-failure";
 import { getClickableRowProps } from "@/common/components/clickable-row";
 import { AccountPath } from "@/common/components/account-name";
@@ -233,13 +235,19 @@ export const DatasetTable = React.memo(
       return rowsFilter ? { ...valued, rows: rowsFilter(valued.rows) } : valued;
     }, [result, valuation, priceRows, rowsFilter]);
 
+    const outOfDateNotice = useOutOfDateNotice();
     const handleExportCSV = React.useCallback(() => {
       if (!table) return;
 
       const { headers, rows } = table;
       if (rows.length === 0) return;
 
-      const csvContent = tableToCSV(headers, rows, table.recordedPlaces);
+      const notice = outOfDateNotice();
+      const csvContent = tableToCSV(
+        [...headers, OUT_OF_DATE_COLUMN],
+        rows.map((row) => [...row, notice]),
+        table.recordedPlaces,
+      );
       const filename = `holdings-export-${todayIsoDate()}.csv`;
       // A refused download is reported here, with the table kept for another
       // try (w4/329).
@@ -249,7 +257,7 @@ export const DatasetTable = React.memo(
         console.error("Failed to download holdings:", error);
         toast.error(t("common.downloadFailed"));
       }
-    }, [table, t]);
+    }, [table, t, outOfDateNotice]);
 
     const renderTableData = React.useMemo(() => {
       if (!table) return null;

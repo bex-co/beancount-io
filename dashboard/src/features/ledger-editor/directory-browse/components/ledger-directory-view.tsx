@@ -139,6 +139,7 @@ export default function LedgerDirectoryView({
   useRefreshFailedToast(
     data && !isMissingDirectory(error) ? error : undefined,
     () => void refetch(),
+    { reading: loading && Boolean(data) },
   );
   const errorCounts = useErrorCounts(ledgerId);
   // The server renders in its own zone, the browser in the reader's: the

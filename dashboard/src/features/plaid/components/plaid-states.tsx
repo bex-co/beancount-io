@@ -63,7 +63,9 @@ export function PlaidItemsView({
     failure !== undefined &&
     isPlaidAccessError(failure) &&
     !(hasList && isUnauthenticatedError(failure));
-  useRefreshFailedToast(hasList && !refused ? error : undefined, retry);
+  useRefreshFailedToast(hasList && !refused ? error : undefined, retry, {
+    reading: loading && hasList,
+  });
 
   if (refused) return <PlaidAccessNotice ledgerId={ledgerId} />;
   if (hasList) return children(items, loading);

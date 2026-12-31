@@ -185,15 +185,26 @@ export function SubscriptionSection({
   } = useSubscriptionStatus();
   // A failed refresh keeps the plan, and the shared toast says that it is old.
   const planReads = [
-    { data: limits, error: limitsError, refetch: refetchUserLimits },
+    {
+      data: limits,
+      loading: limitsLoading,
+      error: limitsError,
+      refetch: refetchUserLimits,
+    },
     {
       data: subscriptions,
+      loading: subscriptionLoading,
       error: subscriptionError,
       refetch: refetchSubscription,
     },
   ];
   const usageReads = [
-    { data: aiCfoUsage, error: aiCfoError, refetch: refetchAiCfoUsage },
+    {
+      data: aiCfoUsage,
+      loading: aiCfoLoading,
+      error: aiCfoError,
+      refetch: refetchAiCfoUsage,
+    },
   ];
   const planRead = useReadFailure(planReads, { optional: usageReads });
 

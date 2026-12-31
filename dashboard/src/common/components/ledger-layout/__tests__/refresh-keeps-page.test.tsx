@@ -706,6 +706,31 @@ describe.each(Object.keys(PAGES))("%s, when a Refresh fails", (name) => {
     await waitFor(() => expect(toasts()).toHaveLength(0));
   });
 
+  it("is marked as old for a printout until a read has succeeded", async () => {
+    const marked = () =>
+      document.documentElement.hasAttribute("data-refresh-failed");
+    await open(name);
+    expect(marked()).toBe(false);
+    server.failing = () => true;
+    await refresh();
+    expect(marked()).toBe(true);
+
+    const { held } = Object.assign(server, { held: [] as (() => void)[] });
+    fireEvent.click(
+      within(toasts()[0]).getByRole("button", { name: "Try Again" }),
+    );
+    await waitFor(() => expect(held).not.toHaveLength(0));
+    await waitFor(() => expect(toasts()).toHaveLength(0));
+    expect(figures()).toEqual([OLD]);
+    expect(marked()).toBe(true);
+
+    server.failing = () => false;
+    server.held = undefined;
+    act(() => held.forEach((respond) => respond()));
+    await settle();
+    expect(marked()).toBe(false);
+  });
+
   it.each(choices)(
     "shows none of them under another %s, while it loads or when it fails",
     async (choice) => {

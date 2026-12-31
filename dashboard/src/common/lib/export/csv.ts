@@ -5,6 +5,10 @@ import { downloadBlob } from "./download-blob";
 const FORMULA_PREFIX = /^[\t\r]|^\s*[=+\-@]/;
 const PLAIN_NUMBER = /^[+-]?\d+(?:\.\d+)?$/;
 
+/** Last column of a CSV with figures from a page: `useOutOfDateNotice`, which
+ * is empty when there is nothing to say. Always there, so the header is too. */
+export const OUT_OF_DATE_COLUMN = "out_of_date_notice";
+
 export interface CSVOptions {
   quoteAll?: boolean;
 }

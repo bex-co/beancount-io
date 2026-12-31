@@ -101,7 +101,9 @@ export default function LedgerEventsPage() {
   );
   // A failed refresh keeps the events, as Errors keeps its rows.
   const hasEvents = events.length > 0;
-  useRefreshFailedToast(data ? error : undefined, () => void refetch());
+  useRefreshFailedToast(data ? error : undefined, () => void refetch(), {
+    reading: loading && Boolean(data),
+  });
 
   // Get unique event types for filter dropdown
   const eventTypes = useMemo(() => {

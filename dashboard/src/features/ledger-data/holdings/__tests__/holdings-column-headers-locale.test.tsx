@@ -258,7 +258,7 @@ describe("Holdings column headers are translated (w5/1229)", () => {
     await user.click(screen.getByRole("button", { name: "CSV exportieren" }));
     const csv = vi.mocked(downloadCSV).mock.calls[0]![0];
     expect(csv.split(/\r?\n/)[0]).toBe(
-      '"account","units","cost","price","book_value","market_value","unrealized_profit_pct","acquisition_date"',
+      '"account","units","cost","price","book_value","market_value","unrealized_profit_pct","acquisition_date","out_of_date_notice"',
     );
   });
 });

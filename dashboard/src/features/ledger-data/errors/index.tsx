@@ -41,7 +41,9 @@ export default function LedgerErrorsPage() {
   // one Try Again reads both. An empty list is not kept: it would go on
   // saying that the ledger has no errors.
   const hasRows = rows.length > 0;
-  useRefreshFailedToast(data ? error : undefined, () => void refetch());
+  useRefreshFailedToast(data ? error : undefined, () => void refetch(), {
+    reading: loading && Boolean(data),
+  });
 
   return (
     <LedgerPage className="space-y-5 sm:space-y-6">

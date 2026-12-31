@@ -20,7 +20,7 @@ import {
   type ReportExportFailure,
   type ReportExportFormat,
 } from "@/common/analytics/events";
-import { showsFailedRefresh } from "@/common/hooks/use-refresh-failed-toast";
+import { useOutOfDateNotice } from "@/common/hooks/use-out-of-date-notice";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { exportStatementCSV } from "./csv";
 import { exportStatementMarkdown } from "./markdown";
@@ -58,6 +58,7 @@ export function StatementExportMenu({
   ready?: boolean;
 }) {
   const { t, i18n } = useTranslations();
+  const outOfDateNotice = useOutOfDateNotice();
   const actionInProgress = useRef(false);
   const [isBusy, setIsBusy] = useState(false);
   // Only the generation timestamp may diverge from the live report props —
@@ -111,11 +112,7 @@ export function StatementExportMenu({
     let succeeded = false;
     try {
       const currentDocument = refreshStatementGenerationTime(document);
-      if (showsFailedRefresh()) {
-        currentDocument.context.outOfDateNotice = t(
-          "reports.export.outOfDateNotice",
-        );
-      }
+      currentDocument.context.outOfDateNotice = outOfDateNotice();
       await action(currentDocument);
       succeeded = true;
     } catch {

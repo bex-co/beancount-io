@@ -1,8 +1,9 @@
 import { useTranslations } from "@/common/hooks/use-translations";
 
 /**
- * The line at the top of a printout whose figures could not be refreshed. On
- * screen the toast of `useRefreshFailedToast` says so, which is not printed.
+ * The line at the top of a printout whose figures may be old. On screen a
+ * toast or the header says so, and neither is printed.
+ * `use-out-of-date-notice.ts` decides when, as for files.
  */
 export function RefreshFailedPrintNotice() {
   const { t } = useTranslations();

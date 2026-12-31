@@ -95,6 +95,7 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
   useRefreshFailedToast(
     collaboratorsLoaded ? collaboratorsError : null,
     retryCollaborators,
+    { reading: collaboratorsLoaded && collaboratorsRetrying },
   );
   const canInvite = collaboratorsLoaded && !collaboratorsFailure;
   const existingAccess = collaboratorAccessByUsername(collaborators);
