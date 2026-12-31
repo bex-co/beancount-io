@@ -42,7 +42,8 @@ const repo = (
 });
 
 // Gitea checks a substring of the name and optionally the description, with
-// SQL LIKE wildcards and comma-separated alternatives. `uid` limits the owner.
+// SQL LIKE wildcards and comma-separated alternatives. `uid` limits the owner,
+// and `priority_owner_id` only sorts one owner's ledgers first.
 // A query with one `/` is also tried as `owner/name`, lower-cased against the
 // owner as stored (checked against Gitea 1.24.7 on PostgreSQL).
 const REPOS = [
@@ -78,6 +79,7 @@ function wire(r: Repo): Record<string, unknown> {
     id: r.id,
     name: r.name,
     full_name: r.full_name,
+    owner: { id: r.owner },
     private: false,
     empty: false,
     size: 1,
@@ -95,6 +97,7 @@ async function listen(server: http.Server): Promise<string> {
 
 describe("GET /ledgers/search reads the query as words (w21/245)", () => {
   const upstreamCalls: string[] = [];
+  let catalog: Repo[] = REPOS;
   // Searches Gitea is answering right now, and the most at once.
   let inFlight = 0;
   let mostInFlight = 0;
@@ -154,7 +157,8 @@ describe("GET /ledgers/search reads the query as words (w21/245)", () => {
       const desc = url.searchParams.get("includeDesc") === "true";
       const page = Number(url.searchParams.get("page") ?? "1");
       const limit = Number(url.searchParams.get("limit") ?? "20");
-      const found = REPOS.filter(
+      const first = Number(url.searchParams.get("priority_owner_id"));
+      const found = catalog.filter(
         (r) =>
           (uid === null || r.owner === Number(uid)) &&
           (!keywords ||
@@ -166,6 +170,9 @@ describe("GET /ledgers/search reads the query as words (w21/245)", () => {
             (path?.length === 2 &&
               like(r.full_name.split("/")[0], path[0]) &&
               like(r.name.toLowerCase(), path[1]))),
+      );
+      found.sort(
+        (a, b) => Number(b.owner === first) - Number(a.owner === first),
       );
       send(200, {
         ok: true,
@@ -184,6 +191,7 @@ describe("GET /ledgers/search reads the query as words (w21/245)", () => {
 
   beforeEach(() => {
     upstreamCalls.length = 0;
+    catalog = REPOS;
     mostInFlight = 0;
     searchDelayMs = 0;
   });
@@ -446,6 +454,76 @@ describe("GET /ledgers/search reads the query as words (w21/245)", () => {
         );
       }
     }
+  });
+
+  // backend-v2 asks with `owner_id` for a credential that may see one ledger:
+  // the answer is the same search's, cut to that ledger's owner.
+  describe("for one owner's ledgers alone (owner_id)", () => {
+    // Every query shape: Gitea's own paging, several words, a word that names
+    // an owner, a title, a literal word, and an owner pinned with `uid`.
+    const queries = [
+      "",
+      "q=example",
+      "q=book",
+      "q=gallery",
+      "q=open_ledger&include_desc=true",
+      "q=gallery%20book-1",
+      "q=gallery/",
+      "q=open_ledger/kr&include_desc=true",
+      "q=_&include_desc=true",
+      "q=nobody",
+      "uid=11",
+    ];
+    /** Every page of a search, read as backend-v2 reads them. */
+    const everyPage = async (query: string) => {
+      const names: string[] = [];
+      for (let page = 1; ; page++) {
+        const read = await search(`${query}&limit=50&page=${page}`);
+        names.push(...read);
+        if (read.length < 50) return { names, pages: page };
+      }
+    };
+
+    it.each([
+      ["alice", 1],
+      ["open_ledger", 7],
+      ["elsewhere", 9],
+      ["gallery", 11],
+    ])("answers with every match of %s and no other", async (owner, id) => {
+      for (const query of queries) {
+        const all = (await everyPage(query)).names;
+        const only = (await everyPage(`${query}&owner_id=${id}`)).names;
+        expect({ query, names: only.sort() }).toEqual({
+          query,
+          names: all.filter((name) => name.startsWith(`${owner}/`)).sort(),
+        });
+      }
+    });
+
+    it("reads no further than the owner's ledgers, however many others match", async () => {
+      const others = Array.from({ length: 1000 }, (_, i) =>
+        repo(1000 + i, "bob", 2, `bob-book-${i}`, "shared notes"),
+      );
+      catalog = [...others, repo(1, "alice", 1, "my-book", "Household")];
+      for (const [query, searches] of [
+        ["", 1],
+        ["q=bob-book", 1],
+        ["q=alice/", 1],
+        ["q=bob", 2],
+        ["q=bob%20book", 1],
+        ["q=bob%20nothing", 1],
+        ["q=bob-book-_", 1],
+        ["priority_owner_id=2", 1],
+      ] as const) {
+        upstreamCalls.length = 0;
+        const { pages } = await everyPage(`${query}&owner_id=1`);
+        expect({ query, pages, searches: searchesRead().length }).toEqual({
+          query,
+          pages: 1,
+          searches,
+        });
+      }
+    });
   });
 });
 

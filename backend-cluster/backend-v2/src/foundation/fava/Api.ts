@@ -4878,6 +4878,11 @@ export class Api<
         include_desc?: boolean | null;
         /** Uid */
         uid?: number | null;
+        /**
+         * Owner Id
+         * Answer with this owner's ledgers alone. Every other filter keeps its meaning, unlike with uid, and a page shorter than the limit is the last one.
+         */
+        owner_id?: number | null;
         /** Priority Owner Id */
         priority_owner_id?: number | null;
         /** Team Id */

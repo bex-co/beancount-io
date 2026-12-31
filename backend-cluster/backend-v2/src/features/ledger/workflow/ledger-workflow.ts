@@ -101,6 +101,7 @@ import {
   InternalServerError,
   NotFoundError,
   ResourceLimitReachedError,
+  ServiceUnavailableError,
   ValidationError,
 } from "@/shared/errors";
 import {
@@ -522,12 +523,16 @@ const isPin = (identity: Identity, ledger: { fullName: string }): boolean =>
  * empty, so no answer, page signal included, depends on how many other
  * ledgers there are or where the pin sorts among them (w31-routine/448).
  */
-const pinnedCatalogPage = <L extends { fullName: string }>(
+const pinnedCatalog = <L extends { fullName: string }>(
+  identity: Identity,
+  ledgers: readonly L[],
+): L[] => ledgers.filter((ledger) => isPin(identity, ledger));
+
+/** A page that {@link pinnedCatalog} leaves empty, answered without a read. */
+const isPastPinnedCatalog = (
   identity: Identity,
   { page }: ListLedgersParams,
-  ledgers: readonly L[],
-): L[] =>
-  (page ?? 1) > 1 ? [] : ledgers.filter((ledger) => isPin(identity, ledger));
+): boolean => Boolean(identity.ledgerScope) && (page ?? 1) > 1;
 
 /** One ledger-service catalog call. */
 type CatalogPageReader = (query: ListLedgersParams) => Promise<LedgerData[]>;
@@ -2518,20 +2523,19 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       action: AUTHORIZATION_ACTIONS.LEDGER_CATALOG_READ,
       resource: userResource(identity.userId),
     });
+    if (isPastPinnedCatalog(identity, args)) return [];
     const userId = identity.userId;
     const { favaApiClient, favaUser } =
       await this.favaClientFactory.getApiContext(userId);
     // A pinned credential reads the whole owned catalog, so its ledger is
-    // found wherever it sorts; only then is the one-ledger result paged.
+    // found wherever it sorts.
     const ledgers = await this.listUserOwnedLedgersCatalog(
       favaApiClient,
       favaUser.username,
       identity.ledgerScope ? {} : args,
       effectiveCapabilities(identity),
     );
-    return identity.ledgerScope
-      ? pinnedCatalogPage(identity, args, ledgers)
-      : ledgers;
+    return identity.ledgerScope ? pinnedCatalog(identity, ledgers) : ledgers;
   }
 
   private listUserOwnedLedgersCatalog(
@@ -2627,12 +2631,17 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       action: AUTHORIZATION_ACTIONS.LEDGER_CATALOG_READ,
       resource: userResource(identity.userId),
     });
+    if (isPastPinnedCatalog(identity, args)) return [];
     const userId = identity.userId;
+    const pin = identity.ledgerScope;
+    const pinOwnerId = pin ? await this.ledgerOwnerId(userId, pin) : undefined;
+    if (pin && pinOwnerId === undefined) return [];
     const query = filterNullish({
       q: args.q,
       topic: args.topic,
       include_desc: args.includeDesc,
       uid: args.uid,
+      owner_id: pinOwnerId,
       priority_owner_id: args.priorityOwnerId,
       team_id: args.teamId,
       starred_by: args.starredBy,
@@ -2665,14 +2674,14 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       );
     };
 
-    // A pinned credential reads the matches until its ledger turns up or they
-    // run out, so the caller's filters keep their meaning wherever the pin
-    // sorts; only then is the one-ledger result paged.
-    if (identity.ledgerScope) {
+    // A pinned credential reads its owner's matches until its ledger turns up
+    // or they run out: the caller's filters keep their meaning wherever the
+    // pin sorts, and the rest of the public catalog is never read.
+    if (pin) {
       const matches = await readGiteaPages(readPage, {
         enough: (read) => read.some((ledger) => isPin(identity, ledger)),
       });
-      return pinnedCatalogPage(identity, args, matches);
+      return pinnedCatalog(identity, matches);
     }
 
     // Search never returns every match: without a `limit` it reads one page
@@ -2684,6 +2693,31 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       page: args.page ?? undefined,
       limit: args.limit ?? HOST_DEFAULT_LIMIT,
     });
+  }
+
+  /**
+   * The host's ID for a ledger's owner, or `undefined` when the user cannot
+   * read the ledger.
+   */
+  private async ledgerOwnerId(
+    userId: string,
+    ledgerId: string,
+  ): Promise<number | undefined> {
+    const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
+    const gitea = await this.giteaClientFactory.getUserApiClient(userId);
+    try {
+      const { data } = await gitea.repos.repoGet(ledgerOwner, ledgerName, {
+        format: "json",
+      });
+      return data.owner?.id;
+    } catch (error) {
+      if (error instanceof Response && error.status === 404) return undefined;
+      workflowLogger.error("Failed to look up a ledger's owner", {
+        ledgerId,
+        error: summarizeHttpError(error),
+      });
+      throw new ServiceUnavailableError("Ledger repository");
+    }
   }
 
   async getLedger({

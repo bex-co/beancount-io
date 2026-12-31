@@ -2281,32 +2281,148 @@ describe("LedgerWorkflow", () => {
     });
 
     // w31-routine/448
-    it("reads a pinned search with the caller's filters only until its ledger turns up", async () => {
-      const serve = giteaPaged(catalogFixture(120));
-      mockFavaApiClient.ledgers.searchLedgers.mockImplementation(
-        (query: PageQuery) =>
-          serve(query).then(({ data }) => ({
-            data: { ...data, data: { data: data.data } },
-          })),
-      );
-      const identity = { ...IDENTITY, ledgerScope: "testuser/ledger-082" };
+    describe("for a credential pinned to one ledger", () => {
+      const PIN = "testuser/ledger-082";
+      const PINNED = { ...IDENTITY, ledgerScope: PIN };
+      const PIN_OWNER_ID = 7;
+      type SearchQuery = PageQuery & { q?: string; owner_id?: number };
+      const repoGet = jest.fn();
+      /** `count` public ledgers of others, which sort before the pin's. */
+      const publicCatalog = (count: number) =>
+        catalogFixture(count).map((ledger) => ({
+          ...ledger,
+          full_name: `someone/${ledger.name}`,
+        }));
+      const searched = () => mockFavaApiClient.ledgers.searchLedgers.mock.calls;
 
-      const result = await workflow.searchLedgers({
-        identity,
-        args: { q: "ledger", page: 1, limit: 10 },
+      /** Searches as the ledger service does: names holding `q`, one owner's alone when asked. */
+      function serveSearch(
+        ledgers: ReturnType<typeof catalogFixture>,
+        { knowsOwnerId = true } = {},
+      ) {
+        mockFavaApiClient.ledgers.searchLedgers.mockImplementation(
+          async ({ q, owner_id, ...page }: SearchQuery) => {
+            const found = ledgers.filter(
+              ({ full_name }) =>
+                full_name.includes(q ?? "") &&
+                (!knowsOwnerId ||
+                  owner_id === undefined ||
+                  (owner_id === PIN_OWNER_ID &&
+                    full_name.startsWith("testuser/"))),
+            );
+            const { data } = await giteaPaged(found)(page);
+            return { data: { ...data, data: { data: data.data } } };
+          },
+        );
+      }
+
+      beforeEach(() => {
+        repoGet
+          .mockReset()
+          .mockResolvedValue({ data: { owner: { id: PIN_OWNER_ID } } });
+        giteaClientFactory.getUserApiClient.mockResolvedValue({
+          repos: { repoGet },
+        });
       });
 
-      expect(ids(result)).toEqual(["testuser/ledger-082"]);
-      expect(mockFavaApiClient.ledgers.searchLedgers.mock.calls).toEqual([
-        [{ q: "ledger", page: 1, limit: 50 }],
-        [{ q: "ledger", page: 2, limit: 50 }],
-      ]);
-      expect(
-        await workflow.searchLedgers({
-          identity,
-          args: { q: "ledger", page: 2, limit: 10 },
-        }),
-      ).toEqual([]);
+      it("reads its owner's matches only until the ledger turns up", async () => {
+        serveSearch([...publicCatalog(1000), ...catalogFixture(120)]);
+
+        const result = await workflow.searchLedgers({
+          identity: PINNED,
+          args: { q: "ledger", page: 1, limit: 10 },
+        });
+
+        expect(ids(result)).toEqual([PIN]);
+        expect(repoGet.mock.calls).toEqual([
+          ["testuser", "ledger-082", { format: "json" }],
+        ]);
+        expect(searched()).toEqual([
+          [{ q: "ledger", owner_id: PIN_OWNER_ID, page: 1, limit: 50 }],
+          [{ q: "ledger", owner_id: PIN_OWNER_ID, page: 2, limit: 50 }],
+        ]);
+      });
+
+      it.each(["ledger-0", "someone", "nothing", undefined])(
+        "reads one page of a large catalog when the pin does not match q=%s",
+        async (q) => {
+          serveSearch([
+            ...publicCatalog(1000),
+            { ...catalogFixture(1)[0], full_name: "testuser/travel" },
+          ]);
+
+          expect(
+            await workflow.searchLedgers({ identity: PINNED, args: { q } }),
+          ).toEqual([]);
+          expect(searched()).toHaveLength(1);
+        },
+      );
+
+      it("keeps the caller's own owner filters beside the pin's owner", async () => {
+        serveSearch(catalogFixture(100));
+
+        const result = await workflow.searchLedgers({
+          identity: PINNED,
+          args: { uid: 3, priorityOwnerId: 4 },
+        });
+
+        expect(ids(result)).toEqual([PIN]);
+        expect(searched()[0]).toEqual([
+          {
+            uid: 3,
+            priority_owner_id: 4,
+            owner_id: PIN_OWNER_ID,
+            page: 1,
+            limit: 50,
+          },
+        ]);
+      });
+
+      it("finds the ledger when the ledger service does not know owner_id", async () => {
+        serveSearch([...publicCatalog(120), ...catalogFixture(120)], {
+          knowsOwnerId: false,
+        });
+
+        expect(
+          ids(await workflow.searchLedgers({ identity: PINNED, args: {} })),
+        ).toEqual([PIN]);
+      });
+
+      it("answers a later page of the search and of the owned list without a read", async () => {
+        const args = { page: 2, limit: 10 };
+        expect(
+          await workflow.searchLedgers({
+            identity: PINNED,
+            args: { q: "ledger", ...args },
+          }),
+        ).toEqual([]);
+        expect(
+          await workflow.listUserOwnedLedgers({ identity: PINNED, args }),
+        ).toEqual([]);
+        expect(repoGet).not.toHaveBeenCalled();
+        expect(searched()).toEqual([]);
+        expect(
+          mockFavaApiClient.ledgers.listUserLedgers,
+        ).not.toHaveBeenCalled();
+      });
+
+      it("finds nothing, without a search, once the user cannot read the ledger", async () => {
+        repoGet.mockRejectedValue(new Response(null, { status: 404 }));
+
+        expect(
+          await workflow.searchLedgers({ identity: PINNED, args: {} }),
+        ).toEqual([]);
+        expect(searched()).toEqual([]);
+      });
+
+      it("fails, rather than searching every ledger, when the owner lookup fails", async () => {
+        repoGet.mockRejectedValue(new Response(null, { status: 502 }));
+
+        await expect(
+          workflow.searchLedgers({ identity: PINNED, args: {} }),
+        ).rejects.toThrow(ServiceUnavailableError);
+        expect(searched()).toEqual([]);
+      });
     });
   });
 

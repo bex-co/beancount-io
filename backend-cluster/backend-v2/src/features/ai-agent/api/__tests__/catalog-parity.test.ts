@@ -69,6 +69,7 @@ async function fixture(
     }),
     getUserApiClient: async () => ({
       user: { userCurrentCheckStarring: async () => ({ status: 404 }) },
+      repos: { repoGet: async () => ({ data: { owner: { id: 1 } } }) },
     }),
   };
   const user = {
@@ -1027,6 +1028,8 @@ describe("pinned catalog disclosure", () => {
           const { rows, page } = await read(f, kind, query, gqlArgs);
           expect(rows).toEqual([]);
           expect(page.hasMore).toBe(false);
+          expect(f.ledgers.listUserLedgers).not.toHaveBeenCalled();
+          expect(f.ledgers.searchLedgers).not.toHaveBeenCalled();
         } finally {
           await f.close();
         }

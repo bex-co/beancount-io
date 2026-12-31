@@ -991,6 +991,23 @@
             }
           },
           {
+            "name": "owner_id",
+            "in": "query",
+            "required": false,
+            "description": "Answer with this owner's ledgers alone. Every other filter keeps its meaning, unlike with uid, and a page shorter than the limit is the last one.",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Id"
+            }
+          },
+          {
             "name": "priority_owner_id",
             "in": "query",
             "required": false,

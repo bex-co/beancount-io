@@ -24,6 +24,7 @@ import {
   repoMatchesTerm,
   searchPage,
   searchTerms,
+  type SearchPage,
 } from "./ledger-search";
 import {
   BadUserInputError,
@@ -239,11 +240,16 @@ export function setLedgersHandler(router: Router): void {
   router.get("/ledgers/search", authMiddleware, async (ctx) => {
     const client = giteaClientForRequest(ctx);
     const q = ctx.query;
+    // Answers with this owner's ledgers alone, for a caller that may see no
+    // others. Gitea still applies every filter: `uid` would change what the
+    // others mean, while `priority_owner_id` only sorts the owner's ledgers
+    // first, so they are the first pages and the search ends where they do.
+    const onlyOwner = intQuery(q.owner_id);
     const filters = {
       topic: boolQuery(q.topic),
       includeDesc: boolQuery(q.include_desc),
       uid: intQuery(q.uid),
-      priority_owner_id: intQuery(q.priority_owner_id),
+      priority_owner_id: onlyOwner ?? intQuery(q.priority_owner_id),
       team_id: intQuery(q.team_id),
       starredBy: intQuery(q.starred_by),
       private: boolQuery(q.private),
@@ -254,6 +260,20 @@ export function setLedgersHandler(router: Router): void {
       exclusive: boolQuery(q.exclusive),
       sort: strQuery(q.sort),
       order: strQuery(q.order),
+    };
+    const searchRepos = async (
+      query: Parameters<typeof client.repos.repoSearch>[0],
+    ): Promise<SearchPage<Repository>> => {
+      const res = await client.repos.repoSearch(query);
+      const body = res.data as { ok?: boolean; data?: Repository[] };
+      const repos = body.data ?? [];
+      return {
+        ok: body.ok ?? null,
+        data:
+          onlyOwner === undefined
+            ? repos
+            : repos.filter((repo) => repo.owner?.id === onlyOwner),
+      };
     };
     const page = intQuery(q.page);
     const limit = intQuery(q.limit);
@@ -296,18 +316,14 @@ export function setLedgersHandler(router: Router): void {
       owners.size === 0 &&
       !terms.some(needsLiteralMatch)
     ) {
-      const res = await client.repos.repoSearch({
+      const { data, ok } = await searchRepos({
         // Blank text is no search at all.
         q: terms.length === 0 ? undefined : strQuery(q.q),
         ...filters,
         page,
         limit,
       });
-      const body = res.data as { ok?: boolean; data?: Repository[] };
-      ctx.body = successResponse({
-        data: (body.data ?? []).map(toLedgerPublic),
-        ok: body.ok ?? null,
-      });
+      ctx.body = successResponse({ data: data.map(toLedgerPublic), ok });
       return;
     }
 
@@ -338,15 +354,12 @@ export function setLedgersHandler(router: Router): void {
     const start = (window.page - 1) * size;
     const { matches, ok } = await readMatches(
       searches.length,
-      async (search, upstreamPage) => {
-        const res = await client.repos.repoSearch({
+      (search, upstreamPage) =>
+        searchRepos({
           ...searches[search],
           page: upstreamPage,
           limit: SEARCH_FETCH_LIMIT,
-        });
-        const body = res.data as { ok?: boolean; data?: Repository[] };
-        return { ok: body.ok ?? null, data: body.data ?? [] };
-      },
+        }),
       {
         keep: (repo) =>
           terms.every((term) => {
