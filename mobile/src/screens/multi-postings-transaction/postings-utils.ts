@@ -163,12 +163,13 @@ export function readTypedAmount(
   const invalid: AmountReading = { kind: "invalid" };
   let trimmed = asciiAmountSigns(toAsciiNumerals(input))
     // Grouping by whitespace — a space, no-break or narrow no-break space,
-    // or the tab a copied spreadsheet range puts between cells — between
-    // digits and a group of three: "1 234,56" (French, Russian, …), as the
-    // dashboard's `\s` grouping reads it.
-    .replace(/(\d)\s(?=\d{3}(?!\d))/g, "$1")
-    // And by an apostrophe (Swiss, Liechtenstein): "1'234.50" (w21/920).
-    .replace(/(\d)['\u2019\u02bc](?=\d{3}(?!\d))/g, "$1")
+    // or the tab a copied spreadsheet range puts between cells — or by an
+    // apostrophe (Swiss, Liechtenstein), between digits and a group of
+    // three: "1 234,56" (French, Russian, …), "1'234.50" (w21/920), as the
+    // dashboard reads them. One pass for both marks: reading the space
+    // groups first stranded an apostrophe group behind the six digits now
+    // following it, so "810'741 942" was refused while "810 741'942" read.
+    .replace(/(\d)[\s'\u2019\u02bc](?=\d{3}(?!\d))/g, "$1")
     .trim();
   if (!trimmed) return invalid;
   // The Arabic thousands separator groups three digits and is never a decimal

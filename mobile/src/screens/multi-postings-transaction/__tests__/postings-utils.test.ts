@@ -1540,6 +1540,17 @@ describe("parseExactAmount with lakh and apostrophe grouping", () => {
     expect(parseExactAmount("12'345")).toBe("12345");
   });
 
+  // Both grouping marks in one number, in either order: the dashboard reads
+  // each mark where it groups three digits (`810'741 942` is 810741942
+  // there). Reading the space groups before the apostrophe groups stranded
+  // the apostrophe group behind the six digits now following it, so the
+  // apostrophe-first spelling was refused while the space-first one read.
+  it("reads a space group beside an apostrophe group, in either order", () => {
+    expect(parseExactAmount("810'741 942")).toBe("810741942");
+    expect(parseExactAmount("810 741'942")).toBe("810741942");
+    expect(parseExactAmount("1'234 567,89")).toBe("1234567.89");
+  });
+
   it("keeps the rules it must not disturb", () => {
     expect(parseExactAmount("1,250")).toBe("1250");
     expect(parseExactAmount("1,25")).toBe("1.25");
