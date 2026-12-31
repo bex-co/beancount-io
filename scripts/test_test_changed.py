@@ -184,10 +184,12 @@ class SplitRouteTest(unittest.TestCase):
     def test_a_part_of_a_page_selects_the_tests_that_render_its_route(self) -> None:
         inputs = changed.select_js("dashboard", [self.PAGE_PART], set())[0]
         self.assertIn(self.ROUTE, inputs)
-        # The rest of the way is plain imports, which `vitest related` follows from the route.
-        importers = changed.dashboard_importers()
-        self.assertIn("dashboard/src/routeTree.gen.ts", importers[self.ROUTE])
-        self.assertIn(self.ROUTE_TEST, importers["dashboard/src/routeTree.gen.ts"])
+        # The rest of the way is plain imports, which `vitest related` follows from the route: routeTree.gen.ts
+        # imports every file that declares a route, and the test imports that. Git ignores the tree, so a fresh
+        # checkout has none to read here; the router plugin writes it whenever vitest starts.
+        self.assertIn("createFileRoute(", (changed.ROOT / self.ROUTE).read_text())
+        self.assertIn("@/routeTree.gen", changed.JS_IMPORT.findall((changed.ROOT / self.ROUTE_TEST).read_text()))
+        self.assertRegex((changed.ROOT / "dashboard/vitest.config.ts").read_text(), r"(?m)^ +tanstackRouter\(")
 
     def test_the_routes_are_those_that_reach_the_change(self) -> None:
         page, part, route = "dashboard/src/features/a/page.tsx", "dashboard/src/features/a/part.tsx", "dashboard/src/routes/a.tsx"
