@@ -919,7 +919,7 @@ const enPlaid: Record<string, TranslationEntry> = {
   // Transaction Review - why the ledger refused a Submit or Delete
   "plaid.transactionReview.refusal.alreadySynced": {
     message:
-      "{row} is already in your ledger, perhaps from an earlier submit that seemed to fail. Reload the page to update this list instead of submitting it again.",
+      "{row} is already in your ledger, perhaps from an earlier submit that seemed to fail.",
     description:
       "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
@@ -937,9 +937,66 @@ const enPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
-      "{row} is already in your ledger, so it can't be deleted from this list. Reload the page to update the list.",
+      "{row} is already in your ledger, so it can't be deleted from this list.",
     description:
       "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadySyncedRows": {
+    message:
+      "{rows} are already in your ledger, perhaps from an earlier submit that seemed to fail.",
+    description:
+      "Shown beside Submit when the ledger refuses several rows it already imported - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedgerRows": {
+    message:
+      "{rows} are already in your ledger. Delete them from this list instead of submitting them again.",
+    description:
+      "Shown beside Submit when the ledger already holds entries imported from several of these bank rows - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.pendingInLedgerRows": {
+    message:
+      "{rows} are already in your ledger as pending transactions. In the journal, change each of those transactions' date and amount to match its row, then delete the rows from this list instead of submitting them.",
+    description:
+      "Shown beside Submit when the ledger already holds the entries imported from several of these charges while they were pending, perhaps with other dates and amounts - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSyncedRows": {
+    message:
+      "{rows} are already in your ledger, so they can't be deleted from this list.",
+    description:
+      "Shown in the Delete confirmation when several selected rows were already imported into the ledger - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.rowGone": {
+    message:
+      "{row} is no longer in this list. A bank sync may have replaced it, or it may have been submitted or deleted elsewhere.",
+    description:
+      "Shown after a refused Submit or Delete when a selected row is no longer staged on the server, once the list was read again without it - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.rowsGone": {
+    message:
+      "{rows} are no longer in this list. A bank sync may have replaced them, or they may have been submitted or deleted elsewhere.",
+    description:
+      "Shown after a refused Submit or Delete when several selected rows are no longer staged on the server, once the list was read again without them - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.othersKept": {
+    message:
+      "The list is now up to date, and your other selections are unchanged.",
+    description:
+      "Follows the reason a Submit or Delete was refused, when the rows it was about have left the list and other rows are still selected",
+  },
+  "plaid.transactionReview.refusal.moreRows": {
+    message: "{count} more",
+    description:
+      "Last item of the list of rows in a refusal that names only the first ten, as in 'A, B and 3 more' - interpolation: {count} (base key for pluralization)",
+  },
+  "plaid.transactionReview.refusal.moreRows_one": {
+    message: "{count} more",
+    description:
+      "Last item of the list of rows in a refusal that names only the first ten, as in 'A, B and 3 more' - interpolation: {count} - singular form",
+  },
+  "plaid.transactionReview.refusal.moreRows_other": {
+    message: "{count} more",
+    description:
+      "Last item of the list of rows in a refusal that names only the first ten, as in 'A, B and 3 more' - interpolation: {count} - plural form",
   },
   "plaid.transactionReview.refusal.fileNotFound": {
     message: "The file {file} isn't in this ledger. Choose another file.",

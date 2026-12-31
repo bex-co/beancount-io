@@ -62,17 +62,25 @@ import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/common/hooks/use-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
+import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { ledgerDateFormat } from "@/common/lib/format/ledger-date";
 import { Amount } from "@/common/components/amount";
 import { BulkTargetPopover } from "./bulk-target-popover";
-import { readBankWriteRefusal } from "../utils/bank-write-refusal";
+import {
+  readBankWriteRefusal,
+  rowsGoneReason,
+  type RefusalNames,
+} from "../utils/bank-write-refusal";
 
 const SKELETON_ROWS = 5;
 
 /** The least confidence AI Fill fills a target with, as Smart Import (w4/324). */
 const MIN_AI_FILL_CONFIDENCE = 0.5;
+
+/** The most rows a refusal names before it counts the rest. */
+const MAX_NAMED_ROWS = 10;
 
 /**
  * Column sizing. The table fills its card and scrolls sideways only once the
@@ -99,9 +107,13 @@ export function TransactionReviewTable({
   ledgerId,
 }: TransactionReviewTableProps) {
   const { t, i18n } = useTranslations();
-  const { transactions, loading, refetch } = useUnsyncedTransactions(
+  const { transactions, loading, error, refetch } = useUnsyncedTransactions(
     ledgerId,
     accountId,
+  );
+  useRefreshFailedToast(
+    transactions.length > 0 ? error : undefined,
+    () => void refetch().catch(() => undefined),
   );
   // Filter options come from the ledger's persisted accounts, not the fetched
   // rows, so an account with nothing left to review still appears. Backed by
@@ -126,7 +138,12 @@ export function TransactionReviewTable({
   const cardRef = useRef<HTMLDivElement>(null);
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
 
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selection, setSelectedIds] = useState<Set<string>>(new Set());
+  // A row that left the list is no longer selected: nothing on screen could
+  // clear it, and Submit would keep asking for its accounts (w31-routine/684).
+  const selectedIds = new Set(
+    transactions.flatMap(({ id }) => (selection.has(id) ? [id] : [])),
+  );
   const [targetAccounts, setTargetAccounts] = useState<Map<string, string>>(
     new Map(),
   );
@@ -152,23 +169,71 @@ export function TransactionReviewTable({
     targetAccountsRef.current = targetAccounts;
   });
 
-  /** A refused Submit or Delete names the row or account it is about. */
-  const describeWriteFailure = (err: unknown, fallbackKey: string) => {
-    const refusal = readBankWriteRefusal(
-      err,
-      (transactionId) => {
-        const tx = transactions.find(
-          (row) => row.transactionId === transactionId,
-        );
-        return tx && `${tx.merchantName || tx.name} (${formatDate(tx.date)})`;
-      },
-      (plaidAccountId) =>
-        ledgerAccounts.find((account) => account.id === plaidAccountId)
-          ?.accountName,
-    );
-    return refusal
-      ? t(refusal.key, refusal.values)
-      : formatError(err, fallbackKey);
+  const rowName = (tx: (typeof transactions)[number]) =>
+    `${tx.merchantName || tx.name} (${formatDate(tx.date)})`;
+
+  const refusalNames: RefusalNames = {
+    row: (transactionId) => {
+      const tx = transactions.find(
+        (row) => row.transactionId === transactionId,
+      );
+      return tx && rowName(tx);
+    },
+    account: (plaidAccountId) =>
+      ledgerAccounts.find((account) => account.id === plaidAccountId)
+        ?.accountName,
+    list: (rows, every) => {
+      const rest = every ? 0 : rows.length - MAX_NAMED_ROWS;
+      return new Intl.ListFormat(i18n.language).format(
+        rest > 0
+          ? [
+              ...rows.slice(0, MAX_NAMED_ROWS),
+              t("plaid.transactionReview.refusal.moreRows", { count: rest }),
+            ]
+          : rows,
+      );
+    },
+  };
+
+  /**
+   * Why a Submit or Delete of the selected rows failed, naming the rows or the
+   * account it is about. When some of the rows have left the server's list, it
+   * is read again first: they go, everything else stays as the reader set it,
+   * and the next try goes through (w31-routine/684). `selectionGone` when that
+   * left nothing selected.
+   */
+  const explainWriteFailure = async (err: unknown, fallbackKey: string) => {
+    const refusal = readBankWriteRefusal(err, refusalNames);
+    if (!refusal)
+      return { message: formatError(err, fallbackKey), selectionGone: false };
+    const { reasons } = refusal;
+    let selectionGone = false;
+    if (refusal.listOutdated) {
+      const listed = await refetch()
+        .then(({ data }) => data?.getUnsyncedPlaidTransactions)
+        .catch(() => undefined);
+      const sent = transactions.filter((tx) => selectedIds.has(tx.id));
+      const gone = listed
+        ? sent.filter((tx) => !listed.some(({ id }) => id === tx.id))
+        : [];
+      if (gone.length > 0) {
+        if (reasons.length === 0)
+          reasons.push(rowsGoneReason(gone.map(rowName), refusalNames));
+        selectionGone = gone.length === sent.length;
+        if (!selectionGone)
+          reasons.push({
+            key: "plaid.transactionReview.refusal.othersKept",
+            values: {},
+          });
+      }
+    }
+    return {
+      message:
+        reasons.map(({ key, values }) => t(key, values)).join("\n") ||
+        // The list could not be read, which the next try does again.
+        t(fallbackKey),
+      selectionGone,
+    };
   };
 
   const getSourceAccount = (transaction: {
@@ -334,13 +399,12 @@ export function TransactionReviewTable({
         return true;
       } catch (err) {
         // Every selection and account stays as it was, so the reader fixes
-        // the one row the refusal names and submits again.
-        setSubmitFailure(
-          describeWriteFailure(
-            err,
-            "plaid.transactionReview.toast.submissionFailedDescription",
-          ),
+        // the rows the refusal names and submits again.
+        const { message } = await explainWriteFailure(
+          err,
+          "plaid.transactionReview.toast.submissionFailedDescription",
         );
+        setSubmitFailure(message);
         return false;
       }
     });
@@ -374,13 +438,22 @@ export function TransactionReviewTable({
         void refetch();
         return true;
       } catch (err) {
-        // The confirmation stays open on the same rows, saying why.
-        setDeleteFailure(
-          describeWriteFailure(
-            err,
-            "plaid.transactionReview.toast.deletionFailedDescription",
-          ),
+        const { message, selectionGone } = await explainWriteFailure(
+          err,
+          "plaid.transactionReview.toast.deletionFailedDescription",
         );
+        if (selectionGone) {
+          // Nothing is left to confirm.
+          setDeleteOpen(false);
+          toast({
+            title: t("plaid.transactionReview.toast.deletionFailed"),
+            description: message,
+            variant: "destructive",
+          });
+        } else {
+          // The confirmation stays open on the rows still there, saying why.
+          setDeleteFailure(message);
+        }
         return false;
       }
     });
@@ -598,10 +671,24 @@ export function TransactionReviewTable({
     );
   }
 
+  /** The ledger's answer to the last Submit, until the next attempt. */
+  const submitFailureAlert = submitFailure && (
+    <Alert variant="destructive" role="alert" className="mb-4">
+      <AlertCircle className="h-4 w-4" />
+      <AlertTitle>
+        {t("plaid.transactionReview.toast.submissionFailed")}
+      </AlertTitle>
+      <AlertDescription className="whitespace-pre-line">
+        {submitFailure}
+      </AlertDescription>
+    </Alert>
+  );
+
   if (transactions.length === 0) {
     return (
       <Card>
         <CardContent className="pt-6">
+          {submitFailureAlert}
           <div className="flex flex-col items-center justify-center py-8 text-center">
             <AlertCircle className="h-12 w-12 text-muted-foreground mb-4" />
             <h3 className="text-lg font-semibold mb-2">
@@ -707,7 +794,9 @@ export function TransactionReviewTable({
                     <AlertTitle>
                       {t("plaid.transactionReview.toast.deletionFailed")}
                     </AlertTitle>
-                    <AlertDescription>{deleteFailure}</AlertDescription>
+                    <AlertDescription className="whitespace-pre-line">
+                      {deleteFailure}
+                    </AlertDescription>
                   </Alert>
                 )}
                 <AlertDialogFooter>
@@ -717,7 +806,7 @@ export function TransactionReviewTable({
                   <Button
                     variant="destructive"
                     onClick={handleDelete}
-                    disabled={deleting}
+                    disabled={selectedIds.size === 0 || deleting}
                   >
                     {deleting ? (
                       <>
@@ -821,16 +910,7 @@ export function TransactionReviewTable({
           )}
         </p>
 
-        {/* The ledger's answer to the last Submit, until the next attempt. */}
-        {submitFailure && (
-          <Alert variant="destructive" role="alert" className="mb-4">
-            <AlertCircle className="h-4 w-4" />
-            <AlertTitle>
-              {t("plaid.transactionReview.toast.submissionFailed")}
-            </AlertTitle>
-            <AlertDescription>{submitFailure}</AlertDescription>
-          </Alert>
-        )}
+        {submitFailureAlert}
 
         {/* Validation alert */}
         {selectedIds.size > 0 && missingTargetAccountsCount > 0 && (

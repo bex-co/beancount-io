@@ -1450,6 +1450,13 @@ refusal's hint says to find it in the ledger's journal with
 journal read (w31-routine/409). Unlike the entry-write tools, the import takes no
 `requestId`: the staged transaction is its own idempotency key.
 
+Rows that are already booked refuse the whole import, in the preview too, and
+one refusal names every one of them, however many, with a sentence for each kind:
+"already synced to ledger", "already in the ledger", and the posted version of a
+pending charge that was imported (below). Leave those rows out and send the
+rest. A discard refuses the rows already synced to the ledger in the same way
+(w31-routine/684).
+
 An import or a discard that names a row no longer staged is refused whole with
 `BAD_USER_INPUT`, in the preview too, and the message names the ids that were not
 found: ten at most, then a count. The usual cause is a sync, scheduled or sent by

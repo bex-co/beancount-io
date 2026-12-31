@@ -813,7 +813,7 @@ const koPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.transactionReview.refusal.alreadySynced": {
     message:
-      "{row}은(는) 이미 원장에 있습니다. 실패한 것처럼 보였던 이전 제출로 추가되었을 수 있습니다. 다시 제출하지 말고 페이지를 새로 고쳐 이 목록을 업데이트하세요.",
+      "{row}은(는) 이미 원장에 있습니다. 실패한 것처럼 보였던 이전 제출로 추가되었을 수 있습니다.",
     description:
       "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
@@ -830,10 +830,60 @@ const koPlaid: Record<string, TranslationEntry> = {
       "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
-    message:
-      "{row}은(는) 이미 원장에 있으므로 이 목록에서 삭제할 수 없습니다. 페이지를 새로 고쳐 목록을 업데이트하세요.",
+    message: "{row}은(는) 이미 원장에 있으므로 이 목록에서 삭제할 수 없습니다.",
     description:
       "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadySyncedRows": {
+    message:
+      "{rows}은(는) 이미 원장에 있습니다. 실패한 것처럼 보였던 이전 제출로 추가되었을 수 있습니다.",
+    description:
+      "Shown beside Submit when the ledger refuses several rows it already imported - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedgerRows": {
+    message:
+      "{rows}은(는) 이미 원장에 있습니다. 다시 제출하지 말고 이 목록에서 삭제하세요.",
+    description:
+      "Shown beside Submit when the ledger already holds entries imported from several of these bank rows - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.pendingInLedgerRows": {
+    message:
+      "{rows}은(는) 이미 원장에 보류 중인 거래로 있습니다. 분개장에서 각 거래의 날짜와 금액을 해당 행에 맞게 수정한 다음, 이 행들을 제출하지 말고 목록에서 삭제하세요.",
+    description:
+      "Shown beside Submit when the ledger already holds the entries imported from several of these charges while they were pending, perhaps with other dates and amounts - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSyncedRows": {
+    message:
+      "{rows}은(는) 이미 원장에 있으므로 이 목록에서 삭제할 수 없습니다.",
+    description:
+      "Shown in the Delete confirmation when several selected rows were already imported into the ledger - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.rowGone": {
+    message:
+      "{row}은(는) 더 이상 이 목록에 없습니다. 은행 동기화로 대체되었거나 다른 곳에서 제출 또는 삭제되었을 수 있습니다.",
+    description:
+      "Shown after a refused Submit or Delete when a selected row is no longer staged on the server, once the list was read again without it - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.rowsGone": {
+    message:
+      "{rows}은(는) 더 이상 이 목록에 없습니다. 은행 동기화로 대체되었거나 다른 곳에서 제출 또는 삭제되었을 수 있습니다.",
+    description:
+      "Shown after a refused Submit or Delete when several selected rows are no longer staged on the server, once the list was read again without them - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.othersKept": {
+    message: "이제 목록이 최신 상태이며 나머지 선택 항목은 그대로입니다.",
+    description:
+      "Follows the reason a Submit or Delete was refused, when the rows it was about have left the list and other rows are still selected",
+  },
+  "plaid.transactionReview.refusal.moreRows": {
+    message: "다른 {count}건",
+    description:
+      "Last item of the list of rows in a refusal that names only the first ten, as in 'A, B and 3 more' - interpolation: {count} (base key for pluralization)",
+  },
+  "plaid.transactionReview.refusal.moreRows_other": {
+    message: "다른 {count}건",
+    description:
+      "Last item of the list of rows in a refusal that names only the first ten, as in 'A, B and 3 more' - interpolation: {count} - plural form",
   },
   "plaid.transactionReview.refusal.fileNotFound": {
     message: "파일 {file}이(가) 이 원장에 없습니다. 다른 파일을 선택하세요.",

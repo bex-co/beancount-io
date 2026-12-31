@@ -14,6 +14,10 @@ import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
+import {
+  ALREADY_IMPORTED_HINT,
+  PENDING_ALREADY_IMPORTED_HINT,
+} from "@/shared/errors/lookup-hints";
 import type { McpRequestContext } from "../mcp-context";
 
 /**
@@ -21,6 +25,9 @@ import type { McpRequestContext } from "../mcp-context";
  * batch as "Some transactions not found", naming none, and so did an id sent
  * twice. A batch that did import was written in the table's order, so
  * `entryHashes` named other entries than the request's.
+ *
+ * w31-routine/684. A batch of rows that were already booked was refused for the
+ * first of them alone, so five of them took five tries.
  */
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const LEDGER = "alice/main";
@@ -35,26 +42,56 @@ const ITEMS = [
   { id: "pitm_ours", userId: identity.userId, ledgerRepoId: 1 },
   { id: "pitm_theirs", userId: "usr_bob", ledgerRepoId: 1 },
 ];
-const ACCOUNTS = ITEMS.map(({ id }) => ({
-  id: id.replace("pitm", "pacc"),
-  plaidItemId: id,
-  ledgerAccount: "Assets:Bank:Checking",
-  currency: "USD",
-}));
+const ACCOUNTS = [
+  ...ITEMS.map(({ id }) => ({
+    id: id.replace("pitm", "pacc"),
+    plaidItemId: id,
+    ledgerAccount: "Assets:Bank:Checking",
+    currency: "USD",
+  })),
+  {
+    id: "pacc_unmapped",
+    plaidItemId: "pitm_ours",
+    ledgerAccount: null,
+    currency: "USD",
+  },
+];
 /** The staging table, in the order the database returns its rows. */
 const ROWS = [
   { transactionId: "t1", amount: "1.00", plaidAccountId: "pacc_ours" },
   { transactionId: "t2", amount: "2.00", plaidAccountId: "pacc_ours" },
   { transactionId: "t3", amount: "3.00", plaidAccountId: "pacc_ours" },
   { transactionId: "theirs", amount: "4.00", plaidAccountId: "pacc_theirs" },
+  // Booked: by an import of the row itself, of the same transaction staged
+  // before a relink, or of the charge while it was pending. The bank account
+  // of the first has lost its mapping since.
+  ...["synced1", "synced2"].map((transactionId) => ({
+    transactionId,
+    amount: "5.00",
+    plaidAccountId: "pacc_unmapped",
+    syncedToLedger: true,
+  })),
+  ...["held1", "held2"].map((transactionId) => ({
+    transactionId,
+    amount: "6.00",
+    plaidAccountId: "pacc_ours",
+  })),
+  ...["posted1", "posted2"].map((transactionId) => ({
+    transactionId,
+    amount: "7.00",
+    plaidAccountId: "pacc_ours",
+    pendingTransactionId: transactionId.replace("posted", "pend"),
+  })),
 ].map((row) => ({
+  syncedToLedger: false,
   ...row,
   id: `ptxn_${row.transactionId}`,
   name: `Shop ${row.transactionId}`,
   date: new Date("2026-12-20T00:00:00Z"),
   isPending: false,
-  syncedToLedger: false,
 }));
+/** The import-ids the ledger holds of the rows that no staging flag marks. */
+const HELD = ["held1", "held2", "pend1", "pend2"].map((id) => `plaid:${id}`);
 
 interface Entry {
   meta: Record<string, string>;
@@ -91,6 +128,12 @@ async function fixture() {
   const written: Entry[] = [];
   const envelope = (data: unknown) => ({ data: { success: true, data } });
   const getLedger = async () => envelope({ id: 1, full_name: LEDGER });
+  const queryShellPost = jest.fn(
+    async (_owner: string, _repo: string, { query }: { query: string }) => {
+      const rows = HELD.filter((id) => query.includes(`'${id}'`));
+      return envelope({ result: { rows: rows.map((id) => [id]) } });
+    },
+  );
   const fava = {
     getAdminClient: () => ({
       ledgers: { getLedger },
@@ -100,7 +143,7 @@ async function fixture() {
       // No routing option set, so rows go to main.bean, which exists.
       reports: { getLedgerBcioOptions: async () => envelope({}) },
       ledgers: { getLedgerFile: async () => envelope({ path: "main.bean" }) },
-      shell: { queryShellPost: async () => envelope({ result: { rows: [] } }) },
+      shell: { queryShellPost },
       entries: {
         // The ledger writes the entries, and answers their hashes, in the
         // order of the request.
@@ -209,6 +252,7 @@ async function fixture() {
     written,
     deleted,
     getByTransactionIds,
+    queryShellPost,
     /** Each write, as each surface takes it. */
     import: {
       mcp: (ids: string[], dryRun: boolean) =>
@@ -337,4 +381,84 @@ it("names ten rows at most, then counts the rest", async () => {
   expect(refusal?.message).toMatch(/"gone0", .*"gone9" and 2 more$/);
   const { refusal: repeated } = await f.import.mcp([...gone, ...gone], true);
   expect(repeated?.message).toMatch(/"gone0", .*"gone9" and 2 more$/);
+});
+
+describe.each(["mcp", "rest", "gql"] as const)(
+  "a batch with several booked rows on %s",
+  (surface) => {
+    /** Every refusal of the preview, which the commit repeats. */
+    const refused = async (write: "import" | "discard", ids: string[]) => {
+      const { refusal } = await f[write][surface](ids, true);
+      expect((await f[write][surface](ids, false)).refusal).toEqual(refusal);
+      expect(f.written).toEqual([]);
+      expect(f.deleted).toEqual([]);
+      expect(refusal).toMatchObject({ code: "BAD_USER_INPUT" });
+      return refusal!;
+    };
+
+    // The dashboard recognizes the refusals by these words
+    // (bank-write-refusal.ts); so do its tests, which quote them.
+    it("names every one of one kind", async () => {
+      expect(
+        await refused("import", ["t1", "synced2", "synced1"]),
+      ).toMatchObject({
+        message: 'Transactions "synced2", "synced1" already synced to ledger',
+        hint: ALREADY_IMPORTED_HINT,
+      });
+      expect(await refused("import", ["held1", "t1", "held2"])).toMatchObject({
+        message:
+          'Transactions "held1", "held2" are already in the ledger (import-id plaid:<transactionId>); delete the staged rows instead of submitting them again',
+        hint: ALREADY_IMPORTED_HINT,
+      });
+      expect(
+        await refused("import", ["posted2", "t1", "posted1"]),
+      ).toMatchObject({
+        message:
+          'Transactions "posted2", "posted1" are the posted versions of pending charges that are already in the ledger (import-ids, in this order: plaid:pend2, plaid:pend1); correct those entries and delete the staged rows instead of submitting them',
+        hint: PENDING_ALREADY_IMPORTED_HINT,
+      });
+      expect(
+        await refused("discard", ["synced1", "t1", "synced2"]),
+      ).toMatchObject({
+        message:
+          'Transactions "synced1", "synced2" already synced to ledger and cannot be deleted',
+      });
+    });
+
+    it("names every one of every kind in one refusal, so the rest imports at the second try", async () => {
+      const booked = ["posted1", "held1", "synced1", "held2"];
+      expect(await refused("import", [...booked, "t1"])).toMatchObject({
+        message:
+          "Transaction synced1 already synced to ledger. " +
+          'Transactions "held1", "held2" are already in the ledger (import-id plaid:<transactionId>); delete the staged rows instead of submitting them again. ' +
+          "Transaction posted1 is the posted version of a pending charge that is already in the ledger (import-id plaid:pend1); correct that entry and delete the staged row instead of submitting it",
+        hint: `${ALREADY_IMPORTED_HINT} ${PENDING_ALREADY_IMPORTED_HINT}`,
+      });
+      expect((await f.import[surface](["t1"], false)).refusal).toBeUndefined();
+      expect(f.written.map(idOf)).toEqual(["t1"]);
+    });
+
+    it("still names the rows it knows are booked when the ledger does not answer", async () => {
+      f.queryShellPost.mockRejectedValue(new Error("ledger unavailable"));
+      expect(
+        (await refused("import", ["posted1", "synced1", "synced2"])).message,
+      ).toBe('Transactions "synced1", "synced2" already synced to ledger');
+    });
+  },
+);
+
+// Which rows the ledger holds shows nowhere else, so no count stands for them.
+it("names every booked row, however many", async () => {
+  const many = Array.from({ length: 25 }, (_, index) => `many${index}`);
+  f.getByTransactionIds.mockImplementation(async () =>
+    many.map((transactionId) => ({ ...ROWS[0], transactionId })),
+  );
+  f.queryShellPost.mockImplementation(async () => ({
+    data: {
+      success: true,
+      data: { result: { rows: many.map((id) => [`plaid:${id}`]) } },
+    },
+  }));
+  const { refusal } = await f.import.mcp(many, true);
+  for (const id of many) expect(refusal?.message).toContain(`"${id}"`);
 });

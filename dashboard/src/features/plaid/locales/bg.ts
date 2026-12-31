@@ -924,7 +924,7 @@ const bgPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.transactionReview.refusal.alreadySynced": {
     message:
-      "{row} вече е в главната ви книга, може би от предишно изпращане, което изглеждаше неуспешно. Презаредете страницата, за да обновите този списък, вместо да я изпращате отново.",
+      "{row} вече е в главната ви книга, може би от предишно изпращане, което изглеждаше неуспешно.",
     description:
       "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
@@ -942,9 +942,66 @@ const bgPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
-      "{row} вече е в главната ви книга, затова не може да бъде изтрита от този списък. Презаредете страницата, за да обновите списъка.",
+      "{row} вече е в главната ви книга, затова не може да бъде изтрита от този списък.",
     description:
       "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadySyncedRows": {
+    message:
+      "{rows} вече са в главната ви книга, може би от предишно изпращане, което изглеждаше неуспешно.",
+    description:
+      "Shown beside Submit when the ledger refuses several rows it already imported - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedgerRows": {
+    message:
+      "{rows} вече са в главната ви книга. Изтрийте ги от този списък, вместо да ги изпращате отново.",
+    description:
+      "Shown beside Submit when the ledger already holds entries imported from several of these bank rows - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.pendingInLedgerRows": {
+    message:
+      "{rows} вече са в главната ви книга като висящи транзакции. Променете в журнала датата и сумата на всяка от тези транзакции според нейния ред, след което изтрийте редовете от този списък, вместо да ги изпращате.",
+    description:
+      "Shown beside Submit when the ledger already holds the entries imported from several of these charges while they were pending, perhaps with other dates and amounts - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSyncedRows": {
+    message:
+      "{rows} вече са в главната ви книга, затова не могат да бъдат изтрити от този списък.",
+    description:
+      "Shown in the Delete confirmation when several selected rows were already imported into the ledger - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.rowGone": {
+    message:
+      "{row} вече не е в този списък. Може би я е заменила синхронизация с банката или е била изпратена или изтрита на друго място.",
+    description:
+      "Shown after a refused Submit or Delete when a selected row is no longer staged on the server, once the list was read again without it - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.rowsGone": {
+    message:
+      "{rows} вече не са в този списък. Може би ги е заменила синхронизация с банката или са били изпратени или изтрити на друго място.",
+    description:
+      "Shown after a refused Submit or Delete when several selected rows are no longer staged on the server, once the list was read again without them - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.othersKept": {
+    message:
+      "Списъкът вече е актуален, а останалата част от избора ви не е променена.",
+    description:
+      "Follows the reason a Submit or Delete was refused, when the rows it was about have left the list and other rows are still selected",
+  },
+  "plaid.transactionReview.refusal.moreRows": {
+    message: "още {count}",
+    description:
+      "Last item of the list of rows in a refusal that names only the first ten, as in 'A, B and 3 more' - interpolation: {count} (base key for pluralization)",
+  },
+  "plaid.transactionReview.refusal.moreRows_one": {
+    message: "още {count}",
+    description:
+      "Last item of the list of rows in a refusal that names only the first ten, as in 'A, B and 3 more' - interpolation: {count} - singular form",
+  },
+  "plaid.transactionReview.refusal.moreRows_other": {
+    message: "още {count}",
+    description:
+      "Last item of the list of rows in a refusal that names only the first ten, as in 'A, B and 3 more' - interpolation: {count} - plural form",
   },
   "plaid.transactionReview.refusal.fileNotFound": {
     message: "Файлът {file} не е в тази главна книга. Изберете друг файл.",

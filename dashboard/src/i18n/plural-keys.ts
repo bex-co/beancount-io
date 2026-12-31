@@ -69,6 +69,7 @@ export const PLURAL_BASE_KEYS = [
   "plaid.transactionReview.description",
   "plaid.transactionReview.hiddenSelectedNotice",
   "plaid.transactionReview.missingAccountsAlert",
+  "plaid.transactionReview.refusal.moreRows",
   "plaid.transactionReview.toast.categorizationCompleteDescription",
   "plaid.transactionReview.toast.missingTargetAccountsDescription",
   "plaid.transactionReview.toast.targetAccountSetDescription",

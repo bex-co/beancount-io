@@ -84,7 +84,8 @@ export function useUnsyncedTransactions(
 
   return {
     transactions: data?.getUnsyncedPlaidTransactions || [],
-    loading,
+    // Reading the list again keeps it on screen, with the dialog above it.
+    loading: loading && !data,
     error,
     refetch,
   };

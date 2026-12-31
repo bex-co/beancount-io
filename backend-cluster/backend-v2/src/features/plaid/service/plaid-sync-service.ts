@@ -175,6 +175,16 @@ function settleUpdate(pages: readonly PlaidTransactionsSyncResult[]) {
   return { removed, kept };
 }
 
+/**
+ * The booked rows a refusal names. All of them, unlike `nameBankIds`: the list
+ * of staged rows does not show which ones the ledger already holds.
+ */
+function nameBookedRows(rows: readonly { transactionId: string }[]): string {
+  return rows.length === 1
+    ? `Transaction ${rows[0].transactionId}`
+    : `Transactions ${rows.map((row) => JSON.stringify(row.transactionId)).join(", ")}`;
+}
+
 export class PlaidSyncService implements IPlaidSyncService {
   constructor(
     private readonly plaidClient: IPlaidClient,
@@ -889,15 +899,20 @@ export class PlaidSyncService implements IPlaidSyncService {
         ledgerId,
         transactionIds,
       );
-    for (const tx of transactions) {
-      if (tx.syncedToLedger) {
-        throw new BadUserInputError(
-          `Transaction ${tx.transactionId} already synced to ledger`,
-          undefined,
-          ALREADY_IMPORTED_HINT,
-        );
-      }
-    }
+
+    const favaApiClient = await this.favaClientFactory.getPublicApiClient(
+      ledgerId,
+      userId,
+    );
+
+    // Refused before the preview, so a dry run says what the write would, and
+    // before the checks a booked row need not pass, such as its mapping.
+    await this.assertNotAlreadyImported(
+      favaApiClient,
+      ledgerOwner,
+      ledgerName,
+      transactions,
+    );
 
     const beancountTransactions: BeancountTransaction[] = [];
     for (const tx of transactions) {
@@ -930,11 +945,6 @@ export class PlaidSyncService implements IPlaidSyncService {
       );
     }
 
-    const favaApiClient = await this.favaClientFactory.getPublicApiClient(
-      ledgerId,
-      userId,
-    );
-
     // A named file must already exist: a mistyped name would otherwise start
     // a file. Checked before the preview return, as the routes below are, so a
     // dry run refuses exactly what the write would.
@@ -950,18 +960,6 @@ export class PlaidSyncService implements IPlaidSyncService {
         );
       }
     }
-
-    // The staging flag is not the only record: a re-staged row (after a relink
-    // or a cursor reset) is a new row for a transaction the ledger already
-    // holds, and a posted charge is a new row for the pending one that may
-    // have been imported (w31-routine/675). Refused before the preview, so a
-    // dry run says what the write would.
-    await this.assertNotAlreadyImported(
-      favaApiClient,
-      ledgerOwner,
-      ledgerName,
-      transactions,
-    );
 
     // A named file takes every row. With none, each row goes where the
     // ledger's options route its date, as `addLedgerEntries` sends a
@@ -1072,12 +1070,15 @@ export class PlaidSyncService implements IPlaidSyncService {
   }
 
   /**
-   * Refuse a batch holding a Plaid transaction the ledger already records,
-   * under its own id or as the pending charge it replaces.
+   * Refuse a batch holding rows that are already booked, naming every one, so
+   * that the caller drops them all at once (w31-routine/684).
    *
-   * Plaid gives a posted charge a new id, and maybe another date and amount;
-   * its `pendingTransactionId` is the only exact link to the entry an import
-   * of the pending row wrote (w31-routine/675).
+   * The staging flag is not the only record. A re-staged row (after a relink
+   * or a cursor reset) is a new row for a transaction the ledger already
+   * holds, under its own id. And Plaid gives a posted charge a new id, and
+   * maybe another date and amount; its `pendingTransactionId` is the only
+   * exact link to the entry an import of the pending row wrote
+   * (w31-routine/675).
    *
    * A lookup that fails does not block a row without that link: the staging
    * row's `syncedToLedger` flag stays the primary guard (w5/941). A row with
@@ -1090,49 +1091,71 @@ export class PlaidSyncService implements IPlaidSyncService {
     repo: string,
     transactions: Pick<
       PlaidTransaction,
-      "transactionId" | "pendingTransactionId"
+      "transactionId" | "pendingTransactionId" | "syncedToLedger"
     >[],
   ): Promise<void> {
+    const synced = transactions.filter((tx) => tx.syncedToLedger);
+    const unsynced = transactions.filter((tx) => !tx.syncedToLedger);
     const held = await this.importIdsInLedger(
       client,
       owner,
       repo,
-      transactions.flatMap((tx) => [
+      unsynced.flatMap((tx) => [
         tx.transactionId,
         ...(tx.pendingTransactionId ? [tx.pendingTransactionId] : []),
       ]),
     );
-    if (held === null) {
-      if (transactions.some((tx) => tx.pendingTransactionId)) {
-        throw new ServiceUnavailableError(
-          "Bank import duplicate check",
-          undefined,
-          "Nothing was imported. Send the same import again. If it keeps failing, leave out the rows that have a `pendingTransactionId`: the ledger may already hold that pending charge.",
-        );
-      }
-      return;
+    if (
+      held === null &&
+      synced.length === 0 &&
+      unsynced.some((tx) => tx.pendingTransactionId)
+    ) {
+      throw new ServiceUnavailableError(
+        "Bank import duplicate check",
+        undefined,
+        "Nothing was imported. Send the same import again. If it keeps failing, leave out the rows that have a `pendingTransactionId`: the ledger may already hold that pending charge.",
+      );
     }
-    for (const { transactionId, pendingTransactionId } of transactions) {
-      const importId = plaidImportId(transactionId);
-      if (held.has(importId)) {
-        throw new BadUserInputError(
-          `Transaction ${transactionId} is already in the ledger (import-id ${importId}); ` +
-            "delete the staged row instead of submitting it again",
-          undefined,
-          ALREADY_IMPORTED_HINT,
-        );
-      }
-      if (!pendingTransactionId) continue;
-      const pendingImportId = plaidImportId(pendingTransactionId);
-      if (held.has(pendingImportId)) {
-        throw new BadUserInputError(
-          `Transaction ${transactionId} is the posted version of a pending charge that is already in the ledger (import-id ${pendingImportId}); ` +
-            "correct that entry and delete the staged row instead of submitting it",
-          undefined,
-          PENDING_ALREADY_IMPORTED_HINT,
-        );
-      }
+    const isHeld = (id?: string) => Boolean(id && held?.has(plaidImportId(id)));
+    const inLedger = unsynced.filter((tx) => isHeld(tx.transactionId));
+    const pendingInLedger = unsynced.filter(
+      (tx) => !isHeld(tx.transactionId) && isHeld(tx.pendingTransactionId),
+    );
+
+    // The dashboard recognizes each sentence by its words, and tells them
+    // apart by the ". " between them (`bank-write-refusal.ts`).
+    const refusals: string[] = [];
+    if (synced.length > 0) {
+      refusals.push(`${nameBookedRows(synced)} already synced to ledger`);
     }
+    if (inLedger.length > 0) {
+      refusals.push(
+        `${nameBookedRows(inLedger)} ` +
+          (inLedger.length === 1
+            ? `is already in the ledger (import-id ${plaidImportId(inLedger[0].transactionId)}); delete the staged row instead of submitting it again`
+            : `are already in the ledger (import-id ${plaidImportId("<transactionId>")}); delete the staged rows instead of submitting them again`),
+      );
+    }
+    if (pendingInLedger.length > 0) {
+      const importIds = pendingInLedger
+        .map((tx) => plaidImportId(tx.pendingTransactionId!))
+        .join(", ");
+      refusals.push(
+        `${nameBookedRows(pendingInLedger)} ` +
+          (pendingInLedger.length === 1
+            ? `is the posted version of a pending charge that is already in the ledger (import-id ${importIds}); correct that entry and delete the staged row instead of submitting it`
+            : `are the posted versions of pending charges that are already in the ledger (import-ids, in this order: ${importIds}); correct those entries and delete the staged rows instead of submitting them`),
+      );
+    }
+    if (refusals.length === 0) return;
+    throw new BadUserInputError(
+      refusals.join(". "),
+      undefined,
+      [
+        ...(synced.length + inLedger.length > 0 ? [ALREADY_IMPORTED_HINT] : []),
+        ...(pendingInLedger.length > 0 ? [PENDING_ALREADY_IMPORTED_HINT] : []),
+      ].join(" "),
+    );
   }
 
   /**
@@ -1184,12 +1207,11 @@ export class PlaidSyncService implements IPlaidSyncService {
         ledgerId,
         transactionIds,
       );
-    for (const tx of transactions) {
-      if (tx.syncedToLedger) {
-        throw new BadUserInputError(
-          `Transaction ${tx.transactionId} already synced to ledger and cannot be deleted`,
-        );
-      }
+    const synced = transactions.filter((tx) => tx.syncedToLedger);
+    if (synced.length > 0) {
+      throw new BadUserInputError(
+        `${nameBookedRows(synced)} already synced to ledger and cannot be deleted`,
+      );
     }
 
     // Ownership, ledger access and the already-synced refusal have all run, so

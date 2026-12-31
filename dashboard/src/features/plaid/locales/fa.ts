@@ -917,7 +917,7 @@ const faPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.transactionReview.refusal.alreadySynced": {
     message:
-      "{row} از قبل در دفتر کل شما هست، شاید از ارسالی قبلی که به نظر ناموفق بود. به‌جای ارسال دوباره، صفحه را دوباره بارگیری کنید تا این فهرست به‌روز شود.",
+      "{row} از قبل در دفتر کل شما هست، شاید از ارسالی قبلی که به نظر ناموفق بود.",
     description:
       "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
@@ -935,9 +935,65 @@ const faPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
-      "{row} از قبل در دفتر کل شما هست، پس نمی‌توان آن را از این فهرست حذف کرد. صفحه را دوباره بارگیری کنید تا فهرست به‌روز شود.",
+      "{row} از قبل در دفتر کل شما هست، پس نمی‌توان آن را از این فهرست حذف کرد.",
     description:
       "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadySyncedRows": {
+    message:
+      "{rows} از قبل در دفتر کل شما هستند، شاید از ارسالی قبلی که به نظر ناموفق بود.",
+    description:
+      "Shown beside Submit when the ledger refuses several rows it already imported - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedgerRows": {
+    message:
+      "{rows} از قبل در دفتر کل شما هستند. به‌جای ارسال دوباره، آن‌ها را از این فهرست حذف کنید.",
+    description:
+      "Shown beside Submit when the ledger already holds entries imported from several of these bank rows - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.pendingInLedgerRows": {
+    message:
+      "{rows} از قبل به‌صورت تراکنش‌های در انتظار در دفتر کل شما هستند. در دفتر روزنامه، تاریخ و مبلغ هر یک از آن تراکنش‌ها را با ردیف خودش یکی کنید و سپس به‌جای ارسال، ردیف‌ها را از این فهرست حذف کنید.",
+    description:
+      "Shown beside Submit when the ledger already holds the entries imported from several of these charges while they were pending, perhaps with other dates and amounts - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSyncedRows": {
+    message:
+      "{rows} از قبل در دفتر کل شما هستند، پس نمی‌توان آن‌ها را از این فهرست حذف کرد.",
+    description:
+      "Shown in the Delete confirmation when several selected rows were already imported into the ledger - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.rowGone": {
+    message:
+      "{row} دیگر در این فهرست نیست. شاید همگام‌سازی بانکی آن را جایگزین کرده باشد، یا در جای دیگری ارسال یا حذف شده باشد.",
+    description:
+      "Shown after a refused Submit or Delete when a selected row is no longer staged on the server, once the list was read again without it - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.rowsGone": {
+    message:
+      "{rows} دیگر در این فهرست نیستند. شاید همگام‌سازی بانکی آن‌ها را جایگزین کرده باشد، یا در جای دیگری ارسال یا حذف شده باشند.",
+    description:
+      "Shown after a refused Submit or Delete when several selected rows are no longer staged on the server, once the list was read again without them - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.othersKept": {
+    message: "فهرست اکنون به‌روز است و بقیهٔ انتخاب‌های شما تغییری نکرده است.",
+    description:
+      "Follows the reason a Submit or Delete was refused, when the rows it was about have left the list and other rows are still selected",
+  },
+  "plaid.transactionReview.refusal.moreRows": {
+    message: "{count} مورد دیگر",
+    description:
+      "Last item of the list of rows in a refusal that names only the first ten, as in 'A, B and 3 more' - interpolation: {count} (base key for pluralization)",
+  },
+  "plaid.transactionReview.refusal.moreRows_one": {
+    message: "{count} مورد دیگر",
+    description:
+      "Last item of the list of rows in a refusal that names only the first ten, as in 'A, B and 3 more' - interpolation: {count} - singular form",
+  },
+  "plaid.transactionReview.refusal.moreRows_other": {
+    message: "{count} مورد دیگر",
+    description:
+      "Last item of the list of rows in a refusal that names only the first ten, as in 'A, B and 3 more' - interpolation: {count} - plural form",
   },
   "plaid.transactionReview.refusal.fileNotFound": {
     message: "فایل {file} در این دفتر کل نیست. فایل دیگری انتخاب کنید.",

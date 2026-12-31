@@ -1,74 +1,159 @@
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 
+/** The staged rows a refusal names: one as it is, several in quotes. */
+const ROWS = String.raw`((?:"[^"]+"(?:, )?)+|\S+)`;
+
 /**
- * Refusals that name a staged row by its Plaid `transactionId`
- * (`plaid-sync-service.ts`), in the server's words, with the catalog key
- * that says the same of the row as the table shows it.
+ * Refusals that name staged rows by their Plaid `transactionId`
+ * (`plaid-sync-service.ts`), in the server's words for one row and for
+ * several, with the catalog keys that say the same of the rows as the table
+ * shows them. `left`: the server no longer lists the row, so the table's list
+ * is out of date. A row that stays is one the reader has to act on.
  */
 const ROW_REFUSALS = [
-  [
-    /^Transaction (\S+) already synced to ledger and cannot be deleted$/,
-    "plaid.transactionReview.refusal.cannotDeleteSynced",
-  ],
-  [
-    /^Transaction (\S+) already synced to ledger$/,
-    "plaid.transactionReview.refusal.alreadySynced",
-  ],
-  [
-    /^Transaction (\S+) is already in the ledger\b/,
-    "plaid.transactionReview.refusal.alreadyInLedger",
-  ],
+  {
+    says: `${ROWS} already synced to ledger and cannot be deleted$`,
+    one: "plaid.transactionReview.refusal.cannotDeleteSynced",
+    several: "plaid.transactionReview.refusal.cannotDeleteSyncedRows",
+    left: true,
+  },
+  {
+    says: `${ROWS} already synced to ledger$`,
+    one: "plaid.transactionReview.refusal.alreadySynced",
+    several: "plaid.transactionReview.refusal.alreadySyncedRows",
+    left: true,
+  },
+  {
+    says: `${ROWS} (?:is|are) already in the ledger\\b`,
+    one: "plaid.transactionReview.refusal.alreadyInLedger",
+    several: "plaid.transactionReview.refusal.alreadyInLedgerRows",
+    left: false,
+  },
   // Deleting the row alone would leave the pending amount in the books.
-  [
-    /^Transaction (\S+) is the posted version of a pending charge that is already in the ledger\b/,
-    "plaid.transactionReview.refusal.pendingInLedger",
-  ],
-] as const;
+  {
+    says: `${ROWS} (?:is the posted version of a pending charge that is|are the posted versions of pending charges that are) already in the ledger\\b`,
+    one: "plaid.transactionReview.refusal.pendingInLedger",
+    several: "plaid.transactionReview.refusal.pendingInLedgerRows",
+    left: false,
+  },
+].map(({ says, ...keys }) => ({
+  ...keys,
+  pattern: new RegExp(`^Transactions? ${says}`),
+}));
+/** Rows booked in different ways are refused together, a sentence for each. */
+const NEXT_SENTENCE = /\. (?=Transactions? )/;
+/** Older servers name none of the rows, and newer ones ten at most. */
+const ROWS_GONE = /^Some transactions not found in database(?:: |$)/;
 const FILE_NOT_FOUND = /^Target file "(.+)" not found in ledger$/;
 const OPTION_FILE =
   /^The ledger's `(\w+)` option.* routes this entry to "(.+)", (?:which|a new file) /;
 const ACCOUNT_NOT_MAPPED = /^Account (\S+) not mapped to ledger account$/;
 
+/** How the page names what a refusal is about. The server uses ids, neither of
+ * which is on screen. */
+export interface RefusalNames {
+  /** A staged row by its `transactionId`, if the table holds it. */
+  row: (transactionId: string) => string | undefined;
+  /** A bank account by its id, if the page knows it. */
+  account: (plaidAccountId: string) => string | undefined;
+  /** Several rows in one phrase, with `every` one named or some counted. */
+  list: (rows: string[], every: boolean) => string;
+}
+
+/** A sentence as a catalog key and its values. */
+interface Reason {
+  key: string;
+  values: Record<string, string>;
+}
+
+interface BankWriteRefusal {
+  /** Empty when rows are gone: `rowsGoneReason` says which, once the list is
+   * read again. */
+  reasons: Reason[];
+  /** The server no longer lists some of the rows, so the same request can only
+   * fail again until the list is read again. */
+  listOutdated: boolean;
+}
+
+function rowsReason(
+  { one, several, left }: { one: string; several: string; left: boolean },
+  rows: string[],
+  names: RefusalNames,
+): Reason {
+  return rows.length === 1
+    ? { key: one, values: { row: rows[0] } }
+    : { key: several, values: { rows: names.list(rows, !left) } };
+}
+
+/** What became of the rows that a fresh list no longer has. */
+export const rowsGoneReason = (rows: string[], names: RefusalNames): Reason =>
+  rowsReason(
+    {
+      one: "plaid.transactionReview.refusal.rowGone",
+      several: "plaid.transactionReview.refusal.rowsGone",
+      left: true,
+    },
+    rows,
+    names,
+  );
+
+function readBookedRows(
+  message: string,
+  names: RefusalNames,
+): BankWriteRefusal | null {
+  const reasons: Reason[] = [];
+  let listOutdated = false;
+  for (const sentence of message.split(NEXT_SENTENCE)) {
+    for (const { pattern, ...refusal } of ROW_REFUSALS) {
+      const named = pattern.exec(sentence)?.[1];
+      if (!named) continue;
+      const ids = named.startsWith('"')
+        ? [...named.matchAll(/"([^"]+)"/g)].map(([, id]) => id)
+        : [named];
+      const rows = ids.flatMap((id) => names.row(id) ?? []);
+      if (rows.length === 0) continue;
+      reasons.push(rowsReason(refusal, rows, names));
+      listOutdated ||= refusal.left;
+    }
+  }
+  return reasons.length > 0 ? { reasons, listOutdated } : null;
+}
+
 /**
- * Why the ledger refused a Bank Sync Submit or Delete, as a catalog key and
- * its values, or null for any other failure (w5/1412). The server names the
- * row by its `transactionId` and the bank account by its id, neither of which
- * is on screen, so `rowName` and `accountName` name them as the table does; a
- * refusal about one the table no longer holds is not recognized. Like every
- * server refusal, the server's own sentence is never shown.
+ * Why the ledger refused a Bank Sync Submit or Delete, or null for any other
+ * failure (w5/1412). A refusal about a row or an account the page does not
+ * hold is not recognized. Like every server refusal, the server's own sentence
+ * is never shown.
  */
 export function readBankWriteRefusal(
   error: unknown,
-  rowName: (transactionId: string) => string | undefined,
-  accountName: (plaidAccountId: string) => string | undefined,
-): { key: string; values: Record<string, string> } | null {
+  names: RefusalNames,
+): BankWriteRefusal | null {
   if (!CombinedGraphQLErrors.is(error)) return null;
+  const because = (key: string, values: Record<string, string>) => ({
+    reasons: [{ key, values }],
+    listOutdated: false,
+  });
   for (const { message, extensions } of error.errors) {
     if (extensions?.code !== "BAD_USER_INPUT") continue;
-    for (const [pattern, key] of ROW_REFUSALS) {
-      const transactionId = pattern.exec(message)?.[1];
-      const row = transactionId && rowName(transactionId);
-      if (row) return { key, values: { row } };
-    }
+    if (ROWS_GONE.test(message)) return { reasons: [], listOutdated: true };
+    const booked = readBookedRows(message, names);
+    if (booked) return booked;
     const file = FILE_NOT_FOUND.exec(message)?.[1];
     if (file)
-      return {
-        key: "plaid.transactionReview.refusal.fileNotFound",
-        values: { file },
-      };
+      return because("plaid.transactionReview.refusal.fileNotFound", { file });
     const [, option, optionFile] = OPTION_FILE.exec(message) ?? [];
     if (option && optionFile)
-      return {
-        key: "plaid.transactionReview.refusal.optionFile",
-        values: { option, file: optionFile },
-      };
+      return because("plaid.transactionReview.refusal.optionFile", {
+        option,
+        file: optionFile,
+      });
     const accountId = ACCOUNT_NOT_MAPPED.exec(message)?.[1];
-    const account = accountId && accountName(accountId);
+    const account = accountId && names.account(accountId);
     if (account)
-      return {
-        key: "plaid.transactionReview.refusal.accountNotMapped",
-        values: { account },
-      };
+      return because("plaid.transactionReview.refusal.accountNotMapped", {
+        account,
+      });
   }
   return null;
 }

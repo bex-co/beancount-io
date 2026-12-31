@@ -809,8 +809,7 @@ const zhPlaid: Record<string, TranslationEntry> = {
     description: "Toast description for deletion failure",
   },
   "plaid.transactionReview.refusal.alreadySynced": {
-    message:
-      "{row} 已在你的账本中，可能来自之前一次看似失败的提交。请刷新页面以更新此列表，不要再次提交。",
+    message: "{row} 已在你的账本中，可能来自之前一次看似失败的提交。",
     description:
       "Shown beside Submit when the ledger refuses a row it already imported - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
@@ -826,10 +825,57 @@ const zhPlaid: Record<string, TranslationEntry> = {
       "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
-    message:
-      "{row} 已在你的账本中，因此无法从此列表中删除。请刷新页面以更新列表。",
+    message: "{row} 已在你的账本中，因此无法从此列表中删除。",
     description:
       "Shown in the Delete confirmation when a selected row was already imported into the ledger - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.alreadySyncedRows": {
+    message: "{rows} 已在你的账本中，可能来自之前一次看似失败的提交。",
+    description:
+      "Shown beside Submit when the ledger refuses several rows it already imported - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.alreadyInLedgerRows": {
+    message: "{rows} 已在你的账本中。请将它们从此列表中删除，不要再次提交。",
+    description:
+      "Shown beside Submit when the ledger already holds entries imported from several of these bank rows - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.pendingInLedgerRows": {
+    message:
+      "{rows} 已作为待处理的交易记录在你的账本中。请在日记账中将其中每笔交易的日期和金额改为与对应的行一致，然后从此列表中删除这些行，不要提交。",
+    description:
+      "Shown beside Submit when the ledger already holds the entries imported from several of these charges while they were pending, perhaps with other dates and amounts - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.cannotDeleteSyncedRows": {
+    message: "{rows} 已在你的账本中，因此无法从此列表中删除。",
+    description:
+      "Shown in the Delete confirmation when several selected rows were already imported into the ledger - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.rowGone": {
+    message:
+      "{row} 已不在此列表中。可能是银行同步替换了它，或者它已在别处提交或删除。",
+    description:
+      "Shown after a refused Submit or Delete when a selected row is no longer staged on the server, once the list was read again without it - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
+  "plaid.transactionReview.refusal.rowsGone": {
+    message:
+      "{rows} 已不在此列表中。可能是银行同步替换了它们，或者它们已在别处提交或删除。",
+    description:
+      "Shown after a refused Submit or Delete when several selected rows are no longer staged on the server, once the list was read again without them - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.othersKept": {
+    message: "列表现在是最新的，你选中的其他交易保持不变。",
+    description:
+      "Follows the reason a Submit or Delete was refused, when the rows it was about have left the list and other rows are still selected",
+  },
+  "plaid.transactionReview.refusal.moreRows": {
+    message: "另外 {count} 笔",
+    description:
+      "Last item of the list of rows in a refusal that names only the first ten, as in 'A, B and 3 more' - interpolation: {count} (base key for pluralization)",
+  },
+  "plaid.transactionReview.refusal.moreRows_other": {
+    message: "另外 {count} 笔",
+    description:
+      "Last item of the list of rows in a refusal that names only the first ten, as in 'A, B and 3 more' - interpolation: {count} - plural form",
   },
   "plaid.transactionReview.refusal.fileNotFound": {
     message: "此账本中没有文件 {file}。请选择其他文件。",
