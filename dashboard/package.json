@@ -81,7 +81,7 @@
     "lucide-react": "^0.562.0",
     "monaco-editor": "^0.55.1",
     "nanoid": "5.1.6",
-    "nitro": "npm:nitro-nightly@latest",
+    "nitro": "npm:nitro-nightly@3.0.1-20260310-233855-5ea3e153",
     "numbro": "^2.5.0",
     "react": "^19.2.3",
     "react-day-picker": "^9.13.0",
