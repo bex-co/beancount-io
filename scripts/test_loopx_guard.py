@@ -1924,6 +1924,46 @@ class PrivateBoardTest(RemoteFixture):
         self.assertEqual(self.run_guard("start", PRIVATE, session=A).returncode, 2)
         self.assertEqual(self.run_guard("board", ".internal/.pm/../w1").returncode, 2)
 
+    def move_private_folder_to(self, target: pathlib.Path) -> None:
+        """Keep the private folder at TARGET, with a symbolic link in its place."""
+        target.parent.mkdir(parents=True, exist_ok=True)
+        (self.repo / ".internal").rename(target)
+        (self.repo / ".internal").symlink_to(target)
+
+    def test_a_private_board_behind_a_link_out_of_the_checkout_works(self) -> None:
+        with tempfile.TemporaryDirectory() as outside:
+            self.move_private_folder_to(pathlib.Path(outside) / "scratch")
+            self.assertEqual(self.json_of("board", PRIVATE)["ready"], ["m3", "005.md"])
+            self.private("005.md", "note\n\n---\n\n**Resolved 2026-01-02** \u2014 fixed\n")
+            self.assertEqual(self.json_of("board", PRIVATE)["ready"], ["m3"])  # finished work is still swept
+            self.assertTrue((self.repo / PRIVATE / "done/005.md").is_file())
+            self.assertEqual(self.run_guard("start", PRIVATE, session=A).returncode, 0)
+
+    def test_refuses_a_linked_private_board_that_a_repository_would_track(self) -> None:
+        with tempfile.TemporaryDirectory() as outside:
+            other = pathlib.Path(outside) / "other"
+            other.mkdir()
+            self.git(other, "init", "-q")
+            self.move_private_folder_to(other / "scratch")
+            refused = self.run_guard("board", PRIVATE)
+            self.assertEqual(refused.returncode, 2)
+            self.assertIn("another git repository", refused.stderr)
+            (other / ".gitignore").write_text("scratch\n")
+            self.assertEqual(self.json_of("board", PRIVATE)["ready"], ["m3", "005.md"])
+            (self.repo / ".gitignore").write_text(".internal" + "/\n")  # a folder pattern misses a link
+            refused = self.run_guard("board", PRIVATE)
+            self.assertEqual(refused.returncode, 2)
+            self.assertIn("not gitignored", refused.stderr)
+
+    def test_refuses_a_linked_private_board_that_is_gone(self) -> None:
+        with tempfile.TemporaryDirectory() as outside:
+            self.move_private_folder_to(pathlib.Path(outside) / "scratch")
+            (self.repo / ".internal").unlink()
+            (self.repo / ".internal").symlink_to(pathlib.Path(outside) / "missing")
+            refused = self.run_guard("board", PRIVATE)
+            self.assertEqual(refused.returncode, 2)
+            self.assertIn("leads to no w1 folder", refused.stderr)
+
     def test_the_stop_hook_and_the_listener_follow_the_private_board(self) -> None:
         self.run_guard("start", PRIVATE, session=A)
         self.assertIn(f"the next pick is {PRIVATE}/m3", self.stop(A)["reason"])

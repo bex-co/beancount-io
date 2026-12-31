@@ -1494,15 +1494,40 @@ def check_workstream(workstream: str) -> None:
         sys.exit(2)
     if private(workstream):
         # The private board must never reach a commit: refuse it the moment git would track it.
-        tracked = git("ls-files", "--", ".internal").stdout.strip()
-        if git("check-ignore", "-q", "--", f"{workstream}/README.md").returncode != 0 or tracked:
+        exposed = private_exposure(workstream)
+        if exposed:
             print(
-                f"loopx guard: {PRIVATE_BOARD} is not safely private here: "
-                + (f"git tracks {tracked.splitlines()[0]}" if tracked else ".internal is not gitignored")
-                + ". Fix that before looping on it.",
+                f"loopx guard: {PRIVATE_BOARD} is not safely private here: {exposed}. Fix that before looping on it.",
                 file=sys.stderr,
             )
             sys.exit(2)
+
+
+def private_exposure(workstream: str) -> str | None:
+    """Why git would track WORKSTREAM's private board, or None while it cannot.
+
+    The board may live outside the checkout, behind a symbolic link. Git never
+    follows one, so there it is the link that must be ignored, and the folder
+    it leads to must not be in a repository that would track it instead.
+    """
+    tracked = git("ls-files", "--", ".internal").stdout.strip()
+    if tracked:
+        return f"git tracks {tracked.splitlines()[0]}"
+    path = pathlib.PurePosixPath(workstream)
+    link = next((p for p in (*reversed(path.parents[:-1]), path) if (project_dir() / p).is_symlink()), None)
+    if git("check-ignore", "-q", "--", str(link or path / "README.md")).returncode != 0:
+        return ".internal is not gitignored"
+    if link is None:
+        return None
+    board = (project_dir() / path).resolve()
+    if not board.is_dir():
+        return f"{link} is a link that leads to no {path.name} folder"
+    if git("-C", str(board), "rev-parse", "--is-inside-work-tree").stdout.strip() != "true":
+        return None
+    listed = git("-C", str(board), "ls-files", "--", ".").stdout.strip()
+    if listed or git("-C", str(board), "check-ignore", "-q", "--", str(board / "README.md")).returncode != 0:
+        return f"{link} is a link into another git repository that does not ignore it"
+    return None
 
 
 def private_leaks(workstream: str, item: str | None, shas: list[str]) -> list[dict]:
