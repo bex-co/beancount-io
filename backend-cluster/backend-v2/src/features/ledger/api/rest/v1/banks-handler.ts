@@ -10,6 +10,7 @@ import {
   resolveFlagAlias,
 } from "@/features/ledger/utils/flag-alias";
 import type { Identity } from "@/server/api/identity";
+import { PENDING_ROW_NOTE } from "@/features/plaid/utils/plaid-constants";
 
 /**
  * The bank-import family: everything a customer does with a bank that is
@@ -219,7 +220,8 @@ export const BANK_ROUTES = [
     path: `${V1}/bank-transactions/unsynced`,
     summary: "List transactions not yet in the ledger",
     description:
-      "Transactions pulled from the bank that have not been written into the ledger.",
+      "Transactions pulled from the bank that have not been written into the ledger. " +
+      PENDING_ROW_NOTE,
     params: ledgerPathSchema,
     query: unsyncedTransactionsQuery,
     pagedRead: "bankUnsyncedTransactions",

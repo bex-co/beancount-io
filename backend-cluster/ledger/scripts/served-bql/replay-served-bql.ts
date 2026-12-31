@@ -108,11 +108,14 @@ const BUSINESS_LEDGER = `option "operating_currency" "USD"
   Assets:Debtors
 `;
 
-/** What a hosted bank import wrote: its `import-id` is on the transaction. */
+/**
+ * What a hosted bank import wrote: its `import-id` is on the transaction, and a
+ * charge that was pending has the flag `!`.
+ */
 const BANK_IMPORT_LEDGER = `2026-01-01 open Assets:Bank:Checking USD
 2026-01-01 open Expenses:Food USD
 
-2026-06-03 * "Coffee Shop"
+2026-06-03 ! "Coffee Shop"
   import-id: "plaid:held"
   Assets:Bank:Checking  -12.40 USD
   Expenses:Food          12.40 USD
@@ -374,15 +377,28 @@ export async function verifyServedBql(): Promise<void> {
   await verifyBusinessClose(claims);
 
   // Asked about `held` and `new`, the ledger names the one it holds, once.
-  const imported = await run(
-    claims.bankImportLookup,
-    shellOver(BANK_IMPORT_LEDGER),
-  );
+  const bankImports = shellOver(BANK_IMPORT_LEDGER);
+  const imported = await run(claims.bankImportLookup, bankImports);
   deepStrictEqual(imported.rows, [["plaid:held"]]);
+
+  // The categorize playbook's query tells the pending import from the posted one.
+  const dedup = await run(
+    `${servedQuery(claims, "entry_meta('import-id')")} WHERE account = 'Assets:Bank:Checking' ORDER BY date`,
+    bankImports,
+  );
+  const column = (name: string) =>
+    dedup.types.findIndex((type) => type.name === name);
+  deepStrictEqual(
+    dedup.rows.map((row) => [row[column("flag")], row.at(-1)]),
+    [
+      ["!", "plaid:held"],
+      ["*", "plaid:other"],
+    ],
+  );
 
   await verifyHoldingsReads(claims);
 
   console.log(
-    `✓ the engine runs all ${statements.length} BQL claims the MCP surface serves, the spending total is one currency, the close lists each commodity held and asserted and its business figures hold, a bank import finds what the ledger holds, and the hosted holdings and account list read every lot, price and posting`,
+    `✓ the engine runs all ${statements.length} BQL claims the MCP surface serves, the spending total is one currency, the close lists each commodity held and asserted and its business figures hold, a bank import finds what the ledger holds and what it wrote while pending, and the hosted holdings and account list read every lot, price and posting`,
   );
 }

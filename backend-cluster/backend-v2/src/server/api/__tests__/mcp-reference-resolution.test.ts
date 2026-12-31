@@ -40,6 +40,10 @@ const ALLOWED_PUBLISHED: Record<string, string> = {
     "a key of getEntryContext's result, whose outputSchema is z.unknown() so the vocabulary cannot see it (entry-context-parity.test.ts)",
   document_file:
     "a key of getEntryContext's result, whose outputSchema is z.unknown() so the vocabulary cannot see it (entry-context-parity.test.ts, w5/m15)",
+  isPending:
+    "a key of listStagedBankTransactions' rows, whose outputSchema is z.unknown() so the vocabulary cannot see it (pending-charge-posts-parity.test.ts, w31-routine/675)",
+  pendingTransactionId:
+    "a key of listStagedBankTransactions' rows, whose outputSchema is z.unknown() so the vocabulary cannot see it (pending-charge-posts-parity.test.ts, w31-routine/675)",
 };
 
 /**
@@ -75,6 +79,12 @@ const ALLOWED_HINT_SOURCES: Record<string, string> = {
     "the GraphQL query, named beside MCP `listBankConnections` and the REST listings in the bank NOT_FOUND hint (w31-routine/409, bank-item-read-parity.test.ts)",
   getLedgerJournal:
     "the GraphQL query, named beside MCP `listLedgerEntries` and REST `GET .../journal` in the already-imported hint (w31-routine/409, bank-submit-validation-parity.test.ts)",
+  updateLedgerEntrySourceSlice:
+    "the GraphQL mutation, named beside MCP `updateEntrySource` and REST `PUT .../entry-source` in the hint for a pending charge already imported (w31-routine/675, pending-charge-posts-parity.test.ts)",
+  deletePlaidTransactions:
+    "the GraphQL mutation, named beside MCP `discardStagedBankTransactions` and REST `DELETE .../bank-transactions` in the hint for a pending charge already imported (w31-routine/675, pending-charge-posts-parity.test.ts)",
+  pendingTransactionId:
+    "a key of the staged rows on every surface, which no tool schema publishes, named in the hint of an import whose duplicate check got no answer (w31-routine/675, pending-charge-posts-parity.test.ts)",
   editLedgerFiles:
     "the in-product agent's file tool, which MCP does not publish, named in the agent's own wording of shared hints that only its tools send (w31-routine/484, agent-tool-names.test.ts)",
   receipt_base_folder:

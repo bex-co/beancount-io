@@ -1,4 +1,7 @@
-import { ALREADY_IMPORTED_HINT } from "@/shared/errors/lookup-hints";
+import {
+  ALREADY_IMPORTED_HINT,
+  PENDING_ALREADY_IMPORTED_HINT,
+} from "@/shared/errors/lookup-hints";
 import crypto from "crypto";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import type { IModels } from "@/foundation/models";
@@ -600,6 +603,10 @@ export class PlaidSyncService implements IPlaidSyncService {
               name: tx.name,
               category: tx.category ? JSON.stringify(tx.category) : null,
               isPending: tx.isPending,
+              // Kept once known: the import asks the ledger about it.
+              ...(tx.pendingTransactionId && {
+                pendingTransactionId: tx.pendingTransactionId,
+              }),
             },
           );
 
@@ -895,12 +902,14 @@ export class PlaidSyncService implements IPlaidSyncService {
 
     // The staging flag is not the only record: a re-staged row (after a relink
     // or a cursor reset) is a new row for a transaction the ledger already
-    // holds. Refused before the preview, so a dry run says what the write would.
+    // holds, and a posted charge is a new row for the pending one that may
+    // have been imported (w31-routine/675). Refused before the preview, so a
+    // dry run says what the write would.
     await this.assertNotAlreadyImported(
       favaApiClient,
       ledgerOwner,
       ledgerName,
-      transactions.map((tx) => tx.transactionId),
+      transactions,
     );
 
     // Everything above is validation and construction — ownership, ledger
@@ -979,51 +988,98 @@ export class PlaidSyncService implements IPlaidSyncService {
   }
 
   /**
-   * Refuse a batch holding a Plaid transaction the ledger already records.
+   * Refuse a batch holding a Plaid transaction the ledger already records,
+   * under its own id or as the pending charge it replaces.
    *
-   * Asks the ledger which of the batch's `import-id` values it holds. A lookup
-   * that fails is logged and does not block the import: the staging row's
-   * `syncedToLedger` flag stays the primary guard (w5/941).
+   * Plaid gives a posted charge a new id, and maybe another date and amount;
+   * its `pendingTransactionId` is the only exact link to the entry an import
+   * of the pending row wrote (w31-routine/675).
+   *
+   * A lookup that fails does not block a row without that link: the staging
+   * row's `syncedToLedger` flag stays the primary guard (w5/941). A row with
+   * one has no such guard, because the sync that staged it removed the pending
+   * row and its flag, so it waits for an answer.
    */
   private async assertNotAlreadyImported(
     client: Awaited<ReturnType<IFavaClientFactory["getPublicApiClient"]>>,
     owner: string,
     repo: string,
-    transactionIds: string[],
+    transactions: Pick<
+      PlaidTransaction,
+      "transactionId" | "pendingTransactionId"
+    >[],
   ): Promise<void> {
-    // Only ids that are safe inside a BQL string literal are looked up.
-    const known = transactionIds.filter((id) => /^[A-Za-z0-9_-]+$/.test(id));
-    if (known.length === 0) {
+    const held = await this.importIdsInLedger(
+      client,
+      owner,
+      repo,
+      transactions.flatMap((tx) => [
+        tx.transactionId,
+        ...(tx.pendingTransactionId ? [tx.pendingTransactionId] : []),
+      ]),
+    );
+    if (held === null) {
+      if (transactions.some((tx) => tx.pendingTransactionId)) {
+        throw new ServiceUnavailableError(
+          "Bank import duplicate check",
+          undefined,
+          "Nothing was imported. Send the same import again. If it keeps failing, leave out the rows that have a `pendingTransactionId`: the ledger may already hold that pending charge.",
+        );
+      }
       return;
     }
-    const wanted = new Map(known.map((id) => [plaidImportId(id), id]));
-    let rows: unknown[][] = [];
+    for (const { transactionId, pendingTransactionId } of transactions) {
+      const importId = plaidImportId(transactionId);
+      if (held.has(importId)) {
+        throw new BadUserInputError(
+          `Transaction ${transactionId} is already in the ledger (import-id ${importId}); ` +
+            "delete the staged row instead of submitting it again",
+          undefined,
+          ALREADY_IMPORTED_HINT,
+        );
+      }
+      if (!pendingTransactionId) continue;
+      const pendingImportId = plaidImportId(pendingTransactionId);
+      if (held.has(pendingImportId)) {
+        throw new BadUserInputError(
+          `Transaction ${transactionId} is the posted version of a pending charge that is already in the ledger (import-id ${pendingImportId}); ` +
+            "correct that entry and delete the staged row instead of submitting it",
+          undefined,
+          PENDING_ALREADY_IMPORTED_HINT,
+        );
+      }
+    }
+  }
+
+  /**
+   * Which of these transactions' `import-id` values the ledger holds, or null
+   * when it gave no answer, which is logged.
+   */
+  private async importIdsInLedger(
+    client: Awaited<ReturnType<IFavaClientFactory["getPublicApiClient"]>>,
+    owner: string,
+    repo: string,
+    transactionIds: string[],
+  ): Promise<ReadonlySet<string> | null> {
+    // Only ids that are safe inside a BQL string literal are looked up.
+    const known = transactionIds.filter((id) => /^[A-Za-z0-9_-]+$/.test(id));
+    if (known.length === 0) return new Set();
     try {
       const response = await client.shell.queryShellPost(owner, repo, {
         query: importedTransactionsQuery(known),
       });
       const result = response.data?.data?.result;
       if (result && "rows" in result) {
-        rows = result.rows as unknown[][];
+        return new Set((result.rows as unknown[][]).map(([id]) => String(id)));
       }
+      throw new Error("The import-id query returned no table");
     } catch (error) {
       syncLogger.warn("Could not check the ledger for existing import-ids", {
         ledgerOwner: owner,
         ledgerName: repo,
         error: error instanceof Error ? error.message : String(error),
       });
-      return;
-    }
-    for (const [found] of rows) {
-      const transactionId = wanted.get(String(found));
-      if (transactionId !== undefined) {
-        throw new BadUserInputError(
-          `Transaction ${transactionId} is already in the ledger (import-id ${plaidImportId(transactionId)}); ` +
-            "delete the staged row instead of submitting it again",
-          undefined,
-          ALREADY_IMPORTED_HINT,
-        );
-      }
+      return null;
     }
   }
 

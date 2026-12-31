@@ -9,6 +9,7 @@ import { VERB_TABLE } from "@/server/api/op-class";
 import { NotFoundError } from "../domain-errors";
 import {
   ALREADY_IMPORTED_HINT,
+  PENDING_ALREADY_IMPORTED_HINT,
   BANK_NOT_FOUND_HINT,
   LEDGER_OWNER_NOT_FOUND_HINT,
 } from "../lookup-hints";
@@ -181,12 +182,22 @@ describe("shared lookup hints name each surface's own read (w31-routine/409)", (
       ALREADY_IMPORTED_HINT,
       ["Query.getLedgerJournal"],
     ],
+    [
+      "PENDING_ALREADY_IMPORTED_HINT",
+      PENDING_ALREADY_IMPORTED_HINT,
+      [
+        "Mutation.updateLedgerEntrySourceSlice",
+        "Mutation.deletePlaidTransactions",
+      ],
+    ],
   ])("%s", (_name, hint, verbs) => {
     for (const verb of verbs) {
       const entry = VERB_TABLE.find((candidate) => candidate.verb === verb);
       expect(entry?.mcp).toBeDefined();
       expect(hint).toContain(`\`${entry!.mcp}\``);
-      expect(hint).toContain(`\`${entry!.gql!.replace(/^Query\./, "")}\``);
+      expect(hint).toContain(
+        `\`${entry!.gql!.replace(/^(Query|Mutation)\./, "")}\``,
+      );
       expect(hint).toContain(`\`${entry!.rest}\``);
     }
     // Each spelling says whose it is.

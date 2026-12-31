@@ -136,6 +136,8 @@ export interface PlaidTransactionResult {
   name: string;
   category?: string;
   isPending: boolean;
+  /** The pending charge that this posted one replaces; null when Plaid names none. */
+  pendingTransactionId: string | null;
   syncedToLedger: boolean;
   createdAt: Date;
   accountName: string;
@@ -718,6 +720,7 @@ export class PlaidItemService implements IPlaidItemService {
         name: tx.name,
         category: tx.category,
         isPending: tx.isPending,
+        pendingTransactionId: tx.pendingTransactionId ?? null,
         syncedToLedger: tx.syncedToLedger,
         createdAt: tx.createdAt,
         accountName: account?.accountName ?? "",

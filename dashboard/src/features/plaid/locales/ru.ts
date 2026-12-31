@@ -1124,6 +1124,12 @@ const ruPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.pendingInLedger": {
+    message:
+      "{row} уже есть в вашей книге как ожидающая транзакция. В журнале измените дату и сумму этой транзакции, чтобы они совпали с этой строкой, а затем удалите строку из этого списка вместо отправки.",
+    description:
+      "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} уже есть в вашей книге, поэтому её нельзя удалить из этого списка. Перезагрузите страницу, чтобы обновить список.",

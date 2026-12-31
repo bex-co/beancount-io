@@ -819,6 +819,12 @@ const zhPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.pendingInLedger": {
+    message:
+      "{row} 已作为待处理的交易记录在你的账本中。请在日记账中将该交易的日期和金额改为与此行一致，然后从此列表中删除此行，不要提交。",
+    description:
+      "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} 已在你的账本中，因此无法从此列表中删除。请刷新页面以更新列表。",

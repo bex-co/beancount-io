@@ -929,6 +929,12 @@ const enPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.pendingInLedger": {
+    message:
+      "{row} is already in your ledger as a pending transaction. In the journal, change that transaction's date and amount to match this row, then delete the row from this list instead of submitting it.",
+    description:
+      "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} is already in your ledger, so it can't be deleted from this list. Reload the page to update the list.",

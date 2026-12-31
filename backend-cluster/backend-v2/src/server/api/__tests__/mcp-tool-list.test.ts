@@ -404,9 +404,15 @@ describe("MCP tool list", () => {
     // page signal in the output; the description adds one clause and the
     // inputs carry none. Without them a ledger with 1,000 errors returned
     // 208 KB in one result, and an agent had no smaller request to make.
+    //
+    // 140 KB since w31-routine/675 said what a pending staged row becomes:
+    // measured at 142,459 bytes (+133). The list sat 10 bytes under 139 KB.
+    // It is one sentence on listStagedBankTransactions, naming the two row
+    // fields that no output schema publishes: without it an agent could not
+    // tell that an imported pending charge comes back under a new id.
     const { tools } = await listToolsRaw();
     const bytes = Buffer.byteLength(JSON.stringify(tools), "utf8");
-    expect(bytes).toBeLessThan(139 * 1024);
+    expect(bytes).toBeLessThan(140 * 1024);
   });
 
   // w23-routine/173: the schema keeps both spellings of an alias pair optional (the

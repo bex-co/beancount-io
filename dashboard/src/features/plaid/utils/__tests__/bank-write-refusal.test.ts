@@ -28,6 +28,10 @@ describe("readBankWriteRefusal", () => {
       "Transaction plaid_1 is already in the ledger (import-id plaid-plaid_1); delete the staged row instead of submitting it again",
       "plaid.transactionReview.refusal.alreadyInLedger",
     ],
+    [
+      "Transaction plaid_1 is the posted version of a pending charge that is already in the ledger (import-id plaid:pend_1); correct that entry and delete the staged row instead of submitting it",
+      "plaid.transactionReview.refusal.pendingInLedger",
+    ],
   ])("names the row of %j", (message, key) => {
     expect(read(refusal(message))).toEqual({
       key,

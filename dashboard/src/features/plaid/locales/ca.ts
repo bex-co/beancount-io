@@ -1048,6 +1048,12 @@ const caPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.pendingInLedger": {
+    message:
+      "{row} ja és al vostre llibre major com a transacció pendent. Canvieu al diari la data i l'import d'aquella transacció perquè coincideixin amb aquesta fila i, després, suprimiu la fila d'aquesta llista en lloc d'enviar-la.",
+    description:
+      "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} ja és al vostre llibre major, així que no es pot suprimir d'aquesta llista. Torneu a carregar la pàgina per actualitzar la llista.",

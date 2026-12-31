@@ -9,6 +9,7 @@ import {
   PlaidAccountMappingSuggestion,
 } from "./plaid-resolver.types";
 import { CategorySuggestion } from "@/features/llm/api/ai-categorization-resolver.types";
+import { PENDING_ROW_NOTE } from "@/features/plaid/utils/plaid-constants";
 import type { IPlaidItemService } from "@/features/plaid/service/plaid-item-service";
 
 @Resolver()
@@ -67,7 +68,8 @@ export class PlaidQueryResolver {
   @Authenticated()
   @Query(() => [PlaidTransactionType], {
     description:
-      "Get unsynced transactions for a Plaid account, or for the whole ledger when accountId is omitted. Pass limit (at most 100) and page to read them in pages (page alone reads pages of 30); omit both for every row.",
+      "Get unsynced transactions for a Plaid account, or for the whole ledger when accountId is omitted. Pass limit (at most 100) and page to read them in pages (page alone reads pages of 30); omit both for every row. " +
+      PENDING_ROW_NOTE,
   })
   async getUnsyncedPlaidTransactions(
     @Arg("ledgerId", () => String) ledgerId: string,

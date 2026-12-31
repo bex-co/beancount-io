@@ -1432,6 +1432,22 @@ refusal's hint says to find it in the ledger's journal with
 journal read (w31-routine/409). Unlike the entry-write tools, the import takes no
 `requestId`: the staged transaction is its own idempotency key.
 
+A staged row with `isPending: true` is a charge the bank has not posted yet, and
+an import writes it with the flag `!`. When it posts, Plaid removes that row and
+sends a new one, with another `transactionId` and maybe another date, name and
+amount (a tip, a fuel hold). The new row's `pendingTransactionId` names the
+pending one; it is `null` on every other row, and when Plaid cannot match the
+two. When the ledger holds the entry imported from the pending row, the import
+of the posted row is refused with `BAD_USER_INPUT`, in the preview too: the
+message names the posted row and the entry's `import-id`, and the hint says to
+correct that entry and discard the staged row, with each surface's operations.
+A posted row whose pending version was never imported, or whose entry was
+deleted, imports as usual. If the ledger cannot answer that check, an import
+with such a row is refused with `SERVICE_UNAVAILABLE` and writes nothing. When
+Plaid names no pending row, only a look at the ledger finds the entry: the
+`categorize-imports` playbook asks about every `!` entry with a `plaid:`
+`import-id` from the same payee, whatever its amount (w31-routine/675).
+
 Two imports, or an import and another write, at once both land. When another
 write commits between the import's read of the ledger and its commit, the
 import runs again on what landed, up to 3 attempts, its staged-row and
@@ -2981,8 +2997,8 @@ whole, as before. REST `GET …/files` and GraphQL `getLedgerDirContent` list th
 whole folder (w31-routine/637).
 
 `listLedgers` and `listStagedBankTransactions` stop an unpaged listing at
-100 KB of serialized result too. A staged row runs to about 380 bytes and a
-sync stages hundreds of transactions, so 1,000 of them were about 380 KB; a
+100 KB of serialized result too. A staged row runs to about 410 bytes and a
+sync stages hundreds of transactions, so 1,000 of them are about 410 KB; a
 catalog row runs to about 355 bytes. Each tool keeps rows in order while the
 result fits, and always the first; pass `offset` to read on. `page.total`
 counts every row, `page.returned` is the rows kept, and `nextOffset` names

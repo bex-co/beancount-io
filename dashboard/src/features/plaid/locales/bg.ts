@@ -934,6 +934,12 @@ const bgPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.pendingInLedger": {
+    message:
+      "{row} вече е в главната ви книга като висяща транзакция. Променете в журнала датата и сумата на тази транзакция според този ред, след което изтрийте реда от този списък, вместо да го изпращате.",
+    description:
+      "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} вече е в главната ви книга, затова не може да бъде изтрита от този списък. Презаредете страницата, за да обновите списъка.",

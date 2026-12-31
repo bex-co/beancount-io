@@ -1130,6 +1130,12 @@ const ukPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.pendingInLedger": {
+    message:
+      "{row} уже є у вашій книзі як очікувана транзакція. У журналі змініть дату й суму цієї транзакції відповідно до цього рядка, а потім видаліть рядок із цього списку замість надсилання.",
+    description:
+      "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} уже є у вашій книзі, тому її не можна видалити з цього списку. Перезавантажте сторінку, щоб оновити список.",

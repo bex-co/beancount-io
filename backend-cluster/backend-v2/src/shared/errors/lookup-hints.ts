@@ -57,3 +57,12 @@ export const LEDGER_OWNER_NOT_FOUND_HINT =
  */
 export const ALREADY_IMPORTED_HINT =
   "If this follows an import that timed out, it already landed: find it in the ledger's journal, with MCP `listLedgerEntries`, GraphQL `getLedgerJournal`, or REST `GET /api-gateway/v1/ledgers/{owner}/{name}/journal`, and do not import it again.";
+
+/**
+ * The posted version of a pending charge that was imported (w31-routine/675).
+ * Plaid sends it as a new transaction, so importing it books the charge twice,
+ * and discarding it alone leaves the pending amount in the books. The
+ * corrected `import-id` lets a later import of the posted row find the entry.
+ */
+export const PENDING_ALREADY_IMPORTED_HINT =
+  "Nothing was imported. Correct the pending entry first: give it the staged row's date and amount, the flag `*`, and `import-id: \"plaid:<the staged row's transactionId>\"`, with MCP `updateEntrySource`, GraphQL `updateLedgerEntrySourceSlice`, or REST `PUT /api-gateway/v1/ledgers/{owner}/{name}/entry-source`. Then discard the staged row with MCP `discardStagedBankTransactions`, GraphQL `deletePlaidTransactions`, or REST `DELETE /api-gateway/v1/ledgers/{owner}/{name}/bank-transactions`.";

@@ -204,6 +204,7 @@ describe("PlaidQueryResolver", () => {
           amount: "12.50",
           name: "Coffee Shop",
           isPending: false,
+          pendingTransactionId: null,
           syncedToLedger: false,
           createdAt: now,
           accountName: "Checking",

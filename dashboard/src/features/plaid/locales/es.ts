@@ -1042,6 +1042,12 @@ const esPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.pendingInLedger": {
+    message:
+      "{row} ya está en tu libro mayor como transacción pendiente. En el diario, cambia la fecha y el importe de esa transacción para que coincidan con esta fila y, después, elimina la fila de esta lista en lugar de enviarla.",
+    description:
+      "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} ya está en tu libro mayor, así que no se puede eliminar de esta lista. Recarga la página para actualizar la lista.",

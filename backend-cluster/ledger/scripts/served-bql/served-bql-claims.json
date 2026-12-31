@@ -31,7 +31,7 @@
     "SELECT account, currency, sum(number) AS balance, max(date) AS last_posting WHERE account ~ '^(Assets|Liabilities):' AND date < <day-after> GROUP BY account, currency HAVING sum(number) != 0 OR max(date) >= <start> ORDER BY account, currency",
     "SELECT account, str(any_meta('<key>')) AS document, coalesce(str(first(any_meta('client'))), first(payee)) AS party, min(date) AS issued, first(any_meta('due')) AS due, DATE_DIFF(<period-end>, min(date)) AS days_outstanding, DATE_DIFF(<period-end>, first(any_meta('due'))) AS days_past_due, sum(number) AS open, currency WHERE account IN (<accounts>) AND date < <day-after> GROUP BY account, document, currency HAVING sum(number) != 0 ORDER BY account, issued, document, currency",
     "SELECT date, account, payee, narration, number, currency, other_accounts WHERE account IN (<accounts>) AND date >= <start> AND date < <day-after> ORDER BY date, account",
-    "SELECT date, payee, narration, position, other_accounts, entry_meta('import-id')"
+    "SELECT date, flag, payee, narration, position, other_accounts, entry_meta('import-id')"
   ],
   "bankImportLookup": "SELECT DISTINCT entry_meta('import-id') WHERE entry_meta('import-id') IN ('plaid:held', 'plaid:new')",
   "holdings": {

@@ -347,6 +347,8 @@ const AGENT_NEVER_RECEIVES: Record<string, string> = {
   "shared/errors/lookup-hints.ts#BANK_NOT_FOUND_HINT":
     "a bank connection, which no agent tool names",
   "shared/errors/lookup-hints.ts#ALREADY_IMPORTED_HINT": "a bank import",
+  "shared/errors/lookup-hints.ts#PENDING_ALREADY_IMPORTED_HINT":
+    "a bank import",
   "shared/errors/lookup-hints.ts#LEDGER_OWNER_NOT_FOUND_HINT":
     "a directive-limit lookup whose caller lets the write through",
 };

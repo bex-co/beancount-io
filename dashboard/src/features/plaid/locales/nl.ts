@@ -934,6 +934,12 @@ const nlPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.pendingInLedger": {
+    message:
+      "{row} staat al als transactie in behandeling in je grootboek. Pas in het journaal de datum en het bedrag van die transactie aan deze rij aan en verwijder de rij daarna uit deze lijst in plaats van hem in te dienen.",
+    description:
+      "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} staat al in je grootboek en kan dus niet uit deze lijst worden verwijderd. Laad de pagina opnieuw om de lijst bij te werken.",

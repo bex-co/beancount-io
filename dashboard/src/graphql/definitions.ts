@@ -2395,11 +2395,14 @@ export type PlaidTransactionType = {
   id: Scalars['String']['output'];
   /** Name of the institution this transaction was synced from */
   institutionName: Scalars['String']['output'];
+  /** Whether the bank has yet to post this charge. It can post later as a new row with another transactionId, date and amount */
   isPending: Scalars['Boolean']['output'];
   /** Beancount account the source Plaid account is mapped to */
   ledgerAccount: Maybe<Scalars['String']['output']>;
   merchantName: Maybe<Scalars['String']['output']>;
   name: Scalars['String']['output'];
+  /** The transactionId of the pending charge that this posted one replaces; null when Plaid names none */
+  pendingTransactionId: Maybe<Scalars['String']['output']>;
   plaidAccountId: Scalars['String']['output'];
   syncedToLedger: Scalars['Boolean']['output'];
   transactionId: Scalars['String']['output'];
@@ -2740,7 +2743,7 @@ export type Query = {
   /** Get a specific public key by ID */
   getPublicKey: Maybe<PublicKey>;
   getPullRequestDetails: PullRequestDetails;
-  /** Get unsynced transactions for a Plaid account, or for the whole ledger when accountId is omitted. Pass limit (at most 100) and page to read them in pages (page alone reads pages of 30); omit both for every row. */
+  /** Get unsynced transactions for a Plaid account, or for the whole ledger when accountId is omitted. Pass limit (at most 100) and page to read them in pages (page alone reads pages of 30); omit both for every row. An `isPending` row can post later as a new row with another `transactionId`, date and amount, whose `pendingTransactionId` names it. */
   getUnsyncedPlaidTransactions: Array<PlaidTransactionType>;
   getUserByExactMatch: Array<SearchUser>;
   /** Get user's followers */

@@ -18,6 +18,11 @@ const ROW_REFUSALS = [
     /^Transaction (\S+) is already in the ledger\b/,
     "plaid.transactionReview.refusal.alreadyInLedger",
   ],
+  // Deleting the row alone would leave the pending amount in the books.
+  [
+    /^Transaction (\S+) is the posted version of a pending charge that is already in the ledger\b/,
+    "plaid.transactionReview.refusal.pendingInLedger",
+  ],
 ] as const;
 const FILE_NOT_FOUND = /^Target file "(.+)" not found in ledger$/;
 const ACCOUNT_NOT_MAPPED = /^Account (\S+) not mapped to ledger account$/;

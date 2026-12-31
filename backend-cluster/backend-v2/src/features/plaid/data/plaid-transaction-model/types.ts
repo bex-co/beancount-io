@@ -30,6 +30,7 @@ export interface CreatePlaidTransactionInput {
 }
 
 export interface UpdatePlaidTransactionInput {
+  pendingTransactionId?: string;
   date?: Date;
   amount?: string;
   merchantName?: string | null;

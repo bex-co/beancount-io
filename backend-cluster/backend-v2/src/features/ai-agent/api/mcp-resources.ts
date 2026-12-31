@@ -42,6 +42,7 @@ import {
   accountsQuerySchema,
 } from "@/features/ledger/api/rest/v1/reports-handler";
 import { CATALOG_READS } from "@/features/ledger/api/rest/v1/catalog-reads";
+import { PENDING_ROW_NOTE } from "@/features/plaid/utils/plaid-constants";
 import { MCP_LEDGER_SIZE_NOTE } from "../tools/ledger-context-tools";
 import {
   queryTemplate,
@@ -408,7 +409,8 @@ const bankResources: readonly McpResourceDescriptor[] = [
     name: "bankUnsyncedTransactions",
     title: "Transactions Not Yet In The Ledger",
     description:
-      "Transactions pulled from a bank that have not been written into the ledger — what `importStagedBankTransactions` writes.",
+      "Transactions pulled from a bank that have not been written into the ledger — what `importStagedBankTransactions` writes. " +
+      PENDING_ROW_NOTE,
     mimeType: "application/json",
     uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/bank-transactions/unsynced`,
     queryNames: Object.keys(unsyncedTransactionsQuery.shape),

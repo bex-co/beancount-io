@@ -927,6 +927,12 @@ const faPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.pendingInLedger": {
+    message:
+      "{row} از قبل به‌صورت تراکنش در انتظار در دفتر کل شما هست. در دفتر روزنامه، تاریخ و مبلغ آن تراکنش را با این ردیف یکی کنید و سپس به‌جای ارسال، ردیف را از این فهرست حذف کنید.",
+    description:
+      "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} از قبل در دفتر کل شما هست، پس نمی‌توان آن را از این فهرست حذف کرد. صفحه را دوباره بارگیری کنید تا فهرست به‌روز شود.",

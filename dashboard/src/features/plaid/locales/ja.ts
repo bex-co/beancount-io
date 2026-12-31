@@ -825,6 +825,12 @@ const jaPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.pendingInLedger": {
+    message:
+      "{row}は保留中の取引としてすでに台帳にあります。仕訳帳でその取引の日付と金額をこの行に合わせてから、この行を送信せずに一覧から削除してください。",
+    description:
+      "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row}はすでに台帳にあるため、この一覧から削除できません。ページを再読み込みして一覧を更新してください。",

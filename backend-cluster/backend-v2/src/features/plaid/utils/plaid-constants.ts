@@ -14,6 +14,13 @@ export const PLAID_COUNTRY_CODES: CountryCode[] = [
 ];
 
 /**
+ * What a staged row's `isPending` leads to, as each surface's list says it
+ * (w31-routine/675).
+ */
+export const PENDING_ROW_NOTE =
+  "An `isPending` row can post later as a new row with another `transactionId`, date and amount, whose `pendingTransactionId` names it.";
+
+/**
  * The `import-id` a hosted bank import writes on its entry: the shared
  * convention's bank-feed prefix (skills/beancount-import/references/dedup.md)
  * and Plaid's own transaction id, so the ledger itself records what was

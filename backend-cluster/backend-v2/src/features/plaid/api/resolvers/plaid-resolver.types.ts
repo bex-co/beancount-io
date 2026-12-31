@@ -142,8 +142,18 @@ export class PlaidTransactionType {
   @Field(() => String, { nullable: true })
   category?: string;
 
-  @Field(() => Boolean)
+  @Field(() => Boolean, {
+    description:
+      "Whether the bank has yet to post this charge. It can post later as a new row with another transactionId, date and amount",
+  })
   isPending: boolean;
+
+  @Field(() => String, {
+    nullable: true,
+    description:
+      "The transactionId of the pending charge that this posted one replaces; null when Plaid names none",
+  })
+  pendingTransactionId?: string | null;
 
   @Field(() => Boolean)
   syncedToLedger: boolean;

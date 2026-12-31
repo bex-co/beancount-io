@@ -28,7 +28,7 @@ const dedupStep = (): string => {
 describe("categorize-imports finds a booked row under other wording", () => {
   it("reads every posting near the date, with what tells its source and other side", () => {
     expect(dedupStep()).toContain(
-      "Run `SELECT date, payee, narration, position, other_accounts, entry_meta('import-id')` over the source account's postings within three days of its date, and take those at the same amount",
+      "Run `SELECT date, flag, payee, narration, position, other_accounts, entry_meta('import-id')` over the source account's postings within three days of its date, and take those at the same amount",
     );
   });
 
@@ -50,5 +50,22 @@ describe("categorize-imports finds a booked row under other wording", () => {
       "Any other match, with no `import-id` or a `plaid:` one, is a suspected duplicate when its description is similar.",
     );
     expect(dedupStep()).toContain("Never silently skip one");
+  });
+
+  // w31-routine/675. Plaid names the pending charge a posted one replaces only
+  // when it can match the two, and without that link the import refuses nothing.
+  it("asks about an imported pending charge whatever its amount, and corrects it", () => {
+    const [, pending = ""] =
+      /(A charge imported while it was pending .*?) Show each suspected/.exec(
+        dedupStep(),
+      ) ?? [];
+    expect(pending).toContain(
+      "from 14 days before its date to three days after",
+    );
+    expect(pending).toContain(
+      `an entry flagged \`!\` with a \`${plaidImportId("")}\` \`import-id\` and the same payee is a suspected duplicate whatever its amount`,
+    );
+    expect(pending).toContain("correct that entry with `updateEntrySource`");
+    expect(pending).toContain("then discard the candidate");
   });
 });

@@ -1128,6 +1128,12 @@ const skPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.pendingInLedger": {
+    message:
+      "{row} už je vo vašej účtovnej knihe ako čakajúca transakcia. V denníku upravte dátum a sumu tejto transakcie podľa tohto riadka a potom riadok namiesto odoslania odstráňte z tohto zoznamu.",
+    description:
+      "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} už je vo vašej účtovnej knihe, preto ju nemožno odstrániť z tohto zoznamu. Obnovte stránku, aby sa zoznam aktualizoval.",

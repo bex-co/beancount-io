@@ -823,6 +823,12 @@ const koPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.pendingInLedger": {
+    message:
+      "{row}은(는) 이미 원장에 보류 중인 거래로 있습니다. 분개장에서 해당 거래의 날짜와 금액을 이 행에 맞게 수정한 다음, 이 행을 제출하지 말고 목록에서 삭제하세요.",
+    description:
+      "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row}은(는) 이미 원장에 있으므로 이 목록에서 삭제할 수 없습니다. 페이지를 새로 고쳐 목록을 업데이트하세요.",

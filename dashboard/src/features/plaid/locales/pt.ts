@@ -1034,6 +1034,12 @@ const ptPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds an entry imported from this bank row - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.pendingInLedger": {
+    message:
+      "{row} já está no seu livro como transação pendente. No diário, altere a data e o valor dessa transação para que correspondam a esta linha e, depois, exclua a linha desta lista em vez de enviá-la.",
+    description:
+      "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} já está no seu livro, por isso não pode ser excluída desta lista. Recarregue a página para atualizar a lista.",

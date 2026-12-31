@@ -117,7 +117,9 @@ def sync_detailed(
 ) -> Response[Any | V1Error]:
     """List transactions not yet in the ledger
 
-     Transactions pulled from the bank that have not been written into the ledger.
+     Transactions pulled from the bank that have not been written into the ledger. An `isPending` row can
+    post later as a new row with another `transactionId`, date and amount, whose `pendingTransactionId`
+    names it.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -161,7 +163,9 @@ def sync(
 ) -> Any | V1Error | None:
     """List transactions not yet in the ledger
 
-     Transactions pulled from the bank that have not been written into the ledger.
+     Transactions pulled from the bank that have not been written into the ledger. An `isPending` row can
+    post later as a new row with another `transactionId`, date and amount, whose `pendingTransactionId`
+    names it.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -200,7 +204,9 @@ async def asyncio_detailed(
 ) -> Response[Any | V1Error]:
     """List transactions not yet in the ledger
 
-     Transactions pulled from the bank that have not been written into the ledger.
+     Transactions pulled from the bank that have not been written into the ledger. An `isPending` row can
+    post later as a new row with another `transactionId`, date and amount, whose `pendingTransactionId`
+    names it.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -242,7 +248,9 @@ async def asyncio(
 ) -> Any | V1Error | None:
     """List transactions not yet in the ledger
 
-     Transactions pulled from the bank that have not been written into the ledger.
+     Transactions pulled from the bank that have not been written into the ledger. An `isPending` row can
+    post later as a new row with another `transactionId`, date and amount, whose `pendingTransactionId`
+    names it.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
