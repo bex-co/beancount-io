@@ -1410,7 +1410,8 @@ After linking:
    `RESOURCE_LIMIT_REACHED`.
 4. Call `importStagedBankTransactions` with
    `transactions: [{ transactionId, targetAccount, sourceAccount? }]`.
-   Optional `filename` selects an existing ledger file.
+   Optional `filename` selects an existing ledger file. The preview, the file
+   and `entryHashes` keep the order of `transactions` (w31-routine/677).
 5. Call `discardStagedBankTransactions` with `transactionIds` to remove
    unwanted staged transactions.
 
@@ -1435,6 +1436,14 @@ refusal's hint says to find it in the ledger's journal with
 `listLedgerEntries`; on REST and GraphQL the same sentence names their own
 journal read (w31-routine/409). Unlike the entry-write tools, the import takes no
 `requestId`: the staged transaction is its own idempotency key.
+
+An import or a discard that names a row no longer staged is refused whole with
+`BAD_USER_INPUT`, in the preview too, and the message names the ids that were not
+found: ten at most, then a count. The usual cause is a sync, scheduled or sent by
+the bank, that ran after the list was read and replaced the row of a pending
+charge that posted. Read the list again and send the rest. An id that belongs to
+someone else is named the same way. An id sent twice in one call is refused by
+name as well, before any lookup (w31-routine/677).
 
 A staged row with `isPending: true` is a charge the bank has not posted yet, and
 an import writes it with the flag `!`. When it posts, Plaid removes that row and

@@ -253,7 +253,7 @@ export const BANK_OPERATIONS = {
     "submit",
     "import",
     submitInput,
-    "Write staged bank transactions into the ledger as directives, each booked against the given target account. dry_run returns the transactions it would write without committing; its validation is the ledger's current bean-check errors, not a projection.",
+    "Write staged bank transactions into the ledger as directives, each booked against the given target account. The preview, the file and `entryHashes` keep the order of `transactions`. dry_run returns the transactions it would write without committing; its validation is the ledger's current bean-check errors, not a projection.",
     submitTransactions,
   ),
   discard: bankOperation(

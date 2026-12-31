@@ -134,8 +134,9 @@ def sync_detailed(
 ) -> Response[Any | V1Error]:
     """Write staged transactions into the ledger
 
-     Appends the named transactions as beancount directives. `dry_run=true` runs every check and returns
-    the exact entries that would be written.
+     Appends the named transactions as beancount directives, in the order sent, which `entryHashes` and
+    the preview keep. `dry_run=true` runs every check and returns the exact entries that would be
+    written.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -180,8 +181,9 @@ def sync(
 ) -> Any | V1Error | None:
     """Write staged transactions into the ledger
 
-     Appends the named transactions as beancount directives. `dry_run=true` runs every check and returns
-    the exact entries that would be written.
+     Appends the named transactions as beancount directives, in the order sent, which `entryHashes` and
+    the preview keep. `dry_run=true` runs every check and returns the exact entries that would be
+    written.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -221,8 +223,9 @@ async def asyncio_detailed(
 ) -> Response[Any | V1Error]:
     """Write staged transactions into the ledger
 
-     Appends the named transactions as beancount directives. `dry_run=true` runs every check and returns
-    the exact entries that would be written.
+     Appends the named transactions as beancount directives, in the order sent, which `entryHashes` and
+    the preview keep. `dry_run=true` runs every check and returns the exact entries that would be
+    written.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -265,8 +268,9 @@ async def asyncio(
 ) -> Any | V1Error | None:
     """Write staged transactions into the ledger
 
-     Appends the named transactions as beancount directives. `dry_run=true` runs every check and returns
-    the exact entries that would be written.
+     Appends the named transactions as beancount directives, in the order sent, which `entryHashes` and
+    the preview keep. `dry_run=true` runs every check and returns the exact entries that would be
+    written.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

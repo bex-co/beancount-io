@@ -295,7 +295,7 @@ export const BANK_ROUTES = [
     path: `${V1}/bank-transactions/submit`,
     summary: "Write staged transactions into the ledger",
     description:
-      "Appends the named transactions as beancount directives. `dry_run=true` runs every check and returns the exact entries that would be written.",
+      "Appends the named transactions as beancount directives, in the order sent, which `entryHashes` and the preview keep. `dry_run=true` runs every check and returns the exact entries that would be written.",
     params: ledgerPathSchema,
     query: dryRunQuery,
     body: z

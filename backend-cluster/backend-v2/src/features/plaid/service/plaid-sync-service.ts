@@ -43,7 +43,12 @@ import {
   itemErrorUpdate,
   plaidErrorOf,
 } from "../utils/plaid-error";
-import { assertBankId, assertBankIds } from "../utils/assert-bank-id";
+import {
+  assertBankId,
+  assertBankIds,
+  assertDistinctBankIds,
+  nameBankIds,
+} from "../utils/assert-bank-id";
 import {
   assertBankLedgerAccount,
   assertValidBankTransactionSubmission,
@@ -224,6 +229,10 @@ export class PlaidSyncService implements IPlaidSyncService {
     }
   }
 
+  /**
+   * The staged rows a batch names, in the order it names them: the preview, the
+   * file and `entryHashes` follow the request, not the table (w31-routine/677).
+   */
   private async loadAuthorizedTransactionBatch(
     identity: Identity,
     action:
@@ -236,6 +245,7 @@ export class PlaidSyncService implements IPlaidSyncService {
     accounts: ReadonlyMap<string, PlaidAccount>;
   }> {
     assertBankIds(transactionIds, "transactionIds"); // w23-routine/218, w1/189
+    assertDistinctBankIds(transactionIds, "transactionIds");
     // Authority first, against the route's ledger: a read-only credential is
     // FORBIDDEN before any lookup, instead of being told the transactions do
     // not exist (w23-routine/024).
@@ -244,50 +254,62 @@ export class PlaidSyncService implements IPlaidSyncService {
       action,
       ledgerId,
     );
-    // An agent handed the staged row's `id` for its `transactionId` and got
-    // this with nothing to go on (w5/m5/t004, 2026-10-21). A transaction that
-    // is not the caller's own on this ledger is refused exactly as a missing
-    // one is.
-    const notFound = () =>
-      new BadUserInputError(
-        "Some transactions not found in database",
-        "transactionIds",
-        "Pass each staged transaction's `transactionId`, as the staged-transaction list returns it, not its row `id`.",
-      );
-    const transactions = await this.models.plaidTransaction.getByTransactionIds(
-      this.db,
-      transactionIds,
+    const rows = new Map(
+      (
+        await this.models.plaidTransaction.getByTransactionIds(
+          this.db,
+          transactionIds,
+        )
+      ).map((row) => [row.transactionId, row]),
     );
-    if (transactions.length !== transactionIds.length) throw notFound();
 
+    // The rows' accounts, of the caller's own connections on this ledger only.
     const accounts = new Map<string, PlaidAccount>();
+    const ownItems = new Map<string, boolean>();
     for (const accountId of new Set(
-      transactions.map((transaction) => transaction.plaidAccountId),
+      [...rows.values()].map((row) => row.plaidAccountId),
     )) {
       const account = await this.models.plaidAccount.getById(
         this.db,
         accountId,
       );
-      if (!account) throw notFound();
-      accounts.set(account.id, account);
+      if (!account) continue;
+      const itemId = account.plaidItemId;
+      if (!ownItems.has(itemId)) {
+        const item = await this.models.plaidItem.getById(this.db, itemId);
+        ownItems.set(
+          itemId,
+          item?.userId === identity.userId &&
+            item.ledgerRepoId === ledgerRepoId,
+        );
+      }
+      if (ownItems.get(itemId)) accounts.set(account.id, account);
     }
 
-    const itemIds = [
-      ...new Set([...accounts.values()].map((a) => a.plaidItemId)),
-    ];
-    for (const itemId of itemIds) {
-      const item = await this.models.plaidItem.getById(this.db, itemId);
-      if (
-        !item ||
-        item.userId !== identity.userId ||
-        item.ledgerRepoId !== ledgerRepoId
-      ) {
-        throw notFound();
-      }
+    const transactions: PlaidTransaction[] = [];
+    const notFound: string[] = [];
+    for (const transactionId of transactionIds) {
+      const row = rows.get(transactionId);
+      if (row && accounts.has(row.plaidAccountId)) transactions.push(row);
+      else notFound.push(transactionId);
     }
+    // A transaction that is not the caller's own on this ledger is named as a
+    // missing one is. The hint's causes are both real: an agent handed the
+    // row's `id` for its `transactionId` (w5/m5/t004), and a sync deletes the
+    // row of a pending charge that posted (w31-routine/677).
+    if (notFound.length > 0) {
+      throw new BadUserInputError(
+        `Some transactions not found in database: ${nameBankIds(notFound)}`,
+        "transactionIds",
+        "Nothing was changed. Pass each staged transaction's `transactionId`, as the staged-transaction list returns it, not its row `id`. Or a sync may have replaced the row since the list was read, as when a pending charge posts: read the list again and send the rest.",
+      );
+    }
+
     // The item-bound decision as well, so the PDP verifies the chain and the
     // audit record names the connections acted on.
-    await this.authorizeBankAction(identity, action, ledgerId, itemIds);
+    await this.authorizeBankAction(identity, action, ledgerId, [
+      ...new Set([...accounts.values()].map((a) => a.plaidItemId)),
+    ]);
 
     return { transactions, accounts };
   }

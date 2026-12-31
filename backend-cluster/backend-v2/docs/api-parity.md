@@ -1042,6 +1042,9 @@ that surface's own bank listings, and those listings carry the `id`, `itemId`
 and `accountId` fields the hint names (w31-routine/409).
 `bank-submit-validation-parity.test.ts` does the same for an import that
 already landed, whose hint names each surface's journal read.
+`bank-batch-rows-parity.test.ts` sends an import and a discard with rows that are
+gone, someone else's, or repeated, and in another order than the stored one, to
+all three surfaces (w31-routine/677).
 
 ## Renaming an account (w1/m43)
 
