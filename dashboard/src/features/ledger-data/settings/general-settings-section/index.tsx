@@ -29,6 +29,8 @@ import { LedgerAdminPermission } from "@/common/components/ledger-permission/adm
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import {
   LEDGER_DESCRIPTION_MAX,
+  isLedgerDescriptionChanged,
+  isLedgerNameChanged,
   ledgerDescriptionLength,
   ledgerNameIssue,
   slugifyLedgerName,
@@ -44,11 +46,6 @@ import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
  */
 const NAME_TAKEN_ERROR = /already exists/i;
 const NAME_TOO_LONG_ERROR = /too long/i;
-
-const isNameChanged = (text: string, saved: string) =>
-  text.trim() !== saved && slugifyLedgerName(text.trim()) !== saved;
-const isDescriptionChanged = (text: string, saved: string) =>
-  text.trim() !== saved.trim();
 
 /**
  * What a field shows, and the saved value it is compared with. A value that
@@ -92,10 +89,10 @@ export function GeneralSettingsSection({
   // would be typing into a form with no way to submit it.
   const { isAdmin } = useLedgerPermission();
   const hydrated = useHydrated();
-  const nameField = useSettingField(ledger.name || "", isNameChanged);
+  const nameField = useSettingField(ledger.name || "", isLedgerNameChanged);
   const descriptionField = useSettingField(
     ledger.description ?? "",
-    isDescriptionChanged,
+    isLedgerDescriptionChanged,
   );
   const ledgerName = nameField.text;
   const ledgerDescription = descriptionField.text;
@@ -139,8 +136,8 @@ export function GeneralSettingsSection({
       : null;
   const descriptionToSave = ledgerDescription.trim();
   const hasNameChanges =
-    slug !== "" && isNameChanged(ledgerName, nameField.saved);
-  const hasDescriptionChanges = isDescriptionChanged(
+    slug !== "" && isLedgerNameChanged(ledgerName, nameField.saved);
+  const hasDescriptionChanges = isLedgerDescriptionChanged(
     ledgerDescription,
     descriptionField.saved,
   );

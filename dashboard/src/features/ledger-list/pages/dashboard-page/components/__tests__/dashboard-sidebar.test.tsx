@@ -686,12 +686,7 @@ describe("DashboardSidebar", () => {
     await user.click(screen.getByTestId("ledger-form-submit"));
 
     expect(mockUpdateMutation).toHaveBeenCalledWith({
-      variables: {
-        ledgerId: adminLedger.id,
-        name: "personal",
-        description: saved,
-        private: true,
-      },
+      variables: { ledgerId: adminLedger.id, description: saved },
     });
     await waitFor(() =>
       expect(

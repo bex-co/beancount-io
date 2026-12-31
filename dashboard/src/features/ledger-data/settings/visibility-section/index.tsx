@@ -12,19 +12,9 @@ import { Button } from "@/common/components/ui/button";
 import { Input } from "@/common/components/ui/input";
 import { Label } from "@/common/components/ui/label";
 import { Switch } from "@/common/components/ui/switch";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/common/components/ui/alert-dialog";
 import { Textarea } from "@/common/components/ui/textarea";
 import { Copy, Check } from "lucide-react";
 import {
-  GetLedgerDocument,
   UpdateLedgerDocument,
   type GetLedgerQuery,
   type UpdateLedgerMutation,
@@ -33,6 +23,7 @@ import {
 import { toast } from "sonner";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
+import { MakePublicDialog } from "@/common/components/make-public-dialog";
 import { LedgerAdminPermission } from "@/common/components/ledger-permission/admin";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useHydrated } from "@tanstack/react-router";
@@ -83,17 +74,19 @@ export function VisibilitySection({
   ledger,
   ledgerId,
   refreshing = false,
+  reread,
 }: {
   ledger: NonNullable<GetLedgerQuery["getLedger"]>;
   ledgerId: string;
   /** The ledger is being read again, and the answer may be older than a
    * change made now. */
   refreshing?: boolean;
+  /** Reads the ledger again. */
+  reread?: () => Promise<unknown>;
 }) {
   const { t } = useTranslations();
   const { isAdmin } = useLedgerPermission();
   const formatError = useErrorMessage();
-  const [isPrivate, setIsPrivate] = useState(ledger.private);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const origin = useSyncExternalStore(
@@ -117,32 +110,28 @@ export function VisibilitySection({
     UpdateLedgerMutationVariables
   >(UpdateLedgerDocument);
 
-  const previousIsPrivateRef = useRef(ledger.private);
-
-  useEffect(() => {
-    if (previousIsPrivateRef.current !== ledger.private) {
-      previousIsPrivateRef.current = ledger.private;
-      queueMicrotask(() => setIsPrivate(ledger.private ?? false));
-    }
-  }, [ledger.private]);
+  // The change being saved, else the ledger as the server last gave it.
+  const [changingTo, setChangingTo] = useState<boolean>();
+  const isPrivate = changingTo ?? ledger.private;
 
   const handleVisibilityChange = async (checked: boolean) => {
     if (!ledgerId) return;
-    setIsPrivate(checked);
+    setChangingTo(checked);
     try {
       await updateLedgerVisibility({
         variables: { ledgerId, private: checked },
-        awaitRefetchQueries: true,
-        refetchQueries: [{ query: GetLedgerDocument, variables: { ledgerId } }],
       });
     } catch (error) {
-      setIsPrivate(!checked);
       toast.error(formatError(error));
     }
+    setChangingTo(undefined);
+    // Not with `refetchQueries`: Apollo starts those before `ledger` has the
+    // answer, and goes on showing the old visibility when the read fails
+    // (w31-routine/702). Also after a failure, since perhaps only the answer
+    // was lost and the ledger has changed.
+    void reread?.().catch(() => undefined);
   };
 
-  // Publishing exposes every transaction, balance, file and its history, so
-  // private → public asks first; making a ledger private stays one click.
   const [confirmingPublish, setConfirmingPublish] = useState(false);
   const switchRef = useRef<HTMLButtonElement>(null);
   const handleSwitch = (checked: boolean) => {
@@ -239,38 +228,17 @@ export function VisibilitySection({
             />
           </LedgerAdminPermission>
         </div>
-        <AlertDialog
+        <MakePublicDialog
           open={confirmingPublish}
-          onOpenChange={setConfirmingPublish}
-        >
-          <AlertDialogContent
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              switchRef.current?.focus();
-            }}
-          >
-            <AlertDialogHeader>
-              <AlertDialogTitle>
-                {t("page.settings.makePublicTitle")}
-              </AlertDialogTitle>
-              <AlertDialogDescription>
-                {t("page.settings.makePublicDescription")}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-              <Button
-                variant="destructive"
-                onClick={() => {
-                  setConfirmingPublish(false);
-                  void handleVisibilityChange(false);
-                }}
-              >
-                {t("page.settings.makePublic")}
-              </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+          onAnswer={(makePublic) => {
+            setConfirmingPublish(false);
+            if (makePublic) void handleVisibilityChange(false);
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            switchRef.current?.focus();
+          }}
+        />
         {!isPrivate && (
           <div className="border-t pt-6 space-y-6">
             <div>

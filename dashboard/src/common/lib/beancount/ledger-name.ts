@@ -13,6 +13,18 @@ export function slugifyLedgerName(text: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+/**
+ * Whether a typed name would rename the ledger: "Books" saves as `books`, so
+ * it does not. A field that is unchanged is not sent, since the value it
+ * shows may have been replaced by someone else (w31-routine/698, 702).
+ */
+export const isLedgerNameChanged = (text: string, saved: string) =>
+  text.trim() !== saved && slugifyLedgerName(text.trim()) !== saved;
+
+/** Whether a typed description would save as another one. */
+export const isLedgerDescriptionChanged = (text: string, saved: string) =>
+  text.trim() !== saved.trim();
+
 /** The longest name the ledger service accepts after slugifying. */
 export const MAX_LEDGER_NAME_LENGTH = 100;
 

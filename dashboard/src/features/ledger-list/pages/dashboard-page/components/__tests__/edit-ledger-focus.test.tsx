@@ -147,15 +147,10 @@ async function setup(
               name: operation.operationName,
               variables: operation.variables,
             });
-            const original = ledgers.find(
-              (item) => item.id === operation.variables.ledgerId,
-            )!;
-            const updated = {
-              ...original,
-              ...ledger(String(operation.variables.name)),
-              description: String(operation.variables.description),
-              private: Boolean(operation.variables.private),
-            };
+            const { ledgerId, ...changes } = operation.variables;
+            const original = ledgers.find((item) => item.id === ledgerId)!;
+            const { id, fullName } = ledger(changes.name ?? original.name);
+            const updated = { ...original, id, fullName, ...changes };
             ledgers = ledgers.map((item) =>
               item.id === original.id ? updated : item,
             );
@@ -458,9 +453,7 @@ describe("dashboard Edit Ledger focus return", () => {
         name: "UpdateLedger",
         variables: {
           ledgerId: "alice/second",
-          name: "second",
           description: "Updated یادداشت",
-          private: true,
         },
       },
     ]);
@@ -497,12 +490,7 @@ describe("dashboard Edit Ledger focus return", () => {
     expect(writes).toEqual([
       {
         name: "UpdateLedger",
-        variables: {
-          ledgerId: "alice/second",
-          name: "renamed-books",
-          description: "Second synthetic books",
-          private: true,
-        },
+        variables: { ledgerId: "alice/second", name: "renamed-books" },
       },
     ]);
     // A redirect's close must not suppress focus return on the next edit.

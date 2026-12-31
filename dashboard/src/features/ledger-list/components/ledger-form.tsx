@@ -18,20 +18,24 @@ import { AlertTriangle, BookOpen, Files } from "lucide-react";
 import {
   LedgerTemplate,
   type CreateLedgerMutationVariables,
+  type UpdateLedgerMutationVariables,
 } from "@/graphql/definitions";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { useReportDirty } from "@/common/hooks/use-report-dirty";
-import { useMemo, useEffect } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { LimitIndicator } from "@/common/components/limit-indicator";
 import { useUserLimits } from "@/common/hooks/use-user-limits";
 import { useAllLedgers } from "@/common/hooks/use-all-ledgers";
 import {
   LEDGER_DESCRIPTION_MAX,
+  isLedgerDescriptionChanged,
+  isLedgerNameChanged,
   ledgerDescriptionLength,
   ledgerNameIssue,
   slugifyLedgerName,
 } from "@/common/lib/beancount/ledger-name";
+import { MakePublicDialog } from "@/common/components/make-public-dialog";
 import { LengthCounter } from "@/common/components/length-counter";
 import { cn } from "@/common/lib/utils/utils";
 import { Combobox } from "@/common/components/ui/combobox";
@@ -105,12 +109,41 @@ const createLedgerFormSchema = (t: (key: string) => string) =>
       },
     );
 
-interface LedgerFormProps {
-  initialData?: Partial<CreateLedgerMutationVariables>;
-  /** Resolves `true` once the ledger is saved; anything else is a failure. */
-  onSubmit: (
-    data: CreateLedgerFormValues,
-  ) => boolean | void | Promise<boolean | void>;
+/** The fields that editing a ledger changes. The server keeps the others. */
+export type LedgerChanges = Omit<UpdateLedgerMutationVariables, "ledgerId">;
+
+/**
+ * What Save changes in a ledger. The list that the form was opened from may
+ * be old, so a field the user left alone is not sent: it could make a ledger
+ * public again that someone else has made private (w31-routine/702).
+ */
+function changedFields(
+  typed: { name: string; description?: string; private?: boolean },
+  saved: { name: string; description: string; private: boolean },
+): LedgerChanges {
+  const description = typed.description ?? "";
+  return {
+    ...(isLedgerNameChanged(typed.name, saved.name) && {
+      name: slugifyLedgerName(typed.name),
+    }),
+    ...(isLedgerDescriptionChanged(description, saved.description) && {
+      description: description.trim(),
+    }),
+    ...(typed.private !== saved.private && { private: typed.private }),
+  };
+}
+
+/** Resolves `true` once the ledger is saved; anything else is a failure. */
+type Submit<T> = (data: T) => boolean | void | Promise<boolean | void>;
+
+type LedgerFormProps = (
+  | { initialData?: undefined; onSubmit: Submit<CreateLedgerFormValues> }
+  | {
+      /** The ledger to edit, as it was last read. */
+      initialData: Partial<CreateLedgerMutationVariables>;
+      onSubmit: Submit<LedgerChanges>;
+    }
+) & {
   isLoading?: boolean;
   onCancel?: () => void;
   hideLimitIndicator?: boolean;
@@ -118,7 +151,7 @@ interface LedgerFormProps {
   onDirtyChange?: (dirty: boolean) => void;
   /** Whether a save is in flight, for the dialog to hold its dismissal. */
   onPendingChange?: (pending: boolean) => void;
-}
+};
 
 /**
  * Ledger form component for creating and editing ledgers
@@ -150,16 +183,40 @@ export function LedgerForm({
     skip: !isCreate, // Only fetch when creating a new ledger
   });
 
+  const savedName = initialData?.name || "";
+  const savedDescription = initialData?.description || "";
+  const savedPrivate = initialData?.private ?? true;
+  const saved = useMemo(
+    () => ({
+      name: savedName,
+      description: savedDescription,
+      private: savedPrivate,
+    }),
+    [savedName, savedDescription, savedPrivate],
+  );
   const form = useForm<LedgerFormData>({
     resolver: zodResolver(ledgerFormSchema),
     defaultValues: {
-      name: initialData?.name || "",
-      description: initialData?.description || "",
-      private: initialData?.private ?? true,
+      ...saved,
       template: initialData?.template ?? LedgerTemplate.Starter,
       currency: SERVER_DEFAULT_CURRENCY,
     },
   });
+
+  // The ledger was read again while it is edited: a field the user has not
+  // changed takes the new value, as in Ledger Settings (w31-routine/698).
+  const shown = useRef(saved);
+  useEffect(() => {
+    if (shown.current === saved) return;
+    const typed = form.getValues();
+    const changes = changedFields(typed, shown.current);
+    shown.current = saved;
+    for (const field of ["name", "description", "private"] as const) {
+      form.resetField(field, { defaultValue: saved[field], keepError: true });
+      if (field in changes)
+        form.setValue(field, typed[field], { shouldDirty: true });
+    }
+  }, [saved, form]);
 
   // Prefill the currency once the profile is known (w3-routine/m62): the saved
   // preference, else the browser region's currency, else USD. Browser locales
@@ -235,26 +292,24 @@ export function LedgerForm({
   }, [ledgerName, slugifiedName]);
 
   const toSubmitData = (data: LedgerFormData): CreateLedgerFormValues => {
-    // Slugify the name before sending to API to match backend validation
-    const slugified = slugifyLedgerName(data.name);
-
     const base = {
-      name: slugified,
-      description: isCreate
-        ? data.description || undefined
-        : (data.description?.trim() ?? ""),
+      // Slugify the name before sending to API to match backend validation
+      name: slugifyLedgerName(data.name),
+      description: data.description || undefined,
       private: data.private,
     };
-    const currency = isCreate ? currencyToSend(data) : undefined;
+    const currency = currencyToSend(data);
     return currency
       ? { ...base, currency }
       : {
           ...base,
-          ...(isCreate && data.template !== LedgerTemplate.Starter
+          ...(data.template !== LedgerTemplate.Starter
             ? { template: data.template }
             : {}),
         };
   };
+  const unchanged =
+    !isCreate && Object.keys(changedFields(form.watch(), saved)).length === 0;
 
   // Creating the same ledger again opens the one an unconfirmed attempt made
   // (w23-routine/568), so a limit which that one reached does not stop it.
@@ -263,11 +318,23 @@ export function LedgerForm({
   );
   const limitReached = isCreate && isAtLedgerLimit && !isRepeat;
 
+  // Set while the user is asked whether to make the ledger public.
+  const [answer, setAnswer] = useState<(makePublic: boolean) => void>();
+  const askToMakePublic = () =>
+    new Promise<boolean>((resolve) => setAnswer(() => resolve));
+  const saveButton = useRef<HTMLButtonElement>(null);
+
   // One save at a time: a second Enter or click sends nothing, and the
   // fields lock until it settles (w2/134).
   const { submit, pending } = usePendingSubmit(
     form,
-    async (data) => onSubmit(toSubmitData(data)),
+    async (data) => {
+      if (!initialData) return onSubmit(toSubmitData(data));
+      const changes = changedFields(data, saved);
+      if (Object.keys(changes).length === 0) return false;
+      if (changes.private === false && !(await askToMakePublic())) return false;
+      return onSubmit(changes);
+    },
     onPendingChange,
   );
   const locked = isLoading || pending;
@@ -526,9 +593,11 @@ export function LedgerForm({
               </Button>
             )}
             <Button
+              ref={saveButton}
               type="submit"
               disabled={
                 locked ||
+                unchanged ||
                 descriptionLength > LEDGER_DESCRIPTION_MAX ||
                 limitReached
               }
@@ -540,7 +609,7 @@ export function LedgerForm({
               }
               data-testid="ledger-form-submit"
             >
-              {locked
+              {locked && !answer
                 ? t("common.saving")
                 : isCreate
                   ? t("page.dashboard.createLedger")
@@ -549,6 +618,22 @@ export function LedgerForm({
           </div>
         </form>
       </Form>
+      <MakePublicDialog
+        open={answer !== undefined}
+        onAnswer={(makePublic) => {
+          answer?.(makePublic);
+          setAnswer(undefined);
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          // Save is locked while it runs; its dialog holds the focus then.
+          const save = saveButton.current;
+          (save?.disabled
+            ? save.closest<HTMLElement>("[tabindex]")
+            : save
+          )?.focus({ preventScroll: true });
+        }}
+      />
     </>
   );
 }

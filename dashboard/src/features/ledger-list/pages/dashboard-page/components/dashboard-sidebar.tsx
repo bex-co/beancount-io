@@ -72,7 +72,10 @@ import {
   useCreateLedger,
   type CreateLedgerFormValues,
 } from "@/features/ledger-list/hooks/use-create-ledger";
-import { LedgerForm } from "@/features/ledger-list/components/ledger-form";
+import {
+  LedgerForm,
+  type LedgerChanges,
+} from "@/features/ledger-list/components/ledger-form";
 import { useLedgerFormDialog } from "@/features/ledger-list/hooks/use-ledger-form-dialog";
 import { toast } from "sonner";
 import { useApolloCacheClear } from "@/common/hooks/use-apollo-cache";
@@ -376,6 +379,9 @@ export function DashboardSidebar() {
   });
   const hasList = data?.listLedgers !== undefined;
   const ledgers = data?.listLedgers ?? [];
+  // The edited ledger as the list was last read, also while the dialog is open.
+  const savedLedger =
+    ledgers.find(({ id }) => id === editingLedger?.id) ?? editingLedger;
   const { failure, retrying, retry } = useQueryRetry(error, refetch);
   // The mobile sheet's modal overlay blocks the toast action outside it.
   const retryInDrawer = isMobile && openMobile;
@@ -605,22 +611,17 @@ export function DashboardSidebar() {
               {t("page.dashboard.updateLedgerDetails")}
             </DialogDescription>
           </DialogHeader>
-          {editingLedger && (
+          {editingLedger && savedLedger && (
             <LedgerForm
               initialData={{
-                name: editingLedger.name,
-                description: editingLedger.description || undefined,
-                private: editingLedger.private,
+                name: savedLedger.name,
+                description: savedLedger.description || undefined,
+                private: savedLedger.private,
               }}
-              onSubmit={async (data) => {
+              onSubmit={async (changes: LedgerChanges) => {
                 try {
                   const result = await updateLedgerMutation({
-                    variables: {
-                      ledgerId: editingLedger.id,
-                      name: data.name,
-                      description: data.description,
-                      private: data.private,
-                    },
+                    variables: { ledgerId: editingLedger.id, ...changes },
                   });
 
                   setEditingLedger(null);
@@ -652,6 +653,8 @@ export function DashboardSidebar() {
                 } catch (error) {
                   toast.error(formatError(error));
                   console.error("Failed to update ledger:", error);
+                  // Perhaps only the answer was lost, and the ledger has changed.
+                  void refetch().catch(() => undefined);
                 }
               }}
               isLoading={updateLoading}

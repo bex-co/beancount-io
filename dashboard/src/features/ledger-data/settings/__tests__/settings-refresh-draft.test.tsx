@@ -437,6 +437,42 @@ describe("a Refresh while Ledger Settings are being typed", () => {
   });
 });
 
+describe("the Private Ledger switch follows its change, not the read after it (w31-routine/702)", () => {
+  const change = async (isPrivate: boolean) => {
+    await user.click(visibility());
+    if (!isPrivate)
+      await user.click(screen.getByRole("button", { name: "Make public" }));
+    await settle();
+  };
+
+  it.each([
+    ["public", false],
+    ["private", true],
+  ])("says %s when only the read fails", async (_, isPrivate) => {
+    server.ledger = { ...books, private: !isPrivate };
+    await openSettings();
+    server.failing = ["GetLedger"];
+    await change(isPrivate);
+    expect(server.updates).toEqual([{ private: isPrivate }]);
+    expect(visibility()).toHaveAttribute("aria-checked", `${isPrivate}`);
+    expect(toasts()).toEqual([expect.stringContaining(OFFLINE)]);
+
+    server.failing = [];
+    await tryAgain();
+    expect(visibility()).toHaveAttribute("aria-checked", `${isPrivate}`);
+    await waitFor(() => expect(toasts()).toEqual([]));
+  });
+
+  it("says public when the answer to the change is lost", async () => {
+    await openSettings();
+    server.failing = ["UpdateLedger"];
+    await change(false);
+    expect(server.ledger.private).toBe(false);
+    expect(toasts()).toEqual([expect.stringContaining(OFFLINE)]);
+    expect(visibility()).not.toBeChecked();
+  });
+});
+
 describe("what Ledger Settings read by themselves is read again on a Refresh", () => {
   it("the collaborators, which stay when that fails", async () => {
     await openSettings();

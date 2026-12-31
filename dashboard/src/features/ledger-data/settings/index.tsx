@@ -72,11 +72,13 @@ export function LedgerSettingsContent({
   ledger,
   ledgerId,
   refreshing,
+  reread,
 }: {
   ledger: NonNullable<GetLedgerQuery["getLedger"]>;
   ledgerId: string;
   /** The ledger is being read again. */
   refreshing?: boolean;
+  reread?: () => Promise<unknown>;
 }) {
   const { t } = useTranslations();
   const hydrated = useHydrated();
@@ -106,6 +108,7 @@ export function LedgerSettingsContent({
               ledger={ledger}
               ledgerId={ledgerId}
               refreshing={refreshing}
+              reread={reread}
             />
           </Authenticated>
           <LedgerAdminPermission>
@@ -193,6 +196,7 @@ export default function LedgerSettingsPage() {
           ledger={l}
           ledgerId={ledgerId}
           refreshing={loading}
+          reread={refetch}
         />
       )}
     </QueryView>

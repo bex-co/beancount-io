@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { VisibilitySection } from "../index";
 
@@ -104,6 +105,17 @@ describe("making a private ledger public asks first (w3-routine/633)", () => {
 
     expect(dialog()).toBeInTheDocument();
     expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("puts the switch back when the change is refused", async () => {
+    mutate.mockRejectedValue(new Error("refused"));
+    render(<VisibilitySection ledger={ledger(true)} ledgerId="alice/books" />);
+    await userEvent.click(toggle());
+    await userEvent.click(
+      screen.getByRole("button", { name: "page.settings.makePublic" }),
+    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(toggle()).toBeChecked();
   });
 
   it("makes a public ledger private in one click", async () => {
