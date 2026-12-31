@@ -143,6 +143,8 @@ const initialServer = () => ({
   /** The reads that fail, by the names in `reads`. */
   failing: [] as string[],
   failure: new TypeError("Failed to fetch") as Error,
+  /** The reads of folders that are gone. */
+  gone: [] as string[],
   reads: [] as string[],
   pending: 0,
 });
@@ -294,6 +296,10 @@ beforeEach(() => {
           const delay = read === "GetLedgerDirContent" ? 20 : 0;
           setTimeout(() => {
             server.pending -= 1;
+            if (server.gone.includes(read)) {
+              observer.error(refusal("NOT_FOUND"));
+              return;
+            }
             if (server.failing.includes(read)) {
               observer.error(server.failure);
               return;
@@ -423,6 +429,73 @@ describe("a Refresh that fails", () => {
     await refresh();
     expect(tree()).toEqual(["main.bean"]);
     expect(toasts()).toHaveLength(0);
+  });
+});
+
+/**
+ * w31-routine/729. The tree said "Failed to load directory contents" for a
+ * folder that is gone too, with a Try Again that could not succeed.
+ */
+describe("a folder that is gone", () => {
+  const [ROOT, YEAR] = LISTINGS;
+  const GONE = "Folder not found: 2026";
+  const files = () => screen.getByRole("tree", { name: "Files" });
+
+  it("says so in its row, with nothing to try again", async () => {
+    server.gone = [YEAR];
+    await open(FILE);
+    expect(within(files()).getByRole("alert")).toHaveTextContent(GONE);
+    expect(within(files()).queryByRole("button")).toBeNull();
+    expect(toasts()).toHaveLength(0);
+
+    // Another read's Try Again leaves it alone.
+    server.failing = ["GetLedgerErrors"];
+    await refresh();
+    server.failing = [];
+    expect(await tryAgain()).toEqual(["GetLedgerErrors"]);
+    expect(within(files()).getByRole("alert")).toHaveTextContent(GONE);
+    await toastLeaves();
+  });
+
+  it("offers Try Again when it could not be read", async () => {
+    server.failing = [YEAR];
+    await open(FILE);
+    expect(within(files()).getByRole("alert")).toHaveTextContent(
+      "Failed to load directory contents",
+    );
+
+    server.failing = [];
+    fireEvent.click(within(files()).getByRole("button", { name: "Try Again" }));
+    await settle();
+    expect(tree()).toEqual(["2026", "card.bean", "main.bean"]);
+  });
+
+  it("replaces its old files while its parent cannot be read, then its row leaves", async () => {
+    await open(FILE);
+    server.gone = [YEAR];
+    server.failing = [ROOT];
+    await refresh();
+    expect(tree()).toEqual(["2026", "main.bean"]);
+    expect(within(files()).getByRole("alert")).toHaveTextContent(GONE);
+
+    server.folders[""] = [entry("main.bean")];
+    server.failing = [];
+    expect(await tryAgain()).toEqual([ROOT]);
+    expect(tree()).toEqual(["main.bean"]);
+    await toastLeaves();
+  });
+
+  it("is read again when its parent's new listing still has it", async () => {
+    await open(FILE);
+    server.gone = [YEAR];
+    server.failing = [ROOT];
+    await refresh();
+
+    server.gone = [];
+    server.failing = [];
+    expect(await tryAgain()).toEqual([ROOT, YEAR]);
+    expect(tree()).toEqual(["2026", "card.bean", "main.bean"]);
+    await toastLeaves();
   });
 });
 

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -254,10 +255,12 @@ interface FolderEntriesProps {
   onNavigate?: (pathname: string) => void;
   onRendered: () => void;
   newFile?: NewFileState;
+  /** Whether the listing that names this folder has yet to be read again. */
+  listingIsOld?: boolean;
 }
 
 function FolderEntries(props: FolderEntriesProps) {
-  const { ledgerId, dirPath, depth, onRendered, newFile } = props;
+  const { ledgerId, dirPath, depth, onRendered, newFile, listingIsOld } = props;
   const { t } = useTranslations();
   const { data, loading, error, refetch } = useQuery(
     GetLedgerDirContentDocument,
@@ -266,13 +269,19 @@ function FolderEntries(props: FolderEntriesProps) {
       fetchPolicy: "cache-first",
     },
   );
-  const entries = data?.getLedgerDirContent;
-  // A failed refresh keeps the rows. A folder deleted elsewhere is not one:
-  // its row leaves with its parent's new listing.
-  useRefreshFailedToast(
-    entries && !isMissingDirectory(error) ? error : undefined,
-    () => void refetch(),
-  );
+  // Deleted or renamed elsewhere: reading it again cannot help. Its row leaves
+  // with its parent's new listing.
+  const gone = dirPath !== "" && isMissingDirectory(error);
+  const entries = gone ? undefined : data?.getLedgerDirContent;
+  // A failed refresh keeps the rows.
+  useRefreshFailedToast(entries ? error : undefined, () => void refetch());
+  // A new listing that still names it says that it is back.
+  const readIfGone = useEffectEvent(() => {
+    if (gone) void refetch();
+  });
+  useEffect(() => {
+    if (!listingIsOld) readIfGone();
+  }, [listingIsOld]);
   const sorted = useMemo(
     () => (entries ? [...entries].sort(compareDirEntries) : []),
     [entries],
@@ -333,19 +342,23 @@ function FolderEntries(props: FolderEntriesProps) {
         <li role="none" style={indent(depth)} className="py-1 pe-2">
           <p
             role={error ? "alert" : undefined}
-            className="ms-5 text-xs text-muted-foreground"
+            className="ms-5 text-xs wrap-anywhere text-muted-foreground"
           >
-            {t("ledgerEditor.failedToLoadDirectory")}
+            {gone
+              ? t("ledgerEditor.folderNotFound", { path: dirPath })
+              : t("ledgerEditor.failedToLoadDirectory")}
           </p>
-          <Button
-            type="button"
-            variant="link"
-            size="sm"
-            className="ms-5 h-6 px-0"
-            onClick={() => void refetch()}
-          >
-            {t("common.tryAgain")}
-          </Button>
+          {!gone && (
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="ms-5 h-6 px-0"
+              onClick={() => void refetch()}
+            >
+              {t("common.tryAgain")}
+            </Button>
+          )}
         </li>
       </>
     );
@@ -370,6 +383,7 @@ function FolderEntries(props: FolderEntriesProps) {
           {...props}
           name={entry.name}
           path={entry.path}
+          listingIsOld={loading || Boolean(error)}
         />
       ) : (
         <FileRow
