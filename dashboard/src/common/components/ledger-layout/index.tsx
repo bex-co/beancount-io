@@ -151,7 +151,9 @@ export function LedgerLayout() {
   const handleRetry = () => {
     void refetch();
   };
-  useRefreshFailedToast(keepShown ? error : undefined, handleRetry);
+  useRefreshFailedToast(keepShown ? error : undefined, handleRetry, {
+    stay: false,
+  });
 
   const isCommitWorkspace = /\/(?:commits|commit\/[^/]+)\/?$/i.test(
     location.pathname,

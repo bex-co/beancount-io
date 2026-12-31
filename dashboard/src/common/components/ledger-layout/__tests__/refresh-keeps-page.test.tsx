@@ -570,7 +570,7 @@ async function open(name: string) {
         page("account/$accountName", shown),
         ...Object.values(PAGES)
           .filter(({ path }) => path && !path.includes("/"))
-          .map(({ path }) => page(path, shown)),
+          .map(({ path, Page }) => page(path, () => <Page />)),
       ]),
     ]),
     history: createMemoryHistory({ initialEntries: [`${LEDGER}/${path}`] }),
@@ -821,5 +821,18 @@ it("takes its toast along when the reader leaves the ledger", async () => {
   await refresh();
   expect(toasts()).toHaveLength(1);
   await act(() => router.navigate({ to: "/" }));
+  await waitFor(() => expect(toasts()).toHaveLength(0));
+});
+
+// The filter options are in the header, which the next page has too.
+it("does not take its toast along to a page of the ledger that is fine", async () => {
+  const router = await open("Journal");
+  server.failing = () => true;
+  await refresh();
+  expect(toasts()).toHaveLength(1);
+  server.failing = () => false;
+  await act(() => router.navigate({ to: `${LEDGER}/accounts` }));
+  await settle();
+  expect(figures()).toEqual([OLD]);
   await waitFor(() => expect(toasts()).toHaveLength(0));
 });

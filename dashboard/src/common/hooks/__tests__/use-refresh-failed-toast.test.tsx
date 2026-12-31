@@ -211,4 +211,28 @@ describe("the toast of a Refresh that failed", () => {
     await settle();
     expect(tryAgain()).toHaveLength(1);
   });
+
+  // w31-routine/699. sonner keeps the options of a toast that has closed for
+  // the next one raised under its id, and loses one raised while it closes.
+  it("closes by itself for a list that does not need it, also after one that did", async () => {
+    server.staying = "banks";
+    await failedRefresh(["banks"]);
+    server.failing = ["rows"];
+    act(() => refresh());
+    await settle();
+    expect(tryAgain()).toHaveLength(1);
+    await wait(4000);
+    expect(tryAgain()).toHaveLength(0);
+  });
+
+  it("shows for the next page when a list there fails at once", async () => {
+    server.staying = "banks";
+    const { rerender } = await failedRefresh(["banks"]);
+    server.failing = ["rows"];
+    rerender(page(["rows"]));
+    act(() => refresh());
+    // In steps, since one long act() would hold back what the toaster renders.
+    for (let step = 0; step < 25; step++) await wait(20);
+    expect(tryAgain()).toHaveLength(1);
+  });
 });

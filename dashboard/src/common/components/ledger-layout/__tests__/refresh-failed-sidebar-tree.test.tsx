@@ -447,3 +447,60 @@ describe("sidebar counts that never loaded", () => {
     expect(toasts()).toHaveLength(0);
   });
 });
+
+/**
+ * w31-routine/699. The toast closed after 4 seconds, and nothing on these pages
+ * says after that that what they show is old. The layout and its sidebar are
+ * still there on the next page, so what they could not read must not hold the
+ * toast there.
+ */
+describe("the toast of a Refresh that failed", () => {
+  const EVERYTHING = ["GetLedger", "GetLedgerFile", ...COUNTS, ...LISTINGS];
+  /** Longer than a toast stays by itself. */
+  const lookAway = () => act(() => vi.advanceTimersByTimeAsync(5000));
+  beforeEach(
+    () =>
+      void vi.useFakeTimers({
+        shouldAdvanceTime: true,
+        toFake: ["setTimeout", "clearTimeout"],
+      }),
+  );
+  afterEach(() => void vi.useRealTimers());
+
+  it.each([FILE, FOLDER, "errors", "events"])(
+    "stays on %s, and does not follow the reader to a page that is fine",
+    async (path) => {
+      const router = await open(path);
+      server.failing = EVERYTHING;
+      await refresh();
+      await lookAway();
+      expect(toasts()).toHaveLength(1);
+
+      server.failing = [];
+      await act(() => router.navigate({ to: `${LEDGER}/accounts` }));
+      await toastLeaves();
+    },
+  );
+
+  it("stays on the next file while the tree beside it is old", async () => {
+    const router = await open(FILE);
+    server.failing = LISTINGS;
+    await refresh();
+    await act(() =>
+      router.navigate({ to: `${LEDGER}/files/blob/main/main.bean` }),
+    );
+    await lookAway();
+    server.failing = [];
+    expect(await tryAgain()).toEqual(LISTINGS);
+    await toastLeaves();
+  });
+
+  it("closes by itself when only the layout and the sidebar are old", async () => {
+    await open("journal");
+    server.failing = ["GetLedger", ...COUNTS];
+    await refresh();
+    expect(toasts()).toHaveLength(1);
+    await lookAway();
+    expect(toasts()).toHaveLength(0);
+  });
+});

@@ -80,13 +80,17 @@ export function useReadFailure<E>(
 /**
  * For a read the view can do without: a first failure is silent, so it raises
  * no toast on every visit, and a later one is reported while the view shows
- * what was read before. Returns the read.
+ * what was read before. Returns the read. `stay` as in
+ * {@link useRefreshFailedToast}.
  */
-export function useOptionalRead<R extends Read<unknown>>(read: R): R {
+export function useOptionalRead<R extends Read<unknown>>(
+  read: R,
+  { stay = true } = {},
+): R {
   useRefreshFailedToast(
     lostReadError(read) ? undefined : read.error,
     () => void refetchAll([read]).catch(() => {}),
-    { stay: true },
+    { stay },
   );
   return read;
 }

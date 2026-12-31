@@ -176,10 +176,12 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
   useRefreshFailedToast(
     errors.data ? errors.error : undefined,
     () => void errors.refetch(),
+    { stay: false },
   );
   useRefreshFailedToast(
     events.data ? events.error : undefined,
     () => void events.refetch(),
+    { stay: false },
   );
 
   const errorCount = errors.data?.getLedgerErrors?.length ?? 0;

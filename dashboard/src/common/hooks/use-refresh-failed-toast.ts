@@ -14,18 +14,20 @@ interface View {
   error: unknown;
   retry: () => void;
   label: string;
+  /** The toast stays until this view's read succeeds or the view leaves. */
+  stay: boolean;
   /** When the toast that was closed last has left the screen. */
   toastClosedAt: number;
 }
 
 /** The views on screen: one Try again repeats the read of each that failed. */
 const views = new Set<RefObject<View>>();
-/** The toast is up and stays until {@link closeSettledToast}. */
-let staying = false;
+/** The toast's id while it stays until {@link closeSettledToast}. */
+let staying: ReturnType<typeof toast.error> | undefined;
 
 /** Notes that the toast is closing. */
 function toastCloses() {
-  staying = false;
+  staying = undefined;
   const toastClosedAt = Date.now() + TOAST_CLOSE_MS;
   for (const { current: view } of views) view.toastClosedAt = toastClosedAt;
 }
@@ -36,11 +38,12 @@ function retryFailedReads() {
   for (const { current: view } of [...views]) if (view.error) view.retry();
 }
 
-/** The reads that failed are being read again, or their views have left. */
+/** The reads it stays for are being read again, or their views have left. */
 function closeSettledToast() {
-  if (!staying || [...views].some(({ current }) => current.error)) return;
+  if (staying === undefined) return;
+  if ([...views].some(({ current }) => current.stay && current.error)) return;
+  toast.dismiss(staying);
   toastCloses();
-  toast.dismiss(REFRESH_FAILED_TOAST);
 }
 
 /**
@@ -51,21 +54,25 @@ function closeSettledToast() {
  * failed, unless its view has left the page or has read successfully since
  * (w31-routine/694).
  *
- * `stay`: the toast is all that says that the figures on screen are old, so
- * it stays until then, however long the connection is gone (w31-routine/m3).
+ * It stays until then, however long the connection is gone: on most pages
+ * nothing else says that what they show is old (w31-routine/m3). Pass
+ * `stay: false` for a read around the pages, as the ledger's layout, its
+ * sidebar and the header's filter options do. It is still there on the next
+ * page, which may be fine, so its toast closes after the usual time and does
+ * not hold that of a page the reader has left (w31-routine/699).
  */
 export function useRefreshFailedToast(
   error: unknown,
   retry: () => void,
-  { stay = false } = {},
+  { stay = true } = {},
 ) {
   const { t } = useTranslations();
   const formatError = useErrorMessage();
   const label = t("common.tryAgain");
   // The latest label and retry, without re-raising the toast every render.
-  const latest = useRef<View>({ error, retry, label, toastClosedAt: 0 });
+  const latest = useRef<View>({ error, retry, label, stay, toastClosedAt: 0 });
   useEffect(() => {
-    Object.assign(latest.current, { error, retry, label });
+    Object.assign(latest.current, { error, retry, label, stay });
   });
   useEffect(() => {
     views.add(latest);
@@ -74,12 +81,14 @@ export function useRefreshFailedToast(
   useEffect(() => {
     if (!error || isDraftSessionError(error)) return;
     const raise = () => {
-      if (stay) staying = true;
-      toast.error(formatError(error), {
+      const id = toast.error(formatError(error), {
         id: REFRESH_FAILED_TOAST,
-        ...(stay && { duration: Infinity }),
+        // Always set: sonner would go on using that of the last toast raised
+        // under this id, also when that one has closed.
+        duration: stay || staying !== undefined ? Infinity : undefined,
         action: { label: latest.current.label, onClick: retryFailedReads },
       });
+      if (stay) staying = id;
     };
     const closing = latest.current.toastClosedAt - Date.now();
     const timer = closing > 0 ? setTimeout(raise, closing) : undefined;

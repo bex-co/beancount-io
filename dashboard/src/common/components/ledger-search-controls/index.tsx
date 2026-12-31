@@ -188,6 +188,7 @@ export const LedgerSearchControls = ({
   );
   const read = useOptionalRead(
     useQuery(GetLedgerAttributesDocument, { variables: { ledgerId } }),
+    { stay: false },
   );
   const { data, loading, networkStatus, refetch } = read;
   // After a failed refresh the options read before stay on offer.
