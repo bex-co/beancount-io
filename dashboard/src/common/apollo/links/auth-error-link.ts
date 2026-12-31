@@ -1,11 +1,14 @@
+import { ApolloLink } from "@apollo/client";
 import { ErrorLink } from "@apollo/client/link/error";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { getSafeRedirectPath } from "@/common/lib/auth/auth";
 import {
   getDraftSignInRequired,
   notifySignedOutDraft,
+  rememberSignedInUser,
 } from "@/common/lib/auth/draft-session";
 import { hardNavigate } from "@/common/lib/navigation/hard-navigate";
+import { GetCurrentUserDocument } from "@/graphql/definitions";
 
 /**
  * These mutations return UNAUTHENTICATED as an expected outcome (e.g. an
@@ -147,9 +150,20 @@ export function handleSignedOutSession() {
   }
 }
 
-export const authErrorLink = new ErrorLink(({ error, operation }) => {
-  if (typeof window === "undefined") return;
-  if (shouldRedirectForUnauthenticatedError(error, operation.operationName)) {
-    handleSignedOutSession();
-  }
+const rememberUserLink = new ApolloLink((operation, forward) => {
+  const user = operation.client.readQuery({
+    query: GetCurrentUserDocument,
+  })?.userProfile;
+  if (user) rememberSignedInUser(user.id);
+  return forward(operation);
 });
+
+export const authErrorLink = ApolloLink.from([
+  rememberUserLink,
+  new ErrorLink(({ error, operation }) => {
+    if (typeof window === "undefined") return;
+    if (shouldRedirectForUnauthenticatedError(error, operation.operationName)) {
+      handleSignedOutSession();
+    }
+  }),
+]);

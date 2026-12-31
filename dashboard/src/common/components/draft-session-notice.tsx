@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useApolloClient } from "@apollo/client/react";
+import { repeatRefusedReads } from "@/common/apollo/refused-reads";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
   clearDraftSignInRequirement,
+  getSignedOutUserId,
   registerProtectedDraft,
   useDraftSignInRequired,
 } from "@/common/lib/auth/draft-session";
@@ -23,10 +25,12 @@ function SignInAgain() {
 
   useEffect(() => {
     const returnFocus = document.activeElement;
+    const signedOutUserId = getSignedOutUserId();
     let mounted = true;
     const checkSession = () => {
       void fetchUserProfile(client).then((result) => {
-        if (mounted && result.status === "signed-in") {
+        if (result.status !== "signed-in") return;
+        if (mounted) {
           if (
             notice.current?.contains(document.activeElement) &&
             returnFocus instanceof HTMLElement &&
@@ -35,6 +39,11 @@ function SignInAgain() {
             returnFocus.focus({ preventScroll: true });
           }
           clearDraftSignInRequirement();
+        }
+        // The page is still as old as when the session ended, also if its
+        // draft was discarded meanwhile. Another user cannot read it.
+        if (signedOutUserId && result.profile.id === signedOutUserId) {
+          repeatRefusedReads(client);
         }
       });
     };

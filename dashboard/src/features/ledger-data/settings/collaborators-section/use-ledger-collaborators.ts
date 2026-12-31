@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useApolloClient } from "@apollo/client/react";
+import { isUnauthenticatedError } from "@/common/apollo/links/auth-error-link";
+import { onRefusedReadsRepeat } from "@/common/apollo/refused-reads";
 import { onCacheClear } from "@/common/hooks/use-apollo-cache";
 import {
   ListLedgerCollaboratorsDocument,
@@ -27,9 +29,11 @@ export function useLedgerCollaborators(ledgerId: string) {
       current?.ledgerId === ledgerId ? current : undefined,
     );
     let inFlight: AbortController | undefined;
+    let refused = false;
 
     async function read() {
       inFlight?.abort();
+      refused = false;
       const request = new AbortController();
       inFlight = request;
 
@@ -56,6 +60,7 @@ export function useLedgerCollaborators(ledgerId: string) {
         setResult({ ledgerId, collaborators });
       } catch (error) {
         if (request.signal.aborted) return;
+        refused = isUnauthenticatedError(error);
         setResult((previous) => ({
           ledgerId,
           collaborators:
@@ -72,8 +77,12 @@ export function useLedgerCollaborators(ledgerId: string) {
     const start = () => void read().catch(() => undefined);
     start();
     const stopRefreshing = onCacheClear(start);
+    const stopRepeating = onRefusedReadsRepeat(() => {
+      if (refused) start();
+    });
     return () => {
       stopRefreshing();
+      stopRepeating();
       refresh.current = null;
       inFlight?.abort();
     };

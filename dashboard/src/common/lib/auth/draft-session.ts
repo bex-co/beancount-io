@@ -3,6 +3,8 @@ import { useSyncExternalStore } from "react";
 const drafts = new Set<symbol>();
 const listeners = new Set<() => void>();
 let signInRequired = false;
+let userId: string | undefined;
+let signedOutUserId: string | undefined;
 
 function setSignInRequired(next: boolean) {
   if (signInRequired === next) return;
@@ -16,12 +18,28 @@ export function registerProtectedDraft() {
   drafts.add(draft);
   return () => {
     drafts.delete(draft);
-    if (!drafts.size) setSignInRequired(false);
+    if (drafts.size) return;
+    setSignInRequired(false);
+    signedOutUserId = undefined;
   };
+}
+
+/** Remembers who is signed in: a Refresh clears the cached user first. */
+export function rememberSignedInUser(id: string) {
+  userId = id;
+}
+
+/**
+ * Whose session ended under the drafts on this page. It stays the first
+ * user's when somebody else signs in, so that they can still come back.
+ */
+export function getSignedOutUserId() {
+  return signedOutUserId;
 }
 
 export function notifySignedOutDraft(): boolean {
   if (!drafts.size) return false;
+  signedOutUserId ??= userId;
   setSignInRequired(true);
   return true;
 }
