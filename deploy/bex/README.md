@@ -208,6 +208,17 @@ still fails instead of opening up. With it on:
   is up**. Deleting the only account reopens sign-up. Sign-up never reopens
   for a second person: more accounts come only through your own identity
   provider ([More accounts](#more-accounts-your-own-identity-provider)).
+- **If your own sign-up is refused, someone else signed up first**, and the
+  stack is theirs until that account is gone. Take it back with the
+  `ADMIN_TOKEN`: `GET /api/admin/recent-users` on the API's address names the
+  account's email, a reset link for that email
+  ([A user forgot their password](#a-user-forgot-their-password)) lets you set
+  its password and sign in, and Settings → Danger Zone → **Delete Account**
+  removes it, which opens sign-up for you.
+  [Question 13](../../docs/prfaqs/PRFAQ006-self-host-on-bex.md#13-someone-signed-up-before-me-what-now)
+  has the steps. Finish with Delete Account rather than keeping the account
+  under its new password: the reset ends its sessions and OAuth grants, but
+  any personal access token its first user made keeps working.
 - The sign-up page leaves out the hosted service's Terms and Privacy Policy
   line: those do not bind a stack its own operator runs.
 - The email address is **not** proven to belong to the person signing up, and

@@ -50,8 +50,11 @@ Edit `.env`:
 3. Set `SELF_HOST=true` when you run the stack for yourself or your own users.
    Sign-up then asks for no email verification, no plan limits apply, and
    sign-up closes once the first account exists, so create yours right after
-   the first boot. More accounts come only through your own OpenID Connect
-   provider: the `OIDC_*` variables in `.env.example`, with
+   the first boot. If yours is refused, someone else signed up first:
+   [take the stack back](../bex/README.md#self-hosting-no-verification-page-no-plan-limits)
+   by deleting their account, which a password reset alone does not do. More
+   accounts come only through your own OpenID Connect provider: the `OIDC_*`
+   variables in `.env.example`, with
    `OIDC_ALLOWED_EMAILS` naming who may join. Left blank, sign-up mails a
    verification code, which a stack without `SEND_GRID_API_KEY` cannot
    deliver, and the Free-tier limits apply.
