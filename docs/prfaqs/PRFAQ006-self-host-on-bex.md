@@ -145,7 +145,7 @@ Your own ledger is a text file you can read and diff.
 
 ### 13. Someone signed up before me. What now?
 
-Delete their account, then sign up yourself. With the `ADMIN_TOKEN` (question 8), `GET /api/admin/recent-users` on the API's address shows the account's email. `POST /api/admin/password-reset-link` with that email returns a one-time reset link, good for an hour (question 7). Open it, set a password, and sign in to that account with the email and the new password. There, Settings → Danger Zone → **Delete Account** removes it, and sign-up opens again. These steps were written on 2026-11-21 and have not yet been run in this order on bex; each has run there on its own, the reset link on 2026-11-16 and Delete Account on 2026-11-18.
+Delete their account, then sign up yourself. With the `ADMIN_TOKEN` (question 8), `GET /api/admin/recent-users` on the API's address shows the account's email. `POST /api/admin/password-reset-link` with that email returns a one-time reset link, good for an hour (question 7). Open it, set a password, and sign in to that account with the email and the new password. There, Settings → Danger Zone → **Delete Account** removes it, and sign-up opens again. Do not stop at the new password: it ends the account's sessions and OAuth grants, but any personal access token its first user made keeps working until the account is deleted. These steps were written on 2026-11-21 and have not yet been run in this order on bex; each has run there on its own, the reset link on 2026-11-16 and Delete Account on 2026-11-18.
 
 ![Settings → Danger Zone → Delete Account, confirmed by typing the account's username](../images/PRFAQ006-delete-account.webp)
 
