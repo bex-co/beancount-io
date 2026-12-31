@@ -1,8 +1,4 @@
-export type CliAuthSessionStatus =
-  | "pending"
-  | "authorized"
-  | "denied"
-  | "consumed";
+import type { CliAuthSessionStatus } from "../../utils/cli-auth-session-status";
 
 /**
  * What the requesting CLI says about itself.

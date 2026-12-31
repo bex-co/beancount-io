@@ -1,5 +1,5 @@
 import type { AppConfig } from "@/config/config";
-import { isMobileOAuthClient } from "@/features/oauth/data/config";
+import { isMobileOAuthClient } from "@/features/oauth/utils/oauth-config";
 import type { Identity } from "@/server/api/identity";
 
 /**

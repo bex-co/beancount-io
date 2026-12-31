@@ -13,7 +13,7 @@ import {
 import { AllowAnonymous, Authenticated } from "@/server/graphql/authenticated";
 import { IContext } from "@/server/graphql/context";
 import type { ICliAuthService } from "@/features/auth/service/cli-auth-service";
-import type { CliAuthSessionStatus } from "@/features/auth/data/cli-auth-session-model/types";
+import type { CliAuthSessionStatus } from "@/features/auth/utils/cli-auth-session-status";
 import { toCliAuthWireStatus } from "@/features/auth/api/cli-auth-wire";
 import { UNKNOWN_CLIENT_ADDRESS } from "@/server/client-address";
 

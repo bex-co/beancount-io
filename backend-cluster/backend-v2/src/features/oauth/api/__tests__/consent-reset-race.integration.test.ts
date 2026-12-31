@@ -26,7 +26,7 @@ import { AuthService } from "@/features/auth/service/auth-service";
 import {
   MOBILE_CLIENT_ID,
   MOBILE_REDIRECT_URIS,
-} from "@/features/oauth/data/config";
+} from "@/features/oauth/utils/oauth-config";
 import { OauthGrantPostgresModel } from "@/features/oauth/data/oauth-grant-model";
 import { resolveSessionIdentity } from "@/server/api/identity";
 import { setOidcRoutes } from "../oidc-route";

@@ -24,7 +24,7 @@ import type {
 } from "@/features/stripe/service/plan-change";
 import type { PlanChangeStatus } from "@/features/stripe/operations/plan-change-apply";
 import type { CancellationReason } from "@/features/stripe/service/stripe-service";
-import { StoreProvider } from "@/features/store-billing/data/store-subscription-model";
+import { StoreProvider } from "@/features/store-billing/service/store-billing-service";
 import type { BillingSource } from "@/features/store-billing/service/plan-billing";
 import type { IContext } from "@/server/graphql/context";
 import { AllowAnonymous, Authenticated } from "@/server/graphql/authenticated";

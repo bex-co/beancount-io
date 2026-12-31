@@ -12,7 +12,7 @@ import {
 } from "../identity";
 import { asyncContext, getRequestContext } from "@/shared/async-context";
 import { ForbiddenError } from "@/shared/errors";
-import { MOBILE_CLIENT_ID } from "@/features/oauth/data/config";
+import { MOBILE_CLIENT_ID } from "@/features/oauth/utils/oauth-config";
 
 /** A PDP under which every holder can still read their pinned ledger. */
 const EVERY_HOLDER_READS = {

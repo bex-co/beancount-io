@@ -120,13 +120,7 @@ const IMPORT_RULES: ImportRule[] = [
     from: (f) => f.file.startsWith("src/features/") && inLayer(f, "api"),
     forbids: isPersistence,
     allow: [
-      "src/features/ai-agent/api/mcp-archive-route.ts -> src/features/oauth/data/config",
-      "src/features/ai-agent/api/mcp-route.ts -> src/features/oauth/data/config",
-      "src/features/auth/api/cli-auth-resolver.ts -> src/features/auth/data/cli-auth-session-model/types",
-      "src/features/auth/api/cli-auth-wire.ts -> src/features/auth/data/cli-auth-session-model/types",
       "src/features/gitea/api/git-proxy-handler.ts -> src/features/auth/data/user-model",
-      "src/features/oauth/api/oidc-route.ts -> src/features/oauth/data/config",
-      "src/features/stripe/api/subscription-resolver.ts -> src/features/store-billing/data/store-subscription-model",
     ],
   },
   {

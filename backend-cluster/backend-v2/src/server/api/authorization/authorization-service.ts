@@ -19,7 +19,7 @@ import {
   UnauthenticatedError,
 } from "@/shared/errors";
 import { BANK_NOT_FOUND_HINT } from "@/shared/errors/lookup-hints";
-import { isMobileOAuthClient } from "@/features/oauth/data/config";
+import { isMobileOAuthClient } from "@/features/oauth/utils/oauth-config";
 import { logger } from "@/shared/logger";
 import { getCredentialRejection, getOperationId } from "@/shared/async-context";
 import { sameLedger } from "@/shared/str";

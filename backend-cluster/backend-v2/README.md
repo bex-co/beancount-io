@@ -672,7 +672,7 @@ response where every token must stop at once.
 
 #### Session lifetimes
 
-`src/features/oauth/data/config.ts` is the single source for OAuth client,
+`src/features/oauth/utils/oauth-config.ts` is the single source for OAuth client,
 audience, and lifetime policy: the static Mobile and Discourse clients, the
 fixed client ids agents use, the client metadata documents (CIMD) this server
 fetches, the dynamic-registration profile, issuer-relative audiences,
@@ -722,7 +722,7 @@ authorization time and rejects any refresh whose grant has expired, so a fixed
 grant lifetime — not the refresh token's — is what would otherwise cap the
 session, and its own rotation default stops rotating a chain older than 365.25
 days. Both are overridden by the policy functions in
-`features/oauth/data/config.ts`. The windows are reviewed code values in that
+`features/oauth/utils/oauth-config.ts`. The windows are reviewed code values in that
 catalog, not environment variables, because deployments should not silently
 disagree about credential lifetime.
 

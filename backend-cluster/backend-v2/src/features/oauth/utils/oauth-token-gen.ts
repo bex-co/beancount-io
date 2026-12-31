@@ -1,7 +1,10 @@
 import { importJWK, SignJWT } from "jose";
 import type { AppConfig } from "@/config/config";
 import { API_SCOPES } from "@/server/api/identity";
-import { OAUTH_CONFIG, oauthResource } from "@/features/oauth/data/config";
+import {
+  OAUTH_CONFIG,
+  oauthResource,
+} from "@/features/oauth/utils/oauth-config";
 
 /**
  * Mint an access token directly (bypassing the browser ceremony) for a caller

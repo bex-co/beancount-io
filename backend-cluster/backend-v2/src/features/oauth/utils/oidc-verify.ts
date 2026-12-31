@@ -5,7 +5,7 @@ import {
   OAUTH_CONFIG,
   type OAuthResource,
   oauthResource,
-} from "@/features/oauth/data/config";
+} from "@/features/oauth/utils/oauth-config";
 import { userIdOf } from "./ledger-pin-claims";
 
 const oidcVerifyLogger = logger.child({ module: "oidc-verify" });

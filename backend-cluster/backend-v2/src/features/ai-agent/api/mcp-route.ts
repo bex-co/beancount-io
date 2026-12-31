@@ -22,7 +22,7 @@ import {
 } from "@/shared/prototype-key";
 import { type AppLayers } from "@/foundation/composition";
 import type { AppConfig } from "@/config/config";
-import { OAUTH_CONFIG } from "@/features/oauth/data/config";
+import { OAUTH_CONFIG } from "@/features/oauth/utils/oauth-config";
 import { isAllowedOrigin } from "@/server/api/allowed-origin";
 import { requestPlatform } from "@/server/api/request-platform";
 import type { McpRequestContext } from "./mcp-context";

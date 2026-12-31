@@ -73,7 +73,10 @@ import {
 import { buildResolverContainer } from "@/server/graphql/resolver-registry";
 
 import { setOidcRoutes } from "@/features/oauth/api/oidc-route";
-import { OAUTH_CONFIG, type OAuthResource } from "@/features/oauth/data/config";
+import {
+  OAUTH_CONFIG,
+  type OAuthResource,
+} from "@/features/oauth/utils/oauth-config";
 import { setHealthzHandler } from "@/features/healthz/api/healthz-handler";
 import { setMetricHandler } from "@/metrics";
 import { setAdminApiRoute } from "@/features/admin/api/admin-api-handler";
