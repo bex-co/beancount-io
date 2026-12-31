@@ -623,6 +623,12 @@ const ukPlaid: Record<string, TranslationEntry> = {
     message: "Пошук за продавцем або описом...",
     description: "Search input placeholder",
   },
+  "plaid.transactionReview.accountsUnread": {
+    message:
+      "Не вдалося завантажити ваші банківські рахунки, тому суми показано без валюти, а фільтри за банком і рахунком недоступні.",
+    description:
+      "Alert above the bank transactions when the list of bank accounts could not be read - followed by the reason and a Try Again button",
+  },
   "plaid.transactionReview.filterByBank": {
     message: "Фільтр за банком",
     description:

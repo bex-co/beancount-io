@@ -623,6 +623,12 @@ const skPlaid: Record<string, TranslationEntry> = {
     message: "Hľadať podľa obchodníka alebo popisu...",
     description: "Search input placeholder",
   },
+  "plaid.transactionReview.accountsUnread": {
+    message:
+      "Vaše bankové účty sa nepodarilo načítať, preto sa sumy zobrazujú bez meny a nemôžete filtrovať podľa banky ani účtu.",
+    description:
+      "Alert above the bank transactions when the list of bank accounts could not be read - followed by the reason and a Try Again button",
+  },
   "plaid.transactionReview.filterByBank": {
     message: "Filtrovať podľa banky",
     description:

@@ -564,6 +564,12 @@ const nlPlaid: Record<string, TranslationEntry> = {
     message: "Zoeken op handelaar of omschrijving...",
     description: "Search input placeholder",
   },
+  "plaid.transactionReview.accountsUnread": {
+    message:
+      "Je bankrekeningen konden niet worden geladen. Daarom staat er geen valuta bij de bedragen en kun je niet filteren op bank of rekening.",
+    description:
+      "Alert above the bank transactions when the list of bank accounts could not be read - followed by the reason and a Try Again button",
+  },
   "plaid.transactionReview.filterByBank": {
     message: "Filteren op bank",
     description:

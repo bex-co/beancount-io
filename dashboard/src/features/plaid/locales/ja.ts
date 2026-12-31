@@ -528,6 +528,12 @@ const jaPlaid: Record<string, TranslationEntry> = {
     message: "加盟店または説明で検索...",
     description: "Search input placeholder",
   },
+  "plaid.transactionReview.accountsUnread": {
+    message:
+      "銀行口座を読み込めませんでした。そのため、金額に通貨が表示されず、銀行や口座で絞り込むこともできません。",
+    description:
+      "Alert above the bank transactions when the list of bank accounts could not be read - followed by the reason and a Try Again button",
+  },
   "plaid.transactionReview.filterByBank": {
     message: "銀行で絞り込む",
     description:

@@ -135,9 +135,10 @@ describe("TransactionReviewTable amounts and dates (w3-routine/559)", () => {
     expect(
       within(rowOf("Dollar Refund")).getByText("+5.50 USD"),
     ).toBeInTheDocument();
-    // Booking falls back to USD for an account it cannot find; so does review.
+    // No currency was read for an account that is not in the list, so none is
+    // claimed (w31-routine/691).
     expect(
-      within(rowOf("Unknown Account")).getByText("-3.00 USD"),
+      within(rowOf("Unknown Account")).getByText("-3.00"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
   });

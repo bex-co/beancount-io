@@ -595,6 +595,12 @@ const esPlaid: Record<string, TranslationEntry> = {
     message: "Buscar por comerciante o descripción...",
     description: "Search input placeholder",
   },
+  "plaid.transactionReview.accountsUnread": {
+    message:
+      "No se pudieron cargar tus cuentas bancarias, por lo que los montos no muestran la moneda y no puedes filtrar por banco ni por cuenta.",
+    description:
+      "Alert above the bank transactions when the list of bank accounts could not be read - followed by the reason and a Try Again button",
+  },
   "plaid.transactionReview.filterByBank": {
     message: "Filtrar por banco",
     description:

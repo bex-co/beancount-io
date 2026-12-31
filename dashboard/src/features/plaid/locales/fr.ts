@@ -603,6 +603,12 @@ const frPlaid: Record<string, TranslationEntry> = {
     message: "Rechercher par commerçant ou description...",
     description: "Search input placeholder",
   },
+  "plaid.transactionReview.accountsUnread": {
+    message:
+      "Vos comptes bancaires n'ont pas pu être chargés : les montants s'affichent sans devise et vous ne pouvez pas filtrer par banque ni par compte.",
+    description:
+      "Alert above the bank transactions when the list of bank accounts could not be read - followed by the reason and a Try Again button",
+  },
   "plaid.transactionReview.filterByBank": {
     message: "Filtrer par banque",
     description:

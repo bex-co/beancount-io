@@ -528,6 +528,12 @@ const koPlaid: Record<string, TranslationEntry> = {
     message: "가맹점 또는 설명으로 검색...",
     description: "Search input placeholder",
   },
+  "plaid.transactionReview.accountsUnread": {
+    message:
+      "은행 계좌를 불러오지 못했습니다. 그래서 금액에 통화가 표시되지 않으며 은행이나 계좌로 필터링할 수 없습니다.",
+    description:
+      "Alert above the bank transactions when the list of bank accounts could not be read - followed by the reason and a Try Again button",
+  },
   "plaid.transactionReview.filterByBank": {
     message: "은행으로 필터링",
     description:

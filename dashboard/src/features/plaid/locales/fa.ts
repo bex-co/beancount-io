@@ -562,6 +562,12 @@ const faPlaid: Record<string, TranslationEntry> = {
     message: "جستجو بر اساس فروشنده یا توضیحات...",
     description: "Search input placeholder",
   },
+  "plaid.transactionReview.accountsUnread": {
+    message:
+      "حساب‌های بانکی شما بارگذاری نشد؛ به همین دلیل مبلغ‌ها بدون ارز نمایش داده می‌شوند و نمی‌توانید بر اساس بانک یا حساب فیلتر کنید.",
+    description:
+      "Alert above the bank transactions when the list of bank accounts could not be read - followed by the reason and a Try Again button",
+  },
   "plaid.transactionReview.filterByBank": {
     message: "فیلتر بر اساس بانک",
     description:

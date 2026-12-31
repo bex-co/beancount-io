@@ -623,6 +623,12 @@ const ruPlaid: Record<string, TranslationEntry> = {
     message: "Поиск по продавцу или описанию...",
     description: "Search input placeholder",
   },
+  "plaid.transactionReview.accountsUnread": {
+    message:
+      "Не удалось загрузить ваши банковские счета, поэтому суммы показаны без валюты, а фильтры по банку и счёту недоступны.",
+    description:
+      "Alert above the bank transactions when the list of bank accounts could not be read - followed by the reason and a Try Again button",
+  },
   "plaid.transactionReview.filterByBank": {
     message: "Фильтр по банку",
     description:

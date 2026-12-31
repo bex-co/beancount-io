@@ -600,6 +600,12 @@ const caPlaid: Record<string, TranslationEntry> = {
     message: "Cerca per comerç o descripció...",
     description: "Search input placeholder",
   },
+  "plaid.transactionReview.accountsUnread": {
+    message:
+      "No s'han pogut carregar els vostres comptes bancaris; per això els imports no mostren la moneda i no podeu filtrar per banc ni per compte.",
+    description:
+      "Alert above the bank transactions when the list of bank accounts could not be read - followed by the reason and a Try Again button",
+  },
   "plaid.transactionReview.filterByBank": {
     message: "Filtra per banc",
     description:

@@ -23,6 +23,7 @@ import {
   AlertTitle,
 } from "@/common/components/ui/alert";
 import { Skeleton } from "@/common/components/ui/skeleton";
+import { ReadErrorAction } from "@/common/components/read-error-action";
 import { ReportErrorState } from "@/common/components/state-components";
 import {
   AlertDialog,
@@ -65,7 +66,10 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
-import { useErrorMessage } from "@/common/lib/errors/error-message";
+import {
+  getErrorMessageKey,
+  useErrorMessage,
+} from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { ledgerDateFormat } from "@/common/lib/format/ledger-date";
 import { Amount } from "@/common/components/amount";
@@ -111,17 +115,31 @@ export function TransactionReviewTable({
   const { t, i18n } = useTranslations();
   const { transactions, hasList, loading, error, refetch } =
     useUnsyncedTransactions(ledgerId, accountId);
-  const { failure, retrying, retry } = useQueryRetry(
+  // Filter options come from the ledger's persisted accounts, not the fetched
+  // rows, so an account with nothing left to review still appears. Backed by
+  // the same query that feeds the rows themselves, so the two cannot drift.
+  const {
+    accounts: ledgerAccounts,
+    hasList: hasAccounts,
+    error: accountsError,
+    refetch: refetchAccounts,
+  } = usePlaidAccountsForLedger(ledgerId);
+  const rowsRead = useQueryRetry(
     error,
     refetch,
     JSON.stringify([ledgerId, accountId]),
   );
+  const accountsRead = useQueryRetry(accountsError, refetchAccounts, ledgerId);
+  /** One Try Again for both reads: a dropped connection fails them together. */
+  const retryFailedReads = () => {
+    if (rowsRead.failure) rowsRead.retry();
+    if (accountsRead.failure) accountsRead.retry();
+  };
   // An empty list too: the rows a failed read missed would look like none.
-  useRefreshFailedToast(hasList ? error : undefined, retry);
-  // Filter options come from the ledger's persisted accounts, not the fetched
-  // rows, so an account with nothing left to review still appears. Backed by
-  // the same query that feeds the rows themselves, so the two cannot drift.
-  const { accounts: ledgerAccounts } = usePlaidAccountsForLedger(ledgerId);
+  useRefreshFailedToast(
+    (hasList ? error : undefined) ?? (hasAccounts ? accountsError : undefined),
+    retryFailedReads,
+  );
   const { suggestCategories, loading: aiLoading } = useSuggestPlaidCategories();
   const { submitTransactions } = useSubmitPlaidTransactions();
   const { deleteTransactions } = useDeletePlaidTransactions();
@@ -467,12 +485,13 @@ export function TransactionReviewTable({
     ledgerAccounts.map((account) => [account.id, account.currency]),
   );
 
-  // The units booking will write: two decimals in the mapped currency, with
-  // the same USD fallback (`stagedRowCurrency` in `bank-currency.ts`).
-  const formatAmount = (amount: string, plaidAccountId: string) =>
-    `${Math.abs(parseFloat(amount)).toFixed(2)} ${
-      currencyByAccountId.get(plaidAccountId) ?? "USD"
-    }`;
+  // The units booking will write: two decimals in the mapped currency. The
+  // number stands alone while that currency is unknown (w31-routine/691).
+  const formatAmount = (amount: string, plaidAccountId: string) => {
+    const number = Math.abs(parseFloat(amount)).toFixed(2);
+    const currency = currencyByAccountId.get(plaidAccountId);
+    return currency ? `${number} ${currency}` : number;
+  };
 
   // Booking keeps the UTC calendar day, so read it back in UTC.
   const transactionDateFormat = ledgerDateFormat(i18n.language, {
@@ -591,9 +610,13 @@ export function TransactionReviewTable({
   ).length;
 
   // Before the loading view, so that Try Again stays in place while it reads.
-  if (failure && !hasList) {
+  if (rowsRead.failure && !hasList) {
     return (
-      <ReportErrorState error={failure} onRetry={retry} retrying={retrying} />
+      <ReportErrorState
+        error={rowsRead.failure}
+        onRetry={retryFailedReads}
+        retrying={rowsRead.retrying}
+      />
     );
   }
 
@@ -850,6 +873,22 @@ export function TransactionReviewTable({
         </div>
       </CardHeader>
       <CardContent>
+        {accountsRead.failure && !hasAccounts && (
+          <Alert variant="destructive" className="mb-4">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>
+              <p>{t("plaid.transactionReview.accountsUnread")}</p>
+              <p>{t(getErrorMessageKey(accountsRead.failure))}</p>
+              <ReadErrorAction
+                error={accountsRead.failure}
+                onRetry={retryFailedReads}
+                retrying={accountsRead.retrying}
+                className="mt-1"
+              />
+            </AlertDescription>
+          </Alert>
+        )}
+
         {/* Search and filter UI. Each dropdown renders only when it offers a
             real choice — the common case is a single connected bank. */}
         <div className="flex flex-wrap items-center gap-3 mb-4">

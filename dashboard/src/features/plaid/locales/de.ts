@@ -571,6 +571,12 @@ const dePlaid: Record<string, TranslationEntry> = {
     message: "Nach Händler oder Beschreibung suchen...",
     description: "Search input placeholder",
   },
+  "plaid.transactionReview.accountsUnread": {
+    message:
+      "Ihre Bankkonten konnten nicht geladen werden. Daher fehlt bei den Beträgen die Währung, und Sie können nicht nach Bank oder Konto filtern.",
+    description:
+      "Alert above the bank transactions when the list of bank accounts could not be read - followed by the reason and a Try Again button",
+  },
   "plaid.transactionReview.filterByBank": {
     message: "Nach Bank filtern",
     description:

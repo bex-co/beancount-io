@@ -590,6 +590,12 @@ const enPlaid: Record<string, TranslationEntry> = {
     message: "Search by merchant or description...",
     description: "Search input placeholder",
   },
+  "plaid.transactionReview.accountsUnread": {
+    message:
+      "Your bank accounts could not be loaded, so amounts show no currency and you cannot filter by bank or account.",
+    description:
+      "Alert above the bank transactions when the list of bank accounts could not be read - followed by the reason and a Try Again button",
+  },
   "plaid.transactionReview.filterByBank": {
     message: "Filter by bank",
     description:

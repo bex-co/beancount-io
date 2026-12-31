@@ -529,6 +529,12 @@ const zhPlaid: Record<string, TranslationEntry> = {
     message: "按商家或描述搜索...",
     description: "Search input placeholder",
   },
+  "plaid.transactionReview.accountsUnread": {
+    message:
+      "无法加载你的银行账户，因此金额不显示货币，也无法按银行或账户筛选。",
+    description:
+      "Alert above the bank transactions when the list of bank accounts could not be read - followed by the reason and a Try Again button",
+  },
   "plaid.transactionReview.filterByBank": {
     message: "按银行筛选",
     description:

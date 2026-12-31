@@ -595,6 +595,12 @@ const ptPlaid: Record<string, TranslationEntry> = {
     message: "Pesquisar por estabelecimento ou descrição...",
     description: "Search input placeholder",
   },
+  "plaid.transactionReview.accountsUnread": {
+    message:
+      "Não foi possível carregar suas contas bancárias. Por isso, os valores aparecem sem a moeda e você não pode filtrar por banco nem por conta.",
+    description:
+      "Alert above the bank transactions when the list of bank accounts could not be read - followed by the reason and a Try Again button",
+  },
   "plaid.transactionReview.filterByBank": {
     message: "Filtrar por banco",
     description:

@@ -61,11 +61,18 @@ export function usePlaidAccountsForItem(
 export function usePlaidAccountsForLedger(ledgerId: string) {
   const { data, loading, error, refetch } = useQuery(
     GetPlaidAccountsForLedgerDocument,
-    { variables: { ledgerId } },
+    {
+      variables: { ledgerId },
+      // Read again with the staged rows, which may be those of a bank
+      // connected since.
+      fetchPolicy: "cache-and-network",
+    },
   );
 
   return {
     accounts: data?.getPlaidAccountsForLedger || [],
+    /** Whether a read has succeeded: until then no accounts means unknown. */
+    hasList: Boolean(data),
     loading,
     error,
     refetch,

@@ -565,6 +565,12 @@ const bgPlaid: Record<string, TranslationEntry> = {
     message: "Търсене по търговец или описание...",
     description: "Search input placeholder",
   },
+  "plaid.transactionReview.accountsUnread": {
+    message:
+      "Банковите ви сметки не можаха да бъдат заредени, затова сумите са без валута и не можете да филтрирате по банка или сметка.",
+    description:
+      "Alert above the bank transactions when the list of bank accounts could not be read - followed by the reason and a Try Again button",
+  },
   "plaid.transactionReview.filterByBank": {
     message: "Филтриране по банка",
     description:
