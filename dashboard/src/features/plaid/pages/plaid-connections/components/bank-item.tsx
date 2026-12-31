@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import {
   Building2,
   CheckCircle2,
@@ -29,6 +30,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/common/components/ui/alert-dialog";
+import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useToast } from "@/common/hooks/use-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
@@ -60,7 +62,10 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
   const { exactTime } = useHydratedTime();
   const formatRelativeTime = useFormatRelativeTime();
   const { toast } = useToast();
-  const { unlinkItem, loading: unlinking } = useUnlinkItem();
+  const { unlinkItem } = useUnlinkItem();
+  const { run: runUnlink, pending: unlinking } = usePendingAction();
+  const card = useRef<HTMLDivElement>(null);
+  const disconnectButton = useRef<HTMLButtonElement>(null);
   const refreshBankLists = useRefreshBankLists();
 
   // Reauthentication hook
@@ -95,6 +100,7 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
           },
         ),
       });
+      return true;
     } catch {
       toast({
         title: t("plaid.institutionDetail.toast.error"),
@@ -105,10 +111,20 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
   };
 
   return (
-    <Card>
+    <Card
+      ref={card}
+      role="group"
+      aria-labelledby={`bank-${item.id}`}
+      tabIndex={-1}
+      className="outline-none"
+    >
       <CardHeader>
         <div className="flex items-center justify-between gap-4">
-          <CardTitle className="flex items-center gap-2">
+          <CardTitle
+            id={`bank-${item.id}`}
+            tabIndex={-1}
+            className="flex items-center gap-2"
+          >
             <Building2 className="h-5 w-5" />
             {item.institutionName}
           </CardTitle>
@@ -232,7 +248,12 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
 
               <AlertDialog>
                 <AlertDialogTrigger asChild>
-                  <Button size="sm" variant="outline" disabled={unlinking}>
+                  <Button
+                    ref={disconnectButton}
+                    size="sm"
+                    variant="outline"
+                    disabled={unlinking}
+                  >
                     {unlinking ? (
                       <>
                         <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
@@ -246,7 +267,14 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
                     )}
                   </Button>
                 </AlertDialogTrigger>
-                <AlertDialogContent>
+                <AlertDialogContent
+                  onCloseAutoFocus={(event) => {
+                    // Locked until the server has answered: the bank holds the focus.
+                    if (!disconnectButton.current?.disabled) return;
+                    event.preventDefault();
+                    card.current?.focus({ preventScroll: true });
+                  }}
+                >
                   <AlertDialogHeader>
                     <AlertDialogTitle>
                       {t("plaid.institutionDetail.disconnectTitle")}
@@ -262,7 +290,9 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
                       {t("plaid.institutionDetail.cancel")}
                     </AlertDialogCancel>
                     <AlertDialogAction
-                      onClick={handleUnlink}
+                      onClick={() =>
+                        void runUnlink(handleUnlink, disconnectButton.current)
+                      }
                       disabled={unlinking}
                       className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                     >

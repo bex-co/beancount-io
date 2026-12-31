@@ -43,13 +43,17 @@ export function usePendingAction() {
     if (lost && target.isConnected) target.focus();
   }, [pending]);
 
-  const run = (action: () => Promise<boolean | void>) => {
+  const run = (
+    action: () => Promise<boolean | void>,
+    /** What gets focus back, when that is not the control just pressed: the
+     * opener of a dialog that closes while its write runs. */
+    control: Element | null = document.activeElement,
+  ) => {
     if (inFlight.current) return null;
     inFlight.current = true;
     origin.current =
-      document.activeElement instanceof HTMLElement &&
-      document.activeElement !== document.body
-        ? document.activeElement
+      control instanceof HTMLElement && control !== document.body
+        ? control
         : null;
     setPending(true);
     return (async () => {

@@ -139,10 +139,12 @@ export function AccountMappingForm({
   const { updateCurrency, loading: currencyUpdating } =
     useUpdateAccountCurrency();
   const { suggestAccountMapping } = useSuggestPlaidAccountMapping();
-  const { updateMappings, loading: acceptingAll } =
-    useBatchUpdateAccountMapping();
-  // Keeps focus in the editor while its save locks it.
+  const { updateMappings } = useBatchUpdateAccountMapping();
+  // Each keeps focus near its button while that is locked: a save in its
+  // editor, Accept all in the form.
   const { run: runSave } = usePendingAction();
+  const { run: runAcceptAll, pending: acceptingAll } = usePendingAction();
+  const title = useRef<HTMLHeadingElement>(null);
   // One, and a second when the save of an account is refused after the reader
   // opened the next one: both drafts stay (w31-routine/697).
   const [editors, setEditors] = useState<OpenEditor[]>([]);
@@ -269,6 +271,11 @@ export function AccountMappingForm({
         ),
       );
       rereadAccounts();
+      // The button goes away with the last suggestion. Focus that is still on
+      // the form or around it was not moved by the reader.
+      if (document.activeElement?.contains(title.current))
+        title.current?.focus({ preventScroll: true });
+      return true;
     } catch {
       toast({
         title: t("plaid.accountMapping.toast.error"),
@@ -415,16 +422,26 @@ export function AccountMappingForm({
   }
 
   return (
-    <div className="space-y-3">
+    <div
+      role="group"
+      aria-labelledby={`accounts-${itemId}`}
+      tabIndex={-1}
+      className="space-y-3 outline-none"
+    >
       {confirmation}
       <div className="flex items-center justify-between gap-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <h3
+          ref={title}
+          id={`accounts-${itemId}`}
+          tabIndex={-1}
+          className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+        >
           {t("plaid.accountMapping.title")}
         </h3>
         {acceptableAccounts.length > 0 && (
           <Button
             size="sm"
-            onClick={() => void handleAcceptAll()}
+            onClick={() => void runAcceptAll(handleAcceptAll)}
             disabled={acceptingAll}
           >
             {acceptingAll ? (

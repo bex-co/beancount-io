@@ -274,3 +274,38 @@ describe("a save that finishes", () => {
     expect(screen.getByRole("button", { name: "Elsewhere" })).toHaveFocus();
   });
 });
+
+/** w31-routine/715: the button goes away with the last suggestion. */
+describe("Accept all", () => {
+  const button = () => screen.getByRole("button", { name: /^Accept/ });
+  const form = () => screen.getByRole("group", { name: "Accounts" });
+  beforeEach(async () => {
+    await openForm();
+    // The list read after the save would still offer the suggestion here.
+    held = ["UpdatePlaidAccountMapping", "GetPlaidAccounts"];
+    await press(button());
+  });
+
+  it("leads to the form's heading, and waits in the form meanwhile", async () => {
+    expect(form()).toHaveFocus();
+    await settleSave();
+    expect(screen.queryByRole("button", { name: /^Accept/ })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Accounts" })).toHaveFocus();
+    await user.tab();
+    expect(editButton("Checking")).toHaveFocus();
+  });
+
+  it("gets focus back when it was refused", async () => {
+    await settleSave("refused");
+    expect(button()).toHaveFocus();
+  });
+
+  it.each([[undefined], ["refused" as const]])(
+    "leaves focus where the reader has moved it (%s)",
+    async (refused) => {
+      screen.getByRole("button", { name: "Elsewhere" }).focus();
+      await settleSave(refused);
+      expect(screen.getByRole("button", { name: "Elsewhere" })).toHaveFocus();
+    },
+  );
+});

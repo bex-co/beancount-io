@@ -1,5 +1,5 @@
 import "../../english";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Building2, ChevronLeft, Loader2, Plus } from "lucide-react";
 import { Link, useParams } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
@@ -11,6 +11,7 @@ import { usePlaidConnection } from "../plaid-settings/hooks/use-plaid-connection
 import type { MappingDraft } from "./components/account-mapping-form";
 import { BankItem } from "./components/bank-item";
 import { PlaidItemsView, PlaidPage } from "../../components/plaid-states";
+import { wasBankDisconnected } from "../../hooks/use-plaid-accounts";
 import type { PlaidItem } from "../../types";
 import { createLedgerId, decodeLedgerId } from "@/common/lib/utils/encode";
 
@@ -118,6 +119,20 @@ function BankConnections({
   );
   const held = Object.values(drafts);
 
+  // A bank that was disconnected takes the focus with it, unless the reader
+  // has moved on. It goes to the name of the next bank, or of the one before
+  // when that was the last (w31-routine/715).
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(items);
+  useEffect(() => {
+    const gone = shown.current.findIndex(({ id }) => wasBankDisconnected(id));
+    shown.current = items;
+    if (gone === -1 || document.activeElement !== document.body) return;
+    const next = items.at(Math.min(gone, items.length - 1));
+    const target = next && document.getElementById(`bank-${next.id}`);
+    (target ?? heading.current)?.focus();
+  }, [items]);
+
   return (
     <div className="space-y-8">
       <PageDraftGuard
@@ -143,7 +158,7 @@ function BankConnections({
 
       <Separator />
 
-      <h2 className="text-xl font-semibold">
+      <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold">
         {t("plaid.management.connectionsTitle")}
       </h2>
       {items.length === 0 ? (

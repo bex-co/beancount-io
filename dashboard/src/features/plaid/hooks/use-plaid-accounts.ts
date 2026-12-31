@@ -37,6 +37,8 @@ import {
  * (w31-routine/695). A bank that is connected again gets a new id.
  */
 const disconnectedBanks = makeVar<ReadonlySet<string>>(new Set());
+export const wasBankDisconnected = (itemId: string) =>
+  disconnectedBanks().has(itemId);
 
 export function usePlaidItems(ledgerId: string) {
   const disconnected = useReactiveVar(disconnectedBanks);
