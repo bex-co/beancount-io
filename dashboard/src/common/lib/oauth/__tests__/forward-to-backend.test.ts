@@ -98,6 +98,10 @@ describe("OAuth backend forwarding", () => {
         "a hidden origin from a sibling host",
         { origin: "null", "sec-fetch-site": "same-site" },
       ],
+      [
+        "a hidden origin in a browser without Sec-Fetch-Site",
+        { origin: "null" },
+      ],
     ])(
       "refuses a POST from %s without contacting the backend",
       async (_, headers) => {

@@ -104,7 +104,9 @@ function consentFailureResponse(headers = new Headers()): Response {
  * internal name (beancount.io's does), so `X-Forwarded-Host` counts too. A
  * cross-site form cannot set that header either. Schemes are not compared, as
  * a proxy that ends TLS may not send `X-Forwarded-Proto`. A POST carrying
- * neither header, or `Origin: null` alone, is allowed.
+ * neither header is allowed. `Origin: null` names no page to compare, so it is
+ * refused unless `Sec-Fetch-Site` says same-origin: the consent form sends
+ * its real origin.
  */
 function isForeignConsentPost(request: Request): boolean {
   const site = request.headers.get("sec-fetch-site")?.toLowerCase() ?? null;
@@ -112,7 +114,6 @@ function isForeignConsentPost(request: Request): boolean {
   if (site === "cross-site") return true;
   const origin = request.headers.get("origin");
   if (origin === null) return false;
-  if (origin === "null") return site !== null;
   const forwardedHosts = (request.headers.get("x-forwarded-host") ?? "")
     .split(",")
     .map((host) => host.trim().toLowerCase());
