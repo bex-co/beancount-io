@@ -39,6 +39,11 @@ export interface PlaidItemBinding {
   ledgerRepoId: number;
 }
 
+export interface PlaidItemUpdateBinding extends PlaidItemBinding {
+  /** Leaves an Item alone that has this status already. */
+  statusNot?: PlaidItemStatus;
+}
+
 export interface IPlaidItemModel {
   getById(db: DbExecutor, id: string): Promise<PlaidItem | null>;
   getByItemId(db: DbExecutor, itemId: string): Promise<PlaidItem | null>;
@@ -60,10 +65,11 @@ export interface IPlaidItemModel {
     page: { afterId: string | null; limit: number },
   ): Promise<PlaidItem[]>;
   create(db: DbExecutor, input: CreatePlaidItemInput): Promise<PlaidItem>;
+  /** Whether the Item was updated: false when `binding` does not hold. */
   updateForBinding(
     db: DbExecutor,
     id: string,
-    binding: PlaidItemBinding,
+    binding: PlaidItemUpdateBinding,
     input: UpdatePlaidItemInput,
   ): Promise<boolean>;
   deleteForBinding(

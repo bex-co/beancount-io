@@ -166,6 +166,8 @@ export function usePlaidReauth(
       // just because the follow-up account reconcile did not. A missed
       // reconcile self-heals — the next transaction sync re-adds any newly
       // shared account.
+      // Last, and read the bank after it: with this call the server also syncs
+      // what the bank missed while it waited (w31-routine/753).
       try {
         await reconcileAccounts({ variables: { itemId, ledgerId } });
       } catch (reconcileErr) {

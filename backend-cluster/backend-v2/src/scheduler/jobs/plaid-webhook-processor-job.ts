@@ -1,11 +1,11 @@
 import { logger } from "@/shared/logger";
 import { summarizeHttpError } from "@/shared/http-error-summary";
-import { withTimeout } from "@/shared/with-timeout";
 import type { JobFactory } from "../types";
 import {
   PlaidWebhookEventPostgresModel,
   type PlaidWebhookEvent,
 } from "@/features/plaid/data/plaid-webhook-event-model";
+import { processWebhookEvent } from "@/features/plaid/service/process-webhook-event";
 import { PlaidWebhookService } from "@/features/plaid/service/plaid-webhook-service";
 import { PlaidSyncService } from "@/features/plaid/service/plaid-sync-service";
 
@@ -13,13 +13,6 @@ const jobLogger = logger.child({ module: "PlaidWebhookProcessorJob" });
 
 /** How many events a run works on at once, so that a slow bank holds up no other. */
 const LANES = 5;
-
-/**
- * How long a run waits for one event: less than the interval, so that one slow
- * bank does not cost the others a run. A sync that takes longer goes on by
- * itself under its bank's lock, and the event's next attempt follows it.
- */
-const EVENT_WAIT_MS = 60 * 1000;
 
 /**
  * Scheduled job to process queued Plaid webhook events
@@ -80,45 +73,16 @@ export const createPlaidWebhookProcessorJob: JobFactory = (layers) => {
         // Another processor was faster
         if (taken === false) return;
 
-        try {
-          // Process via existing webhook service (handles business logic)
-          await withTimeout(
-            () =>
-              webhookService.handleEvent({
-                webhook_type: event.webhookType,
-                webhook_code: event.webhookCode,
-                item_id: event.itemId,
-                rawBody: event.rawBody,
-              }),
-            EVENT_WAIT_MS,
-            `Not done within ${EVENT_WAIT_MS / 1000} s`,
-          );
-
-          // Mark as completed
-          await webhookEventModel.markAsCompleted(postgresDb, event.id);
-          successCount += 1;
-
-          jobLogger.debug("Webhook event processed successfully", {
-            eventId: event.id,
-            webhookType: event.webhookType,
-            webhookCode: event.webhookCode,
-          });
-        } catch (err) {
-          failureCount += 1;
-          jobLogger.error("Webhook event processing failed", {
-            eventId: event.id,
-            webhookType: event.webhookType,
-            webhookCode: event.webhookCode,
-            error: summarizeHttpError(err),
-          });
-
-          // Mark as failed with exponential backoff retry
-          await webhookEventModel.markAsFailed(
-            postgresDb,
-            event.id,
-            err as Error,
-          );
-        }
+        const completed = await processWebhookEvent(
+          {
+            db: postgresDb,
+            events: webhookEventModel,
+            webhooks: webhookService,
+          },
+          event,
+        );
+        if (completed) successCount += 1;
+        else failureCount += 1;
       };
 
       // Not `processBatch`, where a slow bank holds up every batch after its own

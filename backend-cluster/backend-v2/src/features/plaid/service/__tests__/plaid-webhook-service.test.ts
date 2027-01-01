@@ -276,6 +276,34 @@ describe("PlaidWebhookService", () => {
       );
     });
 
+    it("queues one sync for LOGIN_REPAIRED, and none for a bank that is active", async () => {
+      const repaired = () =>
+        webhookService.handleEvent({
+          webhook_type: "ITEM",
+          webhook_code: "LOGIN_REPAIRED",
+          item_id: "plaid-item-ext-id",
+        });
+      const waiting = { ...mockItem, itemId: "plaid-item-ext-id" };
+      mockPlaidItemModel.getByItemId
+        .mockResolvedValueOnce({ ...waiting, status: "requires_reauth" })
+        .mockResolvedValueOnce({ ...waiting, status: "active" });
+
+      await repaired();
+      await repaired();
+
+      expect(mockWebhookEventCreate).toHaveBeenCalledTimes(1);
+      const [, queued] = mockWebhookEventCreate.mock.calls[0];
+      expect(queued).toMatchObject({ itemId: "plaid-item-ext-id" });
+      await webhookService.handleEvent({
+        webhook_type: queued.webhookType,
+        webhook_code: queued.webhookCode,
+        item_id: queued.itemId,
+      });
+      expect(
+        mockSyncService.syncItemTransactionsInBackground,
+      ).toHaveBeenCalledTimes(1);
+    });
+
     it("should delete item for USER_PERMISSION_REVOKED", async () => {
       await webhookService.handleEvent({
         webhook_type: "ITEM",

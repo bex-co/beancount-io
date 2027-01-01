@@ -1,8 +1,10 @@
 import { logger } from "@/shared/logger";
 import { summarizeHttpError } from "@/shared/http-error-summary";
+import { withTimeout } from "@/shared/with-timeout";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import type { IModels } from "@/foundation/models";
 import { PlaidWebhookEventPostgresModel } from "../data/plaid-webhook-event-model";
+import { BANK_REPAIRED } from "../data/plaid-webhook-event-model/types";
 import type {
   CreatePlaidWebhookEventInput,
   PlaidWebhookEvent,
@@ -19,6 +21,8 @@ import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factor
 import { unwrapFavaResponse } from "@/foundation/fava";
 import { ServiceUnavailableError } from "@/shared/errors";
 import type { PlaidItem } from "../data/plaid-item-model/types";
+import { markBankRepaired } from "../utils/mark-bank-repaired";
+import { processWebhookEvent } from "./process-webhook-event";
 import {
   BankLinkUnreadableError,
   BankLoginRequiredError,
@@ -26,6 +30,12 @@ import {
 } from "../utils/plaid-error";
 
 const webhookLogger = logger.child({ module: "plaid-webhook-service" });
+
+/**
+ * How long a user who has reconnected a bank waits for what it missed. Plaid's
+ * calls give up after 5 seconds each, so this shows a sync that fails as well.
+ */
+const RECONNECT_WAIT_MS = 15 * 1000;
 
 /**
  * Plaid's webhook payloads carry more fields than we parse into columns; the
@@ -52,8 +62,9 @@ function readStringField(
   return typeof value === "string" && value ? value : undefined;
 }
 
-interface IPlaidWebhookService {
+export interface IPlaidWebhookService {
   handleEvent(event: PlaidWebhookRequest): Promise<void>;
+  syncRepairedBank(itemId: string): Promise<void>;
   recordEvent(
     input: CreatePlaidWebhookEventInput,
   ): Promise<PlaidWebhookEvent | null>;
@@ -99,6 +110,29 @@ export class PlaidWebhookService implements IPlaidWebhookService {
       }
     }
     return null;
+  }
+
+  /**
+   * Sync a repaired bank now rather than with the processor's next run, when
+   * that sync still waits. It never fails: a sync that does is tried again like
+   * any other event, and one that takes longer goes on without its caller.
+   */
+  async syncRepairedBank(itemId: string): Promise<void> {
+    const events = new PlaidWebhookEventPostgresModel();
+    try {
+      await withTimeout(async () => {
+        for (const event of await events.takeBankRepaired(this.db, itemId))
+          await processWebhookEvent(
+            { db: this.db, events, webhooks: this },
+            event,
+          );
+      }, RECONNECT_WAIT_MS);
+    } catch (err) {
+      webhookLogger.warn("Not waiting for the sync of a repaired bank", {
+        itemId,
+        error: summarizeHttpError(err),
+      });
+    }
   }
 
   private async authorizeItemWebhook(item: PlaidItem): Promise<void> {
@@ -168,7 +202,8 @@ export class PlaidWebhookService implements IPlaidWebhookService {
       case "DEFAULT_UPDATE":
       case "INITIAL_UPDATE":
       case "HISTORICAL_UPDATE":
-      case "TRANSACTIONS_REMOVED": {
+      case "TRANSACTIONS_REMOVED":
+      case BANK_REPAIRED.webhookCode: {
         webhookLogger.info("Transaction updates available, triggering sync", {
           item_id,
           userId: item.userId,
@@ -263,12 +298,7 @@ export class PlaidWebhookService implements IPlaidWebhookService {
 
       case "LOGIN_REPAIRED": {
         webhookLogger.info("Item login repaired", { item_id });
-        await this.models.plaidItem.updateForBinding(
-          this.db,
-          itemDbId,
-          { userId: item.userId, ledgerRepoId: item.ledgerRepoId },
-          { status: "active", errorCode: null, errorMessage: null },
-        );
+        await markBankRepaired({ models: this.models, db: this.db }, item);
         break;
       }
 

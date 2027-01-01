@@ -1165,6 +1165,14 @@ other failure (a disabled bank, a Plaid outage, rate limit or server error)
 answers as before. `bank-login-required-parity.test.ts` runs the real Plaid
 SDK against a stand-in behind the real service, PDP and adapters.
 
+Once the user has signed in, the bank is synced once without being asked
+(w31-routine/753): whichever first finds it repaired, Plaid's `LOGIN_REPAIRED`
+or a status refresh on any surface, queues that sync for the webhook processor,
+which repeats it if it fails. A reconcile of the bank's accounts, with which the
+dashboard's Reconnect ends, runs the queued sync at once and waits up to 15
+seconds for it, so the `lastSync` read next says what it brought. A sync without
+changes is recorded only when the bank's last recorded one failed.
+
 ## A bank whose stored connection the server cannot read
 
 A bank's Plaid token is encrypted with a key derived from `AUTH_SECRET`. When the

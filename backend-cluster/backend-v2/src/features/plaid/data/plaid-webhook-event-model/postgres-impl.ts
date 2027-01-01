@@ -12,11 +12,12 @@ import {
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { plaidWebhookEvents } from "./schema";
-import type {
-  PlaidWebhookEvent,
-  CreatePlaidWebhookEventInput,
-  PlaidWebhookEventStatus,
-  IPlaidWebhookEventModel,
+import {
+  BANK_REPAIRED,
+  type PlaidWebhookEvent,
+  type CreatePlaidWebhookEventInput,
+  type PlaidWebhookEventStatus,
+  type IPlaidWebhookEventModel,
 } from "./types";
 import { summarizeHttpError } from "@/shared/http-error-summary";
 import { prefixedNanoidBase58 } from "@/shared/nanoid-base58";
@@ -170,6 +171,28 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
   }
 
   /**
+   * Take the sync that a repaired bank waits for, also before its time has come.
+   * One that was tried already is `failed` and keeps its backoff.
+   */
+  async takeBankRepaired(
+    db: PostgresJsDatabase,
+    itemId: string,
+  ): Promise<PlaidWebhookEvent[]> {
+    return db
+      .update(plaidWebhookEvents)
+      .set({ status: "processing", updatedAt: new Date() })
+      .where(
+        and(
+          eq(plaidWebhookEvents.itemId, itemId),
+          eq(plaidWebhookEvents.webhookType, BANK_REPAIRED.webhookType),
+          eq(plaidWebhookEvents.webhookCode, BANK_REPAIRED.webhookCode),
+          eq(plaidWebhookEvents.status, "pending"),
+        ),
+      )
+      .returning();
+  }
+
+  /**
    * Update event status to 'completed'
    */
   async markAsCompleted(db: PostgresJsDatabase, id: string): Promise<void> {
@@ -246,6 +269,10 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
       .where(eq(plaidWebhookEvents.status, status))
       .orderBy(sql`${plaidWebhookEvents.createdAt} DESC`)
       .limit(limit);
+  }
+
+  async delete(db: PostgresJsDatabase, id: string): Promise<void> {
+    await db.delete(plaidWebhookEvents).where(eq(plaidWebhookEvents.id, id));
   }
 
   /**

@@ -1,4 +1,4 @@
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, ne } from "drizzle-orm";
 import { type DbExecutor } from "@/drizzle/drizzle";
 import {
   PlaidItem,
@@ -6,6 +6,7 @@ import {
   UpdatePlaidItemInput,
   IPlaidItemModel,
   PlaidItemBinding,
+  PlaidItemUpdateBinding,
 } from "./types";
 import { plaidItems } from "./schema";
 import { prefixedNanoidBase58 } from "@/shared/nanoid-base58";
@@ -142,7 +143,7 @@ export class PlaidItemPostgresModel implements IPlaidItemModel {
   public async updateForBinding(
     db: DbExecutor,
     id: string,
-    binding: PlaidItemBinding,
+    binding: PlaidItemUpdateBinding,
     input: UpdatePlaidItemInput,
   ): Promise<boolean> {
     const rows = await db
@@ -153,6 +154,7 @@ export class PlaidItemPostgresModel implements IPlaidItemModel {
           eq(plaidItems.id, id),
           eq(plaidItems.userId, binding.userId),
           eq(plaidItems.ledgerRepoId, binding.ledgerRepoId),
+          binding.statusNot && ne(plaidItems.status, binding.statusNot),
         ),
       )
       .returning({ id: plaidItems.id });

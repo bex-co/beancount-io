@@ -26,8 +26,11 @@ import {
 import { logger } from "@/shared/logger";
 import { summarizeHttpError } from "@/shared/http-error-summary";
 import { type IPlaidClient } from "./plaid-client";
+import { PlaidSyncService } from "./plaid-sync-service";
+import { PlaidWebhookService } from "./plaid-webhook-service";
 import { encryptToken } from "../utils/encryption";
 import { BankLinkUnreadableError } from "../utils/plaid-error";
+import { markBankRepaired } from "../utils/mark-bank-repaired";
 import { readBankToken } from "../utils/read-bank-token";
 import { mapToCategorizationFormat } from "../utils/plaid-mapper";
 import { reconcileAccounts } from "../utils/reconcile-accounts";
@@ -993,6 +996,10 @@ export class PlaidItemService implements IPlaidItemService {
       );
     }
 
+    // The dashboard's Reconnect ends with this call and then reads the bank
+    // again. With the accounts stored, what the bank missed can come in first.
+    if (!dryRun) await this.syncRepairedBank(item);
+
     return {
       success: true,
       addedCount: result.addedAccounts.length,
@@ -1007,6 +1014,24 @@ export class PlaidItemService implements IPlaidItemService {
           }
         : {}),
     };
+  }
+
+  /** Runs the sync that `markBankRepaired` queued, when it still waits. */
+  private syncRepairedBank(item: PlaidItem): Promise<void> {
+    const { plaidClient, favaClientFactory, models, db, authorization } = this;
+    return new PlaidWebhookService(
+      models,
+      db,
+      new PlaidSyncService(
+        plaidClient,
+        favaClientFactory,
+        models,
+        db,
+        authorization,
+      ),
+      favaClientFactory,
+      authorization,
+    ).syncRepairedBank(item.itemId);
   }
 
   /** One account-mapping model call, held against the caller's AI allowance. */
@@ -1302,13 +1327,17 @@ export class PlaidItemService implements IPlaidItemService {
       errorCode: itemDetails.error?.errorCode ?? null,
       errorMessage: itemDetails.error?.errorMessage ?? null,
     };
-    const updated = await this.models.plaidItem.updateForBinding(
-      this.db,
-      itemId,
-      { userId: identity.userId, ledgerRepoId },
-      updateData,
-    );
-    if (!updated) throw new BadUserInputError("Unauthorized access to Item");
+    if (updateData.status === "active" && item.status !== "active") {
+      await markBankRepaired({ models: this.models, db: this.db }, item);
+    } else {
+      const updated = await this.models.plaidItem.updateForBinding(
+        this.db,
+        itemId,
+        { userId: identity.userId, ledgerRepoId },
+        updateData,
+      );
+      if (!updated) throw new BadUserInputError("Unauthorized access to Item");
+    }
 
     itemServiceLogger.info("Item status refreshed from Plaid", {
       identity,

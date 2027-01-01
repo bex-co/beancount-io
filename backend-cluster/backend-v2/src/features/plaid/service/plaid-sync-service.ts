@@ -270,6 +270,30 @@ export class PlaidSyncService implements IPlaidSyncService {
   }
 
   /**
+   * A sync that changed nothing is not recorded, so that the bank goes on to
+   * show the last one that did. But when its last one failed, it would go on to
+   * show that (w31-routine/753). Like the record of a failure, this one never
+   * replaces the sync's own result.
+   */
+  private async recordRecovery(
+    input: CreatePlaidSyncLogInput & { plaidItemId: string },
+  ) {
+    const itemId = input.plaidItemId;
+    try {
+      const logs = await this.models.plaidSyncLog.getLatestByItemIds(this.db, [
+        itemId,
+      ]);
+      if (logs.get(itemId)?.status === "failed")
+        await this.models.plaidSyncLog.create(this.db, input);
+    } catch (logError) {
+      syncLogger.error("Failed to record a sync that followed a failed one", {
+        itemId,
+        error: summarizeHttpError(logError),
+      });
+    }
+  }
+
+  /**
    * The staged rows a batch names, in the order it names them: the preview, the
    * file and `entryHashes` follow the request, not the table (w31-routine/677).
    */
@@ -712,19 +736,20 @@ export class PlaidSyncService implements IPlaidSyncService {
 
       const hasChanges =
         totalAdded > 0 || totalModified > 0 || totalRemoved > 0;
+      const log = {
+        userId,
+        plaidItemId: itemId,
+        syncType,
+        startedAt,
+        status: "success",
+        transactionsFetched: totalFetched,
+        transactionsAdded: totalAdded,
+        transactionsModified: totalModified,
+        transactionsRemoved: totalRemoved,
+        completedAt: new Date(),
+      } as const;
       if (hasChanges) {
-        await this.models.plaidSyncLog.create(this.db, {
-          userId,
-          plaidItemId: itemId,
-          syncType,
-          startedAt,
-          status: "success",
-          transactionsFetched: totalFetched,
-          transactionsAdded: totalAdded,
-          transactionsModified: totalModified,
-          transactionsRemoved: totalRemoved,
-          completedAt: new Date(),
-        });
+        await this.models.plaidSyncLog.create(this.db, log);
 
         syncLogger.debug("Transaction sync completed with changes", {
           itemId,
@@ -735,6 +760,7 @@ export class PlaidSyncService implements IPlaidSyncService {
           totalRemoved,
         });
       } else {
+        await this.recordRecovery(log);
         syncLogger.debug("Transaction sync completed with no changes", {
           itemId,
           userId,
