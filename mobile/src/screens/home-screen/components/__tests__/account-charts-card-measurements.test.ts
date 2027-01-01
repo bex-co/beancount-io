@@ -97,6 +97,11 @@ function loadCard(): (props: Record<string, unknown>) => Node {
         periods: ["2024-03", "2025-03"],
       }),
     },
+    "../selectors/select-earlier-omissions": {
+      // Stands for a curve whose earlier months, outside 6M, leave euros out.
+      selectEarlierOmissions: ({ points, range }: Record<string, unknown>) =>
+        points && range !== "6M" ? { rest: points, points: [] } : undefined,
+    },
     "./chart-page-height": { chartPageHeight },
     "@/components/chart-caption": {
       chartCaptionStyles: { caption: { marginBottom: CAPTION_MARGIN } },
@@ -131,7 +136,11 @@ const FOOTNOTE = "Cost $802.50 · +$97.50 unrealized";
 function render(
   ledgerId: string,
   captions: Record<string, string>,
-  { page = 0, footnotes = {} }: { page?: number; footnotes?: object } = {},
+  {
+    page = 0,
+    footnotes = {},
+    balances,
+  }: { page?: number; footnotes?: object; balances?: object } = {},
 ) {
   cursor = 0;
   const card = AccountChartsCard({
@@ -141,6 +150,7 @@ function render(
     liabilitiesSeries: [],
     captions,
     footnotes,
+    balances,
     onCaptionPress() {},
     loading: false,
     error: false,
@@ -157,6 +167,11 @@ function render(
     pageKeys: (pager.props.pages as Node[]).map((page) => page.props.key),
     pagePeriods: (pager.props.pages as Node[]).map(
       (page) => page.props.periods,
+    ),
+    // An array of this realm, not the card's, so it compares with a literal.
+    pageOmissions: Array.from(
+      pager.props.pages as Node[],
+      (page) => page.props.omissions?.rest,
     ),
     range: pills.props.value as string,
     pickRange: (range: string) => pills.props.onChange(range),
@@ -302,6 +317,24 @@ describe("AccountChartsCard measurement scope", () => {
     );
     expect(after.pageHeight).toBe(chartPageHeight(120, 170, 240));
     expect(after.pageKeys).toEqual(before.pageKeys);
+  });
+
+  // w31-routine/788
+  it("hands each page what its own earlier months leave out, in the range shown", () => {
+    const balances = { netWorth: "worth in EUR", assets: "assets in EUR" };
+    const card = render("qa/ledger", {}, { balances });
+    expect(card.pageOmissions).toEqual([undefined, undefined, undefined]);
+    card.pickRange("1Y");
+    const year = render("qa/ledger", {}, { balances });
+    expect(year.pageOmissions).toEqual([
+      "worth in EUR",
+      "assets in EUR",
+      undefined,
+    ]);
+    // Another range keeps the charts mounted, so the curve morphs into it.
+    expect(year.pageKeys).toEqual(card.pageKeys);
+    // A refresh that ends the line gives its space back.
+    expect(render("qa/ledger", {}).pageKeys).not.toEqual(year.pageKeys);
   });
 
   it("hands every chart page its points' full periods", () => {

@@ -14,6 +14,7 @@ import { directionalIcon } from "@/common/rtl";
 import {
   RANGE_LABEL_KEYS,
   rangePillText,
+  type DateBalancePoint,
   SeriesPoint,
   TimeRange,
   TIME_RANGES,
@@ -21,6 +22,7 @@ import {
   filterBalanceSeriesByRange,
   seriesToChartArray,
 } from "@/common/series-util";
+import { selectEarlierOmissions } from "../selectors/select-earlier-omissions";
 import { chartPageHeight } from "./chart-page-height";
 import { chartCaptionStyles } from "@/components/chart-caption";
 import { useGuest } from "@/common/guest/guest-context";
@@ -87,6 +89,8 @@ type AccountChartsCardProps = {
   captions: Record<ChartKey, string | undefined>;
   /** Line under a page's figure: its cost basis beside the market value. */
   footnotes: Partial<Record<ChartKey, string>>;
+  /** Each page's balances, whose other currencies its earlier months name. */
+  balances?: Partial<Record<ChartKey, readonly DateBalancePoint[]>>;
   /** Opens the holdings behind a page's status line. */
   onCaptionPress: (key: ChartKey) => void;
   loading: boolean;
@@ -144,6 +148,7 @@ export function AccountChartsCard({
   liabilitiesSeries,
   captions,
   footnotes,
+  balances,
   onCaptionPress,
   loading,
   error,
@@ -170,11 +175,29 @@ export function AccountChartsCard({
     captions.assets ?? null,
     captions.liabilities ?? null,
   ]);
+  // The earlier months' line is scoped on the whole curve, not the range on
+  // screen, for the same reason.
+  const omissionsOf = (
+    key: ChartKey,
+    series: SeriesPoint[],
+    shown: TimeRange,
+  ) =>
+    selectEarlierOmissions({
+      points: balances?.[key],
+      series,
+      range: shown,
+      currency,
+      t,
+      locale,
+    });
   const headerScope = JSON.stringify([
     scope,
     footnotes.netWorth !== undefined,
     footnotes.assets !== undefined,
     footnotes.liabilities !== undefined,
+    omissionsOf("netWorth", netWorthSeries, "ALL") !== undefined,
+    omissionsOf("assets", assetsSeries, "ALL") !== undefined,
+    omissionsOf("liabilities", liabilitiesSeries, "ALL") !== undefined,
   ]);
   const [captionHeight, handleCaptionLayout] = useScopedMax(captionScope);
   const [headerHeight, handleHeaderLayout] = useScopedMax(headerScope);
@@ -264,6 +287,7 @@ export function AccountChartsCard({
         // a screen reader still gets which curve it is (w21/441, w21/499).
         a11yLabel={t(key)}
         footnote={footnotes[key]}
+        omissions={omissionsOf(key, series, range)}
         labels={chart.labels}
         periods={chart.periods}
         numbers={chart.numbers}

@@ -139,7 +139,7 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     segment: "overview",
     summary: "Get the ledger overview",
     description:
-      "Net worth now and over time. `shape=summary` (the default) returns the net-worth series in one currency; `shape=fava` returns the account hierarchies and income/expense series the dashboard charts. " +
+      "Net worth now and over time. `shape=summary` (the default) returns the net-worth series in one currency; `shape=fava` returns the account hierarchies and income/expense series the dashboard charts. Each point of `series` is valued at its own date's prices. What a point cannot value, such as shares before their first price, is left out of its `netWorth` and named in its `otherCurrencies`, so a rise from that point to the next can be a price or an exchange arriving rather than a gain. " +
       SUMMARY_PRECISION_DESCRIPTION,
     mcpArguments: { account: ACCOUNT_TOTALS_DESCRIPTION },
     query: statementQuerySchema.extend(shapeQuery.shape),

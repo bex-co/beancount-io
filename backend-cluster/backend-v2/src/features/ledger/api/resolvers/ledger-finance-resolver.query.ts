@@ -19,6 +19,7 @@ import { resolveGroupBy } from "@/features/ledger/utils/query-param-alias";
 import { GraphQLJSONObject } from "graphql-scalars";
 import {
   DateAndBalance,
+  dateAndBalance,
   ConversionArgs,
   MISSING_PRICE_DATES_DESCRIPTION,
   MissingPriceDate,
@@ -606,36 +607,21 @@ export class LedgerFinanceQueryResolver {
       }),
     });
     return {
-      netWorthData: data.net_worth_data.map((item) => ({
-        date: item.date,
-        balance: item.balance,
-      })),
-      assetsData: data.assets_data.map((item) => ({
-        date: item.date,
-        balance: item.balance,
-      })),
+      netWorthData: data.net_worth_data.map(dateAndBalance),
+      assetsData: data.assets_data.map(dateAndBalance),
       assetsHierarchyData: this.mapTreeNode(data.assets_hierarchy_data),
-      liabilitiesData: data.liabilities_data.map((item) => ({
-        date: item.date,
-        balance: item.balance,
-      })),
+      liabilitiesData: data.liabilities_data.map(dateAndBalance),
       liabilitiesHierarchyData: this.mapTreeNode(
         data.liabilities_hierarchy_data,
       ),
-      incomeData: data.income_data.map((item) => ({
-        date: item.date,
-        balance: item.balance,
-      })),
+      incomeData: data.income_data.map(dateAndBalance),
       incomeIntervalData: data.income_interval_data.map((item) => ({
         date: item.date,
         balance: item.balance,
         accountBalances: item.account_balances,
         ...missingPriceDates(item.missing_price_dates),
       })),
-      expensesData: data.expenses_data.map((item) => ({
-        date: item.date,
-        balance: item.balance,
-      })),
+      expensesData: data.expenses_data.map(dateAndBalance),
       expensesIntervalData: data.expenses_interval_data.map((item) => ({
         date: item.date,
         balance: item.balance,
@@ -668,10 +654,7 @@ export class LedgerFinanceQueryResolver {
       }),
     });
     return {
-      netProfitData: data.net_profit_data.map((item) => ({
-        date: item.date,
-        balance: item.balance,
-      })),
+      netProfitData: data.net_profit_data.map(dateAndBalance),
       incomeData: data.income_data.map((item) => ({
         date: item.date,
         balance: item.balance,
@@ -714,22 +697,10 @@ export class LedgerFinanceQueryResolver {
       }),
     });
     return {
-      netWorthData: data.net_worth_data.map((item) => ({
-        date: item.date,
-        balance: item.balance,
-      })),
-      assetsData: data.assets_data.map((item) => ({
-        date: item.date,
-        balance: item.balance,
-      })),
-      liabilitiesData: data.liabilities_data.map((item) => ({
-        date: item.date,
-        balance: item.balance,
-      })),
-      equityData: data.equity_data.map((item) => ({
-        date: item.date,
-        balance: item.balance,
-      })),
+      netWorthData: data.net_worth_data.map(dateAndBalance),
+      assetsData: data.assets_data.map(dateAndBalance),
+      liabilitiesData: data.liabilities_data.map(dateAndBalance),
+      equityData: data.equity_data.map(dateAndBalance),
       assetsHierarchyData: this.mapTreeNode(data.assets_hierarchy_data),
       liabilitiesHierarchyData: this.mapTreeNode(
         data.liabilities_hierarchy_data,

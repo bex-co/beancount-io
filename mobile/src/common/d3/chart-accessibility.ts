@@ -27,6 +27,8 @@ export type ChartAccessibilitySeries = {
    * caller marks neutral: a split's units were read as a 900% gain (w21/783).
    */
   neutral?: boolean;
+  /** What each point's figure leaves out, in words, where it does. */
+  omissions?: readonly (string | undefined)[];
   format: (value: number, includePlus?: boolean) => string;
   translate: (key: string, params?: Record<string, unknown>) => string;
 };
@@ -68,7 +70,10 @@ export function chartSummaryLabel(
   return heading ? `${heading}, ${summary}` : summary;
 }
 
-/** The selected point: its period, value and change since the window opened. */
+/**
+ * The selected point: its period, value and change since the window opened,
+ * then what the value leaves out.
+ */
 export function chartPointText(
   series: ChartAccessibilitySeries,
   index: number,
@@ -80,11 +85,13 @@ export function chartPointText(
   // As the change row reads it: a change that rounds to nothing is "$0.00",
   // not "+$0.00" (w21/416, w21/543).
   const { amount } = describeChange(value - baseline, shownPct, format);
-  return translate("chartPointValue", {
+  const text = translate("chartPointValue", {
     period: periodAt(series, index),
     value: format(value),
     change: shownPct === null ? amount : `${amount} (${shownPct.text})`,
   });
+  const omitted = series.omissions?.[index];
+  return omitted === undefined ? text : `${text}, ${omitted}`;
 }
 
 /**

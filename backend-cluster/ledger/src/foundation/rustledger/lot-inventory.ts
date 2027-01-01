@@ -307,6 +307,27 @@ function valueLot(
 }
 
 /**
+ * The first day a `currency` lot is worth something in `target`, by the two
+ * routes {@link valueLot} tries: its own quote, or for a lot held at a cost in
+ * another currency that cost currency, from the day both legs have a quote.
+ * `bea` dates the second route alike. `null` when neither ever opens.
+ */
+function firstValuedDay(
+  currency: string,
+  costCurrency: string | null,
+  target: string,
+  priceMap: PriceMap,
+): string | null {
+  const direct = priceMap.firstDate(currency, target);
+  if (!costCurrency || costCurrency === target) return direct;
+  const toCost = priceMap.firstDate(currency, costCurrency);
+  const onward = priceMap.firstDate(costCurrency, target);
+  if (toCost === null || onward === null) return direct;
+  const routed = toCost > onward ? toCost : onward;
+  return direct !== null && direct < routed ? direct : routed;
+}
+
+/**
  * A `(units.currency, cost)`-keyed inventory mirroring beancount's `Inventory`:
  * postings net into their matching lot, and {@link reduce} values every lot under
  * a {@link Conversion}.
@@ -379,6 +400,26 @@ export class LotInventory {
       costScale: 0,
       costCurrency: null,
     }));
+  }
+
+  /**
+   * For each commodity held, the first day prices value all its units in
+   * `target`, or `null` when they never do for some of them
+   * ({@link firstValuedDay}). One pass over the lots, so a book of many
+   * unpriced commodities costs what valuing it does.
+   */
+  firstValuedDays(
+    target: string,
+    priceMap: PriceMap,
+  ): Map<string, string | null> {
+    const days = new Map<string, string | null>();
+    this.lots.forEach(({ currency, costCurrency }) => {
+      const day = firstValuedDay(currency, costCurrency, target, priceMap);
+      const known = days.get(currency);
+      if (known === undefined || day === null) days.set(currency, day);
+      else if (known !== null && day > known) days.set(currency, day);
+    });
+    return days;
   }
 
   /**
@@ -567,15 +608,15 @@ export class FlowLots {
     const conversion = parseConversion(this.target);
     const inventory = new LotInventory();
     const unvalued: UnvaluedDay[] = [];
-    this.days.forEach((day, date) =>
-      day
-        .reduceScaled(conversion, this.priceMap, date)
-        .forEach(({ value, scale }, currency) => {
-          inventory.addAmount(currency, value, scale);
-          if (unconverted(conversion, currency))
-            unvalued.push({ currency, date });
-        }),
-    );
+    this.days.forEach((day, date) => {
+      const valued = day.reduceScaled(conversion, this.priceMap, date);
+      valued.forEach(({ value, scale }, currency) =>
+        inventory.addAmount(currency, value, scale),
+      );
+      unvalued.push(
+        ...unvaluedOn(day, valued.keys(), conversion, this.priceMap, date),
+      );
+    });
     return { inventory, readAs: "units", unvalued };
   }
 }
@@ -584,15 +625,32 @@ export class FlowLots {
 export interface UnvaluedDay {
   currency: string;
   date: string;
+  /** The first day prices value it, after `date`; `null` when none do. */
+  first: string | null;
 }
 
 /**
- * Whether `currency` is what a currency conversion leaves unconverted: none
- * of its targets. A strategy (`units`, `at_cost`, `at_value`) asks for no
- * price, so it leaves nothing unconverted.
+ * What a currency conversion left unconverted of `inventory` on `date`: each
+ * of the `valued` currencies that is none of its targets. A strategy
+ * (`units`, `at_cost`, `at_value`) asks for no price, so it leaves nothing
+ * unconverted.
  */
-export function unconverted(conversion: Conversion, currency: string): boolean {
-  return (
-    conversion.kind === "currency" && !conversion.targets.includes(currency)
+export function unvaluedOn(
+  inventory: LotInventory,
+  valued: Iterable<string>,
+  conversion: Conversion,
+  priceMap: PriceMap,
+  date: string,
+): UnvaluedDay[] {
+  if (conversion.kind !== "currency") return [];
+  const left = [...valued].filter(
+    (currency) => !conversion.targets.includes(currency),
   );
+  if (left.length === 0) return [];
+  const first = inventory.firstValuedDays(conversion.targets[0], priceMap);
+  return left.map((currency) => ({
+    currency,
+    date,
+    first: first.get(currency) ?? null,
+  }));
 }

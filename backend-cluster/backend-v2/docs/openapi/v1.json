@@ -16363,7 +16363,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/overview": {
       "get": {
         "summary": "Get the ledger overview",
-        "description": "Net worth now and over time. `shape=summary` (the default) returns the net-worth series in one currency; `shape=fava` returns the account hierarchies and income/expense series the dashboard charts. Summary amounts are JSON numbers, exact to 15 significant digits; a longer amount, such as an 18-decimal token, reads as the nearest double. `shape=fava`, holdings, and BQL give the exact decimal strings.",
+        "description": "Net worth now and over time. `shape=summary` (the default) returns the net-worth series in one currency; `shape=fava` returns the account hierarchies and income/expense series the dashboard charts. Each point of `series` is valued at its own date's prices. What a point cannot value, such as shares before their first price, is left out of its `netWorth` and named in its `otherCurrencies`, so a rise from that point to the next can be a price or an exchange arriving rather than a gain. Summary amounts are JSON numbers, exact to 15 significant digits; a longer amount, such as an 18-decimal token, reads as the nearest double. `shape=fava`, holdings, and BQL give the exact decimal strings.",
         "tags": [
           "Ledger v1"
         ],

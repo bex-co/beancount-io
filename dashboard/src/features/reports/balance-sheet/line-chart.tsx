@@ -29,7 +29,7 @@ import { usePeriodAmount } from "../components/use-period-amount";
 import type { LegendSelectionProps } from "../lib/legend-selection";
 
 interface LineChartProps extends LegendSelectionProps {
-  data: DateAndBalance[];
+  data: Pick<DateAndBalance, "date" | "balance">[];
   className?: string;
   interval?: ChartInterval;
   primarySeries?: string;

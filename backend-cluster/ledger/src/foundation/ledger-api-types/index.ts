@@ -930,6 +930,11 @@ export interface DateAndBalancePublic {
   date: string;
   /** Balance */
   balance: Record<string, string>;
+  /**
+   * Missing Price Dates
+   * Present only when a currency conversion left some of the balance unconverted on a day before its pair's first price. That day is the row's date, or today in the interval that holds it. A pair with no price at any date is not listed. Only balance rows carry it: net worth, assets, liabilities, equity, the overview's cumulative income and expenses, and an account's balance.
+   */
+  missing_price_dates?: MissingPriceDatePublic[];
 }
 
 /**
@@ -976,7 +981,7 @@ export interface MissingPriceDatePublic {
   date: string;
   /**
    * First Price Date
-   * The first day the ledger has a `from` price in `to`, after `date`.
+   * The first day the ledger has a `from` price in `to`, after `date`: a direct one, or for units held at a cost, one through the cost's currency.
    * @format date
    */
   first_price_date: string;

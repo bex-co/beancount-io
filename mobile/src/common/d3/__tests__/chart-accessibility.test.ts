@@ -115,6 +115,18 @@ describe("the chart's accessibility text", () => {
     expect(chartPointText(flat, 1)).toBe("Feb 2026, $0.00, $0.00 since start");
   });
 
+  // w31-routine/788: euros exchanged in February are outside January's figure.
+  it("says what the selected point leaves out, where it does", () => {
+    const exchanged = {
+      ...series,
+      omissions: ["Not in total: 900.00 EUR", undefined, undefined],
+    };
+    expect(chartPointText(exchanged, 0)).toBe(
+      `${chartPointText(series, 0)}, Not in total: 900.00 EUR`,
+    );
+    expect(chartPointText(exchanged, 1)).toBe(chartPointText(series, 1));
+  });
+
   it("has no summary without a curve to describe", () => {
     expect(chartSummaryLabel("x", { ...series, numbers: [5] })).toBe(null);
     expect(chartSummaryLabel("x", { ...series, numbers: [] })).toBe(null);

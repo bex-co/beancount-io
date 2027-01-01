@@ -105,6 +105,13 @@ type InteractiveLineChartProps = {
    * and keeping its space holds the header still.
    */
   footnote?: string;
+  /**
+   * What earlier points leave out of their figure that the resting one does
+   * not, such as euros exchanged since, so the rise is not read as a gain: at
+   * rest `rest` names the latest such month, and under a finger the line says
+   * what that point leaves out. Like the footnote it keeps its space.
+   */
+  omissions?: { rest: string; points: readonly (string | undefined)[] };
   labels: string[];
   /**
    * Each point's full period ("YYYY-MM", from `seriesToChartArray`), so the
@@ -368,6 +375,7 @@ const getStyles = (theme: ColorTheme) =>
 
 type ScrubHeaderProps = {
   footnote?: string;
+  omissions?: InteractiveLineChartProps["omissions"];
   labels: string[];
   periods?: string[];
   numbers: number[];
@@ -401,6 +409,7 @@ type ScrubHeaderProps = {
  */
 function ScrubHeader({
   footnote,
+  omissions,
   labels,
   periods,
   numbers,
@@ -490,6 +499,8 @@ function ScrubHeader({
         )
       : null;
 
+  const omitted = scrubbing ? omissions?.points[shownIndex] : omissions?.rest;
+
   return (
     <>
       <RollingAmount
@@ -523,6 +534,16 @@ function ScrubHeader({
           {footnote}
         </AmountText>
       )}
+      {omissions !== undefined && (
+        <AmountText
+          style={[
+            styles.footnote,
+            omitted === undefined && styles.footnoteHidden,
+          ]}
+        >
+          {omitted ?? omissions.rest}
+        </AmountText>
+      )}
     </>
   );
 }
@@ -531,6 +552,7 @@ function InteractiveLineChart({
   label,
   a11yLabel,
   footnote,
+  omissions,
   labels,
   periods,
   numbers,
@@ -819,10 +841,11 @@ function InteractiveLineChart({
       numbers,
       baseline,
       neutral,
+      omissions: omissions?.points,
       format: a11yFormat,
       translate: t,
     }),
-    [labels, periods, numbers, baseline, neutral, a11yFormat, t],
+    [labels, periods, numbers, baseline, neutral, omissions, a11yFormat, t],
   );
   const onAccessibilityAction = useCallback(
     (event: { nativeEvent: { actionName: string } }) => {
@@ -921,6 +944,7 @@ function InteractiveLineChart({
           )}
           <ScrubHeader
             footnote={footnote}
+            omissions={omissions}
             labels={labels}
             periods={periods}
             numbers={numbers}

@@ -26,8 +26,11 @@ import { compactTickFormatter } from "@/common/lib/chart/chart";
 import { CONFINED_TOOLTIP } from "@/common/lib/chart/tooltip";
 import { fractionDigitsOf } from "@/common/lib/format/format-number";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
+import { partSeparator } from "@/common/lib/format/part-separator";
 import { ChartDataTable } from "../../components/chart-data-table";
 import {
+  amountsOutside,
+  amountText,
   type DataSeries,
   type IntervalDataSeries,
   isPeriodIncomplete,
@@ -100,8 +103,10 @@ export function MonthHeroChart({
   const unit = chooseDisplayUnit(amounts, primaryCurrency) ?? primaryCurrency;
   const page = periodPage(dates, selectedDate);
   const selectedIndex = page.indexOf(selectedDate);
+  const pointAt = (series: DataSeries, month: string) =>
+    series.find((entry) => entry.date.slice(0, 7) === month);
   const exactAt = (series: DataSeries, month: string) => {
-    const point = series.find((entry) => entry.date.slice(0, 7) === month);
+    const point = pointAt(series, month);
     return point ? toExactAmount(point.balance?.[unit]) : null;
   };
   // Income is recorded negative and drawn positive.
@@ -117,6 +122,12 @@ export function MonthHeroChart({
 
   const money = (exact: string) =>
     formatNumber(exact, unit, fractionDigitsOf(exact));
+  // What each month's net worth holds in other units, for the text beside it.
+  const worthOutside = page.map((date) =>
+    amountsOutside(pointAt(netWorth, date.slice(0, 7))?.balance, [unit]).map(
+      (amount) => amountText(amount, formatNumber),
+    ),
+  );
   const compact = new Intl.NumberFormat(language, {
     notation: "compact",
     maximumFractionDigits: 1,
@@ -165,10 +176,16 @@ export function MonthHeroChart({
           }
         : Number(amount),
     );
-  const exactTooltip = (amounts: Array<string | null>) => ({
+  const exactTooltip = (
+    amounts: Array<string | null>,
+    outside: string[][] = [],
+  ) => ({
     valueFormatter: (_value: unknown, dataIndex: number) => {
       const amount = amounts[dataIndex];
-      return amount === null ? "—" : `${money(amount)} ${unit}`;
+      return [
+        amount === null ? "—" : `${money(amount)} ${unit}`,
+        ...(outside[dataIndex] ?? []),
+      ].join(partSeparator(language));
     },
   });
   const worthLabel = t("common.netWorth");
@@ -219,6 +236,8 @@ export function MonthHeroChart({
     color: [lineColor, flowColors.income, flowColors.expenses],
     tooltip: {
       ...CONFINED_TOOLTIP,
+      // Wider, so a month's dollars and euros fit on Net Worth's line.
+      extraCssText: `${CONFINED_TOOLTIP.extraCssText}max-width:min(22rem,calc(100vw - 2rem));`,
       trigger: "axis" as const,
       axisPointer: {
         type: "shadow" as const,
@@ -329,7 +348,7 @@ export function MonthHeroChart({
           },
         },
         data: worthValues,
-        tooltip: exactTooltip(worthExact),
+        tooltip: exactTooltip(worthExact, worthOutside),
         markPoint:
           marked === null
             ? undefined
@@ -440,6 +459,15 @@ export function MonthHeroChart({
                       {money(amount)} {unit}
                     </Amount>
                   )}
+                  {column === 0 &&
+                    worthOutside[index].map((text) => (
+                      <Amount
+                        key={text}
+                        className="block text-xs text-muted-foreground"
+                      >
+                        {text}
+                      </Amount>
+                    ))}
                 </TableCell>
               ))}
             </TableRow>

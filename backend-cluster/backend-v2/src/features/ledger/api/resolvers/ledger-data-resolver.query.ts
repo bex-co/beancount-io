@@ -31,6 +31,7 @@ import {
 import { GraphQLJSONObject } from "graphql-scalars";
 import {
   DateAndBalance,
+  dateAndBalance,
   ConversionArgs,
   BaseQueryArgs,
   LedgerAttributes,
@@ -854,18 +855,9 @@ export class LedgerDataQueryResolver {
       }),
     });
     return {
-      linechartData: data.linechart_data.map((item) => ({
-        date: item.date,
-        balance: item.balance,
-      })),
-      intervalTotalsData: data.interval_totals_data.map((item) => ({
-        date: item.date,
-        balance: item.balance,
-      })),
-      accountBalanceData: data.account_balance_data.map((item) => ({
-        date: item.date,
-        balance: item.balance,
-      })),
+      linechartData: data.linechart_data.map(dateAndBalance),
+      intervalTotalsData: data.interval_totals_data.map(dateAndBalance),
+      accountBalanceData: data.account_balance_data.map(dateAndBalance),
     };
   }
 

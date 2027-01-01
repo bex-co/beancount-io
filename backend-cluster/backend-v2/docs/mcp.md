@@ -2099,10 +2099,17 @@ stated currency leaves something out, the summary carries `otherCurrencies`, a
 map from each other currency or commodity to the amount its headline number
 excludes — net worth on the balance sheet and overview, `net` on the income
 statement, each interval's `total` — so `conversion=units` on a ledger with
-stocks lists them there. The balance sheet adds `valuation`: `units`
-(positions unconverted), `cost` (booked cost), or `latest-price` (a currency
-conversion or `at_value`, priced as of `asOf`: the latest price on or before
-it). A
+stocks lists them there. Each point of the overview's `series` carries its own
+when its `netWorth` leaves something out, because it is valued at its own
+date's prices: 20 VT bought for 2,000 USD in January and first quoted in April
+are `otherCurrencies: {"VT": 20}` from January to March, so `netWorth` reading
+8000 in March and 10200 in April is the quote arriving, not a gain of 2,200
+(w31-routine/788). A point without `otherCurrencies` is complete.
+`conversion=at_value` reads shares held at a cost at that cost until their
+first quote, so the same March reads 10000. The balance sheet adds `valuation`:
+`units` (positions unconverted), `cost` (booked cost), or `latest-price` (a
+currency conversion or `at_value`, priced as of `asOf`: the latest price on or
+before it). A
 conversion to a currency the ledger has no prices for converts nothing, so it
 reads `units` and reports in the currency the data does carry. An omitted
 conversion is labelled by the currency it defaults to, the first operating
@@ -2194,21 +2201,26 @@ only when something stayed unconverted; it is absent for `units`, `at_cost`,
 `at_value`, `units_by_cost`, an omitted conversion, and a fully converted
 report.
 
-On the income statement and `interval-totals`, a leg whose pair the ledger
-does price, only later, also names the days that need a price, as `bea`'s
-`missing_price_dates` does: `dates` lists each income or expenses posting's own
-date (for a balance in `interval-totals`, its interval's end) and
-`firstPriceDate` the pair's first price (w31-routine/480). On a USD ledger
+On the income statement, `interval-totals` and the overview, a leg whose pair
+the ledger does price, only later, also names the days that need a price, as
+`bea`'s `missing_price_dates` does: `dates` lists each income or expenses
+posting's own date (for a balance, its interval's end, or today in the interval
+that holds it) and `firstPriceDate` the pair's first price (w31-routine/480),
+through the cost's currency where that is how the units are valued. On a USD ledger
 whose first `QA` price is dated 2026-11-20, a 100 QA expense on 2026-11-10
 stays 100 QA under `?conversion=USD`, and its leg reads `{"from": "QA", "to":
 "USD", "dates": ["2026-11-10"], "firstPriceDate": "2026-11-20"}`: a quote dated
 on or before 2026-11-10 values it, one dated today does not. A leg there
-without `dates` has no `to` price at any date. The balance sheet and the
-overview value every balance at `asOf` and name no dates. The raw `shape=fava`
+without `dates` has no `to` price at any date. The overview's legs cover every
+point of its `series`, so it can carry `missingPrices` while the headline
+`netWorth` is complete; the points that leave a currency out are the ones whose
+`otherCurrencies` name it (w31-routine/788). The balance sheet values every
+balance at `asOf` and names no dates. The raw `shape=fava`
 payloads and GraphQL return the chart data unchanged: their currency-keyed
 balances already show which currencies were not converted, and each flow row
 (`income_data` and `expenses_data`, the overview's interval data, every
-`interval-totals` row) lists the same days in `missing_price_dates`, GraphQL
+`interval-totals` row) and balance row (net worth, assets, liabilities, equity,
+an account's balance) lists the same days in `missing_price_dates`, GraphQL
 `missingPriceDates`: one `{from, to, date, first_price_date}` per day, absent
 when there are none.
 

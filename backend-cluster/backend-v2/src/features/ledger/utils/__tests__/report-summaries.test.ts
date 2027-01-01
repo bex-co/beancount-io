@@ -797,6 +797,106 @@ describe("summarizeOverview", () => {
         "missingPrices",
       );
   });
+
+  /**
+   * w31-routine/788. Each point is valued at its own date, and only the latest
+   * said what it left out: a fund first quoted in April read as a gain of all
+   * it is worth.
+   */
+  describe("a point that leaves something out", () => {
+    const fund: OverviewPublic = {
+      ...empty,
+      net_worth_data: [
+        {
+          date: "2026-03-31",
+          balance: { USD: "8000", VT: "20" },
+          missing_price_dates: [
+            {
+              from: "VT",
+              to: "USD",
+              date: "2026-03-31",
+              first_price_date: "2026-04-30",
+            },
+          ],
+        },
+        { date: "2026-04-30", balance: { USD: "10200" } },
+      ],
+    };
+    const series = [
+      { date: "2026-03-31", netWorth: 8000, otherCurrencies: { VT: 20 } },
+      { date: "2026-04-30", netWorth: 10200 },
+    ];
+
+    it.each(["units", "at_cost", "at_value", undefined])(
+      "names it at that point alone under conversion=%s",
+      (conversion) => {
+        expect(summarizeOverview(fund, conversion, ["USD"])).toEqual({
+          currency: "USD",
+          netWorth: 10200,
+          series,
+        });
+      },
+    );
+
+    it("names the pair, its days and its first price under a currency", () => {
+      expect(summarizeOverview(fund, "USD", ["USD"])).toEqual({
+        currency: "USD",
+        netWorth: 10200,
+        missingPrices: [
+          {
+            from: "VT",
+            to: "USD",
+            dates: ["2026-03-31"],
+            firstPriceDate: "2026-04-30",
+          },
+        ],
+        series,
+      });
+    });
+
+    it("says it at the latest point and in the headline alike", () => {
+      const open = {
+        ...fund,
+        net_worth_data: fund.net_worth_data.slice(0, 1),
+      };
+      expect(summarizeOverview(open, undefined, ["USD"])).toEqual({
+        currency: "USD",
+        netWorth: 8000,
+        otherCurrencies: { VT: 20 },
+        series: series.slice(0, 1),
+      });
+    });
+
+    it("reads a point that holds nothing but the rest as zero, and names the rest", () => {
+      const only: OverviewPublic = {
+        ...empty,
+        net_worth_data: [
+          { date: "2026-03-31", balance: { VT: "20" } },
+          { date: "2026-04-30", balance: { USD: "2200" } },
+        ],
+      };
+      expect(summarizeOverview(only, undefined, ["USD"]).series).toEqual([
+        { date: "2026-03-31", netWorth: 0, otherCurrencies: { VT: 20 } },
+        { date: "2026-04-30", netWorth: 2200 },
+      ]);
+    });
+
+    it("answers a ledger valued at every point byte for byte as before", () => {
+      const valued = {
+        ...empty,
+        net_worth_data: [
+          { date: "2026-03-31", balance: { USD: "10000" } },
+          { date: "2026-04-30", balance: { USD: "10200" } },
+        ],
+      };
+      for (const conversion of [undefined, "USD", "at_value"])
+        expect(
+          JSON.stringify(summarizeOverview(valued, conversion, ["USD"])),
+        ).toBe(
+          '{"currency":"USD","netWorth":10200,"series":[{"date":"2026-03-31","netWorth":10000},{"date":"2026-04-30","netWorth":10200}]}',
+        );
+    });
+  });
 });
 
 describe("summarizeIntervalTotals", () => {

@@ -179,6 +179,33 @@ export function getBalanceAmounts(
     .sort((a, b) => compareCurrencyCodes(a.currency, b.currency));
 }
 
+/**
+ * What a point holds outside the units its chart draws. Money without a price
+ * stays in its own unit, so a line in USD steps up on the day euros are
+ * exchanged: the months before name the euros beside their dollars
+ * (w31-routine/788).
+ */
+export function amountsOutside(
+  balance: Record<string, unknown> | null | undefined,
+  drawn: readonly string[],
+): CurrencyAmount[] {
+  return getBalanceAmounts(balance).filter(
+    ({ currency, value }) => value !== 0 && !drawn.includes(currency),
+  );
+}
+
+/** An amount with every digit the ledger recorded, and its unit. */
+export function amountText(
+  { currency, value, exact = String(value) }: CurrencyAmount,
+  formatNumber: (
+    value: string,
+    currency: string,
+    fractionDigits?: number,
+  ) => string,
+): string {
+  return `${formatNumber(exact, currency, fractionDigitsOf(exact))} ${currency}`;
+}
+
 /** The ledger omits zero quantities from a recorded balance. */
 export function zeroAmountForEmptyBalance(
   balance: DataSeries[number]["balance"] | undefined,

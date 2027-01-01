@@ -6,7 +6,7 @@ import {
   isFlowAccount,
   LotInventory,
   parseConversion,
-  unconverted,
+  unvaluedOn,
   type Conversion,
   type UnvaluedDay,
 } from "./lot-inventory";
@@ -26,13 +26,21 @@ import {
 export interface DateBalance {
   date: string;
   balance: Record<string, string>;
+  /**
+   * Present only when a currency conversion left an amount unconverted on a
+   * day before its pair's first price. A pair with no price at any date is
+   * not listed: no day of it is too early.
+   */
+  missing_price_dates?: MissingPriceDate[];
 }
 
 /**
- * A day an amount in a row stayed in `from` because `to`'s first price,
- * `first_price_date`, is later: an income or expenses posting's own date,
- * or the row's end for a balance. `bea`'s `missing_price_dates` shape, with
- * the day the pair's prices start (w31-routine/480).
+ * A day an amount in a row stayed in `from` because the first price that
+ * reaches `to`, on `first_price_date`, is later: an income or expenses
+ * posting's own date, or for a balance the day it was valued on, its row's
+ * end or today inside the interval that holds it. Units held at a cost are
+ * also reached through their cost currency. `bea`'s `missing_price_dates`
+ * shape, with the day the pair's prices start (w31-routine/480).
  */
 interface MissingPriceDate {
   from: string;
@@ -43,12 +51,6 @@ interface MissingPriceDate {
 
 export interface DateBalanceWithAccounts extends DateBalance {
   account_balances: Record<string, Record<string, string>>;
-  /**
-   * Present only when a currency conversion left an amount unconverted on a
-   * day before its pair's first price. A pair with no price at any date is
-   * not listed: no day of it is too early.
-   */
-  missing_price_dates?: MissingPriceDate[];
 }
 
 /** Fava's `_INTERVALS`: the calendar groupings, each also spelled `-ly`. */
@@ -658,50 +660,56 @@ export function intervalTotals(
       account_balances[account] = valued;
       // A flow settled by day knows its days; lots kept for `target` are
       // valued here, at the row's end.
-      if (readAs !== target) unvalued.push(...days);
-      else
-        Object.keys(valued).forEach((currency) => {
-          if (unconverted(conversion, currency))
-            unvalued.push({ currency, date: range.endInclusive });
-        });
+      unvalued.push(
+        ...(readAs !== target
+          ? days
+          : unvaluedOn(
+              inventory,
+              Object.keys(valued),
+              conversion,
+              priceMap,
+              range.endInclusive,
+            )),
+      );
     });
-    const missing = missingPriceDates(unvalued, conversion, priceMap);
     return {
       date: range.endInclusive,
       balance: valueGroups(groups, priceMap, range.endInclusive),
       account_balances,
-      ...(missing.length > 0 && { missing_price_dates: missing }),
+      ...missingPriceDates(unvalued, conversion),
     };
   });
 }
 
 /**
- * The unvalued days that came before their pair's first price, each pair
- * and day once, by date and then currency. The pair is the currency and the
- * conversion's first target, the one each amount is valued in first.
+ * A row's `missing_price_dates`: the unvalued days that came before their
+ * pair's first price, each pair and day once, by date and then currency, and
+ * nothing when there are none. The pair is the currency and the conversion's
+ * first target, the one each amount is valued in first. Where two accounts'
+ * lots of one currency are valued from different days, the later one counts:
+ * until then some of it stays as it is.
  */
 function missingPriceDates(
   unvalued: readonly UnvaluedDay[],
   conversion: Conversion,
-  priceMap: PriceMap,
-): MissingPriceDate[] {
-  if (conversion.kind !== "currency") return [];
+): { missing_price_dates?: MissingPriceDate[] } {
+  if (conversion.kind !== "currency") return {};
   const to = conversion.targets[0];
   const found = new Map<string, MissingPriceDate>();
-  for (const { currency, date } of unvalued) {
-    const first = priceMap.firstDate(currency, to);
-    if (first === null || first <= date) continue;
-    found.set(`${date}\0${currency}`, {
-      from: currency,
-      to,
-      date,
-      first_price_date: first,
-    });
+  for (const { currency, date, first } of unvalued) {
+    if (first === null) continue;
+    const key = `${date}\0${currency}`;
+    const known = found.get(key);
+    if (known && known.first_price_date >= first) continue;
+    found.set(key, { from: currency, to, date, first_price_date: first });
   }
+  if (found.size === 0) return {};
   // The key is the date, then the currency, so its code points order both.
-  return [...found]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([, entry]) => entry);
+  return {
+    missing_price_dates: [...found]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([, entry]) => entry),
+  };
 }
 
 /**
@@ -749,6 +757,11 @@ function valueGroups(
  * not be the server's, which is UTC: in a morning east of it, a client's
  * `2026-12-01 - 2026-12-25` lost everything dated that day (w23-routine/480).
  *
+ * A point that holds something its own day has no price for keeps it in its
+ * own commodity, and names the day in `missing_price_dates` when a later price
+ * would value it: fund shares bought in January and first quoted in April read
+ * as an April gain, with nothing that dated the quote (w31-routine/788).
+ *
  * `fiscalYearEnd` (the ledger's option, `MM-DD`) defines the `fiscal_year`
  * and `fiscal_quarter` intervals, as in {@link intervalTotals}.
  */
@@ -784,6 +797,24 @@ export function accountBalanceSeries(
       idx += 1;
     }
   };
+  const conversion = parseConversion(target);
+  const pointAt = (date: string, valuedOn: string): DateBalance => {
+    const balance = valueRecord(inventory, target, priceMap, valuedOn);
+    return {
+      date,
+      balance,
+      ...missingPriceDates(
+        unvaluedOn(
+          inventory,
+          Object.keys(balance),
+          conversion,
+          priceMap,
+          valuedOn,
+        ),
+        conversion,
+      ),
+    };
+  };
   const tomorrow = addDays(today, 1);
   const namedEnd = window?.endsOnDay ? window.end : undefined;
   return ranges.map((range) => {
@@ -796,18 +827,12 @@ export function accountBalanceSeries(
       range.end !== namedEnd
     ) {
       advanceTo(tomorrow);
-      const point = {
-        date: range.endInclusive,
-        balance: valueRecord(inventory, target, priceMap, today),
-      };
+      const point = pointAt(range.endInclusive, today);
       advanceTo(range.end);
       return point;
     }
     advanceTo(range.end);
-    return {
-      date: range.endInclusive,
-      balance: valueRecord(inventory, target, priceMap, range.endInclusive),
-    };
+    return pointAt(range.endInclusive, range.endInclusive);
   });
 }
 

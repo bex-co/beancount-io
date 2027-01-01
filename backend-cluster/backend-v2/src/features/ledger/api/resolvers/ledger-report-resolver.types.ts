@@ -6,7 +6,10 @@ import {
 } from "@/features/ledger/utils/report-conversion";
 import { ACCOUNT_TOTALS_DESCRIPTION } from "@/features/ledger/utils/account-filter-description";
 import { FAVA_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
-import type { MissingPriceDatePublic } from "@/foundation/fava";
+import type {
+  DateAndBalancePublic,
+  MissingPriceDatePublic,
+} from "@/foundation/fava";
 
 // Shared args/types used by both LedgerFinanceQueryResolver and LedgerDataQueryResolver.
 // Defined here once to avoid TypeGraphQL duplicate-type errors.
@@ -71,10 +74,17 @@ export class DateAndBalance {
 
   @Field(() => GraphQLJSONObject)
   balance: Record<string, string>;
+
+  @Field(() => [MissingPriceDate], {
+    nullable: true,
+    description:
+      "Days a currency conversion left some of this balance unconverted before its pair's first price. Absent when there are none; a pair with no price at any date is not listed. Balance series carry it; netProfitData, linechartData and intervalTotalsData do not.",
+  })
+  missingPriceDates?: MissingPriceDate[];
 }
 
 /**
- * A day an amount in a flow series row stayed in `from` because `to`'s first
+ * A day an amount in a series row stayed in `from` because `to`'s first
  * price is later: the ledger service's `missing_price_dates` entry, which the
  * REST and MCP summaries gather into each `missingPrices` leg's `dates` and
  * `firstPriceDate` (w31-routine/480).
@@ -91,12 +101,13 @@ export class MissingPriceDate {
 
   @Field(() => String, {
     description:
-      "The day the amount was valued on: an income or expenses posting's own date, or the row's end for a balance",
+      "The day the amount was valued on: an income or expenses posting's own date, or for a balance the row's end, or today in the interval that holds it",
   })
   date: string;
 
   @Field(() => String, {
-    description: "The first day the ledger has a `from` price in `to`",
+    description:
+      "The first day the ledger has a `from` price in `to`: a direct one, or for units held at a cost, one through the cost's currency",
   })
   firstPriceDate: string;
 }
@@ -115,6 +126,15 @@ export function missingPriceDates(
         })),
       }
     : {};
+}
+
+/** A `DateAndBalance` row from the ledger service's. */
+export function dateAndBalance(row: DateAndBalancePublic): DateAndBalance {
+  return {
+    date: row.date,
+    balance: row.balance,
+    ...missingPriceDates(row.missing_price_dates),
+  };
 }
 
 /** The description every flow row's `missingPriceDates` field carries. */

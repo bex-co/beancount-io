@@ -1520,4 +1520,163 @@ describe("the days a row's amounts went unvalued before their first price", () =
     const [row] = totals(ledger, [""], undefined, target);
     expect(row).not.toHaveProperty("missing_price_dates");
   });
+
+  // w31-routine/788: a balance point is valued on its own day too, and an
+  // overview whose fund was first quoted in April read its worth as a gain.
+  describe("at a balance point", () => {
+    const bought = (
+      units: string,
+      cost: string | null,
+      currency = "VT",
+    ): DirectiveJson =>
+      txn("2026-09-10", [
+        {
+          account: "Assets:Broker",
+          units: { number: units, currency },
+          ...(cost !== null && {
+            cost: {
+              number: { kind: "per_unit", value: "100" },
+              currency: cost,
+            },
+          }),
+        },
+        { account: "Assets:Cash", units: { number: "-1", currency: "USD" } },
+      ]);
+    const WINDOW = { begin: "2026-09-01", end: "2027-01-01" };
+    const points = (
+      directives: DirectiveJson[],
+      { target = "USD", today = "2027-02-01" } = {},
+    ) =>
+      accountBalanceSeries(
+        directives,
+        "month",
+        ["Assets"],
+        target,
+        buildPriceMap(directives),
+        WINDOW,
+        { today },
+      );
+    const days = (rows: ReturnType<typeof points>) =>
+      rows.map((row) =>
+        row.missing_price_dates?.map(
+          ({ from, date, first_price_date }) =>
+            `${from} ${date} before ${first_price_date}`,
+        ),
+      );
+
+    it("names each interval end before the first price, and none after", () => {
+      const rows = points([
+        bought("20", "USD"),
+        price("2026-11-20", "VT", "110"),
+      ]);
+      expect(rows).toEqual([
+        {
+          date: "2026-09-30",
+          balance: { USD: "-1", VT: "20" },
+          missing_price_dates: [missing("VT", "2026-09-30")],
+        },
+        {
+          date: "2026-10-31",
+          balance: { USD: "-1", VT: "20" },
+          missing_price_dates: [missing("VT", "2026-10-31")],
+        },
+        { date: "2026-11-30", balance: { USD: "2199" } },
+        { date: "2026-12-31", balance: { USD: "2199" } },
+      ]);
+    });
+
+    it("dates the interval that holds today by today, the day it is valued on", () => {
+      const rows = points(
+        [bought("20", "USD"), price("2026-11-20", "VT", "110")],
+        { today: "2026-11-05" },
+      );
+      expect(days(rows)).toEqual([
+        ["VT 2026-09-30 before 2026-11-20"],
+        ["VT 2026-10-31 before 2026-11-20"],
+        ["VT 2026-11-05 before 2026-11-20"],
+        undefined,
+      ]);
+    });
+
+    // A euro ledger's US fund has no euro quote at any date: it is valued
+    // through its cost's currency, from the day both legs are quoted.
+    it.each([
+      ["the fund's quote comes last", "2026-10-15", "2026-11-20"],
+      ["the currency's quote comes last", "2026-11-20", "2026-10-15"],
+    ])("dates the route through the cost's currency: %s", (_name, fx, fund) => {
+      const rows = points(
+        [
+          bought("20", "USD"),
+          price(fx, "USD", "0.9", "EUR"),
+          price(fund, "VT", "110"),
+        ],
+        { target: "EUR" },
+      );
+      expect(rows.map((row) => row.balance.VT)).toEqual([
+        "20",
+        "20",
+        undefined,
+        undefined,
+      ]);
+      expect(
+        days(rows).map((day) => day?.filter((text) => text.startsWith("VT"))),
+      ).toEqual([
+        ["VT 2026-09-30 before 2026-11-20"],
+        ["VT 2026-10-31 before 2026-11-20"],
+        undefined,
+        undefined,
+      ]);
+    });
+
+    it("names no day while some of the units are never valued", () => {
+      // The uncosted 5 have no route, so no day values all 25.
+      const rows = points(
+        [
+          bought("20", "USD"),
+          bought("5", null),
+          price("2026-09-01", "USD", "0.9", "EUR"),
+          price("2026-11-20", "VT", "110"),
+        ],
+        { target: "EUR" },
+      );
+      expect(rows.map((row) => row.balance.VT)).toEqual(["25", "25", "5", "5"]);
+      expect(days(rows)).toEqual([undefined, undefined, undefined, undefined]);
+    });
+
+    it.each(["units", "at_cost", "at_value"])(
+      "names no day under %s",
+      (target) => {
+        const rows = points(
+          [bought("20", null), price("2026-11-20", "VT", "110")],
+          { target },
+        );
+        expect(days(rows)).toEqual([
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+        ]);
+      },
+    );
+  });
+
+  it("dates a costed flow by the route through its cost's currency", () => {
+    const gift = txn("2026-11-10", [
+      {
+        account: "Expenses:Gifts",
+        units: { number: "2", currency: "VT" },
+        cost: { number: { kind: "per_unit", value: "100" }, currency: "USD" },
+      },
+      { account: "Equity:Opening", units: { number: "-200", currency: "USD" } },
+    ]);
+    const ledger = [
+      gift,
+      price("2026-11-01", "USD", "0.9", "EUR"),
+      price("2026-11-20", "VT", "110"),
+    ];
+    const [row] = totals(ledger, ["Expenses"], undefined, "EUR");
+    expect(row.missing_price_dates).toEqual([
+      { ...missing("VT", "2026-11-10"), to: "EUR" },
+    ]);
+  });
 });

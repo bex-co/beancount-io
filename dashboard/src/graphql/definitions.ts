@@ -507,6 +507,8 @@ export type DateAndBalance = {
   __typename: 'DateAndBalance';
   balance: Scalars['JSONObject']['output'];
   date: Scalars['String']['output'];
+  /** Days a currency conversion left some of this balance unconverted before its pair's first price. Absent when there are none; a pair with no price at any date is not listed. Balance series carry it; netProfitData, linechartData and intervalTotalsData do not. */
+  missingPriceDates: Maybe<Array<MissingPriceDate>>;
 };
 
 export type DateAndBalanceWithAccountBalance = {
@@ -1537,9 +1539,9 @@ export type MintedApiKeyType = {
 
 export type MissingPriceDate = {
   __typename: 'MissingPriceDate';
-  /** The day the amount was valued on: an income or expenses posting's own date, or the row's end for a balance */
+  /** The day the amount was valued on: an income or expenses posting's own date, or for a balance the row's end, or today in the interval that holds it */
   date: Scalars['String']['output'];
-  /** The first day the ledger has a `from` price in `to` */
+  /** The first day the ledger has a `from` price in `to`: a direct one, or for units held at a cost, one through the cost's currency */
   firstPriceDate: Scalars['String']['output'];
   /** The currency the amount stayed in */
   from: Scalars['String']['output'];

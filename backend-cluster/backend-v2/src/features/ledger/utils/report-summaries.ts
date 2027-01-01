@@ -1,6 +1,7 @@
 import BigNumber from "bignumber.js";
 import type {
   BalanceSheetDataPublic,
+  DateAndBalancePublic,
   DateAndBalanceWithAccountBalancePublic,
   IncomeStatementDataPublic,
   MissingPriceDatePublic,
@@ -51,7 +52,8 @@ export const SUMMARY_PRECISION_DESCRIPTION =
 
 /**
  * Per currency other than the summary's, the amount its headline number
- * leaves out — net worth, net profit, or an interval's total. Present only
+ * leaves out — net worth, net profit, an interval's total, or the net worth
+ * of a point of the overview's series. Present only
  * when the stated currency does not carry everything. Under `units`, or a conversion the
  * ledger has no prices for, stocks and funds stay in their own commodities
  * and appear here rather than vanishing from the totals (w23-routine/050).
@@ -64,11 +66,11 @@ type OtherCurrencies = Readonly<Record<string, number>>;
  * on (w23-routine/m16) — holdings' `missing_prices` shape. Income and
  * expenses are valued on each posting's own date and balances at the
  * interval's end, so where the ledger has a `to` price, only a later one,
- * the income statement and interval totals name the days that need one in
- * `dates` and the pair's first price in `firstPriceDate`, as `bea`'s
- * `missing_price_dates` does (w31-routine/480). Without `dates`, those two
- * mean no price at any date; the balance sheet and overview value every
- * balance at `asOf`, and name no dates.
+ * the income statement, interval totals and the overview name the days that
+ * need one in `dates` and the pair's first price in `firstPriceDate`, as
+ * `bea`'s `missing_price_dates` does (w31-routine/480, 788). Without `dates`,
+ * those three mean no price at any date; the balance sheet values every
+ * balance at `asOf`, and names no dates.
  */
 interface MissingPrice {
   readonly from: string;
@@ -141,14 +143,25 @@ export interface IncomeStatementSummary {
   readonly byAccount: readonly AccountBalance[];
 }
 
+/** Net worth at one interval's end, valued at that day's prices. */
+interface OverviewPoint {
+  readonly date: string;
+  readonly netWorth: number;
+  /** What this point's `netWorth` leaves out, per other currency. */
+  readonly otherCurrencies?: OtherCurrencies;
+}
+
 export interface OverviewSummary {
   readonly currency: string;
   readonly netWorth: number;
   /** What the latest `netWorth` leaves out, per other currency. */
   readonly otherCurrencies?: OtherCurrencies;
-  /** Present only when the requested conversion did not reach everything. */
+  /**
+   * Present only when the requested conversion did not reach everything, in
+   * the headline or at an earlier point of `series`.
+   */
   readonly missingPrices?: readonly MissingPrice[];
-  readonly series: readonly { date: string; netWorth: number }[];
+  readonly series: readonly OverviewPoint[];
 }
 
 interface IntervalTotal {
@@ -328,7 +341,7 @@ function missingPrices(
 
 /** Every row's `missing_price_dates`, for {@link missingPrices}. */
 const datedRows = (
-  rows: readonly DateAndBalanceWithAccountBalancePublic[],
+  rows: readonly Pick<DateAndBalancePublic, "missing_price_dates">[],
 ): MissingPriceDatePublic[] =>
   rows.flatMap((row) => row.missing_price_dates ?? []);
 
@@ -586,6 +599,13 @@ export function summarizeIncomeStatement(
   };
 }
 
+/**
+ * Each point of the net-worth series is valued at its own date, so one before
+ * a holding's first price leaves that holding out. It says so itself: read
+ * from the latest point alone, shares quoted from April on made January to
+ * March look complete and April look like a gain of all they are worth
+ * (w31-routine/788).
+ */
 export function summarizeOverview(
   data: OverviewPublic,
   conversion?: string,
@@ -596,23 +616,29 @@ export function summarizeOverview(
     requestedCurrency(conversion),
     operating,
   );
-  const series = data.net_worth_data.map((point) => ({
-    date: point.date,
-    netWorth: amount(point.balance, currency),
-  }));
-  const others = otherCurrencies(
-    [data.net_worth_data.at(-1)?.balance],
-    currency,
+  const series = data.net_worth_data.map(
+    (point): OverviewPoint => ({
+      date: point.date,
+      netWorth: amount(point.balance, currency),
+      ...otherCurrencies([point.balance], currency),
+    }),
   );
+  const latest = series.at(-1);
   return {
     currency,
-    netWorth: series.length > 0 ? series[series.length - 1].netWorth : 0,
-    ...others,
+    netWorth: latest?.netWorth ?? 0,
+    ...(latest?.otherCurrencies && { otherCurrencies: latest.otherCurrencies }),
     // The accounts behind net worth: what assets and liabilities hold.
-    ...missingPrices(requestedCurrency(conversion), currency, namesOf(others), [
-      ...ownBalances(data.assets_hierarchy_data),
-      ...ownBalances(data.liabilities_hierarchy_data),
-    ]),
+    ...missingPrices(
+      requestedCurrency(conversion),
+      currency,
+      series.flatMap(namesOf),
+      [
+        ...ownBalances(data.assets_hierarchy_data),
+        ...ownBalances(data.liabilities_hierarchy_data),
+      ],
+      datedRows(data.net_worth_data),
+    ),
     series,
   };
 }

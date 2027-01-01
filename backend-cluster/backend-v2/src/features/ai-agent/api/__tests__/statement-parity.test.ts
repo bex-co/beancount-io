@@ -393,6 +393,7 @@ describe("statement adapter contracts", () => {
         expect(summary.series[0]).toEqual({
           date: "2026-01-01",
           netWorth: usd,
+          otherCurrencies: { EUR: Number(balance.EUR) },
         });
         // The chart payload is still one query away.
         expect(Object.keys(await f.mcp("overview?shape=fava"))).toContain(
@@ -1174,6 +1175,156 @@ describe("a flow dated before its currency's first price", () => {
           },
         ],
         intervals: [{ period: end, total: 0, byAccount: [] }],
+      });
+    } finally {
+      await f.close();
+    }
+  });
+});
+
+/**
+ * w31-routine/788. The overview's series read one currency of each point and
+ * named what was left out of the latest alone: 8,000 USD and 20 VT, first
+ * quoted on 2026-04-30, read 8000, 8000, 8000, 10200, and an agent told its
+ * user that 2,200 USD came in April. Each point now says what it leaves out.
+ */
+describe("a holding the overview has no price for until April", () => {
+  const ends = [
+    "2026-01-31",
+    "2026-02-28",
+    "2026-03-31",
+    "2026-04-30",
+    "2026-05-31",
+  ];
+  const early = ends.slice(0, 3);
+  const rows = (
+    held: Record<string, string>,
+    valued: string,
+    firstPriceDate?: string,
+  ) =>
+    ends.map((date) => {
+      if (!early.includes(date)) return { date, balance: { USD: valued } };
+      const [from] = Object.keys(held).filter((code) => code !== "USD");
+      return {
+        date,
+        balance: held,
+        ...(firstPriceDate && {
+          missing_price_dates: [
+            { from, to: "USD", date, first_price_date: firstPriceDate },
+          ],
+        }),
+      };
+    });
+  const overview = (netWorth: ReturnType<typeof rows>, valued: string) => {
+    const root = (account: string, held: Record<string, string>) => ({
+      account,
+      balance: held,
+      balance_children: held,
+      children: [],
+      has_txns: true,
+    });
+    const flat = ends.map((date) => ({ date, balance: {} }));
+    const flows = flat.map((row) => ({ ...row, account_balances: {} }));
+    return {
+      net_worth_data: netWorth,
+      assets_data: netWorth,
+      liabilities_data: flat,
+      income_data: flat,
+      expenses_data: flat,
+      income_interval_data: flows,
+      expenses_interval_data: flows,
+      assets_hierarchy_data: root("Assets", { USD: valued }),
+      liabilities_hierarchy_data: root("Liabilities", {}),
+      income_hierarchy_data: root("Income", {}),
+      expenses_hierarchy_data: root("Expenses", {}),
+    };
+  };
+  const fund = overview(
+    rows({ USD: "8000", VT: "20" }, "10200", "2026-04-30"),
+    "10200",
+  );
+  // Euros exchanged at `@ 1.10 USD`: an annotation is no price, so the ledger
+  // has none for the pair at any date.
+  const cash = overview(rows({ USD: "500", EUR: "9000" }, "10400"), "10400");
+  async function serve(payload: typeof fund) {
+    const f = await fixture();
+    f.reports.getLedgerOverview.mockResolvedValue(envelope(payload));
+    return f;
+  }
+
+  it.each([
+    [
+      "a fund, with the days and its first price",
+      fund,
+      { currency: "VT", units: 20, before: 8000, after: 10200 },
+      { dates: early, firstPriceDate: "2026-04-30" },
+    ],
+    [
+      "money the ledger never prices, undated",
+      cash,
+      { currency: "EUR", units: 9000, before: 500, after: 10400 },
+      {},
+    ],
+  ])(
+    "names %s on REST and MCP, and the later points nothing",
+    async (_name, payload, { currency, units, before, after }, leg) => {
+      const f = await serve(payload);
+      const expected = {
+        currency: "USD",
+        netWorth: after,
+        series: ends.map((date) =>
+          early.includes(date)
+            ? { date, netWorth: before, otherCurrencies: { [currency]: units } }
+            : { date, netWorth: after },
+        ),
+      };
+      try {
+        for (const conversion of [undefined, "USD"]) {
+          const path = `overview?${resourceQuery({
+            time: "2026-01 - 2026-05",
+            interval: "month",
+            ...(conversion && { conversion }),
+          })}`;
+          const response = await f.rest(path);
+          expect(response.status).toBe(200);
+          const body = await response.json();
+          expect(body).toEqual({
+            ...expected,
+            ...(conversion && {
+              missingPrices: [{ from: currency, to: "USD", ...leg }],
+            }),
+          });
+          expect(await f.mcp(path)).toEqual(body);
+          const raw = await f.rest(`${path}&shape=fava`);
+          expect(await raw.json()).toEqual(payload);
+        }
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it("gives GraphQL the full balance and the same days at each point", async () => {
+    const f = await serve(fund);
+    try {
+      const read = await f.gql(
+        `getLedgerOverview(ledgerId: "alice/main", time: "2026-01 - 2026-05", conversion: "USD") {
+          netWorthData { date balance missingPriceDates { from to date firstPriceDate } }
+        }`,
+      );
+      expect(read.errors).toBeUndefined();
+      expect(read.data?.getLedgerOverview).toEqual({
+        netWorthData: ends.map((date) =>
+          early.includes(date)
+            ? {
+                date,
+                balance: { USD: "8000", VT: "20" },
+                missingPriceDates: [
+                  { from: "VT", to: "USD", date, firstPriceDate: "2026-04-30" },
+                ],
+              }
+            : { date, balance: { USD: "10200" }, missingPriceDates: null },
+        ),
       });
     } finally {
       await f.close();

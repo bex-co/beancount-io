@@ -8,6 +8,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
+import { Amount } from "@/common/components/amount";
 import { Button } from "@/common/components/ui/button";
 import {
   Popover,
@@ -36,6 +37,8 @@ import type { DataSeries } from "../lib/overview-utils";
 import { isPositiveDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import {
   amountDifference,
+  amountsOutside,
+  amountText,
   changeRatio,
   type CurrencyAmount,
   getBalanceAmounts,
@@ -444,6 +447,14 @@ export function NetWorthCard({
           signDisplay: "exceptZero",
         }).format(ratio)
       : null;
+  // What last month's figure left out and this one does not: euros exchanged
+  // since are all in the change, as if they were earned (w31-routine/788).
+  const leftOutBefore = latestComparable
+    ? amountsOutside(previous?.balance, [
+        latestComparable.currency,
+        ...amountsOutside(latest?.balance, []).map(({ currency }) => currency),
+      ])
+    : [];
   const [headline, ...otherUnits] = latestAmounts;
   // The page describes `positionPoint` from its own read, so a past month's
   // close keeps its valuation then. Without it the valuation describes the
@@ -465,6 +476,13 @@ export function NetWorthCard({
     const displayedCurrencies = currencies.includes(primaryCurrency)
       ? [primaryCurrency]
       : currencies;
+
+    // Money in a unit the chart does not draw, named with its month's figure.
+    const outside = visibleData.map((point) =>
+      amountsOutside(point.balance, displayedCurrencies).map((amount) =>
+        amountText(amount, formatNumber),
+      ),
+    );
 
     return {
       animationDuration: 500,
@@ -544,7 +562,16 @@ export function NetWorthCard({
           tooltip: {
             valueFormatter: (value: unknown, dataIndex: number) => {
               const text = amounts[dataIndex]?.exact ?? Number(value);
-              return formatNumber(text, currency, fractionDigitsOf(text));
+              const drawn = formatNumber(
+                text,
+                currency,
+                fractionDigitsOf(text),
+              );
+              return outside[dataIndex].length === 0
+                ? drawn
+                : [`${drawn} ${currency}`, ...outside[dataIndex]].join(
+                    partSeparator(language),
+                  );
             },
           },
         };
@@ -588,6 +615,20 @@ export function NetWorthCard({
       <span className="text-muted-foreground">
         {t("page.overview.fromPreviousMonth")}
       </span>
+      {previous && leftOutBefore.length > 0 && (
+        <span className="basis-full text-muted-foreground">
+          {[
+            formatMonth(previous.date, language),
+            t("page.overview.notInTotalTag"),
+          ].join(partSeparator(language))}
+          {leftOutBefore.map((amount) => (
+            <Fragment key={amount.currency}>
+              {partSeparator(language)}
+              <Amount>{amountText(amount, formatNumber)}</Amount>
+            </Fragment>
+          ))}
+        </span>
+      )}
     </div>
   );
   const figure = headline ? (

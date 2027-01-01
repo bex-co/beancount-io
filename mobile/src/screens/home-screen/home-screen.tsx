@@ -106,6 +106,16 @@ const HomeScreenImpl = (): JSX.Element => {
       ),
     [currency, balanceSheet, today],
   );
+  // The balances behind the curves: a month that held euros, exchanged since,
+  // names them, or the curve reads the exchange as a gain (w31-routine/788).
+  const chartBalances = useMemo(() => {
+    const sheet = balanceSheet?.getLedgerBalanceSheet;
+    return {
+      netWorth: sheet?.netWorthData,
+      assets: sheet?.assetsData,
+      liabilities: sheet?.liabilitiesData,
+    };
+  }, [balanceSheet]);
   // Every figure on the card is at market. The same curves at cost and in
   // units, and the ledger's price dates, are what let each caption say so:
   // which basis, how old its prices, which holdings stayed at cost or out.
@@ -297,6 +307,7 @@ const HomeScreenImpl = (): JSX.Element => {
           liabilitiesSeries={liabilitiesSeries}
           captions={chartCaptions}
           footnotes={chartFootnotes}
+          balances={chartBalances}
           onCaptionPress={setDetailPage}
           loading={isLoading}
           error={chartError}
