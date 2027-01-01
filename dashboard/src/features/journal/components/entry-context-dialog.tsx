@@ -1,4 +1,5 @@
 import { useCallback, useId, useRef, useState, type RefObject } from "react";
+import { CloseOnBack } from "@/common/components/close-on-back";
 import { VisuallyHidden } from "@/common/components/ui/visually-hidden";
 import {
   Dialog,
@@ -274,6 +275,14 @@ export function EntryContextDialog({
         next ? onOpenChange(true) : requestLeave(() => onOpenChange(false))
       }
     >
+      {open && (
+        // At every width: the list behind is dimmed and out of reach. With a
+        // draft the guard below asks, and Discard completes the Back.
+        <CloseOnBack
+          onClose={() => onOpenChange(false)}
+          hasDraft={() => dirtyRef.current}
+        />
+      )}
       <DialogContent
         // An active Monaco Find / Go to Line widget owns Escape: preventing
         // the dialog dismissal lets Monaco close the widget, and a later

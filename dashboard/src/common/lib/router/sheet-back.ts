@@ -3,6 +3,8 @@ import type { RouterHistory } from "@tanstack/react-router";
 interface OpenSheet {
   history: RouterHistory;
   close: () => void;
+  /** While this holds, Back is the router's, whose blocker asks about it. */
+  hasDraft: () => boolean;
 }
 
 const sheets = new Set<OpenSheet>();
@@ -39,7 +41,7 @@ function onPopState(event: PopStateEvent) {
   if (!sheet) return;
   const page = sheet.history.location.state.__TSR_index;
   // With a dialog in front, Back is the dialog's (w31-routine/730).
-  if (entry !== page - 1 || isBehindDialog()) return;
+  if (entry !== page - 1 || sheet.hasDraft() || isBehindDialog()) return;
   event.stopImmediatePropagation();
   returningTo = page;
   window.history.forward();
