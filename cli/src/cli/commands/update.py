@@ -303,6 +303,19 @@ def _load_mapping(from_file: str) -> dict[str, Any]:
     return {"rows": _rows_from_csv(text, name), "form": "csv"}
 
 
+def _untouched(rows: list[dict[str, Any]]) -> list[str]:
+    """What rows say of an OLD they did not find, each text once with the rows it is about.
+
+    A refused apply prints no table, and a mapping run again can hold hundreds
+    of finished rows beside the one that is still wrong.
+    """
+    told: dict[str, list[str]] = {}
+    for row in rows:
+        if note := row.get("note"):
+            told.setdefault(str(note), []).append(str(row["row"]))
+    return [f"Row{'s' if len(numbers) > 1 else ''} {', '.join(numbers)}: {note}." for note, numbers in told.items()]
+
+
 def _rendered_batch(data: dict[str, Any], *, file: Path, apply: bool) -> None:
     """Show the batch's per-row results and its combined diff."""
     warnings = data.pop("warnings", [])
@@ -321,10 +334,11 @@ def _rendered_batch(data: dict[str, Any], *, file: Path, apply: bool) -> None:
     for row in data["rows"]:
         if row["status"] == "rejected":
             detail = ""
-        elif row["status"] == "unchanged":
-            detail = "unchanged"
         else:
-            detail = "; ".join(str(change) for change in row.get("changes") or [])
+            # An unchanged row whose OLD is not in the entry says so: a row
+            # applied before reads like one with a mistake in it (w1/806).
+            told = [*(row.get("changes") or []), row.get("note")]
+            detail = "; ".join(str(text) for text in told if text) or "unchanged"
         table_rows.append([str(row["row"]), row["status"], str(row.get("id") or ""), detail])
     output.table(["ROW", "STATUS", "ID", "DETAIL"], table_rows)
     for row in data["rows"]:
@@ -415,5 +429,12 @@ def update_transactions(
     commas, semicolons, tabs or pipes, and the header names ignore case
     (ID,Account,Flag). Pass --from - to read either form from stdin.
     """
-    file, data = _update("transactions", _load_mapping(from_file), into=into, apply=apply, allow_errors=allow_errors)
+    try:
+        file, data = _update(
+            "transactions", _load_mapping(from_file), into=into, apply=apply, allow_errors=allow_errors
+        )
+    except BeaError as exc:
+        for line in _untouched((exc.result or {}).get("rows") or []):
+            output.note(line)
+        raise
     _rendered_batch(data, file=file, apply=apply)

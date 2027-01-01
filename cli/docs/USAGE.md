@@ -3917,7 +3917,9 @@ are several. An entry that posts to the holding account more than once, such as 
 `Expenses:Uncategorized` legs, refuses a bare `--account` when `--id` names the entry rather than one leg,
 and lists each leg's `file:line`: pass one of those as `--id` and only that posting moves, with a bare
 account or with `OLD=NEW`.
-An `--id` on a posting that already posts to the new account changes nothing. A retarget
+An `--id` on a posting that already posts to the new account changes nothing, and neither does `OLD=NEW`
+on an entry that posts to NEW and not to OLD: it exits **0** and says so, as a finished row of a batch does
+(below). A retarget
 onto the entry's only other account is refused when the amounts cancel out
 there: the queue leg of a row imported from `Assets:Checking`, moved to
 `Assets:Checking`, would post against its own source. It exits **2** and
@@ -4074,6 +4076,20 @@ assertion), the row that breaks the rows kept before it is rejected, and its
 reason names the kept rows it fails with; every row outside the conflict still
 writes. Fix the rejected rows and run the same mapping again: a row it already
 applied reports `unchanged`, so the rerun exits 0 once every row is valid.
+
+A finished `OLD=NEW` row finds a posting to NEW and none to OLD. A row with the
+wrong id or the wrong OLD can find the same, so DETAIL says what was there:
+`no posting to Expenses:Dining; already posts to Expenses:Groceries`. Under
+`--json` that is the row's `note`. Read these on the first run of a mapping,
+when no row should be finished yet. The row's flag, tags and narration are
+applied all the same, and it is `ok` where they change something. It is
+rejected where the entry posts to neither account, and where OLD is no account
+of the ledger but nearly the name of another one in the entry
+(`Expenses:Dinning` beside `Expenses:Dining`). Name rows by an import-id, `ref`
+or bank ID, not by `file:line`, when one of them replaces a narration written
+over several lines: the lines below it move up, and the next run would read
+other ones.
+
 An edit an editor saves while the batch runs stops it with exit **4** and is
 kept, as in any write: files already written stay written, the message and
 `result.written_rows` name their rows, and the same rerun applies the rest.

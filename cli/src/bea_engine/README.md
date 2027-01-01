@@ -203,7 +203,12 @@ An `id` written as `file:line` on a posting line speaks for that leg: when
 the entry posts to the account being retargeted (OLD, or the holding
 account for a bare one) more than once and the line is one of them, only
 that posting moves, and when the line already posts to the new account,
-nothing does. Accounts are matched as the entry's posting lines write them,
+nothing does. Nor does `OLD=NEW` move anything in an entry that posts to NEW
+and not to OLD, as the move leaves it: `warnings` says so, since a wrong `id`
+or OLD can read alike, and the request's other fields are still applied. An
+entry with neither is a `usage` failure, and so is an OLD that is no account
+of the ledger but nearly the name of another one in the entry. Accounts are
+matched as the entry's posting lines write them,
 since those are the lines rewritten: a plugin that renames a posting's account
 (a payee categorizer, `rename_accounts`) does not hide the written name, and
 an OLD that only the plugin's reading holds is refused naming the line and
@@ -229,7 +234,9 @@ pass `tags` or `narration`, and a refused apply's example row is a CSV row
 rather than a JSON object. The batch answers one
 JSON object per row: `{"rows": [{"row", "id", "status", ...}], "diff", ...}`,
 where a row is `ok` (with its `target`, `lineno`, `changes`, and own `diff`),
-`unchanged` (it already matches), or `rejected` (with a `reason`). Each entry
+`unchanged` (it already matches), or `rejected` (with a `reason`). An `ok` or
+`unchanged` row whose OLD the entry does not post to, as when the mapping ran
+before, has a `note` that says so. Each entry
 takes one row, except that rows whose `id`s name different posting lines of
 one entry each retarget their own leg and write together, as long as at most
 one of them asks for a flag, tags or narration, or they all ask the same.

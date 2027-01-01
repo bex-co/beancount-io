@@ -28,11 +28,12 @@ import re
 import shlex
 import signal
 import unicodedata
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import ExitStack, suppress
 from dataclasses import dataclass
 from decimal import Decimal
-from functools import partial
+from difflib import SequenceMatcher
+from functools import cached_property, partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -317,6 +318,16 @@ class EntryIndex:
         self._starts = {filename: sorted(numbers) for filename, numbers in starts.items()}
         self._lines: dict[str, list[str] | None] = {}
 
+    @cached_property
+    def _accounts(self) -> set[str]:
+        from beancount.core.getters import get_accounts
+
+        return get_accounts(list(self._entries))
+
+    def _has_account(self, account: str) -> bool:
+        """Whether any loaded directive names `account`."""
+        return account in self._accounts
+
     def _file_lines(self, filename: str) -> list[str] | None:
         """The file's lines as the lexer counts them, or None when it cannot be read as text."""
         if filename not in self._lines:
@@ -463,6 +474,7 @@ class EntryIndex:
             )
         location = parse_location(changes.id, root, self._entries)
         changes.leg = None
+        changes.known = self._has_account
         if location is not None:
             path, lineno = location
             if any(_same_location(posting, path, lineno) for posting in entry.postings):
@@ -502,6 +514,8 @@ class _Changes:
     has_narration: bool = False
     # The posting line `id` names as `file:line`, filled once it is located.
     leg: int | None = None
+    # Whether the ledger has an account, filled with `leg`.
+    known: Callable[[str], bool] = lambda account: True
 
 
 _REQUEST_FIELDS = ("id", "account", "flag", "tags", "narration")
@@ -844,13 +858,18 @@ def _posted(entry: Any, options: dict[str, Any]) -> str:
     )
 
 
+def _read_as(entry: Any, old: str, new: str) -> list[Any]:
+    """The entry's legs, beside those at NEW already, that a plugin reads as OLD while their lines write another."""
+    return [leg for leg in entry.postings if getattr(leg, "read_as", None) == old and leg.account != new]
+
+
 def _not_posted(entry: Any, options: dict[str, Any], old: str, new: str) -> protocol.UsageError:
     """The refusal for an OLD the entry does not write, naming the line a plugin reads as OLD (w1/508).
 
     `bea list` and reports show the loaded name, so that is the name a user
     copies; the update rewrites the line, so it names what the line writes.
     """
-    read = [posting for posting in entry.postings if getattr(posting, "read_as", None) == old]
+    read = _read_as(entry, old, new)
     if not read:
         return protocol.UsageError(
             f"No posting to {old} in the entry at {_where(entry)}; it posts to {_posted(entry, options)}. "
@@ -995,6 +1014,79 @@ def _doubled_legs(
     )
 
 
+def _old_new(account: str) -> tuple[str, str]:
+    """The two accounts of an `OLD=NEW`."""
+    old, _, new = account.partition("=")
+    return parse_account(old.strip()), parse_account(new.strip())
+
+
+#: How alike two names are, of 1, where one can be a typing mistake of the other: `Dinign` and `Dining` are 0.83.
+_MISTYPED = 0.75
+
+
+def _meant(entry: Any, old: str, new: str) -> str | None:
+    """The account of another leg that OLD, which is no account of the ledger, is a typing mistake of, or None.
+
+    The names are compared without the parents they share, or any two accounts
+    of one parent would be alike. An OLD at least as close to NEW is the
+    misspelt account that the move emptied, `Expenses:Dinning=Expenses:Dining`.
+    """
+
+    def likeness(account: str) -> float:
+        typed, held = old.split(":"), account.split(":")
+        shared = len(os.path.commonprefix([typed, held]))
+        return SequenceMatcher(None, ":".join(typed[shared:]), ":".join(held[shared:])).ratio()
+
+    others: list[str] = [leg.account for leg in entry.postings if leg.account != new]
+    closest = max(others, key=likeness, default=None)
+    if closest is None or likeness(closest) < _MISTYPED or likeness(closest) <= likeness(new):
+        return None
+    return closest
+
+
+def _require_moved(entry: Any, options: dict[str, Any], changes: _Changes, old: str, new: str) -> None:
+    """Refuse an `OLD=NEW` on an entry with no posting to OLD, unless the entry reads as the move leaves it (w1/806).
+
+    A mapping that is run again names the accounts as they were before its
+    first run, so a finished row finds NEW and no OLD. Each was refused, and a
+    rerun never exited 0. Neither the sign nor the kind of an account tells a
+    finished row from one with the wrong id or OLD: a net pay parked among the
+    expenses moves to the bank. So `_nothing_at_old` says what was found, and
+    only these are refused:
+
+    - no posting to NEW;
+    - a leg that a plugin still reads as OLD, which is then the one meant;
+    - an OLD that is no account of the ledger, and nearly the one of another leg.
+
+    An OLD that the ledger does not know is no mistake by itself: an account
+    that was misspelt in the books, or one whose `open` was removed or came
+    from a plugin, is gone once its last posting has moved.
+    """
+    if not _legs(entry, new) or _read_as(entry, old, new):
+        raise _not_posted(entry, options, old, new)
+    if not changes.known(old) and (meant := _meant(entry, old, new)) is not None:
+        raise protocol.UsageError(
+            f"No posting to {old} in the entry at {_where(entry)}, and the ledger has no such account; it posts to "
+            f"{_posted(entry, options)}. Did you mean {meant}={new}? If the row was applied before, leave it out. "
+            "Nothing was written."
+        )
+
+
+def _nothing_at_old(entry: Any, changes: _Changes) -> str | None:
+    """What a row that `_retarget_accounts` took is told where the entry has NEW and no OLD, or None.
+
+    A finished row reads so when its mapping runs again, and so does one whose
+    id or OLD is wrong, which only the reader can tell.
+    """
+    if changes.account is None or "=" not in changes.account:
+        return None
+    old, new = _old_new(changes.account)
+    if _legs(entry, old):
+        return None
+    unknown = "" if changes.known(old) else ", which is no account of the ledger"
+    return f"no posting to {old}{unknown}; already posts to {new}"
+
+
 def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -> _Retarget:
     """The posting accounts the change retargets, and the one posting line it is limited to.
 
@@ -1004,7 +1096,8 @@ def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -
     categorized: the change is a no-op (old == new), so rerunning an applied
     mapping reports the row unchanged instead of rejecting it. Anything
     less clear names the entry's accounts and asks for OLD=NEW, which retargets
-    every posting at OLD.
+    every posting at OLD, and is a no-op too where it can have done so already
+    (`_require_moved`).
 
     An id naming a posting's own line speaks for that leg (w1/476): when the
     entry holds the account being retargeted — OLD, or the holding account
@@ -1030,13 +1123,12 @@ def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -
     held = [posting.account for posting in entry.postings]
     named = _named_posting(entry, changes)
     if "=" in changes.account:
-        old, _, new = changes.account.partition("=")
-        old = parse_account(old.strip())
-        new = parse_account(new.strip())
+        old, new = _old_new(changes.account)
         if named is not None and named.account == new:
             return _Retarget(new, new, None)
         if old not in held:
-            raise _not_posted(entry, options, old, new)
+            _require_moved(entry, options, changes, old, new)
+            return _Retarget(new, new, None)
         if named is not None and named.account == old and held.count(old) > 1:
             # Another leg stays at OLD, so the entry cannot cancel out.
             return _Retarget(old, new, changes.leg)
@@ -1074,11 +1166,14 @@ def _leg_notes(entry: Any, options: dict[str, Any], changes: _Changes) -> list[s
 
     `OLD=NEW` moves every posting at OLD; an id naming a posting already at
     the new account moves none, though the entry may still post to the
-    account the change retargets from.
+    account the change retargets from. An `OLD=NEW` whose OLD the entry
+    lacks moves none either.
     """
     if changes.account is None:
         return []
     old, new, leg = _retarget_accounts(entry, options, changes)
+    if (nothing := _nothing_at_old(entry, changes)) is not None:
+        return [f"Nothing to move in the entry at {_where(entry)}: {nothing}."]
     if old != new:
         legs = _legs(entry, old)
         if leg is not None or len(legs) < 2:
@@ -1088,10 +1183,7 @@ def _leg_notes(entry: Any, options: dict[str, Any], changes: _Changes) -> list[s
             f"retarget one alone, name its own line as the id: {', '.join(_where(posting) for posting in legs)}."
         ]
     named = _named_posting(entry, changes)
-    if "=" in changes.account:
-        source = parse_account(changes.account.partition("=")[0].strip())
-    else:
-        source = holding_account(options)
+    source = _old_new(changes.account)[0] if "=" in changes.account else holding_account(options)
     left = _legs(entry, source)
     if named is None or source == new or not left:
         return []
@@ -1430,6 +1522,8 @@ class _RowPlan:
     span: tuple[int, int]
     edits: dict[int, str | None]
     summary: list[str]
+    #: That the row's OLD is not in the entry, where NEW is (`_nothing_at_old`).
+    note: str | None
 
     @property
     def edited(self) -> _Edited:
@@ -1494,6 +1588,24 @@ def _header_request(changes: _Changes) -> tuple[Any, ...] | None:
     return (changes.flag, tuple(changes.tags or ()), changes.has_narration, changes.narration)
 
 
+def _undone(found: _RowPlan, edits: Mapping[int, str | None]) -> int | None:
+    """The 0-based line where `edits` contradict a row that found NEW and no OLD, or None.
+
+    They move a posting off its NEW, or one onto its OLD, which the next run
+    of the same mapping would move on.
+    """
+    assert found.changes.account is not None
+    old, new = _old_new(found.changes.account)
+    named = _named_posting(found.entry, found.changes)
+    for leg in found.entry.postings:
+        number: int = (leg.meta or {}).get("lineno", 0) - 1
+        account = _line_account(edits.get(number) or "")
+        own = leg.account == new and (named is leg or named is None or named.account != new)
+        if account is not None and (account == old or (own and account != new)):
+            return number
+    return None
+
+
 def _clash(
     index: int, changes: _Changes, edits: dict[int, str | None], sharing: Iterable[_RowPlan], where: str
 ) -> str | None:
@@ -1502,7 +1614,7 @@ def _clash(
     Rows naming different posting lines of one entry write together (w1/476),
     so they must ask the same of its header — a flag one row requests and
     another row's flag would overwrite unseen — and must not retarget one
-    posting two ways.
+    posting two ways, nor undo what another found moved already (`_undone`).
     """
     asked = _header_request(changes)
     for other in sharing:
@@ -1512,6 +1624,11 @@ def _clash(
                 f"Row {index + 1} names another posting of the entry at {where} than row {other.index + 1} but "
                 "changes its header differently; give the flag, tags and narration on one of the two rows, "
                 "or the same on both."
+            )
+        if other.note is not None and (undone := _undone(other, edits)) is not None:
+            return (
+                f"Row {index + 1} retargets line {undone + 1} of the entry at {where} against row {other.index + 1} "
+                f"({other.changes.account}); keep one of the two rows."
             )
         number = next((n for n, line in edits.items() if n in other.edits and other.edits[n] != line), None)
         if number is not None:
@@ -1538,11 +1655,7 @@ def _split_beside_legs(
         return None
     holding = holding_account(options)
     try:
-        if "=" in changes.account:
-            old, _, new = changes.account.partition("=")
-            old, new = parse_account(old.strip()), parse_account(new.strip())
-        else:
-            old, new = holding, parse_account(changes.account)
+        old, new = _old_new(changes.account) if "=" in changes.account else (holding, parse_account(changes.account))
     except protocol.UsageError:
         # The row's own plan names the bad account.
         return None
@@ -1581,6 +1694,10 @@ def _plan_rows(
     # lines may share an entry, so a split receipt's legs can each take their
     # own row (w1/476); any other row claims the entry whole.
     seen: dict[tuple[str, int], dict[int | None, _RowPlan]] = {}
+    # Each entry's rows that found NEW and no OLD. They leave it to other rows:
+    # claimed, an entry with a row for each of its two accounts got the second
+    # one in no later run (w1/806).
+    moved: dict[tuple[str, int], list[_RowPlan]] = {}
     # One per file, so a file is measured for alignment once per batch.
     columns = {path: PostingColumns(lines) for path, lines in file_lines.items()}
 
@@ -1629,7 +1746,7 @@ def _plan_rows(
         except protocol.UsageError as exc:
             refuse(index, _row_reason(index, exc), entry=located)
             continue
-        clash = _clash(index, changes, edits, claims.values(), f"{key[0]}:{key[1]}")
+        clash = _clash(index, changes, edits, [*claims.values(), *moved.get(key, [])], f"{key[0]}:{key[1]}")
         if clash is not None:
             refuse(index, clash, entry=located)
             continue
@@ -1642,11 +1759,15 @@ def _plan_rows(
             span=span,
             edits=edits,
             summary=summary,
+            note=_nothing_at_old(entry, changes),
         )
         # Only a row that plans claims its entry: a rejected one reserved it,
         # and the valid row after it was refused as "already targeted"
         # (w5/1051).
-        seen.setdefault(key, {})[changes.leg] = plan
+        if plan.note is not None:
+            moved.setdefault(key, []).append(plan)
+        else:
+            seen.setdefault(key, {})[changes.leg] = plan
         plans.append(plan)
     return plans, reasons, schema_rejects
 
@@ -2300,6 +2421,7 @@ def _row_payload(
             )
             continue
         plan = by_index[index]
+        note = {} if plan.note is None else {"note": plan.note}
         if not plan.edits:
             payload.append(
                 {
@@ -2309,6 +2431,7 @@ def _row_payload(
                     "target": str(plan.target),
                     "lineno": plan.lineno,
                     "changes": [],
+                    **note,
                     "diff": "",
                     "noop": True,
                 }
@@ -2322,6 +2445,7 @@ def _row_payload(
                 "target": str(plan.target),
                 "lineno": plan.lineno,
                 "changes": plan.summary,
+                **note,
                 "diff": differs[plan.target].diff(plan.edits),
             }
         )

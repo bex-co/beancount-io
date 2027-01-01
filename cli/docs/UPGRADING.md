@@ -32,6 +32,12 @@ Everything else that changed is in the
   importer, also by a scheduled import without flags. 0.6.0 and earlier sent them
   to the importer. The run says so when this changes. To go back to the importer,
   pass `--config` once.
+- **Scripts that read the exit status of `bea update` with `OLD=NEW`.** An entry
+  that posts to NEW and no longer to OLD is now finished: `update transaction`
+  exits 0 (2 in 0.6.0 and earlier), and its row in `update transactions` is
+  `unchanged` and no longer rejected. So a mapping can run again until it exits 0.
+  If your script took that error as a sign of a wrong row, read the row's `note`
+  under `--json`, or `warnings` for a single entry.
 
 ## 0.6.0
 

@@ -91,7 +91,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [806](./806.md) — Running a mapping of `OLD=NEW` rows again rejects the rows it already applied, exit 1, where the guide promises `unchanged` and exit 0 (gap in w1/244; A1; routine cli-qa, 2027-01-01; 0.5.0 and 0.6.0 have it)
 - [807](./807.md) — `bea update --narration` that makes a two-line narration one line is refused, also with `--allow-errors`, when an older error stands below it: the error a line higher counts as new (same cause as w1/465; A1; routine cli-qa, 2027-01-01; 0.5.0 and 0.6.0 have it)
 - [808](./808.md) — An entry with both accounts wrong, two rows with its id in one mapping: the second is told "merge them into one row", which no row can do (gap in w1/478; A1; routine cli-qa, 2027-01-01; 0.5.0 and 0.6.0 have it)
 - [634](./blocked/634.md) — Hosted capital gains (REST, GraphQL, MCP) share the same-commodity `offsetInEntry` rule; mirror whatever 633 settles (A1; routine cli-qa, 2026-12-21; hosted half of 633, read from code) — **blocked:** fixed in `ae8fa8bbd`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy

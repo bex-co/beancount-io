@@ -96,11 +96,10 @@ def test_one_batch_row_per_leg_splits_the_entry(tmp_path: Path, ledger: Path, ac
     assert [row["status"] for row in out["data"]["rows"]] == ["ok", "ok"]
     assert _postings(ledger) == SPLIT
     assert _entry(ledger).flag == "*"
-    if "=" not in accounts[0]:
-        # Rerunning the applied mapping reports both rows unchanged (w1/244).
-        code, out, err = _bea(tmp_path, "transactions", "--from", "map.csv", "--apply")
-        assert code == 0, err
-        assert [row["status"] for row in out["data"]["rows"]] == ["unchanged", "unchanged"]
+    # Rerunning the applied mapping reports both rows unchanged (w1/244).
+    code, out, err = _bea(tmp_path, "transactions", "--from", "map.csv", "--apply")
+    assert code == 0, err
+    assert [row["status"] for row in out["data"]["rows"]] == ["unchanged", "unchanged"]
 
 
 LEG_ROWS = f"id,account,flag\nmain.bean:{FIRST},Expenses:Food,*\nmain.bean:{SECOND},Expenses:Dining,*\n"
