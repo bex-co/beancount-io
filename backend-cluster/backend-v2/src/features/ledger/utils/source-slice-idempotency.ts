@@ -3,6 +3,7 @@ import {
   replayedPreviewMessage,
   runIdempotentEntryWrite,
   sendCommit,
+  unconfirmedWhileOpen,
 } from "@/features/ledger/utils/entry-write-idempotency";
 import {
   inLedgerWriteTurn,
@@ -97,31 +98,32 @@ export async function runIdempotentSliceWrite<
           }),
         }
       : undefined,
-    write: async (run) => {
-      const earlier = run?.unanswered[0];
-      const waits = !params.dryRun && ledgerWriteTurnTaken(ledgerId);
-      const base =
-        earlier ??
-        (run || waits
-          ? await ledgerHeadCommit(client, ledgerOwner, ledgerName)
-          : undefined);
-      if (!base) return send({});
-      const write = async () => {
-        if (earlier) {
+    write: (run) =>
+      unconfirmedWhileOpen(run, async () => {
+        const earlier = run?.unanswered[0];
+        const waits = !params.dryRun && ledgerWriteTurnTaken(ledgerId);
+        const base =
+          earlier ??
+          (run || waits
+            ? await ledgerHeadCommit(client, ledgerOwner, ledgerName)
+            : undefined);
+        if (!base) return send({});
+        const write = async () => {
+          if (earlier) {
+            const found = await send({ base, ask: true });
+            if (found.commit) return found;
+          }
+          return sendCommit(run, base, () => send({ base }));
+        };
+        try {
+          return await write();
+        } catch (error) {
+          if (!earlier || !(error instanceof ConflictError)) throw error;
+          // The earlier attempt may have landed since it was asked about.
           const found = await send({ base, ask: true });
           if (found.commit) return found;
+          throw error;
         }
-        return sendCommit(run, base, () => send({ base }));
-      };
-      try {
-        return await write();
-      } catch (error) {
-        if (!earlier || !(error instanceof ConflictError)) throw error;
-        // The earlier attempt may have landed since it was asked about.
-        const found = await send({ base, ask: true });
-        if (found.commit) return found;
-        throw error;
-      }
-    },
+      }),
   });
 }

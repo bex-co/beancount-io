@@ -30,6 +30,10 @@ import {
 } from "@/server/api/authorization";
 import { operationNotAllowedFromCause } from "@/features/ledger/utils/operation-not-allowed-from-cause";
 import { retryLostEntryWriteRace } from "@/features/ledger/utils/entry-write-race";
+import {
+  BANK_IMPORT_HINT,
+  explainUnconfirmed,
+} from "@/features/ledger/utils/unconfirmed-write";
 import { createLedgerId, parseLedgerId } from "@/shared/str";
 import type { DirectiveLimitPreview } from "@/features/ledger/operations/directive-limit-preview";
 import {
@@ -1049,7 +1053,9 @@ export class PlaidSyncService implements IPlaidSyncService {
       action: AUTHORIZATION_ACTIONS.BANK_TRANSACTIONS_SUBMIT,
       resource: bankConnectionResource(ledgerId, []),
     });
-    return retryLostEntryWriteRace(ledgerId, submit);
+    return explainUnconfirmed(BANK_IMPORT_HINT, () =>
+      retryLostEntryWriteRace(ledgerId, submit),
+    );
   }
 
   private async submitTransactionsOnce(

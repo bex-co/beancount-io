@@ -19,6 +19,7 @@ import {
   NotFoundError,
   OperationNotAllowedError,
   ResourceLimitReachedError,
+  UnconfirmedWriteError,
 } from "@/shared/errors";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import type { NotifyAccessAdded } from "@/features/auth/operations/access-added-mail";
@@ -35,6 +36,7 @@ import {
   readCurrentPermission,
   readLedgerCollaborators,
 } from "@/features/ledger/operations/ledger-collaborators";
+import { REPEATABLE_HINT } from "@/features/ledger/utils/unconfirmed-write";
 import { PERMISSION_RANK } from "@/features/ledger/utils/ledger-access-check";
 import { revokePinnedCredentials } from "@/features/ledger/operations/revoke-pinned-credentials";
 import {
@@ -49,12 +51,23 @@ const moduleLogger = logger.child({ module: "ledger-collaborators-workflow" });
  * Gitea reports an unknown username as "user does not exist
  * [uid: 0, name: …]" — an internal shape no agent can act on. The
  * collaborator name came from the caller, so this is their input error.
- * Anything else is returned unchanged for the caller to rethrow.
+ * Anything else is {@link translateLostAnswer}'s.
  */
 function translateUnknownUser(error: unknown, collaborator: string): unknown {
   const message = error instanceof Error ? error.message : String(error);
   return /user does not exist/i.test(message)
     ? new BadUserInputError(`No such user: ${collaborator}`)
+    : translateLostAnswer(error);
+}
+
+/**
+ * A change that may have been made although its answer was lost says so, and
+ * that it can be sent again (w31-routine/791). Any other failure is returned
+ * unchanged for the caller to rethrow.
+ */
+function translateLostAnswer(error: unknown): unknown {
+  return error instanceof FavaApiError && error.mayHaveLanded
+    ? new UnconfirmedWriteError("Ledger API", REPEATABLE_HINT)
     : error;
 }
 
@@ -705,12 +718,11 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     const favaAdminApiClient = this.favaClientFactory.getAdminClient();
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
 
-    const response =
-      await favaAdminApiClient.collaborators.deleteLedgerCollaborator(
-        ledgerOwner,
-        ledgerName,
-        favaUser.username,
-      );
+    const response = await favaAdminApiClient.collaborators
+      .deleteLedgerCollaborator(ledgerOwner, ledgerName, favaUser.username)
+      .catch((error: unknown) => {
+        throw translateLostAnswer(error);
+      });
 
     if (response.data?.success) {
       await this.revokeFormerMemberCredentials({ userId }, ledgerId);

@@ -47,6 +47,11 @@ import {
   ledgerWriteTurnTaken,
 } from "@/features/ledger/utils/ledger-write-turn";
 import {
+  explainUnconfirmed,
+  GUARDED_FILES_HINT,
+  NO_ANSWER,
+} from "@/features/ledger/utils/unconfirmed-write";
+import {
   DELETE_INCLUDE_GUARD_BATCH_NOTE,
   DELETE_INCLUDE_GUARD_DESCRIPTION,
   planIncludeRemovals,
@@ -186,6 +191,30 @@ type EditLedgerFilesResult = {
   entryHashes: string[];
   validation: WriteValidation;
 };
+
+/** An edit takes no `sha`. */
+const TEXT_EDIT_HINT = `${NO_ANSWER} Wait two minutes, then read the files with \`readLedgerFiles\` before sending it again: an edit whose \`new_string\` still contains its \`old_string\` would be applied twice.`;
+const UNGUARDED_FILES_HINT = `${NO_ANSWER} Wait two minutes, then read the files with \`readLedgerFiles\` before sending it again: without a \`sha\`, the same call overwrites whatever was written since. With each file's \`sha\` it is refused instead.`;
+
+/**
+ * What a repeat of the batch does, for one whose answer was lost: it is one
+ * commit, so a single change that its first landing refuses protects it all
+ * (w31-routine/791).
+ */
+function repeatHint(files: readonly FileOperation[]): string {
+  const does = (operation: FileOperation["operation"], path: string) =>
+    files.some((file) => file.operation === operation && file.path === path);
+  const guarded = files.some(
+    (file) =>
+      (file.operation === "create" && !does("delete", file.path)) ||
+      (file.operation === "delete" && !does("create", file.path)) ||
+      ("sha" in file && file.sha !== undefined),
+  );
+  if (guarded) return GUARDED_FILES_HINT;
+  return files.some((file) => file.operation === "update")
+    ? TEXT_EDIT_HINT
+    : UNGUARDED_FILES_HINT;
+}
 
 /**
  * Refuses a batch whose changes to one path cannot fold into the single
@@ -719,25 +748,27 @@ export async function executeEditLedgerFiles(
       // Read before the turn: a whole-file write or a delete that has to wait
       // is refused when the one ahead of it changed its file.
       const waits = ledgerWriteTurnTaken(ledgerId);
-      return inLedgerWriteTurn(ledgerId, async () => {
-        let attempt = waits && retryable ? await prepare() : first;
-        for (let tries = 1; ; tries += 1) {
-          // The winner made the same change: nothing is left to commit.
-          if (attempt.operations.length === 0) return unchanged();
-          const { validation, notLoaded } = await check(attempt);
-          try {
-            return await commit(attempt, validation, notLoaded);
-          } catch (error) {
-            if (
-              !retryable ||
-              tries >= MAX_COMMIT_ATTEMPTS ||
-              !(error instanceof ConflictError)
-            )
-              throw error;
+      const write = () =>
+        inLedgerWriteTurn(ledgerId, async () => {
+          let attempt = waits && retryable ? await prepare() : first;
+          for (let tries = 1; ; tries += 1) {
+            // The winner made the same change: nothing is left to commit.
+            if (attempt.operations.length === 0) return unchanged();
+            const { validation, notLoaded } = await check(attempt);
+            try {
+              return await commit(attempt, validation, notLoaded);
+            } catch (error) {
+              if (
+                !retryable ||
+                tries >= MAX_COMMIT_ATTEMPTS ||
+                !(error instanceof ConflictError)
+              )
+                throw error;
+            }
+            attempt = await prepare();
           }
-          attempt = await prepare();
-        }
-      });
+        });
+      return explainUnconfirmed(repeatHint(files), write);
     },
   });
 }

@@ -3,6 +3,7 @@ import {
   replayedPreviewMessage,
   runIdempotentEntryWrite,
   sendCommit,
+  unconfirmedWhileOpen,
 } from "@/features/ledger/utils/entry-write-idempotency";
 import {
   ledgerHeadCommit,
@@ -583,7 +584,10 @@ export class LedgerEntryService implements ILedgerEntryService {
       request: { inputs: normalizedInputs, allowInvalid },
       write: dryRun
         ? write
-        : (run) => retryLostEntryWriteRace(ledgerId, () => write(run)),
+        : (run) =>
+            unconfirmedWhileOpen(run, () =>
+              retryLostEntryWriteRace(ledgerId, () => write(run)),
+            ),
     });
   }
 
@@ -647,7 +651,10 @@ export class LedgerEntryService implements ILedgerEntryService {
       // Inside the id's claim: a retry is the same write, not a second one.
       write: input.dryRun
         ? write
-        : (run) => retryLostEntryWriteRace(ledgerId, () => write(run)),
+        : (run) =>
+            unconfirmedWhileOpen(run, () =>
+              retryLostEntryWriteRace(ledgerId, () => write(run)),
+            ),
     });
   }
 }

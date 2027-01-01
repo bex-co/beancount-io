@@ -47,6 +47,7 @@ export {
   RateLimitedError,
   InternalServerError,
   ServiceUnavailableError,
+  UnconfirmedWriteError,
   ResourceLimitReachedError,
   BilledByStoreError,
   StorePurchaseOwnedElsewhereError,

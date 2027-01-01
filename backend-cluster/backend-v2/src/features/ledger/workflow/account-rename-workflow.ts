@@ -20,6 +20,10 @@ import {
 import { rootOf } from "@/features/ledger/utils/budget-account-check";
 import { commitRename } from "@/features/ledger/utils/rename-write-race";
 import { inLedgerWriteTurn } from "@/features/ledger/utils/ledger-write-turn";
+import {
+  ACCOUNT_RENAME_HINT,
+  explainUnconfirmed,
+} from "@/features/ledger/utils/unconfirmed-write";
 import { LEDGER_ENTRY_POINT } from "@/features/ledger/utils/ledger-entry-point";
 import {
   accountFolder,
@@ -128,7 +132,11 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
     });
     assertRenamable(input.from, input.to);
     const rename = () => this.renameAuthorized(params);
-    return input.dryRun ? rename() : inLedgerWriteTurn(ledgerId, rename);
+    return input.dryRun
+      ? rename()
+      : explainUnconfirmed(ACCOUNT_RENAME_HINT, () =>
+          inLedgerWriteTurn(ledgerId, rename),
+        );
   }
 
   private async renameAuthorized({

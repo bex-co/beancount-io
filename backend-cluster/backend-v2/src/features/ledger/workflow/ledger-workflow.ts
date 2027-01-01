@@ -101,6 +101,7 @@ import {
   NotFoundError,
   ResourceLimitReachedError,
   ServiceUnavailableError,
+  UnconfirmedWriteError,
   ValidationError,
 } from "@/shared/errors";
 import {
@@ -114,6 +115,7 @@ import {
   assertRequestId,
   type EntryWriteRun,
   idempotencyRequestHash,
+  unconfirmedWhileOpen,
 } from "@/features/ledger/utils/entry-write-idempotency";
 import {
   creationInProgress,
@@ -124,6 +126,12 @@ import { CACHE_KEYS, TTL, type CacheHelper } from "@/shared/cache";
 import { operationNotAllowedFromCause } from "@/features/ledger/utils/operation-not-allowed-from-cause";
 import { commitRename } from "@/features/ledger/utils/rename-write-race";
 import { inLedgerWriteTurn } from "@/features/ledger/utils/ledger-write-turn";
+import {
+  explainUnconfirmed,
+  GUARDED_FILES_HINT,
+  REPEAT_UNDER_ID_HINT,
+  REPEATABLE_HINT,
+} from "@/features/ledger/utils/unconfirmed-write";
 import type { LedgerPinCache } from "@/features/ledger/utils/ledger-pin-resolver";
 import type { OwnedLedger } from "@/features/ledger/operations/owned-ledgers";
 import { isLedgerGone } from "@/features/ledger/operations/is-ledger-gone";
@@ -1019,17 +1027,20 @@ export class LedgerWorkflow implements ILedgerWorkflow {
             run,
           });
         // Asked before the plan's limit, which the ledger found counts towards.
-        ledger =
-          (await findMade()) ??
-          (await create().catch(async (error: unknown) => {
-            // An earlier attempt may have made it since it was asked about.
-            const taken =
-              error instanceof ConflictError ||
-              error instanceof ResourceLimitReachedError;
-            const made = taken ? await findMade() : undefined;
-            if (!made) throw error;
-            return made;
-          }));
+        ledger = await unconfirmedWhileOpen(
+          run,
+          async () =>
+            (await findMade()) ??
+            (await create().catch(async (error: unknown) => {
+              // An earlier attempt may have made it since it was asked about.
+              const taken =
+                error instanceof ConflictError ||
+                error instanceof ResourceLimitReachedError;
+              const made = taken ? await findMade() : undefined;
+              if (!made) throw error;
+              return made;
+            })),
+        );
       } catch (error) {
         // A refused or failed attempt is finished, not in progress: release
         // the requestId so the documented retry runs again and returns its
@@ -1054,7 +1065,10 @@ export class LedgerWorkflow implements ILedgerWorkflow {
               : store.delStrict(key)
           ).catch(() => undefined);
         }
-        throw error;
+        // Without an id, a repeat finds the name taken.
+        throw error instanceof UnconfirmedWriteError
+          ? error.withHint(idempotency ? REPEAT_UNDER_ID_HINT : REPEATABLE_HINT)
+          : error;
       }
 
       if (idempotency) {
@@ -1175,9 +1189,15 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       userId,
     );
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
-    const data = await unwrapFavaResponse(
-      favaApiClient.ledgers.updateLedger(ledgerOwner, ledgerName, ledgerUpdate),
-      "update ledger",
+    const data = await explainUnconfirmed(REPEATABLE_HINT, () =>
+      unwrapFavaResponse(
+        favaApiClient.ledgers.updateLedger(
+          ledgerOwner,
+          ledgerName,
+          ledgerUpdate,
+        ),
+        "update ledger",
+      ),
     );
 
     if (!data) {
@@ -1262,9 +1282,11 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     // The repository goes first: until it is gone, nothing that cannot be
     // undone happens to the ledger's bank connections or credentials.
     try {
-      await unwrapFavaResponse(
-        favaApiClient.ledgers.deleteLedger(ledgerOwner, ledgerName),
-        "delete ledger",
+      await explainUnconfirmed(REPEATABLE_HINT, () =>
+        unwrapFavaResponse(
+          favaApiClient.ledgers.deleteLedger(ledgerOwner, ledgerName),
+          "delete ledger",
+        ),
       );
     } catch (error) {
       if (
@@ -1439,7 +1461,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         "check new file path",
       ),
     );
-    const data = await inLedgerWriteTurn(ledgerId, () =>
+    const data = await this.writeGuarded(ledgerId, () =>
       unwrapFavaResponse(
         favaApiClient.ledgers.createLedgerFile(
           ledgerOwner,
@@ -1493,7 +1515,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       ledgerId,
       userId,
     );
-    const data = await inLedgerWriteTurn(ledgerId, () =>
+    const data = await this.writeGuarded(ledgerId, () =>
       unwrapFavaResponse(
         favaApiClient.ledgers.updateLedgerFile(
           ledgerOwner,
@@ -1512,6 +1534,16 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       input.path,
       input.content,
       mapToLedgerFileContent(data),
+    );
+  }
+
+  /** One file write in its turn: a create, or one that takes the file's `sha`. */
+  private writeGuarded<T>(
+    ledgerId: string,
+    write: () => Promise<T>,
+  ): Promise<T> {
+    return explainUnconfirmed(GUARDED_FILES_HINT, () =>
+      inLedgerWriteTurn(ledgerId, write),
     );
   }
 
@@ -1593,7 +1625,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       ledgerOwner,
       ledgerName,
     );
-    return inLedgerWriteTurn(ledgerId, async () => {
+    return this.writeGuarded(ledgerId, async () => {
       if (input.removeIncludes) {
         // The exact include lines go in the delete's own commit, rewritten by
         // the planner the REST and MCP paths share.
@@ -1781,7 +1813,11 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       });
       return { ...written, validation };
     };
-    return input.dryRun ? rename() : inLedgerWriteTurn(ledgerId, rename);
+    return input.dryRun
+      ? rename()
+      : explainUnconfirmed(REPEATABLE_HINT, () =>
+          inLedgerWriteTurn(ledgerId, rename),
+        );
   }
 
   private async moveLedgerFile({
@@ -2092,7 +2128,11 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       });
       return { ...written, validation };
     };
-    return input.dryRun ? revert() : inLedgerWriteTurn(ledgerId, revert);
+    return input.dryRun
+      ? revert()
+      : explainUnconfirmed(REPEATABLE_HINT, () =>
+          inLedgerWriteTurn(ledgerId, revert),
+        );
   }
 
   private async undoLedgerCommit({

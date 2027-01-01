@@ -10,6 +10,10 @@ import {
 } from "@/features/ledger/utils/entry-file-resolver";
 import { LEDGER_ENTRY_POINT } from "@/features/ledger/utils/ledger-entry-point";
 import { operationNotAllowedFromCause } from "@/features/ledger/utils/operation-not-allowed-from-cause";
+import {
+  ServiceUnavailableError,
+  UnconfirmedWriteError,
+} from "@/shared/errors";
 import { logger } from "@/shared/logger";
 
 /**
@@ -102,7 +106,14 @@ export async function ensureRoutedFiles({
         message: "chore: create file",
       }),
       operation,
-      (cause) => operationNotAllowedFromCause(operation, cause),
+      (cause) => {
+        const error = operationNotAllowedFromCause(operation, cause);
+        // The entries have not been sent, and a repeat takes an empty file as
+        // it finds it: to the caller this is an outage (w31-routine/791).
+        return error instanceof UnconfirmedWriteError
+          ? new ServiceUnavailableError("Ledger API")
+          : error;
+      },
     );
   }
 }

@@ -2935,9 +2935,11 @@ of a `requestId` whose first attempt is still running also carries
 and once that attempt finishes it returns its result. Any other `CONFLICT`,
 such as an entry that changed since you read it, has neither field, so the
 replay is not coming. REST returns both in `error.metadata` and GraphQL in its
-extensions, with the same values (w31-routine/391). The published error
-schema lists only the fields every refusal has, and admits these others.
-Arguments that do not match a tool's
+extensions, with the same values (w31-routine/391). A `SERVICE_UNAVAILABLE`
+with `reasonCode: "WRITE_UNCONFIRMED"` is a write that may have been made
+([when the answer to a write is lost](#when-the-answer-to-a-write-is-lost)).
+The published error schema lists only the fields every refusal has, and admits
+these others. Arguments that do not match a tool's
 published input schema are refused the same way, before any work runs:
 `BAD_USER_INPUT` with a message of the form `path: reason`, where `path` names
 the field (`files.0.start_line` for a nested one). An unknown tool name answers
@@ -3169,7 +3171,7 @@ A `NOT_FOUND` on a bank connection, pull request, commit, branch, archive or use
 | `OPERATION_NOT_ALLOWED`  | `-32003` | The ledger's current state forbids it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `CONFLICT`               | `-32000` | Something changed since you read it. Re-read with `getEntryContext` and resend the fresh `sha256sum`. A whole-file `updateLedgerFiles` or a `deleteLedgerFiles` takes a file `sha` instead: re-read with `readLedgerFiles` and resend its current `sha`. `addLedgerEntries`, `appendLedgerText`, `insertReceiptTransaction` and `importStagedBankTransactions` take no `sha` and retry a lost race themselves: from them it means every attempt lost, so send the same call again (with its `requestId`, where it takes one). `renameAccount` and `renameLedgerFile` take no `sha` either: from them it means another write changed a file the rename touches, nothing was renamed, and the same call sent again re-reads the files. `revertCommit` takes a commit, not a file `sha`: a `CONFLICT` naming a file a later commit changed means the undo would discard newer work, and one saying another write changed a file after the revert read it means nothing was reverted and the same call sent again re-reads the files. The entry-source edits, deletes and move also run again on a lost race: a `CONFLICT` from them whose hint says to send the same call again means every attempt lost and nothing was written. |
 | `RATE_LIMITED`           | `-32000` | Over budget, or the ledger service is busy (the hint says which). Wait `retryAfter` seconds; for a budget, batch writes rather than looping.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `SERVICE_UNAVAILABLE`    | `-32000` | A dependency is down, or the ledger did not answer before its deadline (30 seconds for a read, 90 for a write). Retry with backoff; the request is not the problem. After a timeout a write may already have committed: re-read the ledger before repeating it, or resend an entry write or a `createLedger` with the same `requestId` ([retry-safe entry writes](#retry-safe-entry-writes-requestid)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `SERVICE_UNAVAILABLE`    | `-32000` | A dependency is down, or the ledger did not answer before its deadline (30 seconds for a read, 90 for a write). Retry with backoff; the request is not the problem. With `error.reasonCode: "WRITE_UNCONFIRMED"`, a write was sent and its answer was lost, so it may have been made: do what the `hint` says for that tool before you send it again ([when the answer to a write is lost](#when-the-answer-to-a-write-is-lost)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `CONFIGURATION_ERROR`    | `-32000` | The deployment is missing configuration it needs (object storage for uploads, an LLM key for AI features). Do not retry: the hint names the variables the operator must set. REST answers `503`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `INTERNAL_SERVER_ERROR`  | `-32000` | Server-side failure. Retry once; changing the request will not help. In production its message is always `Internal server error`, whatever the failure said (w1/189).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
@@ -3982,6 +3984,27 @@ were committed, and the hint says to send the same call again, with the same
 `insertReceiptTransaction` and `importStagedBankTransactions` retry the same
 way (w31-routine/433).
 
+### When the answer to a write is lost
+
+The ledger may not answer a write in time, the connection to it may drop, or it
+may say itself that it does not know what became of a commit. The write may
+then have been made, or may still be made. The call answers `SERVICE_UNAVAILABLE`
+with `error.reasonCode: "WRITE_UNCONFIRMED"` (REST `error.metadata`, GraphQL
+extensions), and its `hint` says what to do (w31-routine/791):
+
+| Write                                                                                     | The same call again                                                                  |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| An entry write or `createLedger` with a `requestId`                                       | Send it, with the same id: it returns the first result, or makes the write once.     |
+| `addLedgerEntries`, `appendLedgerText`, `insertReceiptTransaction` without one            | Adds the entries a second time. Wait two minutes, then look for them in the journal. |
+| An entry edit or delete without one, and `moveEntrySources`                               | Applies to an identical entry too, where there is one. Read the entries first.       |
+| A file write with a `sha`, a new file, a deleted file                                     | Send it: if the first one was made, it is refused and changes nothing.               |
+| An `old_string` edit, or a whole file without its `sha`                                   | Can apply the edit twice, or overwrite what was written since. Read the files first. |
+| Renames, `revertCommit`, a ledger's settings, collaborators and deletion, and access keys | Send it: if the first one was made, it is refused, or changes nothing more.          |
+| `importStagedBankTransactions`                                                            | Send it: rows that the ledger has are refused by name.                               |
+
+A `SERVICE_UNAVAILABLE` from these tools without that `reasonCode` wrote
+nothing: the ledger was not reached, or a read on the way failed.
+
 ### Retry-safe entry writes (`requestId`)
 
 `addLedgerEntries`, `appendLedgerText`, `insertReceiptTransaction`,
@@ -3989,7 +4012,7 @@ way (w31-routine/433).
 optional `requestId` (1–200 characters), as do their REST and GraphQL twins and
 the legacy `addEntries` (w3-routine/m61, w23-routine/549). `moveEntrySources`
 does not. It copies ledger creation's contract (ADR026). Send a new id for each
-write, and reuse it only to retry that write after a timeout or a dropped reply (a ledger timeout answers `SERVICE_UNAVAILABLE` with a hint saying so):
+write, and reuse it only to retry that write after a timeout or a dropped reply:
 
 - Within 24 hours, the same id with the same request returns the first
   result without writing again, including its `validation` and `summary`.
@@ -3999,11 +4022,12 @@ write, and reuse it only to retry that write after a timeout or a dropped reply 
   (REST `error.metadata`, GraphQL extensions). Wait a few seconds and send the
   same call with the same id.
 - A write that is refused releases its id, so the retry runs again.
-- A write whose answer was lost on the way (`SERVICE_UNAVAILABLE`, or no reply)
-  may have landed. The retry looks for its commit in the ledger's history first,
-  under whatever was written since: when it is there, that result comes back and
-  nothing is written, and otherwise the retry writes. It can be sent at once,
-  since the first attempt and the retry cannot both commit (w23-routine/548).
+- A write whose answer was lost on the way (`SERVICE_UNAVAILABLE` with
+  `reasonCode: "WRITE_UNCONFIRMED"`, or no reply) may have landed. The retry
+  looks for its commit in the ledger's history first, under whatever was written
+  since: when it is there, that result comes back and nothing is written, and
+  otherwise the retry writes. It can be sent at once, since the first attempt and
+  the retry cannot both commit (w23-routine/548).
 - Without an id, nothing changes: the write is not deduplicated.
 
 An edit or a delete needs the id most when the ledger holds two identical

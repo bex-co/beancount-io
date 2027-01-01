@@ -11,10 +11,17 @@ import {
   DomainError,
   InternalServerError,
   ServiceUnavailableError,
+  UnconfirmedWriteError,
   ValidationError,
 } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import { CREATE_REQUEST_ID_MAX } from "@/features/ledger/setup/build-ledger";
+import {
+  explainUnconfirmed,
+  REPEAT_UNDER_ID_HINT,
+  UNPROTECTED_HINTS,
+  unrecordedIdHint,
+} from "@/features/ledger/utils/unconfirmed-write";
 
 const idempotencyLogger = logger.child({ module: "entry-write-idempotency" });
 
@@ -174,6 +181,26 @@ export async function sendCommit<E, T>(
 }
 
 /**
+ * Make a write whose attempts `run` holds. An outage that ends it while one of
+ * them may be in the ledger is no plain outage, also when a repeat met it on
+ * the way to asking about an earlier one (w31-routine/791).
+ */
+export async function unconfirmedWhileOpen<T>(
+  run: EntryWriteRun<unknown> | undefined,
+  write: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    throw run?.unanswered.length &&
+      error instanceof ServiceUnavailableError &&
+      !(error instanceof UnconfirmedWriteError)
+      ? new UnconfirmedWriteError("Ledger API")
+      : error;
+  }
+}
+
+/**
  * Run an entry write at most once per `requestId` (w3-routine/m61, owner decision
  * 2026-11-02, after ledger creation's ADR026 contract).
  *
@@ -207,13 +234,7 @@ export async function runIdempotentEntryWrite<T, E = never>(params: {
   userId: string;
   ledgerId: string;
   /** Which write: part of the fingerprint, so one id never spans two kinds. */
-  operation:
-    | "bulkEntries"
-    | "appendText"
-    | "insertReceipt"
-    | "deleteEntry"
-    | "deleteEntries"
-    | "updateEntry";
+  operation: keyof typeof UNPROTECTED_HINTS;
   requestId: string | null | undefined;
   /** The write's input, as the service normalized it; transport details excluded. */
   request: unknown;
@@ -228,8 +249,11 @@ export async function runIdempotentEntryWrite<T, E = never>(params: {
   preview?: { replay: (first: T) => T };
   store?: IdempotencyStore;
 }): Promise<T> {
-  const { requestId, write } = params;
-  if (requestId === undefined || requestId === null) return write();
+  const { operation, requestId, write } = params;
+  const unprotected = UNPROTECTED_HINTS[operation];
+  if (requestId === undefined || requestId === null) {
+    return explainUnconfirmed(unprotected, write);
+  }
   assertRequestId(requestId);
 
   const store = params.store ?? redisIdempotencyStore;
@@ -238,10 +262,7 @@ export async function runIdempotentEntryWrite<T, E = never>(params: {
     params.ledgerId,
     requestId,
   );
-  const requestHash = idempotencyRequestHash([
-    params.operation,
-    params.request,
-  ]);
+  const requestHash = idempotencyRequestHash([operation, params.request]);
 
   if (params.preview) {
     const record = await store.peek(key);
@@ -255,9 +276,9 @@ export async function runIdempotentEntryWrite<T, E = never>(params: {
   const claim = await store.claim(key, requestHash, TTL.HOUR_24);
   if (claim === undefined) {
     idempotencyLogger.warn("Entry write proceeding without idempotency", {
-      operation: params.operation,
+      operation,
     });
-    return write();
+    return explainUnconfirmed(unrecordedIdHint(operation), write);
   }
   if (!claim.claimed) {
     assertSameRequest(claim.record, requestHash);
@@ -281,7 +302,10 @@ export async function runIdempotentEntryWrite<T, E = never>(params: {
     result = await write(run);
   } catch (error) {
     await letGo();
-    throw error;
+    if (!(error instanceof UnconfirmedWriteError)) throw error;
+    throw error.withHint(
+      run.unanswered.length > 0 ? REPEAT_UNDER_ID_HINT : unprotected,
+    );
   }
   if (!params.committed(result)) {
     await letGo();

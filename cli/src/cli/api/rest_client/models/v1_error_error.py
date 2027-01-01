@@ -25,7 +25,8 @@ class V1ErrorError:
             `REQUESTER` for the caller's own plan, `LEDGER_OWNER` for the ledger owner's. A limit no plan sets has none. A
             `CONFLICT` that says which conflict it is carries `reasonCode`; a repeat of a `requestId` whose first attempt is
             still running carries `reasonCode: REQUEST_IN_PROGRESS` and `requestInProgress: true`, so repeat the same call
-            with the same `requestId`.
+            with the same `requestId`. A `SERVICE_UNAVAILABLE` with `reasonCode: WRITE_UNCONFIRMED` is a write whose answer
+            was lost: it may have been made, and `hint` says whether the same call can be sent again.
     """
 
     code: str

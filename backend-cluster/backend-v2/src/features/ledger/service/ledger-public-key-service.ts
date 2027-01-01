@@ -9,6 +9,10 @@ import {
   userResource,
 } from "@/server/api/authorization";
 import { BadUserInputError } from "@/shared/errors";
+import {
+  explainUnconfirmed,
+  REPEATABLE_HINT,
+} from "@/features/ledger/utils/unconfirmed-write";
 
 export type PublicKeyData = {
   id: number;
@@ -134,13 +138,15 @@ export class LedgerPublicKeyService implements ILedgerPublicKeyService {
     const { favaApiClient } = await this.favaClientFactory.getApiContext(
       identity.userId,
     );
-    const data = await unwrapFavaResponse(
-      favaApiClient.keys.createPublicKey({
-        key: input.key,
-        title: input.title,
-        read_only: input.readOnly,
-      }),
-      "create public key",
+    const data = await explainUnconfirmed(REPEATABLE_HINT, () =>
+      unwrapFavaResponse(
+        favaApiClient.keys.createPublicKey({
+          key: input.key,
+          title: input.title,
+          read_only: input.readOnly,
+        }),
+        "create public key",
+      ),
     );
     this.notifyAccessAdded(identity, identity.userId, {
       kind: "ssh-key",
@@ -171,9 +177,11 @@ export class LedgerPublicKeyService implements ILedgerPublicKeyService {
     const { favaApiClient } = await this.favaClientFactory.getApiContext(
       identity.userId,
     );
-    await unwrapFavaResponse(
-      favaApiClient.keys.deletePublicKey(keyId),
-      "delete public key",
+    await explainUnconfirmed(REPEATABLE_HINT, () =>
+      unwrapFavaResponse(
+        favaApiClient.keys.deletePublicKey(keyId),
+        "delete public key",
+      ),
     );
 
     return { id: keyId };

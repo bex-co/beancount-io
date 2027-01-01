@@ -97,7 +97,7 @@ export const errorSchema = z
       message: z.string(),
       metadata: z.record(z.string(), z.unknown()).optional().openapi({
         description:
-          "Facts about this refusal. A limit a plan sets carries `limitOwner`: `REQUESTER` for the caller's own plan, `LEDGER_OWNER` for the ledger owner's. A limit no plan sets has none. A `CONFLICT` that says which conflict it is carries `reasonCode`; a repeat of a `requestId` whose first attempt is still running carries `reasonCode: REQUEST_IN_PROGRESS` and `requestInProgress: true`, so repeat the same call with the same `requestId`.",
+          "Facts about this refusal. A limit a plan sets carries `limitOwner`: `REQUESTER` for the caller's own plan, `LEDGER_OWNER` for the ledger owner's. A limit no plan sets has none. A `CONFLICT` that says which conflict it is carries `reasonCode`; a repeat of a `requestId` whose first attempt is still running carries `reasonCode: REQUEST_IN_PROGRESS` and `requestInProgress: true`, so repeat the same call with the same `requestId`. A `SERVICE_UNAVAILABLE` with `reasonCode: WRITE_UNCONFIRMED` is a write whose answer was lost: it may have been made, and `hint` says whether the same call can be sent again.",
       }),
     }),
   })

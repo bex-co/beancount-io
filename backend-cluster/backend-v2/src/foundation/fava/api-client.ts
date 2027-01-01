@@ -126,10 +126,45 @@ export class FavaApiError extends Error {
     public readonly retryAfter?: number,
     /** No connection was made, so the ledger never saw the request. */
     public readonly notSent = false,
+    /** The request asked for a change ({@link asksForChange}). */
+    public readonly write = false,
   ) {
     super(message);
     this.name = "FavaApiError";
   }
+
+  /**
+   * Whether the change it asked for may have been made, or may be yet: the
+   * request went out, and nothing came back that says otherwise. A 5xx says
+   * nothing, whether the ledger service or a proxy before it answered: the
+   * service sends one for a commit whose outcome it does not know, and its
+   * other ones look the same (w31-routine/791).
+   */
+  get mayHaveLanded(): boolean {
+    return (
+      this.write &&
+      !this.notSent &&
+      (this.status === undefined || this.status >= 500)
+    );
+  }
+}
+
+/**
+ * The ledger service's routes that take a body and change no ledger: reports,
+ * with the refresh of prices, which fills a cache, BQL, and a read of several
+ * files.
+ */
+const ASKS_WITH_BODY = /^\/(?:reports|shell)\/|\/files-content$/;
+
+/** Whether a request changes something when it succeeds. A preview does not. */
+function asksForChange({
+  method = "GET",
+  path,
+  body,
+}: FullRequestParams): boolean {
+  if (method === "GET" || method === "HEAD") return false;
+  if (ASKS_WITH_BODY.test(path)) return false;
+  return (body as { dryRun?: unknown } | null | undefined)?.dryRun !== true;
 }
 
 /**
@@ -200,6 +235,7 @@ export class ApiClient extends Api<unknown> {
       params: FullRequestParams,
     ): Promise<HttpResponse<T, E>> => {
       const { path, method = "GET", signal: callerSignal } = params;
+      const write = asksForChange(params);
       const timeoutSignal = AbortSignal.timeout(this.timeoutMs);
       const signal = callerSignal
         ? AbortSignal.any([callerSignal, timeoutSignal])
@@ -218,6 +254,9 @@ export class ApiClient extends Api<unknown> {
             favaLogger.warn("onWrite hook failed", { err: String(err) });
           }
         }
+        // The answer broke off after its status, so nobody can say what it
+        // was. Left alone it read as a success without data.
+        if (response.error) throw response.error;
         return response;
       } catch (e: unknown) {
         // By name, not `instanceof Error`: the abort reason is a DOMException,
@@ -233,6 +272,9 @@ export class ApiClient extends Api<unknown> {
             504,
             undefined,
             true,
+            undefined,
+            false,
+            write,
           );
         }
 
@@ -255,6 +297,7 @@ export class ApiClient extends Api<unknown> {
           false,
           retryAfter,
           connectionNeverMade(e),
+          write,
         );
       }
     };

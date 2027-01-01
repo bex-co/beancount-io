@@ -15,6 +15,7 @@ import {
   ServiceUnavailableError,
   UnbalancedTransactionError,
   UnauthenticatedError,
+  UnconfirmedWriteError,
 } from "@/shared/errors";
 import { FavaApiError } from "./api-client";
 
@@ -305,10 +306,10 @@ export function ledgerNameReservedConflict(message: string): ConflictError {
 }
 
 /**
- * What an agent is told when the ledger did not answer in time (w23-routine/m34). A
- * timeout is not "down": the request reached the engine, which may have acted
- * on it, so the remedy differs for a read (just ask again) and a write (check
- * first, or resend an entry write or a creation under its `requestId`).
+ * What an agent is told when the ledger did not answer a read in time
+ * (w23-routine/m34). A timeout is not "down", so asking again is the remedy. A
+ * write that timed out is an {@link UnconfirmedWriteError}; the sentence on
+ * writes is for a tool that read on the way to one.
  */
 const TIMEOUT_HINT =
   "The ledger did not answer before the deadline. A read is safe to retry. A write may already have committed: re-read the ledger before repeating it, or resend an entry write or a ledger creation with the same `requestId` so nothing is applied twice.";
@@ -350,7 +351,7 @@ export function favaApiErrorToDomainError(
   error: FavaApiError,
   operation: string,
 ): DomainError {
-  if (error.timedOut) {
+  if (error.timedOut && !error.mayHaveLanded) {
     return new ServiceUnavailableError("Ledger API", undefined, TIMEOUT_HINT);
   }
   const code = error.body?.code?.toUpperCase();
@@ -406,6 +407,9 @@ export function favaApiErrorToDomainError(
       typeof details?.entry === "number" ? details.entry : undefined;
     return new UnbalancedTransactionError(message, residual, entry);
   }
+
+  // No code above explained it, so nothing says that the write was refused.
+  if (error.mayHaveLanded) return new UnconfirmedWriteError("Ledger API");
 
   switch (error.status) {
     case 400:

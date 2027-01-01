@@ -24,6 +24,10 @@ import {
   runIdempotentSliceWrite,
   type SliceSend,
 } from "@/features/ledger/utils/source-slice-idempotency";
+import {
+  explainUnconfirmed,
+  TWIN_HINT,
+} from "@/features/ledger/utils/unconfirmed-write";
 import { directiveLimitExemptParams } from "@/features/ledger/operations/directive-limit-bypass";
 import { normalizeJournalKinds } from "@/features/ledger/utils/journal-kinds";
 import { assertAmountsFitEngineDecimal } from "@/features/ledger/utils/engine-decimal";
@@ -714,18 +718,20 @@ export class LedgerJournalService
       })),
     );
 
-    const data = await unwrapFavaResponse(
-      favaApiClient.journal.moveSourceSlices(ledgerOwner, ledgerName, {
-        entries: entries.map((e) => ({
-          entry_hash: e.entryHash,
-          sha256sum: e.sha256sum,
-        })),
-        to_path: toPath,
-        ...(includeFrom !== undefined && { include_from: includeFrom }),
-        ...((allowInvalid || dryRun) && { allowInvalid: true }),
-        ...(dryRun && { dryRun: true }),
-      }),
-      "move source slices",
+    const data = await explainUnconfirmed(TWIN_HINT, () =>
+      unwrapFavaResponse(
+        favaApiClient.journal.moveSourceSlices(ledgerOwner, ledgerName, {
+          entries: entries.map((e) => ({
+            entry_hash: e.entryHash,
+            sha256sum: e.sha256sum,
+          })),
+          to_path: toPath,
+          ...(includeFrom !== undefined && { include_from: includeFrom }),
+          ...((allowInvalid || dryRun) && { allowInvalid: true }),
+          ...(dryRun && { dryRun: true }),
+        }),
+        "move source slices",
+      ),
     );
     return {
       message: data.message,

@@ -374,6 +374,7 @@ export class ServiceUnavailableError extends DomainError {
     hint?: string,
     /** The service never saw the request, so a write sent to it did nothing. */
     readonly notSent = false,
+    details?: Record<string, unknown>,
   ) {
     super(
       ErrorCategory.SERVICE_UNAVAILABLE,
@@ -382,8 +383,36 @@ export class ServiceUnavailableError extends DomainError {
         service,
         ...(retryAfter ? { retryAfter } : {}),
         ...(hint ? { hint } : {}),
+        ...details,
       },
     );
+  }
+}
+
+/**
+ * A write that was sent and got no answer: it may have been made, or may be
+ * yet (w31-routine/791).
+ *
+ * It stays a SERVICE_UNAVAILABLE, which the dashboard and the app read as "may
+ * have been saved". `reasonCode` is what tells it from an outage that wrote
+ * nothing, on every surface, and a client that does not know it loses nothing.
+ * Only the operation knows whether sending it again is safe, so each says so
+ * with {@link withHint}.
+ *
+ * Category: SERVICE_UNAVAILABLE (HTTP 503), with `reasonCode: "WRITE_UNCONFIRMED"`.
+ */
+export class UnconfirmedWriteError extends ServiceUnavailableError {
+  constructor(
+    private readonly service: string,
+    hint = "No answer came back, so this write may have been made, or may still be made. Read what it changes before sending it again.",
+  ) {
+    super(service, undefined, hint, false, { reasonCode: "WRITE_UNCONFIRMED" });
+    this.message = `${service} did not confirm this write; it may have been made`;
+  }
+
+  /** The same, with what to do about this write. */
+  withHint(hint: string): UnconfirmedWriteError {
+    return new UnconfirmedWriteError(this.service, hint);
   }
 }
 

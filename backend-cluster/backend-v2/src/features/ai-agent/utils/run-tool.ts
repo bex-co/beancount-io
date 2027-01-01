@@ -1,6 +1,10 @@
 import type { ILogger } from "@/shared/logger";
 import { ZodError } from "zod";
-import { DomainError, ErrorCategory } from "@/shared/errors";
+import {
+  DomainError,
+  ErrorCategory,
+  UnconfirmedWriteError,
+} from "@/shared/errors";
 import type { ToolError } from "../tools/types";
 
 /**
@@ -49,9 +53,11 @@ export async function runToolSafely<T>({
         : String(err);
     logger[level](message, { ...context, error: msg });
     const metadata = err instanceof DomainError ? err.metadata : undefined;
+    // `formatError` says that the write failed, which nobody knows of this one.
+    const plain = !formatError || err instanceof UnconfirmedWriteError;
     return {
       ok: false,
-      error: formatError ? formatError(msg) : msg,
+      error: plain ? msg : formatError(msg),
       ...(err instanceof DomainError && { errorCode: err.category }),
       ...(invalidInput && { errorCode: ErrorCategory.BAD_USER_INPUT }),
       ...(typeof metadata?.hint === "string" && { errorHint: metadata.hint }),

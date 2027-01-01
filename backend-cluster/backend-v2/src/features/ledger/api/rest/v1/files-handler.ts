@@ -3,6 +3,10 @@ import { NotFoundError } from "@/shared/errors";
 import { resolveCommitMessage } from "@/features/ledger/utils/commit-message-alias";
 import { inLedgerWriteTurn } from "@/features/ledger/utils/ledger-write-turn";
 import {
+  explainUnconfirmed,
+  GUARDED_FILES_HINT,
+} from "@/features/ledger/utils/unconfirmed-write";
+import {
   DELETE_INCLUDE_GUARD_DESCRIPTION,
   planIncludeRemovals,
   repoServiceFileAccess,
@@ -316,7 +320,9 @@ export const FILE_ROUTES = [
       };
       return dryRun
         ? checkAndCommit()
-        : inLedgerWriteTurn(write.ledgerId, checkAndCommit);
+        : explainUnconfirmed(GUARDED_FILES_HINT, () =>
+            inLedgerWriteTurn(write.ledgerId, checkAndCommit),
+          );
     },
   }),
 
@@ -420,7 +426,9 @@ export const FILE_ROUTES = [
       };
       return dryRun
         ? checkAndCommit()
-        : inLedgerWriteTurn(ledgerId, checkAndCommit);
+        : explainUnconfirmed(GUARDED_FILES_HINT, () =>
+            inLedgerWriteTurn(ledgerId, checkAndCommit),
+          );
     },
   }),
 ] as const;

@@ -2,6 +2,7 @@ import { posix } from "node:path";
 import {
   type EntryWriteRun,
   runIdempotentEntryWrite,
+  unconfirmedWhileOpen,
 } from "@/features/ledger/utils/entry-write-idempotency";
 import { retryLostEntryWriteRace } from "@/features/ledger/utils/entry-write-race";
 import {
@@ -234,18 +235,20 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       // (w31-routine/007): two inserts at once both commit (w31-routine/433).
       // Inside the id's claim: a retry is the same write, not a second one.
       write: (run?: EntryWriteRun<string>) =>
-        retryLostEntryWriteRace(
-          ledgerId,
-          () =>
-            this.insertAuthorized({
-              ledgerId,
-              receiptObjectKey,
-              input,
-              identity,
-              linkId,
-              run,
-            }),
-          { firstAtOnce: true },
+        unconfirmedWhileOpen(run, () =>
+          retryLostEntryWriteRace(
+            ledgerId,
+            () =>
+              this.insertAuthorized({
+                ledgerId,
+                receiptObjectKey,
+                input,
+                identity,
+                linkId,
+                run,
+              }),
+            { firstAtOnce: true },
+          ),
         ),
     }).catch((error: unknown) => {
       // The insert takes no allowInvalid, so its refusals must not offer one.
