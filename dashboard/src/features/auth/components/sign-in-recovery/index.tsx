@@ -19,6 +19,7 @@ import { PasswordInput } from "@/features/auth/components/password-input";
 import { ScriptRequiredNotice } from "@/common/components/script-required-notice";
 import { useHydrated } from "@/common/hooks/use-hydrated";
 import { readAuthRetry } from "@/features/auth/lib/auth-retry";
+import { requestMailWithReturn } from "@/features/auth/lib/mail-with-return";
 
 type RecoveryFormData = { email: string; code: string; password: string };
 type RecoveryError =
@@ -141,7 +142,9 @@ export function SignInRecovery({
     inFlight.current = true;
     setError(null);
     try {
-      const result = await requestMail({ variables: { email, returnTo } });
+      const result = await requestMailWithReturn(returnTo, (next) =>
+        requestMail({ variables: { email, returnTo: next } }),
+      );
       if (result.data?.requestSignInRecovery.success) {
         setSent(true);
         setCooldown({ at: Date.now() + 60_000, action: "mail" });

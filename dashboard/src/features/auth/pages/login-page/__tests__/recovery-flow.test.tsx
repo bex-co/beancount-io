@@ -72,6 +72,7 @@ function network({ keepsSession = true, selfHost = false } = {}) {
     variables: Record<string, unknown>;
     succeed: (data: Record<string, unknown>) => void;
     refuse: (code: string, retryAfter?: number) => void;
+    lose: () => void;
   };
   const pending: Pending[] = [];
   let identityChecks = 0;
@@ -124,6 +125,7 @@ function network({ keepsSession = true, selfHost = false } = {}) {
               });
               observer.complete();
             },
+            lose: () => observer.error(new TypeError("Failed to fetch")),
           });
         }),
     ),
@@ -610,6 +612,106 @@ describe("the real login form and Apollo recovery mutations", () => {
       expect(api.pending).toHaveLength(0);
     },
   );
+});
+
+// The API's check of a path is stricter than the dashboard's, and a shared
+// Query link can be longer than it takes (w31-routine/750).
+describe("a recovery mail asked for with a way back", () => {
+  const LONG = `/ledger/owner/book/query?q=${"a".repeat(2048)}`;
+  const PAGE = "/ledger/owner/book?view=journal";
+  const NO_MAIL = "Could not request a recovery email. Please try again.";
+
+  /** Asks for the mail on the page that a throttled sign-in leads to. */
+  async function askForMail(next?: string) {
+    mocks.search = { next };
+    const api = network();
+    render(api.page());
+    const user = await credentials();
+    await user.click(
+      screen.getByRole("button", { name: "Sign In", exact: true }),
+    );
+    await waitFor(() => expect(api.pending).toHaveLength(1));
+    await act(async () => api.pending[0].refuse("RATE_LIMITED", 900));
+    await user.click(
+      screen.getByRole("button", { name: "Verify email to sign in" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Send recovery email" }),
+    );
+    await waitFor(() => expect(api.pending).toHaveLength(2));
+    return api;
+  }
+
+  it.each([
+    ["more than 2048 characters", LONG],
+    ["an encoded backslash", "/ledger/owner/book/file/a%5Cb.bean"],
+  ])(
+    "is asked for once more without it when the API refuses %s",
+    async (_label, next) => {
+      const api = await askForMail(next);
+      expect(api.pending[1].variables).toEqual({
+        email: EMAIL,
+        returnTo: next,
+      });
+      await act(async () => api.pending[1].refuse("BAD_USER_INPUT"));
+      await waitFor(() => expect(api.pending).toHaveLength(3));
+      expect(api.pending[2].name).toBe("RequestSignInRecovery");
+      expect(api.pending[2].variables).toEqual({ email: EMAIL });
+      expect(screen.queryByRole("alert")).toBeNull();
+
+      // Still one request at a time.
+      fireEvent.submit(screen.getByLabelText("Email address").closest("form")!);
+      await act(async () =>
+        api.pending[2].succeed({ requestSignInRecovery: { success: true } }),
+      );
+      expect(
+        await screen.findByText(/If this address has an account/),
+      ).toHaveAttribute("role", "status");
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Send another recovery email" }),
+      ).toBeDisabled();
+      expect(api.pending).toHaveLength(3);
+    },
+  );
+
+  it.each([
+    ["too many requests", PAGE, "RATE_LIMITED", NO_MAIL],
+    [
+      "an outage",
+      PAGE,
+      "SERVICE_UNAVAILABLE",
+      "Sign-in is temporarily unavailable.",
+    ],
+    ["a server error", PAGE, "INTERNAL_SERVER_ERROR", NO_MAIL],
+    ["a lost connection", PAGE, undefined, NO_MAIL],
+    ["a refusal when there is no path", undefined, "BAD_USER_INPUT", NO_MAIL],
+  ])(
+    "is asked for once after %s, which keeps its message",
+    async (_label, next, code, message) => {
+      const api = await askForMail(next);
+      await act(async () => {
+        if (code) api.pending[1].refuse(code);
+        else api.pending[1].lose();
+      });
+      expect(await screen.findByRole("alert")).toHaveTextContent(message);
+      expect(screen.queryByText(/If this address has an account/)).toBeNull();
+      expect(api.pending).toHaveLength(2);
+    },
+  );
+
+  it("says so when the second request is over the limit, and asks no third time", async () => {
+    const api = await askForMail(LONG);
+    await act(async () => api.pending[1].refuse("BAD_USER_INPUT"));
+    await waitFor(() => expect(api.pending).toHaveLength(3));
+    await act(async () => api.pending[2].refuse("RATE_LIMITED", 30));
+    expect(await screen.findByRole("alert")).toHaveTextContent(NO_MAIL);
+    expect(screen.getByText(/Try again at/)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Send recovery email" }),
+    ).toBeDisabled();
+    expect(api.pending).toHaveLength(3);
+  });
 });
 
 describe("a sign-in the browser or the server cannot let through", () => {

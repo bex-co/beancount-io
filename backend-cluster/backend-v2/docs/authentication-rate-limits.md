@@ -156,10 +156,11 @@ and OAuth grants. Neither resetting nor recovery clears request volume.
 
 GraphQL `sendForgotPasswordLink(email, returnTo)` takes the same optional
 validated local `returnTo`, and both links in the reset email carry it as
-`next`. After the reset the dashboard hands it to the sign-in page. An unsafe
-path or one over 2048 characters refuses the request before anything is queued,
-alike for known and unknown addresses. The dashboard then asks once more
-without the path, as it does when an older API does not know the argument.
+`next`. After the reset the dashboard hands it to the sign-in page. In both
+mutations an unsafe path or one over 2048 characters refuses the request before
+it is counted or queued, alike for known and unknown addresses. The dashboard
+then asks once more without the path, as it does when an older API does not
+know the argument.
 
 If the delivered proof expired or was consumed, wait for the applicable
 delivery/request window and request a new message. Repeated requests during a

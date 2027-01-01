@@ -4,7 +4,6 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { CheckCircle2, MailX } from "lucide-react";
-import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { useMutation, useQuery } from "@apollo/client/react";
 import { Button } from "@/common/components/ui/button";
 import { Input } from "@/common/components/ui/input";
@@ -18,28 +17,13 @@ import {
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { getSafeRedirectPath } from "@/common/lib/auth/auth";
+import { requestMailWithReturn } from "@/features/auth/lib/mail-with-return";
 
 type ForgotPasswordFormProps = {
   onBackToSignIn?: () => void;
   /** Where the user was going: the mailed link leads back there. */
   returnTo?: string;
 };
-
-/**
- * Whether the API refused a request for how it is written, which it does
- * before any mail: it predates `returnTo` (the two are deployed separately),
- * or its own check of the path is stricter than ours, as for a very long one.
- */
-function isRefusedAsWritten(error: unknown): boolean {
-  return (
-    CombinedGraphQLErrors.is(error) &&
-    error.errors.some(
-      ({ extensions }) =>
-        extensions?.code === "GRAPHQL_VALIDATION_FAILED" ||
-        extensions?.code === "BAD_USER_INPUT",
-    )
-  );
-}
 
 const createForgotPasswordSchema = (t: (key: string) => string) =>
   z.object({
@@ -112,25 +96,19 @@ export function ForgotPasswordForm({
     return forgotPasswordSchema.safeParse({ email: emailValue }).success;
   }, [emailValue, forgotPasswordSchema]);
 
-  const requestMail = async (email: string) => {
-    const next = getSafeRedirectPath(returnTo);
-    if (next) {
-      try {
-        return await sendLink({ variables: { email, returnTo: next } });
-      } catch (err: unknown) {
-        // The reset matters more than the way back: ask for it alone.
-        if (!isRefusedAsWritten(err)) throw err;
-      }
-    }
-    return sendLinkWithoutReturn({ variables: { email } });
-  };
-
   const onSubmit = async (data: ForgotPasswordFormData) => {
     setError("");
     setSuccess(false);
 
     try {
-      const response = await requestMail(data.email);
+      const { email } = data;
+      const response = await requestMailWithReturn(
+        getSafeRedirectPath(returnTo),
+        (next) =>
+          next
+            ? sendLink({ variables: { email, returnTo: next } })
+            : sendLinkWithoutReturn({ variables: { email } }),
+      );
 
       if (response.data?.sendForgotPasswordLink.success) {
         setSuccess(true);

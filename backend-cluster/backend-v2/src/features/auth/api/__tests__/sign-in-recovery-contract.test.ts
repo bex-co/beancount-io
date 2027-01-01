@@ -743,3 +743,43 @@ describe("the way back in a password reset mail, over HTTP GraphQL", () => {
     expect(fixture.user.getByMail).not.toHaveBeenCalled();
   });
 });
+
+describe("a request refused for its way back, over HTTP GraphQL", () => {
+  // Each passes the dashboard's own check of a path, so the dashboard sends it
+  // and then asks once more without it.
+  const paths = [
+    `/ledger/owner/books/query?q=${"a".repeat(2048)}`,
+    "/ledger/owner/books/file/a%5Cb.bean",
+  ];
+
+  it.each([
+    ["requestSignInRecovery", REQUEST],
+    ["sendForgotPasswordLink", REQUEST_RESET_WITH_RETURN],
+  ])(
+    "leaves the tries of %s whole, and the limit counts from there",
+    async (field, query) => {
+      const ask = async (email: string, returnTo?: string) =>
+        (await post(query, { email, returnTo })).body;
+
+      for (let attempt = 0; attempt < 10; attempt++) {
+        for (const path of paths) {
+          const known = await ask(ACCOUNT.email, path);
+          const unknown = await ask("unknown@example.com", path);
+          for (const { errors } of [known, unknown])
+            expect(errors?.[0].extensions.code).toBe("BAD_USER_INPUT");
+        }
+      }
+      expect(fixture.authMail.enqueue).not.toHaveBeenCalled();
+
+      for (let attempt = 0; attempt < 10; attempt++)
+        expect(await ask(ACCOUNT.email)).toEqual({
+          data: { [field]: { success: true } },
+        });
+      const over = await ask(ACCOUNT.email);
+      expect(over.errors?.[0].extensions.code).toBe("RATE_LIMITED");
+      expect(fixture.authMail.enqueue).toHaveBeenCalledTimes(10);
+      expect(fixture.user.getByMail).not.toHaveBeenCalled();
+      expect(fixture.sendgrid.sendMail).not.toHaveBeenCalled();
+    },
+  );
+});

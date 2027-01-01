@@ -559,11 +559,13 @@ export class AuthService implements IAuthService {
     kind: "reset" | "sign-in-recovery",
     returnTo?: string,
   ): Promise<string> => {
+    // Checked before the request is counted: the dashboard asks again without a
+    // refused path, and that must not cost the user a second try.
+    const next = validateAuthReturnPath(returnTo);
     email = email.trim().toLowerCase();
     await enforceMailRequestLimits(email, ip ?? UNKNOWN_CLIENT_ADDRESS);
     if (!z.email().max(254).safeParse(email).success)
       throw new BadUserInputError("Email is invalid");
-    const next = validateAuthReturnPath(returnTo);
     if (!this.enqueueAuthMail)
       throw new ServiceUnavailableError("Email delivery", 5);
     // Durable enqueue is identical for registered and unknown addresses. The
