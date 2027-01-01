@@ -283,7 +283,8 @@ describe("a failed Plaid call's log lines", () => {
       expect.objectContaining({
         level: "warn",
         module: "plaid-item-service",
-        message: "Failed to remove Item from Plaid (may already be removed)",
+        message:
+          "Failed to remove Item from Plaid; it may still be connected there",
         error: refusal("/item/remove"),
       }),
       expect.objectContaining({ message: "Plaid Item unlinked" }),
@@ -352,7 +353,7 @@ describe("a failed Plaid call's log lines", () => {
         level: "warn",
         module: "account-service",
         message:
-          "Failed to remove Plaid Item during account deletion (may already be removed)",
+          "Failed to remove Plaid Item during account deletion; it may still be connected at Plaid",
         itemId: ITEM.id,
         error: refusal("/item/remove"),
       }),
@@ -404,7 +405,7 @@ describe("a failed Plaid call's log lines", () => {
         level: "warn",
         module: "ledger-workflow",
         message:
-          "Failed to remove Plaid Item during ledger deletion (may already be removed)",
+          "Failed to remove Plaid Item during ledger deletion; it may still be connected at Plaid",
         ledgerId: "o/l",
         ledgerRepoId: 42,
         itemId: ITEM.id,

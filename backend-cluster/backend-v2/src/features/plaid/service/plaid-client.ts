@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   Configuration,
   PlaidApi,
@@ -28,6 +29,14 @@ import { plaidErrorOf } from "../utils/plaid-error";
 
 const plaidLogger = logger.child({ module: "plaid-client" });
 
+/** The pauses before `/item/remove` is tried a second and a third time. */
+const REMOVE_AGAIN_AFTER_MS = [250, 1_000];
+/**
+ * How long after the first try another may begin: a user waits for it. A try
+ * that Plaid leaves unanswered takes 5 seconds, and is followed by one more.
+ */
+const REMOVE_AGAIN_WITHIN_MS = 6_000;
+
 export interface IPlaidClient {
   createLinkToken(userId: string): Promise<string>;
   createUpdateModeLinkToken(
@@ -43,6 +52,11 @@ export interface IPlaidClient {
     cursor?: string,
   ): Promise<PlaidTransactionsSyncResult>;
   getInstitution(institutionId: string): Promise<PlaidInstitutionDetails>;
+  /**
+   * End a bank's connection at Plaid. Resolves once it has ended, which Plaid
+   * may also say by not knowing it any more. A failure that may pass is tried
+   * again for a few seconds; what is thrown leaves the bank possibly connected.
+   */
   removeItem(accessToken: string): Promise<void>;
   /**
    * The JWK Plaid signs webhooks under `keyId`, or null when Plaid answers
@@ -269,16 +283,32 @@ export class PlaidClient implements IPlaidClient {
     };
   }
 
-  /**
-   * Remove (unlink) an Item from Plaid
-   */
   async removeItem(accessToken: string): Promise<void> {
     const request: ItemRemoveRequest = {
       access_token: accessToken,
     };
 
-    await this.client.itemRemove(request);
-    plaidLogger.info("Item removed from Plaid");
+    const started = performance.now();
+    for (const pause of [...REMOVE_AGAIN_AFTER_MS, undefined]) {
+      try {
+        await this.client.itemRemove(request);
+        plaidLogger.info("Item removed from Plaid");
+        return;
+      } catch (error) {
+        const errorCode = plaidErrorOf(error)?.errorCode;
+        if (errorCode && ENDED_ITEM_CODES.has(errorCode)) {
+          plaidLogger.info("Item was no longer at Plaid", { errorCode });
+          return;
+        }
+        if (
+          pause === undefined ||
+          !isPassingFailure(error) ||
+          performance.now() - started + pause > REMOVE_AGAIN_WITHIN_MS
+        )
+          throw error;
+        await sleep(pause);
+      }
+    }
   }
 
   /**
@@ -317,6 +347,29 @@ export class PlaidClient implements IPlaidClient {
     // Convert JWKPublicKey to a plain object
     return response.data.key as unknown as Record<string, unknown>;
   }
+}
+
+/**
+ * Plaid's answers that an Item is gone: it was removed before, by us, by its
+ * user at my.plaid.com or by Plaid's support; it was removed while this call
+ * ran; or Plaid has no Item for the token. Every other answer leaves it there,
+ * `ITEM_LOGIN_REQUIRED` and the other Item errors included.
+ *
+ * @see https://plaid.com/docs/errors/item/#item_not_found
+ * @see https://plaid.com/docs/errors/item/#item_concurrently_deleted
+ * @see https://plaid.com/docs/errors/invalid-input/#invalid_access_token
+ */
+const ENDED_ITEM_CODES: ReadonlySet<string> = new Set([
+  "ITEM_NOT_FOUND",
+  "ITEM_CONCURRENTLY_DELETED",
+  "INVALID_ACCESS_TOKEN",
+]);
+
+/** No answer, a fault of Plaid's or its rate limit: the next try may work. */
+function isPassingFailure(error: unknown): boolean {
+  if (!isAxiosError(error)) return false;
+  const status = error.response?.status;
+  return status === undefined || status === 429 || status >= 500;
 }
 
 /**

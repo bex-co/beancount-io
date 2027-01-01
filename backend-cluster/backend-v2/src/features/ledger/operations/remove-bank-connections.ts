@@ -16,13 +16,14 @@ type EndBanksDeps = {
 };
 
 /**
- * Revoke bank connections at Plaid, while their rows still hold the tokens.
- * Never throws: Plaid may have ended one already, so a failure is logged with
- * `context` and stops neither the others nor the deletion of the rows.
+ * End bank connections at Plaid, while their rows still hold the tokens.
+ * Never throws: a failure stops neither the others nor the deletion of the
+ * rows. The bank may then still be connected, and with its row goes the only
+ * token that ends it from here, so the log names it by Plaid's own ID.
  */
 export async function endBanksAtPlaid(
   { plaidClient, log, during }: EndBanksDeps,
-  banks: readonly Pick<PlaidItem, "id" | "accessToken">[],
+  banks: readonly Pick<PlaidItem, "id" | "itemId" | "accessToken">[],
   context: Record<string, unknown>,
 ): Promise<void> {
   await Promise.all(
@@ -31,8 +32,13 @@ export async function endBanksAtPlaid(
         await plaidClient.removeItem(readBankToken(bank));
       } catch (error) {
         log.warn(
-          `Failed to remove Plaid Item during ${during} (may already be removed)`,
-          { ...context, itemId: bank.id, error: summarizeHttpError(error) },
+          `Failed to remove Plaid Item during ${during}; it may still be connected at Plaid`,
+          {
+            ...context,
+            itemId: bank.id,
+            plaidItemId: bank.itemId,
+            error: summarizeHttpError(error),
+          },
         );
       }
     }),

@@ -1415,7 +1415,7 @@ export class PlaidItemService implements IPlaidItemService {
       itemServiceLogger.warn(
         err instanceof BankLinkUnreadableError
           ? "Unlinking a bank whose stored token cannot be read: it stays connected at Plaid"
-          : "Failed to remove Item from Plaid (may already be removed)",
+          : "Failed to remove Item from Plaid; it may still be connected there",
         {
           itemId,
           plaidItemId: item.itemId,

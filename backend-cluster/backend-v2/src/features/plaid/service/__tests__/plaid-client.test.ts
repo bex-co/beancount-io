@@ -105,3 +105,28 @@ describe("PlaidClient.getWebhookVerificationKey", () => {
     );
   });
 });
+
+describe("PlaidClient.removeItem", () => {
+  // What Plaid may answer is in plaid-end-connection.integration.test.ts.
+  it("asks once more when Plaid does not answer, since each try takes its 5 seconds", async () => {
+    let now = 0;
+    jest.spyOn(performance, "now").mockImplementation(() => now);
+    const timeout = new AxiosError(
+      "timeout of 5000ms exceeded",
+      AxiosError.ECONNABORTED,
+      config,
+      {},
+    );
+    const itemRemove = jest
+      .spyOn(PlaidApi.prototype, "itemRemove")
+      .mockImplementation(async () => {
+        now += 5_000;
+        throw timeout;
+      });
+
+    await expect(plaidClient().removeItem("token")).rejects.toBe(timeout);
+
+    expect(itemRemove).toHaveBeenCalledTimes(2);
+    jest.restoreAllMocks();
+  });
+});
