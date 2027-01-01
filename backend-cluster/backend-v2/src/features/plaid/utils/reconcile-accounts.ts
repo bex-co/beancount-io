@@ -60,17 +60,104 @@ export interface ReconcileAccountsResult {
  * Shared by `PlaidItemService.reconcileItemAccounts` (the user-confirmed path,
  * which deletes) and `PlaidSyncService.syncItemTransactions` (which only adds,
  * so a dropped client-side reconcile self-heals on the next sync).
+ *
+ * Two of them for one Item can meet, and the accounts must end as the user chose
+ * them last. So what is written comes from an answer that Plaid gave while this
+ * one held the lock on the Item: whichever held it before is done, and had an
+ * older answer (w31-routine/756).
  */
 export async function reconcileAccounts(
   deps: ReconcileAccountsDeps,
   params: ReconcileAccountsParams,
 ): Promise<ReconcileAccountsResult> {
   const { plaidClient, models, db } = deps;
-  const { itemId, accessToken, allowDeletes, dryRun = false } = params;
+  const { itemId, accessToken, dryRun = false } = params;
 
+  // Most calls find nothing to do and end here, without a transaction. They wait
+  // for one that is writing, whose answer may be older than this one.
   const remoteAccounts = await plaidClient.getAccounts(accessToken);
-  const localAccounts = await models.plaidAccount.getByItemId(db, itemId);
+  const localAccounts = await models.plaidAccount.getByItemId(db, itemId, {
+    lockItem: !dryRun,
+  });
+  const seen = diffAccounts(params, remoteAccounts, localAccounts);
+  logCurrencyMismatches(itemId, remoteAccounts, localAccounts);
 
+  if (seen.toCreate.length === 0 && seen.toDelete.length === 0) {
+    logStaleAccounts(itemId, seen);
+    return {
+      addedAccounts: [],
+      removedCount: 0,
+      staleCount: seen.stale.length,
+    };
+  }
+
+  // A preview is this same diff, of what Plaid shares at the moment
+  // (w3-routine/m8).
+  if (dryRun) {
+    return {
+      addedAccounts: [],
+      removedCount: 0,
+      staleCount: seen.stale.length,
+      dryRun: true,
+      wouldAdd: seen.toCreate.map((a) => ({
+        accountId: a.accountId,
+        accountName: a.name,
+        mask: a.mask ?? undefined,
+      })),
+      wouldDelete: seen.toDelete.map((a) => ({
+        accountId: a.accountId,
+        accountName: a.accountName,
+        ledgerAccount: a.ledgerAccount ?? undefined,
+      })),
+    };
+  }
+
+  // The answer above may be old by now. Plaid's client gives up after 5 seconds,
+  // and the lock ends with it: an answer that fails or names no account throws,
+  // and nothing is changed.
+  return db.transaction(async (tx) => {
+    // Before Plaid is asked, so that an account does not come back which Plaid's
+    // own notification removes meanwhile.
+    const current = await models.plaidAccount.getByItemId(tx, itemId, {
+      lockItem: true,
+    });
+    const diff = diffAccounts(
+      params,
+      await plaidClient.getAccounts(accessToken),
+      current,
+    );
+    logStaleAccounts(itemId, diff);
+
+    const addedAccounts: PlaidAccount[] = [];
+    for (const account of diff.toCreate) {
+      const added = await createAccount(tx, models, itemId, account);
+      if (added) addedAccounts.push(added);
+    }
+    for (const account of diff.toDelete) {
+      await models.plaidAccount.deleteForItem(tx, account.id, itemId);
+    }
+
+    return {
+      addedAccounts,
+      removedCount: diff.toDelete.length,
+      staleCount: diff.stale.length,
+    };
+  });
+}
+
+interface AccountsDiff {
+  toCreate: PlaidAccountInfo[];
+  /** Accounts we store and Plaid no longer shares. */
+  stale: PlaidAccount[];
+  /** Those of them that `allowDeletes` permits to delete. */
+  toDelete: PlaidAccount[];
+}
+
+function diffAccounts(
+  { itemId, allowDeletes }: ReconcileAccountsParams,
+  remoteAccounts: PlaidAccountInfo[],
+  localAccounts: PlaidAccount[],
+): AccountsDiff {
   // Guard the blast radius: deleting is irreversible, so never let a single
   // anomalous empty response wipe out every account and its transactions.
   if (remoteAccounts.length === 0 && localAccounts.length > 0) {
@@ -86,13 +173,18 @@ export async function reconcileAccounts(
   // Keyed on Plaid's account_id, not our own pacc_ primary key.
   const remoteIds = new Set(remoteAccounts.map((a) => a.accountId));
   const localIds = new Set(localAccounts.map((a) => a.accountId));
-
-  const toCreate = remoteAccounts.filter((a) => !localIds.has(a.accountId));
   const stale = localAccounts.filter((a) => !remoteIds.has(a.accountId));
-  const toDelete = allowDeletes ? stale : [];
+  return {
+    toCreate: remoteAccounts.filter((a) => !localIds.has(a.accountId)),
+    stale,
+    toDelete: allowDeletes ? stale : [],
+  };
+}
 
-  logCurrencyMismatches(itemId, remoteAccounts, localAccounts);
-
+function logStaleAccounts(
+  itemId: string,
+  { stale, toDelete }: AccountsDiff,
+): void {
   if (toDelete.length > 0) {
     // Hard deletes cascade to plaid_transactions, so leave a trail.
     reconcileLogger.info("Deleting Plaid accounts no longer shared", {
@@ -111,73 +203,41 @@ export async function reconcileAccounts(
       { itemId, staleCount: stale.length },
     );
   }
+}
 
-  if (toCreate.length === 0 && toDelete.length === 0) {
-    return { addedAccounts: [], removedCount: 0, staleCount: stale.length };
+/**
+ * Null when this account_id is stored already. A bank that is being linked stores
+ * its accounts without the lock, and its first sync can come in between. For
+ * another Item it should be impossible, because Plaid derives account_id per Item,
+ * but one bad row must not abort the whole reconcile. PostgreSQL ends a
+ * transaction in which a statement fails, hence one of its own, or a savepoint.
+ */
+export async function createAccount(
+  db: DbExecutor,
+  models: ReconcileAccountsDeps["models"],
+  itemId: string,
+  account: PlaidAccountInfo,
+): Promise<PlaidAccount | null> {
+  try {
+    return await db.transaction((tx) =>
+      models.plaidAccount.create(tx, {
+        plaidItemId: itemId,
+        accountId: account.accountId,
+        accountName: account.name,
+        accountType: account.type,
+        accountSubtype: account.subtype ?? undefined,
+        mask: account.mask ?? undefined,
+        currency: account.currency ?? undefined,
+      }),
+    );
+  } catch (err) {
+    if (!isUniqueViolation(err)) throw err;
+    reconcileLogger.error("Plaid account_id is stored already", {
+      itemId,
+      accountId: account.accountId,
+    });
+    return null;
   }
-
-  // The diff above is the whole decision — what Plaid shares, what we store,
-  // and which of the difference `allowDeletes` permits acting on. Returning it
-  // here is an exact preview, not an estimate, because the write below acts on
-  // these very lists (w3-routine/m8).
-  if (dryRun) {
-    return {
-      addedAccounts: [],
-      removedCount: 0,
-      staleCount: stale.length,
-      dryRun: true,
-      wouldAdd: toCreate.map((a) => ({
-        accountId: a.accountId,
-        accountName: a.name,
-        mask: a.mask ?? undefined,
-      })),
-      wouldDelete: toDelete.map((a) => ({
-        accountId: a.accountId,
-        accountName: a.accountName,
-        ledgerAccount: a.ledgerAccount ?? undefined,
-      })),
-    };
-  }
-
-  const addedAccounts: PlaidAccount[] = [];
-  await db.transaction(async (tx) => {
-    for (const account of toCreate) {
-      try {
-        addedAccounts.push(
-          await models.plaidAccount.create(tx, {
-            plaidItemId: itemId,
-            accountId: account.accountId,
-            accountName: account.name,
-            accountType: account.type,
-            accountSubtype: account.subtype ?? undefined,
-            mask: account.mask ?? undefined,
-            currency: account.currency ?? undefined,
-          }),
-        );
-      } catch (err) {
-        // plaid_accounts.account_id is globally unique rather than unique per
-        // item. Plaid derives account_id per Item so a collision should be
-        // impossible, but one bad row must not abort the whole reconcile.
-        if (isUniqueViolation(err)) {
-          reconcileLogger.error("Plaid account_id collision during reconcile", {
-            itemId,
-            accountId: account.accountId,
-          });
-          continue;
-        }
-        throw err;
-      }
-    }
-    for (const account of toDelete) {
-      await models.plaidAccount.deleteForItem(tx, account.id, itemId);
-    }
-  });
-
-  return {
-    addedAccounts,
-    removedCount: toDelete.length,
-    staleCount: stale.length,
-  };
 }
 
 /**
@@ -207,12 +267,14 @@ function logCurrencyMismatches(
   }
 }
 
-/** Postgres unique-violation SQLSTATE, surfaced by `pg` as `error.code`. */
+/**
+ * Postgres unique-violation SQLSTATE. `pg` surfaces it as `error.code`, and
+ * Drizzle throws an error of its own with that one as its `cause`.
+ */
 function isUniqueViolation(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "code" in err &&
-    (err as { code?: unknown }).code === "23505"
+  const codeOf = (error: unknown) =>
+    (error as { code?: unknown } | null | undefined)?.code;
+  return [err, (err as Error | undefined)?.cause].some(
+    (error) => codeOf(error) === "23505",
   );
 }

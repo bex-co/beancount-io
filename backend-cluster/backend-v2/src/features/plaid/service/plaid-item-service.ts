@@ -37,7 +37,7 @@ import {
 } from "../utils/mark-bank-repaired";
 import { readBankToken } from "../utils/read-bank-token";
 import { mapToCategorizationFormat } from "../utils/plaid-mapper";
-import { reconcileAccounts } from "../utils/reconcile-accounts";
+import { createAccount, reconcileAccounts } from "../utils/reconcile-accounts";
 import { LLMClient } from "@/features/llm/utils/llm-client";
 import { categorizeTransactions } from "@/features/llm/utils/categorize-transactions";
 import { estimateCategorizationTokens } from "@/features/llm/utils/categorize-transactions/estimate-tokens";
@@ -1203,17 +1203,14 @@ export class PlaidItemService implements IPlaidItemService {
     const accounts = await this.plaidClient.getAccounts(accessToken);
     const createdAccounts = [];
     for (const account of accounts) {
-      createdAccounts.push(
-        await this.models.plaidAccount.create(this.db, {
-          plaidItemId: item.id,
-          accountId: account.accountId,
-          accountName: account.name,
-          accountType: account.type,
-          accountSubtype: account.subtype ?? undefined,
-          mask: account.mask ?? undefined,
-          currency: account.currency ?? undefined,
-        }),
-      );
+      // A sync that Plaid's first notification started can have stored it
+      // already, and the bank is linked all the same (w31-routine/756).
+      const stored =
+        (await createAccount(this.db, this.models, item.id, account)) ??
+        (await this.models.plaidAccount.getByItemId(this.db, item.id)).find(
+          ({ accountId }) => accountId === account.accountId,
+        );
+      if (stored) createdAccounts.push(stored);
     }
 
     itemServiceLogger.info("Plaid Item created", {

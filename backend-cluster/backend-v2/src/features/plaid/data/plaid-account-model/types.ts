@@ -38,7 +38,16 @@ export interface IPlaidAccountModel {
     db: DbExecutor,
     accountId: string,
   ): Promise<PlaidAccount | null>;
-  getByItemId(db: DbExecutor, plaidItemId: string): Promise<PlaidAccount[]>;
+  /**
+   * With `lockItem` it first waits for every transaction that has read the Item's
+   * accounts in this way, and in a transaction the next one waits for it in turn
+   * (w31-routine/756).
+   */
+  getByItemId(
+    db: DbExecutor,
+    plaidItemId: string,
+    options?: { lockItem?: boolean },
+  ): Promise<PlaidAccount[]>;
   getEnabledByItemId(
     db: DbExecutor,
     plaidItemId: string,

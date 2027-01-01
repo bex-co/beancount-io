@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+import { toast } from "sonner";
 import { useMutation } from "@apollo/client/react";
 import { usePlaidReauth } from "../use-plaid-reauth";
 import { usePlaidUpdateModeLinkToken } from "../use-plaid-update-mode-link-token";
@@ -623,6 +624,36 @@ describe("usePlaidReauth", () => {
 
       expect(onSuccess).toHaveBeenCalledTimes(1);
       expect(result.current.error).toBeNull();
+    });
+
+    // Accounts that the user has just deselected stay connected then
+    // (w31-routine/756).
+    it("says so when the accounts could not be updated", async () => {
+      setupSplitMutations({
+        reconcile: vi.fn().mockRejectedValue(new Error("reconcile boom")),
+      });
+
+      await completePlaidFlow();
+
+      expect(vi.mocked(toast.success).mock.calls).toEqual([
+        ["Bank Reconnected", expect.anything()],
+      ]);
+      expect(vi.mocked(toast.error).mock.calls).toEqual([
+        [
+          "Could not update accounts",
+          expect.objectContaining({
+            description: expect.stringContaining("Manage accounts"),
+          }),
+        ],
+      ]);
+    });
+
+    it("says nothing of the accounts when they were updated", async () => {
+      setupSplitMutations();
+
+      await completePlaidFlow();
+
+      expect(toast.error).not.toHaveBeenCalled();
     });
 
     it("does not reconcile when the user exits without completing", async () => {

@@ -438,6 +438,17 @@ describe("Manage Banks", () => {
     expect(screen.getByText("Card Bank")).toHaveFocus();
   });
 
+  it("asks to sign in when a Reconnect that worked could not update the accounts", async () => {
+    draft();
+    await press(inBank("Card Bank", "Reconnect Bank")());
+    await settle("CreatePlaidUpdateModeLinkToken", "done");
+    await finishPlaid();
+    await settle("RefreshPlaidItemStatus", "done");
+    await settle("ReconcilePlaidAccounts", "signed out");
+    expect(toasts).toEqual([expect.stringMatching(/^Bank Reconnected/)]);
+    expectRevealedIn(card("Card Bank"));
+  });
+
   it("leads from Add accounts to the list it has filled", async () => {
     await press(inBank("Empty Bank", "Add accounts")());
     await settle("CreatePlaidUpdateModeLinkToken", "done");

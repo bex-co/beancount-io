@@ -57,7 +57,16 @@ export class PlaidAccountPostgresModel implements IPlaidAccountModel {
   public async getByItemId(
     db: DbExecutor,
     plaidItemId: string,
+    { lockItem = false }: { lockItem?: boolean } = {},
   ): Promise<PlaidAccount[]> {
+    // The Item's row and not the accounts': there may be none yet.
+    if (lockItem)
+      await db
+        .select({ id: plaidItems.id })
+        .from(plaidItems)
+        .where(eq(plaidItems.id, plaidItemId))
+        .for("update");
+
     const result = await db
       .select()
       .from(plaidAccounts)

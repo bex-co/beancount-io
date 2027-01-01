@@ -112,6 +112,12 @@ export function usePlaidReauth(
   const { t } = useTranslations();
   const reconnectedTitle = t("plaid.reauth.reconnected");
   const reconnectedDescription = t("plaid.reauth.reconnectedDescription");
+  const accountsFailedTitle = t(
+    "plaid.accountMapping.manageAccountsFailedTitle",
+  );
+  const accountsFailedDescription = t(
+    "plaid.accountMapping.manageAccountsFailed",
+  );
   const statusUpdateFailed = t("plaid.reauth.statusUpdateFailed");
   const statusUpdateFailedDescription = t(
     "plaid.reauth.statusUpdateFailedDescription",
@@ -162,19 +168,17 @@ export function usePlaidReauth(
         variables: { itemId, ledgerId },
       });
 
-      // Best-effort: a reconnect that worked must never be reported as failed
-      // just because the follow-up account reconcile did not. A missed
-      // reconcile self-heals — the next transaction sync re-adds any newly
-      // shared account.
+      // A reconnect that worked must never be reported as failed just because
+      // the follow-up account reconcile did not: that is a second message. The
+      // next transaction sync adds a newly shared account, but one that the
+      // user deselected stays until they choose again (w31-routine/756).
       // Last, and read the bank after it: with this call the server also syncs
       // what the bank missed while it waited (w31-routine/753).
+      let accountsFailure: unknown;
       try {
         await reconcileAccounts({ variables: { itemId, ledgerId } });
-      } catch (reconcileErr) {
-        console.error(
-          "Failed to reconcile accounts after reauth:",
-          reconcileErr,
-        );
+      } catch (failure) {
+        accountsFailure = failure;
       }
 
       reconnected = true;
@@ -183,6 +187,12 @@ export function usePlaidReauth(
         description: reconnectedDescription,
         duration: 4000,
       });
+      if (accountsFailure && !askToSignIn?.(accountsFailure)) {
+        toast.error(accountsFailedTitle, {
+          description: accountsFailedDescription,
+          duration: 6000,
+        });
+      }
     } catch (failure) {
       setFlowState(ReauthFlowState.ERROR);
       if (askToSignIn?.(failure)) {
@@ -200,6 +210,8 @@ export function usePlaidReauth(
     setSettled(true);
     if (reconnected) await onSuccess?.();
   }, [
+    accountsFailedDescription,
+    accountsFailedTitle,
     askToSignIn,
     onError,
     onSuccess,

@@ -1186,6 +1186,13 @@ settle the errors that came in before them and still wait to be applied; the
 reconcile settles such warnings too. A sync changes neither the status nor the
 error fields, so what Plaid reports while it runs stays.
 
+Two updates of one bank's accounts that meet, a reconcile with another or with a
+sync, run one after the other (w31-routine/756). Each asks Plaid while it holds
+the bank's row, so the accounts end as Plaid gave them last, and an account is
+removed with its staged transactions only when a reconcile's last answer from
+Plaid lacks it. When that answer fails or names no account, nothing is changed and
+the reconcile is a `BAD_USER_INPUT`.
+
 When a user takes our access to a bank, or to one account, away at Plaid, it is
 removed with its staged transactions, whatever the user may still do in the ledger
 (w31-routine/764). Plaid's other notifications, and every action on a bank on any
