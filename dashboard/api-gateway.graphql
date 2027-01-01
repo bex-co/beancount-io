@@ -2611,7 +2611,7 @@ type Mutation {
   createOneTimeToken: CreateOneTimeTokenResponse!
 
   """Send a password reset link to the user's email"""
-  sendForgotPasswordLink(email: String!): SendForgotPasswordLinkResponse!
+  sendForgotPasswordLink(email: String!, returnTo: String): SendForgotPasswordLinkResponse!
 
   """Reset user password using a token from the password reset email"""
   resetPassword(token: String!, newPassword: String!): ResetPasswordResponse!

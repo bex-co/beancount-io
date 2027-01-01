@@ -247,6 +247,9 @@ const REQUEST = `mutation($email: String!, $returnTo: String) {
 const REQUEST_RESET = `mutation($email: String!) {
   sendForgotPasswordLink(email: $email) { success }
 }`;
+const REQUEST_RESET_WITH_RETURN = `mutation($email: String!, $returnTo: String) {
+  sendForgotPasswordLink(email: $email, returnTo: $returnTo) { success }
+}`;
 const RECOVER = `mutation($email: String!, $challengeId: String!, $code: String!, $password: String!) {
   signInWithEmailCode(email: $email, challengeId: $challengeId, code: $code, password: $password) { token expireAt }
 }`;
@@ -656,5 +659,87 @@ describe("sign-in recovery over HTTP GraphQL", () => {
     );
     expect(independent.body.errors).toBeUndefined();
     expect(fixture.authMail.enqueue).toHaveBeenCalledTimes(11);
+  });
+});
+
+describe("the way back in a password reset mail, over HTTP GraphQL", () => {
+  const RESET_PAGE = "https://dashboard.example.com/auth/reset-password/";
+  const SENT = { data: { sendForgotPasswordLink: { success: true } } };
+
+  async function mailedLinks() {
+    await fixture.mail.processBatch();
+    const { text } = fixture.sendgrid.sendMail.mock.calls.at(-1)![0];
+    return text!.match(/https:\/\/\S+/g)!.map((link) => new URL(link));
+  }
+
+  it("is in the reset link and in the sign-in link, whole", async () => {
+    const next = "/oauth/consent?uid=uid-1&scope=openid+ledger.read#top";
+    const sent = await post(REQUEST_RESET_WITH_RETURN, {
+      email: ACCOUNT.email,
+      returnTo: next,
+    });
+    expect(sent.body).toEqual(SENT);
+
+    const [reset, signIn] = await mailedLinks();
+    expect(`${reset.origin}${reset.pathname}`).toBe(RESET_PAGE);
+    expect([...reset.searchParams]).toEqual([
+      ["token", expect.stringMatching(/^[a-f0-9]{64}$/)],
+      ["next", next],
+    ]);
+    expect(reset.hash).toBe("");
+    expect(signIn.pathname).toBe("/auth/login/");
+    expect(signIn.searchParams.get("next")).toBe(next);
+  });
+
+  it.each([
+    ["an older client's request", REQUEST_RESET, {}],
+    ["no path", REQUEST_RESET_WITH_RETURN, {}],
+    ["null", REQUEST_RESET_WITH_RETURN, { returnTo: null }],
+    ["an empty path", REQUEST_RESET_WITH_RETURN, { returnTo: "" }],
+  ])("is left out of the link for %s", async (_label, query, variables) => {
+    const sent = await post(query, { email: ACCOUNT.email, ...variables });
+    expect(sent.body).toEqual(SENT);
+
+    const [reset, signIn] = await mailedLinks();
+    expect(reset.href).toMatch(
+      /^https:\/\/dashboard\.example\.com\/auth\/reset-password\/\?token=[a-f0-9]{64}$/,
+    );
+    expect([...signIn.searchParams.keys()]).toEqual(["recovery"]);
+  });
+
+  it("does not tell a known address from an unknown one", async () => {
+    for (const email of [ACCOUNT.email, "unknown@example.com"]) {
+      const sent = await post(REQUEST_RESET_WITH_RETURN, {
+        email,
+        returnTo: "/ledger/owner/books",
+      });
+      expect(sent.body).toEqual(SENT);
+    }
+    expect(fixture.authMail.enqueue).toHaveBeenCalledTimes(2);
+    expect(fixture.user.getByMail).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["another site", "https://evil.example/x"],
+    ["a protocol-relative address", "//evil.example"],
+    ["a backslash", "/\\evil.example"],
+    ["an encoded tab", "/%09/evil.example"],
+    ["a doubly encoded slash", "/%252f%252fevil.example"],
+    ["2049 characters", "/" + "a".repeat(2048)],
+  ])("refuses %s alike for both, and queues nothing", async (_label, path) => {
+    const refusal = async (email: string) => {
+      const { body } = await post(REQUEST_RESET_WITH_RETURN, {
+        email,
+        returnTo: path,
+      });
+      expect(body.errors?.[0].extensions.code).toBe("BAD_USER_INPUT");
+      // Some refusals repeat the request's own arguments.
+      return JSON.stringify(body).replaceAll(email, "<email>");
+    };
+    expect(await refusal("unknown@example.com")).toBe(
+      await refusal(ACCOUNT.email),
+    );
+    expect(fixture.authMail.enqueue).not.toHaveBeenCalled();
+    expect(fixture.user.getByMail).not.toHaveBeenCalled();
   });
 });

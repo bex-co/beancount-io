@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, useLocation } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { ForgotPasswordForm } from "@/features/auth/components/forgot-password-form";
@@ -43,6 +43,7 @@ function ApproveStep({ uid, email }: { uid: string; email?: string }) {
 
 export default function IdentityOAuthConsentPage() {
   const { uid } = routeApi.useSearch();
+  const { href } = useLocation();
   const { initialStep, email: sessionEmail } = routeApi.useLoaderData();
   const [state, setState] = useState<IdentityOAuthState>({
     step: initialStep,
@@ -79,6 +80,8 @@ export default function IdentityOAuthConsentPage() {
           <>
             <ConsentPageTitle titleKey="auth.forgotYourPassword" />
             <ForgotPasswordForm
+              // The mailed link opens a page of its own.
+              returnTo={href}
               onBackToSignIn={() => setState({ step: "login" })}
             />
           </>

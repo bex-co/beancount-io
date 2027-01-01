@@ -1,6 +1,6 @@
 import { useReducer, useState } from "react";
 import { useApolloClient, useMutation } from "@apollo/client/react";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, useLocation } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -150,6 +150,7 @@ function ApproveStep({
 
 export default function MobileOAuthConsentPage() {
   const { uid, scope } = routeApi.useSearch();
+  const { href } = useLocation();
   const { initialState } = routeApi.useLoaderData();
   const [state, dispatch] = useReducer(mobileOAuthConsentReducer, initialState);
   const [logout] = useMutation(LogoutDocument);
@@ -230,6 +231,8 @@ export default function MobileOAuthConsentPage() {
           <>
             <ConsentPageTitle titleKey="auth.forgotYourPassword" />
             <ForgotPasswordForm
+              // The mailed link opens a page of its own.
+              returnTo={href}
               onBackToSignIn={() => dispatch({ type: "show_login" })}
             />
           </>

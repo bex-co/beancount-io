@@ -220,7 +220,12 @@ export interface IAuthService {
   refreshToken(identity: Identity, currentToken: string): Promise<AuthResponse>;
   logout(token: string): Promise<void>;
   createOneTimeToken(identity: Identity): Promise<MagicLinkToken>;
-  sendForgotPasswordLink(email: string, ip?: string): Promise<void>;
+  /** `returnTo`: where the mailed link leads after the next sign-in. */
+  sendForgotPasswordLink(
+    email: string,
+    ip?: string,
+    returnTo?: string,
+  ): Promise<void>;
   validateEmailToken(token: string): Promise<boolean>;
   resetPassword(token: string, newPassword: string): Promise<void>;
   createSignUpSession(params: CreateSignUpSessionParams): Promise<string>;
@@ -535,8 +540,9 @@ export class AuthService implements IAuthService {
   public sendForgotPasswordLink = async (
     email: string,
     ip?: string,
+    returnTo?: string,
   ): Promise<void> => {
-    await this.queueRecoveryMail(email, ip, "reset");
+    await this.queueRecoveryMail(email, ip, "reset", returnTo);
   };
 
   public requestSignInRecovery = async (

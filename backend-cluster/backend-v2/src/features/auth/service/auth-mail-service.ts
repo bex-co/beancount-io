@@ -223,11 +223,14 @@ export class AuthMailService implements IAuthMailService {
     const signInRecovery =
       proof && proof.code === prepared.code
         ? {
-            link: this.recoveryLink(proof.challengeId, payload.returnTo),
+            link: this.link(
+              "/auth/login/",
+              { recovery: proof.challengeId },
+              payload.returnTo,
+            ),
             code: proof.code,
           }
         : undefined;
-    const dashboard = this.dashboardUrl.replace(/\/$/, "");
     if (mail.kind === "reset") {
       const token = await this.models.emailToken.issueToken(
         prepared.userId,
@@ -238,7 +241,11 @@ export class AuthMailService implements IAuthMailService {
         await this.models.authMail.complete(this.db, mail);
         return;
       }
-      const resetLink = `${dashboard}/auth/reset-password/?token=${encodeURIComponent(token.token)}`;
+      const resetLink = this.link(
+        "/auth/reset-password/",
+        { token: token.token },
+        payload.returnTo,
+      );
       if (!(await this.save(mail, payload))) return;
       await this.sendgrid.sendMail({
         to: payload.email,
@@ -307,10 +314,15 @@ export class AuthMailService implements IAuthMailService {
     await this.models.authMail.complete(this.db, mail);
   }
 
-  private recoveryLink(challengeId: string, returnTo?: string): string {
-    const search = new URLSearchParams({ recovery: challengeId });
+  /** A dashboard link with its secret and, after it, the checked way back. */
+  private link(
+    path: string,
+    secret: Record<string, string>,
+    returnTo?: string,
+  ): string {
+    const search = new URLSearchParams(secret);
     if (returnTo) search.set("next", returnTo);
-    return `${this.dashboardUrl.replace(/\/$/, "")}/auth/login/?${search.toString()}`;
+    return `${this.dashboardUrl.replace(/\/$/, "")}${path}?${search.toString()}`;
   }
 
   private save(mail: AuthMail, payload: Payload): Promise<boolean> {

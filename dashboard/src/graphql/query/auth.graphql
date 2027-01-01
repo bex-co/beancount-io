@@ -107,7 +107,15 @@ query DeploymentFeatureFlags {
   featureFlags
 }
 
-mutation SendForgotPasswordLink($email: String!) {
+mutation SendForgotPasswordLink($email: String!, $returnTo: String!) {
+  sendForgotPasswordLink(email: $email, returnTo: $returnTo) {
+    success
+  }
+}
+
+# The same request without a way back. An API that predates returnTo refuses the
+# document above whole, whatever its variables hold, and accepts this one.
+mutation SendForgotPasswordLinkWithoutReturn($email: String!) {
   sendForgotPasswordLink(email: $email) {
     success
   }

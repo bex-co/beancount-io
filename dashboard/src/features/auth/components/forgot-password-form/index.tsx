@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { CheckCircle2, MailX } from "lucide-react";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { useMutation, useQuery } from "@apollo/client/react";
 import { Button } from "@/common/components/ui/button";
 import { Input } from "@/common/components/ui/input";
@@ -12,15 +13,33 @@ import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import {
   DeploymentFeatureFlagsDocument,
   SendForgotPasswordLinkDocument,
-  type SendForgotPasswordLinkMutation,
-  type SendForgotPasswordLinkMutationVariables,
+  SendForgotPasswordLinkWithoutReturnDocument,
 } from "@/graphql/definitions";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
+import { getSafeRedirectPath } from "@/common/lib/auth/auth";
 
 type ForgotPasswordFormProps = {
   onBackToSignIn?: () => void;
+  /** Where the user was going: the mailed link leads back there. */
+  returnTo?: string;
 };
+
+/**
+ * Whether the API refused a request for how it is written, which it does
+ * before any mail: it predates `returnTo` (the two are deployed separately),
+ * or its own check of the path is stricter than ours, as for a very long one.
+ */
+function isRefusedAsWritten(error: unknown): boolean {
+  return (
+    CombinedGraphQLErrors.is(error) &&
+    error.errors.some(
+      ({ extensions }) =>
+        extensions?.code === "GRAPHQL_VALIDATION_FAILED" ||
+        extensions?.code === "BAD_USER_INPUT",
+    )
+  );
+}
 
 const createForgotPasswordSchema = (t: (key: string) => string) =>
   z.object({
@@ -56,6 +75,7 @@ function BackToSignIn({ onClick }: { onClick?: () => void }) {
 
 export function ForgotPasswordForm({
   onBackToSignIn,
+  returnTo,
 }: ForgotPasswordFormProps) {
   const { t } = useTranslations();
   const formatError = useErrorMessage();
@@ -65,10 +85,10 @@ export function ForgotPasswordForm({
   const emailUnavailable = flags?.featureFlags.emailDelivery === false;
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
-  const [sendForgotPasswordLink] = useMutation<
-    SendForgotPasswordLinkMutation,
-    SendForgotPasswordLinkMutationVariables
-  >(SendForgotPasswordLinkDocument);
+  const [sendLink] = useMutation(SendForgotPasswordLinkDocument);
+  const [sendLinkWithoutReturn] = useMutation(
+    SendForgotPasswordLinkWithoutReturnDocument,
+  );
 
   const forgotPasswordSchema = useMemo(
     () => createForgotPasswordSchema(t),
@@ -92,14 +112,25 @@ export function ForgotPasswordForm({
     return forgotPasswordSchema.safeParse({ email: emailValue }).success;
   }, [emailValue, forgotPasswordSchema]);
 
+  const requestMail = async (email: string) => {
+    const next = getSafeRedirectPath(returnTo);
+    if (next) {
+      try {
+        return await sendLink({ variables: { email, returnTo: next } });
+      } catch (err: unknown) {
+        // The reset matters more than the way back: ask for it alone.
+        if (!isRefusedAsWritten(err)) throw err;
+      }
+    }
+    return sendLinkWithoutReturn({ variables: { email } });
+  };
+
   const onSubmit = async (data: ForgotPasswordFormData) => {
     setError("");
     setSuccess(false);
 
     try {
-      const response = await sendForgotPasswordLink({
-        variables: { email: data.email },
-      });
+      const response = await requestMail(data.email);
 
       if (response.data?.sendForgotPasswordLink.success) {
         setSuccess(true);

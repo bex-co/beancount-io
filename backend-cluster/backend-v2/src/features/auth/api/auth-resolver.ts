@@ -99,6 +99,11 @@ class LogoutResponse {
 class SendForgotPasswordLinkInput {
   @Field(() => String)
   public email: string;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @MaxLength(2048)
+  public returnTo?: string | null;
 }
 
 @ObjectType()
@@ -359,6 +364,7 @@ export class AuthResolver {
     await this.authService.sendForgotPasswordLink(
       args.email.toLowerCase().trim(),
       ctx.clientIp,
+      ...(args.returnTo ? [args.returnTo] : []),
     );
     return { success: true };
   }

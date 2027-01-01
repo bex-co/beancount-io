@@ -3,11 +3,18 @@ import { PageSEO } from "@/common/components/seo/page-seo";
 import { ForgotPasswordForm } from "@/features/auth/components/forgot-password-form";
 import { AuthFrameBoundary } from "@/features/auth/components/auth-frame-boundary";
 
+type ForgotPasswordPageProps = {
+  /** The page's `?next=`: where the user was going before signing in. */
+  returnTo?: string;
+};
+
 /**
  * Forgot password page component
  * Allows users to request a password reset link via email
  */
-export default function ForgotPasswordPage() {
+export default function ForgotPasswordPage({
+  returnTo,
+}: ForgotPasswordPageProps) {
   return (
     <>
       <PageSEO
@@ -19,7 +26,7 @@ export default function ForgotPasswordPage() {
           <div className="w-full max-w-md">
             <Card>
               <CardContent className="pt-6">
-                <ForgotPasswordForm />
+                <ForgotPasswordForm returnTo={returnTo} />
               </CardContent>
             </Card>
           </div>

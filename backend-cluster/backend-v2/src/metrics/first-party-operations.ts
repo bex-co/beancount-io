@@ -187,6 +187,7 @@ const CURRENT_OPERATIONS = [
   "RevokeApiKey",
   "SearchLedgers",
   "SendForgotPasswordLink",
+  "SendForgotPasswordLinkWithoutReturn",
   "SignIn",
   "SignInWithEmailCode",
   "SignInWithOneTimeToken",

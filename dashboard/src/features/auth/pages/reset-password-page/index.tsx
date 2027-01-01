@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearch, Link } from "@tanstack/react-router";
+import { getSafeRedirectPath } from "@/common/lib/auth/auth";
 import { redirectToLogin } from "@/common/lib/auth/redirect-to-login";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -64,6 +65,21 @@ export default function ResetPasswordPage() {
 
   // Get token from search params (optional)
   const token = (search as { token?: string })?.token;
+  // Where the user was going when they asked for the link. Checked here again:
+  // anybody can write an address of this page.
+  const next = getSafeRedirectPath(search.next);
+
+  useEffect(() => {
+    if (!success) return;
+    // Redirect to login after 2 seconds. A document load, not a router
+    // navigation: the reset ended this browser's session too, and the
+    // router still holds the signed-in profile it loaded before.
+    const timer = setTimeout(
+      () => redirectToLogin(window.location, next),
+      2000,
+    );
+    return () => clearTimeout(timer);
+  }, [success, next]);
 
   // Query to validate the email token
   const {
@@ -114,10 +130,6 @@ export default function ResetPasswordPage() {
 
       if (response.data?.resetPassword.success) {
         setSuccess(true);
-        // Redirect to login after 2 seconds. A document load, not a router
-        // navigation: the reset ended this browser's session too, and the
-        // router still holds the signed-in profile it loaded before.
-        setTimeout(redirectToLogin, 2000);
       } else {
         setError(t("auth.failedToResetPassword"));
       }
@@ -167,6 +179,7 @@ export default function ResetPasswordPage() {
                 <div className="mt-4 text-center">
                   <Link
                     to="/auth/login"
+                    search={{ next }}
                     className="text-sm font-medium text-muted-foreground hover:text-primary/80 transition-colors"
                   >
                     {t("auth.backToSignIn")}
@@ -236,13 +249,14 @@ export default function ResetPasswordPage() {
                   </AlertDescription>
                 </Alert>
                 <Button asChild className="mt-4 w-full" size="lg">
-                  <Link to="/auth/forgot-password">
+                  <Link to="/auth/forgot-password" search={{ next }}>
                     {t("auth.requestNewResetLink")}
                   </Link>
                 </Button>
                 <div className="mt-4 text-center">
                   <Link
                     to="/auth/login"
+                    search={{ next }}
                     className="text-sm font-medium text-muted-foreground hover:text-primary/80 transition-colors"
                   >
                     {t("auth.backToSignIn")}
@@ -386,6 +400,7 @@ export default function ResetPasswordPage() {
               <div className="mt-6 text-center text-sm">
                 <Link
                   to="/auth/login"
+                  search={{ next }}
                   className="font-medium text-primary hover:text-primary/80 transition-colors"
                 >
                   {t("auth.backToSignIn")}

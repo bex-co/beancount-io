@@ -5,13 +5,18 @@ import { searchString } from "@/common/lib/search-params/tolerant";
 import { denyFramingHeaders } from "@/common/lib/http/frame-headers";
 
 const forgotPasswordSearchSchema = z.object({
-  // Post-login destination carried through a cancelled recovery detour.
-  // Validated by getSafeRedirectPath before use on login.
+  // Post-login destination carried through the recovery detour, by the mailed
+  // link too. Validated by getSafeRedirectPath before each use.
   next: searchString(),
 });
 
+function ForgotPasswordRoute() {
+  const { next } = Route.useSearch();
+  return <ForgotPasswordPage returnTo={next} />;
+}
+
 export const Route = createFileRoute("/auth/forgot-password")({
-  component: ForgotPasswordPage,
+  component: ForgotPasswordRoute,
   staticData: { pageOwnsTitle: true },
   headers: denyFramingHeaders,
   validateSearch: (search) => forgotPasswordSearchSchema.parse(search),

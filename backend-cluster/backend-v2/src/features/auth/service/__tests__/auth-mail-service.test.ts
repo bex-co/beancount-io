@@ -560,6 +560,35 @@ it("carries the encoded continuation and fragment inside next without adding rec
   expect(message.html).toContain("&amp;next=");
 });
 
+it("resends the same reset link with its way back, which is neither stored nor logged in the clear", async () => {
+  const f = fixture();
+  const next = "/oauth/consent?uid=synthetic-uid&scope=ledger.read";
+  const id = await f.service().enqueue("person@example.com", "reset", next);
+  const stored = [f.rows.get(id)!.payload];
+  f.sendgrid.sendMail.mockRejectedValueOnce(
+    new Error(`provider refused ${encodeURIComponent(next)}`),
+  );
+  await f.service().processBatch();
+  stored.push(f.rows.get(id)!.payload);
+  f.retryNow();
+  await f.service().processBatch();
+
+  const [first, second] = f.sendgrid.sendMail.mock.calls.map(([mail]) => mail);
+  const token = f.emailToken.issueToken.mock.calls[0][1];
+  const link = `https://example.com/auth/reset-password/?token=${token}&next=${encodeURIComponent(next)}`;
+  expect(first.text).toContain(`${link}\n`);
+  expect(first.html).toContain(`href="${link.replace("&", "&amp;")}"`);
+  expect(second).toEqual(first);
+  const logs = jest.mocked(logger.child({ module: "test" }));
+  const written = JSON.stringify([
+    stored,
+    logs.warn.mock.calls,
+    logs.error.mock.calls,
+  ]);
+  for (const secret of ["synthetic-uid", "oauth", token])
+    expect(written).not.toContain(secret);
+});
+
 it.each(["//evil.example", "/%2509/evil.example", "/" + "x".repeat(2048)])(
   "rejects an unsafe continuation before persisting a job: %s",
   async (next) => {

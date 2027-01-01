@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { getRouteApi, Link, useLocation } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { SignedInAs } from "@/common/components/signed-in-as";
@@ -232,6 +232,7 @@ function LedgerStep({
 export default function OAuthConsentPage() {
   const { uid, scope } = routeApi.useSearch();
   const { initialStep } = routeApi.useLoaderData();
+  const { href } = useLocation();
   const { selfHost } = useDeploymentInfo();
   const [state, setState] = useState<OAuthState>({ step: initialStep });
 
@@ -267,6 +268,8 @@ export default function OAuthConsentPage() {
           <>
             <ConsentPageTitle titleKey="auth.forgotYourPassword" />
             <ForgotPasswordForm
+              // The mailed link opens a page of its own.
+              returnTo={href}
               onBackToSignIn={() => setState({ step: "login" })}
             />
           </>
