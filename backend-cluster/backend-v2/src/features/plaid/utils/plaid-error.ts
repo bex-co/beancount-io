@@ -43,9 +43,7 @@ export function bankRefusalOf(error: unknown): PlaidError | undefined {
 
 /**
  * Plaid could not be asked whether a bank works. Nothing is decided without its
- * answer, and the notification that needs it is tried until there is one
- * (`markAsFailed`): no other may come for a bank that has stopped working, and it
- * would be shown as active for ever.
+ * answer, and the notification that needs it is tried again (`BANK_ERRORS`).
  *
  * It keeps what went wrong as text: the SDK's error itself holds our secret.
  */

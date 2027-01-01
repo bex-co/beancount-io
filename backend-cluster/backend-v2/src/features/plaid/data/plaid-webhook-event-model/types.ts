@@ -20,6 +20,31 @@ export interface CreatePlaidWebhookEventInput {
   nextRetryAt?: Date;
 }
 
+/*
+ * The rules for each kind of event. `postgres-impl.ts` applies them, and the
+ * constants below say why.
+ *
+ * | Kind                                    | Waits for      | Tried         | If a restart cut it off | Kept once applied |
+ * | --------------------------------------- | -------------- | ------------- | ----------------------- | ----------------- |
+ * | Access taken away (ACCESS_REVOKED)      | nothing        | until applied | tried, however old      | 3 days            |
+ * | The bank has an error (BANK_ERRORS)     | the older news | until applied | tried, however old      | 3 days            |
+ * | When its access ends (ACCESS_NEWS)      | the older news | five times    | tried for a day         | 14 days           |
+ * | Other news (LOGIN_REPAIRED and so on)   | the older news | five times    | tried for a day         | 3 days            |
+ * | The sync after a repair (BANK_REPAIRED) | nothing        | until applied | tried, however old      | 3 days            |
+ * | New transactions                        | nothing        | five times    | tried, however old      | 3 days            |
+ *
+ * - News about a bank is every ITEM event but ACCESS_REVOKED. The older news is
+ *   what came in before, until it is applied or has used its five attempts.
+ * - After a failed attempt an event waits 2, 4, 8 and 16 minutes, and so on up to
+ *   a day. An attempt that was cut off counts as well.
+ * - An event that has used its five attempts holds up no other: later news about
+ *   its bank goes on, and in a run its turn comes after everyone else's. It is
+ *   then given up, or tried until applied. Some can never be applied, as when the
+ *   user is no longer an administrator of the ledger: they are tried once a day.
+ * - What was given up is kept for 14 days after its last attempt. What is tried
+ *   until applied stays until it is, or until its bank is removed.
+ */
+
 /**
  * The one event that Plaid does not send: this server queues it when a bank's
  * user has signed in again, or when Plaid finds no error in a bank that it has
@@ -41,6 +66,23 @@ export const ACCESS_REVOKED = [
   "USER_PERMISSION_REVOKED",
   "USER_ACCOUNT_REVOKED",
 ] as const;
+
+/**
+ * Plaid's word that a bank has an error. Applying one asks Plaid how the bank is
+ * now, so it does no harm late or after newer news. Plaid sends it once, and a bank
+ * whose error was given up would be shown as active for ever (w31-routine/769).
+ */
+export const BANK_ERRORS = ["ERROR", "ITEM_LOGIN_REQUIRED"] as const;
+
+/**
+ * The events that are never given up. The sync of a repaired bank is one because
+ * it shows whether the bank works: word of a repair can be an old one too.
+ */
+export const TRIED_UNTIL_APPLIED: readonly string[] = [
+  ...ACCESS_REVOKED,
+  ...BANK_ERRORS,
+  BANK_REPAIRED.webhookCode,
+];
 
 /**
  * What Plaid notifies about when a bank's access ends: its warnings, and that the

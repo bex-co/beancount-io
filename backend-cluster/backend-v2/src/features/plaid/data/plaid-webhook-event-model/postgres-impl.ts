@@ -24,12 +24,12 @@ import {
   ACCESS_REVOKED,
   BANK_REPAIRED,
   GIVEN_UP_RETENTION_DAYS,
+  TRIED_UNTIL_APPLIED,
   type PlaidWebhookEvent,
   type CreatePlaidWebhookEventInput,
   type PlaidWebhookEventStatus,
   type IPlaidWebhookEventModel,
 } from "./types";
-import { BankStateUnknownError } from "../../utils/plaid-error";
 import { summarizeHttpError } from "@/shared/http-error-summary";
 import { prefixedNanoidBase58 } from "@/shared/nanoid-base58";
 
@@ -41,21 +41,24 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 const INTERRUPTED_AFTER_MS = 15 * 60 * 1000;
 
-/** How old interrupted news about a bank may be and still be applied. */
+/** How old interrupted news about a bank may be and still hold up the later. */
 const BANK_NEWS_MS = DAY_MS;
 
-/** The longest wait between two attempts at an event that is not given up. */
+/** The longest wait between two attempts. */
 const LONGEST_BACKOFF_MINUTES = 24 * 60;
 
 const older = alias(plaidWebhookEvents, "older");
 type Events = typeof plaidWebhookEvents | typeof older;
 
-/** An event that has failed as often as it may (see {@link ACCESS_REVOKED}). */
+/** An event that has used its attempts, so it holds up no other. */
+const hasUsedAttempts = (events: Events) =>
+  and(eq(events.status, "failed"), gte(events.attempts, events.maxAttempts))!;
+
+/** An event that is not tried again (see {@link TRIED_UNTIL_APPLIED}). */
 const isGivenUp = (events: Events) =>
   and(
-    eq(events.status, "failed"),
-    gte(events.attempts, events.maxAttempts),
-    notInArray(events.webhookCode, [...ACCESS_REVOKED]),
+    hasUsedAttempts(events),
+    notInArray(events.webhookCode, [...TRIED_UNTIL_APPLIED]),
   )!;
 
 /** An event that waits, is being worked on or will be tried again. */
@@ -79,9 +82,9 @@ const isAccessNews = and(
  * An event that the processor may take now.
  *
  * News about one bank is applied in the order in which it came in, so each waits
- * until the one before it is over. That is the only order there is: Plaid's
- * messages carry neither a time nor a number, it retries each on its own for up
- * to 24 hours, and it guarantees no order
+ * until the one before it is over or has used its attempts. That is the only
+ * order there is: Plaid's messages carry neither a time nor a number, it retries
+ * each on its own for up to 24 hours, and it guarantees no order
  * (https://plaid.com/docs/api/webhooks/). Waiting, rather than leaving an older
  * one out, needs no rule for what each kind of news overrides.
  */
@@ -104,7 +107,8 @@ const isDue = (db: PostgresJsDatabase, now: Date): SQL | undefined =>
               eq(older.itemId, plaidWebhookEvents.itemId),
               lt(older.createdAt, plaidWebhookEvents.createdAt),
               isBankNews(older),
-              isUnfinished(older),
+              ne(older.status, "completed"),
+              not(hasUsedAttempts(older)),
             ),
           ),
       ),
@@ -175,7 +179,8 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
    * The events to process now, oldest first: those `pending`, those `failed`
    * whose next attempt is due, and those a stopped processor left behind. Each
    * bank has one turn, its oldest event, so one with a long queue does not keep
-   * the others out, and a run syncs no bank twice at once.
+   * the others out, and a run syncs no bank twice at once. Events that have used
+   * their attempts come last: one that can never be applied is among them for ever.
    */
   async getPendingEvents(
     db: PostgresJsDatabase,
@@ -188,15 +193,24 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
       .selectDistinctOn([plaidWebhookEvents.itemId])
       .from(plaidWebhookEvents)
       .where(isDue(db, now))
-      .orderBy(plaidWebhookEvents.itemId, plaidWebhookEvents.createdAt)
+      .orderBy(
+        plaidWebhookEvents.itemId,
+        hasUsedAttempts(plaidWebhookEvents),
+        plaidWebhookEvents.createdAt,
+      )
       .as("turns");
-    return db.select().from(turns).orderBy(turns.createdAt).limit(limit);
+    return db
+      .select()
+      .from(turns)
+      .orderBy(gte(turns.attempts, turns.maxAttempts), turns.createdAt)
+      .limit(limit);
   }
 
   /**
    * Return to `pending` what a processor left in `processing` when it stopped.
    * That counts as an attempt: an event that stops the process each time must
-   * not do so for ever. News about a bank of more than a day ago is given up,
+   * not do so for ever, and one that is never given up has to wait then, as after
+   * a failure. News about a bank of more than a day ago has used its attempts,
    * because the bank's sign-in may have changed since.
    */
   private async returnInterruptedEvents(
@@ -204,18 +218,21 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
     now: Date,
   ): Promise<void> {
     const before = (ms: number) => new Date(now.getTime() - ms);
-    const { attempts, maxAttempts, createdAt } = plaidWebhookEvents;
+    const { attempts, maxAttempts, createdAt, nextRetryAt } =
+      plaidWebhookEvents;
     const isOldNews = and(
       isBankNews(plaidWebhookEvents),
       lte(createdAt, before(BANK_NEWS_MS)),
     );
-    const counted = sql`CASE WHEN ${isOldNews} THEN ${maxAttempts} ELSE ${attempts} + 1 END`;
+    const counted = sql`CASE WHEN ${isOldNews} THEN GREATEST(${attempts} + 1, ${maxAttempts}) ELSE ${attempts} + 1 END`;
+    // The exponent is bounded, because Postgres refuses a power that is too large.
+    const backoff = sql`LEAST(POWER(2, LEAST(${attempts} + 1, 20)), ${LONGEST_BACKOFF_MINUTES}) * INTERVAL '1 minute'`;
     await db
       .update(plaidWebhookEvents)
       .set({
         status: sql`CASE WHEN ${counted} < ${maxAttempts} THEN 'pending' ELSE 'failed' END`,
         attempts: counted,
-        nextRetryAt: null,
+        nextRetryAt: sql`CASE WHEN ${attempts} >= ${maxAttempts} THEN ${sql.param(now, nextRetryAt)}::timestamp + ${backoff} END`,
         errorMessage: "Processing was interrupted",
         updatedAt: now,
       })
@@ -339,11 +356,7 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
       .where(eq(plaidWebhookEvents.id, id));
   }
 
-  /**
-   * Handle processing failure with exponential backoff. An attempt at which Plaid
-   * could not be asked whether the bank works does not count towards the last one,
-   * so the event is tried until Plaid answers.
-   */
+  /** Handle processing failure with exponential backoff. */
   async markAsFailed(
     db: PostgresJsDatabase,
     id: string,
@@ -353,18 +366,16 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
     const newAttempts = event.attempts + 1;
 
     // Calculate next retry time with exponential backoff: 2, 4, 8 and 16
-    // minutes with the default of five attempts
+    // minutes for the default of five attempts, and on up to a day
     const backoffMinutes = Math.min(
       Math.pow(2, newAttempts),
       LONGEST_BACKOFF_MINUTES,
     );
     const nextRetryAt = new Date(Date.now() + backoffMinutes * 60 * 1000);
 
-    const maxAttempts =
-      event.maxAttempts + (error instanceof BankStateUnknownError ? 1 : 0);
     const isFinalFailure =
-      newAttempts >= maxAttempts &&
-      !ACCESS_REVOKED.some((code) => code === event.webhookCode);
+      newAttempts >= event.maxAttempts &&
+      !TRIED_UNTIL_APPLIED.includes(event.webhookCode);
 
     // Bounded, and without the values of a failed query.
     const { message, cause } = summarizeHttpError(error);
@@ -374,7 +385,6 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
       .set({
         status: "failed",
         attempts: newAttempts,
-        maxAttempts,
         nextRetryAt: isFinalFailure ? null : nextRetryAt,
         errorMessage: cause?.message ? `${message}: ${cause.message}` : message,
         updatedAt: new Date(),

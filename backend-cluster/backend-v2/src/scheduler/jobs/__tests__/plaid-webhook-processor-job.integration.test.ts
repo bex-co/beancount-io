@@ -416,17 +416,15 @@ describe("a notification left in processing", () => {
     });
   });
 
-  it("is left alone when it tells of a bank's sign-in long ago", async () => {
+  it("is left alone when it tells of a bank's repair long ago", async () => {
     await link("bank");
-    const signIn = {
-      webhookType: "ITEM",
-      webhookCode: "ITEM_LOGIN_REQUIRED",
-    };
+    await db.update(plaidItems).set({ status: "requires_reauth" });
+    const signIn = { webhookType: "ITEM", webhookCode: "LOGIN_REPAIRED" };
     await notify("bank", { ...signIn, ...left(25 * 60 * MINUTE) });
     const { task } = buildJob();
 
     await task();
-    expect(await bankOf("bank")).toMatchObject({ status: "active" });
+    expect(await bankOf("bank")).toMatchObject({ status: "requires_reauth" });
 
     await notify("bank", {
       ...signIn,
@@ -434,7 +432,7 @@ describe("a notification left in processing", () => {
       id: "event-recent",
     });
     await task();
-    expect(await bankOf("bank")).toMatchObject({ status: "requires_reauth" });
+    expect(await bankOf("bank")).toMatchObject({ status: "active" });
   });
 });
 

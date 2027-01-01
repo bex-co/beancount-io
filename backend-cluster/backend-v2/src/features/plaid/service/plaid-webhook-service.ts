@@ -26,7 +26,6 @@ import { unwrapFavaResponse } from "@/foundation/fava";
 import {
   DomainError,
   ErrorCategory,
-  InternalServerError,
   ServiceUnavailableError,
 } from "@/shared/errors";
 import type { PlaidItem } from "../data/plaid-item-model/types";
@@ -40,7 +39,6 @@ import { processWebhookEvent } from "./process-webhook-event";
 import {
   BankLinkUnreadableError,
   BankLoginRequiredError,
-  BankStateUnknownError,
   itemErrorUpdate,
 } from "../utils/plaid-error";
 
@@ -219,7 +217,7 @@ export class PlaidWebhookService implements IPlaidWebhookService {
           userId: item.userId,
           webhook_code,
         });
-        await this.syncItem(item, webhook_code);
+        await this.syncItem(item);
         break;
       }
 
@@ -235,11 +233,8 @@ export class PlaidWebhookService implements IPlaidWebhookService {
    * Sync a bank, and fail when the sync does, so that the event is tried again
    * (ADR 028, D3). Not when a repeat cannot help: the bank waits for its user to
    * sign in again, or this server cannot read its token.
-   *
-   * The sync of a repaired bank also shows whether it works: word of a repair can
-   * be an old one too, and Plaid then refuses the sync.
    */
-  private async syncItem(item: PlaidItem, webhookCode: string): Promise<void> {
+  private async syncItem(item: PlaidItem): Promise<void> {
     try {
       await this.plaidSyncService.syncItemTransactionsInBackground(
         plaidBackgroundPrincipal(item.userId, "plaid_webhook"),
@@ -250,10 +245,7 @@ export class PlaidWebhookService implements IPlaidWebhookService {
         !(err instanceof BankLoginRequiredError) &&
         !(err instanceof BankLinkUnreadableError)
       )
-        throw webhookCode === BANK_REPAIRED.webhookCode &&
-          err instanceof InternalServerError
-          ? new BankStateUnknownError(err)
-          : err;
+        throw err;
       webhookLogger.error("Webhook-triggered sync failed", {
         item_id: item.itemId,
         error: summarizeHttpError(err),

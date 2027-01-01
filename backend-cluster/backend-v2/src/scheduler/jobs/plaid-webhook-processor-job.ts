@@ -24,7 +24,8 @@ const LANES = 5;
  * - Processes up to 50 events per run, one for each bank
  * - Waits for the sync that an event asks for, so a failed sync fails the event
  * - Automatic retry with exponential backoff (2min, 4min, 8min, 16min), which
- *   goes on, at least once a day, while Plaid cannot say whether a bank works
+ *   goes on, at least once a day, for some kinds of event; the rules for each
+ *   kind are in the event model's `types.ts`
  * - Handles failures gracefully without blocking other events
  * - Takes up again what a processor that stopped left in `processing`
  */

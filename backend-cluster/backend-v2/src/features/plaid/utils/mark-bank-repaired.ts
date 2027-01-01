@@ -4,7 +4,10 @@ import { summarizeHttpError } from "@/shared/http-error-summary";
 import { logger } from "@/shared/logger";
 import type { PlaidItem } from "../data/plaid-item-model/types";
 import { PlaidWebhookEventPostgresModel } from "../data/plaid-webhook-event-model";
-import { BANK_REPAIRED } from "../data/plaid-webhook-event-model/types";
+import {
+  BANK_ERRORS,
+  BANK_REPAIRED,
+} from "../data/plaid-webhook-event-model/types";
 import { bankWarning, NO_WARNING, updateBankWarning } from "./bank-warning";
 
 const repairLogger = logger.child({ module: "plaid-bank-repair" });
@@ -93,12 +96,7 @@ export async function supersedeOlderNews(
 ): Promise<void> {
   const events = new PlaidWebhookEventPostgresModel();
   try {
-    await events.supersede(
-      db,
-      item.itemId,
-      ["ERROR", "ITEM_LOGIN_REQUIRED"],
-      askedAt,
-    );
+    await events.supersede(db, item.itemId, BANK_ERRORS, askedAt);
     if (renewed) await events.deleteAccessNews(db, item.itemId, askedAt);
   } catch (err) {
     repairLogger.warn("Older news about a repaired bank still waits", {

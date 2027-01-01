@@ -318,7 +318,7 @@ describe("a notification that is tried again after a later one came in", () => {
     });
   });
 
-  it("holds the later one up only until it is given up", async () => {
+  it("holds the later one up only until it has used its attempts", async () => {
     const server = buildServer();
     await db.update(plaidItems).set(NEEDS_SIGN_IN);
     await receive("ERROR");
@@ -823,4 +823,168 @@ describe("a notification that takes access away", () => {
 
     expect(await bank()).toBeUndefined();
   });
+});
+
+// Plaid sends an error once, so nothing else says that the bank has stopped.
+describe("an error that cannot be applied for long (w31-routine/769)", () => {
+  const ERRORS = ["ERROR", "ITEM_LOGIN_REQUIRED"];
+  const longAgo = { createdAt: ago(3 * DAY), updatedAt: ago(3 * DAY) };
+
+  it.each(ERRORS)(
+    "%s is applied after an outage, however long that was",
+    async (code) => {
+      const server = buildServer();
+      server.state.bankError = "ITEM_LOGIN_REQUIRED";
+      await receive(code);
+      await server.runInOutage(14);
+
+      const waiting = await event(code);
+      expect(waiting).toMatchObject({ status: "failed", attempts: 14 });
+      const wait = waiting.nextRetryAt!.getTime() - Date.now();
+      expect(wait).toBeGreaterThan(DAY - MINUTE);
+      expect(wait).toBeLessThanOrEqual(DAY);
+      expect(await bank()).toMatchObject(HEALTHY);
+      expect(server.state.asked).toBe(0);
+
+      await server.runAll();
+      expect(await bank()).toMatchObject(NEEDS_SIGN_IN);
+      expect(await event(code)).toMatchObject({ status: "completed" });
+      expect(server.state.asked).toBe(1);
+    },
+  );
+
+  it.each(
+    ERRORS.flatMap((code) => [
+      [code, "a restart cut off days ago", { status: "processing" }],
+      [
+        code,
+        "an earlier version gave up",
+        { status: "failed", attempts: 5, nextRetryAt: null },
+      ],
+    ]) as [string, string, EventFields][],
+  )("%s that %s is applied", async (code, _how, fields) => {
+    const server = buildServer();
+    server.state.bankError = "ITEM_LOGIN_REQUIRED";
+    await receive(code, { ...longAgo, ...fields });
+
+    await server.run();
+
+    expect(await bank()).toMatchObject(NEEDS_SIGN_IN);
+  });
+
+  it.each([
+    ["works", null, HEALTHY],
+    ["does not", "ITEM_LOGIN_REQUIRED", NEEDS_SIGN_IN],
+  ])(
+    "lets the later news go first, and then counts as the bank is: it %s",
+    async (_how, bankError, expected) => {
+      const server = buildServer();
+      await db.update(plaidItems).set(NEEDS_SIGN_IN);
+      await receive("ERROR");
+      await server.runInOutage(6);
+      await receive("LOGIN_REPAIRED");
+      server.state.bankError = bankError;
+
+      // Both are due, and a bank has one turn in a run.
+      await passWaits();
+      await server.run();
+      expect(await event("LOGIN_REPAIRED")).toMatchObject({
+        status: "completed",
+      });
+      expect(await event("ERROR")).toMatchObject({ status: "failed" });
+
+      await server.runAll();
+      expect(await event("ERROR")).toMatchObject({ status: "completed" });
+      expect(await bank()).toMatchObject(expected);
+    },
+  );
+
+  it("does not stay in the way when it can never be applied", async () => {
+    const server = buildServer();
+    jest
+      .spyOn(
+        jest.requireMock<{ decryptToken: (token: string) => string }>(
+          "@/features/plaid/utils/encryption",
+        ),
+        "decryptToken",
+      )
+      .mockImplementation(() => {
+        throw new Error("bad decrypt");
+      });
+    await db.update(plaidItems).set(NEEDS_SIGN_IN);
+    await receive("ERROR");
+    await receive("LOGIN_REPAIRED");
+
+    await server.runAll();
+
+    expect(await event("ERROR")).toMatchObject({ status: "failed" });
+    expect(await event("LOGIN_REPAIRED")).toMatchObject({
+      status: "completed",
+    });
+  });
+
+  it("takes no other bank's place in a run", async () => {
+    const late = { status: "failed", attempts: 6, nextRetryAt: ago(MINUTE) };
+    for (const id of ["late-1", "late-2"])
+      await receive("ERROR", { ...longAgo, ...late, id, itemId: id });
+    await receive("SYNC_UPDATES_AVAILABLE", { webhookType: "TRANSACTIONS" });
+    const events = new PlaidWebhookEventPostgresModel();
+
+    expect(await events.getPendingEvents(db, 1)).toMatchObject([
+      { webhookCode: "SYNC_UPDATES_AVAILABLE" },
+    ]);
+    expect(await events.getPendingEvents(db)).toHaveLength(3);
+  });
+
+  it("is over when the user signs in meanwhile", async () => {
+    const server = buildServer();
+    await receive("ERROR");
+    await server.runInOutage(6);
+
+    await server.refresh();
+    await server.reconcile();
+
+    expect(await event("ERROR")).toMatchObject({ status: "completed" });
+  });
+
+  it.each([
+    ["ERROR", 6, 64 * MINUTE],
+    ["ERROR", 3000, DAY],
+    ["USER_PERMISSION_REVOKED", 6, 64 * MINUTE],
+    ["USER_PERMISSION_REVOKED", 3000, DAY],
+  ])(
+    "%s waits longer each time when it stops the process: attempt %i",
+    async (code, attempts, expected) => {
+      await receive(code, {
+        status: "processing",
+        attempts: attempts - 1,
+        createdAt: ago(3 * DAY),
+        updatedAt: ago(20 * MINUTE),
+      });
+      const events = new PlaidWebhookEventPostgresModel();
+
+      expect(await events.getPendingEvents(db)).toEqual([]);
+
+      const waiting = await event(code);
+      expect(waiting).toMatchObject({ status: "failed", attempts });
+      const wait = waiting.nextRetryAt!.getTime() - Date.now();
+      expect(wait).toBeGreaterThan(expected - MINUTE);
+      expect(wait).toBeLessThanOrEqual(expected);
+    },
+  );
+});
+
+// That sync is also what shows that an old word of a repair was wrong.
+it("the sync of a repaired bank outlasts an outage, however long", async () => {
+  const server = buildServer();
+  server.state.bankError = "ITEM_LOGIN_REQUIRED";
+  await db.update(plaidItems).set(NEEDS_SIGN_IN);
+  await receive("LOGIN_REPAIRED");
+  await server.run();
+  await server.runInOutage(14);
+  expect(await bank()).toMatchObject(HEALTHY);
+
+  await server.runAll();
+
+  expect(await bank()).toMatchObject(NEEDS_SIGN_IN);
 });
