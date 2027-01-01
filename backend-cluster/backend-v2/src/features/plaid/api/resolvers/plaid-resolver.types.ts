@@ -1,6 +1,10 @@
 import { ObjectType, Field, InputType, Float } from "type-graphql";
 import { GraphQLJSONObject } from "graphql-scalars";
 import { ALLOW_DUPLICATE_DESCRIPTION } from "@/features/plaid/utils/assert-bank-account";
+import {
+  ALSO_CONNECTED_TO_DESCRIPTION,
+  WAITING_TRANSACTIONS_DESCRIPTION,
+} from "@/features/plaid/utils/same-bank";
 
 // Link Token Response
 @ObjectType()
@@ -55,6 +59,18 @@ export class PlaidItemType {
    */
   @Field(() => PlaidLastSync, { nullable: true })
   lastSync?: PlaidLastSync | null;
+
+  @Field(() => Number, {
+    nullable: true,
+    description: `${WAITING_TRANSACTIONS_DESCRIPTION} Only from getPlaidItem.`,
+  })
+  waitingTransactions?: number;
+
+  @Field(() => [String], {
+    nullable: true,
+    description: `${ALSO_CONNECTED_TO_DESCRIPTION} Only from getPlaidItem.`,
+  })
+  alsoConnectedTo?: string[];
 
   @Field(() => Date)
   createdAt: Date;

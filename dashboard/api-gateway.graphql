@@ -2433,6 +2433,16 @@ type PlaidItemType {
   errorCode: String
   errorMessage: String
   lastSync: PlaidLastSync
+
+  """
+  Staged transactions that still wait for review; disconnecting the bank deletes them. Absent when they could not be counted. Only from getPlaidItem.
+  """
+  waitingTransactions: Float
+
+  """
+  Your other ledgers with the same bank, as owner/name: disconnecting it here may stop it there too. Only those that you can read; absent when that is not known, as for a credential limited to one ledger. Only from getPlaidItem.
+  """
+  alsoConnectedTo: [String!]
   createdAt: DateTimeISO!
   updatedAt: DateTimeISO!
 }
@@ -3287,7 +3297,19 @@ type LedgerDeletePreview {
   The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the uncompressed bytes of the files in its main tree.
   """
   size: Float!
+
+  """
+  Your own banks here that other ledgers of yours have too, where they may stop as well. Names only ledgers that you can read; absent when that is not known, as for a credential limited to one ledger.
+  """
+  banksElsewhere: [LedgerDeletePreviewBank!]
   warnings: [String!]!
+}
+
+type LedgerDeletePreviewBank {
+  institutionName: String!
+
+  """Those ledgers, as owner/name"""
+  alsoConnectedTo: [String!]!
 }
 
 type DeleteLedgerFileResponse {

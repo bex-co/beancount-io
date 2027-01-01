@@ -297,9 +297,21 @@ const zhPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.institutionDetail.disconnectDescription": {
     message:
-      "你确定要断开与 {institutionName} 的连接吗？这将删除所有已连接的账户并停止自动交易同步。",
+      "你确定要断开与 {institutionName} 的连接吗？自动同步将停止，它的账户映射和仍在等待审核的交易会被删除。账本中的条目会保留。",
     description:
-      "Alert dialog description for disconnect - interpolation: {institutionName}",
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. Shown until the number of transactions is known",
+  },
+  "plaid.institutionDetail.disconnectDescriptionNoneWaiting": {
+    message:
+      "你确定要断开与 {institutionName} 的连接吗？自动同步将停止，它的账户映射会被删除。账本中的条目会保留。",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. For a bank none of whose transactions wait for review",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_other": {
+    message:
+      "你确定要断开与 {institutionName} 的连接吗？自动同步将停止，它的账户映射和仍在等待审核的 {count} 笔交易会被删除。账本中的条目会保留。",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
   },
   "plaid.institutionDetail.cancel": {
     message: "取消",

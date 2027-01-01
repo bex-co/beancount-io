@@ -374,9 +374,39 @@ const ruPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.institutionDetail.disconnectDescription": {
     message:
-      "Вы уверены, что хотите отключить {institutionName}? Все подключённые счета будут удалены, а автоматическая синхронизация транзакций остановится.",
+      "Вы уверены, что хотите отключить {institutionName}? Синхронизация остановится, а сопоставления его счетов и транзакции, которые ещё ждут проверки, будут удалены. Записи в вашей книге остаются.",
     description:
-      "Alert dialog description for disconnect - interpolation: {institutionName}",
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. Shown until the number of transactions is known",
+  },
+  "plaid.institutionDetail.disconnectDescriptionNoneWaiting": {
+    message:
+      "Вы уверены, что хотите отключить {institutionName}? Синхронизация остановится, а сопоставления его счетов будут удалены. Записи в вашей книге остаются.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. For a bank none of whose transactions wait for review",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_one": {
+    message:
+      "Вы уверены, что хотите отключить {institutionName}? Синхронизация остановится, а сопоставления его счетов и {count} транзакция, которая ещё ждёт проверки, будут удалены. Записи в вашей книге остаются.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_few": {
+    message:
+      "Вы уверены, что хотите отключить {institutionName}? Синхронизация остановится, а сопоставления его счетов и {count} транзакции, которые ещё ждут проверки, будут удалены. Записи в вашей книге остаются.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_many": {
+    message:
+      "Вы уверены, что хотите отключить {institutionName}? Синхронизация остановится, а сопоставления его счетов и {count} транзакций, которые ещё ждут проверки, будут удалены. Записи в вашей книге остаются.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_other": {
+    message:
+      "Вы уверены, что хотите отключить {institutionName}? Синхронизация остановится, а сопоставления его счетов и {count} транзакции, которые ещё ждут проверки, будут удалены. Записи в вашей книге остаются.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
   },
   "plaid.institutionDetail.cancel": {
     message: "Отмена",

@@ -65,6 +65,12 @@ const ukCommon: Record<string, TranslationEntry> = {
     message: "Назад",
     description: "Button label to go back to previous page",
   },
+  "common.bankAlsoConnected": {
+    message:
+      "Банк {institution} підключено й до {ledgers}. Там підключення теж може перерватися, і тоді знадобиться увійти знову. Там нічого не видаляється.",
+    description:
+      "Follows the question before a bank is disconnected or a ledger is deleted, which ends the user's connection to that bank. The same user has connected the same bank to other ledgers, and some banks then end those connections too; it is not known whether this one does - interpolation: {institution} is the bank's name, {ledgers} a list of one or more ledger names",
+  },
   "common.beancountLogo": {
     message: "Логотип Beancount",
     description: "Alt text for Beancount logo",

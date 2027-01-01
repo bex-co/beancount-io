@@ -128,6 +128,10 @@ import type { OwnedLedger } from "@/features/ledger/operations/owned-ledgers";
 import { isLedgerGone } from "@/features/ledger/operations/is-ledger-gone";
 import { queueReceiptCleanup } from "@/features/ledger/operations/queue-receipt-cleanup";
 import { removeBankConnections } from "@/features/ledger/operations/remove-bank-connections";
+import {
+  alsoConnectedTo,
+  alsoConnectedWarnings,
+} from "@/features/plaid/utils/same-bank";
 import { revokePinnedCredentials } from "@/features/ledger/operations/revoke-pinned-credentials";
 import { filterNullish } from "@/shared/tools";
 import { processBatch } from "@/shared/batch-processor";
@@ -1210,6 +1214,10 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     // commit's: previewing a destroy requires destroy authority.
     if (input?.dryRun === true) {
       const current = await this.getLedger({ ledgerId, identity });
+      const { warnings, ...elsewhere } = await this.previewBanksElsewhere(
+        identity,
+        ledgerId,
+      );
       const preview: LedgerDeletePreview = {
         ledgerId,
         name: current.name,
@@ -1217,9 +1225,11 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         private: current.private,
         empty: current.empty,
         size: current.size,
+        ...elsewhere,
         warnings: [
           `This would permanently delete ${ledgerId}, including its full history. This cannot be undone.`,
           "Any linked bank connections would be revoked and their synced items removed.",
+          ...warnings,
         ],
       };
       return { ledgerId, dryRun: true, preview };
@@ -1295,6 +1305,59 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     }
 
     return { ledgerId, dryRun: false };
+  }
+
+  /**
+   * The caller's own banks on a ledger that other ledgers of theirs have too. What
+   * another member has elsewhere is theirs to know, and is not read.
+   */
+  private async previewBanksElsewhere(
+    identity: Identity,
+    ledgerId: string,
+  ): Promise<Pick<LedgerDeletePreview, "banksElsewhere" | "warnings">> {
+    const { favaClientFactory, models, db, authorization } = this;
+    let banks;
+    try {
+      const favaApiClient = await favaClientFactory.getPublicApiClient(
+        ledgerId,
+        identity.userId,
+      );
+      const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
+      const { id } = await unwrapFavaResponse(
+        favaApiClient.ledgers.getLedger(ledgerOwner, ledgerName),
+        "get ledger",
+      );
+      banks = await models.plaidItem.getByLedgerRepoIdAndUserId(
+        db,
+        id,
+        identity.userId,
+      );
+    } catch (error) {
+      workflowLogger.warn("Could not read a ledger's banks for a preview", {
+        ledgerId,
+        error: summarizeHttpError(error),
+      });
+      return { warnings: [] };
+    }
+    const deps = { favaClientFactory, models, db, authorization };
+    const found = await Promise.all(
+      banks.map(async (bank) => ({
+        institutionName: bank.institutionName,
+        alsoConnectedTo: await alsoConnectedTo(deps, identity, bank),
+      })),
+    );
+    const known = found.flatMap(({ institutionName, alsoConnectedTo }) =>
+      alsoConnectedTo ? [{ institutionName, alsoConnectedTo }] : [],
+    );
+    return {
+      banksElsewhere:
+        known.length === found.length
+          ? known.filter((bank) => bank.alsoConnectedTo.length > 0)
+          : undefined,
+      warnings: found.flatMap((bank) =>
+        alsoConnectedWarnings(bank.institutionName, bank.alsoConnectedTo),
+      ),
+    };
   }
 
   private async resolveLedgerRepo(

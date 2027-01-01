@@ -65,6 +65,12 @@ const skCommon: Record<string, TranslationEntry> = {
     message: "Späť",
     description: "Button label to go back to previous page",
   },
+  "common.bankAlsoConnected": {
+    message:
+      "Banka {institution} je pripojená aj k {ledgers}. Aj tam sa pripojenie môže prerušiť a potom bude potrebné nové prihlásenie. Nič sa tam neodstráni.",
+    description:
+      "Follows the question before a bank is disconnected or a ledger is deleted, which ends the user's connection to that bank. The same user has connected the same bank to other ledgers, and some banks then end those connections too; it is not known whether this one does - interpolation: {institution} is the bank's name, {ledgers} a list of one or more ledger names",
+  },
   "common.beancountLogo": {
     message: "Beancount logo",
     description: "Alt text for Beancount logo",

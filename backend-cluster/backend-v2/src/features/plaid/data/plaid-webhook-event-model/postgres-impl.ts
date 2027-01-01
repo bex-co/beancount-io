@@ -24,6 +24,8 @@ import {
   ACCESS_REVOKED,
   BANK_REPAIRED,
   GIVEN_UP_RETENTION_DAYS,
+  SAME_BANK_ENDED,
+  SAME_BANK_ENDED_DAYS,
   TRIED_UNTIL_APPLIED,
   type PlaidWebhookEvent,
   type CreatePlaidWebhookEventInput,
@@ -76,6 +78,12 @@ const isBankNews = (events: Events) =>
 const isAccessNews = and(
   eq(plaidWebhookEvents.webhookType, "ITEM"),
   inArray(plaidWebhookEvents.webhookCode, [...ACCESS_NEWS]),
+)!;
+
+/** Our note that the same bank was ended elsewhere (see {@link SAME_BANK_ENDED}). */
+const isSameBankEnded = and(
+  eq(plaidWebhookEvents.webhookType, SAME_BANK_ENDED.webhookType),
+  eq(plaidWebhookEvents.webhookCode, SAME_BANK_ENDED.webhookCode),
 )!;
 
 /** A sync of the bank that this server queued (see {@link BANK_REPAIRED}). */
@@ -336,9 +344,52 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
       .orderBy(asc(plaidWebhookEvents.createdAt));
   }
 
+  /** Note on these banks that the same one is ended on another ledger. */
+  async rememberSameBankEnded(
+    db: PostgresJsDatabase,
+    itemIds: string[],
+  ): Promise<void> {
+    if (itemIds.length === 0) return;
+    const now = new Date();
+    await db.insert(plaidWebhookEvents).values(
+      itemIds.map((itemId) => ({
+        ...SAME_BANK_ENDED,
+        id: prefixedNanoidBase58("pwe_"),
+        itemId,
+        rawBody: "{}",
+        status: "completed",
+        receivedAt: now,
+        processedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    );
+  }
+
+  /** Whether that was noted within {@link SAME_BANK_ENDED_DAYS}. */
+  async hasSameBankEnded(
+    db: PostgresJsDatabase,
+    itemId: string,
+  ): Promise<boolean> {
+    const since = new Date(Date.now() - SAME_BANK_ENDED_DAYS * DAY_MS);
+    const notes = await db
+      .select({ id: plaidWebhookEvents.id })
+      .from(plaidWebhookEvents)
+      .where(
+        and(
+          eq(plaidWebhookEvents.itemId, itemId),
+          isSameBankEnded,
+          gte(plaidWebhookEvents.createdAt, since),
+        ),
+      )
+      .limit(1);
+    return notes.length === 1;
+  }
+
   /**
    * Forget that news when it came in before `before`, also where it still waits
-   * to be applied: the access was renewed since.
+   * to be applied: the access was renewed since. So is our note that the same bank
+   * was ended elsewhere.
    */
   async deleteAccessNews(
     db: PostgresJsDatabase,
@@ -351,7 +402,7 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
         and(
           eq(plaidWebhookEvents.itemId, itemId),
           lt(plaidWebhookEvents.createdAt, before),
-          isAccessNews,
+          or(isAccessNews, isSameBankEnded),
         ),
       );
   }

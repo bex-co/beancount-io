@@ -8,7 +8,9 @@ import {
 } from "@apollo/client/react";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import { useAskedQuery } from "@/common/hooks/use-asked-query";
+import { useOptionalRead } from "@/common/hooks/use-read-failure";
 import {
+  GetPlaidItemDisconnectDocument,
   GetPlaidItemsDocument,
   GetPlaidAccountsDocument,
   GetPlaidAccountsForLedgerDocument,
@@ -270,6 +272,18 @@ export function useBatchUpdateAccountMapping() {
     loading,
     error,
   };
+}
+
+/** What a disconnect would delete, and where else the bank may stop. Undefined until
+ * the server has said so, or when it does not, as one from before it cannot. */
+export function useDisconnectImpact(itemId: string) {
+  const { data } = useOptionalRead(
+    useQuery(GetPlaidItemDisconnectDocument, {
+      variables: { itemId },
+      fetchPolicy: "network-only",
+    }),
+  );
+  return data?.getPlaidItem;
 }
 
 export function useUnlinkItem() {

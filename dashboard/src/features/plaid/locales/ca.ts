@@ -352,9 +352,33 @@ const caPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.institutionDetail.disconnectDescription": {
     message:
-      "Segur que voleu desconnectar {institutionName}? S'eliminaran tots els comptes connectats i s'aturarà la sincronització automàtica de transaccions.",
+      "Segur que voleu desconnectar {institutionName}? La sincronització s'atura i s'eliminen les assignacions dels seus comptes i les transaccions que encara esperen revisió. Les entrades del vostre llibre es conserven.",
     description:
-      "Alert dialog description for disconnect - interpolation: {institutionName}",
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. Shown until the number of transactions is known",
+  },
+  "plaid.institutionDetail.disconnectDescriptionNoneWaiting": {
+    message:
+      "Segur que voleu desconnectar {institutionName}? La sincronització s'atura i s'eliminen les assignacions dels seus comptes. Les entrades del vostre llibre es conserven.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. For a bank none of whose transactions wait for review",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_one": {
+    message:
+      "Segur que voleu desconnectar {institutionName}? La sincronització s'atura i s'eliminen les assignacions dels seus comptes i {count} transacció que encara espera revisió. Les entrades del vostre llibre es conserven.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_many": {
+    message:
+      "Segur que voleu desconnectar {institutionName}? La sincronització s'atura i s'eliminen les assignacions dels seus comptes i {count} de transaccions que encara esperen revisió. Les entrades del vostre llibre es conserven.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_other": {
+    message:
+      "Segur que voleu desconnectar {institutionName}? La sincronització s'atura i s'eliminen les assignacions dels seus comptes i {count} transaccions que encara esperen revisió. Les entrades del vostre llibre es conserven.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
   },
   "plaid.institutionDetail.cancel": {
     message: "Cancel·la",

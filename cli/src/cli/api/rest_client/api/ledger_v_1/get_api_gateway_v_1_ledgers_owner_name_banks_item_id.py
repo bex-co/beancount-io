@@ -6,7 +6,7 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
-from ...models.bank_connection import BankConnection
+from ...models.bank_connection_detail import BankConnectionDetail
 from ...models.v1_error import V1Error
 from ...types import Response
 
@@ -31,9 +31,9 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> BankConnection | V1Error | None:
+) -> BankConnectionDetail | V1Error | None:
     if response.status_code == 200:
-        response_200 = BankConnection.from_dict(response.json())
+        response_200 = BankConnectionDetail.from_dict(response.json())
 
         return response_200
 
@@ -90,7 +90,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Response[BankConnection | V1Error]:
+) -> Response[BankConnectionDetail | V1Error]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -105,10 +105,11 @@ def sync_detailed(
     item_id: str,
     *,
     client: AuthenticatedClient,
-) -> Response[BankConnection | V1Error]:
+) -> Response[BankConnectionDetail | V1Error]:
     """Get one linked bank
 
-     Status, institution details and newest sync for a single bank connection.
+     Status, institution details and newest sync for a single bank connection, with what unlinking it
+    would delete and where else the bank may stop then.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -121,7 +122,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[BankConnection | V1Error]
+        Response[BankConnectionDetail | V1Error]
     """
 
     kwargs = _get_kwargs(
@@ -143,10 +144,11 @@ def sync(
     item_id: str,
     *,
     client: AuthenticatedClient,
-) -> BankConnection | V1Error | None:
+) -> BankConnectionDetail | V1Error | None:
     """Get one linked bank
 
-     Status, institution details and newest sync for a single bank connection.
+     Status, institution details and newest sync for a single bank connection, with what unlinking it
+    would delete and where else the bank may stop then.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -159,7 +161,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        BankConnection | V1Error
+        BankConnectionDetail | V1Error
     """
 
     return sync_detailed(
@@ -176,10 +178,11 @@ async def asyncio_detailed(
     item_id: str,
     *,
     client: AuthenticatedClient,
-) -> Response[BankConnection | V1Error]:
+) -> Response[BankConnectionDetail | V1Error]:
     """Get one linked bank
 
-     Status, institution details and newest sync for a single bank connection.
+     Status, institution details and newest sync for a single bank connection, with what unlinking it
+    would delete and where else the bank may stop then.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -192,7 +195,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[BankConnection | V1Error]
+        Response[BankConnectionDetail | V1Error]
     """
 
     kwargs = _get_kwargs(
@@ -212,10 +215,11 @@ async def asyncio(
     item_id: str,
     *,
     client: AuthenticatedClient,
-) -> BankConnection | V1Error | None:
+) -> BankConnectionDetail | V1Error | None:
     """Get one linked bank
 
-     Status, institution details and newest sync for a single bank connection.
+     Status, institution details and newest sync for a single bank connection, with what unlinking it
+    would delete and where else the bank may stop then.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -228,7 +232,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        BankConnection | V1Error
+        BankConnectionDetail | V1Error
     """
 
     return (

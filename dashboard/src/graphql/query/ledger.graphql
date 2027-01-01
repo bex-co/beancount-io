@@ -107,6 +107,20 @@ mutation DeleteLedger($ledgerId: String!) {
   }
 }
 
+# The user's banks on the ledger that other ledgers of theirs have too, where they
+# may stop. It deletes nothing, and an API that does not know a word of it refuses it
+# whole.
+mutation PreviewDeleteLedger($ledgerId: String!) {
+  deleteLedger(ledgerId: $ledgerId, dryRun: true) {
+    preview {
+      banksElsewhere {
+        institutionName
+        alsoConnectedTo
+      }
+    }
+  }
+}
+
 query ListLedgers($limit: Float, $page: Float) {
   listLedgers(limit: $limit, page: $page) {
     id

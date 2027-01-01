@@ -294,9 +294,21 @@ const koPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.institutionDetail.disconnectDescription": {
     message:
-      "{institutionName} 연결을 해제하시겠습니까? 모든 연결된 계좌가 삭제되고 자동 거래 동기화가 중단됩니다.",
+      "{institutionName} 연결을 해제하시겠습니까? 동기화가 중단되고 계좌 매핑과 아직 검토를 기다리는 거래가 삭제됩니다. 장부의 항목은 그대로 남습니다.",
     description:
-      "Alert dialog description for disconnect - interpolation: {institutionName}",
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. Shown until the number of transactions is known",
+  },
+  "plaid.institutionDetail.disconnectDescriptionNoneWaiting": {
+    message:
+      "{institutionName} 연결을 해제하시겠습니까? 동기화가 중단되고 계좌 매핑이 삭제됩니다. 장부의 항목은 그대로 남습니다.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. For a bank none of whose transactions wait for review",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_other": {
+    message:
+      "{institutionName} 연결을 해제하시겠습니까? 동기화가 중단되고 계좌 매핑과 아직 검토를 기다리는 거래 {count}건이 삭제됩니다. 장부의 항목은 그대로 남습니다.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
   },
   "plaid.institutionDetail.cancel": {
     message: "취소",

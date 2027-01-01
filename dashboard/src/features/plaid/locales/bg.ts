@@ -326,9 +326,27 @@ const bgPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.institutionDetail.disconnectDescription": {
     message:
-      "Сигурни ли сте, че искате да прекъснете връзката с {institutionName}? Това ще премахне всички свързани сметки и ще спре автоматичната синхронизация на транзакции.",
+      "Сигурни ли сте, че искате да прекъснете връзката с {institutionName}? Синхронизацията спира, а съпоставянията на сметките ѝ и транзакциите, които още чакат преглед, се изтриват. Записите в книгата ви остават.",
     description:
-      "Alert dialog description for disconnect - interpolation: {institutionName}",
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. Shown until the number of transactions is known",
+  },
+  "plaid.institutionDetail.disconnectDescriptionNoneWaiting": {
+    message:
+      "Сигурни ли сте, че искате да прекъснете връзката с {institutionName}? Синхронизацията спира, а съпоставянията на сметките ѝ се изтриват. Записите в книгата ви остават.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. For a bank none of whose transactions wait for review",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_one": {
+    message:
+      "Сигурни ли сте, че искате да прекъснете връзката с {institutionName}? Синхронизацията спира, а съпоставянията на сметките ѝ и {count} транзакция, която още чака преглед, се изтриват. Записите в книгата ви остават.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_other": {
+    message:
+      "Сигурни ли сте, че искате да прекъснете връзката с {institutionName}? Синхронизацията спира, а съпоставянията на сметките ѝ и {count} транзакции, които още чакат преглед, се изтриват. Записите в книгата ви остават.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
   },
   "plaid.institutionDetail.cancel": {
     message: "Отказ",

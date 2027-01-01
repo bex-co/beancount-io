@@ -328,9 +328,27 @@ const dePlaid: Record<string, TranslationEntry> = {
   },
   "plaid.institutionDetail.disconnectDescription": {
     message:
-      "Sind Sie sicher, dass Sie {institutionName} trennen möchten? Dies entfernt alle verbundenen Konten und stoppt die automatische Transaktionssynchronisation.",
+      "Sind Sie sicher, dass Sie {institutionName} trennen möchten? Die Synchronisation endet, und die Kontozuordnungen der Bank sowie die Transaktionen, die noch auf Überprüfung warten, werden gelöscht. Die Einträge in Ihrem Hauptbuch bleiben erhalten.",
     description:
-      "Alert dialog description for disconnect - interpolation: {institutionName}",
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. Shown until the number of transactions is known",
+  },
+  "plaid.institutionDetail.disconnectDescriptionNoneWaiting": {
+    message:
+      "Sind Sie sicher, dass Sie {institutionName} trennen möchten? Die Synchronisation endet, und die Kontozuordnungen der Bank werden gelöscht. Die Einträge in Ihrem Hauptbuch bleiben erhalten.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. For a bank none of whose transactions wait for review",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_one": {
+    message:
+      "Sind Sie sicher, dass Sie {institutionName} trennen möchten? Die Synchronisation endet, und die Kontozuordnungen der Bank sowie {count} Transaktion, die noch auf Überprüfung wartet, werden gelöscht. Die Einträge in Ihrem Hauptbuch bleiben erhalten.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_other": {
+    message:
+      "Sind Sie sicher, dass Sie {institutionName} trennen möchten? Die Synchronisation endet, und die Kontozuordnungen der Bank sowie {count} Transaktionen, die noch auf Überprüfung warten, werden gelöscht. Die Einträge in Ihrem Hauptbuch bleiben erhalten.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
   },
   "plaid.institutionDetail.cancel": {
     message: "Abbrechen",

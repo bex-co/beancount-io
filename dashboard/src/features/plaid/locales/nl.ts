@@ -325,9 +325,27 @@ const nlPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.institutionDetail.disconnectDescription": {
     message:
-      "Weet je zeker dat je {institutionName} wilt ontkoppelen? Hiermee worden alle verbonden rekeningen verwijderd en stopt de automatische synchronisatie van transacties.",
+      "Weet je zeker dat je {institutionName} wilt ontkoppelen? De synchronisatie stopt, en de rekeningkoppelingen en de transacties die nog op controle wachten, worden verwijderd. Wat al in je grootboek staat, blijft staan.",
     description:
-      "Alert dialog description for disconnect - interpolation: {institutionName}",
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. Shown until the number of transactions is known",
+  },
+  "plaid.institutionDetail.disconnectDescriptionNoneWaiting": {
+    message:
+      "Weet je zeker dat je {institutionName} wilt ontkoppelen? De synchronisatie stopt, en de rekeningkoppelingen worden verwijderd. Wat al in je grootboek staat, blijft staan.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. For a bank none of whose transactions wait for review",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_one": {
+    message:
+      "Weet je zeker dat je {institutionName} wilt ontkoppelen? De synchronisatie stopt, en de rekeningkoppelingen en {count} transactie die nog op controle wacht, worden verwijderd. Wat al in je grootboek staat, blijft staan.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_other": {
+    message:
+      "Weet je zeker dat je {institutionName} wilt ontkoppelen? De synchronisatie stopt, en de rekeningkoppelingen en {count} transacties die nog op controle wachten, worden verwijderd. Wat al in je grootboek staat, blijft staan.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
   },
   "plaid.institutionDetail.cancel": {
     message: "Annuleren",

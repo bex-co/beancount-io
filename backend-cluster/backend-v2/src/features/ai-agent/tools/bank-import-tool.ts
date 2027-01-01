@@ -378,7 +378,7 @@ export const BANK_OPERATIONS = {
       dry_run: dryRunField,
       dryRun: dryRunAliasField,
     }),
-    "Sever a linked bank connection. Linking a new bank happens in a browser through the bank's own widget, not here. dry_run reports what would be removed.",
+    "Sever a linked bank connection. Linking a new bank happens in a browser through the bank's own widget, not here. dry_run reports what would be removed, and your other ledgers where the bank may stop too.",
     ({ services, identity, ledgerId }, { itemId, item_id, dry_run, dryRun }) =>
       services.plaidItem.unlinkItem(
         identity,

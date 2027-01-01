@@ -33,6 +33,7 @@ export interface CreatePlaidWebhookEventInput {
  * | Other news about the bank               | the older news | five times    | tried for a day         | 3 days            |
  * | Our own sync of a bank (BANK_REPAIRED)  | nothing        | until applied | tried, however old      | 3 days            |
  * | New transactions                        | nothing        | five times    | tried, however old      | 3 days            |
+ * | The same bank ended (SAME_BANK_ENDED)   | nothing        | never         | cannot be               | 3 days            |
  *
  * - News about a bank is every ITEM event but ACCESS_REVOKED. The older news is
  *   what came in before, until it is applied or has used its five attempts.
@@ -50,9 +51,9 @@ export interface CreatePlaidWebhookEventInput {
  */
 
 /**
- * The one event that Plaid does not send: this server queues it when a bank's
- * user has signed in again, or when Plaid finds no error in a bank that it has
- * reported one for, for the sync that the bank then needs
+ * The one event to process that Plaid does not send: this server queues it when a
+ * bank's user has signed in again, or when Plaid finds no error in a bank that it
+ * has reported one for, for the sync that the bank then needs
  * (`utils/mark-bank-repaired.ts`). It also queues it for a bank that only Plaid can
  * mend, where it fails until Plaid answers the sync again (w31-routine/773).
  */
@@ -71,6 +72,26 @@ export const ACCESS_REVOKED = [
   "USER_PERMISSION_REVOKED",
   "USER_ACCOUNT_REVOKED",
 ] as const;
+
+/**
+ * No notification, but our own note, which nothing processes: this server has ended
+ * the same user's connection to the same bank on another ledger. The bank may then
+ * take back the access of this one too, and Plaid may report it with the first of
+ * ACCESS_REVOKED, as if the user had asked for it (`utils/same-bank.ts`).
+ */
+export const SAME_BANK_ENDED = {
+  webhookType: "ITEM",
+  webhookCode: "SAME_BANK_ENDED",
+} as const;
+
+/**
+ * How long that note counts. Plaid's OAuth guide names 24 to 48 hours until it
+ * notices that access was taken back at a bank, and a notification is repeated for
+ * up to 24.
+ *
+ * @see https://plaid.com/docs/link/oauth/
+ */
+export const SAME_BANK_ENDED_DAYS = 3;
 
 /**
  * Plaid's word that a bank has an error. Applying one asks Plaid how the bank is
@@ -138,6 +159,8 @@ export interface IPlaidWebhookEventModel {
     before: Date,
   ): Promise<void>;
   getAccessNews(db: DbExecutor, itemId: string): Promise<PlaidWebhookEvent[]>;
+  rememberSameBankEnded(db: DbExecutor, itemIds: string[]): Promise<void>;
+  hasSameBankEnded(db: DbExecutor, itemId: string): Promise<boolean>;
   deleteAccessNews(db: DbExecutor, itemId: string, before: Date): Promise<void>;
   markAsCompleted(db: DbExecutor, id: string): Promise<void>;
   markAsFailed(db: DbExecutor, id: string, error: Error): Promise<void>;

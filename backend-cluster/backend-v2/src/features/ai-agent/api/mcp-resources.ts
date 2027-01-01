@@ -366,7 +366,7 @@ const bankResources: readonly McpResourceDescriptor[] = [
     name: "bank",
     title: "One Linked Bank",
     description:
-      "Status, institution details and newest sync for a single bank connection.",
+      "Status, institution details and newest sync for a single bank connection, with what unlinking it would delete and where else the bank may stop then.",
     mimeType: "application/json",
     uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/banks/{itemId}`,
     read: async (ctx, vars) =>

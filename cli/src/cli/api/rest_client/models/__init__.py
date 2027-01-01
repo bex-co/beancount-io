@@ -8,6 +8,7 @@ from .bank_account_mapping import BankAccountMapping
 from .bank_category_suggestion import BankCategorySuggestion
 from .bank_category_suggestion_source import BankCategorySuggestionSource
 from .bank_connection import BankConnection
+from .bank_connection_detail import BankConnectionDetail
 from .bank_connection_last_sync_type_0 import BankConnectionLastSyncType0
 from .bank_transaction_discard import BankTransactionDiscard
 from .bank_transaction_submission import BankTransactionSubmission
@@ -260,6 +261,7 @@ from .introspection_bio_assurance import IntrospectionBioAssurance
 from .introspection_bio_credential_kind import IntrospectionBioCredentialKind
 from .introspection_request import IntrospectionRequest
 from .ledger_delete_preview import LedgerDeletePreview
+from .ledger_delete_preview_banks_elsewhere_item import LedgerDeletePreviewBanksElsewhereItem
 from .ledger_dir_entry import LedgerDirEntry
 from .ledger_dir_entry_type import LedgerDirEntryType
 from .ledger_file import LedgerFile
@@ -546,6 +548,7 @@ __all__ = (
     "BankCategorySuggestion",
     "BankCategorySuggestionSource",
     "BankConnection",
+    "BankConnectionDetail",
     "BankConnectionLastSyncType0",
     "BankTransactionDiscard",
     "BankTransactionSubmission",
@@ -712,6 +715,7 @@ __all__ = (
     "IntrospectionBioCredentialKind",
     "IntrospectionRequest",
     "LedgerDeletePreview",
+    "LedgerDeletePreviewBanksElsewhereItem",
     "LedgerDirEntry",
     "LedgerDirEntryType",
     "LedgerFile",

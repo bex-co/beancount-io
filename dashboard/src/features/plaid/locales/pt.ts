@@ -350,9 +350,33 @@ const ptPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.institutionDetail.disconnectDescription": {
     message:
-      "Tem certeza de que deseja desconectar {institutionName}? Isso removerá todas as contas conectadas e interromperá a sincronização automática de transações.",
+      "Tem certeza de que deseja desconectar {institutionName}? A sincronização para, e os mapeamentos das contas dele e as transações que ainda aguardam revisão são excluídos. As entradas do seu livro-razão permanecem.",
     description:
-      "Alert dialog description for disconnect - interpolation: {institutionName}",
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. Shown until the number of transactions is known",
+  },
+  "plaid.institutionDetail.disconnectDescriptionNoneWaiting": {
+    message:
+      "Tem certeza de que deseja desconectar {institutionName}? A sincronização para, e os mapeamentos das contas dele são excluídos. As entradas do seu livro-razão permanecem.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. For a bank none of whose transactions wait for review",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_one": {
+    message:
+      "Tem certeza de que deseja desconectar {institutionName}? A sincronização para, e os mapeamentos das contas dele e {count} transação que ainda aguarda revisão são excluídos. As entradas do seu livro-razão permanecem.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_many": {
+    message:
+      "Tem certeza de que deseja desconectar {institutionName}? A sincronização para, e os mapeamentos das contas dele e {count} de transações que ainda aguardam revisão são excluídos. As entradas do seu livro-razão permanecem.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_other": {
+    message:
+      "Tem certeza de que deseja desconectar {institutionName}? A sincronização para, e os mapeamentos das contas dele e {count} transações que ainda aguardam revisão são excluídos. As entradas do seu livro-razão permanecem.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
   },
   "plaid.institutionDetail.cancel": {
     message: "Cancelar",

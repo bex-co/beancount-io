@@ -323,9 +323,27 @@ const faPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.institutionDetail.disconnectDescription": {
     message:
-      "آیا مطمئن هستید که می‌خواهید اتصال {institutionName} را قطع کنید؟ با این کار همه حساب‌های متصل حذف می‌شوند و همگام‌سازی خودکار تراکنش‌ها متوقف می‌شود.",
+      "آیا مطمئن هستید که می‌خواهید اتصال {institutionName} را قطع کنید؟ همگام‌سازی متوقف می‌شود و نگاشت حساب‌های آن و تراکنش‌هایی که هنوز در انتظار بررسی هستند حذف می‌شوند. ورودی‌های دفتر شما باقی می‌مانند.",
     description:
-      "Alert dialog description for disconnect - interpolation: {institutionName}",
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. Shown until the number of transactions is known",
+  },
+  "plaid.institutionDetail.disconnectDescriptionNoneWaiting": {
+    message:
+      "آیا مطمئن هستید که می‌خواهید اتصال {institutionName} را قطع کنید؟ همگام‌سازی متوقف می‌شود و نگاشت حساب‌های آن حذف می‌شود. ورودی‌های دفتر شما باقی می‌مانند.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. For a bank none of whose transactions wait for review",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_one": {
+    message:
+      "آیا مطمئن هستید که می‌خواهید اتصال {institutionName} را قطع کنید؟ همگام‌سازی متوقف می‌شود و نگاشت حساب‌های آن و {count} تراکنش که هنوز در انتظار بررسی است حذف می‌شوند. ورودی‌های دفتر شما باقی می‌مانند.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_other": {
+    message:
+      "آیا مطمئن هستید که می‌خواهید اتصال {institutionName} را قطع کنید؟ همگام‌سازی متوقف می‌شود و نگاشت حساب‌های آن و {count} تراکنش که هنوز در انتظار بررسی هستند حذف می‌شوند. ورودی‌های دفتر شما باقی می‌مانند.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
   },
   "plaid.institutionDetail.cancel": {
     message: "لغو",

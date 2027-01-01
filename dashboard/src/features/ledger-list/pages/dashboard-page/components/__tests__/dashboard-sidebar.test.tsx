@@ -1,5 +1,13 @@
 import { matchesViewport } from "@/test/viewport-media";
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+  onTestFinished,
+} from "vitest";
 import {
   fireEvent,
   render,
@@ -28,6 +36,7 @@ import {
   CreateLedgerInCurrencyDocument,
   UpdateLedgerDocument,
   DeleteLedgerDocument,
+  PreviewDeleteLedgerDocument,
   type ListLedgersQuery,
   type CreateLedgerMutation,
   type UpdateLedgerMutation,
@@ -1064,6 +1073,48 @@ describe("DashboardSidebar", () => {
       await waitFor(() => {
         expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
       });
+    });
+
+    // w31-routine/775: the ledger's banks end with it.
+    it("says where else a bank of the ledger may stop", async () => {
+      const user = userEvent.setup();
+      const mutate = vi.fn().mockResolvedValue({
+        data: {
+          deleteLedger: {
+            preview: {
+              banksElsewhere: [
+                { institutionName: "Citi", alsoConnectedTo: ["alice/side"] },
+              ],
+            },
+          },
+        },
+      });
+      const useClient = vi.mocked(apolloClient.useApolloClient);
+      const shared = useClient.getMockImplementation()!;
+      onTestFinished(() => void useClient.mockImplementation(shared));
+      const client = { mutate } as never;
+      useClient.mockReturnValue(client);
+      setLedgerQueryResult({
+        data: { listLedgers: [adminLedger] },
+        loading: false,
+      });
+
+      renderSidebar();
+      await openDeleteDialog(user);
+
+      const dialog = await screen.findByRole("alertdialog");
+      await waitFor(() =>
+        expect(dialog).toHaveAccessibleDescription(
+          /cannot be undone\. Citi is also connected to \u2068alice\/side\u2069\. It may stop there too/,
+        ),
+      );
+      expect(mutate).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          mutation: PreviewDeleteLedgerDocument,
+          variables: { ledgerId: adminLedger.id },
+        }),
+      );
+      expect(mockDeleteMutation).not.toHaveBeenCalled();
     });
 
     it("deletes the ledger on confirm and closes the dialog", async () => {

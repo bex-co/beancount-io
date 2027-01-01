@@ -47,6 +47,12 @@ const faCommon: Record<string, TranslationEntry> = {
     message: "بازگشت",
     description: "Button label to go back to previous page",
   },
+  "common.bankAlsoConnected": {
+    message:
+      "{institution} به {ledgers} نیز متصل است. ممکن است اتصال آن در آنجا هم قطع شود و به ورود مجدد نیاز پیدا کند. در آنجا چیزی حذف نمی‌شود.",
+    description:
+      "Follows the question before a bank is disconnected or a ledger is deleted, which ends the user's connection to that bank. The same user has connected the same bank to other ledgers, and some banks then end those connections too; it is not known whether this one does - interpolation: {institution} is the bank's name, {ledgers} a list of one or more ledger names",
+  },
   "common.beancountLogo": {
     message: "لوگوی Beancount",
     description: "Alt text for Beancount logo",

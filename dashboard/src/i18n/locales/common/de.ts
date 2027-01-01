@@ -47,6 +47,12 @@ const deCommon: Record<string, TranslationEntry> = {
     message: "Zurück",
     description: "Button label to go back to previous page",
   },
+  "common.bankAlsoConnected": {
+    message:
+      "{institution} ist auch mit {ledgers} verbunden. Dort kann die Verbindung ebenfalls enden und dann eine neue Anmeldung brauchen. Gelöscht wird dort nichts.",
+    description:
+      "Follows the question before a bank is disconnected or a ledger is deleted, which ends the user's connection to that bank. The same user has connected the same bank to other ledgers, and some banks then end those connections too; it is not known whether this one does - interpolation: {institution} is the bank's name, {ledgers} a list of one or more ledger names",
+  },
   "common.beancountLogo": {
     message: "Beancount-Logo",
     description: "Alt text for Beancount logo",

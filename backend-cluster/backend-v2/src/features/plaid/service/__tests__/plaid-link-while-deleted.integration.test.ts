@@ -492,6 +492,80 @@ it("a bank whose row goes unseen with its ledger's ends also when the ledger can
   expect([...server.plaid.connected]).toEqual([]);
 });
 
+// Ending one connection to a bank may end the user's others to it, so the rule of
+// w31-routine/771 holds after a deletion as well (w31-routine/775).
+describe("a bank whose user has one on another ledger too", () => {
+  const connectElsewhere = async (
+    server: Server,
+    who: Identity,
+    ledgerRepoId: number,
+    institutionId = "ins-access-new",
+  ) => {
+    server.plaid.connected.add("access-other");
+    await db.insert(plaidItems).values({
+      id: "other",
+      userId: who.userId,
+      ledgerRepoId,
+      itemId: "plaid-other",
+      accessToken: "sealed:access-other",
+      institutionId,
+      institutionName: "Example Bank",
+    });
+  };
+
+  it("stays connected at Plaid when it is the same bank, and the log names it", async () => {
+    const server = buildServer();
+    await connectElsewhere(server, bob, 2);
+    server.plaid.onInstitution = async () => void (await server.deleteLedger());
+
+    await expect(server.link(bob, BOOKS)).rejects.toMatchObject(LEDGER_GONE);
+
+    expect(await stored()).toEqual([["plaid-other", 0]]);
+    expect(server.plaid.ended).toEqual([]);
+    expect(logged("warn")).toEqual([
+      [
+        expect.stringContaining("stays connected at Plaid"),
+        expect.objectContaining({ plaidItemId: "plaid-new" }),
+      ],
+    ]);
+    expect(JSON.stringify(logged("warn"))).not.toMatch(/"access-|sealed/);
+  });
+
+  it("is ended when that is another bank", async () => {
+    const server = buildServer();
+    await connectElsewhere(server, bob, 2, "ins-another");
+    server.plaid.onInstitution = async () => void (await server.deleteLedger());
+
+    await expect(server.link(bob, BOOKS)).rejects.toMatchObject(LEDGER_GONE);
+
+    expect(server.plaid.ended).toEqual(["access-new"]);
+  });
+
+  it("is ended when it is somebody else who has the same bank", async () => {
+    const server = buildServer();
+    await connectElsewhere(server, alice, 2);
+    server.plaid.onInstitution = async () => void (await server.deleteLedger());
+
+    await expect(server.link(bob, BOOKS)).rejects.toMatchObject(LEDGER_GONE);
+
+    expect(server.plaid.ended).toEqual(["access-new"]);
+  });
+
+  it("is ended when the user's account is deleted, and the other with it", async () => {
+    const server = buildServer();
+    await connectElsewhere(server, alice, 1);
+    server.plaid.onInstitution = async () =>
+      void (await server.deleteAccount());
+
+    await expect(server.link(alice, SHARED)).rejects.toMatchObject(
+      ACCOUNT_GONE,
+    );
+
+    expect(await stored()).toEqual([]);
+    expect([...server.plaid.connected]).toEqual([]);
+  });
+});
+
 /** Until a session waits for a lock that another one holds. */
 async function waitUntilBlocked() {
   for (let i = 0; i < 500; i += 1) {

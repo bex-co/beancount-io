@@ -374,9 +374,39 @@ const skPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.institutionDetail.disconnectDescription": {
     message:
-      "Naozaj chcete odpojiť {institutionName}? Odstránia sa všetky pripojené účty a zastaví sa automatická synchronizácia transakcií.",
+      "Naozaj chcete odpojiť {institutionName}? Synchronizácia sa zastaví a odstránia sa priradenia jej účtov aj transakcie, ktoré ešte čakajú na kontrolu. Záznamy vo vašej knihe zostávajú.",
     description:
-      "Alert dialog description for disconnect - interpolation: {institutionName}",
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. Shown until the number of transactions is known",
+  },
+  "plaid.institutionDetail.disconnectDescriptionNoneWaiting": {
+    message:
+      "Naozaj chcete odpojiť {institutionName}? Synchronizácia sa zastaví a odstránia sa priradenia jej účtov. Záznamy vo vašej knihe zostávajú.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. For a bank none of whose transactions wait for review",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_one": {
+    message:
+      "Naozaj chcete odpojiť {institutionName}? Synchronizácia sa zastaví a odstránia sa priradenia jej účtov aj {count} transakcia, ktorá ešte čaká na kontrolu. Záznamy vo vašej knihe zostávajú.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_few": {
+    message:
+      "Naozaj chcete odpojiť {institutionName}? Synchronizácia sa zastaví a odstránia sa priradenia jej účtov aj {count} transakcie, ktoré ešte čakajú na kontrolu. Záznamy vo vašej knihe zostávajú.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_many": {
+    message:
+      "Naozaj chcete odpojiť {institutionName}? Synchronizácia sa zastaví a odstránia sa priradenia jej účtov aj {count} transakcie, ktoré ešte čakajú na kontrolu. Záznamy vo vašej knihe zostávajú.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_other": {
+    message:
+      "Naozaj chcete odpojiť {institutionName}? Synchronizácia sa zastaví a odstránia sa priradenia jej účtov aj {count} transakcií, ktoré ešte čakajú na kontrolu. Záznamy vo vašej knihe zostávajú.",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
   },
   "plaid.institutionDetail.cancel": {
     message: "Zrušiť",

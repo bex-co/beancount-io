@@ -25,6 +25,7 @@ import {
   newLedgerNameRule,
 } from "@/shared/ledger-slug";
 import { MAKE_PUBLIC_FIELD } from "@/features/ledger/utils/ledger-visibility";
+import { BANKS_ELSEWHERE_DESCRIPTION } from "@/features/plaid/utils/same-bank";
 import { LEDGER_STORAGE_SIZE_DESCRIPTION } from "@/features/ledger/utils/ledger-storage-size-description";
 const name = z
   .string()
@@ -190,6 +191,15 @@ const ledgerDeletePreviewSchema = z
     // Zod's own description, and the unit must reach the preview shown before
     // an irreversible delete there too (w1/598).
     size: z.number().describe(LEDGER_STORAGE_SIZE_DESCRIPTION),
+    banksElsewhere: z
+      .array(
+        z.object({
+          institutionName: z.string(),
+          alsoConnectedTo: z.array(z.string()),
+        }),
+      )
+      .optional()
+      .openapi({ description: BANKS_ELSEWHERE_DESCRIPTION }),
     warnings: z.array(z.string()).openapi({
       description:
         "What makes the irreversibility unmissable: permanent deletion and linked-bank cleanup.",

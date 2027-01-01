@@ -38,6 +38,12 @@ const koCommon: Record<string, TranslationEntry> = {
     message: "뒤로",
     description: "Button label to go back to previous page",
   },
+  "common.bankAlsoConnected": {
+    message:
+      "{institution} 은행은 {ledgers}에도 연결되어 있습니다. 그곳에서도 연결이 끊겨 다시 로그인해야 할 수 있습니다. 그곳에서는 아무것도 삭제되지 않습니다.",
+    description:
+      "Follows the question before a bank is disconnected or a ledger is deleted, which ends the user's connection to that bank. The same user has connected the same bank to other ledgers, and some banks then end those connections too; it is not known whether this one does - interpolation: {institution} is the bank's name, {ledgers} a list of one or more ledger names",
+  },
   "common.beancountLogo": {
     message: "Beancount 로고",
     description: "Alt text for Beancount logo",

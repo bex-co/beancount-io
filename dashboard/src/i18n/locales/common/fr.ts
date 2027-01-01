@@ -56,6 +56,12 @@ const frCommon: Record<string, TranslationEntry> = {
     message: "Retour",
     description: "Button label to go back to previous page",
   },
+  "common.bankAlsoConnected": {
+    message:
+      "La banque {institution} est aussi connectée à {ledgers}. La connexion peut s'y arrêter aussi et demander alors une nouvelle identification. Rien n'y est supprimé.",
+    description:
+      "Follows the question before a bank is disconnected or a ledger is deleted, which ends the user's connection to that bank. The same user has connected the same bank to other ledgers, and some banks then end those connections too; it is not known whether this one does - interpolation: {institution} is the bank's name, {ledgers} a list of one or more ledger names",
+  },
   "common.beancountLogo": {
     message: "Logo Beancount",
     description: "Alt text for Beancount logo",

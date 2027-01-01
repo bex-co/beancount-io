@@ -1200,6 +1200,24 @@ Plaid opens no window for a new sign-in because it no longer supports the bank,
 `createPlaidUpdateModeLinkToken` answers `BANK_CONNECTION_ENDED` with Plaid's
 `errorCode` and changes nothing on the bank, which may still sync.
 
+Ending one connection to a bank can end the same user's connections to it on other
+ledgers (w31-routine/775). Plaid's guide says so of the app's access at five US banks,
+and no page says whether another connection goes on working, so the answers say that it
+_may_ stop. The preview of an unlink (REST and MCP) and the read of one bank on all three
+surfaces, which GraphQL's `Boolean` unlink leaves to `getPlaidItem`, carry
+`waitingTransactions`, the staged rows that a disconnect would delete, and
+`alsoConnectedTo`, the caller's other ledgers with the same bank. A list of banks has
+neither. The preview of `deleteLedger` carries `banksElsewhere`, the same for each of the
+caller's own banks there; another member's are not read. `warnings` says it in words on
+both previews. Only ledgers that the caller can read are named. `alsoConnectedTo` and
+`banksElsewhere` are absent when that is not known: for a credential limited to one
+ledger, whether or not there is another, and when the ledger service does not answer.
+
+The unlink itself ends the bank in any case. When Plaid then reports the same bank on
+another ledger as revoked by its user within three days, that bank asks for a new sign-in
+and keeps its mappings and staged rows; such a report deletes it otherwise.
+`same-bank-parity.integration.test.ts` runs all of this.
+
 Once the user has signed in, the bank is synced once without being asked
 (w31-routine/753): whichever first finds it repaired, Plaid's `LOGIN_REPAIRED`
 or a status refresh on any surface, queues that sync for the webhook processor,

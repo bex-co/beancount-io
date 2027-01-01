@@ -31,6 +31,7 @@ import {
 } from "@/features/ledger/utils/commit-revert";
 import { PREVIEW_FLAG_DESCRIPTION } from "@/features/ledger/utils/preview-flag-description";
 import { MAKE_PUBLIC_FIELD } from "@/features/ledger/utils/ledger-visibility";
+import { BANKS_ELSEWHERE_DESCRIPTION } from "@/features/plaid/utils/same-bank";
 import { LEDGER_STORAGE_SIZE_DESCRIPTION } from "@/features/ledger/utils/ledger-storage-size-description";
 import { RENAMED_DOCUMENTS_DESCRIPTION } from "@/features/ledger/utils/account-rename";
 import {
@@ -784,6 +785,15 @@ export class DeleteLedgerInput {
 }
 
 @ObjectType()
+export class LedgerDeletePreviewBank {
+  @Field(() => String)
+  institutionName: string;
+
+  @Field(() => [String], { description: "Those ledgers, as owner/name" })
+  alsoConnectedTo: string[];
+}
+
+@ObjectType()
 export class LedgerDeletePreview {
   @Field(() => String)
   ledgerId: string;
@@ -802,6 +812,12 @@ export class LedgerDeletePreview {
 
   @Field(() => Number, { description: LEDGER_STORAGE_SIZE_DESCRIPTION })
   size: number;
+
+  @Field(() => [LedgerDeletePreviewBank], {
+    nullable: true,
+    description: BANKS_ELSEWHERE_DESCRIPTION,
+  })
+  banksElsewhere?: LedgerDeletePreviewBank[];
 
   @Field(() => [String])
   warnings: string[];

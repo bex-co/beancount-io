@@ -77,3 +77,14 @@ query SuggestPlaidAccountMapping($ledgerId: String!, $itemId: String!) {
     reasoning
   }
 }
+
+# What disconnecting the bank would delete, and the user's other ledgers where it may
+# stop too. Not part of GetPlaidItems: an API from before it refuses a request with
+# these fields whole.
+query GetPlaidItemDisconnect($itemId: String!) {
+  getPlaidItem(id: $itemId) {
+    id
+    waitingTransactions
+    alsoConnectedTo
+  }
+}

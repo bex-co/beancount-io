@@ -76,6 +76,8 @@ export interface IPlaidTransactionModel {
     db: DbExecutor,
     plaidAccountIds: string[],
   ): Promise<PlaidTransaction[]>;
+  /** How many of a bank's transactions wait for review. */
+  countUnsyncedByItemId(db: DbExecutor, plaidItemId: string): Promise<number>;
   getByIds(db: DbExecutor, ids: string[]): Promise<PlaidTransaction[]>;
   getByTransactionIds(
     db: DbExecutor,

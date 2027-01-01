@@ -1,4 +1,4 @@
-import { eq, and, asc, inArray, desc } from "drizzle-orm";
+import { eq, and, asc, count, inArray, desc } from "drizzle-orm";
 import { type DbExecutor } from "@/drizzle/drizzle";
 import {
   PlaidTransaction,
@@ -7,6 +7,7 @@ import {
   IPlaidTransactionModel,
 } from "./types";
 import { plaidTransactions } from "./schema";
+import { plaidAccounts } from "../plaid-account-model/schema";
 import { prefixedNanoidBase58 } from "@/shared/nanoid-base58";
 
 export class PlaidTransactionPostgresModel implements IPlaidTransactionModel {
@@ -133,6 +134,26 @@ export class PlaidTransactionPostgresModel implements IPlaidTransactionModel {
       .orderBy(desc(plaidTransactions.date), desc(plaidTransactions.id));
 
     return result.map((row) => this.toPlainObject(row));
+  }
+
+  public async countUnsyncedByItemId(
+    db: DbExecutor,
+    plaidItemId: string,
+  ): Promise<number> {
+    const [{ waiting }] = await db
+      .select({ waiting: count() })
+      .from(plaidTransactions)
+      .innerJoin(
+        plaidAccounts,
+        eq(plaidAccounts.id, plaidTransactions.plaidAccountId),
+      )
+      .where(
+        and(
+          eq(plaidAccounts.plaidItemId, plaidItemId),
+          eq(plaidTransactions.syncedToLedger, false),
+        ),
+      );
+    return waiting;
   }
 
   public async getByIds(

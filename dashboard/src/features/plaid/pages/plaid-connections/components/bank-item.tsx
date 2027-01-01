@@ -38,6 +38,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/common/components/ui/alert-dialog";
+import { BanksElsewhere } from "@/common/components/banks-elsewhere";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useToast } from "@/common/hooks/use-toast";
@@ -48,6 +49,7 @@ import {
   useHydratedTime,
 } from "@/common/hooks/use-date-locale";
 import {
+  useDisconnectImpact,
   useRefreshBankLists,
   useUnlinkItem,
 } from "../../../hooks/use-plaid-accounts";
@@ -80,6 +82,39 @@ interface BankItemProps {
   item: PlaidItem;
   ledgerId: string;
   onDraftChange?: (itemId: string, draft: MappingDraft) => void;
+}
+
+/** What a disconnect deletes, what stays, and where else the bank may stop. */
+function DisconnectDescription({
+  item: { id, institutionName },
+}: Pick<BankItemProps, "item">) {
+  const { t } = useTranslations();
+  const impact = useDisconnectImpact(id);
+  const count = impact?.waitingTransactions;
+  const alsoConnectedTo = impact?.alsoConnectedTo;
+  return (
+    <AlertDialogDescription asChild>
+      <div aria-live="polite" className="space-y-2">
+        <p>
+          {count == null
+            ? t("plaid.institutionDetail.disconnectDescription", {
+                institutionName,
+              })
+            : count === 0
+              ? t("plaid.institutionDetail.disconnectDescriptionNoneWaiting", {
+                  institutionName,
+                })
+              : t("plaid.institutionDetail.disconnectDescriptionWaiting", {
+                  institutionName,
+                  count,
+                })}
+        </p>
+        {alsoConnectedTo?.length ? (
+          <BanksElsewhere banks={[{ institutionName, alsoConnectedTo }]} />
+        ) : null}
+      </div>
+    </AlertDialogDescription>
+  );
 }
 
 export function BankItem({
@@ -394,11 +429,7 @@ export function BankItem({
                     <AlertDialogTitle>
                       {t("plaid.institutionDetail.disconnectTitle")}
                     </AlertDialogTitle>
-                    <AlertDialogDescription>
-                      {t("plaid.institutionDetail.disconnectDescription", {
-                        institutionName: item.institutionName,
-                      })}
-                    </AlertDialogDescription>
+                    <DisconnectDescription item={item} />
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel disabled={unlinking}>

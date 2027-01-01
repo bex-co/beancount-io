@@ -13,6 +13,7 @@ import { useAllLedgers } from "@/common/hooks/use-all-ledgers";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { Button, buttonVariants } from "@/common/components/ui/button";
+import { LedgerBanksElsewhere } from "@/common/components/banks-elsewhere";
 import { EmptyState } from "@/common/components/empty-state";
 import { LedgerVisibilityIcon } from "@/common/components/ledger-layout/ledger-visibility-icon";
 import { cn } from "@/common/lib/utils/utils";
@@ -660,10 +661,17 @@ export function DashboardSidebar() {
             <AlertDialogTitle>
               {t("page.dashboard.deleteLedger")}
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("page.dashboard.deleteLedgerConfirm", {
-                name: deletingLedger?.name || "",
-              })}
+            <AlertDialogDescription asChild>
+              <div aria-live="polite" className="space-y-2">
+                <p>
+                  {t("page.dashboard.deleteLedgerConfirm", {
+                    name: deletingLedger?.name || "",
+                  })}
+                </p>
+                {deletingLedger && (
+                  <LedgerBanksElsewhere ledgerId={deletingLedger.id} />
+                )}
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

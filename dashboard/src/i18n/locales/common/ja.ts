@@ -38,6 +38,12 @@ const jaCommon: Record<string, TranslationEntry> = {
     message: "戻る",
     description: "Button label to go back to previous page",
   },
+  "common.bankAlsoConnected": {
+    message:
+      "{institution} は {ledgers} にも接続されています。そちらでも連携が止まり、再ログインが必要になる場合があります。そちらでは何も削除されません。",
+    description:
+      "Follows the question before a bank is disconnected or a ledger is deleted, which ends the user's connection to that bank. The same user has connected the same bank to other ledgers, and some banks then end those connections too; it is not known whether this one does - interpolation: {institution} is the bank's name, {ledgers} a list of one or more ledger names",
+  },
   "common.beancountLogo": {
     message: "Beancount ロゴ",
     description: "Alt text for Beancount logo",

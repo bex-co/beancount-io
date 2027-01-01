@@ -180,6 +180,28 @@
             "type": "number",
             "description": "The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the uncompressed bytes of the files in its main tree."
           },
+          "banksElsewhere": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "institutionName": {
+                  "type": "string"
+                },
+                "alsoConnectedTo": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "institutionName",
+                "alsoConnectedTo"
+              ]
+            },
+            "description": "Your own banks here that other ledgers of yours have too, where they may stop as well. Names only ledgers that you can read; absent when that is not known, as for a credential limited to one ledger."
+          },
           "warnings": {
             "type": "array",
             "items": {
@@ -1422,6 +1444,29 @@
           "lastSync",
           "createdAt",
           "updatedAt"
+        ]
+      },
+      "BankConnectionDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BankConnection"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "waitingTransactions": {
+                "type": "integer",
+                "description": "Staged transactions that still wait for review; disconnecting the bank deletes them. Absent when they could not be counted."
+              },
+              "alsoConnectedTo": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Your other ledgers with the same bank, as owner/name: disconnecting it here may stop it there too. Only those that you can read; absent when that is not known, as for a credential limited to one ledger."
+              }
+            }
+          }
         ]
       },
       "BankCategorySuggestion": {
@@ -19502,7 +19547,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/banks/{itemId}": {
       "get": {
         "summary": "Get one linked bank",
-        "description": "Status, institution details and newest sync for a single bank connection.",
+        "description": "Status, institution details and newest sync for a single bank connection, with what unlinking it would delete and where else the bank may stop then.",
         "tags": [
           "Ledger v1"
         ],
@@ -19556,7 +19601,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BankConnection"
+                  "$ref": "#/components/schemas/BankConnectionDetail"
                 }
               }
             }
@@ -19655,7 +19700,7 @@
       },
       "delete": {
         "summary": "Unlink a bank",
-        "description": "Severs the bank connection. `dry_run=true` reports what would be severed — the institution and every account — without doing it.",
+        "description": "Severs the bank connection and deletes its account mappings and staged transactions; entries in the ledger stay. `dry_run=true` reports what would go, without doing it: the institution, every account, and in `waitingTransactions` how many staged transactions still wait for review. `alsoConnectedTo` names your other ledgers where the same bank may stop too.",
         "tags": [
           "Ledger v1"
         ],

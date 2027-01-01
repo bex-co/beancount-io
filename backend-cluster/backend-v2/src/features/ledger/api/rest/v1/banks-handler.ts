@@ -1,3 +1,7 @@
+import {
+  ALSO_CONNECTED_TO_DESCRIPTION,
+  WAITING_TRANSACTIONS_DESCRIPTION,
+} from "@/features/plaid/utils/same-bank";
 import { z } from "@/shared/zod-openapi-setup";
 import { paginationSchema } from "@/server/rest/v1-schemas";
 import { ledgerIdOf, ledgerPathSchema } from "./schemas";
@@ -128,6 +132,18 @@ const bankConnectionSchema = z
   })
   .openapi("BankConnection");
 
+/** One bank, with what a disconnect would take and touch (w31-routine/775). */
+const bankConnectionDetailSchema = bankConnectionSchema
+  .extend({
+    waitingTransactions: z.number().int().optional().openapi({
+      description: WAITING_TRANSACTIONS_DESCRIPTION,
+    }),
+    alsoConnectedTo: z.array(z.string()).optional().openapi({
+      description: ALSO_CONNECTED_TO_DESCRIPTION,
+    }),
+  })
+  .openapi("BankConnectionDetail");
+
 /** One staged row's AI suggestion, as every surface returns it (w4/m62). */
 const bankCategorySuggestionSchema = categorySuggestionSchema
   .extend({
@@ -181,9 +197,9 @@ export const BANK_ROUTES = [
     path: `${V1}/banks/{itemId}`,
     summary: "Get one linked bank",
     description:
-      "Status, institution details and newest sync for a single bank connection.",
+      "Status, institution details and newest sync for a single bank connection, with what unlinking it would delete and where else the bank may stop then.",
     params: itemPath,
-    responses: { 200: json("The bank connection", bankConnectionSchema) },
+    responses: { 200: json("The bank connection", bankConnectionDetailSchema) },
     handler: async ({ layers }, { identity, params }) =>
       layers.services.plaidItem.getItem(
         callerOf(identity),
@@ -401,7 +417,7 @@ export const BANK_ROUTES = [
     path: `${V1}/banks/{itemId}`,
     summary: "Unlink a bank",
     description:
-      "Severs the bank connection. `dry_run=true` reports what would be severed — the institution and every account — without doing it.",
+      "Severs the bank connection and deletes its account mappings and staged transactions; entries in the ledger stay. `dry_run=true` reports what would go, without doing it: the institution, every account, and in `waitingTransactions` how many staged transactions still wait for review. `alsoConnectedTo` names your other ledgers where the same bank may stop too.",
     params: itemPath,
     query: dryRunQuery,
     responses: { 200: json("Unlink result, or a preview of one") },

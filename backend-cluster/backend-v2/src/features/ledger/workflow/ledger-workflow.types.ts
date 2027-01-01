@@ -234,6 +234,12 @@ export interface LedgerDeletePreview {
   private: boolean;
   empty: boolean;
   size: number;
+  /**
+   * The caller's own banks here that other ledgers of theirs have as well, where
+   * they may stop too (w31-routine/775); nothing of another member's. Absent when
+   * that is not known.
+   */
+  banksElsewhere?: { institutionName: string; alsoConnectedTo: string[] }[];
   warnings: string[];
 }
 

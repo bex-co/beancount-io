@@ -127,8 +127,10 @@ def sync_detailed(
 ) -> Response[Any | V1Error]:
     """Unlink a bank
 
-     Severs the bank connection. `dry_run=true` reports what would be severed — the institution and every
-    account — without doing it.
+     Severs the bank connection and deletes its account mappings and staged transactions; entries in the
+    ledger stay. `dry_run=true` reports what would go, without doing it: the institution, every account,
+    and in `waitingTransactions` how many staged transactions still wait for review. `alsoConnectedTo`
+    names your other ledgers where the same bank may stop too.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -174,8 +176,10 @@ def sync(
 ) -> Any | V1Error | None:
     """Unlink a bank
 
-     Severs the bank connection. `dry_run=true` reports what would be severed — the institution and every
-    account — without doing it.
+     Severs the bank connection and deletes its account mappings and staged transactions; entries in the
+    ledger stay. `dry_run=true` reports what would go, without doing it: the institution, every account,
+    and in `waitingTransactions` how many staged transactions still wait for review. `alsoConnectedTo`
+    names your other ledgers where the same bank may stop too.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -216,8 +220,10 @@ async def asyncio_detailed(
 ) -> Response[Any | V1Error]:
     """Unlink a bank
 
-     Severs the bank connection. `dry_run=true` reports what would be severed — the institution and every
-    account — without doing it.
+     Severs the bank connection and deletes its account mappings and staged transactions; entries in the
+    ledger stay. `dry_run=true` reports what would go, without doing it: the institution, every account,
+    and in `waitingTransactions` how many staged transactions still wait for review. `alsoConnectedTo`
+    names your other ledgers where the same bank may stop too.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -261,8 +267,10 @@ async def asyncio(
 ) -> Any | V1Error | None:
     """Unlink a bank
 
-     Severs the bank connection. `dry_run=true` reports what would be severed — the institution and every
-    account — without doing it.
+     Severs the bank connection and deletes its account mappings and staged transactions; entries in the
+    ledger stay. `dry_run=true` reports what would go, without doing it: the institution, every account,
+    and in `waitingTransactions` how many staged transactions still wait for review. `alsoConnectedTo`
+    names your other ledgers where the same bank may stop too.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

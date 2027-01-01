@@ -41,6 +41,7 @@ import {
   markBankStopped,
   supersedeOlderNews,
 } from "../utils/mark-bank-repaired";
+import { ENDED_ELSEWHERE, isEndedElsewhere } from "../utils/same-bank";
 import { processWebhookEvent } from "./process-webhook-event";
 import {
   BankConnectionEndedError,
@@ -362,6 +363,16 @@ export class PlaidWebhookService implements IPlaidWebhookService {
       // that one is account-scoped and carries its own account_id.
       case "USER_PERMISSION_REVOKED":
         webhookLogger.warn("User permission revoked for Item", { item_id });
+        // Not when this server has just ended the same bank on another ledger: the
+        // user has asked for that there, and not here (w31-routine/775).
+        if (await isEndedElsewhere(this.db, item)) {
+          await markBankStopped(
+            { models: this.models, db: this.db },
+            item,
+            ENDED_ELSEWHERE,
+          );
+          break;
+        }
         await this.models.plaidItem.deleteForBinding(this.db, itemDbId, {
           userId: item.userId,
           ledgerRepoId: item.ledgerRepoId,

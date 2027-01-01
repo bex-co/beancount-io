@@ -38,6 +38,7 @@ import {
 import { toast } from "sonner";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { LedgerBanksElsewhere } from "@/common/components/banks-elsewhere";
 import { MessageWithSlots } from "@/common/components/message-with-slots";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 
@@ -141,8 +142,11 @@ export function DangerZoneSection({
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>{t("page.dashboard.deleteLedger")}</DialogTitle>
-                <DialogDescription>
-                  {t("page.settings.deleteLedgerDialogDescription")}
+                <DialogDescription asChild>
+                  <div aria-live="polite" className="space-y-2">
+                    <p>{t("page.settings.deleteLedgerDialogDescription")}</p>
+                    <LedgerBanksElsewhere ledgerId={ledgerId} />
+                  </div>
                 </DialogDescription>
               </DialogHeader>
 

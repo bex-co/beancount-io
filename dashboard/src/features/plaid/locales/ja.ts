@@ -295,9 +295,21 @@ const jaPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.institutionDetail.disconnectDescription": {
     message:
-      "{institutionName}との連携を解除してもよいですか？すべての連携口座が削除され、取引の自動同期が停止します。",
+      "{institutionName}との連携を解除してもよいですか？自動同期が停止し、口座マッピングと確認待ちの取引が削除されます。台帳のエントリは残ります。",
     description:
-      "Alert dialog description for disconnect - interpolation: {institutionName}",
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. Shown until the number of transactions is known",
+  },
+  "plaid.institutionDetail.disconnectDescriptionNoneWaiting": {
+    message:
+      "{institutionName}との連携を解除してもよいですか？自動同期が停止し、口座マッピングが削除されます。台帳のエントリは残ります。",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name. For a bank none of whose transactions wait for review",
+  },
+  "plaid.institutionDetail.disconnectDescriptionWaiting_other": {
+    message:
+      "{institutionName}との連携を解除してもよいですか？自動同期が停止し、口座マッピングと確認待ちの取引 {count} 件が削除されます。台帳のエントリは残ります。",
+    description:
+      "In the question before a bank is disconnected (plaid.institutionDetail.disconnectTitle) - interpolation: {institutionName} is the bank's name, and {count} how many of its transactions the user has not put in the ledger yet",
   },
   "plaid.institutionDetail.cancel": {
     message: "キャンセル",

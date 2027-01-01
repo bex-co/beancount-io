@@ -51,6 +51,12 @@ import {
   supersedeOlderNews,
 } from "../utils/mark-bank-repaired";
 import { readBankToken } from "../utils/read-bank-token";
+import {
+  alsoConnectedTo,
+  alsoConnectedWarnings,
+  rememberElsewhere,
+  UNNAMED_INSTITUTION,
+} from "../utils/same-bank";
 import { mapToCategorizationFormat } from "../utils/plaid-mapper";
 import {
   createAccount,
@@ -107,6 +113,17 @@ export interface PlaidItemResult {
   lastSync: PlaidLastSyncResult | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/**
+ * What a disconnect takes beside the accounts, and where else it may end the bank
+ * (w31-routine/775). Each is absent when it is not known.
+ */
+interface PlaidDisconnectImpact {
+  /** Staged transactions that still wait for review. */
+  waitingTransactions?: number;
+  /** The caller's other ledgers with the same bank that the caller can read. */
+  alsoConnectedTo?: string[];
 }
 
 export interface PlaidAccountResult {
@@ -193,7 +210,7 @@ export interface PlaidAccountReconcileResult {
  */
 export type PlaidUnlinkResult =
   | { dryRun: false; unlinked: true }
-  | {
+  | ({
       dryRun: true;
       wouldUnlink: true;
       institutionName: string;
@@ -203,7 +220,9 @@ export type PlaidUnlinkResult =
         accountName: string;
         ledgerAccount?: string;
       }>;
-    };
+      /** The same in words, and what stays. */
+      warnings: string[];
+    } & PlaidDisconnectImpact);
 
 /**
  * A page of the staging area: `limit` rows starting at page `page` (1-based).
@@ -237,7 +256,7 @@ export interface IPlaidItemService {
     identity: Identity,
     id: string,
     ledgerId?: string,
-  ): Promise<PlaidItemResult>;
+  ): Promise<PlaidItemResult & PlaidDisconnectImpact>;
   getAccounts(
     identity: Identity,
     itemId: string,
@@ -530,7 +549,7 @@ export class PlaidItemService implements IPlaidItemService {
     identity: Identity,
     id: string,
     ledgerId?: string,
-  ): Promise<PlaidItemResult> {
+  ): Promise<PlaidItemResult & PlaidDisconnectImpact> {
     // Authorization runs before any lookup when the path names the ledger, so
     // a credential without bank authority is refused the same way whether or
     // not the id exists (w23-routine/004). GraphQL names none, so a pinned
@@ -562,7 +581,7 @@ export class PlaidItemService implements IPlaidItemService {
       );
     }
     const [result] = await this.toItemResults([item]);
-    return result;
+    return { ...result, ...(await this.disconnectImpact(identity, item)) };
   }
 
   async getAccounts(
@@ -1241,7 +1260,7 @@ export class PlaidItemService implements IPlaidItemService {
     try {
       itemDetails = await this.plaidClient.getItem(accessToken);
     } catch (error) {
-      this.endUnlinked(link, institutionId, banks);
+      void this.endUnlinked(link, institutionId, banks);
       throw error;
     }
 
@@ -1266,13 +1285,14 @@ export class PlaidItemService implements IPlaidItemService {
       banks,
     );
     if (!item) {
-      await this.undoLink(link);
+      await this.endLink(link);
       throw accountGone(userId);
     }
     // Asked once the bank is stored, and not before: a clean-up begins when the
     // ledger is gone. So it sees this bank, or the ledger is gone by now.
+    const { institutionId: linkedInstitution } = itemDetails;
     if (await this.isLedgerOfLinkGone(link)) {
-      await this.undoLink(link, item.id);
+      await this.undoLink(link, linkedInstitution, item.id);
       throw ledgerGone(ledgerId);
     }
 
@@ -1280,7 +1300,7 @@ export class PlaidItemService implements IPlaidItemService {
       await this.linkAccounts(identity, ledgerId, item, accessToken);
     } finally {
       // Also after a failure, which a deletion may have caused.
-      await this.assertStillLinked(link, item.id);
+      await this.assertStillLinked(link, linkedInstitution, item.id);
     }
 
     // A webhook sync can already have logged against the new row while the
@@ -1337,7 +1357,7 @@ export class PlaidItemService implements IPlaidItemService {
           ledgerRepoId,
           itemId,
           accessToken: encryptToken(accessToken),
-          institutionId: institutionId || "unknown",
+          institutionId: institutionId || UNNAMED_INSTITUTION,
           institutionName,
         });
         isInserted = true;
@@ -1356,7 +1376,7 @@ export class PlaidItemService implements IPlaidItemService {
           },
         );
       } else if (!(error instanceof ConflictError)) {
-        this.endUnlinked(link, institutionId, banks);
+        void this.endUnlinked(link, institutionId, banks);
       }
       throw error;
     }
@@ -1406,10 +1426,11 @@ export class PlaidItemService implements IPlaidItemService {
    */
   private async assertStillLinked(
     link: BankLink,
+    institutionId: string | null,
     rowId: string,
   ): Promise<void> {
     if ((await this.models.plaidItem.getById(this.db, rowId)) !== null) return;
-    await this.undoLink(link);
+    await this.undoLink(link, institutionId);
     if (!(await this.models.user.getById(this.db, link.userId)))
       throw accountGone(link.userId);
     if (await this.isLedgerOfLinkGone(link)) throw ledgerGone(link.ledgerId);
@@ -1452,18 +1473,15 @@ export class PlaidItemService implements IPlaidItemService {
    *
    * @see https://plaid.com/documents/oauth-institution-ux.pdf ("Removing items")
    */
-  private endUnlinked(
+  private async endUnlinked(
     link: BankLink,
     institutionId: string | null | undefined,
     banks: PlaidItem[],
-  ): void {
+  ): Promise<void> {
     const mayShareAccess = banks.some(
       (bank) => !institutionId || bank.institutionId === institutionId,
     );
-    if (!mayShareAccess) {
-      void this.undoLink(link);
-      return;
-    }
+    if (!mayShareAccess) return this.endLink(link);
     itemServiceLogger.warn(
       "A bank that was not linked stays connected at Plaid: ending it could cut off another connection of its user",
       {
@@ -1476,17 +1494,30 @@ export class PlaidItemService implements IPlaidItemService {
   }
 
   /**
-   * End a bank at Plaid that cannot be linked, and then delete its row, if it
-   * has one. Never throws: its user is to read why it was not linked.
+   * Take back a bank whose ledger or account was deleted while it was linked: end
+   * it, by the rule of `endUnlinked`, and then delete its row, if it has one. Never
+   * throws: its user is to read why it was not linked.
+   *
+   * The user's other banks are read now. With a deleted account they are gone too,
+   * and nothing keeps this one.
    */
-  private async undoLink(link: BankLink, rowId?: string): Promise<void> {
-    const { userId, ledgerRepoId, itemId: plaidItemId, accessToken } = link;
+  private async undoLink(
+    link: BankLink,
+    institutionId: string | null,
+    rowId?: string,
+  ): Promise<void> {
+    const { userId, ledgerRepoId, itemId: plaidItemId } = link;
     const context = { userId, ledgerRepoId, plaidItemId };
     try {
-      await this.plaidClient.removeItem(accessToken);
+      const banks = await this.models.plaidItem.getByUserId(this.db, userId);
+      await this.endUnlinked(
+        link,
+        institutionId,
+        banks.filter(({ itemId }) => itemId !== plaidItemId),
+      );
     } catch (error) {
       itemServiceLogger.warn(
-        "Failed to remove a bank that was not linked from Plaid; it may still be connected there",
+        "A bank that was not linked stays connected at Plaid: its user's other banks could not be read",
         { ...context, error: summarizeHttpError(error) },
       );
     }
@@ -1500,6 +1531,24 @@ export class PlaidItemService implements IPlaidItemService {
       itemServiceLogger.error(
         "Failed to delete a bank whose ledger was deleted while it was linked; its row stays",
         { ...context, itemId: rowId, error: summarizeHttpError(error) },
+      );
+    }
+  }
+
+  /** End a bank at Plaid that was not linked. Never throws. */
+  private async endLink(link: BankLink): Promise<void> {
+    const { userId, ledgerRepoId, itemId: plaidItemId, accessToken } = link;
+    try {
+      await this.plaidClient.removeItem(accessToken);
+    } catch (error) {
+      itemServiceLogger.warn(
+        "Failed to remove a bank that was not linked from Plaid; it may still be connected there",
+        {
+          userId,
+          ledgerRepoId,
+          plaidItemId,
+          error: summarizeHttpError(error),
+        },
       );
     }
   }
@@ -1629,6 +1678,34 @@ export class PlaidItemService implements IPlaidItemService {
     return result;
   }
 
+  /** What cannot be read is undefined: the rest is told all the same. */
+  private async disconnectImpact(
+    identity: Identity,
+    item: PlaidItem,
+  ): Promise<PlaidDisconnectImpact> {
+    const { models, db, favaClientFactory, authorization } = this;
+    let waitingTransactions: number | undefined;
+    try {
+      waitingTransactions = await models.plaidTransaction.countUnsyncedByItemId(
+        db,
+        item.id,
+      );
+    } catch (error) {
+      itemServiceLogger.error("Could not count a bank's staged transactions", {
+        itemId: item.id,
+        error: summarizeHttpError(error),
+      });
+    }
+    return {
+      waitingTransactions,
+      alsoConnectedTo: await alsoConnectedTo(
+        { models, db, favaClientFactory, authorization },
+        identity,
+        item,
+      ),
+    };
+  }
+
   async unlinkItem(
     identity: Identity,
     itemId: string,
@@ -1658,6 +1735,8 @@ export class PlaidItemService implements IPlaidItemService {
         this.db,
         itemId,
       );
+      const impact = await this.disconnectImpact(identity, item);
+      const { waitingTransactions: waiting } = impact;
       itemServiceLogger.info("Plaid Item unlink previewed", { userId, itemId });
       return {
         dryRun: true,
@@ -1669,11 +1748,20 @@ export class PlaidItemService implements IPlaidItemService {
           accountName: account.accountName,
           ledgerAccount: account.ledgerAccount ?? undefined,
         })),
+        ...impact,
+        warnings: [
+          `Disconnecting deletes the bank's account mappings and ${waiting ?? "all"} transaction${waiting === 1 ? "" : "s"} still waiting for review. Entries in the ledger stay.`,
+          ...alsoConnectedWarnings(
+            item.institutionName,
+            impact.alsoConnectedTo,
+          ),
+        ],
       };
     }
 
     try {
       await this.plaidClient.removeItem(readBankToken(item));
+      await rememberElsewhere({ models: this.models, db: this.db }, item);
     } catch (err) {
       // Removing the Item at Plaid needs the token. Unlinking goes on without
       // it: a bank whose token is lost could otherwise never be linked again.
