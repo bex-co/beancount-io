@@ -8,6 +8,7 @@ import {
   decodeLedgerReadme,
   type InitialLedgerReadme,
 } from "@/common/lib/ledger-readme";
+import { hasFailedMatch } from "@/common/lib/router/failed-match";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { getSEOMetadata, createHeadMeta } from "./seo-helpers";
 import { createHreflangLinks } from "./hreflang";
@@ -48,20 +49,8 @@ export function createLedgerHead(
   seoKey: string,
   options: { noIndex?: boolean } = {},
 ) {
-  // Error components own their metadata. The head callback's match list can
-  // still hold the previous status of a reused parent after its loader ran.
-  if (
-    matches?.some((snapshot) => {
-      const current = snapshot.id
-        ? (match.context.getRouteMatch?.(snapshot.id) ?? snapshot)
-        : snapshot;
-      return (
-        current.status === "error" ||
-        current.status === "notFound" ||
-        current.globalNotFound
-      );
-    })
-  ) {
+  // Error components own their metadata.
+  if (matches && hasFailedMatch(match.context, matches)) {
     return { meta: [], links: [] };
   }
   const { i18n } = match.context.localization;

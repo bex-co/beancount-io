@@ -1,16 +1,15 @@
 import { useEffect } from "react";
-import {
-  Link,
-  useHydrated,
-  useNavigate,
-  useRouter,
-} from "@tanstack/react-router";
+import { Link, useHydrated, useNavigate } from "@tanstack/react-router";
 import { Home, ArrowLeft, AlertTriangle } from "lucide-react";
 import { Button } from "@/common/components/ui/button.tsx";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { PageSEO } from "@/common/components/seo/page-seo";
 import { isUnauthenticatedError } from "@/common/apollo/links/auth-error-link";
+import {
+  useGoOnWhenAnswered,
+  useTryAgain,
+} from "@/common/hooks/use-load-again";
 import { useSafeReturnPath } from "@/common/hooks/use-safe-return-path";
 import { ErrorDetails } from "@/common/components/error-details";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
@@ -23,25 +22,22 @@ import { getErrorMessageKey } from "@/common/lib/errors/error-message";
  * a route `loader` (e.g. `context.client.query(...) → throw`) before any page
  * component mounts — most commonly a hard page load/reload with an
  * expired/revoked token. Every route without its own `errorComponent` falls
- * back to this one, so redirecting to login here covers the whole app
- * instead of requiring each loader to handle auth errors itself.
+ * back to this one (`LoadErrorPage`), so redirecting to login here covers the
+ * whole app instead of requiring each loader to handle auth errors itself.
+ *
+ * It fills the screen, or the pane of the ledger whose page it stands for.
  */
-export default function ErrorPage({ error, reset }: ErrorComponentProps) {
+export default function ErrorPage({ error }: ErrorComponentProps) {
   const { t } = useTranslations();
   const hydrated = useHydrated();
   const navigate = useNavigate();
-  const router = useRouter();
+  const tryAgain = useTryAgain();
+  useGoOnWhenAnswered();
   // The whole destination, not just its path, so a query and an anchor
   // survive the trip through login.
   const next = useSafeReturnPath();
 
   const unauthenticated = isUnauthenticatedError(error);
-
-  const handleRetry = () => {
-    void router.invalidate().finally(() => {
-      reset();
-    });
-  };
 
   useEffect(() => {
     if (!unauthenticated) return;
@@ -78,7 +74,7 @@ export default function ErrorPage({ error, reset }: ErrorComponentProps) {
         descriptionKey="seo.error.description"
         noIndex
       />
-      <div className="min-h-screen flex items-center justify-center bg-background px-4 sm:px-6 lg:px-8">
+      <div className="min-h-screen flex items-center-safe justify-center bg-background px-4 sm:px-6 lg:px-8 in-data-ledger-layout:min-h-0 in-data-ledger-layout:flex-1 in-data-ledger-layout:overflow-auto in-data-ledger-layout:px-0">
         <div className="w-full max-w-2xl text-center space-y-8">
           {/* Icon Section */}
           <div className="flex justify-center">
@@ -88,7 +84,7 @@ export default function ErrorPage({ error, reset }: ErrorComponentProps) {
           </div>
 
           {/* Content Section */}
-          <div className="space-y-4">
+          <div role="alert" className="space-y-4">
             <h1 className="text-4xl font-bold tracking-tight text-foreground">
               {unauthenticated
                 ? t("auth.signIn")
@@ -132,7 +128,7 @@ export default function ErrorPage({ error, reset }: ErrorComponentProps) {
               <Button
                 variant="outline"
                 size="lg"
-                onClick={handleRetry}
+                {...tryAgain}
                 className="min-w-[140px]"
               >
                 {t("common.tryAgain")}

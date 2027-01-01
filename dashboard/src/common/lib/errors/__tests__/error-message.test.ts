@@ -118,6 +118,12 @@ describe("getErrorMessageKey", () => {
     expect(getErrorMessageKey(error)).toBe("common.errors.serviceUnavailable");
   });
 
+  it("does not blame the reader's connection when the server cannot reach the API", () => {
+    expect(getErrorMessageKey(new TypeError("fetch failed"))).toBe(
+      "common.errors.serviceUnavailable",
+    );
+  });
+
   it("names a file content size refusal", () => {
     const error = new CombinedGraphQLErrors({
       errors: [

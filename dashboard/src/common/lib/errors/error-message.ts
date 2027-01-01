@@ -160,18 +160,25 @@ export function getErrorMessageKey(
   fallbackKey: string = GENERIC_ERROR_KEY,
   context?: ErrorContext,
 ): string {
-  // The outage throw of `assertUserIsKnown` (w3-routine/646). It carries the probe
-  // failure's own key, unless it comes from the server: then only its message
-  // has survived (w31-routine/721).
-  if (
-    error instanceof Error &&
-    (error.name === "AuthUnavailableError" ||
-      error.message === "Authentication unavailable")
-  ) {
-    const key = (error as { messageKey?: unknown }).messageKey;
-    return typeof key === "string" && key.startsWith("common.errors.")
-      ? key
-      : "common.errors.serviceUnavailable";
+  if (error instanceof Error) {
+    // An error that carries its key: the outage throw of `assertUserIsKnown`
+    // (w3-routine/646), and what the server could not load (`src/router.tsx`).
+    const { messageKey } = error as { messageKey?: unknown };
+    if (
+      typeof messageKey === "string" &&
+      messageKey.startsWith("common.errors.")
+    ) {
+      return messageKey;
+    }
+    // That throw when it comes from the server, where only its message has
+    // survived (w31-routine/721), and Node's for an API that it cannot reach.
+    if (
+      error.name === "AuthUnavailableError" ||
+      error.message === "Authentication unavailable" ||
+      (error instanceof TypeError && error.message === "fetch failed")
+    ) {
+      return "common.errors.serviceUnavailable";
+    }
   }
 
   // A retry-safe write still in progress after every retry (w3-routine/m61).

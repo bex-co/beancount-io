@@ -4,6 +4,7 @@ import type { ErrorComponentProps } from "@tanstack/react-router";
 import { isUnauthenticatedError } from "@/common/apollo/links/auth-error-link";
 import { LedgerLayoutError } from "./ledger-layout-error";
 import { NOINDEX_ROBOTS_CONTENT } from "@/common/lib/seo/indexability";
+import { useGoOnWhenAnswered } from "@/common/hooks/use-load-again";
 import { useSafeReturnPath } from "@/common/hooks/use-safe-return-path";
 
 /**
@@ -18,6 +19,7 @@ export function LedgerRouteError({ error, reset }: ErrorComponentProps) {
   // here was losing their time filter and their anchor.
   const next = useSafeReturnPath();
   const unauthenticated = isUnauthenticatedError(error);
+  useGoOnWhenAnswered();
 
   useEffect(() => {
     if (!unauthenticated) return;

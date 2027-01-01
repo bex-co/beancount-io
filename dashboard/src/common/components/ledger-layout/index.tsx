@@ -241,8 +241,9 @@ export function LedgerLayout() {
                     ) : (
                       // Key by ledger so a switch never keeps the previous
                       // ledger's mounted page body under the new URL.
-                      // Try Again reruns the failed child loader (a commit or
-                      // file read), not only this boundary (w4/264).
+                      // A page that could not be loaded has LoadErrorPage. For
+                      // one that fails otherwise, Try Again reruns its loader,
+                      // not only this boundary (w4/264).
                       <ErrorBoundary
                         key={ledgerId}
                         resetKey={location.pathname}

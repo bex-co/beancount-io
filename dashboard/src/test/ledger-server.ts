@@ -8,6 +8,8 @@ export interface LedgerServer {
   /** Nothing is answered, or only not who is signed in. */
   down: boolean;
   userDown: boolean;
+  /** These operations are not answered either. */
+  lost: string[];
   /** How long an answer takes, in ms. */
   delay: number;
   /** Whether strangers may read alice/books. */
@@ -110,6 +112,7 @@ export function createLedgerServer(): {
     session: "alice",
     down: false,
     userDown: false,
+    lost: [],
     delay: 0,
     public: true,
     writable: true,
@@ -125,7 +128,10 @@ export function createLedgerServer(): {
         server.requests.push(operationName);
         const isUser = operationName === "GetCurrentUser";
         // The state when it was sent, as an answer is late in a real browser.
-        const lost = server.down || (isUser && server.userDown);
+        const lost =
+          server.down ||
+          (isUser && server.userDown) ||
+          server.lost.includes(operationName);
         const forMembers =
           !server.public ||
           definition.operation === "mutation" ||

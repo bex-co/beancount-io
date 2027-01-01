@@ -4,6 +4,7 @@ import NotFoundPage from "@/common/root-route/not-found-page";
 import ErrorPage from "@/common/root-route/error-page";
 import { ShellComponent } from "@/common/root-route/shell-component";
 import { RootComponent } from "@/common/root-route/root-component";
+import { hasFailedMatch } from "@/common/lib/router/failed-match";
 import { mustAskForUser } from "@/common/apollo/signed-in-user";
 import {
   draftGoesTo,
@@ -41,8 +42,13 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     match,
     matches,
   }: {
-    match: { status: string; globalNotFound?: boolean };
+    match: {
+      status: string;
+      globalNotFound?: boolean;
+      context?: RouterContext;
+    };
     matches: ReadonlyArray<{
+      id?: string;
       routeId: string;
       status: string;
       globalNotFound?: boolean;
@@ -58,15 +64,9 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         content: "width=device-width, initial-scale=1",
       },
       // Error pages, ledger routes and consent steps supply their own title.
-      // The original matches snapshot can predate a ledger's 404 boundary.
-      ...(match.globalNotFound ||
-      match.status === "notFound" ||
-      match.status === "error" ||
+      ...(hasFailedMatch(match.context, [match, ...matches]) ||
       matches.some(
         (item) =>
-          item.globalNotFound ||
-          item.status === "notFound" ||
-          item.status === "error" ||
           item.staticData?.pageOwnsTitle ||
           CONSENT_TITLE_ROUTES.has(item.routeId) ||
           item.routeId === "/ledger/$ledgerOwner/$ledgerName",
