@@ -46,6 +46,9 @@ export const CACHE_KEYS = {
       `auth:magic_link_token:user:${userId}`,
     /** The ledgers that a user's unfinished account deletion purges. */
     accountPurgeByUser: (userId: string) => `auth:account_purge:user:${userId}`,
+    /** The Git host password of an address's unfinished sign-up, by digest. */
+    signUpPassword: (emailDigest: string) =>
+      `auth:sign_up_password:email:${emailDigest}`,
     /** Signup OTP session by id. */
     signupOtpSessionById: (id: string) => `auth:signup_otp_session:id:${id}`,
     /** Signup OTP session id for an email (one-to-one mapping). */

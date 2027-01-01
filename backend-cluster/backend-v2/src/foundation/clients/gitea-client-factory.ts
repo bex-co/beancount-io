@@ -25,6 +25,8 @@ export interface IGiteaClientFactory {
     userId?: string,
   ): Promise<GiteaApi<unknown>>;
   getUserApiClient(userId: string): Promise<GiteaApi<unknown>>;
+  /** Returns a client signed in as `login`, a name or an address on the host. */
+  getPasswordApiClient(login: string, password: string): GiteaApi<unknown>;
   /** Returns a Gitea API client without authentication for public endpoints. */
   getAnonymousApiClient(): GiteaApi<unknown>;
   /** Returns a Gitea API client with admin credentials. Use with caution. */
@@ -72,6 +74,13 @@ export class GiteaClientFactory implements IGiteaClientFactory {
     }
 
     return createGiteaClient(user.ledger_username, user.ledger_password);
+  }
+
+  public getPasswordApiClient(
+    login: string,
+    password: string,
+  ): GiteaApi<unknown> {
+    return createGiteaClient(login, password);
   }
 
   public getAnonymousApiClient(): GiteaApi<unknown> {

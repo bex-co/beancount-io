@@ -10,6 +10,7 @@ import {
   InternalServerError,
   RateLimitedError,
   ServiceUnavailableError,
+  UnauthenticatedError,
   ValidationError,
 } from "@/shared/errors";
 import {
@@ -36,6 +37,15 @@ import {
   forgetAccountPurge,
   recordAccountPurge,
 } from "@/features/auth/operations/account-purge-record";
+import {
+  findGitHostAccount,
+  type GitHost,
+  type GitHostClients,
+  renameGitHostAccount,
+  reportInDoubt,
+  setGitHostEmail,
+} from "@/features/auth/operations/git-host-account";
+import type { User } from "@/features/auth/data/user-model/types";
 import type { IStripeService } from "@/features/stripe/service/stripe-service";
 import type { IStoreBillingService } from "@/features/store-billing/service/store-billing-service";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
@@ -181,7 +191,15 @@ export class AccountService implements IAccountService {
     /** Keeps the ledgers of an unfinished deletion for its retry; absent where
      * no account is deleted. */
     private readonly purgeStore?: AccountPurgeStore,
+    /** Says which account on the Git host is the user's when an answer about
+     * it was lost; absent where none is changed. */
+    private readonly gitea?: GitHostClients,
   ) {}
+
+  private gitHost = (): GitHost => ({
+    admin: this.favaClientFactory.getAdminClient().admin,
+    gitea: this.gitea,
+  });
 
   public getUserProfile = async (
     identity: Identity,
@@ -207,12 +225,14 @@ export class AccountService implements IAccountService {
 
   private loadUserProfile = async (
     userId: string,
+    followed = false,
   ): Promise<UserProfile | null> => {
     const user = await this.models.user.getById(this.db, userId);
     if (!user) {
       return null;
     }
 
+    let signInRefused = false;
     const [tier, paidCustomers, ledgersUsed] = await Promise.all([
       getUserTier({
         stripe: this.stripe,
@@ -226,6 +246,7 @@ export class AccountService implements IAccountService {
         countOwnedLedgers(favaApiClient, user.ledger_username).catch(
           // A profile still loads when the ledger service cannot list.
           (error: unknown) => {
+            signInRefused = error instanceof UnauthenticatedError;
             accountLogger.warn(
               "Could not count owned ledgers for the profile",
               {
@@ -237,6 +258,9 @@ export class AccountService implements IAccountService {
         ),
       ),
     ]);
+    if (signInRefused && !followed && (await this.followGitHostName(user))) {
+      return this.loadUserProfile(userId, true);
+    }
     const tierLimits = getTierLimits(tier);
     const hasEverSubscribed = paidCustomers.length > 0;
 
@@ -260,6 +284,55 @@ export class AccountService implements IAccountService {
       },
       hasEverSubscribed,
     };
+  };
+
+  /**
+   * Take over the name that the user's account has on the Git host, when that
+   * host refuses the one we have. A change of username that was made without
+   * our hearing of it, or whose commit failed, leaves the two apart, and then
+   * none of the user's ledgers can be reached. The profile is the first thing
+   * that every client reads, so it is mended there. Never throws.
+   * @returns whether our row now has another name than `seen`
+   */
+  private followGitHostName = async (seen: User): Promise<boolean> => {
+    const { gitea } = this;
+    if (!gitea) return false;
+    const { id: userId } = seen;
+    try {
+      const name = await lock.acquire(
+        LOCK_KEYS.USER.updateUsername(userId),
+        () =>
+          this.db.transaction(async (tx) => {
+            const user = await this.models.user.getByIdForUpdate(tx, userId);
+            // A change that was under way has finished since.
+            if (user?.ledger_username !== seen.ledger_username) {
+              return user?.ledger_username;
+            }
+            const account = await findGitHostAccount(gitea, user);
+            const holder =
+              account &&
+              (await this.models.user.getUserByUsername(tx, account.login));
+            if (!account || (holder && holder.id !== userId)) {
+              reportInDoubt(userId);
+              return user.ledger_username;
+            }
+            await this.models.user.updateUsername(tx, userId, account.login);
+            return account.login;
+          }),
+      );
+      if (name === undefined || name === seen.ledger_username) return false;
+      this.pinCache?.forget();
+      accountLogger.warn("An account took the name it has on the Git host", {
+        userId,
+      });
+      return true;
+    } catch (error) {
+      accountLogger.warn("Could not ask the Git host for an account's name", {
+        userId,
+        error: summarizeHttpError(error),
+      });
+      return false;
+    }
   };
 
   public updateUsername = async (
@@ -292,10 +365,7 @@ export class AccountService implements IAccountService {
 
       await this.db.transaction(async (tx) => {
         await this.models.user.updateUsername(tx, userId, username);
-        const favaAdminApiClient = this.favaClientFactory.getAdminClient();
-        await favaAdminApiClient.admin.renameUser(user.ledger_username, {
-          new_username: username,
-        });
+        await renameGitHostAccount(this.gitHost(), user, username);
         // The username is the owner part of every ledger's name.
         this.pinCache?.forget();
       });
@@ -328,12 +398,7 @@ export class AccountService implements IAccountService {
         await this.models.user.updateUser(tx, userId, {
           email: normalizedEmail,
         });
-        const favaAdminApiClient = this.favaClientFactory.getAdminClient();
-        await favaAdminApiClient.admin.editUser(user.ledger_username, {
-          login_name: user.ledger_username,
-          source_id: 0,
-          email: normalizedEmail,
-        });
+        await setGitHostEmail(this.gitHost(), user, normalizedEmail);
         accountLogger.info("Updated ledger account email", {
           userId,
           ledgerUsername: user.ledger_username,

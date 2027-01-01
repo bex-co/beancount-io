@@ -23,6 +23,16 @@ import { getBasicAuthHeader } from "@/features/auth/utils/auth";
 import { delayRun } from "@/shared/execute";
 import { generateLedgerPassword } from "@/features/auth/utils/ledger-password";
 import {
+  createGitHostAccount,
+  type GitHostClients,
+} from "@/features/auth/operations/git-host-account";
+import {
+  forgetSignUpPassword,
+  keepSignUpPassword,
+  signUpPassword,
+  type SignUpPasswordStore,
+} from "@/features/auth/operations/sign-up-password";
+import {
   PasswordPolicyError,
   passwordPolicyViolation,
 } from "@/features/auth/utils/password-policy";
@@ -262,6 +272,12 @@ export class AuthService implements IAuthService {
     private readonly isPwnedPassword: IsPwnedPassword,
     private readonly enqueueAuthMail?: IAuthMailService["enqueue"],
     private readonly enqueuePasswordChanged?: IAuthMailService["enqueuePasswordChanged"],
+    /** Finish a sign-up that an earlier attempt left half made; absent where
+     * nobody signs up. */
+    private readonly unfinished?: {
+      gitea: GitHostClients;
+      passwords: SignUpPasswordStore;
+    },
   ) {}
 
   /** The breach lookup goes last, so a locally refused password never leaves. */
@@ -314,7 +330,6 @@ export class AuthService implements IAuthService {
         async (name) =>
           (await this.models.user.getUserByUsername(this.db, name)) !== null,
       ));
-    const ledger_password = generateLedgerPassword();
     const ip = params.ip;
 
     // Pre-check before transaction (read-only operation)
@@ -330,7 +345,16 @@ export class AuthService implements IAuthService {
     const lockKey = isSelfHost()
       ? LOCK_KEYS.USER.registerOnSelfHost()
       : LOCK_KEYS.USER.register(email);
-    const result = await lock.acquire(lockKey, () => {
+    const passwords = this.unfinished?.passwords;
+    const result = await lock.acquire(lockKey, async () => {
+      const ledger_password = passwords
+        ? await signUpPassword(
+            passwords,
+            email,
+            async (userId) =>
+              (await this.models.user.getById(this.db, userId)) !== null,
+          )
+        : generateLedgerPassword();
       return this.db.transaction(async (tx) => {
         // The operator's own provider vouches for an OIDC account, so the
         // closed self-host sign-up does not apply to it. The lock above holds
@@ -362,24 +386,27 @@ export class AuthService implements IAuthService {
 
         const { token, expireAt } = await this.models.jwt.create(tx, userId);
 
-        try {
-          await favaAdminApiClient.admin.createUser(
-            {
-              username: ledger_username,
-              password: ledger_password,
-              email,
-            },
-            {
-              headers: getBasicAuthHeader(
-                this.config.favaApi.adminUser,
-                this.config.favaApi.adminPassword,
-              ),
-            },
-          );
-        } catch (error) {
-          logger.error("error creating user in fava", { error });
-          throw error;
+        // Kept until the sign-up is finished: if this ends before the commit,
+        // the next one for the address opens what it left on the Git host.
+        if (passwords) {
+          await keepSignUpPassword(passwords, email, {
+            password: ledger_password,
+            userId,
+          });
         }
+        await createGitHostAccount(
+          {
+            admin: favaAdminApiClient.admin,
+            gitea: this.unfinished?.gitea,
+          },
+          { id: userId, email, ledger_username, ledger_password },
+          {
+            headers: getBasicAuthHeader(
+              this.config.favaApi.adminUser,
+              this.config.favaApi.adminPassword,
+            ),
+          },
+        );
 
         const welcomeLinks = welcomeMailLinks(this.config);
         if (welcomeLinks) {
@@ -397,6 +424,12 @@ export class AuthService implements IAuthService {
         return { userId, token, expireAt };
       });
     });
+    if (passwords) {
+      // One that stays is not used again: its row is there.
+      await forgetSignUpPassword(passwords, email).catch(() =>
+        authLogger.warn("The password of a finished sign-up was not forgotten"),
+      );
+    }
     return result;
   };
 

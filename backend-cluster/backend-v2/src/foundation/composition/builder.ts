@@ -240,6 +240,10 @@ export function buildServiceLayer(input: {
     isPwnedPassword,
     authMail.enqueue,
     authMail.enqueuePasswordChanged,
+    {
+      gitea: input.clients.giteaClientFactory,
+      passwords: input.clients.cacheHelper,
+    },
   );
   return {
     authMail,
@@ -342,6 +346,7 @@ export function buildServiceLayer(input: {
       pins,
       input.config.receiptDeletion ? assetStorage : undefined,
       input.clients.cacheHelper,
+      input.clients.giteaClientFactory,
     ),
     auth,
     oidcLogin: new OidcLoginService(
