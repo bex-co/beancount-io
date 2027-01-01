@@ -10,6 +10,7 @@ import {
   PlaidItemUpdateBinding,
 } from "./types";
 import { plaidItems } from "./schema";
+import { users } from "@/features/auth/data/user-model/schema";
 import { prefixedNanoidBase58 } from "@/shared/nanoid-base58";
 
 export class PlaidItemPostgresModel implements IPlaidItemModel {
@@ -57,7 +58,28 @@ export class PlaidItemPostgresModel implements IPlaidItemModel {
   public async getByUserId(
     db: DbExecutor,
     userId: string,
-  ): Promise<PlaidItem[]> {
+  ): Promise<PlaidItem[]>;
+  public async getByUserId(
+    db: DbExecutor,
+    userId: string,
+    options: { lockUser: true },
+  ): Promise<PlaidItem[] | null>;
+  public async getByUserId(
+    db: DbExecutor,
+    userId: string,
+    options?: { lockUser: true },
+  ): Promise<PlaidItem[] | null> {
+    if (options?.lockUser) {
+      // The lock a foreign key takes: only what deletes the user's row, or
+      // locks it for an update, waits.
+      const user = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, userId))
+        .for("key share");
+      if (user.length === 0) return null;
+    }
+
     const result = await db
       .select()
       .from(plaidItems)

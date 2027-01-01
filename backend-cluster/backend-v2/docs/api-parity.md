@@ -1199,6 +1199,12 @@ removed with its staged transactions only when a reconcile's last answer from
 Plaid lacks it. When that answer fails or names no account, nothing is changed and
 the reconcile is a `BAD_USER_INPUT`.
 
+A bank that is being linked while its ledger or its user's account is deleted is
+not stored, and its connection is ended at Plaid (w31-routine/768).
+`exchangePlaidPublicToken`, which only GraphQL has, then answers `NOT_FOUND` with
+`resource: Ledger` or `resource: User`. When the ledger service cannot say whether
+the ledger is still there, the bank is linked.
+
 When a user takes our access to a bank, or to one account, away at Plaid, it is
 removed with its staged transactions, whatever the user may still do in the ledger
 (w31-routine/764). Plaid's other notifications, and every action on a bank on any

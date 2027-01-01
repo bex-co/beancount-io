@@ -1074,6 +1074,16 @@ const faPlaid: Record<string, TranslationEntry> = {
     message: "اتصال انجام نشد",
     description: "Toast title when Plaid connection fails",
   },
+  "plaid.connection.ledgerDeleted": {
+    message: "این دفتر حذف شده است، بنابراین بانک متصل نشد.",
+    description:
+      "Toast description when the ledger was deleted while a bank was being connected to it",
+  },
+  "plaid.connection.accountDeleted": {
+    message: "حساب شما حذف شده است، بنابراین بانک متصل نشد.",
+    description:
+      "Toast description when the user's Beancount.io account was deleted while they connected a bank",
+  },
   "plaid.connection.connecting": {
     message: "در حال اتصال…",
     description: "Status while connecting a bank",

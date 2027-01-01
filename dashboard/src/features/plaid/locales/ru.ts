@@ -1282,6 +1282,16 @@ const ruPlaid: Record<string, TranslationEntry> = {
     message: "Соединение не удалось",
     description: "Toast title when Plaid connection fails",
   },
+  "plaid.connection.ledgerDeleted": {
+    message: "Эта книга удалена, поэтому банк не был подключён.",
+    description:
+      "Toast description when the ledger was deleted while a bank was being connected to it",
+  },
+  "plaid.connection.accountDeleted": {
+    message: "Ваша учётная запись удалена, поэтому банк не был подключён.",
+    description:
+      "Toast description when the user's Beancount.io account was deleted while they connected a bank",
+  },
   "plaid.connection.connecting": {
     message: "Подключение…",
     description: "Status while connecting a bank",

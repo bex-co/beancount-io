@@ -953,6 +953,16 @@ const zhPlaid: Record<string, TranslationEntry> = {
     message: "连接失败",
     description: "Toast title when Plaid connection fails",
   },
+  "plaid.connection.ledgerDeleted": {
+    message: "该账本已被删除，因此未连接银行。",
+    description:
+      "Toast description when the ledger was deleted while a bank was being connected to it",
+  },
+  "plaid.connection.accountDeleted": {
+    message: "你的账户已被删除，因此未连接银行。",
+    description:
+      "Toast description when the user's Beancount.io account was deleted while they connected a bank",
+  },
   "plaid.connection.connecting": {
     message: "正在连接...",
     description: "Status while connecting a bank",

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { renderHook, act } from "@testing-library/react";
 import { usePlaidConnection } from "../use-plaid-connection";
 import { usePlaidLinkToken } from "../use-plaid-link-token";
@@ -313,6 +314,34 @@ describe("usePlaidConnection", () => {
       duration: 6000,
     });
   });
+
+  // The general text for NOT_FOUND names nothing (w31-routine/768).
+  it.each([
+    ["Ledger", "This ledger was deleted, so the bank was not connected."],
+    ["User", "Your account was deleted, so the bank was not connected."],
+    ["Bank connection", "The requested resource could not be found."],
+  ])(
+    "says what was deleted while the bank was being connected: %s",
+    async (resource, description) => {
+      const { toast } = await import("sonner");
+
+      await refuseExchange(
+        new CombinedGraphQLErrors({
+          errors: [
+            {
+              message: "The server's own words",
+              extensions: { code: "NOT_FOUND", resource },
+            },
+          ],
+        }),
+      );
+
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith("Connection Failed", {
+        description,
+        duration: 6000,
+      });
+    },
+  );
 
   it("calls custom onError handler instead of toast when provided", async () => {
     const { toast } = await import("sonner");

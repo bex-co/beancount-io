@@ -1,3 +1,4 @@
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
@@ -16,6 +17,17 @@ enum FlowState {
   EXCHANGING_TOKEN = "exchanging_token",
   SUCCESS = "success",
   ERROR = "error",
+}
+
+/**
+ * What the server found deleted when it was about to connect the bank: the
+ * ledger, or the user's own account (w31-routine/768).
+ */
+function deletedMeanwhile(failure: unknown): unknown {
+  if (!CombinedGraphQLErrors.is(failure)) return undefined;
+  return failure.errors.find(
+    ({ extensions }) => extensions?.code === "NOT_FOUND",
+  )?.extensions?.resource;
 }
 
 interface UsePlaidConnectionOptions {
@@ -130,8 +142,14 @@ export function usePlaidConnection(
           duration: 7000,
         });
       } else {
+        const deleted = deletedMeanwhile(failure);
         toast.error(t("plaid.connection.failed"), {
-          description: formatError(failure),
+          description:
+            deleted === "Ledger"
+              ? t("plaid.connection.ledgerDeleted")
+              : deleted === "User"
+                ? t("plaid.connection.accountDeleted")
+                : formatError(failure),
           duration: 6000,
         });
       }

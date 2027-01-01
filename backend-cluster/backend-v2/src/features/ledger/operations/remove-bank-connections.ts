@@ -65,7 +65,9 @@ export async function removeBankConnections(
   try {
     // Read again until there is no new one: a member whose sign-in at the
     // bank began before the ledger went can still add a row meanwhile, and
-    // deleting it unrevoked would lose the only copy of its token.
+    // deleting it unrevoked would lose the only copy of its token. One that is
+    // added after the last look is ended by the link itself, which finds its
+    // ledger or its row gone (`PlaidItemService.exchangePublicToken`).
     const ended = new Set<string>();
     for (;;) {
       const banks = await models.plaidItem.getByLedgerRepoId(db, ledgerRepoId);

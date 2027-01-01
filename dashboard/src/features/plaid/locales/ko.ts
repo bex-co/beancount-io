@@ -963,6 +963,16 @@ const koPlaid: Record<string, TranslationEntry> = {
     message: "연결 실패",
     description: "Toast title when Plaid connection fails",
   },
+  "plaid.connection.ledgerDeleted": {
+    message: "이 장부가 삭제되어 은행이 연결되지 않았습니다.",
+    description:
+      "Toast description when the ledger was deleted while a bank was being connected to it",
+  },
+  "plaid.connection.accountDeleted": {
+    message: "계정이 삭제되어 은행이 연결되지 않았습니다.",
+    description:
+      "Toast description when the user's Beancount.io account was deleted while they connected a bank",
+  },
   "plaid.connection.connecting": {
     message: "연결 중…",
     description: "Status while connecting a bank",

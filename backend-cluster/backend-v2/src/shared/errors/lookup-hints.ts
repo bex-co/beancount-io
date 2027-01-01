@@ -42,6 +42,10 @@ export const ARCHIVE_NOT_FOUND_HINT =
 export const CALLER_ACCOUNT_NOT_FOUND_HINT =
   "The credential's own account no longer exists: sign in again, or use a key from an account that does.";
 
+// Linking a bank is the dashboard's alone, so it names no surface's calls.
+export const LEDGER_DELETED_WHILE_LINKING_HINT =
+  "The ledger was deleted while the bank was being linked, so the bank was not linked. Link it to another ledger.";
+
 // Only the admin route the ledger service asks for an owner's ledger limits
 // raises it, and that caller lets the write through when the lookup fails, so
 // it does not say the write is refused. It named `listLedgers`, which REST

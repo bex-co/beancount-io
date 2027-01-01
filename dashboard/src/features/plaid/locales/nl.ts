@@ -1083,6 +1083,16 @@ const nlPlaid: Record<string, TranslationEntry> = {
     message: "Verbinding mislukt",
     description: "Toast title when Plaid connection fails",
   },
+  "plaid.connection.ledgerDeleted": {
+    message: "Dit grootboek is verwijderd. De bank is daarom niet verbonden.",
+    description:
+      "Toast description when the ledger was deleted while a bank was being connected to it",
+  },
+  "plaid.connection.accountDeleted": {
+    message: "Je account is verwijderd. De bank is daarom niet verbonden.",
+    description:
+      "Toast description when the user's Beancount.io account was deleted while they connected a bank",
+  },
   "plaid.connection.connecting": {
     message: "Verbinden…",
     description: "Status while connecting a bank",

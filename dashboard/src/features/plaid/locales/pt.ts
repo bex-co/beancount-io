@@ -1187,6 +1187,17 @@ const ptPlaid: Record<string, TranslationEntry> = {
     message: "Falha na conexão",
     description: "Toast title when Plaid connection fails",
   },
+  "plaid.connection.ledgerDeleted": {
+    message:
+      "Este livro-razão foi excluído, por isso o banco não foi conectado.",
+    description:
+      "Toast description when the ledger was deleted while a bank was being connected to it",
+  },
+  "plaid.connection.accountDeleted": {
+    message: "Sua conta foi excluída, por isso o banco não foi conectado.",
+    description:
+      "Toast description when the user's Beancount.io account was deleted while they connected a bank",
+  },
   "plaid.connection.connecting": {
     message: "Conectando…",
     description: "Status while connecting a bank",

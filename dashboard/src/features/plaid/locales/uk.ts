@@ -1287,6 +1287,16 @@ const ukPlaid: Record<string, TranslationEntry> = {
     message: "Помилка підключення",
     description: "Toast title when Plaid connection fails",
   },
+  "plaid.connection.ledgerDeleted": {
+    message: "Цю книгу видалено, тому банк не підключено.",
+    description:
+      "Toast description when the ledger was deleted while a bank was being connected to it",
+  },
+  "plaid.connection.accountDeleted": {
+    message: "Ваш обліковий запис видалено, тому банк не підключено.",
+    description:
+      "Toast description when the user's Beancount.io account was deleted while they connected a bank",
+  },
   "plaid.connection.connecting": {
     message: "Підключення…",
     description: "Status while connecting a bank",

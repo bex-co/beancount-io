@@ -65,6 +65,16 @@ export interface IPlaidItemModel {
   getById(db: DbExecutor, id: string): Promise<PlaidItem | null>;
   getByItemId(db: DbExecutor, itemId: string): Promise<PlaidItem | null>;
   getByUserId(db: DbExecutor, userId: string): Promise<PlaidItem[]>;
+  /**
+   * With `lockUser`, in a transaction: null when the user has no account (any
+   * more). Until the transaction ends the account is not deleted, so that a bank
+   * created in it is seen by that deletion (w31-routine/768).
+   */
+  getByUserId(
+    db: DbExecutor,
+    userId: string,
+    options: { lockUser: true },
+  ): Promise<PlaidItem[] | null>;
   getByLedgerRepoId(db: DbExecutor, ledgerRepoId: number): Promise<PlaidItem[]>;
   /** Every ledger that has a bank, whoever linked it. */
   getLedgerRepoIds(db: DbExecutor): Promise<number[]>;

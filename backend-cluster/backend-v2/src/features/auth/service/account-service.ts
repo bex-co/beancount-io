@@ -39,6 +39,7 @@ import {
 import type { IStripeService } from "@/features/stripe/service/stripe-service";
 import type { IStoreBillingService } from "@/features/store-billing/service/store-billing-service";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
+import type { PlaidItem } from "@/features/plaid/data/plaid-item-model";
 import type { IPlaidClient } from "@/features/plaid/service/plaid-client";
 import type { IAssetStorageService } from "@/features/s3/service/asset-storage-service";
 import { processBatch } from "@/shared/batch-processor";
@@ -540,16 +541,52 @@ export class AccountService implements IAccountService {
         "The account was not deleted yet: bank connections to its ledgers could not be removed. Delete it again in a minute to finish.",
       );
     }
-    await endBanksAtPlaid(
-      this.endBanksDeps,
-      await this.models.plaidItem.getByUserId(this.db, userId),
-      { userId },
-    );
+    // The user can go on linking banks until the account is gone. No row goes
+    // before its bank was ended: it holds the only copy of the token.
+    const ended = new Set<string>();
+    let banks = await this.models.plaidItem.getByUserId(this.db, userId);
+    do {
+      await endBanksAtPlaid(this.endBanksDeps, banks, { userId });
+      for (const { id } of banks) ended.add(id);
+      banks = await this.deleteAccountRows(userId, ended);
+    } while (banks.length > 0);
 
+    // The account's own credentials went in the transaction; these are
+    // collaborators'.
+    for (const ledger of ownedLedgers) {
+      await revokePinnedCredentials(this.models, this.db, ledger, {
+        context: { userId },
+      });
+    }
+
+    // Delete Redis data (separate storage, outside transaction)
+    await this.models.emailToken.deleteByUserId(userId);
+    await this.models.magicLinkToken.deleteByUserId(userId);
+    if (this.purgeStore && purge.recorded) {
+      await forgetAccountPurge(this.purgeStore, userId);
+    }
+    await this.deleteUploads(userId);
+    return true;
+  };
+
+  /**
+   * Delete the account's rows in one transaction, unless the user has a bank
+   * that is not in `ended`.
+   * @returns those banks; with any, nothing was deleted
+   */
+  private deleteAccountRows = async (
+    userId: string,
+    ended: ReadonlySet<string>,
+  ): Promise<PlaidItem[]> => {
+    let added: PlaidItem[] = [];
     await this.db.transaction(async (tx) => {
       // The user row before its sessions, the order a password reset and a
       // session refresh take them in, so neither can deadlock with this.
       await this.models.user.getByIdForUpdate(tx, userId);
+      // From here on no bank is added (`PlaidItemService.exchangePublicToken`).
+      const banks = await this.models.plaidItem.getByUserId(tx, userId);
+      added = banks.filter(({ id }) => !ended.has(id));
+      if (added.length > 0) return;
       await this.models.plaidItem.deleteByUserId(tx, userId);
       await this.models.paidCustomer.deleteByUserId(tx, userId);
       await this.models.jwt.deleteByUserId(tx, userId);
@@ -570,23 +607,7 @@ export class AccountService implements IAccountService {
       await this.models.billingIdentity.deleteByUserId(tx, userId);
       await this.models.user.deleteByUserId(tx, userId);
     });
-
-    // The account's own credentials went in the transaction; these are
-    // collaborators'.
-    for (const ledger of ownedLedgers) {
-      await revokePinnedCredentials(this.models, this.db, ledger, {
-        context: { userId },
-      });
-    }
-
-    // Delete Redis data (separate storage, outside transaction)
-    await this.models.emailToken.deleteByUserId(userId);
-    await this.models.magicLinkToken.deleteByUserId(userId);
-    if (this.purgeStore && purge.recorded) {
-      await forgetAccountPurge(this.purgeStore, userId);
-    }
-    await this.deleteUploads(userId);
-    return true;
+    return added;
   };
 
   private get endBanksDeps() {

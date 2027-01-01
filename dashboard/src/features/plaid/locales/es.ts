@@ -1196,6 +1196,16 @@ const esPlaid: Record<string, TranslationEntry> = {
     message: "Error de conexión",
     description: "Toast title when Plaid connection fails",
   },
+  "plaid.connection.ledgerDeleted": {
+    message: "Este libro mayor se eliminó, por lo que el banco no se conectó.",
+    description:
+      "Toast description when the ledger was deleted while a bank was being connected to it",
+  },
+  "plaid.connection.accountDeleted": {
+    message: "Tu cuenta se eliminó, por lo que el banco no se conectó.",
+    description:
+      "Toast description when the user's Beancount.io account was deleted while they connected a bank",
+  },
   "plaid.connection.connecting": {
     message: "Conectando…",
     description: "Status while connecting a bank",

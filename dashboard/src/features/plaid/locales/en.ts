@@ -1077,6 +1077,16 @@ const enPlaid: Record<string, TranslationEntry> = {
     message: "Connection Failed",
     description: "Toast title when Plaid connection fails",
   },
+  "plaid.connection.ledgerDeleted": {
+    message: "This ledger was deleted, so the bank was not connected.",
+    description:
+      "Toast description when the ledger was deleted while a bank was being connected to it",
+  },
+  "plaid.connection.accountDeleted": {
+    message: "Your account was deleted, so the bank was not connected.",
+    description:
+      "Toast description when the user's Beancount.io account was deleted while they connected a bank",
+  },
   "plaid.connection.connecting": {
     message: "Connecting...",
     description: "Status while connecting a bank",

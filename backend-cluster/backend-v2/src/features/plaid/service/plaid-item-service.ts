@@ -1,4 +1,8 @@
-import { BANK_NOT_FOUND_HINT } from "@/shared/errors/lookup-hints";
+import {
+  BANK_NOT_FOUND_HINT,
+  CALLER_ACCOUNT_NOT_FOUND_HINT,
+  LEDGER_DELETED_WHILE_LINKING_HINT,
+} from "@/shared/errors/lookup-hints";
 import { HOST_DEFAULT_LIMIT } from "@/shared/host-page";
 import { assertPageArgs } from "@/shared/page-info";
 import { type DbExecutor } from "@/drizzle/drizzle";
@@ -14,6 +18,7 @@ import {
   ServiceUnavailableError,
 } from "@/shared/errors";
 import { unwrapFavaResponse } from "@/foundation/fava";
+import { isLedgerGone } from "@/features/ledger/operations/is-ledger-gone";
 import { parseLedgerId } from "@/shared/str";
 import type { Identity } from "@/server/api/identity";
 import {
@@ -287,6 +292,22 @@ export interface IPlaidItemService {
     dryRun?: boolean,
   ): Promise<PlaidUnlinkResult>;
 }
+
+/** A bank that is being linked. */
+interface BankLink {
+  userId: string;
+  ledgerId: string;
+  ledgerRepoId: number;
+  /** Plaid's own ID of it. */
+  itemId: string;
+  /** As Plaid gave it, not sealed. */
+  accessToken: string;
+}
+
+const accountGone = (userId: string) =>
+  new NotFoundError("User", userId, CALLER_ACCOUNT_NOT_FOUND_HINT);
+const ledgerGone = (ledgerId: string) =>
+  new NotFoundError("Ledger", ledgerId, LEDGER_DELETED_WHILE_LINKING_HINT);
 
 export class PlaidItemService implements IPlaidItemService {
   constructor(
@@ -1164,42 +1185,78 @@ export class PlaidItemService implements IPlaidItemService {
       }
     }
 
-    const existingItems = await this.models.plaidItem.getByUserId(
-      this.db,
-      userId,
-    );
-    const existingActiveItem = existingItems.find(
-      (item) =>
-        item.institutionId === itemDetails.institutionId &&
-        item.ledgerRepoId === ledgerRepoId,
-    );
-    if (existingActiveItem) {
-      itemServiceLogger.warn(
-        "Attempted to create duplicate institution connection",
-        {
-          userId,
-          ledgerRepoId,
-          institutionId: itemDetails.institutionId,
-          institutionName,
-          existingItemId: existingActiveItem.id,
-        },
+    const link = { userId, ledgerId, ledgerRepoId, itemId, accessToken };
+    const item = await this.db.transaction(async (tx) => {
+      // The deletion of the user's account waits for this bank and ends it, or
+      // it came first and the user is gone.
+      const existingItems = await this.models.plaidItem.getByUserId(
+        tx,
+        userId,
+        { lockUser: true },
       );
-      throw new ConflictError(
-        "Institution",
-        `You already have an active connection to ${institutionName}. Please unlink the existing connection before creating a new one.`,
+      if (!existingItems) return null;
+      const existingActiveItem = existingItems.find(
+        (existing) =>
+          existing.institutionId === itemDetails.institutionId &&
+          existing.ledgerRepoId === ledgerRepoId,
       );
+      if (existingActiveItem) {
+        itemServiceLogger.warn(
+          "Attempted to create duplicate institution connection",
+          {
+            userId,
+            ledgerRepoId,
+            institutionId: itemDetails.institutionId,
+            institutionName,
+            existingItemId: existingActiveItem.id,
+          },
+        );
+        throw new ConflictError(
+          "Institution",
+          `You already have an active connection to ${institutionName}. Please unlink the existing connection before creating a new one.`,
+        );
+      }
+
+      return this.models.plaidItem.create(tx, {
+        userId,
+        ledgerRepoId,
+        itemId,
+        accessToken: encryptToken(accessToken),
+        institutionId: itemDetails.institutionId || "unknown",
+        institutionName,
+      });
+    });
+    if (!item) {
+      await this.undoLink(link);
+      throw accountGone(userId);
+    }
+    // Asked once the bank is stored, and not before: a clean-up begins when the
+    // ledger is gone. So it sees this bank, or the ledger is gone by now.
+    if (await this.isLedgerOfLinkGone(link)) {
+      await this.undoLink(link, item.id);
+      throw ledgerGone(ledgerId);
     }
 
-    const encryptedToken = encryptToken(accessToken);
-    const item = await this.models.plaidItem.create(this.db, {
-      userId,
-      ledgerRepoId,
-      itemId,
-      accessToken: encryptedToken,
-      institutionId: itemDetails.institutionId || "unknown",
-      institutionName,
-    });
+    try {
+      await this.linkAccounts(identity, ledgerId, item, accessToken);
+    } finally {
+      // Also after a failure, which a deletion may have caused.
+      await this.assertStillLinked(link, item.id);
+    }
 
+    // A webhook sync can already have logged against the new row while the
+    // accounts were mapped, so read it like every other row.
+    const [result] = await this.toItemResults([item]);
+    return result;
+  }
+
+  /** Store the accounts of a bank that was just linked, and map them. */
+  private async linkAccounts(
+    identity: Identity,
+    ledgerId: string,
+    item: PlaidItem,
+    accessToken: string,
+  ): Promise<void> {
     const accounts = await this.plaidClient.getAccounts(accessToken);
     const createdAccounts = [];
     for (const account of accounts) {
@@ -1214,9 +1271,9 @@ export class PlaidItemService implements IPlaidItemService {
     }
 
     itemServiceLogger.info("Plaid Item created", {
-      userId,
-      itemId,
-      institutionName,
+      userId: identity.userId,
+      itemId: item.itemId,
+      institutionName: item.institutionName,
       accountsCount: accounts.length,
     });
 
@@ -1225,15 +1282,80 @@ export class PlaidItemService implements IPlaidItemService {
         identity,
         ledgerId,
         item.id,
-        institutionName,
+        item.institutionName,
         createdAccounts,
       );
     }
+  }
 
-    // A webhook sync can already have logged against the new row while the
-    // accounts were mapped, so read it like every other row.
-    const [result] = await this.toItemResults([item]);
-    return result;
+  /**
+   * Refuse a link whose row was deleted before it was finished. Whoever deleted
+   * it may not have seen it, and then did not end the bank: this ends it.
+   */
+  private async assertStillLinked(
+    link: BankLink,
+    rowId: string,
+  ): Promise<void> {
+    if ((await this.models.plaidItem.getById(this.db, rowId)) !== null) return;
+    await this.undoLink(link);
+    if (!(await this.models.user.getById(this.db, link.userId)))
+      throw accountGone(link.userId);
+    if (await this.isLedgerOfLinkGone(link)) throw ledgerGone(link.ledgerId);
+    throw new NotFoundError("Bank connection", undefined, BANK_NOT_FOUND_HINT);
+  }
+
+  /** False also when nobody can say: the bank may be fine, and stays. */
+  private async isLedgerOfLinkGone({
+    ledgerId,
+    ledgerRepoId,
+    itemId,
+  }: BankLink): Promise<boolean> {
+    try {
+      return await isLedgerGone(
+        this.favaClientFactory.getAdminClient(),
+        ledgerRepoId,
+      );
+    } catch (error) {
+      itemServiceLogger.warn(
+        "Could not tell whether the ledger of a new bank is still there; if it was just deleted, the bank stays behind",
+        {
+          ledgerId,
+          ledgerRepoId,
+          plaidItemId: itemId,
+          error: summarizeHttpError(error),
+        },
+      );
+      return false;
+    }
+  }
+
+  /**
+   * End a bank at Plaid that cannot be linked, and then delete its row, if it
+   * has one. Never throws: its user is to read why it was not linked.
+   */
+  private async undoLink(link: BankLink, rowId?: string): Promise<void> {
+    const { userId, ledgerRepoId, itemId: plaidItemId, accessToken } = link;
+    const context = { userId, ledgerRepoId, plaidItemId };
+    try {
+      await this.plaidClient.removeItem(accessToken);
+    } catch (error) {
+      itemServiceLogger.warn(
+        "Failed to remove a bank that was not linked from Plaid; it may still be connected there",
+        { ...context, error: summarizeHttpError(error) },
+      );
+    }
+    if (!rowId) return;
+    try {
+      await this.models.plaidItem.deleteForBinding(this.db, rowId, {
+        userId,
+        ledgerRepoId,
+      });
+    } catch (error) {
+      itemServiceLogger.error(
+        "Failed to delete a bank whose ledger was deleted while it was linked; its row stays",
+        { ...context, itemId: rowId, error: summarizeHttpError(error) },
+      );
+    }
   }
 
   async updateAccountMapping(

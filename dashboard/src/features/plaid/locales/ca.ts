@@ -1202,6 +1202,18 @@ const caPlaid: Record<string, TranslationEntry> = {
     message: "La connexió ha fallat",
     description: "Toast title when Plaid connection fails",
   },
+  "plaid.connection.ledgerDeleted": {
+    message:
+      "Aquest llibre s'ha eliminat i, per això, el banc no s'ha connectat.",
+    description:
+      "Toast description when the ledger was deleted while a bank was being connected to it",
+  },
+  "plaid.connection.accountDeleted": {
+    message:
+      "El vostre compte s'ha eliminat i, per això, el banc no s'ha connectat.",
+    description:
+      "Toast description when the user's Beancount.io account was deleted while they connected a bank",
+  },
   "plaid.connection.connecting": {
     message: "S'està connectant...",
     description: "Status while connecting a bank",

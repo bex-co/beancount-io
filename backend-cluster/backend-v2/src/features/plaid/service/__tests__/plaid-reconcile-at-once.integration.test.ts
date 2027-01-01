@@ -11,6 +11,7 @@ import { Pool } from "pg";
 import { config } from "@/config/config";
 import { closePool } from "@/drizzle/__tests__/close-pool";
 import type { DbExecutor } from "@/drizzle/drizzle";
+import { users } from "@/features/auth/data/user-model/schema";
 import { PlaidAccountPostgresModel } from "@/features/plaid/data/plaid-account-model";
 import { plaidAccounts } from "@/features/plaid/data/plaid-account-model/schema";
 import { PlaidItemPostgresModel } from "@/features/plaid/data/plaid-item-model";
@@ -57,6 +58,13 @@ beforeAll(async () => {
   pool = new Pool({ connectionString: container.getConnectionUri() });
   db = drizzle(pool);
   await migrate(db, { migrationsFolder: MIGRATIONS });
+  // No bank is linked for a user without an account (w31-routine/768).
+  await db.insert(users).values({
+    id: me.userId,
+    email: "fixture@example.com",
+    ledger_username: "fixture",
+    ledger_password: "fixture",
+  });
 }, 120_000);
 
 afterAll(async () => {
