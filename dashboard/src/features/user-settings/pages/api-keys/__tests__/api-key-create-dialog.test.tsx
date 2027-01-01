@@ -351,6 +351,31 @@ describe("ApiKeyCreateDialog", () => {
     ).toBeEnabled();
   });
 
+  it("shows why creating it from the name failed, and does not scroll on to the button", async () => {
+    mockCreate.mockRejectedValueOnce(new Error("Try later"));
+    const user = userEvent.setup();
+    render(
+      <ApiKeyCreateDialog>
+        <button>New token</button>
+      </ApiKeyCreateDialog>,
+    );
+    await user.click(screen.getByRole("button", { name: "New token" }));
+    const calls: string[] = [];
+    const submit = screen.getByRole("button", { name: "Create token" });
+    vi.spyOn(submit, "focus").mockImplementation((options) => {
+      calls.push(options?.preventScroll ? "focus" : "focus and scroll");
+    });
+    const scrolled = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(function (this: Element) {
+        calls.push(`scroll to ${this.getAttribute("role")}`);
+      });
+    await user.type(screen.getByLabelText("Token name"), "Import job{Enter}");
+    expect(await screen.findByText("Try later")).toBeVisible();
+    await waitFor(() => expect(calls).toEqual(["scroll to alert", "focus"]));
+    scrolled.mockRestore();
+  });
+
   /**
    * A typed token name and chosen permissions vanished on Escape with no
    * question (w2/134, after w2/123).

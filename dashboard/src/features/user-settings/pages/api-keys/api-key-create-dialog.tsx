@@ -258,7 +258,9 @@ export function ApiKeyCreateDialog({
   const dismiss = () => handleOpenChange(false);
 
   useEffect(() => {
-    if (createError && !pending) createButton.current?.focus();
+    // Without scrolling: the message above the fields has just been shown.
+    if (createError && !pending)
+      createButton.current?.focus({ preventScroll: true });
   }, [createError, pending]);
 
   const handleCopy = async () => {

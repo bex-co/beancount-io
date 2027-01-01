@@ -442,6 +442,49 @@ describe.each([
   });
 });
 
+/** It stands above the fields, out of view on a phone (w31-routine/786). */
+describe("New Entry's message after a save that failed", () => {
+  const entries: Record<string, { fill: () => unknown; submit: string }> = {
+    transaction: { fill: fillTransaction, submit: "Create Transaction Entry" },
+    balance: {
+      fill: () => {
+        setAccount("Assets:Cash");
+        fireEvent.change(screen.getByRole("spinbutton"), {
+          target: { value: "10" },
+        });
+      },
+      submit: "Create Balance Entry",
+    },
+    note: { fill: () => fillNote("qa A"), submit: "Create Note Entry" },
+    account: {
+      fill: () => setAccount("Assets:Wallet"),
+      submit: "Create Account Entry",
+    },
+  };
+
+  it.each(Object.keys(entries))(
+    "is brought into view on the %s tab, with the focus on its button",
+    async (tab) => {
+      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+      const { fill, submit } = entries[tab]!;
+      render(<Harness tab={tab as JournalDirectiveAction} />);
+      await fill();
+      const button = screen.getByRole("button", { name: submit });
+      await waitFor(() => expect(button).toBeEnabled());
+      button.focus();
+      fireEvent.click(button);
+      await waitFor(() => expect(held).toHaveLength(1));
+      scrolled.mockClear();
+      await failWrite();
+      expect(scrolled.mock.contexts).toEqual([
+        screen.getByText("Connection problem").closest('[role="alert"]'),
+      ]);
+      expect(button).toHaveFocus();
+      scrolled.mockRestore();
+    },
+  );
+});
+
 /** Switching entry type keeps each unsaved draft while the dialog is open (w4/256). */
 describe("New Entry type switches", () => {
   // Radix tab activation re-renders the whole dialog; allow a loaded run.

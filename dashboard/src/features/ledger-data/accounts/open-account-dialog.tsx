@@ -198,7 +198,8 @@ export function OpenAccountDialog({
                 disabled={pending}
               />
 
-              <div className="flex justify-end gap-2 pt-2">
+              {/* The two labels don't fit one row on a small phone. */}
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
                 <Button
                   type="button"
                   variant="outline"
