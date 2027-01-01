@@ -62,6 +62,7 @@ const CURRENT_OPERATIONS = [
   "DiscoverLedgers",
   "DiscoveryIdentity",
   "ExchangePlaidPublicToken",
+  "ExchangePlaidPublicTokenWithoutInstitution",
   "FollowUser",
   "GenerateTempAssetDownloadUrl",
   "GenerateTempAssetUploadUrl",

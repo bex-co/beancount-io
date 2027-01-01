@@ -1,6 +1,7 @@
 import {
   usePlaidLink as usePlaidLinkSDK,
   PlaidLinkOnExit,
+  type PlaidLinkOnSuccessMetadata,
 } from "react-plaid-link";
 import { useCallback } from "react";
 
@@ -10,7 +11,10 @@ import { useCallback } from "react";
  */
 export function usePlaidLinkLauncher(
   linkToken: string | null,
-  onSuccess: (publicToken: string) => void | Promise<void>,
+  onSuccess: (
+    publicToken: string,
+    metadata: PlaidLinkOnSuccessMetadata,
+  ) => void | Promise<void>,
   onExit?: PlaidLinkOnExit,
 ) {
   const config = {

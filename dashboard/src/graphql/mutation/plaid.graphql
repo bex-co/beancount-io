@@ -26,7 +26,28 @@ mutation ReconcilePlaidAccounts($itemId: String!, $ledgerId: String!) {
   }
 }
 
-mutation ExchangePlaidPublicToken($ledgerId: String!, $publicToken: String!) {
+mutation ExchangePlaidPublicToken(
+  $ledgerId: String!
+  $publicToken: String!
+  $institutionId: String
+) {
+  exchangePlaidPublicToken(
+    ledgerId: $ledgerId
+    publicToken: $publicToken
+    institutionId: $institutionId
+  ) {
+    id
+    institutionName
+    status
+  }
+}
+
+# The same request without the bank. An API that predates institutionId refuses
+# the document above whole, whatever its variables hold, and accepts this one.
+mutation ExchangePlaidPublicTokenWithoutInstitution(
+  $ledgerId: String!
+  $publicToken: String!
+) {
   exchangePlaidPublicToken(ledgerId: $ledgerId, publicToken: $publicToken) {
     id
     institutionName

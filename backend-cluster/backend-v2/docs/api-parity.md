@@ -1219,6 +1219,15 @@ not stored, and its connection is ended at Plaid (w31-routine/768).
 `resource: Ledger` or `resource: User`. When the ledger service cannot say whether
 the ledger is still there, the bank is linked.
 
+`exchangePlaidPublicToken` takes the `institutionId` that Plaid Link named
+(w31-routine/771). A bank that the caller has connected to the ledger already is
+then refused, with the same `CONFLICT` as without it, before Plaid opens a second
+connection. Noticed only after the exchange, that second connection stays open at
+Plaid: at some banks, ending it could cut off the first. When Plaid cannot say which
+bank was linked, or the bank cannot be stored, the new connection is ended, unless
+the caller has, or may have, another connection to the same bank; the answer is the
+failure's own, and does not wait for Plaid.
+
 When a user takes our access to a bank, or to one account, away at Plaid, it is
 removed with its staged transactions, whatever the user may still do in the ledger
 (w31-routine/764). Plaid's other notifications, and every action on a bank on any

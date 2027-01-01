@@ -111,13 +111,17 @@ export class PlaidMutationResolver {
     @Arg("ledgerId", () => String) ledgerId: string,
     @Arg("publicToken", () => String) publicToken: string,
     @Ctx() ctx: IContext,
+    @Arg("institutionId", () => String, {
+      nullable: true,
+      description:
+        "The institution_id that Plaid Link's onSuccess names. With it, a bank that is connected to this ledger already is refused before Plaid opens a second connection to it.",
+    })
+    institutionId?: string | null,
   ): Promise<PlaidItemType> {
-    const identity = ctx.getCurrentIdentity();
-    return this.plaidItemService.exchangePublicToken(
-      identity,
-      ledgerId,
-      publicToken,
-    );
+    const exchange = [ctx.getCurrentIdentity(), ledgerId, publicToken] as const;
+    return institutionId
+      ? this.plaidItemService.exchangePublicToken(...exchange, institutionId)
+      : this.plaidItemService.exchangePublicToken(...exchange);
   }
 
   @Authenticated()

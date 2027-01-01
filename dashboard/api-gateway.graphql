@@ -3108,7 +3108,14 @@ type Mutation {
   ): PlaidAccountReconcileResult!
 
   """Exchange Plaid public token for access token and store Item"""
-  exchangePlaidPublicToken(publicToken: String!, ledgerId: String!): PlaidItemType!
+  exchangePlaidPublicToken(
+    """
+    The institution_id that Plaid Link's onSuccess names. With it, a bank that is connected to this ledger already is refused before Plaid opens a second connection to it.
+    """
+    institutionId: String
+    publicToken: String!
+    ledgerId: String!
+  ): PlaidItemType!
 
   """Update the ledger account mapping for a Plaid account"""
   updatePlaidAccountMapping(ledgerId: String!, ledgerAccount: String!, accountId: String!): Boolean!

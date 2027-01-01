@@ -6,7 +6,10 @@ import { usePlaidLinkToken } from "./use-plaid-link-token";
 import { useDelayedReset } from "./use-delayed-reset";
 import { usePlaidLinkLauncher } from "./use-plaid-link-launcher";
 import { usePlaidTokenExchange } from "./use-plaid-token-exchange";
-import { PlaidLinkError } from "react-plaid-link";
+import {
+  PlaidLinkError,
+  type PlaidLinkOnSuccessMetadata,
+} from "react-plaid-link";
 import { useTranslations } from "@/common/hooks/use-translations";
 
 enum FlowState {
@@ -159,13 +162,16 @@ export function usePlaidConnection(
 
   // Step 2: Launch Plaid Link
   const onPlaidSuccess = useCallback(
-    async (publicToken: string) => {
+    async (publicToken: string, metadata?: PlaidLinkOnSuccessMetadata) => {
       setFlowState(FlowState.EXCHANGING_TOKEN);
+      const institutionId = metadata?.institution?.institution_id;
       // Both outcomes are said here and not in an effect: the user may have left
       // the page.
       let bank;
       try {
-        bank = await exchangePublicToken(ledgerId, publicToken);
+        bank = await (institutionId
+          ? exchangePublicToken(ledgerId, publicToken, institutionId)
+          : exchangePublicToken(ledgerId, publicToken));
       } catch (failure) {
         setFlowState(FlowState.ERROR);
         reportError(failure as Error);

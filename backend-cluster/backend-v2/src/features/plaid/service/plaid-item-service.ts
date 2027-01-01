@@ -270,10 +270,16 @@ export interface IPlaidItemService {
     ledgerId: string,
     dryRun?: boolean,
   ): Promise<PlaidAccountReconcileResult>;
+  /**
+   * Link the bank that the user chose in Plaid's window. With `institutionId`,
+   * the bank as that window named it, one that is linked to this ledger already
+   * is refused before Plaid opens a second connection to it.
+   */
   exchangePublicToken(
     identity: Identity,
     ledgerId: string,
     publicToken: string,
+    institutionId?: string | null,
   ): Promise<PlaidItemResult>;
   updateAccountMapping(
     identity: Identity,
@@ -315,6 +321,22 @@ const accountGone = (userId: string) =>
   new NotFoundError("User", userId, CALLER_ACCOUNT_NOT_FOUND_HINT);
 const ledgerGone = (ledgerId: string) =>
   new NotFoundError("Ledger", ledgerId, LEDGER_DELETED_WHILE_LINKING_HINT);
+/** The bank of `institutionId` that a ledger has among `banks`. */
+const linkedBank = (
+  banks: PlaidItem[],
+  ledgerRepoId: number,
+  institutionId: string | null,
+) =>
+  banks.find(
+    (bank) =>
+      bank.institutionId === institutionId &&
+      bank.ledgerRepoId === ledgerRepoId,
+  );
+const alreadyLinked = (institutionName: string) =>
+  new ConflictError(
+    "Institution",
+    `You already have an active connection to ${institutionName}. Please unlink the existing connection before creating a new one.`,
+  );
 
 export class PlaidItemService implements IPlaidItemService {
   constructor(
@@ -1186,6 +1208,7 @@ export class PlaidItemService implements IPlaidItemService {
     identity: Identity,
     ledgerId: string,
     publicToken: string,
+    institutionId?: string | null,
   ): Promise<PlaidItemResult> {
     const { userId } = identity;
     // Checked before burning the (one-time-use) publicToken with Plaid, so a
@@ -1196,10 +1219,23 @@ export class PlaidItemService implements IPlaidItemService {
       ledgerId,
     );
 
+    const banks = await this.models.plaidItem.getByUserId(this.db, userId);
+    // Plaid opens no connection for a token that is never exchanged.
+    const duplicate =
+      institutionId && linkedBank(banks, ledgerRepoId, institutionId);
+    if (duplicate) throw alreadyLinked(duplicate.institutionName);
+
     const { accessToken, itemId } =
       await this.plaidClient.exchangePublicToken(publicToken);
+    const link = { userId, ledgerId, ledgerRepoId, itemId, accessToken };
 
-    const itemDetails = await this.plaidClient.getItem(accessToken);
+    let itemDetails;
+    try {
+      itemDetails = await this.plaidClient.getItem(accessToken);
+    } catch (error) {
+      this.endUnlinked(link, institutionId, banks);
+      throw error;
+    }
 
     let institutionName = "Unknown";
     if (itemDetails.institutionId) {
@@ -1216,47 +1252,11 @@ export class PlaidItemService implements IPlaidItemService {
       }
     }
 
-    const link = { userId, ledgerId, ledgerRepoId, itemId, accessToken };
-    const item = await this.db.transaction(async (tx) => {
-      // The deletion of the user's account waits for this bank and ends it, or
-      // it came first and the user is gone.
-      const existingItems = await this.models.plaidItem.getByUserId(
-        tx,
-        userId,
-        { lockUser: true },
-      );
-      if (!existingItems) return null;
-      const existingActiveItem = existingItems.find(
-        (existing) =>
-          existing.institutionId === itemDetails.institutionId &&
-          existing.ledgerRepoId === ledgerRepoId,
-      );
-      if (existingActiveItem) {
-        itemServiceLogger.warn(
-          "Attempted to create duplicate institution connection",
-          {
-            userId,
-            ledgerRepoId,
-            institutionId: itemDetails.institutionId,
-            institutionName,
-            existingItemId: existingActiveItem.id,
-          },
-        );
-        throw new ConflictError(
-          "Institution",
-          `You already have an active connection to ${institutionName}. Please unlink the existing connection before creating a new one.`,
-        );
-      }
-
-      return this.models.plaidItem.create(tx, {
-        userId,
-        ledgerRepoId,
-        itemId,
-        accessToken: encryptToken(accessToken),
-        institutionId: itemDetails.institutionId || "unknown",
-        institutionName,
-      });
-    });
+    const item = await this.storeBank(
+      link,
+      { institutionId: itemDetails.institutionId, institutionName },
+      banks,
+    );
     if (!item) {
       await this.undoLink(link);
       throw accountGone(userId);
@@ -1279,6 +1279,79 @@ export class PlaidItemService implements IPlaidItemService {
     // accounts were mapped, so read it like every other row.
     const [result] = await this.toItemResults([item]);
     return result;
+  }
+
+  /**
+   * Insert a bank that Plaid has connected, or end it there. Null when its user
+   * has no account any more. `banks` are those that the user had before.
+   */
+  private async storeBank(
+    link: BankLink,
+    institution: { institutionId: string | null; institutionName: string },
+    banks: PlaidItem[],
+  ): Promise<PlaidItem | null> {
+    const { userId, ledgerRepoId, itemId, accessToken } = link;
+    const { institutionId, institutionName } = institution;
+    let isInserted = false;
+    try {
+      return await this.db.transaction(async (tx) => {
+        // The deletion of the user's account waits for this bank and ends it, or
+        // it came first and the user is gone.
+        const existingItems = await this.models.plaidItem.getByUserId(
+          tx,
+          userId,
+          { lockUser: true },
+        );
+        if (!existingItems) return null;
+        const existingActiveItem = linkedBank(
+          existingItems,
+          ledgerRepoId,
+          institutionId,
+        );
+        if (existingActiveItem) {
+          // It stays connected at Plaid: see `endUnlinked`.
+          itemServiceLogger.warn(
+            "Attempted to create duplicate institution connection",
+            {
+              userId,
+              ledgerRepoId,
+              institutionId,
+              institutionName,
+              existingItemId: existingActiveItem.id,
+              plaidItemId: itemId,
+            },
+          );
+          throw alreadyLinked(institutionName);
+        }
+
+        const item = await this.models.plaidItem.create(tx, {
+          userId,
+          ledgerRepoId,
+          itemId,
+          accessToken: encryptToken(accessToken),
+          institutionId: institutionId || "unknown",
+          institutionName,
+        });
+        isInserted = true;
+        return item;
+      });
+    } catch (error) {
+      if (isInserted) {
+        // Only the commit failed, and the database may have done it all the same.
+        itemServiceLogger.warn(
+          "Could not tell whether a new bank was stored; it may be stored, and if not, it stays connected at Plaid",
+          {
+            userId,
+            ledgerRepoId,
+            plaidItemId: itemId,
+            error: summarizeHttpError(error),
+          },
+        );
+      } else if (!(error instanceof ConflictError)) {
+        this.endUnlinked(link, institutionId, banks);
+      }
+      throw error;
+    }
   }
 
   /** Store the accounts of a bank that was just linked, and map them. */
@@ -1358,6 +1431,40 @@ export class PlaidItemService implements IPlaidItemService {
       );
       return false;
     }
+  }
+
+  /**
+   * End a connection that Plaid opened for a bank that was then not linked. Its
+   * user does not wait for that.
+   *
+   * It stays when the user has the same bank linked already, or may have. At
+   * Capital One, Bank of America, US Bank, USAA and Citi, ending one connection
+   * "will also remove your app" at the bank, and Plaid does not say that another
+   * connection goes on working after that.
+   *
+   * @see https://plaid.com/documents/oauth-institution-ux.pdf ("Removing items")
+   */
+  private endUnlinked(
+    link: BankLink,
+    institutionId: string | null | undefined,
+    banks: PlaidItem[],
+  ): void {
+    const mayShareAccess = banks.some(
+      (bank) => !institutionId || bank.institutionId === institutionId,
+    );
+    if (!mayShareAccess) {
+      void this.undoLink(link);
+      return;
+    }
+    itemServiceLogger.warn(
+      "A bank that was not linked stays connected at Plaid: ending it could cut off another connection of its user",
+      {
+        userId: link.userId,
+        ledgerRepoId: link.ledgerRepoId,
+        institutionId,
+        plaidItemId: link.itemId,
+      },
+    );
   }
 
   /**

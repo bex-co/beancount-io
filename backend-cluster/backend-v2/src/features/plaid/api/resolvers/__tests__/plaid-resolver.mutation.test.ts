@@ -205,6 +205,22 @@ describe("PlaidMutationResolver", () => {
       expect(result.id).toBe("pitm_1");
     });
 
+    it("passes on which bank the user chose in Plaid's window", async () => {
+      await resolver.exchangePlaidPublicToken(
+        "owner/ledger",
+        "public-token",
+        ctx,
+        "ins_1",
+      );
+
+      expect(mockPlaidItemService.exchangePublicToken).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: "user_test" }),
+        "owner/ledger",
+        "public-token",
+        "ins_1",
+      );
+    });
+
     it("should propagate ConflictError from service", async () => {
       mockPlaidItemService.exchangePublicToken.mockRejectedValue(
         new ConflictError("Institution", "Already connected"),
