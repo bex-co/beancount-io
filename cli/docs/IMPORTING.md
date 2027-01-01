@@ -1209,7 +1209,7 @@ count them twice, so the row is `invalid` on any account. The reason names the
 pad, the amount it would insert and the following day's date to return. A pad
 that fills any other gap is written.
 
-Return the rows oldest first. Beancount books the transactions of one date in the
+Return the rows of each date in the order of trading. Beancount books them in the
 order in which they stand, and many brokers list the newest row first: the sale
 of shares for the tax of a vest then stands above the vest, and a day trade reads
 as a short that its purchase covers, with the gain in no report. bea writes the
@@ -1227,7 +1227,39 @@ purchases and a `{}` sale of one day, newest first, can book either way, so the
 import is refused (exit **1**, nothing written) with those rows named: list them
 in the order of trading (`entries.reverse()` in the importer), or name the lot of
 each sale by its cost and date. A file that books as it is listed is written so.
-`bea ingest extract` prints the rows of one date as the importer returns them.
+
+`bea ingest extract`, like Beangulp's own `generate` and `test` for golden files,
+sorts what the importer returns: by date, and the rows of one date by their line in
+the file. So `entries.reverse()` changes nothing there, and the sale is printed above
+its purchase. Beangulp lets an importer sort its own entries, and this method keeps
+the rows of one date as `extract()` returns them:
+
+```python norun
+from beancount.core import data  # at the top of the file
+
+def sort(self, entries, reverse=False):  # in the importer's class
+    entries.sort(key=lambda entry: data.entry_sortkey(entry)[:2], reverse=reverse)
+```
+
+`extract()` then has to return each day's rows in the order of trading. What that
+takes depends on how the file lists them:
+
+- **The newest row first throughout:** end `extract()` with `entries.reverse()`, or
+  set `order = csvbase.Order.DESCENDING` in a `csvbase.Importer`. Where one row makes
+  several entries, go through the rows backwards instead.
+- **The newest day first, but the rows of each day in order:** return them as the
+  file has them, or set `order = csvbase.Order.ASCENDING`.
+
+With this method, always set `order` in a `csvbase.Importer`, and add the method to
+the class that declares the columns. Without `order`, csvbase compares the first and
+the last date of the first file that it reads. It then leaves a file of one day as it
+is, and in a file of the second kind it turns the rows of each day round. Where one
+importer wraps another, as `beangulp.Adapter(Bank(...))` does, the method belongs to
+the outer one, since Beangulp asks only that.
+
+`bea import` does not call `sort`, so what it writes stays the same. Golden files that
+were written before keep the old order: `test` fails until you write them again with
+`generate --force`. Only rows of one date may have moved in them.
 
 Shares bought or sold carry a cost: pass a Beancount `CostSpec` with the cost per
 unit, the total, or the lot's date, as the file states it. With a total alone, such
@@ -1680,11 +1712,14 @@ the importer instead, independent of the flag:
 
 ```python norun
 def sort(self, entries, reverse=False):
-    return super().sort(entries, reverse=True)
+    entries.sort(key=lambda entry: entry.date, reverse=True)
 ```
 
 With that override, a statement listing September 3, 1, 2 extracts as
-September 3, 2, 1. Revisit this note when the pinned Beangulp changes.
+September 3, 2, 1. The rows of one date stay as the importer returns them, which
+has to be [in the order of trading](#a-python-importer---config): Beancount books
+them from top to bottom, and a purchase has to stand above its sale. Revisit this
+note when the pinned Beangulp changes.
 
 `bea engine status` shows whether each optional feature is enabled. This does
 not alter the Homebrew/PyPI frontend environment. Add third-party importer

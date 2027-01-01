@@ -5,6 +5,7 @@ Verify against the installed version before use (`pip show beangulp`; `help(bean
 ## The Importer contract
 
 ```python
+import datetime
 import beangulp
 from beancount.core import data
 
@@ -27,6 +28,7 @@ class Importer(csvbase.Importer):
     date = csvbase.Date("Date", "%m/%d/%Y")
     narration = csvbase.Column("Description")
     amount = csvbase.Amount("Amount")
+    order = csvbase.Order.ASCENDING  # or DESCENDING: what the sample shows, see "The order of a day's rows"
 
     def __init__(self, account, currency="USD"):
         super().__init__(account, currency)
@@ -59,8 +61,9 @@ def metadata(self, filepath, lineno, row):
 ```python
 from beancount.core import amount as amount_mod
 from beancount.core import data
+from beangulp.importers import csvbase
 
-class Importer(csvbase.Importer):
+class Importer(csvbase.Importer):  # identify() as above
     date = csvbase.Date("Date", "%m/%d/%Y")
     narration = csvbase.Column("Description")
     debit = csvbase.Amount("Debit", subs={r"^$": "0"})
@@ -109,6 +112,31 @@ CostSpec(None, None, "USD", None, None, None)                # "Various" or an e
 - Give the lot's date whenever the file has one. A basis is rounded to the cent, so for a part of a lot it can be no lot's exact cost. The date alone finds the lot; after 0.6.0 `bea import` also finds it by the date and the basis.
 - On a purchase, give a fee a posting of its own or count it in the total. The cost and the other postings have to add up to zero.
 
+## The order of a day's rows
+
+Beancount books the rows of one date as they stand. A vest's tax sale or a day trade's sale that stands above its purchase does not load, or is booked as a short with its gain in no report. So `extract()` returns each day's rows in the order of trading. How the sample lists them decides what that takes (a running balance, times or reference numbers show it; otherwise ask):
+
+| The file lists | csvbase | raw Importer, or csvbase with an `extract()` of its own |
+|---|---|---|
+| the oldest row first | `order = csvbase.Order.ASCENDING` | nothing |
+| the newest row first throughout | `order = csvbase.Order.DESCENDING` | `entries.reverse()` at the end of `extract()`; if a row makes several entries, go through the rows backwards instead |
+| the newest day first, each day's rows in order | `order = csvbase.Order.ASCENDING` | nothing |
+
+Always set `order`. Without it csvbase compares the first and last date of the first file it reads and keeps the answer for the next ones: it does not reverse a file of one day, and it does reverse the third kind. `order` also picks the row whose `balance` is asserted.
+
+`bea import` keeps the order that `extract()` returns, and reorders a day only where a single order can be right. Beangulp's `extract`, `generate` and `test` do not keep it: they sort by date, and the rows of one date by line number, which undoes the reversal. An importer that reverses needs its own `sort`, which leaves a day's rows as `extract()` returned them:
+
+```python
+from beancount.core import data  # at the top of the file
+
+def sort(self, entries, reverse=False):  # in the importer's class
+    entries.sort(key=lambda entry: data.entry_sortkey(entry)[:2], reverse=reverse)
+```
+
+- Put `sort` into the class that declares the columns: a subclass of a csvbase importer does not inherit them. For an importer that wraps another (`beangulp.Adapter` too), put it into the outer one, the only one Beangulp asks.
+- Keep the real line numbers in the metadata. Made-up ones would sort right too, but Beangulp's `; duplicate of FILE:LINE` would name the wrong row.
+- Goldens written before you add `sort` go red. Read the diff, in which only rows of one date may move, then `generate --force`.
+
 ## Self-test CLI — make every importer its own harness
 
 ```python
@@ -123,7 +151,7 @@ gives the importer file these subcommands (run with the ledger venv's python):
 |---|---|
 | `python imp.py identify <dir/files>` | which files it claims |
 | `python imp.py extract <file>` | extraction to stdout |
-| `python imp.py generate <dir>` | write golden `<sample>.beancount` next to each claimed sample |
+| `python imp.py generate <dir>` | write golden `<sample>.beancount` next to each claimed sample; `--force` to replace one |
 | `python imp.py test <dir>` | re-extract and diff against goldens — the green/red gate |
 
 Golden-file discipline: goldens are *recorded behavior*, not truth — eyeball rows against the raw sample before committing them; `test` then guards every future change (drift repairs must keep old goldens green).
@@ -148,5 +176,4 @@ Same subcommands across all importers, plus `archive`. Hooks (e.g. `smart_import
 - `identify` over-matching: two importers claiming one file → beangulp errors out; header-signature checks keep claims disjoint.
 - Encodings: bank CSVs are routinely `latin-1`/BOM'd — csvbase takes `encoding=`.
 - OFX: no csvbase help; raw Importer parsing SGML-ish blocks (see the beancount-import skill's formats reference for the STMTTRN shape); FITID → entry metadata.
-- Row order: return rows oldest first. Downstream sorts by date only, and Beancount books the rows of one date as they stand, so an export that lists the newest first puts a vest's tax sale or a day trade's sale above the purchase it sells from. csvbase reverses a file whose first date is later than its last; a file of one day, or a raw Importer, needs `order = csvbase.Order.DESCENDING` or `entries.reverse()`. `bea import` reorders such a day only where one order can be right and refuses the rest.
 - beangulp is beancount-3-only; a user on beancount 2.x needs `beancount.ingest` (different API — flag it, don't mix).

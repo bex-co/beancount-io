@@ -387,11 +387,12 @@ def extract(ctx: typer.Context, config: _CONFIG = None) -> None:
 
     With the pinned Beangulp 0.2.0, --reverse (-r) is accepted but ignored:
     entries are still written oldest first. bea forwards the flag unchanged.
-    For newest-first output, override sort in your importer:
+    For newest-first output, override sort in your importer. The rows of one
+    date then stay as it returns them, so return a purchase above its sale:
 
     \b
     def sort(self, entries, reverse=False):
-        return super().sort(entries, reverse=True)
+        entries.sort(key=lambda entry: entry.date, reverse=True)
     """
     _forward("extract", ctx, config)
 

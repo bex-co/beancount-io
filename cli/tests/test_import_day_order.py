@@ -5,6 +5,10 @@ sale for its tax was refused, with the advice to record an opening lot that the
 next row brings, and a day trade was booked as a short, its gain in no report.
 Such rows are written in the one order in which all of them book. Everything
 else is appended as the file lists it.
+
+`bea ingest extract` and Beangulp's golden files sort the rows of a date by line
+number, whatever order the importer returns. The `sort` that the guide and the
+importer skill print for this is taken from their text and run (w1/804).
 """
 
 from __future__ import annotations
@@ -12,13 +16,15 @@ from __future__ import annotations
 import datetime
 import json
 import re
+import subprocess
+import textwrap
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
 from beancount import loader
-from beancount.core.data import Transaction
+from beancount.core.data import Event, Transaction, new_metadata
 from typer.testing import CliRunner
 
 from bea_engine import importing, managed_load, protocol, report
@@ -708,3 +714,279 @@ def test_the_command_tells_of_the_order_in_text_and_json(tmp_path: Path) -> None
     refused = _bea(tmp_path, "import", "a.statement", *config, "--apply")
     assert refused.returncode == 1
     assert json.loads(refused.stderr)["error"]["details"][-1].startswith("Rows 1, 2 and 3 of 2026-05-15 trade")
+
+
+ROOT = Path(__file__).resolve().parents[2]
+GUIDE = ROOT / "cli" / "docs" / "IMPORTING.md"
+SKILL = ROOT / "skills" / "beancount-importer-author" / "references" / "beangulp-api.md"
+
+
+def _printed(page: Path, of: str) -> str:
+    """The one Python example of a page that has `of`."""
+    examples = re.findall(r"^```python[^\n]*\n(.*?)^```", page.read_text(encoding="utf-8"), re.M | re.S)
+    [example] = [text for text in examples if of in text]
+    return example
+
+
+def _pasted(page: Path) -> tuple[str, str]:
+    """The `sort` that a page prints: its import for the top of the file, and the method for the class."""
+    top, method = _printed(page, "entry_sortkey").split("\n\n", 1)
+    return top, textwrap.indent(method, "    ")
+
+
+# What somebody writes for a broker whose file states Date, Action, Quantity, Price and Cost.
+BEANGULP = """import csv, datetime, sys
+import beangulp
+from beancount.core.amount import Amount
+from beancount.core.number import D
+from beancount.core.position import CostSpec
+from beangulp.importers import csvbase
+from beangulp.testing import main
+{top}
+
+beangulp.Importer.deduplicate = lambda self, entries, existing: None  # all files of a run state the same trades
+
+def legs(action, units, price, cost):
+    cost = CostSpec(D(cost), None, "USD", None, None, None)
+    cash = data.Posting("Assets:Cash", Amount((units if action == "Sell" else -units) * D(price), "USD"), *[None] * 4)
+    if action == "Buy":
+        return [data.Posting("Assets:Broker", Amount(units, "ACME"), cost, None, None, None), cash]
+    sold = data.Posting("Assets:Broker", Amount(-units, "ACME"), cost, Amount(D(price), "USD"), None, None)
+    return [sold, cash, data.Posting("Income:Gains", *[None] * 5)]
+
+
+class Named(beangulp.Importer):
+    def __init__(self, file, **options):
+        self.file, self.options = file, options
+    def identify(self, filepath):
+        return filepath.endswith("/" + self.file)
+    def account(self, filepath):
+        return "Assets"
+
+
+class Raw(Named):
+    def extract(self, filepath, existing):
+        entries = []
+        for line, row in enumerate(csv.DictReader(open(filepath)), 2):
+            meta, units = data.new_metadata(filepath, line), D(row["Quantity"])
+            date = datetime.date.fromisoformat(row["Date"])
+            if row["Action"] == "Held":
+                entries.append(data.Balance(meta, date, "Assets:Broker", Amount(units, "ACME"), None, None))
+                continue
+            entries.append(data.Transaction(meta, date, "*", None, row["Action"] + " " + row["Quantity"], frozenset(),
+                                            frozenset(), legs(row["Action"], units, row["Price"], row["Cost"])))
+        if self.options.get("reverse"):
+            entries.reverse()
+        return entries
+
+
+class RawSorted(Raw):
+{method}
+
+class Outer(Named):
+    def extract(self, filepath, existing):
+        return Raw(self.file, reverse=True).extract(filepath, existing)
+
+
+class OuterSorted(Outer):
+{method}
+
+class Table(csvbase.Importer):
+    date = csvbase.Date("Date")
+    narration = csvbase.Column("Action")
+    amount = csvbase.Amount("Quantity")
+    price = csvbase.Column("Price")
+    cost = csvbase.Column("Cost")
+    def __init__(self, file, order=None):
+        csvbase.Importer.__init__(self, "Assets", "USD")
+        self.file, self.order = file, order
+    def identify(self, filepath):
+        return filepath.endswith("/" + self.file)
+    def finalize(self, txn, row):
+        return txn._replace(narration=f"{{row.narration}} {{row.amount}}",
+                            postings=legs(row.narration, row.amount, row.price, row.cost))
+
+
+class TableSorted(csvbase.Importer):
+    date, narration, amount, price, cost = [Table.columns[n] for n in ("date", "narration", "amount", "price", "cost")]
+    __init__, identify, finalize = Table.__init__, Table.identify, Table.finalize
+{method}
+
+class NewestFirst(Raw):
+{newest}
+
+Order = csvbase.Order
+CONFIG = [
+    RawSorted("raw.csv", reverse=True), Raw("raw-plain.csv", reverse=True),
+    OuterSorted("outer.csv"), Outer("outer-plain.csv"),
+    TableSorted("table.csv", Order.DESCENDING), Table("table-plain.csv", Order.DESCENDING),
+    TableSorted("table-guess.csv"), TableSorted("table-one-day.csv", Order.DESCENDING),
+    TableSorted("table-one-day-guess.csv"),
+    RawSorted("days.csv"), TableSorted("table-days.csv", Order.ASCENDING), TableSorted("table-days-guess.csv"),
+    RawSorted("oldest.csv"), NewestFirst("newest.csv"),
+]
+if __name__ == "__main__":
+    if sys.argv[-1] in ("with", "without"):  # `sort`, as the test command of one importer
+        main(CONFIG[sys.argv.pop() == "without"])
+    else:
+        beangulp.Ingest(CONFIG)()
+"""
+MONDAY = ["2026-05-11,Buy,20,130.00,130.00", "2026-05-11,Sell,20,131.50,130.00"]
+TUESDAY = ["2026-05-12,Buy,10,140.00,140.00", "2026-05-12,Sell,4,142.00,140.00"]
+HELD = "2026-05-12,Held,0,,"
+OLDEST, NEWEST = [*MONDAY, *TUESDAY], [*MONDAY, *TUESDAY][::-1]
+TRADED, TURNED = ["Buy 20", "Sell 20", "Buy 10", "Sell 4"], ["Sell 20", "Buy 20", "Sell 4", "Buy 10"]
+
+
+@pytest.fixture
+def broker(beangulp_engine: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bea_config_dir: Path) -> Path:
+    """The folder of a ledger with that importer, `sort` pasted in as the guide prints it."""
+    monkeypatch.setenv("BEA_ENGINE_PYTHON", beangulp_engine)
+    monkeypatch.delenv("BEA_ENGINE_DIR", raising=False)
+    top, method = _pasted(GUIDE)
+    newest = textwrap.indent(_printed(GUIDE, "reverse=True)"), "    ")
+    _ledger(tmp_path)
+    (tmp_path / "day_order_broker.py").write_text(BEANGULP.format(top=top, method=method, newest=newest))
+    return tmp_path
+
+
+def _exported(folder: Path, name: str, rows: list[str]) -> Path:
+    folder.mkdir(exist_ok=True)
+    (folder / name).write_text("\n".join(["Date,Action,Quantity,Price,Cost", *rows, ""]))
+    return folder / name
+
+
+def _run(folder: Path, *args: str) -> str:
+    ran = CliRunner().invoke(app, ["-f", str(folder / "main.bean"), *args])
+    assert ran.exit_code == 0, ran.output
+    return ran.stdout
+
+
+def test_the_printed_sort_keeps_the_purchase_above_its_sale_in_ingest_extract(broker: Path) -> None:
+    one_day = MONDAY[::-1]
+    by_day = [*TUESDAY, *MONDAY]
+    files = {
+        # The newest row first throughout. Without `sort`, Beangulp turns the reversed rows back: if this changes,
+        # the guide has to change too.
+        "raw.csv": ([HELD, *NEWEST], ["balance", *TRADED]),
+        "raw-plain.csv": ([HELD, *NEWEST], ["balance", *TURNED]),
+        "outer.csv": (NEWEST, TRADED),
+        "outer-plain.csv": (NEWEST, TURNED),
+        "table.csv": (NEWEST, TRADED),
+        "table-plain.csv": (NEWEST, TURNED),
+        "table-guess.csv": (NEWEST, TRADED),
+        # Of one day: its dates do not tell csvbase which way it runs, so `order` has to.
+        "table-one-day.csv": (one_day, TRADED[:2]),
+        "table-one-day-guess.csv": (one_day, TURNED[:2]),
+        # The newest day first, each day's rows in order, which csvbase's guess turns round.
+        "days.csv": (by_day, TRADED),
+        "table-days.csv": (by_day, TRADED),
+        "table-days-guess.csv": (by_day, TURNED),
+        "oldest.csv": (OLDEST, TRADED),
+        # The override for newest-first output turns the days round, and not the rows of a day.
+        "newest.csv": (OLDEST, [*TRADED[2:], *TRADED[:2]]),
+    }
+    for name, (rows, _) in files.items():
+        _exported(broker / "exports", name, rows)
+
+    config = str(broker / "day_order_broker.py")
+    sections = re.split(
+        r"^\*\*\*\* .*/(.*)\n",
+        _run(broker, "ingest", "extract", "--config", config, str(broker / "exports")),
+        flags=re.M,
+    )
+    printed = dict(zip(sections[1::2], sections[2::2], strict=True))
+
+    assert sorted(printed) == sorted(files)
+    books = {}
+    for name, (_, order) in files.items():
+        # A day's balance stays at its top in any order. Nothing is held that morning.
+        listed = re.findall(r'^\d{4}-\d\d-\d\d (?:\* "([^"]*)"|(\S+))', printed[name], re.M)
+        found = [narration or word for narration, word in listed]
+        if "balance" in found:
+            assert found.index("balance") == 2, name
+            found = ["balance", *(word for word in found if word != "balance")]
+        assert found == order, name
+        ledger = _ledger(broker / name.replace(".", "-"))
+        ledger.write_text(ledger.read_text() + printed[name])
+        books[name] = _gains(ledger) if order[-4:] == TRADED else None
+    gains = [("20", "30.00"), ("4", "8.00")]
+    assert {name for name, sold in books.items() if sold == gains} == {
+        *("raw.csv", "outer.csv", "table.csv", "table-guess.csv", "days.csv", "table-days.csv", "oldest.csv")
+    }
+
+
+@pytest.mark.parametrize("file", ["raw.csv", "table.csv"])
+def test_an_importer_with_the_printed_sort_gives_the_same_books_through_an_import(broker: Path, file: str) -> None:
+    config = ["--config", str(broker / "day_order_broker.py")]
+    extracted = _ledger(broker / "extracted")
+    source = str(_exported(broker / "exports", file, NEWEST))
+    extracted.write_text(extracted.read_text() + _run(broker, "ingest", "extract", *config, source))
+
+    _run(broker, "import", source, *config, "--apply")
+
+    for ledger in (extracted, broker / "main.bean"):
+        assert _written(ledger) == TRADED
+        assert _gains(ledger) == [("20", "30.00"), ("4", "8.00")]
+        assert _held(ledger) == {"Assets:Broker": ["6 ACME 140.00 2026-05-12"]}
+
+
+def test_a_golden_file_from_before_the_printed_sort_has_to_be_written_again(broker: Path, beangulp_engine: str) -> None:
+    source = _exported(broker / "tests", "raw.csv", NEWEST)
+    golden = source.with_name("raw.csv.beancount")
+    _exported(broker / "tests-plain", "raw-plain.csv", NEWEST)
+
+    def author(command: str, folder: str, importer: str, *options: str) -> subprocess.CompletedProcess[str]:
+        """The file run as the test command of its first importer or its second, by the Python of its author."""
+        args = [beangulp_engine, str(broker / "day_order_broker.py"), command, *options, str(broker / folder), importer]
+        return subprocess.run(args, capture_output=True, text=True, timeout=120, check=False)
+
+    assert author("generate", "tests-plain", "without").returncode == 0
+    golden.write_text((broker / "tests-plain" / "raw-plain.csv.beancount").read_text().replace("raw-plain", "raw"))
+    assert _written(golden) == TURNED
+
+    assert author("test", "tests", "with").returncode == 1
+    assert author("generate", "tests", "with").returncode == 1
+    assert author("generate", "tests", "with", "--force").returncode == 0
+    assert _written(golden) == TRADED
+    assert author("test", "tests", "with").returncode == 0
+
+
+def test_the_printed_sort_changes_nothing_in_an_import(tmp_path: Path) -> None:
+    """No row number, id or byte, and a file that was imported without it stays a set of duplicates."""
+    rows = [
+        _sale("Later", "1", "130.00", date="2026-05-20"),
+        "2026-05-20 balance Assets:Broker  57 ACME\n",
+        *(TAX, VEST, _bank("Lunch"), _bank("Lunch"), _bank("Before", date="2026-05-04")),
+    ]
+    plain, pasted = _ledger(tmp_path / "plain"), _ledger(tmp_path / "pasted")
+    top, method = _pasted(GUIDE)
+    with_sort = f"{top}\n{IMPORTER.replace('CONFIG = ', method + 'CONFIG = ')}"
+    pasted.with_name("day_order_importer.py").write_text(with_sort)
+
+    before, after = _import(plain, rows), _import(pasted, rows)
+
+    assert repr(before).replace("/plain/", "/pasted/") == repr(after)
+    assert [row["row"] for row in after["rows"]] == list(range(1, 8)) and after["written"] == 7
+    assert plain.read_bytes() == pasted.read_bytes()
+    plain.with_name("day_order_importer.py").write_text(with_sort)
+    again = _import(plain, rows, file="b", duplicates="review")
+    assert (again["written"], again["duplicates"], again["possible_duplicates"]) == (0, 7, 0)
+
+
+def test_the_importer_skill_prints_the_same_sort() -> None:
+    assert _printed(SKILL, "entry_sortkey") == _printed(GUIDE, "entry_sortkey")
+
+
+def test_asked_for_the_reverse_the_printed_sort_turns_the_days_and_not_their_rows() -> None:
+    """Beangulp 0.2.0 never passes `reverse`; a class built on this one may, and its output has to book too."""
+    pasted: dict[str, Any] = {}
+    exec(_printed(GUIDE, "entry_sortkey"), pasted)
+    meta = [new_metadata("trades.csv", line) for line in range(4)]
+    days = [datetime.date(2026, 5, day) for day in (11, 11, 12, 12)]
+    entries = [Event(at, day, "", str(n)) for n, (at, day) in enumerate(zip(meta[::-1], days, strict=True))]
+
+    pasted["sort"](None, entries)
+    assert [entry.description for entry in entries] == ["0", "1", "2", "3"]
+    pasted["sort"](None, entries, reverse=True)
+    assert [entry.description for entry in entries] == ["2", "3", "0", "1"]

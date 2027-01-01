@@ -17,7 +17,7 @@ def test_extract_help_explains_the_ignored_reverse_flag() -> None:
     assert result.exit_code == 0
     assert "Beangulp 0.2.0" in result.output
     assert "--reverse (-r) is accepted but ignored" in result.output
-    assert "super().sort(entries, reverse=True)" in result.output
+    assert "entries.sort(key=lambda entry: entry.date, reverse=True)" in result.output
     # The native help stays visible beside bea's note.
     assert "Native interface" in result.output
 
@@ -26,4 +26,5 @@ def test_importing_guide_carries_the_same_override() -> None:
     guide = (DOCS / "IMPORTING.md").read_text()
 
     assert "ignores it: entries are\nstill serialized oldest first" in guide
-    assert "return super().sort(entries, reverse=True)" in guide
+    # What it does to the rows of a day is in test_import_day_order.py.
+    assert "    entries.sort(key=lambda entry: entry.date, reverse=True)" in guide
