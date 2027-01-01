@@ -23,7 +23,7 @@ Layout:
 - `checks` — what refuses a candidate, in one list, and what one that passes is
   warned of; `proposal` is the loaded candidate that every check reads
 - `error_report` — the errors of a candidate, each with its hints;
-  `lot_advice`, `assertion_hints` and `error_hints` word them
+  `lot_advice`, `assertion_hints`, `corrections` and `error_hints` word them
 - `added_costs`, `uncosted_legs`, `untaken_gains`, `lot_moves`, `rounding` — what a write means
   by the lots, costs and moves it adds, over `lot_specs` and `sale_forms`
 - `held_units`, `entry_places`, `standing`, `refusals` — what accounts hold,

@@ -24,6 +24,7 @@ from bea_engine.ledger.assertion_hints import (
     _opened_after,
     _unused_pad_hint,
 )
+from bea_engine.ledger.corrections import Correction
 from bea_engine.ledger.entry_places import _location, _meta_location, _plugin_origin, _within_original
 from bea_engine.ledger.error_hints import (
     _POSTING_CURRENCY,
@@ -327,6 +328,11 @@ class ErrorReport:
             for entry in self.proposal.entries
             if isinstance(entry, Close)
         }
+
+    @cached_property
+    def correction(self) -> Correction:
+        """What a write is told that takes back a transaction, or enters it again (w1/805)."""
+        return Correction(self.proposal)
 
     def on_disk(self) -> list[_ErrorRecord]:
         """A refusal of errors the ledger already had quotes them as it holds them: read from the proposal, a failing
@@ -1135,10 +1141,9 @@ def _failed_assertion(report: ErrorReport, said: Words) -> None:
     if not (isinstance(error.entry, Balance) and "Balance failed" in error.message):
         return
     meta = error.entry.meta
-    if proposal.allow_errors:
-        said.hints.append(
-            "Review this assertion and missing transactions before further writes; it still fails validation."
-        )
+    still = "Review this assertion and missing transactions before further writes; it still fails validation."
+    if proposal.allow_errors and not said.is_new:
+        said.hints.append(still)
     elif closing := report.closes.get((error.entry.account, meta.get("filename"), meta.get("lineno"))):
         # check_drained can inherit a close_tree close's pseudo-file;
         # the assertion still comes from check_drained (w5/666).
@@ -1161,6 +1166,9 @@ def _failed_assertion(report: ErrorReport, said: Words) -> None:
             said.hints.extend(update.moving(error.entry))
             report.judged = said.index
         said.hints.append(broken)
+        said.note = report.correction.note
+    elif proposal.allow_errors:
+        said.hints.append(still)
     else:
         start = len(said.hints)
         said.hints.extend(

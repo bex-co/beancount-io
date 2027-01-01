@@ -2377,14 +2377,19 @@ destination that ends inside `pushtag` or `pushmeta` is always refused, even
 with `--allow-errors` or a leading UTF-8 BOM, because the new entry would
 inherit that context. Close the push or choose another destination. A write
 that breaks a balance assertion that held before it (an add, a bulk add, an
-import, an update, or a pad on a subaccount) is refused with a hint that says
-so (`The existing assertion at main.bean:8 held at 1000.00 USD before this
-write`) and names each entry the write adds or rewrites that moves the account
-or one of its subaccounts before that day, with the amount: if it is already
-recorded, leave it out; if it happened after the statement, date it on the
-assertion's day or later. A rewritten entry is described by what the edit
-changes there, in the assertion's currency: its posting to the account after
-the edit minus its posting before, which the assertion already counted, so
+import, an update, or a pad on a subaccount) is refused, `--allow-errors` or
+not, with a hint that says so (`The existing assertion at main.bean:8
+held at 1000.00 USD before this write`) and names each entry the write adds or
+rewrites that moves the account or one of its subaccounts before that day, with
+the amount: if it is already recorded, leave it out; if it happened after the
+statement, date it on the assertion's day or later. An added entry may also be
+half of a [correction](#correct-a-transaction-already-written): where it turns
+one of the ledger's transactions round, or may be the right form of one (the
+same accounts on the same day, or the same words and amounts on another), the
+hint names that transaction and the batch to write. A rewritten entry is
+described by what the edit changes there, in the assertion's currency: its
+posting to the account after the edit minus its posting before, which the
+assertion already counted, so
 retargeting a payroll's 500.00 leg onto a checking account it already paid
 2500.00 into moves it by `+500.00 USD`, and an edit that changes nothing there
 is not named. Its remedy is to leave the change out or, when the edit brings a
@@ -3769,7 +3774,8 @@ shares recorded without one) move as before, as do a commodity the account holds
 no lots of, a transfer undone from the account it went to, a move into an
 account that is short of the commodity, and accounts under `NONE` or `AVERAGE`
 booking, which match no lot. Transfers a ledger already holds in this form are
-not reported; to correct one, undo it, then record it with its lot.
+not reported; [correct](#correct-a-transaction-already-written) one by undoing it
+and recording it with its lot.
 
 A transfer that names the lot in only one posting, or as `{}`, writes when
 Beancount finds that lot (`Assets:OldBroker -4 VTI {}` from an account's one lot,
@@ -3850,10 +3856,10 @@ period carries over, the posting to write instead
 Where the transaction does not say which lot became which units, the warning
 lists the lots with their dates. Where several commodities become one, or one
 becomes several, they may be goods made that day, and the warning says that their
-date is then right. To correct a transaction already written, undo
-it, then record it with those postings. Bulk input says it under `Row N`, as
-`bea import` does in the preview and with `--apply` (in `--json`, under
-`validation_warnings`). There is
+date is then right. To [correct a transaction already
+written](#correct-a-transaction-already-written), undo it and record it with
+those postings. Bulk input says it under `Row N`, as `bea import` does in the
+preview and with `--apply` (in `--json`, under `validation_warnings`). There is
 no warning when the new lot has a date, even the transaction's own, or when the
 lots given up are of that day. Nor is there one for a sale or a purchase: a
 posting that gives units up has a price, one has no cost (cash, an income or an
@@ -4074,6 +4080,41 @@ kept, as in any write: files already written stay written, the message and
 A stop, or a later file bea cannot write (read-only, hard-linked, a full disk),
 ends the batch the same way with its own exit status, and also lists the rows it
 did not write in `result.unwritten_rows`.
+
+### Correct a transaction already written
+
+`bea update` changes no date, payee, price, amount or lot. Where one is wrong, a
+second entry undoes the transaction and a third records it right. Write them in
+one batch, the undoing first, both dated the transaction's own day. The entry
+that undoes a sale puts the units back into the lot they left, named with its
+date, at the price they were sold at, and turns the other postings round. Here a
+sale took the lot of January instead of February's:
+
+```bash
+cat > correction.json <<'EOF'
+[
+  {"date": "2026-08-01", "narration": "Undo: wrong lot", "postings": [
+    {"account": "Assets:Coinbase", "amount": "0.03 BTC {60000.00 USD, 2026-01-10} @ 80000.00 USD"},
+    {"account": "Assets:Checking", "amount": "-2400.00 USD"},
+    {"account": "Income:Gains"}]},
+  {"date": "2026-08-01", "narration": "Sell", "postings": [
+    {"account": "Assets:Coinbase", "amount": "-0.03 BTC {70000.00 USD, 2026-02-10} @ 80000.00 USD"},
+    {"account": "Assets:Checking", "amount": "2400.00 USD"},
+    {"account": "Income:Gains"}]}
+]
+EOF
+bea add transactions --from correction.json
+bea report capital-gains --time 2026
+```
+
+Where the day itself is wrong, undo it on the day it has and record it on the
+right one. The batch matters where a `balance` of an account they post to comes
+later: either entry alone breaks it, and after an undoing dated past it the right
+entry no longer fits, until that date is changed in the file. The day matters for
+prices too: under `implicit_prices` a wrong price undone a month later becomes
+the newest one. A year whose books are closed is the exception: it keeps the
+wrong entry, and both are dated in the open year, which takes the old gain back
+and books the right one.
 
 ## Reports
 
@@ -4347,21 +4388,10 @@ unknown: main.bean:15 (correct the lot's date where the lot was acquired).`
 `--json` lists each such sale under `lots_dated_after_sale` (date, `file`,
 `line`, account, commodity, acquired and label).
 
-`bea update` changes no price, amount or lot, so a sale recorded wrong is
-undone, then recorded again. The entry that undoes it puts the units back into
-the lot they left, named with its date, at the price they were sold at, and
-turns the sale's other postings round:
-
-```bash
-bea add transaction "Undo: wrong price" --date 2026-08-01 \
-  -p 'Assets:Coinbase 0.03 BTC {60000.00 USD, 2026-01-10} @ 80000.00 USD' \
-  -p 'Assets:Checking -2400.00 USD' -p 'Income:Gains'
-bea report capital-gains --time 2026
-```
-
-`capital-gains` lists it as a row that takes the sale back: its quantity,
-proceeds, basis and gain are negative, and it is dated the day of the undoing.
-Its acquired date, days held and total are the undone sale's, so the two cancel
+A sale recorded wrong is undone and recorded again, [in one
+batch](#correct-a-transaction-already-written). `capital-gains` lists the entry
+that undoes it as a row that takes the sale back: its quantity, proceeds, basis
+and gain are negative, and it is dated the day of the undoing. Its acquired date, days held and total are the undone sale's, so the two cancel
 in one total, even when the lot's anniversary came between them. A sale undone
 the next year stays in its own year and is taken back in the next, as in the
 books. An entry takes a sale back when it names a lot (cost, date and label)

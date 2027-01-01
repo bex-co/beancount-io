@@ -96,14 +96,17 @@ QUICK_START = [
     'bea add transaction "Coffee" --date 2026-08-02 --posting "Expenses:Dining 12.50" --posting "Assets:Checking"',
 ]
 
-# The sale at a wrong price that USAGE's undoing entry takes back (w1/733).
-SOLD_AT_A_WRONG_PRICE = [
+# The sale of a wrong lot that USAGE's batch puts right (w1/733), between two balances that hold (w1/805).
+SOLD_A_WRONG_LOT = [
     *USAGE_SETUP,
     "bea add open --date 2026-01-01 --account Assets:Coinbase",
     "bea add open --date 2026-01-01 --account Income:Gains",
     "bea add transaction Buy --date 2026-01-10 -p 'Assets:Coinbase 0.10 BTC {60000.00 USD}' -p Assets:Checking",
+    "bea add transaction Buy --date 2026-02-10 -p 'Assets:Coinbase 0.10 BTC {70000.00 USD}' -p Assets:Checking",
+    "bea add balance --date 2026-08-01 --account Assets:Checking --amount '-12000.00 USD'",
     "bea add transaction Sell --date 2026-08-01 -p 'Assets:Checking 2400.00 USD' -p Income:Gains "
     "-p 'Assets:Coinbase -0.03 BTC {60000.00 USD, 2026-01-10} @ 80000.00 USD'",
+    "bea add balance --date 2026-09-01 --account Assets:Checking --amount '-9600.00 USD'",
 ]
 
 # The vest before the one USAGE records with shares withheld for tax (w1/762).
@@ -127,7 +130,7 @@ PLANS = {
         setup_skip=frozenset({"init books --currency EUR", "init books --preset personal@1"}),
         fence_setup={
             '"Shares withheld"': VESTED_BEFORE,
-            '"Undo: wrong price"': SOLD_AT_A_WRONG_PRICE,
+            '"Undo: wrong lot"': SOLD_A_WRONG_LOT,
             "$ bea --json check": QUICK_START,
         },
         expect={
@@ -139,9 +142,9 @@ PLANS = {
             # The next vest, in an account that holds an earlier one's shares (w1/762).
             '"Shares withheld"': (0, ["Added"]),
             '"Review selection"': (0, ["Preview only.", "Updated 1 of 1 transactions"]),
-            '"Undo: wrong price"': (
+            '"Undo: wrong lot"': (
                 0,
-                ["-0.03 BTC", "-600.00 USD", "One year or less:    0.00 USD", "takes an undone sale back"],
+                ["Added 2", "-0.03 BTC", "-600.00 USD", "One year or less:    300.00 USD", "takes an undone sale back"],
             ),
             # The JSON automation transcript: the values agents copy (w1/127).
             "$ bea --json check": (
