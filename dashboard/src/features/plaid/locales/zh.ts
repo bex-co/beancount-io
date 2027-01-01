@@ -269,6 +269,12 @@ const zhPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
   },
+  "plaid.institutionDetail.reconnectUnsupported": {
+    message:
+      "连接这家银行的 Plaid 不再支持为此连接重新登录。银行可能仍接受新的连接：请先导入你想保留的交易，然后断开该银行的连接，再重新连接。断开连接会删除它的账户映射和仍在等待审核的交易。",
+    description:
+      "Shown on a bank's card in place of plaid.institutionDetail.reconnectBank, after Reconnect has failed because Plaid no longer supports the bank",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "重新连接中...",
     description: "Button text while reconnecting",
@@ -926,10 +932,6 @@ const zhPlaid: Record<string, TranslationEntry> = {
     message: "未找到机构",
     description: "Empty state when a Plaid institution is unavailable",
   },
-  "plaid.thisInstitution": {
-    message: "这个机构",
-    description: "Fallback name for a Plaid institution",
-  },
   "plaid.transactionReview.selectTransaction": {
     message: "选择交易 {transaction}",
     description: "Accessible label for selecting a Plaid transaction",
@@ -947,8 +949,27 @@ const zhPlaid: Record<string, TranslationEntry> = {
     description: "Toast title for a duplicate Plaid connection",
   },
   "plaid.connection.alreadyExistsDescription": {
-    message: "你已经与 {institution} 建立了活动连接。请先取消现有连接。",
-    description: "Toast description for a duplicate Plaid connection",
+    message:
+      "{institution} 已连接到此账本。要添加或移除账户，请在该银行的卡片上选择“管理账户”。",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.connection.alreadyNeedsSignIn": {
+    message:
+      "{institution} 已连接，但需要你重新登录。请重新连接它，不会丢失任何内容。",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. That bank needs a new sign-in, or will within days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
+  "plaid.connection.alreadyEnded": {
+    message:
+      "{institution} 已连接，但没有新交易进来，重新登录也无法改变。该银行的卡片上说明了你可以怎么做。",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. No sign-in can make that bank sync again; the bank's card says why and what helps",
+  },
+  "plaid.connection.showBank": {
+    message: "显示银行",
+    description:
+      "Button on the toast about a bank that the ledger has already; leads to the bank's card",
   },
   "plaid.connection.connected": {
     message: "银行已连接",

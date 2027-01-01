@@ -324,6 +324,12 @@ const caPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
   },
+  "plaid.institutionDetail.reconnectUnsupported": {
+    message:
+      "Plaid, que connecta aquest banc, ja no permet tornar a iniciar la sessió en aquesta connexió. Potser el banc encara accepta una connexió nova: importeu les transaccions que vulgueu conservar, desconnecteu el banc i torneu-lo a connectar. En desconnectar-lo s'eliminen les assignacions dels seus comptes i les transaccions que encara esperen revisió.",
+    description:
+      "Shown on a bank's card in place of plaid.institutionDetail.reconnectBank, after Reconnect has failed because Plaid no longer supports the bank",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "S'està tornant a connectar...",
     description: "Button text while reconnecting",
@@ -1184,10 +1190,6 @@ const caPlaid: Record<string, TranslationEntry> = {
     message: "No s'ha trobat la institució",
     description: "Empty state when a Plaid institution is unavailable",
   },
-  "plaid.thisInstitution": {
-    message: "aquesta institució",
-    description: "Fallback name for a Plaid institution",
-  },
   "plaid.transactionReview.selectTransaction": {
     message: "Selecciona la transacció {transaction}",
     description: "Accessible label for selecting a Plaid transaction",
@@ -1206,8 +1208,26 @@ const caPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyExistsDescription": {
     message:
-      "Ja teniu una connexió activa a {institution}. Desenllaceu primer la connexió existent.",
-    description: "Toast description for a duplicate Plaid connection",
+      "{institution} ja té una connexió amb aquest llibre. Per afegir o treure comptes, trieu Gestiona els comptes a la targeta del banc.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.connection.alreadyNeedsSignIn": {
+    message:
+      "{institution} ja té una connexió, però heu de tornar a iniciar la sessió. Torneu a connectar el banc: no es perd res.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. That bank needs a new sign-in, or will within days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
+  "plaid.connection.alreadyEnded": {
+    message:
+      "{institution} ja té una connexió, però no arriben transaccions noves, i tornar a iniciar la sessió no ho canvia. La targeta del banc indica què podeu fer.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. No sign-in can make that bank sync again; the bank's card says why and what helps",
+  },
+  "plaid.connection.showBank": {
+    message: "Mostra el banc",
+    description:
+      "Button on the toast about a bank that the ledger has already; leads to the bank's card",
   },
   "plaid.connection.connected": {
     message: "Banc connectat",

@@ -1,5 +1,5 @@
 import { isAxiosError } from "axios";
-import { DomainError, ErrorCategory } from "@/shared/errors";
+import { ConflictError, DomainError, ErrorCategory } from "@/shared/errors";
 import { summarizeHttpError } from "@/shared/http-error-summary";
 import type { PlaidError } from "../types";
 
@@ -61,7 +61,7 @@ export class BankStateUnknownError extends DomainError {
  * `error.metadata`, GraphQL extensions and the MCP envelope carry it, so a
  * client can offer the reconnect without reading the message.
  */
-const BANK_LOGIN_REQUIRED = "BANK_LOGIN_REQUIRED";
+export const BANK_LOGIN_REQUIRED = "BANK_LOGIN_REQUIRED";
 
 /**
  * What a sync answers when the bank needs its user to sign in again
@@ -93,7 +93,7 @@ export class BankLoginRequiredError extends DomainError {
 }
 
 /** `reasonCode` of {@link BankConnectionEndedError}. */
-const BANK_CONNECTION_ENDED = "BANK_CONNECTION_ENDED";
+export const BANK_CONNECTION_ENDED = "BANK_CONNECTION_ENDED";
 
 /** It cannot be undone, so whatever may lead a user to do it says what it costs. */
 export const DISCONNECTING_DELETES =
@@ -116,16 +116,40 @@ export class BankConnectionEndedError extends DomainError {
     reason,
     hint,
     isAskedAgain,
+    errorCode,
   }: {
     reason: string;
     hint: string;
     isAskedAgain: boolean;
+    /** Plaid's own, for a caller who cannot read it on the bank. */
+    errorCode?: string;
   }) {
     super(ErrorCategory.BAD_USER_INPUT, reason, {
       reasonCode: BANK_CONNECTION_ENDED,
       hint,
+      ...(errorCode && { errorCode }),
     });
     this.isAskedAgain = isAskedAgain;
+  }
+}
+
+/** `reasonCode` of {@link BankAlreadyConnectedError} for a bank that works. */
+export const BANK_ALREADY_CONNECTED = "BANK_ALREADY_CONNECTED";
+
+/**
+ * What connecting a bank answers when the ledger has it already (w31-routine/774).
+ * When that bank needs its user, `reasonCode` is the one that a sync of it is refused
+ * with, so that a client knows what helps in the same way; the `hint` says it in
+ * words. `bankId` is the `id` of the bank's row.
+ *
+ * Category: CONFLICT (HTTP 409).
+ */
+export class BankAlreadyConnectedError extends ConflictError {
+  constructor(
+    { id, institutionName }: { id: string; institutionName: string },
+    { reason, ...remedy }: { reason: string; reasonCode: string; hint: string },
+  ) {
+    super("Institution", reason, { ...remedy, bankId: id, institutionName });
   }
 }
 

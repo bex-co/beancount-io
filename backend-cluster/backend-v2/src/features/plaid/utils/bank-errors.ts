@@ -1,6 +1,11 @@
 import type { IPlaidClient } from "../service/plaid-client";
+import type { PlaidItem } from "../data/plaid-item-model/types";
 import type { PlaidError } from "../types";
 import {
+  BANK_ALREADY_CONNECTED,
+  BANK_CONNECTION_ENDED,
+  BANK_LOGIN_REQUIRED,
+  BankAlreadyConnectedError,
   BankConnectionEndedError,
   BankLoginRequiredError,
   BankStateUnknownError,
@@ -155,7 +160,7 @@ function connectionEndedUpdate({ errorCode }: PlaidError) {
   } as const;
 }
 
-const endedBy = (errorCode: string) =>
+const endedBy = (errorCode = "") =>
   PLAID_MENDS.get(errorCode) ?? {
     reason: CONNECT_ANEW.get(errorCode) ?? CONNECTION_GONE,
     hint: CONNECT_ANEW_HINT,
@@ -180,6 +185,49 @@ export function bankRefusal({
   });
 }
 
+const RECONNECTING_KEEPS =
+  "Reconnecting keeps the account mappings and the transactions still waiting for review, for every account that you share again.";
+
+/**
+ * Why a bank that the ledger has already is not connected a second time, and what to
+ * do with the one it has (w31-routine/774): what a sync of that bank would be refused
+ * with, or for one that works, where its accounts are changed.
+ *
+ * Only a bank that works gets the words "already have an active connection". A
+ * dashboard from before 774 knows a duplicate by them, reads the name between
+ * "connection to" and ". Please", and then says to unlink the bank, which deletes
+ * what still waits for review. For any other it says to refresh the page, where the
+ * bank's card says what it needs.
+ */
+export function alreadyConnected(bank: PlaidItem): BankAlreadyConnectedError {
+  const { institutionName, status, errorCode, errorMessage } = bank;
+  const refusal = bankRefusal(bank);
+  if (refusal instanceof BankConnectionEndedError || status === "disabled") {
+    const { reason, hint } = endedBy(errorCode);
+    return new BankAlreadyConnectedError(bank, {
+      reason: `This ledger has ${institutionName} already. ${reason}`,
+      reasonCode: BANK_CONNECTION_ENDED,
+      hint,
+    });
+  }
+  // An active bank has a code only when Plaid has warned that its access will end.
+  if (refusal || errorCode) {
+    const { metadata } = refusal ?? new BankLoginRequiredError();
+    return new BankAlreadyConnectedError(bank, {
+      reason: refusal
+        ? `${institutionName} is connected to this ledger already and needs you to sign in again, which connecting it a second time does not do.`
+        : `${institutionName} is connected to this ledger already. ${errorMessage}`,
+      reasonCode: BANK_LOGIN_REQUIRED,
+      hint: `${metadata?.hint} ${RECONNECTING_KEEPS}`,
+    });
+  }
+  return new BankAlreadyConnectedError(bank, {
+    reason: `You already have an active connection to ${institutionName}. Please keep that one.`,
+    reasonCode: BANK_ALREADY_CONNECTED,
+    hint: `To add or remove its accounts, choose Manage accounts on the bank's card, on the ledger's bank connections page in the web app. Choose Disconnect there only to remove the bank. ${DISCONNECTING_DELETES}`,
+  });
+}
+
 /**
  * What an Item records when Plaid opens no window for a new sign-in because the
  * connection has ended; undefined for any other failure. A user who has taken the
@@ -191,6 +239,30 @@ export function endedWithoutSignIn(failure: unknown) {
     error?.errorCode === "USER_PERMISSION_REVOKED"
     ? connectionEndedUpdate(error)
     : undefined;
+}
+
+/**
+ * What Reconnect answers when Plaid opens no window because it no longer supports
+ * the bank; undefined for any other failure. Plaid's window itself can fail with the
+ * same code, which only the dashboard hears of (w31-routine/774).
+ *
+ * Nothing is recorded: a bank that Plaid only warns about still syncs, and the next
+ * sync of one that needs the sign-in would ask for it again. Plaid's public pages do
+ * not say that this code comes here or in the window; its support article on
+ * institution migrations (43167565059479) says so of update mode, by a search excerpt.
+ *
+ * @see https://plaid.com/docs/errors/institution/#institution_no_longer_supported
+ */
+export function signInUnsupported(failure: unknown) {
+  const errorCode = plaidErrorOf(failure)?.errorCode;
+  if (errorCode !== "INSTITUTION_NO_LONGER_SUPPORTED") return undefined;
+  return new BankConnectionEndedError({
+    reason:
+      "Plaid, which connects this bank, no longer supports a new sign-in for this connection.",
+    hint: `The bank may still accept a new connection. ${CONNECT_ANEW_HINT}`,
+    isAskedAgain: false,
+    errorCode,
+  });
 }
 
 /**

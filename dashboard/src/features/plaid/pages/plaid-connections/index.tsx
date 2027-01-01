@@ -1,7 +1,7 @@
 import "../../english";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Building2, ChevronLeft, Loader2, Plus } from "lucide-react";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { Card, CardContent } from "@/common/components/ui/card";
@@ -12,35 +12,56 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useDraftSignInRequired } from "@/common/lib/auth/draft-session";
 import { usePlaidConnection } from "../plaid-settings/hooks/use-plaid-connection";
 import type { MappingDraft } from "./components/account-mapping-form";
-import { BankItem } from "./components/bank-item";
+import { BankItem, type BankItemHandle } from "./components/bank-item";
 import { PlaidItemsView, PlaidPage } from "../../components/plaid-states";
-import { wasBankDisconnected } from "../../hooks/use-plaid-accounts";
+import {
+  useRefreshBankLists,
+  wasBankDisconnected,
+} from "../../hooks/use-plaid-accounts";
 import { useReturnedFocus } from "@/common/hooks/use-returned-focus";
 import { useRevealedNotice } from "../../hooks/use-revealed-notice";
 import type { PlaidItem } from "../../types";
 import { createLedgerId, decodeLedgerId } from "@/common/lib/utils/encode";
 
+/** Brings a bank's card into view, with the focus on its name, if it is here. */
+function showCard(itemId: string) {
+  const name = document.getElementById(`bank-${itemId}`);
+  name?.focus({ preventScroll: true });
+  name?.closest("[role=group]")?.scrollIntoView({ block: "nearest" });
+  return name !== null;
+}
+
 function ConnectBankButton({
   ledgerId,
   hasConnections,
   reading,
+  showBank,
+  reconnectBank,
   onSignInAsked,
 }: {
   ledgerId: string;
   hasConnections: boolean;
   /** The list is being read, and may hold the bank connected a moment ago. */
   reading: boolean;
+  showBank: (itemId: string) => void;
+  /** Does what Reconnect on the bank's own card does. */
+  reconnectBank: (itemId: string) => void;
   /** The session had ended. Shows the request to sign in beside this button. */
   onSignInAsked: (button: Element) => void;
 }) {
   const { t } = useTranslations();
   const button = useRef<HTMLButtonElement>(null);
   const connected = useRef<string>(undefined);
+  const refreshBankLists = useRefreshBankLists();
   const { connect, isLoading, isSuccess, loadingMessage } = usePlaidConnection({
     ledgerId,
     onSuccess: (itemId) => {
       connected.current = itemId;
     },
+    // Its card then says what the server has just said of it.
+    onConnectedAlready: () => void refreshBankLists(),
+    showBank,
+    reconnectBank,
     askToSignIn: (failure) => {
       // Once the page was left, the toast says that the bank was not connected.
       if (!button.current || !isDraftSessionError(failure)) return false;
@@ -56,12 +77,10 @@ function ConnectBankButton({
   // reader alone who has moved on (w31-routine/745).
   useEffect(() => {
     if (locked || !connected.current) return;
-    const bank = document.getElementById(`bank-${connected.current}`);
-    if (!bank) return;
+    const itemId = connected.current;
+    if (!document.getElementById(`bank-${itemId}`)) return;
     connected.current = undefined;
-    if (!document.activeElement?.contains(button.current)) return;
-    bank.focus({ preventScroll: true });
-    bank.closest("[role=group]")?.scrollIntoView({ block: "nearest" });
+    if (document.activeElement?.contains(button.current)) showCard(itemId);
   }, [locked]);
 
   return (
@@ -143,6 +162,22 @@ function BankConnections({
 }) {
   const { t } = useTranslations();
   const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
+  const navigate = useNavigate();
+  const cards = useRef(new Map<string, BankItemHandle>());
+  // For the message about a bank that is connected already. It can outlive this
+  // page, and then leads back here.
+  const showBank = (itemId: string) => {
+    if (!showCard(itemId))
+      void navigate({
+        to: "/ledger/$ledgerOwner/$ledgerName/plaid-connections",
+        params: { ledgerOwner, ledgerName },
+      });
+  };
+  const reconnectBank = (itemId: string) => {
+    const card = cards.current.get(itemId);
+    if (card) card.reconnect();
+    else showBank(itemId);
+  };
   // Here and not in each bank's form, so that leaving asks once.
   const [drafts, setDrafts] = useState<Record<string, MappingDraft>>({});
   const onDraftChange = useCallback(
@@ -188,6 +223,8 @@ function BankConnections({
           ledgerId={ledgerId}
           hasConnections={items.length > 0}
           reading={reading}
+          showBank={showBank}
+          reconnectBank={reconnectBank}
           onSignInAsked={reveal}
         />
       </div>
@@ -210,6 +247,10 @@ function BankConnections({
           {items.map((item) => (
             <BankItem
               key={item.id}
+              ref={(card) => {
+                if (card) cards.current.set(item.id, card);
+                else cards.current.delete(item.id);
+              }}
               item={item}
               ledgerId={ledgerId}
               onDraftChange={onDraftChange}

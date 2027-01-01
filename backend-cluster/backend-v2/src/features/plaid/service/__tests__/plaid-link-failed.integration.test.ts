@@ -22,8 +22,11 @@ import {
 } from "@/foundation/composition";
 import { PostgresRedisImpl } from "@/foundation/models/postgres-redis-impl";
 import type { Identity } from "@/server/api/identity";
+import { formatError } from "@/server/graphql/format-error";
 import { createCacheHelper } from "@/shared/cache";
 import { logger } from "@/shared/logger";
+import { bankErrorUpdate } from "../../utils/bank-errors";
+import { itemWarningUpdate } from "../../utils/bank-warning";
 import { PlaidClient } from "../plaid-client";
 
 /**
@@ -248,7 +251,11 @@ const linkUnnamed = (connection: string) =>
 /** A bank that is linked, and works. */
 const linked = async (
   connection: string,
-  { who = alice, ledger = BOOKS } = {},
+  {
+    who = alice,
+    ledger = BOOKS,
+    state = {} as Partial<typeof plaidItems.$inferInsert>,
+  } = {},
 ) => {
   const itemId = connectionOf(connection);
   plaid.connected.add(itemId);
@@ -260,6 +267,7 @@ const linked = async (
     accessToken: `sealed:${tokenOf(connection)}`,
     institutionId: connection.split("/")[0],
     institutionName: "Bank home",
+    ...state,
   });
 };
 
@@ -446,7 +454,7 @@ describe("a bank that is linked to the ledger already", () => {
     metadata: {
       resource: "Institution",
       reason:
-        "You already have an active connection to Bank home. Please unlink the existing connection before creating a new one.",
+        "You already have an active connection to Bank home. Please keep that one.",
     },
   };
 
@@ -500,5 +508,131 @@ describe("a bank that is linked to the ledger already", () => {
 
     expect(await stored()).toEqual(["plaid-first", "plaid-new"]);
     expect(connected()).toEqual(["plaid-first", "plaid-new"]);
+  });
+});
+
+// w31-routine/774: the answer said to unlink the bank, whatever was the matter with it.
+describe("what to do with the bank that is linked already", () => {
+  const LOSS =
+    "Disconnecting deletes its account mappings and the transactions still waiting for review.";
+  const RECONNECT = ["choose Reconnect Bank", "Reconnecting keeps the account"];
+  const CONNECT_ANEW = ["disconnect the bank and connect it again", LOSS];
+  const warning = itemWarningUpdate(
+    "PENDING_DISCONNECT",
+    "2027-01-07T13:25:17Z",
+  );
+  const stoppedBy = (errorCode: string) =>
+    bankErrorUpdate({ errorCode, errorMessage: "Plaid's words" });
+
+  it.each<
+    [
+      string,
+      Partial<typeof plaidItems.$inferInsert>,
+      reasonCode: string,
+      reason: string,
+      hint: string[],
+    ]
+  >([
+    [
+      "works",
+      {},
+      "BANK_ALREADY_CONNECTED",
+      "an active connection",
+      ["choose Manage accounts", "only to remove the bank", LOSS],
+    ],
+    [
+      "needs a new sign-in",
+      stoppedBy("ITEM_LOGIN_REQUIRED"),
+      "BANK_LOGIN_REQUIRED",
+      "needs you to sign in again",
+      RECONNECT,
+    ],
+    [
+      "was locked at the bank",
+      stoppedBy("ITEM_LOCKED"),
+      "BANK_LOGIN_REQUIRED",
+      "needs you to sign in again",
+      ["bank's own website", ...RECONNECT],
+    ],
+    [
+      "needs it since before its code was stored",
+      { status: "requires_reauth" },
+      "BANK_LOGIN_REQUIRED",
+      "needs you to sign in again",
+      RECONNECT,
+    ],
+    [
+      "still works, with Plaid's warning",
+      warning,
+      "BANK_LOGIN_REQUIRED",
+      "still syncs, but its access ends on 2027-01-07",
+      RECONNECT,
+    ],
+    [
+      "is over",
+      stoppedBy("ITEM_NOT_FOUND"),
+      "BANK_CONNECTION_ENDED",
+      "no longer connected",
+      CONNECT_ANEW,
+    ],
+    [
+      "was disabled without a code",
+      { status: "disabled" },
+      "BANK_CONNECTION_ENDED",
+      "no longer connected",
+      CONNECT_ANEW,
+    ],
+    [
+      "is not supported by Plaid any more",
+      stoppedBy("INSTITUTION_NO_LONGER_SUPPORTED"),
+      "BANK_CONNECTION_ENDED",
+      "no new transactions come in",
+      CONNECT_ANEW,
+    ],
+    [
+      "waits for Plaid alone",
+      stoppedBy("UNSUPPORTED_RESPONSE"),
+      "BANK_CONNECTION_ENDED",
+      "no new transactions come in",
+      ["Keep the bank connected"],
+    ],
+  ])("when it %s", async (_, state, reasonCode, reason, hint) => {
+    await linked("ins_home/first", { state });
+
+    for (const ask of [link, linkUnnamed]) {
+      const refusal = await ask("ins_home/new").catch(
+        (error: unknown) => error,
+      );
+
+      // As GraphQL, the only surface that connects a bank, puts it on the wire.
+      const { message, extensions } = formatError(
+        { message: "" },
+        refusal as Error,
+      );
+      expect(extensions).toMatchObject({
+        code: "CONFLICT",
+        resource: "Institution",
+        reasonCode,
+        bankId: "plaid-first",
+        institutionName: "Bank home",
+      });
+      expect(message).toContain("Bank home");
+      expect(message).toContain(reason);
+      for (const part of hint) expect(extensions?.hint).toContain(part);
+      expect(`${message} ${String(extensions?.hint)}`).not.toMatch(/unlink/i);
+      // By these words a dashboard from before this change tells its user to
+      // unlink the bank, and by these it finds the name.
+      expect(/already have an active connection/i.test(message)).toBe(
+        reasonCode === "BANK_ALREADY_CONNECTED",
+      );
+      if (reasonCode === "BANK_ALREADY_CONNECTED")
+        expect(message.match(/active connection to (.+?)\. Please/)?.[1]).toBe(
+          "Bank home",
+        );
+    }
+
+    expect(await db.select().from(plaidItems)).toMatchObject([
+      { id: "plaid-first", ...state },
+    ]);
   });
 });

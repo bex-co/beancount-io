@@ -5,6 +5,7 @@ import { usePlaidUpdateModeLinkToken } from "./use-plaid-update-mode-link-token"
 import { useDelayedReset } from "./use-delayed-reset";
 import { usePlaidLinkLauncher } from "./use-plaid-link-launcher";
 import { useBankErrorToast } from "../../../hooks/use-bank-error-toast";
+import { isReconnectUnsupported } from "../../../utils/bank-refusal-reason";
 import { PlaidLinkError } from "react-plaid-link";
 import {
   GetPlaidAccountsDocument,
@@ -45,6 +46,8 @@ interface UsePlaidReauthOptions {
    * says whether it did: then nothing else is reported.
    */
   askToSignIn?: (failure: unknown) => boolean;
+  /** Called when no Reconnect can help: Plaid no longer supports the bank. */
+  onUnsupported?: () => void;
   /**
    * Optional success callback, called once the reauthentication has been
    * reported. What fails in it is not reported here.
@@ -107,7 +110,8 @@ interface UsePlaidReauthReturn {
 export function usePlaidReauth(
   options: UsePlaidReauthOptions,
 ): UsePlaidReauthReturn {
-  const { itemId, ledgerId, onError, askToSignIn, onSuccess } = options;
+  const { itemId, ledgerId, onError, askToSignIn, onUnsupported, onSuccess } =
+    options;
   const bankErrorToast = useBankErrorToast();
   const { t } = useTranslations();
   const reconnectedTitle = t("plaid.reauth.reconnected");
@@ -234,13 +238,18 @@ export function usePlaidReauth(
 
       // Only show error toast if there was an actual error (not just user cancellation)
       if (error) {
-        toast.error(t("plaid.reauth.cancelled"), {
-          description: error?.error_message || t("plaid.reauth.linkClosed"),
-          duration: 4000,
-        });
+        const unsupported = isReconnectUnsupported(error);
+        toast.error(
+          unsupported ? t("plaid.reauth.failed") : t("plaid.reauth.cancelled"),
+          {
+            description: error?.error_message || t("plaid.reauth.linkClosed"),
+            duration: 4000,
+          },
+        );
+        if (unsupported) onUnsupported?.();
       }
     },
-    [resetToken, t],
+    [onUnsupported, resetToken, t],
   );
 
   const { openPlaidLink, ready: plaidReady } = usePlaidLinkLauncher(
@@ -281,6 +290,7 @@ export function usePlaidReauth(
   // `onPlaidSuccess` reports what fails after Plaid.
   const reportTokenError = useEffectEvent((failure: Error) => {
     if (askToSignIn?.(failure)) return;
+    if (isReconnectUnsupported(failure)) onUnsupported?.();
     if (onError) {
       onError(failure);
     } else {

@@ -35,10 +35,12 @@ import { PlaidSyncService } from "./plaid-sync-service";
 import { PlaidWebhookService } from "./plaid-webhook-service";
 import { encryptToken } from "../utils/encryption";
 import {
+  alreadyConnected,
   askBankError,
   bankErrorUpdate,
   bankRefusal,
   endedWithoutSignIn,
+  signInUnsupported,
   stopsBank,
 } from "../utils/bank-errors";
 import { BankLinkUnreadableError, plaidErrorOf } from "../utils/plaid-error";
@@ -332,11 +334,6 @@ const linkedBank = (
     (bank) =>
       bank.institutionId === institutionId &&
       bank.ledgerRepoId === ledgerRepoId,
-  );
-const alreadyLinked = (institutionName: string) =>
-  new ConflictError(
-    "Institution",
-    `You already have an active connection to ${institutionName}. Please unlink the existing connection before creating a new one.`,
   );
 
 export class PlaidItemService implements IPlaidItemService {
@@ -969,19 +966,21 @@ export class PlaidItemService implements IPlaidItemService {
       );
     } catch (error) {
       const ended = endedWithoutSignIn(error);
-      if (!ended) throw error;
+      const refused = ended ? bankRefusal(ended) : signInUnsupported(error);
+      if (!refused) throw error;
       itemServiceLogger.warn("Plaid lets nobody sign in to a bank again", {
         userId,
         itemId,
         error: summarizeHttpError(error),
       });
-      await this.models.plaidItem.updateForBinding(
-        this.db,
-        itemId,
-        { userId, ledgerRepoId },
-        ended,
-      );
-      throw bankRefusal(ended);
+      if (ended)
+        await this.models.plaidItem.updateForBinding(
+          this.db,
+          itemId,
+          { userId, ledgerRepoId },
+          ended,
+        );
+      throw refused;
     }
     itemServiceLogger.info("Update mode link token created", {
       userId,
@@ -1223,7 +1222,7 @@ export class PlaidItemService implements IPlaidItemService {
     // Plaid opens no connection for a token that is never exchanged.
     const duplicate =
       institutionId && linkedBank(banks, ledgerRepoId, institutionId);
-    if (duplicate) throw alreadyLinked(duplicate.institutionName);
+    if (duplicate) throw alreadyConnected(duplicate);
 
     const { accessToken, itemId } =
       await this.plaidClient.exchangePublicToken(publicToken);
@@ -1321,7 +1320,7 @@ export class PlaidItemService implements IPlaidItemService {
               plaidItemId: itemId,
             },
           );
-          throw alreadyLinked(institutionName);
+          throw alreadyConnected(existingActiveItem);
         }
 
         const item = await this.models.plaidItem.create(tx, {

@@ -295,6 +295,12 @@ const enPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
   },
+  "plaid.institutionDetail.reconnectUnsupported": {
+    message:
+      "Plaid, which connects this bank, no longer supports a new sign-in for this connection. The bank may still accept a new connection: import the transactions that you want to keep, then disconnect the bank and connect it again. Disconnecting deletes its account mappings and the transactions still waiting for review.",
+    description:
+      "Shown on a bank's card in place of plaid.institutionDetail.reconnectBank, after Reconnect has failed because Plaid no longer supports the bank",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "Reconnecting...",
     description: "Button text while reconnecting",
@@ -1054,10 +1060,6 @@ const enPlaid: Record<string, TranslationEntry> = {
     message: "Institution not found",
     description: "Empty state when a Plaid institution is unavailable",
   },
-  "plaid.thisInstitution": {
-    message: "this institution",
-    description: "Fallback name for a Plaid institution",
-  },
   "plaid.transactionReview.selectTransaction": {
     message: "Select transaction {transaction}",
     description: "Accessible label for selecting a Plaid transaction",
@@ -1076,8 +1078,26 @@ const enPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyExistsDescription": {
     message:
-      "You already have an active connection to {institution}. Please unlink the existing connection first.",
-    description: "Toast description for a duplicate Plaid connection",
+      "{institution} is already connected to this ledger. To add or remove accounts, choose Manage accounts on its card.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.connection.alreadyNeedsSignIn": {
+    message:
+      "{institution} is already connected, but needs a new sign-in. Reconnect it, and nothing is lost.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. That bank needs a new sign-in, or will within days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
+  "plaid.connection.alreadyEnded": {
+    message:
+      "{institution} is already connected, but no new transactions come in, and a new sign-in does not change that. Its card says what you can do.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. No sign-in can make that bank sync again; the bank's card says why and what helps",
+  },
+  "plaid.connection.showBank": {
+    message: "Show bank",
+    description:
+      "Button on the toast about a bank that the ledger has already; leads to the bank's card",
   },
   "plaid.connection.connected": {
     message: "Bank Connected",

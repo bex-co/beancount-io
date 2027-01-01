@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import {
   ShieldCheck,
   Zap,
@@ -18,6 +19,8 @@ import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatCount } from "@/common/hooks/use-format-count";
 import { useReturnedFocus } from "@/common/hooks/use-returned-focus";
+import { decodeLedgerId } from "@/common/lib/utils/encode";
+import { useRefreshBankLists } from "../../../hooks/use-plaid-accounts";
 import { usePlaidConnection } from "../hooks/use-plaid-connection";
 
 interface PlaidOnboardingStateProps {
@@ -60,9 +63,21 @@ function GetStartedButton({
   onConnected,
 }: PlaidOnboardingStateProps) {
   const { t } = useTranslations();
+  const navigate = useNavigate();
+  const refreshBankLists = useRefreshBankLists();
   const { connect, isLoading, isSuccess, loadingMessage } = usePlaidConnection({
     ledgerId,
     onSuccess: onConnected,
+    // It was connected elsewhere, after this page had read the list.
+    onConnectedAlready: () => {
+      onConnected?.();
+      void refreshBankLists();
+    },
+    showBank: () =>
+      void navigate({
+        to: "/ledger/$ledgerOwner/$ledgerName/plaid-connections",
+        params: decodeLedgerId(ledgerId),
+      }),
   });
   const button = useRef<HTMLButtonElement>(null);
   const locked = isLoading || isSuccess || reading;

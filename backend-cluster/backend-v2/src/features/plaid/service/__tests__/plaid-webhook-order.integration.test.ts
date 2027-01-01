@@ -1480,6 +1480,43 @@ describe("a bank that Plaid refuses to sync", () => {
       },
     );
 
+    // w31-routine/774. It was an unknown failure, and the next try the same.
+    it.each([
+      ["that needs the sign-in", "ERROR"],
+      ["that Plaid only warns about", "PENDING_DISCONNECT"],
+    ])(
+      "says so when Plaid no longer supports it, for a bank %s",
+      async (_, code) => {
+        const server = buildServer();
+        if (code === "ERROR") server.state.bankError = "ITEM_LOGIN_REQUIRED";
+        await receive(code);
+        await server.runAll();
+        const before = await bank();
+        server.state.noWindow = refusal(
+          "INSTITUTION_ERROR",
+          "INSTITUTION_NO_LONGER_SUPPORTED",
+        );
+
+        await expect(server.reconnect()).rejects.toMatchObject({
+          category: "BAD_USER_INPUT",
+          message: expect.stringContaining("no longer supports a new sign-in"),
+          metadata: {
+            reasonCode: "BANK_CONNECTION_ENDED",
+            errorCode: "INSTITUTION_NO_LONGER_SUPPORTED",
+            hint: expect.stringMatching(
+              /may still accept a new connection.*Import the transactions.*Disconnecting deletes/,
+            ),
+          },
+        });
+
+        // Whether it still syncs is not known from this.
+        expect(before.status).toBe(
+          code === "ERROR" ? "requires_reauth" : "active",
+        );
+        expect(await bank()).toEqual(before);
+      },
+    );
+
     it("is offered again after any other failure", async () => {
       const server = buildServer();
       server.state.bankError = "USER_PERMISSION_REVOKED";

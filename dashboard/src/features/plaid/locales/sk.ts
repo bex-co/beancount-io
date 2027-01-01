@@ -346,6 +346,12 @@ const skPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
   },
+  "plaid.institutionDetail.reconnectUnsupported": {
+    message:
+      "Plaid, cez ktorý je táto banka pripojená, už pre toto pripojenie nepodporuje opätovné prihlásenie. Banka možno ešte prijme nové pripojenie: importujte transakcie, ktoré si chcete ponechať, potom banku odpojte a znova ju pripojte. Odpojením sa odstránia priradenia jej účtov a transakcie, ktoré ešte čakajú na kontrolu.",
+    description:
+      "Shown on a bank's card in place of plaid.institutionDetail.reconnectBank, after Reconnect has failed because Plaid no longer supports the bank",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "Opätovné pripájanie...",
     description: "Button text while reconnecting",
@@ -1271,10 +1277,6 @@ const skPlaid: Record<string, TranslationEntry> = {
     message: "Inštitúcia sa nenašla",
     description: "Empty state when a Plaid institution is unavailable",
   },
-  "plaid.thisInstitution": {
-    message: "tejto inštitúcie",
-    description: "Fallback name for a Plaid institution",
-  },
   "plaid.transactionReview.selectTransaction": {
     message: "Vybrať transakciu {transaction}",
     description: "Accessible label for selecting a Plaid transaction",
@@ -1293,8 +1295,26 @@ const skPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyExistsDescription": {
     message:
-      "Už máte aktívne pripojenie k {institution}. Najprv zrušte prepojenie existujúceho pripojenia.",
-    description: "Toast description for a duplicate Plaid connection",
+      "Banka {institution} je už pripojená k tejto knihe. Ak chcete pridať alebo odobrať účty, vyberte na karte banky Spravovať účty.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.connection.alreadyNeedsSignIn": {
+    message:
+      "Banka {institution} je už pripojená, ale vyžaduje, aby ste sa znova prihlásili. Pripojte ju znova, nič sa nestratí.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. That bank needs a new sign-in, or will within days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
+  "plaid.connection.alreadyEnded": {
+    message:
+      "Banka {institution} je už pripojená, ale nové transakcie neprichádzajú a opätovné prihlásenie to nezmení. Na karte banky je uvedené, čo môžete urobiť.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. No sign-in can make that bank sync again; the bank's card says why and what helps",
+  },
+  "plaid.connection.showBank": {
+    message: "Zobraziť banku",
+    description:
+      "Button on the toast about a bank that the ledger has already; leads to the bank's card",
   },
   "plaid.connection.connected": {
     message: "Banka pripojená",

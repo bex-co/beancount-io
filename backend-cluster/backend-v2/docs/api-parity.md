@@ -1189,6 +1189,17 @@ answered the bank is `active`. For the first two the server asks by itself as we
 after minutes at first and then about once a day; for the third, which Plaid's page says
 not to repeat, it does not.
 
+Connecting a bank that the ledger has already, which only GraphQL's
+`exchangePlaidPublicToken` can do, answers `CONFLICT` with what helps that bank, in
+the same form (w31-routine/774): `reasonCode` and `hint` are those of a refused sync,
+`BANK_LOGIN_REQUIRED` also for a bank that Plaid only warns about, or
+`BANK_ALREADY_CONNECTED` for one that works. `bankId`, the row `id` that every bank
+action takes, and `institutionName` say which bank it is. Reconnect keeps what
+waits for review; each hint that names disconnecting says what it deletes. When
+Plaid opens no window for a new sign-in because it no longer supports the bank,
+`createPlaidUpdateModeLinkToken` answers `BANK_CONNECTION_ENDED` with Plaid's
+`errorCode` and changes nothing on the bank, which may still sync.
+
 Once the user has signed in, the bank is synced once without being asked
 (w31-routine/753): whichever first finds it repaired, Plaid's `LOGIN_REPAIRED`
 or a status refresh on any surface, queues that sync for the webhook processor,

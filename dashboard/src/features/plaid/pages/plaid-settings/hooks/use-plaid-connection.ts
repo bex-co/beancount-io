@@ -11,6 +11,11 @@ import {
   type PlaidLinkOnSuccessMetadata,
 } from "react-plaid-link";
 import { useTranslations } from "@/common/hooks/use-translations";
+import {
+  alreadyConnectedBank,
+  isBankConnectionEnded,
+  isBankLoginRequired,
+} from "../../../utils/bank-refusal-reason";
 
 enum FlowState {
   IDLE = "idle",
@@ -52,6 +57,14 @@ interface UsePlaidConnectionOptions {
    * the list of banks holds it.
    */
   onSuccess?: (itemId: string) => void;
+  /** Called when the ledger has the bank already, which the list of banks may not
+   * show yet. */
+  onConnectedAlready?: () => void;
+  /** Leads to the card of a bank that the ledger has already. */
+  showBank?: (itemId: string) => void;
+  /** Starts the new sign-in that such a bank needs. Without it, the message leads
+   * to the card. */
+  reconnectBank?: (itemId: string) => void;
 }
 
 interface UsePlaidConnectionReturn {
@@ -103,7 +116,15 @@ interface UsePlaidConnectionReturn {
 export function usePlaidConnection(
   options: UsePlaidConnectionOptions,
 ): UsePlaidConnectionReturn {
-  const { ledgerId, onError, askToSignIn, onSuccess } = options;
+  const {
+    ledgerId,
+    onError,
+    askToSignIn,
+    onSuccess,
+    onConnectedAlready,
+    showBank,
+    reconnectBank,
+  } = options;
   const formatError = useErrorMessage();
   const { t } = useTranslations();
   const connectionCancelled = t("plaid.connection.cancelled");
@@ -134,30 +155,63 @@ export function usePlaidConnection(
         return;
       }
 
-      const message = failure.message || "";
-      if (message.toLowerCase().includes("already have an active connection")) {
-        // Extract institution name from error message if possible
-        const match = message.match(/active connection to (.+?)\. Please/);
+      const connected = alreadyConnectedBank(failure);
+      if (connected) {
+        const { id, name } = connected;
+        const needsSignIn = isBankLoginRequired(failure);
+        const reconnect = needsSignIn ? reconnectBank : undefined;
+        const lead = reconnect ?? showBank;
         toast.error(t("plaid.connection.alreadyExists"), {
-          description: t("plaid.connection.alreadyExistsDescription", {
-            institution: match ? match[1] : t("plaid.thisInstitution"),
-          }),
-          duration: 7000,
+          description: t(
+            needsSignIn
+              ? "plaid.connection.alreadyNeedsSignIn"
+              : isBankConnectionEnded(failure)
+                ? "plaid.connection.alreadyEnded"
+                : "plaid.connection.alreadyExistsDescription",
+            { institution: name },
+          ),
+          // The user comes from the bank's own sign-in, and has two sentences to
+          // read and a button to press.
+          duration: 15_000,
+          // Beside the text the button would leave it a column of a word or two.
+          classNames: { toast: "flex-wrap", content: "flex-[1_1_75%]" },
+          action: id &&
+            lead && {
+              label: reconnect
+                ? t("plaid.institutionDetail.reconnectBank")
+                : t("plaid.connection.showBank"),
+              onClick: () => {
+                // The focus leaves the toast for where it was before. Done
+                // here, that does not take it from the bank afterwards.
+                (document.activeElement as HTMLElement | null)?.blur();
+                lead(id);
+              },
+            },
         });
-      } else {
-        const deleted = deletedMeanwhile(failure);
-        toast.error(t("plaid.connection.failed"), {
-          description:
-            deleted === "Ledger"
-              ? t("plaid.connection.ledgerDeleted")
-              : deleted === "User"
-                ? t("plaid.connection.accountDeleted")
-                : formatError(failure),
-          duration: 6000,
-        });
+        onConnectedAlready?.();
+        return;
       }
+
+      const deleted = deletedMeanwhile(failure);
+      toast.error(t("plaid.connection.failed"), {
+        description:
+          deleted === "Ledger"
+            ? t("plaid.connection.ledgerDeleted")
+            : deleted === "User"
+              ? t("plaid.connection.accountDeleted")
+              : formatError(failure),
+        duration: 6000,
+      });
     },
-    [askToSignIn, formatError, onError, t],
+    [
+      askToSignIn,
+      formatError,
+      onConnectedAlready,
+      onError,
+      reconnectBank,
+      showBank,
+      t,
+    ],
   );
 
   // Step 2: Launch Plaid Link

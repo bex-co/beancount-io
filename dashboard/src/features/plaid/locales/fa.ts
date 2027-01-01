@@ -295,6 +295,12 @@ const faPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
   },
+  "plaid.institutionDetail.reconnectUnsupported": {
+    message:
+      "Plaid که این بانک را متصل می‌کند، دیگر از ورود مجدد برای این اتصال پشتیبانی نمی‌کند. شاید بانک هنوز اتصال جدیدی را بپذیرد: تراکنش‌هایی را که می‌خواهید نگه دارید وارد دفتر کنید، سپس اتصال بانک را قطع کنید و دوباره آن را متصل کنید. با قطع اتصال، نگاشت حساب‌های آن و تراکنش‌هایی که هنوز در انتظار بررسی هستند حذف می‌شوند.",
+    description:
+      "Shown on a bank's card in place of plaid.institutionDetail.reconnectBank, after Reconnect has failed because Plaid no longer supports the bank",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "در حال اتصال مجدد...",
     description: "Button text while reconnecting",
@@ -1051,10 +1057,6 @@ const faPlaid: Record<string, TranslationEntry> = {
     message: "موسسه یافت نشد",
     description: "Empty state when a Plaid institution is unavailable",
   },
-  "plaid.thisInstitution": {
-    message: "این موسسه",
-    description: "Fallback name for a Plaid institution",
-  },
   "plaid.transactionReview.selectTransaction": {
     message: "تراکنش {transaction} را انتخاب کنید",
     description: "Accessible label for selecting a Plaid transaction",
@@ -1073,8 +1075,26 @@ const faPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyExistsDescription": {
     message:
-      "شما از قبل یک اتصال فعال به {institution} دارید. لطفاً ابتدا پیوند موجود را لغو کنید.",
-    description: "Toast description for a duplicate Plaid connection",
+      "{institution} از قبل به این دفتر متصل است. برای افزودن یا حذف حساب‌ها، در کارت بانک «مدیریت حساب‌ها» را انتخاب کنید.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.connection.alreadyNeedsSignIn": {
+    message:
+      "{institution} از قبل متصل است، اما باید دوباره وارد شوید. آن را دوباره متصل کنید؛ چیزی از دست نمی‌رود.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. That bank needs a new sign-in, or will within days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
+  "plaid.connection.alreadyEnded": {
+    message:
+      "{institution} از قبل متصل است، اما تراکنش جدیدی نمی‌رسد و ورود مجدد این را تغییر نمی‌دهد. در کارت بانک نوشته شده است که چه کاری می‌توانید انجام دهید.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. No sign-in can make that bank sync again; the bank's card says why and what helps",
+  },
+  "plaid.connection.showBank": {
+    message: "نمایش بانک",
+    description:
+      "Button on the toast about a bank that the ledger has already; leads to the bank's card",
   },
   "plaid.connection.connected": {
     message: "بانک وصل شد",

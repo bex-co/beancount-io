@@ -266,6 +266,12 @@ const koPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
   },
+  "plaid.institutionDetail.reconnectUnsupported": {
+    message:
+      "이 은행을 연결하는 Plaid가 이 연결에 대한 재로그인을 더 이상 지원하지 않습니다. 새 연결은 아직 가능할 수도 있습니다. 보관하려는 거래를 가져온 다음 은행 연결을 해제하고 다시 연결하세요. 연결을 해제하면 계좌 매핑과 아직 검토를 기다리는 거래가 삭제됩니다.",
+    description:
+      "Shown on a bank's card in place of plaid.institutionDetail.reconnectBank, after Reconnect has failed because Plaid no longer supports the bank",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "재연결 중...",
     description: "Button text while reconnecting",
@@ -935,10 +941,6 @@ const koPlaid: Record<string, TranslationEntry> = {
     message: "기관을 찾을 수 없습니다",
     description: "Empty state when a Plaid institution is unavailable",
   },
-  "plaid.thisInstitution": {
-    message: "이 기관",
-    description: "Fallback name for a Plaid institution",
-  },
   "plaid.transactionReview.selectTransaction": {
     message: "거래 선택 {transaction}",
     description: "Accessible label for selecting a Plaid transaction",
@@ -957,8 +959,26 @@ const koPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyExistsDescription": {
     message:
-      "이미 {institution}에 대한 활성 연결이 있습니다. 먼저 기존 연결을 연결 해제하세요.",
-    description: "Toast description for a duplicate Plaid connection",
+      "{institution}은(는) 이미 이 장부에 연결되어 있습니다. 계좌를 추가하거나 제거하려면 은행 카드에서 계좌 관리를 선택하세요.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.connection.alreadyNeedsSignIn": {
+    message:
+      "{institution}은(는) 이미 연결되어 있지만 다시 로그인해야 합니다. 다시 연결하세요. 아무것도 사라지지 않습니다.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. That bank needs a new sign-in, or will within days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
+  "plaid.connection.alreadyEnded": {
+    message:
+      "{institution}은(는) 이미 연결되어 있지만 새 거래가 들어오지 않으며, 다시 로그인해도 달라지지 않습니다. 할 수 있는 일은 은행 카드에 나와 있습니다.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. No sign-in can make that bank sync again; the bank's card says why and what helps",
+  },
+  "plaid.connection.showBank": {
+    message: "은행 보기",
+    description:
+      "Button on the toast about a bank that the ledger has already; leads to the bank's card",
   },
   "plaid.connection.connected": {
     message: "은행이 연결되었습니다",

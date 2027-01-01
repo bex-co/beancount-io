@@ -1,4 +1,12 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import {
+  type Ref,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Building2,
   CheckCircle2,
@@ -62,13 +70,24 @@ import type { PlaidItem } from "../../../types";
 /** A label longer than the card takes a second line, as on a phone in German. */
 const WRAPS = "h-auto min-h-8 max-w-full py-1 whitespace-normal";
 
+export interface BankItemHandle {
+  /** Brings the card into view and does what its Reconnect does. */
+  reconnect: () => void;
+}
+
 interface BankItemProps {
+  ref?: Ref<BankItemHandle>;
   item: PlaidItem;
   ledgerId: string;
   onDraftChange?: (itemId: string, draft: MappingDraft) => void;
 }
 
-export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
+export function BankItem({
+  ref,
+  item,
+  ledgerId,
+  onDraftChange,
+}: BankItemProps) {
   const { t } = useTranslations();
   const { exactTime } = useHydratedTime();
   const formatRelativeTime = useFormatRelativeTime();
@@ -93,11 +112,16 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
     return true;
   };
 
+  // Until the page is opened again, Reconnect is not offered any more: Plaid has
+  // said that it no longer supports the bank (w31-routine/774).
+  const [isUnsupported, setIsUnsupported] = useState(false);
+
   // Reauthentication hook
   const { reconnect, isLoading: isReconnecting } = usePlaidReauth({
     itemId: item.id,
     ledgerId,
     askToSignIn,
+    onUnsupported: () => setIsUnsupported(true),
     onSuccess: () => {
       // Reconnect goes away with the new status, and the focus with it. After a
       // warning that is later, when the list has been read.
@@ -145,6 +169,24 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
   // An active bank has a message only when Plaid has warned that its access
   // will end. Until then it syncs (w31-routine/755).
   const accessEndsSoon = item.status === "active" && Boolean(item.errorMessage);
+  const needsSignIn = item.status === "requires_reauth" || accessEndsSoon;
+  const cannotSignIn = needsSignIn && isUnsupported;
+  // Shown like the banks that the server knows no sign-in to help.
+  const status = cannotSignIn && !accessEndsSoon ? "disabled" : item.status;
+
+  // Reconnect has gone away with the focus, as after one that worked.
+  useEffect(() => {
+    if (isUnsupported && document.activeElement?.contains(card.current))
+      name.current?.focus({ preventScroll: true });
+  }, [isUnsupported]);
+
+  useImperativeHandle(ref, () => ({
+    reconnect: () => {
+      (reconnectButton.current ?? name.current)?.focus({ preventScroll: true });
+      card.current?.scrollIntoView({ block: "nearest" });
+      void reconnect();
+    },
+  }));
 
   const handleUnlink = async () => {
     try {
@@ -189,13 +231,13 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
             {item.institutionName}
           </CardTitle>
           <div className="max-w-full shrink-0">
-            {item.status === "active" && (
+            {status === "active" && (
               <Badge variant="secondary">
                 <CheckCircle2 className="h-3 w-3 mr-1" />
                 {t("plaid.bankAccount.status.active")}
               </Badge>
             )}
-            {item.status === "requires_reauth" && (
+            {status === "requires_reauth" && (
               <Badge
                 variant="destructive"
                 className="max-w-full whitespace-normal"
@@ -204,7 +246,7 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
                 {t("plaid.bankAccount.status.reauthRequired")}
               </Badge>
             )}
-            {item.status === "disabled" && (
+            {status === "disabled" && (
               <Badge
                 variant="outline"
                 className="bg-muted text-muted-foreground"
@@ -259,7 +301,7 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {(item.status === "requires_reauth" || accessEndsSoon) && (
+              {needsSignIn && !cannotSignIn && (
                 <Button
                   ref={reconnectRef}
                   size="sm"
@@ -309,7 +351,7 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
                   </span>
                 </TooltipTrigger>
                 {/* Nothing reconnects a disabled bank; its message says so. */}
-                {item.status !== "disabled" && (
+                {status !== "disabled" && (
                   <TooltipContent>
                     {canManageAccounts
                       ? t("plaid.accountMapping.manageAccountsHint")
@@ -384,7 +426,7 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
             </div>
           </div>
 
-          {item.errorMessage && (
+          {(item.errorMessage || cannotSignIn) && (
             <div
               className={cn(
                 "flex items-start gap-2 text-sm",
@@ -395,9 +437,11 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
             >
               <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
               <span>
-                {accessEndsSoon
-                  ? t("plaid.institutionDetail.accessEndsSoon")
-                  : item.errorMessage}
+                {cannotSignIn
+                  ? t("plaid.institutionDetail.reconnectUnsupported")
+                  : accessEndsSoon
+                    ? t("plaid.institutionDetail.accessEndsSoon")
+                    : item.errorMessage}
               </span>
             </div>
           )}

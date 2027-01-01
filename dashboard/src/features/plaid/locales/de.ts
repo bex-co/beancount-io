@@ -300,6 +300,12 @@ const dePlaid: Record<string, TranslationEntry> = {
     description:
       "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
   },
+  "plaid.institutionDetail.reconnectUnsupported": {
+    message:
+      "Plaid stellt die Verbindung zu dieser Bank her und unterstützt dafür keine neue Anmeldung mehr. Möglicherweise nimmt die Bank noch eine neue Verbindung an: Importieren Sie die Transaktionen, die Sie behalten möchten, trennen Sie dann die Bank und verbinden Sie sie erneut. Beim Trennen werden ihre Kontozuordnungen und die Transaktionen gelöscht, die noch auf Überprüfung warten.",
+    description:
+      "Shown on a bank's card in place of plaid.institutionDetail.reconnectBank, after Reconnect has failed because Plaid no longer supports the bank",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "Verbindung wird wiederhergestellt...",
     description: "Button text while reconnecting",
@@ -1070,10 +1076,6 @@ const dePlaid: Record<string, TranslationEntry> = {
     message: "Institution nicht gefunden",
     description: "Empty state when a Plaid institution is unavailable",
   },
-  "plaid.thisInstitution": {
-    message: "diese Institution",
-    description: "Fallback name for a Plaid institution",
-  },
   "plaid.transactionReview.selectTransaction": {
     message: "Wählen Sie die Transaktion {transaction}",
     description: "Accessible label for selecting a Plaid transaction",
@@ -1092,8 +1094,26 @@ const dePlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyExistsDescription": {
     message:
-      "Sie haben bereits eine aktive Verbindung zu {institution}. Bitte trennen Sie zunächst die bestehende Verbindung.",
-    description: "Toast description for a duplicate Plaid connection",
+      "{institution} ist bereits mit diesem Hauptbuch verbunden. Um Konten hinzuzufügen oder zu entfernen, wählen Sie auf der Karte der Bank „Konten verwalten“.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.connection.alreadyNeedsSignIn": {
+    message:
+      "{institution} ist bereits verbunden, benötigt aber eine neue Anmeldung. Verbinden Sie die Bank neu, dabei geht nichts verloren.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. That bank needs a new sign-in, or will within days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
+  "plaid.connection.alreadyEnded": {
+    message:
+      "{institution} ist bereits verbunden, aber es gehen keine neuen Transaktionen ein, und eine neue Anmeldung ändert daran nichts. Auf der Karte der Bank steht, was Sie tun können.",
+    description:
+      "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. No sign-in can make that bank sync again; the bank's card says why and what helps",
+  },
+  "plaid.connection.showBank": {
+    message: "Bank anzeigen",
+    description:
+      "Button on the toast about a bank that the ledger has already; leads to the bank's card",
   },
   "plaid.connection.connected": {
     message: "Bank verbunden",
