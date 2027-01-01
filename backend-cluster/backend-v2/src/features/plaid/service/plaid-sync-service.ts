@@ -47,6 +47,8 @@ import { resumeWarnedBank } from "../utils/bank-warning";
 import { reconcileAccounts } from "../utils/reconcile-accounts";
 import {
   BankLoginRequiredError,
+  bankRefusalOf,
+  BankStateUnknownError,
   itemErrorUpdate,
   plaidErrorOf,
 } from "../utils/plaid-error";
@@ -66,9 +68,11 @@ import {
 } from "../utils/plaid-constants";
 import type {
   BeancountTransaction,
+  PlaidError,
   PlaidTransactionsSyncResult,
 } from "../types";
 import type { PlaidAccount } from "../data/plaid-account-model";
+import type { PlaidItem } from "../data/plaid-item-model/types";
 import type { PlaidTransaction } from "../data/plaid-transaction-model";
 import type { CreatePlaidSyncLogInput } from "../data/plaid-sync-log-model";
 
@@ -132,6 +136,11 @@ export interface IPlaidSyncService {
     principal: PlaidBackgroundPrincipal,
     itemId: string,
   ): Promise<PlaidSyncResult>;
+  /**
+   * What Plaid says is wrong with a bank now, or null for one that works.
+   * @throws BankStateUnknownError when Plaid cannot be asked
+   */
+  getBankError(item: PlaidItem): Promise<PlaidError | null>;
   getUnsyncedTransactionsForCategorization(
     identity: Identity,
     accountId: string,
@@ -436,6 +445,16 @@ export class PlaidSyncService implements IPlaidSyncService {
         false,
       ),
     );
+  }
+
+  async getBankError(item: PlaidItem): Promise<PlaidError | null> {
+    try {
+      return (await this.plaidClient.getItem(readBankToken(item))).error;
+    } catch (error) {
+      const refusal = bankRefusalOf(error);
+      if (!refusal) throw new BankStateUnknownError(error);
+      return refusal;
+    }
   }
 
   private async syncItemTransactionsImpl(

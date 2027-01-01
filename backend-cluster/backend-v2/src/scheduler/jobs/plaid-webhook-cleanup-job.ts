@@ -11,7 +11,8 @@ const jobLogger = logger.child({ module: "PlaidWebhookCleanupJob" });
 // Completed webhook events are deleted after 3 days. Those given up, which
 // somebody may want to look into, are deleted after GIVEN_UP_RETENTION_DAYS (14),
 // and those that say when a bank's access ends after ACCESS_NEWS_RETENTION_DAYS (14).
-// An event that takes access away is never given up, so it stays until it is done.
+// An event that takes access away is never given up, so it stays until it is done,
+// and so does one that needs Plaid's answer whether a bank works.
 const RETENTION_DAYS = 3; // 3 days
 
 export const createPlaidWebhookCleanupJob: JobFactory = (layers, _config) => {

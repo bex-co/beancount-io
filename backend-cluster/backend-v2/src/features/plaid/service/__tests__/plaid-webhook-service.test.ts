@@ -57,6 +57,10 @@ function buildMockSyncService(): jest.Mocked<IPlaidSyncService> {
   return {
     syncItemTransactions: jest.fn(),
     syncItemTransactionsInBackground: jest.fn(),
+    getBankError: jest.fn().mockResolvedValue({
+      errorCode: "ITEM_LOGIN_REQUIRED",
+      errorMessage: "Login required",
+    }),
     getUnsyncedTransactionsForCategorization: jest.fn(),
     submitTransactionsToLedger: jest.fn(),
     deleteTransactions: jest.fn(),

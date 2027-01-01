@@ -1,5 +1,6 @@
 import { isAxiosError } from "axios";
 import { DomainError, ErrorCategory } from "@/shared/errors";
+import { summarizeHttpError } from "@/shared/http-error-summary";
 import type { PlaidError } from "../types";
 
 /**
@@ -27,7 +28,40 @@ export function plaidErrorOf(error: unknown): PlaidError | undefined {
 }
 
 /**
- * What an Item records when Plaid reports an error on it, through its ITEM
+ * What Plaid says is wrong with a bank when it refuses to answer how the bank is:
+ * that it has removed the Item, or does not know its token. Undefined for every
+ * other failure, which says nothing about the bank: no answer, a rate limit, a
+ * fault of Plaid's or of this server.
+ */
+export function bankRefusalOf(error: unknown): PlaidError | undefined {
+  const plaidError = plaidErrorOf(error);
+  return summarizeHttpError(error).errorType === "ITEM_ERROR" ||
+    plaidError?.errorCode === "INVALID_ACCESS_TOKEN"
+    ? plaidError
+    : undefined;
+}
+
+/**
+ * Plaid could not be asked whether a bank works. Nothing is decided without its
+ * answer, and the notification that needs it is tried until there is one
+ * (`markAsFailed`): no other may come for a bank that has stopped working, and it
+ * would be shown as active for ever.
+ *
+ * It keeps what went wrong as text: the SDK's error itself holds our secret.
+ */
+export class BankStateUnknownError extends DomainError {
+  constructor(error: unknown) {
+    const { message, errorCode, cause } = summarizeHttpError(error);
+    const reason = [message, errorCode ?? cause?.message].filter(Boolean);
+    super(
+      ErrorCategory.SERVICE_UNAVAILABLE,
+      `Plaid has not said whether the bank works: ${reason.join(": ")}`,
+    );
+  }
+}
+
+/**
+ * What an Item records when Plaid reports an error on it, by its answer to an ITEM
  * `ERROR` webhook or by refusing a sync with `ITEM_LOGIN_REQUIRED`: the user
  * must sign in to the bank again through Link's update mode, and the bank list
  * shows Plaid's code and message until then. The `LOGIN_REPAIRED` webhook or a

@@ -97,10 +97,15 @@ function buildServer() {
     posted: [] as string[],
     /** Runs while Plaid answers a sync, and can refuse it. */
     during: undefined as (() => unknown) | undefined,
+    /** What Plaid answers is wrong with the bank, and nothing by default. */
+    error: null as { errorCode: string; errorMessage: string } | null,
     syncs: 0,
   };
   const plaidClient = {
-    getItem: async () => ({ institutionId: "ins_fixture", error: null }),
+    getItem: async () => ({
+      institutionId: "ins_fixture",
+      error: plaid.error,
+    }),
     getAccounts: async () => [
       {
         accountId: "checking",
@@ -182,7 +187,14 @@ function buildServer() {
         itemId: `item-${BANK}`,
         rawBody: JSON.stringify(payload),
       });
+      // Asked about an error it has just reported, Plaid names it again.
+      if (["ERROR", "ITEM_LOGIN_REQUIRED"].includes(webhookCode))
+        plaid.error = {
+          errorCode: "ITEM_LOGIN_REQUIRED",
+          errorMessage: "fixture",
+        };
       await task();
+      plaid.error = null;
     },
     /** A charge that the bank has posted, and Plaid's word of it. */
     async posts(charge: string) {

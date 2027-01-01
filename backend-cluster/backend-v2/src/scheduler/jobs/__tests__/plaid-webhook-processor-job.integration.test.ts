@@ -169,6 +169,9 @@ function buildJob(
 ) {
   const synced: string[] = [];
   const plaidClient = {
+    getItem: async () => ({
+      error: { errorCode: "ITEM_LOGIN_REQUIRED", errorMessage: "fixture" },
+    }),
     getAccounts: async (bankId: string) => [
       {
         accountId: `account-${bankId}`,

@@ -58,6 +58,7 @@ function buildMockPlaidSyncService(): jest.Mocked<IPlaidSyncService> {
   return {
     syncItemTransactions: jest.fn(),
     syncItemTransactionsInBackground: jest.fn(),
+    getBankError: jest.fn(),
     getUnsyncedTransactionsForCategorization: jest.fn(),
     submitTransactionsToLedger: jest.fn(),
     deleteTransactions: jest.fn(),

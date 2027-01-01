@@ -29,6 +29,7 @@ import {
   type PlaidWebhookEventStatus,
   type IPlaidWebhookEventModel,
 } from "./types";
+import { BankStateUnknownError } from "../../utils/plaid-error";
 import { summarizeHttpError } from "@/shared/http-error-summary";
 import { prefixedNanoidBase58 } from "@/shared/nanoid-base58";
 
@@ -43,7 +44,7 @@ const INTERRUPTED_AFTER_MS = 15 * 60 * 1000;
 /** How old interrupted news about a bank may be and still be applied. */
 const BANK_NEWS_MS = DAY_MS;
 
-/** The longest wait between two attempts at an event that is never given up. */
+/** The longest wait between two attempts at an event that is not given up. */
 const LONGEST_BACKOFF_MINUTES = 24 * 60;
 
 const older = alias(plaidWebhookEvents, "older");
@@ -339,7 +340,9 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
   }
 
   /**
-   * Handle processing failure with exponential backoff
+   * Handle processing failure with exponential backoff. An attempt at which Plaid
+   * could not be asked whether the bank works does not count towards the last one,
+   * so the event is tried until Plaid answers.
    */
   async markAsFailed(
     db: PostgresJsDatabase,
@@ -357,8 +360,10 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
     );
     const nextRetryAt = new Date(Date.now() + backoffMinutes * 60 * 1000);
 
+    const maxAttempts =
+      event.maxAttempts + (error instanceof BankStateUnknownError ? 1 : 0);
     const isFinalFailure =
-      newAttempts >= event.maxAttempts &&
+      newAttempts >= maxAttempts &&
       !ACCESS_REVOKED.some((code) => code === event.webhookCode);
 
     // Bounded, and without the values of a failed query.
@@ -369,6 +374,7 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
       .set({
         status: "failed",
         attempts: newAttempts,
+        maxAttempts,
         nextRetryAt: isFinalFailure ? null : nextRetryAt,
         errorMessage: cause?.message ? `${message}: ${cause.message}` : message,
         updatedAt: new Date(),

@@ -22,7 +22,8 @@ export interface CreatePlaidWebhookEventInput {
 
 /**
  * The one event that Plaid does not send: this server queues it when a bank's
- * user has signed in again, for the sync that the bank then needs
+ * user has signed in again, or when Plaid finds no error in a bank that it has
+ * reported one for, for the sync that the bank then needs
  * (`utils/mark-bank-repaired.ts`).
  */
 export const BANK_REPAIRED = {

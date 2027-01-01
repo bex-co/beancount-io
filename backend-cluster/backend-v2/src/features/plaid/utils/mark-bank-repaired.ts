@@ -15,6 +15,14 @@ const repairLogger = logger.child({ module: "plaid-bank-repair" });
  */
 const ACCOUNTS_FIRST_MS = 30 * 1000;
 
+const queueSync = (db: DbExecutor, item: PlaidItem) =>
+  new PlaidWebhookEventPostgresModel().create(db, {
+    ...BANK_REPAIRED,
+    itemId: item.itemId,
+    rawBody: "{}",
+    nextRetryAt: new Date(Date.now() + ACCOUNTS_FIRST_MS),
+  });
+
 /**
  * Set a bank to `active` after its user has signed in again, and queue one sync
  * for what came in while it waited: nothing fetched it then (w31-routine/753).
@@ -39,13 +47,7 @@ export async function markBankRepaired(
   const { models, db } = deps;
   const warning =
     item.errorCode && (await bankWarning(db, item, { repaired: true }));
-  const events = new PlaidWebhookEventPostgresModel();
-  const sync = await events.create(db, {
-    ...BANK_REPAIRED,
-    itemId: item.itemId,
-    rawBody: "{}",
-    nextRetryAt: new Date(Date.now() + ACCOUNTS_FIRST_MS),
-  });
+  const sync = await queueSync(db, item);
   const repaired = await models.plaidItem.updateForBinding(
     db,
     item.id,
@@ -56,7 +58,23 @@ export async function markBankRepaired(
     },
     { status: "active", ...(warning || NO_WARNING) },
   );
-  if (!repaired) await events.delete(db, sync.id);
+  if (!repaired) await new PlaidWebhookEventPostgresModel().delete(db, sync.id);
+}
+
+/**
+ * Keep a bank `active`, or set it back, when Plaid has reported an error but
+ * answers that there is none: the report was an old one (w31-routine/763).
+ *
+ * Plaid does not document that its answer is never older than its report, and no
+ * second report may come. So a sync follows in any case, which Plaid refuses when
+ * the bank has stopped working after all.
+ */
+export async function keepBankActive(
+  deps: { models: Pick<IModels, "plaidItem">; db: DbExecutor },
+  item: PlaidItem,
+): Promise<void> {
+  if (item.status === "active") await queueSync(deps.db, item);
+  else await markBankRepaired(deps, item);
 }
 
 /**

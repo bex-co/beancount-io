@@ -200,7 +200,7 @@ describe("a sync Plaid refuses with ITEM_LOGIN_REQUIRED", () => {
     await new PlaidWebhookService(
       models as never,
       db as never,
-      {} as never,
+      syncService(),
       favaClientFactory as never,
       authorization as never,
     ).handleEvent({

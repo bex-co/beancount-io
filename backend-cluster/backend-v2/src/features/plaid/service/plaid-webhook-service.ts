@@ -12,7 +12,7 @@ import type {
   CreatePlaidWebhookEventInput,
   PlaidWebhookEvent,
 } from "../data/plaid-webhook-event-model";
-import { parseRawBody, readStringField } from "../utils/plaid-webhook-body";
+import { readStringField } from "../utils/plaid-webhook-body";
 import type { PlaidWebhookRequest } from "../utils/plaid-webhook-schemas";
 import type { IPlaidSyncService } from "./plaid-sync-service";
 import {
@@ -26,6 +26,7 @@ import { unwrapFavaResponse } from "@/foundation/fava";
 import {
   DomainError,
   ErrorCategory,
+  InternalServerError,
   ServiceUnavailableError,
 } from "@/shared/errors";
 import type { PlaidItem } from "../data/plaid-item-model/types";
@@ -34,11 +35,12 @@ import {
   itemWarningUpdate,
   updateBankWarning,
 } from "../utils/bank-warning";
-import { markBankRepaired } from "../utils/mark-bank-repaired";
+import { keepBankActive, markBankRepaired } from "../utils/mark-bank-repaired";
 import { processWebhookEvent } from "./process-webhook-event";
 import {
   BankLinkUnreadableError,
   BankLoginRequiredError,
+  BankStateUnknownError,
   itemErrorUpdate,
 } from "../utils/plaid-error";
 
@@ -217,7 +219,7 @@ export class PlaidWebhookService implements IPlaidWebhookService {
           userId: item.userId,
           webhook_code,
         });
-        await this.syncItem(item);
+        await this.syncItem(item, webhook_code);
         break;
       }
 
@@ -233,8 +235,11 @@ export class PlaidWebhookService implements IPlaidWebhookService {
    * Sync a bank, and fail when the sync does, so that the event is tried again
    * (ADR 028, D3). Not when a repeat cannot help: the bank waits for its user to
    * sign in again, or this server cannot read its token.
+   *
+   * The sync of a repaired bank also shows whether it works: word of a repair can
+   * be an old one too, and Plaid then refuses the sync.
    */
-  private async syncItem(item: PlaidItem): Promise<void> {
+  private async syncItem(item: PlaidItem, webhookCode: string): Promise<void> {
     try {
       await this.plaidSyncService.syncItemTransactionsInBackground(
         plaidBackgroundPrincipal(item.userId, "plaid_webhook"),
@@ -245,7 +250,10 @@ export class PlaidWebhookService implements IPlaidWebhookService {
         !(err instanceof BankLoginRequiredError) &&
         !(err instanceof BankLinkUnreadableError)
       )
-        throw err;
+        throw webhookCode === BANK_REPAIRED.webhookCode &&
+          err instanceof InternalServerError
+          ? new BankStateUnknownError(err)
+          : err;
       webhookLogger.error("Webhook-triggered sync failed", {
         item_id: item.itemId,
         error: summarizeHttpError(err),
@@ -255,6 +263,35 @@ export class PlaidWebhookService implements IPlaidWebhookService {
     webhookLogger.info("Webhook-triggered sync completed", {
       item_id: item.itemId,
     });
+  }
+
+  /**
+   * Apply Plaid's word that a bank has an error, by what Plaid says of the bank
+   * now. It carries no time, and Plaid repeats a delivery for up to 24 hours, so a
+   * repair can have come in before it (w31-routine/763).
+   */
+  private async checkReportedError(item: PlaidItem): Promise<void> {
+    const error = await this.plaidSyncService.getBankError(item);
+    webhookLogger.warn("Item error reported", {
+      item_id: item.itemId,
+      // Null when Plaid finds none now
+      error,
+    });
+    if (!error) {
+      await keepBankActive({ models: this.models, db: this.db }, item);
+      return;
+    }
+    await this.models.plaidItem.updateForBinding(
+      this.db,
+      item.id,
+      {
+        userId: item.userId,
+        ledgerRepoId: item.ledgerRepoId,
+        // Repaired while Plaid answered, so that answer is the older one.
+        statusNot: item.status === "requires_reauth" ? "active" : undefined,
+      },
+      itemErrorUpdate(error),
+    );
   }
 
   private async handleItemWebhook(event: PlaidWebhookRequest): Promise<void> {
@@ -270,38 +307,10 @@ export class PlaidWebhookService implements IPlaidWebhookService {
     const itemDbId = item.id;
 
     switch (webhook_code) {
-      case "ERROR": {
-        const parsed = parseRawBody(event.rawBody);
-        const error = parsed?.error as
-          | { error_code: string; error_message: string }
-          | undefined;
-
-        if (error) {
-          webhookLogger.warn("Item error reported", { item_id, error });
-          await this.models.plaidItem.updateForBinding(
-            this.db,
-            itemDbId,
-            { userId: item.userId, ledgerRepoId: item.ledgerRepoId },
-            itemErrorUpdate({
-              errorCode: error.error_code,
-              errorMessage: error.error_message,
-            }),
-          );
-        }
+      case "ERROR":
+      case "ITEM_LOGIN_REQUIRED":
+        await this.checkReportedError(item);
         break;
-      }
-
-      case "ITEM_LOGIN_REQUIRED": {
-        webhookLogger.warn("Item login required", { item_id });
-        await this.models.plaidItem.updateForBinding(
-          this.db,
-          itemDbId,
-          { userId: item.userId, ledgerRepoId: item.ledgerRepoId },
-          // The code tells it from a warning of old (`resumeWarnedBank`).
-          { status: "requires_reauth", errorCode: webhook_code },
-        );
-        break;
-      }
 
       // Plaid answers for seven more days: the bank goes on syncing, and a
       // sync that is refused then marks it (w31-routine/755).
