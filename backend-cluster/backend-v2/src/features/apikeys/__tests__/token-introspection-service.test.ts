@@ -38,6 +38,8 @@ const GRANT_HOLDERS: Readonly<
 > = { [MCP_GRANT]: { accountId: "usr_1", clientId: "mcp_host" } };
 const KEY_PLAINTEXT = "bcio_7wXzK9mNpQrSt2VxYaBcDeF3gH4jK5mN";
 const SESSION_TOKEN = "session-token-for-usr_1";
+/** The day every test runs on, inside the lifetime of each live credential. */
+const NOW = new Date("2026-06-01T00:00:00Z");
 
 const CALLER: Identity = {
   userId: "usr_1",
@@ -58,6 +60,29 @@ beforeAll(async () => {
   pub.kid = "test-key";
   pub.alg = "ES256";
   jwks = { keys: [pub] };
+});
+
+// Only the date stands still: signing and verifying need the real timers.
+beforeEach(() => {
+  jest.useFakeTimers({
+    now: NOW,
+    doNotFake: [
+      "hrtime",
+      "nextTick",
+      "performance",
+      "queueMicrotask",
+      "setImmediate",
+      "clearImmediate",
+      "setInterval",
+      "clearInterval",
+      "setTimeout",
+      "clearTimeout",
+    ],
+  });
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 function configWith(oauth: boolean): AppConfig {
