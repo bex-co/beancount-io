@@ -9,6 +9,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { isUnauthenticatedError } from "@/common/apollo/links/auth-error-link";
 import { track } from "@/common/analytics";
+import { usernameRefusalKey } from "@/features/auth/lib/username-refusal";
 import type { Token } from "@/common/types/token";
 
 type UseOtpFormOptions = {
@@ -54,11 +55,10 @@ export function useOtpForm({ sessionId, onSuccess }: UseOtpFormOptions) {
       }
     } catch (err: unknown) {
       // UNAUTHENTICATED here means a rejected code, not an expired session.
-      setServerError(
-        isUnauthenticatedError(err)
-          ? t("auth.otpVerificationError")
-          : formatError(err),
-      );
+      const refusal = isUnauthenticatedError(err)
+        ? "auth.otpVerificationError"
+        : usernameRefusalKey(err);
+      setServerError(refusal ? t(refusal) : formatError(err));
     } finally {
       setIsLoading(false);
     }

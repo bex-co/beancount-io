@@ -531,6 +531,16 @@ const frAuth: Record<string, TranslationEntry> = {
     message: "Le nom d'utilisateur est requis",
     description: "Validation error when username is missing",
   },
+  "auth.usernameReserved": {
+    message: "Ce nom d'utilisateur est réservé. Choisissez-en un autre.",
+    description:
+      "Error when the username someone chose is one the service keeps for itself",
+  },
+  "auth.usernameTaken": {
+    message: "Ce nom d'utilisateur est déjà pris. Choisissez-en un autre.",
+    description:
+      "Error when the username someone chose belongs to someone else",
+  },
   "auth.verifyEmail": {
     message: "Vérifier l'e-mail",
     description: "Button text to verify email with OTP",

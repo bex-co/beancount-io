@@ -411,6 +411,17 @@ const koAuth: Record<string, TranslationEntry> = {
     message: "사용자 이름은 필수입니다",
     description: "Validation error when username is missing",
   },
+  "auth.usernameReserved": {
+    message:
+      "이 사용자 이름은 예약되어 있어 사용할 수 없습니다. 다른 이름을 선택하세요.",
+    description:
+      "Error when the username someone chose is one the service keeps for itself",
+  },
+  "auth.usernameTaken": {
+    message: "이 사용자 이름은 이미 사용 중입니다. 다른 이름을 선택하세요.",
+    description:
+      "Error when the username someone chose belongs to someone else",
+  },
   "auth.usernamePublicHint": {
     message: "이 사용자 이름은 공개되어 다른 사람들에게 표시됩니다",
     description: "Hint text explaining that username is publicly visible",

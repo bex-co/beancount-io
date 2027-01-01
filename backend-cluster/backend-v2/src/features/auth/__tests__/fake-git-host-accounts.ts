@@ -24,6 +24,9 @@ export type Account = {
 export type Fate = "answered" | "lost" | "500" | "never" | "late" | "hangs";
 
 const RESERVED = ["api", "new", "user"];
+/** Gitea's `IsValidUsername`, asked before anything else about a name. */
+export const nameFits = (name: string) =>
+  /^[a-z\d][-.\w]*$/i.test(name) && !/[-._]{2,}|[-._]$/.test(name);
 const json = (status: number, body: unknown, location?: string) => ({
   status,
   body: JSON.stringify(body),
@@ -200,6 +203,8 @@ export class FakeGitHost {
     body: Record<string, string>,
   ): Answer {
     if (path === "/admin/users") {
+      if (!nameFits(body.username!))
+        return refuse(422, "[Username]: invalid username");
       if (this.called(body.username!))
         return refuse(409, `user already exists [name: ${body.username}]`);
       if (RESERVED.includes(body.username!))

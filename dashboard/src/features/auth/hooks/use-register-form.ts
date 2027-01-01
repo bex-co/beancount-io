@@ -9,6 +9,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { generateDefaultUsername } from "@/common/lib/utils/nanoid-base58";
 import { track } from "@/common/analytics";
 import { useNewPasswordErrorMessage } from "@/features/auth/lib/password-rule";
+import { usernameRefusalKey } from "@/features/auth/lib/username-refusal";
 
 export type RegisterFormData = {
   firstName?: string;
@@ -74,7 +75,8 @@ export function useRegisterForm({
         setServerError(t("auth.registrationFailed"));
       }
     } catch (err: unknown) {
-      setServerError(formatError(err));
+      const refusal = usernameRefusalKey(err);
+      setServerError(refusal ? t(refusal) : formatError(err));
     } finally {
       setIsLoading(false);
     }

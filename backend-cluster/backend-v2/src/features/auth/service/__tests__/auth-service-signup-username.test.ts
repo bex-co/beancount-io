@@ -7,6 +7,7 @@ import { AuthService } from "../auth-service";
 import { BadUserInputError, ConflictError } from "@/shared/errors";
 import { usernameFromEmail } from "@/features/auth/utils/username-rule";
 import { PasswordPolicyError } from "@/features/auth/utils/password-policy";
+import { nameFits } from "@/features/auth/__tests__/fake-git-host-accounts";
 import type { IsPwnedPassword } from "@/features/auth/operations/is-pwned-password";
 
 jest.mock("@/foundation/redis/redis-admission", () => mockFakeRedisAdmission);
@@ -156,11 +157,43 @@ describe("usernameFromEmail", () => {
   it.each([
     ["john.doe+x@example.com", "john_doe_x"],
     ["ANA@example.com", "ana"],
-    ["élodie@example.com", "_lodie"],
+    ["élodie@example.com", "lodie"],
     ["a.very.long.local.part.indeed@example.com", "a_very_long_local_pa"],
     ["@example.com", "user"],
   ])("turns %s into %s", async (email, username) => {
     expect(await usernameFromEmail(email, free)).toBe(username);
+  });
+
+  // Gitea refuses a name with a `_` at an end or two in a row, so such an
+  // address could never sign up (w31-routine/794).
+  it.each([
+    ["alexander.hamiltons.x@example.com", "alexander_hamiltons"],
+    ["_ana_@example.com", "ana"],
+    ["ana.-b@example.com", "ana_b"],
+    ["ana__b@example.com", "ana_b"],
+    ["+_.@example.com", "user"],
+  ])("turns %s into %s, which the Git host takes", async (email, username) => {
+    expect(await usernameFromEmail(email, free)).toBe(username);
+  });
+
+  it("gives only names in the rule that the Git host takes, for any address", async () => {
+    const parts = ["a", "b7", "Z", "_", ".", "+", "-", "é", "longer"];
+    let seed = 794;
+    const next = (below: number) =>
+      (seed = (seed * 48_271) % 2_147_483_647) % below;
+    for (let i = 0; i < 2_000; i++) {
+      const local = Array.from(
+        { length: 1 + next(24) },
+        () => parts[next(parts.length)],
+      ).join("");
+      let taken = next(12);
+      const name = await usernameFromEmail(
+        `${local}@example.com`,
+        async () => taken-- > 0,
+      );
+      expect([local, name, nameFits(name)]).toEqual([local, name, true]);
+      expect(name).toMatch(/^[a-z0-9_]{1,20}$/);
+    }
   });
 
   it("keeps a numbered name within 20 characters", async () => {

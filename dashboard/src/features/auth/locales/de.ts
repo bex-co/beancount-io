@@ -528,6 +528,17 @@ const deAuth: Record<string, TranslationEntry> = {
     message: "Benutzername ist erforderlich",
     description: "Validation error when username is missing",
   },
+  "auth.usernameReserved": {
+    message: "Dieser Benutzername ist reserviert. Wählen Sie einen anderen.",
+    description:
+      "Error when the username someone chose is one the service keeps for itself",
+  },
+  "auth.usernameTaken": {
+    message:
+      "Dieser Benutzername ist bereits vergeben. Wählen Sie einen anderen.",
+    description:
+      "Error when the username someone chose belongs to someone else",
+  },
   "auth.verifyEmail": {
     message: "E-Mail bestätigen",
     description: "Button text to verify email with OTP",

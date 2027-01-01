@@ -415,6 +415,16 @@ const enAuth: Record<string, TranslationEntry> = {
     message: "Username is required",
     description: "Validation error when username is missing",
   },
+  "auth.usernameReserved": {
+    message: "This username is reserved. Choose another one.",
+    description:
+      "Error when the username someone chose is one the service keeps for itself",
+  },
+  "auth.usernameTaken": {
+    message: "This username is taken. Choose another one.",
+    description:
+      "Error when the username someone chose belongs to someone else",
+  },
   "auth.usernamePublicHint": {
     message: "This username is public and visible to others",
     description: "Hint text explaining that username is publicly visible",

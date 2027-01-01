@@ -525,6 +525,16 @@ const bgAuth: Record<string, TranslationEntry> = {
     message: "Потребителското име е задължително",
     description: "Validation error when username is missing",
   },
+  "auth.usernameReserved": {
+    message: "Това потребителско име е запазено от системата. Изберете друго.",
+    description:
+      "Error when the username someone chose is one the service keeps for itself",
+  },
+  "auth.usernameTaken": {
+    message: "Това потребителско име вече е заето. Изберете друго.",
+    description:
+      "Error when the username someone chose belongs to someone else",
+  },
   "auth.verifyEmail": {
     message: "Потвърдете Имейл",
     description: "Button text to verify email with OTP",

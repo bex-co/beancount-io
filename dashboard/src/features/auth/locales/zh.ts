@@ -513,6 +513,16 @@ const zhAuth: Record<string, TranslationEntry> = {
     message: "用户名为必填项",
     description: "Validation error when username is missing",
   },
+  "auth.usernameReserved": {
+    message: "此用户名为系统保留名称，请选择其他用户名。",
+    description:
+      "Error when the username someone chose is one the service keeps for itself",
+  },
+  "auth.usernameTaken": {
+    message: "此用户名已被占用，请选择其他用户名。",
+    description:
+      "Error when the username someone chose belongs to someone else",
+  },
   "auth.verifyEmail": {
     message: "验证邮箱",
     description: "Button text to verify email with OTP",

@@ -527,6 +527,16 @@ const ptAuth: Record<string, TranslationEntry> = {
     message: "O nome de usuário é obrigatório",
     description: "Validation error when username is missing",
   },
+  "auth.usernameReserved": {
+    message: "Este nome de usuário é reservado. Escolha outro.",
+    description:
+      "Error when the username someone chose is one the service keeps for itself",
+  },
+  "auth.usernameTaken": {
+    message: "Este nome de usuário já está em uso. Escolha outro.",
+    description:
+      "Error when the username someone chose belongs to someone else",
+  },
   "auth.verifyEmail": {
     message: "Verificar e-mail",
     description: "Button text to verify email with OTP",

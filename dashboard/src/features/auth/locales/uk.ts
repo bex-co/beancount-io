@@ -526,6 +526,16 @@ const ukAuth: Record<string, TranslationEntry> = {
     message: "Ім'я користувача обов'язкове",
     description: "Validation error when username is missing",
   },
+  "auth.usernameReserved": {
+    message: "Це ім'я користувача зарезервоване. Виберіть інше.",
+    description:
+      "Error when the username someone chose is one the service keeps for itself",
+  },
+  "auth.usernameTaken": {
+    message: "Це ім'я користувача вже зайняте. Виберіть інше.",
+    description:
+      "Error when the username someone chose belongs to someone else",
+  },
   "auth.verifyEmail": {
     message: "Підтвердити електронну пошту",
     description: "Button text to verify email with OTP",

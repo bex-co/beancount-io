@@ -525,6 +525,16 @@ const nlAuth: Record<string, TranslationEntry> = {
     message: "Gebruikersnaam is verplicht",
     description: "Validation error when username is missing",
   },
+  "auth.usernameReserved": {
+    message: "Deze gebruikersnaam is gereserveerd. Kies een andere.",
+    description:
+      "Error when the username someone chose is one the service keeps for itself",
+  },
+  "auth.usernameTaken": {
+    message: "Deze gebruikersnaam is al bezet. Kies een andere.",
+    description:
+      "Error when the username someone chose belongs to someone else",
+  },
   "auth.verifyEmail": {
     message: "E-mail verifiëren",
     description: "Button text to verify email with OTP",

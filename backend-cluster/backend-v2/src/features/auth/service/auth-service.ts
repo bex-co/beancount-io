@@ -40,7 +40,8 @@ import { queueAccountNotice } from "@/features/auth/operations/account-notice";
 import type { IsPwnedPassword } from "@/features/auth/operations/is-pwned-password";
 import {
   assertValidUsername,
-  usernameFromEmail,
+  makeWithUsernameFromEmail,
+  UsernameUnavailableError,
 } from "@/features/auth/utils/username-rule";
 import { createLedger } from "@/features/ledger/operations/create-ledger";
 import type { TierDeps } from "@/features/stripe/operations/get-user-tier";
@@ -323,13 +324,6 @@ export class AuthService implements IAuthService {
     const oidcIdentity = "oidcIdentity" in login ? login.oidcIdentity : null;
     const locale = "en";
     if (username) assertValidUsername(username);
-    const ledger_username =
-      username ||
-      (await usernameFromEmail(
-        email,
-        async (name) =>
-          (await this.models.user.getUserByUsername(this.db, name)) !== null,
-      ));
     const ip = params.ip;
 
     // Pre-check before transaction (read-only operation)
@@ -355,74 +349,86 @@ export class AuthService implements IAuthService {
               (await this.models.user.getById(this.db, userId)) !== null,
           )
         : generateLedgerPassword();
-      return this.db.transaction(async (tx) => {
-        // The operator's own provider vouches for an OIDC account, so the
-        // closed self-host sign-up does not apply to it. The lock above holds
-        // in this process; the database's holds across instances.
-        if (!oidcIdentity) {
-          if (isSelfHost()) await this.models.user.lockFirstAccount(tx);
-          await this.assertSignUpOpen(tx);
-        }
-        const user = await this.models.user.create(tx, {
-          email,
-          password,
-          locale,
-          firstName,
-          lastName,
-          ip,
-          ledger_username,
-          ledger_password,
-        });
-        const userId = user.id;
-        if (
-          oidcIdentity &&
-          !(await this.models.oidcIdentity.link(tx, {
-            ...oidcIdentity,
-            userId,
-          }))
-        ) {
-          throw new ConflictError("User", "This sign-in is already linked");
-        }
-
-        const { token, expireAt } = await this.models.jwt.create(tx, userId);
-
-        // Kept until the sign-up is finished: if this ends before the commit,
-        // the next one for the address opens what it left on the Git host.
-        if (passwords) {
-          await keepSignUpPassword(passwords, email, {
-            password: ledger_password,
-            userId,
+      // A name that the Git host refuses leaves nothing behind: the next one
+      // starts over.
+      const make = (ledger_username: string) =>
+        this.db.transaction(async (tx) => {
+          // The operator's own provider vouches for an OIDC account, so the
+          // closed self-host sign-up does not apply to it. The lock above holds
+          // in this process; the database's holds across instances.
+          if (!oidcIdentity) {
+            if (isSelfHost()) await this.models.user.lockFirstAccount(tx);
+            await this.assertSignUpOpen(tx);
+          }
+          const user = await this.models.user.create(tx, {
+            email,
+            password,
+            locale,
+            firstName,
+            lastName,
+            ip,
+            ledger_username,
+            ledger_password,
           });
-        }
-        await createGitHostAccount(
-          {
-            admin: favaAdminApiClient.admin,
-            gitea: this.unfinished?.gitea,
-          },
-          { id: userId, email, ledger_username, ledger_password },
-          {
-            headers: getBasicAuthHeader(
-              this.config.favaApi.adminUser,
-              this.config.favaApi.adminPassword,
-            ),
-          },
-        );
+          const userId = user.id;
+          if (
+            oidcIdentity &&
+            !(await this.models.oidcIdentity.link(tx, {
+              ...oidcIdentity,
+              userId,
+            }))
+          ) {
+            throw new ConflictError("User", "This sign-in is already linked");
+          }
 
-        const welcomeLinks = welcomeMailLinks(this.config);
-        if (welcomeLinks) {
-          delayRun<void>(async () => {
-            const welcomeParams = { firstName, ...welcomeLinks };
-            await this.sendgrid.sendMail({
-              to: email,
-              subject: "Welcome to Beancount.io!",
-              html: renderWelcomeHtml(welcomeParams),
-              text: renderWelcomeText(welcomeParams),
+          const { token, expireAt } = await this.models.jwt.create(tx, userId);
+
+          // Kept until the sign-up is finished: if this ends before the commit,
+          // the next one for the address opens what it left on the Git host.
+          if (passwords) {
+            await keepSignUpPassword(passwords, email, {
+              password: ledger_password,
+              userId,
             });
-          });
-        }
+          }
+          await createGitHostAccount(
+            {
+              admin: favaAdminApiClient.admin,
+              gitea: this.unfinished?.gitea,
+            },
+            { id: userId, email, ledger_username, ledger_password },
+            {
+              headers: getBasicAuthHeader(
+                this.config.favaApi.adminUser,
+                this.config.favaApi.adminPassword,
+              ),
+            },
+          );
 
-        return { userId, token, expireAt };
-      });
+          const welcomeLinks = welcomeMailLinks(this.config);
+          if (welcomeLinks) {
+            delayRun<void>(async () => {
+              const welcomeParams = { firstName, ...welcomeLinks };
+              await this.sendgrid.sendMail({
+                to: email,
+                subject: "Welcome to Beancount.io!",
+                html: renderWelcomeHtml(welcomeParams),
+                text: renderWelcomeText(welcomeParams),
+              });
+            });
+          }
+
+          return { userId, token, expireAt };
+        });
+      return username
+        ? make(username)
+        : makeWithUsernameFromEmail(
+            email,
+            async (name) =>
+              (await this.models.user.getUserByUsername(this.db, name)) !==
+              null,
+            make,
+          );
     });
     if (passwords) {
       // One that stays is not used again: its row is there.
@@ -817,7 +823,7 @@ export class AuthService implements IAuthService {
         usernameToUse,
       );
       if (existingUser) {
-        throw new ConflictError("Username", usernameToUse);
+        throw new UsernameUnavailableError(usernameToUse);
       }
     }
 

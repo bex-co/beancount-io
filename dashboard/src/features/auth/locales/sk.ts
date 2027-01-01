@@ -525,6 +525,16 @@ const skAuth: Record<string, TranslationEntry> = {
     message: "Používateľské meno je povinné",
     description: "Validation error when username is missing",
   },
+  "auth.usernameReserved": {
+    message: "Toto používateľské meno je vyhradené. Zvoľte iné.",
+    description:
+      "Error when the username someone chose is one the service keeps for itself",
+  },
+  "auth.usernameTaken": {
+    message: "Toto používateľské meno je už obsadené. Zvoľte iné.",
+    description:
+      "Error when the username someone chose belongs to someone else",
+  },
   "auth.verifyEmail": {
     message: "Overiť e-mail",
     description: "Button text to verify email with OTP",

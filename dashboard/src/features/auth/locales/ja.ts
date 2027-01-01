@@ -413,6 +413,17 @@ const jaAuth: Record<string, TranslationEntry> = {
     message: "ユーザー名は必須です",
     description: "Validation error when username is missing",
   },
+  "auth.usernameReserved": {
+    message:
+      "このユーザー名は予約されているため使用できません。別の名前を選んでください。",
+    description:
+      "Error when the username someone chose is one the service keeps for itself",
+  },
+  "auth.usernameTaken": {
+    message: "このユーザー名はすでに使われています。別の名前を選んでください。",
+    description:
+      "Error when the username someone chose belongs to someone else",
+  },
   "auth.usernamePublicHint": {
     message: "このユーザー名は公開され、他のユーザーに表示されます",
     description: "Hint text explaining that username is publicly visible",

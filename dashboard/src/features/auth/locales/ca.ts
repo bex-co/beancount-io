@@ -531,6 +531,16 @@ const caAuth: Record<string, TranslationEntry> = {
     message: "El nom d'usuari és obligatori",
     description: "Validation error when username is missing",
   },
+  "auth.usernameReserved": {
+    message: "Aquest nom d'usuari està reservat. Trieu-ne un altre.",
+    description:
+      "Error when the username someone chose is one the service keeps for itself",
+  },
+  "auth.usernameTaken": {
+    message: "Aquest nom d'usuari ja està ocupat. Trieu-ne un altre.",
+    description:
+      "Error when the username someone chose belongs to someone else",
+  },
   "auth.verifyEmail": {
     message: "Verificar correu electrònic",
     description: "Button text to verify email with OTP",

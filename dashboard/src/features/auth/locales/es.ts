@@ -531,6 +531,16 @@ const esAuth: Record<string, TranslationEntry> = {
     message: "El nombre de usuario es obligatorio",
     description: "Validation error when username is missing",
   },
+  "auth.usernameReserved": {
+    message: "Este nombre de usuario está reservado. Elige otro.",
+    description:
+      "Error when the username someone chose is one the service keeps for itself",
+  },
+  "auth.usernameTaken": {
+    message: "Este nombre de usuario ya está en uso. Elige otro.",
+    description:
+      "Error when the username someone chose belongs to someone else",
+  },
   "auth.verifyEmail": {
     message: "Verificar correo electrónico",
     description: "Button text to verify email with OTP",

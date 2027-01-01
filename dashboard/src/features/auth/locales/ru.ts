@@ -529,6 +529,16 @@ const ruAuth: Record<string, TranslationEntry> = {
     message: "Имя пользователя обязательно",
     description: "Validation error when username is missing",
   },
+  "auth.usernameReserved": {
+    message: "Это имя пользователя зарезервировано. Выберите другое.",
+    description:
+      "Error when the username someone chose is one the service keeps for itself",
+  },
+  "auth.usernameTaken": {
+    message: "Это имя пользователя уже занято. Выберите другое.",
+    description:
+      "Error when the username someone chose belongs to someone else",
+  },
   "auth.verifyEmail": {
     message: "Подтвердить Email",
     description: "Button text to verify email with OTP",

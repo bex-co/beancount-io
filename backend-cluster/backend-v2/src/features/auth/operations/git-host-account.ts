@@ -5,8 +5,8 @@ import {
   favaApiErrorToDomainError,
   type FavaApiClient,
 } from "@/foundation/fava";
+import { UsernameUnavailableError } from "@/features/auth/utils/username-rule";
 import {
-  ConflictError,
   InternalServerError,
   ServiceUnavailableError,
   UnconfirmedWriteError,
@@ -178,11 +178,9 @@ const ADDRESS_TAKEN = /^e-mail already in use\b/i;
 function forClient(error: unknown, operation: string, username?: string) {
   if (!(error instanceof FavaApiError)) return error;
   if (username !== undefined && NAME_TAKEN.test(error.message))
-    return new ConflictError("Username", username);
+    return new UsernameUnavailableError(username);
   if (username !== undefined && NAME_RESERVED.test(error.message))
-    return new ConflictError("Username", `${username} is reserved`, {
-      hint: "Choose another username.",
-    });
+    return new UsernameUnavailableError(username, "RESERVED");
   // It is the server that was turned away, not the user, whom a client would
   // sign out.
   if (error.status === 401 || error.status === 403)

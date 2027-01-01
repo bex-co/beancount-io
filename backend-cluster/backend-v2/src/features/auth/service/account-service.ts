@@ -31,7 +31,10 @@ import { type FavaApiClient, unwrapFavaResponse } from "@/foundation/fava";
 import type Stripe from "stripe";
 import { lock, LOCK_KEYS } from "@/shared/lock";
 import { ReportStatus } from "@/features/auth/utils/report-status";
-import { assertValidUsername } from "@/features/auth/utils/username-rule";
+import {
+  assertValidUsername,
+  UsernameUnavailableError,
+} from "@/features/auth/utils/username-rule";
 import {
   type AccountPurgeStore,
   forgetAccountPurge,
@@ -360,7 +363,7 @@ export class AccountService implements IAccountService {
         username,
       );
       if (existingUser && existingUser.id !== userId) {
-        throw new ConflictError("Username", username);
+        throw new UsernameUnavailableError(username);
       }
 
       await this.db.transaction(async (tx) => {

@@ -524,6 +524,16 @@ const faAuth: Record<string, TranslationEntry> = {
     message: "نام کاربری الزامی است",
     description: "Validation error when username is missing",
   },
+  "auth.usernameReserved": {
+    message: "این نام کاربری رزرو شده است. نام دیگری انتخاب کنید.",
+    description:
+      "Error when the username someone chose is one the service keeps for itself",
+  },
+  "auth.usernameTaken": {
+    message: "این نام کاربری قبلاً گرفته شده است. نام دیگری انتخاب کنید.",
+    description:
+      "Error when the username someone chose belongs to someone else",
+  },
   "auth.verifyEmail": {
     message: "تأیید ایمیل",
     description: "Button text to verify email with OTP",

@@ -565,6 +565,218 @@ describe("a sign-up", () => {
   });
 });
 
+/**
+ * The name of a new account: the one its user chose, or one made from the
+ * address. Only the Git host's answer says that a name is reserved, or that an
+ * account there has it which no row here has (w31-routine/794).
+ */
+describe("the name of a sign-up", () => {
+  const profileOf = (email: string) => ({
+    email,
+    firstName: "Carol",
+    lastName: "Example",
+    ip: "unknown",
+  });
+  const signUp = (email: string, username: string | null, on = services) =>
+    on.auth.registerUser({
+      ...profileOf(email),
+      password: "hashed",
+      username,
+    });
+  const WAYS: [string, (email: string) => Promise<unknown>][] = [
+    ["a password", (email) => signUp(email, null)],
+    [
+      "a provider",
+      (email) =>
+        services.auth.registerOidcUser({
+          ...profileOf(email),
+          oidcIdentity: { issuer: "https://id.example.com", sub: email },
+        }),
+    ],
+  ];
+  const account = async (email: string) =>
+    (await db.select().from(users).where(eq(users.email, email)))[0];
+  /** The account for `email` is `name` on both sides, each the other's. */
+  const expectNamed = async (email: string, name: string) => {
+    const user = (await account(email))!;
+    expect(user.ledger_username).toBe(name);
+    expect(host.opens(name, user.ledger_password)).toMatchObject({
+      login: name,
+      emails: [email],
+    });
+  };
+  /** An account on the Git host that no row here has. */
+  const onlyThere = (...names: string[]) => {
+    for (const name of names)
+      host.add(name, "not-carol", `${name}@elsewhere.example.com`);
+  };
+  const created = () =>
+    host.changes.filter((change) => change === "POST /admin/users").length;
+
+  describe.each(WAYS)("with %s and no username", (_way, join) => {
+    it.each([
+      ["user@example.com", "user2"],
+      ["api@example.com", "api2"],
+      ["alexander.hamiltons.x@example.com", "alexander_hamiltons"],
+    ])("for %s is %s", async (email, name) => {
+      await join(email);
+      await expectNamed(email, name);
+      expect(await db.select().from(users)).toHaveLength(1);
+      expect(host.accounts).toHaveLength(1);
+    });
+
+    it("is the next that neither side has", async () => {
+      await join_(ALICE, "carol");
+      onlyThere("carol2", "carol3");
+      await join("carol@example.org");
+      await expectNamed("carol@example.org", "carol4");
+      expect(created()).toBe(3);
+    });
+  });
+
+  it("is given up after ten that the Git host refuses, and can then be chosen", async () => {
+    const names = Array.from({ length: 10 }, (_, i) =>
+      i ? `carol${i + 1}` : "carol",
+    );
+    onlyThere(...names);
+    const refused = await signUp("carol@example.com", null).catch(
+      (error: Error) => error,
+    );
+    expect(refused).toMatchObject({
+      category: "CONFLICT",
+      metadata: { hint: expect.stringContaining("username") },
+    });
+    // It was not asked for, so nobody is told whose it is.
+    expect((refused as Error).message).not.toContain("carol");
+    expect(created()).toBe(10);
+    expect(await account("carol@example.com")).toBeUndefined();
+
+    await signUp("carol@example.com", "caroline");
+    await expectNamed("carol@example.com", "caroline");
+  });
+
+  it("is the tenth when nine are refused", async () => {
+    onlyThere("carol", ...Array.from({ length: 8 }, (_, i) => `carol${i + 2}`));
+    await signUp("carol@example.com", null);
+    await expectNamed("carol@example.com", "carol10");
+  });
+
+  it.each<[string, Fate[]]>([
+    ["lost", ["answered", "lost"]],
+    ["an empty 500", ["answered", "500"]],
+    ["lost, and the first did not arrive", ["answered", "never", "lost"]],
+  ])("is the same when the answer to it is %s", async (_how, turns) => {
+    fates(...turns);
+    await signUp("user@example.com", null);
+    await expectNamed("user@example.com", "user2");
+    expect(host.accounts).toHaveLength(1);
+  });
+
+  it.each<[string, () => void, object, number]>([
+    [
+      "the change may have been made",
+      () => {
+        fates("lost");
+        host.silent = true;
+      },
+      unconfirmed,
+      1,
+    ],
+    [
+      "another account there has the address",
+      () => void host.add("someone", "not-carol", "carol@example.com"),
+      { category: "INTERNAL_SERVER_ERROR" },
+      1,
+    ],
+    [
+      "the Git host refuses the name and cannot be asked whose it is",
+      () => {
+        onlyThere("carol");
+        host.silent = true;
+      },
+      { category: "SERVICE_UNAVAILABLE" },
+      1,
+    ],
+  ])(
+    "is not tried again under another when %s",
+    async (_when, set, error, times) => {
+      set();
+      await expect(signUp("carol@example.com", null)).rejects.toMatchObject(
+        error,
+      );
+      expect(created()).toBe(times);
+      expect(host.called("carol2")).toBeUndefined();
+      expect(await account("carol@example.com")).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ["no username", null, "user2"],
+    ["a username", "carol", "carol"],
+  ])(
+    "is %s's for an account that an earlier sign-up left",
+    async (_how, username, name) => {
+      const transaction = jest.mocked(db.transaction);
+      const run = transaction.getMockImplementation()!;
+      // The one for `user` is refused; the next ends before its commit.
+      transaction
+        .mockImplementationOnce(run)
+        .mockImplementationOnce((work, config) => {
+          dies = true;
+          return run(work, config);
+        });
+      await expect(signUp("user@example.com", null)).rejects.toThrow("ended");
+      const { id } = host.called("user2")!;
+      expect(await account("user@example.com")).toBeUndefined();
+
+      // Asking for the reserved one changes nothing of it.
+      await expect(signUp("user@example.com", "user")).rejects.toMatchObject({
+        metadata: { reasonCode: "USERNAME_RESERVED" },
+      });
+      expect(host.called("user2")?.id).toBe(id);
+
+      await signUp("user@example.com", username, build());
+      await expectNamed("user@example.com", name);
+      expect(host.accounts.map((kept) => kept.id)).toEqual([id]);
+    },
+  );
+
+  it("is another for each of three at once, on two servers", async () => {
+    const emails = ["carol@a.example", "carol@b.example", "carol@c.example"];
+    const other = build();
+    await Promise.all(
+      emails.map((email, i) => signUp(email, null, i ? other : services)),
+    );
+    const names = await Promise.all(
+      emails.map(async (email) => {
+        const { ledger_username } = (await account(email))!;
+        await expectNamed(email, ledger_username);
+        return ledger_username;
+      }),
+    );
+    expect(names.sort()).toEqual(["carol", "carol2", "carol3"]);
+  });
+
+  it.each([
+    ["user", "USERNAME_RESERVED", "user is reserved"],
+    ["theirs", "USERNAME_TAKEN", "theirs"],
+  ])(
+    "that its user chose, %s, is refused and never changed",
+    async (username, reasonCode, reason) => {
+      onlyThere("theirs");
+      await expect(signUp("carol@example.com", username)).rejects.toMatchObject(
+        {
+          category: "CONFLICT",
+          metadata: { reasonCode, reason },
+        },
+      );
+      expect(created()).toBe(1);
+      expect(host.accounts).toHaveLength(1);
+      expect(await account("carol@example.com")).toBeUndefined();
+    },
+  );
+});
+
 const keysOf = async (store: { iterator?: unknown }) => {
   const keys: string[] = [];
   const entries = store.iterator as
