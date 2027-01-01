@@ -207,8 +207,12 @@ function diffAccounts(
   localAccounts: PlaidAccount[],
 ): AccountsDiff {
   // Guard the blast radius: deleting is irreversible, so never let a single
-  // anomalous empty response wipe out every account and its transactions.
-  if (remoteAccounts.length === 0 && localAccounts.length > 0) {
+  // anomalous empty response wipe out every account and its transactions. Nor may
+  // a sync take it for "not shared", and leave transactions out for good.
+  if (
+    remoteAccounts.length === 0 &&
+    (localAccounts.length > 0 || !allowDeletes)
+  ) {
     reconcileLogger.error(
       "Plaid returned zero accounts; refusing to reconcile",
       { itemId, localAccountsCount: localAccounts.length },

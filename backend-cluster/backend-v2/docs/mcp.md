@@ -1398,7 +1398,9 @@ After linking:
 2. Call `syncBankTransactions` with the connection's `id` as `itemId` to pull
    bank transactions into staging. A sync that fails while it reads from the
    bank leaves the staged rows as they were; call it again
-   (w31-routine/679).
+   (w31-routine/679). One that answers `SERVICE_UNAVAILABLE` because the bank
+   did not name the account of some transactions has staged the others; the
+   next sync that gets an answer brings the rest (w31-routine/778).
 3. Read `bank-transactions/unsynced` or call `listStagedBankTransactions`
    (optionally with an account's `id` as `accountId` to select one bank
    account, and a `limit` of at most 100 to read a large staging area in

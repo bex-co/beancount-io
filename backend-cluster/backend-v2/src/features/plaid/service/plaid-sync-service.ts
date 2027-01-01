@@ -45,7 +45,7 @@ import {
 } from "../utils/plaid-mapper";
 import { stagedRowCurrency } from "../utils/bank-currency";
 import { resumeWarnedBank } from "../utils/bank-warning";
-import { reconcileAccounts } from "../utils/reconcile-accounts";
+import { syncAccounts } from "../utils/sync-accounts";
 import {
   findRepeatedTransactions,
   staysWhenRemoved,
@@ -76,6 +76,7 @@ import {
 } from "../utils/plaid-constants";
 import type {
   BeancountTransaction,
+  PlaidApiTransaction,
   PlaidError,
   PlaidTransactionsSyncResult,
 } from "../types";
@@ -205,6 +206,15 @@ function nameBookedRows(rows: readonly { transactionId: string }[]): string {
     ? `Transaction ${rows[0].transactionId}`
     : `Transactions ${rows.map((row) => JSON.stringify(row.transactionId)).join(", ")}`;
 }
+
+/**
+ * Whether Postgres refuses a value of the row itself, its class 22: a number that is
+ * too large, or text that it cannot store. Any other failure is not the row's.
+ */
+const isRefusedValue = (error: unknown) =>
+  [error, (error as Error | undefined)?.cause].some((e) =>
+    /^22/.test(String((e as { code?: unknown } | undefined)?.code)),
+  );
 
 export class PlaidSyncService implements IPlaidSyncService {
   constructor(
@@ -462,6 +472,25 @@ export class PlaidSyncService implements IPlaidSyncService {
     return askBankError(this.plaidClient, readBankToken(item));
   }
 
+  /**
+   * Plaid sends each change once for each cursor, so a row that the cursor moves
+   * past never comes again. It is saved last, and only when every row of the update
+   * is settled (w31-routine/778). Otherwise the sync writes what it can, which a
+   * repeat finds stored, and fails, so that it is tried again (w31-routine/752).
+   *
+   * | A row that is not written                              | The cursor |
+   * | ------------------------------------------------------ | ---------- |
+   * | It is stored already, or the same update removes it    | moves      |
+   * | It changes or removes one that is not stored: the user | moves      |
+   * |   has discarded that one, or its account was left out  |            |
+   * | Its account is switched off                            | moves      |
+   * | Its account is not shared with us, as Plaid answers    | moves      |
+   * |   after it has sent the row, or is another bank's      |            |
+   * | Its account is unknown, and Plaid does not say whose   | stays      |
+   * | Postgres refuses one of its values                     | stays      |
+   * | A page or a query fails: the sync ends there           | stays      |
+   * | In a preview, which reads the first page only          | stays      |
+   */
   private async syncItemTransactionsImpl(
     itemId: string,
     principal: AuthorizationPrincipal,
@@ -474,6 +503,10 @@ export class PlaidSyncService implements IPlaidSyncService {
     const { userId } = principal;
     const startedAt = new Date();
     let item: PlaidItem | null = null;
+    let totalFetched = 0;
+    let totalAdded = 0;
+    let totalModified = 0;
+    let totalRemoved = 0;
 
     try {
       item = await this.models.plaidItem.getById(this.db, itemId);
@@ -506,22 +539,14 @@ export class PlaidSyncService implements IPlaidSyncService {
       // tab, network error) — without this the new account's transactions would
       // be silently dropped by the enabled-accounts filter below.
       //
-      // Additive only: removing accounts destroys their stored transactions, so
-      // that stays gated behind an explicit, user-confirmed reconcile.
-      let previewedNewAccountIds: string[] = [];
-      let previewedRenewals: PlaidAccount[] = [];
+      // It can also fail, and the update goes on without it: when a transaction
+      // belongs to an account that is not known, Plaid is asked again.
+      const bankAccounts = syncAccounts(
+        { plaidClient: this.plaidClient, models: this.models, db: this.db },
+        { itemId, accessToken, dryRun },
+      );
       try {
-        const refresh = await reconcileAccounts(
-          { plaidClient: this.plaidClient, models: this.models, db: this.db },
-          // A preview must not write, so its account refresh is also a
-          // preview. The would-be accounts still count toward the numbers
-          // below, because a real sync creates them enabled before filtering.
-          { itemId, accessToken, allowDeletes: false, dryRun },
-        );
-        previewedNewAccountIds = (refresh.wouldAdd ?? []).map(
-          (account) => account.accountId,
-        );
-        previewedRenewals = refresh.wouldRenew ?? [];
+        await bankAccounts.refresh();
       } catch (err) {
         syncLogger.warn("Failed to refresh accounts before sync; continuing", {
           itemId,
@@ -529,48 +554,55 @@ export class PlaidSyncService implements IPlaidSyncService {
         });
       }
 
-      const enabledAccounts = (
-        await this.models.plaidAccount.getEnabledByItemId(this.db, itemId)
-      ).map(
-        (account) =>
-          previewedRenewals.find(({ id }) => id === account.id) ?? account,
-      );
-      const findRepeated = (
-        added: PlaidTransactionsSyncResult["added"],
-        removed: ReadonlySet<string>,
-      ) =>
-        findRepeatedTransactions(
-          { models: this.models, db: this.db },
-          enabledAccounts,
-          added,
-          removed,
+      syncLogger.debug("Starting transaction sync", {
+        itemId,
+        userId,
+        syncType,
+      });
+
+      // Every page is read before the first row is written. Plaid can put a
+      // posted charge and the removal of its pending version on different
+      // pages of one update, and after a failed page the update starts again
+      // from the stored cursor. Written page by page, a failure between the
+      // two left both staged, to be booked twice (w31-routine/679). A preview
+      // is of the first page.
+      let cursor = item.transactionsCursor;
+      let hasMore = true;
+      const pages: PlaidTransactionsSyncResult[] = [];
+      do {
+        const page = await this.plaidClient.transactionsSync(
+          accessToken,
+          cursor,
         );
+        pages.push(page);
+        totalFetched +=
+          page.added.length + page.modified.length + page.removed.length;
+        cursor = page.nextCursor;
+        hasMore = page.hasMore;
+      } while (hasMore && !dryRun);
+      const { removed, kept } = settleUpdate(pages);
+
+      const {
+        enabled: enabledAccounts,
+        enabledIds: enabledAccountIds,
+        failure: accountsFailure,
+      } = await bankAccounts.find(
+        kept.flatMap(({ added, modified }) => [...added, ...modified]),
+      );
+      const enabledAccountRowIds = new Set(
+        enabledAccounts.map((acc) => acc.id),
+      );
+      const repeated = await findRepeatedTransactions(
+        { models: this.models, db: this.db },
+        enabledAccounts,
+        kept.flatMap(({ added }) => added),
+        removed,
+      );
       const staysStored = (row: PlaidTransaction) =>
         staysWhenRemoved(
           row,
           enabledAccounts.find(({ id }) => id === row.plaidAccountId),
         );
-      const enabledAccountIds = new Set([
-        ...enabledAccounts.map((acc) => acc.accountId),
-        ...previewedNewAccountIds,
-      ]);
-      const enabledAccountRowIds = new Set(
-        enabledAccounts.map((acc) => acc.id),
-      );
-
-      syncLogger.debug("Starting transaction sync", {
-        itemId,
-        userId,
-        syncType,
-        enabledAccountsCount: enabledAccounts.length,
-      });
-
-      let totalFetched = 0;
-      let totalAdded = 0;
-      let totalModified = 0;
-      let totalRemoved = 0;
-      let cursor = item.transactionsCursor;
-      let hasMore = true;
 
       // A preview runs on its own path rather than guarding the writes below.
       // The write loop mutates in four places and persists the cursor at the
@@ -582,14 +614,9 @@ export class PlaidSyncService implements IPlaidSyncService {
       // but nothing here is persisted and the cursor is not advanced, so the
       // real sync that follows returns exactly this.
       if (dryRun) {
-        const preview = await this.plaidClient.transactionsSync(
-          accessToken,
-          cursor,
-        );
-        const {
-          removed,
-          kept: [{ added, modified }],
-        } = settleUpdate([preview]);
+        // Refused as the sync would be.
+        if (accountsFailure) throw accountsFailure;
+        const [{ added, modified }] = kept;
         // Count only what the writes below would change for this page,
         // with reads alone: an added transaction it already holds is
         // skipped, a modified one counts only when the stored row sits on
@@ -600,7 +627,6 @@ export class PlaidSyncService implements IPlaidSyncService {
           enabledAccounts.find((acc) => acc.accountId === accountId);
         const rowIdFor = (accountId: string) =>
           accountRecordFor(accountId)?.id ?? `new:${accountId}`;
-        const repeated = await findRepeated(added, removed);
         const addedOnRow = new Map<string, string>();
         let wouldAdd = 0;
         for (const tx of added) {
@@ -651,10 +677,7 @@ export class PlaidSyncService implements IPlaidSyncService {
         }
         return {
           success: true,
-          transactionsFetched:
-            preview.added.length +
-            preview.modified.length +
-            preview.removed.length,
+          transactionsFetched: totalFetched,
           transactionsAdded: 0,
           transactionsModified: 0,
           transactionsRemoved: 0,
@@ -662,32 +685,9 @@ export class PlaidSyncService implements IPlaidSyncService {
           wouldAdd,
           wouldModify,
           wouldRemove,
-          morePagesAvailable: preview.hasMore,
+          morePagesAvailable: hasMore,
         };
       }
-
-      // Every page is read before the first row is written. Plaid can put a
-      // posted charge and the removal of its pending version on different
-      // pages of one update, and after a failed page the update starts again
-      // from the stored cursor. Written page by page, a failure between the
-      // two left both staged, to be booked twice (w31-routine/679).
-      const pages: PlaidTransactionsSyncResult[] = [];
-      while (hasMore) {
-        const page = await this.plaidClient.transactionsSync(
-          accessToken,
-          cursor,
-        );
-        pages.push(page);
-        totalFetched +=
-          page.added.length + page.modified.length + page.removed.length;
-        cursor = page.nextCursor;
-        hasMore = page.hasMore;
-      }
-      const { removed, kept } = settleUpdate(pages);
-      const repeated = await findRepeated(
-        kept.flatMap(({ added }) => added),
-        removed,
-      );
 
       // Removals first, so that a write that fails, or an import during the
       // sync, does not find the pair staged either.
@@ -706,6 +706,10 @@ export class PlaidSyncService implements IPlaidSyncService {
             );
             continue;
           }
+          // The account that is not known may be this one's, under a new id. Only
+          // once that is known does a booked row stay stored, so that it is not
+          // booked again when it comes under that id. The removal comes again too.
+          if (accountsFailure && existing.syncedToLedger) continue;
           const deleted = await this.models.plaidTransaction.deleteForAccount(
             this.db,
             existing.id,
@@ -715,96 +719,122 @@ export class PlaidSyncService implements IPlaidSyncService {
         }
       }
 
-      for (const { added, modified } of kept) {
-        for (const tx of added) {
-          const accountRecord = enabledAccounts.find(
-            (acc) => acc.accountId === tx.accountId,
-          );
-          if (!accountRecord) continue;
+      let refusedRows = 0;
+      /**
+       * Write one row. One that Postgres refuses, which it does each time, does not
+       * keep out those after it.
+       */
+      const settle = async (
+        { transactionId }: PlaidApiTransaction,
+        write: () => Promise<void>,
+      ) => {
+        try {
+          await write();
+        } catch (error) {
+          if (!isRefusedValue(error)) throw error;
+          refusedRows += 1;
+          syncLogger.error("A transaction could not be stored", {
+            itemId,
+            transactionId,
+            error: summarizeHttpError(error),
+          });
+        }
+      };
+      const add = async (tx: PlaidApiTransaction) => {
+        const accountRecord = enabledAccounts.find(
+          (acc) => acc.accountId === tx.accountId,
+        );
+        if (!accountRecord) return;
 
-          const existing =
-            await this.models.plaidTransaction.getByTransactionId(
-              this.db,
-              tx.transactionId,
-            );
-          if (existing) {
-            syncLogger.debug("Transaction already exists, skipping", {
-              transactionId: tx.transactionId,
-            });
-            continue;
-          }
-
-          const input = {
-            plaidAccountId: accountRecord.id,
+        const existing = await this.models.plaidTransaction.getByTransactionId(
+          this.db,
+          tx.transactionId,
+        );
+        if (existing) {
+          syncLogger.debug("Transaction already exists, skipping", {
             transactionId: tx.transactionId,
-            pendingTransactionId: tx.pendingTransactionId ?? undefined,
+          });
+          return;
+        }
+
+        const input = {
+          plaidAccountId: accountRecord.id,
+          transactionId: tx.transactionId,
+          pendingTransactionId: tx.pendingTransactionId ?? undefined,
+          date: new Date(tx.date),
+          amount: tx.amount.toString(),
+          merchantName: tx.merchantName ?? undefined,
+          name: tx.name,
+          category: tx.category ? JSON.stringify(tx.category) : undefined,
+          isPending: tx.isPending,
+        };
+        const repeat = repeated.get(tx.transactionId);
+        if (repeat?.isBooked) {
+          await this.replaceBookedRow(repeat.earlier, input);
+          return;
+        }
+        // Each names the other, so that the import asks whichever comes first.
+        if (repeat && !repeat.earlier.syncedToLedger) {
+          await this.models.plaidTransaction.updateForAccount(
+            this.db,
+            repeat.earlier.id,
+            accountRecord.id,
+            { mayRepeatTransactionId: tx.transactionId },
+          );
+        }
+        await this.models.plaidTransaction.create(this.db, {
+          ...input,
+          mayRepeatTransactionId: repeat?.earlier.transactionId,
+        });
+
+        totalAdded += 1;
+      };
+      const modify = async (tx: PlaidApiTransaction) => {
+        const accountRecord = enabledAccounts.find(
+          (account) => account.accountId === tx.accountId,
+        );
+        if (!accountRecord) return;
+        const existing = await this.models.plaidTransaction.getByTransactionId(
+          this.db,
+          tx.transactionId,
+        );
+        if (!existing) {
+          syncLogger.warn("Modified transaction not found in database", {
+            transactionId: tx.transactionId,
+          });
+          return;
+        }
+
+        const updated = await this.models.plaidTransaction.updateForAccount(
+          this.db,
+          existing.id,
+          accountRecord.id,
+          {
             date: new Date(tx.date),
             amount: tx.amount.toString(),
-            merchantName: tx.merchantName ?? undefined,
+            merchantName: tx.merchantName ?? null,
             name: tx.name,
-            category: tx.category ? JSON.stringify(tx.category) : undefined,
+            category: tx.category ? JSON.stringify(tx.category) : null,
             isPending: tx.isPending,
-          };
-          const repeat = repeated.get(tx.transactionId);
-          if (repeat?.isBooked) {
-            await this.replaceBookedRow(repeat.earlier, input);
-            continue;
-          }
-          // Each names the other, so that the import asks whichever comes first.
-          if (repeat && !repeat.earlier.syncedToLedger) {
-            await this.models.plaidTransaction.updateForAccount(
-              this.db,
-              repeat.earlier.id,
-              accountRecord.id,
-              { mayRepeatTransactionId: tx.transactionId },
-            );
-          }
-          await this.models.plaidTransaction.create(this.db, {
-            ...input,
-            mayRepeatTransactionId: repeat?.earlier.transactionId,
-          });
+            // Kept once known: the import asks the ledger about it.
+            ...(tx.pendingTransactionId && {
+              pendingTransactionId: tx.pendingTransactionId,
+            }),
+          },
+        );
 
-          totalAdded += 1;
-        }
-
-        for (const tx of modified) {
-          const accountRecord = enabledAccounts.find(
-            (account) => account.accountId === tx.accountId,
-          );
-          if (!accountRecord) continue;
-          const existing =
-            await this.models.plaidTransaction.getByTransactionId(
-              this.db,
-              tx.transactionId,
-            );
-          if (!existing) {
-            syncLogger.warn("Modified transaction not found in database", {
-              transactionId: tx.transactionId,
-            });
-            continue;
-          }
-
-          const updated = await this.models.plaidTransaction.updateForAccount(
-            this.db,
-            existing.id,
-            accountRecord.id,
-            {
-              date: new Date(tx.date),
-              amount: tx.amount.toString(),
-              merchantName: tx.merchantName ?? null,
-              name: tx.name,
-              category: tx.category ? JSON.stringify(tx.category) : null,
-              isPending: tx.isPending,
-              // Kept once known: the import asks the ledger about it.
-              ...(tx.pendingTransactionId && {
-                pendingTransactionId: tx.pendingTransactionId,
-              }),
-            },
-          );
-
-          if (updated) totalModified += 1;
-        }
+        if (updated) totalModified += 1;
+      };
+      for (const { added, modified } of kept) {
+        for (const tx of added) await settle(tx, () => add(tx));
+        for (const tx of modified) await settle(tx, () => modify(tx));
       }
+
+      if (accountsFailure) throw accountsFailure;
+      if (refusedRows > 0)
+        throw new InternalServerError(
+          `${refusedRows} of the bank's transactions could not be stored here; the others were`,
+        );
 
       const itemUpdated = await this.models.plaidItem.updateForBinding(
         this.db,
@@ -876,10 +906,11 @@ export class PlaidSyncService implements IPlaidSyncService {
           syncType,
           startedAt,
           status: "failed",
-          transactionsFetched: 0,
-          transactionsAdded: 0,
-          transactionsModified: 0,
-          transactionsRemoved: 0,
+          // What it has written stays.
+          transactionsFetched: totalFetched,
+          transactionsAdded: totalAdded,
+          transactionsModified: totalModified,
+          transactionsRemoved: totalRemoved,
           errorMessage: error instanceof Error ? error.message : String(error),
           completedAt: new Date(),
         });

@@ -1260,6 +1260,15 @@ while the earlier one is in the ledger or in the same import: the caller shows t
 user both, discards the row if they are the same, and adds it as an entry of its own
 if not.
 
+A sync passes over no transaction because it does not know the account
+(w31-routine/778). When Plaid sends one of an account that is not stored, as when the
+user has just shared it, the sync asks for the accounts again. Without an answer it
+stages the other transactions and answers `SERVICE_UNAVAILABLE` with a hint to sync
+again, and a later sync gets everything that is missing; a preview answers the same
+and writes nothing. When Plaid's answer is that the user has to sign in, the sync
+answers that. Only the transactions of an account that Plaid then does not name are
+left out.
+
 A bank that is being linked while its ledger or its user's account is deleted is
 not stored, and its connection is ended at Plaid (w31-routine/768).
 `exchangePlaidPublicToken`, which only GraphQL has, then answers `NOT_FOUND` with
