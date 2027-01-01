@@ -34,12 +34,10 @@ import {
   rethrowFavaError,
   unwrapFavaResponse,
   FavaApiClient,
-  FavaApiError,
   ledgerNameExistsConflict,
   ledgerNameReservedConflict,
 } from "@/foundation/fava";
 import { type IPlaidClient } from "@/features/plaid/service/plaid-client";
-import { readBankToken } from "@/features/plaid/utils/read-bank-token";
 import {
   defaultLedgerTemplate,
   ledgerWithMultipleFilesTemplate,
@@ -127,7 +125,9 @@ import { operationNotAllowedFromCause } from "@/features/ledger/utils/operation-
 import { commitRename } from "@/features/ledger/utils/rename-write-race";
 import type { LedgerPinCache } from "@/features/ledger/utils/ledger-pin-resolver";
 import type { OwnedLedger } from "@/features/ledger/operations/owned-ledgers";
+import { isLedgerGone } from "@/features/ledger/operations/is-ledger-gone";
 import { queueReceiptCleanup } from "@/features/ledger/operations/queue-receipt-cleanup";
+import { removeBankConnections } from "@/features/ledger/operations/remove-bank-connections";
 import { revokePinnedCredentials } from "@/features/ledger/operations/revoke-pinned-credentials";
 import { filterNullish } from "@/shared/tools";
 import { processBatch } from "@/shared/batch-processor";
@@ -1270,7 +1270,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       if (
         error instanceof ForbiddenError ||
         repo === null ||
-        !(await this.isLedgerGone(repo.ledgerRepoId))
+        !(await this.isConfirmedGone(repo.ledgerRepoId))
       ) {
         throw error;
       }
@@ -1278,7 +1278,16 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     this.pinCache?.forget();
 
     if (repo !== null) {
-      await this.removeBankConnections(repo.ledgerRepoId, ledgerId);
+      await removeBankConnections(
+        {
+          models: this.models,
+          db: this.db,
+          plaidClient: this.plaidClient,
+          log: workflowLogger,
+          during: "ledger deletion",
+        },
+        { ledgerRepoId: repo.ledgerRepoId, ledgerId },
+      );
       await revokePinnedCredentials(this.models, this.db, {
         ledgerRepoId: repo.ledgerRepoId,
         ledgerId,
@@ -1308,75 +1317,20 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     }
   }
 
-  /**
-   * Whether the host, asked as its administrator, has no ledger with this ID.
-   * Only its 404 says so; a failed lookup does not.
-   */
-  private async isLedgerGone(ledgerRepoId: number): Promise<boolean> {
+  /** Whether the host says that the ledger is gone; a failed lookup does not. */
+  private async isConfirmedGone(ledgerRepoId: number): Promise<boolean> {
     try {
-      await this.favaClientFactory
-        .getAdminClient()
-        .admin.getLedgerByRepoId(ledgerRepoId);
-      return false;
+      return await isLedgerGone(
+        this.favaClientFactory.getAdminClient(),
+        ledgerRepoId,
+      );
     } catch (error) {
-      if (error instanceof FavaApiError && error.status === 404) return true;
       workflowLogger.warn(
         "Could not tell whether a ledger whose delete failed is gone; its bank connections and pinned credentials stay",
         { ledgerRepoId, error: summarizeHttpError(error) },
       );
       return false;
     }
-  }
-
-  /**
-   * End every member's bank connections to a ledger that is gone. Each is
-   * revoked at Plaid while its row still holds the token, and the rows go
-   * whether or not Plaid answered: nothing would retry them, and their owners
-   * can no longer see or unlink them.
-   *
-   * Never throws: the ledger is already deleted, so a failure is logged.
-   */
-  private async removeBankConnections(
-    ledgerRepoId: number,
-    ledgerId: string,
-  ): Promise<void> {
-    try {
-      const items = await this.models.plaidItem.getByLedgerRepoId(
-        this.db,
-        ledgerRepoId,
-      );
-      await this.revokePlaidItems(items, ledgerRepoId, ledgerId);
-      await this.models.plaidItem.deleteByLedgerRepoId(this.db, ledgerRepoId);
-    } catch (error) {
-      workflowLogger.error(
-        "Failed to remove a deleted ledger's bank connections; their rows stay",
-        { ledgerId, ledgerRepoId, error: summarizeHttpError(error) },
-      );
-    }
-  }
-
-  private async revokePlaidItems(
-    items: readonly { id: string; accessToken: string }[],
-    ledgerRepoId: number,
-    ledgerId: string,
-  ): Promise<void> {
-    await Promise.allSettled(
-      items.map(async (item) => {
-        try {
-          await this.plaidClient.removeItem(readBankToken(item));
-        } catch (error) {
-          workflowLogger.warn(
-            "Failed to remove Plaid Item during ledger deletion (may already be removed)",
-            {
-              ledgerId,
-              ledgerRepoId,
-              itemId: item.id,
-              error: summarizeHttpError(error),
-            },
-          );
-        }
-      }),
-    );
   }
 
   async createLedgerFile({

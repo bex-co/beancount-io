@@ -341,6 +341,7 @@ export function buildServiceLayer(input: {
       storeBilling,
       pins,
       input.config.receiptDeletion ? assetStorage : undefined,
+      input.clients.cacheHelper,
     ),
     auth,
     oidcLogin: new OidcLoginService(

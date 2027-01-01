@@ -44,6 +44,8 @@ export const CACHE_KEYS = {
     /** Magic link tokens owned by a user (array of ids). */
     magicLinkTokensByUser: (userId: string) =>
       `auth:magic_link_token:user:${userId}`,
+    /** The ledgers that a user's unfinished account deletion purges. */
+    accountPurgeByUser: (userId: string) => `auth:account_purge:user:${userId}`,
     /** Signup OTP session by id. */
     signupOtpSessionById: (id: string) => `auth:signup_otp_session:id:${id}`,
     /** Signup OTP session id for an email (one-to-one mapping). */

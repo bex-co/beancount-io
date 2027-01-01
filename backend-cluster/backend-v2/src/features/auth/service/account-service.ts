@@ -15,24 +15,36 @@ import {
 import {
   countOwnedLedgers,
   ownedLedgerRefs,
+  type LedgerRef,
   type OwnedLedger,
 } from "@/features/ledger/operations/owned-ledgers";
+import { isLedgerGone } from "@/features/ledger/operations/is-ledger-gone";
 import { queueReceiptCleanup } from "@/features/ledger/operations/queue-receipt-cleanup";
+import {
+  endBanksAtPlaid,
+  removeBankConnections,
+} from "@/features/ledger/operations/remove-bank-connections";
 import { revokePinnedCredentials } from "@/features/ledger/operations/revoke-pinned-credentials";
 import type { LedgerPinCache } from "@/features/ledger/utils/ledger-pin-resolver";
-import type { FavaApiClient } from "@/foundation/fava";
+import { type FavaApiClient, unwrapFavaResponse } from "@/foundation/fava";
 import type Stripe from "stripe";
 import { lock, LOCK_KEYS } from "@/shared/lock";
 import { ReportStatus } from "@/features/auth/utils/report-status";
 import { assertValidUsername } from "@/features/auth/utils/username-rule";
+import {
+  type AccountPurgeStore,
+  forgetAccountPurge,
+  recordAccountPurge,
+} from "@/features/auth/operations/account-purge-record";
 import type { IStripeService } from "@/features/stripe/service/stripe-service";
 import type { IStoreBillingService } from "@/features/store-billing/service/store-billing-service";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import type { IPlaidClient } from "@/features/plaid/service/plaid-client";
 import type { IAssetStorageService } from "@/features/s3/service/asset-storage-service";
-import { decryptToken } from "@/features/plaid/utils/encryption";
+import { processBatch } from "@/shared/batch-processor";
 import { logger } from "@/shared/logger";
 import { summarizeHttpError } from "@/shared/http-error-summary";
+import { parseLedgerId } from "@/shared/str";
 import { isSupportedCurrency } from "@/features/ledger/setup";
 import type { Identity } from "@/server/api/identity";
 import {
@@ -121,6 +133,9 @@ export interface IAccountService {
   ): Promise<UserSearchMatch[]>;
 }
 
+/** The ledgers that a deletion purges, and whether a retry would find them. */
+type AccountPurge = { ledgers: LedgerRef[]; recorded: boolean };
+
 /** The ledger service's answer for a user that is already gone. */
 function isAlreadyPurged(error: unknown): boolean {
   return (
@@ -162,6 +177,9 @@ export class AccountService implements IAccountService {
     /** Deletes a deleted account's uploads; absent unless `RECEIPT_DELETION`
      * is on. */
     private readonly uploads?: Pick<IAssetStorageService, "deleteTempAssetsOf">,
+    /** Keeps the ledgers of an unfinished deletion for its retry; absent where
+     * no account is deleted. */
+    private readonly purgeStore?: AccountPurgeStore,
   ) {}
 
   public getUserProfile = async (
@@ -417,19 +435,32 @@ export class AccountService implements IAccountService {
     // the banks unlinked (w21/157). A user already purged (a retry after a
     // lost response) answers 404, which is done, not a failure.
     let ownedLedgers: OwnedLedger[] = [];
+    let purge: AccountPurge = { ledgers: [], recorded: false };
     if (user.ledger_username) {
       const ledgerAdmin = this.favaClientFactory.getAdminClient();
       // The purge removes the user's repositories, so they are read
       // first: credentials pinned to them are revoked once the account is
       // gone, and their receipts are deleted by the scheduled clean-up.
-      ownedLedgers = await this.readOwnedLedgers(
+      const listed = await this.readOwnedLedgers(
         ledgerAdmin,
         userId,
         user.ledger_username,
       );
+      ownedLedgers = listed ?? [];
       for (const ledger of ownedLedgers) {
         await queueReceiptCleanup(this.models, this.db, ledger);
       }
+      // Their banks end below. Recorded first, because a retry after the
+      // purge has no list to read.
+      purge = await this.recordPurge(
+        userId,
+        listed ??
+          (await this.findLedgersByBanks(
+            ledgerAdmin,
+            userId,
+            user.ledger_username,
+          )),
+      );
       try {
         await ledgerAdmin.admin.deleteUser(user.ledger_username);
       } catch (error) {
@@ -498,21 +529,22 @@ export class AccountService implements IAccountService {
       }
     }
 
-    const plaidItems = await this.models.plaidItem.getByUserId(this.db, userId);
-    if (plaidItems.length > 0) {
-      await Promise.allSettled(
-        plaidItems.map(async (item) => {
-          try {
-            await this.plaidClient.removeItem(decryptToken(item.accessToken));
-          } catch (error) {
-            accountLogger.warn(
-              "Failed to remove Plaid Item during account deletion (may already be removed)",
-              { userId, itemId: item.id, error: summarizeHttpError(error) },
-            );
-          }
-        }),
+    // Every member's banks on the purged ledgers, then the user's own on
+    // others'. As late as this, so that a bank linked since the purge is seen.
+    // With the account gone nobody could end one that was missed, so a failure
+    // stops the deletion too. Unrecorded, a retry would know no more.
+    if (!(await this.removePurgedBanks(purge.ledgers)) && purge.recorded) {
+      throw new ServiceUnavailableError(
+        "Bank connection clean-up",
+        60,
+        "The account was not deleted yet: bank connections to its ledgers could not be removed. Delete it again in a minute to finish.",
       );
     }
+    await endBanksAtPlaid(
+      this.endBanksDeps,
+      await this.models.plaidItem.getByUserId(this.db, userId),
+      { userId },
+    );
 
     await this.db.transaction(async (tx) => {
       // The user row before its sessions, the order a password reset and a
@@ -550,23 +582,33 @@ export class AccountService implements IAccountService {
     // Delete Redis data (separate storage, outside transaction)
     await this.models.emailToken.deleteByUserId(userId);
     await this.models.magicLinkToken.deleteByUserId(userId);
+    if (this.purgeStore && purge.recorded) {
+      await forgetAccountPurge(this.purgeStore, userId);
+    }
     await this.deleteUploads(userId);
     return true;
   };
 
+  private get endBanksDeps() {
+    return {
+      plaidClient: this.plaidClient,
+      log: accountLogger,
+      during: "account deletion" as const,
+    };
+  }
+
   /**
-   * The ledgers the user owns, or none when they cannot be read. They serve
-   * only the credential revocation and the receipt clean-up after the
-   * deletion, so a failed read never stops it: one repository Gitea cannot
-   * render fails the list every time, and an outage stops the purge next. A
-   * failure that may pass is read once more, if it came soon. A retry whose
-   * purge already happened finds none.
+   * The ledgers the user owns, or null when they cannot be read. They serve
+   * only what is cleaned up after the purge, so a failed read never stops the
+   * deletion: one repository Gitea cannot render fails the list every time,
+   * and an outage stops the purge next. A failure that may pass is read once
+   * more, if it came soon. A retry whose purge already happened finds none.
    */
   private readOwnedLedgers = async (
     ledgerAdmin: FavaApiClient,
     userId: string,
     ledgerUsername: string,
-  ): Promise<OwnedLedger[]> => {
+  ): Promise<OwnedLedger[] | null> => {
     const read = () => ownedLedgerRefs(ledgerAdmin, ledgerUsername);
     const started = performance.now();
     try {
@@ -584,8 +626,117 @@ export class AccountService implements IAccountService {
         "Could not list a deleted account's ledgers; credentials pinned to them are not revoked, and their receipts are not queued for deletion",
         { userId, error },
       );
-      return [];
+      return error instanceof NotFoundError ? [] : null;
     }
+  };
+
+  /**
+   * Those of the user's ledgers that have a bank, when the list of all cannot
+   * be read: every ledger with a bank is looked up on its own, and is the
+   * user's only when Gitea says so. A bank on one that cannot be read either
+   * stays, and the log names the ledger.
+   */
+  private findLedgersByBanks = async (
+    ledgerAdmin: FavaApiClient,
+    userId: string,
+    ledgerUsername: string,
+  ): Promise<LedgerRef[]> => {
+    const owned: LedgerRef[] = [];
+    const unread: number[] = [];
+    try {
+      const signal = AbortSignal.timeout(LIST_AGAIN_WITHIN_MS);
+      const lookUp = async (ledgerRepoId: number) => {
+        try {
+          const { full_name: ledgerId } = await unwrapFavaResponse(
+            ledgerAdmin.admin.getLedgerByRepoId(ledgerRepoId, { signal }),
+            "get ledger",
+          );
+          const { ledgerOwner } = parseLedgerId(ledgerId);
+          if (ledgerOwner.toLowerCase() === ledgerUsername.toLowerCase())
+            owned.push({ ledgerRepoId, ledgerId });
+        } catch (error) {
+          if (!(error instanceof NotFoundError)) unread.push(ledgerRepoId);
+        }
+      };
+      await processBatch(
+        await this.models.plaidItem.getLedgerRepoIds(this.db),
+        lookUp,
+        { batchSize: 10 },
+      );
+    } catch (error) {
+      accountLogger.error(
+        "Could not read which ledgers have a bank; bank connections to a deleted account's ledgers stay",
+        { userId, error: summarizeHttpError(error) },
+      );
+    }
+    if (unread.length > 0) {
+      accountLogger.error(
+        "Could not tell whose ledgers these are; if a deleted account's, bank connections to them stay",
+        { userId, ledgerRepoIds: unread },
+      );
+    }
+    return owned;
+  };
+
+  /**
+   * Record the ledgers that are about to be purged, and add those an earlier
+   * attempt recorded. Never stops a deletion: without a record this attempt
+   * still cleans up after its own purge.
+   */
+  private recordPurge = async (
+    userId: string,
+    ledgers: LedgerRef[],
+  ): Promise<AccountPurge> => {
+    if (!this.purgeStore) return { ledgers, recorded: false };
+    try {
+      return {
+        ledgers: await recordAccountPurge(this.purgeStore, userId, ledgers),
+        recorded: true,
+      };
+    } catch (error) {
+      accountLogger.warn(
+        "Could not record the ledgers of an account that is being deleted; if this attempt stops, a retry leaves their bank connections behind",
+        { userId, error: summarizeHttpError(error) },
+      );
+      return { ledgers, recorded: false };
+    }
+  };
+
+  /**
+   * End every member's bank connections to those of `ledgers` that are gone.
+   * One that is there stays as it is: it went to another owner, or an earlier
+   * purge was refused. Never throws.
+   * @returns whether none is left
+   */
+  private removePurgedBanks = async (
+    ledgers: readonly LedgerRef[],
+  ): Promise<boolean> => {
+    let complete = true;
+    for (const ledger of ledgers) {
+      const { ledgerRepoId, ledgerId } = ledger;
+      try {
+        const banks = await this.models.plaidItem.getByLedgerRepoId(
+          this.db,
+          ledgerRepoId,
+        );
+        if (banks.length === 0) continue;
+        const ledgerAdmin = this.favaClientFactory.getAdminClient();
+        if (!(await isLedgerGone(ledgerAdmin, ledgerRepoId))) continue;
+      } catch (error) {
+        accountLogger.error(
+          "Could not tell whether a deleted account's ledger left bank connections behind",
+          { ledgerId, ledgerRepoId, error: summarizeHttpError(error) },
+        );
+        complete = false;
+        continue;
+      }
+      const removed = await removeBankConnections(
+        { ...this.endBanksDeps, models: this.models, db: this.db },
+        ledger,
+      );
+      complete &&= removed;
+    }
+    return complete;
   };
 
   /**

@@ -97,6 +97,14 @@ export class PlaidItemPostgresModel implements IPlaidItemModel {
     return result.map((row) => this.toPlainObject(row));
   }
 
+  public async getLedgerRepoIds(db: DbExecutor): Promise<number[]> {
+    const rows = await db
+      .selectDistinct({ ledgerRepoId: plaidItems.ledgerRepoId })
+      .from(plaidItems);
+
+    return rows.map((row) => row.ledgerRepoId);
+  }
+
   public async getActiveItems(
     db: DbExecutor,
     page: { afterId: string | null; limit: number },
