@@ -49,13 +49,20 @@ export function PlaidPage({
  */
 export function PlaidItemsView({
   ledgerId,
+  showsSyncs,
   children,
 }: {
   ledgerId: string;
-  /** `reading`: a newer list is on its way. */
+  /** Whether `children` shows how each bank's last sync ended. */
+  showsSyncs?: boolean;
+  /** `reading`: the list is being read again, and may hold a bank that was
+   * connected a moment ago. */
   children: (items: PlaidItem[], reading: boolean) => ReactNode;
 }) {
-  const { items, hasList, loading, error, refetch } = usePlaidItems(ledgerId);
+  const { items, hasList, loading, rereading, error, refetch } = usePlaidItems(
+    ledgerId,
+    { showsSyncs },
+  );
   const { failure, retrying, retry } = useQueryRetry(error, refetch, ledgerId);
   // A session that ends later keeps the page, which may hold a draft and asks
   // the reader to sign in again (w31-routine/700).
@@ -68,7 +75,7 @@ export function PlaidItemsView({
   });
 
   if (refused) return <PlaidAccessNotice ledgerId={ledgerId} />;
-  if (hasList) return children(items, loading);
+  if (hasList) return children(items, rereading);
   // Before the loading view, so that Retry stays in place while it reads.
   if (failure) return <PlaidErrorState onRetry={retry} retrying={retrying} />;
   return <PlaidLoadingState />;

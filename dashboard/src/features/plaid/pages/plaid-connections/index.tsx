@@ -118,7 +118,7 @@ export function PlaidConnectionsPage() {
   return (
     <PlaidPage ledgerId={ledgerId}>
       <div className="container mx-auto">
-        <PlaidItemsView ledgerId={ledgerId}>
+        <PlaidItemsView ledgerId={ledgerId} showsSyncs>
           {(items, reading) => (
             <BankConnections
               ledgerId={ledgerId}

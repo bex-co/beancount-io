@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import {
   Building2,
   CheckCircle2,
@@ -124,6 +124,21 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
   // follows would fail. Reconnect sits right next to this button.
   const canManageAccounts = item.status === "active";
 
+  // The list is also read again without a press of the reader's. When that takes
+  // Reconnect away or locks Manage accounts, the bank's name takes the focus.
+  const reconnectRef = useCallback((button: HTMLButtonElement | null) => {
+    reconnectButton.current = button;
+    return () => {
+      if (document.activeElement === button)
+        name.current?.focus({ preventScroll: true });
+      reconnectButton.current = null;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!canManageAccounts && document.activeElement === manageButton.current)
+      name.current?.focus({ preventScroll: true });
+  }, [canManageAccounts]);
+
   // An active bank has a message only when Plaid has warned that its access
   // will end. Until then it syncs (w31-routine/755).
   const accessEndsSoon = item.status === "active" && Boolean(item.errorMessage);
@@ -243,7 +258,7 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
             <div className="flex flex-wrap items-center gap-2">
               {(item.status === "requires_reauth" || accessEndsSoon) && (
                 <Button
-                  ref={reconnectButton}
+                  ref={reconnectRef}
                   size="sm"
                   variant="default"
                   className={WRAPS}

@@ -286,9 +286,9 @@ describe("Sync on Connected Accounts", () => {
       expect(router.state.location.pathname).toBe(
         `/ledger/${ledgerId}/plaid-connections`,
       );
-      // One read on load and one after the refusal; the connections page
-      // takes the refreshed list from the cache.
-      expect(itemReads).toHaveLength(2);
+      // One read on load, one after the refusal, and one when the connections
+      // page opens (w31-routine/757), which shows the refreshed list meanwhile.
+      expect(itemReads).toHaveLength(3);
     },
   );
 

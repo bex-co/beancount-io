@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { makeVar, type ApolloCache } from "@apollo/client";
+import { makeVar, NetworkStatus, type ApolloCache } from "@apollo/client";
 import {
   useApolloClient,
   useQuery,
@@ -23,6 +23,7 @@ import {
   DeletePlaidTransactionsDocument,
 } from "@/graphql/definitions";
 import type { PlaidItem } from "../types";
+import { useBankListRereads } from "./use-bank-list-rereads";
 import {
   isBankLinkUnreadable,
   isBankLoginRequired,
@@ -40,19 +41,36 @@ const disconnectedBanks = makeVar<ReadonlySet<string>>(new Set());
 export const wasBankDisconnected = (itemId: string) =>
   disconnectedBanks().has(itemId);
 
-export function usePlaidItems(ledgerId: string) {
+/** With `showsSyncs`, for a page that shows how each bank's last sync ended, one
+ * that failed is asked about again after a while. */
+export function usePlaidItems(ledgerId: string, { showsSyncs = false } = {}) {
   const disconnected = useReactiveVar(disconnectedBanks);
-  const { data, loading, error, refetch } = useQuery(GetPlaidItemsDocument, {
+  const query = useQuery(GetPlaidItemsDocument, {
     variables: { ledgerId },
+    // The server repeats a failed sync by itself, so the list is read each time
+    // a page opens, and the known one is shown meanwhile.
+    fetchPolicy: "cache-and-network",
+    // A bank action evicts the list and reads it, once.
+    nextFetchPolicy: "cache-first",
   });
+  const { data, loading, networkStatus, error, refetch } = query;
+  const items = (data?.getPlaidItems || []).filter(
+    ({ id }) => !disconnected.has(id),
+  );
+  useBankListRereads(
+    query,
+    ledgerId,
+    showsSyncs && items.some(({ lastSync }) => lastSync?.status === "failed"),
+  );
 
   return {
-    items: (data?.getPlaidItems || []).filter(
-      ({ id }) => !disconnected.has(id),
-    ),
+    items,
     /** Whether this ledger's list was read: until then no banks means unknown. */
     hasList: Boolean(data),
     loading,
+    /** After a bank action, or because the reader asked, and not only because
+     * the page has opened. */
+    rereading: networkStatus === NetworkStatus.refetch,
     error,
     refetch,
   };
