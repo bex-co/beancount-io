@@ -120,9 +120,8 @@ def _with_output(error: EngineError, logs: io.StringIO) -> EngineError:
     also the only copy: they reached neither stderr nor `--debug` (w5/143).
     They travel as `result.importer_output`, the field a preview carries.
     """
-    printed = logs.getvalue()
-    if printed and error.result is None:
-        error.result = {"importer_output": printed}
+    if printed := logs.getvalue():
+        error.result = {"importer_output": printed, **(error.result or {})}
     return error
 
 
@@ -492,7 +491,7 @@ def answer(
         sys.path.insert(0, str(config.parent))
         try:
             with capturing(logs):
-                importer = _importer(config, source, importer_name)
+                importer = _importer(config, source, importer_name, remembered=config_source == "remembered")
                 # NFC like the row accounts `_writable` normalizes, so an NFD
                 # source account still finds its own legs (w5/530).
                 try:
@@ -2372,7 +2371,25 @@ def _installed_path(file: Path) -> Path | None:
     return None
 
 
-def _importer(config: Path, source: Path, name: str | None) -> Any:
+def recognized(config: Path, source: Path) -> bool | None:
+    """Whether an importer of `config` recognizes the export, or None when the configuration cannot say.
+
+    It reads no ledger and extracts nothing. Why a configuration cannot say (a
+    package it lacks, an `identify()` that raises) is left to the import with it.
+    """
+    config = expand_path(config, "--config").resolve()
+    sys.path.insert(0, str(config.parent))
+    try:
+        with capturing(io.StringIO()):
+            return bool(_recognizing(_configured(config, None), source))
+    except (Exception, SystemExit):  # noqa: BLE001 - whatever the user's code raises
+        return None
+    finally:
+        sys.path.pop(0)
+
+
+def _configured(config: Path, name: str | None) -> list[tuple[str, Any]]:
+    """The importers of a configuration, or those `name` selects, each with the selector it answers to."""
     if not config.is_file():
         raise UsageError(f"Importer configuration not found: {config}")
     namespace = runpy.run_path(str(config))
@@ -2388,6 +2405,11 @@ def _importer(config: Path, source: Path, name: str | None) -> Any:
         if not named:
             raise UsageError(f"No importer named {name!r}; available: {', '.join(selectors) or '(none)'}.")
         chosen = named
+    return chosen
+
+
+def _recognizing(chosen: list[tuple[str, Any]], source: Path) -> list[tuple[str, Any]]:
+    """Those of the chosen importers that recognize the export."""
     matches = []
     for selector, importer in chosen:
         try:
@@ -2405,6 +2427,21 @@ def _importer(config: Path, source: Path, name: str | None) -> Any:
             ) from exc
         if claimed:
             matches.append((selector, importer))
+    return matches
+
+
+def _importer(config: Path, source: Path, name: str | None, *, remembered: bool = False) -> Any:
+    """The one importer that recognizes the export; `remembered` says memory, not the command line, named `config`."""
+    matches = _recognizing(_configured(config, name), source)
+    if not matches and remembered:
+        selected = (
+            f"Importer {name!r} in {config} does not recognize" if name else f"No importer in {config} recognizes"
+        )
+        raise UsageError(
+            f"{selected} {source.name}. bea remembers that configuration for this ledger; pass --config FILE to use "
+            "another one.",
+            result={"config": str(config), "config_source": "remembered", "recognized": False},
+        )
     if not matches:
         selected = f"Importer {name!r} does not recognize" if name else "No configured importer recognizes"
         raise UsageError(f"{selected} {source.name}. Check --config and the export format.")

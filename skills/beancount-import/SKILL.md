@@ -53,7 +53,8 @@ Read beancount-init's `references/bea-cli.md` (from this skill's folder, `../bea
   files and OFX content under any suffix auto-detect; the beangulp
   requirement is in beancount-init's `references/bea-cli.md`, Version
   notes). Confirm the account and rules once; `bea` remembers them per
-  ACCTID and replays them on repeat imports. Run the additional ±3-day
+  bank account and replays them on repeat imports (through 0.6.0 not beside
+  a Python importer: see the same notes). Run the additional ±3-day
   manual-entry duplicate review; CLI duplicate detection alone does not
   cover it.
 - **QIF or unsupported CSV semantics:** run the normalization, dedup,

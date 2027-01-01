@@ -15,6 +15,11 @@ Everything else that changed is in the
   import was refused and you recorded an opening lot as the message said, the
   account has those shares twice: delete that opening entry, then move the
   purchase or vest above the sale.
+- **`--ofx` in a ledger that also has a Python importer.** bea now remembers it
+  for that bank account: later OFX files of the account are read without the
+  importer, also by a scheduled import without flags. 0.6.0 and earlier sent them
+  to the importer. The run says so when this changes. To go back to the importer,
+  pass `--config` once.
 
 ## 0.6.0
 

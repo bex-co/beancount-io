@@ -779,6 +779,23 @@ def import_entries(
             )
 
 
+@app.command("importer-recognizes")
+def importer_recognizes(
+    config: Annotated[Path, typer.Option("--config", help="Python CONFIG file of Beangulp importers.")],
+    source: Annotated[Path, typer.Option("--source", help="Bank/card export file.")],
+) -> None:
+    """Whether a Python importer recognizes an export, without a ledger and without extracting a row.
+
+    Answers `{"recognized": bool | null}`, null when the configuration cannot
+    say: it does not load, or an `identify()` raises. The frontend asks when
+    bea can read an OFX file itself and the ledger remembers importers too.
+    """
+    with protocol.answering("importer-recognizes") as answer:
+        from bea_engine import importing
+
+        answer.data = {"recognized": importing.recognized(config, source)}
+
+
 @app.command("remembered-accounts")
 def remembered_accounts(
     file: Annotated[Path, typer.Option("--file", "-f", help="Root ledger file to read.")],

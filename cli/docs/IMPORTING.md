@@ -840,8 +840,8 @@ away. The note (`The remembered importer record <file> is not valid; ignoring
 it.`) names the file, and the built-in CSV or OFX handling applies.
 A record bea cannot read (wrong mode) still stops a flag-free import, since it
 may name the importer the ledger relies on. The refusal names the file. Make
-it readable or delete it, or choose for that run with `--config FILE` or
-`--csv auto`.
+it readable or delete it, or choose for that run with `--config FILE`,
+`--csv auto`, or `--ofx --account ACCOUNT` for an OFX file.
 
 ### A renamed or replaced account
 
@@ -987,9 +987,11 @@ After the ledger renames or closes the account, `--account` with its successor
 [takes the settings over](#a-renamed-or-replaced-account); `--ofx --account ACCOUNT` starts without them. `--rules` match the statement text (merchant name, memo, and type
 joined with ` / `), `--default-account` catches the rest, and unmatched rows
 post to `<expenses root>:Uncategorized` with flag `!` for the review queue —
-the same mapping the CSV path uses. Pass `--ofx` to force the OFX path, for
-example when the ledger also keeps Python importers: a configured ledger
-otherwise keeps using them for OFX files too.
+the same mapping the CSV path uses. In a ledger that also keeps Python
+importers, an importer that recognizes the file reads it unless you pass
+`--ofx`. bea remembers that choice for the bank account;
+[the importer section](#a-python-importer---config) says who reads a file
+without flags.
 
 The file is decoded as its header says, never per the locale: an OFX 1.x
 `CHARSET` code page (`1252`, `ISO-8859-1` or `8859-1`), or the `ENCODING`
@@ -1086,8 +1088,8 @@ Without flags, a CSV is read the way that same file was last read, or else the
 way its header row was last read with `--csv` or `--config`; when the header row
 belongs to more than one account, bea refuses (exit 2) and names what to type
 for each. A preview counts, so `--apply` writes the entries it showed. A header
-row that neither flag has read, and a file that is not CSV, go to the importer
-this ledger remembers. In detail:
+row that neither flag has read goes to the importer this ledger remembers, and
+so does a file that is neither CSV nor OFX. In detail:
 
 - For the same account the last explicit choice wins, and a run that changes
   it says so: after `--config`, that account's next exports go to the importer
@@ -1103,6 +1105,23 @@ this ledger remembers. In detail:
   Beside such a record a remembered mapping is still used, and the run says
   that the importer may be the later choice until one `--csv` or `--config`
   run settles it for that header row.
+
+An OFX or QFX file without flags is read the way that same file was last read,
+or else the way you last chose for its bank account by typing `--ofx` or
+`--config`. Until you choose, the importer this ledger remembers reads the
+account if it recognizes the file, and otherwise bea reads it with the account
+and rules it remembers, so an importer for your broker leaves your bank's files
+alone. In detail:
+
+- A run that changes who reads an account says so and prints the flags to go
+  back. The two ways can give a row other words and another import ID, so
+  compare a download that overlaps one read the other way.
+- When the importer recognizes the file and bea also remembers settings for the
+  account, the importer reads it, and the run prints the flags for either way.
+- When the importer does not recognize the file and bea remembers nothing for
+  the account, the import is refused (exit 2) with the flags to type, such as
+  `--ofx --account ACCOUNT`.
+- Only an importer reads a file of several accounts or an investment statement.
 
 Both the importer's path and a `--csv` mapping
 belong to the ledger file, not to the spelling typed for it: on a
@@ -1121,7 +1140,7 @@ The importer chooses the account and categories itself, so `--account`,
 `--rules`, `--default-account`, `--date-format` and `--delimiter` are refused
 (exit 2) on a run that resolves to a Python importer, including a remembered
 one. Pass `--csv` with them to read the file by its header
-row instead; the refusal prints the mapping to type.
+row instead, or `--ofx` for an OFX file; the refusal prints the flags to type.
 If multiple importers recognize the export, select one with `--importer NAME`.
 Importers that share a name, such as two instances of one class configured for
 different accounts, are listed as `NAME#1`, `NAME#2` in `CONFIG` order with the
@@ -1695,5 +1714,9 @@ the next export. If reading the header fails before a mapping can be found,
 the details still include any warning about unreadable remembered settings.
 The same details appear in human output. Fully typed column mappings keep
 the error’s own details.
+When a remembered Python importer does not recognize the file, `error.result`
+holds its path in `config`, `config_source` `remembered` and `recognized`
+`false`, and `error.hint` names the flags that read the file without it, if bea
+can.
 Review refusals also list the affected preview row numbers and reasons in
 the error details, including in human `--apply` output.

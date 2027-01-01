@@ -11,6 +11,7 @@ it wrote. Synthetic banks, accounts and amounts throughout.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -245,6 +246,8 @@ def test_legacy_number_only_memory_asks_for_the_account_once(book: Book) -> None
             "rules": None,
             "default_account": "Expenses:Food",
             "source": "return.ofx",
+            # What read this very file last: bea itself, no importer (w1/802).
+            "files": {hashlib.sha256(again.read_bytes()).hexdigest(): None},
         }
     ]
     replayed = book.imports(later)

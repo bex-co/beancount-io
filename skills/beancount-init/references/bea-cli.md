@@ -596,9 +596,14 @@ suite's minimum version no longer needs it.
   (naming the balance) unless `--force` is passed.
 - **OFX import (after 0.3.1).** `bea import` reads OFX/QFX with no
   importer: `.ofx`/`.qfx` files and OFX content auto-detect (or pass
-  `--ofx`), the account and rules are remembered per ACCTID, and the run
-  needs the `beangulp` engine feature (`bea engine enable beangulp`).
-  On 0.3.1, run the manual normalization stages instead.
+  `--ofx`), the account and rules are remembered per bank account, and the
+  run needs the `beangulp` engine feature (`bea engine enable beangulp`).
+  On 0.3.1, run the manual normalization stages instead. Through 0.6.0, a
+  ledger that remembers a Python importer sends every OFX file without flags
+  to it, and refuses a file the importer does not know: pass `--ofx` with
+  `--account` and `--rules` on each import there. Later releases use the
+  remembered account and rules, and a typed `--ofx` or `--config` decides for
+  the next files of that bank account too.
 - **Unpriced sales in `report capital-gains` (after 0.4.1).** A lot
   reduction without a price that is no split or own-account transfer is
   listed under `unpriced_reductions` and named after the text totals. 0.4.1

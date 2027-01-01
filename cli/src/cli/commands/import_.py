@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from enum import StrEnum
 from itertools import groupby
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, NamedTuple
+from typing import TYPE_CHECKING, Annotated, Any, NamedTuple, TypeGuard
 
 import typer
 
@@ -121,11 +121,14 @@ def _memory_unreadable(file: Path) -> str | None:
     return None
 
 
-def _config_available(file: Path, notes: list[str]) -> tuple[Path, str] | None:
+def _config_available(
+    file: Path, notes: list[str], *, builtin: str = "--csv auto (the header row)"
+) -> tuple[Path, str] | None:
     """The Python importer this ledger already selects, if it selects one.
 
     A remembered path whose file was moved or deleted selects nothing: it is
-    named in `notes` and the data-only fallbacks apply (w5/141).
+    named in `notes` and the data-only fallbacks apply (w5/141). `builtin` is
+    what a refusal offers to read the export with in place of an importer.
     """
     record = _config_record(file, reading=True)
     if _is_record(record):
@@ -140,7 +143,7 @@ def _config_available(file: Path, notes: list[str]) -> tuple[Path, str] | None:
             raise UsageError(
                 f"Cannot read the remembered importer record {record} ({exc.strerror or type(exc).__name__}). "
                 "Make it readable, or delete it to forget the importer; or choose for this run with "
-                "--config FILE (a Python importer) or --csv auto (the header row)."
+                f"--config FILE (a Python importer) or {builtin}."
             ) from exc
         explicitly_selected = False
         try:
@@ -1041,17 +1044,23 @@ def _ofx_record(file: Path, *, reading: bool = False) -> Path:
     return _record(file, "ofx-", reading=reading)
 
 
-def _stored_ofx_accounts(record: Path) -> list[dict[str, Any]]:
+def _stored_ofx_entries(record: Path) -> list[dict[str, Any]]:
     """The well-formed entries of a remembered-OFX record.
 
-    An entry that is not an object, or whose account id or account is not
-    a string, reads as no memory for that part.
+    An entry that is not an object, or whose account id is not a string,
+    reads as no memory for that part. One without an `account` holds no
+    settings: it only says that an importer reads the bank account (w1/802).
     """
     return [
         entry
         for entry in _record_entries(record, "accounts")
-        if isinstance(entry, dict) and isinstance(entry.get("acctid"), str) and isinstance(entry.get("account"), str)
+        if isinstance(entry, dict) and isinstance(entry.get("acctid"), str)
     ]
+
+
+def _stored_ofx_accounts(record: Path) -> list[dict[str, Any]]:
+    """The entries of a remembered-OFX record that hold settings to read an export without an importer."""
+    return [entry for entry in _stored_ofx_entries(record) if isinstance(entry.get("account"), str)]
 
 
 def _source_sha256(source: Path) -> str | None:
@@ -1252,10 +1261,89 @@ def _find_ofx_entry(file: Path, identity: OfxIdentity) -> dict[str, Any] | None:
     record = _ofx_record(file, reading=True)
     if not _is_record(record):
         return None
-    for entry in _stored_ofx_accounts(record):
+    for entry in _stored_ofx_entries(record):
         if _entry_identity(entry) == identity:
             return entry
     return None
+
+
+def _has_ofx_settings(entry: dict[str, Any] | None) -> TypeGuard[dict[str, Any]]:
+    """Whether an entry says how to read its bank account without an importer."""
+    return entry is not None and isinstance(entry.get("account"), str)
+
+
+class _OfxChoice(NamedTuple):
+    """What was chosen to read an OFX file with, when anything was for its bank account."""
+
+    #: The importer that reads it.
+    importer: Path | None = None
+    #: Or bea itself, with the settings remembered for the account.
+    builtin: bool = False
+    #: An importer that was chosen, but is no longer there to read it.
+    missing: Path | None = None
+
+
+def _ofx_choice(file: Path, identities: Sequence[OfxIdentity], digest: str | None) -> _OfxChoice:
+    """What read this very file last, or else what `--config` or `--ofx` last chose for its bank account (w1/802).
+
+    The rule of a CSV's header row (`_reading`). Only an importer reads a file
+    of several accounts, so there the one chosen for them counts, if it is one.
+    Entries of releases through 0.6.0, and accounts that bea read unasked, say
+    nothing of a choice. With the ledger's importer record deleted, as bea
+    advises to forget an importer, none is run again.
+    """
+    forgotten = not _is_record(_config_record(file, reading=True))
+    importers: set[str] = set()
+    missing: Path | None = None
+    for identity in identities:
+        entry = _find_ofx_entry(file, identity)
+        files = _file_readers(entry)
+        readers = [files[digest]] if digest in files else []
+        if entry is not None and "importer" in entry:
+            readers.append(entry["importer"])
+        for reader in readers:
+            if not isinstance(reader, str):
+                if len(identities) == 1 and _has_ofx_settings(entry):
+                    return _OfxChoice(builtin=True)
+                break
+            if forgotten:
+                continue
+            if os.path.isfile(reader):
+                importers.add(reader)
+                break
+            missing = missing or Path(reader)
+    return _OfxChoice(importer=Path(importers.pop()) if len(importers) == 1 else None, missing=missing)
+
+
+def _ofx_flags(entry: dict[str, Any] | None, *, account: str | None = None) -> str:
+    """The flags that read a bank account without an importer, with the settings remembered for it if there are any."""
+    if not _has_ofx_settings(entry):
+        return f"--ofx --account {account or 'ACCOUNT'}"
+    flags = ["--ofx --account", account or shlex.quote(entry["account"])]
+    rules, default = entry.get("rules"), entry.get("default_account")
+    if isinstance(rules, str) and not is_descriptor_path(rules) and _lost_file(Path(rules)) is None:
+        flags.append(shlex.join(["--rules", rules]))
+    if isinstance(default, str):
+        flags.append(shlex.join(["--default-account", default]))
+    return " ".join(flags)
+
+
+#: What reads a row makes its import ID, and maybe other words: only a row with the same words is told as a duplicate.
+_OTHER_READING = "Rows that were imported the other way can show as new, so compare a download that overlaps them."
+
+_OFX_STATEMENT = re.compile(rb"<(STMTTRN|INVSTMTRS)>", re.IGNORECASE)
+
+
+def _ofx_reads(source: Path, identities: Sequence[OfxIdentity]) -> bool:
+    """Whether bea can read an OFX file itself: one account, rows, and no investment statement.
+
+    The engine refuses the rest, so no message offers `--ofx` for it.
+    """
+    try:
+        found = {tag.upper() for tag in _OFX_STATEMENT.findall(source.read_bytes())}
+    except OSError:
+        return False
+    return len(identities) == 1 and found == {b"STMTTRN"}
 
 
 def _unproven_ofx_entries(file: Path, identity: OfxIdentity) -> list[dict[str, Any]]:
@@ -1944,19 +2032,9 @@ def _recall_ofx(
     if len(identities) != 1:
         return None
     entry = _find_ofx_entry(file, identities[0])
-    if entry is None:
+    if not _has_ofx_settings(entry):
         if account is None:
-            for other in _unproven_ofx_entries(file, identities[0]):
-                other_identity = _entry_identity(other)
-                whose = (
-                    f"{_ofx_label(other_identity)}, a different bank"
-                    if other_identity is not None
-                    else f"{other['acctid']}, saved before bea recorded the bank, so it may be another bank's"
-                )
-                notes.append(
-                    f"Not reusing {other['account']}: it is remembered for account {whose}. "
-                    f"{source.name} is account {_ofx_label(identities[0])}; name its ledger account with --account."
-                )
+            notes += _not_reused(file, source, identities[0])
         return None
     if account is not None and not _same_account(entry.get("account"), account):
         account = _nfc(account)
@@ -1969,6 +2047,23 @@ def _recall_ofx(
             return None
         entry = taken
     return entry
+
+
+def _not_reused(file: Path, source: Path, identity: OfxIdentity) -> list[str]:
+    """Why the settings remembered for the same account number are not this bank account's (w5/1031)."""
+    said = []
+    for other in _unproven_ofx_entries(file, identity):
+        other_identity = _entry_identity(other)
+        whose = (
+            f"{_ofx_label(other_identity)}, a different bank"
+            if other_identity is not None
+            else f"{other['acctid']}, saved before bea recorded the bank, so it may be another bank's"
+        )
+        said.append(
+            f"Not reusing {other['account']}: it is remembered for account {whose}. "
+            f"{source.name} is account {_ofx_label(identity)}; name its ledger account with --account."
+        )
+    return said
 
 
 def _left_out_transaction(source: Path, entry: dict[str, Any], skip: int) -> str | None:
@@ -2213,12 +2308,22 @@ def _mapping_flags(entry: dict[str, Any], *, account: str | None = None) -> str:
     return f"--csv {_shell_spec(mapping) if isinstance(mapping, str) else 'auto'} --account {account}"
 
 
-def _remember_ofx(file: Path, spec: dict[str, Any], notes: list[str], *, opened: Collection[str]) -> bool:
+def _remember_ofx(
+    file: Path,
+    spec: dict[str, Any],
+    notes: list[str],
+    *,
+    opened: Collection[str],
+    digest: str | None = None,
+    chosen: bool = False,
+) -> bool:
     """Persist a resolved OFX source account, replacing the entry for that account.
 
     Another bank's entry under the same account number is kept (w5/1031); a
     legacy entry for the number, which cannot prove its bank, is replaced
-    by this explicitly chosen one. A failed save is named in `notes` as well
+    by this explicitly chosen one. `chosen` says that `--ofx` was typed, so
+    bea reads the account from now on, whatever importers the ledger has. A
+    failed save is named in `notes` as well
     as on stderr, so the JSON envelope of the import that succeeded says its
     settings were not kept.
     """
@@ -2229,21 +2334,79 @@ def _remember_ofx(file: Path, spec: dict[str, Any], notes: list[str], *, opened:
     record = _ofx_record(file)
     try:
         with _memory_lock(record):
-            stored = _stored_ofx_accounts(_ofx_record(file, reading=True))
+            stored = _stored_ofx_entries(_ofx_record(file, reading=True))
             accounts = [
                 entry
                 for entry in stored
                 if not (entry["acctid"] == acctid and _entry_identity(entry) in (identity, None))
             ]
             latest = next((entry for entry in stored if _entry_identity(entry) == identity), None)
-            former = [_nfc(latest["account"]), *_names(latest, "replaces")] if latest is not None else []
-            spec = dict(spec)
+            former = []
+            if _has_ofx_settings(latest):
+                former = [_nfc(latest["account"]), *_names(latest, "replaces")]
+            spec = _with_reader(spec, latest, digest, None, chosen=chosen)
             _name_accounts(spec, latest, opened, former)
             atomic_write(record, json.dumps({"accounts": [*accounts, spec]}))
         return True
     except OSError as exc:
         notes.append(f"Could not remember the OFX account: {exc}. Pass --account on the next import.")
         output.note(notes[-1])
+        return False
+
+
+def _with_reader(
+    entry: dict[str, Any], latest: dict[str, Any] | None, digest: str | None, reader: str | None, *, chosen: bool
+) -> dict[str, Any]:
+    """An OFX entry with what read this file: an importer's path, or None for bea itself.
+
+    Only a typed `--config` or `--ofx` (`chosen`) makes it what reads the bank
+    account, in `importer`, which is missing until then. Releases through
+    0.6.0 know neither key: they keep both in entries they do not save.
+    """
+    files = _file_readers(latest)
+    if digest is not None and files.get(digest, "") != reader:
+        files.pop(digest, None)
+        files[digest] = reader
+    entry = {key: value for key, value in entry.items() if key != "importer"}
+    if chosen:
+        entry["importer"] = reader
+    elif latest is not None and "importer" in latest:
+        entry["importer"] = latest["importer"]
+    return {**entry, "files": dict(list(files.items())[-_REMEMBERED_FILES:])}
+
+
+def _remember_ofx_reader(
+    file: Path,
+    identities: Sequence[OfxIdentity],
+    digest: str | None,
+    importer: Path | None,
+    *,
+    chosen: bool,
+) -> bool:
+    """Persist what read an OFX file, beside the settings of its bank accounts, which stay as they are.
+
+    An account with no settings gets an entry without an `account`, which
+    releases through 0.6.0 skip, and drop when they save one of their own.
+    False when it cannot be saved, which a run that chose an importer says of
+    the importer's own record, in the same folder (`_remember_config`).
+    """
+    record = _ofx_record(file)
+    reader = str(importer) if importer is not None else None
+    try:
+        with _memory_lock(record):
+            stored = _stored_ofx_entries(_ofx_record(file, reading=True))
+            accounts = list(stored)
+            for identity in identities:
+                latest = next((entry for entry in stored if _entry_identity(entry) == identity), None)
+                known = latest or {"acctid": identity[1], "bankid": identity[0]}
+                entry = _with_reader(known, latest, digest, reader, chosen=chosen)
+                accounts = [entry if other is latest else other for other in accounts]
+                if latest is None:
+                    accounts.append(entry)
+            if accounts != stored:
+                atomic_write(record, json.dumps({"accounts": accounts}))
+        return True
+    except OSError:
         return False
 
 
@@ -2457,10 +2620,17 @@ def import_entries(
     ofx_origin = "--ofx"
     ofx_identity: OfxIdentity | None = None
     ofx_recalled: dict[str, Any] | None = None
+    # The bank accounts of an OFX file, and the importer that was chosen to read it or them.
+    ofx_identities: list[OfxIdentity] = []
+    ofx_importer: Path | None = None
+    # What a run says when its importer and remembered settings can both read the account, and neither was chosen.
+    unsettled: str | None = None
     # The sign this run chose for its own file, applied to the stored entry
     # under the record lock: the map in `csv_to_remember` predates it (w5/886).
     sign_change: tuple[Path, bool] | None = None
     discarded_note: str | None = None
+    # Said once the run has saved that an OFX account goes to another reader than before.
+    chosen_notes: list[str] = []
     csv_origin = "--csv"
     csv_run_account: str | None = csv_account
     csv_rules_arg: Path | None = None
@@ -2525,10 +2695,55 @@ def import_entries(
             account_states.update((name, _State(**state)) for name, state in answered["accounts"].items())
         return account_states
 
+    def account_today(entry: dict[str, Any]) -> str | None:
+        """The word to print for a remembered account that the ledger no longer opens, None for one that it does."""
+        known = ask_ledger([_nfc(entry["account"])])
+        return "ACCOUNT" if known is not None and _dropped(entry, known) else None
+
     def flags_today(entry: dict[str, Any]) -> str:
         """`_mapping_flags`, without the name of an account that the ledger no longer opens."""
-        known = ask_ledger([_nfc(entry["account"])])
-        return _mapping_flags(entry, account="ACCOUNT" if known is not None and _dropped(entry, known) else None)
+        return _mapping_flags(entry, account=account_today(entry))
+
+    def without_importer(*, account_only: bool = False) -> str | None:
+        """The flags that read this export without the importers that were to, or None when bea cannot read it.
+
+        With `account_only`, those that go beside `--rules` and the like typed on this command line.
+        """
+        if ofx_identities or _looks_like_ofx(source):
+            if not _ofx_reads(source, ofx_identities):
+                return None
+            entry = _find_ofx_entry(file, ofx_identities[0])
+            if not _has_ofx_settings(entry):
+                return _ofx_flags(None)
+            kept = {**entry, "rules": None, "default_account": None} if account_only else entry
+            return _ofx_flags(kept, account=account_today(entry))
+        try:
+            read = _inferred_mapping(
+                source, explicit=False, notes=[], delimiter=csv_delimiter, encoding=csv_encoding, skip=csv_skip or 0
+            )
+        except UsageError:
+            return None
+        return "--csv auto --account ACCOUNT" if read is not None else None
+
+    def importer_recognizes(importer: Path) -> bool | None:
+        """Whether a remembered importer recognizes this export; None when it cannot say, as importing then tells."""
+        try:
+            answered = launch.helper_json(["importer-recognizes", "--config", str(importer), "--source", str(source)])
+        except BeaError:
+            return None
+        recognized: bool | None = answered["recognized"]
+        return recognized
+
+    def importer_before(identity: OfxIdentity) -> Path | None:
+        """The importer that read this bank account without flags until now, or None when none did."""
+        choice = _ofx_choice(file, [identity], None)
+        if choice.builtin or choice.importer is not None:
+            return choice.importer
+        try:
+            selected = _config_available(file, [])
+        except UsageError:
+            return None
+        return selected[0] if selected is not None and importer_recognizes(selected[0]) else None
 
     def beside_typed(part: str) -> str:
         """The `--csv` value a refusal or note prints to add `part`: what was typed, with `part` in place of its key.
@@ -2729,16 +2944,40 @@ def import_entries(
                 if peek.skip is not None and csv_request is not None:
                     csv_request = f"{csv_request},skip={peek.skip}"
                 csv_origin = "inferred --csv"
+    if ofx or (csv_mapping is None and _looks_like_ofx(source)):
+        ofx_identities = _ofx_identities(source)
+        source_digest = _source_sha256(source)
     if not ofx_mode and csv_mapping is None and config is None and _looks_like_ofx(source):
-        # An explicitly configured ledger keeps its Python importers for OFX
-        # files too: only an unconfigured one takes the no-code path
-        # unasked. Explicit --ofx always wins.
-        if _config_available(file, config_notes) is None:
-            ofx_mode = True
+        # What was chosen for this bank account reads it. Where nothing was,
+        # the importers of this ledger come first, as they did before choices
+        # were kept, but only for a file they recognize: a broker's importer
+        # refused the bank's statement each month, whose account and rules
+        # were remembered all the time (w1/802). Explicit --ofx always wins.
+        choice = _ofx_choice(file, ofx_identities, source_digest)
+        ofx_importer = choice.importer
+        ofx_mode = choice.builtin and importer_name is None
+        if ofx_importer is None and not ofx_mode:
+            if choice.missing is not None:
+                config_notes.append(_ignored_importer(choice.missing))
+            selected = _config_available(file, config_notes, builtin="--ofx --account ACCOUNT (without an importer)")
+            settings = _find_ofx_entry(file, ofx_identities[0]) if len(ofx_identities) == 1 else None
+            row_options = any(value is not None for value in (csv_account, rules_file, chosen_default_account))
+            if selected is None:
+                ofx_mode = True
+            elif importer_name is None and (row_options or _has_ofx_settings(settings)):
+                recognized = importer_recognizes(selected[0])
+                ofx_mode = recognized is False
+                if recognized and _has_ofx_settings(settings):
+                    unsettled = (
+                        f"bea also remembers how to read account {_ofx_label(ofx_identities[0])} without an importer: "
+                        f"{_ofx_flags(settings, account=account_today(settings))}. These importers recognize "
+                        f"{source.name}, so they read it as long as neither way was chosen for that account. To "
+                        f"choose, import once with those flags, or with --config {shlex.quote(str(selected[0]))}."
+                    )
+        if ofx_mode:
             ofx_origin = "detected --ofx"
     if ofx_mode:
-        found_identities = _ofx_identities(source)
-        ofx_identity = found_identities[0] if len(found_identities) == 1 else None
+        ofx_identity = ofx_identities[0] if len(ofx_identities) == 1 else None
         if not ofx:
             ofx_recalled = _recall_ofx(file, source, csv_account, notes=recall_notes, ask=ask_ledger)
             if ofx_recalled is not None:
@@ -3393,6 +3632,12 @@ def import_entries(
                     )
             stored_rules = _remembered_rules(prior, rules_is_descriptor, csv_rules_arg)
             if ofx_identity is not None:
+                if ofx and (taken_from := importer_before(ofx_identity)) is not None:
+                    chosen_notes.append(
+                        f"Without flags, bea now reads account {_ofx_label(ofx_identity)} like this, not with the "
+                        f"importers in {taken_from}. To go back to them, pass --config {shlex.quote(str(taken_from))}. "
+                        f"{_OTHER_READING}"
+                    )
                 ofx_to_remember = {
                     "acctid": ofx_identity[1],
                     # Always present, None for a card statement: an entry
@@ -3406,6 +3651,8 @@ def import_entries(
     else:
         if recalled_importer is not None and recalled_importer.importer is not None:
             config_path, config_source = recalled_importer.importer, "remembered"
+        elif ofx_importer is not None:
+            config_path, config_source = ofx_importer, "remembered"
         else:
             config_path, config_source = _config_path(
                 file,
@@ -3436,17 +3683,19 @@ def import_entries(
             applies = "applies" if len(ignored) == 1 else "apply"
             them = "it" if len(ignored) == 1 else "them"
             use = f"Remove {them} to use the importer"
+            instead: str | None
             if recalled_importer is not None:
                 # Another account may share the header row, and removing them would be
                 # refused in turn. A mapping saved for it reads more than `auto` does.
                 use = f"Pass --config {shlex.quote(str(config_path))} in place of {them} to use the importer"
                 instead = f"add {flags_today(recalled_importer.entry)} to read {source.name} by its header row"
             elif _looks_like_ofx(source):
-                instead = (
-                    "replace --config with --ofx to import it without an importer"
-                    if config is not None
-                    else "pass --ofx to import it without an importer"
-                )
+                # `--ofx` alone is refused without an account, and for a file that only an importer reads.
+                builtin = without_importer(account_only=True)
+                if builtin is not None and csv_account is not None:
+                    builtin = "--ofx"
+                way = "replace --config with" if config is not None else "pass"
+                instead = f"{way} {builtin} to import it without an importer" if builtin is not None else None
             else:
                 instead = (
                     f"replace --config with --csv auto to read {source.name} by its header row"
@@ -3456,13 +3705,25 @@ def import_entries(
             raise UsageError(
                 f"{', '.join(ignored)} {applies} only to --csv or --ofx rows, but this import uses the Python "
                 f"importers from {config_path} ({config_source}), which choose the account and categories "
-                f"themselves. {use}, or {instead}.",
+                f"themselves. {use}{f', or {instead}' if instead is not None else ''}.",
                 details=config_notes,
             )
         # Recalled by its header row, it is no new choice for the other files of this ledger.
-        config_to_remember = config_path if recalled_importer is None else None
+        config_to_remember = config_path if recalled_importer is None and ofx_importer is None else None
         statement_header = _statement_header(file, source)
+        for identity in ofx_identities if config is not None else ():
+            before = _find_ofx_entry(file, identity)
+            if _has_ofx_settings(before) and _ofx_choice(file, [identity], None).importer is None:
+                # Only an importer reads this file when it holds other accounts too.
+                back = "pass" if len(ofx_identities) == 1 else "import a file of that account alone with"
+                chosen_notes.append(
+                    f"Without flags, bea now reads account {_ofx_label(identity)} with these importers, not with the "
+                    f"settings it remembers for it. To go back to those, {back} "
+                    f"{_ofx_flags(before, account=account_today(before))}. {_OTHER_READING}"
+                )
         frontend_notes.append(f"Using importers from {config_path} ({config_source})")
+        if unsettled is not None:
+            frontend_notes.append(unsettled)
         for line in frontend_notes:
             output.note(line)
         argv += ["--config", str(config_path), "--config-source", config_source]
@@ -3506,7 +3767,7 @@ def import_entries(
         }
     else:
         json_remembered = None
-    if not ofx_mode:
+    if source_digest is None:
         source_digest = _source_sha256(source)
     # What memory supplied, for the engine to hold against the ledger it loads: names it no longer opens, and
     # the header row's other accounts (w1/748).
@@ -3574,6 +3835,17 @@ def import_entries(
                 exc.result["remembered"] = json_remembered
             elif csv_mode and csv_origin != "--csv":
                 exc.details = [*frontend_notes, *exc.details]
+        refused = exc.result if isinstance(exc.result, dict) else {}
+        if config is None and importer_name is None and recalled_importer is None and not (csv_mode or ofx_mode):
+            # Also when they cannot load, or raise on a file that is not theirs.
+            unread = refused.get("recognized") is False or (
+                bool(ofx_identities) and "rows" not in refused and importer_recognizes(config_path) is None
+            )
+            if unread and (builtin := without_importer()) is not None:
+                if len(ofx_identities) == 1:
+                    exc.details += _not_reused(file, source, ofx_identities[0])
+                exc.hint = f"To read {source.name} without an importer, pass {builtin}."
+                exc.details.append(exc.hint)
         if recalled_importer is not None and importer_name is None and isinstance(exc, UsageError):
             # Nothing on this command line chose the importer that cannot read the file.
             exc.details.append(
@@ -3643,13 +3915,20 @@ def import_entries(
             if discarded_note is not None:
                 frontend_notes.append(discarded_note)
                 output.note(discarded_note)
-    if (
-        ofx_to_remember is not None
-        and _remember_ofx(file, ofx_to_remember, frontend_notes, opened=opened_settings)
-        and discarded_note is not None
-    ):
-        frontend_notes.append(discarded_note)
-        output.note(discarded_note)
+    if ofx_to_remember is not None:
+        if _remember_ofx(
+            file, ofx_to_remember, frontend_notes, opened=opened_settings, digest=source_digest, chosen=ofx
+        ):
+            for line in [*([discarded_note] if discarded_note is not None else []), *chosen_notes]:
+                frontend_notes.append(line)
+                output.note(line)
+    elif ofx_identities and memory_note is None and not mistaken:
+        # Settings that did not change, or an importer's run: what read this file, and who was chosen to.
+        reader = None if ofx_mode else config_path
+        if _remember_ofx_reader(file, ofx_identities, source_digest, reader, chosen=config is not None):
+            for line in chosen_notes:
+                frontend_notes.append(line)
+                output.note(line)
     engine_notes = [str(note) for note in preview.pop("notes", []) or []]
     for note in engine_notes:
         output.note(note)
