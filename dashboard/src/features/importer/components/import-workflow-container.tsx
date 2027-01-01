@@ -44,6 +44,8 @@ export function ImportWorkflowContainer({
   // rows or choices; a session that ends elsewhere keeps them (w5/1311).
   const { requestLeave, confirmation } = useDiscardDraftGuard(hasDraft, {
     pageAsks: true,
+    // AiReadingGuard shows its own, and its question counts for both.
+    ownNotice: aiReading,
   });
 
   // Handlers
@@ -86,6 +88,7 @@ export function ImportWorkflowContainer({
         onConfigDraftChange={workflow.setConfigDraft}
         onSubmit={handleSubmit}
         onBack={workflow.handleBack}
+        onAiReading={setAiReading}
       />
     );
   } else if (currentStep === "importing") {
@@ -102,7 +105,7 @@ export function ImportWorkflowContainer({
 
   return (
     <div ref={stepContainer} className="space-y-6">
-      <PageDraftGuard dirty={hasDraft} writing={isSubmitting} />
+      <PageDraftGuard dirty={hasDraft && !aiReading} writing={isSubmitting} />
       <AiReadingGuard reading={aiReading} />
       {confirmation}
       {step}

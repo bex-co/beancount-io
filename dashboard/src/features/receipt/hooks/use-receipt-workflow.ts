@@ -17,6 +17,7 @@ import {
 } from "@/common/lib/beancount/decimal-number";
 import { useTempAssetUpload } from "@/common/hooks/use-temp-asset-upload";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
+import { useStaysOnPage } from "@/common/lib/router/leave-question";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 import {
   ParseReceiptDocument,
@@ -123,6 +124,7 @@ export function useReceiptWorkflow(ledgerId: string) {
   );
   const entryWrite = useEntryWrite();
   const refreshAfterWrite = useLedgerWriteRefresh();
+  const staysOnPage = useStaysOnPage();
   const { t } = useTranslations();
   const formatError = useErrorMessage();
   const { toast } = useToast();
@@ -143,8 +145,14 @@ export function useReceiptWorkflow(ledgerId: string) {
     async (file: File) => {
       unanswered.current.clear();
       setState({ step: "uploading" });
+      const stays = staysOnPage();
       try {
         const { objectKey } = await uploadFile(file);
+        // Reading it spends AI tokens, and nobody would see the result.
+        if (!(await stays())) {
+          setState({ step: "idle" });
+          return;
+        }
         setState({ step: "parsing", objectKey });
 
         const result = await parseReceiptMutation({
@@ -175,7 +183,7 @@ export function useReceiptWorkflow(ledgerId: string) {
         });
       }
     },
-    [uploadFile, parseReceiptMutation, ledgerId, t, formatError],
+    [uploadFile, staysOnPage, parseReceiptMutation, ledgerId, t, formatError],
   );
 
   /**

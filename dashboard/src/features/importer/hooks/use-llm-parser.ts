@@ -10,6 +10,7 @@ import { useMutation } from "@apollo/client/react";
 import { ParseFileDocument } from "@/graphql/definitions";
 import type { FileFormat, CSVParseResult } from "../types";
 import { useTempAssetUpload } from "@/common/hooks/use-temp-asset-upload";
+import { useStaysOnPage } from "@/common/lib/router/leave-question";
 import { createParsedRowId } from "../utils/csv-validator";
 
 /**
@@ -22,12 +23,16 @@ const PARSE_TIMEOUT_MS = 5 * 60_000;
 export function useLLMParser() {
   const [parseFileMutation] = useMutation(ParseFileDocument);
   const { uploadFile } = useTempAssetUpload();
+  const staysOnPage = useStaysOnPage();
 
+  /** `null` when the user left during the upload: the file was not read. */
   const parseFile = useCallback(
-    async (file: File, format: FileFormat): Promise<CSVParseResult> => {
+    async (file: File, format: FileFormat): Promise<CSVParseResult | null> => {
+      const stays = staysOnPage();
       // Step 1: Upload file as temporary asset (best practice for GraphQL file uploads)
       // Backend will retrieve media type from temporary asset metadata
       const { objectKey } = await uploadFile(file);
+      if (!(await stays())) return null;
 
       // Step 2: Call GraphQL mutation with temporary asset object key
       const result = await parseFileMutation({
@@ -67,7 +72,7 @@ export function useLLMParser() {
         hasErrors: false,
       };
     },
-    [uploadFile, parseFileMutation],
+    [uploadFile, staysOnPage, parseFileMutation],
   );
 
   return { parseFile };

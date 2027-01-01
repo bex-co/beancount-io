@@ -55,6 +55,8 @@ interface AccountMappingTableProps {
   /** Resolves with the number of target accounts its suggestions filled. */
   onAICategorize?: () => Promise<number>;
   aiLoading?: boolean;
+  /** Told when AI Fill begins, and when it has ended or the table is gone. */
+  onAiReading?: (reading: boolean) => void;
   transactionCount?: number;
   /** Fired after a local draft edit so the wizard can persist configure state. */
   onDraftChange?: () => void;
@@ -79,6 +81,7 @@ export function AccountMappingTable({
   ledgerId,
   onAICategorize,
   aiLoading = false,
+  onAiReading,
   transactionCount = 0,
   onDraftChange,
   disabled = false,
@@ -105,6 +108,11 @@ export function AccountMappingTable({
   const [isAILoading, setIsAILoading] = useState(false);
 
   const loading = isAILoading || aiLoading;
+  useEffect(() => {
+    if (!loading) return;
+    onAiReading?.(true);
+    return () => onAiReading?.(false);
+  }, [loading, onAiReading]);
 
   // Async feedback belongs to the live attempt: unmounting (Back to
   // Preview) aborts the lazy query, and that deliberate cancellation must

@@ -7,6 +7,7 @@ import {
 import { MAIN_CONTENT_ID } from "@/common/lib/main-content";
 import { isDialogAsking } from "@/common/lib/router/dialog-drafts";
 import { isLanguageOnlyTransition } from "@/common/lib/router/language-only-transition";
+import { openLeaveQuestion } from "@/common/lib/router/leave-question";
 
 /**
  * A page holding input it has not saved, run or sent asks before Back, a
@@ -62,17 +63,32 @@ export function PageDraftGuard({
       !isLanguageOnlyTransition(current, next),
     disabled: !writing,
   });
+  const asking = blocker.status === "blocked";
+  // Work under way on the page waits for the answer (`useStaysOnPage`).
+  const answer = useRef<(leaves: boolean) => void>(undefined);
+  useEffect(() => {
+    if (asking) answer.current = openLeaveQuestion();
+  }, [asking]);
+
   return (
     <DiscardDraftDialog
-      open={blocker.status === "blocked"}
+      open={asking}
       question={question}
       fallbackFocusTo={() =>
-        lastPageFocus.current?.isConnected
+        // AI Fill's button is off while it runs, and takes no focus then.
+        lastPageFocus.current?.isConnected &&
+        !lastPageFocus.current.matches(":disabled")
           ? lastPageFocus.current
           : document.getElementById(MAIN_CONTENT_ID)
       }
-      onKeep={() => blocker.reset?.()}
-      onDiscard={() => blocker.proceed?.()}
+      onKeep={() => {
+        answer.current?.(false);
+        blocker.reset?.();
+      }}
+      onDiscard={() => {
+        answer.current?.(true);
+        blocker.proceed?.();
+      }}
     />
   );
 }

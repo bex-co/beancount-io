@@ -44,11 +44,12 @@ export function useMultiStageParser() {
   const offeredFile = useRef<File | null>(null);
 
   const parseWithLlm = useCallback(
-    async (file: File, format: FileFormat): Promise<CSVParseResult> => {
+    async (file: File, format: FileFormat): Promise<CSVParseResult | null> => {
       setStage("server-parsing");
       try {
         const result = await llmParser.parseFile(file, format);
-        setStage("complete");
+        setStage(result ? "complete" : "idle");
+        if (!result) return null;
         return { ...result, readByAi: true };
       } catch (err) {
         setError(err);
@@ -61,7 +62,7 @@ export function useMultiStageParser() {
 
   /**
    * Parse a file; `null` means a CSV the client could not read is waiting on
-   * `parseWithAi` (or a different file).
+   * `parseWithAi` (or a different file), or that the user has left.
    */
   const parseFile = useCallback(
     async (file: File): Promise<CSVParseResult | null> => {

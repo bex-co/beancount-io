@@ -55,7 +55,9 @@ export function DiscardDraftDialog({
           const active = document.activeElement;
           origin.current =
             returnFocusTo ??
-            (active instanceof HTMLElement && active !== document.body
+            (active instanceof HTMLElement &&
+            active !== document.body &&
+            !active.matches(":disabled")
               ? active
               : null);
         }}

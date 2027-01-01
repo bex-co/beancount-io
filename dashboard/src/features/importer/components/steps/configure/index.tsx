@@ -17,6 +17,8 @@ type ConfigureStepProps = {
     openEntries?: readonly AddEntryInput[],
   ) => Promise<ImportResult>;
   onBack: () => void;
+  /** Told when AI Fill begins, and when it has ended or this step is gone. */
+  onAiReading?: (reading: boolean) => void;
 };
 
 /**
@@ -29,6 +31,7 @@ export function ConfigureStep({
   onConfigDraftChange,
   onSubmit,
   onBack,
+  onAiReading,
 }: ConfigureStepProps) {
   return (
     <TransactionConfigForm
@@ -39,6 +42,7 @@ export function ConfigureStep({
       onConfigDraftChange={onConfigDraftChange}
       onSubmit={onSubmit}
       onBack={onBack}
+      onAiReading={onAiReading}
     />
   );
 }

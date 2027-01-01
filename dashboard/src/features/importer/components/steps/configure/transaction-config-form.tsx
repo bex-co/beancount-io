@@ -91,6 +91,7 @@ interface TransactionConfigFormProps {
     openEntries?: readonly AddEntryInput[],
   ) => Promise<ImportResult>;
   onBack: () => void;
+  onAiReading?: (reading: boolean) => void;
 }
 
 export function TransactionConfigForm({
@@ -101,6 +102,7 @@ export function TransactionConfigForm({
   onConfigDraftChange,
   onSubmit,
   onBack,
+  onAiReading,
 }: TransactionConfigFormProps) {
   const { t, i18n } = useTranslations();
   const targetsHeadingId = useId();
@@ -737,6 +739,7 @@ export function TransactionConfigForm({
                 ledgerId={ledgerId}
                 onAICategorize={handleAICategorize}
                 aiLoading={aiLoading}
+                onAiReading={onAiReading}
                 transactionCount={validRows.length}
                 disabled={pending}
                 accounts={accounts}
