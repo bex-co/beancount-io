@@ -1,6 +1,7 @@
 import { PlaidWebhookService } from "../plaid-webhook-service";
 import type { IPlaidSyncService } from "../plaid-sync-service";
-import { ForbiddenError } from "@/shared/errors";
+import { ForbiddenError, InternalServerError } from "@/shared/errors";
+import { BankLoginRequiredError } from "../../utils/plaid-error";
 
 const mockWebhookEventCreate = jest.fn();
 jest.mock("@/features/plaid/data/plaid-webhook-event-model", () => ({
@@ -148,6 +149,36 @@ describe("PlaidWebhookService", () => {
       expect(
         mockSyncService.syncItemTransactionsInBackground,
       ).toHaveBeenCalled();
+    });
+
+    describe.each([
+      "SYNC_UPDATES_AVAILABLE",
+      "DEFAULT_UPDATE",
+      "INITIAL_UPDATE",
+      "HISTORICAL_UPDATE",
+      "TRANSACTIONS_REMOVED",
+    ])("%s", (webhook_code) => {
+      const handle = () =>
+        webhookService.handleEvent({
+          webhook_type: "TRANSACTIONS",
+          webhook_code,
+          item_id: "plaid-item-ext-id",
+        });
+
+      it("fails when its sync fails, so that it is tried again", async () => {
+        const failure = new InternalServerError("Transaction sync failed");
+        mockSyncService.syncItemTransactionsInBackground.mockRejectedValue(
+          failure,
+        );
+        await expect(handle()).rejects.toBe(failure);
+      });
+
+      it("is done when the bank needs its user to sign in again", async () => {
+        mockSyncService.syncItemTransactionsInBackground.mockRejectedValue(
+          new BankLoginRequiredError(),
+        );
+        await expect(handle()).resolves.toBeUndefined();
+      });
     });
 
     it("should log warning for unknown TRANSACTIONS code", async () => {

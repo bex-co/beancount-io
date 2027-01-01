@@ -798,9 +798,13 @@ export class PlaidSyncService implements IPlaidSyncService {
         throw error;
       }
 
-      throw new InternalServerError(
+      const failure = new InternalServerError(
         `Transaction sync failed: ${error instanceof Error ? error.message : String(error)}`,
       );
+      // Plaid's code says why; its SDK's message only has the HTTP status. The
+      // SDK's error itself holds our secret, so it does not go along.
+      if (plaidError) failure.cause = new Error(plaidError.errorCode);
+      throw failure;
     }
   }
 

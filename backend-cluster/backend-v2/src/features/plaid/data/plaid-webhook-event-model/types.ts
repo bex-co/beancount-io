@@ -27,7 +27,7 @@ export interface IPlaidWebhookEventModel {
     db: DbExecutor,
     limit?: number,
   ): Promise<PlaidWebhookEvent[]>;
-  markAsProcessing(db: DbExecutor, id: string): Promise<void>;
+  markAsProcessing(db: DbExecutor, id: string): Promise<boolean>;
   markAsCompleted(db: DbExecutor, id: string): Promise<void>;
   markAsFailed(db: DbExecutor, id: string, error: Error): Promise<void>;
   getByItemId(

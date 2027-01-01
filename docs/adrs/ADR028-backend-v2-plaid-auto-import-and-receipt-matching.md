@@ -47,8 +47,8 @@ Reading the code behind the first three answers also turned up correctness defec
 | G4 | Categories are LLM guesses without history | Suggestions ignore what the user booked before; descriptions claim the opposite | `plaid-item-service.ts` 590–639; `banks-handler.ts` 166 |
 | G5 | Pending and removed rows are mishandled | A submitted pending entry plus its posted replacement can be booked twice under different import IDs; a row removed after submission leaves its entry behind without notice | `plaid-sync-service.ts` 532–545; `plaid-mapper.ts` |
 | G6 | Submission is not serialized | Two submits of the same row can both write; the lock only covers one process | `shared/lock/lock.ts`; `submitTransactionsToLedger` |
-| G7 | The webhook path drops work | Failed syncs are not retried, redeliveries are not deduplicated, stuck rows are never reclaimed, and the fallback sync is off | `plaid-webhook-service.ts`; `job-scheduler.ts` 116 |
-| G8 | Connections that need a person are silent | `requires_reauth` shows only on the bank card; `NEW_ACCOUNTS_AVAILABLE` is ignored; the sync's login-required check probably never matches a real Plaid error | `plaid-webhook-service.ts` 188–221; `plaid-sync-service.ts` ~624 |
+| G7 | The webhook path drops work | Redeliveries are not deduplicated, and the fallback sync is off. Failed syncs were not retried and stuck rows never reclaimed (closed since by [w31-routine/752](../../.pm/w31-routine/done/752.md), 2026-12-31) | `plaid-webhook-service.ts`; `job-scheduler.ts` 116 |
+| G8 | Connections that need a person are silent | `requires_reauth` shows only on the bank card; `NEW_ACCOUNTS_AVAILABLE` is ignored; the sync's login-required check never matched a real Plaid error (closed since by `86f88868b`, which reads Plaid's `error_code`) | `plaid-webhook-service.ts` 188–221; `plaid-sync-service.ts` ~624 |
 | G9 | AI calls bypass quota, and mappings are saved unconfirmed | Plaid AI spend is uncapped per user (closed since by ADR 011's 2026-12-06 amendment); a wrong mapping silently misroutes every entry from that account | ADR 011 D4; `plaid-item-service.ts` 865–934 |
 
 ## User journeys

@@ -215,4 +215,67 @@ describe("createPlaidWebhookProcessorJob", () => {
       expect.objectContaining({ failureCount: 1 }),
     );
   });
+
+  it("leaves an event alone that another processor took first", async () => {
+    const events = [buildEvent({ id: "pwe_taken" }), buildEvent()];
+    mockGetPendingEvents.mockResolvedValue(events);
+    mockMarkAsProcessing.mockResolvedValueOnce(false);
+
+    await createPlaidWebhookProcessorJob(mockLayers, mockConfig).task();
+
+    expect(mockHandleEvent).toHaveBeenCalledTimes(1);
+    expect(mockMarkAsCompleted.mock.calls).toEqual([
+      [mockLayers.database.db, "pwe_test1"],
+    ]);
+    expect(mockMarkAsFailed).not.toHaveBeenCalled();
+  });
+
+  it("stops waiting for an event that hangs before the next run, and processes the others meanwhile", async () => {
+    jest.useFakeTimers();
+    try {
+      const others = Array.from({ length: 12 }, (_, i) =>
+        buildEvent({ id: `pwe_${i}` }),
+      );
+      mockGetPendingEvents.mockResolvedValue([
+        buildEvent({ id: "pwe_hangs" }),
+        ...others,
+      ]);
+      let failLate!: (error: Error) => void;
+      mockHandleEvent.mockReturnValueOnce(
+        new Promise((_, reject) => {
+          failLate = reject;
+        }),
+      );
+
+      const run = createPlaidWebhookProcessorJob(mockLayers, mockConfig).task();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(mockMarkAsCompleted).toHaveBeenCalledTimes(others.length);
+      expect(mockMarkAsFailed).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(119 * 1000);
+      await run;
+      expect(mockMarkAsFailed.mock.calls).toEqual([
+        [mockLayers.database.db, "pwe_hangs", expect.any(Error)],
+      ]);
+      // Nobody waits for it any more: its own failure must not be unhandled.
+      failLate(new Error("socket hang up"));
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("goes on with the other events when one's state cannot be saved", async () => {
+    const events = [
+      buildEvent({ id: "pwe_unsaved" }),
+      ...Array.from({ length: 12 }, (_, i) => buildEvent({ id: `pwe_${i}` })),
+    ];
+    mockGetPendingEvents.mockResolvedValue(events);
+    mockHandleEvent.mockRejectedValueOnce(new Error("sync failed"));
+    mockMarkAsFailed.mockRejectedValueOnce(new Error("connection terminated"));
+
+    await createPlaidWebhookProcessorJob(mockLayers, mockConfig).task();
+
+    expect(mockMarkAsCompleted).toHaveBeenCalledTimes(12);
+  });
 });

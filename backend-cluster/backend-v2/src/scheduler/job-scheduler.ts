@@ -149,6 +149,9 @@ export class JobScheduler {
         schedule: plaidWebhookProcessor.schedule,
         task: plaidWebhookProcessor.task,
         enabled: true, // Process queued webhook events every 2 minutes
+        // A run waits for its syncs. One that overruns its interval must not
+        // stack more of them behind it.
+        noOverlap: true,
       },
       {
         name: "plaid-webhook-cleanup",

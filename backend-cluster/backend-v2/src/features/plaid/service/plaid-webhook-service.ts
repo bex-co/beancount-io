@@ -19,7 +19,11 @@ import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factor
 import { unwrapFavaResponse } from "@/foundation/fava";
 import { ServiceUnavailableError } from "@/shared/errors";
 import type { PlaidItem } from "../data/plaid-item-model/types";
-import { itemErrorUpdate } from "../utils/plaid-error";
+import {
+  BankLinkUnreadableError,
+  BankLoginRequiredError,
+  itemErrorUpdate,
+} from "../utils/plaid-error";
 
 const webhookLogger = logger.child({ module: "plaid-webhook-service" });
 
@@ -159,51 +163,18 @@ export class PlaidWebhookService implements IPlaidWebhookService {
       return;
     }
 
-    const { id: itemDbId, userId } = item;
-
     switch (webhook_code) {
       case "SYNC_UPDATES_AVAILABLE":
       case "DEFAULT_UPDATE":
       case "INITIAL_UPDATE":
-      case "HISTORICAL_UPDATE": {
+      case "HISTORICAL_UPDATE":
+      case "TRANSACTIONS_REMOVED": {
         webhookLogger.info("Transaction updates available, triggering sync", {
           item_id,
-          userId,
+          userId: item.userId,
           webhook_code,
         });
-
-        this.plaidSyncService
-          .syncItemTransactionsInBackground(
-            plaidBackgroundPrincipal(userId, "plaid_webhook"),
-            itemDbId,
-          )
-          .then(() => {
-            webhookLogger.info("Webhook-triggered sync completed", { item_id });
-          })
-          .catch((err) => {
-            webhookLogger.error("Webhook-triggered sync failed", {
-              item_id,
-              error: summarizeHttpError(err),
-            });
-          });
-        break;
-      }
-
-      case "TRANSACTIONS_REMOVED": {
-        webhookLogger.info("Transactions removed webhook received", {
-          item_id,
-        });
-        this.plaidSyncService
-          .syncItemTransactionsInBackground(
-            plaidBackgroundPrincipal(userId, "plaid_webhook"),
-            itemDbId,
-          )
-          .catch((err) => {
-            webhookLogger.error("Sync failed after transactions removed", {
-              item_id,
-              error: summarizeHttpError(err),
-            });
-          });
+        await this.syncItem(item);
         break;
       }
 
@@ -213,6 +184,34 @@ export class PlaidWebhookService implements IPlaidWebhookService {
           item_id,
         });
     }
+  }
+
+  /**
+   * Sync a bank, and fail when the sync does, so that the event is tried again
+   * (ADR 028, D3). Not when a repeat cannot help: the bank waits for its user to
+   * sign in again, or this server cannot read its token.
+   */
+  private async syncItem(item: PlaidItem): Promise<void> {
+    try {
+      await this.plaidSyncService.syncItemTransactionsInBackground(
+        plaidBackgroundPrincipal(item.userId, "plaid_webhook"),
+        item.id,
+      );
+    } catch (err) {
+      if (
+        !(err instanceof BankLoginRequiredError) &&
+        !(err instanceof BankLinkUnreadableError)
+      )
+        throw err;
+      webhookLogger.error("Webhook-triggered sync failed", {
+        item_id: item.itemId,
+        error: summarizeHttpError(err),
+      });
+      return;
+    }
+    webhookLogger.info("Webhook-triggered sync completed", {
+      item_id: item.itemId,
+    });
   }
 
   private async handleItemWebhook(event: PlaidWebhookRequest): Promise<void> {

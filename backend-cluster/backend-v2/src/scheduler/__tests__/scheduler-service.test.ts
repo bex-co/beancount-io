@@ -193,6 +193,17 @@ describe("JobScheduler", () => {
       expect(plaidSync).toMatchObject({ enabled: false, noOverlap: true });
     });
 
+    it("keeps one run of the Plaid notifications going at a time", () => {
+      scheduler = new JobScheduler(mockLayers, mockConfig);
+      scheduler.start();
+      // A run waits for the syncs it starts, so it can overrun its interval.
+      expect(cron.schedule).toHaveBeenCalledWith(
+        "*/2 * * * *",
+        expect.any(Function),
+        { noOverlap: true },
+      );
+    });
+
     it.each(["development", "production"] as const)(
       "registers and runs auth mail delivery in %s",
       async (environment) => {
