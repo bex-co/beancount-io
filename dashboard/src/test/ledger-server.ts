@@ -10,6 +10,8 @@ export interface LedgerServer {
   userDown: boolean;
   /** These operations are not answered either. */
   lost: string[];
+  /** What the caller gets in place of an answer. */
+  failure: () => Error;
   /** How long an answer takes, in ms. */
   delay: number;
   /** Whether strangers may read alice/books. */
@@ -113,6 +115,7 @@ export function createLedgerServer(): {
     down: false,
     userDown: false,
     lost: [],
+    failure: () => new TypeError("Failed to fetch"),
     delay: 0,
     public: true,
     writable: true,
@@ -143,7 +146,7 @@ export function createLedgerServer(): {
         );
         const timer = setTimeout(() => {
           if (lost) {
-            observer.error(new TypeError("Failed to fetch"));
+            observer.error(server.failure());
             return;
           }
           observer.next(

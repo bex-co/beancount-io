@@ -948,6 +948,11 @@ const skCommon: Record<string, TranslationEntry> = {
     description:
       "Notice next to an unsaved draft kept open when the user is signed out",
   },
+  "common.signInRequired": {
+    message: "Vyžaduje sa prihlásenie",
+    description:
+      "Badge of a ledger's error page when the user must sign in to see it",
+  },
   "common.errors.unauthenticated": {
     message: "Prihláste sa, aby ste mohli pokračovať.",
     description: "Error shown when the user must sign in (UNAUTHENTICATED)",

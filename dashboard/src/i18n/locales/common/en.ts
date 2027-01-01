@@ -922,6 +922,11 @@ const enCommon: Record<string, TranslationEntry> = {
     description:
       "Notice next to an unsaved draft kept open when the user is signed out",
   },
+  "common.signInRequired": {
+    message: "Sign in required",
+    description:
+      "Badge of a ledger's error page when the user must sign in to see it",
+  },
   "common.errors.unauthenticated": {
     message: "Please sign in to continue.",
     description: "Error shown when the user must sign in (UNAUTHENTICATED)",

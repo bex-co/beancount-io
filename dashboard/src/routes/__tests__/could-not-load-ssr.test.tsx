@@ -6,12 +6,15 @@
  * router and routes run here; only the network answers are scripted.
  */
 import { ApolloClient, type ApolloLink, InMemoryCache } from "@apollo/client";
+import { CombinedGraphQLErrors, ServerError } from "@apollo/client/errors";
 import {
   createRequestHandler,
   defaultRenderHandler,
 } from "@tanstack/react-router/ssr/server";
 import { JSDOM } from "jsdom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SUPPORTED_LANGUAGES, type SupportedLanguage } from "@/i18n/config";
+import { createLocalization } from "@/i18n/init";
 import { getRouter } from "@/router";
 import { createLedgerServer, type LedgerServer } from "@/test/ledger-server";
 
@@ -85,6 +88,7 @@ async function serve(path: string) {
     canonical: all("link[rel=canonical]").length,
     text: document.body.textContent,
     inLedger: all("[data-ledger-layout] h1").length === 1,
+    badge: document.querySelector("main span")?.textContent,
   };
 }
 
@@ -143,6 +147,67 @@ it("tells a reader without access nothing more than in quieter times", async () 
   expect(await serve(`${LEDGER}/entry/hash`)).toMatchObject({
     status: 307,
     to: `/auth/login?next=${encodeURIComponent(`${LEDGER}/entry/hash`)}`,
+  });
+});
+
+describe("while the ledger itself cannot be read (w31-routine/749)", () => {
+  const refusal = (code: string) =>
+    new CombinedGraphQLErrors({
+      errors: [{ message: "Synthetic refusal", extensions: { code } }],
+    });
+  const badGateway = () =>
+    new ServerError("Response not successful: Received status code 502", {
+      response: new Response(null, { status: 502 }),
+      bodyText: "Bad gateway",
+    });
+  beforeEach(() => {
+    server.lost = ["GetLedger"];
+  });
+
+  it.each([
+    ["the ledger service is down", () => refusal("SERVICE_UNAVAILABLE")],
+    ["a proxy answers for the API", badGateway],
+    ["the API cannot be reached", () => new TypeError("fetch failed")],
+  ])("says that the service is unavailable when %s", async (_, failure) => {
+    server.failure = failure;
+    const page = await serve(LEDGER);
+    expect(page).toMatchObject({ ...FAILED, badge: "Error", inLedger: false });
+    expect(page.text).toContain(
+      "The service is temporarily unavailable. Please try again shortly.",
+    );
+    expect(page.text).toContain("Try Again");
+    expect(page.text).not.toMatch(/unexpected|internet connection/);
+    expect(await router.options.dehydrate!()).toMatchObject({
+      errorKey: "common.errors.serviceUnavailable",
+    });
+  });
+
+  it.each<SupportedLanguage>([...SUPPORTED_LANGUAGES])(
+    "says so in %s",
+    async (language) => {
+      const localization = createLocalization();
+      await localization.changeLanguage(language);
+      const { t } = localization.i18n;
+      boundary.detectLanguage.mockReturnValueOnce(language);
+      server.failure = badGateway;
+      const page = await serve(LEDGER);
+      expect(page).toMatchObject({
+        status: 500,
+        titles: [t("seo.error.title")],
+        badge: t("common.error"),
+      });
+      expect(page.text).toContain(t("common.errors.serviceUnavailable"));
+      expect(page.text).toContain(t("common.tryAgain"));
+    },
+  );
+
+  it("answers for a ledger that the reader may not see as for none", async () => {
+    server.failure = () => refusal("NOT_FOUND");
+    const missing = await serve(LEDGER);
+    expect(missing).toMatchObject({ status: 404, robots: ["noindex, follow"] });
+    expect(missing.text).not.toMatch(/unavailable/);
+    server.failure = () => refusal("FORBIDDEN");
+    expect(await serve(LEDGER)).toEqual(missing);
   });
 });
 

@@ -915,6 +915,11 @@ const bgCommon: Record<string, TranslationEntry> = {
     description:
       "Notice next to an unsaved draft kept open when the user is signed out",
   },
+  "common.signInRequired": {
+    message: "Изисква се вход",
+    description:
+      "Badge of a ledger's error page when the user must sign in to see it",
+  },
   "common.errors.unauthenticated": {
     message: "Влезте, за да продължите.",
     description: "Error shown when the user must sign in (UNAUTHENTICATED)",

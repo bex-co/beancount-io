@@ -11,57 +11,47 @@ import {
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { EXACT_PAGE_LINK } from "@/common/lib/navigation/active-options";
-import { CombinedGraphQLErrors, ServerError } from "@apollo/client/errors";
 import { Button } from "@/common/components/ui/button.tsx";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
 import { ErrorDetails } from "@/common/components/error-details";
+import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 
-type ErrorVariant =
-  | "not-found"
-  | "network"
-  | "server"
-  | "unauthenticated"
-  | "rate-limited"
-  | "unknown";
+type ErrorVariant = keyof typeof VARIANT_CONFIG;
+
+const VARIANT_BY_MESSAGE_KEY: Partial<Record<string, ErrorVariant>> = {
+  "common.errors.notFound": "not-found",
+  "common.errors.forbidden": "not-found",
+  "common.errors.internal": "server",
+  "common.errors.unauthenticated": "unauthenticated",
+  "common.errors.rateLimited": "rate-limited",
+  "common.errors.serviceUnavailable": "unavailable",
+  "common.errors.network": "network",
+};
 
 function classifyError(error?: Error | null): ErrorVariant {
   if (!error) return "unknown";
+  const { message } = error;
 
-  // Apollo Client v4's `CombinedGraphQLErrors` (`.errors`) replaced the v3
-  // `ApolloError` shape (`.graphQLErrors`/`.networkError`) this used to check.
-  if (CombinedGraphQLErrors.is(error)) {
-    for (const gqlError of error.errors) {
-      const code = gqlError.extensions?.code;
-      if (code === "NOT_FOUND") return "not-found";
-      if (code === "FORBIDDEN") return "not-found";
-      if (code === "INTERNAL_SERVER_ERROR") return "server";
-      if (code === "UNAUTHENTICATED") return "unauthenticated";
-      if (code === "RATE_LIMITED") return "rate-limited";
-    }
-  }
-  if (ServerError.is(error) && error.statusCode === 429) return "rate-limited";
+  // Asked first, as the shared words call any refusal by HTTP status an
+  // outage. In the browser the message is all that is left of an error that
+  // the server met (w4/1009).
+  if (/too many requests|status code 429/i.test(message)) return "rate-limited";
 
-  const msg = error.message.toLowerCase();
-  // A loader refusal reaches the page through SSR as a plain Error that keeps
-  // only the backend's RateLimitedError message (w4/1009).
-  if (msg.includes("too many requests")) return "rate-limited";
-  if (
-    msg.includes("network") ||
-    msg.includes("fetch") ||
-    msg.includes("connection")
-  )
-    return "network";
-  if (msg.includes("not found") || msg.includes("does not exist"))
-    return "not-found";
-  if (msg.includes("internal server error") || msg.includes("500"))
-    return "server";
+  // With such an error comes the key of its words (src/router.tsx), so that
+  // the page says the same before and after its scripts have loaded.
+  const variant = VARIANT_BY_MESSAGE_KEY[getErrorMessageKey(error)];
+  if (variant) return variant;
 
+  if (/network|fetch|connection/i.test(message)) return "network";
+  if (/not found|does not exist/i.test(message)) return "not-found";
+  if (/internal server error|500/i.test(message)) return "server";
   return "unknown";
 }
 
+/** `badge` is an HTTP status, or the key of a word. */
 const VARIANT_CONFIG = {
   "not-found": {
-    badge: "404",
+    badge: 404,
     Icon: BookX,
     iconColor: "text-amber-500",
     badgeClass:
@@ -71,7 +61,7 @@ const VARIANT_CONFIG = {
     descriptionKey: "common.pageNotFoundDescription",
   },
   network: {
-    badge: "Network Error",
+    badge: "common.error",
     Icon: WifiOff,
     iconColor: "text-orange-500",
     badgeClass:
@@ -80,8 +70,18 @@ const VARIANT_CONFIG = {
     titleKey: "common.networkConnectionFailed",
     descriptionKey: "common.networkErrorDescription",
   },
+  unavailable: {
+    badge: "common.error",
+    Icon: ServerCrash,
+    iconColor: "text-orange-500",
+    badgeClass:
+      "bg-orange-500/10 text-orange-600 dark:text-orange-400 ring-orange-500/20",
+    glowClass: "bg-orange-500/10",
+    titleKey: "common.failedToLoadLedger",
+    descriptionKey: "common.errors.serviceUnavailable",
+  },
   server: {
-    badge: "500",
+    badge: 500,
     Icon: ServerCrash,
     iconColor: "text-destructive",
     badgeClass: "bg-destructive/10 text-destructive ring-destructive/20",
@@ -90,7 +90,7 @@ const VARIANT_CONFIG = {
     descriptionKey: "common.errorDescription",
   },
   unauthenticated: {
-    badge: "Sign in required",
+    badge: "common.signInRequired",
     Icon: LogIn,
     iconColor: "text-amber-500",
     badgeClass:
@@ -101,7 +101,7 @@ const VARIANT_CONFIG = {
   },
   // The reason and what to do about it, in the shared localized words.
   "rate-limited": {
-    badge: "429",
+    badge: 429,
     Icon: Clock,
     iconColor: "text-amber-500",
     badgeClass:
@@ -111,7 +111,7 @@ const VARIANT_CONFIG = {
     descriptionKey: "common.errors.rateLimited",
   },
   unknown: {
-    badge: "Error",
+    badge: "common.error",
     Icon: AlertTriangle,
     iconColor: "text-destructive",
     badgeClass: "bg-destructive/10 text-destructive ring-destructive/20",
@@ -180,7 +180,9 @@ export function LedgerLayoutError({
             <span
               className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${config.badgeClass}`}
             >
-              {config.badge}
+              {typeof config.badge === "number"
+                ? config.badge
+                : t(config.badge)}
             </span>
           </div>
 

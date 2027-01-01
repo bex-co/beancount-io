@@ -9,6 +9,7 @@ import { LedgerRouteError } from "@/common/components/ledger-layout/ledger-route
 import NotFoundPage from "@/common/root-route/not-found-page";
 import { rethrowEntityRouteError } from "@/common/lib/errors/entity-route-error";
 import { ledgerFilterSearchSchema } from "@/common/lib/ledger-search-params";
+import type { RouterContext } from "@/common/types/router-context";
 import { GetLedgerDocument } from "@/graphql/definitions";
 import {
   LEDGER_OWNER_PATTERN,
@@ -38,8 +39,16 @@ export const Route = createFileRoute("/ledger/$ledgerOwner/$ledgerName")({
   // Keep a missing ledger on this match through child route loads and
   // hydration, which can clear the root's global not-found flag.
   notFoundComponent: NotFoundPage,
-  head: ({ match }: { match: { status: string } }) =>
-    match.status === "error" ? { meta: [{ title: "Beancount.io" }] } : {},
+  // Here and not on the page: the server's title would outlive the page when
+  // it goes on by itself.
+  head: ({ match }: { match: { status: string; context: RouterContext } }) =>
+    match.status === "error"
+      ? {
+          meta: [
+            { title: match.context.localization.i18n.t("seo.error.title") },
+          ],
+        }
+      : {},
   validateSearch: (search) => ledgerFilterSearchSchema.parse(search),
   search: {
     // Keep account/filter/time across same-ledger report navigation (Related

@@ -5,6 +5,7 @@
  * only the network answers are scripted.
  */
 import { ApolloClient, InMemoryCache } from "@apollo/client";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -159,6 +160,70 @@ it("goes on from a ledger that could not be read either", async () => {
   expect(screen.getByRole("button", { name: "Try Again" })).toBeVisible();
   expect(heading().closest("[data-ledger-layout]")).toBeNull();
   await expectToGoOnTo("The entry");
+});
+
+describe("a ledger whose service is down (w31-routine/749)", () => {
+  const UNAVAILABLE =
+    "The service is temporarily unavailable. Please try again shortly.";
+  beforeEach(() => {
+    server.answers.GetLedgerEntryContext = entry;
+    server.lost = ["GetLedger"];
+    server.failure = () =>
+      new CombinedGraphQLErrors({
+        errors: [
+          {
+            message: "Ledger API is temporarily unavailable",
+            extensions: { code: "SERVICE_UNAVAILABLE" },
+          },
+        ],
+      });
+  });
+  /** The title that the routes give the tab: the last one counts. */
+  const title = () =>
+    router.state.matches
+      .flatMap(({ meta }) => meta ?? [])
+      .findLast((tag) => tag?.title)?.title;
+  const expectToSaySo = () => {
+    expect(screen.getByText(UNAVAILABLE)).toBeVisible();
+    expect(screen.queryByText(/unexpected/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Try Again" })).toBeVisible();
+    expect(title()).toBe("Error");
+  };
+
+  it("says so, and goes on without a click", async () => {
+    await openPage(ENTRY);
+    expectToSaySo();
+    await settle(31_000);
+    expectToSaySo();
+    await expectToGoOnTo("The entry");
+    expect(title()).toBe("Entry - books");
+  });
+
+  it("says so as well when the server has loaded the page", async () => {
+    router = getRouter();
+    const history = createMemoryHistory({ initialEntries: [ENTRY] });
+    router.update({ history, isServer: false });
+    await router.load();
+    // Of the error the browser gets the message, and the key of its words.
+    Object.assign(router, { ssr: {} });
+    const failed = router.state.matches.find(
+      ({ status }) => status === "error",
+    )!;
+    const error = new Error("Synthetic message");
+    router.updateMatch(failed.id, (match) => ({ ...match, error }));
+    await act(() =>
+      router.options.hydrate!({
+        language: "en",
+        translation: undefined,
+        apolloState: client.cache.extract() as Record<string, string>,
+        errorKey: "common.errors.serviceUnavailable",
+      }),
+    );
+    render(<RouterProvider router={router} />);
+    await settle(1000);
+    expectToSaySo();
+    await expectToGoOnTo("The entry");
+  });
 });
 
 it("goes on to an attachment, once", async () => {

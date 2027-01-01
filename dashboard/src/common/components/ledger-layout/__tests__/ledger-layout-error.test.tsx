@@ -1,7 +1,8 @@
-import { CombinedGraphQLErrors } from "@apollo/client/errors";
+import { CombinedGraphQLErrors, ServerError } from "@apollo/client/errors";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import { LedgerLayoutError } from "../ledger-layout-error";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -122,6 +123,59 @@ describe("LedgerLayoutError", () => {
       ).toBeInTheDocument();
       expect(screen.queryByText(/wait a moment/i)).not.toBeInTheDocument();
     });
+  });
+
+  // What the server's page says has to stay once the scripts have loaded. Of
+  // the error the browser then has the message, and the key that the server's
+  // router found for it (w31-routine/739, 749).
+  it.each([
+    ["SERVICE_UNAVAILABLE", "Error", /^The service is temporarily unavailable/],
+    ["INTERNAL_SERVER_ERROR", "500", /^We encountered an unexpected error/],
+    ["RATE_LIMITED", "429", /^Too many requests/],
+    ["FORBIDDEN", "404", /doesn't exist or has been moved/],
+    ["NOT_FOUND", "404", /doesn't exist or has been moved/],
+    ["UNAUTHENTICATED", "Sign in required", /^Please sign in to continue/],
+  ])("shows %s in the browser as on the server", (code, badge, words) => {
+    const refused = new CombinedGraphQLErrors({
+      errors: [{ message: "Synthetic refusal", extensions: { code } }],
+    });
+    const handedOver = Object.assign(new Error(refused.message), {
+      messageKey: getErrorMessageKey(refused),
+    });
+    for (const error of [refused, handedOver]) {
+      const { unmount } = render(
+        <LedgerLayoutError
+          error={error}
+          onBackToDashboard={vi.fn()}
+          onRetry={vi.fn()}
+        />,
+      );
+      expect(screen.getByText(badge)).toBeVisible();
+      expect(screen.getByText(words)).toBeVisible();
+      unmount();
+    }
+  });
+
+  it("does not call a 429 an outage", () => {
+    const message = "Response not successful: Received status code 429";
+    const refused = new ServerError(message, {
+      response: new Response(null, { status: 429 }),
+      bodyText: "",
+    });
+    const handedOver = Object.assign(new Error(message), {
+      messageKey: getErrorMessageKey(refused),
+    });
+    for (const error of [refused, handedOver]) {
+      const { unmount } = render(
+        <LedgerLayoutError
+          error={error}
+          onBackToDashboard={vi.fn()}
+          onRetry={vi.fn()}
+        />,
+      );
+      expect(screen.getByText(/^Too many requests/)).toBeVisible();
+      unmount();
+    }
   });
 
   it("puts the failure content in the page's single main landmark", () => {
