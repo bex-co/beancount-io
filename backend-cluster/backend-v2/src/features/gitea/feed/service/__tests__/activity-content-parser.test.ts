@@ -261,6 +261,54 @@ describe("summarizeParsedContent", () => {
     expect(lines[0]!.endsWith("…")).toBe(true);
   });
 
+  // The cut counts characters, as `stripHtml`'s `cutChars` does: counted in
+  // UTF-16 units, an emoji on the cut was halved, leaving a lone surrogate
+  // in the summary, and a subject under the limit in characters was cut.
+  it("cuts long subjects at whole characters, never splitting one", () => {
+    const subject = `${"a".repeat(58)}😀${"b".repeat(100)}`;
+    const content = JSON.stringify({
+      Commits: Array.from({ length: 5 }, (_, i) => ({
+        Sha1: `sha${i}`,
+        Message: subject,
+        AuthorName: "Alice",
+        AuthorEmail: "a@b.com",
+        CommitterName: "Alice",
+        CommitterEmail: "a@b.com",
+        Timestamp: "2024-01-01T00:00:00Z",
+      })),
+      HeadCommit: null,
+      CompareURL: "",
+      Len: 5,
+    });
+    const summary = summarizeParsedContent(
+      parseActivityContent("commit_repo", content),
+    );
+    const kept = `${"a".repeat(58)}😀…`;
+    expect(summary).toBe([kept, kept, kept, "+2 more commit(s)"].join("\n"));
+  });
+
+  it("leaves a subject under the limit in characters whole", () => {
+    const subject = "😀".repeat(101);
+    const content = JSON.stringify({
+      Commits: [
+        {
+          Sha1: "abc123",
+          Message: subject,
+          AuthorName: "Alice",
+          AuthorEmail: "a@b.com",
+          CommitterName: "Alice",
+          CommitterEmail: "a@b.com",
+          Timestamp: "2024-01-01T00:00:00Z",
+        },
+      ],
+      HeadCommit: null,
+      CompareURL: "",
+      Len: 1,
+    });
+    const parsed = parseActivityContent("commit_repo", content);
+    expect(summarizeParsedContent(parsed)).toBe(subject);
+  });
+
   it("shows first line of each commit message", () => {
     const parsed = parseActivityContent("commit_repo", makePushContent());
     const summary = summarizeParsedContent(parsed);
