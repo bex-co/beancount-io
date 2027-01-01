@@ -8,6 +8,7 @@ import {
   anonymousPrincipal,
   assertCredentialCanAttempt,
   AUTHORIZATION_ACTIONS,
+  BANK_CONNECTION_RELATIONSHIPS,
   bankConnectionResource,
   authorizationActionAcceptsDelegatedCredential,
   AuthorizationDeniedError,
@@ -18,6 +19,7 @@ import {
   TEMP_ASSET_RELATIONSHIPS,
   tempAssetResource,
   type AuthorizationAction,
+  type AuthorizationPrincipal,
   type AuthorizationResource,
   type AuthorizationTarget,
   type IRelationshipEvaluator,
@@ -2321,6 +2323,83 @@ describe("AuthorizationService", () => {
       reason: "credential_not_permitted",
     });
     expect(relationships.check).not.toHaveBeenCalled();
+  });
+
+  describe("removing a bank from which its user has taken access away", () => {
+    const revoke = (principal: AuthorizationPrincipal, ledger = "alice/main") =>
+      ({
+        principal,
+        action: AUTHORIZATION_ACTIONS.BANK_WEBHOOK_ACCESS_REVOKE,
+        resource: bankConnectionResource(ledger, "pitm_1"),
+      }) as const;
+    const webhook = () =>
+      plaidBackgroundPrincipal("usr_alice", "plaid_webhook");
+
+    it("asks whose bank it is, and nothing of the ledger", async () => {
+      const check = jest.fn(async () => true);
+
+      await expect(
+        new AuthorizationService({ check }).authorize(revoke(webhook())),
+      ).resolves.toMatchObject({ allowed: true });
+
+      expect(check.mock.calls).toEqual([
+        [
+          {
+            user: userResource("usr_alice"),
+            relation: BANK_CONNECTION_RELATIONSHIPS.OWNER,
+            object: bankConnectionResource("alice/main", "pitm_1"),
+          },
+        ],
+      ]);
+    });
+
+    // What a former administrator could ask for with any credential of theirs.
+    it.each<[string, AuthorizationPrincipal]>([
+      ["a session", identity("session")],
+      ["an OAuth token", identity("oauth", "usr_alice", ["ledger.admin"])],
+      ["an API key", identity("apikey", "usr_alice", ["ledger.admin"])],
+      ["a system job", systemIdentity("usr_alice")],
+      ["nobody", anonymousPrincipal()],
+      [
+        "the sync job",
+        plaidBackgroundPrincipal("usr_alice", "plaid_scheduler"),
+      ],
+      ["a copy of the webhook's principal", { ...webhook() }],
+    ])("is refused to %s", async (_who, principal) => {
+      const relationships = { check: jest.fn(async () => true) };
+
+      await expect(
+        new AuthorizationService(relationships).authorize(revoke(principal)),
+      ).resolves.toMatchObject({
+        allowed: false,
+        reason: "credential_not_permitted",
+      });
+      expect(relationships.check).not.toHaveBeenCalled();
+    });
+
+    it("records a refusal too, by number when the ledger is gone", async () => {
+      const audit = jest.fn();
+      const service = new AuthorizationService(
+        { check: async () => false },
+        audit,
+      );
+
+      await expect(
+        service.authorize(revoke(webhook(), "42")),
+      ).resolves.toMatchObject({
+        allowed: false,
+        reason: "relationship_denied",
+      });
+      expect(audit).toHaveBeenCalledWith(
+        expect.anything(),
+        {
+          action: AUTHORIZATION_ACTIONS.BANK_WEBHOOK_ACCESS_REVOKE,
+          outcome: "denied",
+          ledgerId: "42",
+        },
+        "write",
+      );
+    });
   });
 
   it("enforces a delegated credential ledger pin on encoded bank resources", async () => {

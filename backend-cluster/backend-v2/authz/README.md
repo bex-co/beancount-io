@@ -244,7 +244,8 @@ later call re-reads every source and audits independently.
 Plaid uses a runtime-only `bank_connection` locator that contains the canonical
 ledger ID and, when targeted, internal item row IDs. The locator is never a
 tuple. Each targeted evaluator call re-reads the item and requires its current
-user and immutable ledger binding to match the current Gitea repository.
+user and immutable ledger binding to match the current Gitea repository, except
+for `bank.webhook.access.revoke`, which needs the item's user alone.
 
 | Canonical action                      | Customer/background entry point | Preserved credential/provenance ceiling                         | Current relationship requirement                                |
 | ------------------------------------- | ------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------- |
@@ -266,6 +267,7 @@ user and immutable ledger binding to match the current Gitea repository.
 | `bank.transactions.submit`            | submit staged transactions      | session, or OAuth/API key with `ledger.write`                   | all bound items + bank write + ledger-content write             |
 | `bank.transactions.delete`            | delete staged transactions      | session, or OAuth/API key with `ledger.write`                   | all bound items + bank write + ledger-content write             |
 | `bank.webhook.item.apply`             | apply verified item webhook     | runtime-issued `plaid_webhook` only                             | bound item + bank-connection write                              |
+| `bank.webhook.access.revoke`          | apply verified revocation       | runtime-issued `plaid_webhook` only                             | the item's own user; no ledger relationship                     |
 
 Here, bank read/write means `ledger#can_read_bank_connections` or
 `ledger#can_write_bank_connections`; ledger-content read/write means the
@@ -366,6 +368,20 @@ cataloged as `plaid_webhook` or `plaid_scheduler`; it has no session method or
 scopes. Webhooks may sync and apply verified item events. Schedulers may sync
 but cannot apply item events. Both paths derive user and ledger from the current
 item row and then authorize the same canonical sync action used by customers.
+
+Two verified item events have an action of their own, `bank.webhook.access.revoke`:
+`USER_PERMISSION_REVOKED` and `USER_ACCOUNT_REVOKED`, with which a user takes our
+access to a bank, or to one account, away at Plaid. Removing that data is the
+user's decision and not a right that the ledger gives. So the only relationship
+it needs is `owner` of the `bank_connection`: the item row names the principal's
+user. Neither Gitea nor the user's row is asked, and the data goes also when the
+user has lost the admin role, or when the ledger or the user is gone. Like the
+ownership of an API key or a temporary asset, this is a fact of the runtime's own
+row and not of `model.fga`. No customer credential and no scheduler can use the
+action, `owner` satisfies no other bank action, and the webhook service removes
+only the item or the account that the event names. The audit event names the
+ledger, or its repository number when the ledger service answers that it is gone.
+While that service gives no answer, the event is tried again.
 
 Authorization occurs before locks and mutation paths. Denials therefore make no
 Plaid, database, ledger, or transaction mutation and do not create a failed sync

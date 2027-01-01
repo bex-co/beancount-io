@@ -107,7 +107,7 @@ To avoid re-litigating the survey: prefer an **OpenFGA server sidecar** (Apache-
 | `user` | Exact-self: the resource ID equals the stable resolved `users.id`. |
 | `api_key` | The current `api_keys` row, resolved to its owner's User credentials permission; missing, blank, and foreign IDs return the same not-found result. |
 | `ledger` | Ranks (`reader`, `writer`, `administrator`) from the Gitea/Fava permission through `ledger-access-check.ts`; capability families and visibility from the current Gitea repository read; `can_leave` from a current collaborator check. |
-| `bank_connection` | The ledger's administrator relationship plus current Plaid item rows bound to the same user and ledger repository. |
+| `bank_connection` | The ledger's administrator relationship plus current Plaid item rows bound to the same user and ledger repository. For `bank.webhook.access.revoke` alone, with which the Plaid webhook removes a bank or an account after its user has taken access away at Plaid, the user that the current Plaid item row names (w31-routine/764). |
 | `temp_asset` | The object key's `tmp/{userId}/…` prefix, a trusted runtime key invariant. |
 
 The evaluator stores no tuple, receives no contextual tuple, and keeps no decision memo or cross-request cache: every authorization call evaluates again. PostgreSQL, Gitea/Fava, and the resolved identity remain authoritative.
@@ -120,7 +120,7 @@ The evaluator stores no tuple, receives no contextual tuple, and keeps no decisi
 
 ## Open questions
 
-- **Has T3 fired?** The facts: `model.fga` still has only the `user` and `ledger` types. Bank connections, assets, and AI appear in it as ledger-derived permission families (`can_read_bank_connections`, `can_write_bank_connections`, `can_read_assets`, `can_write_assets`, `can_write_ai`), not as types with their own relations. The runtime, however, evaluates three resource types the model does not declare — `api_key`, `bank_connection`, and `temp_asset` — each with a source-backed rule of its own (an owner row, a Plaid binding joined to ledger administration, a key-prefix invariant). T3 names bank connections explicitly. Reading T3 as "a new FGA type with its own relations" it has not fired; reading it as "resources with relation rules the model does not specify" it arguably has. The owner must decide which reading governs, and, if the second, whether those three rules belong in the model or stay documented runtime invariants.
+- **Has T3 fired?** The facts: `model.fga` still has only the `user` and `ledger` types. Bank connections, assets, and AI appear in it as ledger-derived permission families (`can_read_bank_connections`, `can_write_bank_connections`, `can_read_assets`, `can_write_assets`, `can_write_ai`), not as types with their own relations. The runtime, however, evaluates three resource types the model does not declare — `api_key`, `bank_connection`, and `temp_asset` — each with a source-backed rule of its own (an owner row, a Plaid binding joined to ledger administration or, for a revocation that Plaid reports, the binding's user alone, a key-prefix invariant). T3 names bank connections explicitly. Reading T3 as "a new FGA type with its own relations" it has not fired; reading it as "resources with relation rules the model does not specify" it arguably has. The owner must decide which reading governs, and, if the second, whether those three rules belong in the model or stay documented runtime invariants.
 
 ## Follow-up (open)
 

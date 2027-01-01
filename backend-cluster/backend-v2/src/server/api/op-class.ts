@@ -2085,6 +2085,8 @@ export const DIRECT_ONLY_ACTIONS: Readonly<
     "The agent route first authorizes read access, then uses this action as an optional write-authority upgrade; it is not a separate transport operation.",
   [AUTHORIZATION_ACTIONS.BANK_WEBHOOK_ITEM_APPLY]:
     "The signed Plaid webhook ingress resolves the current item binding, then this background-only action authorizes each protected item mutation before domain work.",
+  [AUTHORIZATION_ACTIONS.BANK_WEBHOOK_ACCESS_REVOKE]:
+    "The signed Plaid webhook ingress resolves the current item row, then this background-only action authorizes removing the bank or the account from which its user has taken access away at Plaid.",
 };
 
 // ---------------------------------------------------------------------------

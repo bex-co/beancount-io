@@ -244,6 +244,26 @@ describe("PlaidWebhookService", () => {
       expect(mockPlaidAccountModel.deleteForItem).not.toHaveBeenCalled();
     });
 
+    // Against a real decision: `plaid-revoked-access.integration.test.ts`.
+    it.each([
+      ["ERROR", "bank.webhook.item.apply"],
+      ["ITEM_LOGIN_REQUIRED", "bank.webhook.item.apply"],
+      ["PENDING_DISCONNECT", "bank.webhook.item.apply"],
+      ["LOGIN_REPAIRED", "bank.webhook.item.apply"],
+      ["USER_PERMISSION_REVOKED", "bank.webhook.access.revoke"],
+      ["USER_ACCOUNT_REVOKED", "bank.webhook.access.revoke"],
+    ])("%s has to be allowed as %s", async (webhook_code, action) => {
+      await webhookService.handleEvent({
+        webhook_type: "ITEM",
+        webhook_code,
+        item_id: "plaid-item-ext-id",
+      });
+
+      expect(mockAuthorization.authorizeOrThrow.mock.calls).toEqual([
+        [expect.objectContaining({ action })],
+      ]);
+    });
+
     it("records PENDING_EXPIRATION and leaves the item's status", async () => {
       await webhookService.handleEvent({
         webhook_type: "ITEM",

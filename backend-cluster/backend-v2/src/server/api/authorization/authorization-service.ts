@@ -25,6 +25,7 @@ import { getCredentialRejection, getOperationId } from "@/shared/async-context";
 import { sameLedger } from "@/shared/str";
 import {
   AUTHORIZATION_ACTIONS,
+  BANK_CONNECTION_RELATIONSHIPS,
   isTrustedAnonymousPrincipal,
   isTrustedPlaidBackgroundPrincipal,
   LEDGER_RELATIONSHIPS,
@@ -909,6 +910,17 @@ const ACTION_REQUIREMENTS: Readonly<
     auditClass: "write",
     concealDenialAs: BANK_CONNECTION_CONCEALMENT,
   },
+  // Removes the bank or the account from which a user has taken our access away
+  // at Plaid. That is their decision about their own data and not a right that
+  // the ledger gives, so their role in it does not count (w31-routine/764).
+  [AUTHORIZATION_ACTIONS.BANK_WEBHOOK_ACCESS_REVOKE]: {
+    relationships: [
+      relationship("bank_connection", BANK_CONNECTION_RELATIONSHIPS.OWNER),
+    ],
+    credential: BANK_WEBHOOK_CREDENTIAL,
+    auditClass: "write",
+    concealDenialAs: BANK_CONNECTION_CONCEALMENT,
+  },
 };
 
 /**
@@ -1415,11 +1427,14 @@ export class AuthorizationService implements IAuthorizationService {
 
       if (!relationshipAllowed) {
         // A bank connection belongs to one ledger, so its reader check is
-        // that ledger's.
+        // that ledger's. Background work is nobody to word a refusal for, and
+        // its ledger can be gone.
         const readerLedger =
           group.resourceType === "ledger"
             ? ledger
-            : group.resourceType === "bank_connection" && parsedBankConnection
+            : group.resourceType === "bank_connection" &&
+                parsedBankConnection &&
+                !isTrustedPlaidBackgroundPrincipal(input.principal)
               ? {
                   raw: ledgerResource(parsedBankConnection.ledgerId),
                   id: parsedBankConnection.ledgerId,

@@ -2,6 +2,7 @@ import {
   apiKeyResource,
   AUTHORIZATION_ACTIONS,
   AuthorizationService,
+  BANK_CONNECTION_RELATIONSHIPS,
   bankConnectionResource,
   ledgerResource,
   LEDGER_RELATIONSHIPS,
@@ -372,6 +373,66 @@ describe("SourceBackedRelationshipEvaluator", () => {
       ).resolves.toBe(false);
     },
   );
+
+  describe("whose bank a connection is", () => {
+    const owner = (userId: string, ledgerId: string, items: string[]) => ({
+      user: userResource(userId),
+      relation: BANK_CONNECTION_RELATIONSHIPS.OWNER,
+      object: bankConnectionResource(ledgerId, items),
+    });
+
+    it("is read from its row alone, also when the ledger is gone", async () => {
+      const { evaluator, repoGet, getUserApiClient } = makeEvaluator();
+
+      for (const ledgerId of ["alice/main", "42"])
+        await expect(
+          evaluator.check(owner("usr_alice", ledgerId, ["pitm_1"])),
+        ).resolves.toBe(true);
+
+      expect(getUserApiClient).not.toHaveBeenCalled();
+      expect(repoGet).not.toHaveBeenCalled();
+    });
+
+    it("is nobody else, and nobody's when the row is gone or none is named", async () => {
+      const { evaluator, getPlaidItemById } = makeEvaluator();
+
+      await expect(
+        evaluator.check(owner("usr_bob", "alice/main", ["pitm_1"])),
+      ).resolves.toBe(false);
+      await expect(
+        evaluator.check(owner("usr_alice", "alice/main", [])),
+      ).resolves.toBe(false);
+      getPlaidItemById.mockResolvedValueOnce(null as never);
+      await expect(
+        evaluator.check(owner("usr_alice", "alice/main", ["pitm_gone"])),
+      ).resolves.toBe(false);
+    });
+
+    it("gives no right in the ledger, and a ledger has no such owner", async () => {
+      const { evaluator, repoGet } = makeEvaluator();
+      const check = owner("usr_alice", "alice/main", ["pitm_1"]);
+      const write = {
+        ...check,
+        relation: LEDGER_RELATIONSHIPS.WRITE_BANK_CONNECTIONS,
+      };
+
+      // The user is an administrator, so only asking for both at once denies.
+      await expect(evaluator.check(write)).resolves.toBe(true);
+      await expect(evaluator.checkAll([check, write])).resolves.toBe(false);
+      await expect(
+        evaluator.check({ ...check, object: ledgerResource("alice/main") }),
+      ).resolves.toBe(false);
+      // A ledger that is gone is named by number, and nothing is found for it.
+      repoGet.mockClear();
+      await expect(
+        evaluator.check({
+          ...write,
+          object: bankConnectionResource("42", ["pitm_1"]),
+        }),
+      ).resolves.toBe(false);
+      expect(repoGet).not.toHaveBeenCalled();
+    });
+  });
 
   // w1/189: dropping a blank id authorized it as the ledger-level resource.
   it.each(["", "  ", ["pitm_1", ""]])(

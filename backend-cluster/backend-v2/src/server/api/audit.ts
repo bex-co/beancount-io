@@ -32,7 +32,10 @@ export interface AuditEvent {
   readonly method?: AuthMethod | PlaidBackgroundProvenance;
   /** The credential's id. Never its secret. */
   readonly tokenId?: string;
-  /** `owner/name`, when the op names a ledger. */
+  /**
+   * `owner/name`, when the op names a ledger. Its repository number when a bank
+   * is removed whose ledger is gone.
+   */
   readonly ledgerId?: string;
   readonly outcome: AuditOutcome;
   readonly at: Date;

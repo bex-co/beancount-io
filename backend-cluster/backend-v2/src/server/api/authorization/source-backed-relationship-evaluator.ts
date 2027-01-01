@@ -10,6 +10,7 @@ import {
 import { isTempAssetOwnedBy } from "@/features/s3/temp-asset-key";
 import { DomainError, ErrorCategory } from "@/shared/errors";
 import {
+  BANK_CONNECTION_RELATIONSHIPS,
   LEDGER_RELATIONSHIPS,
   parseBankConnectionResource,
   parseAuthorizationResource,
@@ -132,6 +133,24 @@ export class SourceBackedRelationshipEvaluator implements IRelationshipEvaluator
           (relation) => relation === TEMP_ASSET_RELATIONSHIPS.OWNER,
         ) && isTempAssetOwnedBy(resource.id, userId)
       );
+    }
+
+    // Who linked a bank is a fact of its own row, so neither the ledger nor the
+    // user's role in it is asked. No other relationship can ride along: below,
+    // "owner" is unknown.
+    if (
+      resource.type === "bank_connection" &&
+      relations.every(
+        (relation) => relation === BANK_CONNECTION_RELATIONSHIPS.OWNER,
+      )
+    ) {
+      const itemIds =
+        parseBankConnectionResource(input.object)?.plaidItemIds ?? [];
+      for (const itemId of itemIds) {
+        const item = await this.models.plaidItem.getById(this.db, itemId);
+        if (item?.userId !== userId) return false;
+      }
+      return itemIds.length > 0;
     }
 
     if (

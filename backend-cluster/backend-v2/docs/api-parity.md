@@ -1186,6 +1186,11 @@ settle the errors that came in before them and still wait to be applied; the
 reconcile settles such warnings too. A sync changes neither the status nor the
 error fields, so what Plaid reports while it runs stays.
 
+When a user takes our access to a bank, or to one account, away at Plaid, it is
+removed with its staged transactions, whatever the user may still do in the ledger
+(w31-routine/764). Plaid's other notifications, and every action on a bank on any
+surface, still need an administrator of the ledger.
+
 ## A bank whose stored connection the server cannot read
 
 A bank's Plaid token is encrypted with a key derived from `AUTH_SECRET`. When the

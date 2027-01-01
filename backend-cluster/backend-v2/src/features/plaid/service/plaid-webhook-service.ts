@@ -4,7 +4,10 @@ import { withTimeout } from "@/shared/with-timeout";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import type { IModels } from "@/foundation/models";
 import { PlaidWebhookEventPostgresModel } from "../data/plaid-webhook-event-model";
-import { BANK_REPAIRED } from "../data/plaid-webhook-event-model/types";
+import {
+  ACCESS_REVOKED,
+  BANK_REPAIRED,
+} from "../data/plaid-webhook-event-model/types";
 import type {
   CreatePlaidWebhookEventInput,
   PlaidWebhookEvent,
@@ -19,7 +22,11 @@ import {
 } from "@/server/api/authorization";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import { unwrapFavaResponse } from "@/foundation/fava";
-import { ServiceUnavailableError } from "@/shared/errors";
+import {
+  DomainError,
+  ErrorCategory,
+  ServiceUnavailableError,
+} from "@/shared/errors";
 import type { PlaidItem } from "../data/plaid-item-model/types";
 import { itemWarningUpdate } from "../utils/bank-warning";
 import { markBankRepaired } from "../utils/mark-bank-repaired";
@@ -136,7 +143,18 @@ export class PlaidWebhookService implements IPlaidWebhookService {
     }
   }
 
-  private async authorizeItemWebhook(item: PlaidItem): Promise<void> {
+  /**
+   * Whether the notification may change the bank. Most need what an
+   * administrator of the ledger may do, of the user who linked the bank. Those
+   * with which that user takes our access away need only that the bank is theirs:
+   * they remove the data also when the user has lost the role, or when the
+   * ledger or the user is gone (w31-routine/764).
+   */
+  private async authorizeItemWebhook(
+    item: PlaidItem,
+    webhookCode: string,
+  ): Promise<void> {
+    const revokesAccess = ACCESS_REVOKED.some((code) => code === webhookCode);
     let ledgerId: string;
     try {
       const ledger = await unwrapFavaResponse(
@@ -147,17 +165,26 @@ export class PlaidWebhookService implements IPlaidWebhookService {
       );
       ledgerId = ledger.full_name;
     } catch (error) {
-      webhookLogger.error("Webhook bank ledger source unavailable", {
-        itemId: item.id,
-        ledgerRepoId: item.ledgerRepoId,
-        error: summarizeHttpError(error),
-      });
-      throw new ServiceUnavailableError("Bank ledger source");
+      const isGone =
+        error instanceof DomainError &&
+        error.category === ErrorCategory.NOT_FOUND;
+      if (!revokesAccess || !isGone) {
+        webhookLogger.error("Webhook bank ledger source unavailable", {
+          itemId: item.id,
+          ledgerRepoId: item.ledgerRepoId,
+          error: summarizeHttpError(error),
+        });
+        throw new ServiceUnavailableError("Bank ledger source");
+      }
+      // Only for the audit event: nothing is asked of the ledger.
+      ledgerId = String(item.ledgerRepoId);
     }
 
     await this.authorization.authorizeOrThrow({
       principal: plaidBackgroundPrincipal(item.userId, "plaid_webhook"),
-      action: AUTHORIZATION_ACTIONS.BANK_WEBHOOK_ITEM_APPLY,
+      action: revokesAccess
+        ? AUTHORIZATION_ACTIONS.BANK_WEBHOOK_ACCESS_REVOKE
+        : AUTHORIZATION_ACTIONS.BANK_WEBHOOK_ITEM_APPLY,
       resource: bankConnectionResource(ledgerId, item.id),
     });
   }
@@ -259,7 +286,7 @@ export class PlaidWebhookService implements IPlaidWebhookService {
       return;
     }
 
-    await this.authorizeItemWebhook(item);
+    await this.authorizeItemWebhook(item, webhook_code);
     const itemDbId = item.id;
 
     switch (webhook_code) {

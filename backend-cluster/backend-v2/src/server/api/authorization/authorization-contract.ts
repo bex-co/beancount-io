@@ -87,6 +87,7 @@ export const AUTHORIZATION_ACTIONS = {
   BANK_TRANSACTIONS_SUBMIT: "bank.transactions.submit",
   BANK_TRANSACTIONS_DELETE: "bank.transactions.delete",
   BANK_WEBHOOK_ITEM_APPLY: "bank.webhook.item.apply",
+  BANK_WEBHOOK_ACCESS_REVOKE: "bank.webhook.access.revoke",
 } as const;
 
 export type AuthorizationAction =
@@ -139,10 +140,23 @@ export const TEMP_ASSET_RELATIONSHIPS = {
 type TempAssetRelationship =
   (typeof TEMP_ASSET_RELATIONSHIPS)[keyof typeof TEMP_ASSET_RELATIONSHIPS];
 
+/**
+ * What a user is to a bank connection itself, whatever they may do in its
+ * ledger. Every other bank relationship is the ledger's.
+ */
+export const BANK_CONNECTION_RELATIONSHIPS = {
+  /** The user who linked the bank, as its own row says. */
+  OWNER: "owner",
+} as const;
+
+type BankConnectionRelationship =
+  (typeof BANK_CONNECTION_RELATIONSHIPS)[keyof typeof BANK_CONNECTION_RELATIONSHIPS];
+
 export type AuthorizationRelationship =
   | UserRelationship
   | LedgerRelationship
-  | TempAssetRelationship;
+  | TempAssetRelationship
+  | BankConnectionRelationship;
 
 export type UserResource = `user:${string}`;
 export type ApiKeyResource = `api_key:${string}`;
@@ -190,6 +204,10 @@ export function tempAssetResource(objectKey: string): TempAssetResource {
  * Item ids are internal row ids only; access tokens and Plaid item ids never
  * enter this value. Multiple ids let a batch submit/delete get one complete
  * composite decision.
+ *
+ * `ledgerId` is the ledger's `owner/name`. For a bank whose ledger is gone it is
+ * the number that the row holds: that names the ledger in the audit event, and
+ * no relationship that a ledger gives can be found for it.
  */
 export function bankConnectionResource(
   ledgerId: string,
