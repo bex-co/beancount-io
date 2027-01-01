@@ -61,6 +61,12 @@ vi.mock("@/common/components/ledger-comboboxes", () => ({
   ),
   CurrencyCombobox: () => null,
 }));
+// More rows than one request takes are parsed and sent, and two of them shown:
+// a full page of 100 brought those tests near the time limit in CI.
+vi.mock("@/features/importer/lib/row-pages", async (original) => ({
+  ...(await original<object>()),
+  ROWS_PER_PAGE: 2,
+}));
 
 type Answer = { data: object | null; errors?: GraphQLError[] };
 const refused = (code: string): Answer => ({
