@@ -49,8 +49,11 @@ import {
   askBankError,
   bankErrorUpdate,
   bankRefusal,
-  needsItsUser,
+  isAskedAgain,
+  stopsBank,
+  waitsForPlaid,
 } from "../utils/bank-errors";
+import { markBankAnswered, markBankStopped } from "../utils/mark-bank-repaired";
 import { plaidErrorOf } from "../utils/plaid-error";
 import {
   assertBankId,
@@ -137,8 +140,7 @@ export interface IPlaidSyncService {
     itemId: string,
   ): Promise<PlaidSyncResult>;
   /**
-   * What Plaid says now that the bank's user has to mend, or null for a bank that
-   * works.
+   * The error that Plaid says now has stopped the bank, or null when it names none.
    * @throws BankStateUnknownError when Plaid does not say either
    */
   getBankError(item: PlaidItem): Promise<PlaidError | null>;
@@ -463,9 +465,10 @@ export class PlaidSyncService implements IPlaidSyncService {
     // Derived rather than passed separately so the two can never disagree.
     const { userId } = principal;
     const startedAt = new Date();
+    let item: PlaidItem | null = null;
 
     try {
-      const item = await this.models.plaidItem.getById(this.db, itemId);
+      item = await this.models.plaidItem.getById(this.db, itemId);
       if (!item) {
         throw new BadUserInputError("Plaid Item not found");
       }
@@ -474,9 +477,14 @@ export class PlaidSyncService implements IPlaidSyncService {
       }
       // Recorded by an earlier refused sync, Plaid's ITEM webhooks or a
       // status refresh: answered as the refusal itself is, below (w2/m3/012).
+      // Where only Plaid can mend the bank, only a sync shows that it has: the
+      // user's asks each time, and one of ours where Plaid does not rule it out
+      // (w31-routine/773).
       const refusal = bankRefusal(item);
-      if (refusal) throw refusal;
-      if (item.status !== "active") {
+      const asksAgain =
+        syncType === "manual" ? waitsForPlaid(item) : isAskedAgain(item);
+      if (refusal && !asksAgain) throw refusal;
+      if (!refusal && item.status !== "active") {
         throw new BadUserInputError(
           `Cannot sync transactions for Plaid Item with status "${item.status}". Item must be in "active" status.`,
         );
@@ -738,13 +746,15 @@ export class PlaidSyncService implements IPlaidSyncService {
         this.db,
         itemId,
         { userId, ledgerRepoId },
-        // Not its status: it was `active` when the sync began, and an error or a
-        // warning that Plaid has reported meanwhile stays (w31-routine/754).
+        // Not its status: an error or a warning that Plaid has reported since the
+        // sync began stays (w31-routine/754).
         { transactionsCursor: cursor ?? null },
       );
       if (!itemUpdated) {
         throw new BadUserInputError("Unauthorized access to Plaid Item");
       }
+      if (asksAgain)
+        await markBankAnswered({ models: this.models, db: this.db }, item);
 
       const hasChanges =
         totalAdded > 0 || totalModified > 0 || totalRemoved > 0;
@@ -811,24 +821,22 @@ export class PlaidSyncService implements IPlaidSyncService {
         });
       }
 
-      // A bank that only its user can mend is recorded as Plaid's ITEM ERROR
-      // webhook records it (w2/m2/010). The code is only in Plaid's error
+      // A bank that has stopped is recorded as Plaid's ITEM ERROR webhook
+      // records it (w2/m2/010). The code is only in Plaid's error
       // body; the SDK's message never names it. The caller, a preview's
       // included, is told so and how rather than answered with a server
       // failure (w2/m3/012). Any other code marks nothing: the bank may be
       // well, and the line above names the code.
       const plaidError = plaidErrorOf(error);
-      if (plaidError && needsItsUser(plaidError)) {
-        const broken = bankErrorUpdate(plaidError);
+      if (item && plaidError && stopsBank(plaidError)) {
         if (!dryRun) {
-          await this.models.plaidItem.updateForBinding(
-            this.db,
-            itemId,
-            { userId, ledgerRepoId },
-            broken,
+          await markBankStopped(
+            { models: this.models, db: this.db },
+            item,
+            plaidError,
           );
         }
-        throw bankRefusal(broken);
+        throw bankRefusal(bankErrorUpdate(plaidError));
       }
 
       // Preserve validation/authorization errors (BadUserInputError,

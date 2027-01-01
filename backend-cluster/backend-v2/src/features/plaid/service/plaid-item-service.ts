@@ -39,12 +39,13 @@ import {
   bankErrorUpdate,
   bankRefusal,
   endedWithoutSignIn,
-  needsItsUser,
+  stopsBank,
 } from "../utils/bank-errors";
 import { BankLinkUnreadableError, plaidErrorOf } from "../utils/plaid-error";
 import { clearBankWarning, NO_WARNING } from "../utils/bank-warning";
 import {
   markBankRepaired,
+  markBankStopped,
   supersedeOlderNews,
 } from "../utils/mark-bank-repaired";
 import { readBankToken } from "../utils/read-bank-token";
@@ -1049,8 +1050,7 @@ export class PlaidItemService implements IPlaidItemService {
         error: summarizeHttpError(err),
       });
       const error = plaidErrorOf(err);
-      if (error && needsItsUser(error))
-        throw bankRefusal(bankErrorUpdate(error));
+      if (error && stopsBank(error)) throw bankRefusal(bankErrorUpdate(error));
       throw new BadUserInputError(
         "Could not read accounts from your bank. Reconnect this bank and try again.",
       );
@@ -1590,15 +1590,19 @@ export class PlaidItemService implements IPlaidItemService {
     if (!error && item.status !== "active") {
       await markBankRepaired({ models: this.models, db: this.db }, item);
     } else {
-      const updated = await this.models.plaidItem.updateForBinding(
-        this.db,
-        itemId,
-        { userId: identity.userId, ledgerRepoId },
-        error
-          ? bankErrorUpdate(error)
-          : // Plaid names no error for a bank whose access is about to end.
+      const updated = error
+        ? await markBankStopped(
+            { models: this.models, db: this.db },
+            item,
+            error,
+          )
+        : await this.models.plaidItem.updateForBinding(
+            this.db,
+            itemId,
+            { userId: identity.userId, ledgerRepoId },
+            // Plaid names no error for a bank whose access is about to end.
             { status: "active", ...NO_WARNING, keepWarning: true },
-      );
+          );
       if (!updated) throw new BadUserInputError("Unauthorized access to Item");
     }
 

@@ -254,6 +254,31 @@ const skPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast title noting banks skipped by Sync All because they require reauthentication - interpolation: {count} - form for counts like 0 and 5 or more",
   },
+  "plaid.management.toast.syncAllStopped": {
+    message: "{count} bánk nemožno synchronizovať",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} (base key for pluralization)",
+  },
+  "plaid.management.toast.syncAllStopped_one": {
+    message: "{count} banku nemožno synchronizovať",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} - singular form",
+  },
+  "plaid.management.toast.syncAllStopped_few": {
+    message: "{count} banky nemožno synchronizovať",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} - form for counts like 2-4",
+  },
+  "plaid.management.toast.syncAllStopped_many": {
+    message: "{count} banky nemožno synchronizovať",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} - form for fractional counts",
+  },
+  "plaid.management.toast.syncAllStopped_other": {
+    message: "{count} bánk nemožno synchronizovať",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} - form for counts like 0 and 5 or more",
+  },
   "plaid.management.toast.syncAllFailedDescription": {
     message: "Transakcie sa nepodarilo synchronizovať. Skúste to znova.",
     description: "Toast description when Sync All fails",

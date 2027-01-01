@@ -17,6 +17,7 @@ import { PlaidItemPostgresModel } from "@/features/plaid/data/plaid-item-model";
 import { plaidItems } from "@/features/plaid/data/plaid-item-model/schema";
 import { PlaidSyncLogPostgresModel } from "@/features/plaid/data/plaid-sync-log-model";
 import { PlaidTransactionPostgresModel } from "@/features/plaid/data/plaid-transaction-model";
+import { plaidTransactions } from "@/features/plaid/data/plaid-transaction-model/schema";
 import { PlaidWebhookEventPostgresModel } from "@/features/plaid/data/plaid-webhook-event-model";
 import { plaidWebhookEvents } from "@/features/plaid/data/plaid-webhook-event-model/schema";
 import { buildServiceLayer, type AppLayers } from "@/foundation/composition";
@@ -107,6 +108,11 @@ function buildServer() {
     plaidDown: undefined as Error | undefined,
     /** How often Plaid was asked how the bank is. */
     asked: 0,
+    /** Plaid's refusal of every sync, of which it says nothing when asked how the
+     * bank is. */
+    syncRefusal: undefined as Error | undefined,
+    /** The transactions that the next sync brings. */
+    added: [] as object[],
     /** Plaid's refusal to open its window for a new sign-in. */
     noWindow: undefined as Error | undefined,
     /** Whether Plaid was asked to offer the accounts in that window. */
@@ -148,15 +154,17 @@ function buildServer() {
       state.syncs += 1;
       if (state.plaidDown) throw state.plaidDown;
       if (state.bankError) throw refusal("ITEM_ERROR", state.bankError);
+      if (state.syncRefusal) throw state.syncRefusal;
       await state.during?.();
       return {
-        added: [],
+        added: state.added,
         modified: [],
         removed: [],
         nextCursor: "1",
         hasMore: false,
       };
     },
+    removeItem: async () => {},
   };
   const ledger = async () => {
     if (state.ledgerDown) throw new Error("connect ECONNREFUSED");
@@ -215,8 +223,9 @@ function buildServer() {
         await task();
       }
     },
-    sync: () =>
-      plaidSync.syncItemTransactions(me, BANK, "manual", LEDGER_ID, false),
+    sync: (dryRun = false) =>
+      plaidSync.syncItemTransactions(me, BANK, "manual", LEDGER_ID, dryRun),
+    unlink: () => plaidItem.unlinkItem(me, BANK, LEDGER_ID),
     refresh: () => plaidItem.refreshItemStatus(me, BANK, LEDGER_ID),
     /** What Reconnect asks for first. */
     reconnect: () => plaidItem.createUpdateModeLinkToken(me, BANK, LEDGER_ID),
@@ -1289,7 +1298,7 @@ describe("a bank that Plaid refuses to sync", () => {
 
   it.each([
     ["INSTITUTION_ERROR", "INSTITUTION_DOWN", 400],
-    ["INSTITUTION_ERROR", "INSTITUTION_NO_LONGER_SUPPORTED", 400],
+    ["INSTITUTION_ERROR", "INSTITUTION_NOT_AVAILABLE", 400],
     ["RATE_LIMIT_EXCEEDED", "TRANSACTIONS_SYNC_LIMIT", 429],
     ["API_ERROR", "INTERNAL_SERVER_ERROR", 500],
     ["ITEM_ERROR", "INVALID_SEND_METHOD", 400],
@@ -1498,6 +1507,299 @@ describe("a bank that Plaid refuses to sync", () => {
       await server.reconnect();
 
       expect(server.state.offersAccounts).toBe(offers);
+    });
+  });
+});
+
+// Plaid's pages say of the first two that only an update of Plaid's resolves them,
+// and of the third that the request is not to be repeated. They do not say that
+// `/item/get` tells of them, so here it does not.
+describe("a bank that only Plaid can mend (w31-routine/773)", () => {
+  const LIMIT = "TRANSACTIONS_SYNC_ITEM_LIMIT_EXCEEDED";
+  const PASSING = ["INSTITUTION_NO_LONGER_SUPPORTED", "UNSUPPORTED_RESPONSE"];
+  const ENDED = {
+    category: "BAD_USER_INPUT",
+    message: expect.stringContaining("no new transactions come in"),
+    metadata: { reasonCode: "BANK_CONNECTION_ENDED" },
+  };
+  const stopped = (errorCode: string) => ({
+    status: "disabled",
+    errorCode,
+    errorMessage: expect.stringContaining("no new transactions come in"),
+  });
+  const refuseWith = (code: string) =>
+    refusal(code === LIMIT ? "TRANSACTIONS_ERROR" : "INSTITUTION_ERROR", code);
+  const MISSED = {
+    transactionId: "missed",
+    accountId: "checking",
+    amount: 12.5,
+    date: "2026-12-31",
+    name: "Example Shop",
+    isPending: false,
+  };
+  const staged = async () =>
+    (await db.select().from(plaidTransactions)).map(
+      ({ transactionId }) => transactionId,
+    );
+  /** The events with which this server itself asks for a sync. */
+  const ownSyncs = () =>
+    db
+      .select()
+      .from(plaidWebhookEvents)
+      .where(eq(plaidWebhookEvents.webhookCode, "BANK_REPAIRED"));
+  const newsOfTransactions = (id = "news") =>
+    receive("SYNC_UPDATES_AVAILABLE", { id, webhookType: "TRANSACTIONS" });
+  /** A bank with one staged transaction that Plaid then refuses to sync. */
+  const stoppedBank = async (code: string) => {
+    const server = buildServer();
+    server.state.added = [{ ...MISSED, transactionId: "before" }];
+    await server.sync();
+    server.state.added = [MISSED];
+    server.state.syncRefusal = refuseWith(code);
+    return server;
+  };
+
+  it.each([...PASSING, LIMIT])(
+    "says so and why, asks for nothing, and keeps what came in: %s",
+    async (code) => {
+      const server = await stoppedBank(code);
+
+      const answer = await server.sync().catch((error: unknown) => error);
+
+      expect(answer).toMatchObject(ENDED);
+      const { message, metadata } = answer as {
+        message: string;
+        metadata: { hint: string };
+      };
+      expect(await bank()).toMatchObject({
+        ...stopped(code),
+        errorMessage: `${message} ${metadata.hint}`,
+        transactionsCursor: "1",
+      });
+      expect(metadata.hint).not.toMatch(/try again|sync again|Reconnect/i);
+      expect(metadata.hint).toMatch(/disconnecting deletes/i);
+      // A preview is refused alike, and changes nothing.
+      const before = await bank();
+      await expect(server.sync(true)).rejects.toMatchObject({ message });
+      expect(await bank()).toEqual(before);
+      expect(await staged()).toEqual(["before"]);
+      expect(await accounts()).toEqual(["checking", "savings"]);
+
+      await expect(server.unlink()).resolves.toMatchObject({ unlinked: true });
+      await server.runAll();
+      expect(await db.select().from(plaidItems)).toEqual([]);
+      // Nothing asks Plaid about it any more.
+      for (const { status } of await ownSyncs())
+        expect(status).toBe("completed");
+    },
+  );
+
+  it.each(PASSING)(
+    "only advises another connection when one may help: %s",
+    async (code) => {
+      const server = await stoppedBank(code);
+      await expect(server.sync()).rejects.toMatchObject(ENDED);
+      const { errorMessage } = await bank();
+      expect(errorMessage).toContain("Plaid is asked again about once a day");
+      expect(/connect it again/.test(errorMessage!)).toBe(
+        code === "INSTITUTION_NO_LONGER_SUPPORTED",
+      );
+    },
+  );
+
+  const WAYS_TO_STOP: Record<
+    string,
+    (server: ReturnType<typeof buildServer>, code: string) => Promise<unknown>
+  > = {
+    "the user's Sync": (server) => server.sync().catch(() => {}),
+    "word of new transactions": async (server) => {
+      await newsOfTransactions();
+      await server.run();
+    },
+    "the sync after a repair": async (server) => {
+      await db.update(plaidItems).set(NEEDS_SIGN_IN);
+      await receive("LOGIN_REPAIRED");
+      await server.run();
+      await passWaits();
+      await server.run();
+    },
+    "a reconnect": async (server) => {
+      await db.update(plaidItems).set(NEEDS_SIGN_IN);
+      await server.refresh();
+      await server.reconcile();
+    },
+    "an ERROR": async (server, code) => {
+      server.state.bankError = code;
+      await receive("ERROR");
+      await server.run();
+      server.state.bankError = null;
+    },
+    "a status refresh": async (server, code) => {
+      server.state.bankError = code;
+      await server.refresh();
+      server.state.bankError = null;
+    },
+  };
+  it.each(
+    PASSING.flatMap((code) =>
+      Object.keys(WAYS_TO_STOP).map((way) => [code, way]),
+    ),
+  )(
+    "comes back by itself when Plaid answers again, however late: %s, found by %s",
+    async (code, way) => {
+      const server = await stoppedBank(code);
+      await WAYS_TO_STOP[way](server, code);
+      expect(await bank()).toMatchObject(stopped(code));
+
+      for (let run = 0; run < 14; run += 1) {
+        await passWaits();
+        await server.run();
+      }
+
+      expect(await bank()).toMatchObject(stopped(code));
+      // One sync goes on asking, at least once a day.
+      const waiting = (await ownSyncs()).filter(
+        ({ status }) => status !== "completed",
+      );
+      expect(waiting).toHaveLength(1);
+      const wait = waiting[0].nextRetryAt!.getTime() - Date.now();
+      expect(wait).toBeGreaterThan(DAY - MINUTE);
+      expect(wait).toBeLessThanOrEqual(DAY);
+
+      server.state.syncRefusal = undefined;
+      await server.runAll();
+
+      expect(await bank()).toMatchObject({
+        ...HEALTHY,
+        transactionsCursor: "1",
+      });
+      expect(await staged()).toEqual(["before", "missed"]);
+      for (const { status } of await ownSyncs())
+        expect(status).toBe("completed");
+    },
+  );
+
+  it.each(PASSING)(
+    "comes back with the next word of new transactions, or the user's own Sync: %s",
+    async (code) => {
+      for (const ask of [
+        async (server: ReturnType<typeof buildServer>) => {
+          await newsOfTransactions("later");
+          await server.run();
+        },
+        (server: ReturnType<typeof buildServer>) => server.sync(),
+      ]) {
+        const server = await stoppedBank(code);
+        await expect(server.sync()).rejects.toMatchObject(ENDED);
+        // While Plaid still refuses, that word is not repeated, as the bank's own
+        // sync is, and brings no second one of those.
+        await newsOfTransactions("refused");
+        await server.run();
+        expect(await ownSyncs()).toHaveLength(1);
+
+        server.state.syncRefusal = undefined;
+        await ask(server);
+        expect(await bank()).toMatchObject(HEALTHY);
+        await db.execute(sql`truncate ${plaidWebhookEvents}`);
+      }
+    },
+  );
+
+  it("is not asked about again by this server when its history is too large, but by its user", async () => {
+    const server = await stoppedBank(LIMIT);
+    await db.update(plaidItems).set({ transactionsCursor: null });
+    await newsOfTransactions();
+    await server.run();
+    expect(await bank()).toMatchObject(stopped(LIMIT));
+    const { syncs } = server.state;
+
+    await newsOfTransactions("later");
+    await server.runAll();
+    expect(server.state.syncs).toBe(syncs);
+    expect(await ownSyncs()).toEqual([]);
+
+    await expect(server.sync()).rejects.toMatchObject(ENDED);
+    server.state.syncRefusal = undefined;
+    await server.sync();
+    expect(await bank()).toMatchObject(HEALTHY);
+    expect(await staged()).toEqual(["before", "missed"]);
+  });
+
+  it.each(
+    [...PASSING, LIMIT].flatMap((code) =>
+      ["refresh", "LOGIN_REPAIRED", "ERROR"].map((news) => [code, news]),
+    ),
+  )(
+    "is not called active because Plaid finds no error in the connection: %s, %s",
+    async (code, news) => {
+      const server = await stoppedBank(code);
+      await expect(server.sync()).rejects.toMatchObject(ENDED);
+      const before = await bank();
+
+      if (news === "refresh")
+        await expect(server.refresh()).resolves.toMatchObject(stopped(code));
+      else {
+        await receive(news);
+        await server.run();
+        expect(await event(news)).toMatchObject({ status: "completed" });
+      }
+
+      expect(await bank()).toEqual(before);
+    },
+  );
+
+  it("is refused in the same words when its accounts are read", async () => {
+    const server = buildServer();
+    for (const code of [...PASSING, LIMIT]) {
+      server.state.bankError = code;
+      await expect(server.reconcile()).rejects.toMatchObject(ENDED);
+    }
+  });
+
+  it("asks for the sign-in when Plaid does meanwhile", async () => {
+    const server = await stoppedBank("UNSUPPORTED_RESPONSE");
+    await expect(server.sync()).rejects.toMatchObject(ENDED);
+    server.state.bankError = "ITEM_LOGIN_REQUIRED";
+
+    await server.runAll();
+
+    expect(await bank()).toMatchObject(NEEDS_SIGN_IN);
+    expect((await ownSyncs()).map(({ status }) => status)).toEqual([
+      "completed",
+    ]);
+  });
+
+  it("brings back the warning that the error had hidden", async () => {
+    const server = await stoppedBank("UNSUPPORTED_RESPONSE");
+    await receive("PENDING_DISCONNECT", endsIn(5 * DAY));
+    await server.run();
+    await expect(server.sync()).rejects.toMatchObject(ENDED);
+    server.state.syncRefusal = undefined;
+
+    await server.runAll();
+
+    expect(await bank()).toMatchObject({
+      status: "active",
+      errorCode: "PENDING_DISCONNECT",
+    });
+  });
+
+  it("keeps an error that comes in while Plaid answers the sync again", async () => {
+    const server = await stoppedBank("UNSUPPORTED_RESPONSE");
+    await expect(server.sync()).rejects.toMatchObject(ENDED);
+    server.state.syncRefusal = undefined;
+    server.state.during = async () => {
+      server.state.during = undefined;
+      server.state.bankError = "ITEM_NOT_FOUND";
+      await server.refresh();
+      server.state.bankError = null;
+    };
+
+    await server.sync();
+
+    expect(await bank()).toMatchObject({
+      status: "disabled",
+      errorCode: "ITEM_NOT_FOUND",
     });
   });
 });

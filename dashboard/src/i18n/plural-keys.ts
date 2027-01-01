@@ -59,6 +59,7 @@ export const PLURAL_BASE_KEYS = [
   "plaid.institutionDetail.transactionsCount",
   "plaid.management.toast.syncAllBanksPart",
   "plaid.management.toast.syncAllSkipped",
+  "plaid.management.toast.syncAllStopped",
   "plaid.management.toast.syncAllTransactionsPart",
   "plaid.transactionReview.accountsSelected",
   "plaid.transactionReview.bulkHiddenNote",

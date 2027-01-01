@@ -224,6 +224,21 @@ const bgPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast title noting banks skipped by Sync All because they require reauthentication - interpolation: {count} - plural form",
   },
+  "plaid.management.toast.syncAllStopped": {
+    message: "{count} банки не могат да бъдат синхронизирани",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} (base key for pluralization)",
+  },
+  "plaid.management.toast.syncAllStopped_one": {
+    message: "{count} банка не може да бъде синхронизирана",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} - singular form",
+  },
+  "plaid.management.toast.syncAllStopped_other": {
+    message: "{count} банки не могат да бъдат синхронизирани",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} - plural form",
+  },
   "plaid.management.toast.syncAllFailedDescription": {
     message: "Транзакциите не можаха да бъдат синхронизирани. Опитайте отново.",
     description: "Toast description when Sync All fails",

@@ -1179,6 +1179,16 @@ for a bank whose connection has ended. `errorCode` is Plaid's in each case;
 code, one that Plaid adds later included, is logged and changes neither status nor
 error fields: a sync of it stays a 500 and a status refresh a `SERVICE_UNAVAILABLE`.
 
+Three codes only Plaid can mend (w31-routine/773): `INSTITUTION_NO_LONGER_SUPPORTED`,
+`UNSUPPORTED_RESPONSE` and `TRANSACTIONS_SYNC_ITEM_LIMIT_EXCEEDED`. The bank is
+`disabled` with the same `BANK_CONNECTION_ENDED`, whose message says that no new
+transactions come in and why, and whose hint asks for no sign-in. Plaid does not
+document that `/item/get` tells of them, so a status refresh that finds no error leaves
+such a bank `disabled`, and a sync on any surface asks Plaid again. Once one is
+answered the bank is `active`. For the first two the server asks by itself as well,
+after minutes at first and then about once a day; for the third, which Plaid's page says
+not to repeat, it does not.
+
 Once the user has signed in, the bank is synced once without being asked
 (w31-routine/753): whichever first finds it repaired, Plaid's `LOGIN_REPAIRED`
 or a status refresh on any surface, queues that sync for the webhook processor,

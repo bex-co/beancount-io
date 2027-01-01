@@ -239,6 +239,26 @@ const esPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast title noting banks skipped by Sync All because they require reauthentication - interpolation: {count} - plural form",
   },
+  "plaid.management.toast.syncAllStopped": {
+    message: "{count} bancos no se pueden sincronizar",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} (base key for pluralization)",
+  },
+  "plaid.management.toast.syncAllStopped_one": {
+    message: "{count} banco no se puede sincronizar",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} - singular form",
+  },
+  "plaid.management.toast.syncAllStopped_many": {
+    message: "{count} bancos no se pueden sincronizar",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} - form for large round counts such as millions",
+  },
+  "plaid.management.toast.syncAllStopped_other": {
+    message: "{count} bancos no se pueden sincronizar",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} - plural form",
+  },
   "plaid.management.toast.syncAllFailedDescription": {
     message:
       "Error al sincronizar las transacciones. Por favor, inténtalo de nuevo.",

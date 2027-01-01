@@ -193,6 +193,7 @@ const refusals: Array<{
 async function shownToast() {
   await waitFor(() => expect(mockToast).toHaveBeenCalledTimes(1));
   return mockToast.mock.calls[0][0] as {
+    title: string;
     description: string;
     variant?: string;
     duration?: number;
@@ -388,9 +389,10 @@ describe("Sync on Connected Accounts", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Sync" }));
-    const { action, description } = await shownToast();
-    // "1 bank needs reconnecting" in the app: here the base form is taken.
-    expect(description).toBe("1 banks need reconnecting");
+    const { action, title, description } = await shownToast();
+    // "1 bank cannot be synced" in the app: here the base form is taken.
+    expect(title).toBe("1 banks cannot be synced");
+    expect(description).toBe("This bank is no longer connected.");
 
     await act(async () => action!.onClick());
     const card = within(
@@ -400,6 +402,61 @@ describe("Sync on Connected Accounts", () => {
     expect(
       card.getByText("Disconnect the bank and connect it again."),
     ).toBeInTheDocument();
+    expect(card.queryByRole("button", { name: "Reconnect Bank" })).toBeNull();
+    expect(card.getByRole("button", { name: "Disconnect" })).toBeEnabled();
+  });
+
+  it("says of a bank that only Plaid can mend that it cannot be synced and why, and asks for nothing (w31-routine/773)", async () => {
+    const WHY =
+      "Plaid, which connects this bank, cannot read what the bank sends, so no new transactions come in.";
+    const KEEP = `${WHY} There is nothing for you to do.`;
+    const user = userEvent.setup();
+    const { itemReads } = await mountSettings(
+      [bank("pitem_a", "Example Bank")],
+      (_itemId, observer, server) => {
+        server.items = server.items.map((item) => ({
+          ...item,
+          status: "disabled",
+          errorMessage: KEEP,
+        }));
+        observer.next({
+          errors: [
+            new GraphQLError(WHY, {
+              extensions: {
+                code: "BAD_USER_INPUT",
+                reasonCode: "BANK_CONNECTION_ENDED",
+              },
+            }),
+          ],
+        });
+        observer.complete();
+      },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Sync" }));
+    expect(await shownToast()).toMatchObject({
+      title: "1 banks cannot be synced",
+      description: WHY,
+      action: { label: "Manage Banks" },
+    });
+    await waitFor(() => expect(itemReads).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Sync" })).toBeEnabled(),
+    );
+
+    // The next Sync leaves the bank out, and says the same of it.
+    mockToast.mockClear();
+    await user.click(screen.getByRole("button", { name: "Sync" }));
+    await waitFor(() => expect(mockToast).toHaveBeenCalledTimes(2));
+    expect(mockToast.mock.calls.map(([{ title }]) => title)).toEqual([
+      "Sync Complete",
+      "1 banks cannot be synced",
+    ]);
+
+    await openManageBanks();
+    const card = within(screen.getByRole("group", { name: "Example Bank" }));
+    expect(card.getByText("Disabled")).toBeInTheDocument();
+    expect(card.getByText(KEEP)).toBeInTheDocument();
     expect(card.queryByRole("button", { name: "Reconnect Bank" })).toBeNull();
     expect(card.getByRole("button", { name: "Disconnect" })).toBeEnabled();
   });

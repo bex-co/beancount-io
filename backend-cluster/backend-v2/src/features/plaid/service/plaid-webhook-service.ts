@@ -38,10 +38,10 @@ import {
 import {
   keepBankActive,
   markBankRepaired,
+  markBankStopped,
   supersedeOlderNews,
 } from "../utils/mark-bank-repaired";
 import { processWebhookEvent } from "./process-webhook-event";
-import { bankErrorUpdate } from "../utils/bank-errors";
 import {
   BankConnectionEndedError,
   BankLinkUnreadableError,
@@ -228,7 +228,7 @@ export class PlaidWebhookService implements IPlaidWebhookService {
           userId: item.userId,
           webhook_code,
         });
-        await this.syncItem(item);
+        await this.syncItem(item, webhook_code);
         break;
       }
 
@@ -243,21 +243,22 @@ export class PlaidWebhookService implements IPlaidWebhookService {
   /**
    * Sync a bank, and fail when the sync does, so that the event is tried again
    * (ADR 028, D3). Not when a repeat cannot help: the bank waits for its user, or
-   * this server cannot read its token.
+   * this server cannot read its token. A bank that waits for Plaid is asked about
+   * again by the one sync that this server has queued for it, and by no other.
    */
-  private async syncItem(item: PlaidItem): Promise<void> {
+  private async syncItem(item: PlaidItem, webhookCode: string): Promise<void> {
     try {
       await this.plaidSyncService.syncItemTransactionsInBackground(
         plaidBackgroundPrincipal(item.userId, "plaid_webhook"),
         item.id,
       );
     } catch (err) {
-      if (
-        !(err instanceof BankLoginRequiredError) &&
-        !(err instanceof BankConnectionEndedError) &&
-        !(err instanceof BankLinkUnreadableError)
-      )
-        throw err;
+      const isOver =
+        err instanceof BankConnectionEndedError
+          ? !err.isAskedAgain || webhookCode !== BANK_REPAIRED.webhookCode
+          : err instanceof BankLoginRequiredError ||
+            err instanceof BankLinkUnreadableError;
+      if (!isOver) throw err;
       webhookLogger.error("Webhook-triggered sync failed", {
         item_id: item.itemId,
         error: summarizeHttpError(err),
@@ -271,7 +272,7 @@ export class PlaidWebhookService implements IPlaidWebhookService {
 
   /**
    * Ask Plaid how a bank is now, and save the error when it names one. Answers
-   * whether the bank works.
+   * whether it named none.
    */
   private async checkBank(item: PlaidItem): Promise<boolean> {
     const error = await this.plaidSyncService.getBankError(item);
@@ -281,17 +282,10 @@ export class PlaidWebhookService implements IPlaidWebhookService {
       error,
     });
     if (!error) return true;
-    await this.models.plaidItem.updateForBinding(
-      this.db,
-      item.id,
-      {
-        userId: item.userId,
-        ledgerRepoId: item.ledgerRepoId,
-        // Repaired while Plaid answered, so that answer is the older one.
-        statusNot: item.status === "active" ? undefined : "active",
-      },
-      bankErrorUpdate(error),
-    );
+    await markBankStopped({ models: this.models, db: this.db }, item, error, {
+      // Repaired while Plaid answered, so that answer is the older one.
+      statusNot: item.status === "active" ? undefined : "active",
+    });
     return false;
   }
 

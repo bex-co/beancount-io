@@ -202,6 +202,16 @@ const koPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast title noting banks skipped by Sync All because they require reauthentication - interpolation: {count} - the only form; this language has no plural inflection",
   },
+  "plaid.management.toast.syncAllStopped": {
+    message: "은행 {count}곳을 동기화할 수 없습니다",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} (base key for pluralization)",
+  },
+  "plaid.management.toast.syncAllStopped_other": {
+    message: "은행 {count}곳을 동기화할 수 없습니다",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} - the only form; this language has no plural inflection",
+  },
   "plaid.management.toast.syncAllFailedDescription": {
     message: "거래를 동기화하지 못했습니다. 다시 시도해 주세요.",
     description: "Toast description when Sync All fails",

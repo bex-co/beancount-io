@@ -202,6 +202,16 @@ const jaPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast title noting banks skipped by Sync All because they require reauthentication - interpolation: {count} - the only form; this language has no plural inflection",
   },
+  "plaid.management.toast.syncAllStopped": {
+    message: "{count} 件の銀行を同期できません",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} (base key for pluralization)",
+  },
+  "plaid.management.toast.syncAllStopped_other": {
+    message: "{count} 件の銀行を同期できません",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} - the only form; this language has no plural inflection",
+  },
   "plaid.management.toast.syncAllFailedDescription": {
     message: "取引の同期に失敗しました。もう一度お試しください。",
     description: "Toast description when Sync All fails",

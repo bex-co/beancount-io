@@ -61,6 +61,8 @@ export interface PlaidItemUpdateBinding extends PlaidItemBinding {
   status?: PlaidItemStatus;
   /** Leaves an Item alone that has this status already. */
   statusNot?: PlaidItemStatus;
+  /** Leaves an Item alone that has another error, or none. */
+  errorCode?: string;
 }
 
 export interface IPlaidItemModel {

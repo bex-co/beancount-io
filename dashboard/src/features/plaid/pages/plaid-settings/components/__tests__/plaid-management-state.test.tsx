@@ -51,6 +51,7 @@ async function syncAll(
         skippedCount: number;
       }
     | { refusal: unknown },
+  items = [{ id: "item-1" } as PlaidItem],
 ) {
   if ("refusal" in result) {
     mockSyncAll.mockRejectedValue(result.refusal);
@@ -61,10 +62,7 @@ async function syncAll(
   await localization.changeLanguage(language);
   const { getByRole } = render(
     <LocalizationProvider localization={localization}>
-      <PlaidManagementState
-        items={[{ id: "item-1" } as PlaidItem]}
-        ledgerId="alice/personal"
-      />
+      <PlaidManagementState items={items} ledgerId="alice/personal" />
     </LocalizationProvider>,
   );
   fireEvent.click(
@@ -137,6 +135,28 @@ describe("PlaidManagementState sync-all toast", () => {
     });
     expect(many.title).toBe("4 banks need reconnecting");
   });
+
+  it.each([
+    ["en", "2 banks need reconnecting", "1 bank cannot be synced"],
+    [
+      "ru",
+      "2 банка требуют повторного подключения",
+      "Не удаётся синхронизировать 1 банк",
+    ],
+  ] as const)(
+    "asks to reconnect only the banks that a sign-in mends: %s",
+    async (language, reconnect, stopped) => {
+      const banks = ["requires_reauth", "disabled", "requires_reauth"].map(
+        (status, index) => ({ id: `item-${index}`, status }) as PlaidItem,
+      );
+      const [, ...skipped] = await syncAll(
+        language,
+        { transactionsAdded: 0, institutionsSynced: 0, skippedCount: 3 },
+        banks,
+      );
+      expect(skipped.map(({ title }) => title)).toEqual([reconnect, stopped]);
+    },
+  );
 });
 
 describe("PlaidManagementState sync-all refusal toast", () => {

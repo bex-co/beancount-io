@@ -225,6 +225,21 @@ const dePlaid: Record<string, TranslationEntry> = {
     description:
       "Toast title noting banks skipped by Sync All because they require reauthentication - interpolation: {count} - plural form",
   },
+  "plaid.management.toast.syncAllStopped": {
+    message: "{count} Banken können nicht synchronisiert werden",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} (base key for pluralization)",
+  },
+  "plaid.management.toast.syncAllStopped_one": {
+    message: "{count} Bank kann nicht synchronisiert werden",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} - singular form",
+  },
+  "plaid.management.toast.syncAllStopped_other": {
+    message: "{count} Banken können nicht synchronisiert werden",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} - plural form",
+  },
   "plaid.management.toast.syncAllFailedDescription": {
     message:
       "Transaktionen konnten nicht synchronisiert werden. Bitte versuchen Sie es erneut.",

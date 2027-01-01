@@ -9,6 +9,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { PlaidClient } from "@/features/plaid/service/plaid-client";
 import { PlaidSyncService } from "@/features/plaid/service/plaid-sync-service";
 import { PlaidMutationResolver } from "@/features/plaid/api/resolvers/plaid-resolver.mutation";
+import { PlaidWebhookEventPostgresModel } from "@/features/plaid/data/plaid-webhook-event-model";
 import { bankRefusal } from "@/features/plaid/utils/bank-errors";
 import { BankLoginRequiredError } from "@/features/plaid/utils/plaid-error";
 import { HealthResolver } from "@/features/healthz/api/health-resolver";
@@ -367,6 +368,58 @@ describe("a sync of a bank that only its user can mend in another way (w31-routi
       }
     },
   );
+});
+
+describe("a sync of a bank that only Plaid can mend (w31-routine/773)", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    "INSTITUTION_NO_LONGER_SUPPORTED",
+    "UNSUPPORTED_RESPONSE",
+    "TRANSACTIONS_SYNC_ITEM_LIMIT_EXCEEDED",
+  ])("says so on REST, GraphQL and MCP alike, each time: %s", async (code) => {
+    const events = PlaidWebhookEventPostgresModel.prototype;
+    jest.spyOn(events, "hasBankRepaired").mockResolvedValue(true);
+    answer.body = {
+      error_type: "INSTITUTION_ERROR",
+      error_code: code,
+      error_message: "Plaid's words for developers",
+      display_message: null,
+    };
+    const refusal = bankRefusal({ status: "disabled", errorCode: code });
+    const whyNothingComesIn: Refusal = {
+      code: "BAD_USER_INPUT",
+      message: expect.stringContaining("no new transactions come in"),
+      hint: refusal?.metadata?.hint,
+      reasonCode: "BANK_CONNECTION_ENDED",
+    };
+
+    for (const status of ["active", "disabled"] as const) {
+      plaidCalls = 0;
+      const f = await fixture(status, status === "disabled" ? code : undefined);
+      try {
+        for (const dryRun of [false, true])
+          expect(await f.everySurface(400, dryRun)).toEqual(
+            SURFACES.map(() => whyNothingComesIn),
+          );
+        // Only a sync shows whether Plaid has mended it, so each asks.
+        expect(plaidCalls).toBeGreaterThanOrEqual(6);
+        expect(
+          f.models.plaidItem.updateForBinding.mock.calls.map(
+            (call: unknown[]) => call[3],
+          ),
+        ).toEqual(
+          Array(3).fill({
+            status: "disabled",
+            errorCode: code,
+            errorMessage: `${refusal?.message} ${refusal?.metadata?.hint}`,
+          }),
+        );
+      } finally {
+        await f.close();
+      }
+    }
+  });
 });
 
 describe("every other sync failure answers as before", () => {

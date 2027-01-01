@@ -31,7 +31,7 @@ export interface CreatePlaidWebhookEventInput {
  * | The bank is repaired (LOGIN_REPAIRED)   | the older news | until applied | tried, however old      | 3 days            |
  * | When its access ends (ACCESS_NEWS)      | the older news | five times    | tried for a day         | 14 days           |
  * | Other news about the bank               | the older news | five times    | tried for a day         | 3 days            |
- * | The sync after a repair (BANK_REPAIRED) | nothing        | until applied | tried, however old      | 3 days            |
+ * | Our own sync of a bank (BANK_REPAIRED)  | nothing        | until applied | tried, however old      | 3 days            |
  * | New transactions                        | nothing        | five times    | tried, however old      | 3 days            |
  *
  * - News about a bank is every ITEM event but ACCESS_REVOKED. The older news is
@@ -53,7 +53,8 @@ export interface CreatePlaidWebhookEventInput {
  * The one event that Plaid does not send: this server queues it when a bank's
  * user has signed in again, or when Plaid finds no error in a bank that it has
  * reported one for, for the sync that the bank then needs
- * (`utils/mark-bank-repaired.ts`).
+ * (`utils/mark-bank-repaired.ts`). It also queues it for a bank that only Plaid can
+ * mend, where it fails until Plaid answers the sync again (w31-routine/773).
  */
 export const BANK_REPAIRED = {
   webhookType: "TRANSACTIONS",
@@ -129,6 +130,7 @@ export interface IPlaidWebhookEventModel {
     db: DbExecutor,
     itemId: string,
   ): Promise<PlaidWebhookEvent[]>;
+  hasBankRepaired(db: DbExecutor, itemId: string): Promise<boolean>;
   supersede(
     db: DbExecutor,
     itemId: string,

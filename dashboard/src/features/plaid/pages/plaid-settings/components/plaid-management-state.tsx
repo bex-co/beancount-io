@@ -79,10 +79,19 @@ export function PlaidManagementState({
           banks,
         }),
       });
-      if (skippedCount > 0) {
+      const stopped = items.filter(({ status }) => status === "disabled");
+      if (skippedCount > stopped.length) {
         toast({
           title: t("plaid.management.toast.syncAllSkipped", {
-            count: skippedCount,
+            count: skippedCount - stopped.length,
+          }),
+          description: t("plaid.management.manageBanks"),
+        });
+      }
+      if (stopped.length > 0) {
+        toast({
+          title: t("plaid.management.toast.syncAllStopped", {
+            count: stopped.length,
           }),
           description: t("plaid.management.manageBanks"),
         });
@@ -99,14 +108,17 @@ export function PlaidManagementState({
       const unreadable = isBankLinkUnreadable(error);
       const ended = isBankConnectionEnded(error);
       if (unreadable || ended || isBankLoginRequired(error)) {
-        // Trying again cannot help: only Disconnect or Reconnect Bank on
-        // Manage Banks can, and the bank there says which.
+        // Trying again cannot help: the bank on Manage Banks says what can, if
+        // anything.
         toast({
-          title: t("plaid.management.toast.error"),
+          title: ended
+            ? t("plaid.management.toast.syncAllStopped", { count: 1 })
+            : t("plaid.management.toast.error"),
           description: unreadable
             ? t("plaid.bankLinkUnreadable")
             : ended
-              ? t("plaid.management.toast.syncAllSkipped", { count: 1 })
+              ? // Why, in the server's words, with which the bank's card begins.
+                (error as Error).message
               : t("plaid.management.toast.syncLoginRequiredDescription"),
           variant: "destructive",
           duration: unreadable ? BANK_LINK_UNREADABLE_TOAST_MS : undefined,

@@ -78,6 +78,14 @@ const isAccessNews = and(
   inArray(plaidWebhookEvents.webhookCode, [...ACCESS_NEWS]),
 )!;
 
+/** A sync of the bank that this server queued (see {@link BANK_REPAIRED}). */
+const isOwnSyncOf = (itemId: string) =>
+  and(
+    eq(plaidWebhookEvents.itemId, itemId),
+    eq(plaidWebhookEvents.webhookType, BANK_REPAIRED.webhookType),
+    eq(plaidWebhookEvents.webhookCode, BANK_REPAIRED.webhookCode),
+  )!;
+
 /**
  * An event that the processor may take now.
  *
@@ -269,15 +277,21 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
     return db
       .update(plaidWebhookEvents)
       .set({ status: "processing", updatedAt: new Date() })
-      .where(
-        and(
-          eq(plaidWebhookEvents.itemId, itemId),
-          eq(plaidWebhookEvents.webhookType, BANK_REPAIRED.webhookType),
-          eq(plaidWebhookEvents.webhookCode, BANK_REPAIRED.webhookCode),
-          eq(plaidWebhookEvents.status, "pending"),
-        ),
-      )
+      .where(and(isOwnSyncOf(itemId), eq(plaidWebhookEvents.status, "pending")))
       .returning();
+  }
+
+  /** Whether such a sync waits for its next attempt, or is being worked on. */
+  async hasBankRepaired(
+    db: PostgresJsDatabase,
+    itemId: string,
+  ): Promise<boolean> {
+    const waiting = await db
+      .select({ id: plaidWebhookEvents.id })
+      .from(plaidWebhookEvents)
+      .where(and(isOwnSyncOf(itemId), isUnfinished(plaidWebhookEvents)))
+      .limit(1);
+    return waiting.length === 1;
   }
 
   /**

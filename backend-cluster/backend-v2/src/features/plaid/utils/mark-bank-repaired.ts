@@ -2,15 +2,22 @@ import type { DbExecutor } from "@/drizzle/drizzle";
 import type { IModels } from "@/foundation/models";
 import { summarizeHttpError } from "@/shared/http-error-summary";
 import { logger } from "@/shared/logger";
-import type { PlaidItem } from "../data/plaid-item-model/types";
+import type {
+  PlaidItem,
+  PlaidItemUpdateBinding,
+} from "../data/plaid-item-model/types";
 import { PlaidWebhookEventPostgresModel } from "../data/plaid-webhook-event-model";
 import {
   BANK_ERRORS,
   BANK_REPAIRED,
 } from "../data/plaid-webhook-event-model/types";
+import type { PlaidError } from "../types";
+import { bankErrorUpdate, isAskedAgain, waitsForPlaid } from "./bank-errors";
 import { bankWarning, NO_WARNING, updateBankWarning } from "./bank-warning";
 
 const repairLogger = logger.child({ module: "plaid-bank-repair" });
+
+type Deps = { models: Pick<IModels, "plaidItem">; db: DbExecutor };
 
 /**
  * How long the sync leaves the dashboard's Reconnect to store the accounts that
@@ -27,6 +34,58 @@ const queueSync = (db: DbExecutor, item: PlaidItem) =>
   });
 
 /**
+ * Record an error that stops a bank, and answer whether it was recorded.
+ *
+ * Where Plaid is asked again, one sync is queued that fails until Plaid answers it
+ * (w31-routine/773): no notification of Plaid's says that such an error is over. It
+ * is queued first, so that a stop between the two writes leaves no bank that
+ * nothing asks about.
+ */
+export async function markBankStopped(
+  { models, db }: Deps,
+  item: PlaidItem,
+  error: PlaidError,
+  { statusNot }: Pick<PlaidItemUpdateBinding, "statusNot"> = {},
+): Promise<boolean> {
+  if (
+    isAskedAgain(error) &&
+    !(await new PlaidWebhookEventPostgresModel().hasBankRepaired(
+      db,
+      item.itemId,
+    ))
+  )
+    await queueSync(db, item);
+  return models.plaidItem.updateForBinding(
+    db,
+    item.id,
+    { userId: item.userId, ledgerRepoId: item.ledgerRepoId, statusNot },
+    bankErrorUpdate(error),
+  );
+}
+
+/**
+ * Set a bank back to `active` that only Plaid could mend, now that Plaid has
+ * answered its sync. Not when it has got another error meanwhile.
+ */
+export async function markBankAnswered(
+  { models, db }: Deps,
+  item: PlaidItem,
+): Promise<void> {
+  const warning = await bankWarning(db, item, { repaired: true });
+  await models.plaidItem.updateForBinding(
+    db,
+    item.id,
+    {
+      userId: item.userId,
+      ledgerRepoId: item.ledgerRepoId,
+      status: item.status,
+      errorCode: item.errorCode,
+    },
+    { status: "active", ...(warning ?? NO_WARNING) },
+  );
+}
+
+/**
  * Set a bank to `active` after its user has signed in again, and queue one sync
  * for what came in while it waited: nothing fetched it then (w31-routine/753).
  * Every way in which a bank is repaired comes through here, and they can come
@@ -38,15 +97,19 @@ const queueSync = (db: DbExecutor, item: PlaidItem) =>
  *
  * A warning that the access will end is back with the repair, which did not renew
  * it. Without an error code there is none to bring back: an error has hidden none.
+ *
+ * A bank that only Plaid can mend stays as it is: neither a sign-in nor Plaid's
+ * answer how the bank is says anything of that, only a sync does.
  */
 export async function markBankRepaired(
-  deps: { models: Pick<IModels, "plaidItem">; db: DbExecutor },
+  deps: Deps,
   item: PlaidItem,
 ): Promise<void> {
   if (item.status === "active") {
     if (item.errorCode) await updateBankWarning(deps, item, { repaired: true });
     return;
   }
+  if (waitsForPlaid(item)) return;
   const { models, db } = deps;
   const warning =
     item.errorCode && (await bankWarning(db, item, { repaired: true }));
@@ -73,7 +136,7 @@ export async function markBankRepaired(
  * the bank has stopped working after all.
  */
 export async function keepBankActive(
-  deps: { models: Pick<IModels, "plaidItem">; db: DbExecutor },
+  deps: Deps,
   item: PlaidItem,
 ): Promise<void> {
   if (item.status === "active") await queueSync(deps.db, item);

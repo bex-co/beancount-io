@@ -205,6 +205,16 @@ const zhPlaid: Record<string, TranslationEntry> = {
     description:
       "Toast title noting banks skipped by Sync All because they require reauthentication - interpolation: {count} - the only form; this language has no plural inflection",
   },
+  "plaid.management.toast.syncAllStopped": {
+    message: "{count} 家银行无法同步",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} (base key for pluralization)",
+  },
+  "plaid.management.toast.syncAllStopped_other": {
+    message: "{count} 家银行无法同步",
+    description:
+      "Toast title noting disabled banks, which no sign-in and no retry can sync; the bank's card on plaid.management.manageBanks says why - interpolation: {count} - the only form; this language has no plural inflection",
+  },
   "plaid.management.toast.syncAllFailedDescription": {
     message: "同步交易失败，请重试。",
     description: "Toast description when Sync All fails",

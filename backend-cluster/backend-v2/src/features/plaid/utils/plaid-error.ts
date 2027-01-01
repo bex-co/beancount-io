@@ -95,23 +95,37 @@ export class BankLoginRequiredError extends DomainError {
 /** `reasonCode` of {@link BankConnectionEndedError}. */
 const BANK_CONNECTION_ENDED = "BANK_CONNECTION_ENDED";
 
-/** It begins with an act that cannot be undone, so it names what that costs. */
-export const CONNECT_ANEW_HINT =
-  "Import the transactions that you want to keep, then disconnect the bank and connect it again in the web app. Disconnecting deletes its account mappings and the transactions still waiting for review.";
+/** It cannot be undone, so whatever may lead a user to do it says what it costs. */
+export const DISCONNECTING_DELETES =
+  "Disconnecting deletes its account mappings and the transactions still waiting for review.";
+
+export const CONNECT_ANEW_HINT = `Import the transactions that you want to keep, then disconnect the bank and connect it again in the web app. ${DISCONNECTING_DELETES}`;
 
 /**
  * What a bank action answers when Plaid has said that a new sign-in cannot mend
- * the bank (w31-routine/772), with the `reason` in the user's words. Only another
- * connection can.
+ * the bank (w31-routine/772), with the `reason` in the user's words and what can as
+ * the `hint`: another connection, or only Plaid itself (w31-routine/773).
  *
  * Category: BAD_USER_INPUT (HTTP 400), like {@link BankLoginRequiredError}.
  */
 export class BankConnectionEndedError extends DomainError {
-  constructor(reason: string) {
+  /** This server goes on asking Plaid until the bank works. */
+  readonly isAskedAgain: boolean;
+
+  constructor({
+    reason,
+    hint,
+    isAskedAgain,
+  }: {
+    reason: string;
+    hint: string;
+    isAskedAgain: boolean;
+  }) {
     super(ErrorCategory.BAD_USER_INPUT, reason, {
       reasonCode: BANK_CONNECTION_ENDED,
-      hint: CONNECT_ANEW_HINT,
+      hint,
     });
+    this.isAskedAgain = isAskedAgain;
   }
 }
 
