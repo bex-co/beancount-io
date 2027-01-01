@@ -91,7 +91,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [800](./800.md) — `bea import` refuses a newest-first broker file when shares came in and went out the same day; the advice, new since 0.5.0, has the user record a lot that the next row brings (91 shares for the broker's 57); `add transactions` writes the same rows (A1; routine cli-qa, 2026-12-30)
 - [801](./801.md) — `bea update transaction` will not move a wrongly typed leg back into the one account of a split, a currency exchange or a purchase: "would cancel out", which it does not (gap in w1/328; A1; routine cli-qa, 2026-12-30)
 - [802](./802.md) — a ledger with a Python importer for its broker refuses the bank's monthly OFX file (`No configured importer recognizes …`) and never uses the account and rules remembered for it; the same importer beside a CSV does no harm (gap in w22/m2/t003, w1/745; A1; routine cli-qa, 2026-12-30)
 - [634](./blocked/634.md) — Hosted capital gains (REST, GraphQL, MCP) share the same-commodity `offsetInEntry` rule; mirror whatever 633 settles (A1; routine cli-qa, 2026-12-21; hosted half of 633, read from code) — **blocked:** fixed in `ae8fa8bbd`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
