@@ -1,6 +1,6 @@
 import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
 import { EarlierSaveError } from "@/common/lib/entry-write/earlier-save-error";
-import { EarlierSaveNotice } from "@/common/components/earlier-save-notice";
+import { EarlierEntryNotice } from "@/features/journal/components/new-directive-dialog/earlier-entry-notice";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -165,13 +165,9 @@ export function OpenAccountDialog({
           <form onSubmit={submit}>
             <fieldset disabled={pending} className="min-w-0 space-y-4 pt-2">
               {error instanceof EarlierSaveError ? (
-                <EarlierSaveNotice
+                <EarlierEntryNotice
                   ledgerId={ledgerId}
                   time={error.time}
-                  title={t("journal.earlierSaveTitle")}
-                  description={t("journal.earlierSaveDescription")}
-                  journalLabel={t("journal.earlierSaveJournal")}
-                  anotherLabel={t("journal.saveAsAnother")}
                   onAnother={entryWrite.startAnother}
                   disabled={!form.formState.isValid}
                 />

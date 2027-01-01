@@ -1,3 +1,4 @@
+import "../../english";
 import { EarlierSaveNotice } from "@/common/components/earlier-save-notice";
 import { useTranslations } from "@/common/hooks/use-translations";
 
