@@ -134,8 +134,9 @@ def sync_detailed(
 ) -> Response[Any | V1Error]:
     """Discard staged transactions
 
-     Removes transactions from the staging area. Already-written ones are refused. `dry_run=true` lists
-    exactly what would go.
+     Removes transactions from the staging area for good: a later sync does not bring them back, and
+    there is no undo. A pending charge that posts is staged anew. Already-written ones are refused.
+    `dry_run=true` lists exactly what would go.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -180,8 +181,9 @@ def sync(
 ) -> Any | V1Error | None:
     """Discard staged transactions
 
-     Removes transactions from the staging area. Already-written ones are refused. `dry_run=true` lists
-    exactly what would go.
+     Removes transactions from the staging area for good: a later sync does not bring them back, and
+    there is no undo. A pending charge that posts is staged anew. Already-written ones are refused.
+    `dry_run=true` lists exactly what would go.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -221,8 +223,9 @@ async def asyncio_detailed(
 ) -> Response[Any | V1Error]:
     """Discard staged transactions
 
-     Removes transactions from the staging area. Already-written ones are refused. `dry_run=true` lists
-    exactly what would go.
+     Removes transactions from the staging area for good: a later sync does not bring them back, and
+    there is no undo. A pending charge that posts is staged anew. Already-written ones are refused.
+    `dry_run=true` lists exactly what would go.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -265,8 +268,9 @@ async def asyncio(
 ) -> Any | V1Error | None:
     """Discard staged transactions
 
-     Removes transactions from the staging area. Already-written ones are refused. `dry_run=true` lists
-    exactly what would go.
+     Removes transactions from the staging area for good: a later sync does not bring them back, and
+    there is no undo. A pending charge that posts is staged anew. Already-written ones are refused.
+    `dry_run=true` lists exactly what would go.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

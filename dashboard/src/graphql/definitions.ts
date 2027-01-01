@@ -1643,7 +1643,7 @@ export type Mutation = {
   deleteLedgerFile: DeleteLedgerFileResponse;
   /** Delete multiple source slices for journal entries in a single operation */
   deleteMultipleLedgerEntrySourceSlices: DeleteMultiSourceSlicesResponse;
-  /** Delete pending (unsynced) Plaid transactions from the review list */
+  /** Delete transactions that wait for review, for good: a later sync does not bring them back, and there is no undo. A pending charge that posts is staged anew. */
   deletePlaidTransactions: PlaidDeleteResult;
   /** Delete a specific public key by ID */
   deletePublicKey: DeletePublicKeyResponse;

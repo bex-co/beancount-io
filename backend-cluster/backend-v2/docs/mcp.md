@@ -1428,7 +1428,11 @@ After linking:
    preview, each file and `entryHashes` keep the order of `transactions`
    (w31-routine/677).
 5. Call `discardStagedBankTransactions` with `transactionIds` to remove
-   unwanted staged transactions.
+   unwanted staged transactions. That is for good, on REST, GraphQL and the
+   dashboard too: no later sync stages them again, and there is no undo
+   (w31-routine/780). A discarded pending charge that posts is staged as a new
+   row, whose `pendingTransactionId` names it. A bank that is disconnected and
+   connected again sends everything anew.
 
 To book a whole backlog to one account, repeat one `targetAccount`. The import
 takes its target per row on REST and GraphQL as on MCP and has no "default

@@ -1,4 +1,4 @@
-import { eq, and, asc, count, inArray, desc } from "drizzle-orm";
+import { eq, and, asc, count, inArray, isNull, desc } from "drizzle-orm";
 import { type DbExecutor } from "@/drizzle/drizzle";
 import {
   PlaidTransaction,
@@ -9,6 +9,15 @@ import {
 import { plaidTransactions } from "./schema";
 import { plaidAccounts } from "../plaid-account-model/schema";
 import { prefixedNanoidBase58 } from "@/shared/nanoid-base58";
+
+/** What is not kept of a transaction that the user has discarded. */
+const DROPPED_WHEN_DISCARDED = {
+  pendingTransactionId: null,
+  mayRepeatTransactionId: null,
+  merchantName: null,
+  category: null,
+  ledgerEntryHash: null,
+};
 
 export class PlaidTransactionPostgresModel implements IPlaidTransactionModel {
   private toPlainObject(
@@ -29,6 +38,7 @@ export class PlaidTransactionPostgresModel implements IPlaidTransactionModel {
       syncedToLedger: row.syncedToLedger,
       ledgerEntryHash: row.ledgerEntryHash ?? undefined,
       removedAt: row.removedAt ?? undefined,
+      discardedAt: row.discardedAt ?? undefined,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -183,7 +193,12 @@ export class PlaidTransactionPostgresModel implements IPlaidTransactionModel {
     const result = await db
       .select()
       .from(plaidTransactions)
-      .where(inArray(plaidTransactions.transactionId, transactionIds));
+      .where(
+        and(
+          inArray(plaidTransactions.transactionId, transactionIds),
+          isNull(plaidTransactions.discardedAt),
+        ),
+      );
 
     return result.map((row) => this.toPlainObject(row));
   }
@@ -210,6 +225,10 @@ export class PlaidTransactionPostgresModel implements IPlaidTransactionModel {
         isPending: input.isPending,
         syncedToLedger: input.syncedToLedger ?? false,
         ledgerEntryHash: input.ledgerEntryHash ?? null,
+        ...(input.discardedAt && {
+          ...DROPPED_WHEN_DISCARDED,
+          discardedAt: input.discardedAt,
+        }),
         createdAt: now,
         updatedAt: now,
       })
@@ -286,8 +305,15 @@ export class PlaidTransactionPostgresModel implements IPlaidTransactionModel {
     plaidAccountIds: string[],
   ): Promise<number> {
     if (ids.length === 0 || plaidAccountIds.length === 0) return 0;
+    const now = new Date();
     const rows = await db
-      .delete(plaidTransactions)
+      .update(plaidTransactions)
+      .set({
+        ...DROPPED_WHEN_DISCARDED,
+        syncedToLedger: true,
+        discardedAt: now,
+        updatedAt: now,
+      })
       .where(
         and(
           inArray(plaidTransactions.id, ids),

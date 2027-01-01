@@ -479,8 +479,9 @@ export class PlaidSyncService implements IPlaidSyncService {
    * | A row that is not written                              | The cursor |
    * | ------------------------------------------------------ | ---------- |
    * | It is stored already, or the same update removes it    | moves      |
-   * | It changes or removes one that is not stored: the user | moves      |
-   * |   has discarded that one, or its account was left out  |            |
+   * | The user has discarded it, which is stored too         | moves      |
+   * | It changes or removes one that is not stored, because  | moves      |
+   * |   its account was left out                             |            |
    * | Its account is switched off                            | moves      |
    * | Its account is not shared with us, as Plaid answers    | moves      |
    * |   after it has sent the row, or is another bank's      |            |
@@ -630,7 +631,7 @@ export class PlaidSyncService implements IPlaidSyncService {
         for (const tx of added) {
           if (!enabledAccountIds.has(tx.accountId)) continue;
           if (addedOnRow.has(tx.transactionId)) continue;
-          if (repeated.get(tx.transactionId)?.isBooked) continue;
+          if (repeated.get(tx.transactionId)?.isSettled) continue;
           const existing =
             await this.models.plaidTransaction.getByTransactionId(
               this.db,
@@ -648,7 +649,7 @@ export class PlaidSyncService implements IPlaidSyncService {
               this.db,
               transactionId,
             );
-          return existing?.plaidAccountId;
+          return existing?.discardedAt ? undefined : existing?.plaidAccountId;
         };
         let wouldModify = 0;
         for (const tx of modified) {
@@ -669,6 +670,7 @@ export class PlaidSyncService implements IPlaidSyncService {
           if (
             existing &&
             enabledAccountRowIds.has(existing.plaidAccountId) &&
+            !existing.discardedAt &&
             !staysStored(existing)
           )
             wouldRemove += 1;
@@ -705,15 +707,16 @@ export class PlaidSyncService implements IPlaidSyncService {
             continue;
           }
           // The account that is not known may be this one's, under a new id. Only
-          // once that is known does a booked row stay stored, so that it is not
-          // booked again when it comes under that id. The removal comes again too.
+          // once that is known does a booked or discarded row stay stored, so that it
+          // is not staged again when it comes under that id. The removal comes again
+          // too.
           if (accountsFailure && existing.syncedToLedger) continue;
           const deleted = await this.models.plaidTransaction.deleteForAccount(
             this.db,
             existing.id,
             existing.plaidAccountId,
           );
-          if (deleted) totalRemoved += 1;
+          if (deleted && !existing.discardedAt) totalRemoved += 1;
         }
       }
 
@@ -767,8 +770,8 @@ export class PlaidSyncService implements IPlaidSyncService {
           isPending: tx.isPending,
         };
         const repeat = repeated.get(tx.transactionId);
-        if (repeat?.isBooked) {
-          await this.replaceBookedRow(repeat.earlier, input);
+        if (repeat?.isSettled) {
+          await this.replaceSettledRow(repeat.earlier, input);
           return;
         }
         // Each names the other, so that the import asks whichever comes first.
@@ -810,18 +813,21 @@ export class PlaidSyncService implements IPlaidSyncService {
           {
             date: new Date(tx.date),
             amount: tx.amount.toString(),
-            merchantName: tx.merchantName ?? null,
             name: tx.name,
-            category: tx.category ? JSON.stringify(tx.category) : null,
             isPending: tx.isPending,
-            // Kept once known: the import asks the ledger about it.
-            ...(tx.pendingTransactionId && {
-              pendingTransactionId: tx.pendingTransactionId,
+            // A discarded one keeps only what tells it under another id.
+            ...(!existing.discardedAt && {
+              merchantName: tx.merchantName ?? null,
+              category: tx.category ? JSON.stringify(tx.category) : null,
+              // Kept once known: the import asks the ledger about it.
+              ...(tx.pendingTransactionId && {
+                pendingTransactionId: tx.pendingTransactionId,
+              }),
             }),
           },
         );
 
-        if (updated) totalModified += 1;
+        if (updated && !existing.discardedAt) totalModified += 1;
       };
       for (const { added, modified } of kept) {
         for (const tx of added) await settle(tx, () => add(tx));
@@ -950,10 +956,11 @@ export class PlaidSyncService implements IPlaidSyncService {
   }
 
   /**
-   * A row that is in the ledger comes under a new id, and stays booked. It keeps the
-   * id that its entry has, by which `lookalikesInLedger` knows the entry as its own.
+   * A row that is in the ledger, or was discarded, comes under a new id, and stays so.
+   * A booked one keeps the id that its entry has, by which `lookalikesInLedger` knows
+   * the entry as its own.
    */
-  private async replaceBookedRow(
+  private async replaceSettledRow(
     earlier: PlaidTransaction,
     input: CreatePlaidTransactionInput,
   ): Promise<void> {
@@ -963,6 +970,7 @@ export class PlaidSyncService implements IPlaidSyncService {
         mayRepeatTransactionId: earlier.transactionId,
         syncedToLedger: true,
         ledgerEntryHash: earlier.ledgerEntryHash,
+        discardedAt: earlier.discardedAt,
       });
       await this.models.plaidTransaction.deleteForAccount(
         tx,

@@ -21065,7 +21065,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/bank-transactions": {
       "delete": {
         "summary": "Discard staged transactions",
-        "description": "Removes transactions from the staging area. Already-written ones are refused. `dry_run=true` lists exactly what would go.",
+        "description": "Removes transactions from the staging area for good: a later sync does not bring them back, and there is no undo. A pending charge that posts is staged anew. Already-written ones are refused. `dry_run=true` lists exactly what would go.",
         "tags": [
           "Ledger v1"
         ],

@@ -291,7 +291,7 @@ export class PlaidMutationResolver {
   @Authenticated()
   @Mutation(() => PlaidDeleteResult, {
     description:
-      "Delete pending (unsynced) Plaid transactions from the review list",
+      "Delete transactions that wait for review, for good: a later sync does not bring them back, and there is no undo. A pending charge that posts is staged anew.",
   })
   async deletePlaidTransactions(
     @Arg("ledgerId", () => String) ledgerId: string,

@@ -186,7 +186,9 @@ export async function lookalikesInLedger(
           models.plaidTransaction.getByAccountIdAndDates(db, accountId, days),
         ),
       )
-    ).flat();
+    )
+      .flat()
+      .filter((tx) => !tx.discardedAt);
     /** What the bank has beside the rows, each `import-id` with its bank account. */
     const beside = new Set(
       stored

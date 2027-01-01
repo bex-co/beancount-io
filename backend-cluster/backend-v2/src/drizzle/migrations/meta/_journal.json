@@ -239,6 +239,13 @@
       "when": 1798815816061,
       "tag": "0033_plaid_account_new_id",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798823226746,
+      "tag": "0034_plaid_discarded_transactions",
+      "breakpoints": true
     }
   ]
 }

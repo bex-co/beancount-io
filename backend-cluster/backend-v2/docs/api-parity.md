@@ -1276,6 +1276,18 @@ that it has removed is booked already, and is not staged. Any other with the day
 amount of an earlier one is staged, and its import is refused with `BAD_USER_INPUT`
 while the earlier one is in the ledger or in the same import.
 
+A discard is for good (w31-routine/780), as the dashboard's question and each surface's
+description say, and none of them can undo it. The row keeps `discarded_at`, its id, and
+the day, amount, name and pending state by which the rule above knows it under another
+id; the rest is emptied. No list, count or import has it any more, and an import or a
+discard that names it answers as for a row that is not there. A sync that gets it again
+counts it neither as added nor as modified nor as removed. Under an account's new id it
+stays away when Plaid has removed it and sends one of the same day, amount, name and
+pending state; otherwise that one is staged. The posted version of a discarded pending
+charge is a new transaction, maybe of another amount, and is always staged. What Plaid
+itself removes is not a discard, and is staged if it comes again. The row goes with its
+account.
+
 A bank that was disconnected and connected again sends its history under new ids. On
 all three surfaces, and in the preview as in the commit, an import is refused with
 `BAD_USER_INPUT` while a row looks like an entry that the ledger has

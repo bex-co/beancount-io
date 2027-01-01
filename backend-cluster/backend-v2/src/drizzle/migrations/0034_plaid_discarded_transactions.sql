@@ -1,0 +1,1 @@
+ALTER TABLE "plaid_transactions" ADD COLUMN "discarded_at" timestamp;

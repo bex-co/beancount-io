@@ -373,7 +373,7 @@ export const BANK_ROUTES = [
     path: `${V1}/bank-transactions`,
     summary: "Discard staged transactions",
     description:
-      "Removes transactions from the staging area. Already-written ones are refused. `dry_run=true` lists exactly what would go.",
+      "Removes transactions from the staging area for good: a later sync does not bring them back, and there is no undo. A pending charge that posts is staged anew. Already-written ones are refused. `dry_run=true` lists exactly what would go.",
     params: ledgerPathSchema,
     query: dryRunQuery,
     body: z

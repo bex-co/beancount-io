@@ -36,11 +36,15 @@ export const plaidTransactions = pgTable(
 
     // Status
     isPending: boolean("is_pending").notNull().default(false),
+    // Nothing is left for the user to decide: it is in the ledger, or discarded.
     syncedToLedger: boolean("synced_to_ledger").notNull().default(false),
     ledgerEntryHash: text("ledger_entry_hash"), // SHA for idempotency
     // When Plaid removed a transaction that is in the ledger and came under an
     // earlier `account_id`. It is kept to know it again under its new id.
     removedAt: timestamp("removed_at"),
+    // When the user discarded it, which is for good (w31-routine/780). The row stays
+    // so that a sync knows it again, without what only a review needs.
+    discardedAt: timestamp("discarded_at"),
 
     // Timestamps
     createdAt: timestamp("created_at").notNull().defaultNow(),
