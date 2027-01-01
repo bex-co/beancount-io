@@ -43,6 +43,10 @@ import { assertWritableText } from "@/shared/file-content";
 import { assertAmountsFitEngineDecimal } from "@/features/ledger/utils/engine-decimal";
 import { resolveCommitMessage } from "@/features/ledger/utils/commit-message-alias";
 import {
+  inLedgerWriteTurn,
+  ledgerWriteTurnTaken,
+} from "@/features/ledger/utils/ledger-write-turn";
+import {
   DELETE_INCLUDE_GUARD_BATCH_NOTE,
   DELETE_INCLUDE_GUARD_DESCRIPTION,
   planIncludeRemovals,
@@ -712,23 +716,28 @@ export async function executeEditLedgerFiles(
         };
       };
 
-      let attempt = first;
-      for (let tries = 1; ; tries += 1) {
-        const { validation, notLoaded } = await check(attempt);
-        try {
-          return await commit(attempt, validation, notLoaded);
-        } catch (error) {
-          if (
-            !retryable ||
-            tries >= MAX_COMMIT_ATTEMPTS ||
-            !(error instanceof ConflictError)
-          )
-            throw error;
+      // Read before the turn: a whole-file write or a delete that has to wait
+      // is refused when the one ahead of it changed its file.
+      const waits = ledgerWriteTurnTaken(ledgerId);
+      return inLedgerWriteTurn(ledgerId, async () => {
+        let attempt = waits && retryable ? await prepare() : first;
+        for (let tries = 1; ; tries += 1) {
+          // The winner made the same change: nothing is left to commit.
+          if (attempt.operations.length === 0) return unchanged();
+          const { validation, notLoaded } = await check(attempt);
+          try {
+            return await commit(attempt, validation, notLoaded);
+          } catch (error) {
+            if (
+              !retryable ||
+              tries >= MAX_COMMIT_ATTEMPTS ||
+              !(error instanceof ConflictError)
+            )
+              throw error;
+          }
+          attempt = await prepare();
         }
-        attempt = await prepare();
-        // The winner made the same change: nothing is left to commit.
-        if (attempt.operations.length === 0) return unchanged();
-      }
+      });
     },
   });
 }

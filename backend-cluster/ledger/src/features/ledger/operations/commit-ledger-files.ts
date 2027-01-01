@@ -1,11 +1,7 @@
-import {
-  BadUserInputError,
-  ConflictError,
-  DomainError,
-  ServiceUnavailableError,
-} from "@/shared/errors";
+import { BadUserInputError, ConflictError, DomainError } from "@/shared/errors";
 import { toSafeRepoUrlPath } from "@/shared/safe-repo-path";
 import { commitShaOf } from "@/features/gitea/utils/commit-sha";
+import { inCommitTurn, ledgerHead } from "@/features/gitea/utils/commit-turn";
 import { logger } from "@/shared/logger";
 import {
   giteaErrorStatus,
@@ -14,11 +10,10 @@ import {
   isGiteaWriteConflict,
 } from "@/features/gitea/utils/gitea-error";
 import {
+  judgeFailedWrite,
   logUnclassifiedWriteFailure,
-  probeFailedWrite,
-  type CurrentFile,
+  type FailedWriteVerdict,
 } from "@/features/gitea/utils/failed-write-probe";
-import { findLandedCommit } from "@/features/gitea/utils/landed-commit";
 import {
   readGiteaFileText,
   UndecodableTextError,
@@ -123,35 +118,6 @@ export class LostWriteRaceError extends ConflictError {
 const BOM = "\uFEFF";
 
 /**
- * What a file holds right now, as the failed-write probe compares it: the blob
- * sha and the inline base64 content (`null` when Gitea did not inline it).
- */
-async function readCurrentFile(
-  client: GiteaFileCommitClient,
-  owner: string,
-  repo: string,
-  path: string,
-): Promise<CurrentFile> {
-  try {
-    const res = await client.repos.repoGetContents(
-      owner,
-      repo,
-      toSafeRepoUrlPath(path),
-    );
-    const { content, encoding, sha } = res.data;
-    return {
-      sha,
-      contentBase64:
-        typeof content === "string" && encoding === "base64" ? content : null,
-    };
-  } catch (error) {
-    if (isGiteaNotFound(error)) return null;
-    // A probe that cannot read decides nothing; the original failure stands.
-    return { sha: undefined, contentBase64: null };
-  }
-}
-
-/**
  * Read a file's current content + blob SHA, or `null` when it does not exist
  * (Gitea `404`). Content and SHA come from the SAME response, so the SHA the
  * commit sends is the SHA of the content the transform actually saw.
@@ -205,34 +171,65 @@ async function readFileOrNull(
 }
 
 /**
- * The commit that made `operations`, which another commit now lies on. A
- * history that cannot be read leaves the write's outcome unknown.
+ * Make one commit in its turn. One that failed is judged by what it left: a
+ * commit that landed is done, never rewritten, and one that lost a race is the
+ * caller's to run again.
  */
-async function commitUnderAnother(
+async function commitOnce(
   client: GiteaFileCommitClient,
   owner: string,
   repo: string,
-  operations: readonly CommitOperation[],
-): Promise<string | undefined> {
-  try {
-    return await findLandedCommit(
-      client as unknown as Parameters<typeof findLandedCommit>[0],
-      owner,
-      repo,
-      operations.map(({ path, sha, content }) => ({
-        path,
-        sha,
-        contentBase64: content,
-      })),
-    );
-  } catch (error) {
-    log.warn("could not read the history after a failed commit", {
-      owner,
-      repo,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    throw new ServiceUnavailableError("Gitea");
-  }
+  operations: CommitOperation[],
+  message: string,
+  attempt: number,
+): Promise<FailedWriteVerdict> {
+  const gitea = client as unknown as Parameters<typeof ledgerHead>[0];
+  return inCommitTurn(owner, repo, async () => {
+    const head = await ledgerHead(gitea, owner, repo);
+    try {
+      const response = await client.repos.repoChangeFiles(owner, repo, {
+        files: operations,
+        message,
+      });
+      // The sha of the commit this made (w23-routine/m42).
+      return { outcome: "landed", commit: commitShaOf(response) };
+    } catch (error) {
+      if (isGiteaWriteConflict(error)) return { outcome: "lost-race" };
+      // An unrecognized server error may be a lost race the classifier does
+      // not know, or a commit that landed and lost its answer (w23-routine/072),
+      // as is a connection that dropped with no answer (w23-routine/548).
+      // Files that moved on do not show that this commit lost either: it may
+      // lie under the one that moved them, and the retry would make the change
+      // a second time (w23-routine/549).
+      const verdict: FailedWriteVerdict =
+        isGiteaAnswerLost(error) || (giteaErrorStatus(error) ?? 0) >= 500
+          ? await judgeFailedWrite(
+              gitea,
+              owner,
+              repo,
+              operations.map(({ operation, path, sha, content }) => ({
+                operation,
+                path,
+                sha,
+                contentBase64: content,
+              })),
+              error,
+              { head },
+            )
+          : { outcome: "unchanged" };
+      logUnclassifiedWriteFailure(error, {
+        owner,
+        repo,
+        attempt,
+        outcome: verdict.outcome,
+        files: operations.map((operation) => operation.path),
+      });
+      if (verdict.outcome === "unchanged") {
+        throw giteaWriteErrorFromCause("commit ledger files", error);
+      }
+      return verdict;
+    }
+  });
 }
 
 /**
@@ -342,63 +339,28 @@ export async function commitLedgerFiles(
       limits,
     );
 
-    try {
-      const response = await client.repos.repoChangeFiles(owner, repo, {
-        files: operations,
-        message,
-      });
-      // The sha of the commit this made (w23-routine/m42); a commit that landed and
-      // lost its answer, settled below, has none to report.
-      const commit = commitShaOf(response);
-      return commit ? { commit } : {};
-    } catch (error) {
-      if (!isGiteaWriteConflict(error)) {
-        // An unrecognized server error may be a lost race the classifier does
-        // not know, or a commit that landed and lost its answer (w23-routine/072),
-        // as is a connection that dropped with no answer (w23-routine/548).
-        // Content decides which: a landed commit is done, never rewritten.
-        const outcome =
-          isGiteaAnswerLost(error) || (giteaErrorStatus(error) ?? 0) >= 500
-            ? await probeFailedWrite(
-                operations.map(({ operation, path, sha, content }) => ({
-                  operation,
-                  path,
-                  sha,
-                  contentBase64: content,
-                })),
-                (path) => readCurrentFile(client, owner, repo, path),
-              )
-            : "unchanged";
-        logUnclassifiedWriteFailure(error, {
-          owner,
-          repo,
-          attempt: attempt + 1,
-          outcome,
-          files: operations.map((operation) => operation.path),
-        });
-        if (outcome === "landed") return {};
-        if (outcome !== "lost-race") {
-          throw giteaWriteErrorFromCause("commit ledger files", error);
-        }
-        // Files that moved on do not show that this commit lost: it may lie
-        // under the one that moved them, and the retry would make the change
-        // a second time (w23-routine/549). If it is not in the history it can
-        // no longer land, since the blobs it names are gone.
-        const commit = await commitUnderAnother(
-          client,
-          owner,
-          repo,
-          operations,
-        );
-        if (commit) return { commit };
-      }
-      log.warn("gitea write conflict; retrying with fresh content", {
-        owner,
-        repo,
-        attempt: attempt + 1,
-        files: operations.map((operation) => operation.path),
-      });
+    const verdict = await commitOnce(
+      client,
+      owner,
+      repo,
+      operations,
+      message,
+      attempt + 1,
+    );
+    if (verdict.outcome === "landed") {
+      return verdict.commit ? { commit: verdict.commit } : {};
     }
+    // The check read the whole ledger, so a commit to another file is news to
+    // it too (w31-routine/787).
+    if (checked && verdict.outcome === "moved") {
+      throw new LostWriteRaceError("the ledger");
+    }
+    log.warn("gitea write conflict; retrying with fresh content", {
+      owner,
+      repo,
+      attempt: attempt + 1,
+      files: operations.map((operation) => operation.path),
+    });
   }
 
   throw new ConflictError(

@@ -35,6 +35,8 @@ const LEDGER_OWNER_LIMITS: Readonly<Record<string, string>> = {
   [REPO_SIZE_LIMIT_EXCEEDED]: LEDGER_SIZE_RESOURCE,
 };
 const UNBALANCED = "UNBALANCED";
+/** The ledger service's `code` for a {@link LedgerMovedError}. */
+const LEDGER_MOVED = "LEDGER_MOVED";
 /**
  * The ledger service refused structured entries that would add bean-check
  * errors (w0/m2), the structured twin of the text-append refusal.
@@ -326,6 +328,19 @@ function ledgerBusyHint(retryAfter: number | undefined): string {
 }
 
 /**
+ * Another commit took the branch from this write's and left its files alone, so
+ * nothing was written and the same write still applies (w31-routine/787).
+ * `inLedgerWriteTurn` makes it again; a caller sees this once that is given up.
+ */
+export class LedgerMovedError extends ConflictError {
+  constructor() {
+    super("Ledger", "other writes reached it first; nothing was written", {
+      hint: "Nothing this write depends on has changed. Send the same call again as it is.",
+    });
+  }
+}
+
+/**
  * Translate a non-2xx response from the ledger service into the backend's
  * transport-agnostic error vocabulary. The ledger service's legacy error
  * envelope exposes HTTP status plus prose for most failures, so status is the
@@ -410,6 +425,7 @@ export function favaApiErrorToDomainError(
     case 404:
       return notFoundFromUpstream(error.body?.error || "");
     case 409: {
+      if (code === LEDGER_MOVED) return new LedgerMovedError();
       const taken = LEDGER_FILE_EXISTS.exec(message);
       if (taken) return fileExistsConflict(taken[1]);
       // A file commit another commit overtook, in either of the ledger's

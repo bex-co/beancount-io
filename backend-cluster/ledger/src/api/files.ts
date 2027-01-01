@@ -15,10 +15,14 @@ import {
   isGiteaAnswerLost,
   isGiteaWriteConflict,
 } from "@/features/gitea/utils/gitea-error";
-import { findLandedCommit } from "@/features/gitea/utils/landed-commit";
 import {
+  inCommitTurn,
+  ledgerHead,
+  type LedgerHead,
+} from "@/features/gitea/utils/commit-turn";
+import {
+  judgeFailedWrite,
   logUnclassifiedWriteFailure,
-  probeFailedWrite,
   type ProbedOperation,
 } from "@/features/gitea/utils/failed-write-probe";
 import { ConflictError } from "@/shared/errors";
@@ -168,20 +172,38 @@ function isUnexplainedFailure(err: unknown): boolean {
 }
 
 /**
+ * The `code` of a lost race that left the files of the write alone: nothing was
+ * written, and the same write can be made again (w31-routine/787). That is the
+ * caller's to do, since only the caller can run its own checks on the ledger as
+ * it is now. Without the code, a file changed.
+ */
+const LEDGER_MOVED = "LEDGER_MOVED";
+
+const lostRace = (code?: string) =>
+  new ConflictError(
+    "Ledger file",
+    "the ledger changed under a concurrent write; re-read it and retry",
+    code,
+  );
+
+/**
  * After a failed write that is not a recognized lost race: read the files it
  * touched. One that is gone is the answer (NOT_FOUND, w21/468). Otherwise the
- * content decides (w23-routine/072): the intended bytes mean the write landed and only
- * its answer was lost (`"landed"`, never rewritten); a file that moved on
- * without them means another commit won, which is the 409 a caller re-reads
- * and retries; anything else leaves the original error standing.
+ * content decides (w23-routine/072): a write that landed and only lost its
+ * answer is reported, never rewritten; a file that moved on means another
+ * commit won, which is the 409 a caller re-reads and retries; anything else
+ * leaves the original error standing. `turn` lets the ledger's history decide
+ * too ({@link judgeFailedWrite}).
  */
 async function settleUnexplainedFailure(
-  client: ReturnType<typeof giteaClientForRequest>,
+  client: GiteaClient,
   owner: string,
   repoName: string,
   operations: readonly ProbedOperation[],
   original: unknown,
-): Promise<"landed"> {
+  turn?: { head: LedgerHead },
+): Promise<{ commit?: string }> {
+  if (!isUnexplainedFailure(original)) throw original;
   for (const { operation, path } of operations) {
     if (operation === "create") continue;
     try {
@@ -196,95 +218,124 @@ async function settleUnexplainedFailure(
       }
     }
   }
-  const outcome = await probeFailedWrite(operations, async (path) => {
-    try {
-      const res = await client.repos.repoGetContents(
-        owner,
-        repoName,
-        toSafeRepoUrlPath(path),
-      );
-      const data = res.data as ContentsResponse | ContentsResponse[] | null;
-      if (data === null || Array.isArray(data)) return null;
-      return {
-        sha: data.sha,
-        contentBase64:
-          typeof data.content === "string" && data.encoding === "base64"
-            ? data.content
-            : null,
-      };
-    } catch (probe) {
-      // A probe that cannot read decides nothing.
-      return is404(probe) ? null : { sha: undefined, contentBase64: null };
-    }
-  });
+  const verdict = await judgeFailedWrite(
+    client,
+    owner,
+    repoName,
+    operations,
+    original,
+    turn,
+  );
   logUnclassifiedWriteFailure(original, {
     owner,
     repo: repoName,
-    outcome,
+    outcome: verdict.outcome,
     files: operations.map((operation) => operation.path),
   });
-  if (outcome === "landed") return "landed";
-  if (outcome === "lost-race") {
-    throw new ConflictError(
-      "Ledger file",
-      "the ledger changed under a concurrent write; re-read it and retry",
-    );
-  }
+  if (verdict.outcome === "landed") return { commit: verdict.commit };
+  if (verdict.outcome === "moved") throw lostRace(LEDGER_MOVED);
+  if (verdict.outcome === "lost-race") throw lostRace();
   throw original;
+}
+
+/** Commits a one-file write makes before the failure is the caller's. */
+const FILE_WRITE_ATTEMPTS = 3;
+
+/**
+ * Make a one-file write, or settle it ({@link settleUnexplainedFailure}) when
+ * it fails without a word: `undefined` for one that landed.
+ *
+ * A commit that reaches the branch by another way than this service fails it
+ * so too, whatever file it changed. The write then still applies, and has no
+ * check of its own to run again, so it is repeated while the branch moves
+ * (w31-routine/787). The first failure is repeated once to learn that: reading
+ * the branch ahead would cost every save a request.
+ */
+async function writeOneFile<T>(
+  client: GiteaClient,
+  owner: string,
+  repoName: string,
+  operation: ProbedOperation,
+  write: () => Promise<T>,
+): Promise<T | undefined> {
+  let seen: LedgerHead;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await write();
+    } catch (err) {
+      try {
+        await settleUnexplainedFailure(
+          client,
+          owner,
+          repoName,
+          [operation],
+          err,
+        );
+        return undefined;
+      } catch (settled) {
+        // Only Gitea's own 500 says that the commit is over.
+        const over =
+          settled === err &&
+          isUnexplainedFailure(err) &&
+          giteaErrorStatus(err) === 500;
+        const now = over
+          ? await ledgerHead(client, owner, repoName)
+          : undefined;
+        if (!now || now === seen) throw settled;
+        if (attempt >= FILE_WRITE_ATTEMPTS) throw lostRace(LEDGER_MOVED);
+        seen = now;
+      }
+    }
+  }
 }
 
 /** Update a file, answering NOT_FOUND when the file is gone (w21/468). */
 export async function updateExistingFile(
-  client: ReturnType<typeof giteaClientForRequest>,
+  client: GiteaClient,
   owner: string,
   repoName: string,
   safeUrlPath: string,
   path: string,
   options: { content: string; sha: string; message: string },
 ) {
-  try {
-    return await client.repos.repoUpdateFile(
-      owner,
-      repoName,
-      safeUrlPath,
-      options,
-    );
-  } catch (err) {
-    if (!isUnexplainedFailure(err)) throw err;
-    await settleUnexplainedFailure(
-      client,
-      owner,
-      repoName,
-      [
-        {
-          operation: "update",
-          path,
-          sha: options.sha,
-          contentBase64: options.content,
-        },
-      ],
-      err,
-    );
-    // The update landed and only its answer was lost: report what is there.
-    const landed = await client.repos.repoGetContents(
-      owner,
-      repoName,
-      safeUrlPath,
-    );
-    return {
-      ...landed,
-      data: { content: landed.data },
-    } as unknown as Awaited<ReturnType<typeof client.repos.repoUpdateFile>>;
-  }
+  const operation: ProbedOperation = {
+    operation: "update",
+    path,
+    sha: options.sha,
+    contentBase64: options.content,
+  };
+  return (
+    (await writeOneFile(client, owner, repoName, operation, () =>
+      client.repos.repoUpdateFile(owner, repoName, safeUrlPath, options),
+    )) ?? (await landedFile(client, owner, repoName, safeUrlPath))
+  );
+}
+
+/** A file as a write left it whose answer was lost. */
+async function landedFile(
+  client: GiteaClient,
+  owner: string,
+  repoName: string,
+  safeUrlPath: string,
+) {
+  const landed = await client.repos.repoGetContents(
+    owner,
+    repoName,
+    safeUrlPath,
+  );
+  return { ...landed, data: { content: landed.data } } as unknown as Awaited<
+    ReturnType<typeof client.repos.repoUpdateFile>
+  >;
 }
 
 /** Commit a set of file operations, answering NOT_FOUND for an update or delete of a path that is gone (w21/468, w21/551). */
 export async function changeExistingFiles(
-  client: ReturnType<typeof giteaClientForRequest>,
+  client: GiteaClient,
   owner: string,
   repoName: string,
   body: ChangeFilesBody,
   operations: ChangeFilesBody["files"] = [],
+  turn?: { head: LedgerHead },
 ): Promise<{ commit?: string }> {
   try {
     const response = await client.repos.repoChangeFiles(owner, repoName, {
@@ -299,53 +350,32 @@ export async function changeExistingFiles(
       branch: body.branch ?? undefined,
       new_branch: body.new_branch ?? undefined,
     });
-    // The sha of the commit this made (w23-routine/m42). A write that landed and lost
-    // its answer, settled below, has none to report.
+    // The sha of the commit this made (w23-routine/m42).
     return { commit: commitShaOf(response) };
   } catch (err) {
-    if (!isUnexplainedFailure(err)) throw err;
     // A delete of a path that is gone fails the same way (w21/551): Gitea has no
     // 404 for it either.
-    try {
-      await settleUnexplainedFailure(
-        client,
-        owner,
-        repoName,
-        operations.flatMap((op) =>
-          op.operation === "create" ||
-          op.operation === "update" ||
-          op.operation === "delete"
-            ? [
-                {
-                  operation: op.operation,
-                  path: op.path,
-                  sha: op.sha ?? undefined,
-                  contentBase64: op.content ?? undefined,
-                },
-              ]
-            : [],
-        ),
-        err,
-      );
-    } catch (settled) {
-      if (!(settled instanceof ConflictError)) throw settled;
-      // The files moved on without these bytes. That is a lost race unless
-      // this commit landed and another went on top of it before the files
-      // were read, which only the history shows (w23-routine/548).
-      const commit = await findLandedCommit(
-        client,
-        owner,
-        repoName,
-        operations.flatMap(({ path, content, sha }) =>
-          content == null
-            ? []
-            : [{ path, contentBase64: content, sha: sha ?? undefined }],
-        ),
-      );
-      if (!commit) throw settled;
-      return { commit };
-    }
-    return {};
+    return settleUnexplainedFailure(
+      client,
+      owner,
+      repoName,
+      operations.flatMap((op) =>
+        op.operation === "create" ||
+        op.operation === "update" ||
+        op.operation === "delete"
+          ? [
+              {
+                operation: op.operation,
+                path: op.path,
+                sha: op.sha ?? undefined,
+                contentBase64: op.content ?? undefined,
+              },
+            ]
+          : [],
+      ),
+      err,
+      turn,
+    );
   }
 }
 
@@ -440,14 +470,21 @@ export function setFilesHandler(router: Router): void {
         { [body.path]: body.content },
         { exempt: directiveLimitExempt(ctx) },
       );
-      const res = await client.repos.repoCreateFile(
+      const operation: ProbedOperation = {
+        operation: "create",
+        path: body.path,
+        contentBase64: body.content,
+      };
+      const res = await inCommitTurn(
         owner,
         repoName,
-        safeUrlPath,
-        {
-          content: body.content,
-          message: body.message || `Create ${body.path}`,
-        },
+        async () =>
+          (await writeOneFile(client, owner, repoName, operation, () =>
+            client.repos.repoCreateFile(owner, repoName, safeUrlPath, {
+              content: body.content,
+              message: body.message || `Create ${body.path}`,
+            }),
+          )) ?? (await landedFile(client, owner, repoName, safeUrlPath)),
       );
       const fileResponse = res.data as { content?: ContentsResponse };
       const commit = commitShaOf(res);
@@ -475,17 +512,12 @@ export function setFilesHandler(router: Router): void {
         { [body.path]: body.content },
         { exempt: directiveLimitExempt(ctx) },
       );
-      const res = await updateExistingFile(
-        client,
-        owner,
-        repoName,
-        safeUrlPath,
-        body.path,
-        {
+      const res = await inCommitTurn(owner, repoName, () =>
+        updateExistingFile(client, owner, repoName, safeUrlPath, body.path, {
           content: body.content,
           sha: body.sha,
           message: body.message || `Update ${body.path}`,
-        },
+        }),
       );
       const fileResponse = res.data as { content?: ContentsResponse };
       const commit = commitShaOf(res);
@@ -505,14 +537,18 @@ export function setFilesHandler(router: Router): void {
       const body = (ctx.request.body ?? {}) as DeleteFileBody;
       const safeUrlPath = toSafeRepoUrlPath(body.path);
       const client = giteaClientForRequest(ctx);
-      const res = await client.repos.repoDeleteFile(
-        owner,
-        repoName,
-        safeUrlPath,
-        {
-          sha: body.sha,
-          message: body.message || `Delete ${body.path}`,
-        },
+      const operation: ProbedOperation = {
+        operation: "delete",
+        path: body.path,
+        sha: body.sha,
+      };
+      const res = await inCommitTurn(owner, repoName, () =>
+        writeOneFile(client, owner, repoName, operation, () =>
+          client.repos.repoDeleteFile(owner, repoName, safeUrlPath, {
+            sha: body.sha,
+            message: body.message || `Delete ${body.path}`,
+          }),
+        ),
       );
       ctx.body = successResponse({ commit: commitShaOf(res) ?? null });
     },
@@ -555,12 +591,10 @@ export function setFilesHandler(router: Router): void {
         fileChanges,
         { exempt: directiveLimitExempt(ctx) },
       );
-      const { commit } = await changeExistingFiles(
-        client,
-        owner,
-        repoName,
-        body,
-        operations,
+      const { commit } = await inCommitTurn(owner, repoName, async () =>
+        changeExistingFiles(client, owner, repoName, body, operations, {
+          head: await ledgerHead(client, owner, repoName),
+        }),
       );
       ctx.body = successResponse({ commit: commit ?? null });
     },

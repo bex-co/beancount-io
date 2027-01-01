@@ -74,6 +74,12 @@ export const LOCK_KEYS = {
      * Prevents concurrent ledger creation for the same user.
      */
     create: (userId: string) => `ledger:create:${userId}`,
+
+    /**
+     * Lock for writes to one ledger, `owner/name`, whose letter case does not
+     * matter. Taken through `inLedgerWriteTurn`.
+     */
+    write: (ledgerId: string) => `ledger:write:${ledgerId.toLowerCase()}`,
   },
 
   /**

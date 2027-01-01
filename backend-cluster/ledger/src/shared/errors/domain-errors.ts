@@ -222,10 +222,11 @@ export class ValidationError extends DomainError {
  * throw new ConflictError("User", "Email already exists");
  */
 export class ConflictError extends DomainError {
-  constructor(resource: string, reason: string) {
+  constructor(resource: string, reason: string, code?: string) {
     super(ErrorCategory.CONFLICT, `${resource} conflict: ${reason}`, {
       resource,
       reason,
+      ...(code !== undefined && { code }),
     });
   }
 }

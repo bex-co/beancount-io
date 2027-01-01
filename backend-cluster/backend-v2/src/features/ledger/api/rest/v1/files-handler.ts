@@ -1,6 +1,7 @@
 import { z } from "@/shared/zod-openapi-setup";
 import { NotFoundError } from "@/shared/errors";
 import { resolveCommitMessage } from "@/features/ledger/utils/commit-message-alias";
+import { inLedgerWriteTurn } from "@/features/ledger/utils/ledger-write-turn";
 import {
   DELETE_INCLUDE_GUARD_DESCRIPTION,
   planIncludeRemovals,
@@ -276,41 +277,46 @@ export const FILE_ROUTES = [
       // The service's dry run first: authorization, path, size and create
       // conflicts refuse before the gate, and a preview ends here (below).
       await layers.services.ledgerRepo.changeFiles({ ...write, dryRun: true });
-      // A preview reports the new errors and `valid`; only a commit is
-      // refused for them (w23-routine/219).
-      const overlays = [{ path: params.path, content: body.content }];
-      const gated = withCachedProjection(layers.services, overlays);
-      const { newErrors, valid, checked, checkError } = await gateFileWrite(
-        gated,
-        identity,
-        write.ledgerId,
-        overlays,
-        dryRun ||
-          resolveFlagAlias(
-            { primary: body.allow_invalid, legacy: body.allowInvalid },
-            ALLOW_INVALID_NAMES,
-          ),
-      );
-      // A file nothing includes is checked by nothing; say so (w1/227).
-      const notLoaded = await unloadedLedgerFiles(
-        gated,
-        identity,
-        write.ledgerId,
-        overlays,
-      );
-      const committed = dryRun
-        ? {}
-        : await layers.services.ledgerRepo.changeFiles(write);
-      return {
-        ok: true as const,
-        path: params.path,
-        dryRun,
-        valid,
-        newErrors,
-        ...(checked === false && { checked, checkError }),
-        ...committed,
-        ...(notLoaded.length > 0 && { notLoaded }),
+      const checkAndCommit = async () => {
+        // A preview reports the new errors and `valid`; only a commit is
+        // refused for them (w23-routine/219).
+        const overlays = [{ path: params.path, content: body.content }];
+        const gated = withCachedProjection(layers.services, overlays);
+        const { newErrors, valid, checked, checkError } = await gateFileWrite(
+          gated,
+          identity,
+          write.ledgerId,
+          overlays,
+          dryRun ||
+            resolveFlagAlias(
+              { primary: body.allow_invalid, legacy: body.allowInvalid },
+              ALLOW_INVALID_NAMES,
+            ),
+        );
+        // A file nothing includes is checked by nothing; say so (w1/227).
+        const notLoaded = await unloadedLedgerFiles(
+          gated,
+          identity,
+          write.ledgerId,
+          overlays,
+        );
+        const committed = dryRun
+          ? {}
+          : await layers.services.ledgerRepo.changeFiles(write);
+        return {
+          ok: true as const,
+          path: params.path,
+          dryRun,
+          valid,
+          newErrors,
+          ...(checked === false && { checked, checkError }),
+          ...committed,
+          ...(notLoaded.length > 0 && { notLoaded }),
+        };
       };
+      return dryRun
+        ? checkAndCommit()
+        : inLedgerWriteTurn(write.ledgerId, checkAndCommit);
     },
   }),
 
@@ -377,39 +383,44 @@ export const FILE_ROUTES = [
         removeIncludesFlag: "removeIncludes" as const,
       };
       await layers.services.ledgerRepo.changeFiles({ ...write, dryRun: true });
-      const { newErrors, valid, checked, checkError } = await gateFileWrite(
-        layers.services,
-        identity,
-        write.ledgerId,
-        [
-          { path: params.path, content: null },
-          ...removals.map(({ path, content }) => ({ path, content })),
-        ],
-        dryRun ||
-          resolveFlagAlias(
-            { primary: body.allow_invalid, legacy: body.allowInvalid },
-            ALLOW_INVALID_NAMES,
-          ),
-        {
-          // Name each new error at the includer's line as it stands (w31-routine/102).
-          droppedLines: new Map(
-            removals.map(({ path, droppedLines }) => [path, droppedLines]),
-          ),
+      const checkAndCommit = async () => {
+        const { newErrors, valid, checked, checkError } = await gateFileWrite(
+          layers.services,
+          identity,
+          write.ledgerId,
+          [
+            { path: params.path, content: null },
+            ...removals.map(({ path, content }) => ({ path, content })),
+          ],
+          dryRun ||
+            resolveFlagAlias(
+              { primary: body.allow_invalid, legacy: body.allowInvalid },
+              ALLOW_INVALID_NAMES,
+            ),
+          {
+            // Name each new error at the includer's line as it stands (w31-routine/102).
+            droppedLines: new Map(
+              removals.map(({ path, droppedLines }) => [path, droppedLines]),
+            ),
+            dryRun,
+          },
+        );
+        const committed = dryRun
+          ? {}
+          : await layers.services.ledgerRepo.changeFiles(write);
+        return {
+          ok: true as const,
+          path: params.path,
           dryRun,
-        },
-      );
-      const committed = dryRun
-        ? {}
-        : await layers.services.ledgerRepo.changeFiles(write);
-      return {
-        ok: true as const,
-        path: params.path,
-        dryRun,
-        valid,
-        newErrors,
-        ...(checked === false && { checked, checkError }),
-        ...committed,
+          valid,
+          newErrors,
+          ...(checked === false && { checked, checkError }),
+          ...committed,
+        };
       };
+      return dryRun
+        ? checkAndCommit()
+        : inLedgerWriteTurn(ledgerId, checkAndCommit);
     },
   }),
 ] as const;

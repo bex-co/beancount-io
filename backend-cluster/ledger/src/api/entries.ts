@@ -34,6 +34,7 @@ import {
 import { NotFoundDetailError } from "@/server/py-errors";
 import { changeExistingFiles } from "./files";
 import { readBase } from "./read-base";
+import { inCommitTurn, ledgerHead } from "@/features/gitea/utils/commit-turn";
 import { findLandedCommit } from "@/features/gitea/utils/landed-commit";
 import type { ContentsResponse } from "@/features/gitea/client/gitea-api";
 import {
@@ -738,30 +739,33 @@ export function setEntriesHandler(router: Router): void {
       // (w31-routine/430).
       const { commit } = landed
         ? { commit: landed }
-        : await changeExistingFiles(
-            client,
-            owner,
-            repoName,
-            {
-              files: [],
-              message:
-                attachments.length > 0
-                  ? `${message} with ${attachments.map(({ path }) => path).join(", ")}`
-                  : message,
-            },
-            [
-              ...updates.map((u) => ({
-                operation: "update" as const,
-                path: u.path,
-                content: u.content,
-                sha: u.sha,
-              })),
-              ...attachments.map(({ path, content }) => ({
-                operation: "create" as const,
-                path,
-                content,
-              })),
-            ],
+        : await inCommitTurn(owner, repoName, async () =>
+            changeExistingFiles(
+              client,
+              owner,
+              repoName,
+              {
+                files: [],
+                message:
+                  attachments.length > 0
+                    ? `${message} with ${attachments.map(({ path }) => path).join(", ")}`
+                    : message,
+              },
+              [
+                ...updates.map((u) => ({
+                  operation: "update" as const,
+                  path: u.path,
+                  content: u.content,
+                  sha: u.sha,
+                })),
+                ...attachments.map(({ path, content }) => ({
+                  operation: "create" as const,
+                  path,
+                  content,
+                })),
+              ],
+              { head: await ledgerHead(client, owner, repoName) },
+            ),
           );
       ctx.body = successResponse({
         entry_hashes: await writtenEntryHashes(

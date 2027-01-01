@@ -1,5 +1,6 @@
 import { ConflictError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
+import { inLedgerWriteTurn } from "./ledger-write-turn";
 
 const raceLogger = logger.child({ module: "entry-write-race" });
 
@@ -28,15 +29,23 @@ const ENTRY_WRITE_RACE_HINT =
  * to the fresh content, which is what the file edit's re-apply loop does for
  * exact-text edits (w23-routine/017).
  *
+ * The attempts share one turn ({@link inLedgerWriteTurn}), so what overtakes
+ * them is a write that takes none, such as a `git push`. With `firstAtOnce` the
+ * first one does not wait for it: a write that moves a file on the way would
+ * hold up every other write to the ledger (w31-routine/787).
+ *
  * Only a `ConflictError` is retried. A commit that landed never reaches here as
  * one: the ledger settles a commit that lost its answer as landed (w23-routine/072).
  */
 export async function retryLostEntryWriteRace<T>(
+  ledgerId: string,
   write: () => Promise<T>,
+  { firstAtOnce = false }: { firstAtOnce?: boolean } = {},
 ): Promise<T> {
-  for (let attempt = 1; ; attempt += 1) {
+  let attempt = 1;
+  const tryOnce = async (): Promise<{ written: T } | undefined> => {
     try {
-      return await write();
+      return { written: await write() };
     } catch (error) {
       if (!(error instanceof ConflictError)) throw error;
       if (attempt >= ENTRY_WRITE_ATTEMPTS) {
@@ -49,6 +58,16 @@ export async function retryLostEntryWriteRace<T>(
       raceLogger.info("Entry write lost a race; retrying on fresh content", {
         attempt,
       });
+      attempt += 1;
+      return undefined;
     }
-  }
+  };
+  const first = firstAtOnce ? await tryOnce() : undefined;
+  if (first) return first.written;
+  return inLedgerWriteTurn(ledgerId, async () => {
+    for (;;) {
+      const result = await tryOnce();
+      if (result) return result.written;
+    }
+  });
 }

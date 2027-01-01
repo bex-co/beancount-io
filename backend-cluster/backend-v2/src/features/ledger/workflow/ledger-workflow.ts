@@ -123,6 +123,7 @@ import {
 import { CACHE_KEYS, TTL, type CacheHelper } from "@/shared/cache";
 import { operationNotAllowedFromCause } from "@/features/ledger/utils/operation-not-allowed-from-cause";
 import { commitRename } from "@/features/ledger/utils/rename-write-race";
+import { inLedgerWriteTurn } from "@/features/ledger/utils/ledger-write-turn";
 import type { LedgerPinCache } from "@/features/ledger/utils/ledger-pin-resolver";
 import type { OwnedLedger } from "@/features/ledger/operations/owned-ledgers";
 import { isLedgerGone } from "@/features/ledger/operations/is-ledger-gone";
@@ -1438,15 +1439,17 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         "check new file path",
       ),
     );
-    const data = await unwrapFavaResponse(
-      favaApiClient.ledgers.createLedgerFile(
-        ledgerOwner,
-        ledgerName,
-        fileOptions,
-        directiveLimitExemptParams(platform),
+    const data = await inLedgerWriteTurn(ledgerId, () =>
+      unwrapFavaResponse(
+        favaApiClient.ledgers.createLedgerFile(
+          ledgerOwner,
+          ledgerName,
+          fileOptions,
+          directiveLimitExemptParams(platform),
+        ),
+        "create ledger file",
+        (cause) => operationNotAllowedFromCause("create ledger file", cause),
       ),
-      "create ledger file",
-      (cause) => operationNotAllowedFromCause("create ledger file", cause),
     );
 
     return this.withNotLoaded(
@@ -1490,15 +1493,17 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       ledgerId,
       userId,
     );
-    const data = await unwrapFavaResponse(
-      favaApiClient.ledgers.updateLedgerFile(
-        ledgerOwner,
-        ledgerName,
-        fileOptions,
-        directiveLimitExemptParams(platform),
+    const data = await inLedgerWriteTurn(ledgerId, () =>
+      unwrapFavaResponse(
+        favaApiClient.ledgers.updateLedgerFile(
+          ledgerOwner,
+          ledgerName,
+          fileOptions,
+          directiveLimitExemptParams(platform),
+        ),
+        "update ledger file",
+        (cause) => operationNotAllowedFromCause("update ledger file", cause),
       ),
-      "update ledger file",
-      (cause) => operationNotAllowedFromCause("update ledger file", cause),
     );
 
     return this.withNotLoaded(
@@ -1588,60 +1593,63 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       ledgerOwner,
       ledgerName,
     );
-    if (input.removeIncludes) {
-      // The exact include lines go in the delete's own commit, rewritten by
-      // the planner the REST and MCP paths share.
-      const removals = await planIncludeRemovals({
-        ...access,
-        deletedPaths: [input.path],
-      });
-      if (removals.length > 0) {
-        const deleted = await unwrapFavaResponse(
-          favaApiClient.ledgers.changeLedgerFiles(ledgerOwner, ledgerName, {
-            files: [
-              { operation: "delete", path: input.path, sha: input.sha },
-              ...removals.map(({ path, content, sha }) => ({
-                operation: "update" as const,
-                path,
-                content: Buffer.from(content, "utf-8").toString("base64"),
-                sha,
-              })),
-            ],
-            message: input.message ?? `Delete ${input.path}`,
-          }),
-          "delete ledger file",
-          (cause) => operationNotAllowedFromCause("delete ledger file", cause),
-        );
-        return {
-          path: input.path,
-          ...(deleted?.commit && { commit: deleted.commit }),
-        };
+    return inLedgerWriteTurn(ledgerId, async () => {
+      if (input.removeIncludes) {
+        // The exact include lines go in the delete's own commit, rewritten by
+        // the planner the REST and MCP paths share.
+        const removals = await planIncludeRemovals({
+          ...access,
+          deletedPaths: [input.path],
+        });
+        if (removals.length > 0) {
+          const deleted = await unwrapFavaResponse(
+            favaApiClient.ledgers.changeLedgerFiles(ledgerOwner, ledgerName, {
+              files: [
+                { operation: "delete", path: input.path, sha: input.sha },
+                ...removals.map(({ path, content, sha }) => ({
+                  operation: "update" as const,
+                  path,
+                  content: Buffer.from(content, "utf-8").toString("base64"),
+                  sha,
+                })),
+              ],
+              message: input.message ?? `Delete ${input.path}`,
+            }),
+            "delete ledger file",
+            (cause) =>
+              operationNotAllowedFromCause("delete ledger file", cause),
+          );
+          return {
+            path: input.path,
+            ...(deleted?.commit && { commit: deleted.commit }),
+          };
+        }
       }
-    }
-    // The same guard as the repo-service path (w23-routine/m4/t002): deleting a
-    // still-included file refuses naming the includers and this mutation's
-    // `removeIncludes` (w31-routine/398).
-    refuseDanglingDeletes(
-      await findDanglingDeleteIncluders({
-        ...access,
-        deletedPaths: [input.path],
-      }),
-      "removeIncludes",
-    );
-    const deleted = await unwrapFavaResponse(
-      favaApiClient.ledgers.deleteLedgerFile(
-        ledgerOwner,
-        ledgerName,
-        fileOptions,
-      ),
-      "delete ledger file",
-      (cause) => operationNotAllowedFromCause("delete ledger file", cause),
-    );
+      // The same guard as the repo-service path (w23-routine/m4/t002): deleting a
+      // still-included file refuses naming the includers and this mutation's
+      // `removeIncludes` (w31-routine/398).
+      refuseDanglingDeletes(
+        await findDanglingDeleteIncluders({
+          ...access,
+          deletedPaths: [input.path],
+        }),
+        "removeIncludes",
+      );
+      const deleted = await unwrapFavaResponse(
+        favaApiClient.ledgers.deleteLedgerFile(
+          ledgerOwner,
+          ledgerName,
+          fileOptions,
+        ),
+        "delete ledger file",
+        (cause) => operationNotAllowedFromCause("delete ledger file", cause),
+      );
 
-    return {
-      path: input.path,
-      ...(deleted?.commit && { commit: deleted.commit }),
-    };
+      return {
+        path: input.path,
+        ...(deleted?.commit && { commit: deleted.commit }),
+      };
+    });
   }
 
   /**
@@ -1752,20 +1760,28 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     ledgerId: string;
     input: RenameLedgerFileCommand;
   }): Promise<RenameLedgerFileResult> {
-    // The moved file's errors move with it: they are not new for having a new
-    // path. A dry run changes nothing, so reading the errors around it would
-    // always read clean: the preview projects the rename and says what the
-    // commit will say (w1/236).
-    const { written, validation } = await runWriteWithValidation({
-      services: this.validationServices(ledgerId, identity),
-      identity,
-      ledgerId,
-      previewing: input.dryRun === true,
-      renames: new Map([[input.oldPath, input.newPath]]),
-      run: (onProjectedFiles) =>
-        this.moveLedgerFile({ identity, ledgerId, input, onProjectedFiles }),
+    await this.authorization.authorizeOrThrow({
+      principal: identity,
+      action: AUTHORIZATION_ACTIONS.LEDGER_FILES_WRITE,
+      resource: ledgerResource(ledgerId),
     });
-    return { ...written, validation };
+    const rename = async () => {
+      // The moved file's errors move with it: they are not new for having a new
+      // path. A dry run changes nothing, so reading the errors around it would
+      // always read clean: the preview projects the rename and says what the
+      // commit will say (w1/236).
+      const { written, validation } = await runWriteWithValidation({
+        services: this.validationServices(ledgerId, identity),
+        identity,
+        ledgerId,
+        previewing: input.dryRun === true,
+        renames: new Map([[input.oldPath, input.newPath]]),
+        run: (onProjectedFiles) =>
+          this.moveLedgerFile({ identity, ledgerId, input, onProjectedFiles }),
+      });
+      return { ...written, validation };
+    };
+    return input.dryRun ? rename() : inLedgerWriteTurn(ledgerId, rename);
   }
 
   private async moveLedgerFile({
@@ -1779,11 +1795,6 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     input: RenameLedgerFileCommand;
     onProjectedFiles: (overlays: FileOverlay[]) => Promise<void>;
   }): Promise<Omit<RenameLedgerFileResult, "validation">> {
-    await this.authorization.authorizeOrThrow({
-      principal: identity,
-      action: AUTHORIZATION_ACTIONS.LEDGER_FILES_WRITE,
-      resource: ledgerResource(ledgerId),
-    });
     const userId = identity.userId;
     assertSafeRepoPath(input.oldPath, "oldPath");
     assertPortableRepoPath(input.newPath, "newPath");
@@ -2058,17 +2069,30 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     ledgerId: string;
     input: RevertLedgerCommitCommand;
   }): Promise<RevertLedgerCommitResult> {
-    // Undoing the commit that added an `open`, or removed a budget, can leave
-    // a budget on an account nothing opens: the verdict names it (w31-routine/171).
-    const { written, validation } = await runWriteWithValidation({
-      services: this.validationServices(ledgerId, identity),
-      identity,
-      ledgerId,
-      previewing: input.dryRun === true,
-      run: (onProjectedFiles) =>
-        this.undoLedgerCommit({ identity, ledgerId, input, onProjectedFiles }),
+    await this.authorization.authorizeOrThrow({
+      principal: identity,
+      action: AUTHORIZATION_ACTIONS.LEDGER_FILES_WRITE,
+      resource: ledgerResource(ledgerId),
     });
-    return { ...written, validation };
+    const revert = async () => {
+      // Undoing the commit that added an `open`, or removed a budget, can leave
+      // a budget on an account nothing opens: the verdict names it (w31-routine/171).
+      const { written, validation } = await runWriteWithValidation({
+        services: this.validationServices(ledgerId, identity),
+        identity,
+        ledgerId,
+        previewing: input.dryRun === true,
+        run: (onProjectedFiles) =>
+          this.undoLedgerCommit({
+            identity,
+            ledgerId,
+            input,
+            onProjectedFiles,
+          }),
+      });
+      return { ...written, validation };
+    };
+    return input.dryRun ? revert() : inLedgerWriteTurn(ledgerId, revert);
   }
 
   private async undoLedgerCommit({
@@ -2085,11 +2109,6 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       hint?: { renames?: FileRenames; account?: AccountRenaming },
     ) => Promise<void>;
   }): Promise<Omit<RevertLedgerCommitResult, "validation">> {
-    await this.authorization.authorizeOrThrow({
-      principal: identity,
-      action: AUTHORIZATION_ACTIONS.LEDGER_FILES_WRITE,
-      resource: ledgerResource(ledgerId),
-    });
     const sha = input.sha;
     assertCommitRef(sha, "sha");
     if (sha.trim() === "") {

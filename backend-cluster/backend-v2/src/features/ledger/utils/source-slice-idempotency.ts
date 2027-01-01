@@ -4,6 +4,10 @@ import {
   runIdempotentEntryWrite,
   sendCommit,
 } from "@/features/ledger/utils/entry-write-idempotency";
+import {
+  inLedgerWriteTurn,
+  ledgerWriteTurnTaken,
+} from "@/features/ledger/utils/ledger-write-turn";
 import { ledgerHeadCommit } from "@/features/ledger/utils/unanswered-commit";
 import type { FavaApiClient } from "@/foundation/fava";
 import { ConflictError } from "@/shared/errors";
@@ -44,6 +48,10 @@ export interface SliceSend {
  * that made this change, whatever version it landed on; and one that still
  * comes after the landing, or before a delayed first attempt, meets one twin
  * fewer and is refused, never applied to the twin.
+ *
+ * So does a write that has to wait for its turn, with an id or without: the
+ * one ahead of it may be the delete that hands its hash to the twin
+ * (w31-routine/787).
  */
 export async function runIdempotentSliceWrite<
   T extends SliceWriteResult,
@@ -59,10 +67,15 @@ export async function runIdempotentSliceWrite<
   dryRun: boolean | undefined;
   send: (how: SliceSend) => Promise<T>;
 }): Promise<T> {
-  const { client, ledgerOwner, ledgerName, operation, request, send } = params;
+  const { client, ledgerOwner, ledgerName, operation, request } = params;
+  const ledgerId = `${ledgerOwner}/${ledgerName}`;
+  const send = (how: SliceSend) =>
+    params.dryRun || how.ask
+      ? params.send(how)
+      : inLedgerWriteTurn(ledgerId, () => params.send(how));
   return runIdempotentEntryWrite<T, string>({
     userId: params.userId,
-    ledgerId: `${ledgerOwner}/${ledgerName}`,
+    ledgerId,
     operation,
     requestId: params.requestId,
     // `false` is what an omitted flag means.
@@ -86,9 +99,12 @@ export async function runIdempotentSliceWrite<
       : undefined,
     write: async (run) => {
       const earlier = run?.unanswered[0];
+      const waits = !params.dryRun && ledgerWriteTurnTaken(ledgerId);
       const base =
         earlier ??
-        (run && (await ledgerHeadCommit(client, ledgerOwner, ledgerName)));
+        (run || waits
+          ? await ledgerHeadCommit(client, ledgerOwner, ledgerName)
+          : undefined);
       if (!base) return send({});
       const write = async () => {
         if (earlier) {

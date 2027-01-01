@@ -1,4 +1,5 @@
 import { isUtf8 } from "buffer";
+import { LedgerMovedError } from "@/foundation/fava";
 import { ConflictError, OperationNotAllowedError } from "@/shared/errors";
 
 /**
@@ -234,13 +235,15 @@ export const REVERT_WRITE_RACE_HINT =
  * between refuses it. The ledger words that as a stale file `sha`, as a
  * create over a path that exists when the revert restores a removed file, or
  * not at all. Every one is a lost race here: the plan creates only paths it
- * found empty and checked for collisions.
+ * found empty and checked for collisions. One that left the files alone is run
+ * again by the write turn.
  */
 export async function commitRevert<T>(commit: () => Promise<T>): Promise<T> {
   try {
     return await commit();
   } catch (error) {
-    if (!(error instanceof ConflictError)) throw error;
+    if (!(error instanceof ConflictError) || error instanceof LedgerMovedError)
+      throw error;
     throw new ConflictError(
       "Ledger",
       "another write changed a file this revert touches after the revert read it; nothing was reverted",

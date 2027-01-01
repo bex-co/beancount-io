@@ -1,3 +1,4 @@
+import { LedgerMovedError } from "@/foundation/fava";
 import { ConflictError } from "@/shared/errors";
 
 /**
@@ -16,7 +17,8 @@ const RENAME_WRITE_RACE_HINT =
  * commit against the blob shas they read, so a write that lands in between
  * refuses the whole rename (the w1/m43 contract chose `CONFLICT` for this).
  * The ledger words that refusal as a stale file `sha`, or not at all. A path
- * that already exists is a `File` conflict and keeps its own message and hint.
+ * that already exists is a `File` conflict and keeps its own message and hint,
+ * as does a race that left the files alone, which the write turn runs again.
  */
 export async function commitRename<T>(commit: () => Promise<T>): Promise<T> {
   try {
@@ -24,6 +26,7 @@ export async function commitRename<T>(commit: () => Promise<T>): Promise<T> {
   } catch (error) {
     if (
       !(error instanceof ConflictError) ||
+      error instanceof LedgerMovedError ||
       error.metadata?.resource === "File"
     )
       throw error;

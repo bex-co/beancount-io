@@ -44,6 +44,14 @@ export function fakeGitHost(files: Record<string, string>) {
     losesAnswer: undefined as undefined | (() => void),
     /** Thrown once instead of making the next commit. */
     fails: undefined as unknown,
+    /**
+     * Commits take a moment, as Gitea's do, and one that finds the branch
+     * moved at its end is refused as Gitea refuses it in production: with a
+     * 500 that has no text, whatever files the two touch (w31-routine/787).
+     */
+    races: false,
+    /** Runs once while the next racing commit is being made. */
+    overtakes: undefined as undefined | (() => void),
     head: () => head().sha,
     text: (path = "main.bean") => head().files.get(path) ?? "",
     commits: () => commits.length - 1,
@@ -81,14 +89,15 @@ export function fakeGitHost(files: Record<string, string>) {
         repoGetAllCommits: async (
           _owner: string,
           _repo: string,
-          query: { path: string; not?: string; page?: number },
+          query: { path?: string; not?: string; page?: number },
         ) => {
+          const { path } = query;
+          if (path === undefined) return { data: [{ sha: head().sha }] };
           const since = commits.findIndex(({ sha }) => sha === query.not);
           const changed = commits.filter(
             ({ files: tree }, index) =>
               index > since &&
-              tree.get(query.path) !==
-                commits[index - 1]?.files.get(query.path),
+              tree.get(path) !== commits[index - 1]?.files.get(path),
           );
           if (changed.length === 0) throw refused(404, "FileCommitsCount");
           const from = ((query.page ?? 1) - 1) * 50;
@@ -108,6 +117,13 @@ export function fakeGitHost(files: Record<string, string>) {
           _repo: string,
           body: { files: Operation[] },
         ) => {
+          if (host.races) {
+            const from = head();
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            host.overtakes?.();
+            host.overtakes = undefined;
+            if (head() !== from) throw refused(500, "");
+          }
           const { fails, losesAnswer } = host;
           host.fails = undefined;
           host.losesAnswer = undefined;

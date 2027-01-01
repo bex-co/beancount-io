@@ -583,7 +583,7 @@ export class LedgerEntryService implements ILedgerEntryService {
       request: { inputs: normalizedInputs, allowInvalid },
       write: dryRun
         ? write
-        : (run) => retryLostEntryWriteRace(() => write(run)),
+        : (run) => retryLostEntryWriteRace(ledgerId, () => write(run)),
     });
   }
 
@@ -647,7 +647,7 @@ export class LedgerEntryService implements ILedgerEntryService {
       // Inside the id's claim: a retry is the same write, not a second one.
       write: input.dryRun
         ? write
-        : (run) => retryLostEntryWriteRace(() => write(run)),
+        : (run) => retryLostEntryWriteRace(ledgerId, () => write(run)),
     });
   }
 }

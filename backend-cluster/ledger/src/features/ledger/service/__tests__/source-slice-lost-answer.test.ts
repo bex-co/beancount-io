@@ -266,3 +266,42 @@ describe("a write on a base", () => {
     expect(host.commits()).toBe(0);
   });
 });
+
+// w31-routine/787: with nothing between the copies, the deletes of either want
+// the same bytes, and the one that lost the race took the other's commit for
+// its own.
+describe("two deletes of identical entries at once", () => {
+  const remove = (hash: string) =>
+    service.deleteSourceSlice({ ...LEDGER, ...ref(hash) });
+
+  it.each([
+    ["each of its own copy", "budget", "budget:1"],
+    ["both of the first copy", "budget", "budget"],
+  ])("%s: one is deleted, and only its call succeeds", async (_name, a, b) => {
+    host.races = true;
+    const answers = await Promise.allSettled([remove(a), remove(b)]);
+    const [done, refused] = [
+      answers.filter((answer) => answer.status === "fulfilled"),
+      answers.filter((answer) => answer.status === "rejected"),
+    ];
+    expect(done.map(({ value }) => value.commit)).toEqual([host.head()]);
+    expect(refused.map(({ reason }) => reason)).toEqual([
+      expect.any(ConflictError),
+    ]);
+    expect(host.commits()).toBe(1);
+    expect(count(BUDGET)).toBe(1);
+  });
+
+  it("runs again, its check included, when a push changed another file", async () => {
+    host.races = true;
+    host.overtakes = () => void host.write("2026.bean", `${YEAR}; pushed\n`);
+    const loads = (loadCachedFileMapForRepo as jest.Mock).mock.calls.length;
+    const { commit } = await remove("coffee");
+    expect(commit).toBe(host.head());
+    expect(count(COFFEE)).toBe(1);
+    expect(host.text("2026.bean")).toContain("; pushed");
+    expect(
+      (loadCachedFileMapForRepo as jest.Mock).mock.calls.length - loads,
+    ).toBe(2);
+  });
+});

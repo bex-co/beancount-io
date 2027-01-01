@@ -1,5 +1,17 @@
-import { giteaErrorMessage, giteaErrorStatus } from "./gitea-error";
+import type {
+  Api as GiteaApi,
+  ContentsResponse,
+} from "@/features/gitea/client/gitea-api";
+import { ServiceUnavailableError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
+import { toSafeRepoUrlPath } from "@/shared/safe-repo-path";
+import { ledgerHead, type LedgerHead } from "./commit-turn";
+import {
+  giteaErrorMessage,
+  giteaErrorStatus,
+  isGiteaNotFound,
+} from "./gitea-error";
+import { findLandedCommit } from "./landed-commit";
 
 const log = logger.child({ module: "failed-write-probe" });
 
@@ -77,6 +89,82 @@ export async function probeFailedWrite(
   }
   if (allLanded) return "landed";
   return lostRace ? "lost-race" : "unchanged";
+}
+
+/** What a commit that failed did, and the sha of one that landed. */
+export type FailedWriteVerdict =
+  | { outcome: "landed"; commit?: string }
+  | { outcome: "lost-race" | "moved" | "unchanged" };
+
+/**
+ * {@link probeFailedWrite} on the files as Gitea has them, and, with the `head`
+ * the commit's turn began on, on the ledger's history since (w31-routine/787).
+ *
+ * The bytes alone do not say whose they are: two equal entries added at once
+ * want the same file, and the one that lost took the other's commit for its
+ * own. Only a commit since `head` can be this one; with none there, another
+ * write left those bytes. A history that cannot be read leaves the outcome
+ * unknown, never a success.
+ *
+ * `moved`: the files are as they were, and another commit took the branch from
+ * this one. Nothing was written and the write still applies. Only Gitea's own
+ * 500 says that much: after a lost answer or a proxy's 502 it may yet land.
+ */
+export async function judgeFailedWrite(
+  client: Pick<GiteaApi<unknown>, "repos">,
+  owner: string,
+  repo: string,
+  operations: readonly ProbedOperation[],
+  error: unknown,
+  turn?: { head: LedgerHead },
+): Promise<FailedWriteVerdict> {
+  const outcome = await probeFailedWrite(operations, async (path) => {
+    try {
+      const { data } = (await client.repos.repoGetContents(
+        owner,
+        repo,
+        toSafeRepoUrlPath(path),
+      )) as { data: ContentsResponse | ContentsResponse[] | null };
+      if (data === null || Array.isArray(data)) return null;
+      const inline =
+        typeof data.content === "string" && data.encoding === "base64";
+      return { sha: data.sha, contentBase64: inline ? data.content : null };
+    } catch (probe) {
+      // A probe that cannot read decides nothing.
+      return isGiteaNotFound(probe)
+        ? null
+        : { sha: undefined, contentBase64: null };
+    }
+  });
+  if (!turn) return { outcome };
+  const { head } = turn;
+  if (outcome === "unchanged") {
+    if (!head || giteaErrorStatus(error) !== 500) return { outcome };
+    const now = await ledgerHead(client, owner, repo);
+    return { outcome: now && now !== head ? "moved" : "unchanged" };
+  }
+  if (head === null) throw new ServiceUnavailableError("Gitea");
+  if (head === undefined && outcome === "landed") return { outcome };
+  let commit: string | undefined;
+  try {
+    commit = await findLandedCommit(
+      client,
+      owner,
+      repo,
+      operations.flatMap(({ path, sha, contentBase64 }) =>
+        contentBase64 === undefined ? [] : [{ path, sha, contentBase64 }],
+      ),
+      head,
+    );
+  } catch (history) {
+    log.warn("Could not read the history after a failed commit", {
+      owner,
+      repo,
+      error: giteaErrorMessage(history),
+    });
+    throw new ServiceUnavailableError("Gitea");
+  }
+  return commit ? { outcome: "landed", commit } : { outcome: "lost-race" };
 }
 
 /** Logs the raw failure so a signature the classifier misses can be added to it. */

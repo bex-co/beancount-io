@@ -1027,6 +1027,7 @@ export class PlaidSyncService implements IPlaidSyncService {
     filename?: string,
     dryRun = false,
   ): Promise<PlaidSubmitResult> {
+    assertValidBankTransactionSubmission(transactionInputs, filename);
     const submit = () =>
       this.submitTransactionsOnce(
         identity,
@@ -1040,7 +1041,15 @@ export class PlaidSyncService implements IPlaidSyncService {
     // again on what landed, its staged-row and already-imported checks
     // included, as the entry writes do (w31-routine/007, w31-routine/433). A
     // preview commits nothing, so it cannot lose a race.
-    return dryRun ? submit() : retryLostEntryWriteRace(submit);
+    if (dryRun) return submit();
+    const ledgerId = createLedgerId(ledgerOwner, ledgerName);
+    // Nobody takes a turn on a ledger they may not write to.
+    await this.authorization.authorizeOrThrow({
+      principal: identity,
+      action: AUTHORIZATION_ACTIONS.BANK_TRANSACTIONS_SUBMIT,
+      resource: bankConnectionResource(ledgerId, []),
+    });
+    return retryLostEntryWriteRace(ledgerId, submit);
   }
 
   private async submitTransactionsOnce(
@@ -1052,8 +1061,6 @@ export class PlaidSyncService implements IPlaidSyncService {
     dryRun: boolean,
   ): Promise<PlaidSubmitResult> {
     const { userId } = identity;
-    assertValidBankTransactionSubmission(transactionInputs, filename);
-
     const transactionIds = transactionInputs.map(
       (input) => input.transactionId,
     );

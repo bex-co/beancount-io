@@ -19,6 +19,7 @@ import {
 } from "@/features/ledger/utils/file-write-gate";
 import { rootOf } from "@/features/ledger/utils/budget-account-check";
 import { commitRename } from "@/features/ledger/utils/rename-write-race";
+import { inLedgerWriteTurn } from "@/features/ledger/utils/ledger-write-turn";
 import { LEDGER_ENTRY_POINT } from "@/features/ledger/utils/ledger-entry-point";
 import {
   accountFolder,
@@ -112,7 +113,25 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
     private readonly bankMappings: ILedgerBankMappings,
   ) {}
 
-  async renameAccount({
+  async renameAccount(params: {
+    identity: Identity;
+    ledgerId: string;
+    input: RenameAccountInput;
+  }): Promise<RenameAccountResult> {
+    const { identity, ledgerId, input } = params;
+    // Write authority first: a read-only credential is FORBIDDEN, whatever
+    // else is wrong with the request.
+    await this.authorization.authorizeOrThrow({
+      principal: identity,
+      action: AUTHORIZATION_ACTIONS.LEDGER_FILES_WRITE,
+      resource: ledgerResource(ledgerId),
+    });
+    assertRenamable(input.from, input.to);
+    const rename = () => this.renameAuthorized(params);
+    return input.dryRun ? rename() : inLedgerWriteTurn(ledgerId, rename);
+  }
+
+  private async renameAuthorized({
     identity,
     ledgerId,
     input,
@@ -122,14 +141,6 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
     input: RenameAccountInput;
   }): Promise<RenameAccountResult> {
     const { from, to, dryRun = false, allowInvalid = false } = input;
-    // Write authority first: a read-only credential is FORBIDDEN, whatever
-    // else is wrong with the request.
-    await this.authorization.authorizeOrThrow({
-      principal: identity,
-      action: AUTHORIZATION_ACTIONS.LEDGER_FILES_WRITE,
-      resource: ledgerResource(ledgerId),
-    });
-    assertRenamable(from, to);
     // The files the ledger actually loads: an account in a file nothing
     // includes counts nowhere, so it is not part of the ledger to rename.
     const paths = await this.ledgerRepo.projectedSourceFiles({

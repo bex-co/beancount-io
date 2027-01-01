@@ -3958,9 +3958,22 @@ commit only: a preview of the same entries succeeds and returns the errors in
 preview whose `valid` is `true` before re-issuing it with `dry_run: false`
 (w23-routine/219).
 
+Writes to one ledger are made one at a time, in the order they arrive, whichever
+surface they come from (w31-routine/787). So several calls sent at once, as
+parallel tool calls are, get a commit each, and each is checked against the
+ledger it lands on: two equal entries make two entries, and writes to different
+files all land. A write waits at most 30 seconds for the ones ahead of it. What
+it was based on must still hold when its turn comes: of two updates that carry
+one file `sha`, and of two deletes of the copies of a duplicated entry, the
+second is `CONFLICT` and writes nothing. A `git push` takes no turn. When one
+reaches the ledger first and leaves the files of a write alone, the write is
+made again, its checks included, up to 3 times; the `CONFLICT` after that says
+that other writes reached the ledger first, and the same call can be sent again
+as it is.
+
 Two entry writes at once both land. `addLedgerEntries` and `appendLedgerText`
-take no `sha`: when another write commits between their read and their commit,
-they re-read the files, run bean-check and the balance check again against what
+take no `sha`: when a `git push` lands between their read and their commit, they
+re-read the files, run bean-check and the balance check again against what
 landed, and commit on top of it, up to 3 attempts. An `UNBALANCED` or
 `VALIDATION_FAILED` refusal therefore applies to the fresh content. Only when
 every attempt loses is the call refused with `CONFLICT`: none of its directives
@@ -3999,8 +4012,9 @@ delete of the first has landed, the same hash names the second, and a plain
 repeat deletes that one too. Under an id, every attempt means the entry the
 hash named when the first was sent. If identical entries were added or removed
 since, by anything but this write, the retry is `CONFLICT` and changes nothing:
-read the entries again and send a new id. To delete both on purpose, send two
-calls, each with its own id.
+read the entries again and send a new id. To delete both on purpose, name both
+in one `deleteEntrySources`, or send two calls, each with its own id, the second
+once the first has answered: sent at once, the second is `CONFLICT`.
 
 Ids are scoped to the caller and the ledger. A dry run is never deduplicated
 and records nothing, but it answers as its commit would, so a `valid: true`
