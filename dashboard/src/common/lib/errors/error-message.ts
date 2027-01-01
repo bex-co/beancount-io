@@ -548,8 +548,7 @@ function isFetchFailureMessage(message: string): boolean {
  * only where billing is shown.
  *
  * With `"entry-write"`, a save that got no answer also says that the entry may
- * be in the ledger: an entry changed after that is saved beside it
- * (w31-routine/783).
+ * be in the ledger (w31-routine/783).
  *
  * The returned function keeps a stable identity across renders (it reads the
  * latest `t`, language and reader through a ref), so it is safe in

@@ -1,3 +1,4 @@
+import { EarlierSaveError } from "@/common/lib/entry-write/earlier-save-error";
 import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
 import { useId, useRef, useState } from "react";
 import { addDays } from "date-fns";
@@ -55,6 +56,7 @@ import { useAccountAvailability } from "@/common/hooks/use-account-availability"
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
 import { useReportDirty } from "@/common/hooks/use-report-dirty";
+import { EarlierEntryNotice } from "./earlier-entry-notice";
 
 interface BalanceFormProps {
   ledgerId: string;
@@ -63,6 +65,8 @@ interface BalanceFormProps {
   onPendingChange?: (pending: boolean) => void;
   /** Whether the form holds unsaved input (w2/123). */
   onDirtyChange?: (dirty: boolean) => void;
+  /** An earlier save of the entry may be in the ledger: the form asks. */
+  onEarlierSave?: () => void;
 }
 
 /** The civil day after a `yyyy-MM-dd` day. */
@@ -99,6 +103,7 @@ export function BalanceForm({
   onSuccess,
   onPendingChange,
   onDirtyChange,
+  onEarlierSave,
 }: BalanceFormProps) {
   const { t } = useTranslations();
   const formatError = useErrorMessage("entry-write");
@@ -109,10 +114,9 @@ export function BalanceForm({
   // the statement's last day fails whenever the account moved that day
   // (w5/1415). Whatever the ledger said, the next day may be the fix; its
   // message is never read for this (w2/013).
-  const [failure, setFailure] = useState<{
-    message: string;
-    refusedDate?: string;
-  } | null>(null);
+  const [failure, setFailure] = useState<
+    { message: string; refusedDate?: string } | EarlierSaveError | null
+  >(null);
   const descriptionId = useId();
   const currencyNoticeId = useId();
   const createButton = useRef<HTMLButtonElement>(null);
@@ -169,8 +173,10 @@ export function BalanceForm({
         ],
       };
 
-      const result = await entryWrite.send(() =>
-        addBalance({ variables: entryWrite.withRequestId(variables) }),
+      const result = await entryWrite.saveEntry(
+        data.date,
+        variables,
+        (variables) => addBalance({ variables }),
       );
 
       if (result.data?.bulkEntries.success) {
@@ -197,6 +203,11 @@ export function BalanceForm({
       }
     } catch (err) {
       if (isDraftSessionError(err)) return;
+      if (err instanceof EarlierSaveError) {
+        setFailure(err);
+        onEarlierSave?.();
+        return;
+      }
       setFailure({
         message: formatError(err),
         refusedDate: getNewLedgerErrorDetail(err) ? data.date : undefined,
@@ -215,13 +226,24 @@ export function BalanceForm({
 
   // Offered only while the Date field still holds the refused day. It moves
   // the date and nothing else, then hands focus to Create, the next step.
-  const nextDay = day && failure?.refusedDate === day ? nextIsoDate(day) : null;
+  const refusedDate =
+    failure instanceof EarlierSaveError ? undefined : failure?.refusedDate;
+  const nextDay = day && refusedDate === day ? nextIsoDate(day) : null;
+  const disabled = !form.formState.isValid || accounts.blocks([account], day);
 
   return (
     <Form {...form}>
       <form onSubmit={submit}>
         <fieldset disabled={pending} className="min-w-0 space-y-6 pt-1 px-1">
-          {failure && (
+          {failure instanceof EarlierSaveError && (
+            <EarlierEntryNotice
+              ledgerId={ledgerId}
+              time={failure.time}
+              onAnother={entryWrite.startAnother}
+              disabled={disabled}
+            />
+          )}
+          {failure && !(failure instanceof EarlierSaveError) && (
             <Alert variant="destructive">
               <AlertDescription className="gap-3">
                 <p>{failure.message}</p>
@@ -381,9 +403,7 @@ export function BalanceForm({
               ref={createButton}
               type="submit"
               className="pointer-coarse:h-11"
-              disabled={
-                !form.formState.isValid || accounts.blocks([account], day)
-              }
+              disabled={disabled}
               loading={pending}
             >
               {t("journal.createBalanceEntry")}

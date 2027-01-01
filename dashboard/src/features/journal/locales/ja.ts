@@ -693,6 +693,27 @@ const jaJournal: Record<string, TranslationEntry> = {
     description:
       "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
   },
+  "journal.earlierSaveTitle": {
+    message: "この記帳は以前の保存ですでに台帳に入っている可能性があります",
+    description:
+      "Title of the question in New Entry when the entry was not saved, because an earlier save of it, perhaps with other content, got no answer and may be in the ledger",
+  },
+  "journal.earlierSaveDescription": {
+    message:
+      "今回は何も保存されていません。仕訳帳にこの記帳があれば、そこで修正してください。なければ、1分ほどしてからもう一度保存するか、別の記帳として保存してください。",
+    description:
+      "Follows journal.earlierSaveTitle. The link journal.earlierSaveJournal and the button journal.saveAsAnother follow; the form's own button saves again",
+  },
+  "journal.earlierSaveJournal": {
+    message: "仕訳帳を表示",
+    description:
+      "Link in the question of journal.earlierSaveTitle that opens the Journal on the day of that earlier save, in a new tab",
+  },
+  "journal.saveAsAnother": {
+    message: "別の記帳として保存",
+    description:
+      "Button that saves the entry as one of its own, next to the earlier one",
+  },
 };
 
 export default jaJournal;

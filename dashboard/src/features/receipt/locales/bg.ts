@@ -218,6 +218,11 @@ const bgReceipt: Record<string, TranslationEntry> = {
     message: "Запиши транзакцията",
     description: "Submit button text to record the transaction",
   },
+  "receipt.review.recordAnother": {
+    message: "Запиши като друга транзакция",
+    description:
+      "Button that records the receipt as a transaction of its own, next to the earlier one",
+  },
 
   // Success Card
   "receipt.success.title": {
@@ -276,6 +281,17 @@ const bgReceipt: Record<string, TranslationEntry> = {
       "Възможно е все пак да е записана, затова проверете журнала, преди да я запишете отново.",
     description:
       "Added after a connection failure while recording: the transaction may exist",
+  },
+  "receipt.workflow.earlierTitle": {
+    message: "Тази разписка може вече да е в книгата ви",
+    description:
+      "Title of the question beside Record when the receipt was not recorded, because an earlier try got no answer and may be in the ledger",
+  },
+  "receipt.workflow.earlierDescription": {
+    message:
+      "Предишен опит остана без отговор, затова този път нищо не беше записано. Ако журналът показва транзакцията, поправете я там. Ако не я показва, запишете я отново след минута или я запишете като друга транзакция.",
+    description:
+      "Follows receipt.workflow.earlierTitle. The link receipt.success.viewJournal and the button receipt.review.recordAnother follow; the form's own button records again",
   },
 };
 

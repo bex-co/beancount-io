@@ -3,6 +3,7 @@ import { useApolloClient } from "@apollo/client/react";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import type { AddEntryInput } from "@/graphql/definitions";
 import { mayHaveBeenWritten } from "@/common/lib/errors/error-message";
+import { EarlierSaveError } from "./earlier-save-error";
 import { EntryWriteMaybeSavedError } from "./entry-write-maybe-saved-error";
 
 /**
@@ -17,6 +18,10 @@ import { EntryWriteMaybeSavedError } from "./entry-write-maybe-saved-error";
  * (two coffees at the same price) stay two entries. A save that throws keeps
  * it, one still in progress after every retry above all: the server may be
  * about to write that one (w23-routine/553).
+ *
+ * A form that saves one entry does so with `saveEntry`: once a save got no
+ * answer, a changed entry goes out under that save's id too, and the server
+ * takes one of them (w31-routine/784).
  */
 
 /** Waits before retrying a write the server reports as still in progress. */
@@ -133,9 +138,39 @@ function isUnsettled(error: unknown, wasUnsettled: boolean): boolean {
   return gotNoAnswer(error) || (wasUnsettled && !settlesEarlierTry(error));
 }
 
+/**
+ * How long the server is sure to know an id: 24 hours from the save
+ * (`runIdempotentEntryWrite` in `backend-cluster/backend-v2`), less an hour
+ * for a save that took its time.
+ */
+const ID_KNOWN_MS = 23 * 60 * 60 * 1000;
+
+/**
+ * The saves of one entry that got no answer. They all went out under one id,
+ * so that the ledger holds one of them at most.
+ */
+type OpenSaves = {
+  ledgerId: string;
+  requestId: string;
+  /** When the first one was sent. */
+  since: number;
+  days: string[];
+  /** What each one sent, as JSON. */
+  contents: string[];
+};
+
+/** The Journal's Time filter for the days from the first to the last one. */
+function timeOf(days: readonly string[]): string {
+  const sorted = [...days].sort();
+  const [first, last] = [sorted[0], sorted.at(-1)];
+  return first === last ? first : `${first} - ${last}`;
+}
+
 /** What the hook knows of the entry being saved, until a save is answered. */
 const newDraft = () => ({
   nonce: null as string | null,
+  /** Set by `saveEntry`. */
+  openSaves: null as OpenSaves | null,
   /** By the rest of the request, as JSON. */
   opens: new Map<string, SentOpens>(),
   /** The opens of the save that `send` is about to run. */
@@ -161,6 +196,16 @@ const newDraft = () => ({
  * settled, the same `rest` keeps the opens it was sent with. A refusal settles
  * it: another tab may have opened the account, and the same request would then
  * be refused for ever.
+ *
+ * `saveEntry` does all of `withRequestId` and `send` for a form that saves one
+ * entry, dated `day`. While an earlier save of it is open, the entry may have
+ * been changed since, and both would be in the ledger. So it goes out under
+ * the id of that save. The server writes it when that one never arrived, and
+ * refuses it when that one was written, is being written, or was never
+ * answered by the ledger either. That throws `EarlierSaveError`, as does a
+ * save so late that the server may have forgotten the id. `startAnother` is
+ * the user's word that this is another entry, and `mayBeSaved` tells whether a
+ * save is open (w31-routine/784).
  */
 export function useEntryWrite(open = true) {
   const client = useApolloClient();
@@ -218,8 +263,64 @@ export function useEntryWrite(open = true) {
     },
     [client],
   );
+  const saveEntry = useCallback(
+    async <V extends { ledgerId: string }, T>(
+      day: string,
+      variables: V,
+      write: (variables: V & { requestId: string }) => Promise<T>,
+      mayHaveLanded: (error: unknown) => boolean = gotNoAnswer,
+    ): Promise<T> => {
+      const saving = draft.current;
+      const content = JSON.stringify(variables);
+      const named = withRequestId(variables);
+      const now = Date.now();
+      const { ledgerId } = variables;
+      const earlier =
+        saving.openSaves?.ledgerId === ledgerId ? saving.openSaves : null;
+      if (earlier) {
+        if (now - earlier.since > ID_KNOWN_MS)
+          throw new EarlierSaveError(timeOf(earlier.days));
+        named.requestId = earlier.requestId;
+      }
+      try {
+        return await send(() => write(named));
+      } catch (error) {
+        if (isRequestIdTaken(error))
+          throw new EarlierSaveError(timeOf(earlier?.days ?? [day]));
+        if (mayHaveLanded(error)) {
+          saving.openSaves = {
+            ledgerId,
+            requestId: named.requestId,
+            since: earlier?.since ?? now,
+            days: [...(earlier?.days ?? []), day],
+            contents: [...(earlier?.contents ?? []), content],
+          };
+        } else if (
+          // Of another content it says nothing: the server may refuse that
+          // before it looks for the earlier save.
+          settlesEarlierTry(error) &&
+          earlier?.contents.every((sent) => sent === content)
+        ) {
+          saving.openSaves = null;
+        }
+        throw error;
+      }
+    },
+    [withRequestId, send],
+  );
+  const startAnother = useCallback(() => {
+    draft.current = newDraft();
+  }, []);
+  const mayBeSaved = useCallback(() => draft.current.openSaves !== null, []);
   return useMemo(
-    () => ({ keepOpens, withRequestId, send }),
-    [keepOpens, withRequestId, send],
+    () => ({
+      keepOpens,
+      withRequestId,
+      send,
+      saveEntry,
+      startAnother,
+      mayBeSaved,
+    }),
+    [keepOpens, withRequestId, send, saveEntry, startAnother, mayBeSaved],
   );
 }

@@ -1,3 +1,4 @@
+import { EarlierSaveError } from "@/common/lib/entry-write/earlier-save-error";
 import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -29,6 +30,7 @@ import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { useOpenAccountSchema } from "@/common/hooks/use-open-account-schema";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { useReportDirty } from "@/common/hooks/use-report-dirty";
+import { EarlierEntryNotice } from "./earlier-entry-notice";
 
 interface OpenAccountFormProps {
   ledgerId: string;
@@ -37,6 +39,8 @@ interface OpenAccountFormProps {
   onPendingChange?: (pending: boolean) => void;
   /** Whether the form holds unsaved input (w2/123). */
   onDirtyChange?: (dirty: boolean) => void;
+  /** An earlier save of the entry may be in the ledger: the form asks. */
+  onEarlierSave?: () => void;
 }
 
 export function OpenAccountForm({
@@ -44,12 +48,13 @@ export function OpenAccountForm({
   onSuccess,
   onPendingChange,
   onDirtyChange,
+  onEarlierSave,
 }: OpenAccountFormProps) {
   const { t } = useTranslations();
   const formatError = useErrorMessage("entry-write");
   const [addEntryOpen] = useMutation(BulkEntriesDocument);
   const entryWrite = useEntryWrite();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | EarlierSaveError | null>(null);
 
   const { accountPrefixes, schema } = useOpenAccountSchema(ledgerId);
 
@@ -62,18 +67,13 @@ export function OpenAccountForm({
   const onSubmit = async (data: OpenAccountFormData) => {
     try {
       const openInput = openAccountInput(data);
-      const result = await entryWrite.send(() =>
-        addEntryOpen({
-          variables: entryWrite.withRequestId({
-            ledgerId,
-            entries: [
-              {
-                type: LedgerEntryType.Open,
-                open: openInput,
-              },
-            ],
-          }),
-        }),
+      const result = await entryWrite.saveEntry(
+        openInput.date,
+        {
+          ledgerId,
+          entries: [{ type: LedgerEntryType.Open, open: openInput }],
+        },
+        (variables) => addEntryOpen({ variables }),
       );
       if (result.data?.bulkEntries.success) {
         form.reset(emptyOpenAccountDraft());
@@ -87,7 +87,13 @@ export function OpenAccountForm({
         );
       }
     } catch (err) {
-      if (!isDraftSessionError(err)) setError(formatError(err));
+      if (isDraftSessionError(err)) return;
+      if (err instanceof EarlierSaveError) {
+        setError(err);
+        onEarlierSave?.();
+      } else {
+        setError(formatError(err));
+      }
     }
   };
 
@@ -104,10 +110,19 @@ export function OpenAccountForm({
     <Form {...form}>
       <form onSubmit={submit}>
         <fieldset disabled={pending} className="min-w-0 space-y-6 pt-1 px-1">
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
+          {error instanceof EarlierSaveError ? (
+            <EarlierEntryNotice
+              ledgerId={ledgerId}
+              time={error.time}
+              onAnother={entryWrite.startAnother}
+              disabled={!form.formState.isValid}
+            />
+          ) : (
+            error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )
           )}
 
           <div className="grid grid-cols-1 gap-2 md:flex md:items-start md:gap-2">

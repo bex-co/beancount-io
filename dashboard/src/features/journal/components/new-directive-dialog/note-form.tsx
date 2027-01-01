@@ -1,3 +1,4 @@
+import { EarlierSaveError } from "@/common/lib/entry-write/earlier-save-error";
 import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -34,6 +35,7 @@ import { AccountAvailabilityNotice } from "@/common/components/account-availabil
 import { useAccountAvailability } from "@/common/hooks/use-account-availability";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { useReportDirty } from "@/common/hooks/use-report-dirty";
+import { EarlierEntryNotice } from "./earlier-entry-notice";
 
 interface NoteFormProps {
   ledgerId: string;
@@ -42,6 +44,8 @@ interface NoteFormProps {
   onPendingChange?: (pending: boolean) => void;
   /** Whether the form holds unsaved input (w2/123). */
   onDirtyChange?: (dirty: boolean) => void;
+  /** An earlier save of the entry may be in the ledger: the form asks. */
+  onEarlierSave?: () => void;
 }
 
 // Zod validation schema factory. Required text is trimmed before its
@@ -62,12 +66,13 @@ export function NoteForm({
   onSuccess,
   onPendingChange,
   onDirtyChange,
+  onEarlierSave,
 }: NoteFormProps) {
   const { t } = useTranslations();
   const formatError = useErrorMessage("entry-write");
   const [addNote] = useMutation(BulkEntriesDocument);
   const entryWrite = useEntryWrite();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | EarlierSaveError | null>(null);
 
   const noteSchema = createNoteSchema(t);
   type NoteFormData = z.infer<typeof noteSchema>;
@@ -108,8 +113,10 @@ export function NoteForm({
         ],
       };
 
-      const result = await entryWrite.send(() =>
-        addNote({ variables: entryWrite.withRequestId(variables) }),
+      const result = await entryWrite.saveEntry(
+        data.date,
+        variables,
+        (variables) => addNote({ variables }),
       );
 
       if (result.data?.bulkEntries.success) {
@@ -130,7 +137,13 @@ export function NoteForm({
         );
       }
     } catch (err) {
-      if (!isDraftSessionError(err)) setError(formatError(err));
+      if (isDraftSessionError(err)) return;
+      if (err instanceof EarlierSaveError) {
+        setError(err);
+        onEarlierSave?.();
+      } else {
+        setError(formatError(err));
+      }
     }
   };
 
@@ -142,15 +155,25 @@ export function NoteForm({
     () => setError(null),
   );
   useReportDirty(form.formState.isDirty, onDirtyChange);
+  const disabled = !form.formState.isValid || accounts.blocks([account], day);
 
   return (
     <Form {...form}>
       <form onSubmit={submit}>
         <fieldset disabled={pending} className="min-w-0 space-y-6 pt-1 px-1">
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
+          {error instanceof EarlierSaveError ? (
+            <EarlierEntryNotice
+              ledgerId={ledgerId}
+              time={error.time}
+              onAnother={entryWrite.startAnother}
+              disabled={disabled}
+            />
+          ) : (
+            error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )
           )}
 
           <div className="grid grid-cols-1 gap-2 md:flex md:items-start md:gap-2">
@@ -225,9 +248,7 @@ export function NoteForm({
             <Button
               type="submit"
               className="pointer-coarse:h-11"
-              disabled={
-                !form.formState.isValid || accounts.blocks([account], day)
-              }
+              disabled={disabled}
               loading={pending}
             >
               {t("journal.createNoteEntry")}

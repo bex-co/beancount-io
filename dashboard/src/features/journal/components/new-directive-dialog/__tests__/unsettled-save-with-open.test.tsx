@@ -216,7 +216,7 @@ describe("New Entry saves again after an answer that was lost (w23-routine/557)"
   );
 
   it.each(FORMS)(
-    "$name: a changed entry is another request, without the open",
+    "$name: a changed entry goes without the open, under the id of the first one (w31-routine/784)",
     async (form) => {
       mutate.mockRejectedValueOnce(lost());
       const { save, accountAppears } = await start(form);
@@ -227,7 +227,7 @@ describe("New Entry saves again after an answer that was lost (w23-routine/557)"
       await save();
 
       expect(kinds(sent()[1]!)).toEqual([form.kind]);
-      expect(sent()[1]!.requestId).not.toBe(sent()[0]!.requestId);
+      expect(sent()[1]!.requestId).toBe(sent()[0]!.requestId);
     },
   );
 

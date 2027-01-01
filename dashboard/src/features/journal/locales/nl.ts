@@ -717,6 +717,28 @@ const nlJournal: Record<string, TranslationEntry> = {
     description:
       "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
   },
+  "journal.earlierSaveTitle": {
+    message:
+      "Deze boeking staat mogelijk al in je grootboek door een eerdere poging",
+    description:
+      "Title of the question in New Entry when the entry was not saved, because an earlier save of it, perhaps with other content, got no answer and may be in the ledger",
+  },
+  "journal.earlierSaveDescription": {
+    message:
+      "Deze keer is er niets opgeslagen. Staat de boeking in het journaal, corrigeer haar dan daar. Zo niet, sla dan over een minuut opnieuw op, of sla haar op als een andere boeking.",
+    description:
+      "Follows journal.earlierSaveTitle. The link journal.earlierSaveJournal and the button journal.saveAsAnother follow; the form's own button saves again",
+  },
+  "journal.earlierSaveJournal": {
+    message: "Journaal bekijken",
+    description:
+      "Link in the question of journal.earlierSaveTitle that opens the Journal on the day of that earlier save, in a new tab",
+  },
+  "journal.saveAsAnother": {
+    message: "Opslaan als andere boeking",
+    description:
+      "Button that saves the entry as one of its own, next to the earlier one",
+  },
 };
 
 export default nlJournal;

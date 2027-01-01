@@ -72,6 +72,11 @@ interface NewDirectiveDialogProps {
     outcome: SavedEntry & { leftErrors: Promise<boolean>; type: DirectiveType },
   ) => void;
   /**
+   * A form asks whether an earlier save of its entry, of kind `type`, is in
+   * the ledger, and sends the user to look in the Journal.
+   */
+  onEarlierSave?: (type: DirectiveType) => void;
+  /**
    * Where focus lands when the dialog closes. The dialog is opened by a route
    * link (and by the sidebar or Overview, which may be unmounted by then), so
    * Radix has no trigger to return to and would drop focus on the body.
@@ -90,6 +95,7 @@ export function NewDirectiveDialog({
   activeTab,
   onActiveTabChange,
   onSuccess,
+  onEarlierSave,
   returnFocusRef,
 }: NewDirectiveDialogProps) {
   const { t } = useTranslations();
@@ -282,6 +288,7 @@ export function NewDirectiveDialog({
               }
               onPendingChange={setPending}
               onDirtyChange={reportDirty.transaction}
+              onEarlierSave={() => onEarlierSave?.(DirectiveType.TRANSACTION)}
             />
           </TabsContent>
 
@@ -298,6 +305,7 @@ export function NewDirectiveDialog({
               }
               onPendingChange={setPending}
               onDirtyChange={reportDirty.balance}
+              onEarlierSave={() => onEarlierSave?.(DirectiveType.BALANCE)}
             />
           </TabsContent>
 
@@ -314,6 +322,7 @@ export function NewDirectiveDialog({
               }
               onPendingChange={setPending}
               onDirtyChange={reportDirty.note}
+              onEarlierSave={() => onEarlierSave?.(DirectiveType.NOTE)}
             />
           </TabsContent>
 
@@ -330,6 +339,7 @@ export function NewDirectiveDialog({
               }
               onPendingChange={setPending}
               onDirtyChange={reportDirty.account}
+              onEarlierSave={() => onEarlierSave?.(DirectiveType.OPEN)}
             />
           </TabsContent>
         </Tabs>

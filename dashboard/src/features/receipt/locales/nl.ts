@@ -219,6 +219,11 @@ const nlReceipt: Record<string, TranslationEntry> = {
     message: "Transactie vastleggen",
     description: "Submit button text to record the transaction",
   },
+  "receipt.review.recordAnother": {
+    message: "Vastleggen als andere transactie",
+    description:
+      "Button that records the receipt as a transaction of its own, next to the earlier one",
+  },
 
   // Success Card
   "receipt.success.title": {
@@ -277,6 +282,17 @@ const nlReceipt: Record<string, TranslationEntry> = {
       "Mogelijk is deze toch vastgelegd. Controleer het journaal voordat je deze opnieuw vastlegt.",
     description:
       "Added after a connection failure while recording: the transaction may exist",
+  },
+  "receipt.workflow.earlierTitle": {
+    message: "Deze bon staat mogelijk al in je grootboek",
+    description:
+      "Title of the question beside Record when the receipt was not recorded, because an earlier try got no answer and may be in the ledger",
+  },
+  "receipt.workflow.earlierDescription": {
+    message:
+      "Een eerdere poging kreeg geen antwoord, daarom is er deze keer niets vastgelegd. Staat de transactie in het journaal, corrigeer deze dan daar. Zo niet, leg deze dan over een minuut opnieuw vast, of leg deze vast als een andere transactie.",
+    description:
+      "Follows receipt.workflow.earlierTitle. The link receipt.success.viewJournal and the button receipt.review.recordAnother follow; the form's own button records again",
   },
 };
 

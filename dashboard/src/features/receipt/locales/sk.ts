@@ -219,6 +219,11 @@ const skReceipt: Record<string, TranslationEntry> = {
     message: "Zaznamenať transakciu",
     description: "Submit button text to record the transaction",
   },
+  "receipt.review.recordAnother": {
+    message: "Zaznamenať ako ďalšiu transakciu",
+    description:
+      "Button that records the receipt as a transaction of its own, next to the earlier one",
+  },
 
   // Success Card
   "receipt.success.title": {
@@ -277,6 +282,17 @@ const skReceipt: Record<string, TranslationEntry> = {
       "Možno bola aj tak zaznamenaná, preto pred opätovným zaznamenaním skontrolujte Denník.",
     description:
       "Added after a connection failure while recording: the transaction may exist",
+  },
+  "receipt.workflow.earlierTitle": {
+    message: "Tento bloček už môže byť vo vašej knihe",
+    description:
+      "Title of the question beside Record when the receipt was not recorded, because an earlier try got no answer and may be in the ledger",
+  },
+  "receipt.workflow.earlierDescription": {
+    message:
+      "Predchádzajúci pokus zostal bez odpovede, preto sa tentoraz nič nezaznamenalo. Ak denník transakciu zobrazuje, opravte ju tam. Ak nie, zaznamenajte ju znova o minútu alebo ju zaznamenajte ako ďalšiu transakciu.",
+    description:
+      "Follows receipt.workflow.earlierTitle. The link receipt.success.viewJournal and the button receipt.review.recordAnother follow; the form's own button records again",
   },
 };
 

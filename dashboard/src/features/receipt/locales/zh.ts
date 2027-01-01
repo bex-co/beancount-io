@@ -215,6 +215,11 @@ const zhReceipt: Record<string, TranslationEntry> = {
     message: "记录交易",
     description: "Submit button text to record the transaction",
   },
+  "receipt.review.recordAnother": {
+    message: "记录为另一笔交易",
+    description:
+      "Button that records the receipt as a transaction of its own, next to the earlier one",
+  },
 
   // Success Card
   "receipt.success.title": {
@@ -272,6 +277,17 @@ const zhReceipt: Record<string, TranslationEntry> = {
     message: "交易可能已经记录，请先查看日记账再重新记录。",
     description:
       "Added after a connection failure while recording: the transaction may exist",
+  },
+  "receipt.workflow.earlierTitle": {
+    message: "这张收据可能已经记入账本",
+    description:
+      "Title of the question beside Record when the receipt was not recorded, because an earlier try got no answer and may be in the ledger",
+  },
+  "receipt.workflow.earlierDescription": {
+    message:
+      "之前的尝试没有收到回应，因此这次没有记录任何内容。如果日记账中有这笔交易，请在那里更正。如果没有，请过一分钟再记录，或将其记录为另一笔交易。",
+    description:
+      "Follows receipt.workflow.earlierTitle. The link receipt.success.viewJournal and the button receipt.review.recordAnother follow; the form's own button records again",
   },
 };
 

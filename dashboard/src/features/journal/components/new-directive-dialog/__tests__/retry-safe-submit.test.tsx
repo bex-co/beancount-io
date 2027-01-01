@@ -125,7 +125,7 @@ describe("New Entry saves are retry-safe", () => {
     expect(retry).toBe(first);
   });
 
-  it("resends an unchanged entry after a refusal under the same id, and an edited one under a new id", async () => {
+  it("resends an entry that got no answer under the same id, also an edited one (w31-routine/784)", async () => {
     addTransaction
       .mockRejectedValueOnce(
         new CombinedGraphQLErrors({
@@ -160,7 +160,7 @@ describe("New Entry saves are retry-safe", () => {
 
     const [first, retry, edited] = sentRequestIds(addTransaction);
     expect(retry).toBe(first);
-    expect(edited).not.toBe(first);
+    expect(edited).toBe(first);
   });
 
   it("records two identical entries saved one after the other as two writes", async () => {

@@ -685,6 +685,27 @@ const zhJournal: Record<string, TranslationEntry> = {
     description:
       "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
   },
+  "journal.earlierSaveTitle": {
+    message: "这条分录可能已在之前保存时记入账本",
+    description:
+      "Title of the question in New Entry when the entry was not saved, because an earlier save of it, perhaps with other content, got no answer and may be in the ledger",
+  },
+  "journal.earlierSaveDescription": {
+    message:
+      "这次没有保存任何内容。如果日记账中有这条分录，请在那里更正。如果没有，请过一分钟再保存，或将其保存为另一条分录。",
+    description:
+      "Follows journal.earlierSaveTitle. The link journal.earlierSaveJournal and the button journal.saveAsAnother follow; the form's own button saves again",
+  },
+  "journal.earlierSaveJournal": {
+    message: "查看日记账",
+    description:
+      "Link in the question of journal.earlierSaveTitle that opens the Journal on the day of that earlier save, in a new tab",
+  },
+  "journal.saveAsAnother": {
+    message: "保存为另一条分录",
+    description:
+      "Button that saves the entry as one of its own, next to the earlier one",
+  },
 };
 
 export default zhJournal;

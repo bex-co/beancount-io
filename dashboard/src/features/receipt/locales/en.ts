@@ -219,6 +219,11 @@ const enReceipt: Record<string, TranslationEntry> = {
     message: "Record Transaction",
     description: "Submit button text to record the transaction",
   },
+  "receipt.review.recordAnother": {
+    message: "Record as another transaction",
+    description:
+      "Button that records the receipt as a transaction of its own, next to the earlier one",
+  },
 
   // Success Card
   "receipt.success.title": {
@@ -277,6 +282,17 @@ const enReceipt: Record<string, TranslationEntry> = {
       "It may have been recorded anyway, so check the Journal before recording it again.",
     description:
       "Added after a connection failure while recording: the transaction may exist",
+  },
+  "receipt.workflow.earlierTitle": {
+    message: "This receipt may already be in your ledger",
+    description:
+      "Title of the question beside Record when the receipt was not recorded, because an earlier try got no answer and may be in the ledger",
+  },
+  "receipt.workflow.earlierDescription": {
+    message:
+      "An earlier try got no answer, so nothing was recorded this time. If the Journal shows the transaction, correct it there. If it does not, record it again in a minute, or record this as another transaction.",
+    description:
+      "Follows receipt.workflow.earlierTitle. The link receipt.success.viewJournal and the button receipt.review.recordAnother follow; the form's own button records again",
   },
 };
 

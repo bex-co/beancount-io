@@ -218,6 +218,11 @@ const faReceipt: Record<string, TranslationEntry> = {
     message: "ثبت تراکنش",
     description: "Submit button text to record the transaction",
   },
+  "receipt.review.recordAnother": {
+    message: "ثبت به‌عنوان تراکنشی دیگر",
+    description:
+      "Button that records the receipt as a transaction of its own, next to the earlier one",
+  },
 
   // Success Card
   "receipt.success.title": {
@@ -276,6 +281,17 @@ const faReceipt: Record<string, TranslationEntry> = {
       "ممکن است با این حال ثبت شده باشد؛ پیش از ثبت دوباره، دفتر روزنامه را بررسی کنید.",
     description:
       "Added after a connection failure while recording: the transaction may exist",
+  },
+  "receipt.workflow.earlierTitle": {
+    message: "این رسید ممکن است از قبل در دفتر شما باشد",
+    description:
+      "Title of the question beside Record when the receipt was not recorded, because an earlier try got no answer and may be in the ledger",
+  },
+  "receipt.workflow.earlierDescription": {
+    message:
+      "تلاش پیشین بی‌پاسخ ماند، پس این بار چیزی ثبت نشد. اگر دفتر روزنامه تراکنش را نشان می‌دهد، آن را همان‌جا اصلاح کنید. اگر نشان نمی‌دهد، یک دقیقهٔ دیگر دوباره ثبت کنید یا آن را به‌عنوان تراکنشی دیگر ثبت کنید.",
+    description:
+      "Follows receipt.workflow.earlierTitle. The link receipt.success.viewJournal and the button receipt.review.recordAnother follow; the form's own button records again",
   },
 };
 

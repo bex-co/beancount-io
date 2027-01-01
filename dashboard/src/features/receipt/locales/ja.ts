@@ -208,6 +208,11 @@ const jaReceipt: Record<string, TranslationEntry> = {
     message: "取引を記録",
     description: "Submit button text to record the transaction",
   },
+  "receipt.review.recordAnother": {
+    message: "別の取引として記録",
+    description:
+      "Button that records the receipt as a transaction of its own, next to the earlier one",
+  },
   "receipt.success.title": {
     message: "取引が記録されました",
     description: "Heading shown after transaction is successfully recorded",
@@ -262,6 +267,17 @@ const jaReceipt: Record<string, TranslationEntry> = {
       "記録されている可能性があります。再度記録する前に仕訳帳を確認してください。",
     description:
       "Added after a connection failure while recording: the transaction may exist",
+  },
+  "receipt.workflow.earlierTitle": {
+    message: "このレシートはすでに台帳に入っている可能性があります",
+    description:
+      "Title of the question beside Record when the receipt was not recorded, because an earlier try got no answer and may be in the ledger",
+  },
+  "receipt.workflow.earlierDescription": {
+    message:
+      "前回の記録に応答がなかったため、今回は何も記録されていません。仕訳帳に取引があれば、そこで修正してください。なければ、1分ほどしてからもう一度記録するか、別の取引として記録してください。",
+    description:
+      "Follows receipt.workflow.earlierTitle. The link receipt.success.viewJournal and the button receipt.review.recordAnother follow; the form's own button records again",
   },
 };
 

@@ -644,6 +644,14 @@ const JournalContent = () => {
           // Evict journal query cache and refetch to ensure fresh data
           if (types === selectedDirectiveTypes) void refetch();
         }}
+        onEarlierSave={(type) => {
+          // The user looks for it, in a tab that starts with these choices.
+          setSelectedDirectiveTypes(
+            includeDirectiveTypes(selectedDirectiveTypes, [type]),
+          );
+          if (type === DirectiveType.TRANSACTION)
+            setSelectedTransactionSubtypes([]);
+        }}
       />
 
       <EntryContextDialog

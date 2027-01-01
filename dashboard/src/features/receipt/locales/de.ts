@@ -219,6 +219,11 @@ const deReceipt: Record<string, TranslationEntry> = {
     message: "Buchung erfassen",
     description: "Submit button text to record the transaction",
   },
+  "receipt.review.recordAnother": {
+    message: "Als weitere Buchung erfassen",
+    description:
+      "Button that records the receipt as a transaction of its own, next to the earlier one",
+  },
 
   // Success Card
   "receipt.success.title": {
@@ -277,6 +282,17 @@ const deReceipt: Record<string, TranslationEntry> = {
       "Möglicherweise wurde sie trotzdem erfasst. Prüfen Sie das Journal, bevor Sie sie erneut erfassen.",
     description:
       "Added after a connection failure while recording: the transaction may exist",
+  },
+  "receipt.workflow.earlierTitle": {
+    message: "Dieser Beleg ist möglicherweise schon in Ihrem Hauptbuch",
+    description:
+      "Title of the question beside Record when the receipt was not recorded, because an earlier try got no answer and may be in the ledger",
+  },
+  "receipt.workflow.earlierDescription": {
+    message:
+      "Ein früherer Versuch blieb ohne Antwort, deshalb wurde dieses Mal nichts erfasst. Wenn das Journal die Buchung zeigt, korrigieren Sie sie dort. Wenn nicht, erfassen Sie sie in einer Minute noch einmal oder erfassen Sie sie als weitere Buchung.",
+    description:
+      "Follows receipt.workflow.earlierTitle. The link receipt.success.viewJournal and the button receipt.review.recordAnother follow; the form's own button records again",
   },
 };
 

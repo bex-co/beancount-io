@@ -208,6 +208,11 @@ const koReceipt: Record<string, TranslationEntry> = {
     message: "거래 기록",
     description: "Submit button text to record the transaction",
   },
+  "receipt.review.recordAnother": {
+    message: "다른 거래로 기록",
+    description:
+      "Button that records the receipt as a transaction of its own, next to the earlier one",
+  },
   "receipt.success.title": {
     message: "거래가 기록되었습니다",
     description: "Heading shown after transaction is successfully recorded",
@@ -262,6 +267,17 @@ const koReceipt: Record<string, TranslationEntry> = {
       "이미 기록되었을 수 있습니다. 다시 기록하기 전에 분개장을 확인하세요.",
     description:
       "Added after a connection failure while recording: the transaction may exist",
+  },
+  "receipt.workflow.earlierTitle": {
+    message: "이 영수증은 이미 장부에 있을 수 있습니다",
+    description:
+      "Title of the question beside Record when the receipt was not recorded, because an earlier try got no answer and may be in the ledger",
+  },
+  "receipt.workflow.earlierDescription": {
+    message:
+      "이전 시도에 대한 응답이 없어 이번에는 아무것도 기록하지 않았습니다. 분개장에 거래가 있으면 그곳에서 수정하세요. 없으면 1분 후에 다시 기록하거나 다른 거래로 기록하세요.",
+    description:
+      "Follows receipt.workflow.earlierTitle. The link receipt.success.viewJournal and the button receipt.review.recordAnother follow; the form's own button records again",
   },
 };
 

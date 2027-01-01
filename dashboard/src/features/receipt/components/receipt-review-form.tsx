@@ -33,6 +33,7 @@ import {
   CurrencyCombobox,
 } from "@/common/components/ledger-comboboxes";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";
+import { EarlierSaveNotice } from "@/common/components/earlier-save-notice";
 import { PageDraftGuard } from "@/common/components/page-draft-guard";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useLedger } from "@/common/providers/ledger-provider";
@@ -82,6 +83,10 @@ interface ReceiptReviewFormProps {
   onReset: () => void;
   /** Why the last Record failed. */
   error?: string;
+  /** It was not sent: an earlier one may be in the ledger, on these days. */
+  earlier?: string;
+  /** What is recorded next is another transaction. */
+  onRecordAnother?: () => void;
 }
 
 export function ReceiptReviewForm({
@@ -91,6 +96,8 @@ export function ReceiptReviewForm({
   onSubmit,
   onReset,
   error,
+  earlier,
+  onRecordAnother,
 }: ReceiptReviewFormProps) {
   const { t } = useTranslations();
   const { ledgerData } = useLedger();
@@ -491,10 +498,23 @@ export function ReceiptReviewForm({
               </CardContent>
             </Card>
             {/* Beside Record, where focus returns after a failure. */}
-            {error && !pending && (
-              <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
+            {earlier && onRecordAnother && !pending ? (
+              <EarlierSaveNotice
+                ledgerId={ledgerId}
+                time={earlier}
+                title={t("receipt.workflow.earlierTitle")}
+                description={t("receipt.workflow.earlierDescription")}
+                journalLabel={t("receipt.success.viewJournal")}
+                anotherLabel={t("receipt.review.recordAnother")}
+                onAnother={onRecordAnother}
+              />
+            ) : (
+              error &&
+              !pending && (
+                <Alert variant="destructive">
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )
             )}
             {/* Also without a correction: reading the receipt again would
                 spend the AI allowance again. */}

@@ -219,6 +219,11 @@ const ptReceipt: Record<string, TranslationEntry> = {
     message: "Registrar transação",
     description: "Submit button text to record the transaction",
   },
+  "receipt.review.recordAnother": {
+    message: "Registrar como outra transação",
+    description:
+      "Button that records the receipt as a transaction of its own, next to the earlier one",
+  },
 
   // Success Card
   "receipt.success.title": {
@@ -277,6 +282,17 @@ const ptReceipt: Record<string, TranslationEntry> = {
       "É possível que tenha sido registrada mesmo assim; verifique o Diário antes de registrá-la novamente.",
     description:
       "Added after a connection failure while recording: the transaction may exist",
+  },
+  "receipt.workflow.earlierTitle": {
+    message: "Este recibo pode já estar no seu livro",
+    description:
+      "Title of the question beside Record when the receipt was not recorded, because an earlier try got no answer and may be in the ledger",
+  },
+  "receipt.workflow.earlierDescription": {
+    message:
+      "Uma tentativa anterior ficou sem resposta, então nada foi registrado desta vez. Se o diário mostrar a transação, corrija-a lá. Se não mostrar, registre-a novamente daqui a um minuto ou registre-a como outra transação.",
+    description:
+      "Follows receipt.workflow.earlierTitle. The link receipt.success.viewJournal and the button receipt.review.recordAnother follow; the form's own button records again",
   },
 };
 

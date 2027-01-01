@@ -119,6 +119,8 @@ function ReceiptWorkflow() {
           onSubmit={(data) => workflow.submit(data)}
           onReset={workflow.reset}
           error={state.error}
+          earlier={state.earlier}
+          onRecordAnother={workflow.startAnother}
         />
       )}
 

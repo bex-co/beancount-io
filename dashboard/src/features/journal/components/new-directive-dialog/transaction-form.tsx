@@ -1,3 +1,4 @@
+import { EarlierSaveError } from "@/common/lib/entry-write/earlier-save-error";
 import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
 import { useState, useMemo, useEffect, useId, useRef } from "react";
 import { useForm, useFieldArray, useWatch } from "react-hook-form";
@@ -95,6 +96,7 @@ import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
 import { useReportDirty } from "@/common/hooks/use-report-dirty";
 import { cn } from "@/common/lib/utils/utils";
 import { useIsMobile } from "@/common/hooks/use-mobile";
+import { EarlierEntryNotice } from "./earlier-entry-notice";
 
 interface TransactionFormProps {
   ledgerId: string;
@@ -103,6 +105,8 @@ interface TransactionFormProps {
   onPendingChange?: (pending: boolean) => void;
   /** Whether the form holds unsaved input (w2/123). */
   onDirtyChange?: (dirty: boolean) => void;
+  /** An earlier save of the entry may be in the ledger: the form asks. */
+  onEarlierSave?: () => void;
 }
 
 type TransactionFormData = {
@@ -123,6 +127,7 @@ export function TransactionForm({
   onSuccess,
   onPendingChange,
   onDirtyChange,
+  onEarlierSave,
 }: TransactionFormProps) {
   const { t, i18n } = useTranslations();
   const formatCount = useFormatCount();
@@ -134,7 +139,7 @@ export function TransactionForm({
   const [addTransaction] = useMutation(BulkEntriesDocument);
   const [appendTransaction] = useMutation(AppendLedgerTextDocument);
   const entryWrite = useEntryWrite();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | EarlierSaveError | null>(null);
   const postingRowsRef = useRef<HTMLDivElement>(null);
   const currencyBeforeAuto = useRef(new Map<string, string>());
   const filledNarration = useRef<ReturnType<
@@ -527,10 +532,10 @@ export function TransactionForm({
           return;
         }
         result = (
-          await entryWrite.send(() =>
-            appendTransaction({
-              variables: entryWrite.withRequestId({ ledgerId, text }),
-            }),
+          await entryWrite.saveEntry(
+            data.date,
+            { ledgerId, text },
+            (variables) => appendTransaction({ variables }),
           )
         ).data?.appendLedgerText;
       } else {
@@ -545,10 +550,8 @@ export function TransactionForm({
           ],
         };
         result = (
-          await entryWrite.send(() =>
-            addTransaction({
-              variables: entryWrite.withRequestId(variables),
-            }),
+          await entryWrite.saveEntry(data.date, variables, (variables) =>
+            addTransaction({ variables }),
           )
         ).data?.bulkEntries;
       }
@@ -587,6 +590,11 @@ export function TransactionForm({
       }
     } catch (err) {
       if (isDraftSessionError(err)) return;
+      if (err instanceof EarlierSaveError) {
+        setError(err);
+        onEarlierSave?.();
+        return;
+      }
       const residual = getUnbalancedResidual(err);
       setError(
         residual
@@ -659,15 +667,25 @@ export function TransactionForm({
     },
   );
   useReportDirty(form.formState.isDirty, onDirtyChange);
+  const disabled = accounts.blocks(postingAccounts, day);
 
   return (
     <Form {...form}>
       <form onSubmit={submit} onKeyDown={handleKeyDown}>
         <fieldset disabled={pending} className="min-w-0 space-y-6 pt-1 px-1">
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
+          {error instanceof EarlierSaveError ? (
+            <EarlierEntryNotice
+              ledgerId={ledgerId}
+              time={error.time}
+              onAnother={entryWrite.startAnother}
+              disabled={disabled}
+            />
+          ) : (
+            error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )
           )}
 
           {/* Every field named above itself: a placeholder goes the moment
@@ -1114,7 +1132,7 @@ export function TransactionForm({
             <Button
               type="submit"
               className="pointer-coarse:h-11"
-              disabled={accounts.blocks(postingAccounts, day)}
+              disabled={disabled}
               loading={pending}
             >
               {t("journal.createTransactionEntry")}

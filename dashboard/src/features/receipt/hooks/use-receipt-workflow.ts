@@ -1,7 +1,5 @@
-import {
-  settlesEarlierTry,
-  useEntryWrite,
-} from "@/common/lib/entry-write/entry-write";
+import { EarlierSaveError } from "@/common/lib/entry-write/earlier-save-error";
+import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { useMutation } from "@apollo/client/react";
@@ -58,6 +56,9 @@ type WorkflowState =
       parsed: ParsedReceipt;
       /** Why the last Record failed; the review keeps what was sent. */
       error?: string;
+      /** It was not sent: an earlier Record may be in the ledger, on these
+       * days (`EarlierSaveError`). */
+      earlier?: string;
     }
   | { step: "success"; formData: ReviewFormData }
   | {
@@ -137,13 +138,15 @@ export function useReceiptWorkflow(ledgerId: string) {
       onScreen.current = false;
     };
   }, []);
-  /** The Records of this receipt that got no answer: each may be in the
-   * ledger, whatever is said of a later one. */
-  const unanswered = useRef(new Set<string>());
+  const uploaded = useRef<File | null>(null);
+  /** The upload may be gone: the server deletes it once it is recorded. */
+  const uploadsAgain = useRef(false);
 
   const startUpload = useCallback(
     async (file: File) => {
-      unanswered.current.clear();
+      entryWrite.startAnother();
+      uploaded.current = file;
+      uploadsAgain.current = false;
       setState({ step: "uploading" });
       const stays = staysOnPage();
       try {
@@ -183,7 +186,15 @@ export function useReceiptWorkflow(ledgerId: string) {
         });
       }
     },
-    [uploadFile, staysOnPage, parseReceiptMutation, ledgerId, t, formatError],
+    [
+      entryWrite,
+      uploadFile,
+      staysOnPage,
+      parseReceiptMutation,
+      ledgerId,
+      t,
+      formatError,
+    ],
   );
 
   /**
@@ -219,12 +230,13 @@ export function useReceiptWorkflow(ledgerId: string) {
   /** Records the reviewed receipt; `true` once the transaction is written. */
   const submit = async (formData: ReviewFormData) => {
     if (state.step !== "review") return false;
-    const { objectKey, parsed } = state;
+    const { parsed } = state;
+    let { objectKey } = state;
     // A failed Record returns to the review it was sent from. The form
     // stays mounted with the reader's corrections, and the uploaded receipt
     // is kept, so they can retry without uploading or parsing again (w4/m48).
-    const failed = (reason?: string) => {
-      const mayBeRecorded = unanswered.current.size > 0;
+    const failed = (reason?: string, earlier?: string) => {
+      const mayBeRecorded = entryWrite.mayBeSaved();
       const error = [
         reason,
         mayBeRecorded && t("receipt.workflow.recordUnconfirmed"),
@@ -237,6 +249,7 @@ export function useReceiptWorkflow(ledgerId: string) {
           objectKey,
           parsed,
           error: error || undefined,
+          earlier,
         });
       } else {
         // The Journal, where the message sends the reader, may be on screen
@@ -251,31 +264,34 @@ export function useReceiptWorkflow(ledgerId: string) {
       formData.amount,
       formData.direction,
     );
-    const variables = entryWrite.withRequestId({
-      ledgerId,
-      receiptObjectKey: objectKey,
-      input: {
-        date: formData.date,
-        payee: formData.payee,
-        description: formData.description,
-        postings: [
-          {
-            account: formData.expenseAccount,
-            amountNumber: expenseAmount,
-            amountCurrency: formData.currency,
-          },
-          {
-            account: formData.paymentAccount,
-            amountNumber: paymentAmount,
-            amountCurrency: formData.currency,
-          },
-        ],
-        documentAccount: formData.documentAccount,
-      },
-    });
+    const input = {
+      date: formData.date,
+      payee: formData.payee,
+      description: formData.description,
+      postings: [
+        {
+          account: formData.expenseAccount,
+          amountNumber: expenseAmount,
+          amountCurrency: formData.currency,
+        },
+        {
+          account: formData.paymentAccount,
+          amountNumber: paymentAmount,
+          amountCurrency: formData.currency,
+        },
+      ],
+      documentAccount: formData.documentAccount,
+    };
     try {
-      const result = await entryWrite.send(() =>
-        insertReceiptTransaction({ variables }),
+      if (uploadsAgain.current && uploaded.current) {
+        ({ objectKey } = await uploadFile(uploaded.current));
+        uploadsAgain.current = false;
+      }
+      const result = await entryWrite.saveEntry(
+        formData.date,
+        { ledgerId, receiptObjectKey: objectKey, input },
+        (variables) => insertReceiptTransaction({ variables }),
+        (error) => !wasRefused(error),
       );
 
       const data = result.data?.insertReceiptTransaction;
@@ -299,10 +315,7 @@ export function useReceiptWorkflow(ledgerId: string) {
       refreshAfterWrite();
       return true;
     } catch (err) {
-      if (!wasRefused(err)) unanswered.current.add(variables.requestId);
-      else if (settlesEarlierTry(err)) {
-        unanswered.current.delete(variables.requestId);
-      }
+      if (err instanceof EarlierSaveError) return failed(undefined, err.time);
       // The review already asks the reader to sign in again.
       if (onScreen.current && isDraftSessionError(err)) return failed();
       return failed(formatError(err));
@@ -313,5 +326,11 @@ export function useReceiptWorkflow(ledgerId: string) {
     setState({ step: "idle" });
   }, []);
 
-  return { state, startUpload, submit, reset };
+  /** The next Record is of another transaction, with a file of its own. */
+  const startAnother = useCallback(() => {
+    entryWrite.startAnother();
+    uploadsAgain.current = true;
+  }, [entryWrite]);
+
+  return { state, startUpload, submit, reset, startAnother };
 }

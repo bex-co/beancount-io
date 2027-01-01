@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { CombinedGraphQLErrors, ServerError } from "@apollo/client/errors";
 import { LedgerEntryType, type AddEntryInput } from "@/graphql/definitions";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
+import { EarlierSaveError } from "../earlier-save-error";
 import { EntryWriteMaybeSavedError } from "../entry-write-maybe-saved-error";
 import {
   fingerprint,
@@ -196,6 +197,76 @@ describe("useEntryWrite", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("saveEntry (w31-routine/784)", () => {
+  const rent = { ledgerId: "alice/books", entries: [{ amount: "2000.00" }] };
+  const edited = { ...rent, entries: [{ amount: "2100.00" }] };
+  const lost = () => Promise.reject(new TypeError("Failed to fetch"));
+  const setup = () => {
+    const { result } = renderHook(() => useEntryWrite());
+    const ids: string[] = [];
+    return {
+      ids,
+      mayBeSaved: () => result.current.mayBeSaved(),
+      save: (
+        entry: typeof rent,
+        answer: () => Promise<unknown> = async () => {},
+      ) =>
+        result.current.saveEntry("2026-08-10", entry, ({ requestId }) => {
+          ids.push(requestId);
+          return answer();
+        }),
+    };
+  };
+
+  it("names an edited entry anew after a refusal, and while no save is open", async () => {
+    const { ids, save, mayBeSaved } = setup();
+    await expect(
+      save(rent, () => Promise.reject(otherConflict())),
+    ).rejects.toBeInstanceOf(CombinedGraphQLErrors);
+    expect(mayBeSaved()).toBe(false);
+    await save(edited);
+    await save(edited);
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it("names it as the save that is open, until one is answered", async () => {
+    const { ids, save, mayBeSaved } = setup();
+    await expect(save(rent, lost)).rejects.toThrow("Failed to fetch");
+    await expect(save(edited, lost)).rejects.toThrow("Failed to fetch");
+    expect(mayBeSaved()).toBe(true);
+    await save(edited);
+    expect(new Set(ids).size).toBe(1);
+    expect(mayBeSaved()).toBe(false);
+    await save(edited);
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  it("asks a day after the first save that is open, whatever was sent since", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const { ids, save } = setup();
+    const halfADayLater = () =>
+      vi.setSystemTime(Date.now() + 12 * 60 * 60 * 1000);
+    await expect(save(rent, lost)).rejects.toThrow("Failed to fetch");
+    halfADayLater();
+    await expect(save(edited, lost)).rejects.toThrow("Failed to fetch");
+    halfADayLater();
+    await expect(save(edited)).rejects.toBeInstanceOf(EarlierSaveError);
+    expect(ids).toHaveLength(2);
+  });
+
+  it("does not ask in one ledger about a save in another", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const { ids, save } = setup();
+    await expect(save(rent, lost)).rejects.toThrow("Failed to fetch");
+    vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+    await expect(save(rent)).rejects.toMatchObject({ time: "2026-08-10" });
+    await save({ ...rent, ledgerId: "alice/other" });
+    expect(new Set(ids).size).toBe(2);
   });
 });
 
