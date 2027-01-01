@@ -21,6 +21,13 @@ export type OpenCurrencies = ReadonlyMap<string, readonly string[]>;
  * server older than the field refuses the document (`isUnsupportedDocumentError`),
  * and the form then starts and checks the currency as it did before it could
  * know.
+ *
+ * The read lists each `open` newest first, and an account opened again keeps
+ * its first open's currencies — the ones the ledger enforces, as the
+ * dashboard's account directory keeps them (`useAccountAvailability`). So
+ * the last row for an account decides, named or not: a first open naming
+ * none takes any currency whatever a reopening names, and leaving the
+ * reopening's list in place refused currencies the ledger takes.
  */
 export function openCurrenciesOf(
   directives:
@@ -31,6 +38,7 @@ export function openCurrenciesOf(
   const allowed = new Map<string, readonly string[]>();
   for (const { account, currencies } of directives ?? []) {
     if (currencies && currencies.length > 0) allowed.set(account, currencies);
+    else allowed.delete(account);
   }
   return allowed;
 }
