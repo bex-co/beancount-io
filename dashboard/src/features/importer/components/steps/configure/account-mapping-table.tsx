@@ -68,6 +68,8 @@ interface AccountMappingTableProps {
   labelledBy?: string;
   /** Rows the ledger already holds (w2/122). */
   duplicateIds?: ReadonlySet<string>;
+  /** Rows of which the ledger did not say whether it has them (w31-routine/782). */
+  uncheckedIds?: ReadonlySet<string>;
   /** Whether the ledger can post to each account on a given day (w5/1277). */
   accounts?: AccountAvailabilityCheck;
   /** The selected rows it would refuse, and when a new name would open. */
@@ -89,6 +91,7 @@ export function AccountMappingTable({
   disabled = false,
   labelledBy,
   duplicateIds,
+  uncheckedIds,
   accounts,
   availability,
   reversed = false,
@@ -422,14 +425,17 @@ export function AccountMappingTable({
                     </TableCell>
                     <TableCell className="text-sm">
                       {txn.payee || ""}
-                      {duplicateIds?.has(txn.id) && (
+                      {(duplicateIds?.has(txn.id) ||
+                        uncheckedIds?.has(txn.id)) && (
                         <span className="mt-0.5 block text-xs font-medium text-muted-foreground">
-                          {t("importer.configure.alreadyInLedger", {
-                            date: formatImportDateForDisplay(
-                              txn.date,
-                              i18n.language,
-                            ),
-                          })}
+                          {duplicateIds?.has(txn.id)
+                            ? t("importer.configure.alreadyInLedger", {
+                                date: formatImportDateForDisplay(
+                                  txn.date,
+                                  i18n.language,
+                                ),
+                              })
+                            : t("importer.configure.notChecked")}
                         </span>
                       )}
                     </TableCell>

@@ -395,6 +395,37 @@ const ptImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.maybeInLedger_one": {
+    message: "{count} transação selecionada talvez já esteja no seu livro",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.maybeInLedger_many": {
+    message: "{count} transações selecionadas talvez já estejam no seu livro",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.maybeInLedger_other": {
+    message: "{count} transações selecionadas talvez já estejam no seu livro",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.notCheckedDescription": {
+    message:
+      "Não foi possível verificar o seu livro. Tente de novo daqui a pouco. Se você importar mesmo assim, o que já estiver no seu livro será contado duas vezes.",
+    description:
+      "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
+  "importer.configure.importAnyway": {
+    message: "Importar mesmo assim",
+    description:
+      "Button that imports all selected rows, also those that were not checked against the ledger",
+  },
+  "importer.configure.notChecked": {
+    message: "Não verificada no seu livro",
+    description:
+      "Mark on an import row (a transaction) of which the ledger did not say whether it has it, in place of importer.configure.alreadyInLedger",
+  },
   "importer.configure.sourceOpensAfterRow": {
     message: "{account} abre em {openedAt}, depois da linha {row} ({date}).",
     description:

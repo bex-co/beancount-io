@@ -337,6 +337,27 @@ const koImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.maybeInLedger_other": {
+    message: "선택한 거래 {count}건이 이미 원장에 있을 수 있습니다",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.notCheckedDescription": {
+    message:
+      "원장을 확인할 수 없습니다. 잠시 후 다시 시도하세요. 그래도 가져오면 이미 원장에 있는 거래는 두 번 계산됩니다.",
+    description:
+      "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
+  "importer.configure.importAnyway": {
+    message: "그래도 가져오기",
+    description:
+      "Button that imports all selected rows, also those that were not checked against the ledger",
+  },
+  "importer.configure.notChecked": {
+    message: "원장과 대조하지 못함",
+    description:
+      "Mark on an import row (a transaction) of which the ledger did not say whether it has it, in place of importer.configure.alreadyInLedger",
+  },
   "importer.configure.sourceOpensAfterRow": {
     message: "{account} 계정은 {row}행({date}) 이후인 {openedAt}에 열립니다.",
     description:

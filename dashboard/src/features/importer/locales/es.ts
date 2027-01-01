@@ -395,6 +395,40 @@ const esImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.maybeInLedger_one": {
+    message:
+      "Puede que {count} transacción seleccionada ya esté en tu libro mayor",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.maybeInLedger_many": {
+    message:
+      "Puede que {count} transacciones seleccionadas ya estén en tu libro mayor",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.maybeInLedger_other": {
+    message:
+      "Puede que {count} transacciones seleccionadas ya estén en tu libro mayor",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.notCheckedDescription": {
+    message:
+      "No se pudo comprobar tu libro mayor. Vuelve a intentarlo dentro de un momento. Si importas de todos modos, lo que ya esté en tu libro mayor se contará dos veces.",
+    description:
+      "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
+  "importer.configure.importAnyway": {
+    message: "Importar de todos modos",
+    description:
+      "Button that imports all selected rows, also those that were not checked against the ledger",
+  },
+  "importer.configure.notChecked": {
+    message: "Sin comprobar en tu libro mayor",
+    description:
+      "Mark on an import row (a transaction) of which the ledger did not say whether it has it, in place of importer.configure.alreadyInLedger",
+  },
   "importer.configure.sourceOpensAfterRow": {
     message:
       "{account} se abre el {openedAt}, después de la fila {row} ({date}).",

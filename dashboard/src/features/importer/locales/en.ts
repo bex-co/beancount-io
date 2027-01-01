@@ -371,6 +371,32 @@ const enImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.maybeInLedger_one": {
+    message: "{count} selected transaction may already be in your ledger",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.maybeInLedger_other": {
+    message: "{count} selected transactions may already be in your ledger",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.notCheckedDescription": {
+    message:
+      "Your ledger could not be checked. Try again in a moment. If you import anyway, whatever is in your ledger already will count twice.",
+    description:
+      "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
+  "importer.configure.importAnyway": {
+    message: "Import anyway",
+    description:
+      "Button that imports all selected rows, also those that were not checked against the ledger",
+  },
+  "importer.configure.notChecked": {
+    message: "Not checked against your ledger",
+    description:
+      "Mark on an import row (a transaction) of which the ledger did not say whether it has it, in place of importer.configure.alreadyInLedger",
+  },
   "importer.configure.sourceOpensAfterRow": {
     message: "{account} opens on {openedAt}, after row {row} ({date}).",
     description:

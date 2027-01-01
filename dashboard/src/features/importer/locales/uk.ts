@@ -421,6 +421,42 @@ const ukImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.maybeInLedger_one": {
+    message: "{count} вибрана транзакція, можливо, вже є у вашій книзі",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.maybeInLedger_few": {
+    message: "{count} вибрані транзакції, можливо, вже є у вашій книзі",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.maybeInLedger_many": {
+    message: "{count} вибраних транзакцій, можливо, вже є у вашій книзі",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.maybeInLedger_other": {
+    message: "{count} вибраної транзакції, можливо, вже є у вашій книзі",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.notCheckedDescription": {
+    message:
+      "Не вдалося перевірити вашу книгу. Спробуйте ще раз трохи згодом. Якщо все одно імпортувати, те, що вже є у вашій книзі, буде враховано двічі.",
+    description:
+      "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
+  "importer.configure.importAnyway": {
+    message: "Усе одно імпортувати",
+    description:
+      "Button that imports all selected rows, also those that were not checked against the ledger",
+  },
+  "importer.configure.notChecked": {
+    message: "Не перевірено у вашій книзі",
+    description:
+      "Mark on an import row (a transaction) of which the ledger did not say whether it has it, in place of importer.configure.alreadyInLedger",
+  },
   "importer.configure.sourceOpensAfterRow": {
     message:
       "Рахунок {account} відкривається {openedAt}, після рядка {row} ({date}).",

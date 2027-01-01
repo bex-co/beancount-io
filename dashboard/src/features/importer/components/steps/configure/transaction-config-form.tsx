@@ -25,10 +25,12 @@ import {
   AlertDescription,
   AlertTitle,
 } from "@/common/components/ui/alert";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, CopyCheck } from "lucide-react";
 import { cn } from "@/common/lib/utils/utils";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
+import { useStaysOnPage } from "@/common/lib/router/leave-question";
 import {
   AccountCombobox,
   CurrencyCombobox,
@@ -328,7 +330,33 @@ export function TransactionConfigForm({
   // one row it names and imports again (w5/1276). A new attempt clears it.
   const [refusal, setRefusal] = useState<string | null>(null);
 
+  const staysOnPage = useStaysOnPage();
+  /** The user has pressed "Import anyway" (w31-routine/782). */
+  const importsUnchecked = useRef(false);
+  /** What to look at after an Import that the check for doubles has stopped. */
+  const stoppedBy = useRef<"duplicates" | "unchecked" | null>(null);
+
+  /**
+   * Whether the ledger was asked about the rows that go out, and the user has
+   * seen what it said. Waits for a check that runs, and tries one that failed
+   * again.
+   */
+  const isChecked = async (selected: FormData["transactions"]) => {
+    const unfinished = duplicates.unfinished;
+    if (!unfinished || !selected.some(({ id }) => unfinished.rows.has(id)))
+      return true;
+    const stays = staysOnPage();
+    const found = await unfinished.finish();
+    if (!(await stays())) return false;
+    if (selected.some(({ id }) => found.has(id) && !duplicates.has(id)))
+      stoppedBy.current = "duplicates";
+    else if (selected.some(({ id }) => found.unfinished?.rows.has(id)))
+      stoppedBy.current = "unchecked";
+    return stoppedBy.current === null;
+  };
+
   const handleSubmit = async (data: FormData) => {
+    const anyway = importsUnchecked.current;
     // One Currency posts every selected row, so a row written in another is
     // refused, and focus moves to the alert saying why (w4/m44).
     if (hasCurrencyConflict) {
@@ -340,6 +368,7 @@ export function TransactionConfigForm({
     const selectedTransactions = data.transactions.filter(
       (txn) => txn.selected,
     );
+    if (!anyway && !(await isChecked(selectedTransactions))) return false;
     const transactions: ImportTransaction[] = selectedTransactions.map(
       (txn) => ({
         rowIndex: txn.rowIndex,
@@ -483,13 +512,13 @@ export function TransactionConfigForm({
   // overlapping statement is not booked twice (w2/122); the reader can still
   // select one. Only a change in what is flagged moves a checkbox, so a
   // choice the reader makes afterwards stands.
-  const duplicateIds = useImportDuplicates(
+  const duplicates = useImportDuplicates(
     ledgerId,
     bookedRows,
     watchedSource,
     watchedCurrency,
   );
-  const duplicatesKey = [...duplicateIds].sort().join("\n");
+  const duplicatesKey = [...duplicates].sort().join("\n");
   const flaggedRef = useRef(new Set<string>());
   const autoUnselectedRef = useRef(new Set<string>());
   useEffect(() => {
@@ -513,6 +542,41 @@ export function TransactionConfigForm({
       }
     });
   }, [duplicatesKey, form]);
+
+  // The ledger could not be asked about some rows, or has not answered for
+  // long enough. They stay selected, and the user decides (w31-routine/782).
+  const uncheckedIds = duplicates.unfinished?.missed
+    ? duplicates.unfinished.rows
+    : undefined;
+  const uncheckedCount = watchedTransactions.filter(
+    (txn) => txn.selected && uncheckedIds?.has(txn.id),
+  ).length;
+  const duplicatesRef = useRef<HTMLParagraphElement>(null);
+  const uncheckedRef = useRef<HTMLDivElement>(null);
+  const importButtonRef = useRef<HTMLButtonElement>(null);
+  const { run: runCheck, pending: checking } = usePendingAction();
+  const asksAboutUnchecked = uncheckedCount > 0;
+  const hasAsked = useRef(false);
+  useEffect(() => {
+    // The question goes once the ledger has answered, and the focus with it.
+    if (
+      hasAsked.current &&
+      !asksAboutUnchecked &&
+      document.activeElement === document.body
+    )
+      (duplicatesRef.current ?? importButtonRef.current)?.focus({
+        preventScroll: true,
+      });
+    hasAsked.current = asksAboutUnchecked;
+  }, [asksAboutUnchecked]);
+  useEffect(() => {
+    if (pending || !stoppedBy.current) return;
+    const notice =
+      stoppedBy.current === "duplicates" ? duplicatesRef : uncheckedRef;
+    stoppedBy.current = null;
+    notice.current?.focus();
+  }, [pending]);
+
   const listRows = (rows: number[]) =>
     new Intl.ListFormat(i18n.language, { type: "unit", style: "short" }).format(
       [
@@ -527,7 +591,14 @@ export function TransactionConfigForm({
 
   return (
     <Form {...form}>
-      <form onSubmit={submit} className="space-y-6">
+      <form
+        onSubmit={async (event) => {
+          await submit(event);
+          // The answer is for one try, also for one that the fields refused.
+          importsUnchecked.current = false;
+        }}
+        className="space-y-6"
+      >
         <Card>
           <CardHeader>
             <CardTitle>
@@ -725,15 +796,21 @@ export function TransactionConfigForm({
               <h3 id={targetsHeadingId} className="text-sm font-medium mb-3">
                 {t("importer.configure.assignTargetAccounts")}
               </h3>
-              {duplicateIds.size > 0 && (
-                <p role="status" className="text-sm text-muted-foreground">
+              {duplicates.size > 0 && (
+                <p
+                  ref={duplicatesRef}
+                  tabIndex={-1}
+                  role="status"
+                  className="text-sm text-muted-foreground"
+                >
                   {t("importer.configure.duplicatesFound", {
-                    count: duplicateIds.size,
+                    count: duplicates.size,
                   })}
                 </p>
               )}
               <AccountMappingTable
-                duplicateIds={duplicateIds}
+                duplicateIds={duplicates}
+                uncheckedIds={uncheckedIds}
                 labelledBy={targetsHeadingId}
                 control={form.control}
                 ledgerId={ledgerId}
@@ -758,6 +835,49 @@ export function TransactionConfigForm({
               </Alert>
             )}
 
+            {asksAboutUnchecked && (
+              <Alert ref={uncheckedRef} tabIndex={-1}>
+                <CopyCheck className="h-4 w-4" />
+                <AlertTitle className="line-clamp-none">
+                  {t("importer.configure.maybeInLedger", {
+                    count: uncheckedCount,
+                  })}
+                </AlertTitle>
+                <AlertDescription>
+                  <p>{t("importer.configure.notCheckedDescription")}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-auto min-h-8 shrink whitespace-normal"
+                      loading={checking}
+                      disabled={pending}
+                      onClick={() =>
+                        void runCheck(async () => {
+                          await duplicates.unfinished?.finish();
+                        })
+                      }
+                    >
+                      {t("common.tryAgain")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-auto min-h-8 shrink whitespace-normal"
+                      disabled={pending || availability.refusedIds.size > 0}
+                      onClick={(event) => {
+                        importsUnchecked.current = true;
+                        event.currentTarget.form?.requestSubmit();
+                      }}
+                    >
+                      {t("importer.configure.importAnyway")}
+                    </Button>
+                  </div>
+                </AlertDescription>
+              </Alert>
+            )}
+
             {/* A four-digit count doesn't fit one row at 390 px (w0/058). */}
             <div className="flex flex-wrap gap-2">
               <Button
@@ -769,6 +889,7 @@ export function TransactionConfigForm({
                 {t("importer.configure.back")}
               </Button>
               <Button
+                ref={importButtonRef}
                 className="ms-auto"
                 type="submit"
                 disabled={

@@ -398,6 +398,40 @@ const caImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.maybeInLedger_one": {
+    message:
+      "Potser {count} transacció seleccionada ja és al vostre llibre major",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.maybeInLedger_many": {
+    message:
+      "Potser {count} transaccions seleccionades ja són al vostre llibre major",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.maybeInLedger_other": {
+    message:
+      "Potser {count} transaccions seleccionades ja són al vostre llibre major",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.notCheckedDescription": {
+    message:
+      "No s'ha pogut comprovar el vostre llibre major. Torneu-ho a provar d'aquí a un moment. Si importeu igualment, el que ja sigui al vostre llibre major es comptarà dues vegades.",
+    description:
+      "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
+  "importer.configure.importAnyway": {
+    message: "Importa igualment",
+    description:
+      "Button that imports all selected rows, also those that were not checked against the ledger",
+  },
+  "importer.configure.notChecked": {
+    message: "Sense comprovar al vostre llibre major",
+    description:
+      "Mark on an import row (a transaction) of which the ledger did not say whether it has it, in place of importer.configure.alreadyInLedger",
+  },
   "importer.configure.sourceOpensAfterRow": {
     message:
       "{account} s’obre el {openedAt}, després de la fila {row} ({date}).",

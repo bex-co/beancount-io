@@ -369,6 +369,32 @@ const faImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.maybeInLedger_one": {
+    message: "{count} تراکنش انتخاب‌شده شاید از پیش در دفتر کل شما باشد",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.maybeInLedger_other": {
+    message: "{count} تراکنش انتخاب‌شده شاید از پیش در دفتر کل شما باشد",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.notCheckedDescription": {
+    message:
+      "بررسی دفتر کل شما ممکن نبود. کمی بعد دوباره تلاش کنید. اگر در هر صورت وارد کنید، آنچه از پیش در دفتر کل شما هست دو بار حساب می‌شود.",
+    description:
+      "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
+  "importer.configure.importAnyway": {
+    message: "وارد کردن در هر صورت",
+    description:
+      "Button that imports all selected rows, also those that were not checked against the ledger",
+  },
+  "importer.configure.notChecked": {
+    message: "با دفتر کل شما بررسی نشد",
+    description:
+      "Mark on an import row (a transaction) of which the ledger did not say whether it has it, in place of importer.configure.alreadyInLedger",
+  },
   "importer.configure.sourceOpensAfterRow": {
     message: "{account} در {openedAt}، پس از ردیف {row} ({date})، باز می‌شود.",
     description:

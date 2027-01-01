@@ -371,6 +371,34 @@ const deImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.maybeInLedger_one": {
+    message:
+      "{count} ausgewählte Transaktion ist vielleicht schon in Ihrem Hauptbuch",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.maybeInLedger_other": {
+    message:
+      "{count} ausgewählte Transaktionen sind vielleicht schon in Ihrem Hauptbuch",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.notCheckedDescription": {
+    message:
+      "Ihr Hauptbuch konnte nicht geprüft werden. Versuchen Sie es in einem Moment noch einmal. Wenn Sie trotzdem importieren, zählt doppelt, was schon in Ihrem Hauptbuch ist.",
+    description:
+      "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
+  "importer.configure.importAnyway": {
+    message: "Trotzdem importieren",
+    description:
+      "Button that imports all selected rows, also those that were not checked against the ledger",
+  },
+  "importer.configure.notChecked": {
+    message: "Nicht mit Ihrem Hauptbuch abgeglichen",
+    description:
+      "Mark on an import row (a transaction) of which the ledger did not say whether it has it, in place of importer.configure.alreadyInLedger",
+  },
   "importer.configure.sourceOpensAfterRow": {
     message:
       "{account} wird erst am {openedAt} eröffnet, nach Zeile {row} ({date}).",

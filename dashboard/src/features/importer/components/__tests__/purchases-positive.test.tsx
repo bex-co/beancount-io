@@ -310,6 +310,8 @@ describe("a card's file that lists purchases as positive", () => {
     chooseSource("Assets:Checking");
     expect(screen.queryByRole("switch")).toBeNull();
     expect(shownAmounts()).toEqual(["40.00", "5.10", "-200.00"]);
+    // The payment is booked on this account too (w31-routine/782).
+    await waitFor(() => expect(rowBox(3)).not.toBeChecked());
     expect((await importedPostings(user))[0]).toEqual([
       ["Assets:Checking", "40.00"],
       ["Expenses:Misc", "-40.00"],

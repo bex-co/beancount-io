@@ -1,5 +1,8 @@
 import { parseDecimalNumber } from "@/common/lib/beancount/decimal-number";
-import type { JournalTransaction } from "@/common/types/journal";
+import type {
+  JournalDirective,
+  JournalTransaction,
+} from "@/common/types/journal";
 
 /** An import row as far as a duplicate check needs it. */
 interface DuplicateCandidate {
@@ -60,4 +63,23 @@ export function findLikelyDuplicates(
     duplicates.add(row.id);
   }
   return duplicates;
+}
+
+/**
+ * The rows of which the ledger did not say whether it holds them: those on a
+ * day that `read`, the newest entries so far, does not get past. The last day
+ * in it may go on in the next page.
+ */
+export function rowsNotChecked(
+  rows: readonly DuplicateCandidate[],
+  read: readonly JournalDirective[],
+  duplicates: ReadonlySet<string>,
+): Set<string> {
+  const reached = read.at(-1)?.date;
+  return new Set(
+    rows
+      .filter(({ date }) => reached === undefined || date <= reached)
+      .map(({ id }) => id)
+      .filter((id) => !duplicates.has(id)),
+  );
 }

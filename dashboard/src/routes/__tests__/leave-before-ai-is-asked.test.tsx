@@ -499,6 +499,17 @@ describe("Leaving while AI Fill is running", () => {
     }
     await fill();
     await press(/^Import \d/);
+    // The import waits for the check for doubles (w31-routine/782).
+    await answer("GetLedgerJournal", {
+      data: {
+        getLedgerJournal: {
+          __typename: "JournalResponse",
+          total: 0,
+          data: [],
+          is_empty: true,
+        },
+      },
+    });
     await waitFor(() => expect(times("BulkEntries")).toBe(1));
     const go = vi.spyOn(window.history, "go");
     pressBack();

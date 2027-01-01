@@ -1,41 +1,47 @@
-import { useEffect, useMemo, useRef } from "react";
-import { useQuery } from "@apollo/client/react";
-import {
-  GetLedgerJournalDocument,
-  type GetLedgerJournalQuery,
-} from "@/graphql/definitions";
-import { useDebounce } from "@/common/hooks/use-debounce";
+import { useEffect, useMemo, useState } from "react";
+import { useApolloClient } from "@apollo/client/react";
 import { isLedgerAccountName } from "@/common/lib/beancount/account-token";
 import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
+import { isJournalTransaction } from "@/common/types/journal";
 import {
-  DirectiveType,
-  isJournalTransaction,
-  type JournalDirectiveType,
-} from "@/common/types/journal";
-import { findLikelyDuplicates } from "../lib/import-duplicates";
+  bookedEntriesReader,
+  NOTHING_READ,
+  type BookedEntries,
+} from "../lib/booked-entries";
+import { findLikelyDuplicates, rowsNotChecked } from "../lib/import-duplicates";
 
 /**
- * One page never exceeds what the journal API answers: it refuses any
- * `limit` over 1000 (w6/007), and a refused read looks like "nothing
- * booked", so a single oversized read silently disables this check
- * (w5/1146). A longer window is read page by page until `total` is
- * covered, so a statement over a busy account is still checked in full.
+ * The import rows that the ledger already holds. `unfinished` is there as long
+ * as the ledger was not read for all the others (w31-routine/782): while the
+ * check runs, and after it has failed.
  */
-const JOURNAL_PAGE_LIMIT = 1000;
+type ImportDuplicates = ReadonlySet<string> & {
+  readonly unfinished?: {
+    /** The rows on the days that were not read. None of them is marked. */
+    readonly rows: ReadonlySet<string>;
+    /** A read has failed, or the user has waited long enough. */
+    readonly missed: boolean;
+    /** Waits for the check, or tries a failed one again, for some seconds at
+     * most. Answers with what is known then. */
+    readonly finish: () => Promise<ImportDuplicates>;
+  };
+};
 
 /**
  * The import rows the ledger already holds, once a source account and
- * currency are chosen: one read of that account's transactions over the
- * file's days. Empty while either is incomplete, or the read is pending or
- * failed — the check only ever withholds rows, never blocks an import.
+ * currency are chosen: a read of that account's transactions over the file's
+ * days. Empty while either is incomplete. A read that is pending or failed
+ * marks no row, and says so in `unfinished`: the form asks before it imports
+ * such a row, and the user can always import it all the same.
  */
 export function useImportDuplicates(
   ledgerId: string,
   rows: ReadonlyArray<{ id: string; date: string; amountDecimal: string }>,
   sourceAccount: string,
   currency: string,
-): Set<string> {
-  const account = useDebounce(sourceAccount.trim(), 300);
+): ImportDuplicates {
+  const client = useApolloClient();
+  const account = sourceAccount.trim();
   const unit = currency.trim();
   const days = rows
     .map((row) => row.date)
@@ -47,78 +53,45 @@ export function useImportDuplicates(
     Boolean(first && last) &&
     isLedgerAccountName(account) &&
     isCurrencyToken(unit);
-
   const time = first === last ? first : `${first} - ${last}`;
-  const { data, fetchMore } = useQuery(GetLedgerJournalDocument, {
-    variables: {
-      ledgerId,
-      query: {
-        account,
-        time,
-        directiveTypes: [DirectiveType.TRANSACTION],
-        offset: 0,
-        limit: JOURNAL_PAGE_LIMIT,
-      },
-    },
-    skip: !ready,
-    fetchPolicy: "network-only",
-  });
 
-  const journal = data?.getLedgerJournal;
-  const total = journal?.total ?? 0;
-  const loaded = journal?.data.length ?? 0;
+  const reader = useMemo(
+    () =>
+      ready ? bookedEntriesReader(client, { ledgerId, account, time }) : null,
+    [client, ready, ledgerId, account, time],
+  );
+  const [read, setRead] = useState<{
+    reader: typeof reader;
+    booked: BookedEntries;
+  }>();
+  useEffect(
+    () => reader?.start((booked) => setRead({ reader, booked })),
+    [reader],
+  );
 
-  // A read that stops at the first page misses bookings on a busy
-  // account, so keep reading while the server reports more rows. Each
-  // merge grows `loaded`, which re-runs this effect for the next page;
-  // an empty page grows nothing, so the loop always terminates. The
-  // generation guard keeps a late page from a previous account or time
-  // window from merging into the current one.
-  const generation = useRef(0);
-  useEffect(() => {
-    if (!ready || !journal || loaded >= total) return;
-    const mine = ++generation.current;
-    void fetchMore({
-      variables: {
-        ledgerId,
-        query: {
-          account,
-          time,
-          directiveTypes: [DirectiveType.TRANSACTION],
-          offset: loaded,
-          limit: JOURNAL_PAGE_LIMIT,
-        },
-      },
-      updateQuery: (
-        previous: GetLedgerJournalQuery,
-        {
-          fetchMoreResult,
-        }: {
-          fetchMoreResult?: GetLedgerJournalQuery;
-        },
-      ) => {
-        const next = fetchMoreResult?.getLedgerJournal;
-        if (mine !== generation.current || !next) return previous;
-        return {
-          getLedgerJournal: {
-            ...next,
-            total: previous.getLedgerJournal.total,
-            data: [...previous.getLedgerJournal.data, ...next.data],
-          },
-        };
-      },
-    }).catch(() => {
-      // A failed page keeps the pages already read: the check only
-      // withholds rows it has seen, never blocks an import.
-    });
-  }, [account, fetchMore, journal, ledgerId, loaded, ready, time, total]);
-
+  const booked = read && read.reader === reader ? read.booked : NOTHING_READ;
   return useMemo(() => {
-    const page = data?.getLedgerJournal?.data;
-    if (!ready || !page) return new Set<string>();
-    const existing = (page as unknown as JournalDirectiveType[]).filter(
-      isJournalTransaction,
-    );
-    return findLikelyDuplicates(rows, existing, account, unit);
-  }, [account, data, ready, rows, unit]);
+    if (!reader) return new Set<string>();
+    const duplicatesIn = ({
+      entries,
+      whole,
+      missed,
+    }: BookedEntries): ImportDuplicates => {
+      const duplicates = findLikelyDuplicates(
+        rows,
+        entries.filter(isJournalTransaction),
+        account,
+        unit,
+      );
+      if (whole) return duplicates;
+      return Object.assign(duplicates, {
+        unfinished: {
+          rows: rowsNotChecked(rows, entries, duplicates),
+          missed,
+          finish: async () => duplicatesIn(await reader.finish()),
+        },
+      });
+    };
+    return duplicatesIn(booked);
+  }, [account, booked, reader, rows, unit]);
 }

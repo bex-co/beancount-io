@@ -421,6 +421,42 @@ const skImporter: Record<string, TranslationEntry> = {
     description:
       "Status above the import table counting rows that match existing entries and were left unselected",
   },
+  "importer.configure.maybeInLedger_one": {
+    message: "{count} vybratá transakcia už možno je vo vašej účtovnej knihe",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.maybeInLedger_few": {
+    message: "{count} vybraté transakcie už možno sú vo vašej účtovnej knihe",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.maybeInLedger_many": {
+    message: "{count} vybratej transakcie už možno je vo vašej účtovnej knihe",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.maybeInLedger_other": {
+    message: "{count} vybratých transakcií už možno je vo vašej účtovnej knihe",
+    description:
+      "Title of the question beside Import about selected rows of which the ledger did not say whether it has them - interpolation: {count} is how many",
+  },
+  "importer.configure.notCheckedDescription": {
+    message:
+      "Vašu účtovnú knihu sa nepodarilo skontrolovať. O chvíľu to skúste znova. Ak napriek tomu importujete, čo už vo vašej účtovnej knihe je, započíta sa dvakrát.",
+    description:
+      "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
+  "importer.configure.importAnyway": {
+    message: "Napriek tomu importovať",
+    description:
+      "Button that imports all selected rows, also those that were not checked against the ledger",
+  },
+  "importer.configure.notChecked": {
+    message: "Neskontrolovaná vo vašej účtovnej knihe",
+    description:
+      "Mark on an import row (a transaction) of which the ledger did not say whether it has it, in place of importer.configure.alreadyInLedger",
+  },
   "importer.configure.sourceOpensAfterRow": {
     message: "Účet {account} sa otvára {openedAt}, po riadku {row} ({date}).",
     description:

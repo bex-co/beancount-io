@@ -130,6 +130,10 @@ vi.mock("@/common/components/ai-cfo-upgrade-panel", () => ({
 vi.mock("../../hooks/use-llm-parser", () => ({
   useLLMParser: () => ({ parseFile: mocks.llmParse }),
 }));
+// The duplicate check reads the ledger; these rows are new (w2/122).
+vi.mock("../../hooks/use-import-duplicates", () => ({
+  useImportDuplicates: () => new Set<string>(),
+}));
 vi.mock("../../hooks/use-ai-categorization", () => ({
   useAICategorization: () => ({
     categorizeTransactions: mocks.aiCategorize,
